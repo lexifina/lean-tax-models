@@ -13,8 +13,9 @@ Written for tax year 2026 from the 1.x model `BrTax` (vendored, not edited), reu
 * Unchanged: dependente 2.275,08 (art. 8 II c 9), pensions 65+ 1.903,98 a month (Receita table 2026).
 * INSS employee bands 2026 (Portaria Interministerial MPS/MF 13/2026, from competência January 2026; RESEARCH_ERRATA br
 ): 7,5 % to 1.621,00; 9 % to 2.902,84; 12 % to 4.354,27; 14 % to 8.475,55 (teto) (`inss26`, RESUME 9).
-* Lei 15.270 dividend retention (art. 6-A, 10 % above R$ 50.000 a month from one PJ) and the minimum tax IRPFM (art. 16-A,
-  income above R$ 600.000) are not modelled: listed in `unsupported` when the household has dividends. -/
+* Lei 15.270/2025, new Lei 9.250 art. 6º-A: “montante superior a R$ 50.000,00 ... em um mesmo mês ... à alíquota de 10% ... sobre o total”.
+  Complete 2026 payer-month withholding is an optional Cover family; a bare aggregate dividend is not enough.
+  The annual minimum IRPFM (art. 16-A) and its withholding credit remain uncomputed. -/
 
 namespace BrGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
@@ -55,8 +56,8 @@ def decl26 (ti prev : Int) (deps : Nat) : Int × Bool :=
 def unsup26 (c : Canon) : List String :=
   (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
   (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
-  (if c.dividends ≠ 0 then ["dividends 2026: Lei 15.270/2025 retention (Lei 9.250 art. 6-A, 10 % above R$ 50.000 a month from one PJ) and minimum tax IRPFM (art. 16-A) not modelled (incomplete); dividends excluded"] else []) ++
-  (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS (contribuinte individual 20%) not modelled; self-employment income taxed in the annual table"] else []) ++
+  (if c.dividends ≠ 0 then ["dividends aggregate 2026: excluded from the ordinary annual PIT return; this aggregate alone cannot establish Lei 9.250 art. 6º-A payer-month withholding; a complete optional payer-month series is assessed separately; art. 16-A annual minimum and withholding credit not computed"] else []) ++
+  (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS is outside this PIT/employeeSocial result; self-employment income is taxed in the annual table"] else []) ++
   ["13o salario (exclusive source taxation and separate INSS) not a contract input: wages assumed in 12 equal months",
    "medical, education, alimony, private-pension (PGBL) deductions: no contract input",
    "INSS employee bands 2026 of Portaria Interministerial MPS/MF 13/2026"]

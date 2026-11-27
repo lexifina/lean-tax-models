@@ -37,7 +37,7 @@ def wealthF : Family :=
       (g.assets.map (·.person)).eraseDups.map fun p =>
         let as := g.assets.filter (·.person == p)
         charge .wealth "Impuesto a las Grandes Fortunas" (netFortune as) id (fun _ => igf as)
-          (event := s!"person {p + 1}, 31 December 2025")
+          (event := s!"person {p + 1}, 31 December {g.year}")
           (statute := "Ley 1357 de 2020 arts. 5, 7, 9: over Bs 30.000.000, 1.4 % - 150.000 / 1.9 % - 350.000 / 2.4 % - 600.000") }
 
 def families : List Family := [wealthF]
@@ -47,8 +47,11 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+def wealthUnsupported (g : CanonGlobal) : List String :=
+  when (!g.assets.isEmpty && g.entity != .company) "IGF approximation: Ley 1357 and DS 4436 read in official 2026 compilation; residence/situs, matrimonial ownership, household-effects and SIP/sole-enterprise exclusions, qualifying loan capital, statutory valuation comparisons and actual paid-tax credits are not fully represented. Generic asset statutory values less debts retained; full 2025 amendment history unread"
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (!g.assets.isEmpty && g.entity != .company) "IGF per person at statutory values less debts (regulation's valuation rules not read; spouses' community property 50/50 split not applied beyond the asset's `person`); property taxes paid not credited (art. 10)"
+  wealthUnsupported g
   ++ when (!g.transfers.isEmpty) "TGB on inheritances and gifts (Ley 843 Título VI) not modelled"
 
 #guard igf [{ kind := .realEstate, value := 30000000 }] == 0

@@ -13,11 +13,11 @@ import AeGlobal.Other
 namespace AeGlobal
 open TaxKernel TaxKernel.Global
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ socialUnsupported g ++ payrollUnsupported g ++ propertyUnsupported g ++ transfersUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ socialUnsupported g ++ payrollUnsupported g ++ propertyUnsupported g ++ transfersUnsupported g ++ otherUnsupported g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry AeTax.country) with
-    families := [consumption, corporate, social, payroll, property, transfers], unsupported := unsupported, absent := otherAbsent,
+    families := [consumption, corporate, social, payroll, property, transfers, other], unsupported := unsupported, absent := otherAbsent,
     notes := ["United Arab Emirates 2025, kernel 2.0 (global/R5/ae); statutes cited per charge"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

@@ -10,7 +10,7 @@ Nu 300,000 (the 1.x model's 2026 branch, `BtTax.compute2026`, reads them so for 
 dividends). DRC public notification 16.12.2025 TDS table item 4: interest 10 % (ITA 2001: 5 %), item 5: dividends 10 %
 for individuals. MoF notification 29.7.2026: the withholding on interest is "a provisional deduction" and applies only to
 interest earned from 1 January 2026. Here: per person, 10 % of the domestic dividends above Nu 300,000 and of the domestic
-interest above Nu 400,000 among the line's `incomes` (interest read as fixed-deposit interest, as in the 1.x model).
+interest above Nu 400,000 across the household totals and the line's `incomes` (one annual exemption per individual) (interest read as fixed-deposit interest, as in the 1.x model).
 -/
 
 namespace BtGlobal.Y2026.Capital
@@ -29,14 +29,27 @@ def sumOf (g : CanonGlobal) (k : IncomeKind) (p : Nat) : Int :=
 def people (g : CanonGlobal) (k : IncomeKind) : List Nat :=
   ((g.incomes.filter fun i => i.kind == k && !i.foreign).map (·.person)).eraseDups
 
+/-- The aggregate amount assigned to this person by the household PIT calculation. -/
+def aggregateOf (g : CanonGlobal) (k : IncomeKind) (p : Nat) : Int :=
+  let h := g.household
+  let amount := if k == .dividend then h.dividends else h.interest
+  if p >= h.adults.length then 0
+  else if h.adults.length == 1 then amount
+  else if p == 0 then half1 amount else half2 amount
+
+/-- Schedule 3 paras 8-9: one exemption per individual per Income Year, shared by
+household totals and itemized records. The aggregate's taxable amount is already in PIT. -/
+def recordBase (aggregate exemption amount : Int) : Int :=
+  pos (pos aggregate + pos amount - exemption) - pos (pos aggregate - exemption)
+
 def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((people g .dividend).map fun p =>
-        charge .pit "TDS on dividends (10 %)" (sumOf g .dividend p) (fun b => pos (b - dividendExempt))
+        charge .pit "TDS on dividends (10 %)" (sumOf g .dividend p) (recordBase (aggregateOf g .dividend p) dividendExempt)
           (fun b => divR .down (1000 * b) BP) (event := s!"person {p + 1}") (level := .central) (statute := statute26))
       ++ ((people g .interest).map fun p =>
-        charge .pit "TDS on interest (10 %)" (sumOf g .interest p) (fun b => pos (b - interestExempt))
+        charge .pit "TDS on interest (10 %)" (sumOf g .interest p) (recordBase (aggregateOf g .interest p) interestExempt)
           (fun b => divR .down (1000 * b) BP) (event := s!"person {p + 1}") (level := .central) (statute := statute26)) }
 
 def families : List Family := [fam0]
@@ -47,12 +60,12 @@ def notes26 (g : CanonGlobal) : List String :=
   else []
 
 def g1 (xs : List Income) : CanonGlobal := { id := "t", household := { id := "t" }, incomes := xs }
--- every changed value: interest 600,000: 10 % of 200,000 in 2026; 5 % of 600,000 in 2025
+-- interest 600,000: 10 % of 200,000 in 2026; ordinary personal interest outside PIT in 2025
 #guard (fam0.run [] (g1 [{ kind := .interest, amount := 600000 }]) []).map (·.due) == [20000]
-#guard (BtGlobal.Capital.fam0.run [] (g1 [{ kind := .interest, amount := 600000 }]) []).map (·.due) == [30000]
--- dividends 500,000: 10 % of 200,000 in 2026; 10 % of 500,000 in 2025
+#guard (BtGlobal.Capital.fam0.run [] (g1 [{ kind := .interest, amount := 600000 }]) []).isEmpty
+-- dividends 500,000: 10 % of 200,000 in 2026; progressive PIT on 470,000 in 2025
 #guard (fam0.run [] (g1 [{ kind := .dividend, amount := 500000 }]) []).map (·.due) == [20000]
-#guard (BtGlobal.Capital.fam0.run [] (g1 [{ kind := .dividend, amount := 500000 }]) []).map (·.due) == [50000]
+#guard (BtGlobal.Capital.fam0.run [] (g1 [{ kind := .dividend, amount := 500000 }]) []).map (·.due) == [20500]
 -- the exemptions on both sides: 400,000 / 400,010 of interest, 300,000 / 300,010 of dividends
 #guard (fam0.run [] (g1 [{ kind := .interest, amount := 400000 }]) []).map (·.due) == [0]
 #guard (fam0.run [] (g1 [{ kind := .interest, amount := 400010 }]) []).map (·.due) == [1]

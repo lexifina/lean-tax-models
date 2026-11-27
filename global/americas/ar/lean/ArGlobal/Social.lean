@@ -78,11 +78,13 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.year == 2025 then
+  (if g.year == 2025 then
     ["2025ordinarynoneducationalemployerprofile: arHigherEmployerRate declares final19(a)sector/sales/institutionclassification, otherwise18%. AnnualwagesincludeSAC;companycount/payconstant12months,art23employer-wide10000monthlybase deduction for1..25workers. Article22minimumcontributionbase underLaw24.241art9, part-timeproration, enhancedsectoral17509.20deduction andrecognisedschoolart24regime remainunrepresented. Employer-wideart23deduction is not allocated to individualhouseholdworkers without fullpayrollfacts. Obra social6%unchanged;ARTprivateinsurance excluded."]
   else
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer contributions at 18 % (art. 19 b)); 20.40 % for large services/commerce employers (art. 19 a)) not applied; the annual wage read as including the SAC; obra social (ley 23.660) and ART premiums not modelled"
-  ++ when (g.household.adults.any (·.wages > 0) || g.entity == .company) "obra social employer contribution 6 % on the whole wage (no detracción, no ceiling); the ART premium (insurance price) is not modelled"
+  ++ when (g.household.adults.any (·.wages > 0) || g.entity == .company) "obra social employer contribution 6 % on the whole wage (no detracción, no ceiling); the ART premium (insurance price) is not modelled")
+  ++ when (g.household.adults.any (·.selfEmployment > 0))
+    "2300 monotributo: qualifying enrolled sole self-employed profile; gross receipts select A..K, no adherents, 12 identical monthly payments from the published snapshot for the year. Other eligibility/category/period facts, provincial professional coverage and special regimes are unrepresented. General autonomous contributions above category K remain uncomputed; wage/pension concurrent cases need their distinct coverage facts."
 
 #guard detraccion == 9104784
 #guard employerAr 0 == 0

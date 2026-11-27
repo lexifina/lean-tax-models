@@ -28,6 +28,14 @@ def idpcRate (co : Company) : Int := if isProPyme co then 1250 else 2700
 
 def idpc (co : Company) : CorpRegime := { name := "Impuesto de primera categoría", sched := Schedule.flat (idpcRate co) }
 
+/-- LIR art. 31 N° 3: use a supplied eligible loss balance only against the non-dividend taxable base.
+The input balance is assumed to have been evidenced and adjusted under the statute. -/
+def eligibleLossInput (r : CorpRegime) (co : Company) (foreignDividends : Int) : Company :=
+  let baseBeforeLosses := pos (r.beforeLosses co)
+  let foreignDividendBase := min baseBeforeLosses (pos foreignDividends)
+  let nonDividendBase := pos (baseBeforeLosses - foreignDividendBase)
+  { co with lossesForward := min (pos co.lossesForward) nonDividendBase }
+
 /-- art. 58 N° 2 + art. 63: impuesto adicional on a dividend paid to a non-resident out of profits taxed at `t`. -/
 def adicionalDividend (t div : Int) (restitution : Bool := true) : Int :=
   let base := divR .down (pos div * BP) (BP - t)
@@ -46,9 +54,13 @@ def corporate : Family :=
   { name := "1200 primera categoría, impuesto adicional", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let co := { g.company with lossesForward := 0 }
-      let r := idpc co
-      [r.citCharge co s!"LIR art. 20 inc. 1: {if isProPyme co then "Pro Pyme (art. 14 D) 12,5 % (Ley 21.755 art. 25, ejercicio 2025)" else "art. 14 A 27 %"}"]
+      let r := idpc g.company
+      let foreignDividends := intField (g.raw.getObjValD "company") "foreignDividendsReceived" 0
+      let co := eligibleLossInput r g.company foreignDividends
+      let rateStatute := if isProPyme co then
+        "LIR art. 20 inc. 1: Pro Pyme (art. 14 D) 12,5 % (Ley 21.755 art. 25, ejercicio 2025)"
+        else "LIR art. 20 inc. 1: art. 14 A 27 %"
+      [r.citCharge co (rateStatute ++ "; LIR art. 31 N° 3: supplied eligible CPI-adjusted loss balance offsets only the non-dividend base")]
       ++ ((co.paymentsAbroad.zipIdx.filter fun (p, _) => p.kind == .dividend).map fun (p, i) =>
             charge (if p.toCompany then .cit else .pit) "Impuesto adicional (dividendos)" p.amount id
               (fun x => adicionalDividend (idpcRate co) x (!isProPyme co)) (event := s!"payment {i + 1} (dividend)") (bearer := .withheld)
@@ -59,7 +71,7 @@ def families : List Family := [corporate]
 def absent : List Absent := []
 def notes : List String := ["Chile 2025 (pilot integrated in R2): LIR, DL 825 and Ley 16.271 as in force on 2025-07-01"]
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.company.lossesForward ≠ 0 then ["losses brought forward: LIR art. 31 N° 3 not read in this pilot; not offset"] else [])
+  (if g.company.lossesForward ≠ 0 then ["loss carryforward: supplied balance is assumed eligible and CPI-adjusted; identify foreign dividends separately; first-paragraph evidence, ownership-change conditions, year ordering and unused balance are not computed"] else [])
   ++ (if g.company.debt ≠ 0 then ["thin capitalisation (LIR art. 41 F, 35 % on excess interest) not modelled"] else [])
   ++ (if g.company.paymentsAbroad.any (·.kind == .services) then ["services abroad taken as technical or professional (LIR art. 59 N° 2, 15 %): other services 35 % and the art. 59 N° 2 exemptions (freight, commissions on exports ...) not distinguished"] else [])
 

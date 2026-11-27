@@ -45,7 +45,21 @@ do not regenerate from bulk_cons_c.json. -/
 def mvVat : DatedVat :=
   { periods := [{ vat := vatH1, statute := vatStatuteH1 }, { start := "2025-07-01", vat := vat, statute := vatStatute }] }
 
-def families : List Family := [mvVat.family "Goods and services tax (two periods)"]
+private def registeredPeriod (period : VatPeriod) : VatPeriod :=
+  { period with
+    vat := { period.vat with threshold := (-1) }
+    statute := period.statute ++ "; GST Act ss. 12, 51, 52: effective registration supplied; registration threshold does not exempt registered supplies" }
+
+private def registeredVat : DatedVat :=
+  { mvVat with periods := mvVat.periods.map registeredPeriod }
+
+private def businessVat (facts : CanonGlobal) : DatedVat :=
+  let company := (facts.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  if strField company "vatRegime" == "mvRegistered" then registeredVat else mvVat
+
+def families : List Family :=
+  [{ (mvVat.family "Goods and services tax (two periods)") with
+      run := fun _ facts _ => mvVat.basketCharges facts ++ (businessVat facts).businessCharges facts }]
 
 def absent : List Absent :=
   []

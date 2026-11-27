@@ -51,7 +51,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if !g.company.paymentsAbroad.isEmpty then ["ITA 2058 s. 88 (1) provisos (5 % / 10 % special payments) and treaty rates not modelled"] else [])
+  (if !g.company.paymentsAbroad.isEmpty then ["ITA 2058 ss. 88–89: payment input does not resolve Nepal-source status, statutory payer/payee and subtype/purpose conditions, defined-contract/threshold aggregation, statutory exceptions or treaty rates; the displayed charge uses a general payment-kind rate"] else [])
 
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 250000
 -- s. 88 (2) (क) 5 %; s. 88 (1) 15 %

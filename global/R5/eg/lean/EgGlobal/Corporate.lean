@@ -10,8 +10,7 @@ page image checked): "يقرب وعاء الضريبة إلى أقرب عشرة 
 (22.5%) من صافى الأرباح السنوية". Later amending laws checked for art. 49: Law 30/2023 (refers to art. 49, does not
 replace it) and Law 7/2024 (does not touch it). Art. 49's other paragraphs (Suez Canal Authority, EGPC and the Central
 Bank 40 %; oil exploration and production 40.55 %) are not computed (flag `art49Special`).
-. Not computed: art. 56 bis dividend tax (10 %, 5 % for holdings over 25 % kept two years), losses carried
-forward (art. 29, not read here), the Law 6/2025 simplified regime for small enterprises (elective).
+. Not computed: art. 56 bis dividend tax (10 %, 5 % for holdings over 25 % kept two years), the Law 6/2025 simplified regime for small enterprises (elective).
 -/
 
 namespace EgGlobal
@@ -19,8 +18,16 @@ open TaxKernel TaxKernel.Global R5Common
 
 def it : CorpRegime := { name := "الضريبة على أرباح الأشخاص الاعتبارية", sched := Schedule.flat 2250 }
 
-/-- art. 49: the base rounded down to the nearest EGP 10 before the 22.5 % rate (losses brought forward not offset: art. 29 not read). -/
-def citBase (co : Company) : Int := divR .down (pos (it.beforeLosses co)) 10 * 10
+/-- ITL 91/2005 art. 29: “إذا ختم حساب إحدى السنوات بخسارة تخصم هذه الخسارة من أرباح السنة التالية ... حتى السنة الخامسة”.
+Art. 51 applies commercial-profit rules to legal persons; art. 49 rounds the resulting taxable base down to EGP 10.
+`lossesForward` is the input amount of eligible losses from the preceding five tax years; expiry, prior use,
+and the article 50(7) exclusion for losses on listed securities must be checked before supplying that amount.
+Law 91/2005 art. 55: “لا يسري حكم المادة 29 ... إذا طرأ تغيير في ملكية رأس مالها بنسبة تزيد على 50% ... على أن يصاحب ذلك تغيير النشاط”.
+For share companies and partnerships limited by shares, this restriction applies where the shares are not listed on the Egyptian exchange.
+Input flag `art55DisqualifyingChange` states that these joint conditions are met; without it the eligible balance is used. -/
+def citBase (co : Company) : Int :=
+  let eligible := if co.flags.contains "art55DisqualifyingChange" then 0 else co.lossesForward
+  divR .down (it.taxableProfit { co with lossesForward := eligible }) 10 * 10
 
 def profitsTax (co : Company) : Int := divR .down (citBase co * 2250) 10000
 
@@ -42,10 +49,14 @@ def corporate : Family :=
       if g.entity != .company then [] else
       let co := g.company
       (if co.flags.contains "art49Special" then [] else [charge .cit it.name (it.beforeLosses co) (fun _ => citBase co) (fun _ => profitsTax co)
-        (statute := "ITL 91/2005 art. 49 (22.5 %, Law 96/2015)")]) ++ egWht.charges co }
+        (statute := if co.lossesForward > 0 && co.flags.contains "art55DisqualifyingChange" then
+          "ITL 91/2005 arts. 29, 49, 51, 55 (loss offset unavailable after qualifying ownership and activity change)"
+        else if co.lossesForward > 0 then
+          "ITL 91/2005 arts. 29, 49, 51 (eligible five-year loss offset; 22.5 %, Law 96/2015)" else
+          "ITL 91/2005 art. 49 (22.5 %, Law 96/2015)")]) ++ egWht.charges co }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
-  corpInputsUnread g true true true true
+  corpInputsUnread g false true true true
   ++ (if g.entity == .company && g.company.flags.contains "art49Special" then ["art. 49 special rates (40 %, 40.55 %) not computed"] else [])
   ++ (if g.entity == .company && g.company.dividendsPaid ≠ 0 then ["dividend tax on dividends paid to residents (art. 46 bis / 56 bis) not computed (payments abroad: art. 56 bis 10 % computed)"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .dividend || p.kind == .royalty || p.kind == .interest) then ["withholding: 5 % for EGX-listed shares (art. 56 bis), industrial know-how royalties and long-term loans exempt (art. 56) not distinguished"] else [])

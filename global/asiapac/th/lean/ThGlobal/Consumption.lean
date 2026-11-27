@@ -65,13 +65,17 @@ small status therefore requires an explicit no-earlier-registration-liability fa
 Qualified exempt products explicitly assert no81/3election. Combined7% follows official
 RevenueDepartment https://www.rd.go.th/english/6043.html ; the primary local levy
 provision remains unread. No input credits, imports or intra-period crossing allocation. -/
-def thDate (date : String) : Bool :=
+/- Both2025/2026 qualified domestic baskets and actual registered supplies.
+RevenueCode80,81(1)(a)/(f),81/3 and decrees790/799/807; same existing combined rate.
+Registered supplies stay taxable below/above the small-enterprise limit. Qualified small
+status applies in both years; crossing timing remains unpriced. -/
+def thDate (date : String) (year : Nat := 2025) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    ys == toString year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
 
@@ -88,10 +92,16 @@ def thScopedStatute : String := "RevenueCode81(1)(a)/(f),81/1,81/3;RoyalDecree43
 def thBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "th"
 
+/-- Use the explicit transaction year for VAT and its status notes; annual PIT may use another year. -/
+def thVatYear (g : CanonGlobal) : Nat :=
+  match (strField g.raw "date").splitOn "-" with
+  | [ys, _, _] => ys.toNat?.getD g.year
+  | _ => g.year
+
 def thBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && thDate (strField g.raw "date")
+  (thVatYear g == 2025 || thVatYear g == 2026) && thDate (strField g.raw "date") (thVatYear g)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
-    && (x.date == "" || thDate x.date) && (thRate s.good x.sub).isSome)
+    && (x.date == "" || thDate x.date (thVatYear g)) && (thRate s.good x.sub).isSome)
 
 def thBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -106,6 +116,10 @@ def thBasket (g : CanonGlobal) : List Charge :=
 def thRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
 def thBusinessActive (g : CanonGlobal) : Bool := (thRegime g).startsWith "th"
 
+/-- Code81/1 and Decree432 arts4-5: the existing qualified status is dated by its event year. -/
+def thSmallStatus (g : CanonGlobal) : Bool :=
+  thRegime g == s!"thSmallExempt{thVatYear g}"
+
 def thRates (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField (g.raw.getObjValD "company") "sales"
   g.company.sales.zipIdx.map fun (s,i) => thRate s.good (strField ((raw[i]?).getD Lean.Json.null) "sub")
@@ -113,21 +127,21 @@ def thRates (g : CanonGlobal) : List (Option Int) :=
 def thBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
   let annual := intField co "vatAnnualTaxableBase" (-1)
-  g.year == 2025 && thDate (strField g.raw "date")
+  (thVatYear g == 2025 || thVatYear g == 2026) && thDate (strField g.raw "date") (thVatYear g)
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (thRates g).all (·.isSome)
-  && (if thRegime g == "thSmallExempt2025" then
+  && (if thSmallStatus g then
       annual >= 0 && annual <= 1800000 && annual >= isum (g.company.sales.map (·.net))
       && boolField co "vatNoPriorRegistrationLiability" false
       && (thRates g).all (· == some 700)
-    else thRegime g == "thRegistered2025")
+    else thRegime g == s!"thRegistered{thVatYear g}")
 
 def thBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
   if !thBusinessActive g then [vat.businessCharge g.company vatStatute] else
   if !thBusinessReady g then [] else
-  let due := if thRegime g == "thSmallExempt2025" then 0 else
+  let due := if thSmallStatus g then 0 else
     isum ((g.company.sales.zip (thRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
     (event := "supplies") (bearer := .consumer) (statute := thScopedStatute)]
@@ -217,9 +231,9 @@ def notes : List String := ["TH 5111: Revenue Code ss. 80-81/1 (rd.go.th); 7 % b
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if thBasketActive g && !g.consumption.isEmpty && !thBasketReady g then
-    ["5111 incomplete: explicit2025domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced"] else []) ++
+    [if thVatYear g == 2026 then "5111 incomplete: explicit2026domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced" else "5111 incomplete: explicit2025domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced"] else []) ++
   (if thBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !thBusinessReady g then
-    ["5111 incomplete: established2025registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced"] else []) ++
+    [if thVatYear g == 2026 then "5111 incomplete: established2026registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced" else "5111 incomplete: established2025registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced"] else []) ++
   (if g.consumption.any (fun s => s.good == .financial || s.good == .insurance) then ["specific business tax (Revenue Code Chapter 5) on banking and finance not modelled"] else [])
   ++ (if !thBasketActive g && g.consumption.any (fun s => s.good == .food) then ["food taken as unprocessed agricultural and animal products (exempt); processed food is taxable"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["the surcharge for local government (Excise Act 2560 s. 150, Royal Decree rate up to 10 % of the excise) and the earmarked health, broadcasting, sports and elderly-fund levies on alcohol and tobacco are not modelled"] else [])

@@ -11,7 +11,7 @@ The LF 2024 and LF 2025 were not available: values are the 2023 text's (flagged)
 * **Taxe sur certains produits** art. 277 as rewritten by LF 2025 (loi n° 2024-34 du 12.12.2024, in force 1.1.2025;
   official CGI 2026 edition, which tags the article "Modifié par la loi de finances pour 2025", read):
   "cigarettes, cigares, cigarillos, tabac à fumer et autres succédanés de tabacs : 40% ; 2) boissons alcoolisées : 15 %";
-  non-alcoholic drinks other than still water 7 %, energy drinks 20 % (not separable from the non-alcoholic line).
+  non-alcoholic drinks other than still water 7 %, energy drinks 20 % (explicit energy-drinks subtype unsupported).
   **2025 fix BJ 2025-FIX-1 ('BJ | 1, 0, 19'):** the model had the CGI 2023 rates (tobacco
   50 %, beer 20 %, wine 40 %, spirits 45 %). Base (art. 276): the
   sale price excluding VAT (`R4.Exc`).
@@ -38,7 +38,7 @@ def accises : List R4.Exc :=
 
 /-- OfficialDGI CGI2026arts276-277, art277 explicitlymodifiedbyLF2025:40%tobacco,15%alcohol; suppliedlegalfactorysalepriceexcludingVAT, includingapplicablerelatedparty/consignmentadjustments. Fuelregulatoryoverride unverified andunchanged. https://www.impots.bj/ Caller supplies the complete legal base and stated classification. -/
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
-  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+  if (g.year != 2025 && g.year != 2026) || s.amount < 0 || s.quantity < 0 then none else
   if x.imported || x.sub != "statutoryExciseValue" then none else
   if s.good == .cigarettes then some (divR .down (s.amount * 40) 100)
   else if s.good == .beer || s.good == .wine || s.good == .spirits then
@@ -51,14 +51,15 @@ def declaredCharges2025 (g : CanonGlobal) : List Charge :=
     | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
         (event := "taxable release") (bearer := .consumer)
         (statute := "OfficialDGI CGI2026arts276-277, art277 explicitlymodifiedbyLF2025:40%tobacco,15%alcohol; suppliedlegalfactorysalepriceexcludingVAT, includingapplicablerelatedparty/consignmentadjustments. Fuelregulatoryoverride unverified andunchanged. https://www.impots.bj/")]
-    | none => R4.exciseCharges accises [s] (strList g.raw "importedGoods")
+    | none => if s.good == .nonAlcoholic && x.sub == "energyDrinks" then []
+        else R4.exciseCharges accises [s] (strList g.raw "importedGoods")
 
 def excise : Family :=
   { (R4.exciseFamily "taxes spécifiques (CGI 2023 art. 275-283)" accises) with run := fun _ g _ => declaredCharges2025 g }
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
-  ["Benin: CGI 2023 edition, art. 277 as rewritten by LF 2025 (official CGI 2026 edition: the other modelled articles read as in 2023); energy drinks 20 % (art. 277) are not separable from the non-alcoholic line (7 % applied)",
+  ["Benin: CGI 2023 edition, art. 277 as rewritten by LF 2025 (official CGI 2026 edition: the other modelled articles read as in 2023); energy drinks 20 % (art. 277) not computed: statutory excise base not established",
    "CGI art. 238 VAT exemptions not read: every basket line at 18 %"]
 
 -- beer 1 180 with VAT: net 1 000, base 1 000 / 1,15 = 869, 15 % = 130 (2025 fix; was 166 at 20 %)

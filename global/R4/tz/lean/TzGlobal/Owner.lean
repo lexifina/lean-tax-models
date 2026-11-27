@@ -1,0 +1,898 @@
+import TzGlobal.HouseholdConcepts
+import TzGlobal.Consumption
+import TaxKernel.Global2
+
+/-!
+Tanzania, Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A
+and Third Schedule, inserted by Finance Act 2025 No. 11 ss. 80, 82,
+effective 1 July 2025 (s. 2). Held official PDF:
+
+TRA Acts index `https://www.tra.go.tz/resource-center/8`,
+SHA-256 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641.
+Operative words: "a levy ... on first registration of motor vehicles";
+"0 cc to 1000 cc 50,000", "1001 cc to 1500 cc 100,000",
+"1501 cc to 2500 cc 150,000", "2501 cc and above 200,000".
+Finance Act 2026 s. 57 amends only First Schedule para. 4, leaving this levy
+and its Third Schedule rates unchanged for 2026. Held official PDF:
+
+SHA-256 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+The separate Third Schedule row reads "Machinery (Excavators, Bulldozers, Fork Lifts) Heading 84.29 and 84.27" — TZS 250,000. The named kinds receive this fixed levy from 1 July 2025 and in 2026; no engine-capacity rate is used for them.
+-/
+
+namespace TzGlobal.Owner
+open TaxKernel TaxKernel.Global
+
+def vehicleLevy (year : String) : VehicleTax :=
+  { name := "HIV Response Levy on first registration",
+    occasion := .registration,
+    kinds := ["car", "motorcycle", "van", "truck", "bus"],
+    parts := [(.engineCcm, QtyTable.ofCeilings [(1000, 50000), (1500, 100000), (2500, 150000)] 200000)],
+    regFromDate := if year == "2025" then "2025-07-01" else "",
+    statute := "Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A, Third Schedule (Finance Act 2025 ss. 80, 82, effective 1 July 2025); Finance Act 2026 s. 57 leaves Third Schedule unchanged" }
+
+def machineryLevy (year : String) : VehicleTax :=
+  { name := "HIV Response Levy on first registration of named machinery",
+    occasion := .registration,
+    kinds := ["excavator", "bulldozer", "forklift"],
+    fixed := 250000,
+    regFromDate := if year == "2025" then "2025-07-01" else "",
+    statute := "Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A, Third Schedule item 2 (Finance Act 2025 ss. 80, 82, effective 1 July 2025): named machinery of headings 84.29 and 84.27, TZS 250,000; Finance Act 2026 s. 57 leaves Third Schedule unchanged" }
+
+/-! Motorcycle registration tax, distinct from the first-registration licence fee.
+Motor Vehicles (Tax on Registration and Transfer) Act Cap. 124 R.E. 2023
+ss. 3(1)(b), 4(1)(a), 6, First Schedule para. 4: "In case of motor cycle,
+ninety five thousand shillings (95,000/=)". Finance Act 2024 No. 6 s. 63(b)
+adds "whether electric or otherwise". Finance Act 2025 No. 11 s. 81 changes
+only paragraph 3(b), leaving paragraph 4 in force for 2025. Finance Act 2026
+No. 2 ss. 2, 57 substitutes "one hundred and fifty thousand shillings
+(150,000/=)" in para. 4 from 1 July 2026. Section 6 allows Gazette exemption
+orders, so the raw exemption fact must be explicitly false. The first-
+registration-in-Tanzania and Mainland facts are also required explicitly.
+Official TRA Acts index: https://www.tra.go.tz/resource-center/8.
+Held official PDF SHA-256: Cap. 124
+035ad79cb247bc620f49909e16a062390060646e76a5996bef8e092c68757199;
+FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+-/
+def motorcycleRegistrationBase : VehicleTax :=
+  { name := "Motorcycle registration tax on first registration",
+    occasion := .registration, kinds := ["motorcycle"], fixed := 95000,
+    statute := "Motor Vehicles (Tax on Registration and Transfer) Act Cap. 124 R.E. 2023 ss. 3(1)(b), 4(1)(a), 6, First Schedule para. 4; Finance Act 2024 s. 63(b) includes electric and other motorcycles; Finance Act 2025 s. 81 leaves para. 4 unchanged" }
+
+def motorcycleRegistrationTaxes (year : String) : List VehicleTax :=
+  if year == "2025" then [motorcycleRegistrationBase]
+  else if year == "2026" then
+    let base := motorcycleRegistrationBase
+    let pre := { base with regToDate := "2026-06-30" }
+    let pre := { pre with statute := "Cap. 124 First Schedule para. 4, TZS 95,000 through 30 June 2026; Finance Act 2026 ss. 2, 57" }
+    let post := { base with fixed := 150000 }
+    let post := { post with regFromDate := "2026-07-01" }
+    let post := { post with statute := "Cap. 124 First Schedule para. 4 as amended by Finance Act 2026 ss. 2, 57, TZS 150,000 from 1 July 2026" }
+    [pre, post]
+  else []
+
+def motorcycleRawBool? (line : Lean.Json) (key : String) : Option Bool :=
+  match line.getObjVal? key with
+  | .ok (.bool b) => some b
+  | _ => none
+
+def motorcycleRegistrationReady (line : Lean.Json) : Bool :=
+  motorcycleRawBool? line "mvFirstTZRegistration" == some true
+  && motorcycleRawBool? line "mvMainland" == some true
+  && motorcycleRawBool? line "mvRegistrationExempt" == some false
+
+def motorcycleRegistrationCharges (year : String) (g : CanonGlobal) : List Charge :=
+  if year != "2025" && year != "2026" then [] else
+    (vehicleRecords g).zipIdx.flatMap fun ((v, line, _), k) =>
+      if v.kind == "motorcycle" && v.newReg && motorcycleRegistrationReady line then
+        ((motorcycleRegistrationTaxes year).filter (·.computesIn g v)).map (·.toChargeIn g v k)
+      else []
+
+def motorcycleRegistrationNotes (year : String) (g : CanonGlobal) : List String :=
+  if year != "2025" && year != "2026" then [] else
+    (vehicleRecords g).zipIdx.filterMap fun ((v, line, _), k) =>
+      if v.kind != "motorcycle" || !v.newReg then none
+      else if motorcycleRawBool? line "mvFirstTZRegistration" == some false
+           || motorcycleRawBool? line "mvMainland" == some false
+           || motorcycleRawBool? line "mvRegistrationExempt" == some true then none
+      else if !motorcycleRegistrationReady line then
+        some s!"5200 motorcycle registration tax: vehicle {k + 1} ({v.source}): first registration in Tanzania, Mainland or Gazette exemption status not established (incomplete)"
+      else if ((motorcycleRegistrationTaxes year).filter (·.computesIn g v)).isEmpty then
+        some s!"5200 motorcycle registration tax: vehicle {k + 1} ({v.source}): first-registration date needed for 2026 rate (incomplete)"
+      else none
+
+def motorcycleRegistrationFamily (m : GlobalModel) : Family :=
+  { name := "5200 Motorcycle registration tax on first registration",
+    covers := [.useOfGoods],
+    run := fun _ g _ => motorcycleRegistrationCharges m.year g }
+
+def levyTaxes (year : String) : List VehicleTax := [vehicleLevy year, machineryLevy year]
+
+def unhandledVehicleKinds (year : String) (g : CanonGlobal) : List String :=
+  g.vehicles.zipIdx.filterMap fun (v, k) =>
+    if v.newReg && !(["car", "motorcycle", "van", "truck", "bus", "excavator", "bulldozer", "forklift"].contains v.kind)
+      && (vehicleLevy year).window? v != some false then
+      some s!"5200 first-registration levy: vehicle {k + 1} ({v.source}, {v.kind}): vehicle class not modelled (incomplete)"
+    else none
+
+def vehicleLevyFamily (m : GlobalModel) : Family :=
+  { name := "5200 HIV Response Levy on first registration",
+    covers := [.useOfGoods],
+    run := fun _ g _ =>
+      if m.year == "2025" || m.year == "2026" then vehicleTaxCharges (levyTaxes m.year) g else [] }
+
+/-! 2026 ordinary Mainland cash sales: VAT Act Cap. 148 R.E. 2023 s. 5(1):
+"the value added tax rate, which shall be eighteen percent". FA2025 s. 124
+makes 16 % conditional on payment through a bank or approved electronic system
+and a public notice; this path requires `vatPaidCash`. FA2025 s. 135 narrows the Schedule Part I item 9(3) newspaper exemption
+to "Newspapers printed and published locally by a person licensed under the
+Media Services Act"; a foreign-printed domestic sale is standard-rated from
+1 July 2025. Schedule Part I item 16 exempts "Supply of water, except bottled
+or canned water or similarly presented water"; item 17 exempts passenger
+transport "other than taxi cabs". FA2025 s. 135 changes the separate rental
+vehicle wording in item 17. Schedule item 11(2) limits the occupancy exemption
+to residential premises; item 12 limits education to approved institutions;
+item 13(1) limits exempt financial services to those supplied free of charge.
+Schedule item 3 lists specified unprocessed foods, including "Unprocessed
+edible vegetables", and does not list processed confectionery. Item 10(1)
+limits exempt health care to named or similar services in a Government-approved
+institution by or under a registered/recognised qualified provider. The
+`tzNonqualifyingWellnessService` subtype attests a service outside item 10(1).
+FA2025 s. 135 adds reinsurance to item 13 without changing item 13(1).
+FA2026 ss. 91, 96 leave s. 5(1) and these items unchanged. Held official VAT PDF SHA-256
+f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+All three are on the TRA Acts index https://www.tra.go.tz/resource-center/8.
+-/
+def dateIn2026 (s : String) : Bool :=
+  match isoYmd? s with
+  | some (y, _, _) => y == 2026
+  | none => false
+
+def ordinaryCashVat26Ready (g : CanonGlobal) : Bool :=
+  let raw := arrField g.raw "consumption"
+  g.year == 2026 && g.entity != .company && !g.consumption.isEmpty
+  && raw.size == g.consumption.length
+  && (g.consumption.zipIdx).all (fun (s, i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    ((s.good == .other && strField line "sub" == "tzOrdinaryDomestic")
+      || (s.good == .newspapers && strField line "sub" == "tzForeignPrintedNewspaperDomesticSale")
+      || (s.good == .water && strField line "sub" == "tzBottledWater")
+      || (s.good == .transport && strField line "sub" == "tzTaxiFare")
+      || (s.good == .rent && strField line "sub" == "tzCommercialOfficeRent")
+      || (s.good == .education && strField line "sub" == "tzNonapprovedCommercialTraining")
+      || (s.good == .financial && strField line "sub" == "tzFeeBasedFinancialService")
+      || (s.good == .food && strField line "sub" == "tzProcessedConfectionery")
+      || (s.good == .health && strField line "sub" == "tzNonqualifyingWellnessService"))
+    && dateIn2026 (TzGlobal.tzLineDate line g) && 0 <= s.amount
+    && !boolField line "imported" false
+    && boolField line "vatPaidCash" false
+    && boolField line "vatMainlandDomestic" false)
+
+def ordinaryCashVat26 : Family :=
+  { name := "5111 2026 ordinary domestic cash VAT", covers := [.vat],
+    run := fun _ g _ =>
+      if ordinaryCashVat26Ready g then
+        let base := isum (g.consumption.map (·.amount))
+        let due := isum (g.consumption.map (fun s => divR .down (s.amount * 1800) 11800))
+        [charge .vat "Value Added Tax" base id (fun _ => due)
+          (event := "basket") (bearer := .consumer)
+          (statute := "VAT Act Cap. 148 R.E. 2023 s. 5(1), 18 % ordinary Mainland supply; FA2025 s. 124 s. 5(6) bank/electronic 16 % condition excluded by cash payment; FA2025 s. 135 restricts Schedule I item 9(3) newspapers to locally printed and licensed; Schedule I items 3 and 10 limit exempt food and health classes; items 11(2), 12, 13(1), 16 and 17 limit occupancy, education, financial, water and passenger transport exemptions; FA2026 ss. 91, 96 leave these rules unchanged")]
+      else [] }
+
+/-! Household purchases of named exempt Mainland supplies in 2026.
+VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 9(2)-(3),
+3(8), 3(11), 3(17)-(18), 7(1), 11(2), 13(3), 16, 17, 19 and 21 ("Supply of solar panels");
+FA2024 s. 110 adds item 34,
+"Supply of sewerage services by a water supply and sanitation authority";
+FA2025 s. 135 adds item 13(7) "Reinsurance"
+and restricts newspapers to those "printed and published locally by a person
+licensed under the Media Services Act". FA2026 s. 96 leaves these items
+unchanged. Held official PDF SHA-256: VAT Act
+f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def exemptCashVat26Ready (g : CanonGlobal) : Bool :=
+  let raw := arrField g.raw "consumption"
+  g.year == 2026 && g.entity != .company && !g.consumption.isEmpty
+  && raw.size == g.consumption.length
+  && (g.consumption.zipIdx).all (fun (s, i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    ((s.good == .books && strField line "sub" == "tzPrintedBook")
+      || (s.good == .newspapers && strField line "sub" == "tzLocalLicensedPrintedNewspaper")
+      || (s.good == .water && strField line "sub" == "tzUnpackagedWater")
+      || (s.good == .transport && strField line "sub" == "tzPublicBusPassengerFare")
+      || (s.good == .rent && strField line "sub" == "tzResidentialOccupancy")
+      || (s.good == .insurance && strField line "sub" == "tzLifeHealthInsurance")
+      || (s.good == .insurance && strField line "sub" == "tzReinsurance")
+      || (s.good == .other && strField line "sub" == "tzFuneralServices")
+      || (s.good == .water && strField line "sub" == "tzWaterAuthoritySewerage")
+      || (s.good == .other && strField line "sub" == "tzSolarPanel")
+      || (s.good == .food && strField line "sub" == "tzPasteurisedCowMilk")
+      || (s.good == .food && strField line "sub" == "tzWheatMaizeFlour")
+      || (s.good == .food && strField line "sub" == "tzUnprocessedListedVegetables")
+      || (s.good == .medicines && strField line "sub" == "tzMinisterApprovedEssentialMedicine")
+      || (s.good == .transport && strField line "sub" == "tzScheduledAirPassengerFare"))
+    && dateIn2026 (TzGlobal.tzLineDate line g) && 0 <= s.amount
+    && !boolField line "imported" false
+    && boolField line "vatMainlandDomestic" false)
+
+def exemptCashVat26 : Family :=
+  { name := "5111 2026 named exempt Mainland household supplies", covers := [.vat],
+    run := fun _ g _ =>
+      if exemptCashVat26Ready g then
+        [charge .vat "Value Added Tax" (isum (g.consumption.map (·.amount))) id
+          (fun _ => 0) (event := "basket") (bearer := .consumer)
+          (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110 adds item 34 sewerage; FA2025 s. 135 limits item 9(3) and adds item 13(7) reinsurance from 1 July 2025; FA2026 s. 96 leaves these exemptions unchanged")]
+      else [] }
+
+/-! Named 2025 household exemptions do not depend on cash payment.
+VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),
+(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110
+adds item 34 sewerage, and FA2025 s. 135 adds item 13(7) "Reinsurance"
+from 1 July 2025. FA2025 s. 124 adds a 16 percent payment rule only "Where
+the supply that is taxable at a standard rate" is paid through a qualifying
+bank/electronic system. These named supplies are exempt, not standard-rated.
+Held official PDF SHA-256: VAT Act
+f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def exemptBankVat25Ready (g : CanonGlobal) : Bool :=
+  let raw := arrField g.raw "consumption"
+  g.year == 2025 && g.entity != .company && !g.consumption.isEmpty
+  && raw.size == g.consumption.length
+  && (g.consumption.zipIdx).all (fun (s, i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    let sub := strField line "sub"
+    ((s.good == .books && sub == "tzPrintedBook")
+      || (s.good == .newspapers && sub == "tzLocalLicensedPrintedNewspaper")
+      || (s.good == .water && sub == "tzUnpackagedWater")
+      || (s.good == .transport && sub == "tzPublicBusPassengerFare")
+      || (s.good == .rent && sub == "tzResidentialOccupancy")
+      || (s.good == .insurance && sub == "tzLifeHealthInsurance")
+      || (s.good == .insurance && sub == "tzReinsurance")
+      || (s.good == .other && sub == "tzFuneralServices")
+      || (s.good == .water && sub == "tzWaterAuthoritySewerage")
+      || (s.good == .other && sub == "tzSolarPanel")
+      || (s.good == .food && sub == "tzPasteurisedCowMilk")
+      || (s.good == .food && sub == "tzWheatMaizeFlour")
+      || (s.good == .food && sub == "tzUnprocessedListedVegetables")
+      || (s.good == .medicines && sub == "tzMinisterApprovedEssentialMedicine")
+      || (s.good == .transport && sub == "tzScheduledAirPassengerFare"))
+    && TzGlobal.tzDate (TzGlobal.tzLineDate line g)
+    && (sub != "tzReinsurance" || TzGlobal.tzLineDate line g >= "2025-07-01")
+    && 0 <= s.amount && !boolField line "imported" false
+    && boolField line "vatMainlandDomestic" false)
+  && raw.any (fun line => !boolField line "vatPaidCash" false)
+
+def exemptBankVat25 : Family :=
+  { name := "5111 2025 named exempt Mainland household supplies, mixed or noncash payment", covers := [.vat],
+    run := fun _ g _ =>
+      if exemptBankVat25Ready g then
+        [charge .vat "Value Added Tax" (isum (g.consumption.map (·.amount))) id
+          (fun _ => 0) (event := "basket") (bearer := .consumer)
+          (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110 item 34 sewerage; FA2025 s. 135 item 13(7) reinsurance from 1 July 2025; FA2025 s. 124 s. 5(6) applies only to standard-rated bank/electronic supplies")]
+      else [] }
+
+def ordinaryCashNotes26 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
+  let ns := m.unsupported args g
+  if ordinaryCashVat26Ready g || exemptCashVat26Ready g || exemptBankVat25Ready g then
+    ns.filter (fun n => !(n.startsWith "5111 incomplete: qualified Mainland2025"
+      || n.startsWith "VAT Act Cap. 148 Schedule (exemptions) not read"
+      || n.startsWith "VAT Act Cap. 148 s. 5 (6)"))
+  else ns
+
+/-! 2026 company supplies within named Mainland VAT exemptions.
+VAT Act Cap. 148 R.E. 2023 s. 6(1) refers to Schedule exceptions.
+Schedule Part I item 9(2) lists "Printed books"; FA2025 s. 135 restricts
+item 9(3) to "Newspapers printed and published locally by a person licensed
+under the Media Services Act". Item 11(2) covers a right to "occupy and
+reside in residential premises". Item 12 also limits education to listed
+institution kinds; the broad `tzMinisterApprovedEducation` subtype remains
+incomplete without an exact listed kind in the owner education path. Item 13(3) lists "Life insurance
+or health insurance"; FA2025 s. 135 adds item 13(7), "Reinsurance", from
+1 July 2025. Item 16 covers "Supply of water, except bottled or canned water";
+item 17 covers passenger transport other than taxis, rental vehicles or boat
+charters. Item 19 names "Funeral services"; item 21 lists "Supply of
+solar panels". FA2024 s. 110 adds
+item 34 sewerage services by a water supply and sanitation authority.
+Item 3(8),(11),(17)-(18) names cow milk, unprocessed edible vegetables,
+wheat or meslin flour and maize flour; item 7(1) names essential human
+and veterinary medicine approved by the responsible Minister.
+Item 17 exempts "The transportation of person by any means of conveyance
+other than taxi cabs, rental cars or boat charters"; FA2025 s. 135(vii)
+substitutes "rental motor vehicles" for "rental cars". The scheduled
+air passenger-fare subtype is for a Mainland domestic passenger supply.
+FA2025 s. 135 narrows only the separate solar-battery wording of item 21.
+FA2026 s. 96 leaves these items unchanged. Held official PDF hashes:
+VAT Act f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def exemptCompanyVat26Active (g : CanonGlobal) : Bool :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.year == 2026 && g.entity == .company && raw.any (fun line =>
+    ["tzPrintedBook", "tzLocalLicensedPrintedNewspaper", "tzUnpackagedWater",
+     "tzPublicBusPassengerFare", "tzResidentialOccupancy",
+     "tzLifeHealthInsurance", "tzReinsurance", "tzFuneralServices",
+     "tzWaterAuthoritySewerage", "tzSolarPanel", "tzPasteurisedCowMilk",
+     "tzWheatMaizeFlour", "tzUnprocessedListedVegetables",
+     "tzMinisterApprovedEssentialMedicine", "tzScheduledAirPassengerFare"].contains (strField line "sub"))
+
+def exemptCompanyVat26Ready (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let raw := arrField co "sales"
+  g.year == 2026 && g.entity == .company && !g.company.sales.isEmpty
+  && raw.size == g.company.sales.length
+  && boolField co "vatMainlandDomestic" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (g.company.sales.zipIdx).all (fun (s, i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    ((s.good == .books && strField line "sub" == "tzPrintedBook")
+      || (s.good == .newspapers && strField line "sub" == "tzLocalLicensedPrintedNewspaper")
+      || (s.good == .water && strField line "sub" == "tzUnpackagedWater")
+      || (s.good == .transport && strField line "sub" == "tzPublicBusPassengerFare")
+      || (s.good == .rent && strField line "sub" == "tzResidentialOccupancy")
+      || (s.good == .insurance && strField line "sub" == "tzLifeHealthInsurance")
+      || (s.good == .insurance && strField line "sub" == "tzReinsurance")
+      || (s.good == .other && strField line "sub" == "tzFuneralServices")
+      || (s.good == .water && strField line "sub" == "tzWaterAuthoritySewerage")
+      || (s.good == .other && strField line "sub" == "tzSolarPanel")
+      || (s.good == .food && strField line "sub" == "tzPasteurisedCowMilk")
+      || (s.good == .food && strField line "sub" == "tzWheatMaizeFlour")
+      || (s.good == .food && strField line "sub" == "tzUnprocessedListedVegetables")
+      || (s.good == .medicines && strField line "sub" == "tzMinisterApprovedEssentialMedicine")
+      || (s.good == .transport && strField line "sub" == "tzScheduledAirPassengerFare"))
+    && dateIn2026 (TzGlobal.tzLineDate line g) && 0 <= s.net && !s.exported)
+
+def exemptCompanyVat26 : Family :=
+  { name := "5111 2026 named exempt domestic supplies", covers := [.vat],
+    run := fun _ g _ =>
+      if exemptCompanyVat26Ready g then
+        [charge .vat "Value Added Tax" (isum (g.company.sales.map (·.net))) id
+          (fun _ => 0) (event := "supplies") (bearer := .consumer)
+          (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110 adds item 34 sewerage; FA2025 s. 135 limits item 9(3) and adds item 13(7) reinsurance from 1 July 2025; FA2026 s. 96 leaves these exemptions unchanged")]
+      else [] }
+
+/-! VAT Act Cap. 148 R.E. 2023 Schedule Part I item 12 exempts a supply of
+"tuition or instruction for students provided by an institution approved by
+the Minister responsible for education, being" an institution in (a)-(e):
+specified schools, colleges/universities, adult/vocational/literacy/technical
+institutions, disability-education institutions or sportsperson-training
+institutions. The named subtype states approval, while separate raw facts
+state tuition or instruction for students and the listed institution kind. Both 2025 and 2026
+keys use item 12; FA2025 s. 135 and FA2026 s. 96 do not change this item.
+National Mainland Tanzania. Held official VAT Act PDF SHA-256
+f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA official Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def educationVatActive (g : CanonGlobal) : Bool :=
+  let basket := arrField g.raw "consumption"
+  let sales := arrField (g.raw.getObjValD "company") "sales"
+  (g.year == 2025 || g.year == 2026)
+  && (basket.any (fun line => strField line "sub" == "tzMinisterApprovedEducation")
+    || sales.any (fun line => strField line "sub" == "tzMinisterApprovedEducation"))
+
+def educationKindListed (line : Lean.Json) : Bool :=
+  ["prePrimarySchool", "primarySchool", "secondarySchool", "technicalCollege",
+   "communityCollege", "university", "adultEducationInstitution",
+   "vocationalTrainingInstitution", "literacyInstitution",
+   "technicalEducationInstitution", "disabilityEducationInstitution",
+   "sportspersonTrainingInstitution"].contains (strField line "vatEducationInstitutionKind")
+
+def educationLineReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
+  strField line "sub" == "tzMinisterApprovedEducation"
+  && boolField line "vatStudentTuitionOrInstruction" false
+  && educationKindListed line
+  && (match isoYmd? (TzGlobal.tzLineDate line g) with
+      | some (y, _, _) => y == g.year && (y == 2025 || y == 2026)
+      | none => false)
+
+def educationVatReady (g : CanonGlobal) : Bool :=
+  if !educationVatActive g then false
+  else if g.entity == .company then
+    let co := g.raw.getObjValD "company"
+    let raw := arrField co "sales"
+    !g.company.sales.isEmpty && raw.size == g.company.sales.length
+      && boolField co "vatMainlandDomestic" false
+      && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+      && (g.company.sales.zipIdx).all (fun (sale, i) =>
+        let line := (raw[i]?).getD Lean.Json.null
+        sale.good == .education && educationLineReady g line
+          && 0 <= sale.net && !sale.exported)
+  else
+    let raw := arrField g.raw "consumption"
+    !g.consumption.isEmpty && raw.size == g.consumption.length
+      && (g.consumption.zipIdx).all (fun (supply, i) =>
+        let line := (raw[i]?).getD Lean.Json.null
+        supply.good == .education && educationLineReady g line
+          && boolField line "vatMainlandDomestic" false
+          && !boolField line "imported" false && 0 <= supply.amount)
+
+def educationVatAmbiguous (g : CanonGlobal) : Bool :=
+  educationVatActive g && !educationVatReady g
+
+def educationVat : Family :=
+  { name := "5111 qualified education supply", covers := [.vat],
+    run := fun _ g _ =>
+      if educationVatReady g then
+        let company := g.entity == .company
+        [charge .vat "Value Added Tax"
+          (if company then isum (g.company.sales.map (·.net)) else isum (g.consumption.map (·.amount)))
+          id (fun _ => 0) (event := if company then "supplies" else "basket")
+          (bearer := .consumer)
+          (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I item 12(a)-(e): tuition or instruction for students by a Minister-approved listed institution; FA2025 s. 135 and FA2026 s. 96 leave item 12 unchanged")]
+      else [] }
+
+/-! VAT Act Cap. 148 R.E. 2023 Schedule Part I item 13 exempts, among
+other kinds, "Insurance premiums for aircraft", "Crop agricultural insurance"
+and "Livestock farming insurance". FA2025 s. 135 adds "Reinsurance" as
+item 13(7); FA2026 s. 96 leaves item 13 unchanged. The broad property-insurance
+subtype does not identify its insured subject or premium class, so the
+ordinary 18 % rate cannot be decided for either 2025 or 2026. Held official
+VAT Act PDF SHA-256 f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def insuranceBroadAmbiguous (g : CanonGlobal) : Bool :=
+  let basket := arrField g.raw "consumption"
+  let sales := arrField (g.raw.getObjValD "company") "sales"
+  (g.year == 2025 || g.year == 2026)
+  && (basket.any (fun line => strField line "sub" == "tzNonlifePropertyInsurance")
+    || sales.any (fun line => strField line "sub" == "tzNonlifePropertyInsurance"))
+
+/-! VAT Act Cap. 148 R.E. 2023 Schedule Part I item 27:
+"A supply of double refined edible oil from locally grown seeds by a local
+manufacturer from 1st July, 2022 to 30th June, 2024." FA2024 s. 110(e),
+FA2025 s. 135(ix) and FA2026 s. 96(a)(iv) successively extend the period
+through 30 June 2027. The supply-by-local-manufacturer condition is separate
+from the oil's seed source. The raw `vatLocalManufacturer` flag must state it.
+Held official PDF SHA-256: VAT Act
+f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def oilVatActive (g : CanonGlobal) : Bool :=
+  let basket := arrField g.raw "consumption"
+  let sales := arrField (g.raw.getObjValD "company") "sales"
+  (g.year == 2025 || g.year == 2026) &&
+    (basket.any (fun line => strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds") ||
+     sales.any (fun line => strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"))
+
+def oilLineDateReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
+  match isoYmd? (TzGlobal.tzLineDate line g) with
+  | some (y, _, _) => y == g.year && (y == 2025 || y == 2026)
+  | none => false
+
+def oilVatReady (g : CanonGlobal) : Bool :=
+  if !oilVatActive g then false
+  else if g.entity == .company then
+    let co := g.raw.getObjValD "company"
+    let raw := arrField co "sales"
+    !g.company.sales.isEmpty && raw.size == g.company.sales.length
+      && boolField co "vatMainlandDomestic" false
+      && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+      && (g.company.sales.zipIdx).all (fun (sale, i) =>
+        let line := (raw[i]?).getD Lean.Json.null
+        sale.good == .food && strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"
+          && boolField line "vatLocalManufacturer" false
+          && oilLineDateReady g line && 0 <= sale.net && !sale.exported)
+  else
+    let raw := arrField g.raw "consumption"
+    !g.consumption.isEmpty && raw.size == g.consumption.length
+      && (g.consumption.zipIdx).all (fun (supply, i) =>
+        let line := (raw[i]?).getD Lean.Json.null
+        supply.good == .food && strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"
+          && boolField line "vatLocalManufacturer" false
+          && boolField line "vatMainlandDomestic" false
+          && !boolField line "imported" false
+          && oilLineDateReady g line && 0 <= supply.amount)
+
+def oilVat : Family :=
+  { name := "5111 qualified local edible-oil supply", covers := [.vat],
+    run := fun _ g _ =>
+      if oilVatReady g then
+        let company := g.entity == .company
+        [charge .vat "Value Added Tax"
+          (if company then isum (g.company.sales.map (·.net)) else isum (g.consumption.map (·.amount)))
+          id (fun _ => 0) (event := if company then "supplies" else "basket")
+          (bearer := .consumer)
+          (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I item 27: double refined edible oil from locally grown seeds supplied by a local manufacturer; FA2024 s. 110(e), FA2025 s. 135(ix), FA2026 s. 96(a)(iv) extend the exemption through 30 June 2027")]
+      else [] }
+
+/-! Stamp Duty Act Cap. 189 R.E. 2023 Schedule item 22(c),
+"for conveyance of agricultural land". Finance Act 2026 s. 69(d)
+replaces the item's TShs. 500 with "0.5% of the value" from 1 July 2026.
+The generic item 22(a)-(b) conveyance bands are not the item 22(c) rate.
+The raw `agricultural` flag distinguishes the land class. A missing flag
+cannot establish which item 22 rate applies. Even a true flag does not establish
+the instrument, exemptions, prior agreement duty or the 2026 value basis.
+Land purchases without an explicit false flag remain incomplete.
+Held official PDF SHA-256: Stamp Duty Act
+de7601d8d59148de2f1503c6bb89989e169f5f35ee43a35839046657dea43a31;
+Finance Act 2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def unresolvedLandStampEvents (g : CanonGlobal) : List String :=
+  let raw := arrField g.raw "purchases"
+  if g.year != 2025 && g.year != 2026 then [] else
+    g.purchases.zipIdx.filterMap fun (p, i) =>
+      let line := (raw[i]?).getD Lean.Json.null
+      let nonagricultural :=
+        match line.getObjVal? "agricultural" with
+        | .ok (.bool false) => true
+        | _ => false
+      if p.kind == .land && !nonagricultural then
+        some s!"purchase {i + 1}"
+      else none
+
+/-! Stamp Duty Act Cap. 189 R.E. 2023 Schedule item 61(a) applies to a
+"TRANSFER, whether with or without consideration" of shares in an incorporated
+company and charges "1 percent of the value of the shares approved by the Board".
+The item also credits a previously stamped sale agreement and has a distinct
+liquidator-transfer amount. A generic purchase price or assessed value does
+not establish Board approval or the kind of transfer instrument. No figure is
+assigned until those facts are supplied. FA2026 s. 69 leaves item 61 unchanged.
+Held official PDF SHA-256: Stamp Duty Act
+de7601d8d59148de2f1503c6bb89989e169f5f35ee43a35839046657dea43a31;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def unresolvedShareStampEvents (g : CanonGlobal) : List String :=
+  if g.year != 2025 && g.year != 2026 then [] else
+    g.purchases.zipIdx.filterMap fun (p, i) =>
+      if p.kind == .unlistedShares then some s!"purchase {i + 1}"
+      else none
+
+def ownerStampFamilies (year : String) (fs : List Family) : List Family :=
+  fs.map fun f =>
+    if (year == "2025" || year == "2026") &&
+       f.name == "4400 Stamp duty on conveyances on sale (immovable property)" then
+      { f with run := fun es g rs =>
+          let blocked := unresolvedLandStampEvents g
+          (f.run es g rs).filter (fun c => !blocked.contains c.event) }
+    else if (year == "2025" || year == "2026") &&
+            f.name == "4400 Stamp duty on transfers of shares (unlisted)" then
+      { f with run := fun es g rs =>
+          let blocked := unresolvedShareStampEvents g
+          (f.run es g rs).filter (fun c => !blocked.contains c.event) }
+    else f
+
+/-! Exact SDL employer exemptions on both year keys.
+Vocational Education and Training Act Cap. 82 R.E. 2023 s. 19(1):
+"The provisions of section 14 shall not apply to" (b) "Diplomatic
+Missions", (c) "the United Nations and its organisations", and (h) "local
+government authority". Finance Act 2024 s. 112 adds only item (k);
+Finance Act 2026 ss. 2, 98 changes only item (a), leaving these three
+categorical exemptions in 2025 and 2026. A raw `sdlExempt:true` with one
+of these exact item citations suppresses the generated charge; another or
+missing item leaves the exemption unclassified (incomplete).
+Held official PDF SHA-256: Cap. 82
+eac6e92d2f04b6782fa6f564fce518d49177d38a3715b247948a16a99b29d71e;
+FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+TRA Acts index: https://www.tra.go.tz/resource-center/8.
+-/
+def sdlExemptionStatus (line : Lean.Json) : Nat :=
+  if !boolField line "sdlExempt" false then 0
+  else if ["19(1)(b)", "19(1)(c)", "19(1)(h)"].contains (strField line "sdlExemptionItem") then 1
+  else 2
+
+def sdlSuppressedEvents (g : CanonGlobal) : List String :=
+  if g.entity == .company then
+    if 0 < g.company.payroll && sdlExemptionStatus (g.raw.getObjValD "company") != 0 then
+      ["payroll"] else []
+  else
+    g.household.adults.zipIdx.filterMap fun (adult, i) =>
+      if 0 < adult.wages && sdlExemptionStatus (adultJson g i) != 0 then
+        some s!"adult {i + 1} wages" else none
+
+def sdlUnclassifiedExemptionNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then
+    if 0 < g.company.payroll && sdlExemptionStatus (g.raw.getObjValD "company") == 2 then
+      ["3000 Skills and Development Levy: payroll: claimed section 19 exemption item not established (incomplete)"]
+    else []
+  else
+    g.household.adults.zipIdx.filterMap fun (adult, i) =>
+      if 0 < adult.wages && sdlExemptionStatus (adultJson g i) == 2 then
+        some s!"3000 Skills and Development Levy: adult {i + 1} wages: claimed section 19 exemption item not established (incomplete)"
+      else none
+
+def ownerSdlFamilies (year : String) (fs : List Family) : List Family :=
+  fs.map fun f =>
+    if (year == "2025" || year == "2026") &&
+       f.name == "3000 Skills and Development Levy (3,5 % of gross monthly emoluments)" then
+      { f with run := fun es g rs =>
+          let blocked := sdlSuppressedEvents g
+          (f.run es g rs).filter (fun c => !blocked.contains c.event) }
+    else f
+
+/-! Excise (Management and Tariff) Act Cap. 147 R.E. 2023 s. 137:
+"Scheduled articles remaining on board and exported in the aircraft or
+vessels in which they are imported, whether as stores or otherwise, shall
+be exempted from liability to the duty." Section 139: an article entered
+under bond for export/transhipment/transit or aircraft/vessel stores and
+proved to the Commissioner General to have been duly exported or so used
+is exempt. Finance Acts 2025 Part VIII and 2026 Part IV leave ss. 137/139
+unchanged. Exact input facts are required; incomplete claims remain incomplete.
+Official held Cap147 PDF SHA-256
+c76627e27923c9d4a4bdced0b1e993b253c386c1f825c2d9227df61c2656fefb;
+FA2025/26 SHA-256 respectively
+a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641,
+ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+-/
+def exciseRawTrue (line : Lean.Json) (key : String) : Bool :=
+  match line.getObjVal? key with | .ok (.bool true) => true | _ => false
+
+def exciseExemptionStatus (line : Lean.Json) : Nat :=
+  match line.getObjVal? "exciseExempt" with
+  | .error _ => 0
+  | .ok (.bool false) => 0
+  | .ok (.bool true) =>
+    let item := strField line "exciseExemptionItem"
+    if item == "137" && exciseRawTrue line "imported" &&
+       ["aircraft", "vessel"].contains (strField line "exciseImportCarrier") &&
+       exciseRawTrue line "exciseRemainedOnBoard" &&
+       exciseRawTrue line "exciseExported" &&
+       exciseRawTrue line "exciseExportedSameCarrier" then 1
+    else if item == "139" && exciseRawTrue line "exciseEnteredUnderBond" &&
+            ["export", "transhipment", "transit", "aircraftStores", "vesselStores"].contains
+              (strField line "exciseBondedPurpose") &&
+            exciseRawTrue line "exciseDulyExportedOrUsed" &&
+            exciseRawTrue line "exciseCommissionerSatisfied" then 1
+    else 2
+  | .ok _ => 2
+
+def exciseExemptionNotes (g : CanonGlobal) : List String :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.filterMap fun (_, i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if exciseExemptionStatus line == 2 then
+      some s!"5121 consumption line {i + 1}: section 137/139 exemption facts not established (incomplete)"
+    else none
+
+/-! Excise (Management and Tariff) Act Cap. 147 R.E. 2023 s. 130(2)
+permits the Minister "by Order published in the Gazette" to remit duty
+"in whole or in part" on imported or purchased goods in the public
+interest. Sections 130(4)-(6) require the relevant approval and Gazette
+order, identified goods, time limit and conditions, and end remission on
+transfer to a person who is not entitled. Finance Act 2026 No. 2 s. 9
+adds s. 146B from 1 July 2026 for qualifying mining construction goods,
+again requiring Cabinet approval and a Gazette order with goods, period
+and conditions; petroleum products are excluded. No individual order is
+established here. An explicit remission claim therefore has no computed
+excise amount until its order and terms are known, on either year key.
+Official held Cap. 147 PDF SHA-256
+c76627e27923c9d4a4bdced0b1e993b253c386c1f825c2d9227df61c2656fefb;
+FA2026 PDF SHA-256
+ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+-/
+def exciseRemissionClaimed (line : Lean.Json) : Bool :=
+  match line.getObjVal? "exciseRemission" with
+  | .error _ => false
+  | .ok (.bool false) => false
+  | .ok _ => true
+
+def exciseRemissionNotes (g : CanonGlobal) : List String :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.filterMap fun (_, i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if exciseRemissionClaimed line && exciseExemptionStatus line != 1 then
+      some s!"5121 consumption line {i + 1}: Gazette remission order, goods, period or entitlement not established (incomplete)"
+    else none
+
+/-! Domestic beer made from 100% locally grown barley, Cap. 147 Fourth Schedule
+HS 2203.00.10/.90. Finance Act 2025 No. 11 s. 34(h) prints old/new
+"Made from 100 % Locally Grown Barley" TZS 620/630 per litre, effective
+1 July 2025 (s. 2). Finance Act 2026 No. 2 ss. 2, 10 prints old/new
+TZS 630/680.40 per litre, effective 1 July 2026. This path requires an
+explicit domestic-production flag and exact barley class. Other classes use
+the existing excise family. Held official PDFs: FA2025 SHA-256
+a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 SHA-256 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+-/
+def localBarleyRule (rate den : Int) (fromDate toDate : String) : ExciseRule :=
+  { good := .beer, sub := "localBarley100", imported := some false,
+    name := "Excise duty (beer, 100% locally grown barley)",
+    perUnitNum := rate, perUnitDen := den,
+    validFrom := fromDate, validTo := toDate,
+    statute := "Excise (Management and Tariff) Act Cap. 147 Fourth Schedule HS 2203.00.10/.90; Finance Act 2025 s. 34(h), Finance Act 2026 s. 10: locally produced beer made from 100% locally grown barley" }
+
+def localBarleyRules (year : String) : List ExciseRule :=
+  if year == "2025" then
+    [localBarleyRule 620 1 "" "2025-07-01",
+     localBarleyRule 630 1 "2025-07-01" ""]
+  else if year == "2026" then
+    [localBarleyRule 630 1 "" "2026-07-01",
+     localBarleyRule 68040 100 "2026-07-01" ""]
+  else []
+
+def localBarleyActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .beer && x.sub == "localBarley100"
+
+def localBarleyCharges (year : String) (g : CanonGlobal) : List Charge :=
+  if year != "2025" && year != "2026" then [] else
+    let raw := arrField g.raw "consumption"
+    (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
+      let line := (raw[i]?).getD Lean.Json.null
+      if s.good == .beer && x.sub == "localBarley100" &&
+         (match line.getObjVal? "imported" with | .ok (.bool false) => true | _ => false) &&
+         (dayOfYear? g.year x.date).isSome &&
+         exciseExemptionStatus line == 0 && !exciseRemissionClaimed line then
+        ((localBarleyRules year).filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
+      else []
+
+def localBarleyFamily (year : String) : Family :=
+  { name := "5121 beer from 100% locally grown barley", covers := [.excise],
+    run := fun _ g _ => localBarleyCharges year g }
+
+def localBarleyNotes (g : CanonGlobal) : List String :=
+  let raw := arrField g.raw "consumption"
+  (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if exciseExemptionStatus line != 0 || exciseRemissionClaimed line then none
+    else if s.good == .beer && x.sub == "localBarley100" &&
+       !(match line.getObjVal? "imported" with | .ok (.bool false) => true | _ => false) then
+      some s!"5121 beer line {i + 1}: domestic production not established (incomplete)"
+    else if s.good == .beer && x.sub == "localBarley100" &&
+            (dayOfYear? g.year x.date).isNone then
+      some s!"5121 beer line {i + 1}: dated supply required for the applicable rate (incomplete)"
+    else none
+
+/-! Imported nonliquid margarine, HS 1517.10.00, under the Cap. 147
+Fourth Schedule. Finance Act 2025 No. 11 ss. 2, 34(a) adds TZS 500/kg
+from 1 July 2025 (old column N/A). Finance Act 2026 No. 2 ss. 2, 10
+raises it to TZS 540/kg from 1 July 2026 (old column 500).
+Original English: "Margarine, excluding liquid margarine — Imported".
+Cap. 147 R.E. 2023 s. 130(2), (4) allows Gazette remissions;
+ss. 137 and 139 exempt goods remaining aboard the importing vessel or
+aircraft and certain bonded exports, transit and stores. This exact
+Mainland import path requires explicit no-remission and no-exemption facts. Held official SHA-256:
+FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7;
+Cap147 c76627e27923c9d4a4bdced0b1e993b253c386c1f825c2d9227df61c2656fefb.
+-/
+def margarineExciseRule (rate : Int) (fromDate toDate : String) : ExciseRule :=
+  { good := .food, sub := "tzImportedNonliquidMargarine", imported := some true,
+    name := "Excise duty (imported nonliquid margarine)",
+    perKgNum := rate, validFrom := fromDate, validTo := toDate,
+    statute := "Excise (Management and Tariff) Act Cap. 147 Fourth Schedule HS 1517.10.00; Finance Act 2025 s. 34(a), Finance Act 2026 s. 10; imported nonliquid margarine by kg, no remission" }
+
+def margarineExciseRules (year : String) : List ExciseRule :=
+  if year == "2025" then [margarineExciseRule 500 "2025-07-01" ""]
+  else if year == "2026" then
+    [margarineExciseRule 500 "" "2026-07-01",
+     margarineExciseRule 540 "2026-07-01" ""]
+  else []
+
+def margarineExciseReady (g : CanonGlobal) (line : Lean.Json) (x : SpendX) : Bool :=
+  (match line.getObjVal? "imported" with | .ok (.bool true) => true | _ => false) &&
+  (match line.getObjVal? "exciseRemission" with | .ok (.bool false) => true | _ => false) &&
+  (match line.getObjVal? "exciseExempt" with | .ok (.bool false) => true | _ => false) &&
+  (match line.getObjVal? "exciseMainland" with | .ok (.bool true) => true | _ => false) &&
+  0 < x.massG && (dayOfYear? g.year x.date).isSome
+
+def margarineExciseCharges (year : String) (g : CanonGlobal) : List Charge :=
+  if year != "2025" && year != "2026" then [] else
+    let raw := arrField g.raw "consumption"
+    (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
+      let line := (raw[i]?).getD Lean.Json.null
+      if s.good == .food && x.sub == "tzImportedNonliquidMargarine" &&
+         margarineExciseReady g line x then
+        let measured := { s with quantity := x.massG }
+        ((margarineExciseRules year).filter (·.appliesTo g.year measured x)).map (·.toCharge g.year measured x)
+      else []
+
+def margarineExciseFamily (year : String) : Family :=
+  { name := "5121 imported nonliquid margarine", covers := [.excise],
+    run := fun _ g _ => margarineExciseCharges year g }
+
+def margarineExciseNotes (g : CanonGlobal) : List String :=
+  let raw := arrField g.raw "consumption"
+  (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if exciseExemptionStatus line != 0 || exciseRemissionClaimed line then none
+    else if s.good == .food && x.sub == "tzImportedNonliquidMargarine" &&
+       !(g.year == 2025 && (dayOfYear? g.year x.date).isSome && x.date < "2025-07-01") &&
+       !margarineExciseReady g line x then
+      some s!"5121 margarine line {i + 1}: Mainland import, positive mass, date, no-remission or no-exemption fact not established (incomplete)"
+    else none
+
+/-! Cap. 147 Fourth Schedule HS 2203.00.10/.90 separates locally produced
+beer "Made from 100 % Locally Grown Barley" from beer "Made from wholly
+or partially Imported Barley" and imported beer. Finance Act 2025 No. 11
+ss. 2, 34(h) and Finance Act 2026 No. 2 ss. 2, 10 print distinct rates
+from 1 July of each year. An unclassified local beer line cannot select
+either domestic rate; a line without its dated supply cannot select a
+half-year rate. The generated families still calculate exact dated classes.
+Held official FA2025/26 PDF SHA-256 respectively
+a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641,
+ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
+-/
+def beerBaseBlocked (g : CanonGlobal) (s : Spend) (x : SpendX) (line : Lean.Json) : Bool :=
+  if s.good != .beer || x.sub == "localBarley100" then false
+  else if (dayOfYear? g.year x.date).isNone ||
+          !(x.date.startsWith s!"{g.year}-") then true
+  else if x.imported then false
+  else !(x.sub == "importedBarley" &&
+    (match line.getObjVal? "imported" with | .ok (.bool false) => true | _ => false))
+
+def beerBaseNotes (g : CanonGlobal) : List String :=
+  let raw := arrField g.raw "consumption"
+  (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if exciseExemptionStatus line != 0 || exciseRemissionClaimed line || s.good != .beer || x.sub == "localBarley100" then none
+    else if (dayOfYear? g.year x.date).isNone ||
+            !(x.date.startsWith s!"{g.year}-") then
+      some s!"5121 beer line {i + 1}: dated supply in the tax year required (incomplete)"
+    else if beerBaseBlocked g s x line then
+      some s!"5121 beer line {i + 1}: domestic production and barley class not established (incomplete)"
+    else none
+
+def ownerExciseFamilies (year : String) (fs : List Family) : List Family :=
+  fs.map fun f =>
+    if (year == "2025" || year == "2026") &&
+       f.name == "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)" then
+      { f with run := fun es g rs =>
+          let raw := arrField g.raw "consumption"
+          (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
+            let line := (raw[i]?).getD Lean.Json.null
+            if exciseExemptionStatus line != 0 || exciseRemissionClaimed line || beerBaseBlocked g s x line then []
+            else
+              let one := { g with consumption := [s] }
+              let one := { one with raw := g.raw.setObjVal! "consumption" (Lean.Json.arr #[line]) }
+              (f.run es one rs).filter (fun c => c.event != "localBarley100") }
+    else f
+
+def ownerVatFamilies (m : GlobalModel) : List Family :=
+  m.families.map fun f =>
+    if (m.year == "2025" || m.year == "2026") && f.name == "5111 Value Added Tax" then
+      { f with run := fun es g rs =>
+          if educationVatActive g || insuranceBroadAmbiguous g || exemptCompanyVat26Active g || oilVatActive g then [] else f.run es g rs }
+    else f
+
+def withOwner (m : GlobalModel) : GlobalModel :=
+  { m with
+    families := ownerExciseFamilies m.year (ownerStampFamilies m.year (ownerSdlFamilies m.year (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily m.year, margarineExciseFamily m.year, ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat],
+    unsupported := fun args g =>
+      (if oilVatActive g || educationVatReady g then
+        (ordinaryCashNotes26 m args g).filter (fun n =>
+          !(n.startsWith "5111 incomplete: qualified Mainland2025" ||
+            n.startsWith "VAT Act Cap. 148 Schedule (exemptions) not read" ||
+            n.startsWith "VAT Act Cap. 148 s. 5 (6)"))
+       else ordinaryCashNotes26 m args g) ++
+      (if oilVatActive g && !oilVatReady g then
+        ["5111 edible-oil supply: local manufacturer or other exemption facts not established (incomplete)"] else []) ++
+      (if !(unresolvedLandStampEvents g).isEmpty then
+        ["4400 land conveyance: agricultural class, instrument, exemption or value facts not established (incomplete)"] else []) ++
+      (if !(unresolvedShareStampEvents g).isEmpty then
+        ["4400 unlisted-share transfer: Board-approved value or instrument facts not established (incomplete)"] else []) ++
+      (if educationVatAmbiguous g then
+        ["5111 education supply: tuition or listed institution kind not established (incomplete)"] else []) ++
+      (if insuranceBroadAmbiguous g then
+        ["5111 nonlife property insurance: insured subject or premium class not given (incomplete)"] else []) ++
+      (if exemptCompanyVat26Active g && !exemptCompanyVat26Ready g then
+        ["5111 2026 named exempt company supplies: mixed or incomplete exemption facts (incomplete)"] else []) ++
+      (if m.year == "2025" || m.year == "2026" then
+        vehicleTaxUnknown "HIV Response Levy on first registration" (levyTaxes m.year) g ++ unhandledVehicleKinds m.year g ++
+        motorcycleRegistrationNotes m.year g ++ localBarleyNotes g ++ beerBaseNotes g ++ margarineExciseNotes g ++ exciseExemptionNotes g ++ exciseRemissionNotes g ++ sdlUnclassifiedExemptionNotes g
+       else []) }
+
+def dated (d : DatedModel) : DatedModel :=
+  { d with base := withOwner d.base, years := d.years.map withOwner }
+
+end TzGlobal.Owner

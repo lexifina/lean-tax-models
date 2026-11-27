@@ -14,8 +14,8 @@ Fiscal text was not reached (no archived copy of a consolidated code).
   medicinales y farmacéuticos especificados en el Capítulo 30 del Arancel"; b 5 (art. 81) "el transporte marítimo y
   terrestre de pasajeros".
 * **Parágrafo 9** (art. 84): no taxpayer whose gross annual income is below "treinta y seis mil balboas (B/.36,000.00)".
-* The rest of the Parágrafo 8 exemptions (food, health, education, financial services, residential rent, electricity)
-  is in the parts of the Código Fiscal that Ley 8 does not reprint: those goods are charged at 7 % (upper bound, flagged).
+* The rest of the Parágrafo 8 exemptions (health, education, financial services, residential rent, water)
+  is in the parts of the Código Fiscal that Ley 8 does not reprint: remaining unresolved categories are charged at 7 % (upper bound, flagged).
 
 **Revision of 2026-11-21, ISC on alcoholic drinks:** Ley 15 de 2013 (G.O. 12 March 2013; Legispan text in
 lexifina/panama-law `ley/2013/0015`) art. 1 adds **art. 7-A to Ley 45 de 1995**; arts. 2, 5, 6 make it the rule for
@@ -33,14 +33,15 @@ namespace PaGlobal.Consumption
 open TaxKernel TaxKernel.Global AmerCommon PaGlobal
 
 def vat : Vat :=
-  { name := "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)", standard := 700, reduced := 1000, reduced2 := 1500, threshold := 36000,
+  -- The kernel uses ≤ threshold; 35,999 is the greatest whole-unit annual income below the statutory B/.36,000.
+  { name := "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)", standard := 700, reduced := 1000, reduced2 := 1500, threshold := 35999,
     classOf := fun gd => match gd with
       | .beer | .wine | .spirits | .hotels => .reduced
       | .cigarettes | .tobaccoOther => .reduced2
-      | .petrol | .diesel | .medicines | .transport => .exempt
+      | .food | .electricity | .insurance | .petrol | .diesel | .medicines | .transport => .exempt
       | _ => .standard }
 
-def vatStatute : String := "Código Fiscal art. 1057-V Parágrafo 6 (7 %; 10 % alcohol and lodging; 15 % tobacco), Parágrafo 8 a 5, a 14, b 5 (exempt), Parágrafo 9 (B/.36,000), as amended by Ley 8 de 2010 arts. 76, 79-81, 84"
+def vatStatute : String := "Código Fiscal art. 1057-V Parágrafo 6 (7 %; 10 % alcohol and lodging; 15 % tobacco), Parágrafo 8 a 6: food products exempt (Ley 6 de 2005 art. 39); a 5, a 14, b 5, b 6, b 11 (exempt), Parágrafo 9 (B/.36,000), as amended by Ley 8 de 2010 arts. 76, 79-81, 84"
 
 def vatF : Family := vatFamily "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)" vat vatStatute .vat .central
 
@@ -62,9 +63,13 @@ def isc2025 : List ExciseRule :=
       perUnitNum := 65, perUnitDen := 10, onPureAlcohol := true,
       minAbvBp := 0, maxAbvBp := 10000, statute := "Panama Law438/14June2024 arts7,10 replaces Law45/1995 art7-A: B/.0.065 per alcohol degree per litre, effective15June2024. For 2025 ordinary taxable beer,wine and spirits the rate is B/.6.50/litre of pure alcohol; former price/strength bands are removed. https://dgi.mef.gob.pa/LDRd/Leyes/LEY-438-14-JUNIO-2024.pdf" }
 
+/-- The 2024 amendment also applies in 2026. -/
+def isc2026 : List ExciseRule :=
+  isc2025.map fun r => { r with statute := r.statute ++ "; 2026: the same Ley 438 de 2024 rate" }
+
 def exciseF : Family :=
   let original := exciseRuleFamily "Impuesto Selectivo al Consumo (bebidas alcohólicas)" isc
-  { original with run := fun _ g _ => exciseRuleCharges (if g.year == 2025 then isc2025 else isc) g }
+  { original with run := fun _ g _ => exciseRuleCharges (if g.year == 2025 then isc2025 else if g.year == 2026 then isc2026 else isc) g }
 
 
 def families : List Family := [vatF, exciseF]
@@ -75,15 +80,15 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .food || s.good == .health || s.good == .education || s.good == .financial || s.good == .rent || s.good == .electricity || s.good == .water || s.good == .insurance) "Parágrafo 8 exemptions outside Ley 8 de 2010 (food, health, education, financial services, rent, utilities) not held: charged at 7 % (upper bound)"
+  when (g.consumption.any fun s => s.good == .health || s.good == .education || s.good == .financial || s.good == .rent || s.good == .water) "Parágrafo 8 exemptions outside Ley 8 de 2010 (health, education, financial services, rent, utilities) not held: charged at 7 % (upper bound)"
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel || s.good == .nonAlcoholic) "ISC on tobacco (Ley 69 de 2009), soft drinks and the fuel consumption tax not modelled"
-  ++ when (g.year != 2025 && (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits)) "alcohol ISC: the table for a wholesale price under B/. 18.00 a litre is charged (above it B/. 0.105 per degree); a line without abvBp is not charged; amendments after 2019 not checked"
+  ++ when (g.year != 2025 && g.year != 2026 && (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits)) "alcohol ISC: the table for a wholesale price under B/. 18.00 a litre is charged (above it B/. 0.105 per degree); a line without abvBp is not charged; amendments after 2019 not checked"
 
 #guard vat.embedded { good := .clothing, amount := 1070 } == 70
 #guard vat.embedded { good := .spirits, amount := 1100 } == 100
 #guard vat.embedded { good := .cigarettes, amount := 1150 } == 150
 #guard vat.embedded { good := .petrol, amount := 1070 } == 0
-#guard vat.threshold == 36000
+#guard vat.threshold == 35999
 -- 10 litres of beer at 4.8 % vol: 10 x 0.1325 = 1.325 -> 1; at 5 %: 0.5 l pure x 4.00 = 2; 2 litres of rum at 40 %: 0.8 l x 6.20 = 4.96 -> 4
 #guard ((isc.filter (·.appliesTo 2025 { good := .beer, amount := 30, quantity := 10000, abvBp := 480 } {})).map (·.dutyOn { good := .beer, amount := 30, quantity := 10000, abvBp := 480 } {})) == [1]
 #guard ((isc.filter (·.appliesTo 2025 { good := .beer, amount := 30, quantity := 10000, abvBp := 500 } {})).map (·.dutyOn { good := .beer, amount := 30, quantity := 10000, abvBp := 500 } {})) == [2]

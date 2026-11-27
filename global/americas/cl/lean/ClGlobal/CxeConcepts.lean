@@ -6,7 +6,6 @@ import TaxKernel.Global2.MultiYear
 
 Statutes wired for CL (concept inputs on a company line; cover/CXE/CONCEPTS.md):
 * participation exemption, dividends: Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país)
-* participation exemption, gains on shares: Ley sobre Impuesto a la Renta art. 107 (ganancias de capital de acciones de sociedades anónimas abiertas con presencia bursátil son ingreso no renta; Law 21.850 restored this regime); art. 17 N° 8 letra a) (exención de impuesto por mayor valor en acciones)
 * R&D: Ley 20.241 art. 1 (35 % of certified R&D expenditure as a credit; 15 000 UTM limit not modelled)
 * donations: Ley sobre Impuesto a la Renta art. 31 N° 7 (donaciones para programas de instrucción básica, media, técnica, profesional o universitaria gratuitas en el país y a Bomberos, Fondo de Solidaridad Nacional y otros: gasto aceptado sólo en cuanto no excedan del 2 % de la renta líquida imponible; the alternative limit of 1,6 por mil of the capital propio and the donations of special laws not modelled)
 * dividends from companies resident elsewhere: Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)
@@ -28,7 +27,7 @@ older key, the concept key is passed to that key (`alias`). -/
 
 def cKeys : List String :=
   ["participationHeldDays", "participationCost", "shareGain", "ipRegimeIncome", "ipNexusBp", "shippingProfit",
-   "netTonnage", "groupLossClaimed", "groupStakeBp", "incentiveYear", "rdSpend", "ringFencedLoss",
+   "netTonnage", "groupLossClaimed", "groupStakeBp", "groupLossSource", "incentiveYear", "rdSpend", "ringFencedLoss",
    "turnoverRegime", "distributedBp", "patronageRefunds", "shareholderLoans", "shareholderLoanRateBp",
    "charitableDonations", "qualifyingEquity", "associatedCompanies", "acquiredIntangiblesCost", "foreignSourceProfit", "liquidationGain"]
 
@@ -51,6 +50,8 @@ structure Part where
   /-- dividends from a company resident elsewhere: the relief needs a tax rate on profits in the payer's country of
   at least this (`dividendSourceTaxRateBp`; 0 or absent: not given, the condition reads as met) -/
   minSourceRateBp : Int := 0
+  /-- enum facts that can establish an alternative treaty route when the stated foreign source rate is below the threshold -/
+  sourceRateOverrideValues : List (String × List String) := []
   /-- no relief for the part of the dividends that the payer deducted (`dividendsDeductibleAtSource`) -/
   antiHybrid : Bool := false
   /-- no relief for shares in a company whose assets are mainly immovable property (`participationPropertyRich`) -/
@@ -77,6 +78,8 @@ structure Ton where
 structure Grp where
   minStakeBp : Int
   lossShareBp : Int := 10000
+  /-- cap on foreign group loss as a share of the domestic group income represented by profit; -1: none -/
+  foreignCapProfitBp : Int := -1
   statute : String
 /-- statutory tax holiday: (first year, last year, share of the profit exempt) -/
 structure Hol where
@@ -219,7 +222,8 @@ def partBp (r : Part) (co : Json) : Int :=
       if ok then max best t.2.2.2 else best) 0
 
 def srcOk (r : Part) (co : Json) : Bool :=
-  num co "dividendSourceTaxRateBp" == 0 || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp")
+  !has co "dividendSourceTaxRateBp" || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp") ||
+    (!r.sourceRateOverrideValues.isEmpty && r.sourceRateOverrideValues.all (fun (key, values) => values.contains (strField co key)))
 def propOk (r : Part) (co : Json) : Bool := !(r.noPropertyRich && boolField co "participationPropertyRich")
 def hybOf (r : Part) (co : Json) (x : Int) : Int :=
   if r.antiHybrid then pos (x - pos (num co "dividendsDeductibleAtSource")) else x
@@ -347,7 +351,11 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let e2 := e1 + eReit
   let eGrp := match p.grp with
     | some r => if has co "groupLossClaimed" && decide (r.minStakeBp ≤ num co "groupStakeBp") then
-        min (bpOf (pos (num co "groupLossClaimed")) r.lossShareBp) (leftOf base0 e2 a1) else 0
+        let claimed := bpOf (pos (num co "groupLossClaimed")) r.lossShareBp
+        let bounded := if r.foreignCapProfitBp >= 0 && strField co "groupLossSource" == "foreign" then
+          if has co "foreignGroupLosses" then 0 else min claimed (bpOf (pos (num co "profit")) r.foreignCapProfitBp)
+          else claimed
+        min bounded (leftOf base0 e2 a1) else 0
     | none => 0
   let e3 := e2 + eGrp
   let eHol := match p.hol with
@@ -462,7 +470,6 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 /-- the 2025 model -/
 def params : P :=
   { div := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país)" },
-    gain := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley sobre Impuesto a la Renta art. 107 (ganancias de capital de acciones de sociedades anónimas abiertas con presencia bursátil son ingreso no renta; Law 21.850 restored this regime); art. 17 N° 8 letra a) (exención de impuesto por mayor valor en acciones)" },
     rd := some { creditBp := 3500, tax := "Crédito I+D", statute := "Ley 20.241 art. 1 (35 % of certified R&D expenditure as a credit; 15 000 UTM limit not modelled)" },
     don := some { capProfitBp := 200, statute := "Ley sobre Impuesto a la Renta art. 31 N° 7 (donaciones para programas de instrucción básica, media, técnica, profesional o universitaria gratuitas en el país y a Bomberos, Fondo de Solidaridad Nacional y otros: gasto aceptado sólo en cuanto no excedan del 2 % de la renta líquida imponible; the alternative limit of 1,6 por mil of the capital propio and the donations of special laws not modelled)" },
     fdiv := some { tiers := [], statute := "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)" } }
@@ -470,7 +477,6 @@ def params : P :=
 /-- the 2026 key -/
 def params26 : P :=
   { div := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país)" },
-    gain := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley sobre Impuesto a la Renta art. 107 (ganancias de capital de acciones de sociedades anónimas abiertas con presencia bursátil son ingreso no renta; Law 21.850 restored this regime); art. 17 N° 8 letra a) (exención de impuesto por mayor valor en acciones)" },
     rd := some { creditBp := 3500, tax := "Crédito I+D", statute := "Ley 20.241 art. 1 (35 % of certified R&D expenditure as a credit; 15 000 UTM limit not modelled)" },
     don := some { capProfitBp := 200, statute := "Ley sobre Impuesto a la Renta art. 31 N° 7 (donaciones para programas de instrucción básica, media, técnica, profesional o universitaria gratuitas en el país y a Bomberos, Fondo de Solidaridad Nacional y otros: gasto aceptado sólo en cuanto no excedan del 2 % de la renta líquida imponible; the alternative limit of 1,6 por mil of the capital propio and the donations of special laws not modelled)" },
     fdiv := some { tiers := [], statute := "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)" } }
@@ -479,8 +485,6 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"dividendsReceived\":190000000,\"participationBp\":2500,\"participationHeldDays\":800,\"participationCost\":28500000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 190000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"dividendsReceived\":190000000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 190000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"shareGain\":285000000,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 285000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"shareGain\":285000000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 285000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"rdSpend\":380000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"charitableDonations\":142500000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 120650000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4750000000,\"profit\":950000000,\"employees\":50,\"payroll\":950000000,\"dividendsReceived\":190000000,\"foreignDividendsReceived\":114000000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":47500000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 76000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)

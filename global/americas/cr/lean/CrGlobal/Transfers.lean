@@ -16,7 +16,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupported (_ : List String) (_g : CanonGlobal) : List String :=
   []
 
 

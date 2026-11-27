@@ -49,12 +49,12 @@ def boolOf (j : Json) (k : String) : Bool :=
 /-- One taxpayer's inputs (cents). `ex` = "21A" | "23A" | "" (ITL art. 8 first-employment exemptions; a status the
 input states, not an election). -/
 structure Person where
+  age : Nat := 40
   w : Int := 0
   s : Int := 0
   p : Int := 0
   i : Int := 0
   d : Int := 0
-  dPre : Int := 0
   r : Int := 0
   g : Int := 0
   c : Int := 0
@@ -105,11 +105,11 @@ def sdc (o : Opts) (x : Person) : Int × Int × Int :=
   if o.nonDom then (0, 0, 0) else
   let total := x.w + x.s + x.p + x.i + x.d + x.r
   let ir := if total ≤ sdcInterestLowLimit then sdcInterestLow else sdcInterest
+  -- The current SDC Law charges dividends (art. 3) and interest (art. 3Β);
+  -- the 2025 rent charge in art. 3(2)(δ) is absent in the 2026 consolidation.
   -- Y2026: SDC on dividends 5 % from 2026-01-01 (Law 245(I)/2025)
-  -- NVG (2026-11-25): dividends of a Cypriot company paid to 31.12.2031 out of profits of tax years up to 2025 keep 17 %
-  -- (transitional rule of the 2026 reform; EY Global Tax Alert 2026-0140): the part given in `dividendsFromPre2026Profits`
-  let pre := min (pos x.d) (pos x.dPre)
-  ((if o.year == 2026 then mulBp (pos x.d - pre) 500 + mulBp pre sdcDividend else mulBp (pos x.d) sdcDividend), mulBp (pos x.i) ir, divR .halfUp (pos x.r * sdcRentBase * sdcRent) 100000000)
+  (mulBp (pos x.d) (if o.year == 2026 then 500 else sdcDividend), mulBp (pos x.i) ir,
+    if o.year == 2026 then 0 else divR .halfUp (pos x.r * sdcRentBase * sdcRent) 100000000)
 
 /-- Income tax on taxable income `ti` (cents), Second Schedule 1(β). -/
 def scaleTax (ti : Int) : Int := divR .halfUp (scale2025.ticks ti) 10000
@@ -132,7 +132,12 @@ structure PersonOut where
 
 def person (o : Opts) (x : Person) : PersonOut :=
   let ex := exemption x.ex x.w
-  let si := siEmployee o x.w + siSelf o x.w x.s
+  -- SIL 59(I)/2010 arts. 2 and 16: "καμιά εισφορά δεν καταβάλλεται ...
+  -- μεταγενέστερη ... τη συντάξιμη ηλικία"; ordinarily "εξήντα πέντε (65) ετών".
+  -- The extension for unmet pension conditions (up to age 68) cannot be decided
+  -- from an annual age alone, and is reported in `unsupported` below.
+  -- Applied to the 2025 source and its generated 2026 copy.
+  let si := if x.age >= 65 then 0 else siEmployee o x.w + siSelf o x.w x.s
   let (ge, gi) := gesy x.w x.s x.p x.i x.d x.r
   let rentNet := x.r - mulBp x.r rentDeduction
   let inc := (x.w - ex) + x.s + x.p + rentNet
@@ -175,8 +180,8 @@ def people (c : Canon) : List Person :=
   let share (k : String) (idx : Nat) : Int :=
     if n ≤ 1 then tot k else if idx = 0 then half1 (tot k) else half2 (tot k)
   (adults.zipIdx).map fun (a, idx) =>
-    { w := centsOf a "wages", s := centsOf a "selfEmployment", p := centsOf a "pension",
-      i := share "interest" idx, d := share "dividends" idx, dPre := share "dividendsFromPre2026Profits" idx, r := share "rentalIncome" idx,
+    { age := (a.getObjValAs? Nat "age").toOption.getD 40, w := centsOf a "wages", s := centsOf a "selfEmployment", p := centsOf a "pension",
+      i := share "interest" idx, d := share "dividends" idx, r := share "rentalIncome" idx,
       g := share "capitalGains" idx, c := share "charitable" idx, pc := share "pensionContributions" idx,
       ex := strOf a "cyFirstEmployment" }
 
@@ -217,6 +222,10 @@ def outWith (args : List String) (c : Canon) : Out :=
       "self-employed SI notional minimum incomes", "child benefit: asset test, residence test, previous-year income",
       "children 18-20 in education / National Guard", "SDC deemed dividend distribution (company side)",
       "monthly SI ceiling with a 13th salary (annual cap used)"] ++
+      (if ps.any (fun x => x.age >= 65 && (x.w > 0 || x.s > 0)) then
+        ["SIL art. 16: SI after ordinary pensionable age not computed; pension-qualification extension to at most 68 and exact birthday are not inputs"] else []) ++
+      (if o.year == 2026 && ps.any (fun x => x.s > 0) then
+        ["HRDA fee for self-employed from 6 April 2026: insurable-earnings ceiling and earning period not computed (Κ.Δ.Π. 128/2026 regs. 5(3), 11)"] else []) ++
       (if o.year < 2025 then ["tax year " ++ toString o.year ++ ": SI rates and ceiling, child and single-parent benefit amounts and limits are year-specific; SDC rates and the art. 8(21Α)/(23Α) statuses use the 2025 text (the 23Α threshold changed in 2022)"] else []))
 
 def out (c : Canon) : Out := outWith [] c

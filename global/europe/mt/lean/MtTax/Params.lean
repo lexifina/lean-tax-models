@@ -37,12 +37,12 @@ def parentSched : Schedule := Schedule.ofList [(0, 0), (13000, 1500), (17500, 25
 
 /-- The statute's own formula ("multiplying the chargeable income by r% and then subtracting €s"), in cents, for a
 table with zero band up to `t1`, 15 % up to `t2`, 25 % up to `t3`, 35 % above, subtractions `s2 s3 s4` (euros).
-At exactly `t2` and `t3` the YA 2026 wording ("exceeds X but is less than Y" / "exceeds Y") names no formula (see
-FINDINGS F4); we use the upper one, which gives the same amount because the table is continuous. -/
+The enacted wording omits equality at the inner limits (see FINDINGS F4). Malta's TEDB income-year 2025 and
+2026 tables include each upper limit in its band; this matters for YA 2027 art. 56(1)(b)(iv) at €60,000. -/
 def formulaCents (t1 t2 t3 s2 s3 s4 : Int) (x : Int) : Int :=
   if x ≤ t1 then 0
-  else if x < t2 then 15 * x - 100 * s2
-  else if x < t3 then 25 * x - 100 * s3
+  else if x ≤ t2 then 15 * x - 100 * s2
+  else if x ≤ t3 then 25 * x - 100 * s3
   else 35 * x - 100 * s4
 
 def marriedFormula : Int → Int := formulaCents 15000 23000 60000 2250 4550 10550

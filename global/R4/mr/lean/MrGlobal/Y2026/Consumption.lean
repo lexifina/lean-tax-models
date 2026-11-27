@@ -1,4 +1,5 @@
 import MrGlobal.Model
+import MrGlobal.Y2026.Climate
 
 /-! # Mauritania 2026: the petroleum taxe de consommation of LF 2026
 
@@ -34,12 +35,14 @@ def excise26 : Family :=
   { name := "5121 Taxe de consommation", covers := [.excise],
     run := fun a g p =>
       (R4.exciseFamily "Taxe de consommation" accNonFuel26).run a g p ++
-      (Family.dated "5121 Taxe de consommation" [.excise] fuelVersions).run a g p }
+      (Family.dated "5121 Taxe de consommation" [.excise] fuelVersions).run a g p ++
+      climateCharges26 g }
 
 def notes26 (g : CanonGlobal) : List String :=
   (if g.consumption.isEmpty then [] else
     ["VAT exemptions not read; LF 2026 art. 3.2.5: utility (non-smart) phones 85.17.14 at 0 % VAT at import: not modelled (no phone purchase kind)",
-     "CGI art. 263: sparkling wine 229 %, ordinary petrol, imported mineral water 80 % and dairy products not separable from the basket lines (still wine, premium petrol taken); the climate contribution (800 MRU per tonne of CO2, LF 2026) is not modelled"]) ++
+     "CGI art. 263: sparkling wine 229 %, ordinary petrol, imported mineral water 80 % and dairy products not separable from the basket lines (still wine, premium petrol taken)"]) ++
+  climateNotes26 g ++
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
     Family.datedUnknown "CGI art. 263 petroleum excise:1-14Januarycarried forward,2026unverified; existing2025amountsretained" fuelVersions g else [])
 

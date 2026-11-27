@@ -12,12 +12,12 @@ Rates (effective July 1, 2025)" (archived 2025-07-03) and CDTFA "Tax Rates - Spe
 * **Sales tax, City of Los Angeles 9.750 %** (CDTFA table: state, county, city and district parts together). Food for
   home consumption, prescription medicines, utilities and services are outside or exempt (R&TC §§ 6359, 6369, 6353:
   not read; categories from the structure of the tax on tangible personal property, flagged).
-* **Federal**: § 4081 (a) (2) (A) gasoline "18.3 cents per gallon", diesel "24.3 cents per gallon", (B) + 0.1 cent
+* **Federal**: § 4081 (a) (2) (A) ordinary gasoline "18.3 cents per gallon", aviation gasoline "19.3 cents per gallon", diesel "24.3 cents per gallon", (B) + 0.1 cent
   (LUST); § 5701 (b) (1) cigarettes "$50.33 per thousand"; § 5001 (a) (1) "$13.50 on each proof gallon" (a proof gallon
   is half a gallon of pure alcohol); § 5041 (b) (1) still wine up to 16 % "$1.07 per wine gallon"; § 5051 (a) (1) beer
   "$18 on any barrels … to which clause (i) does not apply" ($16 on a brewer's first 6 million barrels: flagged).
-* **California** (CDTFA "Sales Tax Rates for Fuels"): gasoline $0.596/gallon for 07/2024-06/2025 and
-  $0.612/gallon for 07/2025-06/2026; diesel $0.454 and $0.466. The model selects the excise rate by the event date;
+* **California** (CDTFA "Sales Tax Rates for Fuels"): ordinary gasoline $0.596/gallon for 07/2024-06/2025 and
+  $0.612/gallon for 07/2025-06/2026; aviation gasoline $0.186 and $0.190; diesel $0.454 and $0.466. The model selects the excise rate by the event date;
   the rate-table periods implement R&TC §§ 7360(d), 60050(c). Cigarettes remain $0.1435/stick ($2.87/pack of 20s);
   beer and wine $0.20, distilled spirits (100 proof or less) $3.30 per wine gallon.
 * One US gallon = 3.785411784 litres; a barrel = 31 gallons.
@@ -36,7 +36,18 @@ def vat : Vat :=
 
 def vatStatute : String := "CDTFA rate table eff. 2025-07-01: City of Los Angeles 9.750 %"
 
-def vatF : Family := vatFamily "5112 California sales and use tax" vat vatStatute .salesTax .state
+/-- Select City of Los Angeles sales tax only for basket lines with that purchase place. -/
+def citySalesFamily (f : Family) : Family :=
+  { f with run := fun args g prev =>
+      let js := match g.raw.getObjValD "consumption" with
+        | .arr a => a.toList
+        | _ => []
+      let lines := if js.length == g.consumption.length then
+        ((g.consumption.zip js).filter fun (_, j) => strField j "salesTaxCity" == "Los Angeles").map (·.1)
+        else []
+      f.run args { g with consumption := lines } prev }
+
+def vatF : Family := citySalesFamily (vatFamily "5112 California sales and use tax" vat vatStatute .salesTax .state)
 
 /-- litres per US gallon × 10^9 -/
 def galL : Int := 3785411784
@@ -112,17 +123,109 @@ def federalTobaccoClasses : List ExciseRule :=
      perUnitNum := 4026, perUnitDen := 10000, minUnitPrice := 4026, priceDen := 5275,
      statute := "26 U.S.C. § 5701(a)(2): cigars over 3 pounds per thousand, 52.75% of sale price, capped at $0.4026 per cigar" }]
 
-def exciseWith (ca : List ExLine) : Family :=
+/-- Explicit aviation gasoline needs the separate federal § 4081(a)(2)(A)(ii), (B) rate. -/
+def federalAviation : ExLine :=
+  { good := .petrol, name := "Federal excise (aviation gasoline)", num := 194000000, den := galL,
+    statute := "26 U.S.C. § 4081(a)(2)(A)(ii), (B): aviation gasoline 19.3 cents plus 0.1 cent LUST per gallon" }
+
+/-- Ordinary gasoline excludes the explicitly identified aviation class. -/
+def nonAviationGasolineSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  if js.length == g.consumption.length then
+    ((g.consumption.zip js).filter fun (s, j) =>
+      !(s.good == .petrol && strField j "sub" == "aviationGasoline")).map (·.1)
+  else []
+
+def federalAviationSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  if js.length == g.consumption.length then
+    ((g.consumption.zip js).filter fun (s, j) =>
+      s.good == .petrol && strField j "sub" == "aviationGasoline").map (·.1)
+  else []
+
+/-- CDTFA's separately published aviation rate for one fiscal period. -/
+def caAviationFuel (num : Int) (period : String) : ExLine :=
+  { good := .petrol, name := "California aviation gasoline tax", num := num, den := galL,
+    statute := s!"Cal. R&TC § 7360(a), (b), (c), (d): subdivisions (b), (c) exclude aviation gasoline; CDTFA Excise Tax Rate for Aviation Gasoline: {period}" }
+
+def caAviation2024_25 : ExLine := caAviationFuel 186000000 "07/2024-06/2025 $0.186 per gallon"
+def caAviation2025_26 : ExLine := caAviationFuel 190000000 "07/2025-06/2026 $0.190 per gallon"
+
+/-- A dated state fuel event needs a valid top-level date; an item date cannot select a whole Family.dated version. -/
+def californiaFuelDateUnavailable (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  (arrField g.raw "consumption").toList.any fun j =>
+    strField j "fuelTaxState" == "CA" &&
+    (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (strField j "fuelTaxEvent") &&
+    ((dateKey? d).isNone || (strField j "date" != "" && strField j "date" != d))
+
+/-- California fuel levies need a stated in-state taxable event and a matching transaction date. -/
+def californiaFuelSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  let d := strField g.raw "date"
+  if js.length == g.consumption.length && (dateKey? d).isSome then
+    ((g.consumption.zip js).filter fun (s, j) =>
+      strField j "fuelTaxState" == "CA" &&
+      (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (strField j "fuelTaxEvent") &&
+      (strField j "date" == "" || strField j "date" == d) &&
+      !(s.good == .petrol && strField j "sub" == "aviationGasoline")).map (·.1)
+  else []
+
+def californiaAviationFuelSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  let d := strField g.raw "date"
+  if js.length == g.consumption.length && (dateKey? d).isSome then
+    ((g.consumption.zip js).filter fun (s, j) =>
+      s.good == .petrol && strField j "sub" == "aviationGasoline" &&
+      strField j "fuelTaxState" == "CA" &&
+      (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (strField j "fuelTaxEvent") &&
+      (strField j "date" == "" || strField j "date" == d)).map (·.1)
+  else []
+
+/-- California beer and wine excise needs an actual in-state sale by a statutory seller. -/
+def californiaBeerWineSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  if js.length == g.consumption.length then
+    ((g.consumption.zip js).filter fun (_, j) =>
+      strField j "alcoholSaleState" == "CA" &&
+      (["manufacturer", "wineGrower", "importer"] : List String).contains (strField j "alcoholSellerRole")).map (·.1)
+  else []
+
+/-- The California spirits line uses the ordinary-rate in-state sale with a named seller. -/
+def californiaSpiritsSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  if js.length == g.consumption.length then
+    ((g.consumption.zip js).filter fun (_, j) =>
+      strField j "alcoholSaleState" == "CA" &&
+      (["manufacturer", "distilledSpiritsManufacturerAgent", "brandyManufacturer", "rectifier", "wholesaler"] : List String).contains (strField j "alcoholSellerRole") &&
+      0 < intField j "abvBp" && intField j "abvBp" <= 5000).map (·.1)
+  else []
+
+/-- California cigarette distribution requires a stated untaxed event in the state. -/
+def californiaCigaretteSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  if js.length == g.consumption.length then
+    ((g.consumption.zip js).filter fun (_, j) =>
+      strField j "cigaretteDistributionState" == "CA" &&
+      (["untaxedSale", "untaxedUse", "untaxedRetailStock"] : List String).contains (strField j "cigaretteDistributionEvent")).map (·.1)
+  else []
+
+def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
   { name := "5121 federal and California excises", covers := [.excise],
-    run := fun _ g _ => exciseCharges (federal.filter (fun e => e.good != .wine)) g.consumption
+    run := fun _ g _ => exciseCharges (federal.filter (fun e => e.good != .wine)) (nonAviationGasolineSpends g)
+      ++ exciseCharges [federalAviation] (federalAviationSpends g)
       ++ exciseRuleCharges federalWine g
       ++ exciseRuleCharges federalTobaccoClasses g true
-      ++ (exciseCharges ca g.consumption).map fun c => { c with level := .state } }
+      ++ ((exciseCharges (ca.filter fun e => e.good == .petrol || e.good == .diesel) (californiaFuelSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges [aviation] (californiaAviationFuelSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges (ca.filter fun e => e.good == .wine || e.good == .beer) (californiaBeerWineSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges (ca.filter fun e => e.good == .spirits) (californiaSpiritsSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges (ca.filter fun e => e.good == .cigarettes) (californiaCigaretteSpends g)).map fun c => { c with level := .state }) }
 
 def exciseF : Family :=
   Family.dated "5121 federal and California excises" [.excise]
-    (versions [("2025-01-01", exciseWith (caFuel2024_25 ++ californiaOther)),
-               ("2025-07-01", exciseWith (caFuel2025_26 ++ californiaOther))])
+    (versions [("2025-01-01", exciseWith (caFuel2024_25 ++ californiaOther) caAviation2024_25),
+               ("2025-07-01", exciseWith (caFuel2025_26 ++ californiaOther) caAviation2025_26)])
 
 /-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`;-11-21) -/
 
@@ -180,7 +283,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise uses CDTFA rates by event date; the sales tax on fuel (partial exemption R&TC 6357.7, diesel rate) is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise requires an identified California terminal-rack removal, refinery-rack removal or non-bulk state entry; other taxable events and exceptions need further facts (R&TC §§ 7362-7364, 60051-60052); the sales tax on fuel is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g ++ when (californiaFuelDateUnavailable g) "California fuel date: a valid transaction date at the entity level, matching any item date, is needed to select the state fuel rate (incomplete)"
 
 #guard vat.embedded { good := .clothing, amount := 10975 } == 975
 #guard vat.embedded { good := .food, amount := 10975 } == 0

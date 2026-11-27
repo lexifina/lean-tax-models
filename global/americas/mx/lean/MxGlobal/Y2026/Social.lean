@@ -7,7 +7,8 @@ LSS arts. 25, 28, 73, 106-107, 147, 211-212 not reformed in 2025-26 (LSS consoli
 DOF 15-01-2026 touches arts. 2, 3, 111 A, 202, 286 J, 303 only): the 2025 rates. The quotas are set in
 UMA: 117.31 pesos a day from 1.2.2026 (INEGI, Ley para Determinar el Valor de la UMA arts. 4-5), January 2026 at the
 2025 value 113.14. The year is 31 days at 113.14 and 334 days at 117.31 (the 2025 model took 365 days at one UMA), the
-wage spread evenly over the year, caps (25 UMA, art. 28) and the 3-UMA threshold applied on the year.
+wage spread evenly over the year; the25UMA cap (art.28) and three-UMA threshold apply separately
+to January and February-December daily bases (arts.29/106).
 -/
 
 namespace MxGlobal.Y2026.Social
@@ -18,21 +19,25 @@ def umaYear26 : Int := 31 * 11314 + 334 * 11731
 
 def sbc26 (w : Int) : Int := min (pos w * 100) (25 * umaYear26)
 
-def employerImss26 (w : Int) : Int :=
+/-- LSS arts.28-29 and106: daily base, cap and excess threshold in each month.
+INEGI release1/25 (9Jan2025): "a partir del 1 de febrero de 2025", diario113.14;
+release1/26 (8Jan2026): "a partir del 1 de febrero de 2026", diario117.31.
+Official held sources, hashes and scope
+The annual uniform wage and final whole-peso floor retain the existing scope. -/
+def employerImssRate26 (w rate : Int) : Int :=
   if w ≤ 0 then 0 else
-  let fija := 2040 * umaYear26
-  let excess := 110 * pos (sbc26 w - 3 * umaYear26)
-  let rest := divR .down (sbc26 w * rateSbc) 1000
-  divR .down (fija + excess + rest) 1000000
+  let period (days u : Int) : Int :=
+    let base := min (pos w * 100) (25 * u * 365)
+    let excess := pos (base - 3 * u * 365)
+    days * (2040000 * u * 365 + 110000 * excess + rate * base)
+  divR .down (period 31 11314 + period 334 11731) (365 * 1000000000)
+
+def employerImss26 (w : Int) : Int := employerImssRate26 w rateSbc
 
 /-- LSS art73 in the official consolidation to DOF15Jan2026: declared initial class1-5;
 the independently read INEGI2026 UMA-days remain unchanged. -/
 def employerImssFor26 (g : CanonGlobal) (w : Int) : Int :=
-  if w <= 0 then 0 else
-  let fija := 2040 * umaYear26
-  let excess := 110 * pos (sbc26 w - 3 * umaYear26)
-  let rest := divR .down (sbc26 w * (rateSbc - 54355 + initialRiskRate g)) 1000
-  divR .down (fija + excess + rest) 1000000
+  employerImssRate26 w (rateSbc - 54355 + initialRiskRate g)
 
 def st26 : String := "LSS arts. 25, 73, 106 (transitorio 19o: 20.40 % of UMA + 1.10 % above 3 UMA), 107, 147, 211; 2026: articles not reformed (LSS consolidation to DOF 15-01-2026), UMA 113.14 to 31.1.2026 and 117.31 from 1.2.2026 (INEGI)"
 

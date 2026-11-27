@@ -91,8 +91,11 @@ def out (c : Canon) : Out :=
     if compulsory then min (pos (p.taxBefore - p.credit)) (compulsoryCredit2025 a.wages) else 0
   let ps := (ps0.zip reductions).map fun (p, reduction) =>
     { p with tax := p.tax - reduction, credit := p.credit + reduction }
+  -- NII: "סכום המענק היה - 1,176 ש"ח לכל ילד" (אוגוסט 2025).
+  let schoolChildren := (c.children.filter (fun child => child.age >= 6 && child.age <= 16)).length
+  let schoolGrant := if c.year == 2025 && n == 1 && !c.married then schoolChildren * 1176 else 0
   let unsup :=
-    ["child allowance: residents' children under 18 (NI Law s. 65-68), the household's children counted in age order; the study grant (מענק לימודים) and other means-tested additions not modelled"] ++
+    [(if schoolGrant > 0 then "child allowance: residents' children under 18 (NI Law s. 65-68), the household's children counted in age order; NII school grant included for dependent children aged 6-16; other eligibility categories and means-tested additions not modelled" else "child allowance: residents' children under 18 (NI Law s. 65-68), the household's children counted in age order; the study grant (מענק לימודים) and other means-tested additions not modelled")] ++
     (if c.interest != 0 || c.capitalGains != 0 then ["interest/capitalGains: taxed at 25 % (s. 125ב rate used; s. 91 and 125ג not read)"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: residential rent tracks (exemption / 10 %) not modelled; not taxed"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: s. 9א exemption not modelled; taxed on the exertion scale; NI/health on pensions not modelled"] else []) ++
@@ -100,7 +103,7 @@ def out (c : Canon) : Out :=
     (if c.pensionContributions != 0 || c.charitable != 0 then ["pensionContributions/charitable: s. 45א and 46 credits not modelled"] else []) ++
     []
   let kidsU18 := (c.children.filter (·.age < 18)).length
-  let allowance := 12 * sumInts ((List.range kidsU18).map childAllowance)
+  let allowance := 12 * sumInts ((List.range kidsU18).map childAllowance) + schoolGrant
   Out.make c "IL" "ILS" (sumInts (ps.map (·.tax))) (surtaxes := [("s121b", sumInts (ps.map (·.surtax)))])
     (benefits := allowance)
     (employeeSocial := sumInts (ps.map fun p => p.ni + p.health))

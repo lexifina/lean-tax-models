@@ -1,4 +1,5 @@
 import TjGlobal.Pit
+import TaxKernel.Global2.Sector
 
 /-!
 # Tajikistan 2025: profit tax and withholding (1200)
@@ -24,6 +25,45 @@ def cit (co : Company) : CorpRegime :=
 
 def citStatute : String := "Tax Code art. 183 (4) (13 % production, 20 % financial and mobile, 18 % other); art. 197 (losses, 3 years)"
 
+private def sectorValues (g : CanonGlobal) : List Lean.Json :=
+  let sector := (g.raw.getObjVal? "company").bind (·.getObjVal? "sector")
+  match sector with
+  | .ok (.str value) => [.str value]
+  | .ok (.arr values) => values.toList
+  | _ => []
+
+private def bankFacts (g : CanonGlobal) : Bool × Bool :=
+  let sectors := sectorValues g
+  (sectors.contains (.str "bank"), sectors.any (· != .str "bank"))
+
+private def manufacturingFacts (g : CanonGlobal) : Bool × Bool :=
+  let sectors := sectorValues g
+  let stated := sectors.contains (.str "manufacturing")
+  let otherRate := sectors.any fun sector => match sector with
+    | .str name => name != "manufacturing" && (g.year != 2026 || !Sector.isCanonical name || name == "bank" || name == "telecom")
+    | _ => true
+  (stated, stated && (otherRate || g.company.flags.contains "financial" || g.company.flags.contains "mobile"))
+
+private def uncertainBank (g : CanonGlobal) : Bool :=
+  let (bank, other) := bankFacts g
+  bank && (other || g.company.flags.contains "production")
+
+private def bankCoverage (g : CanonGlobal) : List String :=
+  if g.entity == .company && !g.company.flags.contains "nationalBankOfTajikistan" && uncertainBank g then
+    ["1200 own corporate income tax not computed: bank and additional activity identified without a separate taxable profit or established activity classification (Tax Code arts. 183(4), 397(13))"]
+  else []
+
+def incomeCharges (g : CanonGlobal) (regime : CorpRegime) (statute : String) : List Charge :=
+  let (manufactures, mixed) := manufacturingFacts g
+  if g.company.flags.contains "nationalBankOfTajikistan" || uncertainBank g || mixed then []
+  else if (bankFacts g).1 then
+    let banking := { regime with sched := Schedule.flat 2000 }
+    [banking.citCharge g.company "Tax Code arts. 2(22)-(23), 183(4): барои фаъолияти ташкилотҳои қарзии молиявӣ ва ширкатҳои мобилӣ - 20 фоиз; art. 180(2),(4) distinguishes the National Bank's own income from withholding"]
+  else if manufactures && g.year == 2025 && !g.company.flags.contains "production" then
+    let production := { regime with sched := Schedule.flat 1300 }
+    [production.citCharge g.company "Tax Code art. 183(4): барои фаъолият оид ба истеҳсоли молҳо - 13 фоиз; art. 397(13): through 31 December 2025"]
+  else [regime.citCharge g.company statute]
+
 def wht : Wht :=
   { name := "Withholding tax on non-residents", rules := [
       { kind := .dividend, rateBp := 1200, statute := "art. 237 (1) (12 %, Law No. 2159 of 15.04.2025)" },
@@ -31,11 +71,35 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "art. 239 (8) 7) (other income 15 %)" },
       { kind := .services, rateBp := 1500, statute := "art. 239 (8) 7) (other income 15 %)" }] }
 
+private def absentOr (record : Lean.Json) (key : String) (expected : Lean.Json) : Bool :=
+  match record.getObjVal? key with
+  | .error _ | .ok .null => true
+  | .ok actual => actual == expected
+
+private def wageWithholding : Wht :=
+  { name := "Domestic withholding on nonresident employment income", rules := [
+      { kind := .wages, toCompany := some false, rateBp := 2000,
+        statute := "Tax Code arts. 183(2), 219(1)(a), 236(1)(1), 239(1),(8)(6): бо меъёри 20 фоиз; gross ordinary employment income; treaty relief is separate under art. 239(3)" }] }
+
+def withholdingCharges (g : CanonGlobal) : List Charge :=
+  let company := (g.raw.getObjVal? "company").toOption.getD .null
+  let domesticEmployer := (absentOr g.raw "entityKind" (.str "company") &&
+    absentOr g.raw "resident" (.bool true) && absentOr company "resident" (.bool true)) ||
+    (strField g.raw "entityKind" == "branch" && (g.raw.getObjVal? "resident").toOption == some (.bool false) &&
+      absentOr company "resident" (.bool false))
+  let records := arrField company "paymentsAbroad"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let record := records[index]?.getD .null
+    if payment.kind == .wages && !payment.toCompany && payment.amount > 0 && domesticEmployer &&
+        absentOr record "sourceCountry" (.str "TJ") && absentOr record "treaty" (.bool false) &&
+        absentOr record "whtExempt" (.bool false) then wageWithholding.chargeOf payment index
+    else wht.chargeOf payment index
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(cit g.company).citCharge g.company citStatute]
-       ++ wht.charges g.company }]
+       incomeCharges g (cit g.company) citStatute
+       ++ withholdingCharges g }]
 
 def absent : List Absent :=
   []
@@ -43,8 +107,20 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.entity != .company then [] else
-  (if g.company.lossesForward ≠ 0 then ["the 3-year limit of art. 197 is not checked"] else [])
+  if g.entity != .company || g.company.flags.contains "nationalBankOfTajikistan" then []
+  else if uncertainBank g then bankCoverage g
+  else if (manufacturingFacts g).2 then
+    ["1200 own corporate income tax not computed: manufacturing and another activity or classification may have different rates; taxable profit by activity is not established (Tax Code arts. 183(4), 397(13))"]
+  else if g.company.lossesForward < 0 then
+    ["1200: a negative amount of losses brought forward is not deducted (Tax Code art. 197)"]
+  else if g.company.lossesForward == 0 then []
+  else
+    let regime := cit g.company
+    let before := pos (regime.beforeLosses g.company)
+    let used := before - regime.taxableProfit g.company
+    if used > 0 then
+      [s!"1200: {used} TJS of carried losses deducted on the stated basis; taxable profit would be {before} TJS if none qualified. The origin year (three-year limit) and separate property-loss category are not verified (Tax Code art. 197(1)-(3))."]
+    else []
 
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 180000
 #guard (cit { profit := 1000000, flags := ["production"] }).citTax { profit := 1000000 } == 130000

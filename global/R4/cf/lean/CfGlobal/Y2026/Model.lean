@@ -4,6 +4,7 @@ import CfGlobal.Model
 /-!
 # CF: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
+Generated (adapted)
 
 
 | 2025 family | 2026 |
@@ -20,7 +21,6 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((CfGlobal.model.families.filter fun f => [].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["IRPP on income from movable capital, dividends (15 % of gross)", "IRPP on income from movable capital, interest on claims, deposits and current accounts (15 %)", "Contribution foncière des propriétés bâties (15 % of rental value less 40 %, at least 30 000 F; main home exempt)", "Contribution foncière des propriétés non bâties (27,5 % of 12 % of market value in urban centres)", "Droit d'enregistrement, mutations d'immeubles bâtis (7,5 %)", "Droit d'enregistrement, mutations d'immeubles urbains non bâtis (6 %)", "Taxe sur la valeur ajoutée", "Taxe de circulation des véhicules à moteur (by fiscal horsepower)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (incomplete)"
-
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
@@ -35,7 +35,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["CF 2026: kernel 2.10.0 dated model; family statuses in CfGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CfGlobal.K4Records4.notes26 g ++ [] ++ droppedNotes args g ++ ([]) }
+    unsupported := fun args g => CfGlobal.K4Records4.notes26 g ++ [] ++ droppedNotes args g ++ ([]) ++ CfGlobal.propertyNotes g ++ CfGlobal.vatScopeNotes g ++ CfGlobal.transfersNotes g ++ CfGlobal.exciseScopeNotes g ++ CfGlobal.corporateNotes g ++ CfGlobal.otherNotes g ++ CfGlobal.socialNotes g }
 
 def model : GlobalModel := CfGlobal.model.forYear plan
 

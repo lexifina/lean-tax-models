@@ -14,7 +14,8 @@ open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
   { name := "Imposto sobre o rendimento (pessoas colectivas)",
-    sched := Schedule.flat 1000 }
+    sched := Schedule.flat 1000,
+    participationBp := BP }
 
 def citStatute : String := "Lei 8/2008, tabela do imposto sobre o rendimento"
 

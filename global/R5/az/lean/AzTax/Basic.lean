@@ -66,12 +66,27 @@ def monthTax (pub : Bool) (m : Int) : Int :=
 def monthSoc (pub : Bool) (m : Int) : Int :=
   (if pub then r socPublic m else r socPrivate m) + r unemp m + r medical m
 
+/-- Equal monthly wages: scale thresholds by twelve and retain ticks until annual output.
+Tax Code 101.1/102.1.6 and insurance Laws 250-IQ 14.2/14.3.2/14.4,
+765-VQ 9.0.2, 725-IQ 15-10.1.2; held texts and hashes
+Whole-AZN rounding is the output contract's resolution, not monthly statutory rounding. -/
+def annualTicks (s : Schedule) (w : Int) : Int :=
+  (s.mapLo (fun lo => 12 * lo)).ticks (pos w)
+
+def annualWageTax (pub : Bool) (privateTable : Schedule) (w : Int) : Int :=
+  let w := pos w
+  let base := if w ≤ 30000 then pos (w - 2400) else w
+  divR .halfUp (annualTicks (if pub then table1 else privateTable) base) BP
+
+def annualEmployeeSocial (pub : Bool) (med : Schedule) (w : Int) : Int :=
+  divR .halfUp (annualTicks (if pub then socPublic else socPrivate) w +
+    annualTicks unemp w + annualTicks med w) BP
+
 def out (c : Canon) : Out :=
   let pub := (c.str? "sector") == some "public"
   let rows := c.adults.map fun a =>
-    let m := divR .halfUp (pos a.wages) 12
-    let wageTax := if a.wages > 0 then 12 * monthTax pub m else 0
-    let soc := if a.wages > 0 then 12 * monthSoc pub m else 0
+    let wageTax := annualWageTax pub table2 a.wages
+    let soc := annualEmployeeSocial pub medical a.wages
     (wageTax + pct entRate (pos a.selfEmployment), soc)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2))

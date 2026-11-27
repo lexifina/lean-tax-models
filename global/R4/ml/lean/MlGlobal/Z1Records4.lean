@@ -71,10 +71,39 @@ def levies26 : List RecordLevy :=
    { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les documents de transport", kinds := ["other"], conds := [.text "class" ["baggage"]], base := .none, fixed := 20, statute := "CGI arts. 402-408: 20 F CFA (\"class\": \"baggage\")" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les documents de transport", kinds := ["other"], conds := [.text "class" ["railConsignment"]], base := .none, fixed := 40, statute := "CGI arts. 402-408: 40 F CFA (\"class\": \"railConsignment\")" }]
 
-def family25 : Family := recordLevyFamily name levies25
-def family26 : Family := recordLevyFamily name levies26
-def notes25 (g : CanonGlobal) : List String := recordLevyNotes levies25 g
-def notes26 (g : CanonGlobal) : List String := recordLevyNotes levies26 g
+def exportStamp : RecordLevy := { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les intentions d’exportation", kinds := ["other"], conds := [.text "class" ["exportIntentionCotton", "exportIntentionMineral", "exportIntentionGold"]], rate := { bands := [{ upTo := 500000, rateNum := 12 }, { rateNum := 6 }], rateDen := 1000 }, statute := "CGI art. 425 (nouveau), Ord. 2025-015 art. 1, Loi 2025-025: intentions d’exportation portant sur les produits miniers et le coton; tranche jusqu’à 500 000 francs CFA : 1,2 % ; tranche excédant 500 000 francs CFA : 0,6 %." }
+
+def exportStampAt (input : CanonGlobal) (row : Lean.Json) (index : Nat) : Option Charge × Option String :=
+  let product := strField row "class"
+  if strField row "kind" != "other" || !["exportIntentionCotton", "exportIntentionMineral", "exportIntentionGold", "exportIntention"].contains product then (none, none) else Id.run do
+    let note := fun (reason : String) => (none, some s!"CGI art. 425: document {index} not computed: {reason}")
+    if product == "exportIntention" then return note "cotton or a mining product must be identified"
+    if let some role := propVal row "role" then
+      if role.getStr?.toOption != some "issuer" then return note "assessment covers the issuer of the export intention"
+    match (propVal row "date").orElse (fun _ => propVal input.raw "date") with
+    | some rawDate =>
+      let date := rawDate.getStr?.toOption.getD ""
+      let some (year, _, _) := isoYmd? date | return note "invalid instrument date"
+      if year != input.year || (date.splitOn "-").map String.length != [4, 2, 2] then return note "invalid instrument date or wrong year"
+      if date < "2025-03-17" then return note "earlier instrument or transition not priced"
+    | none => if input.year == 2025 then return note "instrument date needed in the transition year"
+    match exportStamp.statusAt input row index with
+    | .note reason => return note reason
+    | .skip => return (none, none)
+    | .go _ => return (exportStamp.chargeAt input row index, none)
+
+def exportStampRows (input : CanonGlobal) : List (Option Charge × Option String) :=
+  match readRecs input.raw .documents with
+  | .list rows => rows.zipIdx.map fun (row, index) => exportStampAt input row (index + 1)
+  | _ => []
+
+def withExportStamp (base : Family) : Family :=
+  { base with run := fun args input prior => base.run args input prior ++ (exportStampRows input).filterMap Prod.fst }
+
+def family25 : Family := withExportStamp (recordLevyFamily name levies25)
+def family26 : Family := withExportStamp (recordLevyFamily name levies26)
+def notes25 (g : CanonGlobal) : List String := recordLevyNotes levies25 g ++ (exportStampRows g).filterMap Prod.snd
+def notes26 (g : CanonGlobal) : List String := recordLevyNotes levies26 g ++ (exportStampRows g).filterMap Prod.snd
 
 #guard dues family25 (gl "{\"id\":\"z1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"z1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"documents\":[{\"kind\":\"contract\",\"class\":\"register\",\"sheets\":2,\"date\":\"2025-03-01\"}]}") == [30000]
 #guard dues family25 (gl "{\"id\":\"z1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"z1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"documents\":[{\"kind\":\"lease\",\"class\":\"normal\",\"sheets\":3,\"date\":\"2025-03-01\"}]}") == [22500]

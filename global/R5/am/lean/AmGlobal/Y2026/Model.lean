@@ -10,7 +10,7 @@ import AmGlobal.Y2026.Capital
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | changed: art. 5 (1) (1) age 52 in 2026; art. 150, art. 6 unchanged; stamp duty not re-read | `Y2026.Pit` |
+| PIT (1.x) | changed: art. 5 (1) (1) age 52 in 2026; stamp duty HO-245-N art. 12 amended by HO-477-N (A); art. 150, art. 6 unchanged | `Y2026.Pit` |
 | 5111/5121 | changed: art. 88 2026 column (spirits 4 600, tobacco 19 500, coefficient 1.24) |
 | 1200 profit tax (+ withholding), 4100 property tax, 5200 vehicle tax | unchanged |
 | capital income, 4400 and 4300 state duties | unknown |

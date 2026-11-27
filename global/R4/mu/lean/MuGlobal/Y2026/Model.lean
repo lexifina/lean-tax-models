@@ -37,8 +37,8 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 Contribution Sociale Généralisée (employer)" =>
     .same "FA 2026 s. 18 only inserts s. 30AA in the Social Contribution and Social Benefits Act 2021: CSG rates untouched"
   | "5123 customs import duties" => .replace [MuGlobal.Y2026.customs26]
-  | "2200 National Savings Fund, employer contribution (2,5 % of the basic wage up to Rs 18 740 a month)" =>
-    .same "FA 2026 s. 12 amends only the NPA Second, Tenth, Eleventh and Twelfth Schedules (the Fifth Schedule Rs 18,740 is untouched) and does not amend the NSF Act."
+  | "2200 National Savings Fund, employer contribution" =>
+    .replace [MuGlobal.nsfWithCap 29710 "2026-27 (1 July 2026 - 30 June 2027): MRA NPF/NSF Contributions and Monthly PAYE/CSG/NSF Return tables (mra_monthly_paye_csg_nsf_return.html) 'as from 01 July 2026 ... Monthly 29,710' (annual cap 12 × Rs 29,710 = Rs 356,520)"]
   | "3000 Training levy (Human Resource Development Act, 1,5 % of the basic wage)" =>
     .same "MRA consolidated HRD Act 2003 (fetched 23.11.2026), last amended by Act 12 of 2023: s. 18 and First Schedule 1.5 % unchanged; FA 2025 and FA 2026 (arrangements of sections read) do not amend the HRD Act."
   | "2200 Portable Retirement Gratuity Fund, employer contribution (4,5 % of monthly remuneration; workers above Rs 200 000 a month not covered)" =>

@@ -22,23 +22,45 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
     fun ch => ["Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)", "Sisa on onerous transfers of urban buildings (2 %, paid by the acquirer)", "Imposto sobre o Valor Acrescentado", "ICE bebidas espirituosas", "ICE cervejas de malte", "ICE cigarros", "ICE vinhos"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (incomplete)"
 
-/-- ReadCICE19/2022 art38/39 and2710.12.39/2710.19.39 amounts;
-Lei7/2025arts1/5 extendsannexrates to2027 from1Jan2026.
-The2025-only consumptionbranch omittedthese on2026 despite that extension. -/
 def fuelCharges26 (g : CanonGlobal) : List Charge :=
-  (consumptionX g).flatMap fun (s,x) =>
+  (MzGlobal.ordinaryExciseLines g).flatMap fun (s,x) =>
     let factor := if s.good == .diesel && x.sub == "mzArticle39VerifiedAgriculture" then 50 else 100
     let rs := MzGlobal.fuel25.map fun r => { r with
       perUnitNum := r.perUnitNum * factor
       perUnitDen := r.perUnitDen * 100
       statute := r.statute ++
-        "; CICE19/2022art38/39 andannex actualread; Lei7/2025arts1/5 extendsrates through2027 from1Jan2026. Verifiedagriculturaldiesel50% reduction onlyexplicitcertifiedsubtype; otherfuelclass/regulatoryevidence/laterchanges qualified" }
+        "; CICE arts. 38–39 and annex; Lei n.º 7/2025, BR n.º 248, 2.º Suplemento, art. 1: rates extended to 2027. Agricultural diesel reduction requires certified use; commencement wording and 1–14 January treatment not verified." }
     (rs.filter fun r => r.appliesTo g.year s x).map fun r => r.toCharge g.year s x
 
+def verifiedArticle28Date (facts : SpendX) : Bool :=
+  let day := dateKey facts.date
+  decide (20260115 ≤ day ∧ day ≤ 20261231)
+
+def pendingArticle28 (g : CanonGlobal) : List String :=
+  if (MzGlobal.ordinaryExciseLines g).any (fun (spend, facts) =>
+      MzGlobal.relief25 spend facts == 25 && !verifiedArticle28Date facts) then
+    ["CICE art. 28 certified local production: 2026 annex amount outside the verified dated interval (15 January–31 December) not verified; no reduced amount computed for that line."]
+  else []
+
+def beverageTobaccoCharges26 (g : CanonGlobal) : List Charge :=
+  (MzGlobal.ordinaryExciseLines g).flatMap fun (spend, facts) =>
+    let factor := MzGlobal.relief25 spend facts
+    let certifiedLocal := factor == 25 && verifiedArticle28Date facts
+    let description :=
+      if factor != 0 then ""
+      else if spend.good == .cigarettes then "CICE art. 33(1)(e): tobacco destroyed by decision and under control of the competent authorities"
+      else "CICE art. 26(2): alcoholic beverages destroyed under customs supervision"
+    let rules := MzGlobal.accises.map fun rule =>
+      if factor == 0 then { rule with perUnitNum := 0, advBp := 0, minNum := 0, statute := description }
+      else if certifiedLocal then { rule with perUnitDen := rule.perUnitDen * 4, statute := rule.statute ++
+        "; CICE art. 28 (Lei n.º 19/2022): 75% rate reduction for certified eligible local production with at least 50% local base raw materials; annex extended by Lei n.º 7/2025, art. 1." }
+      else { rule with statute := rule.statute ++
+        "; Lei n.º 7/2025, BR n.º 248, 2.º Suplemento, art. 1: rates extended to 2027. Commencement wording, 1–14 January treatment and other reliefs not verified." }
+    R4.exciseCharges rules [spend] (strList g.raw "importedGoods")
+
 def excise26 : Family :=
-  { MzGlobal.excise with run := fun a g p =>
-    ((MzGlobal.excise.run a g p).map fun ch => { ch with statute := ch.statute ++
-      "; Lei7/2025art1/5 readrateextension through2027 from1Jan2026; othernewcodes/advaloremclassification/reliefs notsettled here" }) ++ fuelCharges26 g }
+  { MzGlobal.excise with run := fun _ g _ => MzGlobal.classifiedAlcoholCharges g ++ MzGlobal.classifiedTobaccoCharges g ++
+      MzGlobal.classifiedFuelCharges g ++ MzGlobal.nonIncidenceIceCharges g ++ beverageTobaccoCharges26 g ++ fuelCharges26 g }
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -65,9 +87,11 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Mozambique 2026: kernel 2.10.0 dated model; family statuses in MzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => (if g.consumption.any (fun z => z.good == .petrol || z.good == .diesel) then ["MZ2026standardfuel: readCICE38/39annex7.71petrol/4.27dieselMT/litre andLei7/2025arts1/5 extension; otherclass/regulatoryevidence/laterchangesunverified. Art27(4)start-upreliefrepealedfromJan1; additionalalcohol/tobaccoeligibility/annexcodes notfullyrepresented"] else []) ++ ["CIRPC arts. 61-A and 62(5), Lei 12/2025, read: autonomous capital gains (32%) and digital goods/services or mobile-money commissions withholding (10%) are not modelled"] ++ MzGlobal.X4Property4.notes26 g ++ [] ++ droppedNotes args g ++ (if ((MzGlobal.model.families.filter (·.name == "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)")).flatMap fun f => f.run args g []).any (fun ch => ch.statute.startsWith "CIRPC art. 61 as amended by Lei n.º 20/2022") then ["IRPC at 10 % for agriculture, aquaculture and urban transport (Lei n.º 20/2022, in force to 31.12.2025): the 2026 rate for these sectors not read: 2026 not modelled (incomplete)"] else []) }
+    unsupported := fun args g => pendingArticle28 g ++ (if g.consumption.any (fun z => z.good == .petrol || z.good == .diesel) then ["CICE arts. 38–39 and annex: standard petrol/diesel rates and certified agricultural diesel reduction only. Lei n.º 7/2025, BR n.º 248, 2.º Suplemento, arts. 1 and 4: annex extension and repeal of art. 27(4). Commencement wording, transition, other fuel classes and further reliefs not verified."] else []) ++ ["CIRPC arts. 61-A and 62(5), Lei 12/2025, read: autonomous capital gains (32%) and digital goods/services or mobile-money commissions withholding (10%) are not modelled"] ++ MzGlobal.X4Property4.notes26 g ++ [] ++ droppedNotes args g ++ (if ((MzGlobal.model.families.filter (·.name == "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)")).flatMap fun f => f.run args g []).any (fun ch => ch.statute.startsWith "CIRPC art. 61 as amended by Lei n.º 20/2022") then ["IRPC at 10 % for agriculture, aquaculture and urban transport (Lei n.º 20/2022, in force to 31.12.2025): the 2026 rate for these sectors not read: 2026 not modelled (incomplete)"] else []) }
 
-def model : GlobalModel := MzGlobal.model.forYear plan
+def model : GlobalModel :=
+  let datedModel := MzGlobal.model.forYear plan
+  { datedModel with unsupported := fun args g => MzGlobal.separateIceNotes g ++ datedModel.unsupported args g }
 
 #guard (MzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

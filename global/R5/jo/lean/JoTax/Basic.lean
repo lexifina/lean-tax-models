@@ -1,4 +1,5 @@
 import TaxKernel.World
+import JoTax.InterestPayer
 
 /-!
 # Jordan: Income Tax Law No. 34 of 2014 as amended (Law No. 38 of 2018), tax year 2025
@@ -35,6 +36,12 @@ is 3,668 JOD a month (official secondary: the SSC's own statement of the indexat
 `"w5Contrib": false` restores the statutory 3,000.
 Unit: individual (each spouse a taxpayer; art. 9 (ب) caps the couple's exemptions).
 -/
+
+/- Jordan owner ownjo: a household with one adult assigns all household rental income to that adult.
+ITL34/2014 amended38/2018 art3(a)(6): "الدخل من تأجير عقارات واقعة في المملكة والدخل من الخلو والمفتاحية".
+No spouse exists to take the second half; the two-adult allocation convention is retained. Both2025/2026.
+Held official ISTD Arabic page1, captured2026-11-20/footer2026-11-16:
+https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل;SHA256087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. -/
 
 namespace JoTax
 open TaxKernel
@@ -86,8 +93,9 @@ def exemptions (c : Canon) (g1 g2 : Int) : Int × Int :=
 
 def out (c : Canon) : Out :=
   let rent := c.rentalIncome
-  let g1 := grossOf c.adult1 (half1 rent)
-  let g2 := match c.adult2? with | some a => grossOf a (half2 rent) | none => 0
+  let (ordinaryInterest1, ordinaryInterest2) := JoTax.InterestPayer.ordinaryShares c
+  let g1 := grossOf c.adult1 (if c.adult2?.isSome then half1 rent else rent) + ordinaryInterest1
+  let g2 := (match c.adult2? with | some a => grossOf a (half2 rent) | none => 0) + ordinaryInterest2
   let (e1, e2) := exemptions c g1 g2
   -- art. 9 (ج): an unused exemption of one spouse passes to the other (total within 23,000)
   let u1 := pos (e1 - g1)
@@ -96,16 +104,16 @@ def out (c : Canon) : Out :=
   let ti2 := if c.isCouple then pos (g2 - e2 - u1) else 0
   let tax := taxOn ti1 + taxOn ti2
   let nc := nationalContribution ti1 + nationalContribution ti2
-  let intTax := pos c.interest * 5 / 100
+  let intTax := pos (JoTax.InterestPayer.finalAmount c) * 5 / 100
   let w5 := (c.bool? "w5Contrib").getD true
   let ss := sumInts (c.adults.map fun a => (if w5 then ssc2025 else ssc).amount a.wages)
   Out.make c "JO" "JOD" (tax + intTax) (surtaxes := [("nationalContribution", nc)]) (employeeSocial := ss)
     (detail := [Out.d "taxableIncome" (ti1 + ti2), Out.d "taxOnTaxable" tax, Out.d "interestFinalWHT" intTax,
       Out.d "exemptions" (e1 + e2)])
     (unsupported := ["art. 9 (أ) (3) expense exemptions (up to 1,000 + 1,000 + 3,000 against invoices) not claimed",
-      "SSC wage ceiling: 2025 indexed 3,668 JOD/month (SSC statement); members insured before 15/10/2009 have their own indexed ceiling (art. 20 (ج)): not modelled",
+      "SSC wage ceiling: 2025 indexed 3,668 JOD/month (SSC statement); historical caps under art. 20 (ج) not modelled; qualifying coverage dates and prior wage bases require verified facts",
       "rental income taken gross (expenses not modelled); dividends of excepted sectors (banks, telecoms …) not separated",
-      "self-employed social security (voluntary/optional schemes) not modelled"])
+      "self-employed social security (voluntary/optional schemes) not modelled"] ++ JoTax.InterestPayer.notes c)
 
 def country : Country :=
   { code := "JO", name := "Jordan (Income Tax Law 34/2014 as amended)", currency := "JOD", year := "2025", compute := out }

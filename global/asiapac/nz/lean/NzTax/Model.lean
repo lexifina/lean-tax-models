@@ -55,7 +55,9 @@ def ietc2024Printed (ni : Int) : Int :=
 /-- ACC earners' levy on liable earnings `e` (cents): rate × min(e, maximum), cents rounded down (spec s. 5.2 step 4:
 "multiply annual income by 1.67% ... equal to or more than $152,790 ... $2,551.59"). -/
 def accLevy (p : Params) (e : Int) : Int :=
-  (Contribution.flatCapped "ACC earners' levy" p.accRate (nzd p.accMaxEarnings)).amount (pos e)
+  let computed := (Contribution.flatCapped "ACC earners' levy" p.accRate (nzd p.accMaxEarnings)).amount (pos e)
+  -- IRD 2026-27 specification s. 5.2 step 4: at or above the earnings ceiling, use "$2,741.22".
+  if e ≥ nzd p.accMaxEarnings then p.accMaxLevy.getD computed else computed
 
 /-- Student loan repayment on repayment income `ri` (cents): 12 % of the excess over the threshold. -/
 def studentLoan (p : Params) (ri : Int) : Int := p.slRate * pos (ri - nzd p.slThreshold) / BP
@@ -110,6 +112,9 @@ structure PersonIn where
   rental : Int
   gifts : Int
   studentLoan : Bool
+  /-- Actual whole eligible months under LC13-LC15, supplied for 2025-26/2026-27;
+  absence retains the annual household proxy. Validated by the household adapter. -/
+  ietcEligibleMonths : Option Int := none
   deriving Repr
 
 structure PersonOut where
@@ -136,7 +141,12 @@ def person (p : Params) (y2024 : Bool) (x : PersonIn) (ietcAllowed : Bool) : Per
   let ni := nzd (x.wages + x.selfEmployment + x.pension + x.interest + x.rental + x.dividends) + ic
   let t := taxOn p.sched (pos ni)
   let icUsed := min (pos t) ic
-  let ie := if ietcAllowed then (if y2024 then ietc2024 ni else ietc p ni) else 0
+  -- IRD enacted-Act special report June2024, LC13-LC15, p12: "11 is the number of
+  -- credit period months" and "($520 - 0) x (11/12)". Current IRD guidance:
+  -- "IETC is worked out on whole months". Source hashes/year/conditions in owners/NZ/FIXES.md.
+  -- Keep the existing cents-down arithmetic; the report's printed $477.66 is inconsistent.
+  let ieFull := if y2024 then ietc2024 ni else ietc p ni
+  let ie := if ietcAllowed then ieFull * clamp 0 12 (x.ietcEligibleMonths.getD 12) / 12 else 0
   let dc := min (nzd (pos x.gifts)) (pos ni) * donationNum / donationDen
   { imputationCredit := ic, netIncome := ni, taxOnIncome := t, imputationUsed := icUsed,
     imputationExcess := ic - icUsed, ietc := ie, donationCredit := dc,

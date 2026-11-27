@@ -5,6 +5,7 @@ import TaxKernel.Global2
 # Turkmenistan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+TM VAT unsupported propagation subsequently generated; imported-excise warning generated.
 
 | 2025 family | 2026 |
 |---|---|
@@ -23,7 +24,7 @@ def domesticFamily26 : Family :=
     covers := [.vat, .excise]
     run := fun a g p =>
       (TmGlobal.Consumption.families.flatMap fun f => f.run a { g with year := 2025 } p).map fun c =>
-        if c.oecd == .excise then { c with statute := c.statute ++ "; Read officialMejlis TaxCode10 served26November2026 articles117(1),(9),(12),119: domestic value includes excise/excludes VAT, rates34.5/44.85/70.15/88.55/40%; reserve deduction assumed already net. Currentconsolidation last119amendment30November2024. Imported valuation/rates/minima uncomputed; inheritedimporthelper carried forward, 2026 unverified; laterunconsolidatedamendments unread." } else c
+        if c.oecd == .excise then { c with statute := c.statute ++ "; Read officialMejlis TaxCode10 served26November2026 articles117(1),(9),(12),119: domestic value includes excise/excludes VAT, rates34.5/44.85/70.15/88.55/40%; reserve deduction assumed already net. Currentconsolidation last119amendment30November2024. Imported excise treatment uncomputed; later unconsolidated amendments unread." } else c
   }
 
 set_option linter.unusedVariables false in
@@ -44,7 +45,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .payroll, why := "It does levy, as a local fee, a target fee for the improvement of towns and villages on every employed resident individual of 5 manat a month (arts. 207-208, last amended 1.12.2018; individual ent ..." }, { oecd := .wealth, why := "not levied in both years: Mejlis consolidated Tax Code as served 20.11.2026 (amending laws to 30.9.2025 incorporated; the in-force text in late 2026) Part II holds only VAT, excise, subsoil tax, p ..." }, { oecd := .estate, why := "not levied in both years: Mejlis consolidated Tax Code as served 20.11.2026 (amending laws to 30.9.2025 incorporated; the in-force text in late 2026) Part II has no inheritance or gift tax, and PI ..." }],
     notes := ["Turkmenistan 2026: kernel 2.10.0 dated model; family statuses in TmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => TmGlobal.Other.unsupported args g }
+    unsupported := fun args g => TmGlobal.Other.unsupported args g ++ TmGlobal.Consumption.vatSpecialUnsupported g ++ TmGlobal.Consumption.importExciseUnsupported g }
 
 def model : GlobalModel := TmGlobal.model.forYear plan
 

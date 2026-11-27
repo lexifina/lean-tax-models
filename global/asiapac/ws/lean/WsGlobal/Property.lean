@@ -36,7 +36,13 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+def shareTransferNotes (g : CanonGlobal) : List String :=
+  if g.purchases.any (fun purchase => purchase.kind.isShares && (purchase.price > 0 || purchase.assessed > 0)) then
+    ["4400 Stamp duty on a transfer of shares is not assessed; the executed instrument and its consideration or statutory value determine liability (Stamp Duty Ordinance 1932 s. 3, Schedule item 19; incomplete)."]
+  else []
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  shareTransferNotes g ++
   (if !g.purchases.isEmpty then ["conveyance duty booked on the purchaser: the item 10 'person primarily liable' column is blank in the consolidation; voluntary conveyances (gifts, with the gift-duty deduction) and share transfers (item 19, 50 c per $100) not modelled"] else [])
 
 #guard duty0.amount { kind := .home, price := 250000 } == 6500

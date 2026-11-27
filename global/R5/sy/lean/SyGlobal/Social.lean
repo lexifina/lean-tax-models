@@ -22,14 +22,12 @@ def socialPre3q : Family :=
       employerOn "اشتراكات التأمينات الاجتماعية (صاحب العمل): إصابات العمل 3 % + الشيخوخة والعجز والوفاة 14 %"
         "LD 92/1959 (Social Insurance Law) art. 21(a) 3 %, art. 56(1) 14 % (mohamah.net reprint, to LD 78/2001)" 1700 (-1) g }
 
-def socialUnsupportedPre3q (g : CanonGlobal) : List String :=
-  if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
-  ["SY employer contributions: insurable-wage ceiling (by decree) not read: whole wage used; amendments after 2001 not checked"]
-
-
 /-- year-in-force audit: incomplete. 2200 social insurance (employer) incomplete (year-in-force audit): LD 92/1959 annotated to LD 78/2001 (unofficial reprint) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`socialPre3q`) for a later re-cite;
 it is not in the model. -/
 def socialUnsupported (g : CanonGlobal) : List String :=
-  (if (socialPre3q.run [] g []).isEmpty then [] else ["2200 social insurance (employer) incomplete (year-in-force audit): LD 92/1959 annotated to LD 78/2001 (unofficial reprint) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied"]) ++ socialUnsupportedPre3q g
+  if g.entity == .household && g.household.adults.any (·.wages > 0) then
+    ["2200 social insurance (employer): not computed; current contribution rules and insurable wage limits are unverified",
+     "SY employee contributions: computed on wages; current coverage, rate and insurable wage base are unverified"]
+  else []
 
 end SyGlobal

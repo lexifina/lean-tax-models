@@ -6,7 +6,7 @@ import TaxKernel.Global2
 /-!
 # DZ: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-Algeria, Code des impôts directs et taxes assimilées art. 54: household `dividends` (revenus des actions et parts sociales): retenue à la source libératoire of 15 %; household `interest` on savings books and deposit accounts: 10 % libératoire.
+Algeria, Code des impôts directs et taxes assimilées (CIDTA, DGI 2023 French & 2025 Arabic editions; LF 2025 Loi n° 24-08 art. 8; LF 2026 Loi n° 25-17 art. 11): household `dividends` (arts. 45-48, 104-II-4-a): retenue à la source libératoire of 15 % in 2025 and 10 % in 2026 (non-residents: 15 % in both years, art. 104-III); household `interest` (arts. 55, 58, 60, 85, 87-4, 104-I, 104-II-4-b, 106, 107): ordinary `créances, dépôts et cautionnements` bear 10 % domestic withholding credited once against the annual progressive IRG assessment; confirmed qualifying household savings accounts (`savingsAccountInterest` / `savingsAccount`) bear 1 % libératoire up to 50,000 DA and 10 % creditable withholding plus annual IRG assessment above 50,000 DA.
 
 * Self-employed contributions (MF2): a non-salaried worker insured with the CASNOS pays 15 % of the annual contribution base, his declared annual taxable income, which may not be below the annual national guaranteed minimum wage (SNMG) nor above twenty times it (Décret exécutif n° 15-289; CASNOS, déclaration de l'assiette de cotisation annuelle). SNMG: DZD 20,000 a month in 2025, 24,000 from January 2026 (Décret présidentiel n° 26-01 du 7 janvier 2026): base between DZD 240,000 and 4,800,000 (2025), 288,000 and 5,760,000 (2026).
 
@@ -77,8 +77,8 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "IRG retenue libératoire sur les dividendes (15 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household dividends") (statute := "CIDTA art. 54 (15 %, libératoire)")] else []) else [])
-  ++ (if true then (let x := h.interest + isum ((g.incomes.filter (·.kind == .interest)).map (·.amount)); if 0 < x then [charge .pit "IRG retenue libératoire sur les intérêts d'épargne (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household interest") (statute := "CIDTA art. 54 (10 %, libératoire)")] else []) else [])
+  (if true then (DzGlobal.dzDividendCharges m.year g) else [])
+  ++ (if true then (DzGlobal.dzInterestCharges m.year g) else [])
   ++ (if (m.year == "2025") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Cotisation de sécurité sociale des non-salariés (CASNOS, 15 %)" (pos a.selfEmployment) (fun y => min 4800000 (max 240000 (pct 10000 (pos y)))) (fun y => pct 1500 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Décret exécutif n° 15-289 (15 % du revenu annuel imposable, entre 1 et 20 fois le SNMG annuel); SNMG 20 000 DA (2025)")) else none) else [])
   ++ (if (m.year == "2026") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Cotisation de sécurité sociale des non-salariés (CASNOS, 15 %)" (pos a.selfEmployment) (fun y => min 5760000 (max 288000 (pct 10000 (pos y)))) (fun y => pct 1500 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Décret exécutif n° 15-289 (15 % du revenu annuel imposable, entre 1 et 20 fois le SNMG annuel); SNMG 24 000 DA (Décret présidentiel n° 26-01)")) else none) else [])
 

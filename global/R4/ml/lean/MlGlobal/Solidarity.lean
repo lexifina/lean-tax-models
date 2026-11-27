@@ -13,7 +13,7 @@ erratum 'ml pit, 1, 2, 4 (2025-model gaps)' (JO 2025-03 pp. 90-91, research/src/
 * chapter II, arts. 10-17: the **Contribution spéciale sur la consommation des boissons alcoolisées**, "à la charge du
   consommateur" (art. 11), base "le volume en litres" (art. 16), art. 17 tariffs: local drinks above 6° up to 15°
   1 000 F CFA per litre, above 15° 3 000; imported (HS 2203, 2204, 2205, 2208) above 6° up to 15° 2 000, above 15°
-  6 000. Drinks of 6° or less pay nothing. The kernel's ExciseRule reads the litres, strength and origin of each
+  6 000 (HS 2207 only). Drinks of 6° or less pay nothing. The kernel's ExciseRule reads the litres, strength and origin of each
   basket line (`imported`, else local) and takes 328/365 of an undated 2025 line.
 
 Neither is in the CGI; the ordinance (published in the JO of 7.2.2025) sets no other date. No 2025-26 act amends it
@@ -45,9 +45,40 @@ def cssCharges (year : Nat) (co : Company) : List Charge :=
   [charge .salesTax cssName co.turnover (fun b => scaleDays b d n) (fun b => divR .down (b * 50) 10000)
     (statute := cssStatute ++ (if d == n then "" else s!"; {d}/{n} of the year's turnover"))]
 
+def cssDate? (value : Lean.Json) (year : Nat) : Option String := do
+  let date ← value.getStr?.toOption
+  let (givenYear, _, _) ← isoYmd? date
+  if givenYear == year && (date.splitOn "-").map String.length == [4, 2, 2] then some date else none
+
+def cssAssessment (input : CanonGlobal) : Except String (List Charge) := do
+  if input.entity != .company then return []
+  let firm := (propVal input.raw "company").getD Lean.Json.null
+  let year := (lineWhen none input).eventYear
+  match propVal firm "turnoverPeriodStart", propVal firm "turnoverPeriodEnd" with
+  | none, none =>
+    let annualYear := ((propVal input.raw "year").bind fun value => value.getNat?.toOption).getD year
+    if annualYear != year && input.company.turnover > 0 then throw "annual turnover belongs to a different year"
+    return cssCharges year input.company
+  | some first, some last =>
+    let some start := cssDate? first year | throw "invalid turnover period start or wrong event year"
+    let some finish := cssDate? last year | throw "invalid turnover period end or wrong event year"
+    if start > finish then throw "turnover period ends before it starts"
+    let some amount := (propVal firm "turnover").bind (fun value => value.getNat?.toOption)
+      | throw "period turnover excluding tax must be a nonnegative whole XOF amount"
+    if amount == 0 then return []
+    if finish < ord2025_007 then throw "turnover precedes the signed instrument; no assessment under that instrument"
+    if start < ord2025_007 then throw "turnover at the statutory tax points from 7 February is not separately valued"
+    return [charge .salesTax cssName amount id (fun base => divR .down (base * 50) 10000) (statute := cssStatute)]
+  | _, _ => throw "both turnover period boundaries are required"
+
+def cssNotes (input : CanonGlobal) : List String :=
+  match cssAssessment input with
+  | .error reason => ["Ord. 2025-007 arts. 2–5: CSS not computed: " ++ reason]
+  | .ok _ => []
+
 def css : Family :=
   { name := "5112 Contribution spéciale de Solidarité", covers := [.salesTax],
-    run := fun _ g _ => if g.entity != .company then [] else cssCharges g.year g.company }
+    run := fun _ input _ => (cssAssessment input).toOption.getD [] }
 
 def cssT (y : Nat) : CanonGlobal :=
   { id := "c", year := y, entity := .company, household := { id := "c" },
@@ -73,14 +104,46 @@ def alcRules : List ExciseRule :=
      { good := gd, name := alcName, perUnitNum := 6000, minAbvBp := 1500, imported := some true,
        validFrom := ord2025_007, statute := alcStatute "imported drinks above 15°, 6 000 F CFA per litre" }]
 
-def alcohol : Family := exciseRuleFamily alcName alcRules
+def volumeBasketFacts (year : Nat) (spend : Spend) (extra : SpendX) (customs : CustomsX) : Except String (Option SpendX) := do
+  if cssDays year == 0 || ![Good.beer, Good.wine, Good.spirits].contains spend.good then return none
+  if !extra.date.isEmpty then
+    let some (eventYear, _, _) := isoYmd? extra.date | throw "invalid release date"
+    if eventYear != year || (extra.date.splitOn "-").map String.length != [4, 2, 2] then throw "release date outside the rule year or invalid"
+    if extra.date < ord2025_007 then return none
+  if extra.sub == "medicinalAlcohol" || extra.sub == "warehousedForReexport" then return none
+  let localOrigin := customs.origin == "domestic" || customs.origin == "ML"
+  if extra.imported && localOrigin then throw "domestic origin and import both stated; release not determined"
+  let imported := extra.imported || (!customs.origin.isEmpty && !localOrigin)
+  if extra.sub == "domesticAlcoholForExport" then
+    if imported then throw "export of local manufacture inconsistent with import facts"
+    return none
+  if extra.sub == "importedAlcoholForProduction" then
+    if !imported then throw "imported production input without import facts"
+    return none
+  if spend.quantity ≤ 0 || spend.abvBp ≤ 0 || spend.abvBp > 10000 then throw "missing or invalid volume or alcoholic strength"
+  if spend.abvBp ≤ 600 then return none
+  if imported then
+    let some tariff := hsNormalize customs.hsRaw | throw "missing or invalid import tariff heading"
+    if tariff.length < 4 then throw "import tariff heading too broad"
+    let heading := (tariff.take 4).toString
+    let listed := if spend.abvBp ≤ 1500 then ["2203", "2204", "2205", "2208"].contains heading else heading == "2207"
+    if !listed then throw "no article 17 import tariff for the stated heading and strength"
+  return some { extra with imported := imported }
 
-/-- Basket lines of alcoholic drinks with no litres or no strength: the per-litre contribution cannot be computed. -/
-def alcNotes (g : CanonGlobal) : List String :=
-  if cssDays g.year == 0 then [] else
-  if g.consumption.any (fun s => [Good.beer, Good.wine, Good.spirits].contains s.good && (s.quantity ≤ 0 || s.abvBp ≤ 0)) then
-    [alcName ++ " (Ord. 2025-007 arts. 16-17: per litre by strength and origin): basket lines of beer, wine or spirits without quantity or abvBp are not computed"]
-  else []
+def volumeCharges (input : CanonGlobal) : List Charge :=
+  (consumptionC input).flatMap fun (spend, extra, customs) =>
+    match volumeBasketFacts input.year spend extra customs with
+    | .ok (some facts) => (alcRules.filter (fun rule => rule.appliesTo input.year spend facts)).map (fun rule => rule.toCharge input.year spend facts)
+    | _ => []
+
+def alcohol : Family :=
+  { (exciseRuleFamily alcName alcRules) with run := fun _ input _ => volumeCharges input }
+
+def alcNotes (input : CanonGlobal) : List String :=
+  ((consumptionC input).filterMap fun (spend, extra, customs) =>
+    match volumeBasketFacts input.year spend extra customs with
+    | .error reason => some (alcName ++ " (Ord. 2025-007 arts. 13–17): " ++ reason ++ "; volume contribution not computed")
+    | .ok _ => none).eraseDups
 
 def alcT (y : Nat) : CanonGlobal :=
   { id := "h", year := y, household := { id := "h" },
@@ -88,7 +151,7 @@ def alcT (y : Nat) : CanonGlobal :=
                     { good := .beer, amount := 50000, quantity := 50000, abvBp := 500 },
                     { good := .wine, amount := 30000, quantity := 3650, abvBp := 1200 },
                     { good := .beer, amount := 20000, quantity := 10000, abvBp := 800 }],
-    raw := (Lean.Json.parse "{\"consumption\": [{\"good\": \"spirits\", \"imported\": true}, {\"good\": \"beer\"}, {\"good\": \"wine\"}, {\"good\": \"beer\"}]}").toOption.getD Lean.Json.null }
+    raw := (Lean.Json.parse "{\"consumption\": [{\"good\": \"spirits\", \"imported\": true, \"hs\": \"2207\"}, {\"good\": \"beer\"}, {\"good\": \"wine\"}, {\"good\": \"beer\"}]}").toOption.getD Lean.Json.null }
 -- 2026: imported spirits 10 l x 6 000; beer 5 % vol pays nothing; local wine 3,65 l x 1 000; local beer 8 % 10 l x 1 000
 #guard (alcohol.run [] (alcT 2026) []).map (·.due) == [60000, 3650, 10000]
 -- 2025: 328/365 of each undated annual line

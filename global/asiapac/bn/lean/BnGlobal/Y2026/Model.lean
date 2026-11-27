@@ -28,7 +28,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 Excise duties" => .replace ((BnGlobal.model.families.filter (·.name == "5121 Excise duties")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: customs.gov.bn media library (searches excise/duties/tariff/order/amendment/tobacco; uploads re-posted 3-4.2026) holds no duty amendment after the 17.5.2023 release (bn 1): cigarettes $0.25 per stick, beer $30 per decalitre" } })
   | "1200 corporate income tax and withholding" =>
-    .same "PwC corporate significant developments (last reviewed 03 August 2026) lists no change to the corporate income tax rate for 2025-26; company income tax 18,5 % as in the 2025 mod ...; PwC Worldwide Tax Summaries brunei-darussalam, last reviewed 3 August 2026 (research/src/bn/r14/pwc_*.html), withholding taxes: non-residents 2.5 % on loan interest, 10 % on ro ..."
+    .same "Income Tax Act (Cap. 35), Revised Edition 2024, sections 10 and 35: https://www.agc.gov.bn/wp-content/uploads/2026/07/CAP-35-2024-ED-INCOME-TAX-ACT.pdf; official index and latest listed amendment reviewed for 2026"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -39,7 +39,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .sscEmployer, why := "PwC Worldwide Tax Summaries brunei-darussalam, last reviewed 3 August 2026 (research/src/bn/r14/pwc_*.html), corporate other taxes: the only employer contribution is the TAP National Retirement Sc ..." }, { oecd := .vat, why := "PwC Worldwide Tax Summaries brunei-darussalam, last reviewed 3 August 2026 (research/src/bn/r14/pwc_*.html), individual and corporate other taxes: \"Brunei does not impose VAT or sales tax.\"." }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries brunei-darussalam, last reviewed 3 August 2026 (research/src/bn/r14/pwc_*.html), corporate other taxes, payroll taxes: \"Brunei does not impose personal income tax on in ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries brunei-darussalam, last reviewed 3 August 2026 (research/src/bn/r14/pwc_*.html), individual other taxes: \"There are no net wealth/worth taxes in Brunei.\"." }, { oecd := .estate, why := "PwC Worldwide Tax Summaries brunei-darussalam, last reviewed 3 August 2026 (research/src/bn/r14/pwc_*.html), individual other taxes: \"There are no inheritance, estate, or gift taxes in Brunei.\" Gr ..." }],
     notes := ["Brunei Darussalam 2026: kernel 2.10.0 dated model; family statuses in BnGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => BnGlobal.model.unsupported args g ++ droppedNotes args g }
 
 def model : GlobalModel := BnGlobal.model.forYear plan
 

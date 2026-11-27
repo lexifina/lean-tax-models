@@ -2,6 +2,7 @@ import TaxKernel.Global2
 import MhGlobal.Model
 import MhGlobal.Y2026.PitLine
 import MhGlobal.Y2026.Corporate
+import MhGlobal.Y2026.RegisteredBusiness
 
 /-!
 # MH: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -32,11 +33,14 @@ def familyYear (n : String) : FamilyYear :=
   | "5120 import duties (specific)" => .replace ((MhGlobal.model.families.filter (·.name == "5120 import duties (specific)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Non-resident tax (Income Tax Act 1989 § 117)", "Tax on gross revenues (§ 109)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: P.L. 2025-39 adds s. 209A (sporting equipment exempt) and P.L. 2026-69 (from 13.4.2026) allows betelnut imports subject to import duty at Schedule 1 rates: neither touches a modelled line." } })
   | "1200 corporate income tax and withholding" =>
-    .replace MhGlobal.Y2026.Corporate.families
-  | "5111 Consumption tax (12 %) (G2)" => .replace [MhGlobal.G2Vat2.family26]
-  | "1200 Net profit tax (Net Profit Tax Act 2025) (G2)" => .replace [MhGlobal.G2Company5.family26]
+    .replace MhGlobal.ServiceFees.families26
+  | "5111 Consumption tax (12 %) (G2)" => .replace [MhGlobal.Y2026.RegisteredBusiness.vatFamily]
+  | "1200 Net profit tax (Net Profit Tax Act 2025) (G2)" => .replace [MhGlobal.Y2026.RegisteredBusiness.profitFamily]
   | "5121 Excise tax (Excise Tax Act 2025) (G2)" => .replace [MhGlobal.G2Excise3.family26]
-  | "1100 Immovable property income tax on land leases (Net Profit Tax Act 2025 s. 7) (G2)" => .replace [MhGlobal.G2Property0.family26]
+  | "1100 Land lease income" => .replace [MhGlobal.LandLease.family26]
+  | "Health Fund contributions" => .replace [MhGlobal.HealthFund.family26]
+  | "Sole-trader social contributions" => .replace [MhGlobal.SoleTrade.family26]
+  | "Individual business receipts and taxable income" => .replace [MhGlobal.PersonalTrade.family26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -51,7 +55,7 @@ def plan : YearPlan :=
                { oecd := .transactions, why := "Complete list screen: Nitijela Public Laws by year, P.L. 2024-1..18, 2025-19..55, 2026-56..81 (contiguous; last P.L. 2026-81 Appropriations FY2027)." }],
     notes := ["MH 2026: kernel 2.10.0 dated model; family statuses in MhGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MhGlobal.G2Property0.notes26 g ++ MhGlobal.G2Excise3.notes26 g ++ MhGlobal.G2Company5.notes26 g ++ MhGlobal.G2Vat2.notes26 g ++ [] ++ droppedNotes args g ++ (MhGlobal.Y2026.Corporate.notes26 g) }
+    unsupported := fun args g => MhGlobal.PersonalTrade.notes26 g ++ MhGlobal.SoleTrade.notes26 g ++ MhGlobal.Y2026.FinancialVat.inputNotes g ++ MhGlobal.Consumption.importNotes g ++ MhGlobal.SoleTrade.wageHealthNotes g ++ MhGlobal.LandLease.notes26 g ++ MhGlobal.G2Excise3.notes26 g ++ MhGlobal.Y2026.RegisteredBusiness.profitNotes g ++ MhGlobal.Y2026.RegisteredBusiness.vatNotes g ++ [] ++ droppedNotes args g ++ (MhGlobal.ServiceFees.notes true g) }
 
 def model : GlobalModel := MhGlobal.model.forYear plan
 

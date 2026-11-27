@@ -10,8 +10,8 @@ import LyGlobal.Y2026.Corporate
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x out copied) | changed: Law 7/2010 arts. 36, 58 as built, no Jihad tax (cancelled from 14.7.2025) (Y2026/Pit.lean; ly pit, errata correction) |
-| 1200 income tax on companies and Jihad tax | changed: CIT 20 % (art. 70 not amended), Jihad tax not levied (Y2026/Corporate.lean) |
+| PIT (1.x out copied) | Law 7/2010 ordinary tax retained; Law 44/1970 amount uncomputed because the reported 2025 cancellation and 2026 status lack a read primary instrument |
+| 1200 company income tax and Law 44/1970 | basic company income tax retained; Law 44 amount uncomputed pending primary 2025 cancellation and 2026 status |
 | 4400 stamp duty on real-property transfers | unknown (incomplete): not read for 2026 |
 -/
 
@@ -28,10 +28,9 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1200 ضريبة الدخل على الشركات وضريبة الجهاد" => .replace (([LyGlobal.Y2026.corporate26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t) })
   | "2200 social security (employer)" =>
-    .same "Social Security Fund contribution table (ssf.gov.ly/?page_id=654, read 26.11.2026): the shares of 1.6.1991 apply 'until now' (employer 10.500 %); no 2026 instrument changing them is shown there (f35)"
-  | "4400 ضريبة الدمغة (التصرفات العقارية)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+    .same "Social Security Fund contribution table (ssf.gov.ly/?page_id=654, read 26.11.2026): 'من 1991/06/01 م الى الآن' (from 1 June 1991 until now); national employer 10.500 % of salary, non-national employer 11.250 % when input lyEmployerForeign = true (Fund decision 182/1991 art. 1(b)-(c), effective for wage contributions under art. 2; owner 26.11.2026)"
+  | "1200 ضريبة الدخل على الشركات وضريبة الجهاد" => .replace (([LyGlobal.Y2026.corporate26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t) })
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -46,7 +45,7 @@ def plan : YearPlan :=
 
 def model : GlobalModel := LyGlobal.model.forYear plan
 
-#guard (LyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard (LyGlobal.model.families.filter plan.isUnknown).map (·.name) == ["4400 ضريبة الدمغة (التصرفات العقارية)"]
 #guard model.year == "2026"
 
 end LyGlobal.Y2026

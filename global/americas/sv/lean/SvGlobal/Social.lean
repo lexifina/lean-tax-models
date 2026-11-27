@@ -30,8 +30,14 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+def trainingScopeNotices (scenario : CanonGlobal) : List String :=
+  let hasPay := if scenario.entity == .company then decide (scenario.company.payroll > 0)
+    else scenario.household.adults.any (·.wages > 0)
+  when hasPay "Employer training contribution uses the full reported wage or payroll without checking employer class, headcount or monthly wages. The rules in force for this year have not been verified."
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer pension 8.75 % (LISP art. 16) on the whole wage (aguinaldo not split); INSAFORP at its 1 % maximum (employer taken as having 10+ workers, not agricultural); ISSS 7.5 % (Ley del Seguro Social art. 29) is its own family (2200 ISSS), capped at USD 1,000 a month"
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer pension 8.75 % (LISP art. 16) on the whole wage (aguinaldo not split); ISSS 7.5 % (Ley del Seguro Social art. 29) is its own family (2200 ISSS), capped at USD 1,000 a month" ++
+    trainingScopeNotices g
 
 #guard afp.amount 1000000 == 87500
 #guard insaforp.amount 1000000 == 10000

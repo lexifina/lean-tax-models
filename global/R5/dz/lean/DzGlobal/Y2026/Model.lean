@@ -23,7 +23,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 الرسم على القيمة المضافة" =>
     .same "LF 2026 art. 53 rewrites the CTCA art. 23 list (9 %); rates 19 % / 9 % unchanged; item scope not compared with the model's reduced list (B)"
   | "1200 الضريبة على أرباح الشركات" =>
-    .same "CIDTA art. 150 (IBS 19 / 23 / 26 %) not amended by LF 2026 (arts 140, 153 ter, 156 bis, 161, 169 only); LFC 2026 not checked"
+    .same "CIDTA arts. 150-1 (IBS 19 / 23 / 26 %), 150-2 & 154 (5 % libératoire on domestic intercorporate dividends) and 172-173 (fixed-asset share-gain 70 % / 35 % inclusion) not amended by LF 2026 (Loi 25-17, JO 88 of 31.12.2025: arts 140, 153 ter, 156 bis, 161, 169, 192 only); no LFC 2026 found"
   | "4400 droits d'enregistrement (mutations immobilières)" =>
     .same "code de l'enregistrement art. 252 (5 %) kept by LF 2026 art. 40, which adds 2.5 % on promises of sale and their deeds (not modelled) (B)"
   | "4200-4300 الضريبة على الثروة، رسوم الهبة والتركة" =>
@@ -34,7 +34,7 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 CNAS employer contribution" =>
     .same "décret exécutif 94-187 art. 2 as last rewritten by décret exécutif 15-236 (JO n° 49 du 16.9.2015): employer 25 % + 0,5 % fonds des œuvres sociales; a decree, not touched by the LF 2026 (Loi 25-17); no amending decree for 2026 known, JORADP 2026 not searched (f33)"
   | "1100 الضريبة على الدخل الإجمالي: فوائض القيمة" =>
-    .same "LF 2026 (Loi 25-17 du 14.12.2025) art. 11 rewrites CIDTA art. 104: the gains rates of art. 104-5 (15 % final on property and share gains, 50 % less for the only home) 'sans changement'; the dividend withholding of art. 104-II-4-a falls from 15 % to 10 % final, but dividends are not taxed by this model in 2025 or 2026 (the 1.x model lists them)"
+    .same "LF 2026 (Loi 25-17 du 14.12.2025, JO 88 of 31.12.2025) art. 11 restates CIDTA art. 104-5 (15 % final on property and share gains, 50 % less for the sole main home) and art. 104-II-4-b (10 % creditable withholding on interest; 1 % final <= 50,000 DA on household savings) sans changement, and reduces art. 104-II-4-a resident dividends from 15 % to 10 % libératoire (applied on the 2026 key in DzGlobal.MF); LF 2026 art. 9 adds a 40 % deemed cost in art. 78 only when acquisition price cannot be determined (A)"
   | _ => .unknown
 
 /-- Read2026 LF54/56 expressly retain beer, unleaded and diesel tariffs; other declared classes carry. -/
@@ -71,7 +71,7 @@ def retainedExciseNotes26 (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "LF 2026 art. 11 restates CIDTA art. 104 I (barème) and II-1 to 3 sans changement (A); CNAS 9 % employee not re-read and LFC 2026 not checked",
+    pit := .same "LF 2026 (Loi 25-17, JO 88 of 31.12.2025) leaves CIDTA art. 73 untouched and art. 11 restates art. 104 I (barème) and II-1 to 3 sans changement (A); employee CNAS 9 % carried from décret exécutif 15-236 art. 1 (post-2015 decrees not searched)",
     families := familyYear,
     extra := [retainedExcise26],
     absent := [],

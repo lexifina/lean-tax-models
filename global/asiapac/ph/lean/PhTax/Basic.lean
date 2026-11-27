@@ -24,6 +24,7 @@ W5 pattern A (2026-11-20; lawphil.net statute texts and the agencies' own issuan
   Resolution 560-s.2024; the SSS's own table image): "BELOW 5,250 | 5,000.00", "5,250 - 5,749.99 |
   5,500.00", ..., "34,750 - Over | 35,000.00", employee 250.00 ... 1,750.00 (regular SS + MPF): the credit is the
   compensation rounded to the nearest P500 (halves up), within 5,000-35,000, and the member pays 5 % of it.
+* SSS employee salary-credit application: Circulars 2024-006 (business employers/employees) and 2024-007 (household employers/kasambahay) each state "Effective January 2025"; their employee rows at "22,750 - 23,249.99" and "23,250 - 23,749.99" are PHP 1,150.00 and PHP 1,175.00 respectively. For 2025, use the published schedule. For 2026, the official SSS circular index fetched 2026-11-26 lists 2026 Circulars 001-005 and no later employee contribution schedule, so this schedule is carried forward. The wage path assumes covered employee compensation with equal monthly wages; it has no separate SSS membership/employer-type input, and daily/partial-month and self-employed/voluntary/OFW schedules are not modelled. `w5Contrib=false` disables the represented contributions.
 * PhilHealth: RA 11223 (UHC Act) Sec. 10: "2025 | 5.00 % | P10,000.00 | P100,000.00" (rate, monthly income floor and
   ceiling); PhilHealth Advisory 2025-0002 keeps 5.0 % for 2025; Circular 2020-0005 (OCR): premium "computed straight
   based on the monthly basic salary of the employee to be equally shared between the employee and employer": employee
@@ -58,12 +59,17 @@ def sssMonth (m : Int) : Int := if m ≤ 0 then 0 else divR .halfUp (500 * clamp
 def philhealthMonth (m : Int) : Int := if m ≤ 0 then 0 else divR .halfUp (250 * clamp 10000 100000 m) BP
 def pagibigMonth (m : Int) : Int := if m ≤ 0 then 0 else divR .halfUp ((if m ≤ 1500 then 100 else 200) * min m 10000) BP
 def contribMonth (m : Int) : Int := sssMonth m + philhealthMonth m + pagibigMonth m
-def contributions (wages : Int) : Int := perPeriod 12 contribMonth (pos wages)
+def sssYearContribution (wages : Int) : Int := if wages ≤ 0 then 0 else 12 * sssMonth (max 1 (pos wages / 12))
+def contributions (wages : Int) : Int :=
+  sssYearContribution wages + perPeriod 12 (fun m => philhealthMonth m + pagibigMonth m) (pos wages)
 
 #guard sssMonth 35000 = 1750 ∧ sssMonth 3000 = 250 ∧ philhealthMonth 100000 = 2500 ∧ philhealthMonth 5000 = 250
 /- SSS Circular 2024-006 rows: 5,249 -> MSC 5,000 (250.00); 5,250 -> 5,500 (275.00); 20,249 -> 20,000 (1,000.00);
    20,250 -> 20,500 (1,025.00); 34,749 -> 34,500 (1,725.00); 34,750 -> 35,000 (1,750.00). -/
 #guard sssMonth 5249 = 250 ∧ sssMonth 5250 = 275 ∧ sssMonth 20249 = 1000 ∧ sssMonth 20250 = 1025 ∧ sssMonth 34749 = 1725 ∧ sssMonth 34750 = 1750
+/- SSS Circulars 2024-006/2024-007, effective January 2025: equal monthly wages averaging PHP 278,999/12 fall in "22,750 - 23,249.99", employee contribution PHP 1,150.00 × 12 = PHP 13,800; PHP 279,000/12 = PHP 23,250 falls in "23,250 - 23,749.99", employee contribution PHP 1,175.00 × 12 = PHP 14,100. The official SSS circular index fetched 2026-11-26 lists no later employee schedule, so the same published row applies to the 2026 key. -/
+#guard sssYearContribution 1 = 3000 ∧ sssYearContribution 278999 = 13800 ∧ sssYearContribution 279000 = 14100
+#guard contributions 278999 = 23172 ∧ contributions 279000 = 23472
 #guard pagibigMonth 10000 = 200 ∧ pagibigMonth 50000 = 200 ∧ pagibigMonth 1500 = 15
 #guard contributions 600000 = 12 * (1750 + 1250 + 200)
 

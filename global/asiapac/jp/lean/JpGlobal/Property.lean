@@ -48,11 +48,115 @@ def duty2 : TransferDuty :=
 def duty3 : TransferDuty :=
   { name := "登録免許税 (buildings 2 %)", sched := Schedule.flat 200, higherOfAssessed := true, kinds := [.home, .realEstate] }
 
+/-- Dated Tokyo standalone acquisitions, final statutory value and classifications.
+Owner generator input: owners/JP/acquisition_core_patch.json; LAW_ACQUISITION.md.
+Articles73-13,73-21,73-15-2,20-4-2; supplementary11-2,11-5. -/
+def acquisitionDate (g : CanonGlobal) (j : Lean.Json) : Int := Id.run do
+  let parts := (strField j "date").splitOn "-"
+  if parts.length != 3 then return 0
+  let y := (parts[0]?.getD "").toNat?.getD 0
+  let m := (parts[1]?.getD "").toNat?.getD 0
+  let d := (parts[2]?.getD "").toNat?.getD 0
+  if (y : Int) != g.year || (y != 2025 && y != 2026) || m < 1 || m > 12 then return 0
+  let md := if m == 2 then 28 else if [4,6,9,11].contains m then 30 else 31
+  if d < 1 || d > md then return 0
+  return y * 10000 + m * 100 + d
+
+def acquisitionFacts (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Bool :=
+  g.purchases.length == 1 && (p.region == "13" || p.region == "Tokyo") && p.assessed >= 0 && acquisitionDate g j > 0 &&
+    (if p.kind == .land then ["宅地等", "その他"].contains (strField j "jpLandCategory")
+     else strField j "jpGetCause" == "新築以外" ||
+       (strField j "jpGetCause" == "新築" &&
+         (if p.kind == .home then ["住宅（自己居住用）", "住宅（自己居住用以外）"].contains (strField j "jpHouseUsage")
+          else strField j "jpHouseUsage" == "非住宅")))
+
+def acquisitionThreshold (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Int :=
+  if p.kind == .land then (if acquisitionDate g j >= 20260401 then 160000 else 100000)
+  else if strField j "jpGetCause" == "新築" then (if acquisitionDate g j >= 20260401 then 660000 else 230000)
+  else (if acquisitionDate g j >= 20260401 then 340000 else 120000)
+
+/-- Final registered construction date, seismic date branch only (Order37-18(3)(1)). -/
+def acquisitionBuiltDate (j : Lean.Json) : Int := Id.run do
+  let parts := (strField j "jpBuiltDate").splitOn "-"
+  if parts.length != 3 then return 0
+  let y := (parts[0]?.getD "").toNat?.getD 0
+  let m := (parts[1]?.getD "").toNat?.getD 0
+  let d := (parts[2]?.getD "").toNat?.getD 0
+  if y < 1982 || y > 2026 || m < 1 || m > 12 then return 0
+  let leap := y % 400 == 0 || (y % 4 == 0 && y % 100 != 0)
+  let md := if m == 2 then (if leap then 29 else 28) else if [4,6,9,11].contains m then 30 else 31
+  if d < 1 || d > md then return 0
+  return y * 10000 + m * 100 + d
+
+/-- Ordinary relief-claim convention (Q12); only explicit boolean false declines it.
+Material eligibility remains in acquisitionHousingDeduction. -/
+def acquisitionHousingClaimed (j : Lean.Json) : Bool :=
+  match j.getObjVal? "jpAcquisitionHousingReliefConfirmed" with
+  | .ok (.bool false) => false
+  | _ => true
+
+/-- Article73-14(3)-(5): qualifying relief is ordinarily claimed (Q12); explicit false declines.
+Owner generator input: owners/JP/acquisition_claim_patch.json, after the earlier housing/scope inputs. -/
+def acquisitionHousingDeduction (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Int :=
+  let built := acquisitionBuiltDate j
+  let date := acquisitionDate g j
+  let area := intField j "areaM2" (-1)
+  let minimum := if date >= 20260401 then 40 else 50
+  if p.kind != .home || strField j "jpGetCause" != "新築以外" || strField g.raw "entity" != "household" ||
+    strField j "jpHouseUsage" != "住宅（自己居住用）" ||
+    !(acquisitionHousingClaimed j) || built == 0 || built > date ||
+    area < minimum || area > 240 then 0
+  else if built >= 19970401 then 12000000
+  else if built >= 19890401 then 10000000
+  else if built >= 19850701 then 4500000
+  else 4200000
+
+/-- LocalAct73-14(1),supp11(8); Order37-16/17. Final new-dwelling classification.
+Certification/rented-unit status are supplied statutory facts; ordinary relief is claimed.
+Owner generator input owners/JP/acquisition_construction_patch.json. -/
+def acquisitionNewHousingDeduction (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Int :=
+  let date := acquisitionDate g j
+  let usage := strField j "jpHouseUsage"
+  let area := intField j "areaM2" (-1)
+  let rentedUnit := usage == "住宅（自己居住用以外）" && boolField j "jpAcquisitionRentalIndependentUnit"
+  let minimum := if date >= 20260401 || rentedUnit then 40 else 50
+  if p.kind != .home || strField j "jpGetCause" != "新築" ||
+    !(["住宅（自己居住用）", "住宅（自己居住用以外）"].contains usage) ||
+    !(acquisitionHousingClaimed j) || area < minimum || area > 240 then 0
+  else
+    let built := acquisitionBuiltDate j
+    let windowEnd := if date >= 20260401 then 20310331 else 20260331
+    if boolField j "jpCertifiedLongTermNewHouse" && built > 0 && built <= date &&
+      built <= windowEnd && date <= windowEnd then 13000000 else 12000000
+
+def acquisitionBase (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Int :=
+  let value := if p.kind == .land && strField j "jpLandCategory" == "宅地等" then p.assessed / 2 else p.assessed
+  let value := pos (value - acquisitionHousingDeduction g p j - acquisitionNewHousingDeduction g p j)
+  if value < acquisitionThreshold g p j then 0 else value / 1000 * 1000
+
+def acquisitionCharges (g : CanonGlobal) (other : Bool) : List Charge :=
+  let raw := arrField g.raw "purchases"
+  let duty := if other then duty1 else duty0
+  (g.purchases.zipIdx.filter fun (p, _) => duty.kinds.contains p.kind).map fun (p, i) =>
+    let j := raw[i]?.getD Lean.Json.null
+    if acquisitionFacts g p j then
+      let base := acquisitionBase g p j
+      let tax := (base * (if other then 4 else 3) / 100) / 100 * 100
+      charge .transactions duty.name p.assessed (fun _ => base) (fun _ => tax)
+        (event := s!"purchase {i + 1}") (level := .state)
+        (statute := "地方税法73-13,73-21,73-15,73-15-2,20-4-2;附則11-2,11-5;Tokyo standalone dated assessment" ++
+          (if acquisitionHousingDeduction g p j > 0 then ";73-14(3)-(5),Order37-18 qualified existing-house relief;ordinary claim convention unless explicit false" else "") ++
+          (if acquisitionNewHousingDeduction g p j > 0 then ";73-14(1),supp11(8),Order37-16/17 qualified new-dwelling relief" else ""))
+    else
+      charge .transactions duty.name p.price (fun _ => duty.base p) (fun _ => duty.amount p)
+        (event := s!"purchase {i + 1}") (level := .state)
+        (statute := if other then "地方税法 art. 73-15 (1)" else "地方税法 art. 73-15; 附則 11-2")
+
 def fam1 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
     run := fun _ g _ => 
-      duty0.charges g.purchases "地方税法 art. 73-15; 附則 11-2" (level := .state)
-      ++ duty1.charges g.purchases "地方税法 art. 73-15 (1)" (level := .state)
+      acquisitionCharges g false
+      ++ acquisitionCharges g true
       ++ duty2.charges g.purchases "登録免許税法 別表第一 一 (二) ハ; 租特 art. 72" (level := .central)
       ++ duty3.charges g.purchases "登録免許税法 別表第一 一 (二) ハ" (level := .central) }
 
@@ -71,13 +175,20 @@ def inshiF : Family :=
 
 def families : List Family := [fam0, fam1, inshiF]
 
+def acquisitionUnsupported (g : CanonGlobal) : List String :=
+  if g.purchases.any (fun p => p.region == "13" || p.region == "Tokyo") then
+    ["Tokyo acquisition: complete standalone dated statutory assessment used for recognised profiles. Adjacent/integrated acquisitions within one year, ownership shares, exceptional valuation, housing deductions require final own-use/area/construction; qualifying relief is ordinarily claimed unless explicitly declined with boolean false; land housing credits need further facts. Other profiles retain the previous price-based convention; final assessed value/date/classification are required."] ++
+      (if (arrField g.raw "purchases").any (fun j => strField j "jpGetCause" == "新築") then
+        ["Tokyo acquisition: new housing under73-14(1) does not require personal own-use. Supplied area is the final whole-unit statutory area; rented independent-unit and certified new long-term-house status require final legal classification. Certified13m branch needs registered construction date; mixed units, related acquisitions, additions/remodelling and new-construction registration treatment require further facts."] else [])
+  else []
+
 def absent : List Absent :=
   []
 
 def notes : List String := ["JP 4100 convention: 固定資産税 1.4 % (地方税法 art. 350 (1)) of the 台帳 price (art. 349), input as the asset's `assessed` value (else `value`), on the owner at 1 January (art. 343, 359); art. 351 免税点 and art. 349-3-2 reductions not applied"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.assets.any (fun a => a.kind == .home || a.kind == .land) then ["residential land base reductions (地方税法 349-3-2: 1/6, 1/3) and new-house reductions not modelled"] else [])
+  acquisitionUnsupported g ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .land) then ["residential land base reductions (地方税法 349-3-2: 1/6, 1/3) and new-house reductions not modelled"] else [])
   ++ (if !g.purchases.isEmpty then ["the duty base is the fixed-asset assessed value (taken as the higher of price and `assessed`); 住宅用家屋 0.3 % (租特 73); 印紙税: one copy of the contract (the buyer's)"] else [])
   ++ (if g.assets.any (fun a => (a.kind == .home || a.kind == .land) && a.statutoryValue < 300000) then ["地方税法 art. 351 免税点 (land < 300,000, houses < 200,000 yen per owner and municipality) not applied: the canonical home does not split land and house"] else [])
 

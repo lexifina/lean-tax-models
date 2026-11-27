@@ -39,14 +39,16 @@ def accisesUsd26 (r : FxRate) : List R4.Exc :=
     { good := .wine, name := "Excise tax (wine and other fermented beverages)", perUnitNum := 100 * r.num, perUnitDen := 100 * r.den, statute := exStatute "wine and other fermented beverages US$1.00 a litre, imported and local" r },
     { good := .spirits, name := "Excise tax (spirits)", perUnitNum := 300 * r.num, perUnitDen := 100 * r.den, statute := exStatute "spirits US$3.00 a litre, imported and local" r } ]
 
-def exciseUsd26 : Family :=
-  { name := LrGlobal.exciseUsd.name, covers := [.excise],
-    run := fun a g p => match fxFor g "USD" none with
-      | some r => (R4.exciseFamily "Excise tax (US$ duties)" (accisesUsd26 r)).run a g p
-      | none => [] }
+def cigaretteStatute26 : String :=
+  "Liberia Tax Amendment Act of December 2025, Part IV Chapter 11 Schedule 1 and Part 3 (effective on publication, 1 April 2026): 'Cigarettes, of tobacco or tobacco substitutes', '$0.50/pack of 20 sticks' (imported and local)"
+
+def exciseUsd26 : Family := LrGlobal.exciseUsdFamily accisesUsd26 50 cigaretteStatute26
 
 def excise26 : Family :=
-  Family.dated LrGlobal.exciseUsd.name [.excise] (versions [("2026-01-01", LrGlobal.exciseUsd), ("2026-05-01", exciseUsd26)])
+  Family.dated LrGlobal.exciseUsd.name [.excise] (versions [
+    ("2026-01-01", LrGlobal.exciseUsd),
+    ("2026-04-01", LrGlobal.exciseUsdFamily LrGlobal.accisesUsd 50 cigaretteStatute26),
+    ("2026-05-01", exciseUsd26)])
 
 -- beer, 1 litre imported, test rate 1: 2025 US$0.80 -> 148; 2026 US$1.00 -> 185 (imported or local)
 #guard (R4.exciseCharges (accisesUsd26 LrGlobal.usdTestRate1) [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 0 }] ["beer"]).map (·.due) == [185]

@@ -1,4 +1,6 @@
 import MxGlobal.Corporate
+import MxGlobal.Transfers
+import MxGlobal.Social
 import MxGlobal.Pit
 
 /-!
@@ -8,7 +10,7 @@ import MxGlobal.Pit
 |---|---|
 | `ptuAvgPriorYears`, `ptuPaid`, flag "ptuExemptNewCompany" | LFT arts. 117, 120, 123, 126, 127 fr. VIII (DOF 23-04-2021); LISR art. 9 fr. I and last paragraph |
 | `personnelSubcontracting` {amount, registeredSpecialised, coreActivity} | LFT arts. 12-15 (DOF 23-04-2021); LISR art. 27 fr. V, art. 28 fr. XXXIII; LIVA art. 5 fr. II |
-| `integratedGroup` {groupPositive, groupLosses, participationBp} | LISR arts. 59-71 (régimen opcional para grupos de sociedades), art. 64 |
+| `integratedGroup` {authorizedForYear, groupPositive, groupLosses, participationBp, votingBp} | LISR arts. 59-71 (régimen opcional para grupos de sociedades), art. 64 |
 
 A line without these keys gives the same output as before (`cover/WA/compat/MX.txt`).
 -/
@@ -67,13 +69,21 @@ def ptuF : Family :=
 
 /-! ## Group integration -/
 
-/-- LISR art. 64: the integrated companies with a positive fiscal result pay the tax times the factor of integrated
-fiscal result, (positive results − losses of the integrated group) / positive results; the rest is deferred and paid
-three years later (art. 64 last paragraph, updated by inflation). LISR art. 60: integration needs more than 80 % of the
-voting shares held directly or indirectly by the integradora. -/
+/-- LISR arts. 59-63 and 66: a valid option/authorization and qualifying inclusion must
+already be effective for the requested year (`authorizedForYear`). This flag describes
+the optional regime, not the ordinary CIT charge. Art. 64: participationBp is the annual
+average integrating capital share (10000 for the integradora); votingBp is separate and
+defaults to that share when the share classes coincide. Official sources and all scope
+conditions for 2025/2026: owners/MX/GROUP_LAW_READ.md. -/
+def groupShareBp (g : CanonGlobal) : Int :=
+  intField ((co g).getObjValD "integratedGroup") "participationBp" 10000
+
 def factorBp (g : CanonGlobal) : Option Int :=
   let j := (co g).getObjValD "integratedGroup"
-  if !has (co g) "integratedGroup" || intField j "participationBp" 10000 ≤ 8000 then none else
+  let share := groupShareBp g
+  let votes := intField j "votingBp" share
+  if !has (co g) "integratedGroup" || !boolField j "authorizedForYear" ||
+      votes ≤ 8000 || votes > BP || share < 0 || share > BP then none else
   let p := pos (intField j "groupPositive")
   if p == 0 then none else some (clamp 0 BP (divR .down (BP * (p - pos (intField j "groupLosses"))) p))
 
@@ -88,19 +98,31 @@ def wrapFam (f : Family) : Family :=
         | none => cs
         | some k => cs.map fun ch =>
             if ch.tax != Corporate.regime.name then ch else
-            let defer := ch.gross - bp ch.gross k
+            let share := groupShareBp g
+            let integrableTax := bp ch.gross share
+            let defer := integrableTax - bp integrableTax k
             { ch with credit := ch.credit + defer, due := ch.due - defer,
-                      statute := ch.statute ++ s!"; LISR arts. 59-71 (régimen opcional para grupos de sociedades), art. 64: factor {k} bp, {defer} deferred three years" } }
+                      statute := ch.statute ++ s!"; LISR arts. 59-71: current-year authorized group option; art. 64 IV-V: integrating share {share} bp, factor {k} bp, {defer} deferred; non-integrating share remains taxable" } }
   else f
 
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   ["PTU: cap of LFT art. 127 fr. VIII applied to the payroll as a whole (not worker by worker); the art. 9 fr. I deduction reads ptuPaid; IVA on non-deductible subcontracting (LIVA art. 5 fr. II) not computed"]
-  ++ when (has (co g) "integratedGroup") "group integration: the deferred tax (art. 64) is not charged in the year; its payment in the third year is a later year's input"
+  ++ (if !has (co g) "integratedGroup" then [] else
+      let j := (co g).getObjValD "integratedGroup"
+      let share := groupShareBp g
+      let votes := intField j "votingBp" share
+      if !boolField j "authorizedForYear" then
+        ["group integration: valid current-year authorization and qualifying inclusion not stated; ordinary CIT retained (LISR arts. 59-63, 66)"]
+      else if votes ≤ 8000 || votes > BP || share < 0 || share > BP then
+        ["group integration: voting holding must exceed 80% and not exceed 100%; integrating capital share must be between 0% and 100%; ordinary CIT retained (LISR arts. 60-61, 64)"]
+      else
+        ["group integration: authorizedForYear states the valid, effective option and continuing eligibility under LISR arts. 59-63, 66, 68-70; groupPositive/groupLosses are already weighted group amounts; participationBp is the annual-average capital share (100% for the integradora); votingBp defaults to that share if omitted; separate share classes require votingBp",
+         "group integration: only current-year tax/deferred amount computed; CUFIN, provisional payments, prior deferrals, indexation and cessation payments not computed (LISR arts. 65, 67-71). The decree DOF 13-11-2026, effective 01-01-2027, article Segundo V requires group cessation and settlement of outstanding/2026 deferred tax during 2027; no later-year payment is computed"])
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFam ++ [ptuF],
-           unsupported := fun a g => m.unsupported a g ++ unsupported g }
+           unsupported := fun a g => m.unsupported a g ++ unsupported g ++ Transfers.tenScopeNotes g ++ Social.isnScopeNotes g }
 
 #guard (min (bp 10000000 1000) (max (divR .down (20000000 * 3) 12) 0)) == 1000000
 

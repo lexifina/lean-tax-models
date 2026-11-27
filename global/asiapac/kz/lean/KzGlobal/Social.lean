@@ -1,12 +1,11 @@
 import KzGlobal.Pit
 
 /-!
-# Kazakhstan 2025: employer social contributions, pension contribution, OSMS and the social tax (2200, 3000)
-(B.) Social Code (2023): social contributions 5 % (base capped at 7 minimum wages: 85,000 × 7 × 12 = 7,140,000 a year);
-employer pension contribution 2.5 % (2025) on a monthly base of at most 50 minimum wages (art. 251 п. 2, in the 2025 text
-(adilet 3.6.2025): "не должен превышать 50-кратный минимальный размер заработной платы";
-on the year's wages 50 × 85,000 × 12 = 51,000,000; the floor of one minimum wage a month is not applied); Law on OSMS: employer 3 % (cap 40 MW: 40,800,000). Tax Code 2017 art. 484-485: social
-tax 9.5 % of wages less the employee pension contribution (10 %), less the social contributions (`socTax`).
+# Kazakhstan 2025 employer social-contribution and payroll-tax families (2200, 3000).
+The company branch below models the dated statutory base, floor, ceiling, rate and employer-pension exemptions for the
+declared full-year equal-pay input. The existing adult-wage branch remains separate from company payroll and keeps its
+annual-wage convention. Statute versions, original-language operative words and unsupported conditions are recorded in
+`global/owners/KZ/FIXES.md`.
 -/
 
 namespace KzGlobal.Social
@@ -15,21 +14,144 @@ open TaxKernel TaxKernel.Global
 /-- Social Code art. 251 п. 2 (2025 text): 50 МЗП (85 000) a month, on the year's wages (2025 fix). -/
 def opvrCap25 : Int := 50 * 85000 * 12
 
+
+/-! Official text basis for the 2025 company figures (the dated Adilet copies and SHA-256 hashes are listed in
+before this edit): Social Code arts. 244(1), 245(1): “с 1 января 2025 года – 5 процентов”,
+“расходы работодателя, выплачиваемые им в виде доходов в качестве оплаты труда”, “не должен превышать 7-кратный
+минимальный размер заработной платы”, and, below it, “исчисляются, уплачиваются исходя из минимального размера
+заработной платы”. Article 249(1)(1): “10 процентов” and “от одного агента не должен превышать 50-кратный”; art.
+251(1)-(2): “2,5 процента”, “не менее минимального размера заработной платы” and “не должен превышать 50-кратный”.
+Article 248(6) contains the listed employer-pension exemptions. OSMS Law arts. 27(1), 29(3): “3 процентов” and the
+employer “10-кратный минимальный размер заработной платы” ceiling. Tax Code arts. 484(3)-(4), 485(1), 486(3):
+exclude employee OPV/OSMS, set a payer-object “14-кратного размера месячного расчетного показателя” floor,
+“11 процентов”, then offset social contributions. Budget Law 141-VIII art. 9: “минимальный размер заработной платы –
+85 000 тенге” and “месячный расчетный показатель – 3 932 тенге”. -/
+
+def employerFullYearFlag (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "kzEmployerFullYear" with
+  | .ok (.bool b) => b
+  | _ => false
+
+def employerPensionCategory (g : CanonGlobal) : String :=
+  match g.raw.getObjVal? "kzPensionEmployerCategory" with
+  | .ok (.str s) => s
+  | _ => ""
+
+def employerPensionCategoryKnown (g : CanonGlobal) : Bool :=
+  ["eligible", "bornBefore1975", "retirementAge", "permanentDisabilityIorII",
+   "designatedService", "servicePension", "judicialMaintenance"].contains (employerPensionCategory g)
+
+def employerPensionEligible (g : CanonGlobal) : Bool := employerPensionCategory g == "eligible"
+
+def companyMonthlyWage? (g : CanonGlobal) : Option Int :=
+  if g.company.employees == 0 then none else
+    let divisor : Int := 12 * Int.ofNat g.company.employees
+    if g.company.payroll > 0 && g.company.payroll % divisor == 0 then
+      some (g.company.payroll / divisor)
+    else none
+
+def fullYearCompanyMonthlyWage? (g : CanonGlobal) : Option Int :=
+  if employerFullYearFlag g then companyMonthlyWage? g else none
+
+/-- Annual whole-KZT company base for a uniform monthly per-worker wage. -/
+def companyAnnualBase (monthly floor cap : Int) (employees : Nat) : Int :=
+  12 * Int.ofNat employees * min (max monthly floor) cap
+
+def companyEmployeeOpvAnnual (monthly cap : Int) (employees : Nat) : Int :=
+  divR .down (1000 * min (pos monthly) cap * 12 * Int.ofNat employees) BP
+
+def companyEmployeeVosmsAnnual (monthly cap : Int) (employees : Nat) : Int :=
+  divR .down (200 * min (pos monthly) cap * 12 * Int.ofNat employees) BP
+
+def companyProfileNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company then
+    if g.household.adults.any (fun a => a.wages > 0) && !employerPensionCategoryKnown g then
+      ["2200 incomplete: household employer-pension contribution requires a known kzPensionEmployerCategory; eligibility is not inferred"]
+    else []
+  else if g.company.payroll <= 0 then [] else
+    match fullYearCompanyMonthlyWage? g with
+    | none =>
+      ["3000 incomplete: company social-tax profile requires kzEmployerFullYear and annual payroll divisible by employees × 12"] ++
+        (if employerPensionCategory g == "eligible" || !employerPensionCategoryKnown g then
+          ["2200 incomplete: employer-pension amount requires a supported full-year monthly-pay profile and a known kzPensionEmployerCategory"]
+         else [])
+    | some _ =>
+      if employerPensionCategoryKnown g then []
+      else ["2200 incomplete: employer-pension eligibility not inferred from a missing or unknown kzPensionEmployerCategory"]
+
+def companyContributions25 (g : CanonGlobal) : List Charge :=
+  match fullYearCompanyMonthlyWage? g with
+  | none => []
+  | some monthly =>
+    let employees := g.company.employees
+    let annualPay := g.company.payroll
+    let socialBase := companyAnnualBase monthly 85000 595000 employees
+    let pensionBase := companyAnnualBase monthly 85000 4250000 employees
+    let healthBase := 12 * Int.ofNat employees * min monthly (10 * 85000)
+    let pension := if employerPensionEligible g then
+      [charge .sscEmployer "ОПВР (employer 2.5 %)" annualPay (fun _ => pensionBase)
+        (fun b => divR .down (250 * b) BP) (event := "company payroll") (level := .social)
+        (bearer := .employer) (statute := "Social Code (2023) arts. 248(6), 251(1)-(2); 2025 rate 2.5 %, base 1-50 MZP/month")]
+      else []
+    [charge .sscEmployer "Социальные отчисления (5 %)" annualPay (fun _ => socialBase)
+      (fun b => divR .down (500 * b) BP) (event := "company payroll") (level := .social)
+      (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2025 rate 5 %, gross-wage base, 1-7 MZP/month")]
+    ++ pension
+    ++ [charge .sscEmployer "ОСМС (employer 3 %)" annualPay (fun _ => healthBase)
+      (fun b => divR .down (300 * b) BP) (event := "company payroll") (level := .social)
+      (bearer := .employer) (statute := "Law on OSMS (2015) arts. 27(1), 29(3); 2025 rate 3 %, employer cap 10 MZP/month")]
+
+def companySocialTax25 (g : CanonGlobal) : List Charge :=
+  match fullYearCompanyMonthlyWage? g with
+  | none => []
+  | some monthly =>
+    let employees := g.company.employees
+    let annualPay := g.company.payroll
+    let opv := companyEmployeeOpvAnnual monthly (50 * 85000) employees
+    let vosms := companyEmployeeVosmsAnnual monthly (10 * 85000) employees
+    let objectBase := max (pos (annualPay - opv - vosms)) (12 * 14 * 3932)
+    let socialBase := companyAnnualBase monthly 85000 595000 employees
+    let socialContributions := divR .down (500 * socialBase) BP
+    [charge .payroll "Социальный налог (11 %)" annualPay (fun _ => objectBase)
+      (fun b => divR .down (1100 * b) BP) socialContributions false "company payroll" .central .employer
+      "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, less social contributions"]
+
+/-- 2025 Social Code art. 245(1): contributions “исчисляются, уплачиваются исходя из минимального размера заработной платы”; the monthly base “не должен превышать 7-кратный минимальный размер заработной платы”. Budget Law 141-VIII art. 9: “минимальный размер заработной платы – 85 000 тенге”. -/
+def householdSocialFundBase25 (annualWage : Int) : Int :=
+  let monthly : Int := pos annualWage / 12
+  companyAnnualBase monthly 85000 595000 1
+
+/-- OSMS Law art. 29(3) in 2025: employer object `не должен превышать 10-кратный минимальный размер заработной платы`; the annual cap is 10 × 85,000 × 12. -/
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
-    run := fun _ g _ => if g.entity == .company then [] else
+    run := fun _ g _ => if g.entity == .company then companyContributions25 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => min (pos w) 7140000) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023)"))
+        charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase25 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2025 5 %, annualized 1-7 MZP monthly base"))
+      ++ (if employerPensionEligible g then
+        ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+          charge .sscEmployer "ОПВР (employer 2.5 %)" a.wages (fun w => min (max (pos w) (12 * 85000)) opvrCap25) (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 248(6), 251(1)-(2); 2025 2.5 %, 1-50 MZP monthly base, annualized over 12 equal months"))
+       else [])
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "ОПВР (employer 2.5 %)" a.wages (fun w => min (pos w) opvrCap25) (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) (2025 rate); art. 251 п. 2: base at most 50 МЗП a month (51 000 000 a year)"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 40800000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015)")) }
+        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 10200000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015)")) }
 
-def socTax (w : Int) : Int := pos (divR .down (950 * (w - w / 10)) BP - divR .down (500 * min w 7140000) BP)
+/-- 2025 Tax Code art. 484(4): the monthly object uses the “14-кратного размера месячного расчетного показателя” floor; Budget Law 141-VIII art. 9: “месячный расчетный показатель – 3 932 тенге”. -/
+def householdSocialTaxBase25 (annualWage : Int) : Int :=
+  let monthly : Int := pos annualWage / 12
+  let opvMonthly := divR .down (1000 * min monthly (50 * 85000)) BP
+  let vosmsMonthly := divR .down (200 * min monthly (10 * 85000)) BP
+  let opv := 12 * opvMonthly
+  let vosms := 12 * vosmsMonthly
+  max (pos (annualWage - opv - vosms)) (12 * 14 * 3932)
+
+def householdSocialFundDue25 (annualWage : Int) : Int :=
+  divR .down (500 * householdSocialFundBase25 annualWage) BP
+
+def socTax (w : Int) : Int :=
+  pos (divR .down (1100 * householdSocialTaxBase25 w) BP - householdSocialFundDue25 w)
 def socTaxF : Family :=
   { name := "3000 social tax", covers := [.payroll],
-    run := fun _ g _ => if g.entity == .company then [] else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-      charge .payroll "Социальный налог (9.5 %)" a.wages id socTax (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484-485") }
+    run := fun _ g _ => if g.entity == .company then companySocialTax25 g else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+      charge .payroll "Социальный налог (11 %)" a.wages id socTax (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, gross-base Social Fund offset") }
 
 def families : List Family := [fam0, socTaxF]
 
@@ -38,14 +160,38 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String := companyProfileNotes g
 
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [50000, 25000, 30000]
-#guard socTax 1000000 == 35500
+
+private def hhCategory (w : Int) (category : String) : CanonGlobal :=
+  { id := "t", household := { id := "t", adults := [{ wages := w }] },
+    raw := Lean.Json.mkObj [("kzPensionEmployerCategory", Lean.Json.str category)] }
+private def hh (w : Int) : CanonGlobal := hhCategory w "eligible"
+
+private def testCompany25 (payroll : Int) (employees : Nat := 1) (category : String := "eligible") : CanonGlobal :=
+  { id := "company-test", entity := .company, household := { id := "company-test" },
+    company := { payroll := payroll, employees := employees },
+    raw := Lean.Json.mkObj [("kzEmployerFullYear", Lean.Json.bool true),
+      ("kzPensionEmployerCategory", Lean.Json.str category)] }
+
+-- Company full-year boundary inputs: the ordinary profile runs independently of household payroll outputs.
+#guard (fam0.run [] (testCompany25 12000) []).map (·.due) == [51000, 25500, 360]
+#guard (socTaxF.run [] (testCompany25 12000) []).map (·.due) == [21663]
+#guard (fam0.run [] (testCompany25 1200000) []).map (·.due) == [60000, 30000, 36000]
+#guard (socTaxF.run [] (testCompany25 1200000) []).map (·.due) == [56160]
+#guard (fam0.run [] (testCompany25 12000 1 "bornBefore1975") []).map (·.due) == [51000, 360]
+
+#guard (fam0.run [] (hh 1000000) []).map (·.due) == [51000, 25500, 30000]
+#guard (fam0.run [] (hh 12000) []).map (·.due) == [51000, 25500, 360]
+#guard (fam0.run [] (hhCategory 480000 "bornBefore1975") []).map (·.due) == [51000, 14400]
+#guard (fam0.run [] (hhCategory 480000 "unknown") []).map (·.due) == [51000, 14400]
+#guard (unsupported [] (hhCategory 480000 "unknown")).length == 1
+#guard socTax 1000000 == 45801
+#guard socTax 12000 == 21663
 -- 2025 fix: ОПВР base capped at 51 000 000 a year (art. 251 п. 2); СО and ОСМС caps as before
 #guard opvrCap25 == 51000000
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 51000000 }] } } []).map (·.due) == [357000, 1275000, 1224000]
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 60000000 }] } } []).map (·.due) == [357000, 1275000, 1224000]
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000000 }] } } []).map (·.due) == [357000, 1250000, 1224000]
+#guard (fam0.run [] (hh 51000000) []).map (·.due) == [357000, 1275000, 306000]
+#guard (fam0.run [] (hh 60000000) []).map (·.due) == [357000, 1275000, 306000]
+#guard (fam0.run [] (hh 50000000) []).map (·.due) == [357000, 1250000, 306000]
 
 end KzGlobal.Social

@@ -6,13 +6,14 @@ import TaxKernel.World
 Sources (copies in `../src/`):
 * Code général des impôts, "Edition officielle 2023 (à jour des dispositions de la loi de finances 2023)", DGI
   (archived official copy of `dgi.bf/wp-content/uploads/2023/08/Code-general-des-impots-a-jour-avec-la-LF-2023.pdf`,
-  copy of 2024-07-14). Arts. 105-119 (IUTS), 120-128 (IRF), 129-149 (IRCM).
+  copy of 2024-07-14; newer official DGI copies now held in owners/BF). Arts. 105-119 (IUTS), 120-128 (IRF), 129-149 (IRCM).
 * Loi de finances 2024 and loi de finances rectificative 2024 (archived official copies of dgi.bf, scanned; OCR in
   `LF-2024.ocr.txt`, `LFR-2024.ocr.txt`) and the DGI booklet "nouvelles mesures fiscales de la loi de finances exercice
   2024": none amends arts. 105-149.
-* Décret n° 2003-252/PRES/PM/MTEJ (LegiBurkina, scanned; OCR checked by eye), art. 2: employee 5,5 % (assurance vieillesse).
-* The loi de finances 2025 was NOT reached (LegiBurkina's index has no 2025 finance law): every amount
-  here is the 2023 code's, carried to 2025 (access B).
+* Décret n° 2023-0129, art. 3: employee 5,5 %; order 2022-067 art. 2: monthly ceiling (SOURCES.md).
+* Official CGI 2024/2026 and LF 2025/LFR 2025 tax-amendment sections now read for IUTS/IRF/IRCM;
+  figures below unchanged except the sourced IRF exemption. URLs, versions and hashes
+  and SOURCE_REVIEW_RESUME.md. Later target-year CNSS revisions remain unverified (SOURCES.md).
 -/
 
 namespace BfTax
@@ -42,9 +43,26 @@ def chargeRate (n : Int) : Int :=
 /-- Reading: "mineurs" = under 18. -/
 def childAgeLimit : Nat := 18
 
-/-- Décret 2003-252 art. 2: "La participation du travailleur est fixée à 5,5% au titre de la branche Assurance
-vieillesse." The ceiling of art. 3 (by reference to art. 22 of the 1972 code) was not read: none applied. -/
+/-- Décret n°2023-0129/PRES-TRANS/PM/MFPTPS/MEFP du 24 février 2023 art. 3:
+"La participation du travailleur salarié est fixée à 5,5 % au titre de la branche des pensions."
+Art. 6: effective 30 August 2022. Applied to the 2025 and 2026 keys; later revisions not verified.
+Held official CNSS PDF, SHA256 0587907ea32a7f3e71da4f118545dbc8e868e25f4b784a6937dfb0702c36e372;
+source URL and year limitations-/
 def cnssEmployee : Int := 550
+
+/-- Arrêté n°2022-067/MFPTPS/SG/DGPS du 30 août 2022 art. 2:
+"Le plafond des salaires et revenus soumis à cotisation est de neuf millions six cent mille
+(9 600 000) francs CFA par assuré et par an soit huit cent mille (800 000) Francs CFA par assuré et par mois."
+Art. 4: effective on signature. Applied per employee on both year keys with twelve monthly pay periods;
+later revisions not verified. Held official CNSS PDF, SHA256
+3d2bdac73680e05a312e6d7c7d9f71dead313501ad0e13f43c0c1a3aa51bd573. -/
+def cnssMonthlyCeiling : Int := 800000
+
+/-- CGI art. 122 4): "Les loyers dont le cumul par bailleur n'excède pas vingt mille (20.000)
+francs CFA par mois." Gross rent, inclusive limit, before art. 125 abatement.
+Read in official CGI 2024 and CGI 2026; LF 2025 and LFR 2025 leave paragraph 4 unchanged.
+Sources, hashes and conditions: global/owners/BF/RENTAL_REVIEW.md. Both 2025 and 2026. -/
+def rentMonthlyExemption : Int := 20000
 
 /-- Art. 125 1): net rental income = gross rent less "un abattement forfaitaire de 50 %"; art. 126: "tranche de 0 à
 100.000 francs CFA : 18 % ; au-dessus de 100.000 francs CFA : 25 %" (per month or period of the lease: reading,

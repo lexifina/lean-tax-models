@@ -4,26 +4,27 @@ import TaxKernel.Tariff
 /-!
 # Guinea-Bissau: Imposto Profissional (IP), 2025
 
-Access tier B (rescue, 2026-11-20). Statute text: the Código do Imposto Profissional (CIP, Decreto n.º 23/83,
-de 6 de Agosto) as consolidated by the Direcção-Geral das Contribuições e Impostos on the Ministry of Finance's tax
-portal Kontaktu: "Código do Imposto Profissional (Atualizado até 31-01-2021 e LGT de 2022)"
-(`https://kontaktu.mef.gw/legislation`, read 2026-11-20;
-section extracted to `cip_section_extracted.md`). Each amended paragraph carries its dated note.
-**Version: law as of 31 January 2021 (Lei n.º 1/2021, OGE 2021) plus the LGT of 2022.** Why B and not A: the enacted
-budget laws for 2022-2025 were not reached. The Ministry's own budget documents (mef.gw, "Proposta OGE2023", "Proposta
-OGE24", "Proposta OGE25", and the OGE 2026) list the tax laws they amend: none amends CIP art. 27 for 2023-2025 (the
-OGE 2026, December 2025, amends CIP art. 1 and adds art. 27-A, both from 2026).
+Employee table: CIP art. 27(1), replaced by Lei n.º 1/2022 art. 12, effective 1 January 2022
+(art. 65), published in Boletim Oficial n.º 5, supplement, 1 February 2022, p. 5.
+Official source: https://alfandegas.mef.gw/wp-content/uploads/2025/03/Lei-no-1-OGE-2022.pdf
+The DGCI DIPA 1.0 workbook, approved 25 April 2025 and modified 29 April 2025, reproduces the monthly
+employee table and cites that amendment. Provenance, original quotations and condition matrix:
+. Other CIP provisions use the DGCI consolidation through
+31 January 2021 plus LGT 2022 (https://kontaktu.mef.gw/legislation).
+The separate 2026 plan explicitly carries this calculation with 2026 law unverified; no budget draft is activated.
+Self-employment is unchanged: the 2022 Gazette and the 2025 DIPA worksheet disagree on its rates;
+the later amendment/correction chain has not been established.
 
 * art. 1 (Lei 9/2013 art. 19): the IP "incide sobre os rendimentos do trabalho, em dinheiro ou espécie" (dependent work,
   services, liberal professions). art. 2 (Lei 9/2013): not income: c) "As pensões de reforma e aposentação de valor igual
   ou inferior a 200.000 Fcfa mensais".
 * art. 18(1): employers deduct from every payment "o imposto profissional correspondente às mesmas remunerações,
   calculado pela aplicação à respectiva importância das taxas previstas no artigo 27º".
-* art. 27(1) (Lei 1/2021 art. 10), employees, monthly column (annual = 12x): 0-41.667 1 % (parcela 0); 41.668-83.333
+* art. 27(1) (Lei 1/2022 art. 12), employees, monthly column (annual = 12x): 0-41.667 1 % (parcela 0); 41.668-83.333
   6 % (2.083); 83.334-208.333 8 % (3.750); 208.334-300.000 10 % (7.917); 300.001-400.500 12 % (13.917);
-  400.501-750.000 14 % (37.947); 750.001-1.100.000 16 % (52.947); 1.100.001-1.500.000 18 % (74.947); superior a
-  1.500.000 20 % (104.947). Annual parcelas printed: 0; 24.996; 45.000; 95.004; 167.004; 455.364; 635.364; 899.364;
-  1.259.363.
+  400.501-750.000 14 % (21.927); 750.001-1.100.000 16 % (36.927); 1.100.001-1.500.000 18 % (58.927); superior a
+  1.500.000 20 % (88.927). Annual parcelas printed: 0; 24.996; 45.000; 95.004; 167.004; 263.124; 443.124; 707.124;
+  1.067.124.
 * art. 27(2) (Lei 8/2020 art. 17, Lei 1/2021 art. 17), self-employed and author's rights, annual column:
   0-2.199.996 10 %; 2.199.997-9.999.996 20 % (parcela 220.000); superior a 9.999.996 25 % (720.000).
 * art. 27(3): "As percentagens indicadas na coluna B ... representam taxas marginais, sendo cada uma delas válida dentro
@@ -31,11 +32,8 @@ OGE 2026, December 2025, amends CIP art. 1 and adds art. 27-A, both from 2026).
   aplicação da taxa sobre o valor do rendimento auferido". art. 28 (1983): "As taxas ... aplicam-se apenas ao rendimento
   que excede o escalão máximo tributado pela taxa anterior."
 
-The two sentences of art. 27(3) agree up to 400.500 a month and then part: the printed parcela of the 14 % row
-(37.947) is the one a 6-point step would give (13.917 + 6 % x 400.500), as in the struck 2020 table's 18 % row, not
-the 2-point step to 14 % (21.927). Modelled: the printed table (rate on the whole income less the parcela: the
-specific, later text that employers apply under art. 18); the marginal reading is `ipMarginalMonth`, reported in
-`detail` for comparison.
+The 2022 employee table replaces the earlier upper-band deductions. The printed monthly table is applied
+as rate on the whole monthly payment less its parcela; `ipMarginalMonth` remains a separate diagnostic.
 
 Household mapping: `wages` = gross annual pay, paid in 12 equal monthly payments (the last takes the remainder);
 `pension` = annual pension (art. 2(c) monthly test on pension/12; above it the whole pension under art. 27(1): a
@@ -47,13 +45,13 @@ reached), the Imposto Complementar (CIP art. 10 refers to it; code not reached),
 namespace GwTax
 open TaxKernel
 
-/-- CIP art. 27(1) (Lei 1/2021 art. 10): monthly column; rate (bp) on the whole income less the printed monthly parcela. -/
+/-- CIP art. 27(1) (Lei 1/2022 art. 12): monthly column; rate (bp) on the whole income less the printed monthly parcela. -/
 def ipRows : List SubRow :=
   [⟨0, 100, 0⟩, ⟨41668, 600, 2083⟩, ⟨83334, 800, 3750⟩, ⟨208334, 1000, 7917⟩, ⟨300001, 1200, 13917⟩,
-   ⟨400501, 1400, 37947⟩, ⟨750001, 1600, 52947⟩, ⟨1100001, 1800, 74947⟩, ⟨1500001, 2000, 104947⟩]
+   ⟨400501, 1400, 21927⟩, ⟨750001, 1600, 36927⟩, ⟨1100001, 1800, 58927⟩, ⟨1500001, 2000, 88927⟩]
 
 /-- Printed annual parcelas of art. 27(1) (column "Parcela a abater (XOF) Anual (P.A.A)"). -/
-def ipAnnualParcelas : List Int := [0, 24996, 45000, 95004, 167004, 455364, 635364, 899364, 1259363]
+def ipAnnualParcelas : List Int := [0, 24996, 45000, 95004, 167004, 263124, 443124, 707124, 1067124]
 
 /-- art. 27(3) first sentence / art. 28: the same rates read as marginal rates on the bands of column A. -/
 def ipMarginal : Schedule := Schedule.ofList
@@ -80,18 +78,11 @@ def selfRows : List SubRow := [⟨0, 1000, 0⟩, ⟨2199997, 2000, 220000⟩, �
 def selfSchedule : Schedule := Schedule.ofList [(0, 1000), (2199996, 2000), (9999996, 2500)]
 def selfTax (x : Int) : Int := if x ≤ 0 then 0 else max 0 ((Rule.downTo 1).ofTicks (subTicks selfRows x))
 
--- The statute's own figures.
--- art. 27(1): the printed parcelas agree with the marginal bands (within one franc) up to 400.500 a month ...
-#guard subAgrees ipRows ipMarginal [1, 41667, 41668, 83333, 83334, 208333, 208334, 300000, 300001, 400500] (tol := BP)
--- ... and not from 400.501: the 14 % row subtracts 16.020 FCFA a month more than the bands give.
-#guard subAgrees ipRows ipMarginal [400501] (tol := BP) = false
-#guard ipMonth 400500 = 34143 ∧ ipMonth 400501 = 18123
-#guard ipMarginalMonth 400501 - ipMonth 400501 = 16020
-#guard ipMarginalMonth 2000000 - ipMonth 2000000 = 16020
--- 13.917 + (14 - 12) % x 400.500 = 21.927 would be continuous; the printed 37.947 = 13.917 + 6 % x 400.500.
-#guard 13917 + 400500 * 2 / 100 = 21927 ∧ 13917 + 400500 * 6 / 100 = 37947
--- The annual parcelas are twelve times the monthly ones, except the top row (1.259.363 vs 12 x 104.947 = 1.259.364).
-#guard ((ipRows.map (fun r => 12 * r.subtract)).zip ipAnnualParcelas).map (fun (a, b) => a - b) = [0, 0, 0, 0, 0, 0, 0, 0, 1]
+-- Internal consistency of the enacted employee table; these are not independent referee expectations.
+#guard subAgrees ipRows ipMarginal [1, 41667, 41668, 83333, 83334, 208333, 208334, 300000, 300001,
+  400500, 400501, 750000, 750001, 1100000, 1100001, 1500000, 1500001, 2000000] (tol := BP)
+#guard ipMonth 400500 = 34143 ∧ ipMonth 400501 = 34143
+#guard ((ipRows.map (fun r => 12 * r.subtract)).zip ipAnnualParcelas).all (fun (a, b) => a == b)
 -- 1 % from the first franc: no exempt band.
 #guard ipMonth 41667 = 416 ∧ ipMonth 1 = 0 ∧ ipMonth 100 = 1
 -- art. 27(2): the self-employed table is continuous (agrees with its bands within one franc).
@@ -109,11 +100,11 @@ def out (c : Canon) : Out :=
     (employeeSocial := 0)
     (detail := [Out.d "ipTrabalhoContaOutrem" w, Out.d "ipPensoes" p, Out.d "ipContaPropria" s,
       Out.d "ipMarginalReadingWages" wMarg,
-      Out.dStr "note" "CIP (Decreto 23/83) arts. 1, 2(c), 18, 27, 28 as consolidated by the DGCI to 31-01-2021 (Lei 1/2021) + LGT 2022; printed table (rate x income - parcela)"])
-    (unsupported := ["INSS employee contributions: rate text not reached (employeeSocial = 0)",
+      Out.dStr "note" "CIP (Decreto 23/83) arts. 1, 2(c), 18, 27, 28; employee table art. 27(1) as replaced by Lei 1/2022 art. 12, corroborated by DGCI DIPA 1.0 (2025); printed monthly rate x income - parcela"])
+    (unsupported := ["INSS employee contributions: not modelled (employeeSocial = 0); Decreto-Lei 5/86 regulation arts. 1-5 and 81-84 and official INSS 2025 remuneration return read; current remuneration and exception handling, monthly rounding and allocation remain unresolved; 2026 law unverified",
       "Imposto de Democracia (Lei 1/2021 art. 14, levied with the IP): text not reached",
       "Imposto Complementar (CIP art. 10): code not reached",
-      "enacted budget laws 2022-2025 not reached: DGCI consolidation to 31-01-2021 (+ LGT 2022); MEF budget proposals 2023-2025 show no change to CIP art. 27"] ++
+      "CIP employee table: Lei 1/2022 art. 12 read and corroborated by 2025 DGCI form; complete later amendment chain not read. Self-employment rates: 2022 statute and 2025 DIPA worksheet disagree; existing computation retained pending reconciliation"] ++
       (if c.interest ≠ 0 || c.dividends ≠ 0 then ["capital income (Imposto de Capitais): not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rental income (Contribuição Predial Urbana): not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: not modelled"] else []))

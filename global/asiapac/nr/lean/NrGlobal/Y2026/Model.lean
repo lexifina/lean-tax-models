@@ -9,8 +9,8 @@ import NrGlobal.Model
 |---|---|
 | PIT (1.x, EST) | same: EST Act Schedule (1)-(2) unchanged (reprint 2026-05-12) |
 | 1200 family | same for the services tax on non-residents (Schedule (4)(c)); business profits and non-resident tax C (dropped by c_check) |
-| 5121 import excise | same: Customs Tariff Act reprint of 2024-06-14 still the latest; import duty C (dropped by c_check) |
-| 5123 customs | unknown (incomplete) |
+| 5121 import excise | same: Customs Tariff Act Schedule 1, official print 23 November 2026 |
+| 5123 customs | same for the tariff items read; incomplete for uncomputed items |
 -/
 
 namespace NrGlobal.Y2026
@@ -28,8 +28,8 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" => .replace ((NrGlobal.model.families.filter (·.name == "1200 corporate income tax and withholding")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Import duty (Customs Tariff Act 2014)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Business profits tax" then "; 2026: List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (charges no longer dropped)" else (if ch.tax.startsWith "Non-resident tax (Business Tax Act 2016 s. 13)" then "; 2026: List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (charges no longer dropped)" else "; 2026: EST Act 2014 Schedule (4)(c) services tax 20 % on non-residents' service fees: Schedule notes end with SL 3 of 2023 in the reprint of 2026-05-12; Act 21 of 2026 touches only the preamble, s 3, 7, 9 wording")) } })
-  | "5121 import excise (Customs Tariff Act 2014)" => .replace ((NrGlobal.model.families.filter (·.name == "5121 import excise (Customs Tariff Act 2014)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Import duty (Customs Tariff Act 2014)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Customs Tariff Act 2014 Schedule 1 import excise lines as in 2025: the latest RONLAW reprint is still that of 2024-06-14 (the 2026-05-12 and 2026-09-17 crawls reprinted other acts); amending Acts not yet reprinted are not excluded" } })
+  | "5121 import excise (Customs Tariff Act 2014)" =>
+    .same "Customs Tariff Act 2014 Schedule 1, RONLAW Service 6 print 23 November 2026; the 12 May 2026 amendment changes the country name, not these tariff items"
   | "5123 customs import duty (Customs Tariff Act 2014)" =>
     .same "Customs Act Schedule 1 import duty not amended in 2025-26: RONLAW index of Acts (39 in 2025, 36 in 2026) and subsidiary legislation screened; only project exemption notices and the Customs (Conditional Prohibited Imports) Order 2026 (tobacco import prohibition, not a rate change; its date not read)"
   | _ => .unknown
@@ -42,7 +42,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .sscEmployer, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .vat, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .payroll, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .propertyRecurrent, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .wealth, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .estate, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .transactions, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }],
     notes := ["Nauru 2026: kernel 2.10.0 dated model; family statuses in NrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => [] ++ droppedNotes args g ++ (if NrGlobal.Corporate.isNonresident g || NrGlobal.Corporate.isPartnershipOrTrust g then NrGlobal.Corporate.unsupported args g else []) ++ (NrGlobal.Consumption.classifiedExciseUnknown g ++ NrGlobal.Consumption.nrDutyUnknown g) }
 
 def model : GlobalModel := NrGlobal.model.forYear plan
 

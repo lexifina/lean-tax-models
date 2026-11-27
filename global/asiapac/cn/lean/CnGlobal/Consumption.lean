@@ -61,31 +61,55 @@ def smallMonths (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company")
 
 def smallSales (g : CanonGlobal) : Int := isum (g.company.sales.map (·.net))
 
+/-- 2025: 公告2023年第19号 I “10万元以下（含本数）”.
+2026: 增值税法 art23 “未达到起征点” / “达到起征点 ... 全额”; 公告2026年第10号
+I(1) “月销售额10万元” / “季度销售额30万元”, effective2026-01-01.
+https://szs.mof.gov.cn/zhengcefabu/202601/t20260131_3983036.htm -/
+def smallBelowLimit (g : CanonGlobal) : Bool :=
+  if g.year == 2026 then decide (smallSales g < 100000 * smallMonths g)
+  else decide (smallSales g <= 100000 * smallMonths g)
+
 def smallReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (smallMonths g == 1 || smallMonths g == 3)
+  (g.year == 2025 || g.year == 2026) && (smallMonths g == 1 || smallMonths g == 3)
   && g.company.sales.all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
   && g.company.inputs.all (fun s => decide (s.net >= 0))
   && !(smallFlag g "vatRateReductionWaived" && !smallFlag g "vatExemptionWaived"
-    && decide (smallSales g <= 100000 * smallMonths g))
+    && smallBelowLimit g)
 
 def smallVatDue (g : CanonGlobal) : Int :=
-  if smallSales g <= 100000 * smallMonths g && !smallFlag g "vatExemptionWaived" then 0 else
+  if smallBelowLimit g && !smallFlag g "vatExemptionWaived" then 0 else
   divR .down (smallSales g * (if smallFlag g "vatRateReductionWaived" then 300 else 100)) BP
 
 def smallCharges (g : CanonGlobal) : List Charge :=
   if !smallReady g then [] else
   let v := smallVatDue g
   [charge .vat "增值税 (small-scale)" (smallSales g) id (fun _ => v) (event := "supplies")
-     (bearer := .consumer) (statute := "增值税暂行条例 arts11-12; MOF/SAT2023no19 paras1-3; SAT2023no1 paras1/4/5/8: month100000/quarter300000, inclusive;1% or valid3% election; no input deduction"),
+     (bearer := .consumer) (statute := if g.year == 2026 then
+       "增值税法 arts8/9/11/14/17/22/23/27/30; MOF/STA2026no10 I(1),III(3)(6),VI: below month100000/quarter300000;1% or valid3% election; no input deduction; https://szs.mof.gov.cn/zhengcefabu/202601/t20260131_3983036.htm"
+       else "增值税暂行条例 arts11-12; MOF/SAT2023no19 paras1-3; SAT2023no1 paras1/4/5/8: month100000/quarter300000, inclusive;1% or valid3% election; no input deduction"),
    charge .goodsOther "城市维护建设税" v id (fun x => divR .down (pos x * 350) BP)
      (event := "supplies") (level := .local) (bearer := .consumer)
      (statute := "城市维护建设税法 arts2/4(1): urban7%; MOF/SAT2023no12 para2: small-scale half rate through2027; https://www.gov.cn/zhengce/zhengceku/202308/content_6896379.htm")]
 
+/-- 2025 VATReg art4: “其不足部分可以结转下期继续抵扣”.
+2026 VATLaw art21: “选择结转下期继续抵扣或者申请退还”.
+The represented period balance does not establish a refund application/approval.
+Sources and uncomputed credit/refund conditions: owners/CN/VAT_CREDIT_REVIEW.md. -/
+def generalVatBalance (co : Company) : Int :=
+  vat.outputTax co.sales - divR .down (vat.inputTax co.inputs * vat.proRataBp co.sales) BP
+
+def generalVatDue (co : Company) : Int := pos (generalVatBalance co)
+
+def generalCreditWarnings (g : CanonGlobal) : List String :=
+  if g.entity == .company && !smallActive g && !g.company.sales.isEmpty && generalVatBalance g.company < 0 then
+    [s!"5111 incomplete: supplied eligible input tax exceeds output tax by {- (generalVatBalance g.company)}; current VAT payable is0, remaining credit carryforward and any approved refund are not computed (2025 VATReg art4;2026 VATLaw art21)"]
+  else []
+
 def businessCharges (g : CanonGlobal) : List Charge :=
   if smallActive g then smallCharges g else
   if g.entity == .company && !g.company.sales.isEmpty then
-    let n := vat.net g.company
-    [vat.businessCharge g.company vatStatute,
+    let n := generalVatDue g.company
+    [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => n) (event := "supplies") (bearer := .consumer) (statute := vatStatute),
      charge .goodsOther "城市维护建设税" n id (fun x => divR .down (pos x * urbanBp) BP) (event := "supplies") (level := .local)
        (bearer := .consumer) (statute := "城市维护建设税法 第二条, 第四条 (一) (市区 7 %)")]
   else []
@@ -111,10 +135,15 @@ def absent : List Absent :=
 
 def notes : List String := ["CN 5111/5120: 增值税暂行条例 (2017), 城市维护建设税法 (2020); Beijing urban district", "CN 5121: 消费税 on petrol 1.52 and diesel 1.20 元/升 (消费税暂行条例 第二条, 第五条; 财税〔2015〕11号)"]
 
+def smallInputWarnings (g : CanonGlobal) : List String :=
+  if smallActive g && !smallReady g then
+    [(if g.year == 2026 then
+      "5111 incomplete: valid small-scale status needs a complete1/3-month2026period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections"
+      else "5111 incomplete: valid small-scale status needs a complete1/3-month2025period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections"),
+     "5120 incomplete: urban construction tax follows unresolved small-scale VAT"] else []
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if smallActive g && !smallReady g then
-    ["5111 incomplete: valid small-scale status needs a complete1/3-month2025period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections",
-     "5120 incomplete: urban construction tax follows unresolved small-scale VAT"] else []) ++
+  smallInputWarnings g ++ generalCreditWarnings g ++
   (if g.consumption.any (fun s => s.good == .food) then ["food taken at 9 % (agricultural products, edible oil); processed food is 13 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .communication) then ["telecom taken at 9 % (basic telecom); value-added telecom services are 6 %"] else [])
   ++ (if !g.consumption.isEmpty then ["教育费附加 3 % and 地方教育附加 2 % on VAT are fees, not taxes: not booked"] else [])

@@ -51,7 +51,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome) "casa habitación: the RD$500,000 exemption (art. 299 m) assumes the 3-year ownership and use condition is met"
   ++ when (g.disposals.any fun d => d.kind != .deposits && d.kind != .pensionFund) "ganancias de capital: losses offset within the year only (art. 289 i carry-forward not modelled); held Title II text consolidated to Ley 253-12; inflation factor only via indexBp"
   ++ when (g.disposals.any fun d => d.kind == .deposits || d.kind == .pensionFund) "deposits and pension-fund rights: not a capital-gain disposal here (incomplete)")
-  ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
+  ++ when (g.entity != .company && g.incomes.any fun i => (!i.foreign && (i.kind == .wages || i.kind == .pension)) || (i.foreign && i.kind != .interest && i.kind != .dividend)) "additional income items (wages/pension records, or foreign-source non-investment items outside CT art. 269): not taxed here"
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0

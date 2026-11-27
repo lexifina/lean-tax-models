@@ -81,28 +81,70 @@ def ordinaryCharge26 (args : List String) (o : Json) (amount : Int)
         (fun b => ordinaryPct 2000 b) (event := event)
         (statute := "carried forward, 2026 unverified: exact2025 ordinary-income adapter retained because IR/IS scope, taxable income/turnover, effective election, established status, mixed-head taxpayer aggregation or certified IS minimum/base-year facts are absent, inconsistent or uncomputed. Read CDI2026 does not support treating all gross rent or professional income as unconditional20%; selected primary rules require separate taxpayer facts.")]
 
-def ordinaryCharges26 (args : List String) (g : CanonGlobal) : List Charge :=
+def ordinaryCharge25 (args : List String) (facts : Json) (amount : Int)
+    (rent : Bool) (event : String) : List Charge :=
+  let label := if rent then "revenus fonciers" else "revenus professionnels"
+  let name := "Impôt sur les revenus (" ++ label ++ ")"
+  let regime := ordinaryString facts "regime"
+  if regime == "" then
+    if amount <= 0 then [] else
+      [charge .pit name amount pos (ordinaryPct 2000) (event := event)
+        (statute := "CGI art. 01.01.01, 01.01.14 (IR, 20 %)")]
+  else
+    if regime != "IR" || ordinaryString facts "activity" != "ordinary" ||
+        args.contains "--non-resident" || !ordinaryBool facts "ordinaryScopeVerified" ||
+        !ordinaryBool facts "establishedAtJanuary1" then [] else
+    match ordinaryInt? facts "turnover", ordinaryInt? facts "taxableIncome" with
+    | some turnover, some taxable =>
+        if turnover < 0 || !(turnover >= 400000000 || ordinaryBool facts "realRegimeEffective") then [] else
+        let rounded := toMultiple .down 1000 (pos taxable)
+        let minimum := 1000000 + ordinaryPct 100 turnover
+        [charge .pit name taxable (fun _ => rounded) (fun base => max minimum (ordinaryPct 2000 base))
+          (event := event)
+          (statute := "DGI CDI-LFI2025 arts. 01.01.02, 01.01.05, 01.01.13 and 01.01.14 I A: established ordinary resident IR, 20% on stated taxable profit rounded down to MGA 1,000, with MGA 1,000,000 plus 1% of annual turnover excluding VAT as the minimum. Mandatory IR from MGA 400,000,000 or effective real-regime option. Special categories, credits and mixed-head aggregation not inferred.")]
+    | _, _ => []
+
+def ordinaryChargesWith (chargeHead : List String → Json → Int → Bool → String → List Charge)
+    (skipDeclaredMix : Bool) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let facts := ordinaryObj g.raw "mgOrdinaryIncome"
   let rent := g.household.rentalIncome + isum ((g.incomes.filter (fun z => z.kind == .rent)).map (fun z => z.amount))
   let rentFacts := ordinaryObj facts "rent"
   let selfFacts := arrField facts "selfEmployment"
-  let hasRent := rent > 0 || ordinaryString rentFacts "regime" != ""
+  let declaredRent := ordinaryString rentFacts "regime" != ""
+  let declaredSelf := g.household.adults.zipIdx.any (fun (_, index) =>
+    ordinaryString (selfFacts.getD index .null) "regime" != "")
+  let hasRent := rent > 0 || declaredRent
   let hasSelf := g.household.adults.zipIdx.any (fun (a,i) =>
     a.selfEmployment > 0 || ordinaryString (selfFacts.getD i .null) "regime" != "")
+  if skipDeclaredMix && hasRent && hasSelf && (declaredRent || declaredSelf) then [] else
   let scopedArgs := if hasRent && hasSelf then args ++ ["--mg-ordinary-aggregation-uncomputed"] else args
-  ordinaryCharge26 scopedArgs rentFacts rent true "household rent"
+  chargeHead scopedArgs rentFacts rent true "household rent"
   ++ (g.household.adults.zipIdx.flatMap fun (a,i) =>
-      ordinaryCharge26 scopedArgs (selfFacts.getD i .null)
+      chargeHead scopedArgs (selfFacts.getD i .null)
         (pos a.selfEmployment) false s!"adult {i + 1}")
 
-def ordinaryComparisonNotes26 (g : CanonGlobal) : List String :=
+def ordinaryCharges25 (args : List String) (g : CanonGlobal) : List Charge :=
+  let nonresident := g.household.adults.zipIdx.any (fun (_, index) => (adultNationality g index).resident == some false)
+  ordinaryChargesWith ordinaryCharge25 true (if nonresident then args ++ ["--non-resident"] else args) g
+
+def ordinaryCharges26 : List String → CanonGlobal → List Charge :=
+  ordinaryChargesWith ordinaryCharge26 false
+
+def declaresOrdinaryRegime (g : CanonGlobal) : Bool :=
   let facts := ordinaryObj g.raw "mgOrdinaryIncome"
-  let active := ordinaryString (ordinaryObj facts "rent") "regime" != ""
+  ordinaryString (ordinaryObj facts "rent") "regime" != ""
     || g.household.adults.zipIdx.any (fun (_,i) =>
       ordinaryString ((arrField facts "selfEmployment").getD i .null) "regime" != "")
-  if active then
-    ["Comparison qualification: read DGI CDI-LFI2025 also has general IR20% and IS5% with rounding/minima. The captured2025 adapter ignores declared ordinary regime/base facts and applies20% to gross amounts. Cross-key deltas require an independently corrected2025 legal reference. LFI2026 introduces selectedfirst-exercise3%, whose comparison also requires matching eligibility/base facts. RegionalISminimum instruments remain unread; declared certified minima are input facts."]
+
+def ordinaryNotes25 (g : CanonGlobal) : List String :=
+  if declaresOrdinaryRegime g then
+    ["CDI-LFI2025 arts. 01.01.02, 01.01.13–14: declared established resident ordinary IR only. Declared IS, out-of-scope activities, incomplete eligibility/valuation facts and mixed income-head aggregation are not computed."]
+  else []
+
+def ordinaryComparisonNotes26 (g : CanonGlobal) : List String :=
+  if declaresOrdinaryRegime g then
+    ["Comparison qualification: established ordinary IR uses each year's declared facts and CDI. The separate 2026 IR-only option and selected IS rules do not establish 2025 eligibility or IS amounts. Mixed-head aggregation, unverified regional minima and exceptional categories are not inferred."]
   else []
 
 end MgGlobal.Y2026

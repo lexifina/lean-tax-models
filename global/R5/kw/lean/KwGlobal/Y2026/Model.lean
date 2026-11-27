@@ -4,6 +4,7 @@ import KwGlobal.Model
 # Kuwait: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+with formatting restored.
 
 | 2025 family | 2026 |
 |---|---|
@@ -54,7 +55,7 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .transactions, why := "4400: no tax on transfers of immovable property and no stamp duty in 2026: PwC Kuwait (last reviewed 22.7.2026) 'There are no transfer taxes (e.g. stamp duty, real estate) in Kuwait'; no 2026 law levies one" }],
     notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => KwGlobal.selfEmploymentUnsupported g ++ droppedNotes args g }
 
 def model : GlobalModel := KwGlobal.model.forYear plan
 

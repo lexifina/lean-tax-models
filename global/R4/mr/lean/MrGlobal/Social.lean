@@ -4,7 +4,7 @@ import R4Common
 
 Taxe d'apprentissage (0,60 % of wages) (CGI 2023 art. 152-153): art. 152: base = all salaries, wages, allowances and remuneration paid; art. 153: rate 0,60 %.
 
-CNSS employer contributions 13 % and occupational medicine (ONMT) 2 % (up to 70 000 MRU a month) (CNSS Mauritanie pages 'Cotisation' (2016) and 'Recouvrement' (2021); CLEISS 'Les cotisations en Mauritanie' (1 Jan 2025, ceiling in MRU)): CNSS: '14 % pour la sécurité sociale dont 1 % est supporté par le travailleur et 13 % sont à la charge de l'employeur ; 2 % pour la médecine du travail à la charge exclusive de l'employeur', ceiling 70 000 a month; CLEISS 2025 gives the ceiling as 70 000 MRU.
+Cotisations patronales CNSS et ONMT (Décret 2021-186 arts. 1-3 (15 000 MRU par mois), Décret 2020-039 arts. 1-2 (ONMT 2 %, plafond CNSS); répartition CNSS employeur/salarié conservée): Décret 2021-186 art. 1 : « quinze mille (15.000) MRU par mois » ; art. 2 : « calculée au taux de 14% » ; art. 3 : « à compter du 1er janvier 2021 ». Décret 2020-039 arts. 1 et 2 : « taux de 2% » et plafond « fixé sur la base de l’assiette des cotisations à la Caisse Nationale de Sécurité Sociale ». La répartition CNSS de 13 % employeur et 1 % salarié est conservée.
 
 CNAM health insurance, employer contribution (5 %, whole wage) (CLEISS 'Les cotisations en Mauritanie' (1 Jan 2025)): CLEISS: 'Maladie 5 % (part patronale), 4 % (part salariale), totalité du salaire'. -/
 
@@ -18,10 +18,10 @@ def taT : CanonGlobal := { id := "c", entity := .company, household := { id := "
 #guard ((ta.run [] taT []).map (·.due)) == [6000]
 
 def cnss : Family :=
-  R4.payrollCapFamily .sscEmployer "CNSS employer contributions 13 % and occupational medicine (ONMT) 2 % (up to 70 000 MRU a month)" 1500 (840000) "CNSS Mauritanie pages 'Cotisation' (2016) and 'Recouvrement' (2021); CLEISS 'Les cotisations en Mauritanie' (1 Jan 2025, ceiling in MRU)" (level := .social)
+  R4.payrollCapFamily .sscEmployer "Cotisations patronales CNSS et ONMT" 1500 (180000) "Décret 2021-186 arts. 1-3 (15 000 MRU par mois), Décret 2020-039 arts. 1-2 (ONMT 2 %, plafond CNSS); répartition CNSS employeur/salarié conservée" (level := .social)
 
-def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1680000, employees := 1 } }
-#guard ((cnss.run [] cnssT []).map (·.due)) == [126000]
+def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 360000, employees := 1 } }
+#guard ((cnss.run [] cnssT []).map (·.due)) == [27000]
 
 def cnam : Family :=
   R4.payrollCapFamily .sscEmployer "CNAM health insurance, employer contribution (5 %, whole wage)" 500 (-1) "CLEISS 'Les cotisations en Mauritanie' (1 Jan 2025)" (level := .social)

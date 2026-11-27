@@ -54,15 +54,69 @@ def bonusCharges (pit : List String → Canon → Int) (args : List String) (g :
     flatCharge .pit s!"全年一次性奖金 (adult {i + 1}: {if sep ≤ comp then "separate" else "in comprehensive income"})" (min sep comp) (base := b)
       (statute := "财政部 税务总局公告 2023年第30号 (separate, monthly table) or 个人所得税法 6条 (comprehensive income): the cheaper")
 
+/- 实施条例 art.15 (2018-12-18; effective2019-01-01, both2025/2026):
+“取得经营所得的个人，没有综合所得的…应当减除费用6万元”.
+Apply once for the supported single-owner, single actual-accounting record. Other
+income/assessment combinations retain the explicit deduction-sequencing limitation.
+Source hashes, operative text and conditions: owners/CN/BUSINESS_BASIC_REVIEW.md. -/
+def soleBasicReady (g : CanonGlobal) : Bool :=
+  g.entity == .household && (jArr g.household.raw "adults").length == 1 &&
+  g.household.adults.length == 1 && (incomesOf g "soleProprietorRevenue").length == 1 &&
+  g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0) &&
+  (jArr g.household.raw "adults").all (fun a => intField a "annualBonus" == 0 && intField a "employeeShareBenefit" == 0 && !CnTax.otherComprehensivePresent a) &&
+  (jArr g.raw "incomes").all (fun j => if strField j "kind" == "cnLotteryPrize" then
+    (j.getObjValD "amount").getInt?.toOption == some 0 || CnGlobal.Capital.lotteryInputReady g else
+    strField j "kind" == "soleProprietorRevenue" ||
+    intField j "amount" == 0 || ["interest", "dividend", "dividends", "rent", "rentalIncome"].contains (strField j "kind") ||
+    (strField j "kind" == "cnPersonalPensionDistribution" && intField j "person" == 0 && (CnGlobal.Capital.personalPensionDistributionBase j).isSome)) &&
+  (incomesOf g "soleProprietorRevenue").all (fun j => !boolField j "deemed" && intField j "person" == 0)
+
+/-- MOF/STA2019No99 III(2)/(3),VI and2018Reg art19: ordinary annual business
+charity limit30% of income before donation; no deduction under deemed assessment.
+Use the supported single-owner business-only case; other income needs allocation facts.
+Original text/hash/conditions: owners/CN/BUSINESS_DONATION_REVIEW.md. -/
+def soleDonationReady (g : CanonGlobal) : Bool :=
+  soleBasicReady g && g.household.interest == 0 && g.household.dividends == 0 &&
+  g.household.rentalIncome == 0 && g.household.capitalGains == 0 && g.disposals.isEmpty &&
+  (jArr g.raw "incomes").all (fun j => strField j "kind" == "soleProprietorRevenue" || intField j "amount" == 0)
+
+/-- 公告2024年第21号 I-II permits an actual annual contribution selected
+for business income, including a person with separate comprehensive income.
+Only one actual-accounting owner/record is supported; no duplicate adult business path. -/
+def solePensionReady (g : CanonGlobal) : Bool :=
+  g.entity == .household && (jArr g.household.raw "adults").length == 1 &&
+  g.household.adults.length == 1 && (incomesOf g "soleProprietorRevenue").length == 1 &&
+  g.household.adults.all (fun a => a.selfEmployment == 0) &&
+  (jArr g.raw "incomes").all (fun j => if strField j "kind" == "cnLotteryPrize" then
+    (j.getObjValD "amount").getInt?.toOption == some 0 || CnGlobal.Capital.lotteryInputReady g else
+    strField j "kind" == "soleProprietorRevenue" || intField j "amount" == 0 ||
+    ["interest", "dividend", "dividends", "rent", "rentalIncome", "cnPersonalPensionDistribution"].contains (strField j "kind")) &&
+  (incomesOf g "soleProprietorRevenue").all (fun j => !boolField j "deemed" && intField j "person" == 0)
+
 def soleCharges (g : CanonGlobal) : List Charge :=
   (incomesOf g "soleProprietorRevenue").zipIdx.flatMap fun (j, i) =>
     let rev := pos (intField j "amount")
-    let taxable := if boolField j "deemed" then rev * intField j "deemedRateBp" 1000 / 10000 else pos (rev - intField j "costs")
+    -- Art15: “专项附加扣除在办理汇算清缴时减除”; existing declared child claim, both years.
+    -- Original sources/conditions: owners/CN/BUSINESS_CHILD_REVIEW.md.
+    let childDed := if soleBasicReady g then CnTax.childAnnual g.household else 0
+    let medicalDed := if soleBasicReady g then CnTax.medicalSelfClaim ((arrField g.household.raw "adults").getD 0 Json.null) + CnTax.medicalFamilyDeduction g.household 0 else 0
+    let degreeDed := if soleBasicReady g then CnTax.continuingDegreeDeduction ((arrField g.household.raw "adults").getD 0 Json.null) else 0
+    let certificateDed := if soleBasicReady g then CnTax.continuingCertificateDeduction g.year ((arrField g.household.raw "adults").getD 0 Json.null) else 0
+    let elderDed := if soleBasicReady g then CnTax.elderSupportDeduction ((arrField g.household.raw "adults").getD 0 Json.null) else 0
+    let loanDed := if soleBasicReady g then CnTax.homeLoanDeduction g.household 0 else 0
+    let taxableBeforePension := if boolField j "deemed" then rev * intField j "deemedRateBp" 1000 / 10000 else pos (rev - intField j "costs" - (if soleBasicReady g then 60000 else 0) - childDed - medicalDed - degreeDed - certificateDed - elderDed - loanDed)
+    let pensionDed := if solePensionReady g then min taxableBeforePension (CnTax.personalPensionBusiness ((arrField g.household.raw "adults").getD 0 Json.null)) else 0
+    let taxable0 := taxableBeforePension - pensionDed
+    -- “当年经营所得应纳税所得额的百分之三十”; both2025/2026.
+    let donationDed := if soleDonationReady g then min (pos g.household.charitable) (taxable0 * 30 / 100) else 0
+    let taxable := taxable0 - donationDed
     let t0 := bizTax taxable
-    let t := if boolField j "individualBusiness" && taxable ≤ 2000000 then t0 / 2 else t0
+    -- No12 I: “不超过200万元的部分，减半征收”; effective through2027-12-31.
+    -- Keep ordinary tax on the excess. Ceil the whole-CNY relief to preserve existing below-limit flooring.
+    let t := if boolField j "individualBusiness" then t0 - (bizTax (min taxable 2000000) + 1) / 2 else t0
     let vat := if rev ≤ 1200000 then 0 else rev / 100
     [flatCharge .pit s!"经营所得 (business {i + 1})" t (base := taxable)
-       (statute := "个人所得税法 3条, 附表二; 国税发〔2000〕16号 7条 (核定征收); 财政部 税务总局公告 2023年第12号 (个体工商户 halved)"),
+       (statute := "个人所得税法 3条, 附表二; 国税发〔2000〕16号 7条 (核定征收); 财政部 税务总局公告 2023年第12号 (个体工商户 halved)" ++ (if soleBasicReady g then "; 个人所得税法实施条例15条 (annual basic deduction CNY60000)" else "") ++ (if childDed > 0 then "; 国发〔2018〕41号 arts5-7/25/30; 国发〔2022〕8号; 国发〔2023〕13号 (declared child deduction)" else "") ++ (if medicalDed > 0 then (if CnTax.medicalFamilyDeduction g.household 0 > 0 then "; 国发〔2018〕41号 arts11-13/25/29/30; 实施条例15条 (explicit medical claimant, separate patient threshold15000/cap80000, annual expenses after reimbursement)" else "; 国发〔2018〕41号 arts11-13/25/30; 实施条例15条 (own-patient annual medical expenses after reimbursement, self claim, threshold15000/cap80000)") else "") ++ (if degreeDed > 0 then "; 国发〔2018〕41号 arts8-9/25/30; 实施条例15条 (continuing-degree own claim, China study,400 monthly with48-month period ceiling)" else "") ++ (if certificateDed > 0 then "; 国发〔2018〕41号 arts8/10/25/30; 实施条例15条 (own qualifying continuing-education certificate,3600 in award year)" else "") ++ (if elderDed > 0 then "; 国发〔2018〕41号 arts22-23/25/29/30; 国发〔2023〕13号 III-V; 实施条例15条 (elderly support,3000 monthly total/1500 shared-person ceiling)" else "") ++ (if loanDed > 0 then "; 国发〔2018〕41号 arts14-16/20/25/30; 实施条例15条 (one full home-loan claimant,1000 monthly within240 months, no rental claim)" else "") ++ (if donationDed > 0 then "; 财政部 税务总局公告2019年第99号 III/VI; 实施条例19条 (ordinary annual business charitable deduction)" else "") ++ (if pensionDed > 0 then "; 财政部 税务总局公告2024年第21号 I-II (actual personal-pension contribution selected for business income, annual personal limit12000)" else "")),
      flatCharge .vat s!"增值税 (小规模纳税人, business {i + 1})" vat (base := rev)
        (statute := "财政部 税务总局公告 2023年第19号 (1 %), 2023年第1号 (monthly 100,000)")]
 
@@ -99,34 +153,89 @@ def family (pit : List String → Canon → Int) : Family :=
     run := fun args g _ => if g.companyOnly then [] else bonusCharges pit args g ++ soleCharges g ++ importCharges g }
 
 
+/- Vehicle Purchase Tax Law (2018-12-29), arts.1-6,9,12; Announcement2023 No10 I-III.
+Official held pages, hashes, Chinese quotations and conditions
+Art.4: “税率为百分之十”; art.6(1): “不包括增值税税款” (both years).
+2025: “每辆新能源乘用车免税额不超过3万元”; 2026: “减半征收” and
+“每辆新能源乘用车减税额不超过1.5万元”. The amounts cap relief, not liability. -/
+def purchaseItems (g : CanonGlobal) : List Json :=
+  (jArr g.raw "assets").filter (strField · "kind" == "vehicle") ++
+    jArr (g.raw.getObjValD "company") "vehicles"
+
+def purchaseYear (j : Json) : Option Nat :=
+  (Qualification.dateParts (strField j "purchaseDate")).map (·.1)
+
+def purchasePrice (j : Json) : Option Int := do
+  if has j "purchasePriceExVat" then
+    let n ← (j.getObjValD "purchasePriceExVat").getInt?.toOption
+    if n < 0 then none else some n
+  else
+    let gross ← (j.getObjValD "purchasePriceInclVat").getInt?.toOption
+    let vat ← (j.getObjValD "purchaseVatAmount").getInt?.toOption
+    if gross < 0 || vat < 0 || vat > gross then none else some (gross - vat)
+
+def purchaseDue (year : Nat) (j : Json) : Option Int := do
+  if year != 2025 && year != 2026 then none else do
+  if purchaseYear j != some year || strField j "purchaseMethod" != "buy" then none else do
+  let kind := strField j "vehicleKind"
+  if !["car", "truck", "bus", "trailer", "motorcycle", "tram"].contains kind then none else do
+  -- Art.1: “排气量超过一百五十毫升的摩托车”.
+  if kind == "motorcycle" then
+    let cc ← (j.getObjValD "engineCcm").getInt?.toOption
+    if cc < 0 then none else if cc ≤ 150 then return 0
+  if boolField j "firstTaxedBefore" then return 0
+  if ["diplomatic", "military", "fire_rescue", "fixed_equipment", "urban_bus"].contains
+      (strField j "exemptionCode") then return 0
+  let price ← purchasePrice j
+  if !boolField j "qualifyingNEV" then return price / 10
+  if !["car", "bus", "truck"].contains kind then none else do
+  let passenger ← if kind == "truck" then some false else do
+    let seats ← (j.getObjValD "seats").getInt?.toOption
+    if seats < 1 then none else some (seats ≤ 9)
+  if year == 2025 then return if passenger then max 0 (price / 10 - 30000) else 0
+  -- Compute the half-rate before flooring to whole CNY; 100010 / 20 = 5000.
+  return if passenger then max (price / 20) (max 0 (price / 10 - 15000)) else price / 20
+
 def vehiclePurchaseCharges (g : CanonGlobal) : List Charge :=
-  if intField g.raw "year" != 2025 then [] else
-  ((jArr g.raw "assets").filter (fun j =>
-      strField j "kind" == "vehicle" &&
-      ["car", "truck", "bus", "trailer", "motorcycle"].contains (strField j "vehicleKind") &&
-      strField j "purchaseMethod" == "buy" &&
-      (strField j "purchaseDate").startsWith "2025-" &&
-      !(boolField j "firstTaxedBefore") && has j "purchasePriceExVat" &&
-      intField j "purchasePriceExVat" > 0)).zipIdx.map fun (j, i) =>
-    let price := intField j "purchasePriceExVat"
-    let normal := price / 10
-    let exemption := ["diplomatic", "military", "fire_rescue", "fixed_equipment", "urban_bus"].contains (strField j "exemptionCode")
-    let qualified := strField j "vehicleKind" == "car" && strField j "fuel" == "electric" && boolField j "qualifyingNEV"
-    let due := if exemption then 0 else if qualified then max 0 (normal - 30000) else normal
-    flatCharge .useOfGoods s!"车辆购置税 (vehicle {i + 1})" due (base := price)
-      (statute := "中华人民共和国车辆购置税法 arts. 1-6, 9, 12; 财政部 税务总局 工业和信息化部公告2023年第10号 (2024-25 qualified passenger vehicles, CNY30,000 cap)")
+  (purchaseItems g).zipIdx.filterMap fun (j, i) =>
+    (purchaseDue g.year j).map fun due =>
+      flatCharge .useOfGoods s!"车辆购置税 (vehicle {i + 1})" due
+        (base := (purchasePrice j).getD 0)
+        (statute := "中华人民共和国车辆购置税法 arts.1-6,9,12; 财政部 税务总局 工业和信息化部公告2023年第10号 I-III (2025 exemption, passenger relief cap CNY30000; 2026 half-rate, passenger relief cap CNY15000)")
+
+def purchaseWarnings (g : CanonGlobal) : List String :=
+  (purchaseItems g).zipIdx.flatMap fun (j, i) =>
+    if !has j "purchaseDate" && !has j "purchaseMethod" then []
+    else if (purchaseYear j).isSome && purchaseYear j != some g.year then []
+    else if (purchaseDue g.year j).isNone then
+      [s!"5200 vehicle purchase {i + 1}: unsupported acquisition method, date, category or missing price/measurement facts; no purchase amount computed"]
+    else [s!"5200 vehicle purchase {i + 1}: domestic purchase for own use assumed from owned asset; eligibility codes assert full statutory conditions; reassessment, currency conversion, separated battery invoices, change-of-use recapture and refunds not modelled"]
 
 def vehiclePurchaseFamily : Family :=
-  { name := "5200 车辆购置税 (2025 purchases)", covers := [.useOfGoods],
+  { name := "5200 车辆购置税 (2025-2026 purchases)", covers := [.useOfGoods],
     run := fun _ g _ => vehiclePurchaseCharges g }
 
 def withVehiclePurchase (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [vehiclePurchaseFamily] }
+  { m with
+    families := m.families ++ [vehiclePurchaseFamily]
+    unsupported := fun args g => m.unsupported args g ++ purchaseWarnings g }
+
 
 def withCover (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrap ++ [family (fun args c => jsonIncomeTax (m.pit args c))] }
+  { m with
+    families := m.families.map wrap ++ [family (fun args c => jsonIncomeTax (m.pit args c))]
+    unsupported := fun args g => m.unsupported args g ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && CnTax.homeLoanRequested g.household && !soleBasicReady g then ["1100 incomplete: home-loan-interest deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no home-loan deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.elderSupportRequested && !soleBasicReady g then ["1100 incomplete: elderly-support deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no elderly-support deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.continuingCertificateRequested && !soleBasicReady g then ["1100 incomplete: continuing-certificate deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no certificate deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.continuingDegreeRequested && !soleBasicReady g then ["1100 incomplete: continuing-degree deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no degree deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && ((jArr g.household.raw "adults").any (fun a => CnTax.medicalSelfClaimAmount a > 0) || CnTax.medicalFamilyRequested g.household) && !soleBasicReady g then [if CnTax.medicalFamilyRequested g.household then "1100 incomplete: medical family election on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no medical deduction on this record" else "1100 incomplete: medical self claim on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no medical deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any (fun a => intField a "cnPersonalPensionBusinessPaid" > 0) && !solePensionReady g then ["1100 incomplete: selected business personal-pension contribution on a record requires one owner, one actual-accounting business, person0 and no concurrent adult business path; record deduction not computed"] else []) ++
+      (if soleDonationReady g && g.household.charitable > 0 then ["1100 business charitable deduction: qualifying donation at statutory value limited to30% of annual base before donation; recipient/evidence/year/ownership facts supplied, no duplicate cost deduction; full-deduction regimes and other-income allocation not computed"] else []) ++
+      (if (incomesOf g "soleProprietorRevenue").isEmpty then [] else
+        if soleBasicReady g then [(if CnTax.childAnnual g.household > 0 then "1100 business-income path: single-owner actual-accounting basic and declared child deductions applied; full-year child eligibility/claim is an input assumption; other deductions, loss carryover and multiple-business aggregation not computed" else "1100 business-income path: single-owner actual-accounting annual basic deduction applied; special/additional/other deductions, loss carryover and multiple-business aggregation not computed")] else ["1100 business-income path: input net/deemed base used per record; personal-relief sequencing, multi-business/person aggregation, loss carryover and all statutory base deductions not computed"]) }
 
-def dated : DatedModel := { base := withVehiclePurchase (withCover CnGlobal.model), years := [withCover CnGlobal.Y2026.model] }
+def dated : DatedModel := { base := withVehiclePurchase (withCover CnGlobal.model), years := [withVehiclePurchase (withCover CnGlobal.Y2026.model)] }
 
 #guard modelledYears dated.forYear == [2025, 2026]
 #guard bonusTax 36000 == 1080

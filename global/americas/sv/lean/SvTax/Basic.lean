@@ -57,28 +57,42 @@ def person (wage contrib : Int) : Person :=
   { base, tax := divR .halfUp (tax37 base) 100 }
 
 def out (c : Canon) : Out :=
-  let n := c.adults.length
-  let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
-  proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
-  gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
-  let socW : List Int := c.adults.map (fun a => pos a.wages)
-  let wsumS := sumInts socW
-  let socBy (x : Int) (i : Nat) : Int :=
-    if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
-    else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
-  let shW := fun (x : Int) => if n == 2 then [socBy x 0, socBy x 1] else [x]
-  let contrib := (c.int? "svEmployeeContrib").getD 0
-  let ps := (c.adults.zip (shW contrib)).map fun (a, k) => person a.wages k
+  let contrib := pos ((c.int? "svEmployeeContrib").getD 0)
+  let shares := match c.adults with
+    | [first, second] =>
+      let firstWage := pos first.wages
+      let secondWage := pos second.wages
+      let wageTotal := firstWage + secondWage
+      if wageTotal == 0 then [half1 contrib, half2 contrib]
+      else if firstWage ≤ secondWage then
+        let firstShare := divR .halfUp (contrib * firstWage) wageTotal
+        [firstShare, contrib - firstShare]
+      else
+        let secondShare := divR .halfUp (contrib * secondWage) wageTotal
+        [contrib - secondShare, secondShare]
+    | _ => [contrib]
+  let ps := (c.adults.zip shares).map fun (adult, share) => person adult.wages share
+  let earners := (c.adults.filter fun adult => adult.wages > 0).length
+  let contribNotes :=
+    if contrib == 0 then
+      if earners == 0 then [] else
+        ["Employee social-security and pension contributions are not calculated; no positive svEmployeeContrib was applied to wages."]
+    else if earners == 0 then
+      ["svEmployeeContrib is reported as employeeSocial, but there are no positive wages to reduce."]
+    else if earners > 1 then
+      ["The reported svEmployeeContrib household total is allocated in proportion to wages; actual contributions per earner are not verified."]
+    else []
   let unsup :=
-    ["employee ISSS and AFP contributions (not taxable, D.E. 10 art. 1 d) not reached: pass svEmployeeContrib (annual household total) or the base is overstated; employeeSocial = that input",
-     "2025 art. 37 amounts from the executive withholding decree's annual table (official secondary); D.L. 293/2025 not reached; whether the 1991 cap of 25 % of renta imponible (art. 37 last paragraph in the 2007 consolidation) survives was not verified: not applied",
-     "D.E. 10 applies from May 2025; the model applies the reformed table to the whole year",
+    contribNotes ++
+    ["Wage income tax uses the cumulative December withholding table in D.E. 10/2025 art. 1(f)(2). It does not compute period withholding, credit amounts already withheld, or verify annual liability.",
+     (if c.year == 2025 then
+        "D.E. 10 applies from May 2025. The published D.L. 293/2025 amendment to LISR art. 37 has not been verified directly."
+      else s!"The {c.year} calculation reuses the 2025 withholding figures. The operative {c.year} annual LISR has not been independently verified."),
      "medical and school-fee deductions (LISR art. 33) for incomes above US$ 9.100 not modelled"] ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: not modelled; ignored"] else []) ++
     (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 || c.capitalGains != 0 then ["capital income: final withholdings not read; ignored"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
-  Out.make c "SV" "USD" (sumInts (ps.map (·.tax))) (employeeSocial := pos contrib)
+  Out.make c "SV" "USD" (sumInts (ps.map (·.tax))) (employeeSocial := contrib)
     (detail := [Out.d "taxableIncome" (divR .down (sumInts (ps.map (·.base))) 100)])
     (unsupported := unsup)
 

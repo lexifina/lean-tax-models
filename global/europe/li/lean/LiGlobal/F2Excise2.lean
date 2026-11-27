@@ -4,11 +4,11 @@ import TaxKernel.Global2
 # LI 2: Verbrauchssteuern (Schweizer Recht, Zollvertrag) (5121), generated (2026-11-23)
 
 Kind `per_unit`, input `basket`.
-2025: Swiss excise acts apply under the 1923 customs treaty (PwC 9.6.2026; LGBl. 2026 Nr. 312 republishes the applicable Swiss law); the CH research entries 2-5 found MinöStG rates (Art. 12, Anhang 1), TStG, AlkG and BStG unchanged for 2026. 2025 entry C (rates not modelled); the Swiss rates of the CH model apply both years.
-2026: Swiss excise acts apply under the 1923 customs treaty (PwC 9.6.2026; LGBl. 2026 Nr. 312 republishes the applicable Swiss law); the CH research entries 2-5 found MinöStG rates (Art. 12, Anhang 1), TStG, AlkG and BStG unchanged for 2026. 2025 entry C (rates not modelled); the Swiss rates of the CH model apply both years.
+2025: Motor fuels: Zollvertrag Art. 1, 4; MinöStG Art. 3, 12e, 13; SR 641.613 Art. 1, 3, Stand am 1. Januar 2021. https://fedlex.data.admin.ch/eli/cc/2020/576/20210101
+2026: Motor fuels: Zollvertrag Art. 1, 4; MinöStG Art. 3, 12e, 13; SR 641.613 Art. 1, 3, Stand am 1. Januar 2021. https://fedlex.data.admin.ch/eli/cc/2020/576/20210101
 Parameters:
-* mineral oil tax + surcharge, petrol: {'per': '0.7312'} (2025) -> {'per': '0.7312'} (2026); MinoeStG Art. 12 (1) Anhang 1 (431.20) + Art. 12 (2) (300) CHF per 1000 l
-* mineral oil tax + surcharge, diesel: {'per': '0.7587'} (2025) -> {'per': '0.7587'} (2026); MinoeStG Art. 12 (1) Anhang 1 (458.70) + Art. 12 (2) (300) CHF per 1000 l
+* mineral oil tax + surcharge, petrol: {'per': '0.7682'} (2025) -> {'per': '0.7682'} (2026); SR 641.613 Art. 1 Abs. 1, Zolltarif 2710.1211: die Mineralölsteuer: Fr. 453.— je 1000 Liter bei 15 °C; der Mineralölsteuerzuschlag: Fr. 315.20 je 1000 Liter bei 15 °C.
+* mineral oil tax + surcharge, diesel: {'per': '0.7957'} (2025) -> {'per': '0.7957'} (2026); SR 641.613 Art. 1 Abs. 2, Zolltarif 2710.1912, 2710.1919 und 2710.2010: die Mineralölsteuer: Fr. 481.10 je 1000 Liter bei 15 °C; der Mineralölsteuerzuschlag: Fr. 314.60 je 1000 Liter bei 15 °C.
 * tobacco tax, cigarettes: {'per': '0.11832', 'adv': '25', 'min': '0.2121'} (2025) -> {'per': '0.11832', 'adv': '25', 'min': '0.2121'} (2026); TStG Anhang 1
 * alcohol tax, spirits: {'per': '29'} (2025) -> {'per': '29'} (2026); AlkG Art. 22; AlkV Art. 21
 
@@ -28,14 +28,14 @@ def gl (s : String) : CanonGlobal :=
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 def rules25 : List ExciseRule :=
-  [{ good := .petrol, name := "mineral oil tax + surcharge, petrol", perUnitNum := 457, perUnitDen := 625, statute := "mineral oil tax + surcharge, petrol (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" },
-   { good := .diesel, name := "mineral oil tax + surcharge, diesel", perUnitNum := 7587, perUnitDen := 10000, statute := "mineral oil tax + surcharge, diesel (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" },
+  [{ good := .petrol, name := "mineral oil tax + surcharge, petrol", perUnitNum := 3841, perUnitDen := 5000, statute := "SR 641.613 Art. 1 Abs. 1, Zolltarif 2710.1211: die Mineralölsteuer: Fr. 453.— je 1000 Liter bei 15 °C; der Mineralölsteuerzuschlag: Fr. 315.20 je 1000 Liter bei 15 °C." },
+   { good := .diesel, name := "mineral oil tax + surcharge, diesel", perUnitNum := 7957, perUnitDen := 10000, statute := "SR 641.613 Art. 1 Abs. 2, Zolltarif 2710.1912, 2710.1919 und 2710.2010: die Mineralölsteuer: Fr. 481.10 je 1000 Liter bei 15 °C; der Mineralölsteuerzuschlag: Fr. 314.60 je 1000 Liter bei 15 °C." },
    { good := .cigarettes, name := "tobacco tax, cigarettes", perUnitNum := 1479, perUnitDen := 12500, adValoremBp := 2500, minNum := 2121, minDen := 10000, valueBase := .retail, statute := "tobacco tax, cigarettes (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" },
    { good := .spirits, name := "alcohol tax, spirits", perUnitNum := 29, perUnitDen := 1, onPureAlcohol := true, statute := "alcohol tax, spirits (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" }]
 
 def rules26 : List ExciseRule :=
-  [{ good := .petrol, name := "mineral oil tax + surcharge, petrol", perUnitNum := 457, perUnitDen := 625, statute := "mineral oil tax + surcharge, petrol (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" },
-   { good := .diesel, name := "mineral oil tax + surcharge, diesel", perUnitNum := 7587, perUnitDen := 10000, statute := "mineral oil tax + surcharge, diesel (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" },
+  [{ good := .petrol, name := "mineral oil tax + surcharge, petrol", perUnitNum := 3841, perUnitDen := 5000, statute := "SR 641.613 Art. 1 Abs. 1, Zolltarif 2710.1211: die Mineralölsteuer: Fr. 453.— je 1000 Liter bei 15 °C; der Mineralölsteuerzuschlag: Fr. 315.20 je 1000 Liter bei 15 °C." },
+   { good := .diesel, name := "mineral oil tax + surcharge, diesel", perUnitNum := 7957, perUnitDen := 10000, statute := "SR 641.613 Art. 1 Abs. 2, Zolltarif 2710.1912, 2710.1919 und 2710.2010: die Mineralölsteuer: Fr. 481.10 je 1000 Liter bei 15 °C; der Mineralölsteuerzuschlag: Fr. 314.60 je 1000 Liter bei 15 °C." },
    { good := .cigarettes, name := "tobacco tax, cigarettes", perUnitNum := 1479, perUnitDen := 12500, adValoremBp := 2500, minNum := 2121, minDen := 10000, valueBase := .retail, statute := "tobacco tax, cigarettes (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" },
    { good := .spirits, name := "alcohol tax, spirits", perUnitNum := 29, perUnitDen := 1, onPureAlcohol := true, statute := "alcohol tax, spirits (Swiss MinöStG / TStG / AlkG under the 1923 customs treaty)" }]
 
@@ -84,16 +84,16 @@ def family26 : Family := { name := name, covers := [.excise], run := fun _ g _ =
 def notes25 (g : CanonGlobal) : List String := notesOf25 rules25 g
 def notes26 (g : CanonGlobal) : List String := notesOf26 rules26 g
 
-#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":1000000}]}") == [731]
-#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":1000000,\"quantity\":1000000}]}") == [758]
+#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":1000000}]}") == [768]
+#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":1000000,\"quantity\":1000000}]}") == [795]
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":1000000,\"quantity\":1000000}]}") == [250118]
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":1000000,\"quantity\":1000000,\"abvBp\":4000}]}") == [11600]
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":0}]}") == []
 #guard (notes25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":0}]}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":0,\"quantity\":0}]}") == []
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
-#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":1000000}]}") == [731]
-#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":1000000,\"quantity\":1000000}]}") == [758]
+#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":1000000}]}") == [768]
+#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":1000000,\"quantity\":1000000}]}") == [795]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":1000000,\"quantity\":1000000}]}") == [250118]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":1000000,\"quantity\":1000000,\"abvBp\":4000}]}") == [11600]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":1000000,\"quantity\":0}]}") == []

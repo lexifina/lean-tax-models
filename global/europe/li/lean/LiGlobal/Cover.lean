@@ -5,6 +5,8 @@ import LiGlobal.BusinessIncome
 import LiGlobal.Motorcycle
 import LiGlobal.PassengerCar
 import LiGlobal.PropertyGain
+import LiGlobal.Beer
+import LiGlobal.FuelScope
 import LiGlobal.DepositIncome
 
 /-!
@@ -39,7 +41,7 @@ def overrideF (f : Family) : Family :=
       { c with statute := c.statute ++ "; SteG art. 54 (Eigenkapitalzinsabzug 4 % of the modified equity)" }))
   else f
 
-def wrap (m : GlobalModel) : GlobalModel := DepositIncome.wrap <| PassengerCar.wrap <| Motorcycle.wrap <| BusinessIncome.wrap (PropertyGain.wrap (Employer.wrap (Municipal.wrap (Pension.wrap (Payroll.wrap { m with families := m.families.map overrideF })))))
+def wrap (m : GlobalModel) : GlobalModel := Consumption.withInvoiceNotes <| Consumption.withLiabilityNotes <| Beer.wrap <| FuelScope.wrap <| DepositIncome.wrap <| PassengerCar.wrap <| Motorcycle.wrap <| BusinessIncome.wrap (PropertyGain.wrap (Employer.wrap (Municipal.wrap (Pension.wrap (Payroll.wrap { m with families := m.families.map overrideF })))))
 def model25 : GlobalModel := wrap LiGlobal.model
 def model26 : GlobalModel := wrap LiGlobal.Y2026.model
 def dated : DatedModel := { base := model25, years := [model26] }

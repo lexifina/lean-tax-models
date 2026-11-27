@@ -22,7 +22,7 @@ def inmob26 : PropertyTax :=
       (87000000, 85), (140000000, 90), (270000000, 100), (900000000, 110), (5500000000, 120)] }
 
 def inmobF26 : Family :=
-  propertyFamily "4100 impuesto inmobiliario (CABA)" inmob26 "Ley Tarifaria 2026 de la Ciudad Autónoma de Buenos Aires (Ley 6.927, Anexo) art. 41: II = CF + (VFH - lm) x al x USC, segments A-J 0,60 % to 1,20 % of the Valuación Fiscal Homogénea, limits from $19.150.000 (A) to $5.500.000.000 (J); art. 43: USC = 1 (A)"
+  cabaPropertyFamily "4100 impuesto inmobiliario (CABA)" inmob26 "Ley Tarifaria 2026 de la Ciudad Autónoma de Buenos Aires (Ley 6.927, Anexo) art. 41: II = CF + (VFH - lm) x al x USC, segments A-J 0,60 % to 1,20 % of the Valuación Fiscal Homogénea, limits from $19.150.000 (A) to $5.500.000.000 (J); art. 43: USC = 1 (A)"
 
 def families : List Family := [inmobF26]
 

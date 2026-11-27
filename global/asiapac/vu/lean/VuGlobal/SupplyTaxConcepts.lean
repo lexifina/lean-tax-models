@@ -34,7 +34,8 @@ def factualSupply (s : Supply) (j : Json) : Supply :=
   | "publication" => { s with good := .books, exported := false }
   | "food" | "processedFood" => { s with good := .food, exported := false }
   | "alcohol" => { s with good := .spirits, exported := false }
-  | "commercialLease" | "residentialLease" => { s with good := .rent, exported := false }
+  | "commercialLease" => { s with good := .other, exported := false }
+  | "residentialLease" => { s with good := .rent, exported := false }
   | "healthService" => { s with good := .health, exported := false }
   | "educationService" | "childcare" => { s with good := .education, exported := false }
   | "healthInsurance" => { s with good := .insurance, exported := false }
@@ -61,7 +62,8 @@ def classedSpend (s : Spend) (j : Json) : Spend :=
     | "publication" => { s with good := .books }
     | "food" | "processedFood" => { s with good := .food }
     | "alcohol" => { s with good := .spirits }
-    | "commercialLease" | "residentialLease" => { s with good := .rent }
+    | "commercialLease" => { s with good := .other }
+    | "residentialLease" => { s with good := .rent }
     | "healthService" => { s with good := .health }
     | "educationService" | "childcare" => { s with good := .education }
     | "healthInsurance" => { s with good := .insurance }
@@ -102,8 +104,7 @@ def isConsumptionTax (f : Family) : Bool :=
 determination (`consumptionTaxTreatment`, `consumptionTaxBase`) is a determination under the VAT / general sales
 tax statute only. An excise duty is charged on the product under its own statute, whatever VAT rate the supply
 bears. A family that books other headings beside VAT therefore keeps every non-VAT charge as computed WITHOUT
-the determination; only its VAT / sales-tax charges come from the adjusted record. The factual `supplyCategory`
-still reaches every charge, as before. -/
+the determination; only its VAT / sales-tax charges come from the adjusted record. The factual `supplyCategory` affects the VAT or sales-tax calculation only. -/
 def factOnly (j : Json) : Json :=
   match j with
   | .obj _ => (j.setObjVal! "consumptionTaxTreatment" (Json.str "")).setObjVal! "consumptionTaxBase" (toJson (-1 : Int))
@@ -130,7 +131,7 @@ def wrapFamily (f : Family) : Family :=
         if active g then
           let adj := f.run args (adjusted g) previous
           if f.covers.all (fun k => k == .vat || k == .salesTax) then adj
-          else mergeCharges (f.run args (factual g) previous) (adj.filter isConsumptionCharge)
+          else mergeCharges (f.run args g previous) (adj.filter isConsumptionCharge)
         else f.run args g previous }
   else f
 

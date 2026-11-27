@@ -21,7 +21,7 @@ archived copies of the official pages:
   "працездатних осіб - 3028 гривень"; art. 8: minimum wage 8 000 a month.
 * Law 2464-VI on the single contribution (archived 2025-03-14): art. 4(1)(1) payers are the employers; art. 8(5) "22
   відсотки" of the art. 7 base: the employee pays nothing on wages. Self-employed persons (art. 4 payers) pay 22 % on
-  their net income (base and minimum not modelled).
+  their net income with the yearly Budget maximum; minimum and special exemptions not modelled.
 -/
 
 namespace UaTax26
@@ -34,6 +34,12 @@ def sched : Schedule := Schedule.flat rate
 def divRate : Int := 500        -- art. 167.5.2
 def levyRate : Int := 500       -- XX/10/16-1 item 1.3(1)
 def esvRate : Int := 2200       -- Law 2464-VI art. 8(5)
+/-- Y2026 owner parameter from se_year_inputs.json. Budget 4695-IX arts. 8/32:
+"у місячному розмірі - 8647 гривень"; "починаючи з 1 січня 2026 року - двадцяти розмірам мінімальної заробітної плати".
+General insured income; special military/police service compensation is outside
+this self-employment calculation. Evidence: owners/UA/LAW_SE_CEILING.md. -/
+def esvMonthlyMax : Int := 20 * 8647
+
 /-- Budget law 2025 art. 7. -/
 -- Y2026: Закон № 4695-IX: 3 328 грн
 def pmAble : Int := 3328
@@ -83,7 +89,9 @@ def out (c : Canon) : Out :=
   let divTax := pct divRate (pos c.dividends)
   let levyBase := sumInts ws + se + passive + pos c.dividends
   let levy := pct levyRate levyBase
-  let esv := pct esvRate se
+  -- Monthly maximum per person, under twelve equal months of general-system income.
+  let esvBase := sumInts (c.adults.map fun a => min (pos a.selfEmployment) (12 * esvMonthlyMax))
+  let esv := pct esvRate esvBase
   Out.make c "UA" "UAH" (wTax + seTax + pTax + divTax) (surtaxes := [("militaryLevy", levy)]) (employeeSocial := esv)
     (detail := [Out.d "taxBenefitPSP" psps, Out.d "wageTax" wTax, Out.d "passiveTax" pTax, Out.d "dividendTax" divTax,
       Out.d "militaryLevyBase" levyBase,
@@ -91,7 +99,7 @@ def out (c : Canon) : Out :=
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
        "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
-       "self-employment taxed on the general system (18 % + 5 % levy, ESV 22 % of the given net income without the minimum); single-tax groups not modelled",
+       s!"self-employment: general-system net income spread equally over twelve months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH separately per adult (yearly Budget law); minimum contribution, partial-year or unequal monthly income, pension/disability and concurrent-employment exemptions, and single-tax groups not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
 

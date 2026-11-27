@@ -8,7 +8,7 @@ import FjGlobal.Y2026.PitLine
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | changed: FNPF total 16 % (employer 8 %) from 1.8.2026, employee 8 % (dated copy `Y2026/Pit`, `Y2026.PitLine`) |
+| PIT (1.x) | changed: FNPF total 16 % from 1.8.2026, employee recovery 8/18 of total under s 39(1) (dated copy `Y2026/Pit`, `Y2026.PitLine`) |
 | 1200, 5111 | same: Budget Supplement 2026-27 lists no rate change |
 | 5121 excise | same: Acts 13/2025 and 18/2026 read |
 -/
@@ -31,7 +31,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "Income Tax Act 2015 rates unchanged (Budget Supplement 2026-27 ch. 9 lists no rate measure; Act 9 of 2025 touches no rate); FNPF Act 2011 s 37(4) total 18 % -> 16 % for 1.8.2026-31.7.2027 (employer 10 % -> 8 %, Budget Supplement para 1.20), employee 8 % unchanged (s 39(1) share 8/16; month rounding as the Act); the 2026 Income Tax and FNPF (Budget Amendment) Acts not read",
+    pit := .line (fun args c => pitLine26 args c.raw) "Income Tax Act 2015 rates unchanged (Budget Supplement 2026-27 ch. 9 lists no rate measure; Act 9 of 2025 touches no rate); FNPF Act 2011 s 37(4A), inserted by Act 21 of 2026 s 2 from 1.8.2026: total 16 % until 31.7.2027, rounded to nearest cent; s 39(1) recovery remains 8/18 of mandated contributions, rounded up to the cent (official consolidation updated 10.8.2026); sources and conditions in owners/FJ/FIXES.md FJ-2026-1",
     families := familyYear,
     absent := [{ oecd := .sscEmployer, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .payroll, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .wealth, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .estate, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .transactions, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }] ++ [{ oecd := .propertyRecurrent, why := "4100: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, FJI, general government S13, heading 4100, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. EY Worldwide Personal Tax and Immigration Guide 2026 (Fiji): Fiji does not impose tax on property, net worth, inheritances or gifts. (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["Fiji 2026: kernel 2.10.0 dated model; family statuses in FjGlobal/Y2026/Model.lean"],

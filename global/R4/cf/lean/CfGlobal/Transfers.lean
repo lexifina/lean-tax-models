@@ -1,6 +1,6 @@
 import R4Common
 
-/-! # CF 2025: Transfers (P3-P7; generated from specs/pkgs/cf.json)
+/-! # CF 2025: Transfers (P3-P7; generated from specs/pkgs/cf.json and owners/CF/generators/transfers_scope_config.json)
 
 No family modelled: the notes list what is not modelled and why. -/
 
@@ -9,6 +9,7 @@ open TaxKernel TaxKernel.Global
 
 
 def transfersNotes (g : CanonGlobal) : List String :=
-  (if !(g.transfers.isEmpty && g.assets.isEmpty) then ["4300 Droits de mutation à titre gratuit (successions, donations): not modelled (art. 304 tariff per net share by degree; art. 306 shared abatement of 5 M F plus 3 M F per child or dependent ascendant across direct-line heirs and spouse, art. 308 reductions for children: the household input carries neither the number of children nor the shared abatement)"] else [])
+  if g.transfers.isEmpty then [] else
+    ["4300 inheritance or gift transfer: not computed; estate allocation, exemptions and applicable tariff require facts and current law (CGI registration arts. 304-309)"]
 
 end CfGlobal

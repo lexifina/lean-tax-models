@@ -18,10 +18,12 @@ def whtD : List R4.DatedWhtRule :=
   [{ rule := { kind := .dividend, rateBp := 1000, statute := "Financial Act 2024/25 Sch. 1 (2) (10 %) (to 30 June 2025)" }, validFrom := "", validTo := "2025-07-01" },
    { rule := { kind := .interest, rateBp := 1000, statute := "Financial Act 2024/25 Sch. 1 (2) (10 %) (to 30 June 2025)" }, validFrom := "", validTo := "2025-07-01" },
    { rule := { kind := .royalty, rateBp := 1000, statute := "Financial Act 2024/25 Sch. 1 (2) (10 %) (to 30 June 2025)" }, validFrom := "", validTo := "2025-07-01" },
+   { rule := { kind := .rent, rateBp := 2000, statute := "Financial Act 2024/25 Part IV B(i)-(iii) (Taxation Act ss. 5, 92(e), 94(4)) and Sch. 1 (2): withhold 20% on gross rent for use or occupation of land or buildings including associated ancillary services (1 January-30 June 2025)" }, validFrom := "2025-01-01", validTo := "2025-07-01" },
    { rule := { kind := .services, rateBp := 2000, statute := "Financial Act 2024/25 Sch. 1 (2) technical/consultancy fees (20 %) (to 30 June 2025)" }, validFrom := "", validTo := "2025-07-01" }]
 #guard (R4.whtAtDay "Withholding tax (Schedule 1 (2))" whtD ((R4.isoDay? "2025-01-01").getD 0)).amount { kind := .dividend, amount := 1000000 } == 100000
 #guard (R4.whtAtDay "Withholding tax (Schedule 1 (2))" whtD ((R4.isoDay? "2025-01-01").getD 0)).amount { kind := .interest, amount := 1000000 } == 100000
 #guard (R4.whtAtDay "Withholding tax (Schedule 1 (2))" whtD ((R4.isoDay? "2025-01-01").getD 0)).amount { kind := .royalty, amount := 1000000 } == 100000
+#guard (R4.whtAtDay "Withholding tax (Schedule 1 (2))" whtD ((R4.isoDay? "2025-01-01").getD 0)).amount { kind := .rent, amount := 1000000 } == 200000
 #guard (R4.whtAtDay "Withholding tax (Schedule 1 (2))" whtD ((R4.isoDay? "2025-01-01").getD 0)).amount { kind := .services, amount := 1000000 } == 200000
 def corporate : Family :=
   { name := "1200 withholding", covers := [],

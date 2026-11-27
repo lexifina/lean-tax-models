@@ -37,6 +37,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["the 25 % company rate (in force 1 July 2024) is PwC Eswatini's statement of the Income Tax Act 2023; the Act's text was not read; the ERS page still prints 27,5 %", "non-resident shareholders tax on dividends: the guide's rate table is garbled (SACU / outside SACU rows) and the prose gives no rate: not applied"]
+  ["the 25 % company rate (in force 1 July 2024) is PwC Eswatini's statement of the Income Tax Act 2023; the Act's text was not read; the ERS page still prints 27,5 %"]
 
 end SzGlobal

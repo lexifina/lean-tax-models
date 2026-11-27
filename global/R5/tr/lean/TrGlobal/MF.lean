@@ -83,11 +83,48 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
+/-- Ordinary receivable interest outside business activity (GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103).
+The annual declaration limit per resident person is 18,000 TRY in 2025 (GVGT 329 art. 3(2)(i):
+"tevkifata ve istisnaya konu olmayan menkul ve gayrimenkul sermaye iratlarına ilişkin beyanname verme sınırı 18.000 TL")
+and 22,000 TRY in 2026 (GVGT 332 art. 3(2)(i): same operative words, "22.000 TL").
+Only an explicitly identified ordinary resident-company loan outside a business activity is selected.
++The separate bond and deposit categories of GVK art. 75(5),(7) are not assigned this art. 75(6) rule.  Eligible collection costs/taxes
+under art. 78 are an input amount, default zero. Other non-withheld income in the art. 86(1)(d) aggregate is not
+assessed here, so a person below the interest-only limit may require separate assessment. -/
+def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let instrument := strField p "instrument"
+  let gross := pos g.household.interest
+  let costs := min gross (pos (intField p "article78CollectionCosts"))
+  let net := gross - costs
+  let limit := if m.year == "2026" then 22000 else 18000
+  let assessable := (split g net).filter (fun pair => pair.2 > limit)
+  if gross == 0 || payerOf g "interest" != "company" || !boolField p "payerResident" false ||
+      !boolField p "recipientResident" true || !boolField p "outsideBusinessActivity" true ||
+      instrument != "loan" || assessable.isEmpty then [] else
+    [flatCharge .pit "Income tax on ordinary loan interest"
+      (stackedFrom m args g "selfEmployment" [] assessable)
+      (base := isum (assessable.map (·.2)))
+      (statute := if m.year == "2026" then
+        "GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103; GVGT 332 art. 3(2)(i): 2026 declaration limit 22,000 TRY per person, general tariff"
+       else
+        "GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103; GVGT 329 art. 3(2)(i): 2025 declaration limit 18,000 TRY per person, general tariff")]
+
+/-- A positive household interest amount outside the explicitly classified ordinary-loan branch is unread.
+GVK art. 75(5)-(7) names bond, receivable and deposit interest separately. -/
+def interestUnsupported (g : CanonGlobal) : List String :=
+  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  if g.companyOnly || g.household.interest ≤ 0 ||
+      (payerOf g "interest" == "company" && boolField p "payerResident" false &&
+       boolField p "recipientResident" true && boolField p "outsideBusinessActivity" true &&
+       strField p "instrument" == "loan") then [] else
+    ["1100 investment interest: income class or payer/recipient conditions are not established for this country rule (GVK art. 75(5)-(7), 86)"]
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  domesticDividendCharges m args g ++
+  domesticDividendCharges m args g ++ ordinaryLoanInterestCharges m args g ++
   (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 then some (flatCharge .sscSelf "4/1-b sigortalı primi (Bağ-Kur, alt sınır)" (if m.year == "2026" then 121881 else 92840) (event := s!"adult {i + 1}") (level := .social) (statute := "5510 sayılı Kanun md. 80, 81, 82 (alt sınır asgari ücret; %20 / 2026 %21 + %12,5 + %2,25, 5 puan Hazine): aylık 7.736,64 TL (2025), 10.156,73 TL (2026)") (base := pos a.selfEmployment)) else none) else [])
 
 set_option linter.unusedVariables false in
@@ -112,7 +149,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.rent] g (m.route g) }
+  { m with families := m.families ++ [family m], route := (fun g => foldRecords [.rent] g (m.route g)), unsupported := (fun args g => m.unsupported args g ++ interestUnsupported g) }
 
 -- base: TrGlobal.Cover.dated
 def before : DatedModel := TrGlobal.Cover.dated

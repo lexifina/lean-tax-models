@@ -1,0 +1,220 @@
+import EtGlobal.Model
+import EtGlobal.Y2026.Model
+import TaxKernel.Global2
+
+/-!
+# ET: statutory corrections to household Schedule D aggregates and corporate intercompany dividends, 2025 and 2026 keys
+
+Held official sources:
+1. Income Tax (Amendment) Proclamation No. 1395/2025, Federal Negarit Gazette 31st Year No. 64, 1 September 2025
+   (sha256 `aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5`;
+).
+2. Federal Income Tax Proclamation No. 979/2016, Federal Negarit Gazette 22nd Year No. 104, 18 August 2016
+   (sha256
+   `29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981`; `mor_proc_979.txt`).
+3. Tax Administration (Amendment) Proclamation No. 1434/2026 (sha256
+   `64ccf96be3c6ce612017decf4657a073f0d74bf175f7046c0139425bf19dfad9`; MoR proclamation uploads archived 22.10.2026
+   confirm no post-1395/2025 income tax amendment for 2026).
+
+Rules modelled on both year keys (2025 and 2026):
+* Company `dividendsReceived` (domestic intercompany dividend exemption):
+  - Proclamation 1395/2025 art. 2(27) adding art. 68(1)(t) (Schedule E exempt income, effective 8 July 2025 per art.
+    4(3)): "(t) Dividend paid by any Company to a Company in Ethiopia which directly or indirectly held 12.5% (Tewelve
+    point Five percent)of the voting right and has controlling share in the first mentioned Company;" ("ማናቸውም ኩባንያ
+    በኩባንያው ውስጥ በቀጥታ ወይም በተዘዋዋሪ መንገድ ከ12.5% (አስራ ሁለት ነጥብ አምስት በመቶ) ያላነሰ ድምጽ የመስጠት መብት እና የኩባንያውን ውሳኔዎች የመቆጣጠር መብት ላለው
+    በኢትዮጵያ ነዋሪ ለሆነ ኩባንያ የሚፈጽመው የአክሲዮን ትርፍ ድርሻ ክፍያ").
+  - Proclamation 1395/2025 art. 2(20) replacing art. 57(3)-(5) (effective 7 August 2025 per art. 4(2)): group company
+    distribution excluded where the controlling company "owns more than 50% (Fiftey percent) of the shares".
+  - Conditions: recipient is a resident company (`g.entity == .company`: modelled); domestic payer (`foreignDividendsReceived`
+    excluded: modelled); shareholding > 50 % (`5001 <= g.company.participationBp`: modelled, satisfying both >= 12.5 %
+    voting power and majority controlling share; minority de facto control between 12.5 % and 50 % is not modelled as no
+    separate controlling-share input flag exists). Holdings at or below 50 % (`<= 5000` bp) remain subject to ordinary
+    tax.
+* Household `interest` aggregate (Schedule D final tax, art. 64(2), net of domestic `incomes[]` interest records already
+  priced by `EtGlobal.intTax` so final withholding is never double-counted):
+  - Key 2025 (`y26 = false`): when `otherPayer g "interest"` (`incomePayers.interest.payer` is `company`, `individual`,
+    `fund`, or `other`, i.e. non-financial-institution interest), Proclamation 979/2016 art. 56(1)(b) ("በሌላ በማንኛውም ሁኔታ
+    ወለድ የሚያገኝ ከሆነ በጠቅላላው የወለድ ገቢ ላይ 10% (አስር በመቶ) የገቢ ግብር የመክፈል ግዴታ አለበት", to 6 August 2025) and Proclamation
+    1395/2025 art. 2(21) replacing art. 58(1) ("10% (Ten percent) of the gross amount of the interest", from 7 August
+    2025 per art. 4(2)) both charge 10 %. Likewise, when an explicit payment date on or after `2025-08-07` is given, all
+    resident interest bears 10 % under new art. 58(1). When undated or dated before `2025-08-07` without a non-bank payer
+    in 2025, the aggregate cannot distinguish 5 % savings-deposit interest from 10 % other interest and is reported in
+    `unsupported` with `(incomplete)`.
+  - Key 2026 (`y26 = true`): every date is after 7 August 2025, so all resident `0 < aggInt` bears 10 % under
+    Proclamation 979/2016 art. 58(1) as replaced by Proclamation 1395/2025 art. 2(21).
+* Household `dividends` aggregate (Schedule D final tax, art. 64(2), net of domestic `incomes[]` dividend records
+  already priced by `EtGlobal.divTax` so final withholding is never double-counted):
+  - Key 2025 (`y26 = false`): when an explicit payment date is given (`incomePayers.dividends.date`, `household.date`, or
+    top-level `date`), payments before `2025-08-07` bear 10 % under Proclamation 979/2016 art. 55(1) ("፲% (አስር በመቶ)")
+    and payments from `2025-08-07` bear 15 % under Proclamation 1395/2025 art. 2(20) replacing art. 57(1) ("15% (Fifteen
+    percent) of the gross amount of the dividend", effective 7 August 2025 per art. 4(2)). When no payment date is given
+    in 2025, the aggregate is not silently zeroed: it is reported in `unsupported` as `1100 ... (incomplete)`.
+  - Key 2026 (`y26 = true`): every calendar-2026 payment is after 7 August 2025, so all resident `0 < aggDiv` bears 15 %
+    under Proclamation 979/2016 art. 57(1) as replaced by Proclamation 1395/2025 art. 2(20).
+-/
+
+namespace EtGlobal.MF
+open TaxKernel TaxKernel.Global Lean
+
+def pct (bp x : Int) : Int := divR .down (bp * x) BP
+
+/-- Commencement of Schedule D amendments under Proclamation No. 1395/2025 art. 4(2) (7 August 2025). -/
+def aug7_2025 : Nat := dayOrd 2025 8 7
+
+/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
+"" when not given). -/
+def payerOf (g : CanonGlobal) (k : String) : String :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o => (match o.getObjVal? k with
+      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | _ => "")
+  | _ => ""
+
+/-- The aggregate is paid by a non-bank, non-government payer (company, individual, fund, other). -/
+def otherPayer (g : CanonGlobal) (k : String) : Bool :=
+  let p := payerOf g k
+  p == "company" || p == "individual" || p == "fund" || p == "other"
+
+/-- Explicit ISO payment date (`dayOrd`) for household aggregate `k`: `incomePayers.<k>.date`, else `household.date`,
+else top-level `date`. -/
+def aggDay (g : CanonGlobal) (k : String) : Option Nat :=
+  let pDate := match g.raw.getObjVal? "incomePayers" with
+    | .ok o => (match o.getObjVal? k with | .ok f => strField f "date" | _ => "")
+    | _ => ""
+  let hDate := strField g.household.raw "date"
+  let topDate := strField g.raw "date"
+  match R4.isoDay? pDate with
+  | some d => some d
+  | none => match R4.isoDay? hDate with
+    | some d => some d
+    | none => R4.isoDay? topDate
+
+/-- Household aggregate `interest` / `dividends` not already represented in domestic `g.incomes` records (preventing
+double counting with `EtGlobal.intTax` / `EtGlobal.divTax`). -/
+def netAggInt (g : CanonGlobal) : Int :=
+  let recInt := isum ((g.incomes.filter (fun x => x.kind == .interest && !x.foreign)).map (fun x => pos x.amount))
+  pos (g.household.interest - recInt)
+
+def netAggDiv (g : CanonGlobal) : Int :=
+  let recDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (fun x => pos x.amount))
+  pos (g.household.dividends - recDiv)
+
+def charges (y26 : Bool) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || g.entity == .company then [] else
+  let aggInt := netAggInt g
+  let aggDiv := netAggDiv g
+  let intFromAug7 := match aggDay g "interest" with | some d => decide (aug7_2025 ≤ d) | none => false
+  let intC :=
+    if aggInt ≤ 0 then []
+    else if y26 then
+      [charge .pit "Schedule D interest income tax (10 %, final)" aggInt id (fun y => pct 1000 y)
+        (event := "household interest")
+        (statute := "Federal Income Tax Proclamation No. 979/2016 art. 58(1) as replaced by Proclamation No. 1395/2025 art. 2(21) (10 % of gross interest, effective 7 August 2025 per art. 4(2)), final under art. 64(2); 2026: unchanged per MoR proclamation register archived 22.10.2026")]
+    else if otherPayer g "interest" then
+      [charge .pit "Schedule D interest income tax (non-bank payer, 10 %, final)" aggInt id (fun y => pct 1000 y)
+        (event := "household interest")
+        (statute := "Federal Income Tax Proclamation No. 979/2016 art. 56(1)(b) (10 % on interest other than financial-institution savings deposits, to 6 August 2025) and art. 58(1) as replaced by Proclamation No. 1395/2025 art. 2(21) (10 % on all resident interest from 7 August 2025, art. 4(2)), final under art. 64(2)")]
+    else if intFromAug7 then
+      [charge .pit "Schedule D interest income tax (10 %, from 7 August 2025, final)" aggInt id (fun y => pct 1000 y)
+        (event := "household interest")
+        (statute := "Federal Income Tax Proclamation No. 979/2016 art. 58(1) as replaced by Proclamation No. 1395/2025 art. 2(21) (10 % of gross interest, effective 7 August 2025 per art. 4(2)), final under art. 64(2)")]
+    else []
+  let divC :=
+    if aggDiv ≤ 0 then []
+    else if y26 then
+      [charge .pit "Schedule D dividend income tax (15 %, final)" aggDiv id (fun y => pct 1500 y)
+        (event := "household dividends")
+        (statute := "Federal Income Tax Proclamation No. 979/2016 art. 57(1) as replaced by Proclamation No. 1395/2025 art. 2(20) (15 % of gross dividend, effective 7 August 2025 per art. 4(2)), final under art. 64(2); 2026: unchanged per MoR proclamation register archived 22.10.2026")]
+    else
+      match aggDay g "dividends" with
+      | some d =>
+        if decide (d < aug7_2025) then
+          [charge .pit "Schedule D dividend income tax (10 %, to 6 August 2025, final)" aggDiv id (fun y => pct 1000 y)
+            (event := "household dividends")
+            (statute := "Federal Income Tax Proclamation No. 979/2016 art. 55(1) (10 % of gross dividend, before 7 August 2025), final under art. 64(2)")]
+        else
+          [charge .pit "Schedule D dividend income tax (15 %, from 7 August 2025, final)" aggDiv id (fun y => pct 1500 y)
+            (event := "household dividends")
+            (statute := "Federal Income Tax Proclamation No. 979/2016 art. 57(1) as replaced by Proclamation No. 1395/2025 art. 2(20) (15 % of gross dividend, effective 7 August 2025 per art. 4(2)), final under art. 64(2)")]
+      | none => []
+  intC ++ divC
+
+def mfUnsupported (y26 : Bool) (g : CanonGlobal) : List String :=
+  if g.companyOnly || g.entity == .company || y26 then [] else
+  let aggInt := netAggInt g
+  let aggDiv := netAggDiv g
+  let intFromAug7 := match aggDay g "interest" with | some d => decide (aug7_2025 ≤ d) | none => false
+  (if 0 < aggInt && !otherPayer g "interest" && !intFromAug7 then
+    ["1100 Schedule D interest income tax (household aggregate): undated or before 7 August 2025 without non-bank payer (Proclamation 979/2016 art. 56(1)(a) 5 % on savings deposits vs 10 % other before 7 August 2025; 10 % from 7 August 2025 under Proclamation 1395/2025 art. 58(1), art. 4(2)): not computed (incomplete)"]
+   else []) ++
+  (if 0 < aggDiv && (aggDay g "dividends").isNone then
+    ["1100 Schedule D dividend income tax (household aggregate): payment date not given in 2025 and the rate changed on 7 August 2025 (10 % before 7 August 2025 under Proclamation 979/2016 art. 55(1); 15 % from 7 August 2025 under Proclamation 1395/2025 art. 2(20), new art. 57(1), art. 4(2)): not computed (incomplete)"]
+   else [])
+
+/-- Domestic intercompany dividends excluded from corporate profit when the recipient company holds a controlling share
+(> 50 %, `5001 <= participationBp`), leaving `foreignDividendsReceived` outside the domestic rule. -/
+def exemptDivs (g : CanonGlobal) : Int :=
+  let co := g.company
+  let fgn := pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0)
+  let dom := pos (co.dividendsReceived - fgn)
+  min (pos co.dividendsReceived) (if decide (5001 ≤ co.participationBp) then dom else 0)
+
+def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
+  let co := g.company
+  let co' : Company := { co with profit := co.profit - ex, dividendsReceived := co.dividendsReceived - ex }
+  { g with company := co' }
+
+def wrapCit (f : Family) : Family :=
+  if f.covers.any (· == .cit) then
+    { f with run := fun a g p =>
+        let ex := if g.entity == .company then exemptDivs g else 0
+        if ex ≤ 0 then f.run a g p else f.run a (dropDivs g ex) p }
+  else f
+
+def family (y26 : Bool) : Family :=
+  { name := "statutory corrections (household Schedule D aggregates)", covers := [],
+    run := fun _ g _ => charges y26 g }
+
+def withMF (y26 : Bool) (m : GlobalModel) : GlobalModel :=
+  { m with
+    families := m.families.map wrapCit ++ [family y26],
+    unsupported := fun args g => m.unsupported args g ++ mfUnsupported y26 g }
+
+-- base: EtGlobal.dated
+def before : DatedModel := EtGlobal.dated
+
+def dated : DatedModel :=
+  { before with base := withMF false before.base, years := before.years.map (withMF true) }
+
+def parseG (s : String) : CanonGlobal :=
+  match Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+
+-- Boundary #guards on both 2025 and 2026:
+def m25 : GlobalModel := dated.base
+def m26 : GlobalModel := (dated.forYear 2026).getD dated.base
+def nonZeroDues (m : GlobalModel) (s : String) : List Int :=
+  ((m.computeGlobal [] (parseG s)).charges.filter (·.due != 0)).map (·.due)
+def unsupOf (m : GlobalModel) (s : String) : List String :=
+  (m.computeGlobal [] (parseG s)).unsupported
+
+-- 1. Domestic intercompany dividend: 100 % stake (10000 bp) and 50.01 % (5001 bp) exempt; 50 % (5000 bp) taxed at 30 %
+#guard nonZeroDues m25 "{\"id\":\"c\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2025,\"company\":{\"profit\":8000000,\"turnover\":20000000,\"dividendsReceived\":3000000,\"participationBp\":10000}}" == [1500000]
+#guard nonZeroDues m26 "{\"id\":\"c\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2026,\"company\":{\"profit\":8000000,\"turnover\":20000000,\"dividendsReceived\":3000000,\"participationBp\":5001}}" == [1500000]
+#guard nonZeroDues m25 "{\"id\":\"c\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2025,\"company\":{\"profit\":8000000,\"turnover\":20000000,\"dividendsReceived\":3000000,\"participationBp\":5000}}" == [2400000]
+#guard nonZeroDues m26 "{\"id\":\"c\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2026,\"company\":{\"profit\":8000000,\"turnover\":20000000,\"dividendsReceived\":3000000,\"participationBp\":5000}}" == [2400000]
+-- 2. Company-paid owner interest: 10 % in both 2025 and 2026
+#guard nonZeroDues m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"interest\":1500000},\"incomePayers\":{\"interest\":{\"payer\":\"company\"}}}" == [150000]
+#guard nonZeroDues m26 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"h\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0}],\"interest\":1500000},\"incomePayers\":{\"interest\":{\"payer\":\"company\"}}}" == [150000]
+-- 3. Resident individual dividends (1,176,000 ETB): 2025-08-06 -> 10 % (117,600); 2025-08-07 -> 15 % (176,400); undated 2025 -> incomplete; undated 2026 -> 15 % (176,400)
+#guard nonZeroDues m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"date\":\"2025-08-06\",\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000}}" == [117600]
+#guard nonZeroDues m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"date\":\"2025-08-07\",\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000}}" == [176400]
+#guard nonZeroDues m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000}}" == []
+#guard (unsupOf m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000}}").any (fun s => (s.splitOn "incomplete").length > 1)
+#guard nonZeroDues m26 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"h\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000}}" == [176400]
+-- 4. No double counting when both `incomes` and `household.dividends` carry the same dividend
+#guard nonZeroDues m26 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"h\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000},\"incomes\":[{\"kind\":\"dividend\",\"amount\":1176000}]}" == [176400]
+#guard nonZeroDues m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"date\":\"2025-08-07\",\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000},\"incomes\":[{\"kind\":\"dividend\",\"amount\":1176000,\"date\":\"2025-08-07\"}]}" == [176400]
+
+end EtGlobal.MF

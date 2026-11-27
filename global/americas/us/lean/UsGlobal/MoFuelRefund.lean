@@ -37,7 +37,10 @@ Conditions: Missouri, gasoline/diesel, positive gross weight<=26000lb,
 valid July1..September30 claim date, matching claim/fiscal/model year2025/2026
 and nonnegative whole gallons are modelled. Highway use, paid qualifying tax,
 no previous refund, original claimant, verified claim/receipts/retained records,
-gross-weight basis, and no interest requested are input flags. The supplied
+gross-weight basis are input flags. RSMo142.822(5) says “If an exemption and
+refund is not issued within forty-five days of an accurate and complete filing
+... the director shall pay interest”; interest is separate from principal and
+is not computed. The supplied
 quantity is wholly from the fiscal year ending on June30 of the named year.
 Mixed periods, fractional-gallon claim rounding, other products, interest and
 administrative investigation are not modelled. Negative excise records the
@@ -59,8 +62,7 @@ def eligible (year : Nat) (j : Json) : Bool :=
   weight > 0 && weight <= 26000 && intField j "usMoRefundGallons" >= 0 &&
   boolField j "usMoRefundHighwayUse" && boolField j "usMoRefundTaxPaid" &&
   boolField j "usMoRefundNoPriorRefund" && boolField j "usMoRefundVerifiedClaimAndReceipts" &&
-  boolField j "usMoRefundOriginalClaimant" && boolField j "usMoRefundGrossWeightEstablished" &&
-  boolField j "usMoRefundNoInterestRequested"
+  boolField j "usMoRefundOriginalClaimant" && boolField j "usMoRefundGrossWeightEstablished"
 
 def refund : Family :=
   { name := "5121 Missouri highway motor fuel refund", covers := [.excise],

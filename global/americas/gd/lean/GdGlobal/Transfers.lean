@@ -1,9 +1,9 @@
 import GdGlobal.Pit
 
 /-!
-# GD 2025: Transfers family — no dated statute text reached (incomplete)
+# GD 2025: transfer and annual-stamp diagnostics
 
-* Transfer, stamp and recurrent property taxes (Property Transfer Tax Act; Property Tax Act): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+Annual Stamp Tax Act Cap. 16A ss. 3, 5, 15, 19 and First/Second Schedules, amended by Acts 22/2015, 40/2015, 7/2017 and 4/2019: the charge depends on the prior-year taxable gross receipts, the qualifying exemptions and the registered business class. Current-year turnover is not that base. The source quotations, URL, date and hash are in owners/GD/FIXES.md.
 -/
 
 namespace GdGlobal.Transfers
@@ -16,8 +16,12 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (true) "Transfer, stamp and recurrent property taxes: statute not reached in a dated form (incomplete): not computed"
+def annualStampUnsupported (g : CanonGlobal) : List String :=
+  when ((g.entity == .company && (g.company.turnover > 0 || g.company.profit > 0)) ||
+    (g.entity == .household && g.household.adults.any (fun a => a.selfEmployment > 0)))
+    "Annual stamp tax: not computed; Cap. 16A s. 5 uses preceding-year taxable gross receipts and s. 19 exemptions, which are not established by current-year business income or turnover"
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String := annualStampUnsupported g
 
 
 end GdGlobal.Transfers

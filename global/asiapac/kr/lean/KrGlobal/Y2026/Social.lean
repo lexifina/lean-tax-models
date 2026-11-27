@@ -15,7 +15,13 @@ kr.json entry 12 and errata 2026-11-22). Wages spread evenly over the year, as i
 namespace KrGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
-def npBase (w : Int) : Int := min (pos w / 2) 38220000 + min (pos w - pos w / 2) 39540000
+/-- NPADecree5 and MOHW2025-24/2026-31: standard monthly earnings are cut to1000won,
+    then floored/capped in each January-June/July-December2026period.
+    Original dated Korean/URLs/hashes: owners/KR/NPS_CONTRIBUTIONS_LAW15.md. -/
+def npBase (w : Int) : Int :=
+  if w <= 0 then 0 else
+  let monthly := w / 12 / 1000 * 1000
+  6 * clamp 400000 6370000 monthly + 6 * clamp 410000 6590000 monthly
 
 def npF : Family :=
   { name := "2200 국민연금 (employer)", covers := [.sscEmployer],
@@ -23,8 +29,9 @@ def npF : Family :=
       CompanyPension.charges g
     else
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "국민연금 (employer 4.75 %; cap 6.37 m a month to June, 6.59 m from July 2026)" a.wages npBase (fun b => divR .down (475 * b) BP)
-          (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "국민연금법 art. 88; 부칙 제4조①1 (9.5 % in 2026, half); 기준소득월액 상한 6,370,000 (2025-07 to 2026-06), 6,590,000 (보건복지부고시 제2026-31호, from 2026-07-01)") }
+        charge .sscEmployer "국민연금 (employer 4.75 %; cap 6.37 m a month to June, 6.59 m from July 2026)" a.wages (fun w => if a.age >= 60 then 0 else npBase w)
+          (fun _ => if a.age >= 60 then 0 else CompanyPension.annual a.wages)
+          (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "NPA8(1)/(2),20903 supplement4(1)(1), effective2026-01-01: employer475/10000, ordinarymembershipbelow60; EnforcementDecree5 monthly1000won truncation; MOHW2025-24 Jan-Jun floor400000/ceiling6370000, MOHW2026-31 Jul-Dec floor410000/ceiling6590000") }
 
 def hh (w : Int) : CanonGlobal := { id := "h", household := { id := "h", adults := [{ age := 40, wages := w }] } }
 /- 60 m: 2 850 000 (2025: 2 700 000); 120 m: 4.75 % x (38.22 m + 39.54 m) = 3 693 600 (2025: 4.5 % x 75.24 m = 3 385 800). -/
@@ -46,9 +53,15 @@ def employer : Family :=
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity != .company && g.household.adults.any (·.wages > 0) then
-    ["2200 고용안정·직업능력개발사업 보험료:readDecree12(1)25/45/65/85per10000; householdemployerassumedbelow150employees, size/prioritysupport/grandfatherfactsnotprovided"] else []
+    ["2026household employer pension: steady full-year declared monthly earnings, ordinary workplace membership below60 including under18unlessoptedout; membership exceptions, changed employment and monthlybill117ten-won settlement not represented",
+     "2200 고용안정·직업능력개발사업 보험료:readDecree12(1)25/45/65/85per10000; householdemployerassumedbelow150employees, size/prioritysupport/grandfatherfactsnotprovided"] else []
 
 /- 50 m: 건강보험 1 797 500, 장기요양 236 200, 실업급여 450 000. -/
 #guard ((employer.run [] (hh 50000000) []).map (·.due)) == [1797500, 236200, 450000, 125000]
+
+-- Same source/ordinarymembership as2025, with independently read2026figures.
+#guard ((npF.run [] (hh 1) []).map (·.due)) == [230850]
+#guard ((npF.run [] { (hh 50000000) with household := { id := "h", adults := [{ age := 60, wages := 50000000 }] } } []).map (·.due)) == [0]
+#guard npBase 1 == 4860000
 
 end KrGlobal.Y2026.Social

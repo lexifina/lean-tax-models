@@ -27,6 +27,37 @@ not computed. (statute read; municipal rate and prior-year income assumptions).
 namespace GeGlobal
 open TaxKernel TaxKernel.Global R5Common
 
+/-- Tax Code art. 201(1)(c.a) & art. 206(1)(ჰ³) (`gg3`, unchanged in 2025 and 2026): natural person taxable
+vehicles are motor cars (Code 8703) and helicopters/airplanes (`aircraft`). Yachts/cutters/pleasure boats
+(`boat`, HS heading 8903) are exempt under art. 206(1)(ჰ³); motorcycles (8711), trucks (8704) and buses are
+outside art. 201(1)(c.a). -/
+def taxableVehicleKind (k : String) : Bool :=
+  k == "car" || k == "aircraft"
+
+def vehicleLabel (k : String) : String :=
+  if k == "aircraft" then "ქონების გადასახადი (aircraft/helicopter)"
+  else "ქონების გადასახადი (motor car, Code 8703)"
+
+/-- True when vehicle `v` originates from an explicitly foreign asset or company vehicle record (`foreign: true` or `situs` ≠ `"GE"`). -/
+def isForeignVehicle (g : CanonGlobal) (v : Vehicle) : Bool :=
+  if v.source.startsWith "asset " then
+    match ((v.source.drop 6).toString.toNat?) with
+    | some n => if n > 0 then isForeignAsset g (n - 1) else false
+    | none => false
+  else if v.source.startsWith "company vehicle " then
+    match ((v.source.drop 16).toString.toNat?) with
+    | some n => if n > 0 then isForeignJson ((arrField (g.raw.getObjValD "company") "vehicles").toList.getD (n - 1) Lean.Json.null) else false
+    | none => false
+  else false
+
+/-- art. 202(9): months owned in `year`, preferring `heldFrom`/`heldTo` when given, else `v.months`. -/
+def vehicleMonthsFor (year : Nat) (v : Vehicle) : Nat :=
+  if v.heldFrom != "" || v.heldTo != "" then
+    match v.heldMonths year with
+    | .ok (some (a, b)) => if b < a then 0 else min 12 (b - a + 1)
+    | _ => v.months
+  else v.months
+
 /-- art. 202(5) band maximum on the value, × months owned / 12 (art. 202(9)). -/
 def carPropTax (income : Int) (months : Nat) (value : Int) : Int :=
   divR .down (propTax income value * (months : Int)) 12
@@ -36,21 +67,24 @@ def vehicles : Family :=
     run := fun _ g _ =>
       if g.entity == .company then [] else
       let y := familyIncome g
-      (g.vehicles.zipIdx.filter fun (v, _) => v.kind == "car" && v.value ≥ 0).map fun (v, k) =>
-        charge .useOfGoods "ქონების გადასახადი (motor car, Code 8703)" v.value pos (carPropTax y v.months)
+      (g.vehicles.zipIdx.filter fun (v, _) => !isForeignVehicle g v && taxableVehicleKind v.kind && v.value ≥ 0).map fun (v, k) =>
+        let m := vehicleMonthsFor g.year v
+        charge .useOfGoods (vehicleLabel v.kind) v.value pos (carPropTax y m)
           (event := s!"vehicle {k + 1} ({v.source})")
-          (statute := s!"Tax Code art. 201(1)(c.a), 202(5) (maximum {propRateBp y} bp), 202(9) ({v.months}/12), 206(1)(a) (exempt to GEL 40 000)") }
+          (statute := s!"Tax Code art. 201(1)(c.a), 202(5) (maximum {propRateBp y} bp), 202(9) ({m}/12), 206(1)(a) (exempt to GEL 40 000)") }
 
 def vehiclesUnsupported (g : CanonGlobal) : List String :=
-  (if g.entity == .company && !g.vehicles.isEmpty then ["company cars: enterprise property tax on fixed assets (art. 202(1)) not computed"] else [])
-  ++ ((g.vehicles.zipIdx.filter fun (v, _) => g.entity != .company && v.kind == "car" && v.value < 0).map fun (_, k) =>
-      s!"5200 property tax on motor cars: vehicle {k + 1}: value not given (incomplete)")
-  ++ (if g.entity != .company && g.vehicles.any (·.kind == "car") then
+  ((g.vehicles.zipIdx.filter fun (v, _) => g.entity == .company && !isFizCo g && !isForeignVehicle g v && v.kind != "boat" && v.value ≤ 0).map fun (_, k) =>
+      s!"enterprise property tax on company vehicle {k + 1}: value not given (art. 201(1)(ა), 202(1))")
+  ++ ((g.vehicles.zipIdx.filter fun (v, _) => g.entity != .company && !isForeignVehicle g v && taxableVehicleKind v.kind && v.value < 0).map fun (_, k) =>
+      s!"5200 property tax on motor cars/aircraft: vehicle {k + 1}: value not given (incomplete)")
+  ++ (if g.entity != .company && g.vehicles.any (fun v => !isForeignVehicle g v && taxableVehicleKind v.kind) then
       ["property tax on motor cars: municipal rate taken at the art. 202(5) maximum (0.2 % / 1 %); the exemption test uses this year's family income"] else [])
 
 #guard carPropTax 120000 12 50000 == 500
 #guard carPropTax 120000 6 30000 == 150
 #guard carPropTax 60000 12 50000 == 100
 #guard carPropTax 40000 12 50000 == 0
+#guard taxableVehicleKind "car" && taxableVehicleKind "aircraft" && !taxableVehicleKind "boat" && !taxableVehicleKind "motorcycle"
 
 end GeGlobal

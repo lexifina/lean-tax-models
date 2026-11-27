@@ -5,6 +5,7 @@ import SnGlobal.Y2026.Consumption
 # Senegal: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+The 4100 and two 2200 source notes use `evidence2026` in `R4/specs/pkgs/sn.json` (owner supplement to the historical research).
 
 | 2025 family | 2026 |
 |---|---|
@@ -29,11 +30,11 @@ def familyYear (n : String) : FamilyYear :=
   | "3000 Contribution forfaitaire à la charge de l'employeur" =>
     .same "Loi 2025-17 (JO 7853, 2.10.2025) read in full amends only CGI arts. 413, 434, 439, 516 and inserts arts. 212 quater/quinquies, 220 ter, 394-399; the PLF 2026 changes no CGI article (art. 19 cashew export duty only); DGID rates page (2.11.2026) lists only Loi 2025-17 and LFI 2025 as recent measures; adopted LFI 2026 not read; CGI art. 267 not touched."
   | "2200 CSS family benefits 7 % and work accidents 1 % (employer, up to 63 000 F a month)" =>
-    .same "CLEISS, Les cotisations au Sénégal (page dated 1 January 2026) gives the 2026 rates and ceilings, equal to the 2025 model (which dated 2025 from the 2023 CLEISS capture). No 2026 decree read (Code de la sécurité sociale / IPRES texts not read). (secondary)."
+    .same "APIX, édition janvier 2026, p. 64, and CLEISS, 1 January 2026: same family and risk rates and ceiling. Loi 2026-19, arts. 73–75: branch ceilings and risk rates depend on implementing instruments. Post-Code schedule not verified."
   | "2200 IPRES general pension scheme, employer share (8,4 % up to 432 000 F a month)" =>
-    .same "CLEISS, Les cotisations au Sénégal (page dated 1 January 2026) gives the 2026 rates and ceilings, equal to the 2025 model (which dated 2025 from the 2023 CLEISS capture). No 2026 decree read (Code de la sécurité sociale / IPRES texts not read). (secondary)."
+    .same "APIX, édition janvier 2026, p. 64, and CLEISS, 1 January 2026: same general pension rate and ceiling. Loi 2026-19, arts. 73 et 212: regulatory ceiling and annual call rate. Post-Code board decision not verified."
   | "4100 Contribution foncière" =>
-    .same "Loi 2025-17 (JO 7853, 2.10.2025) read in full amends only CGI arts. 413, 434, 439, 516 and inserts arts. 212 quater/quinquies, 220 ter, 394-399; the PLF 2026 changes no CGI article (art. 19 cashew export duty only); DGID rates page (2.11.2026) lists only Loi 2025-17 and LFI 2025 as recent measures; adopted LFI 2026 not read; CGI arts. 290, 294, 302 not touched."
+    .same "DGID, Lois et règlements (2 Nov 2026): « CFPB 5 % Contribution Foncière des Propriétés Bâties ». The ordinary built-property rate is corroborated. The model does not apply primary-residence exemptions. The table does not confirm the 2026 terms of those exemptions or the unbuilt-property schedule. The adopted 2026 finance law (JO 7873) is not a consolidated CGI."
   | "4400 Droit d'enregistrement (ventes d'immeubles)" =>
     .same "Loi 2025-17 (JO 7853, 2.10.2025) read in full amends only CGI arts. 413, 434, 439, 516 and inserts arts. 212 quater/quinquies, 220 ter, 394-399; the PLF 2026 changes no CGI article (art. 19 cashew export duty only); DGID rates page (2.11.2026) lists only Loi 2025-17 and LFI 2025 as recent measures; adopted LFI 2026 not read; CGI art. 472 II 1° not touched."
   | "4300 Droits de mutation à titre gratuit (successions, donations)" =>

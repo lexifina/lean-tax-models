@@ -52,7 +52,7 @@ def wrapFam (f : Family) : Family :=
         let st := "IRO (Cap. 112) s. 14 (5), s. 40AY, Schedule 17FD ss. 3 (3), 4, 10, 12 (Ord. 17 of 2024): 5 % concessionary rate on eligible IP income × R&D fraction, 16.5 % (Sch. 8) on remainder"
         let ch0 := charge .cit "Profits tax (corporations)" (Corporate.cit.beforeLosses g.company)
           (fun _ => t) (fun _ => grossTax) (statute := st)
-        [Corporate.sch43 g ch0] ++ Corporate.wht.charges g.company ++ Corporate.royaltyCharges g.company }
+        [Corporate.sch43 g ch0] ++ Corporate.wht.charges g.company ++ Corporate.royaltyCharges g }
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFam }

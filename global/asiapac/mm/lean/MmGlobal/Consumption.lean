@@ -207,14 +207,16 @@ def mmBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
     let rate ← mmRate s.good (strField line "sub")
-    let exempt ← mmExemptStatus g
-    if s.exported || s.net < 0 || !mmDate (mmLineDate line g) then none
+    let directExempt := ["mmHealthcareExceptFitness", "mmEducationService", "mmLifeInsurance",
+      "mmPublicPassengerTransport", "mmAirPassengerTransport"].contains (strField line "sub")
+    let exempt ← if rate == 0 && directExempt then some true else mmExemptStatus g
+    if s.exported || s.net < 0 || !mmDate (mmLineDate line g) ||
+        (directExempt && boolField line "imported" false) then none
     else some (divR .down (s.net * (if exempt then 0 else rate)) 10000)
 
 def mmBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
   g.year == 2025 && mmDate (strField g.raw "date")
-  && (mmExemptStatus g).isSome
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
   && (mmBusinessAmounts g).all (·.isSome)
 

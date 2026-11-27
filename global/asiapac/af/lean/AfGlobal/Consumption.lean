@@ -1,7 +1,7 @@
 import AfGlobal.Pit
 
 /-!
-# Afghanistan 2025: business receipts tax (5112); no VAT; excise not modelled
+# Afghanistan: business receipts tax and VAT unverified; excise not modelled
 
 Source: Income Tax Law 2009, MoF consolidated English version "Version: December 2016" (text `itl.txt`). Whether every 2016 provision was applied unchanged in
 2025 could not be checked.
@@ -21,12 +21,13 @@ open TaxKernel TaxKernel.Global
 def families : List Family := []
 
 def absent : List Absent :=
-  [{ oecd := .vat, why := "no VAT in force: the business receipts tax of Income Tax Law 2009 ch. 10 (arts. 64-67) is the general tax on sales (a VAT law was never brought into force)" }]
+  []
 
 def notes : List String := ["AF 5112: Income Tax Law 2009 ch. 10, consolidated version December 2016"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["session 11 year-in-force audit: the only text is the MoF consolidation 'Version: December 2016' of the Income Tax Law 2009; no 2025 version, amendment list or 2025 official source reached (the 2025 application of the 2016 text is not established): incomplete"] else [])
+  ++ (if true then ["VAT: implementation and current legal status unverified; VAT not modelled"] else [])
 
 
 end AfGlobal.Consumption

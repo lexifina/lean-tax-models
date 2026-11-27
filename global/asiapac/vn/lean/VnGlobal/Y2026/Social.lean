@@ -13,17 +13,34 @@ def siBase26 (w : Int) : Int :=
   perPeriod 6 (fun m => min (pos m) 46800000) (half1 w) + perPeriod 6 (fun m => min (pos m) 50600000) (half2 w)
 def uiBase26 (w : Int) : Int := perPeriod 12 (fun m => min (pos m) 106200000) w
 
+/-- A confirmed 2026 disability cohort outside the exact full-year uniform-pay
+profile cannot be assigned an annual employer amount from this aggregate input.
+The statutory reduction can span only the first twelve months after hire. -/
+def confirmedDisabledCohortOutsideProfile26 (g : CanonGlobal) : Bool :=
+  let n := g.company.employees
+  let count := (g.raw.getObjValAs? Nat "vnUiDisabledNewHireCount").toOption.getD 0
+  g.year == 2026 && g.entity == .company && g.company.payroll > 0 && n > 0 &&
+    count > 0 &&
+    boolField g.raw "vnUiDisabledStatutoryStatusConfirmed" &&
+    boolField g.raw "vnUiDisabledRegistered" &&
+    boolField g.raw "vnUiDisabledCertificatesSubmitted" &&
+    (count > n || g.company.payroll % (n : Int) != 0 ||
+      strField g.raw "vnUiDisabledHireDate" != "2026-01-01")
+
 /-- The regional profile declares ordinary Vietnamese employees under employer-set
 salaries, insured for all twelve months, with assessable pay spread evenly. A company
 declares a uniform workforce (integer remainder salaries differ by at most one dong).
 The region is the final workplace classification under Decree 293/2025 art.3(2)-(3).
 Transitional wage protection under art.5(5) is part of supplied assessable pay. Partial months,
-salary floors, special personnel and newly hired disabled-worker relief under
-Decree 374/2025 art.5 are outside this ordinary profile. An injury-rate approval must
+salary floors and special personnel are outside this profile. Decree374/2025
+art.5 is represented for declared full-year uniform-pay company cohorts hired
+1January2026; partial-year/unequal-pay cohorts remain outside this profile. An injury-rate approval must
 remain valid for the full year. -/
 def ordinaryAssessment26 (g : CanonGlobal) : Bool :=
   let region := (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0
-  g.year == 2026 && region >= 1 && region <= 4
+  g.year == 2026 && region >= 1 && region <= 4 &&
+    !confirmedDisabledCohortOutsideProfile26 g &&
+    (g.entity != .company || (g.raw.getObjValAs? Bool "vnEmployerOrdinaryInsured").toOption.getD true)
 
 /-- Decree 293/2025 art.3(1): "Mức lương tối thiểu tháng ... Vùng I 5.310.000;
 Vùng II 4.730.000; Vùng III 4.140.000; Vùng IV 3.700.000" (dong/month).
@@ -35,6 +52,22 @@ def regionalMinimum26 (g : CanonGlobal) : Int :=
   | 2 => 4730000
   | 3 => 4140000
   | _ => 3700000
+
+/-- Decree374/2025 art.5(1)-(2), effective1January2026 under art.45(1):
+employer UI is reduced from1% to0% for newly hired certified disabled workers,
+registered with the social-insurance authority with disability certificates,
+for at most their first12months. This full-year uniform-pay company profile
+accepts only a cohort hired1January2026; count identifies only eligible workers.
+Partial-year or unequal-pay cohorts require a separate payroll assessment. -/
+def disabledUiBase26 (g : CanonGlobal) (w : Int) (n : Nat) : Int :=
+  let count := (g.raw.getObjValAs? Nat "vnUiDisabledNewHireCount").toOption.getD 0
+  if g.year != 2026 || g.entity != .company || n == 0 || count == 0 || count > n ||
+      w % (n : Int) != 0 ||
+      strField g.raw "vnUiDisabledHireDate" != "2026-01-01" ||
+      !boolField g.raw "vnUiDisabledStatutoryStatusConfirmed" ||
+      !boolField g.raw "vnUiDisabledRegistered" ||
+      !boolField g.raw "vnUiDisabledCertificatesSubmitted" then 0 else
+    (count : Int) * min (pos w / (n : Int)) (240 * regionalMinimum26 g)
 
 /-- Law 74/2025 art.34(2): "cao nhất bằng 20 lần mức lương tối thiểu tháng
 theo vùng"; Decree 374/2025 art.4(2): employer "đóng bằng 1% quỹ tiền lương tháng".
@@ -49,6 +82,8 @@ def ordinaryCharges26 (g : CanonGlobal) (w : Int) (n : Nat)
   let assessed := fun (base : Int → Int) => ((n : Int) - r) * base q + r * base (q + 1)
   let si := assessed siBase26
   let ui := assessed (fun salary => min (pos salary) (240 * regionalMinimum26 g))
+  let disabilityBase := disabledUiBase26 g w n
+  let payableUi := pos (ui - disabilityBase)
   let parts : List (String × Int × Int × String) :=
     [("BHXH sickness and maternity (employer)", 300, si,
       "Law41/2024 arts31(1)(dd),34(1)(a),141(13); Decree73/2024 art3(2); Decree161/2026 arts3(2),6"),
@@ -58,8 +93,9 @@ def ordinaryCharges26 (g : CanonGlobal) (w : Int) (n : Nat)
       "Law84/2015 art44; Decree58/2020 arts4,5,8,9; 2026 reference levels under Decrees73/2024 and161/2026"),
      ("BHYT health insurance (employer)", 300, si,
       "Decree188/2025 art6(1)(a): 4.5percent, employer two-thirds, compulsory social-insurance salary"),
-     ("BHTN unemployment insurance (employer)", 100, ui,
-      "EmploymentLaw74/2025 arts31,33,34(2),54; Decree374/2025 art4(2); Decree293/2025 arts3,5; ordinary full-year profile")]
+     ("BHTN unemployment insurance (employer)", 100, payableUi,
+      "EmploymentLaw74/2025 arts31,33,34(2),54; Decree374/2025 art4(2); Decree293/2025 arts3,5; ordinary full-year profile" ++
+        (if disabilityBase > 0 then "; Decree374/2025 arts5(1)-(2),45(1): certified registered disabled new-hire cohort1January2026, first12months employerUI0%; ordinaryUI1% retained on other workers" else ""))]
   parts.map fun (nm, rate, base, citation) =>
     charge .sscEmployer nm w (fun _ => base) (fun b => divR .down (rate * b) BP)
       (event := event) (level := .social) (bearer := bearer) (statute := citation)

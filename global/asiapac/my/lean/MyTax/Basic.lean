@@ -117,7 +117,7 @@ def out (c : Canon) : Out :=
     | some (e, s) => min e 4000 + min s 350
     | none => 0
   let rs := (stats.zip idx).map fun (x, i) =>
-    let spNo := c.isCouple ∧ (stats.zip idx).all (fun (y, j) => j = i ∨ y ≤ 0) ∧ x > 0
+    let spNo := c.married ∧ c.isCouple ∧ (stats.zip idx).all (fun (y, j) => j = i ∨ y ≤ 0) ∧ x > 0
     person x spNo (if i = top then kids else 0) (reliefOf i)
   let epf := sumInts (ctb.map (·.1))
   let socso := sumInts (ctb.map (·.2))

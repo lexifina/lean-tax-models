@@ -20,8 +20,8 @@ def plRules (ryczLim : Int) : List Rule := [
     statute := "updof art. 12 ust. 1 (przychód ze stosunku pracy, w tym odprawy); odprawa nie stanowi podstawy wymiaru składek (rozporządzenie MPiPS z 18.12.1998 § 2 ust. 1 pkt 3)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "PIT od wpłaty pracodawcy do PPK",
-    statute := "updof art. 12 ust. 1 (wpłata podstawowa i dodatkowa finansowana przez pracodawcę do PPK jest przychodem pracownika); ustawa o PPK art. 26",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [.add "wages" .pit] },
+    statute := "updof art. 12 ust. 1 (wpłata podstawowa i dodatkowa finansowana przez pracodawcę do PPK jest przychodem pracownika); ustawa o PPK art. 26 ust. 5; ustawa o PPE art. 24 ust. 5; updof art. 26 ust. 1 pkt 2 (odliczenie składek faktycznie potrąconych ze środków podatnika)",
+    taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "plPitOnlyEmploymentBenefit"] },
   { key := "companyCarListPrice", who := .adult, name := "Wykorzystywanie samochodu służbowego do celów prywatnych",
     statute := "updof art. 12 ust. 2a (250 zł miesięcznie dla silnika o mocy do 60 kW oraz pojazdów elektrycznych i napędzanych wodorem, 400 zł dla pozostałych); podstawa składek",
     taxable := fun a _ => plCar a,
@@ -67,7 +67,8 @@ def transfer25 : List TransferRule := [
       let cut := if str j "kind" == "inheritance" then
         min (pos (num j "qualifyingHomeValue")) (pos (num j "value")) else 0
       let j' := if cut == 0 then j else setI j "value" (num j "value" - cut)
-      if cut > 0 && has j "assessed" then setI j' "assessed" (pos (num j "assessed" - cut)) else j') } ]
+      if cut > 0 && has j "assessed" && num j "assessed" >= 0 then
+        setI j' "assessed" (pos (num j "assessed" - cut)) else j') } ]
 
 def transfer26 : List TransferRule := transfer25
 

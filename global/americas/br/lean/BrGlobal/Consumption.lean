@@ -19,7 +19,7 @@ Planalto pages archived 2025-07-02; **Lei municipal SP 13.701/2003** (ISS), Pref
   RICMS reductions for food (decree), PIS/COFINS zero rates (Lei 10.925 basic foods, books, medicines' single-phase
   regime) beyond books, IPI (TIPI decree), and the 2026 CBS/IBS transition (not in force in 2025).
 
-**Revision of 2026-11-21, 5121:** IPI on cigarettes: Decreto 12.127/2024 (Planalto, copy of 2026-01-10) amends RIPI art. 212-B § 1: from 1/11/2024 ad valorem 66,70 % and R$ 2,25 per maço and per box; Decreto 7.555/2011 (copy of 2025-12-22) art. 4 § 1: valor tributável = 15 % of the retail price, art. 5 § 1 I: the special regime's ad valorem part uses that base. CIDE-combustíveis: Decreto 5.060/2004 (copy of 2025-12-21) art. 1 I R$ 100,00 per m³ of gasolines (Decreto 8.395/2015), parágrafo único VII diesel at zero (Decreto 9.391/2018). IPI on drinks (TIPI) stays C.
+**Revision of 2026-11-21, 5121:** IPI on cigarettes: Decreto 12.127/2024 (Planalto, copy of 2026-01-10) amends RIPI art. 212-B § 1: from 1/11/2024 ad valorem 66,70 % and R$ 2,25 per maço and per box; Current RIPI art. 212-B I (Decreto 10.668/2021; Câmara compiled text read 26.11.2026) places the special regime's ad valorem part on 15 % of the retail price; § 1 supplies the dated rates. Decreto 7.555/2011 was revoked. CIDE-combustíveis: Decreto 5.060/2004 (copy of 2025-12-21) art. 1 I R$ 100,00 per m³ of gasolines (Decreto 8.395/2015), parágrafo único VII diesel at zero (Decreto 9.391/2018). IPI on drinks (TIPI) stays C.
 
 ## Revision of 2026-11-21: IPI on drinks and other tobacco (TIPI)
 
@@ -79,7 +79,7 @@ def fams : Family :=
          (bearer := .consumer) (statute := "Lei municipal SP 13.701/2003 art. 16 (2 %, 5 %)")] }
 
 /-! IPI on cigarettes (special regime) and CIDE-combustíveis. -/
-/-- RIPI art. 212-B (Decreto 12.127/2024): 66,70 % of the valor tributável (15 % of the retail price, Decreto 7.555 art. 4 § 1)
+/-- RIPI art. 212-B I and § 1 (Decreto 10.668/2021, Decreto 12.127/2024): 66,70 % of 15 % of the retail price
 plus R$ 2,25 per pack of 20 (R$ 0,1125 per stick): (q × 22.500 + 20.010.000 × price) / 200.000.000, q in thousandths of a stick. -/
 def ipiCigarros (s : Spend) : Int := divR .down (s.quantity * 22500 + 20010000 * pos s.amount) 200000000
 
@@ -115,7 +115,7 @@ def exciseF : Family :=
     run := fun _ g _ => (consumptionV g).filterMap fun (s, x, _, v) =>
       if s.good == .cigarettes then
         some (charge .excise "IPI (cigarros, regime especial)" s.amount id (fun _ => ipiCigarros s) (event := s.good.name)
-          (bearer := .consumer) (statute := "IPI cigarros, regime especial: Decreto 7.212/2010 (RIPI) art. 212-B § 1 as amended by Decreto 12.127/2024 (from 1 Nov 2024: 66,70 % + R$ 2,25 per maço or box); Decreto 7.555/2011 arts. 4 § 1 and 5 § 1 I: the ad valorem rate applies to 15 % of the retail price"))
+          (bearer := .consumer) (statute := "IPI cigarros, regime especial: Decreto 7.212/2010 (RIPI) art. 212-B § 1 as amended by Decreto 12.127/2024 (from 1 Nov 2024: 66,70 % + R$ 2,25 per maço or box); RIPI art. 212-B I (Decreto 10.668/2021): the ad valorem rate applies to 15 % of the retail price"))
       else if ipiRate s.good != 0 then
         some (charge .excise "IPI (bebidas, demais produtos do tabaco: TIPI)" s.amount (fun _ => (drinkReleaseValue s x v).getD s.amount) (fun _ => ipiDrinkValue s x v) (event := s.good.name)
           (bearer := .consumer) (statute := "RIPI arts. 189, 190 II and paragraph 1: explicit domestic manufacturer taxable value when supplied; otherwise legacy retail bound. https://legis.senado.leg.br/norma/411837/publicacao/15753469; TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026 (no chapter 22 or 24 change noted after 2022): 2202.10.00 / 2202.99.00 2,6 %; 2203.00.00 cervejas de malte 3,9 %; 2204 vinhos 6,5 % (2205 vermutes 9,75 %); 2208.20-2208.90 aguardentes, uísques, gim, vodca, licores 19,5 % (2208.40.00 cachaça 16,25 %); 2402.10, 2403.19, 2404.11 30 %"))
@@ -129,9 +129,23 @@ def exciseF : Family :=
 private health insurance 2,38 %; II life, personal accident and work accident 0,38 % (Decreto 12.132/2024). On the
 premium: the basket line's amount is the premium with the IOF, so the base is the amount before the tax. A line's
 "sub" "health" or "life" picks II / III; else IV. VGBL contributions (5 % above R$300 000 per insurer from 11.6.2025)
-and the 0 % operations are not modelled. -/
+and the other 0 % operations need explicit facts. Article 22 § 1º I(a)-(d),(f) gives zero for the
+named reinsurance, SFH mandatory housing, export credit, international cargo, Brasilsat
+and air-carrier operations in both held Planalto 2025 and Câmara 2026 compilations.
+Article 22 § 1º I(g) likewise gives zero for seguro garantia in both versions.
+Article 23 III exempts rural insurance in both versions; sub rural asserts that operation.
+Each named basket sub asserts the complete legal operation and any named payer/place condition. -/
 def iofRules : List ExciseRule :=
-  [{ good := .insurance, sub := "health", name := "IOF-Seguros", adValoremBp := 238, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º III: 2,38 % (seguros privados de assistência à saúde)" },
+  [{ good := .insurance, sub := "reinsurance", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º I(a): alíquota zero nas operações de resseguro" },
+   { good := .insurance, sub := "sfhMandatoryHousing", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(b): zero, seguro obrigatório de financiamento habitacional por agente do SFH" },
+   { good := .insurance, sub := "exportCredit", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(c): zero, seguro de crédito à exportação" },
+   { good := .insurance, sub := "internationalGoodsTransport", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(c): zero, seguro de transporte internacional de mercadorias" },
+   { good := .insurance, sub := "brasilsatDomesticLaunch", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(d): zero, seguro contratado no Brasil para lançamento/operação dos satélites Brasilsat I e II" },
+   { good := .insurance, sub := "airCarrierAviation", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(f): zero, seguro aeronáutico pago por transportador aéreo" },
+   { good := .insurance, sub := "airCarrierLiability", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(f): zero, seguro de responsabilidade civil pago por transportador aéreo" },
+   { good := .insurance, sub := "insuranceGuarantee", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(g): zero, seguro garantia (Decreto 12.132/2024)" },
+   { good := .insurance, sub := "rural", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 23 III: isenta do IOF a operação de seguro rural" },
+   { good := .insurance, sub := "health", name := "IOF-Seguros", adValoremBp := 238, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º III: 2,38 % (seguros privados de assistência à saúde)" },
    { good := .insurance, sub := "life", name := "IOF-Seguros", adValoremBp := 38, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º II (Decreto 12.132/2024): 0,38 % (vida, acidentes pessoais e do trabalho)" },
    { good := .insurance, name := "IOF-Seguros", adValoremBp := 738, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º IV (Decreto 6.339/2008): 7,38 % (demais operações de seguro)" }]
 
@@ -150,9 +164,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.consumption.any fun s => s.good == .food || s.good == .medicines || s.good == .restaurants) "ICMS reductions for food and meals (RICMS, decree) and PIS/COFINS zero rates for basic foods (Lei 10.925) not read: food at 18 % ICMS and 9,25 % PIS/COFINS"
   ++ when (g.entity == .company) "company supplies: ICMS/IPI/PIS/COFINS/ISS on a company's sales not modelled"
   ++ when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel || s.good == .gas) "fuels: ICMS monophasic ad rem (LC 192/2022, ICMS agreements) and PIS/COFINS per litre not read: not charged; CIDE charged (gasoline R$ 100/m³, diesel zero)"
-  ++ when (g.consumption.any fun s => s.good == .cigarettes) "IPI on cigarettes: the special regime (art. 212-B) is taken as chosen (the general regime is 300 % of 15 % of the retail price); the price paid is taken as the retail price of the pack; a line without quantity pays no specific part"
+  ++ when (g.consumption.any fun s => s.good == .cigarettes) "IPI on cigarettes: the art. 212-B special regime is taken as elected; the producer/importer election under § 3 is not an input. The general regime is art. 212-A at the TIPI rate on 15 % of retail. Price paid is taken as retail; a line without quantity has no specific component"
   ++ when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic || s.good == .tobaccoOther) "IPI on drinks and other tobacco: the TIPI rate on the price paid net of the IPI (upper bound: the valor da operação is the producer's price); spirits at 19,5 % (cachaça 2208.40.00: 16,25 %), wine 6,5 % (vermouth 9,75 %), non-alcoholic drinks 2,6 % (non-alcoholic beer 3,9 %; soy and nectar drinks 0); mineral water NT"
-  ++ when (g.consumption.any fun s => s.good == .insurance) "5120 IOF-Seguros: 7,38 % unless the line's sub is health (2,38 %) or life (0,38 %); VGBL contributions and the 0 % operations (reinsurance, export credit, garantia) not modelled"
+  ++ when (g.consumption.any fun s => s.good == .insurance) "5120 IOF-Seguros: stated art. 22 § 1º I(a)-(d),(f),(g) classes are 0 %, and art. 23 III rural insurance is exempt; otherwise 7,38 % unless sub health (2,38 %) or life (0,38 %); VGBL contributions and other relief operations need separate facts"
 
 #guard icms { good := .clothing, amount := 1000 } == 180
 #guard icms { good := .spirits, amount := 1000 } == 250

@@ -50,9 +50,11 @@ https://jibaya.tn/docs/code-de-la-taxe-sur-la-valeur-ajoutee-2025/
 Classified beer and bottled natural wine must be declared explicitly.
 statutoryExciseValue is the established article4 domestic taxable sale value,
 including related-distributor adjustments, excluding excise and VAT.
-Fuel grade is explicit; quantity is millilitres. -/
+Fuel grade is explicit; quantity is millilitres.
+LF 2026 (Loi 2025-17, JORT n° 148, 12.12.2025) amends only vehicle/equipment exemptions (arts. 33, 36, 47, 55),
+leaving all modelled consumption-basket excise rates unchanged for 2026. -/
 def consumptionDuty2025 (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 then [] else
+  if g.year != 2025 && g.year != 2026 then [] else
   (consumptionX g).filterMap fun (s,x) =>
     if x.imported then none else
     if x.sub == "statutoryExciseValue" && s.amount >= 0 &&
@@ -106,5 +108,6 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard tva.embedded { good := .gas, amount := 11900 } == 1900 && (tvaOf true).rateOf .gas == 1900
 #guard tva.embedded { good := .rent, amount := 10000 } == 0
 #guard elecHigh [{ good := .electricity, amount := 1, quantity := 3600001 }] && !elecHigh [{ good := .electricity, amount := 1, quantity := 3600000 }]
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .petrol, amount := 0, quantity := 1000000 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "petrol"), ("sub", "premiumUnleaded"), ("quantity", 1000000)]])] }).map (·.due) == [413]
 
 end TnGlobal

@@ -10,9 +10,24 @@ import MaGlobal.Corporate
   art. 57-27° exemption applies to pensions acquired from 1 January 2026, so a basic-scheme pension leaves the taxable
   income in 2026 (the 2025 transitional 50 % reduction ends); complementary pensions keep the art. 60-I abatement.
 * CNSS / AMO employee rates not re-read for 2026 (kept, noted).
-* IS: Note 737 states the common-law rates in force for 2026: 20 % and 35 % for net profit of MAD 100 million or more
-  (the end of the LF 2023 convergence, CGI art. 19-I, 247-XXXVII-A); minimum contribution 0,25 % kept. Credit
-  institutions (the model's `financial` flag) and the withholding (retenue à la source) were not read: incomplete.
+* IS: CGI arts. 19-I and 247-XXXVII-A set the 2026 ordinary rates at 20 % and 35 % from net profit of MAD 100 million.
+  LF 50-25 art. 7-I amends CGI art. 19-I-C from 1 January 2026: “جيم - 40% ... مؤسسات الائتمان ... ومقاولات التأمين وإعادة التأمين”
+  (credit institutions and assimilated bodies, Bank Al-Maghrib, CDG, insurers and reinsurers). It excepts qualifying
+  microfinance joint-stock companies for five consecutive fiscal years from their first operating year, where they
+  receive the assets and liabilities of microfinance associations under the governing law. The `financial` flag asserts
+  one of the listed institutions; `microfinance40Exception` asserts all exception conditions. Minimum tax remains.
+  CGI 2025 arts. 6-I-B-6°, 19-I-B-1) and 247-XXXVII-A-2° state 20 % from 1 January 2026 for
+  Casablanca Finance City service companies after the five-fiscal-year/60-month exemption, excluding
+  financial institutions and insurers. The official LF 50-25 art. 7 does not amend this transitional clause.
+  `casablancaFinanceCityPostExemption` asserts all status, category and elapsed-period conditions; the
+  exemption period itself is not computed. Financial classification takes priority if flags conflict.
+  CGI arts. 6-I-B-6° and 144-I-A/C/D also continue in 2026: the status-company initial exemption
+  covers five consecutive fiscal years and ends at 60 months after incorporation; the separate startup
+  minimum-contribution exemption covers 36 months from operations and ends at 60 months after incorporation.
+  Art. 144-I-D states “trois mille (3 000) dirhams” as the corporate minimum. LF 50-25 art. 7 did not
+  amend those provisions. `casablancaFinanceCityInitialExemption` and
+  `minimumContributionInitialExemption` independently assert their complete legal conditions.
+  Art. 19-IV-B retains 10 % withholding on the nonresident products named in art. 15 (LF 50-25 art. 7-I).
 -/
 
 namespace MaGlobal.Y2026
@@ -57,28 +72,44 @@ def evidence : String :=
 
 def isRate26 (taxable : Int) : Int := if taxable ≥ 100000000 then 3500 else 2000
 
+/-- CGI art. 19-I-C as amended by LF 50-25 art. 7-I: 40 % for named financial institutions from 2026.
+The exception flag represents the provision's complete five-year microfinance eligibility conditions. -/
+def isRate26For (co : Company) (taxable : Int) : Int :=
+  if co.flags.contains "financial" then
+    if co.flags.contains "microfinance40Exception" then isRate26 taxable else 4000
+  else if co.flags.contains "casablancaFinanceCityPostExemption" then 2000
+  else isRate26 taxable
+
 /-- CGI247-XXXVII-C, LF60-24 art8: dated2026 dividend collection. -/
 def ras26 : Wht :=
   { MaGlobal.ras with rules := MaGlobal.ras.rules.map fun r =>
       if r.kind == .dividend then { r with rateBp := 1125, statute := "CGI art. 247-XXXVII-C, Loi de finances 60-24 art. 8: 11.25 % on distributions from 1 January 2026" } else r }
+
+def isDue26 (co : Company) (grossDividends : Int := -1) : Int :=
+  let t := MaGlobal.isRegime.taxableProfit co
+  let regular := if MaGlobal.isCfcInitialExempt co then 0 else divR .down (isRate26For co t * t) BP
+  max regular (MaGlobal.isMinimumDue co grossDividends)
 
 def corporate26 : Family :=
   { MaGlobal.corporate with
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company
-      if co.flags.contains "financial" then [] else
       let t := MaGlobal.isRegime.taxableProfit co
-      [charge .cit "Impôt sur les sociétés" (MaGlobal.isRegime.beforeLosses co) (fun _ => t)
-        (fun _ => max (divR .down (isRate26 t * t) BP) (MaGlobal.isRegime.minimumTax co))
-        (statute := s!"CGI art. 19-I, 247-XXXVII-A: {isRate26 t} bp in 2026 (20 % / 35 % from MAD 100 million, DGI NC 737), art. 144-D (0,25 % minimum)")]
+      /- Use the gross receipt from the original line after MF adjusts taxable profit. -/
+      let grossDividends := intField (g.raw.getObjValD "company") "dividendsReceived" co.dividendsReceived
+      [charge .cit "Impôt sur les sociétés" (MaGlobal.isRegime.beforeLosses co)
+        (fun _ => if MaGlobal.isCfcInitialExempt co then 0 else t) (fun _ => isDue26 co grossDividends)
+        (statute := if MaGlobal.isCfcInitialExempt co then
+          "CGI art. 6-I-B-6°: initial company-tax exemption; art. 144-I-B/C/D minimum contribution separately"
+         else if co.flags.contains "casablancaFinanceCityPostExemption" && !(co.flags.contains "financial") then
+          "CGI arts. 6-I-B-6°, 19-I-B-1), 247-XXXVII-A-2°: 20% in 2026 after exemption; art. 144-I-B/C/D minimum"
+         else s!"CGI arts. 19-I-C, 247-XXXVII-A; LF 50-25 art. 7-I: {isRate26For co t} bp in 2026 (40 % for named financial institutions except qualifying microfinance companies; otherwise 20 % / 35 %), art. 144-I-B/C/D minimum")]
       ++ ras26.charges co }
 
 def corporateFamilies26 : List Family := [corporate26]
 
-def corporateUnsupported26 (g : CanonGlobal) : List String :=
-  if g.entity != .company then [] else
-  (if g.company.flags.contains "financial" then ["Impôt sur les sociétés (credit institutions): 2026 not modelled (incomplete)"] else [])
+def corporateUnsupported26 (_ : CanonGlobal) : List String := []
 
 /- Guards. Family reduction: 3 dependants 1,800 (1,500 in 2025); 7 dependants capped 3,600 (3,000). -/
 #guard familyReduction26 3 = 1800 ∧ familyReduction 3 = 1500 ∧ familyReduction26 7 = 3600 ∧ familyReduction 7 = 3000
@@ -87,5 +118,18 @@ def hP : Canon := { id := "p", adults := [{ age := 65, pension := 240000 }] }
 #guard (k26.computeWith [] hP).incomeTax = 0 ∧ (MaTax.country.computeWith [] hP).incomeTax = 5040
 /- IS: 200,000 of profit at 20 % = 40,000 in 2026; the 2025 code gives 17,50 % = 35,000 on the same company. -/
 #guard isRate26 200000 = 2000 ∧ isRate26 100000000 = 3500 ∧ MaGlobal.isDue { profit := 200000, turnover := 1000000 } == 35000
+#guard isRate26For { profit := 1000000, flags := ["financial"] } 1000000 = 4000
+#guard isRate26For { profit := 1000000, flags := ["financial", "microfinance40Exception"] } 1000000 = 2000
+#guard isRate26For { profit := 100000000, flags := ["financial", "microfinance40Exception"] } 100000000 = 3500
+#guard isRate26For { profit := 1000000, flags := ["casablancaFinanceCityPostExemption"] } 1000000 = 2000
+#guard isRate26For { profit := 100000000, flags := ["casablancaFinanceCityPostExemption"] } 100000000 = 2000
+#guard isRate26For { profit := 100000000, flags := ["financial", "casablancaFinanceCityPostExemption"] } 100000000 = 4000
+#guard isDue26 { profit := 0, turnover := 0 } == 3000
+#guard isDue26 { profit := 0, turnover := 0, dividendsReceived := 2000000 } == 5000
+#guard isDue26 { profit := 0, turnover := 0, dividendsReceived := 2000000, flags := ["minimumContributionInitialExemption"] } == 0
+#guard isDue26 { profit := 0, turnover := 0, flags := ["minimumContributionInitialExemption"] } == 0
+#guard isDue26 { profit := 1000000, turnover := 2000000, flags := ["casablancaFinanceCityInitialExemption"] } == 5000
+#guard isDue26 { profit := 1000000, turnover := 2000000, flags := ["casablancaFinanceCityInitialExemption", "minimumContributionInitialExemption"] } == 0
+#guard isDue26 { profit := 1000000, turnover := 2000000, flags := ["financial", "casablancaFinanceCityInitialExemption"] } == 400000
 
 end MaGlobal.Y2026

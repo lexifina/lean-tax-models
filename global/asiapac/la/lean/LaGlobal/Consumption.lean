@@ -40,8 +40,27 @@ def absent : List Absent :=
 
 def notes : List String := ["LA 5111: Law on VAT (revised) No. 60/NA of 28 June 2024, in force 1 Jan 2025 (Lao OCR)"]
 
+/-- The broad food class does not record enough detail to establish VAT treatment. -/
+def foodScopeNote (g : CanonGlobal) : List String :=
+  if g.consumption.any (fun s => s.good == .food && s.amount != 0) ||
+      (g.entity == .company &&
+        (g.company.sales.any (fun s => s.good == .food && s.net != 0) ||
+         g.company.inputs.any (fun s => s.good == .food && s.net != 0))) then
+    ["VAT food classification lacks product and processing detail; treatment is not fully modelled"]
+  else []
+
+/-- The broad financial class does not identify the transaction or provider. -/
+def financialScopeNote (g : CanonGlobal) : List String :=
+  if g.consumption.any (fun s => s.good == .financial && s.amount != 0) ||
+      (g.entity == .company &&
+        (g.company.sales.any (fun s => s.good == .financial && s.net != 0) ||
+         g.company.inputs.any (fun s => s.good == .financial && s.net != 0))) then
+    ["VAT financial category lacks transaction and provider authorisation detail; treatment is not fully modelled"]
+  else []
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .food) then ["unprocessed and primarily processed crops, animals, meat and fish are exempt (Law on VAT 2024 art. 12 (2) 2.1-2.2); processed food is taxable at 10 %: food modelled as exempt"] else [])
+  foodScopeNote g
+  ++ financialScopeNote g
   ++ (if g.consumption.any (fun s => s.good == .insurance) then ["only health, life, livestock and crop insurance are exempt (art. 12 (2) 2.14); insurance is modelled as taxable"] else [])
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["only traditional medicines are exempt (art. 12 (2) 2.17); medicines are modelled at 10 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .books || s.good == .newspapers) then ["only school textbooks and non-commercial political publications are exempt (art. 12 (2) 2.9-2.10); modelled at 10 %"] else [])

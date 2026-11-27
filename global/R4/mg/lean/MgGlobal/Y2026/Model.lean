@@ -49,15 +49,27 @@ def cnapsWorker26 (w : Int) : Int := divR .down (cnapsBase26 w * 100) 10000
 
 def cnapsEvidence26 : String := "CNaPS public CPS37 read: remuneration floorSME/ceiling8SME, employment-duration proration. Current api/public/sme read2026-11-26: RG262680 Jan-Feb,300000 Mar-Sep,315000 Oct-Dec. Published Decret2026-1352 actual arts1/3 March-September300000, signed2June2026; broadcast effective-date occurrence not established. General employer13%/worker1% read in CNaPS Droit de la securite sociale2015 pp88-90, carried forward, 2026 unverified for subsequent rate amendments. Full-year even monthly wages/equal company employee wages assumed; short service/bonuses, agricultural regime and organization-dependent health/FMFP rules not computed."
 
+def employerSsc26 (name : String) (rate : Int) (evidence : String) (wageBase : Int → Int) : Family :=
+  let uncapped := R4.payrollCapFamily .sscEmployer name rate (-1) evidence
+  { uncapped with
+    run := fun args companyOrHousehold previous => (uncapped.run args companyOrHousehold previous).map fun line =>
+      charge line.oecd line.tax line.base
+        (fun wage => if companyOrHousehold.entity == .company then
+          (if companyOrHousehold.company.employees > 0 then perPeriod companyOrHousehold.company.employees wageBase wage else wage)
+          else wageBase wage)
+        (fun base => divR .down (base * rate) 10000)
+        (event := line.event) (level := line.level) (bearer := line.bearer) (statute := evidence) }
+
 def cnapsEmployer26 : Family :=
-  { MgGlobal.cnaps with
-    run := fun a g previous => (MgGlobal.cnaps.run a g previous).map fun ch =>
-      charge ch.oecd ch.tax ch.base
-        (fun w => if g.entity == .company then
-          (if g.company.employees > 0 then perPeriod g.company.employees cnapsBase26 w else w)
-          else cnapsBase26 w)
-        (fun b => divR .down (b * 1300) 10000)
-        (event := ch.event) (level := ch.level) (bearer := ch.bearer) (statute := cnapsEvidence26) }
+  employerSsc26 "CNaPS employer contributions (pensions, work accidents, family benefits: 13 %)" 1300 cnapsEvidence26 cnapsBase26
+
+def smieBase26 (annual : Int) : Int :=
+  perPeriodIdx 12 (fun month wage => min (pos wage) (8 * smeMonth26 month)) annual
+
+def smieEmployer26 : Family :=
+  employerSsc26 "Inter-company medical service (OSTIE / SMIE), employer contribution (5 %)" 500
+    "Décret 2003-1162 art. 25 and Code du travail arts. 179, 183, 391; OSTIE Infos utiles adhérents (Antananarivo): general scheme 5% employer and 8 × M1 SME ceiling. 2026 CNaPS general SME: 262680 Jan–Feb, 300000 Mar–Sep, 315000 Oct–Dec. Representative inter-company service at the minimum, occupations and pay periods allocated evenly; actual remuneration components, SME floor, short service and alternative service/rate not calculated."
+    smieBase26
 
 /-- Existing contribution allocation is retained; only the read IRSA/IRCM calculation changes. -/
 def out26 (c : Canon) : Out :=
@@ -74,10 +86,10 @@ def out26 (c : Canon) : Out :=
     else if totalW = 0 then (if i = 0 then half1 o.employeeSocial else half2 o.employeeSocial)
     else if i = 0 then o.employeeSocial - divR .down (o.employeeSocial * ws.getD 1 0) totalW
     else divR .down (o.employeeSocial * ws.getD 1 0) totalW
-  let taxWith (j : Nat) : Int := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
-    person26 a.wages (share i) (if i = j then c.childrenUnder 21 else 0))
-  let tax := if n = 2 then min (taxWith 0) (taxWith 1) else taxWith 0
-  let ircm := divR .down (toMultiple .down 1000 (pos c.interest) * 2000) 10000
+  let taxWith (recipient : Option Nat) : Int := sumInts (c.adults.zipIdx.map fun (adult, index) =>
+    person26 adult.wages (share index) (if some index == recipient then c.childrenUnder 21 else 0))
+  let tax := MgTax.taxWithDependantRecipient c taxWith
+  let ircm := MgTax.ircmDue (MgTax.ircmBase c.interest)
   { o with
     incomeTax := tax + ircm,
     detail := [Out.d "irsa" tax, Out.d "ircm" ircm, Out.dStr "note" primary26],
@@ -106,7 +118,7 @@ def ordinaryTransfers26 : Family :=
 /-- Read2026 rate evidence does not supply missing valuation and exemption facts. -/
 def propertyBasisNotes26 (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then
-    ["DGI CDI-LFI2026 arts10.02.01-10: IFPB5% on taxable rental value; minimumMGA5000 per building. Current legacy annualValue selection and unapplied minimum are retained; principal-residence30% base, voted commission valuation/floor, five-year/exempt/forfait facts are not computed. These scope/base implementations carried forward, 2026 unverified; no general property-tax saving certified. Same2025 minimum/base limitations need independent legal reference."]
+    ["DGI CDI-LFI2026 arts. 10.02.01–10: IFPB 5% with a 5,000 MGA minimum per ordinary taxable building on supplied statutory annual rental value. Valuation and principal-residence or qualifying industrial adjustment, 1 January tax status, exemptions and communal forfaits are not determined."]
    else []) ++
   (if g.purchases.any (fun a => a.kind == .home || a.kind == .realEstate || a.kind == .land) then
     ["DGI CDI-LFI2026 art02.02.39(1): ordinary immovable transfer5% on expressed price plus capital charges and transferor indemnities. Current max(price,assessed) base retained; missing capital charges, judicial acquisition, corporate-property-share transfers and exemptions require separate facts. No 2026 rate change from this source."]
@@ -120,9 +132,10 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200 CNaPS employer contributions (pensions, work accidents, family benefits: 13 %)" => .replace [cnapsEmployer26]
+  | "2200 Inter-company medical service (OSTIE / SMIE), employer contribution (5 %)" => .replace [smieEmployer26]
   | "1100 Impôt sur les revenus des capitaux mobiliers (dividendes)" => .replace [capital26 MgGlobal.ircmDiv true]
   | "1100 Impôt sur les revenus des capitaux mobiliers (intérêts)" => .replace [capital26 MgGlobal.ircmInt false]
-  | "4100 Impôt foncier sur la propriété bâtie" => .same "DGI CDI-LFI2026 arts10.02.06/10 read:5%taxable rental value, minimum5000. Current annualValue base and unapplied minimum/exemption/valuation facts remain qualified; source verifies rate only, not full assessment."
+  | "4100 Impôt foncier sur la propriété bâtie" => .same "DGI CDI-LFI2026 arts. 10.02.06 and 10.02.10: 5% of declared statutory annual rental value, minimum 5,000 MGA per ordinary taxable building; no change from the 2025 amount. Property-specific valuation, ownership/timing, exemptions and commune forfaits not determined."
   | "4400 Droit de vente d'immeubles" => .same "DGI CDI-LFI2026 art02.02.39(1)read:ordinary immovable transfer5%; pricepluscapitalcharges/indemnities. Currentmax(price,assessed)and omitted basis/exemption facts qualified; no rate change read."
   | "4300 Droits de mutation à titre gratuit" => .replace [ordinaryTransfers26]
   | "4400 Taxe sur les contrats d'assurance (W1)" => .replace [MgGlobal.K4Records12.family26]

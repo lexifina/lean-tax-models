@@ -107,7 +107,7 @@ def out (c : Canon) : Out :=
   let baseReliefs (a : Adult) (i : Nat) : Int :=
     let eir := min (eirMax a.age) (earned a)
     let cpf := cpfAnnual a.age a.wages
-    let sp := if c.isCouple ∧ earned a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
+    let sp := if c.isCouple ∧ c.married ∧ earned a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
     eir + cpf + sp
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
   -- the total claim amounts must not exceed $4,000 (QCR) ... for each child" (IRAS QCR page, sha256

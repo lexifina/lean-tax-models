@@ -1,3 +1,4 @@
+import TaxKernel.Global2.Customs
 import TlGlobal.Pit
 
 /-!
@@ -14,20 +15,24 @@ Sources (official Jornal da República PDFs):
   teor de álcool inferior a 4,5% … US$ 2,70 por litro; c) À cerveja de malte com outros teores … US$ 4,50 por litro; d) Ao
   vinho … US$ 4,50 por litro; e) Ao tabaco … US$ 50 por quilograma".
 Specified services (hotel, restaurant and bar, telecommunications: art. 4.º definitions, not quoted here) are taken as the
-basket's `hotels`, `restaurants` and `communication`, by providers above US$ 500 a month. The 2,5 % sales tax on imports
-is levied on the customs value at the border, not in the basket (not modelled).
+basket's `hotels`, `restaurants` and `communication`, by providers above US$ 500 a month. Import sales tax (not modelled)
+uses the customs value plus applicable import duty and excise under Lei 8/2008 art. 15.º(2)(a), not basket spending.
 -/
 
 namespace TlGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
+def petroleumRate (good : Good) (name : String) : ExciseRate :=
+  { good := good, name := name, perUnitNum := 6, perUnitDen := 100,
+    statute := "Lei 8/2008 Anexo II (US$ 0,06 por litro)" }
+
 def excise : Excise :=
   { rates := [
       { good := .wine, name := "Imposto seletivo de consumo (vinho)", perUnitNum := 450, perUnitDen := 100, statute := "Lei 8/2024 (OGE 2025) art. 3.º n.º 4 d) (US$ 4,50 por litro)" },
-      { good := .nonAlcoholic, name := "Imposto seletivo de consumo (bebidas açucaradas)", perUnitNum := 3, statute := "Lei 8/2024 (OGE 2025) art. 3.º n.º 4 a) (US$ 3 por litro)" },
+      { good := .nonAlcoholic, name := "Imposto seletivo de consumo (bebidas não alcoólicas)", perUnitNum := 3, statute := "Lei 8/2024 (OGE 2025) art. 3.º n.º 4 a) (US$ 3 por litro)" },
       { good := .spirits, name := "Imposto seletivo de consumo (bebidas alcoólicas)", perUnitNum := 890, perUnitDen := 100, statute := "Lei 8/2008 Anexo II (US$ 8,90 por litro)" },
-      { good := .petrol, name := "Imposto seletivo de consumo (gasolina)", perUnitNum := 6, perUnitDen := 100, statute := "Lei 8/2008 Anexo II (US$ 0,06 por litro)" },
-      { good := .diesel, name := "Imposto seletivo de consumo (gasóleo)", perUnitNum := 6, perUnitDen := 100, statute := "Lei 8/2008 Anexo II (US$ 0,06 por litro)" }] }
+      petroleumRate .petrol "Imposto seletivo de consumo (gasolina)",
+      petroleumRate .diesel "Imposto seletivo de consumo (gasóleo)" ] }
 
 def servicesTax (xs : List Spend) : List Charge :=
   (xs.filter fun s => s.good == .hotels || s.good == .restaurants || s.good == .communication).map fun s =>
@@ -37,33 +42,186 @@ def servicesTax (xs : List Spend) : List Charge :=
 /-- Lei 8/2024 art. 3.º n.º 4 b), c): beer below 4,5 % alcohol US$ 2,70 per litre, other beer US$ 4,50. -/
 def beerPerL (abvBp : Int) : Int := if abvBp < 450 then 270 else 450
 
-def exciseCharges (xs : List Spend) : List Charge :=
-  (xs.filter (·.good == .beer)).map (fun s => charge .excise "Imposto seletivo de consumo (cerveja)" s.quantity id
-      (fun q => divR .down (q * beerPerL s.abvBp) 100000) (event := "beer") (bearer := .consumer)
-      (statute := "Lei 8/2024 (OGE 2025) art. 3.º n.º 4 b)-c)"))
+def beerCharge (spend : Spend) (perL : Int) : Charge :=
+  charge .excise "Imposto seletivo de consumo (cerveja)" spend.quantity id
+    (fun quantity => divR .down (quantity * perL) 100000) (event := "beer") (bearer := .consumer)
+    (statute := "Lei 8/2024 (OGE 2025) art. 3.º n.º 4 b)-c)")
+
+def isHeading (heading : String) (customs : CustomsX) : Bool :=
+  (hsNormalize customs.hsRaw).any (hsCovers heading)
+
+def smokingArticleHeading (customs : CustomsX) : Bool :=
+  isHeading "9613" customs || isHeading "9614" customs
+
+def smokingArticlesUnsupported (g : CanonGlobal) : List String :=
+  let unpriced (item : Lean.Json) :=
+    smokingArticleHeading (CustomsX.ofJson item) && !boolField item "exciseExempt" false
+  if (arrField g.raw "consumption").any unpriced ||
+      (arrField g.raw "customsEntries").any (fun entry => (arrField entry "items").any unpriced) then
+    ["Excise for headings 9613 and 9614 is unpriced: verify the covered article, chargeable event and statutory value"]
+  else []
+
+def outsideDrinkHeading (customs : CustomsX) : Bool :=
+  isHeading "2009" customs || isHeading "2201" customs
+
+def drinkGood (spend : Spend) : Bool :=
+  [.wine, .spirits, .beer, .nonAlcoholic, .other].contains spend.good
+
+def fermentedDrink (spend : Spend) (customs : CustomsX) : Bool :=
+  drinkGood spend &&
+    (hsNormalize customs.hsRaw).any (fun hs => ["2204", "2205", "2206"].any (fun heading => hsCovers heading hs))
+
+def spiritsHeading (spend : Spend) (customs : CustomsX) : Bool :=
+  drinkGood spend && (isHeading "220710" customs || isHeading "2208" customs)
+
+def beerHeadingRate (spend : Spend) (customs : CustomsX) : Option Int :=
+  if !drinkGood spend then none else do
+    let hs ← hsNormalize customs.hsRaw
+    if hsCovers "22030010" hs then some 270
+    else if hsCovers "22030020" hs then some 450 else none
+
+def beerRates (g : CanonGlobal) : List (Spend × Option Int) :=
+  let raw := (arrField g.raw "consumption").toList
+  (consumptionC g).zipIdx.filterMap fun ((spend, _, customs), index) =>
+    let headingRate := beerHeadingRate spend customs
+    let input := raw.getD index Lean.Json.null
+    if (spend.good != .beer && headingRate.isNone) || fermentedDrink spend customs || spiritsHeading spend customs ||
+        smokingArticleHeading customs ||
+        (headingRate.isSome && boolField input "exciseExempt" false) then none else
+      let strengthRate := beerPerL spend.abvBp
+      let perL := match headingRate with
+        | none => some strengthRate
+        | some headingRate =>
+          match input.getObjVal? "abvBp" with
+          | .ok (.num _) => if strengthRate == headingRate then some headingRate else none
+          | _ => some headingRate
+      some (spend, perL)
+
+def beerUnsupported (g : CanonGlobal) : List String :=
+  if (beerRates g).any (fun (spend, perL) => perL.isNone && decide (0 < spend.quantity || 0 < spend.amount)) then
+    ["Malt beer excise is unpriced where the stated alcohol strength conflicts with tariff subheading 2203.00.10 or 2203.00.20"]
+  else []
+
+def petroleumSubheading (customs : CustomsX) : Bool :=
+  isHeading "271012" customs || isHeading "271019" customs
+
+def namedFuel (spend : Spend) : Bool :=
+  spend.good == .petrol || spend.good == .diesel
+
+def unresolvedPetroleum (spend : Spend) (customs : CustomsX) : Bool :=
+  !petroleumSubheading customs &&
+    ((namedFuel spend && (hsNormalize customs.hsRaw).isSome) || spend.good == .heatingOil ||
+      (spend.good == .other && isHeading "2710" customs))
+
+def otherPetroleumCharges (g : CanonGlobal) : List Charge :=
+  let name := "Imposto seletivo de consumo (outros derivados de petróleo)"
+  let rates : Excise := { rates := [petroleumRate .other name, petroleumRate .heatingOil name] }
+  let raw := (arrField g.raw "consumption").toList
+  rates.charges ((consumptionC g).zipIdx.filterMap fun ((spend, _, customs), index) =>
+    if (spend.good == .other || spend.good == .heatingOil) && petroleumSubheading customs &&
+        decide (0 < spend.quantity) && !boolField (raw.getD index Lean.Json.null) "exciseExempt" false then
+      some spend else none)
+
+def petroleumUnsupported (g : CanonGlobal) : List String :=
+  let raw := (arrField g.raw "consumption").toList
+  (if (consumptionC g).any (fun (spend, _, customs) =>
+      unresolvedPetroleum spend customs && decide (0 < spend.amount || 0 < spend.quantity)) then
+    ["Petroleum excise is unpriced outside supported subheadings 2710.12 and 2710.19"] else []) ++
+  (if (consumptionC g).zipIdx.any (fun ((spend, _, customs), index) =>
+      (namedFuel spend || spend.good == .other || spend.good == .heatingOil) && petroleumSubheading customs &&
+      decide (0 < spend.amount && spend.quantity ≤ 0) &&
+      !boolField (raw.getD index Lean.Json.null) "exciseExempt" false) then
+    ["Petroleum excise requires litres for items classified as 2710.12 or 2710.19"] else [])
+
+def exciseBasket (g : CanonGlobal) : List Spend :=
+  let raw := (arrField g.raw "consumption").toList
+  (consumptionC g).zipIdx.filterMap fun ((spend, _, customs), index) =>
+    let exempt := boolField (raw.getD index Lean.Json.null) "exciseExempt" false
+    if smokingArticleHeading customs then none
+    else if fermentedDrink spend customs then
+      if exempt then none else some { spend with good := .wine }
+    else if spiritsHeading spend customs then
+      if exempt then none else some { spend with good := .spirits }
+    else if (beerHeadingRate spend customs).isSome then none
+    else if (spend.good == .other || spend.good == .nonAlcoholic) && isHeading "2202" customs then
+      if exempt || (spend.good == .other && decide (spend.quantity ≤ 0)) then none
+      else some { spend with good := .nonAlcoholic }
+    else if (spend.good == .nonAlcoholic && outsideDrinkHeading customs) ||
+      (spend.good == .spirits && isHeading "220720" customs) || unresolvedPetroleum spend customs ||
+      (namedFuel spend && petroleumSubheading customs && exempt) then none
+    else some spend
+
+def tobaccoGood (spend : Spend) : Bool :=
+  spend.good == .cigarettes || spend.good == .tobaccoOther
+
+def taxableTobacco (spend : Spend) (customs : CustomsX) : Bool :=
+  ((tobaccoGood spend || spend.good == .other) &&
+    (hsNormalize customs.hsRaw).any (fun hs => ["2401", "2402", "2403"].any (fun heading => hsCovers heading hs))) ||
+    (spend.good == .cigarettes && customs.hsRaw.isEmpty)
+
+def tobaccoBasket (g : CanonGlobal) : List (Spend × SpendX × CustomsX) :=
+  let raw := (arrField g.raw "consumption").toList
+  (consumptionC g).zipIdx.filterMap fun (line, index) =>
+    let (spend, _, customs) := line
+    if !customs.hsRaw.isEmpty && taxableTobacco spend customs &&
+      boolField (raw.getD index Lean.Json.null) "exciseExempt" false then none else some line
+
+def tobaccoCharges (g : CanonGlobal) : List Charge :=
+  (tobaccoBasket g).filterMap fun (spend, extra, customs) =>
+    if taxableTobacco spend customs && decide (0 < extra.massG) then
+      let tobacco := charge .excise "Imposto seletivo de consumo (tabaco)" extra.massG id
+        (fun grams => divR .down (grams * 50) 1000) (event := "tobacco") (bearer := .consumer)
+        (statute := "Art. 3.º n.º 4 e), Lei 8/2024 e Lei 8/2025 (Lei 8/2026)")
+      if tobacco.due == 0 then none else some tobacco
+    else none
+
+def tobaccoUnsupported (g : CanonGlobal) : List String :=
+  let basket := tobaccoBasket g
+  (if basket.any (fun (spend, extra, customs) => taxableTobacco spend customs &&
+    decide (extra.massG < 0 && (0 < spend.amount || 0 < spend.quantity))) then
+    ["Tobacco excise requires measured massG in grams; quantity in sticks is not a weight"] else []) ++
+  (if basket.any (fun (spend, extra, customs) => tobaccoGood spend && !taxableTobacco spend customs &&
+    decide (0 < spend.amount || 0 < spend.quantity || 0 < extra.massG)) then
+    ["Tobacco excise not modelled for items without a supported tariff classification (24.01–24.03)"] else [])
 
 def families : List Family :=
   [{ name := "5126 imposto sobre serviços, 5121 imposto seletivo de consumo", covers := [.excise, .goodsOther],
      run := fun _ g _ =>
-       excise.charges g.consumption
+       let basket := exciseBasket g
+       excise.charges basket
        ++ servicesTax g.consumption
-       ++ exciseCharges g.consumption }]
+       ++ (beerRates g).filterMap (fun (spend, perL) => perL.map (beerCharge spend))
+       ++ tobaccoCharges g
+       ++ otherPetroleumCharges g }]
 
 def absent : List Absent :=
   [{ oecd := .vat, why := "Lei 8/2008 Anexo III b): no VAT; the sales tax on domestic sales of goods and services is 0 % (imports 2,5 %); a VAT law was in consultation in 2026" }]
 
 def notes : List String := ["TL 5121/5126: Lei 8/2008 Anexos I-III, Lei 8/2024 (OGE 2025) art. 3.º n.º 4"]
 
+def importSalesUnsupported (g : CanonGlobal) : List String :=
+  if (arrField g.raw "customsEntries").any (fun entry => !(arrField entry "items").isEmpty) then
+    ["Import sales tax is not calculated: verify a taxable import, customs value, applicable import duty and excise, and any sales-tax relief"]
+  else []
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then ["tobacco excise is US$ 50 per kilogram (Lei 8/2024 art. 3.º n.º 4 e)): the basket gives sticks, not weight: not modelled"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic) then ["the sweetened-drinks rate is applied to all non-alcoholic drinks (fruit and vegetable juices of heading 20.09 are excluded by the law)"] else [])
-  ++ (if !g.consumption.isEmpty then ["sales tax of 2,5 % on imports is charged on the customs value at the border: not in the basket"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .petrol || s.good == .diesel) then ["spirits and fuel rates are the 2008 Anexo II; amendments by Leis 12/2016, 5/2019, 17/2023 to these two rows were not found but not fully read"] else [])
+  tobaccoUnsupported g
+  ++ beerUnsupported g
+  ++ petroleumUnsupported g
+  ++ smokingArticlesUnsupported g
+  ++ (if (consumptionC g).any (fun (spend, _, customs) =>
+      spend.good == .nonAlcoholic && !(outsideDrinkHeading customs || isHeading "2202" customs ||
+        fermentedDrink spend customs || spiritsHeading spend customs)) then
+        ["the 22.02 excise is estimated for non-alcoholic drinks without a supported tariff classification; 20.09 juice and 22.01 water are excluded"] else [])
+  ++ importSalesUnsupported g
+  ++ (if (exciseBasket g).any (fun spend =>
+      spend.good == .spirits || spend.good == .petrol || spend.good == .diesel) then
+        ["spirits and fuel rates are the 2008 Anexo II; amendments by Leis 12/2016, 5/2019, 17/2023 to these two rows were not found but not fully read"] else [])
 
 #guard excise.duty { good := .wine, amount := 20, quantity := 2000 } == 9
 #guard excise.duty { good := .spirits, amount := 30, quantity := 1000, abvBp := 4000 } == 8
-#guard (exciseCharges [{ good := .beer, amount := 50, quantity := 10000, abvBp := 400 }]).map (·.due) == [27]
-#guard (exciseCharges [{ good := .beer, amount := 50, quantity := 10000, abvBp := 500 }]).map (·.due) == [45]
+#guard (beerCharge { good := .beer, amount := 50, quantity := 10000 } (beerPerL 400)).due == 27
+#guard (beerCharge { good := .beer, amount := 50, quantity := 10000 } (beerPerL 500)).due == 45
 #guard (servicesTax [{ good := .restaurants, amount := 1000 }]).map (·.due) == [50]
 
 end TlGlobal.Consumption

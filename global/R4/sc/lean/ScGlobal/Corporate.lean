@@ -68,12 +68,118 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
+inductive ServiceTreatment where
+  | ordinary
+  | interestRate (rate : Int) (citation : String)
+  | managerial
+  | excluded (citation : String)
+  | unresolved (reason : String)
+
+def serviceTreatment (payment : Payment) (row : Lean.Json) : ServiceTreatment := Id.run do
+  if payment.kind != .services then return .ordinary
+  let facts := (row.getObjVal? "scServiceFacts").toOption.getD .null
+  let keys := ["payerFinancialInstitutionOperatingInSC", "recipientSCPEIncome", "exemptIncome",
+    "residentPayerForeignPEExpense"]
+  if facts != .null && (!facts.getObj?.isOk || keys.any (fun key =>
+      match facts.getObjVal? key with
+      | .ok value => !value.getBool?.isOk
+      | .error _ => false)) then
+    return .unresolved "SC service payment facts require boolean values in an object"
+  if boolField facts "exemptIncome" then
+    return .excluded "Business Tax Act 2009 s. 8(2)(a): exempt income is outside gross nonresident tax; s. 66(1)."
+  if boolField facts "recipientSCPEIncome" then
+    return .excluded "Business Tax Act 2009 s. 8(2)(b), as corrected by Act 14/2012 s. 2(b): income attributable to the nonresident's Seychelles PE is taxable under s. 6, not s. 8; s. 66(1)."
+  let category := strField row "serviceCategory"
+  if boolField facts "residentPayerForeignPEExpense" then
+    if !["management", "technical", "consulting"].contains category then
+      return .unresolved "foreign PE expense: nature and source of the consideration not established"
+    match strField facts "workLocation" with
+    | "outsideSC" => return .excluded "Business Tax Act 2009 ss. 5(3)(a), (d)(i), 8 and 66: service performed wholly outside Seychelles, expense of the resident payer's foreign permanent establishment."
+    | "SC" => pure ()
+    | _ => return .unresolved "foreign PE expense: source not established; state where the service was performed or separate mixed payments"
+  let payerStatus := (facts.getObjVal? "payerFinancialInstitutionOperatingInSC").toOption.bind
+    (fun value => value.getBool?.toOption)
+  if category == "management" then
+    return match payerStatus with
+      | some true => .managerial
+      | some false => .ordinary
+      | none => .unresolved "management fee: whether the payer is a financial institution operating in Seychelles is not stated (First Schedule item 3; S.I. 92/2010 reg. 2(b))"
+  if payerStatus == some true && !["technical", "consulting"].contains category then
+    return .unresolved "service paid by a financial institution operating in Seychelles: managerial or other technical consideration not identified (S.I. 92/2010 reg. 2(b))"
+  return .ordinary
+
+def depositTreatment (g : CanonGlobal) (payment : Payment) (row : Lean.Json) : ServiceTreatment := Id.run do
+  if payment.kind != .interest then return serviceTreatment payment row
+  let company := (g.raw.getObjVal? "company").toOption.getD .null
+  let bank := strField company "sector" == "bank"
+  let facts := (row.getObjVal? "scInterestFacts").toOption.getD .null
+  let flags := ["recipientBank", "recipientSCPEIncome", "exemptIncome", "residentPayerForeignPEExpense"]
+  if facts != .null && (!facts.getObj?.isOk || flags.any (fun key =>
+      match facts.getObjVal? key with
+      | .ok value => !value.getBool?.isOk
+      | .error _ => false)) then
+    return .unresolved "interest facts must be an object with boolean status fields"
+  if boolField facts "exemptIncome" || boolField facts "recipientSCPEIncome" then
+    return .interestRate 0 "Business Tax Act 2009 s. 8(2)(a),(b) and s. 66: exempt income or income attributable to the recipient's Seychelles permanent establishment is outside final gross withholding."
+  if boolField facts "residentPayerForeignPEExpense" then
+    return .unresolved "expense of a foreign permanent establishment: source must be determined separately under s. 5"
+  let product := (facts.getObjVal? "instrument").toOption
+  let holder := (facts.getObjVal? "recipientBank").toOption.bind (fun value => value.getBool?.toOption)
+  if !bank && product.isNone && holder != some true then
+    return .ordinary
+  if let .ok source := row.getObjVal? "sourceCountry" then
+    if source.getStr?.toOption != some "SC" then
+      return .unresolved "interest source outside the established Seychelles-source deposit model"
+  if !bank then return .unresolved "bank instrument or bank recipient outside the identified bank-payer scope"
+  if let .ok value := row.getObjVal? "toCompany" then
+    if !value.getBool?.isOk then return .unresolved "recipient type is not boolean"
+  let name := strField facts "instrument"
+  if product.isSome && !["currentAccount", "fixedDeposit", "savingsAccount", "callDeposit", "interbankLoan"].contains name then
+    return .unresolved "interest instrument not identified in the nonresident deposit table"
+  if holder == some true then
+    if !payment.toCompany then return .unresolved "individual payee conflicts with bank status"
+    if product.isNone || name == "interbankLoan" then
+      return .interestRate 0 "First Schedule item 3(e), S.I. 107/2024 reg. 2: Bank to Bank, 0%."
+    return .unresolved "bank customer's deposit: overlapping bank and deposit classifications not determined"
+  if name == "savingsAccount" then
+    return .interestRate 0 "First Schedule item 3(e), S.I. 107/2024 reg. 2: Savings account, 0%."
+  if payment.toCompany && holder.isNone then
+    return .unresolved "nonresident company: bank status and nature of interest not fully established"
+  if name == "fixedDeposit" then
+    if !(row.getObjVal? "toCompany").isOk then return .unresolved "fixed deposit: individual or corporate recipient not stated"
+    return .interestRate (if payment.toCompany then 500 else 0) "First Schedule item 3(e), S.I. 107/2024 reg. 2: Fixed deposit (in Seychelles Rupees or any other foreign currency), 0% on individuals; 5% otherwise."
+  if name == "currentAccount" || name == "callDeposit" then
+    return .interestRate 500 "First Schedule item 3(e), S.I. 107/2024 reg. 2: Current account 5%; Call deposit 5%."
+  return .unresolved "bank payer: the nonresident interest instrument and corresponding table row are not established"
+
+
+def scServiceRows (g : CanonGlobal) : Array Lean.Json :=
+  arrField ((g.raw.getObjVal? "company").toOption.getD .null) "paymentsAbroad"
+
+def scWithholding (g : CanonGlobal) : List Charge :=
+  let rows := scServiceRows g
+  g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
+    match depositTreatment g payment (rows[index]?.getD .null) with
+    | .interestRate rate citation => some (({ whtR with rules := [{ kind := .interest, rateBp := rate, statute := citation }] } : Wht).chargeOf payment index)
+    | .ordinary => some (whtR.chargeOf payment index)
+    | .unresolved _ => none
+    | .excluded citation => some (({ whtR with rules := [WhtRule.zero .services citation] } : Wht).chargeOf payment index)
+    | .managerial => some (({ whtR with rules := [{ kind := .services, rateBp := 3300, statute := "Business Tax Act 2009 ss. 8 and 66, First Schedule item 3, S.I. 92/2010 reg. 2(b)(ii), effective 1 January 2011: managerial fees payable to a non-resident by a financial institution operating in Seychelles, 33% of gross. Both 2025 and 2026." }] } : Wht).chargeOf payment index)
+
+def scServiceNotes (g : CanonGlobal) : List String :=
+  let rows := scServiceRows g
+  g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
+    match depositTreatment g payment (rows[index]?.getD .null) with
+    | .unresolved reason => some s!"payment {index + 1}: {reason}; gross {if payment.kind == .interest then "interest" else "service"} withholding not computed"
+    | _ => none
+
+
 def corporate : Family :=
   { name := "1200 Business tax (entities)", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ scWithholding g }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["item 1 (c) by company.sector (S.I. 66 of 2012; S.I. 108 of 2021 replaced items 1 (a)-(b) and repealed 1 (d), not 1 (c)): 'telecom', 'bank', 'insurer', 'alcoholManufacturing', 'tobaccoManufacturing' 25 % on the first SCR 1,000,000 and 33 % on the remainder; another sector or none given: item 1 (a) (declared)", "corporate social responsibility tax and tourism marketing tax (0.5 % of turnover, Seventh Schedule) are separate levies, not modelled here", "only technical service fees are within s. 8 among service payments; managerial fees paid by financial institutions 33 % (S.I. 92 of 2010) not modelled", "treaty rates (item 3 (a) (ii)) not applied (statutory rates)", "S.I. 16 of 2013 and S.I. 63 of 2010 could not be read (rotated scans); S.I. 38 of 2013, which amends S.I. 16 of 2013, concerns the corporate social responsibility tax"] ++ citSec.notes "Business tax (entities)" g ++ citSec.unknown "Business tax (entities)" g
+  ["item 1 (c) by company.sector (S.I. 66 of 2012; S.I. 108 of 2021 replaced items 1 (a)-(b) and repealed 1 (d), not 1 (c)): 'telecom', 'bank', 'insurer', 'alcoholManufacturing', 'tobaccoManufacturing' 25 % on the first SCR 1,000,000 and 33 % on the remainder; another sector or none given: item 1 (a) (declared)", "corporate social responsibility tax and tourism marketing tax (0.5 % of turnover, Seventh Schedule) are separate levies, not modelled here", "only technical service fees as defined in s. 2 (including management) are within s. 8 among service payments; for management the ordinary or financial-institution rate depends on the payer's operating status (First Schedule item 3; S.I. 92/2010)", "treaty rates (item 3 (a) (ii)) not applied (statutory rates)", "S.I. 16 of 2013 and S.I. 63 of 2010 could not be read (rotated scans); S.I. 38 of 2013, which amends S.I. 16 of 2013, concerns the corporate social responsibility tax"] ++ scServiceNotes g ++ citSec.notes "Business tax (entities)" g ++ citSec.unknown "Business tax (entities)" g
 
 end ScGlobal

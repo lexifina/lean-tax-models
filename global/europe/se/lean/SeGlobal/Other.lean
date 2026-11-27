@@ -171,6 +171,49 @@ def annualNonLiable (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && v.kind == "car" &&
     (boolField j "seOffRoadAllYear" false || boolField j "seTemporaryRegistrationAllYear" false)
 
+-- National Sweden, both 2025/2026: VTSL 2 kap. 11 §, 5 kap. 2 § and bilaga 1;
+-- Lag (2006:228) 2 § incorporates the reduction for weight-taxed class-I cars.
+-- "överstiger 384 kronor"; source/version/hash: owners/SE/sources/VEHICLE_MUNICIPALITY.md.
+-- This per-vehicle fact is the taxpayer's traffic-register municipality at EVERY
+-- applicable 5:2 payment-trigger time for this annual assessment, not home residence.
+def taxpayerRegisterMunicipality (j : Lean.Json) : String :=
+  ((((strField j "seTaxpayerRegisterMunicipality").replace "Å" "å").replace "Ä" "ä").replace "Ö" "ö").toLower
+
+def annexMunicipalities : List String :=
+  ["arjeplog", "arvidsjaur", "gällivare", "haparanda", "jokkmokk", "kalix", "kiruna", "pajala", "älvsbyn", "överkalix", "övertorneå", "bjurholm", "dorotea", "lycksele", "malå", "norsjö", "sorsele", "storuman", "vilhelmina", "vindeln", "vännäs", "åsele", "berg", "bräcke", "härjedalen", "krokom", "ragunda", "strömsund", "åre", "sollefteå", "ånge", "ljusdal", "malung-sälen", "vansbro", "älvdalen", "torsby"]
+
+def listedRegisterMunicipality (j : Lean.Json) : Bool :=
+  annexMunicipalities.contains (taxpayerRegisterMunicipality j)
+
+-- Part-year assessments and changes of register address need their payment events.
+def fullAnnualMunicipalityScope (g : CanonGlobal) (v : Vehicle) : Bool :=
+  (g.year == 2025 || g.year == 2026) && v.kind == "car" && v.months == 12 &&
+  0 < v.firstRegYear && v.firstRegYear < g.year &&
+  (v.heldFrom == "" || v.heldFrom == s!"{g.year}-01-01") &&
+  (v.heldTo == "" || v.heldTo == s!"{g.year}-12-31")
+
+def municipalityCharge (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) (c : Charge) : Charge :=
+  if !listedRegisterMunicipality j || !fullAnnualMunicipalityScope g v then c else
+  let afterReduction := max 0 (c.due - 384)
+  -- VTSL 8 kap. 1 §: "skattebelopp under 50 kronor, bortfaller beloppet".
+  let payable := if afterReduction < 50 then 0 else afterReduction
+  { c with
+    credit := c.gross - payable
+    due := payable
+    statute := c.statute ++ "; VTSL 2 kap. 11 §, 5 kap. 2 §, bilaga 1; lag (2006:228) 2 §: annual 384 SEK reduction, taxpayer traffic-register municipality " ++
+      strField j "seTaxpayerRegisterMunicipality" ++ "; VTSL 8 kap. 1 §: payable amount below 50 SEK lapses" }
+
+def municipalityApplied (g : CanonGlobal) : Bool :=
+  (vehicleRecords g).any fun (v, j, _) =>
+    listedRegisterMunicipality j && fullAnnualMunicipalityScope g v &&
+      !annualNonLiable g v j && ordinaryVehicleTax g v j
+
+def municipalityNotes (g : CanonGlobal) : List String :=
+  (vehicleRecords g).flatMap fun (v, j, label) =>
+    if listedRegisterMunicipality j && !fullAnnualMunicipalityScope g v then
+      [s!"5200 Fordonsskatt: {label} has a listed taxpayer-register municipality; the annual reduction requires a full-year assessment. Part-year/new-registration/payment-event treatment is not computed here"]
+    else []
+
 def vehicleCharges (g : CanonGlobal) : List Charge :=
   (vehicleRecords g).zipIdx.flatMap fun ((v, j, _), k) =>
     if annualNonLiable g v j then
@@ -179,7 +222,8 @@ def vehicleCharges (g : CanonGlobal) : List Charge :=
         (statute := "VTSL 2 kap. 1 §; lag (2006:228) 3 §: declared off-road or only temporary registration throughout the tax year")]
     else if ordinaryVehicleTax g v j then
       match vehicleProfile v j with
-      | some (r, ts) => ((ts.filter (·.computesIn g r)).take 1).map (·.toChargeIn g r k)
+      | some (r, ts) => ((ts.filter (·.computesIn g r)).take 1).map fun t =>
+          municipalityCharge g v j (t.toChargeIn g r k)
       | none => []
     else if professionalTraffic j == some false then
       [charge .useOfGoods "Fordonsskatt" 0 (fun _ => 0) (fun _ => 0)
@@ -205,7 +249,7 @@ def vehicleRoutingNotes (g : CanonGlobal) : List String :=
       | none => [])
 
 def vehicleStatusNotes (g : CanonGlobal) : List String :=
-  vehicleRoutingNotes g ++
+  vehicleRoutingNotes g ++ municipalityNotes g ++
   (vehicleRecords g).flatMap fun (v, j, label) =>
     if !annualNonLiable g v j && veteranAge g v j then
       (if (professionalTraffic j).isNone then
@@ -218,7 +262,9 @@ def vehicleStatusNotes (g : CanonGlobal) : List String :=
 -- The generated 2026 plan reuses this family but has separate diagnostics.
 -- Wrap its diagnostics at the hand-authored entry point; generated sources stay intact.
 def withVehicleStatus (m : GlobalModel) : GlobalModel :=
-  { m with unsupported := fun a g => m.unsupported a g ++
+  { m with unsupported := fun a g =>
+      (m.unsupported a g).filter (fun n => !(municipalityApplied g &&
+        n.startsWith "5200 fordonsskatt: the reduction of 2 kap. 11 §")) ++
       (if g.year == 2026 then vehicleStatusNotes g else []) }
 
 def datedVehicleStatus (d : DatedModel) : DatedModel :=

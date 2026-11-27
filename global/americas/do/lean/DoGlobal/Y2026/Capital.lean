@@ -68,7 +68,7 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
     ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome && !over65 g d) "vivienda habitual: exempt when the whole price is reinvested in a new habitual dwelling within 6 months (CT art. 296-1 Párrafo II, III): reinvestment not in the input, the gain is charged at 10 %"
     ++ when (g.disposals.any fun d => d.kind != .deposits && d.kind != .pensionFund && !d.kind.isRealEstate) "ganancias de capital: losses offset within the year only (art. 289 i carry-forward not modelled); inflation factor only via indexBp"
     ++ when (g.disposals.any fun d => d.kind == .deposits || d.kind == .pensionFund) "deposits and pension-fund rights: not a capital-gain disposal here (incomplete)")
-   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family")
+   ++ when (g.entity != .company && g.incomes.any fun i => (!i.foreign && (i.kind == .wages || i.kind == .pension)) || (i.foreign && i.kind != .interest && i.kind != .dividend)) "additional income items (wages/pension records, or foreign-source non-investment items; Ley 30-26 art. 12 taxes foreign technical assistance from 18.6.2026, not told apart from other foreign services): not taxed here")
   ++ when (g.entity != .company && (g.household.rentalIncome ≠ 0 || g.incomes.any fun i => i.kind == .rent)) "rent paid by a withholding agent (CT art. 309 párrafo a) as replaced by Ley 30-26 art. 17, from 18.6.2026): 15 % final; the payer is not in the input: rent taxed at the art. 296 scale"
 
 def gx (d : Disposal) (date : String) (age : Nat := 40) : CanonGlobal :=

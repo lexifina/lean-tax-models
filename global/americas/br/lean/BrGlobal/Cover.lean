@@ -1,6 +1,8 @@
+import TaxKernel.Global2
 import BrGlobal.Corporate
 import BrGlobal.Transfers
 import BrGlobal.Pit
+import BrGlobal.Social
 
 /-!
 # Brazil: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -14,9 +16,15 @@ without them gives the same output as before (evidence).
 | `household.adults[].profitSharing`, `profitSharingPayments`, `profitSharingAgreement`, `profitSharingMonth` | Lei 10.101/2000 arts. 2, 3 §§ 2, 5 (exclusive table); Lei 8.212/1991 art. 28 § 9 j |
 | `transfers[].donorState`, `pensionPlan`, `bookValue` | ITCMD (São Paulo), Lei SP 10.705/2000 arts. 6, 9, 13, 14 § 3, 16; STF Tema 1214 |
 | `purchases[].contributionInKind`, `capitalCredited`, `acquirerRealEstateActivity` | CF art. 156 § 2 I; CTN art. 37; STF Tema 796 |
-| `company.flags` "lucroPresumido", `presumidoActivity`, `presumidoOtherIncome`, `priorYearRevenue` | Lei 9.249/1995 arts. 15, 20; Lei 9.430/1996 art. 25; Lei 9.718/1998 arts. 2, 3, 13; LC 224/2025 art. 4 §§ 4-5 (2026) |
+| `entity.regime` "lucroPresumido" or `company.flags` "lucroPresumido", `presumidoActivity`, `presumidoOtherIncome`, `priorYearRevenue` | Lei 9.249/1995 arts. 15, 20; Lei 9.430/1996 art. 25; Lei 9.718/1998 arts. 2, 3, 13; LC 224/2025 art. 4 §§ 4-5 (2026) |
 | `company.mergerGoodwill` {amount, months, relatedParties, appraisalFiled} | Lei 12.973/2014 arts. 20, 22, 25 |
 | `incomes[]` kind "controlledEntityProfit" / "fundIncome" (`lowTaxJurisdiction`, `activeIncomeBp`, `distributed`, `fundType`, `shortTerm`) | Lei 14.754/2023 arts. 2, 3, 5, 17, 18, 23-24; Lei 11.033/2004 art. 3 |
+| `documents[]` kind "insurancePolicy", class "rural" | Decreto 6.306/2007 art. 23 III (insurance operation exempt from IOF) |
+| `incomes[]` kind "interest", class "brSavingsDeposit", payer "bank"; or single-source `incomePayers.interest` with the same facts | Lei 8.981/1995 art. 68 III (income of an individual from a qualifying savings deposit account exempt) |
+| `incomes[]` kind "interest", class "brDER" or "brMortgageLetter"; or single-source `incomePayers.interest` with the same class | Lei 8.981/1995 art. 68 III (individual income from qualified special remunerated deposits and mortgage letters exempt) |
+| `company.art22Para1Institution`, `socialContributionRegime="ordinary"`, `art22Para1TaxableBaseConfirmed`, employee `payroll` and/or `insuredIndividualServiceRemuneration` | Lei 8.212/1991 art. 22 § 1 (additional 2.5 % for listed institution classes on bases I and III) |
+| `stockTradingMonths[]` with BR exchange, month, class, net gain, complete month/loss facts and share-sales total | Lei 11.033/2004 arts. 2 I-II, 3 I (day trade 20 %, other gains 15 %, spot-share monthly-sales exemption up to R$ 20,000) |
+| `brDividendPayerMonths[]` with one complete 2026 payer/recipient/month series of dated, post-2025-result payments | Lei 9.250/1995 art. 6º-A (Lei 15.270/2025): withholding above R$ 50,000 in one payer-month at 10 % of the whole sum; the annual minimum art. 16-A remains separate |
 -/
 
 namespace BrGlobal.Cover
@@ -152,14 +160,16 @@ shares not traded in the last 180 days at their book (patrimonial) value when gi
 def itcmdBase (t : Json) : Int :=
   let v := pos (intField t "value")
   let kind := strField t "assetKind"
-  if (kind == "unlistedShares" || kind == "business") && has t "bookValue" then pos (intField t "bookValue")
+  if kind == "unlistedShares" && has t "bookValue" then pos (intField t "bookValue")
   else if kind == "home" || kind == "realEstate" || kind == "land" then max v (intField t "assessed" (-1))
   else v
 
 def itcmdF (y : Nat) : Family :=
   { name := "4300 ITCMD (São Paulo, optional input)", covers := [],
     run := fun _ g _ =>
-      if g.entity == .company then [] else
+      -- The 2025 Property family computes the same São Paulo transfer once, including
+      -- the optional valuation facts. The 2026 dated model drops this optional family.
+      if g.year == 2025 || g.entity == .company then [] else
       (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t, i) =>
         if !has t "donorState" || strField t "donorState" != "SP" then [] else
         if boolField t "pensionPlan" && strField t "kind" == "inheritance" then
@@ -175,7 +185,7 @@ def itcmdF (y : Nat) : Family :=
 def itcmdUnsupported (g : CanonGlobal) : List String :=
   let ts := arr (g.raw.getObjValD "transfers")
   when (ts.any fun t => has t "donorState" && strField t "donorState" != "SP") "ITCMD of a State other than São Paulo: not modelled (incomplete)"
-  ++ when (ts.any fun t => strField t "donorState" == "SP") "ITCMD (SP): the art. 6 I exemptions for small estates (home up to 5,000 UFESP, other property up to 2,500 UFESP, deposits) not applied"
+  ++ when (ts.any fun t => strField t "donorState" == "SP") "ITCMD (SP): full valuation, estate and payment facts are required for conditional exemptions; other-State and foreign nexus are not inferred"
 
 /-! ## ITBI on property contributed to a company's capital -/
 
@@ -212,7 +222,15 @@ def presumedPct (act : String) : Int × Int :=
   | "fuelResale" => (160, 1200)
   | _ => (3200, 3200)   -- services in general, including letting own immovables (art. 15 § 1 III a)
 
-def presumido (g : CanonGlobal) : Bool := g.entity == .company && flagged g "lucroPresumido"
+/-- `regime` is an asserted company election; the older company flag is retained as an alternate input.
+Lei 9.718/1998 art. 13 § 1: “A opção pela tributação com base no lucro presumido será definitiva
+em relação a todo o ano-calendário.” Held Planalto text archived 2025-07-02:
+https://www.planalto.gov.br/ccivil_03/leis/l9718.htm
+SHA-256 9b269341c436b9eff5bdaed651ccc5bb427156d705efb337f851781592d606af. -/
+def presumidoSelected (g : CanonGlobal) : Bool :=
+  flagged g "lucroPresumido" || strField g.raw "regime" == "lucroPresumido"
+
+def presumido (g : CanonGlobal) : Bool := g.entity == .company && presumidoSelected g
   && intField (co g) "priorYearRevenue" g.company.turnover ≤ 78000000
 
 /-- LC 224/2025 art. 4 §§ 4 VII, 5: from 2026 the percentages rise by 10 % on gross revenue above R$ 5,000,000 a year
@@ -228,7 +246,13 @@ def presumidoF (y : Nat) : Family :=
       if !presumido g then [] else
       let c := co g
       let rev := pos g.company.turnover
-      let (pI, pC) := presumedPct (strField c "presumidoActivity" "services")
+      -- Lei 9.249/1995 arts. 15 caput and 20: “percentual de 8% (oito por cento)
+      -- sobre a receita bruta” and “corresponderá a 12% (doze por cento) sobre a receita bruta”.
+      -- Held Planalto consolidation, file dated 2026-11-25 and read 2026-11-26, https://www.planalto.gov.br/ccivil_03/leis/l9249.htm,
+      -- SHA-256 769a3bbf8483df6a37c4e6d03b48c203cb851ed57ee602b814f18cd0124e8083.
+      -- The top-level election without an activity uses that pair; listed exceptions require an activity fact.
+      let defaultAct := if strField g.raw "regime" == "lucroPresumido" then "commerce" else "services"
+      let (pI, pC) := presumedPct (strField c "presumidoActivity" defaultAct)
       let other := pos (intField c "presumidoOtherIncome")
       let bI := presumedBase y rev pI false + other
       let bC := presumedBase y rev pC true + other
@@ -293,24 +317,69 @@ def fundF : Family :=
 /-- Lei 9.249/1995 art. 9 § 2: juros sobre capital próprio 15 %; 17,5 % from 1 January 2026 (LC 224/2025 art. 8, in
 force under its art. 14 III). -/
 def jcpBp (y : Nat) : Int := if y ≥ 2026 then 1750 else 1500
-/-- Interest paid to an individual by a company is taken as juros sobre capital próprio (Lei 9.249/1995 art. 9 § 2,
-final for an individual); other interest (fixed-income applications, Lei 11.033/2004 art. 1: 22,5 % up to 180 days,
-20 %, 17,5 %, 15 % above 720 days) at 15 %, the term not being given; savings-account interest (Lei 8.981/1995 art. 68
-III, exempt) is not told apart. The household `interest` (payer from `incomePayers.interest.payer`) and every
-`incomes` record of kind interest (its `payer`); the 1.x model taxes neither. -/
+/-- The top-level incomePayers record is the documented input. Older nested inputs are also read. -/
+def interestMeta (g : CanonGlobal) : Json :=
+  if has g.raw "incomePayers" then (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  else (g.household.raw.getObjValD "incomePayers").getObjValD "interest"
+
+/-- Lei 11.033/2004 art. 1 I-IV: "até 180 dias" 22,5 %; "de 181 dias até 360 dias" 20 %;
+"de 361 dias até 720 dias" 17,5 %; "acima de 720 dias" 15 %. Both 2025 and 2026.
+`fixedIncome` asserts an application within that article; `companyLoan` asserts an individual-to-company
+loan within Receita IRPF 2026 question 230. A payer label alone does not establish either class.
+`jcp` asserts qualified equity remuneration to a shareholder under Lei 9.249 art. 9 § 2.
+`brSavingsDeposit` asserts a qualifying Brazilian savings deposit account held by the individual;
+`brDER` a qualifying Depósito Especial Remunerado; `brMortgageLetter` a qualifying letra hipotecária.
+Lei 8.981/1995 art. 68 III: "rendimentos auferidos por pessoa física em contas de depósitos de poupança,
+de Depósitos Especiais Remunerados (DER) e sobre os juros produzidos por letras hipotecárias". -/
+def jurosRate (y : Nat) (j : Json) : Option (Int × String) :=
+  let c := strField j "class"
+  let p := strField j "payer"
+  let term := intField j "termDays" 0
+  if c == "brSavingsDeposit" && p == "bank" then
+    some (0, "Lei 8.981/1995 art. 68 III: rendimentos auferidos por pessoa física em contas de depósitos de poupança isentos")
+  else if c == "brDER" || c == "brMortgageLetter" then
+    some (0, "Lei 8.981/1995 art. 68 III: rendimentos de DER e juros de letras hipotecárias de pessoa física isentos")
+  else if c == "jcp" && p == "company" then
+    some (jcpBp y, "Lei 9.249/1995 art. 9 § 2 (JCP 15 % in 2025; LC 224/2025 arts. 8, 14 III: 17.5 % from 2026)")
+  else if (c == "fixedIncome" || (c == "companyLoan" && p == "company")) && term > 0 then
+    some ((if term ≤ 180 then 2250 else if term ≤ 360 then 2000 else if term ≤ 720 then 1750 else 1500),
+      "Lei 11.033/2004 art. 1 I-IV (22.5 % up to 180 days; 20 % 181-360; 17.5 % 361-720; 15 % above 720)")
+  else none
+
+def interestRecords (g : CanonGlobal) : List Json :=
+  (arr (g.raw.getObjValD "incomes")).filter (fun i => kindOf i == "interest")
+
 def jurosF (y : Nat) : Family :=
   { name := "1100 IRRF exclusiva sobre juros (pessoa física)", covers := [],
     run := fun _ g _ => if g.entity == .company then [] else
-      let hp := strField ((g.household.raw.getObjValD "incomePayers").getObjValD "interest") "payer"
-      let recs := (arr (g.raw.getObjValD "incomes")).filter (fun i => kindOf i == "interest")
-      let items : List (String × Int) := (if g.household.interest > 0 then [(hp, g.household.interest)] else [])
-        ++ recs.map (fun j => (strField j "payer", intField j "amount"))
-      items.zipIdx.filterMap fun ((p, x), i) => if x ≤ 0 then none else
-        let jcp := p == "company"
-        some (flatCharge .pit (if jcp then "IRRF sobre juros sobre capital próprio" else "IRRF sobre rendimentos de aplicações financeiras")
-          (x * (if jcp then jcpBp y else 1500) / 10000) (base := x) (event := s!"interest {i + 1}")
-          (statute := if jcp then "Lei 9.249/1995 art. 9 § 2 (15 %; 17,5 % from 1 January 2026, LC 224/2025 art. 8)"
-            else "Lei 11.033/2004 art. 1 IV (15 % for applications over 720 days; the term not given)")) }
+      let hp := interestMeta g
+      let items : List (Json × Int) :=
+        (if g.household.interest > 0 && boolField hp "singleSource" then [(hp, g.household.interest)] else [])
+        ++ (interestRecords g).map (fun j => (j, intField j "amount"))
+      items.zipIdx.filterMap fun ((j, x), i) =>
+        if x ≤ 0 then none else
+        match jurosRate y j with
+        | none => none
+        | some (rate, provision) =>
+          some (flatCharge .pit
+            (if strField j "class" == "brSavingsDeposit" then "Isenção de IR sobre rendimentos de poupança"
+             else if strField j "class" == "brDER" then "Isenção de IR sobre rendimentos de DER"
+             else if strField j "class" == "brMortgageLetter" then "Isenção de IR sobre juros de letras hipotecárias"
+             else if strField j "class" == "jcp" then "IRRF sobre juros sobre capital próprio"
+             else "IRRF sobre rendimentos de aplicações financeiras")
+            (x * rate / 10000) (base := x) (event := s!"interest {i + 1}") (statute := provision)) }
+
+def jurosUnsupported (y : Nat) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+    let hp := interestMeta g
+    let aggregate := when (g.household.interest > 0 &&
+      (!boolField hp "singleSource" || (jurosRate y hp).isNone))
+      "interest aggregate: withholding uncomputed; one qualifying income class, payer and term (where applicable) must be established"
+    let records := (interestRecords g).zipIdx.filterMap fun (j, i) =>
+      if intField j "amount" > 0 && (jurosRate y j).isNone then
+        some s!"interest record {i + 1}: withholding uncomputed; qualifying class, payer and term (where applicable) need separate facts"
+      else none
+    aggregate ++ records
 
 /-! ## The model wrapper -/
 
@@ -333,19 +402,167 @@ def wrapFam (f : Family) : Family :=
     { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (withoutContrib g) p }
   else f
 
+/-- RIOF art. 23 III: a policy explicitly classified as rural insurance is exempt.
+The generated K3 insurance family covers other, health, life and VGBL document classes; this
+country-owned rule handles the separate rural class on both 2025 and 2026 keys. -/
+def ruralInsuranceRecords : List RecordLevy :=
+  [{ list := .documents, oecd := .goodsOther, tax := "IOF-Seguros", kinds := ["insurancePolicy"],
+     conds := [.text "class" ["rural"]], rate := { bands := [{ rateNum := 0 }], rateDen := 10000 },
+     statute := "RIOF (Decreto 6.306/2007) art. 23 III: isenta do IOF a operação de seguro rural" }]
+
+def ruralInsuranceRecordF : Family :=
+  recordLevyFamily "5120 IOF-Seguros rural policy (country input)" ruralInsuranceRecords
+
+/-- Lei 8.212/1991 art. 22 § 1: for the named institution classes, "além das contribuições
+referidas neste artigo e no art. 23, é devida a contribuição adicional de dois vírgula cinco por
+cento sobre a base de cálculo definida nos incisos I e III deste artigo". Section 2 says
+"Não integram a remuneração as parcelas de que trata o § 9º do art. 28". The explicit class
+asserts membership in that statutory list; the base flag asserts exclusion of those parcels;
+ordinary excludes unmodelled special regimes. -/
+def financialEmployerF : Family :=
+  { name := "2200 additional contribution for art. 22 § 1 institutions", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let c := g.raw.getObjValD "company"
+      let taxable := pos g.company.payroll + pos (intField c "insuredIndividualServiceRemuneration" 0)
+      if !boolField c "art22Para1Institution" || !boolField c "art22Para1TaxableBaseConfirmed"
+          || !BrGlobal.Social.contractorEligible g || taxable <= 0 then [] else
+      [charge .sscEmployer "Contribuição adicional de instituição do art. 22 § 1 (2,5 %)"
+        taxable id (fun x => divR .down (x * 250) BP)
+        (event := "art. 22 para. 1 remuneration") (level := .social) (bearer := .employer)
+        (statute := "Lei 8.212/1991 art. 22 § 1: 2.5 % additional on bases under I and III for listed institutions; ordinary regime asserted")] }
+
+def financialEmployerUnsupported (g : CanonGlobal) : List String :=
+  let c := g.raw.getObjValD "company"
+  when (g.entity == .company && boolField c "art22Para1Institution" &&
+    (g.company.payroll > 0 || intField c "insuredIndividualServiceRemuneration" 0 > 0) &&
+    (!BrGlobal.Social.contractorEligible g || !boolField c "art22Para1TaxableBaseConfirmed"))
+    "art. 22 § 1 additional employer contribution: ordinary regime and taxable-base exclusions under art. 22 § 2 must be established; special-regime or unconfirmed base not computed"
+
+/-- Lei 11.033/2004 art. 2 I-II: "20% ... operação day trade" and "15% ... demais hipóteses";
+art. 3 I: spot-share gains of an individual are "isentos" when the month's share disposals are
+"igual ou inferior a R$ 20.000,00". A record asserts a complete, loss-adjusted month of Brazilian
+exchange share trades. Other exchanges, derivatives and incomplete months are not assigned a rate. -/
+def stockTradingMonths (g : CanonGlobal) : List Json := arr (g.raw.getObjValD "stockTradingMonths")
+
+def stockMonthValid (y : Nat) (rs : List Json) (j : Json) : Bool :=
+  let cls := strField j "class"
+  let yr := intField j "year" 0
+  let mon := intField j "month" 0
+  let sales := intField j "monthlyShareSales" (-1)
+  let gain := intField j "netGain" 0
+  let duplicates := (rs.filter fun k => intField k "year" 0 == yr && intField k "month" 0 == mon
+    && strField k "class" == cls).length
+  strField j "market" == "BRStockExchange" && yr == Int.ofNat y && mon >= 1 && mon <= 12
+    && boolField j "complete" && boolField j "netGainAfterCarryforward" && duplicates == 1
+    && ((cls == "spotShares" && sales > 0 && sales >= pos gain) || cls == "dayTradeShares")
+
+def stockMonthF (y : Nat) : Family :=
+  { name := "1100 monthly Brazilian exchange share gains", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company || g.household.capitalGains > 0 then [] else
+      let rs := stockTradingMonths g
+      rs.zipIdx.filterMap fun (j, i) =>
+        let gain := intField j "netGain" 0
+        if !stockMonthValid y rs j || gain <= 0 then none else
+        let cls := strField j "class"
+        let exempt := cls == "spotShares" && intField j "monthlyShareSales" 0 <= 20000
+        let rate : Int := if exempt then 0 else if cls == "dayTradeShares" then 2000 else 1500
+        some (flatCharge .pit
+          (if exempt then "Isenção de IR sobre ganhos em ações no mercado à vista"
+           else if cls == "dayTradeShares" then "IR sobre ganho líquido em day trade"
+           else "IR sobre ganho líquido em ações no mercado à vista")
+          (gain * rate / 10000) (base := gain) (event := s!"stock month {i + 1}")
+          (statute := if exempt then "Lei 11.033/2004 art. 3 I: ganho líquido isento se alienações mensais de ações <= R$ 20.000"
+            else if cls == "dayTradeShares" then "Lei 11.033/2004 art. 2 I: 20 % sobre ganho líquido em day trade"
+            else "Lei 11.033/2004 art. 2 II: 15 % sobre demais ganhos líquidos em bolsa")) }
+
+def stockMonthUnsupported (y : Nat) (g : CanonGlobal) : List String :=
+  let rs := stockTradingMonths g
+  let overlap := when (g.entity != .company && g.household.capitalGains > 0 && !rs.isEmpty)
+    "stockTradingMonths: not added to a positive household.capitalGains aggregate without separate-source identity"
+  let invalid := rs.zipIdx.filterMap fun (j, i) =>
+    if g.entity == .company then none
+    else if !stockMonthValid y rs j then
+      some s!"stock trading month {i + 1}: Brazilian exchange share class, single complete year-month, net gain after loss carryforward and spot-share monthly sales need explicit facts"
+    else if intField j "netGain" 0 < 0 then
+      some s!"stock trading month {i + 1}: negative net gain carryforward is not computed"
+    else none
+  overlap ++ invalid
+
+/- Lei 9.250/1995 art. 6º-A (Lei 15.270/2025), effective from January 2026:
+“por uma mesma pessoa jurídica a uma mesma pessoa física residente no Brasil
+em montante superior a R$ 50.000,00 ... em um mesmo mês” is withheld “à
+alíquota de 10% ... sobre o total”; § 1º forbids deductions and § 2º
+recalculates multiple same-month payments on their total. This input contract
+requires a complete payer/recipient/month series and post-2025 result facts;
+prior-result art. 6º-A § 3º cases remain uncomputed. Whole-BRL amounts. -/
+def dividendMonths (g : CanonGlobal) : List Json := arr (g.raw.getObjValD "brDividendPayerMonths")
+
+def dividendMonthTotal (j : Json) : Int :=
+  isum ((arr (j.getObjValD "payments")).map fun p => pos (intField p "amount"))
+
+def dividendMonthValid (all : List Json) (j : Json) : Bool :=
+  let month := strField j "month"
+  let payer := strField j "payerId"
+  let recipient := strField j "recipientId"
+  let ps := arr (j.getObjValD "payments")
+  let validMonth := (["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06",
+    "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"] : List String).contains month
+  let groupCount := (all.filter fun k =>
+    strField k "month" == month && strField k "payerId" == payer &&
+    strField k "recipientId" == recipient).length
+  validMonth && payer != "" && recipient != "" && groupCount == 1 && !ps.isEmpty &&
+    boolField j "payerLegalEntityConfirmed" && boolField j "payerResidentInBrazil" &&
+    boolField j "recipientIndividualConfirmed" && boolField j "recipientResidentInBrazil" &&
+    boolField j "recipientIsHouseholdMemberConfirmed" && boolField j "allPaymentsIncluded" &&
+    ps.all (fun p =>
+      intField p "amount" > 0 && intField p "resultYear" (-1) == 2026 &&
+      boolField p "resultYearConfirmed" && boolField p "paymentDateConfirmed" &&
+      (strField p "date").startsWith (month ++ "-") && (strField p "date").length == 10 &&
+      (["paid", "credited", "employed", "delivered"] : List String).contains (strField p "eventKind"))
+
+def dividendMonthF : Family :=
+  { name := "1100 IRRF resident dividends, complete payer-month (2026 optional input)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let groups := dividendMonths g
+      groups.zipIdx.flatMap fun (j, i) =>
+        let total := dividendMonthTotal j
+        if !dividendMonthValid groups j || total ≤ 50000 then [] else
+        [charge .pit "IRRF, dividendos residentes, payer-month" total id (fun x => bp x 1000)
+          (event := s!"payer-month {i + 1}")
+          (statute := "Lei 9.250/1995 art. 6º-A caput, §§ 1º-2º (Lei 15.270/2025): same payer and resident individual in one 2026 month above R$ 50,000; 10 % on the full monthly sum, no deductions; stated post-2025 result facts exclude § 3º exception")] }
+
 def families (pitOf : List String → Canon → Int) (y : Nat) : List Family :=
-  [icmsF y, plrF pitOf y, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y]
+  [icmsF y, plrF pitOf y, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y, ruralInsuranceRecordF, BrGlobal.Social.contractorF, financialEmployerF, stockMonthF y] ++
+    (if y ≥ 2026 then [dividendMonthF] else [])
 
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   icmsUnsupported g ++ itcmdUnsupported g
-  ++ when (presumido g) "lucro presumido: quarterly computation read as annual (adicional above R$ 240,000 a year); revenue by activity read from presumidoActivity for the whole turnover"
-  ++ when (g.entity == .company && flagged g "lucroPresumido" && !presumido g) "lucroPresumido: prior-year revenue above R$ 78 million (Lei 9.718 art. 13): lucro real applies"
+  ++ when (presumido g) "lucro presumido: quarterly computation read as annual (adicional above R$ 240,000 a year); revenue by activity read from presumidoActivity when given; without it the top-level election uses the general 8 % IRPJ / 12 % CSLL pair. Prior-year receipts are approximated by current turnover when priorYearRevenue is absent; prior-year months active and the Lei 9.718 art. 14 exclusions need separate facts"
+  ++ when (g.entity == .company && presumidoSelected g && !presumido g) "lucroPresumido: supplied prior-year revenue or current-turnover proxy above R$ 78 million (Lei 9.718 art. 13): lucro real applies; prior-year months active need separate facts"
   ++ when ((arr (g.raw.getObjValD "incomes")).any fun i => kindOf i == "fundIncome") "funds: come-cotas at 15 % (20 % short-term) on the year's income; the regressive complement at redemption (Lei 11.033 art. 1) not applied"
+
+/-- A dividend income record does not by itself establish the payer-month and result-year
+conditions for the 2026 withholding or the base and credits for the annual minimum tax. -/
+def dividendRecordNotes (y : Nat) (g : CanonGlobal) : List String :=
+  when (y ≥ 2026 &&
+      (arr (g.raw.getObjValD "incomes")).any (fun i => kindOf i == "dividend"))
+    "2026 standalone dividend income record: cannot be linked to a confirmed complete payer-month series; any withholding for this record and Lei 9.250 art. 16-A annual minimum/credit need separate facts"
+
+def dividendMonthNotes (y : Nat) (g : CanonGlobal) : List String :=
+  let groups := dividendMonths g
+  if y < 2026 || g.entity == .company || groups.isEmpty then [] else
+  ["2026 resident dividend payer-month: annual minimum under Lei 9.250 art. 16-A and withholding credit not computed from this series"] ++
+    (groups.zipIdx.filterMap fun (j, i) =>
+      if dividendMonthValid groups j then none else
+      some s!"resident dividend payer-month {i + 1}: complete unique payer, resident individual, month, dated payments and post-2025 result facts not all confirmed; withholding not computed")
 
 def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFam ++ families pitOf y,
-           unsupported := fun a g => m.unsupported a g ++ unsupported g }
+           unsupported := fun a g => m.unsupported a g ++ unsupported g ++ dividendRecordNotes y g ++ dividendMonthNotes y g ++ jurosUnsupported y g ++ financialEmployerUnsupported g ++ stockMonthUnsupported y g }
 
 /-! ## Checks -/
 #guard interstateBp "SP" "BA" false == 700

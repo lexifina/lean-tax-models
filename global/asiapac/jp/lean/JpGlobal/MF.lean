@@ -83,8 +83,8 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then ((let hj := (match g.raw.getObjVal? "household" with | .ok j => j | _ => g.raw); let ni := (match hj.getObjVal? "nationalInsurance" with | .ok _ => true | _ => false); let explicitPeriod := g.year == 2025 && (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false; if ni || explicitPeriod then [] else h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 ∧ 20 ≤ a.age ∧ a.age < 60 ∧ ¬ (h.married = true ∧ h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) = true ∧ a.selfEmployment < 1300000) then some (flatCharge .sscSelf "国民年金保険料（第1号被保険者）" (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510) (event := s!"adult {i + 1}") (level := .social) (statute := "国民年金法 第7条第1項第1号, 第87条 (月額 令和6年度 16,980円, 令和7年度 17,510円, 令和8年度 17,920円)") (base := pos a.selfEmployment)) else none)) else [])
-  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 ∧ 20 ≤ a.age ∧ a.age < 60 ∧ ¬ (h.married = true ∧ h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) = true ∧ a.selfEmployment < 1300000) then (let ni := (match (match g.raw.getObjVal? "household" with | .ok j => j | _ => g.raw).getObjVal? "nationalInsurance" with | .ok _ => true | _ => false); let c := (if ni then 0 else (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510)); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "社会保険料控除（国民年金保険料）" d (event := s!"adult {i + 1}") (statute := "所得税法 第74条 (社会保険料控除); 地方税法 第314条の2") (base := c)) else none) else none) else [])
+  (if true then ((let hj := (match g.raw.getObjVal? "household" with | .ok j => j | _ => g.raw); let ni := (match hj.getObjVal? "nationalInsurance" with | .ok _ => true | _ => false); let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g; if ni || explicitPeriod then [] else h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 ∧ 20 ≤ a.age ∧ a.age < 60 ∧ ¬ (h.married = true ∧ h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) = true ∧ a.selfEmployment < 1300000) then some (flatCharge .sscSelf "国民年金保険料（第1号被保険者）" (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510) (event := s!"adult {i + 1}") (level := .social) (statute := "国民年金法 第7条第1項第1号, 第87条 (月額 令和6年度 16,980円, 令和7年度 17,510円, 令和8年度 17,920円)") (base := pos a.selfEmployment)) else none)) else [])
+  ++ (if !(g.year == 2025 || g.year == 2026) && !JpGlobal.Social.nationalPeriodEnabled g then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 ∧ 20 ≤ a.age ∧ a.age < 60 ∧ ¬ (h.married = true ∧ h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) = true ∧ a.selfEmployment < 1300000) then (let ni := (match (match g.raw.getObjVal? "household" with | .ok j => j | _ => g.raw).getObjVal? "nationalInsurance" with | .ok _ => true | _ => false); let c := (if ni then 0 else (if m.year == "2026" then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510)); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "社会保険料控除（国民年金保険料）" d (event := s!"adult {i + 1}") (statute := "所得税法 第74条 (社会保険料控除); 地方税法 第314条の2") (base := c)) else none) else none) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -137,7 +137,47 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- The pre-existing default annual pension population. This is not a new
+eligibility decision; final CategoryI and payment histories require explicit facts. -/
+def defaultPensionParticipant (h : Canon) (a : Adult) (i : Nat) : Bool :=
+  decide (0 < a.selfEmployment && a.wages <= 0 && 20 <= a.age && a.age < 60) &&
+    !(h.married && h.adults.zipIdx.any (fun (b, k) => k != i && decide (0 < b.wages)) &&
+      decide (a.selfEmployment < 1300000))
+
+/-- Valid dated keys use the deduction input, not business-income stacking. -/
+def pensionDeductionYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
+
+/-- IncomeTaxAct74 and LocalTaxAct314-2(1)(3): pension payments are deductions,
+not reductions of business/total income. Explicit assessed amounts do not imply payment.
+Default full-year payments retain the prior model convention and published JPS amounts. -/
+def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
+  if !pensionDeductionYear g then c else
+  let hj := (g.raw.getObjVal? "household").toOption.getD g.raw
+  if (hj.getObjVal? "nationalInsurance").isOk then c else
+  let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g
+  let paid := arrField g.raw "jpNationalPensionPaidAmounts"
+  let annual := JpGlobal.Cover.npPremium g.year
+  let amounts := g.household.adults.zipIdx.map fun (a, i) =>
+    if explicitPeriod then
+      if JpGlobal.Social.nationalParticipant a then
+        pos ((fromJson? (paid[i]?.getD Json.null) : Except String Int).toOption.getD 0)
+      else 0
+    else if defaultPensionParticipant g.household a i then annual else 0
+  if !explicitPeriod && amounts.all (· == 0) then c else
+  { c with raw := c.raw.setObjVal! "jpNationalPensionPaidAmounts" (toJson amounts) }
+
+def pensionPaymentNotes (g : CanonGlobal) : List String :=
+  if pensionDeductionYear g && !JpGlobal.Social.nationalPeriodEnabled g &&
+      !(g.household.raw.getObjVal? "nationalInsurance").isOk &&
+      g.household.adults.zipIdx.any (fun (a,i) => defaultPensionParticipant g.household a i) then
+    ["Default national-pension calculation assumes resident CategoryI status throughout twelve months and the normal assessed premiums paid by each participant in this income year. The existing business/wage/spouse-income proxy is not a final eligibility decision; CategoryII/III, old-age exclusions, exemption decisions, changing coverage and actual payment histories require further facts. Use the explicit CategoryI period/payment profile when final status and payment amounts are supplied. The annual payment enters social-insurance deductions without reducing business or total income."]
+  else []
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => pensionPayments g (foldRecords [.rent] g (m.route g)),
+    families := m.families.map (wrapCit m) ++ [family m],
+    unsupported := fun args g => m.unsupported args g ++ pensionPaymentNotes g }
 
 -- base: JpGlobal.Cover.dated
 def before : DatedModel := JpGlobal.Cover.dated

@@ -18,7 +18,7 @@ open TaxKernel TaxKernel.Global AmerCommon CoGlobal CoGlobal.Capital Lean
 def uvt26 : Int := 52374
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (CoGlobal.Y2026.pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : Canon) : Int := (CoGlobal.EmployeeContributions.out args { c with year := 2026 }).incomeTax
 
 def capF26 : Family :=
   { stackFamily pitOf26 "2026 PIT (CoTax26: UVT 2026 $52.374, Res. DIAN 000238 de 2025) on household interest, dividends, rentalIncome, capitalGains (stackedTax)" with name := capF.name }

@@ -4,16 +4,17 @@ import TaxKernel.World
 # Nepal: income tax of a resident natural person, income year 2081/82 (16 July 2024 - 16 July 2025)
 
 Access tier A. CONTRACTWORLD: the fiscal year that holds most of calendar 2025 is 2081/82 (1 Jan - 16 Jul 2025,
-196 days) rather than 2082/83 (17 Jul - 31 Dec 2025, 168 days). Both give the same model: every provision used here
-was last changed by the Finance Act 2080 or earlier (the footnotes of the consolidated text date each wording).
+196 days) rather than 2082/83 (17 Jul - 31 Dec 2025, 168 days). Both give the same model: the income-tax Act provisions used here were last changed by the Finance Act 2080 or earlier (the footnotes of the consolidated Act text date each wording).
 
 Statute: आयकर ऐन, २०५८ (Income Tax Act 2058) "आर्थिक ऐन, २०८२ ले गरेको संशोधन सहित" (consolidated with the
 amendments up to the Finance Act 2082), published by the Government of Nepal on its document CDN
 (giwmscdnone.gov.np/media/pdf_upload/...; so read, archived copy of
 2026-04-20, sha256 8a1ca760...; text layer in Devanagari, checked against the page
 text). Schedule 1 para 1 (1), (2), (9क), (11); s. 12; s. 50; s. 63; s. 88 (2)(क), (3); s. 92 (1)(क), (ङ).
-Income Tax Rules 2059 r. 21 (consolidation to the 13th amendment, 2079; copy of 2026-08-11,
-sha256 b903dbd5...). Global law holds only the 2018 Law Commission compilation (outdated).
+Income Tax Rules 2059 r. 21: official IRD 15th amendment (2081/02/15) for the 2025 key, held as
+official IRD 16th amendment (2082/02/15) for the 2026
+key. Global law holds only the 2018 Law Commission
+compilation (outdated).
 The Finance Act 2081 itself is on mof.gov.np as a flip-book whose PDF the CDN does not serve.
 -/
 
@@ -44,13 +45,24 @@ def firstBand (isCouple : Bool) : Int := if isCouple then 600000 else 500000
 contributes to the contribution-based Social Security Fund or a pension fund. -/
 def sst (empTI band : Int) (exempt : Bool) : Int := if exempt then 0 else divR .halfUp (100 * min (pos empTI) band) BP
 
-/-- Para 1 (9क): a resident person with pension income deducts 25 % of the first-band amount (cap "तोकिए बमोजिम":
-not located in the 2079 Rules; not applied). -/
+/-- Income Tax Act, Schedule 1 para. 1 (9क): a resident natural person with pension income deducts 25% of the
+first-band amount: “पाँच लाख रुपैयाँसम्म रोजगारीको करयोग्य आय भएमा एक प्रतिशत” for an individual and
+“छ लाख रुपैयाँसम्म रोजगारीको करयोग्य आय भएमा एक प्रतिशत” for a §50 couple. The para. 1 (9क) text says
+“उल्लिखित रकमको पच्चीस प्रतिशत रकम करयोग्य आयबाट घटाई”. Income Tax Rules 2059 r. 39 caps the deduction at
+pension income: “ऐनको अनुसूची-१ को दफा १ को उपदफा (9क) बमोजिम कट्टी गरिने रकम निवृत्तिभरण आयभन्दा बढी हुने छैन।”
+The same rule is in the 15th amendment (FY2081/82) and 16th amendment (FY2082/83). -/
 def pensionDeduction (isCouple : Bool) (pension : Int) : Int := if pension > 0 then min pension (firstBand isCouple / 4) else 0
 
-/-- Rules 2059 r. 21: retirement contribution deduction (s. 63) up to "तीन लाख रुपैयाँ वा ... निर्धारणयोग्य आयको एक
-तिहाई" whichever is less (SSF contributors: five lakh). -/
-def retirementCap (assessable : Int) (ssf : Bool) : Int := min (if ssf then 500000 else 300000) (pos assessable / 3)
+#guard pensionDeduction false 100000 = 100000 ∧ pensionDeduction false 200000 = 125000
+#guard pensionDeduction true 100000 = 100000 ∧ pensionDeduction true 200000 = 150000
+
+/-- Income Tax Rules 2059 r. 21 (15th amendment 2081/02/15 for FY2081/82; 16th amendment 2082/02/15 for
+FY2082/83): an approved-fund beneficiary may deduct a contribution up to "पाँच लाख रुपैयाँ वा निजको निर्धारणयोग्य
+आयको एकतिहाइमा जुन घटी हुन्छ". This is the s. 63 contribution cap; it does not change the separate pension-income
+relief in Schedule 1 para. 1 (9क). -/
+def retirementCap (assessable : Int) : Int := min 500000 (pos assessable / 3)
+
+#guard retirementCap 900000 = 300000 ∧ retirementCap 1500000 = 500000 ∧ retirementCap 3000000 = 500000
 
 /-- s. 12 (2): donations deductible up to "एक लाख रुपैयाँ वा ... समायोजित करयोग्य आयको पाँच प्रतिशत" whichever is less. -/
 def donationCap (adjusted : Int) : Int := min 100000 (divR .down (500 * pos adjusted) BP)
@@ -78,7 +90,7 @@ structure ReturnOut where
 
 def taxReturn (r : ReturnIn) : ReturnOut :=
   let assess := r.emp + r.bus + r.pension
-  let ret := min r.retirement (retirementCap assess r.ssf)
+  let ret := min r.retirement (retirementCap assess)
   let adj := pos (assess - ret)
   let don := min r.donation (donationCap adj)
   let pd := pensionDeduction r.isCouple r.pension
@@ -147,8 +159,7 @@ def compute (c : Canon) : Out :=
     (unsupported := (if c.rentalIncome ≠ 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on non-business taxable assets (para 1 (4): 5 %/7.5 %/10 % by asset and holding) not modelled"] else []) ++
       ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of explicit npBasicSalary1/npBasicSalary2 when npSSF is true; basic remuneration is not inferred from gross; pensionContributions is additional approved retirement contributions",
-       "SSF basic remuneration must be supplied per earner; missing basic salary gives no computed SSF component, even with npSSF true",
-       "pension deduction cap 'as prescribed' (para 1 (9क)) not located: 25 % of the first band applied in full"])
+       "SSF basic remuneration must be supplied per earner; missing basic salary gives no computed SSF component, even with npSSF true"])
 
 def country : Country :=
   { code := "NP", name := "Nepal (income year 2081/82)", currency := "NPR", year := "2081/82 (2024-25)", compute := compute }

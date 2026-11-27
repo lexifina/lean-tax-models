@@ -23,11 +23,14 @@ LF 2024 (Loi 2023-13) and LF 2025 (Loi 2024-48) do not amend either (searched).
 namespace TnGlobal
 open TaxKernel TaxKernel.Global R5Common
 
-/-- A payroll tax (OECD 3000) of `rateBp` on each adult's wages, borne by the employer. -/
+/-- A payroll tax (OECD 3000) of `rateBp` on each adult's wages, borne by the employer.
+Neither Loi 88-145 arts. 29-30 (TFP 2%) nor Loi 77-54 arts. 1-2 (FOPROLOS 1%) prescribes whole-dinar
+truncation (Tunisian payroll declarations assess millimes, 0.001 TND); nearest-dinar rounding (`divR .halfUp`)
+avoids systematic downward bias when the two separate charges are summed in whole dinars. -/
 def payrollOn (name statute : String) (rateBp : Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-    charge .payroll name a.wages (fun w => pos w) (fun b => divR .down (rateBp * b) BP)
+    charge .payroll name a.wages (fun w => pos w) (fun b => divR .halfUp (rateBp * b) BP)
       (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := statute)
 
 def social : Family :=
@@ -42,5 +45,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   ["employer: work-injury rate (0.4-4 % by activity, Decree 95-538) not computed; TFP at 2 % (manufacturing 1 %); agricultural, fishing and domestic-worker schemes, total exporters and regional-development firms (exempt from TFP/FOPROLOS) not distinguished"]
 
 #guard divR .down (1707 * 1000000) BP == 170700
+#guard divR .halfUp (200 * 1291) BP == 26
+#guard divR .halfUp (100 * 1291) BP == 13
 
 end TnGlobal

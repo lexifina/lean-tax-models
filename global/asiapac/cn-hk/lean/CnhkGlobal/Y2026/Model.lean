@@ -44,8 +44,11 @@ def plan : YearPlan :=
     families := familyYear,
     absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), individual other taxes: \"Hong Kong SAR does not have an estate duty or a gift tax.\"." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), individual other taxes: \"There are no net wealth/worth taxes in Hong Kong SAR.\"." }, { oecd := .sscEmployer, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: the only employer contribution is the Mandatory Provident Fund (5 ..." }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: \"In Hong Kong SAR, there are no payroll taxes other than the Manda ..." }, { oecd := .vat, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: \"Hong Kong SAR does not have a VAT, goods and services tax, or sal ..." }],
     notes := ["Hong Kong, China 2026: kernel 2.10.0 dated model; family statuses in CnhkGlobal/Y2026/Model.lean"],
+    -- Retain the current shared corporate/excise families' own scope diagnostics below.
+    -- The older salary and AVD diagnostics are replaced by this year's versions.
     keepUnsupported := false,
-    unsupported := fun args g => CnhkGlobal.Y2026.avdNotes26 g ++ Salaries.notes p26 g }
+    unsupported := fun args g => Corporate.unsupported args g ++ Capital.unsupported args g ++ Consumption.unsupported args g
+      ++ CnhkGlobal.Y2026.avdNotes26 g ++ Salaries.notes p26 g }
 
 def model : GlobalModel := CnhkGlobal.model.forYear plan
 

@@ -124,11 +124,54 @@ def nzStatusBusiness (g : CanonGlobal) : List Charge :=
     (event := "supplies") (bearer := .consumer)
     (statute := "GSTAct1985ss8(1)/51(1)/51B/52;2025residentordinarysupplies/establishedregistration; https://www.legislation.govt.nz/act/public/1985/0141/latest/whole.html ; https://www.business.govt.nz/tax-and-money/guide-to-business-tax/gst")]
 
+/-- GST Act 1985 ss 8(1), 10(2), 14(1)(c)-(cb): ordinary commercial
+business-property leasing is not dwelling accommodation. Held Act version
+1 April 2024 (archived 3 February 2025); IRD IR375 March 2026 pp 4-7 confirms
+15% and the private-home rent exemption. The existing domestic/registration
+and value contracts still apply. Preserve explicit statutory treatments,
+taxable-base determinations and exported facts. Both dated models use this
+family; only its VAT calculation sees this country-specific classification.
+https://www.ird.govt.nz/property/commercial-residential/tax-difference
+IR375 original URL and SHA256-/
+/- GST Act 1985 ss 3(1)(i), 3(2), 14(1)(a), 8(1): life insurance is
+the exempt financial-service class. Ordinary private health premiums are
+non-life insurance, taxable at the existing 15% rate. IS26/14 Example 2
+pp15-16 (20 November 2026) expressly identifies private health cover as
+non-life; IR375 March 2026 p41 confirms general premiums taxable.
+Existing category identifies the health premium or separately valued health
+component; explicit statutory treatment/base and exported facts prevail.
+Both 2025 and 2026 use this family. Sources, original English, hashes,
+year limits and conditions
+https://www.legislation.govt.nz/act/public/1985/0141/latest/whole.html -/
+def nzOrdinaryStandardSupply (j : Lean.Json) : Bool :=
+  (strField j "supplyCategory" == "commercialLease"
+    || strField j "supplyCategory" == "healthInsurance")
+  && strField j "consumptionTaxTreatment" == ""
+  && !boolField j "exported" false
+
+def nzLeaseSales : List Supply -> List Lean.Json -> List Supply
+  | s :: ss, j :: js =>
+    (if nzOrdinaryStandardSupply j then { s with good := .other } else s)
+      :: nzLeaseSales ss js
+  | ss, _ => ss
+
+def nzLeaseSpend : List Spend -> List Lean.Json -> List Spend
+  | s :: ss, j :: js =>
+    (if nzOrdinaryStandardSupply j then { s with good := .other } else s)
+      :: nzLeaseSpend ss js
+  | ss, _ => ss
+
+def nzLeaseAdjusted (g : CanonGlobal) : CanonGlobal :=
+  let sales := nzLeaseSales g.company.sales (arrField (g.raw.getObjValD "company") "sales").toList
+  let consumption := nzLeaseSpend g.consumption (arrField g.raw "consumption").toList
+  { g with company := { g.company with sales := sales }, consumption := consumption }
+
 def families : List Family :=
   [{ name := "5111 GST; 5121 excise duty", covers := [.vat, .excise],
      run := fun _ g _ =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ nzStatusBusiness g
+       let v := nzLeaseAdjusted g
+       (if v.consumption.isEmpty then [] else [vat.basketCharge v.consumption vatStatute])
+       ++ nzStatusBusiness v
        ++ nzExciseCharges g }]
 
 def absent : List Absent :=
@@ -137,7 +180,7 @@ def absent : List Absent :=
 def notes : List String := ["NZ 5111: GST Act 1985, version as at 1 April 2024 (archived 2025-02-03)", "NZ 5121: Excise and Excise-equivalent Duties Table (Customs and Excise Act 2018 Sch. 3), WTD replacement pages Jan and Jul 2025; Alcoholic Beverages Indexation Amendment Order 2026 cls. 2 and 4(1), from 1 July 2026"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if nzStatusActive g && g.entity == .company && !g.company.sales.isEmpty && !nzStatusReady g then
+  (if nzStatusActive g && g.entity == .company && !g.company.sales.isEmpty && !nzStatusReady (nzLeaseAdjusted g) then
     ["5111 incomplete: explicit2025residentGSTstatus and ordinarydomesticsupplies required; unknown/contradictoryturnover,otherproducts,inputcredits,exports,dates ordeemedregistration requireadditionalfacts"] else []) ++
   (if g.consumption.any (fun s => s.good == .insurance) then ["insurance taken as a financial service (life insurance is; general insurance is taxable in NZ)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .diesel) then ["automotive diesel is Free of excise (item 99.75.49H); road user charges (Road User Charges Act 2012) are not modelled"] else [])

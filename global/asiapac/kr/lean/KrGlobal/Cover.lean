@@ -13,7 +13,9 @@ one home of a household (1세대) held 2 years (and lived in 2 years when bought
 registered rental homes (`registeredRentalHomes`) are not counted for the residence; 95조 2항 장기보유특별공제 (table 1:
 2 % a year from 3 years, at most 30 %; table 2 for the one home: 4 % a year held and 4 % a year lived, at most 40 % each);
 103조 2,500,000 basic deduction; 104조 rates: 70 % under 1 year, 60 % under 2 years, else the 55조 table; the surcharges for
-several homes (104조 7항) are suspended to 9 May 2026 (시행령 167조의3, 167조의10) and not applied; local income tax 10 %
+several homes (104조 7항) add20/30percentage points with no long-holding deduction. Suspension requires holding at
+least2years and sale by9May2026; explicit statutory exception/transition facts are separate inputs. A long-held2026
+regulated multi-home disposal without an actual transaction date is unresolved. Local income tax10 %
 (지방세법 103조의3).
 **종합부동산세** (line key `homesOwned`): 종부세법 8조: official values of the homes less 9억 (12억 for one home of a
 household), × 60 % (시행령 2조의4); 9조 rates (two homes or fewer: 0.5-2.7 %; three or more: 0.5-5.0 %; companies 2.7 %
@@ -70,22 +72,61 @@ def t26 (x : Int) : Int :=
 
 def ltDeduction (gain : Int) (heldY residY : Int) (oneHome : Bool) : Int :=
   if heldY < 3 then 0 else
-  if oneHome then
+  -- 소득세법 시행령159조의4: 보유기간 중 거주기간이2년 이상 (2025/2026).
+  if oneHome && residY ≥ 2 then
     let h := min 4000 (400 * heldY)
     let r := if residY ≥ 3 then min 4000 (400 * residY) else if residY ≥ 2 then 800 else 0
     mulBp gain (h + r)
   else mulBp gain (min 3000 (200 * heldY))
 
-def homeCgt (j : Json) (d : Disposal) : Int :=
+/-- 시행령167조의3/10 제1항12의2 나목: named city/district six-month transition regions. -/
+def homeCgtSixMonthRegion (j : Json) : Bool :=
+  ["서울특별시 성동구", "서울특별시 마포구", "서울특별시 강동구", "서울특별시 영등포구",
+   "서울특별시 양천구", "서울특별시 동작구", "서울특별시 광진구", "서울특별시 중구",
+   "서울특별시 종로구", "서울특별시 서대문구", "서울특별시 강서구", "서울특별시 노원구",
+   "서울특별시 성북구", "서울특별시 구로구", "서울특별시 동대문구", "서울특별시 관악구",
+   "서울특별시 은평구", "서울특별시 중랑구", "서울특별시 금천구", "서울특별시 강북구",
+   "서울특별시 도봉구", "경기도 수원시 장안구", "경기도 수원시 팔달구", "경기도 수원시 영통구",
+   "경기도 성남시 수정구", "경기도 성남시 중원구", "경기도 성남시 분당구", "경기도 안양시 동안구",
+   "경기도 과천시", "경기도 용인시 수지구", "경기도 광명시", "경기도 하남시", "경기도 의왕시"].contains
+    (strField j "homeCgtTransitionLocality")
+
+/-- Actual disposal date, never lawAsOf. A present malformed date does not fall back to another date. -/
+def homeCgtDate (g : CanonGlobal) (j : Json) : String :=
+  if has j "date" then strField j "date" else strField g.raw "date"
+
+/-- 소득세법104(7), 시행령167-3/10: ordinary rule; separate flags only for statutory exceptions.
+    Count is the household's statutory domestic-home count, not a deduction for merely registered rentals. -/
+def homeCgtSurcharge (g : CanonGlobal) (j : Json) (d : Disposal) : Option Int :=
+  let dt := homeCgtDate g j
+  if dt != "" && (!validDate dt || (dateKey? dt).getD 0 / 10000 != g.year) then none else
+  if has j "date" && dt == "" then none else
+  let homes := intField j "homeCgtSurchargeHomes" (intField j "homesOwned" 1)
+  if homes < 2 || !boolField j "regulatedArea" || boolField j "homeCgtSurchargeExempt" then some 0 else
+  let rate := if homes ≥ 3 then 3000 else 2000
+  if d.heldMonths < 24 then some rate else
+  if g.year == 2025 then some 0 else
+  if dt == "" then none else
+  if dt ≤ "2026-05-09" then some 0 else
+  -- Qualified means ALL relative-deadline, evidenced-contract and applicable permit conditions.
+  let lastDate := if homeCgtSixMonthRegion j then "2026-11-09" else "2026-09-09"
+  if boolField j "homeCgtTransitionQualified" && dt ≤ lastDate then some 0 else some rate
+
+def homeCgt (j : Json) (d : Disposal) (surchargeBp : Int := 0) : Int :=
   let gain := d.proceeds - d.cost - d.costs
   if gain ≤ 0 then 0 else
   let homes := intField j "homesOwned" 1 - pos (intField j "registeredRentalHomes")
   let resid := natField j "residedMonths" d.heldMonths
-  let oneHome := homes ≤ 1 && d.heldMonths ≥ 24 && (!(boolField j "regulatedArea") || resid ≥ 24)
+  let acquiredRegulated := boolField j "acquisitionRegulatedArea" (boolField j "regulatedArea")
+  let oneHome := surchargeBp == 0 && homes ≤ 1 && d.heldMonths ≥ 24 && (!acquiredRegulated || resid ≥ 24)
   if oneHome && d.proceeds ≤ 1200000000 then 0 else
   let g1 := if oneHome then gain * (d.proceeds - 1200000000) / d.proceeds else gain
-  let taxable := pos (g1 - ltDeduction g1 (d.heldMonths / 12) (resid / 12) oneHome - 2500000)
-  let t := if d.heldMonths < 12 then taxable * 70 / 100 else if d.heldMonths < 24 then taxable * 60 / 100 else t55 taxable
+  -- 소득세법95(2): 제104조제7항 각 호에 따른 자산은 장기보유 특별공제에서 제외.
+  let deduction := if surchargeBp > 0 then 0 else ltDeduction g1 (d.heldMonths / 12) (resid / 12) oneHome
+  let taxable := pos (g1 - deduction - 2500000)
+  let ordinary := t55 taxable + taxable * surchargeBp / 10000
+  let short := if d.heldMonths < 12 then taxable * 70 / 100 else if d.heldMonths < 24 then taxable * 60 / 100 else 0
+  let t := max ordinary short
   t + t / 10
 
 def cgtCharges (g : CanonGlobal) : List Charge :=
@@ -93,10 +134,17 @@ def cgtCharges (g : CanonGlobal) : List Charge :=
   g.disposals.zipIdx.filterMap fun (d, i) =>
     let j := rs.getD i Json.null
     if d.kind == .home && has j "homesOwned" then
-      some (flatCharge .pit s!"양도소득세·지방소득세 (disposal {i + 1}, home)" (homeCgt j d) (base := d.proceeds - d.cost - d.costs)
-        (event := s!"disposal {i + 1}")
-        (statute := "소득세법 89조 1항 3호, 95조 2항, 103조, 104조, 55조; 시행령 154조, 155조 20항, 160조; 지방세법 103조의3 (10 %)"))
+      (homeCgtSurcharge g j d).map fun bp =>
+        flatCharge .pit s!"양도소득세·지방소득세 (disposal {i + 1}, home)" (homeCgt j d bp) (base := d.proceeds - d.cost - d.costs)
+          (event := s!"disposal {i + 1}")
+          (statute := s!"소득세법 89조 1항 3호, 95조 2항, 103조, 104조, 55조; 시행령 154조, 155조 20항, 160조, 167조의3/10; 지방세법 103조의3 (10 %); {g.year} surcharge {bp}bp")
     else none
+
+def cgtNotes (g : CanonGlobal) : List String :=
+  let rs := jArr g.raw "disposals"
+  (g.disposals.zipIdx.filter fun (d, i) => d.kind == .home && has (rs.getD i Json.null) "homesOwned" &&
+    (homeCgtSurcharge g (rs.getD i Json.null) d).isNone).map fun (_, i) =>
+      s!"1100 KR home capital gain (disposal {i + 1}): actual valid same-year disposal date required; 2026 multi-home suspension and transition cannot be determined; not computed"
 
 /-! ## 종합부동산세 -/
 
@@ -230,54 +278,112 @@ def wrap (f : Family) : Family :=
   else if f.name == "4400 취득세" then wrapAcq f else f
 
 
-/-! ## 기초연금 (kernel 2.18.0 benefits channel)
-
-기초연금법 3조 (selection: 65 or over, 소득인정액 at most the 선정기준액), 5조 (기준연금액; for a National Pension
-recipient: (기준연금액 − 2/3 × A급여액) + 부가연금액 (half the 기준연금액), at least the 부가연금액 and at most the
-기준연금액; the full 기준연금액 when the National Pension benefit is at most 150 % of it, and 250 % of the 기준연금액 less
-that benefit when larger), 8조 (20 % less each when both spouses receive it); 시행령 2조-4조 (소득인정액: 70 % of earned
-income above the work deduction, other income, and property converted at 4 % a year after the basic deduction), for a
-line that claims it (`basicPension` true on the line or household). Inputs on the adult: `nationalPensionBenefit`
-(monthly), `nationalPensionA` (the A급여액, monthly; default half the benefit). Parameters (2025): 기준연금액 342,510
-a month; 선정기준액 2,280,000 single, 3,648,000 couple; work deduction 1,120,000 a month; property deduction 135,000,000
-(large city) and financial 20,000,000. **Unverified**: the act's text on law.go.kr is served by script and was not
-obtained; the 2026 key keeps the 2025 parameters (the 2026 notice was not read).
+/-! ## 기초연금
+National benefit, claimed by basicPension. Official annual notices2025-4/2026-10 arts2/3/6,
+Act5(2) (January-December), Act8 and decrees34258/35948/36371 art11. Full dated original
+words, URLs, hashes and limits: owners/KR/BASIC_PENSION_LAW.md. No assumed municipal
+property deduction or assumed half-of-NPS A component. The caller can state actual
+statutory monthly household recognized income; complex property/income cases otherwise
+remain uncomputed. Ordinary asset-free wage/business/pension profiles use per-adult
+earned-income deductions. Legal pension exclusion/full-amount exceptions are separate facts.
 -/
 
 def bpBase : Int := 342510
-def bpAmount (nps a : Int) : Int :=
-  if nps ≤ bpBase * 3 / 2 then bpBase else
-  let f := bpBase - a * 2 / 3 + bpBase / 2
-  let g := bpBase * 5 / 2 - nps
-  min bpBase (max (bpBase / 2) (max f g))
+
+/-- 고시2025-4 제3조:34만2천5백1십원;2026-10 제3조:34만9천7백원. -/
+def bpBaseFor (year : Nat) : Int := if year == 2026 then 349700 else bpBase
+
+/-- 기초연금법24: 기초연금액 ... 산정 ... 10원 미만은 계산하지 아니한다.
+    Official2025/2026 guides pp5/118-122: component amounts and each recipient's payment. -/
+def bpWon10 (x : Int) : Int := pos x / 10 * 10
+
+def bpAmountFor (year : Nat) (nps a : Int) : Int :=
+  let b := bpBaseFor year
+  if nps ≤ bpWon10 (b * 3 / 2) then b else
+  -- Keep the2/3 subtraction exact until division; premature division of A can add a won.
+  let f := bpWon10 (pos (b * 3 - a * 2) / 3 + bpWon10 (b / 2))
+  let alternative := if nps ≤ b * 2 then bpWon10 (bpWon10 (b * 5 / 2) - nps) else 0
+  min b (max f alternative)
+
+def bpAmount (nps a : Int) : Int := bpAmountFor 2025 nps a
+
+def bpNonnegativeField (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let unit : Int := (10 : Int) ^ n.exponent
+    if n.mantissa ≥ 0 && n.mantissa % unit == 0 then some (n.mantissa / unit) else none
+  | _ => none
+
+def bpClaimed (g : CanonGlobal) : Bool := boolField g.raw "basicPension" || boolField g.household.raw "basicPension"
+
+/-- Complete statutory recognized income can include actual property, assessed values and regional deductions.
+    Without it, do not assign the large-city deduction to an unstated place. -/
+def bpRecognizedIncome (g : CanonGlobal) : Option Int :=
+  if has g.raw "basicPensionIncomeRecognizedMonthly" then bpNonnegativeField g.raw "basicPensionIncomeRecognizedMonthly" else
+  if g.assets.any (fun a => a.value > 0) || (jArr g.raw "incomes").any (fun j => intField j "amount" > 0) then none else
+  let as := jArr g.household.raw "adults"
+  if as.any (fun a => ["interest", "dividends", "rents", "capitalIncome"].any (fun k => intField a k > 0)) then none else
+  -- 고시6(2): 부부 각각의 근로소득에 대하여 ... 각각 산정한다 (both years).
+  let work := if g.year == 2026 then 1160000 else 1120000
+  let earned := as.foldl (fun total a => total + pos (intField a "wages" / 12 - work) * 7 / 10) 0
+  let other := as.foldl (fun total a => total + intField a "selfEmployment" / 12 +
+    intField a "pension" / 12 + intField a "nationalPensionBenefit") 0
+  some (earned + other)
 
 def basicPension : BenefitRule :=
   { name := "기초연금",
-    statute := "기초연금법 3조, 5조, 8조; 시행령 2조-4조 (2025 parameters; unverified)",
+    statute := "기초연금법3/5/6/7/8/24; 시행령4/10/11; 고시2025-4/2026-10 제2/3/6조; supplied statutory household facts",
     amount := fun g =>
-      if !(boolField g.raw "basicPension" || boolField g.household.raw "basicPension") then none else
-      let as := (arrField g.household.raw "adults").toList
+      if !bpClaimed g then none else
+      let as := jArr g.household.raw "adults"
+      let married := boolField g.household.raw "married"
+      -- Act3(1): absent or unreadable completed age cannot establish the65-year condition.
+      if as.isEmpty || as.any (fun a => (bpNonnegativeField a "age").isNone) then none else
+      if as.length > 2 || (as.length == 2 && !married) || (as.length == 1 && married) then none else
+      let couple := as.length == 2 && married
+      -- Act3(3): legally excluded occupational pension recipient and spouse; exceptions need separate classification.
+      if as.any (fun a => boolField a "basicPensionExcluded") then some 0 else
       let el := as.filter fun a => intField a "age" 0 ≥ 65
       if el.isEmpty then some 0 else
-      let couple := as.length == 2 && boolField g.household.raw "married"
-      let wagesM := as.foldl (fun s a => s + intField a "wages") 0 / 12
-      let otherM := as.foldl (fun s a => s + intField a "selfEmployment" + intField a "pension" + intField a "nationalPensionBenefit" * 12) 0 / 12
-      let fin := g.assets.foldl (fun s a => s + (if [AssetKind.deposits, .listedShares, .bonds].contains a.kind then a.value else 0)) 0
-      let prop := g.assets.foldl (fun s a => s + pos (a.value - a.debt)) 0
-      let conv := pos (prop - 135000000 - min fin 20000000) * 4 / 100 / 12
-      let ria := pos (wagesM - 1120000) * 7 / 10 + otherM + conv
-      if ria > (if couple then 3648000 else 2280000) then some 0 else
-      let each := el.map fun a => bpAmount (intField a "nationalPensionBenefit") (intField a "nationalPensionA" (intField a "nationalPensionBenefit" / 2))
-      let tot := each.foldl (· + ·) 0
-      let tot2 := if couple && el.length == 2 then tot * 8 / 10 else tot
-      some (tot2 * 12) }
+      let b := bpBaseFor g.year
+      if el.any (fun a => intField a "nationalPensionBenefit" > bpWon10 (b * 3 / 2) &&
+        !boolField a "basicPensionFullAmount" && (bpNonnegativeField a "nationalPensionA").isNone) then none else
+      match bpRecognizedIncome g with
+      | none => none
+      | some ria =>
+        let cutoff := if g.year == 2026 then (if couple then 3952000 else 2470000)
+          else (if couple then 3648000 else 2280000)
+        if ria > cutoff then some 0 else
+        let each := el.map fun a =>
+          if boolField a "basicPensionFullAmount" then b else
+          bpAmountFor g.year (intField a "nationalPensionBenefit") (intField a "nationalPensionA")
+        let both := couple && el.length == 2
+        let reduced := each.map fun x => if both then bpWon10 (x * 8 / 10) else x
+        let total := reduced.foldl (· + ·) 0
+        -- 시행령11(1)/(2)/(5): income-boundary reduction and proportional minimum per recipient.
+        let pay := if ria + total ≤ cutoff then total else
+          if both then
+            let target := min total (max (2 * bpWon10 (b / 10)) (cutoff - ria))
+            reduced.foldl (fun acc x => acc + bpWon10 (min x (max (bpWon10 (b / 10)) (target * x / max 1 total)))) 0
+          else bpWon10 (min total (max (bpWon10 (b / 10)) (cutoff - ria)))
+        some (pay * 12) }
+
+def bpNotes (g : CanonGlobal) : List String :=
+  if bpClaimed g && (basicPension.amount g).isNone then
+    ["KR 기초연금: statutory household composition, recognized monthly income (including property/locality facts), or actual nationalPensionA required; not computed"]
+  else []
 
 #guard bpAmount 0 0 == 342510
-#guard bpAmount 513765 0 == 342510
-#guard bpAmount 800000 600000 == 171255
-#guard bpAmount 600000 300000 == 342510 - 200000 + 171255
+#guard bpAmount 513760 0 == 342510
+#guard bpAmount 513761 600000 == 342500
+#guard bpAmount 800000 600000 == 171250
+#guard bpAmount 600000 300000 == 313760
+#guard bpAmount 600000 300001 == 313750
+#guard bpAmountFor 2026 600000 300000 == 324550
 
-def withCover (m : GlobalModel) : GlobalModel := ({ m with families := m.families.map wrap ++ [family] }).withBenefits [basicPension]
+def withCover (m : GlobalModel) : GlobalModel :=
+  ({ m with families := m.families.map wrap ++ [family], unsupported := fun args g =>
+      m.unsupported args g ++ cgtNotes g ++ bpNotes g }).withBenefits [basicPension]
 
 def dated : DatedModel := { base := withCover KrGlobal.model, years := [withCover KrGlobal.Y2026.model] }
 

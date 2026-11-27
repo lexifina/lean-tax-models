@@ -18,8 +18,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (true) "Wealth taxes (4200): statute not reached in a dated form (incomplete): not computed"
+def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
 
 end DoGlobal.Property

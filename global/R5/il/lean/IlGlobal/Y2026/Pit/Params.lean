@@ -68,8 +68,8 @@ def dividendRate : Int := 2500
 1 January 2026, so 7,522 is the amount of 2025. Confirmed in round D2 from the NII's dated table "שכר ממוצע לפי
 סעיפים 1 ו-2 לחוק הביטוח הלאומי" (btl.gov.il, src/btl/d2/avg_wage.html, fetched 2026-11-20): from 1.01.2025 the average
 wage under s. 2 for contributions ("דמי ביטוח") is 12,536 (change 0.0); 60 % x 12,536 = 7,521.6 -> 7,522. -/
--- Y2026: 60 % x 13,769 (s. 2 average wage from 1.1.2026, NII table)
-def reducedBandMonth : Int := 8261
+-- Y2026: NI Law s. 334(a), CPI-indexed reduced band; NII 2026 employee rates table: 7,703 from 1.1.2026
+def reducedBandMonth : Int := 7703
 
 /-- NI Law s. 348 (א) with לוח י״א: income above "הסכום המרבי" (5 x the basic amount a month) is not counted. The NII's
 dated table "הסכום הבסיסי לחישוב קצבאות" (src/btl/d2/basic_amount.html, fetched 2026-11-20): from 1.01.2025 "סכום בסיסי

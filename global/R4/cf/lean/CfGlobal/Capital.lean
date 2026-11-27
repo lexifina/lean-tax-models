@@ -1,6 +1,6 @@
 import R4Common
 
-/-! # CF 2025: Capital (P3-P7; generated from specs/pkgs/cf.json)
+/-! # CF 2025: Capital (P3-P7; generated from specs/pkgs/cf.json and owners/CF/generators/capital_housing_config.json)
 
 IRPP on income from movable capital, dividends (15 % of gross) (CGI 2017, official edition updated 2023 (DGID), art. 84 (LF 2025 OCR pp. 1-60 checked: art. 84 not amended; the rest of LF 2025 not read)): art. 84: the IRPP due on income from movable capital received by individuals is liquidated at 15 % of the gross income distributed; art. 116: withheld at source monthly by the payer.
 
@@ -15,8 +15,21 @@ def ircmDiv : Family :=
 def ircmDivT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 #guard ((ircmDiv.run [] ircmDivT []).map (·.due)) == [150000]
 
+/-- CGI 2023 art. 53: "les intérêts de compte d’épargne logement pour les sommes inscrites
+sur les comptes concernés" are exempt. The input identifies the account category; the 2025 and
+2026 finance laws continue earlier taxes subject to amendments, not all verified. -/
+def housingSavingsInterest (f : Family) : Family :=
+  { f with run := fun args g prev =>
+    let exemptEvents := ((arrField g.raw "incomes").toList.zipIdx.filter
+      (fun (j, _) => strField j "interestType" == "housingSavings")).map
+        (fun (_, i) => s!"income {i + 1} (interest)")
+    (f.run args g prev).map fun ch =>
+      if exemptEvents.contains ch.event then
+        { ch with relieved := 0, gross := 0, credit := 0, due := 0, statute := "CGI art. 53: housing-savings account interest" }
+      else ch }
+
 def ircmInt : Family :=
-  R4.finalWhtFamily .interest "IRPP on income from movable capital, interest on claims, deposits and current accounts (15 %)" 1500 "CGI 2017 (edition 2023) art. 49-50, 84"
+  housingSavingsInterest (R4.finalWhtFamily .interest "IRPP on income from movable capital, interest on claims, deposits and current accounts (15 %)" 1500 "CGI 2017 (edition 2023) art. 49-50, 84")
 
 def ircmIntT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .interest, amount := 1000000 }] }
 #guard ((ircmInt.run [] ircmIntT []).map (·.due)) == [150000]

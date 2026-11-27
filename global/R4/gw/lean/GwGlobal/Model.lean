@@ -15,7 +15,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry GwTax.country) with
     families := [vat], unsupported,
-    notes := ["Guinea-Bissau 2025 (R4): Lei n.º 4/2022 (Código do IVA, 4.º Suplemento ao Boletim Oficial n.º 8, 25 Feb 2022), which repeals the Código do IGV (Lei n.º 16/97); the date from which the IVA is actually applied is not stated in the texts held; OGE laws 2023-2025 not read"] } : GlobalModel).withCustoms [tariff]
+    notes := ["Guinea-Bissau 2025 (R4): Lei n.º 4/2022 (Código do IVA, Boletim Oficial n.º 8, fourth supplement, 25 February 2022); Despacho n.º 130/GMF/2024, provision 1, dated 31 October 2024, sets nationwide IVA implementation to 1 January 2025. Complete subsequent amendments remain unverified. The separate 2026 plan retains its explicit unverified carry."] } : GlobalModel).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

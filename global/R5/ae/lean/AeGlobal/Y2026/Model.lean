@@ -9,12 +9,17 @@ import AeGlobal.Y2026.Consumption
 | 2025 family | 2026 |
 |---|---|
 | 5111 VAT, 5121 excise | changed: CD 197/2025 sugar tiers, carbonated drinks out; VAT kept | `Y2026.Consumption` |
-| PIT and every other family | unknown |
+| 1200 Corporate Tax | same: FTA consolidated FDL 47/2022 and amendments, file served 23.11.2026 |
+| 2200 GPSSA employer contribution | same: official GPSSA FAQ captures in 2026 repeat the held 2025 terms; implementing regulation limits remain open (B) |
+| 3000 MoHRE work-permit fee | carried forward, 2026 unverified (C) |
+| 3000 Dubai labour-housing fee | same: Dubai Municipality Local Order 102/1996, official page listing captured 26.11.2026 |
+| 4100 Dubai housing fee | same: secondary-only rate and incidence evidence (B) |
+| 4400 Dubai Land Department fee | same: current DLD page plus secondary rate evidence (B) |
+| PIT | same: no personal income tax; FTA guidance, 2026 review (B) |
 -/
 
 namespace AeGlobal.Y2026
 open TaxKernel TaxKernel.Global
-
 
 set_option linter.unusedVariables false in
 def y26StaticRaw (j : Lean.Json) : Lean.Json :=
@@ -24,10 +29,9 @@ def y26StaticRaw (j : Lean.Json) : Lean.Json :=
 
 def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
   { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
-
+set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 VAT, 5121 excise tax" => .replace AeGlobal.Y2026.consumptionFamilies26
   | "1200 Corporate Tax" =>
     .same "the FTA consolidation of FDL 47/2022 \"and its amendments\" (amendments to FDL 40/2024; file dated 24.10.2025) is still the one the FTA serves on 2026-11-23 (same SHA-256 as copy of 7.5.2026)"
   | "2200 GPSSA employer contribution" =>
@@ -36,6 +40,9 @@ def familyYear (n : String) : FamilyYear :=
     .same "DLD sale-registration page (dubailand.gov.ae, updated 19.11.2026) now renders its fees by script (no fee text in the HTML; no archived copy after 14.9.2025). Secondary (flagged): PwC WWTS UAE, last reviewed 9.9.2026: Dubai land registration fee 4 % of the value on a third-party sale."
   | "4100 Dubai housing fee" =>
     .same "secondary only (flagged): PwC WWTS UAE Individual - Other taxes, last reviewed 9.9.2026, still gives the Dubai housing fee at 5 % of the annual rent for residential property (tenants, or owners if no tenant), as in the 2025 source. No Dubai Local Order read."
+  | "3000 Dubai labour-housing fee" =>
+    .same "Dubai Municipality Local Order 102/1996 (Dubai Emirate local rule): official Arabic text remains listed on the Municipality document page dated 12.12.2024 and captured 26.11.2026; the page lists no amendment or repeal; operative order effective 1.6.1996. Original Arabic PDF SHA-256 5a0603b17a55f3c3b279ae7d12d087d70b27694afd739b69e174918b34e00638 (B; no consolidated amendment history located)"
+  | "5111 VAT, 5121 excise tax" => .replace AeGlobal.Y2026.consumptionFamilies26
   | "3000 MoHRE work-permit fee" => .replace ((AeGlobal.model.families.filter (·.name == "3000 MoHRE work-permit fee")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
@@ -49,7 +56,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["United Arab Emirates 2026: kernel 2.10.0 dated model; family statuses in AeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => AeGlobal.Y2026.unsupported26 g }
+    unsupported := fun args g => AeGlobal.Y2026.unsupported26 g ++ AeGlobal.corporatePensionUnsupported g ++ AeGlobal.otherUnsupported g }
 
 def model : GlobalModel := AeGlobal.model.forYear plan
 

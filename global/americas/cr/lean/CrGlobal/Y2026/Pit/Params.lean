@@ -25,6 +25,8 @@ open TaxKernel
 /-- Decreto 44772-H art. 1 (Ley 7092 art. 33): monthly salary scale 2025: "hasta ¢ 922.000,00 ... no estarán
 sujetas"; "exceso de ¢ 922.000,00 ... y hasta ¢1.352.000,00 ... diez por ciento"; "... hasta ¢ 2.373.000,00 ...
 quince por ciento"; "... hasta ¢ 4.745.000,00 ... veinte por ciento"; "exceso de ¢ 4.745.000,00 ... veinticinco". -/
+-- Y2026 (owncr): Decreto 45333-H art. 1
+def salaryExemptMonth : Int := 918000
 def salaryScale : Schedule :=
   -- Y2026: Decreto 45333-H art. 1
   Schedule.ofList [(0, 0), (918000, 1000), (1347000, 1500), (2364000, 2000), (4727000, 2500)]
@@ -37,9 +39,17 @@ def creditSpouseMonth : Int := 2590
 
 /-- Decreto 44772-H art. 4 (Ley 7092 art. 15 c): annual scale for personas físicas con actividades lucrativas:
 4.094.000 exempt; 10 % to 6.115.000; 15 % to 10.200.000; 20 % to 20.442.000; 25 % above. -/
+-- Y2026 (owncr): Decreto 45333-H art. 4 / Ley 10667
+def profitExemptYear : Int := 6244000
 def profitScale : Schedule :=
   -- Y2026: Ley 10667 / Decreto 45333-H, personas físicas con actividad lucrativa
   Schedule.ofList [(0, 0), (6244000, 1000), (8329000, 1500), (10414000, 2000), (20872000, 2500)]
+/-- Ley 7092 art. 15 c) (added Ley 8114 art. 21 b)): reduce the 2026 SE exempt band (¢6.244.000) by Title II exempt
+amount already used on salary/pension; if exceeded, the first band is taxed at 10 % (subinciso ii). -/
+def profitScaleFor (title2ExemptUsed : Int) : Schedule :=
+  let ex := pos (profitExemptYear - pos title2ExemptUsed)
+  if ex == 0 then Schedule.ofList [(0, 1000), (8329000, 1500), (10414000, 2000), (20872000, 2500)]
+  else Schedule.ofList [(0, 0), (ex, 1000), (8329000, 1500), (10414000, 2000), (20872000, 2500)]
 /-- Decreto 44772-H art. 5: annual credits "Por cada hijo ... ¢20.640,00 anuales"; "Por el cónyuge ... ¢ 31.200,00". -/
 -- Y2026: 12 x the 2026 monthly credits
 def creditChildYear : Int := 20520

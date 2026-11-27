@@ -31,12 +31,26 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "Droit d'accise produits du tabac", advBp := 3500, vatBp := 1800, imported := some false, statute := "CGI art. 435 I a (35 %)" } ]
 /-- OfficialGuinea LawL2021/032 CGI435/436III-IV: domesticbeer/wine12percent,spirits15percent,tobacco35percent ofcertifiedex-factorypriceexcludingVAT withrequiredarms-lengthadjustmentalreadyestablished. LF2023/2024/2025searched,noexciseamendmentfound. Noimporttarifforfuelclaim. https://journal-officiel.sgg.gov.gn/textes-officiels/lois/2021/Guinee-Loi-2021-32.pdf Caller supplies the complete legal base and stated classification. -/
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
-  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+  -- 2026: DGI Précis fiscal 10 avril 2026 §5.2, CGI 435/436 III-IV: "Pour les produits fabriqués en Guinée, la base d’imposition correspond au prix de vente ex-usine hors TVA. Ce prix doit correspondre à ceux du marché. ... produits du tabac et produits du vapotage : 35 % ... bières et boissons maltées (malta) : 12 % ... vins : 12 % ... spiritueux : 15 %". https://dgi.gov.gn/wp-content/uploads/2026/04/Guinee-Precis-fiscal-2026.04.10-VF-2.docx
+  -- Generated from owners/GN/excise_2026_overlay.json; late-2026 amendment unread.
+  if (g.year != 2025 && !(g.year == 2026 && x.date >= "2026-04-10" && x.date <= "2026-09-30")) || s.amount < 0 || s.quantity < 0 then none else
   if x.imported || x.sub != "statutoryExciseValue" then none else
   if s.good == .beer || s.good == .wine then some (divR .down (s.amount * 12) 100)
   else if s.good == .spirits then some (divR .down (s.amount * 15) 100)
   else if s.good == .cigarettes then some (divR .down (s.amount * 35) 100)
   else none
+
+/-- A 2025 declared domestic factory-value input with invalid numeric facts. -/
+def invalidDeclaredExcise2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
+  g.year == 2025 && !x.imported && x.sub == "statutoryExciseValue" &&
+  (s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes) &&
+  (decide (s.amount < 0) || decide (s.quantity < 0))
+
+/-- Input with a declared domestic factory value but no supported 2026 calculation. -/
+def unpricedDeclaredExcise2026 (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
+  g.year == 2026 && !x.imported && x.sub == "statutoryExciseValue" &&
+  (s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes) &&
+  (declaredDuty2025 g s x).isNone
 
 def declaredCharges2025 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
@@ -44,7 +58,9 @@ def declaredCharges2025 (g : CanonGlobal) : List Charge :=
     | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
         (event := "taxable release") (bearer := .consumer)
         (statute := "OfficialGuinea LawL2021/032 CGI435/436III-IV: domesticbeer/wine12percent,spirits15percent,tobacco35percent ofcertifiedex-factorypriceexcludingVAT withrequiredarms-lengthadjustmentalreadyestablished. LF2023/2024/2025searched,noexciseamendmentfound. Noimporttarifforfuelclaim. https://journal-officiel.sgg.gov.gn/textes-officiels/lois/2021/Guinee-Loi-2021-32.pdf")]
-    | none => R4.exciseCharges accises [s] (strList g.raw "importedGoods")
+    | none =>
+      if unpricedDeclaredExcise2026 g s x || invalidDeclaredExcise2025 g s x then []
+      else R4.exciseCharges accises [s] (strList g.raw "importedGoods")
 
 def excise : Family :=
   { (R4.exciseFamily "Droits d'accises (produits fabriqués en Guinée)" accises) with run := fun _ g _ => declaredCharges2025 g }
@@ -57,7 +73,15 @@ def excise : Family :=
 -- CGI art. 435 I a (35 %): 10000 paid for 1 unit(s) at 0 % vol → 2196
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Droit d'accise produits du tabac", advBp := 3500, vatBp := 1800, imported := some false, statute := "CGI art. 435 I a (35 %)" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [2196]
 
+def companyConsumptionNotes (g : CanonGlobal) : List String :=
+  if g.companyOnly && (arrField g.raw "consumption").any
+      (fun j => intField j "amount" != 0 || intField j "quantity" != 0)
+  then ["Company consumption inputs: not parsed; consumption taxes not computed"] else []
+
 def consumptionNotes (g : CanonGlobal) : List String :=
+  companyConsumptionNotes g ++
+  (if (consumptionX g).any (fun (s,x) => invalidDeclaredExcise2025 g s x)
+   then ["Excise: declared domestic factory value has invalid amount or quantity; not computed"] else []) ++
   if g.consumption.isEmpty then [] else
   ["Guinea: CGI 2021 (LF 2025 not held); VAT exemptions not read", "CGI art. 435 II: imported goods bear the customs tariff's excise rates (not held): only locally made goods are charged here; soft drinks, water and juices are at 0 % (art. 435 I f-h)"]
 

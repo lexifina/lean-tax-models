@@ -33,9 +33,28 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
     (toJson (intField j "exemptIncome" + deduction))).setObjVal! "dividendsReceived" (toJson (0 : Int))
   { g with company := parseCompany j', raw := g.raw.setObjVal! "company" j' }
 
+/-- Income and disposal items are not priced by the CM families. -/
+def incomeRecordNotes (g : CanonGlobal) : List String :=
+  if g.entity != .household then [] else
+  (if g.incomes.any (fun i => i.kind == .services && i.amount != 0) then
+    ["household service income records are not computed"] else []) ++
+  (if g.incomes.any (fun i => i.kind == .selfEmployment && i.amount != 0) then
+    ["household self-employment income records are not computed"] else []) ++
+  (if g.incomes.any (fun i => i.kind == .royalty && i.amount != 0) then
+    ["household royalty income records are not computed"] else []) ++
+  (if g.disposals.any (fun d =>
+    (d.kind == .listedShares || d.kind == .unlistedShares || d.kind == .bonds) &&
+      (d.proceeds != 0 || d.cost != 0 || d.costs != 0)) then
+    ["household securities disposal gains are not computed"] else []) ++
+  (if g.disposals.any (fun d =>
+    (d.kind == .home || d.kind == .realEstate || d.kind == .land) &&
+      (d.proceeds != 0 || d.cost != 0 || d.costs != 0)) then
+    ["household real-property disposal gains are not computed"] else [])
+
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map fun f =>
-      { f with run := fun args g prev => f.run args (adjust g) prev } }
+  let fs := m.families.map fun f =>
+    { f with run := fun args g prev => f.run args (adjust g) prev }
+  { m with families := fs, unsupported := fun args g => m.unsupported args g ++ incomeRecordNotes g }
 
 def wrapD (d : DatedModel) : DatedModel :=
   { base := wrap d.base, years := d.years.map wrap }

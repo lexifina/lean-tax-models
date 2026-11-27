@@ -12,8 +12,9 @@ namespace CnGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def inBeijing (g : CanonGlobal) : Bool :=
-  let region := strField g.raw "region"
-  region == "" || region == "CN-BJ"
+  -- 京人社发〔2024〕12号/〔2025〕11号/〔2026〕7号 item1: “本市”.
+  -- Both year families require the stated municipality; missing locality is unresolved.
+  strField g.raw "region" == "CN-BJ"
 
 /-- 2025 annual base: six months at each cited floor and cap. -/
 def base25 (w : Int) : Int :=
@@ -92,14 +93,16 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => a.wages > 0) then ["medical and work-injury contributions, including injury-industry classification, are not modelled; housing provident fund is not a tax"] else [])
-  ++ (if gdUnemployment g then ["Guangdong unemployment2025: finalaggregatebase, eligibility, wagecomponents,localfloors/caps andperiods supplied. Other legacy household employer components retain Beijing assumptions; company pension/medical/injury remain unrepresented by this profile."] else [])
+  ++ (if gdUnemployment g then ["Guangdong unemployment2025: finalaggregatebase, eligibility, wagecomponents,localfloors/caps andperiods supplied. Beijing employer components require region CN-BJ; company pension/medical/injury remain unrepresented by this profile."] else [])
   ++ (if g.year == 2025 && (g.raw.getObjValAs? Bool "cnGdSelfPensionEnrolled").toOption.getD false then
     ["Guangdong voluntary own-account pension: one caller-qualified registeredperson under2021Measuresarts2-5, no simultaneousemployeeinsurance. Region groups and1..6months perhalfyear, chosenminimum/maximum/fixedbase; eligibility not inferred from age or income. Invalidprofile produces no selfcharge. Monthlypaymentrounding anddeductioncoordination unresolved; legacyPITcontributioninputs unchanged."] else [])
+  ++ (if g.entity != .company && g.household.adults.any (fun a => a.wages > 0) && strField g.raw "region" == ""
+      then ["2200 incomplete: region is absent or invalid; Beijing employer pension and unemployment amounts are not computed"] else [])
   ++ (if g.household.adults.any (fun a => a.wages > 0) && strField g.raw "region" != "" && strField g.raw "region" != "CN-BJ"
       then ["2200 Beijing employer contribution parameters are not modelled for the supplied municipality (incomplete)"] else [])
 
 #guard base25 60000 == 83898
 #guard base25 1000000 == 426564
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [16000, 500]
+#guard (fam0.run [] { id := "t", raw := Lean.Json.mkObj [("region", Lean.Json.str "CN-BJ")], household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [16000, 500]
 
 end CnGlobal.Social

@@ -9,13 +9,32 @@ art. 8: registration fee on houses and land 0.5 % of the value.
 namespace VnGlobal.Property
 open TaxKernel TaxKernel.Global
 
+/-- Official consolidated Law 05/VBHN-VPQH (16 September 2024), arts. 2, 4,
+6(1),(3), 7(1),(3)-(5), 9-11: taxable land, not building market value.
+https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/9/42914/52138-1-20241145-114605-vbhn-vpqh.pdf
+A positive single-parcel flat profile declares the land-only base as area times
+that province or municipality's official per-square-metre land price, the
+applicable within-quota or flat use class, the taxpayer and no relief. -/
+def landTaxAssets (g : CanonGlobal) : List Asset :=
+  g.assets.filter (fun a => [.land, .home, .realEstate].contains a.kind)
+
+def flatLandProfile (g : CanonGlobal) : Bool :=
+  match landTaxAssets g with
+  | [a] => (g.year == 2025 || g.year == 2026) && a.assessed > 0 &&
+      !a.region.isEmpty && boolField g.raw "vnLandTaxFlatProfileConfirmed"
+  | _ => false
+
 def prop0 : PropertyTax :=
-  { name := "Thuế sử dụng đất phi nông nghiệp (0.03 %)", sched := Schedule.flat 3, ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.land, .home] }
+  { name := "Thuế sử dụng đất phi nông nghiệp (0.03 %)", sched := Schedule.flat 3,
+    ratioNum := 1, ratioDen := 1, exempt := 0,
+    kinds := [.land, .home, .realEstate] }
 
 def fam0 : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
-    run := fun _ g _ => 
-      prop0.charges g.assets "Luật 48/2010/QH12 art. 7" (level := .local) }
+    run := fun _ g _ =>
+      if flatLandProfile g then
+        prop0.charges (landTaxAssets g) "05/VBHN-VPQH (2024) arts. 2, 4, 6, 7, 9-11: confirmed single-parcel land base and flat class" (level := .local)
+      else [] }
 
 def duty0 : TransferDuty :=
   { name := "Lệ phí trước bạ (0.5 %)", sched := Schedule.flat 50, higherOfAssessed := true, kinds := [.home, .realEstate, .land] }
@@ -32,7 +51,11 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if (g.year == 2025 || g.year == 2026) && !(landTaxAssets g).isEmpty &&
+      !flatLandProfile g then
+    ["4100 incomplete: non-agricultural land assessment requires one parcel, a land-only statutory base from the named province or municipality, a confirmed flat use or quota class, and relief status; amount not computed"]
+  else []
 
 #guard duty0.amount { kind := .home, price := 1000000000 } == 5000000
 

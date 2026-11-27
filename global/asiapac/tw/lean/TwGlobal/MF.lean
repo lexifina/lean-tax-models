@@ -8,6 +8,8 @@ import TaxKernel.Global2
 # TW: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
 * Company `dividendsReceived`: Taiwan: dividends a domestic profit-seeking enterprise receives from another domestic company are not counted in its taxable income (所得稅法 第42條 第1項).
+* Declared qualifying domestic company disposals: IncomeBasicTaxAct12(1)(3)(1), RecognitionRules2-6 (2021 text through2026-06-08; revised2026-06-09), SecuritiesGain/LossAuditRules2-5. Four supplied qualification flags, matching valid transaction year, and the pre2026-06-09 property/capital condition are required. Recognition validity and registered age are supplied facts; no automatic approval or renewal.
+Official sources: https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340115 ; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340161 ; https://law.moj.gov.tw/LawClass/LawOldVer.aspx?pcode=G0340161&lnndate=20210414&lser=001 ; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340117 . Dates, original quotations, SHA256 and limitations: owners/TW/LAW_NOTES.md. Owner generator input: owners/TW/amt_inputs/MF/work/cfg/tw.json.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -76,7 +78,31 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025") then (let gs := isum ((g.disposals.filter (fun d => d.kind == .unlistedShares)).map (·.gain));
+  (if (m.year == "2025") then (-- IncomeBasicTaxAct12(1)(3)(1): 「國內高風險新創事業公司」,
+  -- 「交易時該公司設立未滿五年者，免予計入」; RecognitionRules2-6.
+  -- Before2026-06-09: 「房屋、土地時價合計不得超過其實收資本額百分之五十」.
+  -- The2026-06-09 rules remove that property condition; prior recognition must remain valid.
+  -- SecuritiesGain/LossAuditRules2 excludes qualifying records from both gains and losses.
+  let rawDisposals := arrField g.raw "disposals";
+  let gs := isum ((g.disposals.zipIdx.filter (fun (d, i) =>
+    let fact := (rawDisposals[i]?).getD Json.null;
+    let date := strField fact "twTransactionDate";
+    let validDate := match date.splitOn "-" with
+      | [ys, ms, ds] =>
+        let month := ms.toNat?.getD 0;
+        let day := ds.toNat?.getD 0;
+        let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31];
+        ys == m.year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12 &&
+          day >= 1 && day <= (days[month-1]?).getD 0
+      | _ => false;
+    let propertyCondition := dateKey date >= 20260609 ||
+      (intField fact "twIssuerPaidUpCapital" (-1) >= 0 &&
+       intField fact "twIssuerDomesticPropertyValue" (-1) >= 0 &&
+       2 * intField fact "twIssuerDomesticPropertyValue" (-1) <= intField fact "twIssuerPaidUpCapital" (-1));
+    let qualified := validDate && propertyCondition &&
+      boolField fact "twDomesticIssuer" false && boolField fact "twIssuerUnderFiveYears" false &&
+      boolField fact "twValidPriorStartupRecognition" false && boolField fact "twStartupConditionsSatisfied" false;
+    d.kind == .unlistedShares && !qualified)).map (fun (d, _) => d.gain));
   if gs ≤ 0 then [] else
   let det := (match (m.pit args (m.route g)).getObjVal? "detail" with | .ok d => d | _ => Json.null);
   let t := intField det "taxBeforeCredits";
@@ -85,7 +111,31 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
   let bt := pct 2000 (pos (ni + gs - 7500000));
   if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 114年度扣除金額 750萬元: etax.nat.gov.tw 個人所得基本稅額 (115-04-27)")] else []) else [])
-  ++ (if (m.year == "2026") then (let gs := isum ((g.disposals.filter (fun d => d.kind == .unlistedShares)).map (·.gain));
+  ++ (if (m.year == "2026") then (-- IncomeBasicTaxAct12(1)(3)(1): 「國內高風險新創事業公司」,
+  -- 「交易時該公司設立未滿五年者，免予計入」; RecognitionRules2-6.
+  -- Before2026-06-09: 「房屋、土地時價合計不得超過其實收資本額百分之五十」.
+  -- The2026-06-09 rules remove that property condition; prior recognition must remain valid.
+  -- SecuritiesGain/LossAuditRules2 excludes qualifying records from both gains and losses.
+  let rawDisposals := arrField g.raw "disposals";
+  let gs := isum ((g.disposals.zipIdx.filter (fun (d, i) =>
+    let fact := (rawDisposals[i]?).getD Json.null;
+    let date := strField fact "twTransactionDate";
+    let validDate := match date.splitOn "-" with
+      | [ys, ms, ds] =>
+        let month := ms.toNat?.getD 0;
+        let day := ds.toNat?.getD 0;
+        let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31];
+        ys == m.year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12 &&
+          day >= 1 && day <= (days[month-1]?).getD 0
+      | _ => false;
+    let propertyCondition := dateKey date >= 20260609 ||
+      (intField fact "twIssuerPaidUpCapital" (-1) >= 0 &&
+       intField fact "twIssuerDomesticPropertyValue" (-1) >= 0 &&
+       2 * intField fact "twIssuerDomesticPropertyValue" (-1) <= intField fact "twIssuerPaidUpCapital" (-1));
+    let qualified := validDate && propertyCondition &&
+      boolField fact "twDomesticIssuer" false && boolField fact "twIssuerUnderFiveYears" false &&
+      boolField fact "twValidPriorStartupRecognition" false && boolField fact "twStartupConditionsSatisfied" false;
+    d.kind == .unlistedShares && !qualified)).map (fun (d, _) => d.gain));
   if gs ≤ 0 then [] else
   let det := (match (m.pit args (m.route g)).getObjVal? "detail" with | .ok d => d | _ => Json.null);
   let t := intField det "taxBeforeCredits";

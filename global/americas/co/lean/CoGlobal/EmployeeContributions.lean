@@ -1,0 +1,213 @@
+import CoTax.Basic
+import CoGlobal.Y2026.Pit.Basic
+import TaxKernel.Global2.MultiYear
+import CoGlobal.PaidPensionHealth
+
+/-! # Resident employee assessment, 2025 and 2026
+
+Official copies, URLs, dates, hashes and conditions: and FIXES.md.
+Ley100/1993 art18: "En ningún caso el ingreso base de cotización podrá ser inferior
+a un salario mínimo legal mensual vigente"; ceiling "veinticinco (25) salarios mínimos".
+Art204: "a cargo del empleado del 4%". Decreto4982/2007 art1: "será del 16% del
+ingreso base de cotización"; Ley100 art20: workers pay "el 25% restante".
+Art20 solidarity: "igual o superior a cuatro (4)"; upper addition "superiores a 20
+smlmv de 1%". The exact 20-SMMLV endpoint retains the 19-to-20 addition of 0.8%.
+2025: Decreto1572/2024 art1, "un millón cuatrocientos veintitrés mil quinientos pesos
+($1.423.500)". 2026: Decreto1469/2025 art1 and transitional Decreto0159/2026 art1,
+"un millón setecientos cincuenta mil novecientos cinco pesos ($1.750.905)".
+
+The existing w5Contrib profile represents ordinary remuneration over twelve full
+contribution months, without a subsidy, integral salary or multiple concurrent
+employers. Such other classifications and payment rounding are not determined here.
+Pension income-tax treatment is carried through; the separately declared
+pension profile assesses health and pensioner solidarity contributions.
+Vendored and generated PIT modules remain inputs.
+
+ET206(10): "El cálculo de esta renta exenta se efectuará una vez se detraiga del
+valor total de los pagos laborales recibidos por el trabajado, los ingresos no
+constitutivos de renta, las deducciones y las demás rentas exentas".
+Decreto2231/2023 art3 expressly includes ET336(3), second paragraph, in "Deducciones".
+DIAN Concept015492/2025 para10: "deben detraerse todos los factores de depuración";
+Concept017895/2026 para4: "la norma no establece limitación o exclusión alguna".
+Both rule years subtract the additional dependant deduction before computing
+the labour exemption, while retaining its separate position outside the general
+exemption/deduction ceiling. This order also applies to the existing alternate
+contribution profiles, without changing their contribution assessment.
+-/
+namespace CoGlobal.EmployeeContributions
+open TaxKernel TaxKernel.Global Lean
+
+def minimumWage (y : Nat) : Int := if y == 2026 then 1750905 else 1423500
+
+def contributions (y : Nat) (w : Int) : Int × Int :=
+  if w <= 0 then (0, 0) else
+  let s := minimumWage y
+  let ibc := max s (min (pos w / 12) (25 * s))
+  -- Compare the unrounded remuneration with each monthly-income threshold;
+  -- integer division of the contribution base must not postpone a rate boundary.
+  let solidarity := (if pos w >= 12 * 4 * s then 1000 else 0) +
+    (if pos w > 12 * 20 * s then 1000 else if pos w >= 12 * 19 * s then 800
+     else if pos w >= 12 * 18 * s then 600 else if pos w >= 12 * 17 * s then 400
+     else if pos w >= 12 * 16 * s then 200 else 0)
+  (12 * divR .halfUp (ibc * (4000 + solidarity)) 100000,
+   12 * divR .halfUp (ibc * 400) BP)
+
+/-- Law100/1993 art204 par5; MinSalud Resolution1271/2023 art1 item5:
+"A partir del año 2024": "1 SMLMV 4%", ">1 SMLMV y hasta 3 SMLMV 10%",
+">3 SMLMV 12%". Ordinary resident contributory pension, twelve equal monthly
+mesadas, declared by coOrdinaryPensionTwelveMonths=true. Additional/variable mesadas and special/foreign-health regimes require
+other facts. Below one SMMLV does not establish eligibility for the 4% tier.
+Original official sources, year minimum wages and hashes
+Existing annual whole-peso rounding retained; PILA payment rounding unresolved. -/
+def pensionHealth (y : Nat) (annual : Int) : Int :=
+  let amount := pos annual
+  let minimum := 12 * minimumWage y
+  let rate := if amount == minimum then 400
+    else if amount > minimum && amount <= 3 * minimum then 1000 else 1200
+  divR .halfUp (amount * rate) BP
+
+/-- Law100/1993 art27(2)(d), Law797/2003 art8:
+"mesada superior a diez (10) ... y hasta veinte (20) ... en un 1%";
+"más de veinte (20) ... en un 2%". Both 2025/2026 under the declared
+ordinary resident contributory pension, twelve equal mesadas profile.
+Current official text, year applicability and hashes: owners/CO/FIXES.md.
+Annual whole-peso rounding retained; income-tax classification and payment
+rounding require separate facts and are not determined by this assessment. -/
+def pensionSolidarity (y : Nat) (annual : Int) : Int :=
+  let amount := pos annual
+  let minimum := 12 * minimumWage y
+  let rate := if amount > 20 * minimum then 200
+    else if amount > 10 * minimum then 100 else 0
+  divR .halfUp (amount * rate) BP
+
+def originalPerson (y : Nat) (a : Adult) (i r d : Int) (deps : Nat) (pRate : Int) (w5 : Bool) : CoTax.Person :=
+  if y == 2026 then
+    let p := CoTax26.person pRate a.wages a.selfEmployment i r a.pension d deps w5 y
+    { incr := p.incr, grossGeneral := p.grossGeneral, exempt25 := p.exempt25,
+      depDed := p.depDed, limited := p.limited, depExtra := p.depExtra, general := p.general,
+      pension := p.pension, dividends := p.dividends, tax := p.tax,
+      divDiscount := p.divDiscount, social := p.social }
+  else CoTax.person pRate a.wages a.selfEmployment i r a.pension d deps w5
+
+/-- ET241: "Desde / hasta", " >1090 / 1700", " >4100 / 8670", " >18970 / 31000".
+An exact upper endpoint belongs to the preceding row in both 2025 and 2026.
+Official original table, annual UVT sources, dates and hashes: owners/CO/FIXES.md
+candidate12A and SOURCES.json. Existing half-up COP convention retained before
+declaration rounding. The already corrected 2026 function remains unchanged. -/
+def tax2412025 (base : Int) : Int :=
+  let rows := CoTax.art241Pesos.filter (fun r => r.lo == 0 || decide (r.lo < base))
+  divR .halfUp (cumTicks rows base) BP
+
+def normalizeTax (y : Nat) (p : CoTax.Person) : CoTax.Person :=
+  if y != 2025 then p else
+  let tax := tax2412025 (p.general + p.pension + p.dividends)
+  if tax == p.tax + p.divDiscount then p else
+  let discount := divR .halfUp
+    (pos (p.dividends - CoTax.uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP
+  { p with tax := pos (tax - min discount tax), divDiscount := min discount tax }
+
+/-- ET55/56 mandatory contributions are excluded before ET206(10), 336(3), 241. -/
+def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) : CoTax.Person :=
+  let (pc, hc) := contributions y a.wages
+  let incr := if w5 then pc + hc else p.incr
+  if incr == p.incr && p.depExtra == 0 then p else
+  let uvt := if y == 2026 then CoTax26.uvtFor y else CoTax.uvt
+  let afterIncr := pos (p.grossGeneral - incr)
+  let labourNet := pos (pos a.wages + pos a.selfEmployment - incr - p.depDed - p.depExtra)
+  let exempt25 := min (divR .down (labourNet * CoTax.exempt25Rate) BP)
+    (uvt * CoTax.exempt25CapUVT)
+  let limit := min (divR .down (afterIncr * CoTax.limitRate) BP) (uvt * CoTax.limitCapUVT)
+  let limited := min (exempt25 + p.depDed) limit
+  let general := pos (afterIncr - limited - p.depExtra)
+  let base := general + p.pension + p.dividends
+  let tax := if y == 2026 then CoTax26.tax241Y y base else tax2412025 base
+  let discount := divR .halfUp
+    (pos (p.dividends - uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP
+  { p with
+    incr, exempt25, limited, general, tax := pos (tax - min discount tax),
+    divDiscount := min discount tax, social := p.social - p.incr + incr }
+
+/-- ET387 par2(1-3), Law2411/2024 art2, effective8August2024:
+"hasta 18 años"; "entre 18 y 25 años" requires parent-financed certified formal
+or accredited technical education; over18 statutory physical/psychological
+dependency requires the designated health certificate. Both flags declare full
+qualification for the model's assigned claimant, including custody/support
+certification under Law2411 art3. Neither age nor a general disability input
+establishes these facts. Other relatives and claimant allocation remain outside
+the current child profile. Original URLs/hashes/words: owners/CO/FIXES.md. -/
+def qualifiedChildren (c : Canon) : Nat :=
+  let raw := (c.raw.getObjValAs? (Array Json) "children").toOption.getD #[]
+  (c.children.zipIdx.filter fun (child, i) =>
+    let record := (raw[i]?).getD Json.null
+    let education := (record.getObjValAs? Bool "coQualifiedEducationDependant").toOption.getD false
+    let dependency := (record.getObjValAs? Bool "coCertifiedDependentDisability").toOption.getD false
+    child.age <= 18 || (child.age <= 25 && education) || (child.age > 18 && dependency)).length
+
+def out (args : List String) (c : Canon) : Out :=
+  let old := if c.year == 2026 then CoTax26.out args c else CoTax.out args c
+  if !(c.year == 2025 || c.year == 2026) then old else
+  let oecd := args.contains "--oecd"
+  let pensionProfile := (c.bool? "coOrdinaryPensionTwelveMonths").getD false
+  let paidSelected := !oecd && PaidPensionHealth.selected c
+  let minimumAnnual := 12 * minimumWage c.year
+  let healthAssessment := sumInts (c.adults.map (fun a => pensionHealth c.year a.pension))
+  let paidQualified := paidSelected && PaidPensionHealth.qualified c minimumAnnual healthAssessment
+  let w5 := !oecd && (c.bool? "w5Contrib").getD true
+  let pRate := if oecd then CoTax.oecdPensionTenthBp else CoTax.pensionRateEmployeeTenthBp
+  let n := c.adults.length
+  let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  let legacyDeps := c.childrenUnder (CoTax.depChildMaxAge + 1)
+  let deps := qualifiedChildren c
+  let claimant : Nat := match c.adults with
+    | [a, b] => if b.wages > a.wages then 1 else 0
+    | _ => 0
+  let rows := (((c.adults.zip (sh c.interest)).zip (sh c.rentalIncome)).zip (sh c.dividends))
+  let originalPs := (rows.zipIdx).map fun ((((a, i), r), d), k) =>
+    originalPerson c.year a i r d (if k == claimant then deps else 0) pRate w5
+  let ps := (c.adults.zip originalPs).map fun (a, p) =>
+    let assessed := normalizeTax c.year (revise c.year a p w5)
+    let revised := if !paidSelected then assessed else
+      PaidPensionHealth.revise c minimumAnnual healthAssessment assessed
+        (fun base => if c.year == 2026 then CoTax26.tax241Y c.year base else tax2412025 base)
+    let pensionChange := if oecd || !pensionProfile then 0 else
+      pensionHealth c.year a.pension + pensionSolidarity c.year a.pension -
+        divR .halfUp (pos a.pension * CoTax.healthRatePensioner) BP
+    { revised with social := revised.social + pensionChange }
+  if !paidSelected && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
+    p.incr == q.incr && p.exempt25 == q.exempt25 && p.social == q.social && p.tax == q.tax && p.divDiscount == q.divDiscount) then old else
+  let detail := (old.detail.map fun (k, v) =>
+    let value : Option Int := match k with
+      | "taxableIncome" => some (sumInts (ps.map fun p => p.general + p.pension + p.dividends))
+      | "rentaLiquidaCedulaGeneral" => some (sumInts (ps.map (·.general)))
+      | "incr" => some (sumInts (ps.map (·.incr)))
+      | "exempt25" => some (sumInts (ps.map (·.exempt25)))
+      | "limitedExemptAndDeductions" => some (sumInts (ps.map (·.limited)))
+      | "dependantsDeduction" => some (sumInts (ps.map (·.depDed)))
+      | "dependantsExtra72UVT" => some (sumInts (ps.map (·.depExtra)))
+      | "dividendDiscount" => some (sumInts (ps.map (·.divDiscount)))
+      | _ => none
+    (k, value.map toJson |>.getD v)) ++
+      (if !paidSelected then [] else if paidQualified then
+        [Out.d "pensionHealthPaidINCR" ((PaidPensionHealth.paid c).getD 0),
+         Out.d "rentaLiquidaCedulaPensiones" (sumInts (ps.map (·.pension)))]
+       else [Out.dStr "pensionHealthPaidINCR" "uncomputed"])
+  { old with
+    incomeTax := sumInts (ps.map (·.tax)), employeeSocial := if oecd then old.employeeSocial else sumInts (ps.map (·.social)), detail,
+    unsupported := (if w5 then old.unsupported.filter (fun s =>
+      !s.startsWith "contributions: the 1-SMMLV" && !s.startsWith "año gravable 2026:")
+      else old.unsupported) ++ (if w5 then
+      ["Employee contribution profile: ordinary remuneration in twelve full months, no subsidised contribution, integral salary or concurrent employers; 1-25 current-year SMMLV base. Payment rounding unresolved; other pension-income and allowance qualifications retain the existing profile."] else []) ++
+      ["ET206(10): additional ET336(3) dependant deduction precedes the labour exemption; ET387/Law2411 child age19-25 requires declared qualified education, and over18 certified dependency requires its declared statutory facts. Existing highest-wage claimant retained; custody/support certification belongs to that claimant."] ++
+      (if !oecd && pensionProfile && c.adults.any (fun a => a.pension > 0) then
+        ["Pensioner contributions: declared ordinary resident contributory pension, twelve equal monthly mesadas; health under Law100 art204 par5 and MinSalud1271/2023 art1 item5, solidarity under Law100 art27(2)(d). Special/foreign regimes, additional or variable mesadas and below-minimum pension fractions require separate facts; existing annual rounding retained. Pension-income exclusion and payment proof require separate review."] else []) ++
+      (if !paidSelected then [] else PaidPensionHealth.notes c minimumAnnual healthAssessment) }
+
+def country : Country :=
+  { CoTax.country with year := "2025,2026", compute := out [], computeWith := out }
+
+def wrap (m : GlobalModel) : GlobalModel :=
+  { m with pit := fun args c =>
+      if c.raw == Json.null then m.pit args c else
+      (out args (if m.year == "2026" then { c with year := 2026 } else c)).toJson }
+
+end CoGlobal.EmployeeContributions

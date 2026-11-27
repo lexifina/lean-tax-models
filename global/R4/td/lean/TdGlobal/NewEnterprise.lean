@@ -1,0 +1,179 @@
+import TdGlobal.Corporate
+import TdGlobal.OutboundDividend
+import TdGlobal.Social
+import TdGlobal.Other
+import TaxKernel.Global2
+
+namespace TdGlobal.NewEnterprise
+open Lean TaxKernel TaxKernel.Global
+
+private inductive Treatment where
+  | ordinary | qualifying | unresolved (reason : String)
+
+private def formedYear (text : String) : Option Nat := do
+  let [ys, ms, ds] := text.splitOn "-" | none
+  if ys.length != 4 || ms.length != 2 || ds.length != 2 then none else
+    let year ← ys.toNat?
+    let month ← ms.toNat?
+    let day ← ds.toNat?
+    let lengths := [31, if isLeapYear year then 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if year > 0 && month > 0 && month ≤ 12 && day > 0 && day ≤ lengths.getD (month - 1) 0 then some year else none
+
+private def listed (year : Nat) (activity : String) :=
+  ["agriculture", "agroIndustry", "marketGardening", "livestock", "renewableEnergy", "informationAndCommunicationTechnology"].contains activity ||
+    (year == 2026 && ["audiovisual", "cinema", "publishing", "music", "visualArts", "design", "architecture", "videoGames"].contains activity)
+
+private def treatment (year : Nat) (g : CanonGlobal) : Treatment := Id.run do
+  if g.entity != .company then return .ordinary
+  let co := R4.companyJson g
+  let registered := (strField co "incorporatedIn").toUpper
+  let sectors := (companySectors g).getD []
+  let relevant := sectors.any (listed year)
+  if OutboundDividend.foreignState registered then return .ordinary
+  if (co.getObjVal? "priorNewEnterpriseRelief").isOk && optBoolField co "priorNewEnterpriseRelief" != some false then
+    return .unresolved "earlier beneficiary: remaining period and DGI decision not determined"
+  if !relevant && !(co.getObjVal? "incorporated").isOk then return .ordinary
+  let formed := formedYear (strField co "incorporated")
+  if formed.any (· < 2024) then return .ordinary
+  let sectorField := (co.getObjVal? "sector").toOption.getD .null
+  if let .arr entries := sectorField then
+    if entries.any (fun value => !value.getStr?.isOk) then return .unresolved "malformed activity list"
+  let outside := fun (sector : String) => ["commercialTrading", "bank", "insurer", "petroleum", "mining", "shipping"].contains sector || (year == 2025 && listed 2026 sector && !listed 2025 sector)
+  if !sectors.isEmpty && sectors.all outside then return .ordinary
+  if registered != "TD" then return .unresolved "formation under Chadian law not established"
+  let some first := formed | return .unresolved "creation date not established"
+  if first > year then return .unresolved "formation date after assessment year"
+  if first + 10 ≤ year then return .ordinary
+  if (co.getObjVal? "continuedTo").isOk || ((co.getObjVal? "formationKind").isOk && strField co "formationKind" != "newEntity") then
+    return .unresolved "continuation or reorganisation is not evidence of a newly created entity"
+  if !relevant || !sectors.all (listed year) then return .unresolved "mixed or insufficiently specified activities; allocation not verified"
+  return .qualifying
+
+def ordinaryCompany (year : Nat) (g : CanonGlobal) : Bool :=
+  match treatment year g with
+  | .ordinary => true
+  | _ => false
+
+private def cite := "LF 2026 art. 6 (LF 2020 art. 14 modifié par LF 2024 art. 6; ancien/nouveau); circulaire DGI 001/2024 §§12–18, entreprise nouvelle de droit tchadien."
+
+private def payrollFamily (name : String) := name == TdGlobal.taxeForfaitaire.name || name == TdGlobal.taxeApprentissage.name
+
+private def eligiblePart (name : String) (entry : Charge) :=
+  payrollFamily name || (name == TdGlobal.corporate.name && entry.oecd == .cit && entry.bearer == .entity && entry.event == "year") ||
+    (name == TdGlobal.patente.name && ["fixed duty", "additional centimes"].contains entry.event)
+
+private def industryOrEnergy (sector : String) := ["localProductProcessing", "energy", "renewableEnergy", "greenHydrogen", "thermalPower"].contains sector
+
+def profitRegime (g : CanonGlobal) : CorpRegime :=
+  if ((companySectors g).getD []).any industryOrEnergy then { TdGlobal.citR with sched := Schedule.flat 2500 } else TdGlobal.citR
+
+def outsideOrdinary (g : CanonGlobal) : Bool := Id.run do
+  if g.entity != .company then return false
+  let co := R4.companyJson g
+  let has := fun key => (co.getObjVal? key).isOk
+  let sectors := (companySectors g).getD []
+  if has "sector" then
+    let field := (co.getObjVal? "sector").toOption.getD .null
+    if sectors.isEmpty || sectors.any String.isEmpty || (field.getArr?.toOption.any (·.any (fun item => !item.getStr?.isOk))) then return true
+  if sectors.any industryOrEnergy && !sectors.all industryOrEnergy then return true
+  let ordinary := ["general", "commercialTrading", "bank", "telecom", "tourism", "shipping", "agriculture", "marketGardening", "livestock", "informationAndCommunicationTechnology", "audiovisual", "cinema", "publishing", "music", "visualArts", "design", "architecture", "videoGames"]
+  if !sectors.all (fun tag => industryOrEnergy tag || ordinary.contains tag) then return true
+  if has "profitRegime" && !["real", "simplified", "RRN", "RSI"].contains (strField co "profitRegime") then return true
+  if has "legalForm" && !["SA", "SARL", "SCA", "société anonyme", "société à responsabilité limitée"].contains (strField co "legalForm") then return true
+  if ["specialTaxConvention", "tdZesDeveloper", "minimumTaxExempt", "corporateTaxExempt"].any (fun key => has key && optBoolField co key != some false) then return true
+  return (has "taxResidenceCountry" && (strField co "taxResidenceCountry").toUpper != "TD") || g.company.turnover < 0
+
+private def profitTax (co : Company) : Option Int := do
+  let regime := TdGlobal.citR
+  let taxable := regime.taxableProfit co
+  if taxable % 20000 != 0 then none else
+    let schedule := if regime.isSmall co then regime.smallSched else regime.sched
+    let reduced := taxable / 2
+    let floor := taxable * 15 / 100
+    let regular := fun value => max floor (schedule.tax regime.round value)
+    let due := regular reduced
+    if regular (reduced / 20000 * 20000) == due then some due else none
+
+private def wrap (year : Nat) (original : Family) : Family :=
+  if !payrollFamily original.name && original.name != TdGlobal.corporate.name && original.name != TdGlobal.patente.name then original else
+    { original with
+      run := fun args g previous =>
+        let prior := original.run args g previous
+        match treatment year g with
+        | .ordinary =>
+          if original.name != TdGlobal.corporate.name then prior else if outsideOrdinary g then prior.filter (fun entry => !eligiblePart original.name entry)
+          else prior.map fun entry =>
+            if !eligiblePart original.name entry then entry else if ((companySectors g).getD []).any industryOrEnergy then
+              R4.citCharge (profitRegime g) TdGlobal.minT g.company "CGI art. 144 : IS ramené à 25 % ; circulaire 001/2024 §§6–7 : transformation industrielle de produits locaux ou énergie ; CGI arts. 143 et 149–152." (step := 20000)
+            else if year == 2026 then { entry with statute := (entry.statute.splitOn "; 2026:").head! ++ "; LF 2026 arts. 1er et 85 : maintien de l’IS ordinaire et du minimum fiscal." } else entry
+        | .unresolved _ => prior.filter fun entry => !eligiblePart original.name entry
+        | .qualifying => prior.filterMap fun entry =>
+          if !eligiblePart original.name entry then some entry else
+            if original.name == TdGlobal.corporate.name then
+              let taxable := TdGlobal.citR.taxableProfit g.company
+              (profitTax g.company).map fun due => charge .cit entry.tax entry.base (fun _ => taxable / 2) (fun _ => due) (statute := cite)
+            else some { entry with base := if entry.event == "additional centimes" then 0 else entry.base, relieved := 0, gross := 0, credit := 0, due := 0, statute := cite } }
+
+private inductive PayerRule where
+  | ordinary | embassy | domesticService | unresolved
+  deriving BEq
+
+private def payerRule (year : Nat) (row : Json) (aggregate : Bool) : PayerRule := Id.run do
+  let val := fun key => (row.getObjVal? key).toOption
+  let same := fun key expected => (val key).all (· == expected)
+  let kind := strField row "employerKind"
+  let form := if aggregate then strField row "legalForm" else strField row "employerLegalForm"
+  let embassy := kind == "foreignEmbassy" || form == "foreignEmbassy"
+  let servant := strField row "workerKind" == "domesticServant"
+  if !embassy && !servant then return .ordinary
+  if !(same "payrollYear" (toJson year)) || !(same "currency" (.str "XAF")) ||
+      !(same "multipleEmployers" (.bool false)) || (val "employers").isSome ||
+      !["workCountry", "payrollCountry"].all (fun key => (val key).isNone || (strField row key).toUpper == "TD") ||
+      !["financiallyAutonomousStateBody", "stateParticipation", "regie"].all (fun key => same key (.bool false)) then return .unresolved
+  if embassy then
+    if !(same "employerKind" (.str "foreignEmbassy")) || !(same (if aggregate then "legalForm" else "employerLegalForm") (.str "foreignEmbassy")) ||
+        !(same "directPayrollPayer" (.bool true)) || !(same "employmentAgency" (.bool false)) ||
+        ((val "sendingState").isSome && !OutboundDividend.foreignState (strField row "sendingState").toUpper) ||
+        ((val "missionHostCountry").isSome && (strField row "missionHostCountry").toUpper != "TD") then return .unresolved
+    return .embassy
+  if aggregate || !(same "directPayrollPayer" (.bool true)) || !(same "employmentAgency" (.bool false)) then return .unresolved
+  match (val "wagesInBusinessOverheads") with
+  | some (.bool true) => return .ordinary
+  | some (.bool false) => return .domesticService
+  | _ => return .unresolved
+
+private def payerEvents (year : Nat) (g : CanonGlobal) : List (String × PayerRule) := Id.run do
+  let checked := fun row aggregate =>
+    let rule := payerRule year row aggregate
+    if rule != .ordinary && ((g.raw.getObjVal? "currency").toOption.any (· != .str "XAF") ||
+        (g.entity == .household && (g.household.raw.getObjVal? "currency").toOption.any (· != .str "XAF"))) then PayerRule.unresolved else rule
+  if g.entity == .company then
+    if g.company.payroll ≤ 0 then return []
+    return [("payroll", checked (R4.companyJson g) true)]
+  if g.entity != .household then return []
+  let adults := arrField g.household.raw "adults"
+  return g.household.adults.zipIdx.filterMap fun (adult, index) =>
+    if adult.wages ≤ 0 then none else some (s!"adult {index+1}", checked (adults[index]?.getD .null) false)
+
+private def payerFamily (year : Nat) (family : Family) : Family :=
+  if family.name != TdGlobal.taxeForfaitaire.name then family else
+    { family with run := fun args g previous =>
+      let events := payerEvents year g
+      (family.run args g previous).filterMap fun entry =>
+        match events.lookup entry.event with
+        | some .unresolved => none
+        | some .embassy | some .domesticService =>
+          some { entry with relieved := 0, gross := 0, credit := 0, due := 0, statute := "CGI arts. 187–190, art. 188 I, 5° et 9° : ambassades étrangères ; gens de maison hors frais généraux des entreprises. Taxe forfaitaire de l’employeur uniquement." }
+        | _ => some entry }
+
+def attach (year : Nat) (model : GlobalModel) : GlobalModel :=
+  { model with
+    families := model.families.map (fun family => payerFamily year (wrap year family))
+    unsupported := fun args g => model.unsupported args g ++ ((payerEvents year g).filterMap fun (event, rule) =>
+      if rule == .unresolved then some s!"CGI art. 188: {event}: flat employer tax not assessed; payer, domestic employment, business-expense allocation or payroll scope unresolved." else none) ++ (match treatment year g with
+      | .ordinary => if outsideOrdinary g then ["CGI arts. 130, 132, 143–144 et 149–152 : ordinary annual IS/IMF not determined for the stated company, activity, regime or receipts. No exemption or special tariff inferred."] else []
+      | .unresolved reason => [s!"LF art. 6: {reason}; affected CIT, fiscal payroll and fixed licence components not priced (incomplete)."]
+      | .qualifying => (if (profitTax g.company).isNone then ["LF art. 6: pre-abatement 20,000 base or interaction of rounding with the statutory 15% minimum unresolved; CIT not priced (incomplete)."] else []) ++
+          ["LF art. 6: relief limited to identified components. CNPS employer contributions, separate ONASA/TVLP and withholding not exempted here; registration duties and specific VAT acquisitions not assessed by this rule."]) }
+
+end TdGlobal.NewEnterprise

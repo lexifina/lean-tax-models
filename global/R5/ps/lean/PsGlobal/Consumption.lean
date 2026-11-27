@@ -31,13 +31,21 @@ def vat : Vat :=
       | .rent | .education | .financial | .insurance => .exempt
       | _ => .standard }
 
+/-- Positive supplied activity cannot be erased by the default zero-turnover guard.
+    Existing VAT rate/classes/credit routine retained; no dealer threshold introduced.
+    Official PMOF DL 26/2024 art. 2(1), SHA256
+    29eda2aa6b614daee463dcfe3d4a9524edfca529f30b87d0f7e5356da6d9d6bb.
+    Current-year/condition limits: owners/PS/VAT_BUSINESS_BINDING_REVIEW.md. -/
+def companyForBusinessVat (co : Company) : Company :=
+  { co with turnover := max co.turnover (isum (co.sales.map fun s => pos s.net)) }
+
 def consumption : Family :=
   { name := "5111 ضريبة القيمة المضافة", covers := [.vat],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
         [vat.basketCharge g.consumption "Decree-Law 26/2024 art. 2(1) (16 %), art. 3, 32, 33 (in force 30/6/2025; same rate taken before)"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-        [vat.businessCharge g.company "Decree-Law 26/2024 art. 2(1) (16 %); input tax deduction art. 36"] else []) }
+        [vat.businessCharge (companyForBusinessVat g.company) "Decree-Law 26/2024 art. 2(1) (16 %); input tax deduction art. 36"] else []) }
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   ["VAT 1/1-29/6/2025: the former regime (Law 16/1963 as amended) taken at the same 16 % with DL 26/2024's exemptions"]

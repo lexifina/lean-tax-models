@@ -41,14 +41,26 @@ The generic `futa` remains available to the separately dated 2026 model. -/
 def futaCalifornia2025 : Contribution :=
   Contribution.flatCapped "FUTA (California 2025 credit reduction included)" 180 7000
 
-def sscF : Family := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2025]
-  "26 U.S.C. § 3111 (a) 6.2 % to $176,100, (b) 1.45 %; §§ 3301, 3306 (b) (1), 3302 (c) (1)-(2): FUTA 0.6 % plus California 2025 credit reduction 1.2 % on $7,000; IRS Schedule A (Form 940) 2025 p. 2"
+/-- Section 3302(d)(2): California credit reduction concerns wages attributable to that State. -/
+def californiaFutaWages (g : CanonGlobal) : Bool :=
+  let j := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
+  strField j "futaWageState" == "CA"
+
+def sscF : Family :=
+  let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2025]
+    "26 U.S.C. § 3111 (a) 6.2 % to $176,100, (b) 1.45 %; §§ 3301, 3306 (b) (1), 3302 (c) (1)-(2): FUTA 0.6 % plus California 2025 credit reduction 1.2 % on $7,000; IRS Schedule A (Form 940) 2025 p. 2"
+  let ordinary := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futa]
+    "26 U.S.C. § 3111 (a) 6.2 % to $176,100, (b) 1.45 %; §§ 3301, 3306 (b) (1): ordinary FUTA 0.6 % on first $7,000 after full ordinary state credit"
+  { ca with run := fun args g prev =>
+      if californiaFutaWages g then ca.run args g prev else ordinary.run args g prev }
 
 /-- Cal. UIC § 976.6: 0.1 % of wages as defined in § 930 (the first $7,000 per employee and year). -/
 def ett : Contribution := Contribution.flatCapped "Employment Training Tax (California)" 10 7000
 
-def ettF : Family := employerFamily "3000 California Employment Training Tax" [ett]
-  "Cal. Unemployment Insurance Code § 976.6 (0.1 %), § 930 (first $7,000 per employee)" (oecd := .payroll) (level := .state)
+def ettF : Family :=
+  let f := employerFamily "3000 California Employment Training Tax" [ett]
+    "Cal. Unemployment Insurance Code § 976.6 (0.1 %), § 930 (first $7,000 per employee); EDD DE 231D (CUIC §§ 602, 603: California employment coverage)" (oecd := .payroll) (level := .state)
+  { f with run := fun args g prev => if californiaFutaWages g then f.run args g prev else [] }
 
 /-- 2025 fix (I entry 17): California UI (employer). Cal. UIC § 930: wages
 exclude remuneration above $7,000 a year per employee; § 982 (a), (b): a new employer pays 3.4 percent (the
@@ -56,8 +68,10 @@ statutory default here; experience rates under § 977 schedules and the § 977.5
 account, not an input). -/
 def ui : Contribution := Contribution.flatCapped "California UI (employer)" 340 7000
 
-def uiF : Family := employerFamily "2200 California UI (employer)" [ui]
-  "Cal. Unemployment Insurance Code § 982 (a), (b) (new employer 3.4 %), § 930 (first $7,000 per employee) (united-states-california-law)" (level := .state)
+def uiF : Family :=
+  let f := employerFamily "2200 California UI (employer)" [ui]
+    "Cal. Unemployment Insurance Code § 982 (a), (b) (new employer 3.4 %), § 930 (first $7,000 per employee); EDD DE 231D (CUIC §§ 602, 603: California employment coverage)" (level := .state)
+  { f with run := fun args g prev => if californiaFutaWages g then f.run args g prev else [] }
 
 def families : List Family := [sscF, ettF, uiF]
 
@@ -67,8 +81,13 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (when (g.household.adults.any (·.wages > 0) || g.company.payroll > 0) "California UI charged at the new-employer rate 3.4 % (UIC § 982): experience rates (§ 977 schedules, § 977.5 surcharge) need the EDD reserve account; ETT charged at 0.1 % of the first $7,000 (employer types of UIC §§ 676, 684, 685 and reimbursable employers not inputs), and the 2025 FUTA credit reduction for California (§ 3302 (c) (2)), not modelled; one employer per adult").map fun s =>
-    if g.year == 2025 then s.replace "and the 2025 FUTA credit reduction for California (§ 3302 (c) (2)), not modelled; one employer per adult" "the 2025 California FUTA credit reduction 1.2 % is included for ordinary wages also subject to state unemployment tax; one employer per adult" else s
+  let wages := g.household.adults.any (·.wages > 0) || g.company.payroll > 0
+  when (wages && californiaFutaWages g) "California UI charged at the new-employer rate 3.4 % (UIC § 982): experience rates (§ 977 schedules, § 977.5 surcharge) need the EDD reserve account; ETT charged at 0.1 % of the first $7,000 (employer types of UIC §§ 676, 684, 685 and reimbursable employers not inputs); one employer per adult"
+  ++ when (wages && !californiaFutaWages g) "California UI and ETT not selected without California-attributed wages; multistate employment allocation needs further facts (CUIC §§ 602, 603; EDD DE 231D)"
+  ++ when (wages && californiaFutaWages g) (if g.year == 2025 then
+    "California FUTA credit reduction 1.2 % applied to wages marked attributable to California (26 U.S.C. § 3302 (c) (2), (d) (2); IRS Schedule A 2025)"
+    else "California FUTA credit reduction 1.5 % applied to wages marked attributable to California (26 U.S.C. § 3302 (c) (2), (d) (2); DOL final 2026 table)")
+  ++ when (wages && !californiaFutaWages g) "California FUTA credit reduction not selected without California-attributed wage input; ordinary full state credit presumed"
 
 
 #guard oasdi.amount 73520 == 4558

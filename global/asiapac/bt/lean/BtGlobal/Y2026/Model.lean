@@ -7,7 +7,7 @@ import BtGlobal.Y2026.Consumption
 /-!
 # Bhutan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: entry 2; owner input reconstructs this plan and adds property warnings (PROPERTY_2025_2026.md); employer contribution scope (EMPLOYER_CONTRIBUTION_SCOPE.md).
 
 | 2025 family | 2026 |
 |---|---|
@@ -29,15 +29,15 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5121 Excise and green tax" => .replace ((BtGlobal.Y2026.exciseFamilies26).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["TDS on dividends (10 %)", "TDS on interest (5 %)", "Corporate income tax", "NPPF (employer 11 %)", "Land tax and building tax (0.1 % each)"].any fun t => ch.tax.startsWith t) })
   | "4100 land tax and building tax (Property Tax Act 2022)" =>
     .same "Property Tax Act 2022 (land and building tax) not amended; the FY2025-26 report shows land tax collected under the same heads (wet, dry, vacant land)."
-  | "1200 corporate income tax and withholding" =>
-    .replace BtGlobal.Y2026.Corporate.families
-  | "1100 capital income (final/schedular)" =>
-    .replace BtGlobal.Y2026.Capital.families
-  | "4400 Property ownership transfer tax (land and buildings) (Y3)" => .same "RW2: Rules on the Property Ownership Transfer Tax Act 2020, rules 5-9: land transfer tax 3 % of the sale value or the PAVA assessed value, whichever is higher; building 3 % of the sale value or assessed value (rental-value method, capitalisation 12.5 freehold) whichever is higher; vehicles 1 %. Rule 15: payable by the person specified in the sale deed; rule 16: buyer at auctions and from diplomatic bodies on the minimum reserve price; rule 17: exempt between spouse, parents and children, grandparents to grandchildren, siblings (inheritance), divorce settlement, religious bodies, and others. R18 screen of the DRC list 1.6.2025-19.11.2026: the Act and Rules not amended, so the same in 2025 and 2026. for the rule text (read), B for no change. The Property Tax Act 2022 (in force 1.1.2023) adds only annual land tax and building tax of 0.1 % of taxable value (4100)."
-  | "2200 employer social contributions" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "4400 Property ownership transfer tax (land and buildings) (Y3)" =>
+    .same "RW2: Rules on the Property Ownership Transfer Tax Act 2020, rules 5-9: land transfer tax 3 % of the sale value or the PAVA assessed value, whichever is higher; building 3 % of the sale value or assessed value (rental-value method, capitalisation 12.5 freehold) whichever is higher; vehicles 1 %. Rule 15: payable by the person specified in the sale deed; rule 16: buyer at auctions and from diplomatic bodies on the minimum reserve price; rule 17: exempt between spouse, parents and children, grandparents to grandchildren, siblings (inheritance), divorce settlement, religious bodies, and others. R18 screen of the DRC list 1.6.2025-19.11.2026: the Act and Rules not amended, so the same in 2025 and 2026. for the rule text (read), B for no change. The Property Tax Act 2022 (in force 1.1.2023) adds only annual land tax and building tax of 0.1 % of taxable value (4100)."
+  | "2200 employer social contributions" =>
+    .same "Uncomputed in both years: no universal employer rate inferred from the public-service MoF notification 19 July 2023, clauses 103 and 105; scheme, contribution base and dated rules unresolved. See"
+  | "5121 Excise and green tax" => .replace ((BtGlobal.Y2026.exciseFamilies26).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["TDS on dividends (10 %)", "TDS on interest (5 %)", "Corporate income tax", "NPPF (employer 11 %)", "Land tax and building tax (0.1 % each)"].any fun t => ch.tax.startsWith t) })
+  | "1200 corporate income tax and withholding" => .replace BtGlobal.Y2026.Corporate.families
+  | "1100 capital income (final/schedular)" => .replace BtGlobal.Y2026.Capital.families
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -46,10 +46,13 @@ def plan : YearPlan :=
     pit := .line BtGlobal.Y2026.Capital.pit26 BtGlobal.Y2026.Capital.pitEvidence26,
     families := familyYear,
     extra := BtGlobal.Y2026.Gst.families,
-    absent := [{ oecd := .salesTax, why := "sales tax ceases from 1.1.2026: GST Act of Bhutan 2020 as amended by the GST (Amendment) Act 2025, Schedule II para 2 (2) (DRC consolidation 12.2025); DRC National Revenue Report FY2025-26: GST implemented on 1 January 2026 (A)" }, { oecd := .payroll, why := "Screen: DRC uploads listing 1.6.2025-19.11.2026 (every PDF; tax legislation in it: ITA 2025, GST Act consolidations and GST (Amendment) Acts 2025, 2026, Excise Tax Act 2025 and Rules 2 ..." }, { oecd := .wealth, why := "Screen: DRC uploads listing 1.6.2025-19.11.2026 (every PDF; tax legislation in it: ITA 2025, GST Act consolidations and GST (Amendment) Acts 2025, 2026, Excise Tax Act 2025 and Rules 2 ..." }, { oecd := .estate, why := "Screen: DRC uploads listing 1.6.2025-19.11.2026 (every PDF; tax legislation in it: ITA 2025, GST Act consolidations and GST (Amendment) Acts 2025, 2026, Excise Tax Act 2025 and Rules 2 ..." }],
+    absent := [{ oecd := .salesTax, why := "sales tax ceases from 1.1.2026: GST Act of Bhutan 2020 as amended by the GST (Amendment) Act 2025, Schedule II para 2 (2) (DRC consolidation 12.2025); DRC National Revenue Report FY2025-26: GST implemented on 1 January 2026 (A)" },
+               { oecd := .payroll, why := "Screen: DRC uploads listing 1.6.2025-19.11.2026 (every PDF; tax legislation in it: ITA 2025, GST Act consolidations and GST (Amendment) Acts 2025, 2026, Excise Tax Act 2025 and Rules 2 ..." },
+               { oecd := .wealth, why := "Screen: DRC uploads listing 1.6.2025-19.11.2026 (every PDF; tax legislation in it: ITA 2025, GST Act consolidations and GST (Amendment) Acts 2025, 2026, Excise Tax Act 2025 and Rules 2 ..." },
+               { oecd := .estate, why := "Screen: DRC uploads listing 1.6.2025-19.11.2026 (every PDF; tax legislation in it: ITA 2025, GST Act consolidations and GST (Amendment) Acts 2025, 2026, Excise Tax Act 2025 and Rules 2 ..." }],
     notes := ["Bhutan 2026: kernel 2.10.0 dated model; family statuses in BtGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => BtGlobal.Y3Property8.notes26 g ++ BtGlobal.Y2026.exciseNotes26 g ++ droppedNotes args g ++ (BtGlobal.Y2026.Corporate.notes26 g ++ BtGlobal.Y2026.Capital.notes26 g ++ BtGlobal.Y2026.Gst.notes26 g) }
+    unsupported := fun args g => BtGlobal.Y3Property8.notes26 g ++ BtGlobal.Y2026.exciseNotes26 g ++ droppedNotes args g ++ (BtGlobal.Y2026.Corporate.notes26 g ++ BtGlobal.Y2026.Capital.notes26 g ++ BtGlobal.Y2026.Gst.notes26 g) ++ BtGlobal.Property.unsupported args g ++ BtGlobal.Social.unsupported args g }
 
 def model : GlobalModel := BtGlobal.model.forYear plan
 

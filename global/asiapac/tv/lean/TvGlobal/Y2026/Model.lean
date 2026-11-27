@@ -19,7 +19,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 Income tax on resident companies (30 %) (G2)" => .replace [TvGlobal.G2Company2.family26]
-  | "1200 Non-resident withholding (Schedule 4) (G2)" => .replace [TvGlobal.G2Company3.family26]
+  | "1200 Non-resident withholding (Schedule 5) (G2)" => .replace [TvGlobal.G2Company3.family26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in

@@ -6,10 +6,12 @@ import TaxKernel.Global2
 /-!
 # ZM: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Zambia, Income Tax Act Cap. 323 s. 81 and the Charging Schedule (ZRA withholding leaflet).
+Zambia, Income Tax Act Cap. 323 (sha256 `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`; amending Acts 2017-2025 checked).
 
-* Household `dividends`: withholding of 15 %, final for resident individuals: the model's own `incomes` family, run on the aggregate.
-* Household `interest`: interest on savings and deposit accounts of individuals is exempt; other interest received by a resident individual bears the final 15 % withholding (s. 81, Charging Schedule). The aggregate is taxed when `incomePayers.interest.payer` is company, individual, fund or other.
+* Household `dividends`: withholding of 15 %, final for resident individuals (s. 81, Charging Schedule): the model's own `incomes` family, run on the aggregate.
+* Household `interest`: interest on individual savings/deposit accounts with licensed financial service providers is exempt (0 %, Charging Schedule para 7 (i), Act 43/2021 s. 13 (g) (i)); other non-government interest (company, individual, fund, other) bears 15 % final WHT (s. 82A (1) (b), Charging Schedule para 7 (ii), Act 43/2021 s. 13 (g) (i)); Treasury Bills and Government bonds (`payer == "government"`) bear 15 % prior to 19 Aug 2025 (para 7 (ii)) and 20 % from 19 Aug 2025 and in 2026 (Charging Schedule para 7 (xi), Act No. 10 of 2025 s. 4 (a) (ii), unchanged by Act No. 17 of 2025; undated 2025 lines split pro-rata 230/365 at 15 % + 135/365 at 20 %).
+* Company domestic intercompany dividends (`dividendsReceived` less `foreignDividendsReceived`, 2025 and 2026): excluded from CIT assessment under ITA Cap. 323 s. 63 (1) proviso (i) (`shall not include in any such assessment ... dividends from which tax in respect of that charge year has been deducted under section eighty-one`) and s. 81 (1) (15 % final WHT at source); foreign-source dividends remain chargeable under s. 14 (1) (b).
+* Company capital gains on disposal of shares (`shareGain`, 2025 and 2026): outside Corporate Income Tax under ITA Cap. 323 ss. 14 (1), 17 (income tax charges income; no CGT; Zambian-situs share transfers governed separately by Property Transfer Tax Act Cap. 340 s. 4 (2) (e)).
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -68,7 +70,41 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly then [] else
   let h := g.household
   (if true && (true) then viaRecord m args g "1100 Withholding tax on dividends received by resident individuals (15 %, final)" .dividend (h.dividends) "household dividends" else [])
-  ++ (if true then ((let x := h.interest; let p := payerOf g "interest"; if 0 < x && (p == "company" || p == "individual" || p == "fund" || p == "other") then [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 81, Charging Schedule (15 %, final); interest on savings and deposit accounts of individuals exempt")] else [])) else [])
+  ++ (if true then ((let x := h.interest + isum ((g.incomes.filter (·.kind == .interest)).map (·.amount)); let p := payerOf g "interest"; if 0 < x && (p == "company" || p == "individual" || p == "fund" || p == "other") then [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 %, final; individual bank savings/deposit accounts exempt under para 7 (i)")] else if 0 < x && p == "government" then (let dt := strField g.raw "date" ""; if m.year == "2026" then [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, final)" x id (fun y => pct 2000 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (xi) (Act 10/2025 s. 4 (a) (ii), unchanged 2026): 20 % on Treasury Bills and Government bonds")] else if dt != "" && dt < "2025-08-19" then [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (15 %, to 18 Aug 2025)" x id (fun y => pct 1500 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 % prior to 19 Aug 2025")] else if dt != "" then [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, from 19 Aug 2025)" x id (fun y => pct 2000 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (xi) (Act 10/2025 s. 4 (a) (ii), from 19 Aug 2025): 20 % on Treasury Bills and Government bonds")] else [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (2025 pro-rata 15 % / 20 %)" x id (fun y => divR .down (230 * 1500 * y + 135 * 2000 * y) (365 * 10000)) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (15 %, 1 Jan-18 Aug 2025) & para 7 (xi) (20 %, from 19 Aug 2025, Act 10/2025 s. 4 (a) (ii))")]) else [])) else [])
+
+/-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
+dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
+non-resident companies, outside the domestic rule (absent: 0). -/
+def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
+  let co := g.company
+  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
+
+set_option linter.unusedVariables false in
+/-- The taxable part of the net gain on a company line's `disposals` (proceeds less indexed cost and costs; a net
+loss is not set off here: see the module doc). -/
+def coGains (m : GlobalModel) (g : CanonGlobal) : Int :=
+  0
+
+set_option linter.unusedVariables false in
+/-- Amounts the statute adds to or takes from the company's profit (Income Tax Act Cap. 323 ss. 14 (1), 17 (capital gains on share disposals outside CIT; Zambian-situs share transfers governed separately by Property Transfer Tax Act Cap. 340)). -/
+def coBase (m : GlobalModel) (g : CanonGlobal) : Int :=
+  (if true then (-(pos (intField (g.raw.getObjValD "company") "shareGain" 0))) else 0)
+
+def adjust (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
+  let ex := exemptDivs m g
+  let ga := coGains m g + coBase m g
+  let co := g.company
+  let co' : Company := { co with profit := co.profit - ex + ga, dividendsReceived := co.dividendsReceived - ex }
+  { g with company := co' }
+
+/-- The corporate income tax families see the company with the exempt dividends taken out of profit and the taxable
+gains on its disposals added. -/
+def wrapCit (m : GlobalModel) (f : Family) : Family :=
+  if f.covers.any (· == .cit) then
+    { f with run := fun a g p =>
+        if g.entity == .company && (0 < exemptDivs m g || coGains m g + coBase m g != 0) then f.run a (adjust m g) p else f.run a g p }
+  else f
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -91,7 +127,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
 
 def dated : DatedModel := { ZmGlobal.Cover.dated with base := withMF ZmGlobal.Cover.dated.base, years := ZmGlobal.Cover.dated.years.map withMF }
 

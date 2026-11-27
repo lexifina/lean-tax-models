@@ -1,7 +1,7 @@
 import TaxKernel.World
 
--- Copied from the vendored 1.x `GdTax/Basic.lean` (namespace GdTax26); only the
--- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
+-- Copied from the vendored 1.x `GdTax/Basic.lean` (namespace GdTax26); the
+-- 2026 parameters and explicit nonresident PIT boundary are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Grenada: income tax of a resident individual and the employee's National Insurance contribution, 2025
 
@@ -21,6 +21,20 @@ Sources (Laws of Grenada, laws.gov.gd):
   (in force 1 January 2024): Part II (the employee's rows: "Employees who have attained the age of 60 years | Nil")
   "January 1, 2025 | 6% of employees' earnings not exceeding the maximum insurable earnings under Part III"; Part III
   "January 1, 2024 | $1,200 per week or $5,200 per month". (Part I, 7 % from 2025, read as the employer's rows.)
+* Principal Collection of Contributions Regulations, Cap. 205, Schedule Part II (official Cap. 205 copy):
+  "Employees under the age of 16 years | Nil" and "Employees who have attained the age of 60 years | Nil".
+  Official copy: https://laws.gov.gd/index.php/chapters/n-203-216/1319-cap205-national-insurance-act/download ;
+  sha256 78d91048fb5607b91d4e53bcd8002482bffd483ebd473f790aac04e49d49294f (retrieved 2026-11-26).
+  S.R.O. 43 of 2023: https://laws.gov.gd/index.php/s-r-o/633-sr-o-43-of-2023-national-insurance-collection-of-contributions-amendment-no-2-regulations-2023/download ;
+  sha256 e4e1f4dfd9d6c43c936b4c555790bead2577a68ebfbeeca4bce783bc9b86ec75 (gazetted 2023-12-19).
+* Income Tax (Amendment) Act 1/2017, s. 3, deemed effective 1 January 2017: s. 25(1)(gg) exempts
+  "any pension income payable to a member of an approved pension fund in accordance with section 48";
+  s. 25(1)(hh) exempts "any income accrued to a person as a result of his or her years of employment by way of
+  pension or a lump sum payment". Section 2 defines pension income for an approved fund. Cap. 149 s. 29(1)(f)
+  includes "annuities and other periodic receipts". The undifferentiated adult `pension` input covers occupational,
+  private and state receipts; its taxable character is not computed without the source facts.
+  Official amendment: https://laws.gov.gd/index.php/acts/871-act-1-of-2017-income-tax-amendment/download ;
+  sha256 48599590844e7e2b09aa1ec106df8d809a211de83421cf513a396052a14045ae (retrieved 2026-11-26).
 -/
 
 namespace GdTax26
@@ -42,18 +56,57 @@ structure Person where
 
 def person (a : Adult) : Person :=
   let w := pos a.wages
-  let ni := if a.age < 60 then perPeriod 12 niMonth w else 0
-  let assessable := w + pos a.selfEmployment + pos a.pension
+  let ni := if a.age < 16 then 0 else if a.age < 60 then perPeriod 12 niMonth w else 0
+  let assessable := w + pos a.selfEmployment
   let chargeable := pos (assessable - allowance)
   { ni := ni, chargeable := chargeable, tax := sched.tax Rule.unitDown chargeable }
 
+/-- A stated nonresident's income remains uncomputed until source and charging route are known.
+Official Income Tax Act Cap. 149 (2010 Continuous Revised Edition, PDF created 13 January 2016),
+https://laws.gov.gd/index.php/chapters/i-144-155/1240-cap149-income-tax-act/download,
+SHA-256 6c0ddb7be452ece394912123d37858d80cc9049036779f1aaef9f1ad7abd80d5:
+s. 42A(1) says “an individual, who is resident in Grenada”; s. 7(5) removes a
+nonresident's nonbusiness income from ordinary assessable income; s. 8(b) requires
+a source in Grenada; s. 10(1)(a) identifies employment exercised in Grenada.
+An explicit adult.resident=false is an input fact, not a finding of source or WHT class.
+No statutory deduction, rate or nonresident withholding amount is entered here. -/
+def hasExplicitNonresidentIncome (c : Canon) : Bool :=
+  let rawAdults := arrField c.raw "adults"
+  c.adults.zipIdx.any fun (a, i) =>
+    (a.wages > 0 || a.selfEmployment > 0) &&
+    !(boolField (rawAdults.getD i Lean.Json.null) "resident" true)
+
+/-- An explicit income-tax nonresident flag does not decide employed NI coverage.
+Official National Insurance Act Cap. 205, 2010 Continuous Revised Edition PDF
+(created 13 January 2016, modified 17 May 2021),
+https://laws.gov.gd/index.php/chapters/n-203-216/1319-cap205-national-insurance-act/download,
+SHA-256 78d91048fb5607b91d4e53bcd8002482bffd483ebd473f790aac04e49d49294f:
+s. 24(1) requires a person “being registered in the prescribed manner” who
+has fulfilled prescribed domicile/residence or outside-Grenada employment conditions;
+s. 26(2) concerns wages of “every insured person employed by him or her”.
+Persons Abroad Regulations S.R.O. 9/1983 reg. 3 requires a Grenada business-place
+employer and ordinary Grenada residence for a continuation of employment abroad.
+Tax residence alone proves neither insurance nor exemption; the charge is uncomputed. -/
+def hasExplicitUnknownEmployedNI (c : Canon) : Bool :=
+  let rawAdults := arrField c.raw "adults"
+  c.adults.zipIdx.any fun (a, i) =>
+    a.wages > 0 && !(boolField (rawAdults.getD i Lean.Json.null) "resident" true)
+
+def personForResidence (a : Adult) (isResident : Bool) : Person :=
+  let p := person a
+  if isResident then p else { p with ni := 0, chargeable := 0, tax := 0 }
+
 def out (c : Canon) : Out :=
-  let ps := c.adults.map person
+  let rawAdults := arrField c.raw "adults"
+  let ps := c.adults.zipIdx.map fun (a, i) =>
+    personForResidence a (boolField (rawAdults.getD i Lean.Json.null) "resident" true)
   let unsup :=
+    (if hasExplicitNonresidentIncome c then ["income tax for an individual marked nonresident is not computed: Income Tax Act Cap. 149 ss. 7(5), 8(b) and 10(1)(a) require Grenada-source and charging-route facts, while s. 42A(1) reserves the statutory deduction for residents; annual wages or trade income do not establish the nonresident charge"] else []) ++
+    (if hasExplicitUnknownEmployedNI c then ["employed National Insurance for an adult marked nonresident is not computed: National Insurance Act Cap. 205 ss. 24(1), 26(2) require insured-person status; income-tax residence does not establish registration, prescribed ordinary residence, work location or an outside-employment exception"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
       ["interest, dividends, rents and gains not modelled"] else []) ++
-    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["approved pension income exempt (s. 25(1)(gg),(hh), Act 1/2017): model taxes it"] else []) ++
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed NI not modelled"] else [])
+    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension source classification not modelled; approved-fund and employment-years pensions exempt under s. 25(1)(gg),(hh), Act 1/2017, while other periodic receipts may be assessable under s. 29(1)(f); pension amount left out of computed income tax"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed NI is reported as a separate Global 2300 charge, outside this legacy PIT line"] else [])
   Out.make c "GD" "XCD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ni)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "ni" (sumInts (ps.map (·.ni))),
       Out.dStr "note" "individual taxation (s. 13); s. 42A deduction 36,000 (SRO 1/2014); 10 % to 24,000, 28 % above (SROs 1/2014, 2/2017, 25/2018); NI employee 6.25 % to 5,200/month (SRO 43/2023, from 1.1.2026)"])
@@ -69,5 +122,8 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- Y2026: 6.25 % of 5,200 = 325
 #guard niMonth 5200 = 325
 #guard niMonth 9000 = 325
+#guard (person { age := 15, wages := 60000 }).ni == 0
+#guard (person { age := 16, wages := 60000 }).ni > 0
+#guard (person { age := 60, wages := 60000 }).ni == 0
 
 end GdTax26

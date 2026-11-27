@@ -10,8 +10,8 @@ el 28 de febrero de 2027, el equivalente a 13.25 % de los sueldos que paguen a s
 2027, 15.25 % from 1 March 2029). The employee quota of the same article, 9.75 %, is the 1.x model's.
 Applied to the whole annual wage for the whole of 2025. the vigencia article of Ley 462 and the employer rate
 in force before it (January to mid-March 2025) were not read; the "contribución especial" of 10.75 % on the thirteenth
-month (same article, para. 4), the riesgos profesionales premium (by risk class) and the Seguro Educativo (Decreto de
-Gabinete 168 de 1971) are not modelled.
+month (same article, para. 4) and the riesgos profesionales premium (by risk class) are not separately modelled here.
+Seguro Educativo is handled by a separate family for households; company payroll remains uncomputed.
 
 **Revision of 2026-11-21:** Ley 462 art. 244 (whole G.O. 30238 OCR'd): "Esta Ley comenzará a regir desde su promulgación" (18 Mar 2025). The employer rate before it was not read: 13.25 % still applied to the whole year (B).
 
@@ -41,6 +41,10 @@ def dayPart (d w : Int) : Int := divR .down (pos w * d) 365
 def splitFamily (fname statute : String) (parts : List (Contribution × Int)) : Family :=
   { name := fname, covers := [.sscEmployer],
     run := fun _ g _ =>
+      let parts := if g.year == 2026 then [(css, 365)] else parts
+      let statute := if g.year == 2026 then
+        "Ley 51 de 2005 art. 101 (2) (a), as replaced by Ley 462 de 2025 art. 84 (Texto Único art. 96 (2) (a)): 13.25 % of ordinary salaries in 2026; thirteenth-month special contribution not modelled"
+        else statute
       if g.entity == .company then
         parts.map fun (c, d) => charge .sscEmployer c.name g.company.payroll id
           (fun _ => payrollAmount (fun w => c.amount (dayPart d w)) g.company)
@@ -62,7 +66,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month special contribution 10.75 % (art. 101 (4)), riesgos profesionales and Seguro Educativo not modelled"
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed"
 
 #guard css.amount 1000000 == 132500
 #guard dayPart 76 36500000 == 7600000

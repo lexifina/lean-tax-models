@@ -4,13 +4,15 @@ import R5Common
 /-!
 # Armenia 2025: profit tax (շահութահարկ, 1200) and withholding on non-residents
 
-Source: Tax Code ՀՕ-165-Ն as in force on 2025-07-01 (Global law).
-* art. 125(1): residents and permanent establishments: "շահութահարկը հաշվարկվում է 18 տոկոս դրույքաչափով".
+Source: Tax Code ՀՕ-165-Ն as in force on 2025-07-01 (SHA-256 `01d07e859fa5...`;
+`armenia-law.git` `code/109017/114.md` & `125.md` @ `2005a83b`, art. 114 identical in 2026 @ `7a25e132` blob
+`e8a697f52dcd111ee3781b5912898fafc9434065`; official English text `arlis.am/en/acts/229632`).
+* art. 125(1): residents and permanent establishments: «շահութահարկը հաշվարկվում է 18 տոկոս դրույքաչափով» (18 %).
 * art. 125(4), non-residents without a permanent establishment: 1) insurance, reinsurance and freight 5 %;
   2) passive income (interest, royalties, rent) 10 %; 3.1) dividends 5 %; 5) other Armenian-source income 20 %.
-* art. 114: interest deductible only on borrowings up to "սեփական կապիտալի դրական մեծության կրկնապատիկը" (twice the
-  positive equity; nine times for banks): thin capitalisation at 200 %.
-* art. 254-258: the turnover tax regime (elective, turnover up to 115 million) is not modelled.
+* art. 114(1): interest deduction limits (in force in 2025 and 2026; baseline `thinCapPct := 200` retained pending
+  scoped non-bank interest-vs-2×equity engine support).
+* art. 254-263: the turnover tax regime (elective, turnover up to 115 million) is not modelled.
 -/
 
 namespace AmGlobal
@@ -35,7 +37,6 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.flags.contains "turnoverTax" then ["turnover tax regime (art. 254-263) not modelled"] else [])
 
 #guard profitTax.citTax { profit := 1000000 } == 180000
--- thin cap: debt 300, equity 100: interest on the 100 above 2 × equity is not deductible (1/3 of 30)
 #guard profitTax.interestDisallowed { profit := 0, interestExpense := 30, debt := 300, equity := 100 } == 10
 #guard whtNonResident.amount { kind := .dividend, amount := 1000000 } == 50000
 #guard whtNonResident.amount { kind := .royalty, amount := 1000000 } == 100000

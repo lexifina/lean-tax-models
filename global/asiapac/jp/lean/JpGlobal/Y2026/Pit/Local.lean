@@ -63,8 +63,10 @@ def fuyoLocal (d : Relative) : Int :=
 
 /-- **第314条の2第1項第12号**: 特定親族特別控除 (住民税): "イ 前年の合計所得金額が九十五万円以下である特定親族 / 四十五万円";
 ロ to 1,150,000 the same formula as the income tax; ハ 60,000; ニ 30,000. -/
+-- FY2027 LocalTaxAct34(1)(12)/314-2(1)(12) excludes a
+-- "控除対象扶養親族"; year-relative limit prevents overlap (2026income62万).
 def tokuteiShinzokuLocal (d : Relative) : Int :=
-  if 19 ≤ d.age ∧ d.age < 23 ∧ 580000 < d.income ∧ d.income ≤ 1230000 then
+  if 19 ≤ d.age ∧ d.age < 23 ∧ d.lim < d.income ∧ d.income ≤ 1230000 then
     if d.income ≤ 950000 then 450000
     else if d.income ≤ 1150000 then 630000 - step10 (2 * (d.income - 840001))
     else if d.income ≤ 1200000 then 60000

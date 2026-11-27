@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import UsGlobal.DelawareTransfer
+import UsGlobal.IndianaVehicle
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -286,12 +288,71 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     [charge .sscEmployer "California UI (employer, optional input)" (n * 7000) id (fun b => bp b r) (level := .state)
       (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
 
+/-! ## Pennsylvania ordinary annual truck registration -/
+
+/-- Upper registered gross/combination weight in pounds, one-year regular fee before
+July 2025, and one-year regular fee from July 2025. 75 Pa.C.S. §§ 1904(c)(3),
+1916(a)(1); PennDOT MV-70S (4-25) p. 7, (7-25) p. 7, (4-26) p. 7.
+The original English row words and each amount are adjacent in the cited owner
+source extract `pa_truck_fee_extract_20261126.json`. -/
+def paTruckAmounts : List (Int × Int × Int) :=
+  [(5000, 77, 82), (7000, 105, 111), (9000, 202, 214),
+   (10000, 262, 278), (11000, 262, 278), (14000, 398, 423),
+   (17000, 472, 501), (21000, 582, 618), (26000, 664, 705),
+   (30000, 774, 822), (33000, 930, 988), (36000, 1018, 1081),
+   (40000, 1077, 1144), (44000, 1144, 1215), (48000, 1232, 1308),
+   (52000, 1356, 1440), (56000, 1446, 1535), (60000, 1638, 1739),
+   (64000, 1831, 1944), (68000, 1910, 2028), (73280, 2051, 2178),
+   (76000, 2618, 2780), (78000, 2676, 2841), (78500, 2705, 2872),
+   (79000, 2735, 2904), (80000, 2764, 2935)]
+
+def paTruckAmount? (weight : Int) (july2025OrLater : Bool) : Option Int :=
+  if weight ≤ 0 then none else
+    (paTruckAmounts.find? (fun row => decide (weight ≤ row.1))).map fun row =>
+      if july2025OrLater then row.2.2 else row.2.1
+
+/-- The 2025 PennDOT table distinguishes registration expiry on/before 30 June
+from July onward. In 2026 the registration date selects the current payable table. -/
+def paTruckPeriod? (g : CanonGlobal) (a : Json) : Option Bool :=
+  if g.year == 2025 then
+    match dateKey? (strField a "usPaRegistrationExpiryDate") with
+    | some d =>
+      if decide (dateKey "2025-01-01" ≤ d ∧ d ≤ dateKey "2025-06-30") then some false
+      else if decide (dateKey "2025-07-01" ≤ d ∧ d < dateKey "2027-07-01") then some true
+      else none
+    | none => none
+  else if g.year == 2026 then
+    match dateKey? (strField a "usPaRegistrationDate") with
+    | some d => if decide (dateKey "2026-01-01" ≤ d ∧ d ≤ dateKey "2026-12-31") then some true else none
+    | none => none
+  else none
+
+def paTruckCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (a, i) =>
+    let category := strField a "usPaVehicleCategory"
+    if strField a "kind" != "vehicle" || strField a "region" != "PA"
+        || !(category == "truck" || category == "truckTractor")
+        || intField a "usPaRegistrationMonths" != 12
+        || !boolField a "usPaOrdinaryFullAnnualRegistration"
+        || !boolField a "usPaNoExemptionOrSpecialClass"
+        || !boolField a "usPaStateFeeOnly" then none
+    else
+      match paTruckPeriod? g a with
+      | none => none
+      | some post =>
+        (paTruckAmount? (intField a "usPaRegisteredGrossWeightPounds") post).map fun fee =>
+          flatCharge .useOfGoods "Pennsylvania annual truck registration fee" fee
+            (event := s!"asset {i + 1}") (level := .state)
+            (statute := if post then
+              "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (7-25), p. 7, ordinary one-year truck fee (also MV-70S (4-26))"
+              else "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (4-25), p. 7, ordinary one-year truck fee before July 2025")
+
 /-! ## Families and hooks -/
 
 def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
-  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j)
+  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice")
   || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi"].any (has (co g) ·))
 
 def stateF : Family :=
@@ -304,9 +365,9 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate")
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g }
 
-def families : List Family := [stateF]
+def families : List Family := [stateF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)

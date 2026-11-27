@@ -18,8 +18,7 @@ def model : GlobalModel :=
     families := [corporate, social, transfers], unsupported := unsupported, absent := otherAbsent,
     notes := ["Libya 2025, kernel 2.0 (global/R5/ly); statutes cited per charge"] }
 
-/-- The PIT is the 1.x output with the 2025 Jihad tax fix (`country25`, LyGlobal/Pit.lean; 2026-11-23;
-kernel theorem `conservative_pit`). -/
+/-- The dated PIT uses `country25` (LyGlobal/Pit.lean); the current-year Law 44/1970 charge is uncomputed pending its primary status. -/
 theorem model_pit (args : List String) (c : Canon) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (country25.computeWith args c).toJson :=
   conservative_pit model country25 (fun _ _ => rfl) (fun _ => rfl) args c

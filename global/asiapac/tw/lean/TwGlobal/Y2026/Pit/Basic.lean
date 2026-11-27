@@ -91,11 +91,23 @@ def rentalCostPct : Int := 4300
 
 /-! ### W5 pattern A: employee social insurance -/
 
-/-- 勞工保險投保薪資分級表 from 2025-01-01: part-time 11,100 / 12,540, trainee 13,500-27,600, then grades 1-12. -/
+/-- Y2026: BLI combined LI/EI share table, 「自115年1月1日起適用」; 「第1級 29,500」,
+30-day employee share 「738」. MOL order 勞動保2字第1140091863號, 2025-11-21;
+LI Act arts. 13-15 and EI Act arts. 5, 8, 40-41. Combined coverage is required.
+https://www.bli.gov.tw/Files/25696
+SHA256 c1990e936b3e8028b7d3572f25f7f77afb4677ccc195c4492e2222ad01d140ea.
+Below 29,500 the listed grades are for part-time workers; coverage exceptions and
+variable insured months remain outside this annual ordinary-employee calculation.
+Generated and pit26_inputs.json. -/
 def liGrades : List Int := [11100, 12540, 13500, 15840, 16500, 17280, 17880, 19047, 20008, 21009, 22000, 23100, 24000,
-  25250, 26400, 27600, 28590, 28800, 30300, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800]
-/-- 全民健康保險投保金額分級表 from 2025-01-01, grades 1-59. -/
-def nhiGrades : List Int := [28590, 28800, 30300, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800, 48200,
+  25250, 26400, 27600, 28590, 29500, 30300, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800]
+/-- Y2026: NHI Act arts. 19-20; MOHW order 衛部保字第1140153424號, 2025-12-12.
+「自中華民國一百十五年一月一日生效」; 「1 29,500 29,500以下」;
+「58 313,000 303,001以上」. The 2025 low grades are replaced by the 2026 first grade.
+https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg031235/ch08/type1/gov70/num30/Eg.pdf
+SHA256 5528a3ae516e9a63fe95356ec38785785b9385aacbf77f544005aa5e75f07469.
+Generated; eligibility and premium rate are unchanged. -/
+def nhiGrades : List Int := [29500, 30300, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800, 48200,
   50600, 53000, 55400, 57800, 60800, 63800, 66800, 69800, 72800, 76500, 80200, 83900, 87600, 92100, 96600, 101100,
   105600, 110100, 115500, 120900, 126300, 131700, 137100, 142500, 147900, 150000, 156400, 162800, 169200, 175600,
   182000, 189500, 197000, 204500, 212000, 219500, 228200, 236900, 245600, 254300, 263000, 273000, 283000, 293000,
@@ -118,8 +130,13 @@ def premiums (a : Adult) (deps : Nat) : Int × Int :=
 
 #guard gradeOf liGrades 30000 = 30300 ∧ gradeOf liGrades 50000 = 45800 ∧ gradeOf liGrades 28000 = 28590
 #guard liEiMonthly 45800 = 1145 ∧ liEiMonthly 28590 = 715
+-- Y2026: printed BLI 30-day shares at the changed and adjacent grades.
+#guard liEiMonthly 29500 = 738 ∧ liEiMonthly 30300 = 758
+#guard gradeOf liGrades 28800 = 29500 ∧ gradeOf liGrades 29500 = 29500 ∧ gradeOf liGrades 29501 = 30300
 #guard nhiMonthly 28590 = 443 ∧ nhiMonthly 150000 = 2327 ∧ nhiMonthly 313000 = 4855
-#guard liGrades.length = 28 ∧ nhiGrades.length = 59
+#guard liGrades.length = 28 ∧ nhiGrades.length = 58
+#guard gradeOf nhiGrades 1 = 29500 ∧ gradeOf nhiGrades 29500 = 29500 ∧ gradeOf nhiGrades 29501 = 30300
+#guard gradeOf nhiGrades 313001 = 313000
 
 /-- Tax on 綜合所得淨額 (whole dollars; the Act prints no rounding rule: down to the dollar). -/
 def taxOn (ni : Int) : Int := sched.tax Rule.unitDown (pos ni)
@@ -261,7 +278,7 @@ def out (c : Canon) : Out :=
       Out.dStr "method" (String.intercalate "; " (res.map (·.1))),
       Out.d "returns" (rets.length : Int),
       Out.dStr "note" "all art. 15 (2) computations and both dividend options evaluated; the cheapest is taken (the taxpayer's election); 115年度: 基本生活費 not announced by 2026-11-22 (114年度 213,000 kept), rental cost standard 43 % not re-read; 8.5% dividend credit is refundable (art. 15 (4), art. 71 (3))"])
-    (unsupported := (if w5 then ["NHI: dependent parents and the supplementary premium (補充保費) on interest, dividends and rent not modelled; part-time LI grades applied to any monthly wage below 28,590"]
+    (unsupported := (if w5 then ["NHI: dependent parents and the supplementary premium (補充保費) on interest, dividends and rent not modelled; LI/EI assumes combined covered employment for twelve full months; nationality, retirement-benefit and employer-registration exceptions not modelled; part-time LI grades applied to any monthly wage below 29,500"]
       else ["employee social insurance (labour, employment and national health insurance): rates and insured-salary grades are administrative notices not reached"]) ++ [
       "capital gains: securities transaction income is not taxed under art. 4-1 (not modelled; capitalGains ignored)",
       "alternative minimum tax (所得基本稅額條例) not modelled",

@@ -10,19 +10,28 @@ Non-residential property moves to a new Scale 3 with the bands of the former Sca
 residential; a `realEstate` or `land` purchase above $100,000,000 executed from 26.2.2026 is not booked (residential or not
 unknown: listed, incomplete); an undated purchase is booked only where both scales agree. s. 79 transitional additional duty
 (26.2.2026 to gazettal) not modelled.
+Historical execution dates retain the earlier schedule on both year keys: official IRD
+https://www.ird.gov.hk/eng/pdf/sd_pty_rates.pdf (Last-Modified 29 May 2026), Part A(8):
+"From 11 am on 22 February 2023 to 25 February 2025": "Does not exceed $3,000,000"
+"$100"; "$3,000,000" to "$3,528,240": "$100+ 10% of excess over $3,000,000".
+Part A(9), "From 26 February 2025 to 25 February 2026", retains the existing avd schedule.
+The undated-input policy and the 2026 residential bands are unchanged. SDO s. 18A
+requires every fractional dollar of duty to be reckoned as $1; the official IRD
+historical rate table note (iii) publishes the ceiling rule from 1 July 1998.
+The same rounding applies to the new 2026 residential marginal and upper bands.
 -/
 
 namespace CnhkGlobal.Y2026
 open TaxKernel TaxKernel.Global CnhkGlobal.Property
 
 def avd26 (p : Int) : Int :=
-  if p ≤ 100000000 then avd p else if p ≤ 109574470 then 4250000 + 3 * (p - 100000000) / 10
-  else divR .down (650 * p) BP
+  if p ≤ 100000000 then avd p else if p ≤ 109574470 then 4250000 + divR .up (3 * (p - 100000000)) 10
+  else divR .up (650 * p) BP
 
 /-- The duty on purchase of kind `k`, value `p`, executed on `day` (none: undated); none = not booked. -/
 def avdOn26 (k : AssetKind) (day : Option Nat) (p : Int) : Option Int :=
   match day with
-  | some d => if d < 20260226 || avd p == avd26 p then some (avd p) else if k == .home then some (avd26 p) else none
+  | some d => if d < 20260226 then avdOn (some d) p else if avd p == avd26 p then some (avd p) else if k == .home then some (avd26 p) else none
   | none => if avd p == avd26 p then some (avd p) else none
 
 def avdFamilies26 : List Family :=
@@ -43,7 +52,7 @@ def avdNotes26 (g : CanonGlobal) : List String :=
 #guard avd26 100000000 == 4250000
 #guard avd26 100000010 == 4250003
 #guard avd26 109574470 == 7122341
-#guard avd26 109574480 == 7122341
+#guard avd26 109574480 == 7122342
 #guard avd26 200000000 == 13000000
 #guard avd 200000000 == 8500000
 #guard avd26 5000000 == avd 5000000

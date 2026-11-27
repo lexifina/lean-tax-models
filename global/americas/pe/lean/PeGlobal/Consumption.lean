@@ -51,7 +51,7 @@ def peDate (date : String) : Bool :=
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    (ys == "2025" || ys == "2026") && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
 
@@ -71,13 +71,24 @@ def peRate (good : Good) (sub : String) : Option Int :=
   | .restaurants, "pePublicUniversityCanteen" | .rent, "peFirstSecondCategoryLease" => some 0
   | _, _ => none
 
-def peDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
-  if !peDate date || value < 0 then none else
+def peDue (good : Good) (raw : Lean.Json) (year : Nat) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
+  if !peDate date || !date.startsWith s!"{year}-" || value < 0 then none else
   do
     let bp ← peRate good (strField raw "sub")
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def peScopedStatute : String := "TUOIGVarts1/2(a,r)/3(c)/5/7/17;AppendixII2/4/5;2025IGV16%+IPM2%TUO156-2004-EF76;L31651/L32211/L32387transitionfrom2026; https://www.sunat.gob.pe/legislacion/igv/ley/capitul1.pdf ; https://www.sunat.gob.pe/legislacion/igv/ley/apendice2.pdf ; https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=29"
+
+/-- The existing final supply classes have been re-read for 2026. Appendix II
+exemptions continue through 2028 (Law32542 sole article, IGV art7). Law32549
+adds a military/police housing-fund mortgage class; it does not change the
+existing bank-credit class. Live-event classification requires both a listed
+AppendixII4 genre and the specified ministry qualification. No new exception
+class is supplied here. Sources/quotes/hash/conditions: owners/PE/vat2026/LAW.json. -/
+def peScopedStatuteFor (g : CanonGlobal) : String :=
+  if g.year == 2026 then
+    "TUOIGVarts1/2(a,r)/3(c)/5/7/17;AppendixII2/4/5;Law32542solearticle:Appendixexemptionsuntil31December2028;Law32549solearticle:existingbankcreditclassretained;2026IGV15.5%+IPM2.5%=18%,Law32387art2/fourthfinal; https://www.sunat.gob.pe/legislacion/igv/ley/capitul1.pdf ; https://www.sunat.gob.pe/legislacion/igv/ley/capitul2.pdf ; https://www.sunat.gob.pe/legislacion/igv/ley/apendice2.pdf"
+  else peScopedStatute
 
 def peBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "pe"
@@ -86,21 +97,24 @@ def peBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField g.raw "consumption"
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    peDue s.good line (peLineDate line g) s.amount true
+    peDue s.good line g.year (peLineDate line g) s.amount true
 
 def peBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && peDate (strField g.raw "date")
+  (g.year == 2025 || g.year == 2026) && peDate (strField g.raw "date")
+  && (strField g.raw "date").startsWith s!"{g.year}-"
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (peBasketAmounts g).all (·.isSome)
 
 def peBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
   if !peBasketActive g then
-    [vat.basketCharge g.consumption vatStatute]
+    let supplies := if g.year == 2025 || g.year == 2026 then
+      g.consumption.filter (fun s => s.good != .transport) else g.consumption
+    if supplies.isEmpty then [] else [vat.basketCharge supplies vatStatute]
   else if !peBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((peBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := peScopedStatute)]
+      (event := "basket") (bearer := .consumer) (statute := peScopedStatuteFor g)]
 
 def peRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
 def peBusinessActive (g : CanonGlobal) : Bool := (peRegime g).startsWith "pe"
@@ -109,11 +123,12 @@ def peBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField (g.raw.getObjValD "company") "sales"
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    peDue s.good line (peLineDate line g) s.net false
+    peDue s.good line g.year (peLineDate line g) s.net false
 
 def peBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
-  g.year == 2025 && peDate (strField g.raw "date") && peRegime g == "peOrdinary2025"
+  (g.year == 2025 || g.year == 2026) && peDate (strField g.raw "date")
+  && (strField g.raw "date").startsWith s!"{g.year}-" && peRegime g == (if g.year == 2025 then "peOrdinary2025" else "peOrdinary2026")
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (peBusinessAmounts g).all (·.isSome)
@@ -121,16 +136,58 @@ def peBusinessReady (g : CanonGlobal) : Bool :=
 
 def peBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if !peBusinessActive g then [vat.businessCharge g.company vatStatute] else
+  if !peBusinessActive g then
+    let sales := if g.year == 2025 || g.year == 2026 then
+      g.company.sales.filter (fun s => s.good != .transport) else g.company.sales
+    if sales.isEmpty then [] else [vat.businessCharge { g.company with sales := sales } vatStatute]
+  else
   if !peBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((peBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := peScopedStatute)]
+    (event := "supplies") (bearer := .consumer) (statute := peScopedStatuteFor g)]
 
 def vatF : Family :=
   { name := "Impuesto General a las Ventas + Impuesto de Promoción Municipal", covers := [.vat],
     run := fun _ g _ => peBasket g ++ peBusiness g }
 
+
+/-- Notes follow the VAT event year, which can differ from the annual income
+tax year. Event families already receive this year from the dated dispatcher. -/
+def scopeForNotes (g : CanonGlobal) : CanonGlobal :=
+  let date := strField g.raw "date"
+  if !peDate date then g else
+  let year := ((date.splitOn "-").head!).toNat?.getD g.year
+  { g with year := year }
+
+/-- Qualified 2026 supplies outside the implemented scope have no charge and
+an explicit note. The generated 2026 plan does not retain the base notes. -/
+def scopedNotes2026 (g : CanonGlobal) : List String :=
+  let scope := scopeForNotes g
+  if g.year == 2026 &&
+    ((peBasketActive scope && !peBasketReady scope) ||
+      (scope.entity == .company && peBusinessActive scope && !scope.company.sales.isEmpty && !peBusinessReady scope)) then
+    [s!"5111 qualified PE supplies not computed: require valid dates in the selected {scope.year} event year, established supported product/service class and domestic ordinary status. Company regime peOrdinary{scope.year} requires no input VAT, purchases or exports; first/second-category private leases are outside the company route. Unknown classes, dates, credits and special regimes remain unresolved."]
+  else []
+
+/-- Appendix II(2) exempts specified domestic public passenger transport;
+air and ordinary rail are excluded, with the separate Lima/Callao system class.
+An unclassified transport line supplies none of those facts. Both 2025 and 2026
+leave that component uncomputed while preserving ordinary VAT on other items.
+Sources, original words and year-specific continuation: owners/PE/transport_scope_review/LAW.json. -/
+def transportScopeNotes (g : CanonGlobal) : List String :=
+  if (g.year == 2025 || g.year == 2026) &&
+    ((!peBasketActive g &&
+      g.consumption.any (fun s => s.good == .transport && s.amount != 0)) ||
+     (g.entity == .company && !peBusinessActive g &&
+      g.company.sales.any (fun s => s.good == .transport && s.net != 0))) then
+    [s!"5111 transport VAT not computed for {g.year}: the generic transport class does not establish the Appendix II(2) domestic public-passenger exemption or the Lima/Callao electric mass-transit exception. Air, ordinary rail and tourist charter have separate ordinary classes. Other supplied items retain their existing VAT treatment; this is not a finding of exempt or zero transport liability."]
+  else []
+
+def scopedModel (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun args g => m.unsupported args g ++ scopedNotes2026 g ++ transportScopeNotes g }
+
+def datedScoped (d : DatedModel) : DatedModel :=
+  { d with base := scopedModel d.base, years := d.years.map scopedModel }
 
 /-- Literal D: the higher of S/ `mn`/100 per litre (monto fijo, as the rule's minimum) and `adv` al valor on the producer's value
 before ISC and IGV (18 % inside the consumer price); strength band `lo < abv ≤ hi`. -/
@@ -141,6 +198,14 @@ def iscD (good : Good) (lo hi mn adv : Int) (lit : String) : ExciseRule :=
 def isc : List ExciseRule :=
   [{ good := .cigarettes, name := "Impuesto Selectivo al Consumo (cigarrillos)", perUnitNum := 36, perUnitDen := 100,
      statute := "TUO Ley del IGV e ISC, Nuevo Apéndice IV literal B (SUNAT text): S/ 0,36 per cigarette (R.M. 021-2022-EF/15)" },
+   -- D.S. 115-2024-EF art. 1, literal B: "0,047% UIT por litro".
+   -- SUNAT annual UIT table: "2026 5,500 D.S. N° 301-2025-EF".
+   -- RS 000022-2026/SUNAT (6 February) confirms the 2026 reference amount;
+   -- its 9 February software start is not the start of the annual UIT rule.
+   -- Both official copies, dates and SHA256 are recorded in owners/PE/beer2026/LAW.json.
+   { good := .beer, name := "Impuesto Selectivo al Consumo (cervezas)", perUnitNum := 2585, perUnitDen := 1000,
+     validFrom := "2026-01-01", validTo := "2027-01-01",
+     statute := "TUO Ley del IGV e ISC, Nuevo Apéndice IV literal B; D.S. 115-2024-EF art. 1: 0,047% UIT por litro; UIT 2026 S/ 5 500 (D.S. 301-2025-EF; SUNAT annual UIT table), S/ 2,585 per litre. RS 000022-2026/SUNAT confirms the 2026 reference; https://www.sunat.gob.pe/indicestasas/uit.html; https://www.sunat.gob.pe/legislacion/superin/2026/000022-2026.pdf" },
    { good := .beer, name := "Impuesto Selectivo al Consumo (cervezas)", perUnitNum := 25145, perUnitDen := 10000,
      statute := "TUO Ley del IGV e ISC, Nuevo Apéndice IV literal B (SUNAT text): 0,047 % UIT per litre from 1.7.2024 (D.S. 115-2024-EF); UIT 2025 S/ 5.350 -> S/ 2,5145" },
    iscD .wine 0 600 125 2000 "0° hasta 6°: S/ 1,25 per litre or 20 %",
@@ -168,7 +233,14 @@ def iscF : Family :=
       let rules := if g.year == 2025 then
         cigaretteRules2025 ++ isc.filter (fun r => r.good != .cigarettes)
         else isc
-      exciseRuleCharges rules g (firstOnly := true) }
+      -- Dated cigarette windows are disjoint, but an undated annual line
+      -- needs every matching period. Other goods keep their first-match rule.
+      -- RM012-2025-EF/15 sole article/Annex B; official source and allocation
+      -- convention recorded in owners/PE/cigarette2025/LAW.json.
+      (consumptionX g).flatMap fun (s, x) =>
+        let matchingRules := rules.filter (·.appliesTo g.year s x)
+        (if g.year == 2025 && s.good == .cigarettes then matchingRules else matchingRules.take 1).map
+          (·.toCharge g.year s x) }
 
 /-! 2025 fix (research entry 3): ISC al valor of Nuevo Apendice IV literal A on sugared drinks
 (partidas 2202.10, 2202.91, 2202.99: 12 % up to 0,5 g of sugar per 100 ml, 17 % above 0,5 and below 5 g, 25 % from 5 g)
@@ -205,8 +277,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if (peBasketActive g && !peBasketReady g) || (peBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !peBusinessReady g) then
-    ["5111 incomplete: explicitqualified2025domesticsupplies required; unknownproducts/dates,inputcredits,exports,specialregions andnonbusinessrentalcompanies requireadditionalfacts"] else []) ++
+  let scope := scopeForNotes g
+  (if (peBasketActive scope && !peBasketReady scope) || (peBusinessActive scope && scope.entity == .company && !scope.company.sales.isEmpty && !peBusinessReady scope) then
+    [s!"5111 incomplete: explicitqualified{scope.year}domesticsupplies required; unknownproducts/dates,inputcredits,exports,specialregions andnonbusinessrentalcompanies requireadditionalfacts"] else []) ++
   when (!g.consumption.isEmpty) "IPM (D. Leg. 776 art. 76) from the 1993 text; food read as the exonerated fresh foods of Apéndice I; rent of housing by non-business owners taken as outside the IGV"
   ++ isc3Notes g
   ++ when (g.consumption.any fun s => s.good == .wine || s.good == .spirits) "ISC literal D: the al valor base (producer's sale value) read from the consumer price net of IGV (upper bound); wine without a strength taken as 12°-20°, spirits as over 20°; pisco (S/ 2,27 per litre, literal B) not distinguished from other spirits"

@@ -28,6 +28,24 @@ def defenceCharge (co : Company) : Charge :=
     (fun _ => defenceTax co)
     (statute := "防衛財源確保法 13, 14 (令和7年法律第13号): 4 % of 基準法人税額 less 5,000,000 yen, 課税事業年度 from 2026-04-01; 国税通則法 118 (1), 119 (1)")
 
+/-- DefenceFinancialResourcesAct11,13(3)(1),13(8)-(9),14 (2026-04-01 revision):
+ordinary non-group years begin on/after2026-04-01; JPY5m annual deduction is
+prorated by the supplied statutory calendar-month count (partial month counts one).
+The declared group branch retains the existing baseline, not group-law validation.
+Invalid dates retain the existing April-start fallback rather than removing tax. -/
+def defenceChargeFor (g : CanonGlobal) : Charge :=
+  let j := g.raw.getObjValD "company"
+  if boolField j "groupConsolidated" then defenceCharge g.company else
+  let start := businessYearStart g
+  let active := start == 0 || start >= 20260401
+  let months := min 12 (max 1 (intField j "accountingPeriodMonths" 12))
+  let deduction := 5000000 * months / 12
+  let reference := citTaxJ g.company
+  let taxable := if active then base1000 (pos (reference - deduction)) else 0
+  charge .cit "防衛特別法人税 (defence special corporation tax)" reference (fun _ => taxable)
+    (fun _ => (Rule.downTo 100).apply (divR .down (400 * taxable) BP))
+    (statute := "防衛財源確保法 11,13(3)(1),(8)-(9),14 (e-Gov 2026-04-01 revision): ordinary non-group business years starting from2026-04-01; 4 % of 基準法人税額 less5,000,000yen × statutory calendar months/12; 国税通則法118(1),119(1)")
+
 def whtEvidence26 : String :=
   "; 2026: unchanged (e-Gov texts as of 2025-07-01 and 2026-11-22: 所得税法 161, 212, 213 and 復興財源確保法 28 identical)"
 
@@ -40,11 +58,11 @@ def families : List Family :=
        -- f29 correction (2026-11-26): the 2025 enterprise tax (ot5) was not on the 2026 key. 地方税法 72条の24の7 第1項
        -- and 特別法人事業税法 7条 as returned by the e-Gov API on 2026-11-26 (the text in force in 2026) carry the same rates
        -- as the 2025 family (3.5 / 5.3 / 7 % and 37 %; size-based 1.0 % and 260 %): the 2025 charges are used.
-       ++ [citChargeJ g.company, localCorp g.company, defenceCharge g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] }]
+       ++ [citChargeJ g.company, localCorp g.company, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] }]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   JpGlobal.Corporate.unsupported args g
-  ++ (if g.entity == .company then ["1200 防衛特別法人税: the company is taken to have an April-March business year (a calendar-year company pays it from 2027)"] else [])
+  ++ (if g.entity == .company then ["1200 防衛特別法人税: company.businessYearStart overrides the April-start convention; invalid dates retain that fallback. accountingPeriodMonths must be the statutory calendar-month count, counting any partial month as one (default12). The dated/prorated rule is conditional on ordinary non-group status and the existing corporation-tax reference; declared groupConsolidated retains an unvalidated baseline. Group-parent commencement/allocation, retained-earnings additions, special credits, foreign PE classification and refund/history cases are not computed."] else [])
 
 -- profit 1 000 000 000 yen: 法人税 232 000 000; 防衛特別法人税 4 % × 227 000 000 = 9 080 000
 #guard defenceTax { profit := 1000000000 } == 9080000

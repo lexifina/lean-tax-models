@@ -1,4 +1,4 @@
-import PwGlobal.Pit
+import PwGlobal.Corporate
 
 /-!
 # Palau 2025: Palau Goods and Services Tax (5111), import taxes on alcohol and fuel and the tobacco excise (5121)
@@ -41,11 +41,22 @@ def excise : Excise :=
 
 def vatStatute : String := "RPPL 11-11 § 1211 (b) (10 %), § 1213 (a) (financial services exempt), § 1221 (b) ($300,000)"
 
+def businessPgst (g : CanonGlobal) : Charge :=
+  match Corporate.pgstRegistered g with
+  | none => vat.businessCharge g.company vatStatute
+  | some registered =>
+    let company := g.company
+    charge .vat vat.name (isum (company.sales.map (·.net))) id
+      (fun _ => if registered then
+        vat.outputTax company.sales - divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP
+        else 0) (event := "supplies") (bearer := .consumer)
+      (statute := "RPPL 11-11 §§ 1211, 1213, 1223 (actual PGST registration)")
+
 def families : List Family :=
   [{ name := "5111 PGST", covers := [.vat],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [businessPgst g] else [])
        }]
 
 /-- Session 11: the 5121 import taxes are kept for a re-cite but not run (year-in-force audit, incomplete). -/

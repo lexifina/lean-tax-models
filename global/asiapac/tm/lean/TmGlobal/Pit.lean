@@ -5,8 +5,12 @@ import TaxKernel.Global
 (Tax Code art. 184 (1) a) with art. 192 (1)); the 15 % of art. 172 (2) is the profit-tax rate on dividends received by
 legal entities. The vendored 1.x code (TmTax/Basic.lean) is not edited: `out25` is its `out` (copied) with the dividend
 rate `divRate25` (10 %). Legacy mode (no `--global`) is the 1.x program and keeps 15 %. -/
+/-! Simplified-regime PIT handling generated from owners/TM/work/Pit_simplified.template.lean by owners/TM/generate_simplified_guard.py. -/
+/-! Simplified-regime warning generated from owners/TM/work/Pit_warning.template.lean by owners/TM/generate_simplified_warning.py. -/
+/-! Missing-base warning generated from owners/TM/work/Pit_basewarning.template.lean by owners/TM/generate_base_warning.py. -/
+/-! Single-person allowance allocation generated from owners/TM/work/Pit_single_allowance.template.lean by owners/TM/generate_single_allowance.py. -/
 namespace TmGlobal
-open TaxKernel TmTax
+open TaxKernel TmTax Lean
 
 /-- art. 192 (1) 10 % on individuals' dividends (art. 184 (1) a)). -/
 def divRate25 : Int := 1000
@@ -16,19 +20,41 @@ def out25 (c : Canon) : Out :=
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let deps : Int := if i = 0 then (c.childrenUnder 18 : Int) else 0
     let ded := match bv? with | some bv => 12 * bv * (1 + deps) | none => 0
-    let base := pos (pos a.wages + pos a.selfEmployment - ded)
+    let simpleRegime := boolField ((arrField c.raw "adults")[i]?.getD Json.null) "simplifiedRegime"
+    let base := pos (pos a.wages + (if simpleRegime then 0 else pos a.selfEmployment) - ded)
     (sched.tax Rule.unitHalfUp base, base)
   let earnTax := sumInts (rows.map (·.1))
-  let divTax := pct divRate25 (pos c.dividends)
-  let rentTax := pct rate (pos c.rentalIncome)
-  let cgTax := pct rate (pos c.capitalGains)
+  -- The supplied ordinary personal base is used once; dependent relief is not
+  -- carried onto aggregate income because dependency facts are not encoded.
+  let unusedPersonal : Int := match bv?, c.adults with
+    | some bv, [a] =>
+      let simpleRegime := boolField ((arrField c.raw "adults")[0]?.getD Json.null) "simplifiedRegime"
+      let ordinaryEarnings := pos a.wages + (if simpleRegime then 0 else pos a.selfEmployment)
+      pos (12 * pos bv - ordinaryEarnings)
+    | _, _ => 0
+  let d := pos c.dividends
+  let r := pos c.rentalIncome
+  let k := pos c.capitalGains
+  let dNet := pos (d - unusedPersonal)
+  let rNet := pos (r - pos (unusedPersonal - d))
+  let kNet := pos (k - pos (unusedPersonal - d - r))
+  -- One taxpayer's common ordinary base is rounded once; component amounts
+  -- are increments of that same rounded total. Multiple taxpayers remain
+  -- on the existing aggregate convention pending recipient allocation.
+  let single := c.adults.length == 1
+  let earnBase := sumInts (rows.map (·.2))
+  let divTax := if single then pct rate (earnBase + dNet) - earnTax else pct divRate25 d
+  let rentTax := if single then pct rate (earnBase + dNet + rNet) - earnTax - divTax else pct rate r
+  let cgTax := if single then pct rate (earnBase + dNet + rNet + kNet) - earnTax - divTax - rentTax else pct rate k
   Out.make c "TM" "TMT" (earnTax + divTax + rentTax + cgTax) (employeeSocial := 0)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "10 % (TC art. 192(1)); individuals' dividends 10 % (art. 184(1)(a), 192(1); art. 172(2) 15 % is the profit-tax rate of legal entities); deposit interest and pensions excluded (art. 187); no compulsory employee pension contribution (Social Protection Code)"])
-    (unsupported := (if bv?.isNone then ["monthly deduction of one base value per person and per dependant (TC art. 188(1)(a),(g)) not applied: the 2025 base value was not reached"] else []) ++
+    (unsupported := (if bv?.isNone then ["monthly deduction of one base value per person and per dependant (TC art. 188(1)(a),(g)) not applied: the tax-and-fee base value was not supplied as a number"] else []) ++
       ["dependants: children under 18 given to the first adult (art. 188(1)(g) allows either spouse)",
-       "self-employment taxed at 10 % on the given profit; the simplified regime for entrepreneurs (art. 200) not modelled",
+       (if c.adults.zipIdx.any (fun (_, i) => boolField ((arrField c.raw "adults")[i]?.getD Json.null) "simplifiedRegime") then
+          "simplified self-employment tax is not computed; mixed simplified and ordinary business income cannot be separated"
+        else "self-employment taxed at 10 % on the given profit; the simplified regime for entrepreneurs (art. 200) not modelled"),
        "capital gains and rent taxed at 10 %",
        "text read from mejlis.gov.tm's consolidated version (amendments to 12 April 2025); dates of entry into force of that law not read"])
 

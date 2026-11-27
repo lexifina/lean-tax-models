@@ -51,17 +51,17 @@ def hhk (w : Nat) (k : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.a
 def hhc (w : Nat) (key : String) (x : Nat) : Json :=
   Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]]), (key, toJson x)]
 /-! Guards. Employee aged 40; CNSS worker 5 % deducted (Décret 18/041 art. 3; Loi 23/053 art. 71). -/
--- nothing changed: 12 000 000 (net 11 400 000): 1 476 720 under the IPR and the IRPP
-#guard jsonIncomeTax (pitLine26 [] (hh 12000000)) == 1476720 && jsonIncomeTax (origLine [] (hh 12000000)) == 1476720
+-- Article 150: 12 000 000 (net 11 400 000): IRPP 1 476 700; 2025 IPR 1 476 720
+#guard jsonIncomeTax (pitLine26 [] (hh 12000000)) == 1476700 && jsonIncomeTax (origLine [] (hh 12000000)) == 1476720
 -- no monthly minimum in 2026: 600 000 (net 570 000): 17 100 (IPR: 24 000)
 #guard jsonIncomeTax (pitLine26 [] (hh 600000)) == 17100 && jsonIncomeTax (origLine [] (hh 600000)) == 24000
--- art. 123: 60 000 000 (net 57 000 000) with 3 children: 14 437 517 (IPR, 2 % on the whole tax: 14 106 317)
-#guard jsonIncomeTax (pitLine26 [] (hhk 60000000 3)) == 14437517 && jsonIncomeTax (origLine [] (hhk 60000000 3)) == 14106317
--- rounding down to the thousand: 5 264 106 (net 5 000 901): 516 720 (IPR, nearest 10: 516 855)
-#guard jsonIncomeTax (pitLine26 [] (hh 5264106)) == 516720 && jsonIncomeTax (origLine [] (hh 5264106)) == 516855
--- dividends or interest of 10 000 000 in the global income: 2 976 720 (the IPR line does not tax them: 1 476 720)
-#guard jsonIncomeTax (pitLine26 [] (hhc 12000000 "dividends" 10000000)) == 2976720
-#guard jsonIncomeTax (pitLine26 [] (hhc 12000000 "interest" 10000000)) == 2976720
+-- art. 123: 60 000 000 (net 57 000 000) with 3 children: 14 437 500 after article 150 (IPR, 2 % on the whole tax: 14 106 317)
+#guard jsonIncomeTax (pitLine26 [] (hhk 60000000 3)) == 14437500 && jsonIncomeTax (origLine [] (hhk 60000000 3)) == 14106317
+-- Base rounded down to the thousand, tax to the hundred: 5 264 106 (net 5 000 901): 516 700 (IPR, nearest 10: 516 855)
+#guard jsonIncomeTax (pitLine26 [] (hh 5264106)) == 516700 && jsonIncomeTax (origLine [] (hh 5264106)) == 516855
+-- dividends or interest of 10 000 000 in the global income: 2 976 700 (the IPR line does not tax them: 1 476 720)
+#guard jsonIncomeTax (pitLine26 [] (hhc 12000000 "dividends" 10000000)) == 2976700
+#guard jsonIncomeTax (pitLine26 [] (hhc 12000000 "interest" 10000000)) == 2976700
 #guard jsonIncomeTax (origLine [] (hhc 12000000 "dividends" 10000000)) == 1476720
 -- the copy answers every other year as the 1.x
 #guard copyLine [] (hhk 60000000 3) == origLine [] (hhk 60000000 3)

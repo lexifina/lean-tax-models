@@ -3,9 +3,15 @@ import TmGlobal.Y2026.Model
 import TaxKernel.Global2
 
 /-!
-# TM: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
+# TM: statutory corrections to the household and company lines (owners/TM; generated), 2025 and the 2026 key
 
-TM: `incomes[]` records of the kinds no family of this model reads (dividend, rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. No other correction.
+TM: `incomes[]` records of the kinds no family of this model reads (dividend, rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. That record folding is retained.
+
+Domestic company debt interest: Tax Code arts. 183, 184(1)(a): "проценты по долговым обязательствам любого вида"; art. 187(1)(т) exempts "суммы процентов по банковским вкладам, депозитным сертификатам физических лиц". Art. 192(1): "Налоговая ставка устанавливается в размере 10 процентов"; art. 185(3) applies art. 188 deductions to this base; art. 193(4): "50 тенге и более – округляются до целого маната". The year's PIT is evaluated with and without the interest in the recipient's ordinary base, so the existing stated baseValue allowance is consumed once and whole-manat rounding follows that PIT. This does not change wages or employer levies in the input.
+
+Scope: ordinary individual taxpayers, explicit payer=company and payerResident=true; records must also be domestic and name an existing adult. Bank/deposit interest, unknown payers, foreign interest and fund pension accumulation are outside this correction. Personal exemptions/reductions in art. 187(5), extra art. 188 deductions, unknown annual baseValue and foreign tax credits remain unmodelled; this is not a complete personal-tax assessment. Aggregate income uses the existing equal-spouse allocation convention; records use their person index.
+
+Official source: https://www.mejlis.gov.tm/single-code/10?lang=ru; fetched 2026-11-26, identical to held 2026-11-20 HTML, SHA256 5f853c0e47d1f051ab622cc12a5e74e59b76b953f26c063b7a86aa054347b7f0. Held text SHA256 754787d7f03e65e672ea3407934d895c2cdea4f8ebac2dac3728df950d9704fb. Relevant text last amended 2016 (184), 2008 (185), 2022 (187), 2017 (188), 2023 (192); served consolidation contains amendments through 30 September 2025. Same read provisions used for 2025 and 2026; later unconsolidated amendments not established. Source notes and generator input:The added interest is combined with the nonnegative wage amount used by the existing PIT, so a negative wage input cannot offset this interest. The interest increment also includes the same rent and dividend income records as the main PIT route, so a shared unused personal deduction cannot be applied twice.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -74,7 +80,30 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  []
+  (if (m.year == "2025" || m.year == "2026") then (let a := (let domestic (j : Json) : Bool := strField j "payer" == "company" && boolField j "payerResident"
+    let facts := match g.raw.getObjVal? "incomePayers" with
+      | .ok j => match j.getObjVal? "interest" with | .ok x => x | _ => Json.null
+      | _ => Json.null
+    let agg := if domestic facts then split g h.interest else []
+    let js := arrField g.raw "incomes"
+    agg ++ g.incomes.zipIdx.filterMap fun (x, i) =>
+      if x.kind == .interest && !x.foreign && domestic (js[i]?.getD Json.null) && x.person < h.adults.length then
+        some (x.person, pos x.amount) else none)
+    if a.any (0 < ·.2) then
+      let c0 := m.route g
+      let d := isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount))
+      let r := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))
+      let raw := (c0.raw.setObjVal! "dividends" (toJson (c0.dividends + d))).setObjVal! "rentalIncome" (toJson (c0.rentalIncome + r))
+      let c := if d == 0 && r == 0 then c0 else
+        { c0 with dividends := c0.dividends + d, rentalIncome := c0.rentalIncome + r, raw := raw }
+      let c' := a.foldl (fun c (i, x) =>
+        if x <= 0 then c else
+        let w := (c.adults[i]?.getD {}).wages
+        addWages c i (x - min w 0)) c
+      let due := jsonIncomeTax (m.pit args c') - jsonIncomeTax (m.pit args c)
+      [flatCharge .pit "Налог на проценты по долговым обязательствам" due (event := "domestic company interest")
+        (statute := "Налоговый кодекс ст. 183, 184(1)(а), 185(3), 187(1)(т), 188, 192(1), 193(4): ordinary domestic company debt interest, 10 percent with stated deductions and whole-manat rounding; personal reliefs under art. 187(5) and additional art. 188 deductions not modelled; official Mejlis text read 2026-11-26 for 2025 and 2026") (base := sumInts (a.map (·.2)))]
+    else []) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

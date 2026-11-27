@@ -73,7 +73,9 @@ def capital : Family :=
            (statute := "CGT Law 52/1980 s. 4 (20 %), s. 5(1) (CYP 10 000 lifetime), s. 5(2) (main home CYP 50 000; only the larger exemption, proviso (v))")]) }
 
 def capitalUnsupported (g : CanonGlobal) : List String :=
-  (if g.disposals.any (·.kind.isRealEstate) then ["CGT: the lifetime exemption is taken as unused; cost indexation (s. 6) not applied"] else [])
+  (if g.entity == .company && (g.company.dividendsReceived ≠ 0 || incomesOf g .dividend ≠ 0) then
+    ["SDC on company dividends: conditional domestic and foreign receipts are uncomputed (Law 117(I)/2002 art. 3(2)(α))"] else [])
+  ++ (if g.disposals.any (·.kind.isRealEstate) then ["CGT: the lifetime exemption is taken as unused; cost indexation (s. 6) not applied"] else [])
   ++ (if g.disposals.any (·.kind.isShares) then ["gains on shares are outside CGT unless the company holds Cypriot immovable property (s. 2): not computed"] else [])
 
 #guard sdcRent 10000 == 225

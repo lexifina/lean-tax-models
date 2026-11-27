@@ -31,8 +31,29 @@ open TaxKernel
 def months : List Int := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1) / 12
 
+def pensionCapMonth (m : Int) : Int := if m == 1 then pensionExemptJan else pensionExemptFebDec
+
+def salaryTaxMonthWithPen (g pen : Int) (m : Int) : Int :=
+  let penEx := min (pensionCapMonth m) (pos pen)
+  divR .halfUp (pos (g - monthlyNonTaxable - penEx) * wageRate) BP
+
 def salaryTaxMonth (g : Int) : Int := divR .halfUp (pos (g - monthlyNonTaxable) * wageRate) BP
-def salaryTax (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => salaryTaxMonth (monthOf w m))
+
+def salaryTaxWithPen (w pen : Int) : Int :=
+  if w ≤ 0 then 0 else sumInts (months.map fun m => salaryTaxMonthWithPen (monthOf w m) (monthOf (pos pen) m) m)
+
+def salaryTax (w : Int) : Int := salaryTaxWithPen w 0
+
+/-- Allocate household `pensionContributions` across wage-earning adults (ZPDG art. 21a(1)(2) applies only to payroll-withheld contributions from wages). -/
+def penForAdult (c : Canon) (i : Nat) : Int :=
+  let p := pos c.pensionContributions
+  if p == 0 then 0
+  else
+    let earners := (c.adults.zipIdx.filter fun (a, _) => 0 < a.wages).map (·.2)
+    match earners with
+    | [k] => if i == k then p else 0
+    | k1 :: k2 :: _ => if i == k1 then half1 p else if i == k2 then half2 p else 0
+    | [] => 0
 
 def workingTimeBp? (c : Canon) : Option Int :=
   match c.int? "rs_workingTimeBp" with
@@ -54,41 +75,65 @@ def contrib (floorBp? : Option Int) (w : Int) : Int :=
 def belowFloor (w : Int) : Bool :=
   0 < w && months.any (fun m => monthOf w m < minMonthlyBase)
 
-/-- The annual tax (чл. 87-89) for one person given the average annual salary `A`, the person's yearly net salary
-and self-employment income (after tax and contributions, чл. 87 ст. 3), age under 40 (чл. 87 ст. 4) and number of
-dependants. -/
-def annualTax (A netInc : Int) (under40 : Bool) (deps : Int) : Int :=
-  let afterYoung := if under40 then pos (netInc - min netInc (3 * A)) else netInc
-  let forTax := pos (afterYoung - 3 * A)
+/-- ZPDG чл. 87-89: annual citizens' income tax for one person given `A` (average annual salary),
+`earnedNet` (net wages less wage tax & employee SSC + net book-keeping self-employment profit less 10 % PIT, чл. 87 ст. 2 т. 1-2 & ст. 3,
+eligible for the under-40 additional 3×A reduction of чл. 87 ст. 4-5), `otherNet` (net rental income less 20 % tax, чл. 87 ст. 2 т. 4 & ст. 3,
+NOT eligible for under-40 reduction), `under40` (age < 40 on 31 Dec, чл. 87 ст. 4), and `deps` (dependants claimed, чл. 88). -/
+def annualForTax (A earnedNet otherNet : Int) (under40 : Bool) : Int :=
+  let earnedAfterYoung := if under40 then pos (pos earnedNet - min (pos earnedNet) (3 * A)) else pos earnedNet
+  pos (earnedAfterYoung + pos otherNet - 3 * A)
+
+def annualTaxSplit (A earnedNet otherNet : Int) (under40 : Bool) (deps : Int) : Int :=
+  let forTax := annualForTax A earnedNet otherNet under40
   let ded := min (divR .halfUp (forTax * 5000) BP) (divR .halfUp (A * 4000) BP + deps * divR .halfUp (A * 1500) BP)
   let base := pos (forTax - ded)
   let s := Schedule.ofList [(0, 1000), (6 * A, 1500)]
   divR .halfUp (s.ticks base) BP
 
+def annualTax (A netInc : Int) (under40 : Bool) (deps : Int) : Int :=
+  annualTaxSplit A netInc 0 under40 deps
+
+def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : Int :=
+  let rentNetTotal := pos (divR .halfUp (pos c.rentalIncome * (BP - rentCosts)) BP - rentT)
+  let rentFor (i : Nat) : Int :=
+    if c.adults.length ≥ 2 then (if i == 0 then half1 rentNetTotal else if i == 1 then half2 rentNetTotal else 0)
+    else (if i == 0 then rentNetTotal else 0)
+  let perAdult := c.adults.zipIdx.map fun (a, i) =>
+    let seTax := divR .halfUp (pos a.selfEmployment * selfRate) BP
+    let salA := salaryTaxWithPen a.wages (penForAdult c i)
+    let earnedNet := pos (a.wages - salA - contrib floorBp? a.wages) + pos (pos a.selfEmployment - seTax)
+    let otherNet := rentFor i
+    (i, earnedNet, otherNet, decide (a.age < 40), annualForTax A earnedNet otherNet (decide (a.age < 40)))
+  -- ZPDG чл. 88 ст. 3: only one family member claims dependant deductions; assign to the adult with highest forTax
+  let depIdx : Nat := (perAdult.foldl (fun best row => if row.2.2.2.2 > best.2 then (row.1, row.2.2.2.2) else best) (0, 0)).1
+  let deps : Int := c.nChildren
+  sumInts (perAdult.map fun (i, en, on, u40, _) =>
+    annualTaxSplit A en on u40 (if i == depIdx then deps else 0))
+
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let floorBp? := workingTimeBp? c
-  let sal := sumInts (ws.map salaryTax)
+  let sal := sumInts (c.adults.zipIdx.map fun (a, i) => salaryTaxWithPen a.wages (penForAdult c i))
   let soc := sumInts (ws.map (contrib floorBp?))
   let selfT := sumInts (c.adults.map fun a => divR .halfUp (pos a.selfEmployment * selfRate) BP)
   let capT := divR .halfUp ((pos c.interest + pos c.dividends + pos c.capitalGains) * capitalRate) BP
   let rentT := divR .halfUp (pos c.rentalIncome * (BP - rentCosts) * rentRate) (BP * BP)
-  let deps : Int := c.nChildren
-  let annual := match c.int? "rs_avgAnnualSalary" with
-    | some A => sumInts ((c.adults.zipIdx).map fun (a, i) =>
-        annualTax A (a.wages - salaryTax a.wages - contrib floorBp? a.wages + pos a.selfEmployment)
-          (a.age < 40) (if i == 0 then deps else 0))
-    | none => 0
+  let avgA : Int := (c.int? "rs_avgAnnualSalary").getD avgAnnualSalary
+  let annual := annualTotal avgA floorBp? c rentT
   let unsup :=
-    (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): the 2025 average annual salary is not cited; not computed (supply rs_avgAnnualSalary to compute it)"] else []) ++
+    (if annual > 0 then ["annual citizens' income tax (ZPDG art. 87-89, 2025 A = 1 813 032 RSD): optional alternative-investment-fund credit (art. 89a, up to 50 % of investment/tax) and SSC refund add-back (art. 87(6)) not modelled"] else []) ++
     (if floorBp?.isNone && ws.any belowFloor then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable income (art. 33, 38); lump-sum regime and contributions not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable profit (art. 33, 38); lump-sum regime (paušalno, art. 40) not modelled (2300 self-employed SSC computed in global/2.0 Social)"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
-    (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else [])
+    (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else []) ++
+    (if c.pensionContributions > 0 && !(ws.any (· > 0)) then ["pensionContributions: ZPDG art. 21a(1)(2) salary-tax exemption (8 101/8 449 RSD/mo in 2025; 8 449/8 677 in 2026) applies only to contributions withheld from wages by an employer; no wage income present"] else [])
   Out.make c "RS" "RSD" (sal + selfT + capT + rentT) (surtaxes := [("annualCitizensIncomeTax", annual)])
     (employeeSocial := soc)
     (detail := [Out.d "salaryTax" sal, Out.d "selfEmploymentTax" selfT, Out.d "capitalIncomeTax" capT, Out.d "rentTax" rentT,
-                Out.d "taxableIncome" (sumInts (ws.map fun w => pos (w - 12 * monthlyNonTaxable))),
+                Out.d "taxableIncome" (sumInts (c.adults.zipIdx.map fun (a, i) =>
+                  let penA := penForAdult c i
+                  let penEx := if a.wages ≤ 0 || penA ≤ 0 then 0 else sumInts (months.map fun m => min (pensionCapMonth m) (monthOf penA m))
+                  pos (a.wages - 12 * monthlyNonTaxable - penEx))),
                 Out.dStr "note" "schedular: 10 % salary tax on pay less 28 423 a month; capital income 15 %; rent 20 % of 75 %; the annual tax is an overlay without credit"])
     (unsupported := unsup)
 
@@ -102,5 +147,22 @@ def country : Country :=
 #guard contrib (some BP) 360000 == 109728
 #guard contrib (some 5000) 120000 == 54864
 #guard contrib none 10000000 == 1567548
+-- 2025 annual citizens' income tax guards (ZPDG art. 87-89; official 2025 A = 1 813 032 RSD, PURS April 2026 guide)
+-- Official PURS p. 10 worked example: taxable base 12 950 452 -> 1 087 819 + 310 839 = 1 398 658
+#guard divR .halfUp ((Schedule.ofList [(0, 1000), (6 * avgAnnualSalary, 1500)]).ticks 12950452) BP == 1398658
+-- Wage 10M age 45 (net 7 466 560, forTax 2 027 464, ded 725 213, base 1 302 251 -> 130 225) vs age 35 (<40 -> 0)
+#guard annualTotal avgAnnualSalary none { id := "a1", adults := [{ age := 45, wages := 10000000 }] } 0 == 130225
+#guard annualTotal avgAnnualSalary none { id := "a2", adults := [{ age := 35, wages := 10000000 }] } 0 == 0
+-- Rental income 10M (rentT = 1 500 000, rentNet = 6 000 000): under-40 reduction does NOT apply to rental income (art. 87(4)) -> 28 045
+#guard annualTotal avgAnnualSalary none { id := "a3", adults := [{ age := 35, wages := 0 }], rentalIncome := 10000000 } 1500000 == 28045
+-- Max household dev wage 5 450 000 (net ~3.85M < 5 439 096) -> 0
+#guard annualTotal avgAnnualSalary none { id := "a4", adults := [{ age := 50, wages := 5450000 }] } 0 == 0
+
+-- 2025 ZPDG art. 21a(2) voluntary pension salary-tax exemption guards (Jan 8 101, Feb-Dec 8 449; annual cap 101 040; SSC unchanged)
+-- Wage 1 200 000 (100k/mo): without pen -> 12 * 7 158 = 85 896; with pen 120 000 (10k/mo >= cap) -> Jan (100000-28423-8101)*10%=6348, Feb-Dec 11*(100000-28423-8449)*10%=11*6313=69443 -> total 75 791
+#guard salaryTaxWithPen 1200000 0 == 85896
+#guard salaryTaxWithPen 1200000 120000 == 75791
+-- With pen 60 000 (5k/mo < cap) -> 12 * (100000-28423-5000)*10% = 12 * 6 658 = 79 896
+#guard salaryTaxWithPen 1200000 60000 == 79896
 
 end RsTax

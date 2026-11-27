@@ -1,4 +1,5 @@
 import WsGlobal.Pit
+import TaxKernel.Global2.Sector
 
 /-!
 # Samoa 2025: company tax and non-resident withholding (1200)
@@ -18,6 +19,21 @@ def cit : CorpRegime :=
 
 def citStatute : String := "Income Tax Act 2012 Sch. 1 cl. (2)"
 
+private def insurerSector (g : CanonGlobal) : Bool :=
+  ((companySectors g).getD []).contains "insurer"
+
+private def filingPartnership (g : CanonGlobal) : Bool :=
+  g.entity == .company && strField g.raw "entityKind" == "partnership"
+
+private def companyCharge (g : CanonGlobal) : Charge :=
+  let foreignPaid := match g.raw.getObjVal? "company" with
+    | .ok data => pos (intField data "foreignDividendsReceived")
+    | .error _ => 0
+  let residentPaid := pos (g.company.dividendsReceived - foreignPaid)
+  if residentPaid == 0 then cit.citCharge g.company citStatute else
+    cit.citCharge { g.company with exemptIncome := g.company.exemptIncome + residentPaid }
+      (citStatute ++ "; s. 17(1), Sch. 2 Part A(1)(b): a dividend paid by a resident company")
+
 def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
       { kind := .interest, rateBp := 1500, statute := "ITA 2012 Sch. 1 cl. (4) (b)" },
@@ -28,7 +44,7 @@ def wht : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit.citCharge g.company citStatute]
+       (if filingPartnership g || insurerSector g then [] else [companyCharge g])
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
@@ -36,7 +52,16 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if filingPartnership g then
+    if g.company.profit != 0 || g.company.addBacks != 0 || g.company.exemptIncome != 0 ||
+        g.company.dividendsReceived != 0 || g.incomes.any (·.amount != 0) || g.disposals.any (·.gain != 0) then
+      ["1100 Individual partners' shares are not assessed on the partnership return (Income Tax Act 2012 ss. 48–50; incomplete)",
+       "1200 Company partners' shares are not assessed on the partnership return (Income Tax Act 2012 ss. 48–50; incomplete)"]
+    else []
+  else if g.entity == .company && insurerSector g then
+    ["1200 Insurer income tax not computed: company.sector does not distinguish the licence and statutory income bases under Income Tax Act 2012 ss. 45–46 (incomplete)."]
+  else []
 
 #guard cit.citTax { profit := 1000000 } == 270000
 #guard wht.amount { kind := .interest, amount := 1000 } == 150

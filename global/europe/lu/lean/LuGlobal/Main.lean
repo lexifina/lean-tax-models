@@ -62,8 +62,35 @@ partial def wealthScopedLoop (dm : TaxKernel.Global.DatedModel) (args : List Str
     o.putStrLn (TaxKernel.Global.guardLine lawDate (wealthScopedLine dm args lawDate) t)
   wealthScopedLoop dm args lawDate h o
 
+/-- National ordinary retail cigarettes: original Loi17decembre2010 art8(2)-(4),(9)
+requires cumulative specific/advalorem components before the total minimum. Official Customs
+1January/1July2026 both read:23.3914EUR/1000,48.14percent retail,152.80EUR/1000 minimum.
+2025 already combines components. Source quotations/conditions/hashes:
+owners/LU/CIGARETTE_2026_CUMULATIVE_SOURCE_20261127.json. Whole-EUR reporting remains approximate. -/
+def cigaretteReportingCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
+  { m with families := m.families.map fun f =>
+      { f with run := fun args g prev =>
+          let charges := f.run args g prev
+          if g.year != 2026 || !(charges.any fun ch => ch.tax == "Excise duty on cigarettes") then charges else
+          let dues := (TaxKernel.Global.consumptionX g).flatMap fun (s, x) =>
+            ((LuGlobal.Y2026.Excise.rules26.filter fun r => r.good == .cigarettes && r.appliesTo g.year s x)).map fun r =>
+              let ordinary := TaxKernel.divR .down
+                (s.quantity * r.perUnitNum * 10000 + TaxKernel.pos s.amount * r.adValoremBp * r.perUnitDen * 1000)
+                (r.perUnitDen * 1000 * 10000)
+              max ordinary (r.minimum s)
+          let (_, out) := charges.foldl (fun (state : List Int × List TaxKernel.Global.Charge) ch =>
+            if ch.tax == "Excise duty on cigarettes" then
+              match state.1 with
+              | d :: rest => (rest, { ch with gross := d + ch.credit, due := d, statute := "Loi17decembre2010 art8(2)-(4),(9); Customs tables1January/1July2026:23.3914EUR/1000 +48.14percent designated retail, minimum152.80EUR/1000; cumulative components before approximate whole-EUR reporting" } :: state.2)
+              | [] => (state.1, ch :: state.2)
+            else (state.1, ch :: state.2)) (dues, [])
+          out.reverse } }
+
+def datedCigaretteReporting (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
+  { d with base := cigaretteReportingCoverage d.base, years := d.years.map cigaretteReportingCoverage }
+
 def main (args : List String) : IO UInt32 := do
-  let dm := datedBusinessDisposalCoverage (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated)))
+  let dm := datedCigaretteReporting <| datedBusinessDisposalCoverage (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated)))
   let (lawDate, rest) := TaxKernel.Global.dateArg (args.filter (· != "--global"))
   if !args.contains "--global" || rest.contains "--version" || rest.contains "--years" then
     return ← TaxKernel.Global.datedMain legacyMain dm args

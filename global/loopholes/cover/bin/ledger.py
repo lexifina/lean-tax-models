@@ -162,6 +162,8 @@ class State:
             return False
         if dep.get("exceptLocalImmovable", True) and lot["kind"] in IMMOVABLE and self._local(lot, cc):
             return False
+        if dep.get("exceptLocal") and self._local(lot, cc):
+            return False      # (eng14l): assets of the state left are excepted, whatever their kind
         if dep.get("acquiredFrom") and lot["acquired"] < dep["acquiredFrom"]:
             return False
         conds = dep.get("anyOf")
@@ -234,6 +236,8 @@ class State:
                     how = "carryover"
                 if arr.get("exceptLocalImmovable", True) and lot["kind"] in IMMOVABLE and self._local(lot, b):
                     how = "carryover"
+                if arr.get("exceptLocal") and self._local(lot, b):
+                    how = "carryover"      # (eng14l): assets of the state entered keep their cost
                 if how == "marketValue" or (how == "marketValueIfExitTaxed" and charged):
                     lot["basis"], lot["lossBasis"] = lot["value"], None
                     if arr.get("holdingPeriod", "restart") == "restart":

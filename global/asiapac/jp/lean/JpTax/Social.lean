@@ -94,6 +94,15 @@ def koyoRateY (y : Int) (month : Nat) : Int :=
   else if y = 2023 then (if month ≤ 3 then 500 else 600)
   else koyoRate month
 
+/-- Final statutory business class; official FY2024/25/26 employee special-rate increment.
+    General-rate exceptions are classified as general by the supplied final facts.
+    Owner generator input-/
+def koyoBusinessRateY (y : Int) (month : Nat) (businessClass : String) : Int :=
+  koyoRateY y month +
+    (if (y == 2025 || y == 2026) &&
+      (businessClass == "agriculture_forestry_fishery_sake" || businessClass == "construction")
+     then 100 else 0)
+
 structure SocialOut where
   kenpoStd : Int
   kouseiStd : Int
@@ -118,10 +127,19 @@ A full-time remunerated officer without concurrent employee status is outside em
 An insured full-time officer does not use the short-hours monthly wage threshold
 (Japan Pension Service, applicability of corporate establishments and ordinarily employed persons).
 The ordinary Tokyo profile remains the default. -/
-def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) : SocialOut :=
+def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : String := "") : SocialOut :=
   let officer := y == 2025 && fullTimeOfficer
   let insured := if officer then decide (w > 0) else insuredEmployee w
-  if !insured then { kenpoStd := 0, kouseiStd := 0, health := 0, pension := 0, koyo := 0 } else
+  -- EmploymentInsuranceAct4-6: final ordinary membership is independent of health eligibility.
+  -- Missing/unknown status retains the existing coverage convention. Full-time officers
+  -- attest no concurrent worker capacity and retain their separate existing profile.
+  let employmentInsured := if officer then false
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "insured" then decide (w > 0)
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "excluded" then false
+    else insured
+  let koyo := if !employmentInsured then 0 else
+    months.foldl (fun acc m => acc + rhd (monthPay w m * koyoBusinessRateY y m employmentBusinessClass) 100000) 0
+  if !insured then { kenpoStd := 0, kouseiStd := 0, health := 0, pension := 0, koyo } else
   let hs := kenpoStd w
   let ps := kouseiStd w
   let kaigo := decide (40 ≤ age ∧ age ≤ 64)
@@ -132,7 +150,6 @@ def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTime
         else healthRateY y m kaigo
       acc + rhd (hs * rate) 200000) 0
   let pension := if age ≥ 70 then 0 else 12 * rhd (ps * 18300) 200000
-  let koyo := if officer then 0 else months.foldl (fun acc m => acc + rhd (monthPay w m * koyoRateY y m) 100000) 0
   { kenpoStd := hs, kouseiStd := ps, health, pension, koyo }
 
 /-- **`--oecd` only (convention mode; the statute is `social` above).** The OECD Taxing Wages arithmetic for Japan,

@@ -13,8 +13,8 @@ Source: Lei 8.212/1991, compiled text (planalto.gov.br `l8212cons.htm`, copy of 
   regimes. FGTS (8 %) is a deposit in account, not a tax.
 
 Added **RAT/GILRAT**, Lei 8.212 art. 22 II (Lei 9.732/1998 wording): 1 %, 2 % or 3 % by
-the accident risk of the employer's main activity; 1 % (leve) is charged, the FAP multiplier (0.5-2, Lei 10.666 art. 10)
-is not applied: low-risk default. Explicit employer risk classes 2 and 3 use art. 22 II b/c. **Salário-educação**, Lei 9.424/1996 art. 15 (planalto, fetched 2026-11-21;
+the accident risk of the employer's main activity; no RAT rate is selected without a stated risk class. The FAP
+multiplier (0.5-2, Lei 10.666 art. 10) is not applied. Explicit classes 1, 2 and 3 use art. 22 II a/b/c. **Salário-educação**, Lei 9.424/1996 art. 15 (planalto, fetched 2026-11-21;
 ): 2.5 % of the remuneration of employees. Sistema S (SENAI/SESI/SENAC/SESC/SEBRAE) and INCRA
 depend on the employer's sector and are not modelled.
 
@@ -40,6 +40,30 @@ open TaxKernel TaxKernel.Global AmerCommon BrGlobal
 def inssEmp (w : Int) : Int := divR .down (2000 * pos w) BP
 def sscF : Family := employerFamily "2200 contribuição patronal (Lei 8.212 art. 22 I)" [{ name := "Contribuição patronal previdenciária", sched := Schedule.flat 2000 }] "Lei 8.212/1991 art. 22 I: 20 % of the total remuneration (no ceiling)"
 
+/-- Lei 8.212/1991 art. 22 III: "vinte por cento sobre o total das remunerações pagas ou creditadas
+a qualquer título, no decorrer do mês, aos segurados contribuintes individuais que lhe prestem serviços".
+The new amount key asserts that statutory recipient and service class; `ordinary` asserts that the
+company is outside Simples CPP aggregation and other payroll relief. The aggregate is for one tax year. -/
+def contractorEligible (g : CanonGlobal) : Bool :=
+  let c := g.raw.getObjValD "company"
+  strField c "socialContributionRegime" == "ordinary"
+    && strField g.raw "regime" != "simplesNacional"
+    && strField c "regime" != "simplesNacional"
+    && !(strList c "flags").contains "simplesNacional"
+    && !(strList g.raw "flags").contains "simplesNacional"
+
+def contractorF : Family :=
+  { name := "2200 company contribution on individual service providers (Lei 8.212 art. 22 III)",
+    covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity != .company || !contractorEligible g then [] else
+      let paid := intField (g.raw.getObjValD "company") "insuredIndividualServiceRemuneration" 0
+      if paid <= 0 then [] else
+      [charge .sscEmployer "Contribuição patronal sobre serviços de contribuinte individual (20 %)"
+        paid id (fun x => divR .down (x * 2000) BP)
+        (event := "individual service providers") (level := .social) (bearer := .employer)
+        (statute := "Lei 8.212/1991 art. 22 III: 20 % of remuneration paid or credited to insured individual contributors providing services; ordinary employer contribution regime asserted")] }
+
 /-- Lei 8.212 art. 22 II a): "1% (um por cento) para as empresas em cuja atividade preponderante o risco de acidentes do
 trabalho seja considerado leve" (2 % médio, 3 % grave): the lowest band is charged (the employer's activity is not an
 input). -/
@@ -49,12 +73,15 @@ sobre o total de remunerações pagas ou creditadas ... aos segurados empregados
 def salEdu : Contribution := { name := "Salário-educação", sched := Schedule.flat 250 }
 /-- Lei 8.212/1991 art. 22 II (a)-(c), wording of Lei 9.732/1998:
 https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm
-The existing employerRiskClass (company riskClass) supplies the statutory class.
-Absent or neutral facts keep the existing low-risk estimate; FAP is not applied. -/
-def ratForRisk (risk : String) : Contribution :=
-  if risk == "2" then { name := "RAT/GILRAT (risco médio)", sched := Schedule.flat 200 }
-  else if risk == "3" then { name := "RAT/GILRAT (risco grave)", sched := Schedule.flat 300 }
-  else rat
+The Câmara current consolidated text says “a) 1% (um por cento) ... risco ... leve”,
+“b) 2% (dois por cento) ... médio”, “c) 3% (três por cento) ... grave”.
+The existing employerRiskClass (company riskClass) supplies the statutory class;
+an absent or unrecognized class supplies no rate. FAP is not applied. -/
+def ratForRisk (risk : String) : Option Contribution :=
+  if risk == "1" then some rat
+  else if risk == "2" then some { name := "RAT/GILRAT (risco médio)", sched := Schedule.flat 200 }
+  else if risk == "3" then some { name := "RAT/GILRAT (risco grave)", sched := Schedule.flat 300 }
+  else none
 
 def ratStatute (risk : String) : String :=
   if risk == "2" then "Lei 8.212/1991 art. 22 II b): 2 % (risco médio); FAP not applied"
@@ -66,19 +93,20 @@ def ratF : Family :=
     run := fun args g prev =>
       if g.entity == .company then
         let risk := (companyEmployer g).riskClass
-        (employerFamily "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
-          [ratForRisk risk] (ratStatute risk)).run args g prev
+        match ratForRisk risk with
+        | some contribution =>
+            (employerFamily "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
+              [contribution] (ratStatute risk)).run args g prev
+        | none => []
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, i) =>
           let risk := (employerOf g i).riskClass
-          let contribution := ratForRisk risk
-          charge .sscEmployer contribution.name a.wages (baseShare 10000) (fun b => contribution.amount b)
-            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-            (statute := ratStatute risk) }
-
-def hasStatedRisk (g : CanonGlobal) : Bool :=
-  if g.entity == .company then ["2", "3"].contains (companyEmployer g).riskClass
-  else (g.household.adults.zipIdx).any fun (_, i) => ["2", "3"].contains (employerOf g i).riskClass
+          match ratForRisk risk with
+          | some contribution =>
+              [charge .sscEmployer contribution.name a.wages (baseShare 10000) (fun b => contribution.amount b)
+                (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+                (statute := ratStatute risk)]
+          | none => [] }
 
 def seF : Family := employerFamily "3000 salário-educação (Lei 9.424 art. 15)" [salEdu] "Lei 9.424/1996 art. 15: 2,5 % sobre o total de remunerações" (oecd := .payroll) (level := .central)
 /-- Salário mínimo 2025, centavos a month (the lower limit of the salário-de-contribuição, Lei 8.212 art. 28 § 3; the
@@ -110,16 +138,24 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer 20 % (art. 22 I), RAT at the 1 % band (FAP not applied) and salário-educação 2.5 % charged; Sistema S and INCRA (sector-dependent) and the Simples Nacional regime not modelled"
-  ++ when (g.household.adults.any (·.selfEmployment > 0)) "contribuinte individual: selfEmployment read as the remuneration of 12 equal months; the 11 % / 5 % (MEI) plans (art. 21 § 2), the company's 20 % and 11 % withholding on services to companies (art. 22 III, Lei 10.666 art. 4) and the 13th wage in the teto not modelled").map fun s =>
-    if hasStatedRisk g then s.replace "RAT at the 1 % band (FAP not applied)" "RAT at the stated risk band (FAP not applied)" else s
+  when (g.household.adults.any (·.wages > 0) || (g.entity == .company && g.company.payroll > 0))
+    "employer 20 % (art. 22 I) and salário-educação 2.5 % charged; RAT only for a stated risk class, with FAP not applied; Sistema S and INCRA (sector-dependent) and the Simples Nacional regime not modelled"
+  ++ when (if g.entity == .company then g.company.payroll > 0 && (ratForRisk (companyEmployer g).riskClass).isNone
+       else (g.household.adults.zipIdx).any fun (a, i) => a.wages > 0 && (ratForRisk (employerOf g i).riskClass).isNone)
+    "RAT/GILRAT: activity risk class absent or unrecognized; no rate selected"
+  ++ when (g.household.adults.any (·.selfEmployment > 0))
+    "contribuinte individual: selfEmployment read as the remuneration of 12 equal months; the 11 % / 5 % (MEI) plans (art. 21 § 2), the company's 20 % and 11 % withholding on services to companies (art. 22 III, Lei 10.666 art. 4) and the 13th wage in the teto not modelled"
+  ++ when (g.entity == .company && intField (g.raw.getObjValD "company") "insuredIndividualServiceRemuneration" 0 > 0
+      && !contractorEligible g)
+    "individual service providers: company art. 22 III contribution not computed; ordinary employer contribution regime must be asserted separately from Simples or payroll relief"
 
 
 #guard inssEmp 100000 == 20000
 #guard rat.amount 100000 == 1000
-#guard (ratForRisk "2").amount 100000 == 2000
-#guard (ratForRisk "3").amount 100000 == 3000
-#guard (ratForRisk "0").amount 100000 == 1000
+#guard ((ratForRisk "2").map (·.amount 100000)) == some 2000
+#guard ((ratForRisk "3").map (·.amount 100000)) == some 3000
+#guard ((ratForRisk "1").map (·.amount 100000)) == some 1000
+#guard (ratForRisk "0").isNone
 #guard salEdu.amount 100000 == 2500
 #guard BrTax.inss.ceiling == 815741
 #guard ciAnnual 60000 0 == 12000

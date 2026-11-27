@@ -449,6 +449,38 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
   let v := num d "proceeds"
   ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (num d "cost") else 0)
 
+/-! ## Optional transfer-record rewrites -/
+
+structure TransferRule where
+  key : String
+  name : String
+  statute : String
+  rw : CanonGlobal → List Json → List Json
+
+/-- Apply each qualifying transfer fact to the records of one estate or donor. -/
+def transferFamily (m : GlobalModel) (ts : List TransferRule) : Family :=
+  { name := "transfer concepts (optional inputs)", covers := [], run := fun args g _ =>
+    let xs := arr g.raw "transfers"
+    let used := ts.filter (fun r => xs.any (fun j => has j r.key))
+    -- f29 correction (2026-11-26): on a line whose transfers the base model does not read (a flat line without
+    -- `schema`: `g.transfers` is empty while the raw line has records) the rewritten list was taxed against nothing:
+    -- a charge of the whole inheritance tax under the allowance's name. No allowance without the charge it reduces.
+    if g.entity == .company || used.isEmpty || g.transfers.length != xs.length then [] else
+      let ys := ts.foldl (fun acc r => if acc.any (fun j => has j r.key) then r.rw g acc else acc) xs
+      if ys == xs then [] else
+        let g1 := { g with transfers := ys.map parseTransfer }
+        let g' := { g1 with raw := g.raw.setObjVal! "transfers" (Json.arr ys.toArray) }
+        delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
+          (String.intercalate "; " (used.map (·.statute))) 0 }
+
+def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
+  if ts.isEmpty then m else { m with families := m.families ++ [transferFamily m ts] }
+
+def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
+  let d' := { d with base := wrapTransfer t25 d.base }
+  { d' with years := d.years.map (fun m =>
+      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+
 end VnGlobal.HouseholdConcepts
 
 namespace VnGlobal.HouseholdConcepts
@@ -456,21 +488,47 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Viet Nam (2025: Law on PIT 04/2007/QH12, Circular 40/2021/TT-BTC, Circular 111/2013/TT-BTC; 2026: Law on PIT 109/2025/QH15, Law 09/2026/QH16, Decrees 68/2026/NĐ-CP, 141/2026/NĐ-CP, 253/2026/NĐ-CP; congbao.chinhphu.vn) -/
 
-def vnRate (a : Json) : Int := if str a "businessActivity" == "goods" then 50 else 200
+def vnClass (a : Json) : String :=
+  let vnLocalClass := str a "vnBusinessActivity"
+  if vnLocalClass != "" then vnLocalClass else str a "businessActivity"
+
+/- 2025 consolidated PIT Law 103/VBHN-VPQH art. 10(3):
+"Phân phối, cung cấp hàng hóa: 0,5%"; "Dịch vụ, xây dựng không bao thầu nguyên vật liệu: 2%";
+"Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu: 1,5%";
+"Hoạt động kinh doanh khác: 1%". These correspond to 50/200/150/100 basis points below. -/
+def vnRate25 (a : Json) : Int :=
+  match vnClass a with
+  | "goods" => 50
+  | "services" | "profession" => 200
+  | "productionTransport" => 150
+  | "other" => 100
+  | _ => 0
+
+/- 2026 PIT Law 109/2025 art. 7(3)(đ): "Hoạt động cung cấp sản phẩm và dịch vụ nội dung
+thông tin số về giải trí, trò chơi điện tử, phim số, ảnh số, nhạc số, quảng cáo số: thuế suất 5%".
+Decree 141/2026 art. 1(1) substitutes "01 tỷ đồng"; Law 109 art. 7(3) limits the elective
+turnover route to annual revenue "đến 03 tỷ đồng". -/
+def vnRate26 (a : Json) : Int :=
+  if vnClass a == "digitalContent" then 500 else vnRate25 a
+
+def vnHasCosts (a : Json) : Bool :=
+  match a.getObjVal? "businessCosts" with
+  | .ok (.num _) => num a "businessCosts" >= 0
+  | _ => false
 
 def vnCite (y26 : Bool) (c25 c26 : String) : String := if y26 then c26 else c25
 
 def vn26Turnover (a : Json) : Bool :=
   let r := num a "businessRevenue"
-  r > 1000000000 && r ≤ 3000000000 && (flag a "simplifiedRegime" || !has a "businessCosts")
+  r > 1000000000 && r ≤ 3000000000 && flag a "simplifiedRegime"
 
 def vn26ProfitRate (r : Int) : Int :=
   if r ≤ 3000000000 then 1500 else if r ≤ 50000000000 then 1700 else 2000
 
 def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "PIT of a household business on revenue",
-    statute := "Law on PIT 04/2007/QH12 art. 10; Circular 40/2021/TT-BTC arts. 4, 10 and Appendix I (revenue up to VND 100 million a year exempt; above VND 100 million, 0.5 % on distribution of goods, 2 % on services on total revenue)",
-    taxable := fun a _ => let r := num a "businessRevenue"; if r > 100000000 then bp r (vnRate a) else 0,
+    statute := "Consolidated PIT Law 103/VBHN-VPQH (2025) art. 10(1)-(3): annual business revenue by stated activity; 0.5% goods, 2% services, 1.5% production/transport and services with goods, 1% other; pre-existing VND 100 million threshold retained pending 2025 VAT/circular verification",
+    taxable := fun a _ => let r := num a "businessRevenue"; if r > 100000000 then bp r (vnRate25 a) else 0,
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
     statute := "Circular 111/2013/TT-BTC art. 2 (2) (đ) (rent of housing paid by the employer is taxable up to 15 % of total taxable employment income excluding housing)",
@@ -484,13 +542,13 @@ def rules25 : List Rule := [
 
 def rules26 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "PIT of a household business on revenue above VND 1 billion",
-    statute := "Law on PIT 109/2025/QH15 art. 7 (1), (3); Law 09/2026/QH16 art. 1; Decree 68/2026/NĐ-CP art. 4 as amended by Decree 141/2026/NĐ-CP art. 1 (1), art. 3 (from 1 Jan 2026: revenue up to VND 1 billion exempt; up to VND 3 billion on turnover option, 0.5 % goods / 2 % services on the excess above VND 1 billion)",
-    taxable := fun a _ => let r := num a "businessRevenue"; if vn26Turnover a then bp (pos (r - 1000000000)) (vnRate a) else 0,
+    statute := "PIT Law 109/2025/QH15 art. 7(3); Law 09/2026/QH16 art. 1; Decree 141/2026/NĐ-CP arts. 1(1), 3: from 1 Jan 2026, elected turnover method only above VND 1 billion and up to VND 3 billion; 0.5% goods, 2% services, 1.5% production/transport and attached-goods services, 5% listed digital content, 1% other on the excess revenue",
+    taxable := fun a _ => let r := num a "businessRevenue"; if vn26Turnover a then bp (pos (r - 1000000000)) (vnRate26 a) else 0,
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "businessRevenue", who := .adult, name := "PIT of an individual business on net profit",
     statute := "Law on PIT 109/2025/QH15 art. 7 (2); Decree 141/2026/NĐ-CP art. 1 (1) (revenue above VND 1 billion on profit method or above VND 3 billion: 15 % up to VND 3 bn, 17 % to VND 50 bn, 20 % above)",
     taxable := fun a _ => let r := num a "businessRevenue";
-      if r > 1000000000 && !vn26Turnover a then bp (pos (r - num a "businessCosts")) (vn26ProfitRate r) else 0,
+      if r > 1000000000 && !vn26Turnover a && vnHasCosts a then bp (pos (r - num a "businessCosts")) (vn26ProfitRate r) else 0,
     acts := [.flat "PIT on business profit" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
     statute := "Decree 253/2026/NĐ-CP art. 5 (2) (h) (rent of housing paid by the employer is taxable up to 15 % of total taxable employment income excluding housing)",
@@ -505,13 +563,29 @@ def rules26 : List Rule := [
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 
-end VnGlobal.HouseholdConcepts
+/-- A business input without its statutory class or required 2026 profit facts is unpriced. -/
+def vnInputNotes (y26 : Bool) (g : CanonGlobal) : List String :=
+  let adults := arr (hhJ g) "adults"
+  let missingClass := adults.any fun a =>
+    let r := num a "businessRevenue"
+    if y26 then vn26Turnover a && vnRate26 a == 0
+    else r > 100000000 && vnRate25 a == 0
+  let missingCosts := y26 && adults.any (fun a =>
+    num a "businessRevenue" > 1000000000 && !vn26Turnover a && !vnHasCosts a)
+  let invalidElection := y26 && adults.any (fun a =>
+    num a "businessRevenue" > 3000000000 && flag a "simplifiedRegime")
+  (if missingClass then ["1100 incomplete: businessRevenue requires a statutory business activity class"] else []) ++
+  (if missingCosts then ["1100 incomplete: 2026 business profit needs numeric businessCosts or an explicit eligible turnover-method election"] else []) ++
+  (if invalidElection then ["1100 incomplete: 2026 turnover-method election is unavailable above VND 3 billion annual revenue"] else [])
 
-namespace VnGlobal.HouseholdConcepts
-open TaxKernel TaxKernel.Global Lean
+def withInputNotes (y26 : Bool) (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun args g => m.unsupported args g ++ vnInputNotes y26 g }
 
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
-def outer (d : DatedModel) : DatedModel := outerDated rules25 rules26 disp25 disp26 d
+def dated (d : DatedModel) : DatedModel :=
+  let d' := wrapDated rules25 rules26 disp25 disp26 d
+  { base := withInputNotes false (d'.base),
+    years := (d'.years).map (fun m => withInputNotes ((m.year.toNat?.getD 2026) >= 2026) m) }
+
+def model (m : GlobalModel) : GlobalModel := withInputNotes false (wrap rules25 disp25 m)
 
 end VnGlobal.HouseholdConcepts

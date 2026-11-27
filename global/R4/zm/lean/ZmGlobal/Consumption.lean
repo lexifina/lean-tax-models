@@ -1,4 +1,5 @@
 import R4Common
+import TaxKernel.Global2
 import R4Common.K21
 import R4Common.Dated
 
@@ -15,16 +16,124 @@ Customs and Excise (Amendment) Act No. 24 of 2024 (in operation 1 Jan 2025), App
 namespace ZmGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Zambia 2025 VAT (16 % standard): Value Added Tax Act Cap. 331 & VAT (Exemption) Order (SI 68 of 2014 as amended)
+& VAT (Zero-Rating) Order (SI 69 of 2014 as amended), reproduced verbatim in ZRA VAT Liability Guide (held
+sha256 `6784997e07aad05d6205e613dba580ecdf44f1e236b624cb9af2e9fef785997a`):
+* `.medicines` (.zero): Zero-Rating Order Group 5 (a) (`"Medical supplies and drugs"`);
+* `.books` (.zero): Zero-Rating Order Group 6 (a)-(b) (`"books including electronic learning material; and school exercise books"`; newspapers standard-rated per Exemption Order Group 4);
+* `.health` (.exempt): Exemption Order Group 2 (a) (health and medical services by registered doctors, opticians, dentists, hospitals, clinics);
+* `.education` (.exempt): Exemption Order Group 3 (a)-(c) (nursery/pre-school, primary, secondary, post-secondary educational services);
+* `.rent` (.exempt): Exemption Order Group 6 (a) (lease of land/residential dwelling; commercial property standard-rated 16 %, not distinguished by `Good.rent`);
+* `.financial` (.exempt): Exemption Order Group 7 (b)-(c) (financial services fees/charges & credit);
+* `.insurance` (.exempt): Exemption Order Group 7 (a) & Insurance Premium Levy Act No. 21 of 2015 s. 4 (2) (`"Value added tax is not payable on an insurance premium."`);
+* `.water` (.exempt in 2025): mains water supply exempt in 2025 per ZRA 2026 Budget Highlights §2.1.2 (sha256 `d921802b...`: `"Currently, mains water supply services are VAT exempt"`; zero-rated in 2026);
+* `.food` & `.transport` stay `.standard` because only unprocessed staples (Group 16) and >=14-seat buses/rail/air/ferry (Group 5) are exempt while processed/restaurant food and taxis/freight are 16 %. -/
 def vatX : Vat :=
   { name := "Value Added Tax", standard := 1600, reduced := 0, reduced2 := 0,
     threshold := 0,
     classOf := fun gd => match gd with
+      | .medicines | .books => .zero
+      | .health | .education | .rent | .financial | .insurance | .water => .exempt
       | _ => .standard }
 
-def vat : Family := R4.vatFamily vatX "Value Added Tax Act Cap. 331 (standard rate 16 %), per the Zambia Revenue Authority guide (official secondary; the same sentence in copy of 2025-05-16 and the live page)"
+def vat : Family := R4.vatFamily vatX "Value Added Tax Act Cap. 331 (standard rate 16 %); VAT (Exemption) Order (SI 68 of 2014 as amended) Groups 2 (health), 3 (education), 6 (residential rent), 7 (financial & insurance, corroborated by IPL Act 2015 s. 4 (2)), mains water exempt in 2025; VAT (Zero-Rating) Order (SI 69 of 2014 as amended) Groups 5 (medicines), 6 (books); verbatim in ZRA VAT Liability Guide & 2026 Budget Highlights"
 
--- the standard rate as printed: 16 % inside a tax-inclusive 11600
+-- the standard rate as printed: 16 % inside a tax-inclusive 11600; exempt/zero goods bear 0 VAT
 #guard vatX.embedded { good := .other, amount := 11600 } == 1600
+#guard vatX.embedded { good := .insurance, amount := 10500 } == 0
+#guard vatX.embedded { good := .medicines, amount := 10000 } == 0
+#guard vatX.embedded { good := .books, amount := 10000 } == 0
+#guard vatX.embedded { good := .health, amount := 10000 } == 0
+#guard vatX.embedded { good := .education, amount := 10000 } == 0
+#guard vatX.embedded { good := .water, amount := 10000 } == 0
+
+/-- Insurance Premium Levy (5 %, OECD 5126 `goodsOther`, 2025 & 2026):
+* Insurance Premium Levy Act No. 21 of 2015 (in operation 1 Jan 2016; sha256 `eb98d8a6c5109cc03e1faa25f57591f72981c33f2d8c506a24165318d06bd0b2`), s. 4 (1)-(2):
+  `"4. (1) A three percent [amended to five percent] levy shall be charged, levied, collected and paid, on insurance premiums in respect of insurance policies for all classes of insurance business carried on by insurers, insurance agents or brokers [except reinsurance]. (2) Value added tax is not payable on an insurance premium."`
+* Amended by Act No. 15 of 2017 s. 2 (held `zm_node7331`, sha256 `c3ab6a7e...`: inserts `"except reinsurance"`), Act No. 47 of 2021 s. 2 (in operation 1 Jan 2022; held `zm_node9984`, sha256 `003f06fb...`: `"five percent levy"`), and Act No. 28 of 2024 (in operation 1 Jan 2025; held `zm_node12077`, sha256 `09fed055...`: electronic invoicing only). No 2025-2026 amendment on Parliament of Zambia Acts index.
+* Household `.insurance` consumption: 5 % embedded in tax-inclusive premium (`due = floor(amount * 500 / 10500)`, VAT 0 %).
+* Company domestic `.insurance` sales: 5 % on net premium (`floor(net * 500 / 10000)`). Reinsurance exclusion not distinguished by `Good.insurance`. -/
+def insuranceLevyStatute : String :=
+  "Insurance Premium Levy Act No. 21 of 2015 s. 4 (1)-(2) as amended by Act No. 15 of 2017 s. 2 (reinsurance excluded), Act No. 47 of 2021 s. 2 (5 % from 1 Jan 2022) and Act No. 28 of 2024 (unchanged 2025 & 2026): 5 % levy on insurance premiums (VAT not payable)"
+
+def insuranceLevyCharges (g : CanonGlobal) : List Charge :=
+  let hhAmt := isum ((g.consumption.filter (·.good == .insurance)).map fun s => pos s.amount)
+  let hhCh := if hhAmt ≤ 0 then [] else
+    let due := divR .down (hhAmt * 500) 10500
+    if due ≤ 0 then [] else
+    [flatCharge .goodsOther "Insurance Premium Levy (5 %)" due (base := hhAmt - due)
+      (event := "insurance") (bearer := .consumer) (statute := insuranceLevyStatute)]
+  let coNet := if g.entity != .company then 0 else
+    isum ((g.company.sales.filter fun s => s.good == .insurance && !s.exported).map fun s => pos s.net)
+  let coCh := if coNet ≤ 0 then [] else
+    let due := divR .down (coNet * 500) 10000
+    if due ≤ 0 then [] else
+    [flatCharge .goodsOther "Insurance Premium Levy (5 %)" due (base := coNet)
+      (event := "insurance supplies") (bearer := .consumer) (statute := insuranceLevyStatute)]
+  hhCh ++ coCh
+
+def insuranceLevy : Family :=
+  { name := "5126 Insurance Premium Levy (5 % of insurance premiums)",
+    covers := [.goodsOther],
+    run := fun _ g _ => insuranceLevyCharges g }
+
+#guard (insuranceLevy.run [] { id := "i1", household := { id := "i1" }, consumption := [{ good := .insurance, amount := 10500 }] } []).map (·.due) == [500]
+#guard (insuranceLevy.run [] { id := "i2", entity := .company, household := { id := "i2" }, company := { sales := [{ good := .insurance, net := 10000 }] } } []).map (·.due) == [500]
+#guard (insuranceLevy.run [] { id := "i3", household := { id := "i3" }, consumption := [{ good := .other, amount := 10000 }] } []).map (·.due) == []
+
+/-- Insurance Premium Levy (5 %) on `documents` records of `kind = "insurancePolicy"` (`amount` = premium, OECD 5126).
+Insurance Premium Levy Act No. 21 of 2015 s. 4 (1)-(2) as amended by Acts 15/2017, 47/2021 (5 %) & 28/2024 (2025 & 2026).
+Absent by default (`documents` absent => `[]`, `recordLevyFamily_noRecords`). -/
+def insuranceDocLevies : List RecordLevy := [
+  { list := .documents
+    oecd := .goodsOther
+    tax := "Insurance Premium Levy on insurance policies (5 %)"
+    kinds := ["insurancePolicy"]
+    base := .field "amount"
+    rate := { bands := [{ rateNum := 500 }], rateDen := 10000 }
+    bearer := .consumer
+    statute := insuranceLevyStatute }
+]
+
+def insuranceDocLevy : Family :=
+  recordLevyFamily "5126 Insurance Premium Levy on insurance policy documents (5 %)" insuranceDocLevies
+
+/-- Tourism Levy (1.5 %, OECD 5126 `goodsOther`, 2025 & 2026):
+* Tourism and Hospitality Act No. 13 of 2015 s. 64 (3) (sha256 `09191405dfcdf274111c001b2bdd607328b817283e29cf5c97a4dcb0e76f782c`):
+  `"there shall be paid, for tourist related services, a tourism levy as may be prescribed by statutory instrument, by the Minister responsible for finance in consultation with the Minister."`
+* Tourism and Hospitality (Tourism Levy) Regulations, 2016 (SI 56 of 2016, listed current without amendment on ZambiaLII 2026-11-27); Act No. 63 of 2026 amends Board composition only.
+* Official ZRA Tourism Levy guide (published 2026-06-25; sha256 `7b98133edb29f1f49645aaceb6a729531209ed69583559fe0212db64bfac51b2`):
+  `"The Tourism Levy is charged at a rate of 1.5% of the total bill for accommodation services or events. ... The 1.5% Tourism Levy is exclusive of Service Charge and VAT, which shall be charged in addition thereto."`
+* Household `.hotels` consumption: VAT 16 % and Tourism Levy 1.5 % both apply on the net charge (`amount = base * 1.175`), so embedded levy = `floor(amount * 150 / 11750)`.
+* Company domestic `.hotels` sales: `floor(net * 150 / 10000)`. Events/conferences and 10 % service charge not separately distinguished. -/
+def tourismLevyStatute : String :=
+  "Tourism and Hospitality Act No. 13 of 2015 s. 64 (3) & Tourism and Hospitality (Tourism Levy) Regulations, 2016 (SI 56 of 2016), verified in ZRA Tourism Levy Guide (2026-06-25): 1.5 % levy on accommodation services, exclusive of VAT & service charge (unchanged 2025 & 2026)"
+
+def tourismLevyCharges (g : CanonGlobal) : List Charge :=
+  let hhAmt := isum ((g.consumption.filter (·.good == .hotels)).map fun s => pos s.amount)
+  let hhCh := if hhAmt ≤ 0 then [] else
+    let due := divR .down (hhAmt * 150) 11750
+    let base := divR .down (hhAmt * 10000) 11750
+    if due ≤ 0 then [] else
+    [flatCharge .goodsOther "Tourism Levy (1.5 %)" due (base := base)
+      (event := "hotels") (bearer := .consumer) (statute := tourismLevyStatute)]
+  let coNet := if g.entity != .company then 0 else
+    isum ((g.company.sales.filter fun s => s.good == .hotels && !s.exported).map fun s => pos s.net)
+  let coCh := if coNet ≤ 0 then [] else
+    let due := divR .down (coNet * 150) 10000
+    if due ≤ 0 then [] else
+    [flatCharge .goodsOther "Tourism Levy (1.5 %)" due (base := coNet)
+      (event := "hotel supplies") (bearer := .consumer) (statute := tourismLevyStatute)]
+  hhCh ++ coCh
+
+def tourismLevy : Family :=
+  { name := "5126 Tourism Levy (1.5 % on accommodation services)",
+    covers := [.goodsOther],
+    run := fun _ g _ => tourismLevyCharges g }
+
+#guard (tourismLevy.run [] { id := "h1", household := { id := "h1" }, consumption := [{ good := .hotels, amount := 11750 }] } []).map (·.due) == [150]
+#guard (tourismLevy.run [] { id := "h2", entity := .company, household := { id := "h2" }, company := { sales := [{ good := .hotels, net := 10000 }] } } []).map (·.due) == [150]
+#guard (tourismLevy.run [] { id := "h3", household := { id := "h3" }, consumption := [{ good := .other, amount := 10000 }] } []).map (·.due) == []
 def accises : List R4.Exc :=
   [ { good := .beer, name := "Excise clear beer (2203.00.90)", advBp := 6000, vatBp := 1600, statute := "Second Schedule heading 4, 2203.00.90: 60 % (to 18 Aug 2025)" },
     { good := .beer, name := "Excise clear beer (2203.00.90)", advBp := 5000, vatBp := 1600, statute := "Second Schedule heading 4, 2203.00.90: 50 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (c))" },
@@ -32,8 +141,14 @@ def accises : List R4.Exc :=
     { good := .wine, name := "Excise wine (22.04)", advBp := 8000, vatBp := 1600, statute := "Second Schedule heading 5, 22.04: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (d))" },
     { good := .spirits, name := "Excise spirits (Ex.22.08)", advBp := 6000, vatBp := 1600, statute := "Second Schedule heading 6, Ex.22.08: 60 % (to 18 Aug 2025)" },
     { good := .spirits, name := "Excise spirits (Ex.22.08)", advBp := 8000, vatBp := 1600, statute := "Second Schedule heading 6, Ex.22.08: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (e))" },
-    { good := .petrol, name := "Excise petroleum spirit (2710.12.10)", perUnitNum := 2340, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre" } ]
-def exciseWin : List (String × String) := [("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", "")]
+    { good := .petrol, name := "Excise petroleum spirit (2710.12.10)", perUnitNum := 2340, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre" },
+    { good := .diesel, name := "Excise automotive gas-oils / diesel (2710.19.10)", perUnitNum := 750, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (e) (Act No. 24 of 2024 App. II (e); unit K0.75/ltr in ZRA National Tariff Book May 2025 p. 457): K0.75 per litre" },
+    { good := .cigarettes, name := "Excise cigarettes (24.02)", perUnitNum := 452, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 7 (2) (Act No. 24 of 2024 App. II (d) (i); unit K452/mille in ZRA National Tariff Book May 2025 p. 456): K452 per 1,000 sticks (to 18 Aug 2025)" },
+    { good := .cigarettes, name := "Excise cigarettes (24.02)", perUnitNum := 750, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 7 (2) (Act No. 11 of 2025 App. I (f) (i), from 19 Aug 2025; unit per mille in ZRA National Tariff Book May 2025 p. 456): K750 per 1,000 sticks" },
+    { good := .electricity, name := "Excise electrical energy (2716.00.00)", advBp := 300, vatBp := 1600, statute := "Second Schedule heading 10 (2716.00.00, ZRA National Tariff Book May 2025 p. 457; unchanged by Acts 24/2024, 11/2025, 18/2025): 3 %" },
+    { good := .communication, name := "Excise airtime / electronic communications (Eighth Schedule heading 1)", advBp := 1750, vatBp := 1600, statute := "Customs and Excise Act Cap. 322 s. 76B & Eighth Schedule heading 1 (0000.11-19: Voice, SMS/MMS, Data, Other; Act 47/2016; Seventh Schedule para 2 per Act 25/2022 s. 14; confirmed in ZRA 2026 Customs Tariff Book p. 542, unchanged 2025 & 2026): 17.5 %" },
+    { good := .heatingOil, name := "Excise other fuel oils / heating oil (2710.19.20)", perUnitNum := 1050, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (f) (Act No. 24 of 2024 App. II (e); unit K1.05/ltr in ZRA 2026 Customs Tariff Book p. 458; unchanged by Acts 11 & 18 of 2025): K1.05 per litre" } ]
+def exciseWin : List (String × String) := [("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", "")]
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
 def excise : Family := exciseRuleFamily "Excise duty (Customs and Excise Act, Second Schedule)" accisesD
@@ -88,8 +203,47 @@ def excT (s : String) : CanonGlobal :=
 -- Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre: 10000 paid for 1 unit(s) at 0 % vol → 2
 #guard (R4.exciseCharges [{ good := .petrol, name := "Excise petroleum spirit (2710.12.10)", perUnitNum := 2340, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre" }] [{ good := .petrol, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [2]
 
+-- Diesel K0.75/ltr (1000 litres = 750 ZMW), cigarettes K452/mille (H1) / K750/mille (H2), electricity 3 %
+#guard (exciseRuleCharges [accisesD.getD 7 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":30000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [750]
+#guard (exciseRuleCharges [accisesD.getD 8 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":2000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [452]
+#guard (exciseRuleCharges [accisesD.getD 9 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":2000,\"quantity\":1000000,\"date\":\"2025-08-19\"}]}")).map (·.due) == [750]
+#guard (exciseRuleCharges [accisesD.getD 10 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"electricity\",\"amount\":10000,\"quantity\":1000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [251]
+#guard (exciseRuleCharges [accisesD.getD 11 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"communication\",\"amount\":13630,\"date\":\"2025-01-01\"}]}")).map (·.due) == [1750]
+#guard (exciseRuleCharges [accisesD.getD 12 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"heatingOil\",\"amount\":20000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [1050]
+
+/-- Airtime and electronic communications service excise (17.5 %) on payment flows (`flows.airtime`, `flows.telecomBills`).
+Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1
+(0000.11-19: Voice, SMS/MMS, Data, Other; Act 47/2016; confirmed verbatim in ZRA 2026 Customs Tariff Book p. 542,
+PDF sha256 `4e625caf...`). Absent by default (`flows` absent => `[]`, `flowFamily_noFlows`). Unchanged in 2025 & 2026. -/
+def telecomFlowLevies : List FlowLevy :=
+  [ { flow := .airtime
+      oecd := .excise
+      tax := "Airtime excise duty (17.5 %)"
+      rateNum := 175
+      rateDen := 1000
+      bearer := .consumer
+      statute := "Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1 (0000.11-19; Act 47/2016; ZRA 2026 Customs Tariff Book p. 542, unchanged 2025 & 2026): 17.5 %" },
+    { flow := .telecomBills
+      oecd := .excise
+      tax := "Electronic communications / telecom bills excise duty (17.5 %)"
+      rateNum := 175
+      rateDen := 1000
+      bearer := .consumer
+      statute := "Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1 (0000.11-19; Act 47/2016; ZRA 2026 Customs Tariff Book p. 542, unchanged 2025 & 2026): 17.5 %" } ]
+
+def telecomFlows : Family :=
+  flowFamily "5121 Airtime / electronic communications excise (flows)" telecomFlowLevies
+
+#guard (telecomFlows.run [] (excT "{\"id\":\"f1\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40}]},\"flows\":{\"airtime\":10000}}") []).map (·.due) == [1750]
+#guard (telecomFlows.run [] (excT "{\"id\":\"f2\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40}]},\"flows\":{\"telecomBills\":20000}}") []).map (·.due) == [3500]
+#guard (telecomFlows.run [] (excT "{\"id\":\"f3\",\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40}]}}") []).map (·.due) == []
+
 def consumptionNotes (g : CanonGlobal) : List String :=
-  if g.consumption.isEmpty then [] else
-  ["zero-rated and exempt supplies are not listed in the guide: not applied", "alcohol rates by date: 1 Jan-18 Aug 2025 the Second Schedule as amended to 1 Jan 2025 (60 %); from 19 Aug 2025 Act No. 11 of 2025 App. I (c)-(e): clear beer 50 %, wine and spirits 80 % (an undated line is taken for each window's share of the year); its tobacco K750 and non-alcoholic drinks K2.00 are not modelled (units not read)", "cigarettes (24.02: K452 from 1 Jan 2025), non-alcoholic drinks (2202.10.20: K1.00) and diesel (2710.19.10: K0.75) are not modelled: the amending Acts print the figure but not the unit it is charged per (the consolidated Second Schedule is not held); opaque beer 2203.00.10 not modelled"]
+  (if g.consumption.isEmpty then [] else
+  ["VAT exempt/zero-rated classes modelled per VAT (Exemption) Order & VAT (Zero-Rating) Order (ZRA VAT Liability Guide): medicines & books zero-rated; health, education, residential rent, financial, insurance (5 % IPL applies), and mains water (exempt 2025, zero-rated 2026) 0 % VAT; partial-scope groups (.food unprocessed staples vs processed, .transport >=14-seat buses/rail/air/ferry vs taxis/freight), commercial-property 16 % rent, bottled water, and K800 000 mandatory VAT registration threshold not separately distinguished",
+   "alcohol & cigarette rates by date: 1 Jan-18 Aug 2025 clear beer/wine/spirits 60 %, cigarettes K452/mille (Act 24/2024); from 19 Aug 2025 Act No. 11 of 2025 App. I (c)-(f): clear beer 50 %, wine & spirits 80 %, cigarettes K750/mille (an undated line is taken for each window's share of the year)",
+   "petrol K2.34/ltr (2710.12.10), diesel K0.75/ltr (2710.19.10), other fuel oils / heating oil K1.05/ltr (2710.19.20, Act 24/2024; domestic kerosene K0.54/ltr & VAT-exempt not separately distinguished), electrical energy 3 % (2716.00.00, Second Schedule), and airtime/electronic communications 17.5 % (Eighth Schedule heading 1, ZRA 2026 Tariff Book p. 542) modelled",
+   "non-alcoholic beverages not modelled uniformly (heterogeneous subheadings: bottled mineral water 2201 K1.00/ltr, sweetened non-aerated water 2202.10.10 K0.30/ltr, juices 20.09 & aerated/soft drinks 2202.10.20/.91/.99 K1.00->K2.00/ltr); opaque beer 2203.00.10 (K0.25/ltr) not modelled"])
+  ++ flowNotes telecomFlowLevies g ++ recordLevyNotes insuranceDocLevies g
 
 end ZmGlobal

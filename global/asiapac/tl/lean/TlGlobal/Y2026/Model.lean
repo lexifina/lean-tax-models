@@ -48,7 +48,7 @@ def plan : YearPlan :=
                { oecd := .transactions, why := "DL 1/2026 to 31/2026), titles screened: none amends Lei 8/2008 (Lei Tributaria, Taxes and Duties Act) or creates a tax; fiscal ones are the OGE 2026 (Lei 8/2025) and its amendment (Lei 8/2026), wh ..." }],
     notes := ["TL 2026: kernel 2.10.0 dated model; family statuses in TlGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => [] ++ droppedNotes args g ++ (TlGlobal.Capital.unsupported args g ++ TlGlobal.Consumption.tobaccoUnsupported g ++ TlGlobal.Consumption.beerUnsupported g ++ TlGlobal.Consumption.petroleumUnsupported g ++ TlGlobal.Consumption.smokingArticlesUnsupported g ++ TlGlobal.Consumption.importSalesUnsupported g) }
 
 def model : GlobalModel := TlGlobal.model.forYear plan
 

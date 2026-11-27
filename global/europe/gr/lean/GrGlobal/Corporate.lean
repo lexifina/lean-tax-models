@@ -11,7 +11,10 @@ Source: ΦΕΚ Α' 78/18.05.2021 (ν. 4799/2021), Εθνικό Τυπογραφ�
 
 ## 1200 Παρακράτηση φόρου (ΚΦΕ άρθρο 64): dividend, interest, royalty, services
 Source: PwC Worldwide Tax Summaries, Greece, Corporate - Withholding taxes, accessed 2025-06-23 (archived copy).
-* rates: 5 % on dividends; 15 % on interest; 20 % on royalties; 20 % on technical, management and consulting fees; non-resident legal entities without a Greek PE are outside the withholding on those fees
+* rates in the older source: 5 % on dividends; 15 % on interest; 20 % on royalties; 20 % on technical, management and consulting fees
+* generic service payments need the fee-class condition below, and company recipients also need the residence condition; an unspecified payment is left without a cited rule.
+
+Official 2025/2026 source for this classification: Ministry of Finance consolidated ΚΦΕ, ADA Ε7ΔΠΗ-Φ32, version 6 April 2026, https://diavgeia.gov.gr/doc/%CE%957%CE%94%CE%A0%CE%97-%CE%A632; held owngr/gr_kfe_codif_20260406_check.pdf SHA-256 167f10cf4bf77f297d3dc9736a090c3a1c0d922cd617985478a30edc78441f39. Article 62(1)(δ): “αμοιβές για τεχνικές υπηρεσίες, αμοιβές διοίκησης, αμοιβές για συμβουλευτικές υπηρεσίες και άλλες αμοιβές για παρόμοιες υπηρεσίες” “όταν ο λήπτης της αμοιβής είναι φυσικό πρόσωπο”. Article 62(2): entities resident “στην Ελλάδα ή σε κράτος - μέλος της Ε.Ε. ή του Ε.Ο.Χ.” “δεν υπόκεινται σε παρακράτηση φόρου”. Article 62(3): entities resident outside those states receiving the listed fees “υπόκειται σε παρακράτηση φόρου”. Recipient residence and the service class are not both given by the generic company-payment input; no general zero rule follows. Footnotes 383–384 date this residence split to 7 June 2017.
 -/
 
 namespace GrGlobal.Corporate
@@ -25,7 +28,7 @@ def citStatute : String := "ΚΦΕ (ν. 4172/2013) άρθρο 58 παρ. 1 α) (
 /-- ν. 4172/2013 (ΚΦΕ) άρθρο 64 -/
 def p8wht : Wht :=
   { name := "Παρακράτηση φόρου (ΚΦΕ άρθρο 64)", rules := [
-    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 500, statute := "ν. 4172/2013 (ΚΦΕ) άρθρο 64: dividends 5 %" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ΚΦΕ άρθρο 64: interest 15 %" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "ΚΦΕ άρθρο 64: royalties 20 %" },   { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 0, statute := "ΚΦΕ άρθρο 64: legal entities without a PE in Greece bear no withholding on technical, consulting and management fees" },   { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 2000, statute := "ΚΦΕ άρθρο 64: 20 % on fees for technical, management and consulting services" }] }
+    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 500, statute := "ν. 4172/2013 (ΚΦΕ) άρθρο 64: dividends 5 %" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ΚΦΕ άρθρο 64: interest 15 %" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "ΚΦΕ άρθρο 64: royalties 20 %" }] }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -55,6 +58,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
 #guard p8wht.amount { kind := .royalty, amount := 100000, toCompany := false, stakeBp := 0 } == 20000
 #guard p8wht.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 0
-#guard p8wht.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 20000
+#guard (p8wht.ruleFor { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 }).isNone
+#guard p8wht.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 0
+#guard (p8wht.ruleFor { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 }).isNone
 
 end GrGlobal.Corporate

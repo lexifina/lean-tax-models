@@ -1,4 +1,5 @@
 import CaGlobal.Pit
+import CaGlobal.CigaretteDuty
 import TaxKernel.Global2
 
 /-!
@@ -261,10 +262,10 @@ def dutyRules : List ExciseRule :=
 
 def dutyF : Family :=
   { name := "5121 federal tobacco and alcohol duties", covers := [.excise],
-    run := fun _ g _ => exciseRuleCharges dutyRules g }
+    run := fun _ g _ => CaGlobal.CigaretteDuty.charges dutyRules g }
 
 def dutyNotes (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "federal duties by the purchase date (rates change every 1 April; an undated purchase takes the line's event date); beer up to 2.5 %, wine and spirits up to 7 %, tobacco other than cigarettes, and the Ontario beer and wine taxes not charged (CRA rate tables)"
+  when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "federal duties by the purchase date (rates change every 1 April; an undated purchase takes the line's event date); beer up to 2.5 %, wine and spirits up to 7 %, tobacco other than cigarettes, and the Ontario beer and wine taxes not charged (CRA rate tables)" ++ CaGlobal.CigaretteDuty.notes g
 
 def families : List Family := [vatF, exciseF, customsF, dutyF]
 

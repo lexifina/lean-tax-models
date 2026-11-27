@@ -1,5 +1,6 @@
 import CnGlobal.Pit
 import CnGlobal.Qualification
+import TaxKernel.Global2.Attributes
 
 /-!
 # China 2025: enterprise income tax and withholding on non-resident enterprises (1200)
@@ -17,7 +18,7 @@ sha256 in `SOURCES.tsv`):
 * **五**: "小型微利企业，是指从事国家非限制和禁止行业，且同时符合年度应纳税所得额不超过300万元、从业人数不超过300人、资产总额
   不超过5000万元等三个条件的企业" (replacing, for the notice, 实施条例 art. 92's 30万元 / 100 or 80 / 3000 or 1000万元).
 The test is applied to the entity's own taxable profit, employees and assets (the quarterly averages taken as the
-entity's values); flag `restrictedIndustry` excludes it, flag `smallLowProfit` forces it. A company that is both a high
+entity's values); flag `restrictedIndustry` excludes it. A bare classification flag cannot override the statutory conditions. A company that is both a high
 and new technology enterprise (15 %) and a small low-profit enterprise pays the lower.
 -/
 
@@ -28,7 +29,6 @@ open TaxKernel TaxKernel.Global
 def base : CorpRegime := { name := "企业所得税 (enterprise income tax)", sched := Schedule.flat 2500, participationBp := 10000 }
 /-- 公告2023年第12号 五: 年度应纳税所得额 ≤ 300万元, 从业人数 ≤ 300人, 资产总额 ≤ 5000万元, non-restricted industry. -/
 def smallLowProfit (co : Company) : Bool :=
-  co.flags.contains "smallLowProfit" ||
   (!co.flags.contains "restrictedIndustry" && decide (base.taxableProfit co ≤ 3000000) && decide (co.employees ≤ 300)
     && decide (co.assets ≤ 50000000))
 /-- art. 4 25 %; art. 28 (2) high and new technology enterprise 15 %; 公告2023年第12号 三: 25 % of the income at 20 % = 5 %. -/
@@ -68,19 +68,120 @@ def royaltyIndCharges (co : Company) : List Charge :=
     else none
 
 
+/-- IITLaw2018 arts1,2(2),3(1),6(1)(2)/6(2),9,11(3),tableI note2;
+2018Reg arts3(1),6(2),14(1),18: “在中国境内提供劳务”, “减除百分之二十”,
+“同一项目连续性收入…一个月内取得的收入为一次”. National, both2025/2026.
+Complete classified domestic-payer receipts; source/condition review:
+owners/CN/NONRESIDENT_LABOUR_REVIEW.md. -/
+structure LabourReceipt where
+  amount : Int
+  recipient : String
+  mode : String
+  groupId : String
+  month : Int
+  first : Nat
+
+def labourPaymentSelected (j : Lean.Json) : Bool :=
+  strField j "kind" == "services" &&
+  (j.getObjValD "amount").getInt?.toOption != some 0 &&
+  ["cnIncomeClass", "cnServicePlace", "cnRecipientId", "cnLabourMode", "cnLabourEvent", "cnLabourProject"].any
+    (fun k => let v := j.getObjValD k
+      v != Lean.Json.null && v != Lean.Json.bool false && v != Lean.Json.str "" &&
+        v.getInt?.toOption != some 0)
+
+def labourPaymentRecords (g : CanonGlobal) : List (Lean.Json × Nat) :=
+  (arrField (g.raw.getObjValD "company") "paymentsAbroad").toList.zipIdx.filter
+    (fun (j, _) => labourPaymentSelected j)
+
+def labourReceipt (g : CanonGlobal) (j : Lean.Json) (k : Nat) : Option LabourReceipt := do
+  let amount ← (j.getObjValD "amount").getInt?.toOption
+  if amount <= 0 || j.getObjValD "toCompany" != Lean.Json.bool false ||
+      strField j "cnIncomeClass" != "labourRemuneration" || strField j "cnServicePlace" != "CN" then none else pure ()
+  match readKey j "foreign" readBoolVal with
+  | .absent | .flag false => pure ()
+  | _ => none
+  if strField j "recipientState" == "CN" then none else pure ()
+  let date := strField j "date"
+  if !validDate date then none else pure ()
+  let day ← dateKey? date
+  if day / 10000 != g.year then none else pure ()
+  let recipient := strField j "cnRecipientId"
+  let mode := strField j "cnLabourMode"
+  let groupId := if mode == "oneOff" then strField j "cnLabourEvent" else strField j "cnLabourProject"
+  let nonblank := fun (s : String) => s.toList.any (fun c => !c.isWhitespace)
+  if !nonblank recipient || !nonblank groupId || !(["oneOff", "continuous"].contains mode) then none else pure ()
+  some { amount, recipient, mode, groupId, month := if mode == "continuous" then day / 100 else 0, first := k }
+
+def labourReceipts (g : CanonGlobal) : List LabourReceipt :=
+  (labourPaymentRecords g).filterMap fun (j, k) => labourReceipt g j k
+
+def labourInputReady (g : CanonGlobal) : Bool :=
+  g.entity == .company && (g.year == 2025 || g.year == 2026) &&
+    (labourPaymentRecords g).all (fun (j, k) => (labourReceipt g j k).isSome)
+
+def labourSameGroup (a b : LabourReceipt) : Bool :=
+  a.recipient == b.recipient && a.mode == b.mode && a.groupId == b.groupId && a.month == b.month
+
+def labourGroups (g : CanonGlobal) : List LabourReceipt :=
+  (labourReceipts g).foldl (fun groups p =>
+    if groups.any (labourSameGroup p) then
+      groups.map (fun a => if labourSameGroup a p then { a with amount := a.amount + p.amount } else a)
+    else groups ++ [p]) []
+
+/-- Exclude explicitly requested labour receipts from the old foreign-services zero.
+Incomplete groups are left unread rather than carrying a contradictory zero citation. -/
+def ordinaryPaymentCharges (g : CanonGlobal) : List Charge :=
+  g.company.paymentsAbroad.zipIdx.filterMap fun (p, k) =>
+    let j := (arrField (g.raw.getObjValD "company") "paymentsAbroad").getD k Lean.Json.null
+    if labourPaymentSelected j then none else some (wht.chargeOf p k)
+
+def labourPaymentCharges (g : CanonGlobal) : List Charge :=
+  if !labourInputReady g then [] else
+  (labourReceipts g).filterMap fun p =>
+    match (labourGroups g).find? (labourSameGroup p) with
+    | none => none
+    | some group =>
+      let first := p.first == group.first
+      some (charge .pit "个人所得税 (非居民个人 境内劳务报酬)" (if first then group.amount else 0)
+        (fun a => pos a * 8 / 10) (fun b => nrMonthly.tax {} b)
+        (event := s!"payment {p.first + 1} (services)") (bearer := .withheld)
+        (statute := "个人所得税法2018 arts1,2(2),3(1),6(1)(2)/6(2),9,11(3),tableI note2; 实施条例2018 arts3(1),6(2),14(1),18; nonresident labour wholly performed in China and borne by domestic payer, gross80%base with monthly-converted schedule, both2025/2026; " ++
+          (if first then "complete occasion or recipient/project/calendar-month group" else s!"component included in the group booked at payment {group.first + 1}; no duplicate liability") ++
+          "; unrelieved domestic withholding, treaty/personal relief and credits not computed"))
+
+def labourPaymentWarnings (g : CanonGlobal) : List String :=
+  if g.entity != .company || (labourPaymentRecords g).isEmpty then [] else
+  if labourInputReady g then
+    ["1100 nonresident labour: complete domestic-payer receipts grouped by person/occasion or person/project/month before80%base and monthly schedule; treaty/personal relief, gross-up and credits not computed"]
+  else
+    ["1100 incomplete: nonresident labour input set needs explicit individual recipient, labour classification, wholly China performance, positive whole-CNY amount, actual recipient/event or project identity and selected-year receipt date; incomplete or unsupported set not computed"]
+
+/-- Notice2023 No12 V: explicit nonnegative staff/assets; parser defaults are not evidence. -/
+def hasSmallFacts (g : CanonGlobal) : Bool :=
+  let j := g.raw.getObjValD "company"
+  match Qualification.number j "employees", Qualification.number j "assets" with
+  | .ok _, .ok _ => true
+  | _, _ => false
+
+def smallInputWarnings (g : CanonGlobal) : List String :=
+  if g.entity != .company || Qualification.hasSmall g then []
+  else if !hasSmallFacts g then
+    ["1200 incomplete: employee and asset facts are missing or invalid; small-enterprise entitlement not established; ordinary or separately established high-technology rate applied"]
+  else
+    ["1200 small-enterprise qualification: supplied staff/assets used as annual quarterly-average proxies; unrestricted industry assumed unless restrictedIndustry is set; partial-year averaging not computed"]
+
 /-- Explicit evidence selects a rate on the final statutory taxable-profit base. -/
 def factualRate (g : CanonGlobal) : Int :=
   let small := if Qualification.hasSmall g then
       (Qualification.small g (base.taxableProfit g.company)).decision == CnQualification.Decision.accepted
-    else smallLowProfit g.company
+    else hasSmallFacts g && smallLowProfit g.company
   let high := if Qualification.hasHigh g then
       (Qualification.high g).decision == CnQualification.Decision.accepted
     else g.company.flags.contains "hnte"
   if small then 500 else if high then 1500 else 2500
 
 def factualCit (g : CanonGlobal) : CorpRegime :=
-  if !Qualification.hasSmall g && !Qualification.hasHigh g then cit g.company
-  else { cit g.company with sched := Schedule.flat (factualRate g) }
+  { cit g.company with sched := Schedule.flat (factualRate g) }
 
 def factualCitation (g : CanonGlobal) : String :=
   citStatute ++ (if Qualification.hasSmall g then "; Notice2023 No12 V: explicit quarterly business qualification" else "") ++
@@ -90,7 +191,7 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [(factualCit g).citCharge g.company (factualCitation g)]
-       ++ wht.charges g.company
+       ++ ordinaryPaymentCharges g ++ labourPaymentCharges g
        ++ royaltyIndCharges g.company }]
 
 def absent : List Absent :=

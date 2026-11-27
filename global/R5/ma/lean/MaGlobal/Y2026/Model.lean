@@ -11,9 +11,9 @@ import MaGlobal.Y2026.Consumption
 |---|---|
 | PIT (1.x) | changed: family reduction 600 / 3,600; basic pensions exempt | `Y2026.Pit` |
 | 1200 IS | changed: 20 % / 35 %; credit institutions and withholding C | `Y2026.corporate26` |
-| 5111 TVA | kept |
+| 5111 TVA | art. 247-XXXXI 2026 typed electricity, transport and refined-sugar rates | `Y2026.consumption26` |
 | 5121 TIC | changed (correction): tableau G fifth-year row (550 DH/1000 + 56,5 %, minimum 953,0); tableau L as for 2025 | `Y2026.consumption26` |
-| 4400 registration | unchanged |
+| 4400 registration | baseline retained (B); additional duty from July not computed |
 | other families | unknown |
 -/
 
@@ -31,22 +31,29 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 def ticEvidence26 : String :=
   "Dahir 1-77-340 tableau G (cigarettes): LF 76-21 (BO 7049 bis) fifth-year row from 1.1.2026, 550 DH/1000 + 56,5 %, minimum 953,0 (correction); tableau L (sugared drinks) unchanged: LF 50-25 (2026) art. 5 amends only tableau C fuels, art. 56-1 and imported wood (official BO text)"
 
+
+/-- Article 133-III has separate deed-payment conditions from 1 July 2026; the purchase record lacks them. -/
+def registrationPaymentCoverage26 (g : CanonGlobal) : List String :=
+  if g.purchases.any (fun p => p.kind == .business || (p.kind.isRealEstate && p.price > 300000)) then
+    ["4400 registration: possible 2026 article 133-III additional duty on deeds from 1 July is not computed; purchase deed date, payment modes/references and cash portion are unavailable"]
+  else []
+
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "4400 droits d'enregistrement" =>
-    .same "CGI art. 133 registration duties: Note 737 lists as the only LF 2026 change a supplementary 2 % on transfers whose payment cannot be traced (not modelled: no input) (B)"
+    .same "CGI 2025 art. 133-I baseline rates retained; official LF 50-25 art. 7-I / CGI art. 133-III “تخضع لواجب تسجيل إضافي بنسبة 2%” on payment-condition deeds from 2026-07-01 (art. 7 transitional item 15); additional duty not computed without purchase payment facts (B/C)"
   | "1100 IR revenus fonciers, dividendes, profits fonciers" =>
     .same "CGI IR rates on property income, dividends and real-estate profits not among the provisions LF 50-25 amends; DGI note circulaire 737 (all LF 2026 measures; copy at a consultant site): its article index lists every CGI provision LF 50-25 touches"
   | "4300 droits d'enregistrement (donations)" =>
     .same "CGI art. 133 gift duties not amended by LF 50-25; DGI note circulaire 737 (all LF 2026 measures; copy at a consultant site): its article index lists every CGI provision LF 50-25 touches"
   | "5200 taxe spéciale annuelle sur les véhicules" =>
-    .same "CGI art. 260-262 vignette not amended by LF 50-25; DGI note circulaire 737 (all LF 2026 measures; copy at a consultant site): its article index lists every CGI provision LF 50-25 touches"
+    .same "CGI arts. 259-262, DGI 2025 edition; LF 50-25 art. 7-I does not amend those articles for 2026"
+  | "2200/3000 CNSS, AMO, TFP (employer)" =>
+    .same "CNSS and AMO: PwC Morocco (Last reviewed 30.4.2026) CNSS table: family allocation 6.40 % employer; social allocation 8.98 % employer (= short term 1.05 + long term 7.93) and 4.48 % employee, ceiling MAD 6,000 a month; mandatory medical care (AMO) 4.11 % employer, 2.26 % employee: equal to the 2025 model. TFP: PwC Morocco (Last reviewed 30.4.2026) CNSS table: professional tax (taxe de formation professionnelle) 1.60 % employer, no ceiling (as modelled)."
   | "1200 impôt sur les sociétés" => .replace MaGlobal.Y2026.corporateFamilies26
   | "5111 TVA, 5121 TIC" => .replace ([MaGlobal.Y2026.consumption26].map fun f =>
       { f with run := fun a g p => (f.run a g p).map fun ch => if ["Taxe intérieure", "TIC"].any (fun t => ch.tax.startsWith t) then { ch with statute := ch.statute ++ "; 2026: " ++ ticEvidence26 } else { ch with statute := ch.statute ++ "; 2026: CGI art. 99-100 TVA 20 / 14 / 10 / 7 %: Note 737 III lists only exemptions and reverse charge, no rate change (B)" } })
-  | "2200/3000 CNSS, AMO, TFP (employer)" =>
-    .same "CNSS and AMO: PwC Morocco (Last reviewed 30.4.2026) CNSS table: family allocation 6.40 % employer; social allocation 8.98 % employer (= short term 1.05 + long term 7.93) and 4.48 % employee, ceiling MAD 6,000 a month; mandatory medical care (AMO) 4.11 % employer, 2.26 % employee: equal to the 2025 model. TFP: PwC Morocco (Last reviewed 30.4.2026) CNSS table: professional tax (taxe de formation professionnelle) 1.60 % employer, no ceiling (as modelled)."
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -57,7 +64,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Morocco 2026: kernel 2.10.0 dated model; family statuses in MaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MaGlobal.Y2026.corporateUnsupported26 g }
+    unsupported := fun args g => MaGlobal.Y2026.consumptionUnsupported26 g ++ MaGlobal.Y2026.corporateUnsupported26 g ++ MaGlobal.vehiclesUnsupported g ++ MaGlobal.Y2026.registrationPaymentCoverage26 g }
 
 def model : GlobalModel := MaGlobal.model.forYear plan
 

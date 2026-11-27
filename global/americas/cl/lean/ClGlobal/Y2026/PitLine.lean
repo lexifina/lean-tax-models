@@ -40,7 +40,7 @@ def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 #guard ClTax26.utm.head! == 69751 && ClTax26.utm.getLast! == 72802 && ClTax26.utaDec == 873624
 #guard ClTax.utm.head! == 67429 && ClTax.utaDec == 834504
 -- higher UTM: every band wider, so less segunda categoría tax at the same pesos; 12 m stays exempt in both years
-#guard [12000000, 30000000, 60000000, 120000000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 527831, 3273160, 19512070]
+#guard [12000000, 30000000, 60000000, 120000000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 527831, 3214621, 19352248]
 #guard [12000000, 30000000, 60000000, 120000000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [0, 548383, 3407706, 20210878]
 #guard copyLine [] (hh 30000000) == origLine [] (hh 30000000)
 

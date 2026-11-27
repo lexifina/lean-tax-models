@@ -42,21 +42,39 @@ structure PersonOut where
   tax : Int
   pens : Int
 
-def person (age : Nat) (wages se rent interest : Int) (donation : Int) : PersonOut :=
-  let pens := if age ≥ 16 && age < 65 then divR .halfUp (pensionRate * pos wages) BP else 0
-  let ti := pos (wages + se + rent + pos (interest - interestExempt) - pens - donation)
+def person (age : Nat) (wages se rent interest : Int) (donation wealthZakat : Int) (paid : Option Int)
+    (otherIncome : Int := 0) : PersonOut :=
+  let pens := paid.getD (if age ≥ 16 && age < 65 then divR .halfUp (pensionRate * pos wages) BP else 0)
+  let ti := pos (wages + se + rent + pos (interest - interestExempt) + otherIncome - pens - donation - wealthZakat)
   { ti, tax := sched.tax roundR ti, pens }
 
-def compute (c : Canon) : Out :=
+def computeWithReceiptIncome (c : Canon) (gains dividends interest pensions royalties rent business : Option (List Int)) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person a.age a.wages a.selfEmployment (share c.rentalIncome i) (share c.interest i) (if i = 0 then c.charitable else 0)
+    let adult := ((arrField c.raw "adults")[i]?).getD Lean.Json.null
+    let amount := intField adult "mvPensionPaid" (-1)
+    let paid := if amount ≥ 0 then some amount else none
+    let ordinaryInterest := (interest.bind fun amounts => amounts[i]?).getD (share c.interest i)
+    let receiptAmount (amounts : Option (List Int)) := (amounts.bind fun entries => entries[i]?).getD 0
+    person a.age a.wages (a.selfEmployment + receiptAmount business) (share c.rentalIncome i + receiptAmount rent) ordinaryInterest
+      (if i = 0 then c.charitable else 0) (pos (intField adult "mvWealthZakatPaid")) paid
+      (receiptAmount gains + receiptAmount dividends + receiptAmount pensions + receiptAmount royalties)
   Out.make c "MV" "MVR" (sumInts (rs.map (·.tax))) (employeeSocial := sumInts (rs.map (·.pens)))
-    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.ti)))])
+    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.ti)))] ++
+      (gains.toList.map fun amounts => Out.d "taxableCapitalGains" (sumInts amounts)) ++
+      (dividends.toList.map fun amounts => Out.d "taxableForeignDividends" (sumInts amounts)) ++
+      (interest.toList.map fun amounts => Out.d "taxableInterest" (sumInts (amounts.map fun amount => pos (amount - interestExempt)))) ++
+      (pensions.toList.map fun amounts => Out.d "taxablePension" (sumInts amounts)) ++
+      (royalties.toList.map fun amounts => Out.d "taxableRoyalties" (sumInts amounts)) ++
+      (rent.toList.map fun amounts => Out.d "taxableRentReceipts" (sumInts amounts)) ++
+      (business.toList.map fun profits => Out.d "taxableBusinessReceipts" (sumInts profits)))
     (unsupported := ["dividends from resident companies exempt (s. 12 (ހ)); pensions under the Pension Act exempt (s. 12 (ދ))",
-      "capital gains (ss. 30-34) not modelled; charitable donations deducted in full (the s. 19 cap is not modelled)",
+      (if gains.isSome then "charitable donations deducted in full (the s. 19 cap is not modelled)" else
+        "capital gains (ss. 30-34) not modelled; charitable donations deducted in full (the s. 19 cap is not modelled)"),
       "pension contribution applies to Maldivian employees under the Pension Act; expatriate coverage not modelled"])
+
+def compute (c : Canon) : Out := computeWithReceiptIncome c none none none none none none none
 
 def country : Country :=
   { code := "MV", name := "Maldives (tax year 2025)", currency := "MVR", year := "2025", compute := compute }

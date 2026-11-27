@@ -46,8 +46,8 @@ def out (c : Canon) : Out :=
   let capT := divR .down ((pos c.interest + pos c.dividends) * capitalRate) BP
   let rentT := divR .down (pos c.rentalIncome * rentalRate) BP
   let unsup :=
-    ["category A: annual tax by englobamento (art. 45.º); the default liberatory progressive withholding tables (art. 47.º, 70.º-71.º, legislação específica) were not read",
-     "budgets 2022-2024 not read for IRPS amendments (OE 2025 read: none)",
+    ["category A: annual englobamento is computed; ordinary final withholding depends on payment-period facts and is not computed",
+     "IRPS: standalone amendment continuity and payment-specific conditions remain to be checked for the applicable year",
      "art. 46.º rates read as band rates (reading A); see FINDINGS for the whole-income reading"] ++
     (if c.capitalGains != 0 then ["capitalGains: category E (1 % / 20 %) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: category B not modelled"] else [])

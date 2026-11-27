@@ -39,19 +39,25 @@ def excise : List ExciseRule :=
 https://www.almeezan.qa/LawPage.aspx?id=7863&language=ar
 The explicit article4TaxableValue subtype supplies the established statutoryvalue,
 already the higher of the declared retailbase and the ministerialreferencevalue.
-No referencepricelist, retail-to-base conversion or specialgoods classification is inferred. -/
+No referencepricelist, retail-to-base conversion or specialgoods classification is inferred.
+The same tobacco rate and established-value basis apply in2026 under Law2/2026 art1,
+Schedule1 (from2026-07-07); official original words and hashes: owners/QA/SOURCES.md. -/
 def article4Ready (g : CanonGlobal) (s : Spend) : Bool :=
-  g.year == 2025 && s.amount >= 0 && (s.good == .cigarettes || s.good == .tobaccoOther)
+  (g.year == 2025 || g.year == 2026) && s.amount >= 0 && (s.good == .cigarettes || s.good == .tobaccoOther)
 
-def consumptionCharges (g : CanonGlobal) : List Charge :=
+def consumptionChargesWith (rules : List ExciseRule) (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
     if x.sub == "article4TaxableValue" then
       if article4Ready g s then
         [charge .excise "الضريبة الانتقائية" s.amount id id
           (event := "taxable release; declared article4 value") (bearer := .consumer)
-          (statute := "Law25/2018 arts3-4,originaltable: tobaccoandderivatives100% ofestablishedstatutoryvalue;OG1/2019pp38/55;https://www.almeezan.qa/LawPage.aspx?id=7863&language=ar")]
+          (statute := if g.year == 2026 then
+            "Law25/2018 arts3-4 and originaltable; from2026-07-07 Law2/2026 art1 and Schedule1: tobaccoandderivatives100% ofestablishedstatutoryvalue; sources/conditions global/owners/QA/SOURCES.md"
+            else "Law25/2018 arts3-4,originaltable: tobaccoandderivatives100% ofestablishedstatutoryvalue;OG1/2019pp38/55;https://www.almeezan.qa/LawPage.aspx?id=7863&language=ar")]
       else []
-    else (excise.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
+    else (rules.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
+
+def consumptionCharges (g : CanonGlobal) : List Charge := consumptionChargesWith excise g
 
 def consumption : Family :=
   { name := "5121 الضريبة الانتقائية", covers := [.excise],
@@ -59,7 +65,7 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) => x.sub == "article4TaxableValue" && !article4Ready g s) then
-    ["5121 incomplete: declaredarticle4value route requires2025, nonnegativeestablishedvalue andtobaccoclass; othergoods/years unpriced"] else []) ++
+    ["5121 incomplete: declaredarticle4value route requires2025or2026, nonnegativeestablishedvalue andtobaccoclass; othergoods/years unpriced"] else []) ++
   (if (consumptionX g).any (fun (s,x) => (s.good == .cigarettes || s.good == .tobaccoOther) && x.sub != "article4TaxableValue") then
     ["tobacco excise: the standard price list floor (Law 25/2018 art. 4) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .beer || s.good == .wine) then

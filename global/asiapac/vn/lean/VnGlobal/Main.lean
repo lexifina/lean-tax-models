@@ -4,19 +4,99 @@ import VnGlobal.Y2026.Model
 import VnGlobal.CxeConcepts
 import VnGlobal.HouseholdConcepts
 import VnGlobal.MF
+import VnGlobal.OwnerRent26
+import VnGlobal.OwnerCit26
 -- statutory corrections (cover/MF): VnGlobal.MF.dated wraps VnGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (VnGlobal.HouseholdConcepts.dated (VnGlobal.CxxConcepts.wrap (VnGlobal.CxeConcepts.wrapD VnGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain VnGlobal.model args
-/- Business disposals require the statutory asset classification and business-sale relief rules. -/
-def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
+/- Country-specific coverage notes for facts that cannot be assessed from the supplied inputs. -/
+def coverageNotes (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
         ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
+       else []) ++
+      (if (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+          !g.transfers.isEmpty && !VnGlobal.Capital.acquisitionScope25 g &&
+          !VnGlobal.Capital.giftCashKnown g then
+        ["1100 incomplete: inheritance or gift needs a taxable registered asset class, recipient, statutory value and exemption facts; amount not computed"]
+       else []) ++
+      (if g.entity == .company && g.company.payroll > 0 && g.company.employees > 0 &&
+          (g.year == 2025 || g.year == 2026) then
+        let region : Nat := (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0
+        if region < 1 || region > 4 then
+          ["2200 incomplete: employer contribution assessment requires a final workplace wage region I-IV; amount not computed"]
+        else
+          match (g.raw.getObjValAs? Bool "vnEmployerOrdinaryInsured").toOption with
+          | some true =>
+              if VnGlobal.Y2026.confirmedDisabledCohortOutsideProfile26 g then
+                ["2200 incomplete: certified disabled new-hire cohort requires a valid count, worker-level wage and hire-month facts; annual employer amount not computed"]
+              else []
+          | some false => ["2200 incomplete: company workforce is outside the confirmed ordinary full-year insured profile; amount not computed"]
+          | none =>
+              if VnGlobal.Y2026.confirmedDisabledCohortOutsideProfile26 g then
+                ["2200 incomplete: certified disabled new-hire cohort requires a valid count, worker-level wage and hire-month facts; annual employer amount not computed"]
+              else ["2200 incomplete: employer contribution amount is conditional on ordinary full-year compulsory-insured workforce eligibility, not separately confirmed"]
+       else []) ++
+      (if g.year == 2026 && !(VnGlobal.Property.landTaxAssets g).isEmpty &&
+          !VnGlobal.Property.flatLandProfile g then
+        ["4100 incomplete: non-agricultural land assessment requires one parcel, a land-only statutory base from the named province or municipality, a confirmed flat use or quota class, and relief status; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.metalProductActive26 g &&
+          !VnGlobal.Y2026.metalProductReady26 g then
+        ["5111 incomplete: metal-product basket needs one domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
+       else []) ++
+      (if g.year == 2025 && VnGlobal.Consumption.vnNonlifeOrdinaryActive g &&
+          !VnGlobal.Consumption.vnBasketReady g then
+        ["5111 incomplete: ordinary nonlife insurance basket needs declared non-exempt class, domestic supply, valid 2025 date and supported itemization; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.nonlifeOrdinaryActive26 g &&
+          !VnGlobal.Y2026.nonlifeOrdinaryReady26 g then
+        ["5111 incomplete: ordinary nonlife insurance basket needs one domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
+       else []) ++
+      (if g.year == 2025 && VnGlobal.Consumption.vnTextbookActive g &&
+          !VnGlobal.Consumption.vnBasketReady g then
+        ["5111 incomplete: declared textbook basket needs domestic publishing or distribution, valid 2025 date and supported itemization; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.textbookActive26 g &&
+          !VnGlobal.Y2026.textbookReady26 g then
+        ["5111 incomplete: declared textbook basket needs one domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
+       else []) ++
+      (if g.year == 2025 && VnGlobal.Consumption.vnBottledWaterActive g &&
+          !VnGlobal.Consumption.vnBasketReady g then
+        ["5111 incomplete: declared bottled-water basket needs one eligible domestic nonnegative line, a valid 2025 date and supported itemization; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.bottledWaterActive26 g &&
+          !VnGlobal.Y2026.bottledWaterReady26 g then
+        ["5111 incomplete: declared bottled-water basket needs one eligible domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
+       else []) ++
+      (if g.year == 2025 && VnGlobal.Y2026.publicTransitActive26 g &&
+          !VnGlobal.Consumption.vnBasketReady g then
+        ["5111 incomplete: 2025 public-passenger-service basket needs mode of transport and supported itemization; the first-half law names bus and tram but not inland waterway; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.publicTransitActive26 g &&
+          !VnGlobal.Y2026.publicTransitReady26 g then
+        ["5111 incomplete: declared public-passenger-service basket needs one domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
+       else []) ++
+      (if g.year == 2025 && VnGlobal.Consumption.vnFarmerOwnProductionActive g &&
+          !VnGlobal.Consumption.vnBasketReady g then
+        ["5111 incomplete: declared own-produced unprocessed product basket needs one domestic nonnegative line, a valid 2025 date and supported itemization; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.farmerOwnProductionActive26 g &&
+          !VnGlobal.Y2026.farmerOwnProductionReady26 g then
+        ["5111 incomplete: declared own-produced unprocessed product basket needs one domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
+       else []) ++
+      (if g.year == 2025 && VnGlobal.Consumption.vnNewspaperActive g &&
+          !VnGlobal.Consumption.vnBasketReady g then
+        ["5111 incomplete: declared newspaper basket needs one domestic nonnegative line, a valid 2025 date and supported itemization; amount not computed"]
+       else []) ++
+      (if g.year == 2026 && VnGlobal.Y2026.newspaperActive26 g &&
+          !VnGlobal.Y2026.newspaperReady26 g then
+        ["5111 incomplete: declared newspaper basket needs one domestic nonnegative line and a valid 2026 date if supplied; amount not computed"]
        else []) }
 
-def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
-  { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
+def datedCoverageNotes (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
+  { d with base := coverageNotes d.base, years := d.years.map coverageNotes }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (datedBusinessDisposalCoverage (VnGlobal.HouseholdConcepts.dated (VnGlobal.CxxConcepts.wrap (VnGlobal.CxeConcepts.wrapD VnGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (datedCoverageNotes (VnGlobal.HouseholdConcepts.dated (VnGlobal.CxxConcepts.wrap (VnGlobal.CxeConcepts.wrapD VnGlobal.OwnerCit26.dated)))) args

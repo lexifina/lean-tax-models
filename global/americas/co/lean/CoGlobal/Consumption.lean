@@ -56,13 +56,13 @@ privatepassengertransport excludespublicservice,airroute excludes476(10)special
 routes. Veterinary services concerncompanionanimals,not476(24)agriculturalwork.
 No2026art478text is used. Noindividual3500UVTstatus/inputcredits/specialzones.
 Legacy coarse route remains when no explicit CO scope is selected. -/
-def coDate (date : String) : Bool :=
+def coDate (year : Nat) (date : String) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    (year == 2025 || year == 2026) && ys == toString year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
 
@@ -86,13 +86,23 @@ def coRate (good : Good) (sub : String) : Option Int :=
   | .newspapers, "coPrintedPeriodical4902" | .books, "coDigitalBookSubscription" => some 0
   | _, _ => none
 
-def coDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
-  if !coDate date || value < 0 then none else
+def coDue (year : Nat) (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
+  if !coDate year date || value < 0 then none else
   do
     let bp ← coRate good (strField raw "sub")
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def coScopedStatute : String := "ET420/468/468-1/476(1,5,7,9,10,15,16)/481(f,h);Ley1819/2016,Ley2010/2019,Ley2277/2022;qualified2025domesticIVA; https://www.secretariasenado.gov.co/senado/basedoc/estatuto_tributario_pr019.html"
+
+/-- Current official ET420/468/468-1/476/481, served26November2026:
+the selected ordinary domestic supply rates also apply on2026. ET478's new
+musical-cultural categories are not inferred by these existing subtypes.
+Source URL, original Spanish quotes, year applicability and SHA
+The 2025 citation/output is retained exactly. -/
+def coScopedStatuteFor (year : Nat) : String :=
+  if year == 2026 then
+    "ET420/447/468/468-1/476(1,5,7,9,10,15,16)/481(f,h); qualified2026 ordinary domestic IVA, dated supplies and responsible supplier; https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm; source and conditions"
+  else coScopedStatute
 
 def coBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "co"
@@ -101,10 +111,10 @@ def coBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField g.raw "consumption"
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    coDue s.good line (coLineDate line g) s.amount true
+    coDue g.year s.good line (coLineDate line g) s.amount true
 
 def coBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && coDate (strField g.raw "date")
+  coDate g.year (strField g.raw "date")
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (coBasketAmounts g).all (·.isSome)
 
@@ -115,7 +125,7 @@ def coBasket (g : CanonGlobal) : List Charge :=
   else if !coBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((coBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := coScopedStatute)]
+      (event := "basket") (bearer := .consumer) (statute := coScopedStatuteFor g.year)]
 
 def coRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
 def coBusinessActive (g : CanonGlobal) : Bool := (coRegime g).startsWith "co"
@@ -124,11 +134,11 @@ def coBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField (g.raw.getObjValD "company") "sales"
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    coDue s.good line (coLineDate line g) s.net false
+    coDue g.year s.good line (coLineDate line g) s.net false
 
 def coBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
-  g.year == 2025 && coDate (strField g.raw "date") && coRegime g == "coOrdinary2025"
+  coDate g.year (strField g.raw "date") && coRegime g == "coOrdinary" ++ toString g.year
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (coBusinessAmounts g).all (·.isSome)
@@ -139,7 +149,7 @@ def coBusiness (g : CanonGlobal) : List Charge :=
   if !coBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((coBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := coScopedStatute)]
+    (event := "supplies") (bearer := .consumer) (statute := coScopedStatuteFor g.year)]
 
 def vatF : Family :=
   { name := "Impuesto sobre las Ventas (IVA)", covers := [.vat],
@@ -244,6 +254,24 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .nonAlcoholic || s.good == .food) "bebidas ultraprocesadas: the line's sugar per 100 ml is read as the added sugar (a line without it pays nothing); exempt drinks of art. 513-1 (milk drinks, juices without added sugar, etc.) not distinguished; the 20 % tax on ultra-processed foods (art. 513-6 to 513-9) is not charged (the food line has no tariff heading)"
   ++ when (g.consumption.any fun s => s.good == .beer) "beer (Ley 223/1995 art. 189): the precio de venta al detallista read as the consumer price net of IVA (retail margin inside: upper bound); mezclas y refajos 20 % not distinguished"
   ++ when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "gasolina/ACPM national tax and carbon tax at the pure-fuel rates per US gallon: the ethanol share of E10 gasoline and the biodiesel share of the ACPM blend (Res. 000008 art. 1 num. 2: 98/2 to 90/10 lower rates) are not distinguished (upper bound); San Andres rates, frontier-zone exemption (Ley 1819 art. 220) and the sobretasa a la gasolina/ACPM (Ley 488/1998) not modelled"
+
+/-- The generated 2026 year plan omits the base Consumption.unsupported
+function. Preserve that plan and declare unresolved selected 2026 IVA facts
+in the native wrapper; no unknown product/date is treated as a known exemption. -/
+def coEventScope (g : CanonGlobal) : CanonGlobal :=
+  let year := match (strField g.raw "date").splitOn "-" with
+    | [ys, _, _] => ys.toNat?.getD g.year
+    | _ => g.year
+  { g with year }
+
+def wrap (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun args g =>
+      let event := coEventScope g
+      m.unsupported args g ++
+      (if g.year == 2026 && ((coBasketActive event && !coBasketReady event) ||
+        (coBusinessActive event && g.entity == .company && !g.company.sales.isEmpty && !coBusinessReady event)) then
+        ["5111 uncomputed: selected ordinary domestic IVA requires valid dates matching the event year and declared product/supplier scope; company coOrdinary" ++ toString event.year ++ ", no input credits, imports, exports or special-territory facts. Unknown scope is not an assessed zero."]
+       else []) }
 
 #guard vat.embedded { good := .clothing, amount := 1190 } == 190
 -- ET art. 468-1 num. 2: "los bienes sujetos a participación o impuesto al consumo de licores, vinos, aperitivos y

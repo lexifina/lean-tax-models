@@ -19,11 +19,13 @@ fetched 2026-11-20; the articles used carry no amendment after 2024).
   on the customs value (not in the basket): not modelled; tobacco is only listed for imports.
 -/
 
+/-! Imported-excise guard generated from owners/TM/work/Consumption_import.template.lean by owners/TM/generate_import_excise_guard.py. -/
+
 namespace TmGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Налог на добавленную стоимость", standard := 1500,
+  { name := "Налог на добавленную стоимость", standard := 1500, threshold := -1,
     classOf := fun gd => match gd with
       | .food | .nonAlcoholic | .restaurants | .transport | .medicines | .health | .education | .insurance
       | .rent | .water | .electricity | .gas => .exempt
@@ -58,7 +60,7 @@ both excise and VAT. Official consolidated code: https://mejlis.gov.tm/ -/
 def domesticCharges25 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     if exciseBp s <= 0 then [] else
-    if x.imported then exciseCharges [s] else
+    if x.imported then [] else
       let rate := exciseBp s
       let due := if x.sub == "statutoryValue" then
         divR .down (pos s.amount * rate) (BP - rate)
@@ -67,11 +69,32 @@ def domesticCharges25 (g : CanonGlobal) : List Charge :=
         (bearer := .consumer)
         (statute := "Налоговый кодекс ст.117(1),117(12),119: taxable domestic value includes excise, excludes VAT; explicit pre-excise statutoryValue net of any reserve deduction")]
 
+/-- Imported excise needs the customs base and statutory units; no domestic rate is substituted. -/
+def importExciseUnsupported (g : CanonGlobal) : List String :=
+  if (consumptionX g).any (fun (s, x) => x.imported &&
+      (exciseBp s > 0 || s.good == .cigarettes || s.good == .tobaccoOther)) then
+    ["excise on the stated imported goods is not computed; check statutory listing, customs value, units and applicable rules"]
+  else []
+
+/-- Art. 95(2): exception flags select central-bank and hydrocarbon categories. -/
+def vatBusinessAllowed (co : Company) : Bool :=
+  let f := co.flags
+  !(f.contains "private") && !(f.contains "tmCentralBank") &&
+    (!(f.contains "tmHydrocarbonContractor") || (f.contains "tmNonPetroleumOnly" && !(f.contains "tmPetroleumOnly")))
+
+/-- Mixed/unknown hydrocarbon activity cannot be allocated from aggregate sales. -/
+def vatSpecialUnsupported (g : CanonGlobal) : List String :=
+  let f := g.company.flags
+  if g.entity == .company && !g.company.sales.isEmpty && f.contains "tmHydrocarbonContractor" &&
+     (f.contains "tmNonPetroleumOnly" == f.contains "tmPetroleumOnly") then
+    ["VAT on mixed or unspecified hydrocarbon activity is not computed; petroleum and non-petroleum supplies require separate facts"]
+  else []
+
 def families : List Family :=
   [{ name := "5111 НДС, 5121 акциз", covers := [.vat, .excise],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty && !g.company.flags.contains "private" then
+       ++ (if g.entity == .company && !g.company.sales.isEmpty && vatBusinessAllowed g.company then
             [vat.businessCharge g.company vatStatute] else [])
        ++ (if g.year == 2025 then domesticCharges25 g else exciseCharges g.consumption) }]
 
@@ -81,9 +104,12 @@ def notes : List String := ["TM 5111/5121: Tax Code (mejlis.gov.tm consolidation
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise (art. 119) is on imports by customs value: not modelled"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel) then
+  ++ (if (consumptionX g).any (fun (s, x) => !x.imported &&
+      (s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel)) then
     ["excise taken at the domestic-production rate (imports: customs value with minima, not modelled)"] else [])
   ++ (if !g.consumption.isEmpty then ["VAT in the basket assumes VAT-paying (state-form) sellers; private sellers are not VAT payers (art. 95 (2))"] else [])
+  ++ vatSpecialUnsupported g
+  ++ importExciseUnsupported g
 
 #guard vat.embedded { good := .clothing, amount := 11500 } == 1500
 #guard vat.embedded { good := .food, amount := 11500 } == 0

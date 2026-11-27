@@ -20,7 +20,7 @@ def iibbWith (bigT bigCT : Int) (co : Company) : Int :=
 def famWith (bigT bigCT : Int) (st : String) : Family :=
   { ArGlobal.Consumption.iibbF with
     run := fun _ g _ =>
-      if g.entity != .company || g.company.sales.isEmpty then [] else
+      if g.entity != .company || g.company.sales.isEmpty || !ArGlobal.Consumption.cabaCompany g then [] else
       [charge .salesTax "Impuesto sobre los Ingresos Brutos (CABA)" (isum (g.company.sales.map (·.net))) id
         (fun _ => iibbWith bigT bigCT g.company) (event := "sales") (level := .state) (statute := st)] }
 

@@ -15,12 +15,14 @@ def periods : Periods :=
 def headings : HeadingPeriods :=
   [{ key := 2025, oecd := "1100", family := some "Tax deduction at source", annualFrom := 20250101, annualTo := 20251231 },
    { key := 2025, oecd := "1200", annualFrom := 20250101, annualTo := 20251231 },
-   { key := 2025, oecd := "2200", annualFrom := 20250101, annualTo := 20251231 },
+   { key := 2025, oecd := "2200", family := some "Contribution Sociale Généralisée", annualFrom := 20250101, annualTo := 20251231 },
+   { key := 2025, oecd := "2200", family := some "Portable Retirement Gratuity Fund, employer contribution", annualFrom := 20250101, annualTo := 20251231 },
    { key := 2025, oecd := "3000", annualFrom := 20250101, annualTo := 20251231 },
    { key := 2025, oecd := "6000", annualFrom := 20250101, annualTo := 20251231 },
    { key := 2026, oecd := "1100", family := some "Tax deduction at source", annualFrom := 20260101, annualTo := 20261231 },
    { key := 2026, oecd := "1200", annualFrom := 20260101, annualTo := 20261231 },
-   { key := 2026, oecd := "2200", annualFrom := 20260101, annualTo := 20261231 },
+   { key := 2026, oecd := "2200", family := some "Contribution Sociale Généralisée", annualFrom := 20260101, annualTo := 20261231 },
+   { key := 2026, oecd := "2200", family := some "Portable Retirement Gratuity Fund, employer contribution", annualFrom := 20260101, annualTo := 20261231 },
    { key := 2026, oecd := "3000", annualFrom := 20260101, annualTo := 20261231 },
    { key := 2026, oecd := "6000", annualFrom := 20260101, annualTo := 20261231 }]
 

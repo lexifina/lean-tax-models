@@ -2,7 +2,7 @@ import TaxKernel.Global
 import R5Common
 
 /-!
-# Libya 2025: income tax on companies and the Jihad tax (1200)
+# Libya 2025: company income tax (1200); Law 44/1970 status unresolved
 
 Source: "موسوعة التشريعات الضريبية الحديثة" (tax legislation encyclopaedia, part 1, 2016; the 1.x folder's
 ), Arabic OCR with the figures checked on the page images (pp. 28-29, 104):
@@ -14,55 +14,53 @@ Source: "موسوعة التشريعات الضريبية الحديثة" (tax l
 * Law No 44 of 1970 imposing the Jihad tax (ضريبة الجهاد), art. 1 (additional tax on profits and income), art. 2
   ثانياً: on all profits and other incomes defined in the tax law except agriculture: 2 % of profit exempt from tax,
   "4% من الربح أو الدخل الخاضع للضريبة فيما زاد على حد الإعفاء". A company has no exemption limit: 4 % of the
-  taxable profit. The encyclopaedia (2016) prints the law as in force; no later repeal was found.
-Taxable profit = profit + add-backs − exempt income − losses brought forward (losses offset in full: the
-carry-forward rule of the individual business-income chapter is applied to companies by art. 71 and not limited here).
+  taxable profit. The 2016 compilation prints Law 44; the reported 2025 cancellation and annual-profit transition lack a read primary instrument.
+Taxable profit = profit + add-backs − exempt income − eligible losses brought forward. Art. 42
+allows loss carry-forward only through the fifth following tax year; art. 71 applies it to companies.
+The input flag lyLossesWithinFiveYears=true asserts that every lossesForward amount meets this age condition.
+Without the flag, a positive lossesForward amount makes the company-income-tax amount uncomputed.
+The five-year figure was read in the official 2016 text; 2025/2026 status is unread.
 for the text read (2016 encyclopaedia); currency 2025:, below.
 **2025 (re-cite).** The Tax Authority's page of tax laws as served in January 2025 (tax.gov.ly/Law1.aspx,
 copy of 17/01/2025) lists "قانون رقم 7 لسنة 2010 لضريبة الدخل", "قانون رقم (8) لسنة
 2010", "قانون ضريبة الجهاد رقم (44) لسنة 1970" with no amending law, while it does list amending acts of other laws
 (e.g. "قانون رقم (28) لسنة 1423 بتعديل احكام القانون رقم (2) لسنة 1986"); its regulations page (Law2.aspx, archive
 16/01/2025) lists the executive regulation of Law 7/2010; the 2016 encyclopaedia is still served (assets/m2016.pdf,
-copy of 02/04/2025). Taken as the text in force in 2025; (an official list, not a 2025 consolidation).
+copy of 02/04/2025). The list supports the historical text but does not settle Law 44's 2025 status or a current-year amount.
 -/
 
 namespace LyGlobal
 open TaxKernel TaxKernel.Global R5Common
 
 def it : CorpRegime := { name := "ضريبة الدخل على الشركات", sched := Schedule.flat 2000 }
-def jihad : CorpRegime := { name := "ضريبة الجهاد", sched := Schedule.flat 400 }
 
-/-- 2025 fix (2026-11-23; "ly pit, 1"): the Jihad tax was ruled unconstitutional
-(Supreme Court, challenge 5/64 J., 3.2.2025) and cancelled from 14.7.2025 by Minister of Finance directive 380/33,
-prospectively for salaries and company profits (EY alert 5.8.2025; secondary). On a 2025 profit it is charged
-on the part of the year to 13.7.2025: 4 % of the taxable profit times 194/365 (time-apportioned; the treatment of a
-year that straddles the date was not read). -/
-def jihadDays25 : Int := 194
-
-def jihad25Charge (co : Company) (statute : String) : Charge :=
-  charge .cit jihad.name (jihad.beforeLosses co) (fun _ => jihad.taxableProfit co)
-    (fun _ => divR .down (jihad.citTax co * jihadDays25) 365) (statute := statute)
+/-! Law 7/2010 art. 42, official Tax Authority 2016 compilation,
+https://tax.gov.ly/assets/m2016.pdf, PDF p. 22, SHA-256
+2bbd8962f6d55ac6a2f7306b36e8e99dc80b4a7e25a210c50c7cd0f35d4338e0:
+"فإذا لم يكف الربح لتغطية الخسارة بأكملها نقل الباقي إلى أرباح السنة أو السنوات
+التالية حتى السنة الخامسة". Art. 71 applies arts. 39–45 to companies. The
+lyLossesWithinFiveYears flag asserts the entire carried-loss amount meets
+that historical age condition; 2025/2026 status was not separately read. -/
+def corporateLossAgeUnstated (g : CanonGlobal) : Bool :=
+  decide (g.company.lossesForward > 0) &&
+    !(g.company.flags.contains "lyLossesWithinFiveYears")
 
 def corporate : Family :=
   { name := "1200 ضريبة الدخل على الشركات وضريبة الجهاد", covers := [.cit],
     run := fun _ g _ =>
-      if g.entity != .company then [] else
-      [it.citCharge g.company "Income Tax Law 7/2010 art. 63, 66, 70 (20 %)",
-       jihad25Charge g.company "Law 44/1970 art. 1, 2 ثانياً (Jihad tax 4 % of taxable profit) on 194/365 of the 2025 profit (to 13.7.2025): cancelled from 14.7.2025 by MoF directive 380/33 after Supreme Court ruling 5/64 J. of 3.2.2025 (EY alert 5.8.2025)"] }
+      if g.entity != .company || corporateLossAgeUnstated g then [] else
+      [it.citCharge g.company "Income Tax Law 7/2010 art. 63, 66, 70 (20 %)"] }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["income tax: exempt income and branch expense limits (art. 66: head-office charges ≤ 5 % of administrative expenses) taken as given",
-   "Jihad tax on wages and pensions (Law 44/1970 art. 2 أولاً: 1/2/3 %) not computed here (the PIT line charges it on January-June 2025 pay)",
-   "Jihad tax on company profits: 4 % of the taxable profit time-apportioned to 13.7.2025 (194/365 days; cancelled from 14.7.2025 by MoF directive 380/33; the treatment of a 2025 profit straddling the date not read)"]
-  ++ (if g.company.lossesForward ≠ 0 then ["losses: offset in full (no time limit applied)"] else [])
+   "Law 44/1970 arts. 1–2 company-profit charge not computed: primary text for reported 2025 cancellation and annual-profit transition unread; 2025 rate/status unclassified"]
+  ++ (if corporateLossAgeUnstated g then
+        ["lossesForward: loss-year eligibility not stated; Law 7/2010 arts. 42, 71 historical five-year limit; company income tax not computed; 2025 status unread"]
+      else if g.company.lossesForward > 0 then
+        ["lossesForward: input asserts all losses within five prior tax years (Law 7/2010 arts. 42, 71 in official 2016 text); 2025 status unread"]
+      else [])
 
 #guard (it.citTax { profit := 1000000 }) == 200000
-#guard (jihad.citTax { profit := 1000000 }) == 40000
--- 2025 fix: 40 000 x 194 / 365 = 21 260.27 -> 21 260; taxable profit and base as before
-#guard (jihad25Charge { profit := 1000000 } "").due == 21260
-#guard (jihad25Charge { profit := 1000000 } "").relieved == 1000000
-
-
 
 end LyGlobal

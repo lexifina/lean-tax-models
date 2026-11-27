@@ -2,6 +2,7 @@ import SdTax.Legacy
 import TaxKernel.Global
 import SdGlobal.Consumption
 import SdGlobal.Corporate
+import SdGlobal.Capital
 import SdGlobal.Payroll
 import SdGlobal.Other
 
@@ -10,11 +11,11 @@ import SdGlobal.Other
 namespace SdGlobal
 open TaxKernel TaxKernel.Global
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ payrollUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ capitalUnsupported g ++ payrollUnsupported g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry SdTax.country) with
-    families := [corporate], unsupported := unsupported, absent := otherAbsent,
+    families := [consumption, corporate, capital], unsupported := unsupported, absent := otherAbsent,
     notes := ["Sudan 2025, kernel 2.0 (global/R5/sd); statutes cited per charge"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

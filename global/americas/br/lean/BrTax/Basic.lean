@@ -118,7 +118,7 @@ where
     (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
     (if c.dividends ≠ 0 then ["dividends: exempt in 2025 (Lei 9.249/1995 art. 10) - excluded, not taxed"] else []) ++
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS (contribuinte individual 20%) not modelled; self-employment income taxed in the annual table"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS is outside this PIT/employeeSocial result; self-employment income is taxed in the annual table"] else []) ++
     ["13º salário (exclusive source taxation and separate INSS) not a contract input: wages assumed in 12 equal months",
      "medical, education, alimony, private-pension (PGBL) deductions: no contract input"]
 

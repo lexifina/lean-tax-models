@@ -43,9 +43,20 @@ def baseVal (i : Nat) (co : Company) : Int :=
 def baseOf (l : CLevy) (co : Company) : Int :=
   if 10 ≤ l.base then max (baseVal ((l.base - 10) / 4) co) (baseVal ((l.base - 10) % 4) co) else baseVal l.base co
 
-/-- `some true`: the levy applies; `some false`: not; `none`: the sector decides and `company.sector` is not given. -/
+/- Decreto 73-2008 art. 4 literal f) (SAT consolidated text 2025-01-18,
+SHA-256 `d683435d801bc14f16aae1b04864333b8143a4a39bfcd89a98354dfa13356ae4`, reformed by Decreto 10-2012 art. 178):
+"Están exentos del Impuesto de Solidaridad: ... f) Las personas individuales o jurídicas y los demás entes o patrimonios
+afectos al Impuesto de Solidaridad, que paguen el Impuesto Sobre la Renta de conformidad con el Régimen Opcional
+Simplificado Sobre Ingresos de Actividades Lucrativas de este Impuesto." -/
+def isoRegime (g : CanonGlobal) : String :=
+  let r := strField g.raw "regime"
+  if r != "" then r else strField (g.raw.getObjValD "company") "regime"
+
 def holds (l : CLevy) (g : CanonGlobal) : Option Bool :=
-  if !(l.flags.all g.company.flags.contains) || l.notFlags.any g.company.flags.contains || (0 ≤ l.minTurnover && g.company.turnover < l.minTurnover) then some false
+  let r := isoRegime g
+  if r == "opcionalSimplificado" then some false
+  else if r != "" && r != "utilidades" && r != "sobreUtilidades" then none
+  else if !(l.flags.all g.company.flags.contains) || l.notFlags.any g.company.flags.contains || (0 ≤ l.minTurnover && g.company.turnover < l.minTurnover) then some false
   else if !l.notSectors.isEmpty then (match companySectors g with | none => some true | some ss => some (!ss.any l.notSectors.contains))
   else if l.sectors.isEmpty then some true
   else match companySectors g with
@@ -100,5 +111,7 @@ def notes26 (g : CanonGlobal) : List String := notesOf levies26 g
 #guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":100000,\"payroll\":400000,\"equity\":9000000}}") == [90000]
 #guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g2\",\"adults\":[{\"age\":40,\"wages\":100000}]}}") == []
+#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"regime\":\"opcionalSimplificado\",\"company\":{\"profit\":1000000,\"turnover\":5000000,\"equity\":1000000}}") == []
+#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"regime\":\"opcionalSimplificado\",\"company\":{\"profit\":1000000,\"turnover\":5000000,\"equity\":1000000}}") == []
 
 end GtGlobal.G2Company15

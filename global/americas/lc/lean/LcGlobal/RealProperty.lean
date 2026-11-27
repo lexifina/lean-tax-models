@@ -3,18 +3,20 @@ import TaxKernel.Global2
 /-! # LC: property tax (Land and House Tax Act) and stamp duty on conveyances of immovable property, kernel 2.15.0
 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research LC 7 and LC 16). Source (secondary): PwC Worldwide Tax
+Act 19/2024 s. 2, Cap. 15.13 s. 7(1)(l): “for years 2017, 2018, 2019, 2020, 2021, 2022, 2023,
+2024 and 2025, residential property”. Act 25/2025 s. 2 replaces the list with “2024, 2025 and 2026” at its end.
+Residential property is exempt in both model years. Commercial property and stamp duty below retain their prior rules.
+Source for those retained rules (secondary): PwC Worldwide Tax
 Summaries, Saint Lucia, Corporate - Other taxes, reviewed 12.10.2026, significant developments only the tax amnesty
 
 * "Commercial property tax is assessed annually at 0.4% of the open market value of the property ... All new commercial
-  properties completed after 1 April 2001 can benefit from a three-year exemption"; "The property tax rate for
-  residential property is 0.25% of the open market value";
+  properties completed after 1 April 2001 can benefit from a three-year exemption";
 * stamp duty, "Conveyance or sale of immovable property (resident or non-resident purchaser): 2%"; vendor: non-resident
   10 %, resident XCD 50,000 to 75,000 2.5 %, 75,001 to 150,000 3.5 %, 150,001 and over 5 % (the band's rate on the whole
   price).
-The Acts were not read; the same rules in 2025 and 2026 (no change reported).
+The base Acts for commercial property and stamp duty were not read.
 
-Inputs (`"property"`, API.md §4e.17): `marketValue`, `use` (residential 0,25 %, commercial 0,4 %; other uses not read),
+Inputs (`"property"`, API.md §4e.17): `use` (residential exempt, commercial 0,4 %; other uses not read), `marketValue`,
 `transfers[]` (`price`, `role`). The entity is taken as resident (the non-resident vendor's 10 % is not applied); the
 vendor's duty below XCD 50,000 and the three-year exemption of new commercial property are not read, listed. -/
 
@@ -31,11 +33,19 @@ def commercial : PropertyLevy :=
     rate := { bands := [{ rateNum := 40 }], rateDen := 10000 }, statute := "commercial property: 0,4 % of the open market value a year; " ++ ptSrc }
 
 def levies : List PropertyLevy :=
-  [{ tax := ptTax, base := .marketValue, conds := [.use [.residential]], level := .central,
-     rate := { bands := [{ rateNum := 25 }], rateDen := 10000 }, statute := "residential property: 0,25 % of the open market value a year; " ++ ptSrc },
-   commercial,
+  [commercial,
    { tax := ptTax, conds := [.use [.industrial, .agricultural, .vacant]], level := .central,
-     unpriced := some "the rate for industrial and agricultural property and vacant land is not read (only residential 0,25 % and commercial 0,4 %)" }]
+     unpriced := some "the rate for industrial and agricultural property and vacant land is not read" }]
+
+def residentialExemption (g : CanonGlobal) : List Charge :=
+  if (g.year == 2025 || g.year == 2026) && readPropUse g.raw == .text "residential" then
+    let marketValue := match readPropNum g.raw .marketValue with
+      | .num value => value
+      | _ => 0
+    let amendment := if g.year == 2026 then "Act 25/2025 s. 2" else "Act 19/2024 s. 2"
+    [charge .propertyRecurrent ptTax marketValue (fun _ => 0) (fun _ => 0) (event := "property")
+      (statute := s!"Land and House Tax Act, Cap. 15.13 s. 7(1)(l), {amendment}: residential property exempt for {g.year}")]
+  else []
 
 def sdTax : String := "Stamp duty on conveyance of immovable property"
 def sdSrc : String := "Stamp Duty Act Schedule (PwC WWTS Saint Lucia, reviewed 12.10.2026; Act not read)"
@@ -49,7 +59,9 @@ def transfers : List TransferLevy :=
    { tax := sdTax ++ " (vendor)", side := .seller, conds := [.priceAtMost 49999],
      unpriced := some "the resident vendor's duty on a price below XCD 50 000 is not read" }]
 
-def family : Family := propertyLevyFamily name levies transfers
+def family : Family :=
+  { propertyLevyFamily name levies transfers with
+    run := fun _ g _ => residentialExemption g ++ propertyLevyCharges levies transfers g }
 
 def notes (g : CanonGlobal) : List String :=
   propertyLevyNotes levies transfers g ++
@@ -64,8 +76,8 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
   t ("{\"id\":\"h\",\"year\":" ++ toString y ++ ",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]}" ++
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
--- 0,25 % / 0,4 % of 1 000 000; industrial: listed, not computed
-#guard dues (hh 2025 "{\"marketValue\":1000000,\"use\":\"residential\"}") == [2500]
+#guard dues (hh 2025 "{\"marketValue\":1000000,\"use\":\"residential\"}") == [0]
+#guard dues (hh 2026 "{\"use\":\"residential\"}") == [0]
 #guard dues (hh 2026 "{\"marketValue\":1000000,\"use\":\"commercial\"}") == [4000]
 #guard (notes (hh 2026 "{\"marketValue\":1000000,\"use\":\"commercial\"}")).length == 3
 #guard dues (hh 2025 "{\"marketValue\":1000000,\"use\":\"industrial\"}") == []

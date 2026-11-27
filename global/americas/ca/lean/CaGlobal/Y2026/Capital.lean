@@ -36,7 +36,10 @@ def capG (w gain : Int) : CanonGlobal :=
 def capTax (fs : List Family) (g : CanonGlobal) : Int := ((fs.flatMap fun f => f.run [] g []).map (·.due)).foldl (· + ·) 0
 
 -- $40,000 gain on $20,000 wages: half taxed in the lowest bands, 14 % federal in 2026 (15 % in 2025)
-#guard capTax families (capG 20000 40000) == 5706
+-- CRA indexation 2026-03-12, ITA118(10): CEA $1,501. ITA38(a) includes one half of the $40,000 gain.
+-- At $20,000 wages, the rounded base PIT is -$1,562; with the gain it is $4,143: difference $5,705.
+-- Independent statutory calculation, official URLs/version/hashes: owners/CA/guards2026.json and SOURCE_INDEX.md.
+#guard capTax families (capG 20000 40000) == 5705
 #guard capTax CaGlobal.Capital.families (capG 20000 40000) == 5785
 -- $50,000 gain on $60,000 wages: the same marginal rates in both years
 #guard capTax families (capG 60000 50000) == 7563

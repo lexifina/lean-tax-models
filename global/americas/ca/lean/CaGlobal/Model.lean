@@ -2,6 +2,7 @@ import CaGlobal.Pit
 import CaGlobal.Consumption
 import CaGlobal.Corporate
 import CaGlobal.Capital
+import CaGlobal.MinimumTax
 import CaGlobal.Social
 import CaGlobal.Transfers
 import CaGlobal.G2Vat12
@@ -16,10 +17,10 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
-    families := Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Transfers.families ++ [CaGlobal.G2Vat12.family25] ++ [CaGlobal.Y2Estate22.family25],
+    families := Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Transfers.families ++ [CaGlobal.MinimumTax.family base.pit] ++ [CaGlobal.G2Vat12.family25] ++ [CaGlobal.Y2Estate22.family25],
     absent := Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Transfers.absent,
     notes := Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Transfers.notes,
-    unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Transfers.unsupported args g ++ CaGlobal.G2Vat12.notes25 g ++ CaGlobal.Y2Estate22.notes25 g }
+    unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Transfers.unsupported args g ++ CaGlobal.G2Vat12.notes25 g ++ CaGlobal.Y2Estate22.notes25 g ++ CaGlobal.MinimumTax.unsupported g }
 
 /-- The released 2025 model with the optional inputs of `CaGlobal.Cover` (absent: unchanged). -/
 def model : GlobalModel := Cover.wrapModel 2025 model0

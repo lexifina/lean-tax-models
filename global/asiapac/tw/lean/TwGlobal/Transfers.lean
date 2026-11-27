@@ -15,15 +15,22 @@ open TaxKernel TaxKernel.Global
 /-- Estate and Gift Tax Act Arts12-1,13,17(10),18; official2025 amounts.
 https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340072
 https://www.etax.nat.gov.tw/etwmain/etw158w/83
-The2025 resident-national ordinary whole estate has the fixed1380000NTD funeral deduction,
-in addition to13330000NTD exemption; other family, property and debt claims are excluded here. -/
-def ordinaryEstateScope25 (g : CanonGlobal) : Bool :=
+The 2025 resident-national ordinary whole estate has the fixed 1380000 NTD funeral deduction,
+in addition to 13330000 NTD exemption; other family, property and debt claims are excluded here.
+For 2026, MOF notice 台財稅字第11404671540號 (2025-11-27), gazette 031/225 (2025-11-28):
+「公告115年發生之繼承或贈與案件」; 「免稅額：…1,333萬元」; 「喪葬費扣除額：138萬元」.
+https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg031225/ch04/type3/gov30/num11/Eg.pdf
+SHA256 0492bc2d47d776c537b9cf89eeb2a2305e879c9740f34f29ced915dcc53612e4.
+The same fixed amounts and rate bands apply; each year requires its own death/valuation-date fact. -/
+def ordinaryEstateScope (g : CanonGlobal) : Bool :=
   let f := (g.raw.getObjVal? "facts").toOption.getD Lean.Json.null
-  g.year == 2025 && g.transfers.length == 1 && boolField g.raw "oneDecedentWholeEstate" &&
+  let datesInYear :=
+    (g.year == 2025 && boolField f "allRelevantDeathAndValuationDates2025October1") ||
+    (g.year == 2026 && boolField f "allRelevantDeathAndValuationDates2026October1")
+  datesInYear && g.transfers.length == 1 && boolField g.raw "oneDecedentWholeEstate" &&
   boolField g.raw "deceasedROCNational" && boolField g.raw "deceasedHabituallyResidentInTaiwan" &&
   boolField f "wholeEstateOfOneROCNationalHabituallyResidentDecedent" &&
   boolField f "oneDomesticCashEstateNoOtherAssets" &&
-  boolField f "allRelevantDeathAndValuationDates2025October1" &&
   boolField f "soleWillRecipientNotSpouseOrLinealRelative" &&
   boolField f "noSpouseParentsLinealHeirsDependentSiblingsGrandparentsOrSevereDisability" &&
   boolField f "noDebtsUnpaidTaxPriorTwoYearGiftsPriorEstateTaxOrForeignCredit" &&
@@ -32,16 +39,18 @@ def ordinaryEstateScope25 (g : CanonGlobal) : Bool :=
   g.transfers.all (fun t => t.kind == .inheritance && t.relation == .unrelated &&
     t.prior.isEmpty && t.statutoryValue == intField g.raw "estateGrossValue")
 
-def ordinaryEstate25 (g : CanonGlobal) : List Charge :=
+def ordinaryEstate (g : CanonGlobal) : List Charge :=
   [estateCharge "遺產稅"
     (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)]) {}
     (13330000 + 1380000) [] g.transfers
-    "EstateandGiftTaxActArts12-1,13,17(10),18;2025ordinaryresidentnationalestate:13330000exemption plus1380000statutoryfuneral deduction"]
+    (if g.year == 2026 then
+      "遺產及贈與稅法 arts. 12-1, 13, 17(10), 18; 2026 MOF notice 台財稅字第11404671540號: 13330000 exemption plus 1380000 fixed funeral deduction"
+     else "EstateandGiftTaxActArts12-1,13,17(10),18;2025ordinaryresidentnationalestate:13330000exemption plus1380000statutoryfuneral deduction")]
 
 def inhF : Family :=
   { name := "4300 遺產稅・贈與稅", covers := [.estate],
     run := fun _ g _ =>
-      if ordinaryEstateScope25 g then ordinaryEstate25 g else
+      if ordinaryEstateScope g then ordinaryEstate g else
       (let ts := g.transfers.filter (·.kind == .inheritance)
        if ts.isEmpty then [] else [estateCharge "遺產稅" (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)]) {} 13330000 [.charity] ts "遺產及贈與稅法 arts. 13, 18 (2025 amounts)"])
       ++ (let ts := g.transfers.filter (·.kind == .gift)
@@ -55,7 +64,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if !ordinaryEstateScope25 g && g.transfers.any (fun t => t.kind == .inheritance) then ["deductions for spouse (553萬), descendants, funeral costs (art. 17) not modelled"] else [])
+  (if !ordinaryEstateScope g && g.transfers.any (fun t => t.kind == .inheritance) then ["deductions for spouse (553萬), descendants, funeral costs (art. 17) not modelled"] else [])
 
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 23330000, relation := .child }] } []).map (·.due) == [1000000]
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 3440000, relation := .child }] } []).map (·.due) == [100000]

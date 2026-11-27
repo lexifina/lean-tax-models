@@ -188,7 +188,8 @@ def spouseChildTest (c : Canon) : Bool :=
 1. punkts: "ja šai personai nav piešķirta pensija"; "nestrādājošu laulāto"; 7. daļa: not registered in business),
 own taxable income not above the relief (13. panta 3. un 6. daļa: 3 000 euro a year). -/
 def dependentSpouse (c : Canon) (a : Adult) (inv : Int) : Bool :=
-  c.married && a.wages == 0 && a.selfEmployment == 0 && a.pension == 0 && inv ≤ depYear && spouseChildTest c
+  let investmentForLimit := if c.year == 2025 || c.year == 2026 then eur inv else inv
+  c.married && a.wages == 0 && a.selfEmployment == 0 && a.pension == 0 && investmentForLimit ≤ depYear && spouseChildTest c
 
 def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
   { wages := eur a.wages, se := eur a.selfEmployment, pension := eur a.pension,
@@ -263,7 +264,7 @@ def out (c : Canon) : Out :=
       "a working pensioner is read from pension > 0 or lvPensioner (VSAOI 9,25 %); izdienas pensija (9,76 %) and disability reliefs (13. panta 1. daļas 4. punkts) not modelled",
       "medical/education expenses (10. panta 1. daļas 2. punkts) not in the contract; property tax deduction from rent not modelled"]
       -- Y2026
-      ++ (if c.year == 2026 then ["tax year 2026: monthly non-taxable minimum 550 euro (IIN pārejas noteikumi 197); VSAOI maximum object and rates, dependant relief, family state benefit and solidarity tax at the 2025 values (2026 not read, incomplete)"] else [])
+      ++ (if c.year == 2026 then ["tax year 2026: monthly non-taxable minimum 550 euro (IIN pārejas noteikumi 197); ordinary employee VSAOI ceiling and rate, dependant allowance, family benefit amounts and employee solidarity treatment verified for 2026; special insurance classes and claimant-specific family benefit are not fully modelled"] else [])
       ++ (if c.year ≤ 2024 then ["2022-2024: self-employed minimum-wage test, micro and royalty regimes, solidarity-tax IIN share and the withholding detail use the 2025 amounts; 2022 half-year incomes taken as half the year's"] else []))
 
 def country : Country :=

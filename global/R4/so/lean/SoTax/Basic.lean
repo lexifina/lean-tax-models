@@ -83,7 +83,8 @@ def out (c : Canon) : Out :=
       Out.dStr "authority" "Federal Government of Somalia (Law No. 37 of 11 May 2025); member states and Somaliland not modelled",
       Out.dStr "note" "annual tax on taxable income in US dollars; employment and business income on the same scale"])
     (unsupported := unsup ++ ["law in force from signature (11 May 2025): applied to the whole 2025 year (transitional rules not read)",
-      "deductions and exemptions of the Law (Somali text, OCR) not modelled: gross income taxed", "no social contributions found in the federal law read",
+      "deductions and exemptions of the Law (Somali text, OCR) not modelled: gross income taxed",
+      "federal civil-service pension contributions under Law 20/2024 Arts. 4 and 12 are not modelled",
       "Federal Member State and Somaliland taxes not modelled"])
 
 def country : Country := { code := "SO", name := "Somalia (federal Income Tax Law No. 37 of 2025)", currency := "USD", year := "2025", compute := out }

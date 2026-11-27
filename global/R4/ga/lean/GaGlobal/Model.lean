@@ -6,6 +6,7 @@ import GaGlobal.Social
 import GaGlobal.Property
 import GaGlobal.Transfers
 import GaGlobal.Other
+import GaGlobal.PatenteScope
 import GaGlobal.Absent
 import GaGlobal.Z1Records10
 
@@ -15,11 +16,11 @@ namespace GaGlobal
 open TaxKernel TaxKernel.Global
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  consumptionNotes g ++ corporateNotes g ++ capitalNotes g ++ socialNotes g ++ propertyNotes g ++ transfersNotes g ++ otherNotes g
+  consumptionNotes g ++ corporateNotes g ++ capitalNotes g ++ socialNotes g ++ propertyNotes g ++ transfersNotes g ++ otherNotes g ++ patenteScopeNotes g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry GaTax.country) with
-    families := [vat, excise, corporate, ircm, ircmInt, tsil, cnamgs, fnh, cnss, regImm, cfuHome, cfuOther, succession, donation, patente, vehLuxe] ++ [GaGlobal.Z1Records10.family25], unsupported := fun a g => unsupported a g ++ GaGlobal.Z1Records10.notes25 g, absent := absentList,
+    families := [vat, excise, corporate, ircm, ircmInt, tsil, cnamgs, fnh, cnss, regImm, cfuHome, cfuOther, succession, donation, scopedPatente, vehLuxe] ++ [GaGlobal.Z1Records10.family25], unsupported := fun a g => unsupported a g ++ GaGlobal.Z1Records10.notes25 g, absent := absentList,
     notes := ["Gabon 2025 (R4): CGI 2025"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

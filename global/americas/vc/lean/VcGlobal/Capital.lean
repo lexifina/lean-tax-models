@@ -1,20 +1,20 @@
 import VcGlobal.Pit
 
 /-!
-# VC 2025: capital income and gains of households (1100), stacked on the 1.x model
+# VC household capital income
 
-The 1.x model (vendored unchanged; its statute sources and grades are in its own `results/summary.json`) taxes the
-household's `interest`, `dividends`, `rentalIncome` and `capitalGains` (the contract: gains on long-held listed
-shares). A global line's **additional** items of exactly those kinds (income items `interest`, `dividend`, `rent`;
-disposals of listed shares held over 12 months) are routed into those fields and charged as the 1.x income tax with
-them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
-short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
+The legacy PIT is a zero stub. The stacking family routes additional records to that stub; it does not assess interest. The separate personal income tax family computes earned income without interest. The coverage warning applies to positive household interest, whether aggregate or on an income record, not to companies. It does not determine liability or an exemption. See Income Tax Act Cap. 435 ss. 9, 25, 33, 47 and 75.
 -/
 
 namespace VcGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon VcGlobal
 
 def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
+
+def interestAssessmentNotes (entity : CanonGlobal) : List String :=
+  when (entity.entity == .household && (entity.household.interest > 0 ||
+    entity.incomes.any fun item => item.kind == .interest && item.amount > 0))
+    "1100 Personal income tax on household interest: no individual assessment computed for this interest. A zero capital line does not establish an exemption. Income Tax Act Cap. 435 ss. 9, 25, 33, 47 and 75."
 
 def families : List Family := [capF]
 
@@ -23,7 +23,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported g ++ interestAssessmentNotes g
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0

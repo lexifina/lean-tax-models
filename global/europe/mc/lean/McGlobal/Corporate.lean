@@ -37,6 +37,8 @@ Loi n° 1.211 du 28 décembre 1998, art. 4 : « La fraction de franc ou d’euro
 OS 3.152 art. 11(3): « pour la moitié de leur montant si la cession ou cessation intervient moins de cinq ans après la création ou l’achat du fonds ; pour le cinquième de leur montant si la cession ou cessation intervient après ce délai ». Cession effective de matériel immobilisé lors de la cession totale ou partielle ou de la cessation de l’entreprise (2025 et 2026). See for the per-company event and overlap contract.
 
 OS 3.152 art. 10(1), (3) : engagement de remploi annexé à la déclaration, matériel immobilisé en cours d’exploitation et reprise à l’expiration du délai. Exercices civils 2025 et 2026 ; voir
+
+OS 3.152 art. 10(2) : vente d'une obligation ordinaire du portefeuille et remploi en matériel, 2025 et 2026 ; voir
 -/
 
 namespace McGlobal.Corporate
@@ -242,6 +244,19 @@ private def mcReinvestDate (record : Json) (key : String) : Option Nat := do
   let (year, month, day) ← mcText record key >>= mcDate
   return year * 10000 + month * 100 + day
 
+private def mcReinvestAsset (record : Json) (sale : Nat) : Option Bool := do
+  if mcText record "assetKind" == some "machinery" then
+    guard (mcText record "assetClassification" == some "fixedAsset")
+    if (mcField record "assetAcquired").isSome then
+      guard ((← mcReinvestDate record "assetAcquired") ≤ sale)
+    return true
+  guard (mcText record "assetKind" == some "straightBond" && mcText record "assetClassification" == some "portfolioSecurity" &&
+    mcText record "transactionKind" == some "cleanSale" && mcText record "issuerCountry" == some "MC")
+  let entered ← mcReinvestDate record "assetAcquired"
+  guard (entered ≤ sale)
+  guard (!(entered % 10000 == 229 && sale / 10000 == entered / 10000 + 2 && sale % 10000 == 228))
+  return sale ≥ entered + 20000
+
 private def mcReinvestment20 (entity : CanonGlobal) : Option Int := do
   let raw := mcRawCompany entity
   let record := (mcField raw "businessDisposal").getD Json.null
@@ -251,7 +266,9 @@ private def mcReinvestment20 (entity : CanonGlobal) : Option Int := do
   guard ((mcInt raw "profit").isSome && ((mcField raw "attributableOperations").isNone ||
     mcField raw "attributableOperations" == some (Json.arr #[])))
   if let some history := review then
-    guard (record == Json.null && mcText history "assetKind" == some "machinery" &&
+    let kind := mcText history "assetKind"
+    guard (record == Json.null && (kind == some "machinery" ||
+      (kind == some "straightBond" && mcText history "issuerCountry" == some "MC")) &&
       mcText history "operationCountry" == some "MC")
     let close ← mcReinvestDate history "originClose"
     guard (close % 10000 == 1231 && close / 10000 + 3 == entity.year)
@@ -267,12 +284,10 @@ private def mcReinvestment20 (entity : CanonGlobal) : Option Int := do
     guard (spent == 0 && included ≤ gain)
     return -20 * (gain - included)
   guard ((mcField record "otherRelief").isNone || mcText record "otherRelief" == some "reinvestment")
-  guard (mcText record "assetKind" == some "machinery" && mcText record "assetClassification" == some "fixedAsset" &&
-    mcText record "operationCountry" == some "MC")
+  guard (mcText record "operationCountry" == some "MC")
   let gain ← mcInt record "gainRealized"
   let sale ← mcReinvestDate record "eventDate"
-  if (mcField record "assetAcquired").isSome then
-    guard ((← mcReinvestDate record "assetAcquired") ≤ sale)
+  let eligible ← mcReinvestAsset record sale
   let pledge ← mcField record "undertaking"
   let close ← mcReinvestDate pledge "exerciseClose"
   guard (gain > 0 && sale / 10000 == entity.year && close == entity.year * 10000 + 1231)
@@ -283,6 +298,9 @@ private def mcReinvestment20 (entity : CanonGlobal) : Option Int := do
   let dividend := (mcField raw "participationFacts").getD Json.null
   let overlap := (mcInt dividend "dividendsAlreadyDeducted").getD 0
   guard (booked ≥ 0 && overlap ≥ 0 && booked + overlap ≤ entity.company.exemptIncome)
+  if !eligible then
+    guard (booked == 0)
+    return 0
   let attached ← mcBoolField pledge "annexedToReturn"
   if !attached then
     guard (booked == 0)
@@ -352,7 +370,7 @@ private def mcIsbResult (entity : CanonGlobal) : Except String (List Charge) := 
     return []
   let some territorial := mcOperatingAdjustment entity | throw "ISB art. 1(2): the signed result attributable to the stated foreign operations is not determined; no profits tax computed"
   let some deduction := mcParticipation20 entity | throw "ISB art. 15: the net distributions, eligible holdings, period expenses or foreign-credit treatment are not determined; no profits tax computed"
-  let some reinvestment := mcReinvestment20 entity | throw "ISB art. 10: the machinery undertaking, eligible outlay, period or prior tax-base adjustment is not established; no profits tax computed"
+  let some reinvestment := mcReinvestment20 entity | throw "ISB art. 10: the asset classification, holding period, undertaking, eligible outlay or prior tax-base adjustment is not established; no profits tax computed"
   let claim := (mcField (mcRawCompany entity) "businessDisposal").getD Json.null
   if mcText claim "eventKind" == some "ordinary" && mcText claim "otherRelief" == some "reinvestment" && (mcField claim "undertaking").isNone then
     throw "ISB art. 10: the reinvestment undertaking is not supplied; ISB art. 11(3) is not a substitute for an ordinary-course disposal; no profits tax computed"

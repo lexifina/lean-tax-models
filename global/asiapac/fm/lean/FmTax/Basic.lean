@@ -46,14 +46,25 @@ def wageTax (w : Int) : Int :=
   let base := if w < lowWageLimit then pos (w - lowWageDeduction) else w
   sched.tax Rule.unitDown (pos base)
 
-/-- Employee social security for the year: wages paid evenly over four quarters by `n` employers in equal shares,
-    each share capped at $9,000 a quarter (the ceiling is "by one employer"). -/
-def ssEmployee (n : Int) (w : Int) : Int :=
-  let k := max 1 n
-  divR .down (ssRate * min (pos w) (4 * ssQuarterCap * k)) BP
+/-- Covered wages, paid evenly across four quarters and `n` employers in equal shares:
+    53 F.S.M.C. 603(15)(a), "$9,000 beginning on January 1, 2023 ... by one employer".
+    The next scheduled ceiling begins in 2028; this ceiling applies in 2025 and 2026. -/
+def ssAssessable (n : Int) (w : Int) : Int :=
+  min (pos w) (4 * ssQuarterCap * max 1 n)
 
-/-- Gross revenue tax (§ 141) on a business's gross revenue; the contract's self-employment amount is used as gross
-    revenue (a documented reading: the contract has no turnover field). -/
+/-- Final annual employee liability after the automatic section 904 refund: "the excess employee tax ...
+    shall be refunded ... provided, that the excess employee taxes are one dollar or more".
+    Covered wages are reported and contributions paid. The refund is measured before whole-dollar rounding.
+    Section 904: "No refund ... to the employer or employers"; employer contributions retain each employer's cap. -/
+def ssEmployee (n : Int) (w : Int) : Int :=
+  let withheld := ssRate * ssAssessable n w
+  let excess := pos (withheld - ssRate * ssAssessable 1 w)
+  let refund := if excess ≥ BP then excess else 0
+  divR .down (withheld - refund) BP
+
+/-- Section141 arithmetic for a supplied gross-receipts base with no qualified deductions.
+    This helper cannot assess the canonical selfEmployment field, which is net profit.
+    Both-year source/contract review: owners/FM/SELF_EMPLOYMENT_BASE_REVIEW.md. -/
 def grossRevenueTax (g : Int) : Int :=
   if g ≤ grtExempt then 0 else grtFlat + divR .down (grtRate * pos (g - grtBand)) BP
 
@@ -63,22 +74,45 @@ structure Person where
   grt : Int
   ss : Int
 
-def person (n : Int) (a : Adult) : Person :=
+/-- 53 F.S.M.C. 603(10),(12),(15)(f), unchanged in 2025/2026 under the read amendment chain:
+    covered employment excludes "family employment"; the worker may seek a Board determination
+    that it is "bona fide covered employment". The adult exception flag fmFamilyEmployment states
+    that all supplied annual wages are from employment by a household member, parent, son or daughter.
+    fmFamilyEmploymentBoardCovered states an actual affirmative Board determination for those wages.
+    Family ownership of a corporation or a pending application does not establish either fact.
+    Sources, original words, year/version/hash and conditions-/
+def ssCovered (c : Canon) (k : Nat) : Bool :=
+  let a := ((arrField c.raw "adults")[k]?).getD Lean.Json.null
+  !(boolField a "fmFamilyEmployment") || boolField a "fmFamilyEmploymentBoardCovered"
+
+/-- 53 F.S.M.C. 603(15): "cash value of all remuneration paid in any medium other than cash".
+    Existing employerHousingValue is annual rental value additional to cash wages. Section603(15)(d)
+    excludes noncash pay for service outside the employer's trade/business or domestic service in the
+    employer's private home; fmHousingNonCashExcluded states those exception facts for this value.
+    54 F.S.M.C.112(13)(c), PL21-250, excludes furnished housing from wage tax, so cash wages stay unchanged.
+    Original words, both-year law versions and cash-net convention-/
+def ssRemuneration (c : Canon) (k : Nat) (a : Adult) : Int :=
+  let raw := ((arrField c.raw "adults")[k]?).getD Lean.Json.null
+  let housing := if boolField raw "fmHousingNonCashExcluded" then 0 else pos (intField raw "employerHousingValue")
+  pos a.wages + housing
+
+def person (n : Int) (a : Adult) (covered : Bool := true) (socialWages : Int := -1) : Person :=
   let w := pos a.wages
-  { wages := w, tax := wageTax w, grt := grossRevenueTax (pos a.selfEmployment), ss := ssEmployee n w }
+  { wages := w, tax := wageTax w, grt := 0, ss := if covered then ssEmployee n (if socialWages < 0 then w else socialWages) else 0 }
 
 def out (c : Canon) : Out :=
   let n := (c.int? "fmEmployers").getD 1
-  let ps := c.adults.map (person n)
+  let ps := c.adults.zipIdx.map (fun (a, k) => person n a (ssCovered c k) (ssRemuneration c k a))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: gross revenue tax (§ 141) applied to the self-employment amount read as gross revenue; self-employed social security (53 F.S.M.C. 603(15)) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment income: no national tax on an individual's interest, dividends or gains in 54 F.S.M.C. ch. 1 (rents of a business fall under § 141, not modelled); state taxes not modelled"] else [])
+    (if c.adults.any (fun a => a.pension ≠ 0) then ["pension income: payer and source are unidentified; payments from a trust/annuity to or on behalf of an employee or beneficiary are excluded under 54 F.S.M.C. 112(13)(e) (PL21-250), but other pension classes are not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: the input is net profit, not gross receipts; gross revenue tax under 54 F.S.M.C. 112(5),(8),141 cannot be assessed without gross receipts and qualifying deduction facts, so no GRT is computed from this amount; this is not an exemption; self-employed social security under 53 F.S.M.C. 603 requires prior-year gross revenue and employee-quarter facts and is not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment income: business classification is unresolved; 54 F.S.M.C. 112(1),(5) (PL21-250) includes receipts from business capital, including interest, rentals and royalties, in gross revenues subject to section 141; these receipts are not computed from generic investment fields; state taxes not modelled"] else [])
   Out.make c "FM" "USD" (sumInts (ps.map (·.tax)))
     (surtaxes := [("GrossRevenueTax", sumInts (ps.map (·.grt)))])
     (employeeSocial := sumInts (ps.map (·.ss)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.wages))), Out.d "socialSecurityEmployee" (sumInts (ps.map (·.ss))),
-      Out.dStr "note" "national wage tax 6 % to $11,000 and 10 % above (§ 121); $1,000 deduction below $5,000 of wages (§ 122); social security 7.5 % to $9,000 a quarter per employer (53 F.S.M.C. 603, 901)"])
-    (unsupported := unsup ++ ["wages paid evenly; social security ceiling applied per quarter per employer (input fmEmployers, default 1)"])
+      Out.dStr "note" "national wage tax 6 % to $11,000 and 10 % above (§ 121); $1,000 deduction below $5,000 of wages (§ 122); employee social security 7.5 % to $9,000 a quarter after the annual excess-contribution refund (53 F.S.M.C. 603, 901, 904)"])
+    (unsupported := unsup ++ ["covered wages reported and contributions paid evenly across quarters and employers (input fmEmployers, default 1); employee tax is final after the section 904 refund, employer tax retains each employer cap"])
 
 def country : Country := { code := "FM", name := "Micronesia (54 F.S.M.C. ch. 1; 53 F.S.M.C.)", currency := "USD", year := "2025", compute := out }
 
@@ -92,7 +126,9 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard wageTax 5000 = 300
 /- Social security ceiling: 7.5 % of 36,000 = 2,700 a year with one employer. -/
 #guard ssEmployee 1 50000 = 2700
-#guard ssEmployee 2 50000 = 3750
+#guard ssEmployee 2 50000 = 2700
+#guard ssAssessable 2 50000 = 50000
+#guard ssEmployee 2 36013 = 2700 ∧ ssEmployee 2 36014 = 2700
 #guard grossRevenueTax 2000 = 0 ∧ grossRevenueTax 2001 = 80 ∧ grossRevenueTax 20000 = 380
 
 end FmTax

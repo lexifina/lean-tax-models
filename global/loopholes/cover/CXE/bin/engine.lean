@@ -32,6 +32,8 @@ structure Part where
   /-- dividends from a company resident elsewhere: the relief needs a tax rate on profits in the payer's country of
   at least this (`dividendSourceTaxRateBp`; 0 or absent: not given, the condition reads as met) -/
   minSourceRateBp : Int := 0
+  /-- enum facts that can establish an alternative treaty route when the stated foreign source rate is below the threshold -/
+  sourceRateOverrideValues : List (String × List String) := []
   /-- no relief for the part of the dividends that the payer deducted (`dividendsDeductibleAtSource`) -/
   antiHybrid : Bool := false
   /-- no relief for shares in a company whose assets are mainly immovable property (`participationPropertyRich`) -/
@@ -202,7 +204,8 @@ def partBp (r : Part) (co : Json) : Int :=
       if ok then max best t.2.2.2 else best) 0
 
 def srcOk (r : Part) (co : Json) : Bool :=
-  num co "dividendSourceTaxRateBp" == 0 || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp")
+  !has co "dividendSourceTaxRateBp" || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp") ||
+    (!r.sourceRateOverrideValues.isEmpty && r.sourceRateOverrideValues.all (fun (key, values) => values.contains (strField co key)))
 def propOk (r : Part) (co : Json) : Bool := !(r.noPropertyRich && boolField co "participationPropertyRich")
 def hybOf (r : Part) (co : Json) (x : Int) : Int :=
   if r.antiHybrid then pos (x - pos (num co "dividendsDeductibleAtSource")) else x

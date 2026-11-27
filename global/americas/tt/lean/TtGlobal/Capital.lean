@@ -1,20 +1,10 @@
 import TtGlobal.Pit
 
-/-!
-# TT 2025: capital income and gains of households (1100), stacked on the 1.x model
-
-The 1.x model (vendored unchanged; its statute sources and grades are in its own `results/summary.json`) taxes the
-household's `interest`, `dividends`, `rentalIncome` and `capitalGains` (the contract: gains on long-held listed
-shares). A global line's **additional** items of exactly those kinds (income items `interest`, `dividend`, `rent`;
-disposals of listed shares held over 12 months) are routed into those fields and charged as the 1.x income tax with
-them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
-short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
--/
-
 namespace TtGlobal.Capital
-open TaxKernel TaxKernel.Global AmerCommon TtGlobal
+open TaxKernel TaxKernel.Global AmerCommon
 
-def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
+def capF : Family :=
+  { name := "1100 capital income and gains stacked on the 1.x model", covers := [], run := fun _ _ _ => [] }
 
 def families : List Family := [capF]
 
@@ -23,9 +13,17 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let hasIncome (kind : IncomeKind) := g.incomes.any fun item => item.kind == kind && item.amount != 0
+  AmerCommon.when (hasIncome .interest) "Additional household interest not computed: recipient residence and instrument classification required"
+  ++ AmerCommon.when (hasIncome .dividend) "Additional household dividends not computed by the capital income family"
+  ++ AmerCommon.when (hasIncome .rent) "Additional household rental income not computed by the capital income family"
+  ++ AmerCommon.when (!g.disposals.isEmpty) "Household income tax on disposal gains not computed"
+  ++ AmerCommon.when (g.incomes.any fun item => item.kind != .interest && item.kind != .dividend && item.kind != .rent)
+    "additional income items other than interest, dividends and rent: not taxed by this family"
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := rfl
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
 end TtGlobal.Capital

@@ -15,16 +15,20 @@ def copyLine (args : List String) (j : Json) : Json :=
   JpTax26R.resultJson h (JpTax26.compute h)
 
 def pitLine26 (args : List String) (j : Json) : Json :=
-  let h := { JpTax26R.parseHousehold j with oecd := args.contains "--oecd", year := 2026 }
+  let h := { JpTax26R.parseHousehold j with oecd := args.contains "--oecd", year := 2026, socialPaid := (arrField j "jpNationalPensionPaidAmounts").toList.map (fun x => (fromJson? x : Except String Int).toOption.getD 0) }
   JpTax26R.resultJson h (JpTax26.compute h)
 
 def evidence : String :=
-  "令和8年分: 所得税法 86①一 620,000, 28③一 (minimum 690,000) and 別表第五 (e-Gov 2026-12-31 version), 措置法 41の16の2①一 (+420,000 to 4.89 m, +50,000 to 6.55 m), 令和8年法律第12号 附則 (令和八年分以後); 協会けんぽ 東京 令和8年度 4.925 %, 介護 0.81 %, 子ども・子育て支援金 0.115 % from April, 雇用保険 5/1000 from April (pit, errata 2026-11-22); 配偶者/扶養 limits, 児童手当 and 標準報酬 caps kept from 2025"
+  "令和8年分: 所得税法 86①一 620,000, 28③一 (permanent minimum690,000), 別表第五 and 措置法29の4①② (annual2026/2027 minimum740,000; NTA1410/May2026Q&A), 措置法 41の16の2①一 (+420,000 to 4.89 m, +50,000 to 6.55 m), 令和8年法律第12号 附則 (令和八年分以後); 協会けんぽ 東京 令和8年度 4.925 %, 介護 0.81 %, 子ども・子育て支援金 0.115 % from April, 雇用保険 5/1000 from April (pit, errata 2026-11-22); 配偶者/扶養 limits62万 (所得税法2①33/34; FY2027地方税法23①7/9・292①7/9 on2026income), ひとり親child62万 (所得税法施行令11の2②; FY2027地方税法施行令7の2の2②/46の2の2②); 児童手当 and 標準報酬 caps kept from2025 (not refreshed by the family tax review)"
 
-/- 給与所得 (別表第五 2026): 0 below 691,000; 2,000,000 -> 1,310,000 (2025: 1,320,000); from 2,036,000 as in 2025. -/
-#guard JpTax26.kyuyoShotoku2026 690999 = 0 ∧ JpTax26.kyuyoShotoku2026 691000 = 1000
-#guard JpTax26.kyuyoShotokuY 2026 2000000 = 1310000 ∧ JpTax.kyuyoShotokuY 2025 2000000 = 1320000
-#guard JpTax26.kyuyoShotokuY 2026 2030000 = 1338000 ∧ JpTax26.kyuyoShotokuY 2026 2036000 = JpTax.kyuyoShotokuY 2025 2036000
+/- Annual2026 salary: SpecialTaxMeasuresAct29-4(1),(2), NTA1410, May2026Q&A.
+   "七十四万円"; 741,000–2,190,999: receipts minus740,000;
+   2,191,000–2,192,999:1,451,000; 2,193,000–2,195,999:1,453,000;
+   2,196,000–2,199,999:1,456,000. Income2025 retains its own650,000 minimum. -/
+#guard JpTax26.kyuyoShotoku2026 740999 = 0 ∧ JpTax26.kyuyoShotoku2026 741000 = 1000
+#guard JpTax26.kyuyoShotokuY 2026 2000000 = 1260000 ∧ JpTax.kyuyoShotokuY 2025 2000000 = 1320000
+#guard JpTax26.kyuyoShotoku2026 2191000 = 1451000 ∧ JpTax26.kyuyoShotoku2026 2193000 = 1453000
+#guard JpTax26.kyuyoShotoku2026 2196000 = 1456000 ∧ JpTax26.kyuyoShotoku2026 2200000 = 1460000
 #guard JpTax26.kyuyoShotokuY 2025 2000000 = JpTax.kyuyoShotokuY 2025 2000000
 /- 基礎控除: 1,040,000 to 合計所得 4.89 m, 670,000 to 6.55 m, 620,000 above (2025: 680,000 at 4.89 m; 580,000 above 6.55 m). -/
 #guard JpTax26.kisoKojoY 2026 4890000 = 1040000 ∧ JpTax26.kisoKojoY 2026 4890001 = 670000 ∧ JpTax26.kisoKojoY 2026 6550001 = 620000

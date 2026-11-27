@@ -2,6 +2,26 @@ import QaGlobal.Model
 import QaGlobal.Y2026.Model
 import QaGlobal.CxeConcepts
 
+open TaxKernel TaxKernel.Global
+
+/-- Preserve the existing global profile location when routing a nested household
+into PIT. An explicit global profile takes precedence over a household profile. -/
+def QaGlobal.employeeProfileRoute (g : CanonGlobal) (c : Canon) : Canon :=
+  let profile := (g.str? "qaSocialProfile").getD ""
+  if g.entity != .household || profile == "" then c else
+  let raw := c.raw.setObjVal! "qaSocialProfile" (.str profile)
+  let raw := if profile == "protectedSalary" then
+    raw.setObjVal! "qaSocialProtectedMonthlySalary" (g.raw.getObjValD "qaSocialProtectedMonthlySalary")
+    else raw
+  { c with raw := raw }
+
+def QaGlobal.withEmployeeProfileRoute (m : GlobalModel) : GlobalModel :=
+  { m with route := fun g => QaGlobal.employeeProfileRoute g (m.route g) }
+
+def QaGlobal.employeeProfileDated (d : DatedModel) : DatedModel :=
+  { base := QaGlobal.withEmployeeProfileRoute d.base,
+    years := d.years.map QaGlobal.withEmployeeProfileRoute }
+
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain QaGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (QaGlobal.CxeConcepts.wrapD QaGlobal.dated) args
+  TaxKernel.Global.datedMain legacyMain (QaGlobal.employeeProfileDated (QaGlobal.CxeConcepts.wrapD QaGlobal.dated)) args

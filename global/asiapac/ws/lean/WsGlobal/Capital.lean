@@ -1,4 +1,4 @@
-import WsGlobal.Pit
+import WsGlobal.RentRecords
 
 /-!
 # Samoa 2025: tax on interest (final withholding), dividends exempt (1100); capital gains tax not modelled
@@ -22,7 +22,7 @@ def fam0 : Family :=
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .interest && !i.foreign).map fun (i, k) =>
         charge .pit "Final withholding on interest (15 %)" i.amount pos (fun b => divR .down (1500 * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "Income Tax Act 2012 s. 94, s. 104")) }
 
-def families : List Family := [fam0]
+def families : List Family := [fam0, RentRecords.family]
 
 def absent : List Absent :=
   []
@@ -30,7 +30,19 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.disposals.length > 0 then ["capital gains tax (ITA 2012 ss. 63-66, Schedule 1 (8): 10 % within 12 months, 27 % after, cost raised by 5 % a year) not modelled"] else [])
+  businessAssessmentNotes g ++
+  (if RentRecords.unmatchedRent g > 0 then
+    ["1100 Rent with an unmodelled recipient is not assessed on the stated adult; household resources include the reported receipt (Income Tax Act 2012 ss 16, 41, 47; incomplete)"] else []) ++
+  (if g.entity == .household && g.household.adults.any (·.pension > 0) then
+    ["1100 Pension classification is not established; exempt, employment and other pension receipts have different treatment (Income Tax Act 2012 ss 16, 17, 61; Schedule 2 Part A(1)(d); incomplete)"] else []) ++
+  (if g.entity == .household && g.household.adults.length == 2 && g.household.rentalIncome > 0 &&
+      g.incomes.any (fun income => income.kind == .rent && !income.foreign && income.amount > 0) then
+    ["1100 Individual rental shares are not fully allocated between aggregate and recorded receipts (Income Tax Act 2012 ss 9, 16, 41; incomplete)"] else []) ++
+  if g.disposals.isEmpty then [] else
+    let notice := "Capital gains tax on reported disposals is not computed (Income Tax Act 2012, Part 4, ss. 62-66)."
+    if g.entity == .household then ["1100 " ++ notice ++ " (incomplete)"]
+    else if ["", "company"].contains (strField g.raw "entityKind") then ["1200 " ++ notice ++ " (incomplete)"]
+    else [notice]
 
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 10000 }] } []).map (·.due) == [1500]
 

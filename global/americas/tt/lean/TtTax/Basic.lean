@@ -85,7 +85,7 @@ def person (a : Adult) : Person :=
   let nis := if insurable then weeks * nisWeek wc else 0
   let hsAge := a.age ≥ 16 && a.age < 60
   let hsEmp := if hsAge && insurable then weeks * (if wc > 10900 then 825 else 480) else 0
-  let hsSelf := if hsAge && !insurable && se > 0 then weeks * (if (w + se) * 100 > 46999 * 12 then 825 else 480) else 0
+  let hsSelf := if hsAge && w == 0 && se > 0 then weeks * (if se * 100 > 46999 * 12 then 825 else 480) else 0
   let total := w + se
   let nisDed := min 60000 (divR .down (7 * nis) 1000)    -- 70 % of the contribution (cents -> dollars), s. 28(15) cap
   let chargeable := if total ≤ 60000 then 0 else pos (total - 90000 - nisDed)

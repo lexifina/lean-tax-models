@@ -8,10 +8,12 @@ import SgGlobal.CxeConcepts
 import SgGlobal.MF
 import SgGlobal.HouseholdConcepts
 import SgGlobal.ExciseConcepts
+import SgGlobal.PensionDisclosure
+import SgGlobal.TobaccoBoundaryDisclosure
 -- statutory corrections (cover/MF): SgGlobal.MF.dated wraps SgGlobal.Cover.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (SgGlobal.HouseholdConcepts.dated (SgGlobal.CxxConcepts.wrap (SgGlobal.CxeConcepts.wrapD SgGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain SgGlobal.model args
 -- optional statutory inputs: SgGlobal.Cover (keys absent by default)
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (SgGlobal.ExciseConcepts.dated (SgGlobal.SupplyTaxConcepts.dated (SgGlobal.ConsumptionTaxConcepts.dated 1000000 true (SgGlobal.HouseholdConcepts.dated (SgGlobal.CxxConcepts.wrap (SgGlobal.CxeConcepts.wrapD SgGlobal.MF.dated)))))) args
+  TaxKernel.Global.datedMain legacyMain (SgGlobal.TobaccoBoundaryDisclosure.dated (SgGlobal.PensionDisclosure.dated (SgGlobal.ExciseConcepts.dated (SgGlobal.SupplyTaxConcepts.dated (SgGlobal.ConsumptionTaxConcepts.dated 1000000 true (SgGlobal.HouseholdConcepts.dated (SgGlobal.CxxConcepts.wrap (SgGlobal.CxeConcepts.wrapD SgGlobal.MF.dated)))))))) args

@@ -3,9 +3,9 @@ import R4Common
 /-!
 # Djibouti 2025: VAT (5111) and excises (5121) (generated from `R4/specs/dj.json`)
 
-No usable 2025 text for these headings: only finance laws (2017-2025) are held, not the CGI; rates not consolidated. Finance laws 2017-2025 (Loi n°203/AN/25 for 2025); the CGI itself not held. the Code général des impôts as recast by Loi n° 42/AN/08/6ème L, full text on the Journal officiel site (https://www.journalofficiel.dj/texte-juridique/loi-n42-an-08-6emel-portant-refonte-du-code-generale-des-impots/, found with the site's WordPress search `/wp-json/wp/v2/search?search=impôts`),(cgi2008.html / .txt). The finance laws 2017-2025 held were searched for amendments of art. 56, 57-61, 70-75 (LF 2024, Loi n° 64/AN/23: art. 58 al. 2 added, art. 62 al. 3 repealed, new art. 90F-90L IRVM 5 %); the finance laws 2009-2016 and the CGI amending laws of 2009, 2017 and 2018 listed on the same site were not read: graded B and flagged.
+LF2025 (Loi150/AN/24) and historic CGI2008 are held; the general rate's 2025/2026 consolidated status remains unresolved. the Code général des impôts as recast by Loi n° 42/AN/08/6ème L, full text on the Journal officiel site (https://www.journalofficiel.dj/texte-juridique/loi-n42-an-08-6emel-portant-refonte-du-code-generale-des-impots/, found with the site's WordPress search `/wp-json/wp/v2/search?search=impôts`),(cgi2008.html / .txt). The finance laws 2017-2025 held were searched for amendments of art. 56, 57-61, 70-75 (LF 2024, Loi n° 64/AN/23: art. 58 al. 2 added, art. 62 al. 3 repealed, new art. 90F-90L IRVM 5 %); the complete intervening amendment chain is not certified; the current-year rate remains unread.
 
-LF 2025: "Il est perçu au profit du budget de l'État, une taxe intérieure de consommation de 10% et une taxe sur la valeur ajoutée de 10% sur les véhicules électriques importés ou produits sur le territoire national"; Loi n°111/AN/20 art. 28: "une taxe intérieure de consommation (TIC) de 10% et une taxe sur la valeur ajoutée de 10% sur les couches et lange pour bébés"; Loi n°142/AN/21: "en plus de la taxe intérieure de consommation de 23% une taxe sur la valeur ajoutée de 10%". The general rate article of the CGI is not held: (rate from the finance laws' own charging lines).
+LF 2025: "Il est perçu au profit du budget de l'État, une taxe intérieure de consommation de 10% et une taxe sur la valeur ajoutée de 10% sur les véhicules électriques importés ou produits sur le territoire national"; Loi n°111/AN/20 art. 28: "une taxe intérieure de consommation (TIC) de 10% et une taxe sur la valeur ajoutée de 10% sur les couches et lange pour bébés"; Loi n°142/AN/21: "en plus de la taxe intérieure de consommation de 23% une taxe sur la valeur ajoutée de 10%". The LF2015 general rate is historical; the current CGI187 text remains unresolved after the 2022 rewrite.
 
 
 -/
@@ -19,13 +19,13 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
-def vat : Family := R4.vatFamily vatX "TVA 10 % as imposed by the finance laws (LF 2025 art. on electric vehicles; Loi n°111/AN/20 art. 28; Loi n°142/AN/21); the CGI rate article not held"
+def vat : Family := R4.vatFamily vatX "LF2015 art.26: «Le taux normal de 10 % est applicable à toutes les opérations taxables»; LF2022 art.19 rewrite and LF2024 art.21 leave current CGI187 unresolved; rate carried unread"
 
 -- the standard rate as printed: 10 % inside a tax-inclusive 11000
 #guard vatX.embedded { good := .other, amount := 11000 } == 1000
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
-  ["VAT 10 % taken from the finance laws' charging lines (the CGI rate article not held)", "excises not modelled: only finance laws (2017-2025) are held, not the CGI; rates not consolidated"]
+  ["VAT 10% carried; current general CGI187 rate unresolved", "Excises not modelled; product and transaction facts required"]
 
 end DjGlobal

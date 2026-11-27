@@ -19,7 +19,13 @@ open TaxKernel TaxKernel.Global Lean CnhkGlobal.Salaries
 
 def p26 : Params :=
   { p25 with ya := "2026/27", basic := 145000, married := 290000, child := 140000, childBirth := 140000,
-             childNext := 140000, singleParent := 145000, cutBp := 0, cutMax := 0,
+             childNext := 140000, singleParent := 145000,
+             -- GovHK Sch. 4 2026/27: "who is 55 years old or above but below 60", $27,500.
+             ascendant55To59 := 27500,
+             -- GovHK Sch. 4 2026/27: "who is 60 years old or above" or under 60 Scheme-eligible, $55,000.
+             ascendant60OrScheme := 55000,
+             -- Sch. 3C (Ord. 2 of 2026 s. 4): "2026/27 onwards", $110,000.
+             elderlyCareMax := 110000, cutBp := 0, cutMax := 0,
              statute := "IRO (Cap. 112) ss. 8, 10, 12B, 13, Sch. 2 (2018/19 on), Sch. 1 (a) (2024/25 on: 15 % to $5,000,000, 16 %); ss. 26C, 26G, 26S, Sch. 3B, 3F; ss. 28, 29, 31 (1), (1A), (1B), 32, Sch. 4 (2026/27 on; Ord. 2 of 2026 s. 5); no Sch. 43 reduction for 2026/27; MPF Schemes Ordinance (Cap. 485) s. 7A, Sch. 2, 3" }
 
 def pitLine26 (args : List String) (c : Canon) : Json := Salaries.line p26 args c

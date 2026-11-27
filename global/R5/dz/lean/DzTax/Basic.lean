@@ -25,10 +25,16 @@ de la cotisation de sécurité sociale** (JO n° 60 of 27 September 2006, F20060
 "Article 1er.— Le taux de la cotisation de sécurité sociale ... est réparti à partir du 1er octobre 2006 comme suit :
 — 25% ... à la charge de l'employeur, — 9% de l'assiette de cotisation de sécurité sociale à la charge du travailleur,
 — 0,5% ... au titre de la quote-part du Fonds des œuvres sociales"; art. 2 table (34,5 %): worker 1,50 % assurances
-sociales + 6,75 % retraite + 0,50 % assurance-chômage + 0,25 % retraite anticipée = 9 %. Base: Ordonnance 95-01 (not
-reached; no ceiling in the decree). Later amendments of décret 94-187 were not checked. The deduction of the worker's
-share from the IRG base is NOT applied: the contribution is reported
-only. `"w5Contrib": false` restores the pre-W5 model. Not modelled (flagged): capital income. Unit: individual; monthly withholding on 12 equal months.
+sociales + 6,75 % retraite + 0,50 % assurance-chômage + 0,25 % retraite anticipée = 9 %, unchanged in **Décret exécutif
+n° 15-236 du 3 septembre 2015** art. 1 (JO n° 49 of 16 September 2015, p. 7, F2015049.pdf). Base: **Ordonnance n° 95-01
+du 21 janvier 1995** art. 1 (JO n° 5 of 1 February 1995, p. 5, no ceiling; post-2015
+regulatory amendments to décret 94-187 not searched). Under **CIDTA art. 73** (p. 28:
+"Le montant du revenu imposable est déterminé en déduisant du montant brut des sommes payées et des avantages en nature
+accordés : 1) les retenues faites par l’employeur en vue de la constitution de pensions ou de retraites ; 2) la
+cotisation ouvrière aux assurances sociales"; 2025 official Arabic DGI edition p. 22;
+unchanged by LF 2025 Loi 24-08 and LF 2026 Loi 25-17), the 9 % worker CNAS contribution is deducted from gross salary
+before applying the monthly IRG scale. `"w5Contrib": false` restores the pre-W5 gross-salary model. Not modelled
+(flagged): capital income (handled in kernel-2.0 layers). Unit: individual; monthly withholding on 12 equal months.
 -/
 
 namespace DzTax
@@ -72,15 +78,16 @@ def rentIRG (r : Int) : Int :=
   if r ≤ 1800000 then pos r * 7 / 100 else sched.tax Rule.unitDown (pos r - pos r * 25 / 100)
 
 def out (c : Canon) : Out :=
-  let w := sumInts (c.adults.map fun a => wageIRG a.wages + pensionIRG a.pension + profitsIRG a.selfEmployment)
+  let w5 := (c.bool? "w5Contrib").getD true
+  let taxableWages (a : Adult) : Int := if w5 then pos a.wages - cnasWorker a.wages else pos a.wages
+  let w := sumInts (c.adults.map fun a => wageIRG (taxableWages a) + pensionIRG a.pension + profitsIRG a.selfEmployment)
   let rent := match c.adult2? with
     | some _ => rentIRG (half1 c.rentalIncome) + rentIRG (half2 c.rentalIncome)
     | none => rentIRG c.rentalIncome
-  let w5 := (c.bool? "w5Contrib").getD true
   let es := if w5 then sumInts (c.adults.map fun a => cnasWorker a.wages) else 0
   Out.make c "DZ" "DZD" (w + rent) (employeeSocial := es)
-    (detail := [Out.d "rentIRG" rent, Out.d "taxableIncome" (sumInts (c.adults.map fun a => a.wages + a.pension + a.selfEmployment))])
-    (unsupported := [if w5 then "CNAS worker 9 % (décret 06-339) reported; its deduction from the IRG base (CIDTA) not reached and not applied" else "CNAS employee social security not modelled and not deducted from the IRG base",
+    (detail := [Out.d "rentIRG" rent, Out.d "taxableIncome" (sumInts (c.adults.map fun a => taxableWages a + a.pension + a.selfEmployment))])
+    (unsupported := [if w5 then "CNAS worker 9 % (décret exécutif 06-339 art. 1, décret exécutif 15-236 art. 1) reported and deducted from gross salary for IRG (CIDTA art. 73); excluded allowances of ordonnance 95-01 art. 1 and CIDTA art. 68 not itemised; post-2015 regulatory amendments to décret 94-187 not searched" else "CNAS employee social security not modelled and not deducted from the IRG base",
       "rents above 1,800,000 DA: provisional 7 % credited against the global barème; modelled as the barème on 75 % of the rent (art. 85 abatement), alone",
       "interest, dividends and capital gains not modelled",
       "disabled workers' second abatement (30,000–42,500) not modelled (no disability field)"])
@@ -98,5 +105,9 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- The two "second abatement" formulas join the ordinary rule at their ends (within 2 DA): 35,000 and 42,500. -/
 #guard monthlyIRG false 34999 = 2069 ∧ monthlyIRG false 35000 = 2070
 #guard monthlyIRG false 30000 = 0 ∧ monthlyIRG false 30010 = 6
+/- CIDTA art. 73 + art. 104 II.3.a: gross 395,604 DA less 9 % CNAS (35,604) = 360,000 DA (30,000/month, exempt);
+   gross 395,605 DA less 9 % CNAS (35,604) = 360,001 DA (taxable); gross 1,392,000 DA -> taxable 1,266,720 DA -> IRG 258,816 DA. -/
+#guard wageIRG (395604 - cnasWorker 395604) = 0 ∧ wageIRG (395605 - cnasWorker 395605) > 0
+#guard wageIRG (1392000 - cnasWorker 1392000) = 258816
 
 end DzTax

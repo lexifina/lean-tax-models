@@ -45,8 +45,8 @@ def accises : List R4.Exc :=
   ++ mk .cigarettes "Droit d'accises (cigarettes)" 0 32500 "2402.20 (Ar 1 440 per pack of 20 / 325 %)" (spLoc := 1440) (spDen := 20)
 
 /-- OfficialDGI Code2025art03.01.04/annex2203.00.90,2204.21.00,2208.30.10,2402.20.00. Declaredstatutorybaseincludesproductioncost+marginfloor/importCIF+customsduty; wine/whiskycontainer<=2L. Domesticbeer12.5%min850Ar/L,wine12.5%min100/L,whisky10%min1920/L; imports50/50/275%respectively. Cigs1440/20packdomestic,325%import. PDF94/97visuallycheckedLOCALminimacolumn. https://www.impots.mg/ Caller supplies the complete legal base and stated classification. -/
-def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
-  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+def declaredDuty (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if (g.year != 2025 && g.year != 2026) || s.amount < 0 || s.quantity < 0 then none else
   if (s.good == .beer && x.sub == "statutoryExciseValue") ||
      (s.good == .wine && x.sub == "stillWineStatutoryValue") ||
      (s.good == .spirits && x.sub == "whiskyStatutoryValue" && s.abvBp > 0 && s.abvBp < 8000) then
@@ -58,16 +58,18 @@ def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
     some (if x.imported then divR .down (s.amount * 325) 100 else divR .down (s.quantity * 1440) 20000)
   else none
 
-def declaredCharges2025 (g : CanonGlobal) : List Charge :=
+def declaredCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
-    match declaredDuty2025 g s x with
+    match declaredDuty g s x with
     | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
         (event := "taxable release") (bearer := .consumer)
-        (statute := "OfficialDGI Code2025art03.01.04/annex2203.00.90,2204.21.00,2208.30.10,2402.20.00. Declaredstatutorybaseincludesproductioncost+marginfloor/importCIF+customsduty; wine/whiskycontainer<=2L. Domesticbeer12.5%min850Ar/L,wine12.5%min100/L,whisky10%min1920/L; imports50/50/275%respectively. Cigs1440/20packdomestic,325%import. PDF94/97visuallycheckedLOCALminimacolumn. https://www.impots.mg/")]
+        (statute := if g.year == 2026 then
+          "DGI CDI-LFI2026 arts. 03.01.01–04 and annex 2 (2203.00.90, 2204.21.00, 2208.30.10, 2402.20.00); declared legal base and origin. Local beer 12.5%, min MGA 850/L; still wine 12.5%, min MGA 100/L; whisky 10%, min MGA 1,920/L. Import rates 50%, 50%, 275%. Tobacco cigarettes MGA 1,440 per 20 local, 325% imported. Signed Loi 2026-004 does not amend these lines."
+          else "OfficialDGI Code2025art03.01.04/annex2203.00.90,2204.21.00,2208.30.10,2402.20.00. Declaredstatutorybaseincludesproductioncost+marginfloor/importCIF+customsduty; wine/whiskycontainer<=2L. Domesticbeer12.5%min850Ar/L,wine12.5%min100/L,whisky10%min1920/L; imports50/50/275%respectively. Cigs1440/20packdomestic,325%import. PDF94/97visuallycheckedLOCALminimacolumn. https://www.impots.mg/")]
     | none => ((accises.map R4.Exc.toRule).filter (fun e => e.appliesTo g.year s x)).map (fun e => e.toCharge g.year s x)
 
 def excise : Family :=
-  { (exciseRuleFamily "droit d'accises (CGI art. 03.01.01-03.01.05)" (accises.map R4.Exc.toRule)) with run := fun _ g _ => declaredCharges2025 g }
+  { (exciseRuleFamily "droit d'accises (CGI art. 03.01.01-03.01.05)" (accises.map R4.Exc.toRule)) with run := fun _ g _ => declaredCharges g }
 
 /-- kernel 2.1 `ExciseRule` (value before tax) gives the R4 figures on a mixed basket (local and imported). -/
 def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }, { good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }, { good := .spirits, amount := 9000, quantity := 700, abvBp := 4000 }, { good := .cigarettes, amount := 1500, quantity := 20000 }, { good := .petrol, amount := 100000, quantity := 100000 }, { good := .nonAlcoholic, amount := 1180, quantity := 1000 }] }

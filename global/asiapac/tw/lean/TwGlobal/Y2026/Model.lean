@@ -62,7 +62,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .payroll, why := "PwC corporate other taxes (20.8.2026): \"There are no payroll taxes other than those for social security contributions.\"" }, { oecd := .wealth, why := "PwC individual other taxes (20.8.2026): \"There are no net wealth/worth taxes in Taiwan.\"" }],
     notes := ["Taiwan 2026: kernel 2.10.0 dated model; family statuses in TwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => TwGlobal.RealProperty.notes g ++ (if g.consumption.any (fun x => x.good == .wine) then ["2026 wine input denotes other fermented wine under TobaccoAlcoholTaxAct2/8, with supplied alcohol strength above0.5%. Ordinary taxed consumption and existing whole-NTD rounding convention are used; processed/cooking alcohol, exempt producer releases, exports and settlement relief require further facts."] else []) }
+    unsupported := fun args g => TwGlobal.Social.companyNhiScheduleNotes g ++ TwGlobal.Social.companyEmployeeScheduleNotes g ++ TwGlobal.Other.unsupported args g ++ TwGlobal.Consumption.vatUnsupported g ++ TwGlobal.RealProperty.notes g ++ (if g.consumption.any (fun x => x.good == .wine) then ["2026 wine input denotes other fermented wine under TobaccoAlcoholTaxAct2/8, with supplied alcohol strength above0.5%. Ordinary taxed consumption and existing whole-NTD rounding convention are used; processed/cooking alcohol, exempt producer releases, exports and settlement relief require further facts."] else []) }
 
 def model : GlobalModel := TwGlobal.model.forYear plan
 

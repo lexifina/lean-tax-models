@@ -29,7 +29,7 @@ def excise26 : List ExciseRule :=
       after (QaGlobal.excise.getD 3 default) sched1, sweet "softDrinks", sweet "sweetenedDrinks"]
 
 def consumption26 : Family :=
-  { QaGlobal.consumption with run := fun _ g _ => exciseRuleCharges excise26 g }
+  { QaGlobal.consumption with run := fun _ g _ => QaGlobal.consumptionChargesWith excise26 g }
 
 def consumptionFamilies26 : List Family := [consumption26]
 

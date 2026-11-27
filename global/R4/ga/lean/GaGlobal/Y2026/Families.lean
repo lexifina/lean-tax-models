@@ -133,11 +133,26 @@ def cnss26 : Family :=
 
 /-! ## Patente -/
 
+/-- LF 2026 CGI art. 254: newly created enterprises in their first fiscal period. -/
+def newEnterpriseFirstPeriod26 (g : CanonGlobal) : Bool :=
+  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
+  g.year == 2026 && g.entity == .company && boolField cj "gaNewEnterpriseFirstFiscalPeriod"
+
+/-- CGI 2026 art. 254: a company whose only patentable activity is mining. -/
+def patenteSoleMining26 (g : CanonGlobal) : Bool :=
+  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
+  g.year == 2026 && g.entity == .company && boolField cj "gaPatenteSoleMiningOperator"
+
+def patenteExempt26 (g : CanonGlobal) : Bool :=
+  newEnterpriseFirstPeriod26 g || patenteSoleMining26 g
+
 def patente26 : Family :=
-  { (R4.licenceFamily .useOfGoods "Contribution des patentes (0,1 % of the previous year's turnover excluding tax, 150 000 to 10 000 000 F)"
+  let base := R4.licenceFamily .useOfGoods "Contribution des patentes (0,1 % of the previous year's turnover excluding tax, 150 000 to 10 000 000 F)"
       { tiers := [], top := { ceil := 0, ppm := 1000, floor := 150000, cap := 10000000 } }
-      ("CGI art. 265 nouveau (" ++ lf26 ++ "; arts. 252, 254 nouveau, the profession tariff replaced): 0,1 % of the previous year's receipts excluding tax (the IMF base, art. 62), at least 150 000 F, at most 10 000 000 F; the line's turnover taken as the previous year's")) with
-    name := "5200 Contribution des patentes, stated profession: architect or design office employing more than 2 persons, Libreville / Port-Gentil (tableau A, class 3, 170 000 F)" }
+      ("CGI art. 265 nouveau (" ++ lf26 ++ "; arts. 252, 254 nouveau, the profession tariff replaced): 0,1 % of the previous year's receipts excluding tax (the IMF base, art. 62), at least 150 000 F, at most 10 000 000 F; the line's turnover taken as the previous year's")
+  { base with
+    name := "5200 Contribution des patentes, stated profession: architect or design office employing more than 2 persons, Libreville / Port-Gentil (tableau A, class 3, 170 000 F)",
+    run := fun args g prev => if patenteExempt26 g then [] else base.run args g prev }
 
 def patT (t : Int) : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := t, profit := 0, payroll := 0 } }
 #guard ((patente26.run [] (patT 500000000) []).map (·.due)) == [500000]
@@ -146,7 +161,7 @@ def patT (t : Int) : CanonGlobal := { id := "c", entity := .company, household :
 #guard ((GaGlobal.patente.run [] (patT 500000000) []).map (·.due)) == [170000]
 
 def otherNotes26 (g : CanonGlobal) : List String :=
-  if g.entity != .company then [] else
+  if g.entity != .company || patenteExempt26 g then [] else
   ["2026: the patente is 0,1 % of the previous year's receipts (art. 265 nouveau); the line's turnover is taken as that"]
 
 end GaGlobal.Y2026

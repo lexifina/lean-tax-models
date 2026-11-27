@@ -37,12 +37,13 @@ def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 /-! Guards (PATTERN.md § 7): the dated FNPF (employee share) by annual wages; income tax unchanged. -/
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 def fnpfOf (j : Json) : Int := ((j.getObjValD "employeeSocial").getInt?).toOption.getD (-1)
--- 16 % from August: the month rounding differs by a dollar at FJD 20 049 (1 605 in 2025, 1 604 in 2026)
-#guard FjTax26.fnpfYear 20049 == 1604 && FjTax.fnpfYear 20049 == 1605
-#guard fnpfOf (pitLine26 [] (hh 20049)) == 1604 && fnpfOf (origLine [] (hh 20049)) == 1605
--- 8 % either way at FJD 30 000: 2 400 in both years, the whole line equal but for nothing
-#guard FjTax26.fnpfYear 30000 == 2400 && FjTax.fnpfYear 30000 == 2400
-#guard FjTax26.fnpfMonthCents26 250000 == 20000 && FjTax.fnpfMonthCents 250000 == 20000
+-- Act 21 of 2026 s 2: total 16 % from August; s 39(1) recovery remains 8/18.
+#guard FjTax26.fnpfYear 20049 == 1530 && FjTax.fnpfYear 20049 == 1605
+#guard fnpfOf (pitLine26 [] (hh 20049)) == 1530 && fnpfOf (origLine [] (hh 20049)) == 1605
+#guard FjTax26.fnpfYear 30000 == 2289 && FjTax.fnpfYear 30000 == 2400
+#guard FjTax26.fnpfMonthCents26 250000 == 17778 && FjTax.fnpfMonthCents 250000 == 20000
+-- Total 16 % of 3 cents is 0.48 cents: nearest cent is zero (s 37(4A)).
+#guard FjTax26.fnpfMonthCents26 3 == 0
 -- income tax unchanged: FJD 60 000
 #guard jsonIncomeTax (pitLine26 [] (hh 60000)) == jsonIncomeTax (origLine [] (hh 60000))
 #guard copyLine [] (hh 60000) == origLine [] (hh 60000)

@@ -48,11 +48,16 @@ ci-dessus dont le bénéficiaire est une personne physique. Ce taux s'applique a
 l'année 2025." -/
 def dividendRate : Int := 1700
 
-/-- CNPS (official secondary; facts restated): the retirement contribution is shared, 7,7 % employer and 6,3 % employee;
-ceiling 45 times the SMIG, now 19 767 780 F a year (1 647 315 FCFA a month); the base is at least the SMIG, now
-60 000 FCFA a month. -/
+/-- The CNPS retirement contribution is shared, 7,7 % employer and 6,3 % employee (CNPS, "Employeur").
+CNPS communiqué of 11 January 2023, citing décret n° 2022-986 and effective 1 January 2023: “Le nouveau salaire mensuel plafond de la branche retraite s’établit à 3 375 000 FCFA.” The official 2025 and 2026 government pages each publish the unchanged 75 000 FCFA monthly SMIG.
+Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999, Journal officiel 2 September 1999, p. 708):
+"Le montant du salaire à prendre en considération pour bases des cotisations ... ne peut être inférieur, en aucun cas,
+au salaire minimum interprofessionnel garanti applicable aux travailleurs salariés."
+Government pages dated 1 May 2025 and 20 July 2026 publish 75 000 FCFA monthly for each year:
+"maintenant est à 75000 FCFA par mois" (2025) and "relèvement du SMIG à 75 000 FCFA" (2026).
+Official source URLs, version dates and SHA-256 hashes-/
 def pensionEmployeeRate : Int := 630
-def pensionCeilingMonthly : Int := 1647315
-def smigMonthly : Int := 60000
+def pensionCeilingMonthly : Int := 3375000
+def smigMonthly : Int := 75000
 
 end CiTax

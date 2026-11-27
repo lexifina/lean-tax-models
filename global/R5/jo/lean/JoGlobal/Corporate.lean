@@ -11,6 +11,13 @@ Source: Income Tax Law No. 34 of 2014 as amended by Law No. 38 of 2018, ISTD con
 * art. 11(و): national contribution on taxable income: 3 % banks and electricity; 7 % basic mining; 4 % financial
   intermediation and leasing; 2 % basic telecom and insurance; "1% … لباقي الأشخاص الاعتباريين".
 Sector flags on the company: `bank`, `telecomEnergy`, `mining`, `financial`, `insurance`.
+The precise flags `electricityGeneration` and `electricityDistribution` identify companies described by
+"شركات توزيع وتوليد الكهرباء": art. 11(b)(2) "(24%) أربعة وعشرون بالمائة" and art. 11(و)(1)(أ)
+"3% من الدخل الخاضع للضريبة للبنوك وشركات توزيع وتوليد الكهرباء". These continuing rates apply in
+2025 and 2026 (the 2026 corporate family uses this module). Held official consolidation captured 2026-11-20:
+https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل ; original page 2 SHA256
+eb3dbb380f23c32b7f399ce8c66971fc2f1230363b058df90a8f2a6010799d3c.
+The legacy `telecomEnergy` flag alone retains the basic-telecommunications rate; electricity requires a precise flag.
 -/
 
 namespace JoGlobal
@@ -18,12 +25,16 @@ open TaxKernel TaxKernel.Global R5Common
 
 def has (co : Company) (f : String) : Bool := co.flags.contains f
 
+/-- Art. 11(b)(2), 11(و)(1)(أ): electricity generation or distribution as a company activity fact. -/
+def electricitySector (co : Company) : Bool :=
+  has co "electricityGeneration" || has co "electricityDistribution"
+
 def citRate (co : Company) : Int :=
   if has co "bank" then 3500
-  else if has co "telecomEnergy" || has co "mining" || has co "financial" || has co "insurance" then 2400 else 2000
+  else if electricitySector co || has co "telecomEnergy" || has co "mining" || has co "financial" || has co "insurance" then 2400 else 2000
 
 def ncRate (co : Company) : Int :=
-  if has co "bank" then 300 else if has co "mining" then 700 else if has co "financial" then 400
+  if has co "bank" || electricitySector co then 300 else if has co "mining" then 700 else if has co "financial" then 400
   else if has co "telecomEnergy" || has co "insurance" then 200 else 100
 
 def it (co : Company) : CorpRegime := { name := "ضريبة الدخل", sched := Schedule.flat (citRate co) }

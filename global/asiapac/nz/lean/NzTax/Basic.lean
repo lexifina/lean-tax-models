@@ -41,6 +41,37 @@ def adultStudentLoan (c : Canon) (i : Nat) : Bool :=
     | .error _ => false
   | .error _ => false
 
+/-- The supplied eligible-period fact; absence and JSON null are neutral. -/
+def adultIetcMonthsField (c : Canon) (i : Nat) : Option Json :=
+  match c.raw.getObjVal? "adults" with
+  | .ok a => match a.getArrVal? i with
+    | .ok ad => match ad.getObjVal? "nzIetcEligibleMonths" with
+      | .ok .null => none
+      | .ok j => some j
+      | .error _ => none
+    | .error _ => none
+  | .error _ => none
+
+/-- Invalid supplied counts grant no credit and are reported in `unsupported`.
+The count incorporates residence and benefit/WFF exclusions for each whole month;
+these monthly facts cannot be inferred from the annual income or annual WFF amount. -/
+def adultIetcMonths (c : Canon) (i : Nat) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  match adultIetcMonthsField c i with
+  | none => none
+  | some j => match j.getInt? with
+    | .ok n => some (if 0 ≤ n ∧ n ≤ 12 then n else 0)
+    | .error _ => some 0
+
+def adultIetcMonthsUnsupported (c : Canon) (i : Nat) : Bool :=
+  match adultIetcMonthsField c i with
+  | none => false
+  | some j =>
+    if c.year != 2025 && c.year != 2026 then true else
+    match j.getInt? with
+    | .ok n => !(decide (0 ≤ n ∧ n ≤ 12))
+    | .error _ => true
+
 structure HouseholdResult where
   persons : List PersonOut
   wff : Wff
@@ -58,7 +89,7 @@ def personsOf (c : Canon) : List PersonIn :=
     let f := if i == 0 then sh1 else sh2
     { age := a.age, wages := a.wages, selfEmployment := a.selfEmployment, pension := a.pension,
       interest := f c.interest, dividends := f c.dividends, rental := f c.rentalIncome, gifts := f c.charitable,
-      studentLoan := adultStudentLoan c i }
+      studentLoan := adultStudentLoan c i, ietcEligibleMonths := adultIetcMonths c i }
 
 def nzSuper (x : PersonIn) : Bool := x.age ≥ 65 && x.pension > 0
 
@@ -82,21 +113,49 @@ def householdCalc (c : Canon) : HouseholdResult :=
   let w0 := if y2024 then wff2024 n nb0 nb12 fsi work wages tax else wff p n nb0 nb12 fsi work wages tax
   -- Annual income is treated as a steady weekly rate, as elsewhere in this annual model.
   let w : Wff := { w0 with mftc := w0.mftc * weeks / 52 }
-  let allowed := xs.map fun x => decide (w.total = 0) && !nzSuper x
+  let allowed := xs.map fun x => match x.ietcEligibleMonths with
+    | some months => decide (months > 0)
+    | none => decide (w.total = 0) && !nzSuper x
   let ps := (xs.zip allowed).map fun (x, ok) => person p y2024 x ok
   { persons := ps, wff := w, ietcAllowed := allowed }
 
-def personJson (x : PersonIn) (r : PersonOut) (ok : Bool) : Json := Json.mkObj [
+def personJson (x : PersonIn) (r : PersonOut) (ok : Bool) : Json := Json.mkObj (
+  (match x.ietcEligibleMonths with
+    | none => []
+    | some months => [("ietcEligibleMonths", toJson months)]) ++ [
   ("age", Json.num (JsonNumber.fromNat x.age)), dm "netIncome" r.netIncome, dm "taxableIncome" r.netIncome,
   dm "taxOnTaxableIncome" r.taxOnIncome, dm "imputationCredit" r.imputationCredit,
   dm "imputationCreditUsed" r.imputationUsed, dm "imputationCreditToLoss" r.imputationExcess,
   ("ietcEligible", Json.bool ok), dm "ietc" r.ietc, dm "donationCredit" r.donationCredit,
-  dm "incomeTax" r.incomeTax, dm "accEarnersLevy" r.acc, dm "studentLoanRepayment" r.studentLoan]
+  dm "incomeTax" r.incomeTax, dm "accEarnersLevy" r.acc, dm "studentLoanRepayment" r.studentLoan])
 
 /-- Extension: `"pieIncome"` (dollars, household total, attributed by a multi-rate PIE) taxed at `"pir"` (bp,
 default 2800: 28 %, the top PIR) by the PIE as a final tax (IRD "Find your prescribed investor rate": PIRs 10.5 %,
 17.5 %, 28 %). Not part of taxable income here; reported as the surtax `PIEtax`. -/
-def pieTax (c : Canon) : Int := (c.int? "pir").getD 2800 * nzd ((c.int? "pieIncome").getD 0) / BP
+/- Ordinary resident-individual multi-rate PIE class, 2025-26 and 2026-27:
+ITA2007 schedule6 clause1 table1 rows1/4/6: "0.280", "0.175", "0.105".
+Held official schedule, version10July2026, SHA256
+91b1cda0bc19a40406af72fed666e3f449f365642cbf7127fda1c611af13f49b;
+IRD IR860 April2025 confirms the owned-year ordinary rates. Original conditions,
+source URL and excluded zero/foreign investor classes
+The supplied PIR remains an eligibility fact; income history is not inferred here.
+Absent/null rate keeps the existing default. With no PIE income, rate is inactive. -/
+def pieUnsupported (c : Canon) : Bool :=
+  if c.year != 2025 && c.year != 2026 then false else
+  if (c.int? "pieIncome").getD 0 == 0 then false else
+  match c.raw.getObjVal? "pir" with
+  | .error _ => false
+  | .ok .null => false
+  | .ok (.num n) =>
+    let scale : Int := 10 ^ n.exponent
+    if n.mantissa % scale != 0 then true else
+    let r := n.mantissa / scale
+    !(r == 1050 || r == 1750 || r == 2800)
+  | .ok _ => true
+
+def pieTax (c : Canon) : Int :=
+  if pieUnsupported c then 0
+  else (c.int? "pir").getD 2800 * nzd ((c.int? "pieIncome").getD 0) / BP
 
 /-- **Cost of living payment 2022** (Taxation (Cost of Living Payments) Act 2022; IRD Special report, July 2022,
 "Eligibility": net income for 1 April 2021 - 31 March 2022 "of $70,000 or less", not eligible for a Winter Energy
@@ -121,12 +180,16 @@ def out (c : Canon) : Out :=
   let t0 := sumInts (ps.map (·.taxOnIncome))
   let acc := sumInts (ps.map (·.acc))
   let ie := sumInts (ps.map (·.ietc))
-  let un := (if c.capitalGains ≠ 0 then ["capitalGains: not income (no general CGT; investor in listed shares)"] else [])
+  let un := ((c.adults.zipIdx.filter fun (_, i) => adultIetcMonthsUnsupported c i).map
+      fun (_, i) => s!"adults[{i}].nzIetcEligibleMonths: requires integer 0..12 for 2025 or 2026; invalid count grants no IETC, other years retain ordinary annual rules")
+    ++ (if c.capitalGains ≠ 0 then ["capitalGains: not income (no general CGT; investor in listed shares)"] else [])
+    ++ (if pieUnsupported c then ["pir: unsupported rate or investor class for individual multi-rate PIE income; requires integer basis points 1050, 1750 or 2800; zero-rated and foreign investor classes not modelled; no PIE charge computed"] else [])
     ++ (if c.pensionContributions ≠ 0 then ["pensionContributions: KiwiSaver government contribution (s MK) not modelled; member contributions not deductible"] else [])
     ++ (if c.adults.length > 2 then ["more than two adults"] else [])
     ++ (if c.year ≤ 2023 then ["student loan repayment (detail only, when requested): the 2025-26 threshold is used for this year"] else [])
     ++ (if c.year == 2022 then ["cost of living payment 2022: eligibility read on this year's net income (the Act: 2021-22 net income)"] else [])
     ++ (if c.year < 2022 then [s!"income year {c.year} not modelled: 2022-23 rules used"] else [])
+    ++ (if c.year == 2026 then ["2026-27: IWTC and Best Start rules carried from 2025-26; temporary IWTC changes and Best Start birth-date income test not implemented"] else [])
     ++ ["MFTC requires employee weeklyWorkHours (20 sole parent/30 couple); mftcQualifyingWeeks defaults52, with annual income treated as a steady weekly rate",
         "ACC self-employed minimum liable earnings and work levy not modelled",
         "Best Start and paid parental leave interaction not modelled"]

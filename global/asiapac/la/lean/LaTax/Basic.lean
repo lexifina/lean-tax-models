@@ -3,7 +3,7 @@ import TaxKernel.World
 /-!
 # Laos: income tax on salaries (resident), social security (private-sector employee), 2025
 
-Access tier A for the tax (two dated laws, a mid-year change); the social-security wage ceiling is not reached.
+Access tier A for the tax (two dated laws, a mid-year change); the social-security wage ceiling is not applied.
 Sources: Lao Official Gazette (laoofficialgazette.gov.la, "ນິຕິກໍາ / ກົດໝາຍ" lists, read 2026-11-20), scans OCR'd with
 tesseract `lao` (tessdata_best) and the tables read on the page images; 
 * Law on Income Tax No. 67/NA of 18 June 2019 (`pit2019.pdf`, gazette id 1581, status "old version"):
@@ -24,7 +24,7 @@ tesseract `lao` (tessdata_best) and the tables read on the page images;
     art. 38(5.1) dividends 10 %, (5.3) rent 10 %.
 * Law on Social Security (amended) No. 54/NA of 27 June 2018 (`ssl2018.pdf`, gazette id 1442): art. 74(2.2)
   employee of an enterprise "ຫ້າຈຸດຫ້າ ສ່ວນຮ້ອຍ (5,5%) ຂອງເງິນປະກັນຕົນ"; art. 77: the government sets the ceiling
-  of the insured wage (not reached). The 2025 edict amended only arts. 34 and 38 (pension conditions).
+  of the insured wage (the amount is not established here and is not applied). The 2025 edict amended only arts. 34 and 38 (pension conditions).
 Household mapping: `wages` = a year's salary paid evenly (perPeriodIdx 12: months 1-8 under Law 67/NA, months 9-12
 under the 2025 law); individual taxation; `dividends` and `rentalIncome` taxed at 10 % of the amount (the law taxes the
 gross rent); `interest` read as bank-deposit interest (exempt). Rounding: whole kip, down (no rule printed).
@@ -50,7 +50,7 @@ def monthTax (i : Nat) (m : Int) : Int :=
 
 def salaryTax (wages : Int) : Int := perPeriodIdx 12 monthTax wages
 
-/-- SSL art. 74(2.2): 5.5 % of the insured wage (ceiling of art. 77 not reached: applied without a ceiling). -/
+/-- Model approximation: 5.5 % of wages without a ceiling; SSL art. 74(2.2) uses insured wages. -/
 def sscMonth (m : Int) : Int := divR .down (550 * pos m) BP
 def ssc (wages : Int) : Int := perPeriod 12 sscMonth wages
 
@@ -63,7 +63,9 @@ def out (c : Canon) : Out :=
     (employeeSocial := ss)
     (detail := [Out.d "salaryTaxJanAug" (sumInts (c.adults.map fun a => perPeriodIdx 12 (fun i m => if i < 8 then monthTax i m else 0) a.wages)),
       Out.dStr "note" "Law 67/NA (2019) art. 39(1) for January-August, amended Law on Income Tax (2025) art. 38(1) from 1 September 2025 (art. 74); bank-deposit interest exempt (art. 35(11) / 34(12)); dividends and rent 10 %"])
-    (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["social security: the insured-wage ceiling (SSL art. 77, government decision) was not reached; 5.5 % applied without a ceiling"] else []) ++
+    (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["social security: 5.5 % is applied to wages without an insured-wage ceiling; the employment scheme and ceiling have not been established"] else []) ++
+      (if c.adults.any (fun a => a.wages > 0) then ["salary income tax: employee social contributions are not deducted; eligibility and current-year rules require verification"] else []) ++
+      (if c.adults.any (fun a => a.pension ≠ 0) then ["social security: pension benefit type and related health contributions are not fully modelled"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: the law taxes gross receipts of unregistered professionals by activity (art. 39/38 items 3-5); not mapped from net income"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: 2 % of the sale price of shares or land (art. 39(3) / 38(3)) needs the price"] else []) ++
       ["minimum wage (2025 law art. 34(1) and the note to art. 38(1)): bands used as printed; a government minimum-wage change in Sep-Dec 2025 was not checked"])

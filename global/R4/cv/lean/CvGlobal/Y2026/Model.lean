@@ -5,6 +5,7 @@ import CvGlobal.Y2026.Corp
 # CV: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+social-family correction generated.
 
 | 2025 family | 2026 |
 |---|---|
@@ -18,18 +19,18 @@ set_option linter.unusedVariables false in
 /-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((CvGlobal.model.families.filter fun f => ["5123 customs import duties"].contains f.name).flatMap fun f => f.run args g []).filter
-    fun ch => ["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (15 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun ch => ["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (16 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (incomplete)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5123 customs import duties" => .replace ((CvGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (15 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read --year 2026 (cache customs/cache/idb/C132_2026, 73 requests) for the 22 HS6 of customs/packs/cv.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C132): 50 ...") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (16 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read --year 2026 (cache customs/cache/idb/C132_2026, 73 requests) for the 22 HS6 of customs/packs/cv.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C132): 50 ...") } })
   | "5111 Imposto sobre o Valor Acrescentado (IVA)" =>
     .same "PwC Cabo Verde (Last reviewed 29.5.2026) corporate other taxes: VAT standard rate 15 %; electricity and water to private consumers 8 %."
-  | "2200 INPS employer contribution (15 %)" =>
-    .same "No 2025-26 change is reported (SB 2026 measures do not touch INPS)."
+  | "2200 INPS employer contribution (16 %)" =>
+    .same "Portaria Conjunta 28/2024 arts. 2(1)(b), 5: employer 16.0% of gross contributory remuneration; effective 17 July 2024 without annual expiry. Ordinary regime; article 2(2) exceptions not computed. Official held PDF and conditions: OE2026 read: no amendment to this contribution."
   | "1200 Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)" =>
     .replace CvGlobal.Y2026.Corp.corpFamilies
   | "4400 Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)" =>

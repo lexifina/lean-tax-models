@@ -68,21 +68,48 @@ def acquisitionCharges25 (g : CanonGlobal) : List Charge :=
       (event := event)
       (statute := "PropertyTaxActArts14(6)-(7),15-19,21(1)-(3),94/2024effective2025-2026(unchanged):100000RSDmonetarydeduction,sharesexcluded,explicitorder1.5%/2.5%,parentinheritance/qualifiedfarm/one-flat exemptions")
 
+/-- General canonical branch for 4300 Porez na nasleđe i poklon (2025 & 2026; ZPI SG RS 26/2001–94/2024, mfin.gov.rs DOCX):
+* čl. 14 st. 6 t. 1: company shares and securities excluded (0).
+* čl. 14 st. 6 t. 3: monetary gifts/inheritances (`deposits`) excluded up to 100.000 RSD per calendar year from same person.
+* čl. 21 st. 1 t. 1, 5, 5a: spouse, first-order heir (child/grandchild), public-benefit foundation/charity exempt on both;
+  parent of the deceased (`kind == .inheritance && relation == .parent`) exempt on inheritance ONLY (a parent receiving a
+  gift is in the second succession order -> 1,5 % per čl. 19 st. 1).
+* čl. 19 st. 1-2: second order (sibling, niece/nephew, parent receiving gift) 1,5 %; third/further order & unrelated 2,5 %. -/
+def generalCharges (g : CanonGlobal) : List Charge :=
+  (transfersX g).zipIdx.map fun ((t, x), i) =>
+    let val := pos t.statutoryValue
+    let isShareOrSec :=
+      x.assetKind == some .listedShares || x.assetKind == some .unlistedShares || x.assetKind == some .bonds
+    let isExemptRel :=
+      [.spouse, .child, .grandchild, .charity].contains t.relation ||
+      (t.kind == .inheritance && t.relation == .parent)
+    let exempt := isShareOrSec || isExemptRel
+    let allow : Int := if x.assetKind == some .deposits then 100000 else 0
+    let taxable : Int := if exempt then 0 else pos (val - allow)
+    let rateBp : Int :=
+      if t.relation == .sibling || t.relation == .nieceNephew || (t.kind == .gift && t.relation == .parent) then 150
+      else 250
+    let due : Int := if exempt then 0 else divR .down (taxable * rateBp) BP
+    let ev := (if t.kind == .gift then "gift " else "inheritance ") ++ toString (i + 1)
+    charge .estate "Porez na nasleđe i poklon" val (fun _ => taxable) (fun _ => due)
+      (event := ev)
+      (statute := "Zakon o porezima na imovinu čl. 14 st. 6 t. 1 & 3 (shares/securities excluded; 100 000 RSD monetary exclusion), čl. 19 (2nd order 1,5 %, 3rd/unrelated 2,5 %), čl. 21 st. 1 t. 1, 5-5a (1st order, spouse, charity exempt; parent exempt on inheritance only)")
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 Porez na nasleđe i poklon", covers := [.estate],
      run := fun args g prev =>
-       if acquisitionScope25 g then acquisitionCharges25 g else p6nasl.charges g.transfers "Zakon o porezima na imovinu čl. 19 (second order of succession 1,5 %; third and further, unrelated 2,5 %), čl. 21 tač. 1) and 5)-5a) (first order, spouse, parent and public-benefit foundations exempt)" }]
+       if acquisitionScope25 g then acquisitionCharges25 g else generalCharges g }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["RS 4300 Porez na nasleđe i poklon: consolidated to Sl. glasnik RS 94/2024 (paragraf.rs)"]
+def notes : List String := ["RS 4300 Porez na nasleđe i poklon: Zakon o porezima na imovinu (SG RS 26/2001–94/2024, mfin.gov.rs DOCX, unchanged 2025–2026)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   []
-  ++ (if !g.transfers.isEmpty && !acquisitionScope25 g then ["4300 čl. 21 tač. 2)-3) (second-order heir: farm assets or one flat after a year in the same household) and the other exemptions not applied; the base is market value less debts (čl. 14: the input value stands in); a parent's gift is taxed at 1,5 % (only the deceased's parent is exempt), taken as exempt here"] else [])
+  ++ (if !g.transfers.isEmpty && !acquisitionScope25 g then ["4300 čl. 21 tač. 2)-3) (second-order heir: farm assets or one flat after a year in the same household) and same-year multi-transfer aggregation not applied without explicit facts; the base is market value less debts (čl. 14: input value stands in); where assetKind is omitted, čl. 14(6) shares/100 000 RSD monetary exclusions cannot be determined"] else [])
 
 #guard p6nasl.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6nasl.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0
@@ -92,5 +119,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6nasl.tax { kind := .inheritance, value := 1000000, relation := .sibling } == 15000
 #guard p6nasl.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 2500
 #guard p6nasl.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 25000
+-- General canonical branch guards (ZPI arts. 14(6), 19, 21(1)(1))
+#guard (generalCharges { id := "w1", household := { id := "w1" }, transfers := [{ kind := .inheritance, value := 1000000, relation := .parent }] }).map (·.due) == [0]
+#guard (generalCharges { id := "w2", household := { id := "w2" }, transfers := [{ kind := .gift, value := 1000000, relation := .parent }] }).map (·.due) == [15000]
+#guard (generalCharges { id := "w3", household := { id := "w3" }, transfers := [{ kind := .gift, value := 1000000, relation := .unrelated }], raw := Lean.Json.mkObj [("transfers", Lean.Json.arr #[Lean.Json.mkObj [("kind", "gift"), ("value", 1000000), ("relation", "unrelated"), ("assetKind", "listedShares")]])] }).map (·.due) == [0]
+#guard (generalCharges { id := "w4", household := { id := "w4" }, transfers := [{ kind := .gift, value := 500000, relation := .unrelated }], raw := Lean.Json.mkObj [("transfers", Lean.Json.arr #[Lean.Json.mkObj [("kind", "gift"), ("value", 500000), ("relation", "unrelated"), ("assetKind", "deposits")]])] }).map (·.due) == [10000]
 
 end RsGlobal.Wealth

@@ -12,8 +12,8 @@ Source: CGI suivant la LFI 2025.
   exerçant des activités agricoles, artisanales, industrielles, minières, hôtelières, touristiques; Ar 1 000 000,
   majoré de 1p.100 … pour les autres entreprises" (petroleum companies 7 per mille, fuel retailers 1 per mille).
 * **Déficits** art. 01.01.10 11°: "Ce report peut être effectué sur une période de 5 ans."
-* **IRCM** art. 01.04.04: "Le taux de l'impôt sur le revenu des capitaux mobiliers est fixé à 20p.100" (interest on
-  créances, art. 01.04.02).
+* **IRCM** art. 01.04.04: "les revenus imposables sont arrondis au millier d’Ariary inférieur" and "20p.100"
+  (ordinary interest, arts. 01.04.02, 01.04.05 and 01.04.08; same rounding and rate in both annual editions).
 * **Non-residents** art. 01.01.14 II: "il est appliqué un taux de 10p.100 … A. sur le montant des sommes payées à des
   personnes … qui ne possèdent pas d'installation fixe d'affaires à Madagasikara … en rémunération des prestations de
   services de toute nature …; B. sur les dividendes versés aux personnes non résidentes …; C. sur les redevances de
@@ -34,9 +34,37 @@ def minimumOf (co : Company) : R4.MinTax :=
 def retenues : Wht :=
   { name := "Retenue (non-résidents)",
     rules := [{ kind := .dividend, rateBp := 1000, statute := "CGI art. 01.01.14 II B (10 %)" },
-              { kind := .interest, rateBp := 2000, statute := "CGI art. 01.04.02, 01.04.04 (IRCM 20 %)" },
+              { kind := .interest, rateBp := 2000, statute := "CDI arts. 01.04.02, 01.04.04 and 01.04.08 (IRCM 20 %, taxable interest rounded down to Ar 1 000)" },
               { kind := .royalty, rateBp := 1000, statute := "CGI art. 01.01.14 II C (10 %)" },
               { kind := .services, rateBp := 1000, statute := "CGI art. 01.01.14 II A (10 %)" }] }
+
+def serviceWithholdingExemption (year : Nat) (record : Lean.Json) : Option String :=
+  let subtype := strField record "sub"
+  let asset := strField record "assetKind"
+  if subtype == "foreignSatelliteCommunication" then
+    some s!"DGI CDI-LFI{year} art. 01.01.03(10°): remuneration for communications services supplied from abroad via satellite is exempt from IR."
+  else if subtype == "carrierAssetServices" && (asset == "aircraft" || asset == "vessel") &&
+      boolField record "ownedByNationalMalagasyCarrier" && boolField record "performedAbroad" &&
+      boolField record "unavailableInMadagascar" then
+    some s!"DGI CDI-LFI{year} art. 01.01.03(7°): services performed abroad on aircraft or vessels owned by a national Malagasy air or maritime carrier and unavailable locally are exempt from IR."
+  else none
+
+def withholdingCharges (g : CanonGlobal) : List Charge :=
+  let company := g.raw.getObjVal? "company" |>.toOption |>.getD Lean.Json.null
+  let records := arrField company "paymentsAbroad"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let statute := if payment.kind == .services then
+      serviceWithholdingExemption g.year (records[index]?.getD Lean.Json.null)
+    else none
+    match statute with
+    | some citation =>
+      let exemption := WhtRule.zero .services citation
+      ({ retenues with rules := [exemption] } : Wht).chargeOf payment index
+    | none =>
+      let taxablePayment := if payment.kind == .interest then
+        { payment with amount := (max 0 payment.amount / 1000) * 1000 }
+        else payment
+      retenues.chargeOf taxablePayment index
 
 def corporate : Family :=
   { name := "1200 impôt sur les revenus", covers := [.cit],
@@ -44,7 +72,7 @@ def corporate : Family :=
       if g.entity != .company then [] else
       [(R4.corpRule ir (minimumOf g.company) 1000).citCharge g
         "CGI art. 01.01.14 I A (20 %, base rounded down to Ar 1 000; minimum Ar 1 000 000 / 500 000 + 1 % of turnover)"]
-      ++ retenues.charges g.company }
+      ++ withholdingCharges g }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

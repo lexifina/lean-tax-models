@@ -1,15 +1,14 @@
 import TaxKernel.Global2
 
-/-! # SV: impuesto sobre transferencia de bienes raíces (3 % above USD 28 571,43), kernel 2.15.0 property facts
+/-! # SV: national real-estate transfer tax, kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research SV 21). Source (secondary): PwC Worldwide Tax Summaries,
-El Salvador, Corporate - Other taxes, reviewed 27.9.2026:
-"A 3% tax is applied to transfers of real estate property. This tax is applied to the amount by which the value of the
-real estate exceeds USD 28,571.43." Ley de Impuesto sobre Transferencia de Bienes Raíces art. 4 not read; the 2026
-developments (D.L. 544/2026, 568/2026) do not touch it: the same rule in 2025 and 2026.
+The held historical consolidation of D.L. 552 (through D.L. 230 of 14 December 2000), art. 2, names the acquirer;
+art. 3 uses “el valor real o comercial”. D.L. 534 art. 1 interprets art. 4 as applying the rate to the excess.
+The held undated DGII F-09 shows the USD formula. The effective 2025 and 2026 versions are not independently verified.
 
-Input (`"property"`, API.md §4e.17): `transfers[]` (`price`). Whole dollars: the exempt USD 28 571,43 is taken as 28 571
-(the tax is at most 0,01 higher). Borne by the buyer. Exemptions (ISTA/FINATA beneficiaries) not read. -/
+The existing approximation uses `property.transfers[].price` and a whole-dollar threshold. Truncating the threshold
+can affect the reported whole-dollar due; the source review does not change the approximation. Statutory valuation
+and exemptions are not evaluated. See for source versions. -/
 
 namespace SvGlobal.RealProperty
 open TaxKernel TaxKernel.Global
@@ -21,7 +20,7 @@ def levies : List PropertyLevy := []
 def transfers : List TransferLevy :=
   [{ tax := "Impuesto sobre Transferencia de Bienes Raíces (3 %)", exempt := 28571,
      rate := { bands := [{ rateNum := 3 }], rateDen := 100 },
-     statute := "Ley de Impuesto sobre Transferencia de Bienes Raíces art. 4: 3 % of the value above USD 28 571,43 (taken as 28 571), borne by the buyer (PwC WWTS El Salvador, reviewed 27.9.2026; law text not read; the ISTA/FINATA exemptions not applied)" }]
+     statute := "National real-estate transfer tax: acquirer and marginal method in D.L. 552 arts. 2–4 and D.L. 534 art. 1 (historical consolidation); USD formula on undated DGII F-09. Uses reported price and a whole-dollar threshold; statutory valuation, exemptions and effective-year continuity not verified." }]
 
 def family : Family := propertyLevyFamily name levies transfers
 

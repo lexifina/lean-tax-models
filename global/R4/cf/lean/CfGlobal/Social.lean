@@ -14,6 +14,8 @@ def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id :=
 #guard ((cnss.run [] cnssT []).map (·.due)) == [1368000]
 
 def socialNotes (g : CanonGlobal) : List String :=
-  []
+  if (g.entity == .company && g.company.payroll > 0) ||
+      (g.entity != .company && g.household.adults.any (fun a => a.wages > 0)) then
+    ["3000 contribution de développement social: employer eligibility, base and current-year amount not computed (CGI arts. 237-244)"] else []
 
 end CfGlobal

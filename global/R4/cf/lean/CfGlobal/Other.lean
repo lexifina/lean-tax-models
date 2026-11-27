@@ -1,4 +1,5 @@
 import R4Common
+import TaxKernel.Global2
 
 /-! # CF 2025: Other (P3-P7; generated from specs/pkgs/cf.json)
 
@@ -21,13 +22,30 @@ def patenteT2 : CanonGlobal := { id := "c", entity := .company, household := { i
 def patenteT3 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 20000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 0, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
 #guard ((patente.run [] patenteT3 []).map (·.due)) == []
 
+/-- Match the original helper's household assets or company vehicle list. -/
+def cfVehicleList (g : CanonGlobal) : List Vehicle :=
+  let xs := if g.entity == .company then R4.arrOf (R4.companyJson g) "vehicles"
+    else (R4.arrOf g.raw "assets").filter (fun a => strField a "kind" == "vehicle")
+  xs.map fun j => Vehicle.ofJson j g.year (kindKey := if g.entity == .company then "kind" else "vehicleKind")
+
+def cfVehicleClassKnown (v : Vehicle) : Bool :=
+  ["car", "van", "truck", "bus"].contains v.kind && v.fiscalHp >= 0
+
+/-- Do not price a motorcycle or unknown class under the car horsepower tariff. -/
+def scopeVehicle (f : Family) : Family :=
+  { f with run := fun args g prev =>
+    let knownHp := (cfVehicleList g).zipIdx.filter (fun (v, _) => v.fiscalHp >= 0)
+    let selected := ((f.run args g prev).zip knownHp).filter (fun (_, (v, _)) => cfVehicleClassKnown v)
+    selected.map fun (ch, (v, i)) => { ch with event := s!"vehicle {i + 1} ({v.fiscalHp} CV)" } }
+
 def tcvm : Family :=
-  R4.vehicleFamily "Taxe de circulation des véhicules à moteur (by fiscal horsepower)" { bands := [(3, 15000), (7, 20000), (10, 40000), (12, 50000), (15, 60000)], top := 75000 } none "CGI 2017 mis à jour 2023 art. 245 bis, 245 bis 1 (LF 2018)"
+  scopeVehicle (R4.vehicleFamily "Taxe de circulation des véhicules à moteur (by fiscal horsepower)" { bands := [(3, 15000), (7, 20000), (10, 40000), (12, 50000), (15, 60000)], top := 75000 } none "CGI 2017 mis à jour 2023 art. 245 bis, 245 bis 1 (LF 2018)")
 
 def tcvmT0 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 9}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 16}]}").toOption.getD Lean.Json.null }
 #guard ((tcvm.run [] tcvmT0 []).map (·.due)) == [40000, 75000]
 
 def otherNotes (g : CanonGlobal) : List String :=
-  []
+  if (cfVehicleList g).any (fun v => !cfVehicleClassKnown v) then
+    ["5200 vehicle circulation: motorcycle, unsupported vehicle class or missing fiscal horsepower not computed (CGI art. 245 bis)"] else []
 
 end CfGlobal

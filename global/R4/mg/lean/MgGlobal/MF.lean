@@ -6,9 +6,9 @@ import TaxKernel.Global2
 /-!
 # MG: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Madagascar: 2025 adapter retained. Selected resident ordinary IR/IS rules on2026 from actual DGI CDI-LFI2026; taxpayer classification/minimum facts required, otherwise carried forward, 2026 unverified.
+Madagascar: selected resident ordinary IR in the 2025 CDI and resident ordinary IR/IS in the 2026 CDI. Taxpayer classification, base and minimum facts are required for the statutory calculation.
 
-* Household `dividends`: impôt sur les revenus des capitaux mobiliers, 20 %, libératoire (art. 01.04.04): the model's own `incomes` family, run on the aggregate.
+* Household `dividends`: the dated domestic income family, also run on the separately supplied aggregate. The 2025 resident household exemption and the 2026 taxable dividend calculation differ.
 * Household `rentalIncome` and adults' `selfEmployment`: impôt sur les revenus (IR) of individuals on non-salary income, 20 % of the taxable income (CGI art. 01.01.14).
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
@@ -38,9 +38,6 @@ def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (prev a
 def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
   if 2 ≤ g.household.adults.length then [(0, half1 (pos x)), (1, half2 (pos x))] else [(0, pos x)]
 
-/-- Each adult's self-employment income. -/
-def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
-
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
@@ -69,9 +66,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   (if (m.year == "2025") && (true) then viaRecord m args g "1100 Impôt sur les revenus des capitaux mobiliers (dividendes)" .dividend (h.dividends) "household dividends" else [])
   ++ (if (m.year == "2026") && (true) then viaRecord m args g "1100 Impôt sur les revenus des capitaux mobiliers (dividendes)" .dividend (h.dividends) "household dividends" else [])
-  ++ (if (m.year == "2025") then (let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 0 < x then [charge .pit "Impôt sur les revenus (revenus fonciers)" x (fun y => pct 10000 (pos y)) (fun y => pct 2000 y) (event := "household rent") (statute := "CGI art. 01.01.01, 01.01.14 (IR, 20 %)")] else []) else [])
+  ++ (if m.year == "2025" then MgGlobal.Y2026.ordinaryCharges25 args g else [])
   ++ (if m.year == "2026" then MgGlobal.Y2026.ordinaryCharges26 args g else [])
-  ++ (if (m.year == "2025") then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Impôt sur les revenus (revenus professionnels)" x id (fun y => pct 2000 y) (event := s!"adult {i + 1}") (statute := "CGI art. 01.01.01, 01.01.14 (IR, 20 %)")) else none)) else [])
 
 
 set_option linter.unusedVariables false in
@@ -82,7 +78,225 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+def personalDividendScope25 (args : List String) (g : CanonGlobal) : Bool :=
+  !args.contains "--non-resident" &&
+    !(g.household.adults.zipIdx.any fun (_, index) => (adultNationality g index).resident == some false)
+
+def personalCapital25 (source : Family) : Family :=
+  if source.name == "1100 Impôt sur les revenus des capitaux mobiliers (dividendes)" then
+    { source with
+      run := fun args g previous =>
+        if !personalDividendScope25 args g then []
+        else (source.run args g previous).map fun line =>
+          charge line.oecd line.tax line.base (fun _ => 0) (fun _ => 0)
+            (event := line.event) (level := line.level) (bearer := line.bearer) (statute := line.statute) }
+  else if source.name == "1100 Impôt sur les revenus des capitaux mobiliers (intérêts)" then
+    { source with
+      run := fun args g previous =>
+        (source.run args g previous).map fun line =>
+          charge line.oecd line.tax line.base MgTax.ircmBase MgTax.ircmDue
+            (event := line.event) (level := line.level) (bearer := line.bearer)
+            (statute := "DGI CDI-LFI2025 arts. 01.04.02–04 and 01.04.08: ordinary taxable interest at 20%, taxable amount rounded down to MGA 1,000. Reported receipt taken as one withholding amount; exemptions, treaty and receipt aggregation not assessed.") }
+  else source
+
+def personalCapitalNotes25 (args : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .company || personalDividendScope25 args g then [] else
+  if g.household.dividends > 0 || g.incomes.any (fun income => income.kind == .dividend && !income.foreign) then
+    ["CDI-LFI2025 personal dividend: resident household exemption not applied to nonresident or mixed-residence households; recipient attribution and payer withholding under art. 01.01.14 II B are not assessed here."]
+  else []
+
+def roundRegistrationCharge (line : Charge) (evidence : String) (minimumDue : Int := 0) : Charge :=
+  charge line.oecd line.tax line.base (fun base => toMultiple .down 1000 (pos base))
+    (fun rounded => max (if line.base > 0 then minimumDue else 0) (pct 500 rounded))
+    (event := line.event) (level := line.level) (bearer := line.bearer) (statute := evidence)
+
+def registrationRounding (source : Family) : Family :=
+  if source.name == "4400 Droit de vente d'immeubles" then
+    { source with
+      run := fun args g previous => (source.run args g previous).map fun line =>
+        roundRegistrationCharge line "DGI CDI LFI 2025 and LFI 2026 arts. 02.01.05, 02.02.02, 02.02.39(1) and 02.02.47: 5% on the higher of stated adjusted purchase price and supplied assessed value, rounded down to MGA 1,000; MGA 20,000 minimum on a positive purchase value. Unreported adjustments and administrative valuations are not inferred." 20000 }
+  else if source.name == "4300 Droits de mutation à titre gratuit" then
+    { source with
+      run := fun args g previous => ((source.run args g previous).zipIdx).map fun (line, index) =>
+        match g.transfers[index]? with
+        | some transfer =>
+          if transfer.kind == .gift && !([Relation.child, .grandchild].contains transfer.relation) &&
+            line.event == s!"transfer {index + 1} (gift)" then
+            roundRegistrationCharge line "DGI CDI LFI 2025 and LFI 2026 arts. 02.01.05 and 02.03.25 II: 5% on the supplied statutory value of an ordinary proportional gift, rounded down to MGA 1,000. Special asset valuation is not inferred."
+          else line
+        | none => line }
+  else source
+
+def insuranceLevies (year : String) : List RecordLevy :=
+  MgGlobal.K4Records12.levies25.map fun levy =>
+    { levy with statute := s!"DGI CDI-LFI{year}, arts. 02.06.01–04. {levy.statute}. Declared taxable category on the annual premium and accessories net of same-year refunds; applicability and remittance are not inferred." }
+
+def insuranceFamily (year : String) (source : Family) : Family :=
+  if source.name == MgGlobal.K4Records12.name then
+    recordLevyFamily source.name (insuranceLevies year)
+  else source
+
+def insuranceNotes (year : String) (g : CanonGlobal) (previous : List String) : List String :=
+  match readRecs g.raw .documents with
+  | .list records =>
+    let policies := records.zipIdx.filter fun (record, _) => strField record "kind" == "insurancePolicy"
+    if policies.isEmpty then previous else
+      let legacy := if year == "2025" then MgGlobal.K4Records12.notes25 g else MgGlobal.K4Records12.notes26 g
+      let levies := insuranceLevies year
+      let classes := levies.flatMap fun levy => levy.conds.flatMap fun cond =>
+        match cond with
+        | .text "class" values => values
+        | _ => []
+      let unknown := policies.filterMap fun (record, index) =>
+        let declared := strField record "class"
+        if declared.isEmpty || classes.contains declared then none else
+          some s!"Taxe sur les contrats d'assurance: not computed: document {index + 1} has no supported declared taxable class '{declared}'"
+      previous.filter (fun note => !legacy.contains note) ++ recordLevyNotes levies g ++ unknown
+  | _ => previous
+
+def companyFacts (g : CanonGlobal) : Json :=
+  g.raw.getObjVal? "company" |>.toOption |>.getD Json.null
+
+def declaresOrdinarySyntheticCompany (args : List String) (g : CanonGlobal) : Bool :=
+  let facts := companyFacts g
+  if g.entity != .company || args.contains "--non-resident" ||
+      strField g.raw "entityKind" == "cooperative" || g.company.flags.contains "cooperative" then false
+  else
+    match (facts.getObjValAs? Bool "turnoverRegime").toOption, (facts.getObjValAs? Int "turnover").toOption with
+    | some true, some turnover => decide (0 ≤ turnover ∧ turnover < 400000000)
+    | _, _ => false
+
+def ordinaryCompanyAnnualLine (line : Charge) : Bool :=
+  line.tax == MgGlobal.ir.name && line.event == "year"
+
+def companyCalendarLosses? (year : Nat) (facts : Json) : Option Int := do
+  let ledger ← ((facts.getObjVal? "mgCalendarYearLosses").bind Json.getArr?).toOption
+  let amounts ← ledger.toList.mapM fun record => do
+    let vintage ← (record.getObjValAs? Nat "lossYear").toOption
+    let unused ← (record.getObjValAs? Int "unusedLoss").toOption
+    if vintage == 0 || unused < 0 then none
+    else some (if vintage < year && year - vintage <= 5 then unused else 0)
+  return amounts.sum
+
+def companyDeferredDepreciation? (facts : Json) : Option Int := do
+  let record ← (facts.getObjVal? "mgDeferredDecliningDepreciation").toOption
+  let unused ← (record.getObjValAs? Int "eligibleUnusedAmount").toOption
+  let disclosed ← (record.getObjValAs? Bool "declaredInFinancialStatementsAnnex").toOption
+  let firstProfit ← (record.getObjValAs? Bool "firstProfitableExercise").toOption
+  let separate ← (record.getObjValAs? Bool "notDeductedInProfit").toOption
+  if unused < 0 || !disclosed || !firstProfit || !separate then none else some unused
+
+structure CompanyIrcmReceipt where
+  paid : Int
+  ordinaryTaxableIncomeIncluded : Int
+
+def companyIrcmReceipt? (args : List String) (g : CanonGlobal) : Option CompanyIrcmReceipt := do
+  if g.entity != .company || args.contains "--non-resident" ||
+      strField g.raw "entityKind" == "cooperative" || g.company.flags.contains "cooperative" then none else
+  let receipt ← ((companyFacts g).getObjVal? "mgRemittedIrcm").toOption
+  let paid ← (receipt.getObjValAs? Int "ircmPaid").toOption
+  let included ← (receipt.getObjValAs? Int "ordinaryTaxableIncomeIncluded").toOption
+  if paid <= 0 || included <= 0 then none else
+  return { paid := paid, ordinaryTaxableIncomeIncluded := included }
+
+def ordinaryCompany (year : String) (source : Family) : Family :=
+  if source.name == MgGlobal.corporate.name then
+    { source with
+      run := fun args g previous =>
+        let lines := source.run args g previous
+        if declaresOrdinarySyntheticCompany args g then lines.filter (fun line => !ordinaryCompanyAnnualLine line) else
+        let facts := companyFacts g
+        let startup := strField facts "mgJanuary1Status" == "notYetInExistence"
+        let losses := companyCalendarLosses? g.year facts
+        let deferred := if startup then 0 else (companyDeferredDepreciation? facts).getD 0
+        let receipt := companyIrcmReceipt? args g
+        if !startup && losses.isNone && deferred == 0 && receipt.isNone then lines else
+        let offset := losses.map (fun amount => if startup then 0 else amount)
+        let finalIrcmIncome := if year == "2026" then
+          (receipt.map CompanyIrcmReceipt.ordinaryTaxableIncomeIncluded).getD 0 else 0
+        let company := { g.company with
+          lossesForward := offset.getD g.company.lossesForward
+          exemptIncome := g.company.exemptIncome + finalIrcmIncome }
+        let rule : CorpRule := if startup then { regime := MgGlobal.ir, step := 1000 }
+          else R4.corpRule MgGlobal.ir (MgGlobal.minimumOf company) 1000
+        let evidence := if startup then
+          s!"DGI CDI-LFI{year} art. 01.01.14 I A: regular IR at 20% on taxable profit rounded down to MGA 1,000; no minimum collection for a taxpayer declared not yet in existence on 1 January. Eligibility for ordinary IR is not determined here."
+          else s!"DGI CDI-LFI{year} art. 01.01.14 I A: regular IR at 20% on taxable profit rounded down to MGA 1,000 and the applicable annual minimum."
+        let lossEvidence := if losses.isSome then
+          s!" DGI CDI-LFI{year} art. 01.01.10(11°): stated unused own ordinary losses from the preceding five calendar years, excluding a prior loss contradictory to declared first-year existence."
+          else ""
+        lines.map fun line =>
+          if !ordinaryCompanyAnnualLine line then line else
+          let annual :=
+            if deferred == 0 then rule.citCharge { g with company := company } (evidence ++ lossEvidence)
+            else
+              let afterLosses := MgGlobal.ir.taxableProfit company
+              let relieved := roundStep rule.step (afterLosses - min deferred afterLosses)
+              let gross := max (MgGlobal.ir.sched.tax MgGlobal.ir.round relieved) (rule.minimum company)
+              let depreciationEvidence := s!" DGI CDI-LFI{year} arts. 01.01.10(2° and 11°) and 01.01.19: documented deferred declining-balance depreciation, separate from the current annuity, up to positive profit remaining after eligible losses."
+              charge .cit MgGlobal.ir.name (MgGlobal.ir.beforeLosses company) (fun _ => relieved) (fun _ => gross) 0
+                (statute := evidence ++ lossEvidence ++ depreciationEvidence)
+          match receipt with
+          | none => annual
+          | some payment =>
+            if year == "2025" then
+              let used := min payment.paid (max 0 (annual.gross - rule.minimum company))
+              { annual with
+                credit := used
+                due := annual.gross - used
+                statute := annual.statute ++ " DGI CDI-LFI2025 art. 01.01.14 I A: documented IRCM paid on income included in taxable profit, credited without refund or reducing IR below the applicable minimum." }
+            else
+              { annual with statute := annual.statute ++ " DGI CDI-LFI2026 art. 01.04.04 and Loi 2025-021 (art. 01.01.14 I A amendment): documented final IRCM; the associated income still in ordinary taxable profit is excluded from that profit, without an IR credit." } }
+  else source
+
+def companyLossNotes (g : CanonGlobal) (previous : List String) : List String :=
+  if g.entity != .company then previous else
+  let facts := companyFacts g
+  match facts.getObjVal? "mgCalendarYearLosses" with
+  | .error _ => previous
+  | .ok _ =>
+    match companyCalendarLosses? g.year facts with
+    | none => previous ++ ["Ordinary IR loss schedule not computed: mgCalendarYearLosses requires an array of integer lossYear and nonnegative unusedLoss amounts; the existing aggregate input, if any, is unchanged."]
+    | some amount =>
+      let notes := previous.filter (· != "CGI art. 01.01.10 11°: losses carry forward 5 years; their age is not an input")
+      if amount > 0 && strField facts "mgJanuary1Status" == "notYetInExistence" then
+        notes ++ ["Ordinary IR prior losses not deducted: the calendar-year loss schedule conflicts with the declared January 1 nonexistence of this taxpayer."]
+      else notes
+
+def companyDepreciationNotes (g : CanonGlobal) (previous : List String) : List String :=
+  if g.entity != .company then previous else
+  let facts := companyFacts g
+  match facts.getObjVal? "mgDeferredDecliningDepreciation" with
+  | .error _ => previous
+  | .ok _ =>
+    match companyDeferredDepreciation? facts with
+    | none => previous ++ ["Ordinary IR deferred depreciation not deducted: a nonnegative eligible unused amount and confirmation of annex disclosure, first profitable exercise, and no deduction in the supplied profit are required."]
+    | some amount =>
+      if amount > 0 && strField facts "mgJanuary1Status" == "notYetInExistence" then
+        previous ++ ["Ordinary IR deferred depreciation not deducted: a prior deficit of this taxpayer conflicts with its declared January 1 nonexistence."]
+      else previous
+
+def companyNotes (year : String) (args : List String) (g : CanonGlobal) (previous : List String) : List String :=
+  if declaresOrdinarySyntheticCompany args g then
+    previous.filter (fun note => !(MgGlobal.corporateNotes g).contains note) ++
+      [s!"DGI CDI-LFI{year} arts. 01.02.02 I and 01.02.03–05: annual impôt synthétique not computed for the declared turnover regime; the statutory closed-exercise base and applicable regulatory minimum are not determined. Separate withholding is unchanged."]
+  else
+    let notes := companyDepreciationNotes g (companyLossNotes g previous)
+    if g.entity == .company && ((companyFacts g).getObjVal? "mgRemittedIrcm").isOk &&
+        (companyIrcmReceipt? args g).isNone then
+      notes ++ ["Ordinary IRCM adjustment not computed: mgRemittedIrcm requires positive documented IRCM paid and the linked income still included in ordinary taxable profit; declared nonresident and cooperative contexts are not supported."]
+    else notes
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  let dated := if m.year == "2025" then
+    { m with
+      families := m.families.map personalCapital25
+      unsupported := fun args g => m.unsupported args g ++ personalCapitalNotes25 args g ++ MgGlobal.Y2026.ordinaryNotes25 g }
+    else m
+  { dated with
+    families := dated.families.map (insuranceFamily dated.year ∘ ordinaryCompany dated.year ∘ registrationRounding) ++ [family dated]
+    unsupported := fun args g =>
+      companyNotes dated.year args g (insuranceNotes dated.year g (dated.unsupported args g)) }
 
 def dated : DatedModel := { MgGlobal.dated with base := withMF MgGlobal.dated.base, years := MgGlobal.dated.years.map withMF }
 

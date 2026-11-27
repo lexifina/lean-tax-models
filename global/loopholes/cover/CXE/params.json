@@ -538,8 +538,17 @@
           9500
         ]
       ],
-      "statute": "LIS art. 21.1 (a) (at least 5 % held at least one year), art. 21.1.b) (entity subject to comparable tax), art. 21.10 (5 % management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)",
-      "antiHybrid": true
+      "statute": "LIS art. 21.1(a), 21.1(b), 21.10 and 21.1 penultimate paragraph; applies in 2025 and 2026. Official consolidated BOE-A-2014-12328, version updated 2026-11-21, https://www.boe.es/buscar/act.php?id=BOE-A-2014-12328, SHA-256 ecc45ace3b8888657615ee5a6e8b07235c49efe8e3d09b031efe056882014197. Art. 21.1(a): ‘al menos, del 5 por ciento’ and ‘durante el año anterior’; stake and 365-day tests remain modeled. Art. 21.1(b): a nonresident investee must be ‘sujeta y no exenta’ to a comparable tax at a nominal rate of ‘al menos, el 10 por ciento’, or the applicable treaty must contain an information-exchange clause; the law excludes listed tax-haven jurisdictions except the stated EU valid-economic-reasons and economic-activity case, and requires the tax condition at relevant lower-tier investees. A stated dividendSourceTaxRateBp of at least 1000 (1000 bp corresponds to “al menos, el 10 por ciento”) meets the rate limb; foreignDividendExemptionEligibility=\"qualified\" asserts the applicable treaty information-exchange alternative under art. 21.1(b), including any relevant tax-haven exception, and may override a stated rate below 1000. If neither a rate nor that assertion is supplied, the prior relief treatment is retained and Corporate.unsupported states that art. 21.1(b) was not tested. Group aggregation, indirect holdings, the over-70-percent look-through rule, and the required conditions at lower-tier investees remain unsupported because those facts have no input fields. Art. 21.10 states: ‘se reducirá, a efectos de la aplicación de dicha exención, en un 5 por ciento en concepto de gastos de gestión referidos a dichas participaciones’; the 95% exemption remains modeled. Art. 21.1 penultimate paragraph: ‘No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora’ (dividendsDeductibleAtSource). ",
+      "antiHybrid": true,
+      "minSourceRateBp": 1000,
+      "sourceRateOverrideValues": [
+        [
+          "foreignDividendExemptionEligibility",
+          [
+            "qualified"
+          ]
+        ]
+      ]
     }
   },
   "PT": {
@@ -2446,17 +2455,6 @@
     "fdiv": {
       "tiers": [],
       "statute": "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
-    },
-    "gain": {
-      "tiers": [
-        [
-          0,
-          -1,
-          0,
-          10000
-        ]
-      ],
-      "statute": "Ley sobre Impuesto a la Renta art. 107 (ganancias de capital de acciones de sociedades anónimas abiertas con presencia bursátil son ingreso no renta; Law 21.850 restored this regime); art. 17 N° 8 letra a) (exención de impuesto por mayor valor en acciones)"
     }
   },
   "CA": {
@@ -2896,7 +2894,33 @@
           ]
         ],
         "statute": "ЗКПО чл. 257 ал. 1-3 and чл. 258 (amounts converted to EUR at 1,95583 by ЗВЕРБ чл. 13, as the model's 2026 key: EUR 1,79, 1,53, 1,28 and 0,51 per started 100 net tons a day)"
+      },
+      "gain": {
+        "tiers": [],
+        "listedTiers": [
+          [
+            0,
+            -1,
+            0,
+            10000
+          ]
+        ],
+        "unlistedTiers": [],
+        "statute": "ЗКПО чл. 44, ал. 1, § 1, т. 21, б. а ДР (изм. ДВ бр. 113/2025 § 10, в сила от 01.01.2026 г.: извършени на регулиран пазар и/или на пазар за растеж)"
       }
+    },
+    "gain": {
+      "tiers": [],
+      "listedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "unlistedTiers": [],
+      "statute": "ЗКПО чл. 44, ал. 1 (печалбата от разпореждане с финансови инструменти не се признава за данъчни цели), § 1, т. 21, б. а ДР (сделки на регулиран пазар), ПЗР § 77, ал. 1 (пазар за растеж до 31.12.2025 г.)"
     }
   },
   "HR": {
@@ -3279,7 +3303,7 @@
           10000
         ]
       ],
-      "statute": "Tax Code of Kazakhstan Art. 241(1)(14): dividends received by resident companies from other resident companies are excluded from aggregate annual income"
+      "statute": "Tax Code 2017 (No. K1700000120), art. 241(1)(1), in force in 2025: \"Если иное не установлено пунктом 2 настоящей статьи, из совокупного годового дохода налогоплательщиков подлежат исключению: 1) дивиденды\"; Tax Code 2025 (No. 214-VIII), effective 2026-01-01, art. 255(1)(1): \"совокупный годовой доход налогоплательщика подлежит уменьшению на следующие доходы: 1) дивиденды, кроме полученных постоянным учреждением юридического лица – нерезидента в Республике Казахстан, не соответствующих условиям, определенным подпунктом 7) статьи 681 настоящего Кодекса\". For 2025, art. 241(2)(3) carves dividends received by a nonresident legal entity permanent establishment out of the general exclusion, except when art. 645(9)(3) conditions are met; its operative words include \"При этом положения данного подпункта не применяются к дивидендам при выполнении условий, определенных подпунктом 3) пункта 9 статьи 645\"; this requires securities officially listed on KZ stock exchanges on the accrual date and trades during the tax period under Government criteria. For 2026, art. 255(1)(1) excepts dividends received by a nonresident permanent establishment that do not meet art. 681(7), which requires official-list securities and trades during the calendar year under Government criteria. The KZ company model has no recipient-residency, permanent-establishment, listing or trading inputs; it models the ordinary KZ-resident-company case."
     },
     "fdiv": {
       "tiers": [
@@ -3290,8 +3314,9 @@
           10000
         ]
       ],
-      "statute": "Tax Code of Kazakhstan Art. 241(1)(14): dividends received by resident companies from non-resident companies are excluded from aggregate annual income"
-    }
+      "statute": "Tax Code 2017 (No. K1700000120), art. 241(1)(1), in force in 2025: \"Если иное не установлено пунктом 2 настоящей статьи, из совокупного годового дохода налогоплательщиков подлежат исключению: 1) дивиденды\"; Tax Code 2025 (No. 214-VIII), effective 2026-01-01, art. 255(1)(1): \"совокупный годовой доход налогоплательщика подлежит уменьшению на следующие доходы: 1) дивиденды, кроме полученных постоянным учреждением юридического лица – нерезидента в Республике Казахстан, не соответствующих условиям, определенным подпунктом 7) статьи 681 настоящего Кодекса\". For 2025, art. 241(2)(3) carves dividends received by a nonresident legal entity permanent establishment out of the general exclusion, except when art. 645(9)(3) conditions are met; its operative words include \"При этом положения данного подпункта не применяются к дивидендам при выполнении условий, определенных подпунктом 3) пункта 9 статьи 645\"; this requires securities officially listed on KZ stock exchanges on the accrual date and trades during the tax period under Government criteria. For 2026, art. 255(1)(1) excepts dividends received by a nonresident permanent establishment that do not meet art. 681(7), which requires official-list securities and trades during the calendar year under Government criteria. The KZ company model has no recipient-residency, permanent-establishment, listing or trading inputs; it models the ordinary KZ-resident-company case."
+    },
+    "divAlways": true
   },
   "MM": {
     "div": {

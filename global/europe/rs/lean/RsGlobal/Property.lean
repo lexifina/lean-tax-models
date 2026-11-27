@@ -90,10 +90,12 @@ def prop4100Charges (g : CanonGlobal) : List Charge :=
     let totalBase := indexed.foldl (fun acc (a, _) => acc + propBase a) 0
     let smallExempt := totalBase ≤ 400000
     let isCo := g.entity == .company
+    -- ZPI art. 13(1): registered primary residence (prebivalište) credit applies to at most one dwelling
+    let firstHomeIdx := (indexed.find? fun (a, _) => a.kind == .home).map (·.2)
     indexed.map fun (a, i) =>
       let b := propBase a
       let gross := if smallExempt then 0 else belgradeGross isCo a b
-      let cr := if smallExempt then 0 else homeCredit isCo a gross
+      let cr := if smallExempt || firstHomeIdx != some i then 0 else homeCredit isCo a gross
       charge .propertyRecurrent "Porez na imovinu (Grad Beograd)" b (fun v => if smallExempt then 0 else v)
         (fun _ => gross) (credit := cr) (event := s!"asset {i + 1}") (level := .local) (statute := propStatute)
 
@@ -154,5 +156,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (prop4100Charges { id := "p5", entity := .company, household := { id := "p5" }, assets := [{ kind := .realEstate, value := 20000000, assessed := 20000000 }] }).map (·.due) == [80000]
 #guard (prop4100Charges { id := "p6", household := { id := "p6" }, assets := [{ kind := .home, value := 400000, assessed := 400000 }] }).map (·.due) == [0]
 #guard (prop4100Charges { id := "p7", household := { id := "p7" }, assets := [{ kind := .home, value := 5000000, assessed := 5000000, region := "Novi Sad" }] }).map (·.due) == []
+
+-- Multi-home guard (ZPI art. 13(1)): only the first home receives the 50 % (max 20 000 RSD) primary-residence credit
+#guard (prop4100Charges { id := "p8", household := { id := "p8" }, assets := [{ kind := .home, value := 5000000, assessed := 5000000 }, { kind := .home, value := 5000000, assessed := 5000000 }] }).map (·.due) == [10000, 20000]
 
 end RsGlobal.Property

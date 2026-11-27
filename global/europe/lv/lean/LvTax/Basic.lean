@@ -185,7 +185,8 @@ def spouseChildTest (c : Canon) : Bool :=
 1. punkts: "ja šai personai nav piešķirta pensija"; "nestrādājošu laulāto"; 7. daļa: not registered in business),
 own taxable income not above the relief (13. panta 3. un 6. daļa: 3 000 euro a year). -/
 def dependentSpouse (c : Canon) (a : Adult) (inv : Int) : Bool :=
-  c.married && a.wages == 0 && a.selfEmployment == 0 && a.pension == 0 && inv ≤ depYear && spouseChildTest c
+  let investmentForLimit := if c.year == 2025 || c.year == 2026 then eur inv else inv
+  c.married && a.wages == 0 && a.selfEmployment == 0 && a.pension == 0 && investmentForLimit ≤ depYear && spouseChildTest c
 
 def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
   { wages := eur a.wages, se := eur a.selfEmployment, pension := eur a.pension,

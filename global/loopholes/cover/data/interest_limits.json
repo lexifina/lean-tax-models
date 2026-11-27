@@ -1766,6 +1766,73 @@
     "verdictRow": "BT:missing-official2026-interest",
     "read": "tabled from the statute verifier's record BT:missing-official2026-interest (IncomeTaxActofBhutan2025 ss2–3,13,40–50,706(36,43),707–711,Schedule2; Rules2025 rr19–20; https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf; read 2026-11-26). gross interest in the statute; the composer's net interest is used. Verifier: New confirmed omission beyond referee29. OfficialDRCacts index advertises both PDFs; actualAct9.1MB was fetched under40MB ceiling after df/free-space check. English is one of the Act's printed original languages; quoted as published. GROSS interest/equivalentexpense, not netting interestincome. Section46 limits eligible debt to borrowing in taxpayername from recognizedfinancialinstitutions OR arm's-length intercompanyassociatedloans between CompaniesActregisteredcompanies with recipientinterest taxable. Association707–711 includes directional/commoncontrol, relatives, partnership and50%income/capital/votingrights, direct/indirectattribution withoutreattribution. Cash-expense41andcapital42/general40productionconditionremain separate. Schedule2presumptive tax onlyfor qualifying residentINDIV"
    }
+  ],
+  "NA": [
+   {
+    "mechanism": "ebitda",
+    "enginePass": "eng5i",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "requires": {
+     "interestScopeConfirmed": true,
+     "bankingCompany": false,
+     "insuranceCompany": false
+    },
+    "interestKey": "netInterestForLimit",
+    "thresholdKey": "netInterestForLimit",
+    "earningsKey": "taxAdjustedEbitda",
+    "denialCapKey": "netInterestForLimit",
+    "threshold": 3000000,
+    "ebitdaBp": 3000,
+    "requiredAmounts": [
+     "netInterestForLimit",
+     "taxAdjustedEbitda"
+    ],
+    "currentPeriodOnly": true,
+    "statute": "Income Tax Act 24/1981 s. 95A(3), as substituted by Act 4/2024 s. 5(b): “Notwithstanding any other provision of this Act, no deduction shall be allowed for the purposes of ascertaining the taxable income of any connected person in respect of any amount of net interest expense for any year of assessment that exceeds 30 per cent of such connected person’s tax EBITDA: Provided that this section shall not apply to net interest expense that does not exceed N$3 000 000.”",
+    "conditions": {
+     "interestScopeConfirmed": "For this limited proposal: established connected-person financing or unconnected financing on the strength of a connected person's guarantee; entire tested borrowing meets one of these conditions. No mixed debt allocation; positive or zero tax EBITDA only, no opening carry, no separate petroleum regime.",
+     "bankingCompany and insuranceCompany": "Explicit exclusion-status facts: neither a Banking Institutions Act banking institution nor a registered insurer or reinsurer within s. 95A(7). Missing is not treated as false.",
+     "netInterestForLimit": "Statutory current covered net interest after interest income included in taxable income. interestExpense includes all statutory interest equivalents for this request. Amounts in NAD.",
+     "taxAdjustedEbitda": "Taxable income before net interest, tax, tax depreciation and tax amortisation; no fallback to accounting earnings.",
+     "carryforward": "Not implemented. Denied interest may carry for five years, ten for mining, petroleum or green hydrogen. This proposal does not emit an entitlement balance, resolve an election or support a multi-year taxpayer history."
+    },
+    "source": "/REQUESTS.md line 2718 (owner NA, the owner's full payload, unchanged)",
+    "thresholdKind": "cliff",
+    "url": "https://namiblii.org/akn/na/act/1981/24/eng@2024-09-16",
+    "consolidatedSha256": "3b4592ccae826cc429289dce526d742287b3c294d1f05e52ebbdc9b0c698d3ac",
+    "addedBy": "eng22",
+    "read": "tabled as sent by the owner with the sentence of s. 95A(3) quoted; a scoped row (enginePass eng5i): it applies only when the scenario states the scope and the statutory amounts. Switch eng22r."
+   }
+  ],
+  "BW": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "relatedOnly": false,
+    "interestCarryForward": true,
+    "from": "2026-07-01",
+    "until": "2026-12-31",
+    "url": "https://www.burs.org.bw/index.php/tax/tax-laws-2026?download=954:income-tax-act-amendment-2026",
+    "sha256": "8fb24f6a111dd07ad858c3fa36c814695797715a49f368b08051f0266672aede",
+    "scope": "2026/27 law only. Annual gross-income exemption is an inclusive cliff, NOT a net-interest or turnover threshold. Apply only to otherwise deductible interest; tax EBITDA is as defined in s36(6), and interest income is added to the cap. s36(5) also excludes variable-rate loan-stock companies, s53 taxpayers, banking/insurance main business, s90 licensees and IFSC companies. Preserve five-year carryforward and oldest-first. Missing gross-income, tax-EBITDA, exclusions, or year facts need explicit handling; do not make a new generic confirmation flag a precondition of the general rule. See period warning below.",
+    "statute": "Income Tax Act 13/2026 s36(1)-(6): deductible interest must be necessarily incurred deriving gross income; s36(2)(a)-(b): ‘the total interest income derived by the taxpayer for the year’ and ‘30 per cent of the taxpayer’s tax EBITDA for the year’; s36(5)(b): cap does not apply to ‘a taxpayer with a total annual gross income not exceeding P10 000 000’; s36(3)-(4): denied interest ‘may be carried forward for a maximum of five tax years’ and earliest year deducted first.",
+    "read": "tabled from the owner's record (## BW, line 144)",
+    "addedBy": "eng25"
+   }
+  ],
+  "BF": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 1500,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf",
+    "scope": "Current-period resident company only, excluding banks and financial institutions through the supported excludes fields, with actual eligible gross interest after CGI72(1) lender/legal-rate/justification and72(3) fully-paid-capital conditions exactly equal to company.interestExpense and actual statutory excédent brut d’exploitation exactly equal to company.ebitda; those two equalities and antecedent eligibility are documentary scope conditions, not inferred from generic net expense/profit or a confirmation flag, while missing amounts/carried amounts are rejected by the selected existing enginePass branch, and until is the reviewed2026horizon rather than a statutory repeal.",
+    "statute": "CGI art.72(4): « Le montant total des intérêts déductibles ne peut pas excéder 15 % de l’excédent brut d’exploitation ; cette disposition ne s’applique pas aux banques et aux établissements financiers. » Same clause read in CGI2024 plus initialLF2025/LFR2025 amendment screen and actualCGI2026; 1500basispoints converts the quoted15%, not a referee number.",
+    "read": "tabled from the owner's record (line 1); banks and financial establishments excluded by the text (scope)",
+    "addedBy": "eng26"
+   }
   ]
  }
 }

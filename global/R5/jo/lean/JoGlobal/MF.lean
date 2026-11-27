@@ -2,11 +2,18 @@ import JoGlobal.Model
 import JoGlobal.Y2026.Model
 import JoGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import JoGlobal.InterestPayer
 
 /-!
 # JO: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
 
-JO: `incomes[]` records of the kinds no family of this model reads (interest, rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. No other correction.
+JO: domestic incomes[] interest/rent records are added to the household aggregates used by native PIT. Explicitly foreign records require a separate qualifying net-income class; they are uncomputed and listed in unsupported rather than assigned domestic aggregate treatment.
+
+Jordan owner ownjo: domestic incomes[] pension records are assigned to each stated adult and passed through the year's existing pension exemption and PIT calculation. The additional 1100 charge is the native PIT plus national-contribution difference; the legacy pit JSON remains the aggregate-only calculation, as in the MF family convention. The monthly pension exemption is not multiplied per record: all records and an existing adult pension share one allowance. Foreign pension, non-resident recipients, invalid person indices and refund records are not extended by this rule. Annual inputs use the existing twelve-month aggregation convention; nonuniform or partial-year pension payments are not certified.
+Income Tax Law34/2014 amended38/2018 arts3(a),3(a)(15),4(a)(14): "أول (2500) دينار من اجمالي الراتب التقاعدي الشهري بما فيه المعلولية". Both2025/2026 native PIT share this continuing provision; arts9/11 personal relief, annual marginal bands, dinar rounding and national contribution are applied by each year's own PIT. Held official Arabic page1 https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل, captured2026-11-20, footer2026-11-16, SHA256087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. Owner generator input:; wrapper uses the unmodified shared MF6 generator in check-only mode.
+
+Jordan owner ownjo foreign-record source policy, both2025/2026: IncomeTaxLaw34/2014 amended38/2018 arts3(c)(1)-(3),4(f),6(a). الدخل الصافي الذي يتحقق للشخص المقيم من أي مصدر خارج المملكة شريطة ان يكون قد نشأ عن اموال او ودائع من المملكة.
+Officialsource https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل;heldcapture2026-11-20/footer2026-11-16,SHA087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. Source foreign=true is an existing fact,not an election. Origin/netbasis/branch/auditedstatement and treaty/NCrelief facts are not complete,so no foreign tax computed and no exemption asserted. Domesticrecords and aggregate-only inputs retain existingconventions; pension incrementalcalculation uses the same domesticinterest/rent subset. SharedMF6generator unchanged;owned source-policy generator reproduces thisinput.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -75,7 +82,16 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  []
+  (if (m.year == "2025" || m.year == "2026") then (let recs := g.incomes.filter fun r => r.kind == .pension && !r.foreign && r.amount > 0 && r.person < h.adults.length
+    if recs.isEmpty || !((h.bool? "resident").getD true) then [] else
+    let c0 := JoGlobal.InterestPayer.route g (m.route g)
+    let c1 := { c0 with adults := c0.adults.zipIdx.map fun (a, i) =>
+      { a with pension := a.pension + isum ((recs.filter (·.person == i)).map (·.amount)) } }
+    let d := jsonIncomeTax (m.pit args c1) - jsonIncomeTax (m.pit args c0)
+    if d == 0 then [] else
+    [flatCharge .pit "ضريبة الدخل والمساهمة الوطنية على الدخل التقاعدي" d
+      (event := "domestic pension income records")
+      (statute := "Income Tax Law34/2014 amended38/2018 arts3(a),3(a)(15),4(a)(14),9(a),11(a),(e),(f): domestic pension records assigned to the stated adult; first JOD2500/month of gross pension including disability exempt; native year PIT and national contribution on remainder (2025/2026)") (base := isum (recs.map (·.amount)))]) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -89,7 +105,7 @@ def family (m : GlobalModel) : Family :=
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
 def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
-  let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
+  let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (fun r => r.kind == k && !r.foreign)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
   let r := s .rent
@@ -98,8 +114,16 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
+def foreignRecordNotes (g : CanonGlobal) : List String :=
+  if g.companyOnly || !(g.incomes.any fun r =>
+      (r.kind == .interest || r.kind == .rent) && r.foreign && r.amount != 0) then [] else
+  ["Foreign-source interest/rent income records: Income Tax Law34/2014 arts3(c)(1)-(3),4(f),6(a) requires qualifying origin and net-income facts; tax on these records not computed (2025/2026)."]
+
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.interest, .rent] g (m.route g) }
+  { m with
+    families := m.families ++ [family m],
+    route := (fun g => JoGlobal.InterestPayer.route g (m.route g)),
+    unsupported := (fun args g => m.unsupported args g ++ foreignRecordNotes g ++ JoGlobal.InterestPayer.notes g) }
 
 -- base: JoGlobal.dated
 def before : DatedModel := JoGlobal.dated

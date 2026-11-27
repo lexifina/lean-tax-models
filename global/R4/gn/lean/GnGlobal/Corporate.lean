@@ -117,8 +117,13 @@ def corporate : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }
 
+def gamingNotes (g : CanonGlobal) : List String :=
+  let sectors := (companySectors g).getD []
+  if ["gaming", "gambling", "betting"].any sectors.contains then ["Gaming operator: gaming tax and player withholding not computed; gaming-specific VAT treatment requires transaction details"] else []
+
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  gamingNotes g ++
   ["CGI 2021 art. 229 by company.sector: 'telecom', 'bank', 'insurer', 'petroleum' (import, storage and distribution of petroleum products) 35 %; 'mining' (holders of a mining title) 30 %; another sector 25 %; no sector given: 25 % (declared)", "IMF (CGI art. 244 as rewritten by LF 2024 L/2023/0026/CNT art. 8; 2025 fix): 2 % of the turnover, taken as the previous year's; medium enterprises (turnover 1-15 bn GNF) 20 000 000 to 300 000 000, large (above 15 bn) 300 000 000 to 2 000 000 000; the liberal professions' flat 10 000 000 is not modelled (no sector); below 1 bn of turnover the TPU (art. 275, 5 % of turnover) replaces IS and IMF whatever the form: not modelled (the IS charge stands, no IMF)", "royalties: art. 198 covers services as defined in art. 356 Ter; whether royalties fall under it was not established"] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
 
 end GnGlobal

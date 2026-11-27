@@ -3,7 +3,7 @@ import R4Common
 /-!
 # Gambia 2025: corporate income tax (1200) and withholding (generated from `R4/specs/gm.json`)
 
-Sources: Gambia Revenue Authority VAT leaflet (registry fetch, official secondary). (CIT/WHT): GRA brochures fetched from www.gra.gm/download-file/<id> (ids): 8d0c7954 'Corporation Income Tax', 8d0d0925 'Witholding Tax', 8d0c84c3 'Dividend Income Tax'.
+Sources: Gambia Revenue Authority VAT leaflet (registry fetch, official secondary). (CIT/WHT): GRA brochures fetched from www.gra.gm/download-file/<id> (ids): 8d0c7954 'Corporation Income Tax', 8d0d0925 'Witholding Tax', 8d0c84c3 'Dividend Income Tax'. Excise source review: GRA Customs and Excise Act 2010 and Customs & Excise Regulations 2013; official URLs and hashes are recorded in the excise entry.
 
 GRA brochure 'Corporation Income Tax' (published 21 Aug 2023): "3. What is the Corporation Tax Rate? The Corporation tax rate is the higher of: • 27% of net profit (2018) or • 1% of turnover on audited accounts (2% of turnover for unaudited accounts)." Worked example: "if X & Co. Ltd.'s turnover in 2018 is D5 million and the company's net profit is D1.5 million, then the company's tax liability ... will be D405,000"; "Losses carried forward within six years".
 

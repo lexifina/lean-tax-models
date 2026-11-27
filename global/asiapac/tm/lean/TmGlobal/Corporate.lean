@@ -12,6 +12,8 @@ Source: Tax Code (mejlis.gov.tm consolidation to 12.04.2025).
 * **art. 180 (3)**: non-residents' income without a permanent establishment "по ставке 15 процентов" (6 % on bare-boat leases).
 -/
 
+/-! Recipient-scope guard generated from owners/TM/work/Corporate_wht.template.lean by owners/TM/generate_wht_recipient_guard.py. -/
+
 namespace TmGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
@@ -26,10 +28,10 @@ def citStatute : String := "Налоговый кодекс ст. 172 п. 1 (8 %
 
 def wht : Wht :=
   { name := "Налог на доходы нерезидентов (у источника)", rules := [
-      { kind := .dividend, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" },
-      { kind := .interest, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" },
-      { kind := .royalty, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" },
-      { kind := .services, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" }] }
+      { kind := .dividend, toCompany := some true, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" },
+      { kind := .interest, toCompany := some true, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" },
+      { kind := .royalty, toCompany := some true, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" },
+      { kind := .services, toCompany := some true, rateBp := 1500, statute := "ст. 180 п. 3 (15 %)" }] }
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],

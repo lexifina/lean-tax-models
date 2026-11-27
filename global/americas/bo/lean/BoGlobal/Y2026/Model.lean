@@ -22,32 +22,36 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5121 excises" =>
-    .same "SIN Ley 843 texto ordenado actualizado al 31/10/2026 (impuestos.gob.bo, 2026/11 upload): Anexo art. 79 Tabla 1 (demás tabacos 50 %) as in 2025; Ley 1733 (27.5.2026: IVA on the net price) not in force: it applies from the month after its regulatory D.S., none traced at 22.11.2026"
+    .same "SIN Ley 843 texto ordenado actualizado al 31/10/2026, Anexo art. 79 Tabla 1: demas tabacos 50 %. Classified beverages and cigarettes are not computed on the 2026 key: annual RND102500000049 unread; DS5563 additional fifth beverage table read, but final sole fifth-business-day publication commencement unresolved. Ley1733 IVA regulatory commencement unresolved. Owner BO official-source dossier LAW_READ_RESUME3.md; original consumption limitations preserved."
+  | "1200 Alícuota Adicional IUE Financiero" =>
+    .same "2026 Ley843art51ter as amended by Ley921artUnico/finalUnica (from2017) and Ley1356additional8; current official SIN31October2026 text unchanged for ASFI scope. DS3005art3 closing RAI/patrimonio, strict>6%, primary-law25%; APS/adjusted bases uncomputed; FINANCIAL_FIX_LAW.md."
   | "1200 Impuesto sobre las Utilidades de las Empresas (IUE)" =>
     .same "SIN Ley 843 texto ordenado actualizado al 31/10/2026 (impuestos.gob.bo, 2026/11 upload): arts. 50 (IUE 25 %) and 51 (12,5 % on payments abroad) as in 2025"
+  | "1100 RC-IVA transport cooperative member work" =>
+    .same "DS5196art2(I)(b)/II, published14August2024; current official SIN31October2026 operative reproduction unchanged; Ley843art30 fixed13%; claimed credit/source/recipient facts uncomputed; COOP_RCIVA_LAW.md."
   | "1100 capital income and gains stacked on the 1.x model" => .replace [BoGlobal.Y2026.Capital.capF26]
-  | "2200 employer pension contributions (Ley 065)" => .same "Ley 065 art. 87 c) as amended by Ley 1582 art. 2 II (3,5 %, from gestion 2024) and D.S. 5280 (20.11.2024) annex: Aporte Patronal Solidario 3.50 %, Prima por Riesgo Profesional 1.71 %; SIN RND 102500000052 (Dec 2025) art. 5 restates 1.71 %; no later change found (B; the 2025 family fixed to 3,5 %)"
+  | "2200 employer pension contributions (Ley 065)" => .same "Ley 065 arts. 4/83 a)/87 c), Glossary Total Ganado; DS 778 art. 6 I/III; Ley 1582 art. 2 II (3.5%); 60 monthly SMN cap on known individual wage under equal-month convention, 2026 SMN3300 (DS5516art23); aggregate company pay distribution and current premium-age annex unresolved (owner BO)"
   | "2200 employer health contribution (Ley 924)" => .same "Ley 924 (1987) art. 3: aporte patronal 10 %; SIN RND 102500000052 (Dec 2025, official) art. 5 b) states 10 %; no 2026 act on the rate found (B)"
   | "3000 employer housing contribution (D.S. 28794)" =>
-    .same "PwC WWTS Bolivia (pages last reviewed 21.7.2026). Employer social charges 17.21 % of gross salary (19.51 % mining) = CNS 10 % + professional risk 1.71 % + Aporte Patronal Solidario 3.5 % + housing 2 %: the 2 % housing contribution modelled is part of the stated total."
+    .same "DS 0986 de 21.09.2011 arts. 11 a)/12 I: dos por ciento (2%) del aporte patronal público y privado para vivienda; transitoria tercera II from fiscal2012, no annual indexed rate. Official AEVIVIENDA financing source, HOUSING_CITATION_LAW.md; both-year rate retained, payroll base/exemptions and complete later amendment history not certified by this read."
   | "4200 impuesto a las grandes fortunas" =>
-    .same "PwC WWTS Bolivia (pages last reviewed 21.7.2026). Impuesto a las Grandes Fortunas: net wealth above BOB 30 million at 31 December, progressive 1.4 % to 2.4 %, residents on worldwide assets, as modelled (Ley 1357); no 2026 change listed (individual developments: none)."
-  | "4300 Impuesto a la Transmisión Gratuita de Bienes (Ley 843 Título VI)" => .same "Ley 843 Texto Ordenado (SIN, actualizado al 31.10.2026): Título VI arts. 99-103 carry no amending note; rates 1 / 10 / 20 % unchanged in 2026 (R12, A)"
+    .same "SIN official compilation updated 31 October 2026, Ley 1357 arts. 3-10 and DS 4436 arts. 3-8: individual IGF at 31 December, above BOB 30 million; whole-base rates 1.4/1.9/2.4 percent less BOB 150000/350000/600000. Existing arithmetic retained; residence/situs, qualifying loan capital, exclusions, statutory valuations and paid-tax credits incompletely represented. Owner official-source dossier WEALTH_FIX_LAW.md"
+  | "4300 Impuesto a la Transmisión Gratuita de Bienes (Ley 843 Título VI)" => .replace [BoGlobal.Tgb.family] -- owner BO2026 conditions/company transfer input, TGB_FIX_LAW.md;2025history open
   | "4100 recurrent property (4100) (F2)" => .same "Ley 843 Titulo IV as in the SIN texto ordenado updated to 31.10.2026 (official; every amendment carries an editor note): the last change to these articles is Ley 2493 of 4.8.2003, so the 2025 and 2026 text is the same; art. 63 has the Executive update the band amounts by the official USD/BOB rate, which has stayed at 6.96 since 2011. Deloitte Highlights 2025 and 2026 describe the same municipal tax. IPBI: marginal scale of art. 57 on the avaluo fiscal (art. 54) with fixed amounts 0 / 700 / 1 700 / 3 700 Bs; La Paz applies this scale through its own municipal tax law, and its cadastral discounts (heritage values) are outside the scale. (text A; the municipal adoption from the guides)."
   | "5120 Impuesto al Juego (IJ) (K3)" => .replace [BoGlobal.K3Records11.family26]
   | "6000 Impuesto a las Transacciones Financieras (ITF) (K4)" => .replace [BoGlobal.K4Attr13.family26]
-  | "5111 IVA" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "5111 IVA" => .same "2026 hydrocarbon-import exception: Ley1613art9 carried by Ley1705additional3; DS5533art2/Annex, Gaceta1998 30Jan2026 (official Aduana copy). Qualified dated customs basket imports are exempt; origin alone is insufficient. Ordinary 2026 IVA price basis/commencement remains carried forward and unverified; declared net producer baskets are specifically uncomputed because that commencement is unread (PRODUCER_VAT_BASE_LAW.md); HYDRO_IVA_FIX_LAW.md."
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "bo pit (A): SIN Ley 843 Texto Ordenado al 31.10.2026: art. 26 I (minimo no imponible 2 SMN) and art. 30 (13 %) unchanged; D.S. 21531 art. 8 c) 2 as modified by D.S. 5383 (1.5.2025), Disposicion Adicional Unica: the employees' presumed IVA credit is 13 % of ONE SMN; SMN 2026 Bs 3 300 (D.S. 5516 of 13.1.2026; MTEPS communique DGTHSO-014/2026; from 1.1.2026 per secondary reports); the SIP 60-SMN cap moves with the SMN (ANS thresholds as printed in 2019); 1.x copy BoGlobal/Y2026/Pit",
+    pit := .line (fun args c => pitLine26 args c.raw) "bo pit (A): SIN Ley 843 Texto Ordenado al 31.10.2026: art. 26 I (minimo no imponible 2 SMN) and art. 30 (13 %) unchanged; D.S. 21531 art. 8 c) 2 as modified by D.S. 5383 (1.5.2025), Disposicion Adicional Unica: the employees' presumed IVA credit is 13 % of ONE SMN; SMN 2026 Bs 3 300 (D.S. 5516 of 13.1.2026; MTEPS communique DGTHSO-014/2026; from 1.1.2026 per secondary reports); the SIP 60-SMN cap moves with the SMN (ANS rates and thresholds: Ley 1582 art. 2 II from 2024 (official APS PDF, owner BO)); 1.x copy BoGlobal/Y2026/Pit",
     families := familyYear,
     absent := [],
     notes := ["Bolivia 2026: kernel 2.10.0 dated model; family statuses in BoGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => BoGlobal.K4Attr13.notes26 g ++ BoGlobal.K3Records11.notes26 g ++ BoGlobal.F2Property8.notes26 g ++ [] ++ BoGlobal.Capital.unsupported args g ++ BoGlobal.Tgb.notes g }
+    unsupported := fun args g => BoGlobal.Consumption.unsupported args g ++ BoGlobal.Property.wealthUnsupported g ++ BoGlobal.Social.unsupported args g ++ BoGlobal.K4Attr13.notes26 g ++ BoGlobal.K3Records11.notes26 g ++ BoGlobal.F2Property8.notes26 g ++ [] ++ BoGlobal.Capital.unsupported args g ++ BoGlobal.Tgb.notes g ++ BoGlobal.Corporate.financialNotes g }
 
 def model : GlobalModel := BoGlobal.model.forYear plan
 

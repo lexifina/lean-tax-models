@@ -23,8 +23,21 @@ def inmob : PropertyTax :=
     sched := Schedule.ofList [(0, 60), (17950000, 65), (26600000, 70), (38000000, 75), (56000000, 80), (85000000, 85), (136000000, 90), (260000000, 100), (800000000, 110), (5000000000, 120)] }
 /-- art. 44: alícuota base 0.80 %; the barrio coefficient CG (0 to 2.00, weight 0.5) is not an input: CG = 0. -/
 def trs : PropertyTax := { name := "Tasa Retributiva por Alumbrado, Barrido y Limpieza (ABL, CABA)", sched := Schedule.flat 80 }
-def inmobF : Family := propertyFamily "4100 impuesto inmobiliario (CABA)" inmob "Ley Tarifaria 2025 de la Ciudad Autónoma de Buenos Aires (Ley 6.806, Anexo) art. 43: II = CF + (VFH - lm) x al x USC, segments A-J 0.60 % to 1.20 % of the Valuación Fiscal Homogénea (5 % of Ley 23.514 included); art. 45: USC = 1"
-def trsF : Family := propertyFamily "4100 tasa retributiva ABL (CABA)" trs "Ley Tarifaria 2025 CABA (Ley 6.806, Anexo) art. 44: TRS = VFH x 0.80 % x [1 + (CG x 0.5)] x USC; CG by barrio 0 to 2.00 (taken as 0); art. 45: USC = 1"
+/- CABA, City of Buenos Aires, not Buenos Aires province. Ley6806/2024 art1:
+"los impuestos, tasas y demás contribuciones de la Ciudad Autónoma de Buenos Aires
+a partir del año2025"; Ley6927/2025 art1 repeats City taxes from2026.
+Fresh official AGIP act texts: https://www.agip.gob.ar/api/pages/regulations/389
+(2024 law, effective2025-01-01), /404 (2025 law, effective2026-01-01).
+Held URL/version/full hashes
+Asset.region establishes place. An empty region retains the existing CABA convention;
+a stated different place receives no CABA tariff. Rates, valuation, caps and exemptions
+are unchanged by this scope correction. Original asset indexes and national taxes persist. -/
+def cabaPropertyFamily (fname : String) (p : PropertyTax) (statute : String) : Family :=
+  { name := fname, covers := [.propertyRecurrent], run := fun _ g _ =>
+      p.charges (g.assets.map fun a => if a.region == "" || a.region == "CABA" then a else { a with kind := .other }) statute }
+
+def inmobF : Family := cabaPropertyFamily "4100 impuesto inmobiliario (CABA)" inmob "Ley Tarifaria 2025 de la Ciudad Autónoma de Buenos Aires (Ley 6.806, Anexo) art. 43: II = CF + (VFH - lm) x al x USC, segments A-J 0.60 % to 1.20 % of the Valuación Fiscal Homogénea (5 % of Ley 23.514 included); art. 45: USC = 1"
+def trsF : Family := cabaPropertyFamily "4100 tasa retributiva ABL (CABA)" trs "Ley Tarifaria 2025 CABA (Ley 6.806, Anexo) art. 44: TRS = VFH x 0.80 % x [1 + (CG x 0.5)] x USC; CG by barrio 0 to 2.00 (taken as 0); art. 45: USC = 1"
 
 /-- Ley Tarifaria 2025 art. 51 a): marginal scale on the valuación fiscal (the vehicle's `value`). -/
 def patTbl : QtyTable := { steps := [(0, 160), (4909680, 400), (11292480, 450), (17675280, 550), (24058080, 650), (33145200, 700), (48116160, 800)], den := 10000 }
@@ -84,7 +97,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.assets.any (·.kind.isRealEstate) then ["CABA inmobiliario and ABL on each real-estate asset at its statutory value (the VFH where `assessed` is given, else market value), every property taken as in CABA; ABL barrio coefficient taken as 0 (lower bound: up to x2); art. 46 instalment cap (previous instalment + IPCBA, plus 2/3/4 % by zone) and the $12,800 minimum per partida not applied; exemptions (Código Fiscal art. 363: jubilados, single homes up to $205,332,000 VFH and others) not applied"] else []) ++ (if !g.purchases.isEmpty then ["Impuesto de Sellos (CABA) on real-estate transfers not computed (incomplete): Ley Tarifaria 2025 arts. 31, 35 read (1 %, 3.5 % for Código Fiscal arts. 323-325, 332), the Código Fiscal articles not read"] else []) ++ (if !g.vehicles.isEmpty then ["patentes (CABA): every vehicle taken as radicado in CABA; the vehicle's value taken as the art. 414 valuación fiscal; the 6 % cap read as on the amount with the 10 % increment; trucks, buses, taxis and machinery (b-e) not computed"] else []) ++ (if !g.transfers.isEmpty && !tgbScope25 g then ["4300 BuenosAiresprovince monetary acquisition: recipient domicile, single unconditional benefit and five-year acquisition history required; other property and relief conditions remain unmodelled"] else []) ++ vehicleTaxUnknown "patentes sobre vehículos (CABA)" patTs g ++ vehicleTaxUnmatched "patentes sobre vehículos (CABA)" patTs g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.assets.any (·.kind.isRealEstate) then [if g.assets.any (fun a => a.kind.isRealEstate && a.region != "" && a.region != "CABA") then "CABA property/ABL: explicitly different asset regions are unpriced by these City tariffs; CABA assets retain the existing valuation, cap and exemption conventions" else "CABA inmobiliario and ABL on each real-estate asset at its statutory value (the VFH where `assessed` is given, else market value), every property taken as in CABA; ABL barrio coefficient taken as 0 (lower bound: up to x2); art. 46 instalment cap (previous instalment + IPCBA, plus 2/3/4 % by zone) and the $12,800 minimum per partida not applied; exemptions (Código Fiscal art. 363: jubilados, single homes up to $205,332,000 VFH and others) not applied"] else []) ++ (if !g.purchases.isEmpty then ["Impuesto de Sellos (CABA) on real-estate transfers not computed (incomplete): Ley Tarifaria 2025 arts. 31, 35 read (1 %, 3.5 % for Código Fiscal arts. 323-325, 332), the Código Fiscal articles not read"] else []) ++ (if !g.vehicles.isEmpty then ["patentes (CABA): every vehicle taken as radicado in CABA; the vehicle's value taken as the art. 414 valuación fiscal; the 6 % cap read as on the amount with the 10 % increment; trucks, buses, taxis and machinery (b-e) not computed"] else []) ++ (if !g.transfers.isEmpty && !tgbScope25 g then ["4300 BuenosAiresprovince monetary acquisition: recipient domicile, single unconditional benefit and five-year acquisition history required; other property and relief conditions remain unmodelled"] else []) ++ vehicleTaxUnknown "patentes sobre vehículos (CABA)" patTs g ++ vehicleTaxUnmatched "patentes sobre vehículos (CABA)" patTs g
 
 #guard inmob.amount { kind := .home, value := 17950000 } == 107700
 #guard inmob.amount { kind := .home, value := 26600000 } == 163925

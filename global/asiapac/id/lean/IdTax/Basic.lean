@@ -45,13 +45,7 @@ def ptkp (married : Bool) (deps : Nat) : Int :=
 def jabatan (gross : Int) : Int := min 6000000 (divR .down (500 * gross) BP)
 def pensiun (gross : Int) : Int := min 2400000 (divR .down (500 * gross) BP)
 
-/- PMK 168/2023 Pasal 5 (3): the employee's income includes "d. pembayaran iuran jaminan kecelakaan kerja dan iuran
-jaminan kematian ... yang dibayarkan oleh pemberi kerja; e. pembayaran iuran jaminan pemeliharaan kesehatan ... yang
-dibayarkan oleh pemberi kerja; f. pembayaran premi asuransi kesehatan, asuransi kecelakaan kerja, asuransi jiwa ...
-yang dibayarkan oleh pemberi kerja"; Pasal 10 (1) b: deductible "iuran terkait program pensiun dan hari tua, yang
-terkait dengan gaji, yang dibayar oleh Pegawai melalui pemberi kerja" (JHT, JP). The following optional overrides are in basis points of wages:
-`idEmployerInsuranceRate` (employer-paid JKK + JKM + health contributions and premiums) and `idEmployeeRetirementRate`
-(employee JHT + JP). These combined-rate overrides are uncapped; the ordinary2025 default below applies separate statutory component caps. -/
+/- PMK 168/2023 Pasal 5 (3) d-e includes "pembayaran iuran jaminan kecelakaan kerja dan iuran jaminan kematian ... yang dibayarkan oleh pemberi kerja" and "pembayaran iuran jaminan pemeliharaan kesehatan ... yang dibayarkan oleh pemberi kerja" in a Pegawai Tetap's income; Pasal 10 (1) b keeps the employee-paid JHT/JP deduction. `idEmployerInsuranceRate` is an explicit combined basis-point override for all employer premiums. Without it, the 2025 and 2026 wage keys add class-based JKK + JKM and employer health premiums by default. The missing-class assumption is recorded in the output; `employerRiskClass` on each adult overrides it. -/
 /-- Employee contributions, compulsory for workers of employers other than the state (W4, texts from JDIH Kemnaker,
 ): PP 46/2015 Pasal 16 (1) "Iuran JHT ... sebesar 5,7% ... dari Upah, dengan ketentuan: a. 2% (dua persen)
 ditanggung oleh Pekerja" (pp46_2015.pdf, sha256 ac289e99...); PP 45/2015 Pasal 28 (1) "Iuran Jaminan Pensiun wajib
@@ -64,7 +58,7 @@ rounds this to Rp10,547,000. The precise contributor table supplies the 2025 def
 remains an override. This annual calculation uses one monthly ceiling throughout the year; the within-year
 effective-month sequence is not established here. Other-year defaults are unchanged and remain unverified. `idEmployeeRetirementRate` (W2) still overrides JHT + JP with one uncapped rate. -/
 structure Bpjs where
-  employerRate : Int := 0
+  employerRate : Option Int := none
   employerHealthRate : Int := 0
   employerHealthCapMonthly : Int := 12000000
   override : Option Int := none
@@ -72,18 +66,51 @@ structure Bpjs where
   jpRate : Int := 100
   jpCapMonthly : Int := 7000000
 
-/-- PMK168/2023 arts5(3)(d)-(f),8: taxable employer JKK/JKM and health premiums.
-The explicit idWagesExcludeEmployerInsurance cash-wage profile for an ordinary
-low-risk 2025 employee agrees with IdGlobal.Social:
-JKK0.24% + JKM0.3% (official BPJS contributor table), plus employer health4%
-on at most12million per month (Perpres64/2020 arts30,32). The regional wage
-floor is not inferred. Without the cash-wage profile, the established input is
-taxable gross before only the separately supplied employer-premium additions. An explicitly supplied combined employer rate retains
-its established meaning and replaces these default components. -/
-def employerPaid (b : Bpjs) (w : Int) : Int :=
-  divR .down (b.employerRate * pos w) BP +
-    perPeriod 12 (fun m => divR .down
-      (b.employerHealthRate * min (pos m) b.employerHealthCapMonthly) BP) (pos w)
+/-- PP 44/2015 Pasal 16 (1) rate words: "tingkat risiko sangat rendah: 0,24%", "rendah: 0,54%",
+"sedang: 0,89%", "tinggi: 1,27%", "sangat tinggi: 1,74% dari Upah sebulan". Pasal 16 (2) assigns each
+company by Lampiran I; it sets no rate for an omitted class. PP 49/2023 Pasal 16A (2)-(3) keeps the original
+rates for wage recipients not registered in JKP, and recomposes them only for participants required and
+registered in JKP. The absent-class fallback to very low/class I below is an explicit modelling assumption. -/
+def employerRiskClassInput (c : Canon) (adultIndex : Nat) : Option String :=
+  match (arrField c.raw "adults")[adultIndex]? with
+  | none => none
+  | some a =>
+    match a.getObjVal? "employerRiskClass" with
+    | .ok (.str cls) => some cls
+    | .ok (.num n) => some (toString (numToInt n))
+    | .ok _ => some ""
+    | .error _ => none
+
+def employerJkkRateForClass (cls : String) : Option Int :=
+  match cls with
+  | "1" => some 24
+  | "I" => some 24
+  | "2" => some 54
+  | "II" => some 54
+  | "3" => some 89
+  | "III" => some 89
+  | "4" => some 127
+  | "IV" => some 127
+  | "5" => some 174
+  | "V" => some 174
+  | _ => none
+
+def employerJkkRateForAdult (c : Canon) (adultIndex : Nat) : Option Int :=
+  match employerRiskClassInput c adultIndex with
+  | none => some 24
+  | some cls => employerJkkRateForClass cls
+
+/-- PMK 168/2023 Pasal 5 (3) d-e makes employer-paid JKK, JKM and health premiums income.
+PP 44/2015 Pasal 18 (1) says JKM is "sebesar 0,30% ... dari Upah sebulan"; the employer pays it under Pasal 18 (2).
+Perpres 64/2020 Pasal 30 (1) a says "4% ... dibayar oleh Pemberi Kerja" and Pasal 32 (1) caps monthly
+PPU wages at "Rp12.000.000,00". JKK/JKM and health are calculated per month, then summed for the year. -/
+def employerPaid (b : Bpjs) (w : Int) (jkkRate : Option Int) : Int :=
+  match b.employerRate with
+  | some r => divR .down (r * pos w) BP
+  | none =>
+      perPeriod 12 (fun m => divR .down (jkkRate.getD 0 * pos m) BP + divR .down (30 * pos m) BP) (pos w) +
+      perPeriod 12 (fun m => divR .down
+        (b.employerHealthRate * min (pos m) b.employerHealthCapMonthly) BP) (pos w)
 /-- Employee JHT + JP for wages `w` paid evenly over 12 months. -/
 def employeeRetirement (b : Bpjs) (w : Int) : Int :=
   match b.override with
@@ -92,19 +119,56 @@ def employeeRetirement (b : Bpjs) (w : Int) : Int :=
 
 /-- Net employment income: gross (wages + employer-paid insurance) less biaya jabatan on that gross, less the
 employee's own pension / JHT contributions. -/
-def empNeto (b : Bpjs) (w : Int) : Int :=
+def empNeto (b : Bpjs) (w : Int) (jkkRate : Option Int) : Int :=
   if w ≤ 0 then 0 else
-  let g := w + employerPaid b w
+  let g := w + employerPaid b w jkkRate
   pos (g - jabatan g - employeeRetirement b w)
 
 /-- Net income of one person (employment + pension + business net). -/
-def neto (b : Bpjs) (a : Adult) : Int :=
-  empNeto b a.wages + pos (a.pension - pensiun a.pension) + a.selfEmployment
+def neto (b : Bpjs) (a : Adult) (jkkRate : Option Int) : Int :=
+  empNeto b a.wages jkkRate + pos (a.pension - pensiun a.pension) + a.selfEmployment
 
-/- Without the inputs the employment net is wages less biaya jabatan, as before; with 0.54 % employer JKK + JKM
-+ 4 % health and 3 % employee JHT + JP on 120 million: gross 125.448 million, jabatan 6 million, less 3.6 million. -/
-#guard empNeto { jhtRate := 0, jpRate := 0 } 120000000 = 114000000
-#guard empNeto { employerRate := 454, override := some 300 } 120000000 = 125448000 - 6000000 - 3600000
+def bpjsFor (c : Canon) : Bpjs :=
+  let employerOverride := c.int? "idEmployerInsuranceRate"
+  let standardPayrollYear := c.year == 2025 || c.year == 2026
+  { employerRate := match employerOverride with
+      | some r => some r
+      | none => if standardPayrollYear then none else some 0,
+    employerHealthRate := if standardPayrollYear && employerOverride.isNone then 400 else 0,
+    override := c.int? "idEmployeeRetirementRate",
+    jpCapMonthly := (c.int? "idJpWageCapMonthly").getD (if c.year == 2025 then 10547400 else 7000000) }
+
+def employerRiskClassNotes (c : Canon) : List String :=
+  c.adults.zipIdx.flatMap fun (a, k) =>
+    if a.wages ≤ 0 then [] else
+      match employerRiskClassInput c k with
+      | none => [s!"BPJS JKK: adult {k + 1}: employerRiskClass absent; PP 44/2015 sets no absent-class default; very low risk/class I (0.24%) assumed"]
+      | some cls => if (employerJkkRateForClass cls).isSome then [] else
+          [s!"BPJS JKK: adult {k + 1}: employerRiskClass {cls} is not one of I-V; JKK not computed"]
+
+/-- The stored household input has no employerRiskClass on these wage rows. -/
+private def employerProbe (year : Nat) (cls : String) : Canon :=
+  match Lean.Json.parse ("{\"id\":\"t\",\"year\":" ++ toString year ++ ",\"adults\":[{\"wages\":120000000" ++ (if cls == "" then "" else ",\"employerRiskClass\":\"" ++ cls ++ "\"") ++ "}]}") with
+  | .ok j => (match parseCanon j with | .ok c => c | .error _ => default)
+  | .error _ => default
+
+#guard employerJkkRateForClass "I" == some 24
+#guard employerJkkRateForClass "II" == some 54
+#guard employerJkkRateForClass "III" == some 89
+#guard employerJkkRateForClass "IV" == some 127
+#guard employerJkkRateForClass "V" == some 174
+#guard employerJkkRateForAdult (employerProbe 2025 "") 0 == some 24
+#guard employerJkkRateForAdult (employerProbe 2025 "5") 0 == some 174
+#guard employerJkkRateForAdult (employerProbe 2025 "unknown") 0 == none
+#guard employerPaid (bpjsFor (employerProbe 2025 "")) 120000000 (employerJkkRateForAdult (employerProbe 2025 "") 0) == 5448000
+#guard employerPaid (bpjsFor (employerProbe 2026 "")) 120000000 (employerJkkRateForAdult (employerProbe 2026 "") 0) == 5448000
+#guard employerPaid (bpjsFor (employerProbe 2025 "")) 240000000 (employerJkkRateForAdult (employerProbe 2025 "") 0) == 7056000
+#guard employerPaid (bpjsFor (employerProbe 2026 "")) 240000000 (employerJkkRateForAdult (employerProbe 2026 "") 0) == 7056000
+#guard employerJkkRateForAdult (employerProbe 2026 "V") 0 == some 174
+#guard employerPaid (bpjsFor (employerProbe 2026 "V")) 120000000 (employerJkkRateForAdult (employerProbe 2026 "V") 0) == 7248000
+#guard employerPaid (bpjsFor (employerProbe 2025 "V")) 120000000 (employerJkkRateForAdult (employerProbe 2025 "V") 0) == 7248000
+#guard empNeto ({ jhtRate := 0, jpRate := 0, employerHealthRate := 400 }) 120000000 (some 24) == 119448000
+#guard empNeto ({ employerRate := some 454, override := some 300 }) 120000000 (some 24) == 115848000
 /- Default: 10 million a month: JHT 200,000 + JP 1 % of the capped 7,000,000 = 70,000 a month. -/
 #guard employeeRetirement {} 120000000 = 12 * (200000 + 70000)
 
@@ -123,38 +187,35 @@ def taxOn (pkp : Int) : Int := sched.tax Rule.unitDown (toMultiple .down 1000 (p
 
 def out (c : Canon) : Out :=
   let kids := c.nChildren
-  let employerOverride := c.int? "idEmployerInsuranceRate"
-  let standard2025 := c.year == 2025 && employerOverride.isNone &&
-    (c.bool? "idWagesExcludeEmployerInsurance").getD false
-  let b : Bpjs := { employerRate := employerOverride.getD (if standard2025 then 54 else 0),
-                    employerHealthRate := if standard2025 then 400 else 0,
-                    override := c.int? "idEmployeeRetirementRate",
-                    jpCapMonthly := (c.int? "idJpWageCapMonthly").getD (if c.year == 2025 then 10547400 else 7000000) }
-  let neto := neto b
+  let b := bpjsFor c
+  let netoAdult := fun (i : Nat) (a : Adult) => neto b a (employerJkkRateForAdult c i)
   let a1 := c.adult1
   let (t, ti) : Int × Int := match c.adult2? with
-    | none => let ti := pos (neto a1 - ptkp false kids); (taxOn ti, ti)
+    | none => let ti := pos (netoAdult 0 a1 - ptkp false kids); (taxOn ti, ti)
     | some a2 =>
       if c.married then
         -- wife (second adult) taxed apart on her employment income with her own PTKP; any other income joined
-        let wifeEmp := empNeto b a2.wages
+        let wifeEmp := empNeto b a2.wages (employerJkkRateForAdult c 1)
         let wifeOther := pos (a2.pension - pensiun a2.pension) + a2.selfEmployment
-        let ti1 := pos (neto a1 + wifeOther - ptkp true kids - (if wifeOther > 0 && a2.wages = 0 then ptkpSelf else 0))
+        let ti1 := pos (netoAdult 0 a1 + wifeOther - ptkp true kids - (if wifeOther > 0 && a2.wages = 0 then ptkpSelf else 0))
         let ti2 := pos (wifeEmp - ptkpSelf)
         (taxOn ti1 + taxOn ti2, ti1 + ti2)
       else
-        let ti1 := pos (neto a1 - ptkp false kids)
-        let ti2 := pos (neto a2 - ptkp false 0)
+        let ti1 := pos (netoAdult 0 a1 - ptkp false kids)
+        let ti2 := pos (netoAdult 1 a2 - ptkp false 0)
         (taxOn ti1 + taxOn ti2, ti1 + ti2)
   Out.make c "ID" "IDR" t
     (employeeSocial := sumInts (c.adults.map fun a => employeeRetirement b a.wages) +
       (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0))
     (detail := [Out.d "taxableIncome" ti,
-      Out.d "bpjsEmployerTaxableInsurance" (sumInts (c.adults.map fun a => employerPaid b a.wages)),
+      Out.d "bpjsEmployerTaxableInsurance" (sumInts (c.adults.zipIdx.map fun (a, i) => employerPaid b a.wages (employerJkkRateForAdult c i))),
       Out.d "bpjsKesehatanEmployee" (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0)])
     (unsupported := (if c.interest + c.dividends + c.capitalGains + c.rentalIncome ≠ 0 then
         ["interest, dividends, rent and share gains: final taxes under government regulations not read; excluded"] else []) ++
-      ["BPJS: employee JHT 2 % (PP 46/2015 Pasal 16) and JP 1 % (PP 45/2015 Pasal 28) deducted (PMK 168/2023 Pasal 10 (1) b) and reported as employeeSocial; JP base capped at idJpWageCapMonthly, 2025 default Rp10,547,400 from the official BPJS contributor table, uniformly applied across12months; within-year ceiling dates not established; other-year legacy default Rp7,000,000 remains unverified; wages taken as Upah (basic + fixed allowances); employer-paid JKK/JKM/health contributions are income (Pasal 5 (3) d-f) 2025 explicit cash-wage profile idWagesExcludeEmployerInsurance=true includes employer JKK0.24% + JKM0.3% and separately capped health4% up to12million monthly (official BPJS table; Perpres64/2020 arts30,32); this profile means cash basic pay plus fixed allowances, excluding employer premiums, and assumes ordinary low-risk insurance; absent/false preserves the established taxable-gross input, with no inferred employer-premium addition; idEmployerInsuranceRate explicitly overrides all taxable employer premiums as one uncapped combined rate, including0 for no employer premiums; other years retain their prior default; occupation/risk class, insurance eligibility, actual premium variation and regional health-base floor require explicit facts; employee health contribution 1 % up to Rp12 million a month (Perpres 64/2020 Pasal 30, 32) reported, not deducted; its regional-minimum-wage floor not applied",
+      (if c.year == 2025 || c.year == 2026 then
+        (if b.employerRate.isNone then employerRiskClassNotes c else []) ++
+        ["BPJS employer-paid JKK/JKM and health premiums are included in gross under PMK 168/2023 Pasal 5 (3) d-e; positive wage rows are treated as private-sector Pegawai Tetap / PPU; default assumes no PP 49/2023 JKP recomposition or arrears status and no PP 7/2025 / PP 36/2025 labor-intensive JKK relief because registration, arrears, industry, employer size and relief months are not household inputs; health base floor at the regional UMK is not modelled"] else []) ++
+      ["BPJS: employee JHT 2 % (PP 46/2015 Pasal 16) and JP 1 % (PP 45/2015 Pasal 28) deducted (PMK 168/2023 Pasal 10 (1) b) and reported as employeeSocial; JP base capped at idJpWageCapMonthly, 2025 default Rp10,547,400 from official BPJS contributor table uniformly applied across 12 months; within-year ceiling dates not established; other-year legacy default Rp7,000,000 remains unverified; wages taken as Upah (basic + fixed allowances); `idEmployerInsuranceRate` explicitly overrides all employer premiums as one uncapped combined rate; employee health contribution 1 % up to Rp12,000,000 monthly reported, not deducted; regional-minimum-wage floor not applied",
        "the wife's PTKP when her employment income must be joined with the husband's (Pasal 8 (2)-(3)) not modelled"])
 
 def country : Country := { code := "ID", name := "Indonesia (PPh orang pribadi)", currency := "IDR", year := "2025", compute := out }

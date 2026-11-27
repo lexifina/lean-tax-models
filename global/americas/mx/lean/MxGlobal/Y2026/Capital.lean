@@ -47,9 +47,12 @@ def reF26 : Family :=
 def hj (w : Nat) : Canon := match parseCanon (MxGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gj (w : Nat) : CanonGlobal := { gx with household := hj w }
 def gi (w : Nat) : CanonGlobal := { gj w with disposals := [], incomes := [{ kind := .interest, amount := 300000 }] }
--- art. 120 on the 2025 guard building (gain 2,240,000, 10 years): tarifa 152 2026 on 224,000.00 = 22,282.08 + 21.36 %
--- x 13,596.20 = 25,186.25 -> 25,186; fr. III a) 25,186.25 / 224,000 x 2,016,000 = 226,676 (2025: 27,830 and 250,474)
-#guard (reF26.run [] (gj 0) []).map (·.due) == [25186, 226676]
+-- Art. 120 on the 2025 guard building (gain 2,240,000, 10 years): annual base 224,000.
+-- DOF 28-12-2025 Anexo 8 C.II: "210,403.70 424,353.97 22,282.14 21.36".
+-- 22,282.14 + 21.36 % x (224,000 - 210,403.70) = 25,186.30968 -> 25,186;
+-- fr. III a): 25,186.30968 / 224,000 x 2,016,000 = 226,676.78712 -> 226,677.
+-- Original source, hash and independent decimal derivation: owners/MX/ANNUAL_TARIFF_INPUT_C29.json.
+#guard (reF26.run [] (gj 0) []).map (·.due) == [25186, 226677]
 #guard (reF.run [] (gj 0) []).map (·.due) == [27830, 250474]
 #guard (reF26.run [] (gj 400000) []).map (·.due) == [52045, 370463]
 #guard (reF.run [] (gj 400000) []).map (·.due) == [54507, 388525]

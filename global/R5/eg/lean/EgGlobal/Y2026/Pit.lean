@@ -14,6 +14,8 @@ open TaxKernel EgTax
 def siMonth26 (m : Int) : Int := if m ≤ 0 then 0 else divR .halfUp (1100 * clamp 2700 16700 m) BP
 def socialInsurance26 (wages : Int) : Int := perPeriod 12 siMonth26 (pos wages)
 
+/- Law 91/2005 art. 12(1) exempts pensions. Law 151/2026 art. 1 does not replace art. 12.
++   The pension input is excluded from income tax on this key. -/
 def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let rs := c.adults.map fun a =>
@@ -24,7 +26,6 @@ def out26 (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "socialInsurance" (sumInts (rs.map (·.2.2)))])
     (unsupported := ["Universal Health Insurance Law 2/2018 employee contribution not reached",
       "rental income, dividends, interest and capital gains not modelled; excluded",
-      "pensions not modelled",
       "2026: social insurance limits 2,700-16,700 a month from the NOSI notice of 30/11/2025 (official secondary); employee rates not re-read"])
 
 def k26 : Country :=

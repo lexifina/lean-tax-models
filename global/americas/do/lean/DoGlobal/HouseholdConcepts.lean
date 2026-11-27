@@ -11,7 +11,10 @@ added family books no charge (`family_none`), so every output line is the model'
 How a rule acts on the taxable part it computes (statute-specific code below the generic part):
 * `add f`: the part is income of the kind `f` (an adult's `wages`, `selfEmployment`, `pension`, or a household field):
   the model is run again with it and the difference of every charge it moves is booked;
-* `deduct`: the part is deducted from the person's income (wages, then self-employment, then pension): income tax only;
+* `deduct`: the part is deducted from the person's income, income tax only: from the incomes the rule's `against`
+  names, in order (by default wages, then self-employment, then pension); with `std := some s` the deduction is
+  claimed instead of a standard deduction `s`: the person's deductions with that option are added up and only their
+  excess over `s` is deducted, once;
 * `flat`, `scale`: a separate tax on the part (a flat rate or a band schedule);
 * `spread f n`: n times the income tax on a 1/n share stacked on the person's income (averaging rules);
 * `credit`: a credit against income tax (rate × amount, capped; non-refundable unless stated);
@@ -47,6 +50,9 @@ inductive Who where
   | adult | household | child
   deriving BEq, Inhabited
 
+/-- The incomes a deduction is taken from unless the rule says otherwise: wages, then self-employment, then pension. -/
+def deductDefault : List String := ["wages", "selfEmployment", "pension"]
+
 inductive Heads where
   /-- 1100 only -/
   | pit
@@ -76,6 +82,11 @@ inductive Act where
   /-- the child's own return, income tax only -/
   | ownPit (field : String)
   | alias (key : String)
+  /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
+  | copy (field : String)
+  /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
+  the second adult alone -/
+  | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
@@ -92,6 +103,15 @@ structure Rule where
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
+  /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
+  adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
+  `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
+  enters the base at bp/10000 of its amount (a gain with an inclusion rate): the base falls by the deduction. -/
+  against : List String := deductDefault
+  /-- `some s`: the deduction is claimed instead of a standard deduction of `s` (from the person's object and the
+  household object): the person's deductions with this option are added up and their excess over `s` is deducted
+  once. `none`: the deduction is in addition to any standard deduction. -/
+  std : Option (Json → Json → Int) := none
 
 structure DispRule where
   key : String
@@ -139,9 +159,52 @@ def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
   if adultFields.contains field then mapIdx h "adults" i (fun a => addI a field x) else addI h field x
 
+/-- A field of `against`: its name and the rate (bp) at which it enters the base. -/
+def fieldRate (f : String) : String × Int :=
+  match f.splitOn "*" with
+  | [n, r] => (n, let v := r.toInt?.getD 10000; if v ≤ 0 then 10000 else v)
+  | _ => (f, 10000)
+
+def kindName (k : String) : String := (IncomeKind.ofString k).name
+
+/-- Domestic income records of a kind (as the kernel reads the kind). -/
+def incAmt (g : CanonGlobal) (k : String) : Int :=
+  isum (((arr g.raw "incomes").filter (fun j => kindName (str j "kind") == kindName k && !flag j "foreign")).map
+    (fun j => pos (num j "amount")))
+
+/-- Reduce the domestic income records of a kind by `d`, record by record. -/
+def cutIncomes (g : CanonGlobal) (k : String) (d : Int) : CanonGlobal :=
+  if d ≤ 0 then g else
+  let (ys, _) := (arr g.raw "incomes").foldl (fun (acc : List Json × Int) j =>
+    let (out, left) := acc
+    if left > 0 && kindName (str j "kind") == kindName k && !flag j "foreign" then
+      let c := min left (pos (num j "amount"))
+      (out ++ [setI j "amount" (num j "amount" - c)], left - c)
+    else (out ++ [j], left)) ([], d)
+  { g with incomes := ys.map parseIncome, raw := g.raw.setObjVal! "incomes" (Json.arr ys.toArray) }
+
+/-- Deduct `x` from the incomes `fs` of adult `i` in order, each at most what it brings into the base. -/
+def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlobal :=
+  (fs.foldl (fun (acc : CanonGlobal × Int) f =>
+    let (g, left) := acc
+    if left ≤ 0 then acc else
+    let (n, r) := fieldRate f
+    let h := hhJ g
+    let isInc := n.startsWith "incomes:"
+    let held := pos (if isInc then incAmt g ((n.splitOn ":").getD 1 "")
+      else if adultFields.contains n then num ((arr h "adults").getD i Json.null) n else num h n)
+    let c := min left (bp held r)
+    let cut := if r == 10000 then c else min held (c * 10000 / r)
+    let g' := if cut == 0 then g else if isInc then cutIncomes g ((n.splitOn ":").getD 1 "") cut
+      else if adultFields.contains n then withHh g (mapIdx h "adults" i (fun a => addI a n (-cut)))
+      else withHh g (addI h n (-cut))
+    (g', left - c)) (g, x)).1
+
 structure St where
   g : CanonGlobal
   out : List Charge := []
+  /-- deductions claimed instead of a standard deduction: (adult index, amount, rule), deducted together at the end -/
+  pool : List (Nat × Int × Rule) := []
 
 /-- The child's own return: the child as the only person of a household (same year, date, region). -/
 def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int) : CanonGlobal :=
@@ -161,6 +224,28 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
              consumption := [], raw := if has g.raw "household" then raw.setObjVal! "household" hc else hc }
   | .error _ => g
 
+/-- The second adult of a line alone, as a single person (same year, date, region). -/
+def soloLine (g : CanonGlobal) (ad : Json) : CanonGlobal :=
+  let hc := Json.mkObj [("id", Json.str s!"{g.id}#spouse"), ("year", toJson g.year), ("adults", Json.arr #[ad]),
+    ("married", Json.bool false), ("children", Json.arr #[])]
+  let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
+    (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
+  match parseCanon hc with
+  | .ok c =>
+    let raw := ["disposals", "transfers", "incomes", "assets", "purchases", "consumption", "property", "flows",
+      "documents", "securitiesTrades", "gambling", "company", "incomePayers", "netWealth"].foldl
+      (fun acc k => if has acc k then acc.setObjVal! k Json.null else acc) g.raw
+    { g with household := c, incomes := [], assets := [], disposals := [], transfers := [], purchases := [],
+             consumption := [], raw := if has g.raw "household" then raw.setObjVal! "household" hc else hc }
+  | .error _ => g
+
+/-- Charges `a` less charges `b`, heading by heading. -/
+def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Charge :=
+  let keys := ((a ++ b).map (fun c => (c.oecd, c.bearer, c.level))).eraseDups
+  keys.filterMap fun (o, br, lv) =>
+    let d := sumOf a o br lv - sumOf b o br lv
+    if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -168,10 +253,14 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    { g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
-    let g' := withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
-    { g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
+    match r.std with
+    | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
+    | none =>
+      let g' := if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
+        else deductOn g ai r.against x
+      { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>
     let t := bp x rate
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
@@ -201,7 +290,20 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let h' := if r.who == .adult then mapIdx h "adults" i (fun a => addI a key x)
       else if r.who == .child then mapIdx h "children" i (fun a => addI a key x) else addI h key x
     let g' := withHh g h'
-    { g := g', out := st.out ++ delta m args g g' .every r.name r.statute x }
+    { st with g := g', out := st.out ++ delta m args g g' .every r.name r.statute x }
+  | .copy field =>
+    let h' := if r.who == .household then h.setObjVal! field (h.getObjValD r.key)
+      else if r.who == .adult then mapIdx h "adults" i (fun a => a.setObjVal! field (a.getObjValD r.key))
+      else mapIdx h "children" i (fun a => a.setObjVal! field (a.getObjValD r.key))
+    let g' := withHh g h'
+    { st with g := g', out := st.out ++ delta m args g g' .every r.name r.statute x }
+  | .separate =>
+    match arr h "adults" with
+    | a0 :: a1 :: _ =>
+      let g1 := withHh g ((h.setObjVal! "adults" (Json.arr #[a0])).setObjVal! "married" (Json.bool false))
+      let g2 := soloLine g a1
+      { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
+    | _ => st
   | .levy o br lv name rate =>
     let t := bp x rate
     if t == 0 then st else
@@ -213,7 +315,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
     let g' := withHh g (mapIdx h "adults" ai (fun a => addI a field (-(min x (pos (num a field))))))
-    { g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
 
 def people (r : Rule) (h : Json) : List (Nat × Json) :=
   match r.who with
@@ -233,7 +335,7 @@ def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
 def dispOne (ds : List DispRule) (d : Json) : Option Json × Int :=
   ds.foldl (fun (acc : Option Json × Int) r =>
     match acc with
-    | (some e, c) => if has e r.key then (let (e', c') := r.rw e; (e', c + c')) else (some e, c)
+    | (some e, c) => if has e r.key && e.getObjValD r.key != Json.bool false then (let (e', c') := r.rw e; (e', c + c')) else (some e, c)
     | (none, c) => (none, c)) (some d, 0)
 
 def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St) : St :=
@@ -244,7 +346,13 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
   let rs := xs.map (dispOne ds)
   let ys := rs.filterMap (·.1)
   let chr := isum (rs.map (·.2))
-  let g1 := { g with disposals := ys.map parseDisposal, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
+  -- no rule changed a disposal (its keys at their neutral values): nothing to re-run
+  if chr == 0 && ys == xs then st else
+  -- a disposal no rule changed keeps the record the model parsed; a changed one is parsed from its new JSON
+  let ds1 := if g.disposals.length == xs.length then
+      (xs.zip (rs.zip g.disposals)).filterMap (fun (x, r, o) => r.1.map (fun y => if y == x then o else parseDisposal y))
+    else ys.map parseDisposal
+  let g1 := { g with disposals := ds1, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
   let g' := if chr == 0 then g1 else withHh g1 (addI (hhJ g1) "charitable" chr)
   { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
       (String.intercalate "; " (used.map (·.statute))) 0 }
@@ -253,12 +361,34 @@ def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
   rs.any (fun r => (people r h).any (fun (_, p) => has p r.key)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
 
+/-- The deductions claimed instead of a standard deduction, person by person: their sum less the standard deduction
+(the first such rule's `std`), taken from the first such rule's `against`. -/
+def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
+  ((st.pool.map (·.1)).eraseDups).foldl (fun st i =>
+    let ps := st.pool.filter (·.1 == i)
+    match ps.head? with
+    | none => st
+    | some (_, _, r) =>
+      let tot := isum (ps.map (·.2.1))
+      let person := if r.who == .adult then (arr h0 "adults").getD i Json.null else h0
+      let s := match r.std with | some f => f person h0 | none => 0
+      let x := pos (tot - s)
+      if x == 0 then st else
+      let g' := if r.against == deductDefault then withHh st.g (mapIdx (hhJ st.g) "adults" i (fun a => deductFrom a x))
+        else deductOn st.g i r.against x
+      let nm := String.intercalate ", " ((ps.map (·.2.2.name)).eraseDups)
+      let sta := String.intercalate "; " ((ps.map (·.2.2.statute)).eraseDups)
+      { st with g := g', out := st.out ++ delta m args st.g g' .pit nm sta x }) st
+
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g }
-  (rs.foldl (runRule m args (hhJ g)) st).out
+  let st := rs.foldl (runRule m args (hhJ g)) st
+  (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
+
+def familyName : String := "household concepts (optional inputs)"
 
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
-  { name := "household concepts (optional inputs)", covers := [],
+  { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else runAll m rs ds args g }
 
 /-- A line without the concept keys: the family books nothing. -/
@@ -273,6 +403,15 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
     years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+
+/-- The model without this layer's family (where the layer was built inside another wrapper). -/
+def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
+
+/-- The rules as the outermost layer of a dated model that already carries this family inside another layer (a
+correction layer built on it): the inner family is taken out, so the rules book once and their re-runs see every other
+layer. -/
+def outerDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
+  wrapDated r25 r26 d25 d26 { d with base := strip d.base, years := d.years.map strip }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -310,12 +449,44 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
   let v := num d "proceeds"
   ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (num d "cost") else 0)
 
+/-! ## Optional transfer-record rewrites -/
+
+structure TransferRule where
+  key : String
+  name : String
+  statute : String
+  rw : CanonGlobal → List Json → List Json
+
+/-- Apply each qualifying transfer fact to the records of one estate or donor. -/
+def transferFamily (m : GlobalModel) (ts : List TransferRule) : Family :=
+  { name := "transfer concepts (optional inputs)", covers := [], run := fun args g _ =>
+    let xs := arr g.raw "transfers"
+    let used := ts.filter (fun r => xs.any (fun j => has j r.key))
+    -- f29 correction (2026-11-26): on a line whose transfers the base model does not read (a flat line without
+    -- `schema`: `g.transfers` is empty while the raw line has records) the rewritten list was taxed against nothing:
+    -- a charge of the whole inheritance tax under the allowance's name. No allowance without the charge it reduces.
+    if g.entity == .company || used.isEmpty || g.transfers.length != xs.length then [] else
+      let ys := ts.foldl (fun acc r => if acc.any (fun j => has j r.key) then r.rw g acc else acc) xs
+      if ys == xs then [] else
+        let g1 := { g with transfers := ys.map parseTransfer }
+        let g' := { g1 with raw := g.raw.setObjVal! "transfers" (Json.arr ys.toArray) }
+        delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
+          (String.intercalate "; " (used.map (·.statute))) 0 }
+
+def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
+  if ts.isEmpty then m else { m with families := m.families ++ [transferFamily m ts] }
+
+def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
+  let d' := { d with base := wrapTransfer t25 d.base }
+  { d' with years := d.years.map (fun m =>
+      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+
 end DoGlobal.HouseholdConcepts
 
 namespace DoGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-/-! ## DO: Código Tributario, Ley 11-92, Título II -/
+/-! ## DO: Código Tributario (Ley 11-92), Título II (held ``), and Ley 30-26 (`2026-06-18`) -/
 
 def rules25 : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
@@ -323,11 +494,36 @@ def rules25 : List Rule := [
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
   { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
     statute := "Código Tributario, Ley 11-92, Título II (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+  { key := "employerHousingValue", who := .adult, name := "Impuesto sustitutivo sobre retribuciones complementarias (vivienda)",
+    statute := "Código Tributario arts. 318 num. 1), 319, 321, 297 Párrafo I (27 % borne by the employer on the market value of housing provided to an employee; employee exempt per art. 299 lit. p); 2025 and Ley 30-26 art. 15 Párrafo I for 2026)",
+    taxable := fun a _ => pos (num a "employerHousingValue"),
+    acts := [.levy .pit .employer .central "Impuesto sustitutivo sobre retribuciones complementarias (vivienda)" 2700] },
+  { key := "businessRevenue", who := .adult, name := "Renta neta de negocios o ejercicio profesional",
+    statute := "Código Tributario arts. 283 num. 2), 287, 296 (gross business/professional revenue less necessary expenses, taxed at the art. 296 progressive scale; 2025 and 2026)",
+    taxable := fun a _ => pos (num a "businessRevenue" - num a "businessCosts"),
+    acts := [.add "selfEmployment" .pit] },
+  { key := "ownCompanyDividends", who := .adult, name := "Retención sobre dividendos societarios (art. 308, 10 %)",
+    statute := "Código Tributario arts. 299 lit. ñ), 308 (Ley 253-12: 10 % withheld as single and definitive payment on Dominican-source dividends; 2025 and 2026)",
+    taxable := fun a _ => pos (num a "ownCompanyDividends"),
+    acts := [.flat "Retención sobre dividendos (art. 308, 10 %)" 1000] },
+  { key := "ownCompanyShareGain", who := .adult, name := "ISR: ganancia de capital en enajenación de acciones",
+    statute := "Código Tributario arts. 283, 289, 296 (gain on sale or disposal of shares taxed at the art. 296 progressive scale; 2025 and 2026)",
+    taxable := fun a _ => pos (num a "ownCompanyShareGain"),
+    acts := [.add "selfEmployment" .pit] },
+  { key := "ownCompanyLiquidationGain", who := .adult, name := "Retención sobre excedente de liquidación societaria (arts. 291, 308, 10 %)",
+    statute := "Código Tributario arts. 291 (liquidation distributions above paid-in capital contributions are dividends), 299 lit. ñ), 308 (10 % single and definitive payment; 2025 and 2026)",
+    taxable := fun a _ => pos (num a "ownCompanyLiquidationGain"),
+    acts := [.flat "Retención sobre distribución de liquidación (arts. 291, 308, 10 %)" 1000] } ]
 
 def rules26 : List Rule := rules25
-def disp25 : List DispRule := []
-def disp26 : List DispRule := []
+
+def disp25 : List DispRule := [
+  { key := "acquiredBy", name := "Costo fiscal de bienes adquiridos por donación, herencia o entre esposos",
+    statute := "Código Tributario art. 299 lit. j) (donación: mayor valor gravado en cabeza del donante al momento de la donación -> valor de adquisición), art. 289 Párrafo II (herencia o legado: costo de adquisición para el causante), art. 295 (transferencias entre esposos: costo fiscal ajustado del transferente; 2025 and 2026)",
+    rw := basisRw true false false } ]
+
+def disp26 : List DispRule := disp25
 
 end DoGlobal.HouseholdConcepts
 

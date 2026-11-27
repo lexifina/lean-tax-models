@@ -9,13 +9,13 @@ Maintainer decision: a fee fixed by law per person employed and paid by the empl
 Texts read on the Ministry of Justice legislation API (`api.moj.gov.qa/api/v1/Legislation/<id>`, article dumps):
 * Cabinet Decision No. 36 of 2006 on the fees for work permits, recruitment and attestations,
   art. 1(1): QAR 100 for each year of a work permit granted or renewed for a worker sponsored by a company, association,
-  private establishment or individual (QAR 50 for a replacement). The API dates its repeal 20/08/2025.
+  private establishment or individual (QAR 50 for a replacement). The repeal instrument Cabinet25/2025 arts1-2 takes effect 12/09/2025; the API cancellation metadata used its earlier issue date.
   Decision 38/2007 changed only art. 3 (attestations, QAR 20).
-* Minister of Labour Decision No. 32 of 2025 (Official Gazette 11/09/2025; in force 26/09/2025 per the API;
+* Minister of Labour Decision No. 32 of 2025 (issued 11/09/2025, Official Gazette 25/09/2025; in force 26/09/2025 under art.5;
 ), art. 1: QAR 100 for each year of a work permit of a worker of a company,
   association, private establishment or individual; art. 4: no fee where the request concerns a Qatari, the child of a
   Qatari mother or a GCC national.
-The yearly amount per foreign worker is QAR 100 under either text, so 2025 needs no split.
+The ordinary company-sponsored yearly amount is QAR 100 under each instrument. The 12–25 September 2025 transition, actual permit events, family sponsorship and replacement fees are not resolved by this annual convention.
 Company line: optional `company.expatWorkers` (workers other than Qataris and GCC nationals): QAR 100 x n; without it a
 incomplete line. Household line with `nationality` = `expatriate` (1.x convention): each adult with wages costs the employer
 QAR 100 (bearer employer). Kernel 2.6.0 employer facts: an `employerSector` on the adult (a business sector) confirms a
@@ -42,11 +42,21 @@ def qaNationality (g : CanonGlobal) : String :=
     | .ok s => s
     | .error _ => "national"
 
+/-- Cabinet1/2012 art1 and MoL32/2025 art4 exempt GCC citizens, including Qatar.
+Use the registered per-adult ISO nationality to remove this fee when a household
+convention conflicts with an explicit exempt citizenship. No new fee is inferred.
+Both years: original Arabic sources, dates and limitations in
+owners/QA/PERMIT_NATIONALITY_REVIEW.md. -/
+def permitNationalityExempt (g : CanonGlobal) (i : Nat) : Bool :=
+  let a := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
+  let iso := (a.getObjValAs? String "nationality").toOption.getD ""
+  ["QA", "AE", "BH", "KW", "OM", "SA"].contains iso
+
 /-- QAR a year per work permit of a foreign worker (CD 36/2006 art. 1(1); MoL 32/2025 art. 1) -/
 def permitFeeYear : Int := 100
 
 def permitStatute : String :=
-  "Cabinet Decision 36/2006 art. 1(1) (to 20/08/2025) and Minister of Labour Decision 32/2025 art. 1, 4 (from 26/09/2025): QAR 100 for each year of a foreign work permit"
+  "Cabinet Decision 36/2006 art. 1(1) (repealed from 12/09/2025 by Cabinet25/2025 arts1-2) and Minister of Labour Decision 32/2025 art. 1, 4 (from 26/09/2025): QAR 100 per year for the ordinary sponsored-worker permit; transition events not modelled"
 
 def privatePresumedNote : String := " (employerSector not given: a private employer presumed)"
 
@@ -59,7 +69,7 @@ def payroll : Family :=
         [charge .payroll "رسوم رخص العمل (QAR 100 a year per foreign worker)" e pos (fun n => permitFeeYear * n)
           (statute := permitStatute)]
       else if qaNationality g != "expatriate" then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+      (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && !permitNationalityExempt g i).map fun (a, i) =>
         let presumed := (employerOf g i).sectors.isNone
         charge .payroll "رسوم رخصة العمل (work-permit fee, employer)" 1 pos (fun n => permitFeeYear * n)
           (event := s!"adult {i + 1}") (bearer := .employer)

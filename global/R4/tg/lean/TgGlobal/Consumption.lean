@@ -37,9 +37,7 @@ def tva : Vat :=
 def vat : Family := R4.vatFamily tva "CGI art. 195 (18 %), art. 180 I 2)-3), III 1)-3), V 1) and Annexe TVA (exemptions)"
 
 def accises : List R4.Exc :=
-  [ { good := .nonAlcoholic, name := "Droits d'accises (boissons non alcoolisées sucrées)", advBp := 1000, vatBp := 1800,
-      statute := "CGI art. 243 n° 1 (10 %), art. 245 (base)" },
-    { good := .beer, name := "Droits d'accises (bières)", advBp := 2000, vatBp := 1800, statute := "CGI art. 243 n° 2 (20 %)" },
+  [ { good := .beer, name := "Droits d'accises (bières)", advBp := 2000, vatBp := 1800, statute := "CGI art. 243 n° 2 (20 %)" },
     { good := .wine, name := "Droits d'accises (autres boissons alcoolisées)", advBp := 6000, vatBp := 1800, statute := "CGI art. 243 n° 2 (60 %)" },
     { good := .spirits, name := "Droits d'accises (autres boissons alcoolisées)", advBp := 6000, vatBp := 1800, statute := "CGI art. 243 n° 2 (60 %)" },
     { good := .cigarettes, name := "Droits d'accises (tabacs)", advBp := 5000, vatBp := 1800, statute := "CGI art. 243 n° 3 (50 %)" },
@@ -50,24 +48,49 @@ def accises : List R4.Exc :=
       statute := "CGI art. 241 n° 2 (48,06 FCFA/l gas-oil)" } ]
 
 /-- OTRofficialCGI2025arts243/245/246: domesticfactorysalepriceexcludingVAT supplied, beer20percent,otheralcohol60percent,tobacco50percent. Publishedarticle241fuelcontrolsunchanged. https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html Caller supplies the complete legal base and stated classification. -/
-def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
-  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+def declaredDuty (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if (g.year != 2025 && g.year != 2026) || s.amount < 0 || s.quantity < 0 then none else
   if x.imported || x.sub != "statutoryExciseValue" then none else
   if s.good == .beer then some (divR .down (s.amount * 20) 100)
   else if s.good == .wine || s.good == .spirits then some (divR .down (s.amount * 60) 100)
   else if s.good == .cigarettes then some (divR .down (s.amount * 50) 100)
   else none
 
-def declaredCharges2025 (g : CanonGlobal) : List Charge :=
+def beverageRate (facts : SpendX) : Option Int :=
+  if ["sweetenedDrinks", "energyDrinks", "carbonatedDrinks"].contains facts.sub then some 1000
+  else if facts.sub == "otherNonAlcoholicDrinks" then some 500 else none
+
+def beverageCharges (year : Nat) (spend : Spend) (facts : SpendX) : List Charge :=
+  match beverageRate facts with
+  | none => []
+  | some rate =>
+    let rule : R4.Exc :=
+      { good := .nonAlcoholic, name := "Droits d'accises (boissons non alcoolisées)", advBp := rate, vatBp := 1800
+        statute := "CGI arts. 243 n° 1 and 245: ordinary rate; consumer-price estimate, not a factory or customs assessment" }
+    [rule.toRule.toCharge year spend facts]
+
+def withBeverageNotes (dated : DatedModel) : DatedModel :=
+  let addNotes (model : GlobalModel) : GlobalModel :=
+    { model with unsupported := fun args entity =>
+        model.unsupported args entity ++
+        (if (consumptionX entity).any (fun (spend, facts) => spend.good == .nonAlcoholic &&
+            (spend.amount > 0 || spend.quantity > 0) && (beverageRate facts).isNone) then
+          ["CGI art. 243 n° 1: beverage class unknown; no excise estimate"] else []) }
+  { dated with base := addNotes dated.base, years := dated.years.map addNotes }
+
+def declaredCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
-    match declaredDuty2025 g s x with
+    if s.good == .nonAlcoholic then beverageCharges g.year s x else
+    match declaredDuty g s x with
     | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
         (event := "taxable release") (bearer := .consumer)
-        (statute := "OTRofficialCGI2025arts243/245/246: domesticfactorysalepriceexcludingVAT supplied, beer20percent,otheralcohol60percent,tobacco50percent. Publishedarticle241fuelcontrolsunchanged. https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html")]
+        (statute := if g.year == 2025 then
+          "OTRofficialCGI2025arts243/245/246: domesticfactorysalepriceexcludingVAT supplied, beer20percent,otheralcohol60percent,tobacco50percent. Publishedarticle241fuelcontrolsunchanged. https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html"
+        else "CGI arts. 243–246: ordinary domestic factory selling price excluding VAT; LF 2026 art. 16 special regime for certified natural products of local SMEs not modelled")]
     | none => ((accises.map R4.Exc.toRule).filter (fun e => e.appliesTo g.year s x)).map (fun e => e.toCharge g.year s x)
 
 def excise : Family :=
-  { (exciseRuleFamily "droits d'accises (CGI art. 240-246)" (accises.map R4.Exc.toRule)) with run := fun _ g _ => declaredCharges2025 g }
+  { (exciseRuleFamily "droits d'accises (CGI art. 240-246)" (accises.map R4.Exc.toRule)) with run := fun _ g _ => declaredCharges g }
 
 /-- kernel 2.1 `ExciseRule` (value before tax) gives the R4 figures on a mixed basket (local and imported). -/
 def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }, { good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }, { good := .spirits, amount := 9000, quantity := 700, abvBp := 4000 }, { good := .cigarettes, amount := 1500, quantity := 20000 }, { good := .petrol, amount := 100000, quantity := 100000 }, { good := .nonAlcoholic, amount := 1180, quantity := 1000 }] }
@@ -76,8 +99,6 @@ def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption :
 def consumptionNotes (g : CanonGlobal) : List String :=
   (if g.consumption.any (·.good == .food) then
      ["CGI Annexe TVA: listed unprocessed foods (fish, cereals, vegetables, dairy items) are exempt; the basket's food line is taxed at 18 %"] else [])
-  ++ (if g.consumption.any (·.good == .nonAlcoholic) then
-     ["CGI art. 243 n° 1: unsweetened non-alcoholic drinks pay 5 %, not 10 %: the sweetened rate is applied"] else [])
   ++ (if g.consumption.any (·.good == .transport) then
      ["CGI art. 180 I 4): passenger transport by operators under the taxe professionnelle unique is exempt; taxed at 18 %"] else [])
   ++ (if g.consumption.any (·.good == .rent) then

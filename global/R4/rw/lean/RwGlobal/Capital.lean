@@ -1,4 +1,5 @@
 import R4Common
+import RwGlobal.CapitalPeriod
 
 /-! # RW 2025: Capital (P3-P7; generated from specs/pkgs/rw.json)
 
@@ -8,18 +9,18 @@ namespace RwGlobal
 open TaxKernel TaxKernel.Global
 
 def whtDiv : Family :=
-  R4.finalWhtFamily .dividend "Withholding tax on dividends (15 %)" 1500 "Law n° 027/2022 of 20/10/2022 on income tax, art. 60 1° (not amended by laws 051/2023 and 014/2025)"
+  CapitalPeriod.restrict .dividend (R4.finalWhtFamily .dividend "Withholding tax on dividends (15 %)" 1500 "Law n° 027/2022 of 20/10/2022 on income tax, art. 60 1° (not amended by laws 051/2023 and 014/2025)")
 
 def whtDivT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 #guard ((whtDiv.run [] whtDivT []).map (·.due)) == [150000]
 
 def whtInt : Family :=
-  R4.finalWhtFamily .interest "Withholding tax on interest (15 %)" 1500 "Law n° 027/2022 art. 60 2° [text version: Law n° 027/2022 of 20/10/2022 as published, not amended on this point by Laws 051/2023 and 014/2025]"
+  CapitalPeriod.restrict .interest (R4.finalWhtFamily .interest "Withholding tax on interest (15 %)" 1500 "Law n° 027/2022 art. 60 2° [text version: Law n° 027/2022 of 20/10/2022 as published, not amended on this point by Laws 051/2023 and 014/2025]")
 
 def whtIntT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .interest, amount := 1000000 }] }
 #guard ((whtInt.run [] whtIntT []).map (·.due)) == [150000]
 
 def capitalNotes (g : CanonGlobal) : List String :=
-  []
+  CapitalPeriod.notes g
 
 end RwGlobal

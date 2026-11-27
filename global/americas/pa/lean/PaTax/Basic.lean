@@ -40,7 +40,7 @@ def cssEmployee (w : Int) : Int := divR .halfUp (975 * pos w) BP
 
 #guard cssEmployee 50000 = 4875
 
-/-- Decreto de Gabinete168/1971 art. Primero2, replaced by Ley13/1987 art.1:
+/-- Decreto de Gabinete 168/1971, artículo Primero, numeral 2, as replaced by Ley 13/1987 art. 1:
 "Del 1.25% de los salarios básicos recibidos que será aportado por los empleados del Sector público y privado."
 Official Legispan copy, Ley13 of28 July1987, G.O.20858 of5 August1987, effective on promulgation (art.10).
 PDF: https://s3-legispan.asamblea.gob.pa/legispan/NORMAS/1980/1987/LEY/Administrador%20Legispan_20858_1987_8_5_ASAMBLEA%20LEGISLATIVA_13/law.pdf
@@ -51,14 +51,14 @@ thirteenth-month treatment or income-tax deduction is inferred. -/
 def educationEmployee (wage basicSalary : Int) : Int :=
   divR .halfUp (125 * clamp 0 (pos wage) basicSalary) BP
 
-/-- paEducationCovered1/2 confirms the employee is within art.Primero2 (including its listed diplomatic/international
-workers); paEducationBasic1/2 is the annual basic salary received. Both facts must be supplied; generic wages do not
-establish the basic-salary component. w5Contrib false disables the employee-contribution profile. -/
+/-- In this household interface, wages denotes employee pay and supplies the annual basic salary when no separate
+payroll component is given. paEducationCovered1/2 can override whether that pay is in scope; paEducationBasic1/2 can
+supply a different annual basic-salary component. w5Contrib false disables employee contributions. -/
 def educationFor (c : Canon) (enabled : Bool) : Int :=
   if !enabled || !(c.year = 2025 || c.year = 2026) then 0
   else sumInts ((c.adults.zipIdx).map fun (a, i) =>
-    let covered := (c.bool? (if i = 0 then "paEducationCovered1" else "paEducationCovered2")).getD false
-    let basic := (c.int? (if i = 0 then "paEducationBasic1" else "paEducationBasic2")).getD 0
+    let covered := (c.bool? (if i = 0 then "paEducationCovered1" else "paEducationCovered2")).getD (a.wages > 0)
+    let basic := (c.int? (if i = 0 then "paEducationBasic1" else "paEducationBasic2")).getD (pos a.wages)
     if covered then educationEmployee a.wages basic else 0)
 
 def out (c : Canon) : Out :=
@@ -69,7 +69,7 @@ def out (c : Canon) : Out :=
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let ps := (c.adults.zip (sh c.rentalIncome)).map fun (a, r) => person a.wages a.selfEmployment r
   let unsup :=
-    ["Seguro Educativo employee: 2025/2026 covered basic salary requires paEducationCovered1/2 and paEducationBasic1/2; other years and thirteenth-month CSS treatment not modelled; CSS/educational income-tax deduction not read",
+    ["Seguro Educativo employee: wages supply the annual basic salary unless paEducationBasic1/2 is provided; paEducationCovered1/2 overrides coverage; self-employment, other years and thirteenth-month treatment not modelled; CSS/educational income-tax deduction not read",
      "personal deductions of the Codigo Fiscal (not read) not modelled",
      "art. 700 as written by Ley 8/2010; later amendments not checked; the thirteenth-month salary treatment not modelled"] ++
     (if c.foreignIncome != 0 then ["foreignIncome: territorial source rule not read; ignored"] else []) ++

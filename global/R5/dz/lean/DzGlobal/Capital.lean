@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import R5Common
+import DzTax.Basic
 
 /-!
 # Algeria 2025: IRG on capital gains of individuals (1100: real property and company shares)
@@ -26,7 +27,7 @@ read; listed). Interest, dividends and rents stay with the 1.x model. (2025 code
 -/
 
 namespace DzGlobal
-open TaxKernel TaxKernel.Global R5Common
+open TaxKernel TaxKernel.Global R5Common Lean
 
 /-- art. 79: 5 % per full year from the third year, at most 50 % (bp) -/
 def dzAbatementBp (heldMonths : Nat) : Int := min 5000 (500 * max 0 (((heldMonths / 12 : Nat) : Int) - 2))
@@ -66,5 +67,263 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
     ["IRG on share gains: the 5 % rate for a reinvested gain (art. 104-5-b) not applied (reinvestment not in the record)"] else [])
 
 #guard dzAbatementBp 36 == 500 && dzAbatementBp 24 == 0 && dzAbatementBp 240 == 5000
+
+/-!
+## Household investment income (dividends and interest, 2025 & 2026)
+
+* **Dividends (`CIDTA arts. 45-48, 104-II-4-a, 104-III, 121`)**:
+  - Resident individuals receiving domestic corporate distributions (`arts. 45-48`): `15 % libératoire` in 2025
+    (`dgi_cidta_2023_fr.pdf` p. 43; restated *sans changement* by LF 2025 *Loi n° 24-08* art. 8, `F2024084.pdf`),
+    reduced to **`10 % libératoire` in 2026** by **LF 2026 (*Loi n° 25-17 du 14 décembre 2025*) art. 11**
+    (`F2025088.pdf` p. 28).
+  - Non-resident individuals (`art. 104-III`): `15 %` in both 2025 and 2026 (restated *sans changement* in LF 2026 art. 11).
+  - Foreign-source dividends received by resident individuals (`arts. 3-1, 85, 87-4, 87-7, 104-I`): included in
+    annual global net income at their actual amount and taxed under the progressive `art. 104-I` scale.
+* **Interest (`CIDTA arts. 55, 56 bis, 58, 59, 60, 85, 87-4, 87-7, 104-I, 104-II-4-b, 106, 107`)** (unchanged across
+  2025 and 2026 by LF 2025 art. 8 and LF 2026 art. 11):
+  - **General rule (ordinary `créances, dépôts et cautionnements`, including shareholder/owner loans, bonds, term and
+    sight deposits, `art. 55`)**: `10 %` withholding at source when paid in Algeria (`arts. 60, 104-II-4-b` al. 1),
+    constituting a non-refundable tax credit imputed once against the annual IRG assessment *par voie de rôle*
+    (`art. 106` al. 1), while the full gross interest enters annual global net income (`arts. 55, 85, 87-4`) under
+    the `art. 104-I` progressive scale (`art. 107` preserves the salary abatement via the fictitious pre-abatement
+    salary IRG credit).
+  - **Qualifying household savings-account exception (`livrets ou comptes d'épargne des particuliers`, `arts. 58,
+    104-II-4-b` al. 3, `106` al. 2)**: when stated on the case (`household.savingsAccountInterest` or
+    `incomes[i].savingsAccount`), `1 % libératoire` up to `50 000 DA` per taxpayer (excluded from global income under
+    `arts. 58, 85` and not creditable under `art. 106` al. 2); any excess above `50 000 DA` bears the `10 %` domestic
+    withholding and enters annual global net income under `art. 104-I` with that `10 %` withholding credited once.
+-/
+
+private def dzOptBool (j : Json) (k : String) : Option Bool :=
+  match j.getObjVal? k with
+  | .ok (.bool b) => some b
+  | _ => none
+
+/-- Non-resident household line (`resident: false` on line/household, or every adult `taxResident: false`). -/
+def dzNonResidentHousehold (g : CanonGlobal) : Bool :=
+  let topRes := dzOptBool g.raw "resident"
+  let hhRes := dzOptBool g.household.raw "resident"
+  let as := (arrField g.household.raw "adults").toList
+  let allAdultsNR := !as.isEmpty && as.all (fun a => dzOptBool a "taxResident" == some false)
+  topRes == some false || hhRes == some false || allAdultsNR
+
+private def dzAggPayerNonRes (g : CanonGlobal) (key : String) : Bool :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o =>
+    match o.getObjVal? key with
+    | .ok f => dzOptBool f "payerResident" == some false
+    | _ => false
+  | _ => false
+
+private def dzAdultShare (n k : Nat) (x : Int) : Int :=
+  let v := pos x
+  if n >= 2 then (if k == 0 then half1 v else if k == 1 then half2 v else 0)
+  else if k == 0 then v else 0
+
+/-- Pre-capital-income annual global net income of adult `k` under CIDTA arts. 66, 73, 85, 87, 104-I, 107. -/
+private def dzAdultBaseGlobal (g : CanonGlobal) (n k : Nat) (a : Adult) : Int :=
+  let h := g.household
+  let w5 := (h.bool? "w5Contrib").getD true
+  let taxW := if w5 then pos a.wages - DzTax.cnasWorker a.wages else pos a.wages
+  let rentTot := h.rentalIncome + isum ((g.incomes.filter (fun x => x.kind == IncomeKind.rent)).map (·.amount))
+  let rShare := dzAdultShare n k rentTot
+  let globRent := if rShare > 1800000 then pos rShare - pos rShare * 25 / 100 else 0
+  taxW + pos a.pension + pos a.selfEmployment + globRent
+
+private def dzForeignDivPerAdult (g : CanonGlobal) (n : Nat) : List Int :=
+  let h := g.household
+  let js := (arrField g.raw "incomes").toList
+  let aggForeign := if dzAggPayerNonRes g "dividends" then pos h.dividends else 0
+  (List.range n).map fun k =>
+    let recF := isum (g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
+      if x.kind != IncomeKind.dividend || x.amount <= 0 then none else
+      let j := js.getD i Json.null
+      if (x.foreign || dzOptBool j "payerResident" == some false) && min x.person (n - 1) == k then some (pos x.amount)
+      else none)
+    dzAdultShare n k aggForeign + recF
+
+/-- Household dividend charges for 2025 (15 % libératoire) and 2026 (10 % libératoire, LF 2026 art. 11). -/
+def dzDividendCharges (year : String) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  let h := g.household
+  let n := max 1 h.adults.length
+  let js := (arrField g.raw "incomes").toList
+  let aggFor := dzAggPayerNonRes g "dividends"
+  let aggDom := if aggFor then 0 else pos h.dividends
+  let recDomPairs : List (Int × Int) := g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
+    if x.kind != IncomeKind.dividend || x.amount <= 0 then none else
+    let j := js.getD i Json.null
+    if x.foreign || dzOptBool j "payerResident" == some false then none
+    else some (pos x.amount, pos x.withheld)
+  let domBase := aggDom + isum (recDomPairs.map Prod.fst)
+  let domExtWht := isum (recDomPairs.map Prod.snd)
+  let nr := dzNonResidentHousehold g
+  let rateBp : Int := if !nr && year == "2026" then 1000 else 1500
+  let domTaxName :=
+    if nr then "IRG retenue à la source sur les dividendes (non-résidents, 15 %)"
+    else if year == "2026" then "IRG retenue libératoire sur les dividendes (10 %)"
+    else "IRG retenue libératoire sur les dividendes (15 %)"
+  let domStatute :=
+    if nr then "CIDTA art. 104-III (15 %, non-résidents; sans changement LF 2025 art. 8 et LF 2026 art. 11)"
+    else if year == "2026" then "CIDTA arts. 45-48, 104-II-4-a (modifié par LF 2026 Loi n° 25-17 art. 11: 10 %, libératoire)"
+    else "CIDTA arts. 45-48, 104-II-4-a (15 %, libératoire; LF 2025 Loi n° 24-08 art. 8)"
+  let domCh : List Charge :=
+    if domBase > 0 then
+      let gross := divR .down (domBase * rateBp) 10000
+      [charge .pit domTaxName domBase pos (fun _ => gross) (credit := min gross domExtWht) (refundable := false)
+        (event := "household dividends") (statute := domStatute)]
+    else []
+  let forCh : List Charge :=
+    if nr then [] else
+    let adults := if h.adults.isEmpty then [({} : Adult)] else h.adults
+    let perAdultFor := dzForeignDivPerAdult g n
+    let totFor := isum perAdultFor
+    if totFor <= 0 then [] else
+    let grossFor := isum ((adults.zipIdx).map fun ((a, k) : Adult × Nat) =>
+      let fk := perAdultFor.getD k 0
+      if fk <= 0 then 0 else
+      let g0 := dzAdultBaseGlobal g n k a
+      DzTax.sched.tax Rule.unitDown (g0 + fk) - DzTax.sched.tax Rule.unitDown g0)
+    if grossFor > 0 then
+      [charge .pit "IRG barème annuel sur dividendes de source étrangère" totFor pos (fun _ => grossFor)
+        (event := "household foreign dividends")
+        (statute := "CIDTA arts. 3-1, 85, 87-4, 87-7, 104-I (barème annuel IRG)")]
+    else []
+  domCh ++ forCh
+
+private structure DzRecInt where
+  amt : Int
+  wht : Int
+  isFor : Bool
+  isSav : Bool
+
+private structure DzIntRow where
+  savLib : Int
+  tSav1 : Int
+  savExt1 : Int
+  dom10Base : Int
+  wht10Stat : Int
+  ext10 : Int
+  globInt : Int
+  grossRole : Int
+  cr10 : Int
+
+private def dzAdultIntRow (g : CanonGlobal) (js : List Json) (n : Nat) (savAggDom ordAggDom ordAggFor : Int)
+    (forDivs : List Int) (a : Adult) (k : Nat) : DzIntRow :=
+  let recItems : List DzRecInt := g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
+    if x.kind != IncomeKind.interest || x.amount <= 0 || min x.person (n - 1) != k then none else
+    let j := js.getD i Json.null
+    let isFor := x.foreign || dzOptBool j "payerResident" == some false
+    let isSav := !isFor && boolField j "savingsAccount"
+    some { amt := pos x.amount, wht := pos x.withheld, isFor, isSav }
+  let savK := dzAdultShare n k savAggDom + isum ((recItems.filter (fun r => r.isSav)).map (·.amt))
+  let savExtK := isum ((recItems.filter (fun r => r.isSav)).map (·.wht))
+  let ordDomK := dzAdultShare n k ordAggDom + isum ((recItems.filter (fun r => !r.isFor && !r.isSav)).map (·.amt))
+  let ordExtK := isum ((recItems.filter (fun r => !r.isFor && !r.isSav)).map (·.wht))
+  let ordForK := dzAdultShare n k ordAggFor + isum ((recItems.filter (fun r => r.isFor)).map (·.amt))
+  let savLib := min 50000 savK
+  let savExc := pos (savK - 50000)
+  let tSav1 := divR .down (savLib * 100) 10000
+  let savExt1 := min tSav1 savExtK
+  let savExtRem := pos (savExtK - savExt1)
+  let dom10Base := ordDomK + savExc
+  let wht10Stat := divR .down (dom10Base * 1000) 10000
+  let ext10 := min wht10Stat (ordExtK + savExtRem)
+  let globInt := ordDomK + ordForK + savExc
+  let g0 := dzAdultBaseGlobal g n k a + forDivs.getD k 0
+  let grossRole := if globInt <= 0 then 0 else
+    DzTax.sched.tax Rule.unitDown (g0 + globInt) - DzTax.sched.tax Rule.unitDown g0
+  let cr10 := min grossRole wht10Stat
+  { savLib, tSav1, savExt1, dom10Base, wht10Stat, ext10, globInt, grossRole, cr10 }
+
+/-- Household interest charges (2025 & 2026): ordinary interest assessed under annual IRG (CIDTA arts. 55, 60, 85,
+    104-I, 104-II-4-b, 106, 107) crediting 10 % domestic withholding once; confirmed qualifying savings interest
+    (`savingsAccountInterest` / `savingsAccount`) taxed 1 % libératoire up to 50,000 DA and assessed above 50,000 DA. -/
+def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  let h := g.household
+  let n := max 1 h.adults.length
+  let adults := if h.adults.isEmpty then [({} : Adult)] else h.adults
+  let js := (arrField g.raw "incomes").toList
+  let aggFor := dzAggPayerNonRes g "interest"
+  let savAggRaw := pos (intField h.raw "savingsAccountInterest" (intField g.raw "savingsAccountInterest" 0))
+  let savAggDom := if aggFor then 0 else savAggRaw
+  let ordAgg := pos (pos h.interest - savAggRaw)
+  let ordAggDom := if aggFor then 0 else ordAgg
+  let ordAggFor := if aggFor then pos h.interest else 0
+  if dzNonResidentHousehold g then
+    let recDomPairs : List (Int × Int) := g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
+      if x.kind != IncomeKind.interest || x.amount <= 0 then none else
+      let j := js.getD i Json.null
+      if x.foreign || dzOptBool j "payerResident" == some false then none
+      else some (pos x.amount, pos x.withheld)
+    let domBase := savAggDom + ordAggDom + isum (recDomPairs.map Prod.fst)
+    let domExt := isum (recDomPairs.map Prod.snd)
+    if domBase <= 0 then [] else
+    let gross := divR .down (domBase * 1000) 10000
+    [charge .pit "IRG retenue à la source sur revenus des créances et dépôts (non-résidents, 10 %)"
+      domBase pos (fun _ => gross) (credit := min gross domExt) (refundable := false)
+      (event := "household interest")
+      (statute := "CIDTA arts. 55, 60, 104-II-4-b (10 %)")]
+  else
+    let forDivs := dzForeignDivPerAdult g n
+    let rows : List DzIntRow := (adults.zipIdx).map fun ((a, k) : Adult × Nat) =>
+      dzAdultIntRow g js n savAggDom ordAggDom ordAggFor forDivs a k
+    let savLibTot := isum (rows.map (·.savLib))
+    let tSav1Tot := isum (rows.map (·.tSav1))
+    let savExt1Tot := isum (rows.map (·.savExt1))
+    let dom10BaseTot := isum (rows.map (·.dom10Base))
+    let wht10StatTot := isum (rows.map (·.wht10Stat))
+    let ext10Tot := isum (rows.map (·.ext10))
+    let globIntTot := isum (rows.map (·.globInt))
+    let grossRoleTot := isum (rows.map (·.grossRole))
+    let cr10Tot := isum (rows.map (·.cr10))
+    let chSav :=
+      if savLibTot > 0 then
+        [charge .pit "IRG retenue libératoire sur les intérêts d'épargne (1 %, ≤ 50 000 DA)"
+          savLibTot pos (fun _ => tSav1Tot) (credit := savExt1Tot) (refundable := false)
+          (event := "household savings interest")
+          (statute := "CIDTA arts. 58, 104-II-4-b (1 %, libératoire sur la fraction ≤ 50 000 DA)")]
+      else []
+    let chWht10 :=
+      if dom10BaseTot > 0 then
+        [charge .pit "IRG retenue à la source sur revenus des créances, dépôts et cautionnements (10 %)"
+          dom10BaseTot pos (fun _ => wht10StatTot) (credit := ext10Tot) (refundable := false)
+          (event := "household interest")
+          (statute := "CIDTA arts. 55, 60, 104-II-4-b, 106 (10 %, crédit d'impôt imputable sur l'IRG émis par voie de rôle)")]
+      else []
+    let chRole :=
+      if grossRoleTot > 0 then
+        [charge .pit "IRG barème annuel sur revenus des créances et dépôts (sous déduction du crédit d'impôt)"
+          globIntTot pos (fun _ => grossRoleTot) (credit := cr10Tot) (refundable := false)
+          (event := "household interest")
+          (statute := "CIDTA arts. 55, 58, 85, 87-4, 104-I, 106, 107 (barème annuel IRG sous imputation de la retenue de 10 %)")]
+      else []
+    chSav ++ chWht10 ++ chRole
+
+private def dzHhProbe (yr : Nat) (wages interest div sav : Int) : CanonGlobal :=
+  let base := Json.mkObj [
+    ("id", toJson "h"), ("year", toJson yr),
+    ("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson wages)]]),
+    ("married", toJson false), ("children", Json.arr #[]),
+    ("interest", toJson interest), ("dividends", toJson div)
+  ]
+  let hh := if sav > 0 then base.setObjVal! "savingsAccountInterest" (toJson sav) else base
+  let j := Json.mkObj [("id", toJson "h"), ("schema", toJson "global/2.0"), ("entity", toJson "household"), ("year", toJson yr), ("household", hh)]
+  match parseGlobal j with | .ok g => g | .error _ => default
+
+-- Dividends: 15 % in 2025 (CIDTA art. 104-II-4-a), 10 % in 2026 (LF 2026 art. 11)
+#guard isum ((dzDividendCharges "2025" (dzHhProbe 2025 0 0 13320000 0)).map (·.due)) == 1998000
+#guard isum ((dzDividendCharges "2026" (dzHhProbe 2026 0 0 13320000 0)).map (·.due)) == 1332000
+-- Owner-loan / ordinary interest 5,400,000 DA: 540,000 WHT + (1,652,400 role - 540,000 credit) = 1,652,400 DA
+#guard (dzInterestCharges "2025" (dzHhProbe 2025 0 5400000 0 0)).map (·.due) == [540000, 1112400]
+#guard (dzInterestCharges "2026" (dzHhProbe 2026 0 5400000 0 0)).map (·.due) == [540000, 1112400]
+-- Boundary 49,999 / 50,000 / 50,001+ ordinary vs savings with 1,200,000 DA wages (taxableWages 1,092,000 DA, 30 % bracket)
+#guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 49999 0 0)).map (·.due)) == 14999
+#guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 50000 0 0)).map (·.due)) == 15000
+#guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 50010 0 0)).map (·.due)) == 15003
+#guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 49999 0 49999)).map (·.due)) == 499
+#guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 50000 0 50000)).map (·.due)) == 500
+#guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 50010 0 50010)).map (·.due)) == 503
 
 end DzGlobal

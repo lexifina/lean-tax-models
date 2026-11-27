@@ -94,11 +94,14 @@ https://www.dgid.sn/
 Explicit statutory values exclude VAT and the specific duty. Tobacco eligibility includes the
 280XOF/20-stick floor and confirmation that an earlier higher base has not been reduced.
 Fuel categories establish grade and absence of a further parafiscal road levy. -/
+def declaredBeerBasis (spend : Spend) (facts : SpendX) : Bool :=
+  facts.sub == "domesticStatutoryValue" && spend.good == .beer && !facts.imported &&
+    spend.abvBp > 100 && spend.abvBp <= 600 && spend.amount >= 0
+
 def classifiedDuty2025 (s : Spend) (x : SpendX) : Option Int :=
   if x.sub == "actualExport" && [Good.beer, .wine, .spirits, .cigarettes].contains s.good then some 0
   else if x.sub == "pureCider" && s.good == .wine then some 0
-  else if x.sub == "domesticStatutoryValue" && s.good == .beer && !x.imported &&
-      s.abvBp > 100 && s.abvBp <= 600 && s.amount >= 0 then
+  else if declaredBeerBasis s x then
     some (divR .down (s.amount * 25) 100)
   else if x.sub == "statutoryValueFloorConfirmed" && s.good == .cigarettes &&
       s.amount >= 0 && s.amount * 20000 >= pos s.quantity * 280 then
@@ -111,6 +114,15 @@ def classifiedDuty2025 (s : Spend) (x : SpendX) : Option Int :=
     some (divR .down (pos s.quantity * 9395) 100000)
   else none
 
+def exciseOnLine (rules : List ExciseRule) (year : Nat) (spend : Spend) (facts : SpendX) : List Charge :=
+  (rules.filter (·.appliesTo year spend facts)).map fun rule =>
+    if declaredBeerBasis spend facts && (year == 2026 ||
+        (facts.date >= loi17From && (dayOfYear? year facts.date).isSome)) then
+      charge .excise rule.name spend.amount id (fun base => divR .down (base * rule.adValoremBp) BP)
+        (event := facts.sub) (bearer := .consumer)
+        (statute := "CGI art. 408, 411, 413(a); loi 2025-17 art. 6 : valeur imposable hors TVA et taxe spécifique")
+    else rule.toCharge year spend facts
+
 def excise : Family :=
   { exciseRuleFamily "taxes spécifiques (CGI livre II titre II)" accisesD with
     run := fun _ g _ => (consumptionX g).flatMap fun (s, x) =>
@@ -119,7 +131,7 @@ def excise : Family :=
       | some due => [charge .excise "Taxe specifique (categorie declaree)" s.amount id
           (fun _ => due) (bearer := .consumer)
           (statute := "CGI Jan2025arts408-410,412(3),413,434,444; Arrete19479/2018art2-3; https://www.dgid.sn/")]
-      | none => (accisesD.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x) }
+      | none => exciseOnLine accisesD g.year s x }
 
 def excDT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with

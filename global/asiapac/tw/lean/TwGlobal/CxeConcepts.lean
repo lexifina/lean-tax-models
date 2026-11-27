@@ -7,7 +7,7 @@ import TaxKernel.Global2.MultiYear
 Statutes wired for TW (concept inputs on a company line; cover/CXE/CONCEPTS.md):
 * participation exemption, dividends: 所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅)
 * participation exemption, gains on shares: 所得稅法 第 4-1 條 (自中華民國七十九年一月一日起，證券交易所得停止課徵所得稅，證券交易損失亦不得自所得額中減除)
-* group loss relief: Business Mergers and Acquisitions Act art. 45 (combined return: at least 90 % held throughout twelve months of the taxable year; qualifying reorganisation and domestic-subsidiary conditions apply)
+* group loss relief: 企業併購法 art.45 (current 2022-06-15 text, both 2025/2026): 「百分之九十」「在一個課稅年度內滿十二個月」「選擇」; qualifying arts.2/4/27-30 reorganization, all eligible domestic subsidiaries and no five-year re-entry restriction. Declared current-year loss only; full combined-return calculation and prior-year loss carry remain outside this adjustment. https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0080041; owners/TW/LAW_NOTES.md Article 47(2): 「當年度不得適用第四十五條合併申報營利事業所得稅之規定」 after the specified adjustment; Article 53: 「屆期無正當理由而未補齊者，不予適用」 after the notified document-completion period. Both absence-of-bar facts must be established.
 * donations: 所得稅法 第36條第2款 (營利事業對合於第十一條第四項規定之機關、團體之捐贈，以不超過所得額百分之十為限；第1款 donations to the government, for national defence and specially approved ones without limit, not modelled)
 * dividends from companies resident elsewhere: 所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)
 
@@ -74,6 +74,8 @@ structure Grp where
   minStakeBp : Int
   lossShareBp : Int := 10000
   statute : String
+  /-- Necessary legal scope facts; absent or false does not establish entitlement. -/
+  requiredFlags : List String := []
 /-- statutory tax holiday: (first year, last year, share of the profit exempt) -/
 structure Hol where
   sched : List (Int × Int × Int)
@@ -340,7 +342,8 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | none => 0
   let e2 := e1 + eReit
   let eGrp := match p.grp with
-    | some r => if has co "groupLossClaimed" && decide (r.minStakeBp ≤ num co "groupStakeBp") then
+    | some r => if has co "groupLossClaimed" && decide (r.minStakeBp ≤ num co "groupStakeBp") &&
+        r.requiredFlags.all (fun key => boolField co key false) then
         min (bpOf (pos (num co "groupLossClaimed")) r.lossShareBp) (leftOf base0 e2 a1) else 0
     | none => 0
   let e3 := e2 + eGrp
@@ -439,7 +442,17 @@ def extra (p : P) : Family :=
     run := fun _ g prev => if actsOn p g then extraCharges p g prev else [] }
 
 def wrap (p : P) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (wrapF p) ++ [extra p] }
+  { m with
+    families := m.families.map (wrapF p) ++ [extra p]
+    unsupported := fun args g => m.unsupported args g ++
+      (match p.grp with
+       | some r =>
+         if g.entity == .company && num (coJ g) "groupLossClaimed" > 0 &&
+             r.minStakeBp ≤ num (coJ g) "groupStakeBp" &&
+             !(r.requiredFlags.all (fun key => boolField (coJ g) key false)) then
+           ["Group current-year loss: Article 45 reorganization, domestic members, full-year threshold holding, valid combined election, complete member inclusion, re-entry conditions and absence of Article 47 adjustment or Article 53 documentation denial must be established; prior-year losses and the full combined return need separate assessment."]
+         else []
+       | none => []) }
 
 theorem wrapF_off (p : P) (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
     (h : actsOn p g = false) : (wrapF p f).run args g prev = f.run args g prev := by
@@ -457,7 +470,7 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 def params : P :=
   { div := some { tiers := [(0, (-1), 0, 10000)], statute := "所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅)" },
     gain := some { tiers := [(0, (-1), 0, 10000)], statute := "所得稅法 第 4-1 條 (自中華民國七十九年一月一日起，證券交易所得停止課徵所得稅，證券交易損失亦不得自所得額中減除)" },
-    grp := some { minStakeBp := 9000, statute := "Business Mergers and Acquisitions Act art. 45 (combined return: at least 90 % held throughout twelve months of the taxable year; qualifying reorganisation and domestic-subsidiary conditions apply)" },
+    grp := some { minStakeBp := 9000, statute := "企業併購法 art.45 (current 2022-06-15 text, both 2025/2026): 「百分之九十」「在一個課稅年度內滿十二個月」「選擇」; qualifying arts.2/4/27-30 reorganization, all eligible domestic subsidiaries and no five-year re-entry restriction. Declared current-year loss only; full combined-return calculation and prior-year loss carry remain outside this adjustment. https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0080041; owners/TW/LAW_NOTES.md Article 47(2): 「當年度不得適用第四十五條合併申報營利事業所得稅之規定」 after the specified adjustment; Article 53: 「屆期無正當理由而未補齊者，不予適用」 after the notified document-completion period. Both absence-of-bar facts must be established.", requiredFlags := ["twGroupQualifiedReorganization45", "twGroupDomesticSubsidiaries", "twGroupThresholdHeldFullTaxYear", "twGroupCombinedReturnElectionValid", "twGroupAllEligibleSubsidiariesIncluded", "twGroupNoFiveYearRestriction", "twGroupCurrentYearLossOnly", "twGroupNoArticle47Adjustment", "twGroupNoArticle53Denial"] },
     don := some { capProfitBp := 1000, statute := "所得稅法 第36條第2款 (營利事業對合於第十一條第四項規定之機關、團體之捐贈，以不超過所得額百分之十為限；第1款 donations to the government, for national defence and specially approved ones without limit, not modelled)" },
     fdiv := some { tiers := [], statute := "所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)" } }
 
@@ -465,7 +478,7 @@ def params : P :=
 def params26 : P :=
   { div := some { tiers := [(0, (-1), 0, 10000)], statute := "所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅)" },
     gain := some { tiers := [(0, (-1), 0, 10000)], statute := "所得稅法 第 4-1 條 (自中華民國七十九年一月一日起，證券交易所得停止課徵所得稅，證券交易損失亦不得自所得額中減除)" },
-    grp := some { minStakeBp := 9000, statute := "Business Mergers and Acquisitions Act art. 45 (combined return: at least 90 % held throughout twelve months of the taxable year; qualifying reorganisation and domestic-subsidiary conditions apply)" },
+    grp := some { minStakeBp := 9000, statute := "企業併購法 art.45 (current 2022-06-15 text, both 2025/2026): 「百分之九十」「在一個課稅年度內滿十二個月」「選擇」; qualifying arts.2/4/27-30 reorganization, all eligible domestic subsidiaries and no five-year re-entry restriction. Declared current-year loss only; full combined-return calculation and prior-year loss carry remain outside this adjustment. https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0080041; owners/TW/LAW_NOTES.md Article 47(2): 「當年度不得適用第四十五條合併申報營利事業所得稅之規定」 after the specified adjustment; Article 53: 「屆期無正當理由而未補齊者，不予適用」 after the notified document-completion period. Both absence-of-bar facts must be established.", requiredFlags := ["twGroupQualifiedReorganization45", "twGroupDomesticSubsidiaries", "twGroupThresholdHeldFullTaxYear", "twGroupCombinedReturnElectionValid", "twGroupAllEligibleSubsidiariesIncluded", "twGroupNoFiveYearRestriction", "twGroupCurrentYearLossOnly", "twGroupNoArticle47Adjustment", "twGroupNoArticle53Denial"] },
     don := some { capProfitBp := 1000, statute := "所得稅法 第36條第2款 (營利事業對合於第十一條第四項規定之機關、團體之捐贈，以不超過所得額百分之十為限；第1款 donations to the government, for national defence and specially approved ones without limit, not modelled)" },
     fdiv := some { tiers := [], statute := "所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)" } }
 
@@ -475,10 +488,11 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"dividendsReceived\":6200000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 6200000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"shareGain\":9300000,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 9300000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"shareGain\":9300000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 9300000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"groupLossClaimed\":9300000,\"groupStakeBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 9300000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"groupLossClaimed\":9300000,\"groupStakeBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"charitableDonations\":4650000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 1085000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"dividendsReceived\":6200000,\"foreignDividendsReceived\":3720000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":1550000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 2480000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"dividendsReceived\":6200000,\"foreignDividendsReceived\":3720000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":500,\"dividendsDeductibleAtSource\":1550000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 2480000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"dividendsReceived\":6200000,\"foreignDividendsReceived\":6200000,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":155000000,\"profit\":31000000,\"employees\":50,\"payroll\":31000000,\"groupLossClaimed\":9300000,\"groupStakeBp\":10000,\"twGroupQualifiedReorganization45\":true,\"twGroupDomesticSubsidiaries\":true,\"twGroupThresholdHeldFullTaxYear\":true,\"twGroupCombinedReturnElectionValid\":true,\"twGroupAllEligibleSubsidiariesIncluded\":true,\"twGroupNoFiveYearRestriction\":true,\"twGroupCurrentYearLossOnly\":true,\"twGroupNoArticle47Adjustment\":true,\"twGroupNoArticle53Denial\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 9300000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 
 end TwGlobal.CxeConcepts

@@ -24,7 +24,10 @@ def pensionBase (lo hi monthly : Int) : Int := clamp lo hi (floorTo 1000 monthly
 
 /-- Employee 국민연금 for the year: six months at each period's base. -/
 def pensionEmployee (age : Nat) (wages : Int) (y : Int := 2025) : Int :=
-  if wages ≤ 0 ∨ age ≥ 60 ∨ age < 18 then 0
+  -- NPA8(2), dated 2025/2026: "18세 미만 근로자는 사업장가입자가 되는 것으로 본다".
+  -- Ordinary insured workplace profile; "본인이 원하지 아니하면" opt-out and special membership are not represented.
+  -- Sources/versions/hashes and all conditions: owners/KR/NPS_UNDER18_LAW16.md. Regional age18 remains in pensionSelf.
+  if wages ≤ 0 ∨ age ≥ 60 ∨ (age < 18 ∧ y ≠ 2025 ∧ y ≠ 2026) then 0
   else
     let m := wages / 12
     let ((f1, c1), (f2, c2)) := pensionLimitsY y

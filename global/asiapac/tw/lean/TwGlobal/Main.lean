@@ -3,6 +3,9 @@ import TwGlobal.CxxConcepts
 import TwGlobal.Y2026.Model
 import TwGlobal.CxeConcepts
 import TwGlobal.MF
+import TwGlobal.Retirement
+import TwGlobal.NhiSupplement
+import TwGlobal.EstateFamily
 import TwGlobal.HouseholdConcepts
 import TwGlobal.AssetTreatmentConcepts
 import TwGlobal.Property2025Run
@@ -21,4 +24,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TwGlobal.Property2025Run.main legacyMain (TwGlobal.AssetTreatmentConcepts.dated (datedBusinessDisposalCoverage (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD TwGlobal.MF.dated))))) args
+  TwGlobal.Property2025Run.main legacyMain (TwGlobal.AssetTreatmentConcepts.dated (datedBusinessDisposalCoverage (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD (TwGlobal.EstateFamily.dated (TwGlobal.NhiSupplement.dated (TwGlobal.Retirement.dated TwGlobal.MF.dated)))))))) args

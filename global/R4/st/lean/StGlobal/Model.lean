@@ -14,7 +14,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def model : GlobalModel :=
   { (GlobalModel.ofCountry StTax.country) with
     families := [vat, corporate, inss], unsupported,
-    notes := ["Sao Tome and Principe 2025 (R4): Lei n.º 13/2019 (Código do IVA, D.R. I Série n.º 71 of 6 Nov 2019), Lei n.º 10/2009 (Código do IRC) and Decreto-Lei n.º 6/2016 (contribuição mínima) as amended by the OGE 2024 law (art. 8 n.º 10; its tax changes stay in force until the next OGE law); the OGE 2025 law is not held"] }
+    notes := ["Sao Tome and Principe 2025 (R4): Lei 13/2019 (IVA), Lei 10/2009 (IRC), DL 6/2016 (minimum contribution); the held 2024 budget texts are a government proposal and a committee final proposal, not the promulgated Lei 03/2024. The applicable budget and minimum for the rule year are unverified"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

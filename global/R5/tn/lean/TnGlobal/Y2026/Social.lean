@@ -19,7 +19,7 @@ def cnssName : String := "اشتراكات الضمان الاجتماعي (ال
 
 def ev26 : String := "; 2026: Loi 88-145 arts. 29-30 and Loi 77-54 arts. 1-2 not touched by LF 2026 (Loi 2025-17 du 12.12.2025, JORT 148: Loi 77-54 art. 5 only)"
 
-def evCnss26 : String := "; 2026: employer 17,07 % (16,57 % + 0,5 % LF 2025 art. 17 (2)) as from 1.1.2025, the same in 2026: PwC Tunisia, reviewed 29.6.2026 (B)"
+def evCnss26 : String := "; 2026: employer 17,07 % (16,57 % CNSS + 0,5 % permanent adhesion fee under Loi 2024-48 (LF 2025) arts. 17(2), 84(1)), untouched by LF 2026 (Loi 2025-17, JORT 148)"
 
 def social26 : Family :=
   { TnGlobal.social with
@@ -36,6 +36,9 @@ private def hh : CanonGlobal := { id := "t", household := { id := "t", adults :=
 -- 2025 (TN 2025-FIX-1) and 2026: CNSS 17 070, TFP 2 000, FOPROLOS 1 000 on 100 000
 #guard (TnGlobal.social.run [] hh []).map (·.due) == [17070, 2000, 1000]
 #guard (social26.run [] hh []).map (·.due) == [17070, 2000, 1000]
+private def hhLow : CanonGlobal := { id := "tl", household := { id := "tl", adults := [{ wages := 1291 }] } }
+#guard (TnGlobal.social.run [] hhLow []).map (·.due) == [220, 26, 13]
+#guard (social26.run [] hhLow []).map (·.due) == [220, 26, 13]
 #guard ((social26.run [] hh []).map (·.statute)).all (fun s => (s.splitOn "; 2026: ").length == 2)
 #guard unsupported26 hh == []
 

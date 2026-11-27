@@ -45,7 +45,7 @@ def article15Minimum (g : CanonGlobal) : Int :=
   (g.raw.getObjValAs? Int "iqStatutoryMonthlyMinimum").toOption.getD 0
 
 def article15Profile (g : CanonGlobal) : Bool :=
-  g.year == 2025 && article15Minimum g > 0 &&
+  (g.year == 2025 || g.year == 2026) && article15Minimum g > 0 &&
     (g.raw.getObjValAs? Bool "iqArticle15UniformFullYear").toOption.getD false
 
 def article15AnnualBase (g : CanonGlobal) (w : Int) : Int :=

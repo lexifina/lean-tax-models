@@ -1,7 +1,7 @@
 import TaxKernel.Global
 import R5Common
 
-/-! # Türkiye 2025: work-permit fee (çalışma izni harcı) per foreign worker (OECD 3000)
+/-! # Türkiye 2025: work-permit document fee (çalışma izni harcı; OECD 3000)
 
 * Harçlar Kanunu 492, tariff (6) part IV (added by Law 4817 art. 34, in force 6/9/2003; as changed by Law 6735 art. 27,
   in force 13/8/2016): 1. fixed-term work permit and work-permit exemption certificate, up to one year (one year
@@ -13,11 +13,14 @@ import R5Common
 * International Labour Force Law 6735 art. 10(1)-(2) (text from the team's git history of mevzuat.gov.tr,
   lexifina/turkey-law, act 6735): the permit is for work at a given employer's workplace, at most one year at first,
   then up to two and three years; art. 22: employers of foreigners report and pay social security.
-Classification: a fixed amount for each foreign worker employed and for each year of the permit (Guide §47: "a fixed
-amount per person employed"); maintainer decision: a per-worker fee levied by law belongs to 3000.
-Model (company line with `company.expatWorkers`): TL 10.571,60 per foreign worker for the year, rounded to the lira.
-The payer is read as the employer, who applies for the permit of the worker it employs (the application rules of the
-implementing regulation are not read). (tariff and Tebliğ text read).
+Tariff wording: “Yabancılara verilecek çalışma izni ve çalışma izni muafiyeti belgeleri”;
+“1 yıla kadar (1 yıl dâhil) (Süre uzatımları da her yıl için aynı miktarda harca tabidir.)” —
+2025 amount TL 10.571,60 per fee-bearing permit year. A count of employed foreign
+workers does not establish that a document was issued or extended in this year.
+Only `company.workPermitFeeYearUnitsPaid` explicitly states fee-bearing fixed-term
+permit years paid by this company. Indefinite/independent permits and reciprocity
+exceptions are outside this count. The company payer is an input fact, not inferred
+from headcount. The document fee is classified under OECD 3000 as previously decided.
 -/
 
 namespace TrGlobal
@@ -37,14 +40,14 @@ def permitFee (n : Int) : Int := (n * permitKurus + 50) / 100
 def payroll : Family :=
   { name := "3000 çalışma izni harcı", covers := [.payroll],
     run := fun _ g _ =>
-      if g.entity == .company && 0 ≤ trCoInt g "expatWorkers" then
-        [charge .payroll "çalışma izni harcı (yabancı çalışan başına, yıllık)" (trCoInt g "expatWorkers") pos permitFee
-          (statute := "Harçlar Kanunu 492 tariff (6) IV-1 (Law 6735 art. 27), TL 10.571,60 a year per foreign worker for 2025 (Harçlar Kanunu Genel Tebliği Seri No: 96, RG 30/12/2024); Law 6735 art. 10")]
+      if g.entity == .company && 0 ≤ trCoInt g "workPermitFeeYearUnitsPaid" then
+        [charge .payroll "çalışma izni harcı (ödenen süreli izin yılı)" (trCoInt g "workPermitFeeYearUnitsPaid") pos permitFee
+          (statute := "Harçlar Kanunu 492 tariff (6) IV-1 (Law 6735 art. 27), TL 10.571,60 per fee-bearing fixed-term permit year paid by the company in 2025 (Harçlar Kanunu Genel Tebliği Seri No: 96, RG 30/12/2024); Law 6735 art. 10")]
       else [] }
 
 def payrollUnsupported (g : CanonGlobal) : List String :=
-  if g.entity == .company && trCoInt g "expatWorkers" < 0 then
-    ["3000 work-permit fee (TL 10.571,60 a year per foreign worker): company.expatWorkers not given (incomplete); no payroll tax in the laws read (KVK 5520, 5510, KDV 3065)"]
+  if g.entity == .company && trCoInt g "workPermitFeeYearUnitsPaid" < 0 then
+    ["3000 work-permit fee (2025: TL 10.571,60 per fee-bearing fixed-term permit year): company.workPermitFeeYearUnitsPaid not given; foreign-worker headcount alone does not establish a permit grant or extension (incomplete)"]
   else []
 
 #guard permitFee 1 == 10572

@@ -1,4 +1,5 @@
 import CaGlobal.Y2026.Pit.Model
+import CaTax.CwbStatus
 
 -- Copied from the vendored 1.x `CaTax/Household.lean` (namespace CaTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -43,7 +44,12 @@ def ccb (ages : List Nat) (afni : Int) (y : YP := y2025) : Int :=
   pos (e - q)
 
 /-- OTA s. 104(5): Ontario child benefit, 12 months. -/
-def ocb (n : Nat) (afni : Int) (y : YP := y2025) : Int := pos (12 * y.ocbPerChildMonthly * (n : Int) - pct ocbRate (pos (afni - y.ocbThreshold)))
+def ocb (n : Nat) (afni : Int) (y : YP := y2025) (annualPerChild : Option Int := none) : Int :=
+  let total := pos (annualPerChild.getD (12 * y.ocbPerChildMonthly) * (n : Int) -
+    pct ocbRate (pos (afni - y.ocbThreshold)))
+  -- Ontario104(6.2): annual total "less than $2.01" is "deemed to be nil" (periods starting after2008).
+  -- Nonindexed threshold; official URL/version/hash and scope in owners/CA/ocb_minimum.json.
+  if total < 201 then 0 else total
 
 /-- ITA s. 122.5(3)-shaped formula A − B for the GST/HST credit and its one-off variants, 12 months: adult amount
 for the individual and the qualified relation or eligible dependant, `child` for each other dependant, `supp` for a
@@ -75,7 +81,8 @@ def ostc (persons : Nat) (singleNoKids : Bool) (afni : Int) (y : YP := y2025) : 
   pos (y.ostcPerPerson * (persons : Int) - pct ostcRate (pos (afni - (if singleNoKids then y.ostcThresholdSingle else y.ostcThresholdFamily))))
 
 /-- ITA s. 122.7(2): Canada workers benefit of a family (`wi` working incomes, `ani` adjusted net incomes). Adults
-under 19 at the end of the year are not eligible (s. 122.7(1) "eligible individual"). -/
+under 19 qualify when they are a cohabiting spouse/common-law partner or a co-resident parent
+(s. 122.7(1) "eligible individual", paragraphs (b)-(c)). -/
 def cwb (family : Bool) (wi ani : List Int) (y : YP := y2025) : Int :=
   let wTot := sumInts wi
   let aTot := if family && wi.length = 2 then
@@ -188,7 +195,12 @@ def household (c : Canon) (o : Options := {}) : HouseholdOut :=
   -- family benefits on adjusted family net income (s. 122.6 "adjusted income")
   let afni := if spouses then familyNet else nets.headD 0
   let ccbV := ccb ks afni yb
-  let ocbV := if nk > 0 then ocb nk afni yb else 0
+  -- Ontario104(5)/23(4), official Ministry2026: "up to $1,760 per child each year".
+  -- Base2025 = July2026–June2027; use the annual cap, not twelve rounded monthly amounts.
+  -- Income2026 needs July2027 figures, unread; existing carried reference unchanged.
+  -- URL/version/hash/conditions: owners/CA/ocb_annual2026.json.
+  let ocbAnnual := if c.year = 2025 then some 176000 else none
+  let ocbV := if nk > 0 then ocb nk afni yb ocbAnnual else 0
   let gstV := if spouses then gstCredit false nk 0 afni yb
     else sumInts ((List.range ps.length).map fun i =>
       gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb)
@@ -197,10 +209,16 @@ def household (c : Canon) (o : Options := {}) : HouseholdOut :=
       let k := if i = 0 then nk else 0
       ostc (1 + k) (k = 0) (nets.getD i 0) yb)
   let wis := ps.map fun p => pos p.wages + p.se
-  let elig : List Bool := ps.map fun p => decide (19 ≤ p.age)
-  let cwbV := if spouses then cwb true wis nets y
+  -- ITA122.7(1)(c): "parent of a child with whom the individual resides"; age19 is an alternative.
+  -- Existing convention assigns resident children to first unpartnered adult; both dated keys.
+  -- Official URL/version/hash and remaining conditions in owners/CA/cwb_parent_age.json.
+  let elig : List Bool := ps.mapIdx fun i p =>
+    decide (19 ≤ p.age) || (i == 0 && !c.children.isEmpty)
+  let cwbOld := if spouses then cwb true wis nets y
     else sumInts ((List.range ps.length).map fun i =>
       if elig.getD i true then cwb (i = 0 && nk > 0) [wis.getD i 0] [nets.getD i 0] y else 0)
+  -- ITA122.7(1)/(2)/(5)/(10): separate CWB status and under19 dependant facts, both native years.
+  let cwbV := CaCwbStatus.calculate c spouses wis nets cwbOld (fun f w a => cwb f w a y)
   { persons := rows, fedTax := sumInts (rows.map (·.fed.tax)), cwb := cwbV,
     onTax := sumInts (rows.map (·.on.tax)), ohp := sumInts (rows.map (·.on.ohp)),
     social := sumInts (incs.map (·.social.total)), ccb := ccbV, ocb := ocbV, gst := gstV, ostc := ostcV, afni }
@@ -249,7 +267,7 @@ def out (o : Options) (c : Canon) : Out :=
       ++ (if c.year < 2025 then ["RRSP dollar limit: the 2025 amount ($32,490) is used for this year"] else [])
       ++ (if c.year < 2022 || c.year > 2026 then [s!"tax year {c.year} not modelled: computed with the {(ypFor c.year).year} parameters"] else [])
       -- Y2026
-      ++ (if c.year = 2026 then ["tax year 2026: the Ontario amounts other than the brackets, surtax thresholds and basic personal amount, and the RRSP dollar limit are the 2025 values (2026 values not read)"] else []))
+      ++ (if c.year = 2026 then ["tax year 2026: OCB/OSTC payment-year limitations remain"] else []))
 
 def country : Country :=
   { code := "CA", name := "Canada (federal + Ontario)", currency := "CAD", year := "2025",

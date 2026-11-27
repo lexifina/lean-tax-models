@@ -53,46 +53,80 @@ def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
 #guard personTax 61200 = 0 ∧ personTax 85200 = 4800 ∧ personTax 110400 = 4800 + 7560
 
-/-- Employee NHIMA, national ordinary insured employment,2025/2026.
-National Health Insurance General Regulations2019 (SI63), reg3: eligible citizen/established resident;
-reg9: contributions at ThirdSchedule rates. Held text,
-SHA25687fd26fae58e7b62550d9480d4292d69b7fb2501ddb91a85072bbf48de2767af.
-Official NHIMA registration page reproduces ThirdSchedule:
-"Employee Payroll Based 1% of Basic Salary Monthly"; employee registration fields
-"Basic Pay 1% Employee Contribution 1% Employer Contribution".
-Held official,
-SHA256bb4f529e7aa647a5e640bef496011faee13383f682a034120296f2ca275889e9.
-Original full regulation PDF is truncated; the operative employee rate is read from the official page,
-not assumed. Fixed2019 rate carried2025/2026, not annually indexed; source/conditions in hw1/FIXES.md.
-Each zmNHIMA1/2 declares actual eligible membership; zmBasicSalary1/2 supplies annual basic remuneration.
-Missing facts leave this component uncomputed; no gross-salary fraction is inferred. -/
+/-- Rental income turnover tax (2025): Charging Schedule para 5 (e) as amended by Income Tax (Amendment) Act No. 22 of 2024
+s. 15 (a) (ii) (in operation 1 Jan 2025; sha256
+`9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`):
+"(e) the maximum rate of tax for the turnover received by a person or partnership from the letting of property shall be—
+(i) zero percent per annum on turnover as does not exceed twelve thousand kwacha;
+(ii) four percent per annum on turnover between twelve thousand and eight hundred thousand kwacha;
+(iii) sixteen percent per annum on turnover as exceeds eight hundred thousand kwacha;".
+Graduated bands confirmed by official ZRA Rental Income Tax 2025 brochure (
+sha256 `3c5dba31047760c0cb1824542fa6623fe0c0ef4f965c9f46b27270fe55e5126d`, annual K1,000,000 worked example = K63,520). -/
+def rentalSched25 : Schedule :=
+  Schedule.ofList [(0, 0), (12000, 400), (800000, 1600)]
+
+def rentalTax25 (grossRent : Int) : Int := rentalSched25.tax Rule.unitDown (pos grossRent)
+
+#guard rentalTax25 12000 = 0 ∧ rentalTax25 800000 = 31520 ∧ rentalTax25 1000000 = 63520
+
+/-- Employee NHIMA contribution (1 % of basic salary), national statutory employment rule, 2025 and 2026.
+* National Health Insurance Act No. 2 of 2018:
+  - s. 13 (1): "A citizen or established resident who is above eighteen years shall be registered as a member of the Scheme"
+  - s. 13 (3): "an employer shall register an employee with the Authority within thirty days"
+  - s. 15 (1): "An employer shall pay to the Scheme an employee's contribution consisting of the employer's contribution and the employee's contribution at a prescribed percentage."
+  - s. 16 (b): "A citizen or established resident that may be exempted from payment of contributions under the Scheme include— ... (b) an elderly person above the age of 65"
+* National Health Insurance (General) Regulations, SI 63 of 2019 (sha256 `87fd26fae58e7b62550d9480d4292d69b7fb2501ddb91a85072bbf48de2767af`), reg. 3 (2) & reg. 9 (contributions at Third Schedule rates).
+* Official NHIMA Registration Steps reproducing Third Schedule (sha256 `bb4f529e7aa647a5e640bef496011faee13383f682a034120296f2ca275889e9`): "Employee Payroll Based 1% of Basic Salary Monthly" ("Basic Pay 1% Employee Contribution 1% Employer Contribution"). Fixed statutory rate, unchanged in ZambiaLII legislation index for 2025/2026.
+* General rule: mandatory for ordinary resident employees aged 19-65 (`a.age > 18 && a.age ≤ 65`) with `a.wages > 0`, unless opted out by `zmNHIMA1/2 = false` or `w5Contrib = false`; `zmNHIMA1/2 = true` overrides age exemption. When `zmBasicSalary1/2` is supplied, uses `min (pos basic) (pos a.wages)`; when absent, uses `pos a.wages` (same base as employer NHIMA in `ZmGlobal/Social.lean`). -/
 def nhimaEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
-  let eligible := (c.bool? (if i = 0 then "zmNHIMA1" else "zmNHIMA2")).getD false
-  if eligible && a.wages > 0 then
-    match c.int? (if i = 0 then "zmBasicSalary1" else "zmBasicSalary2") with
-    | some basic => divR .down (100 * min (pos basic) (pos a.wages)) 10000
-    | none => 0
+  let w5 := (c.bool? "w5Contrib").getD true
+  let eligible := (c.bool? (if i = 0 then "zmNHIMA1" else "zmNHIMA2")).getD (a.age > 18 && a.age ≤ 65)
+  if w5 && eligible && a.wages > 0 then
+    let base := match c.int? (if i = 0 then "zmBasicSalary1" else "zmBasicSalary2") with
+      | some basic => min (pos basic) (pos a.wages)
+      | none => pos a.wages
+    divR .down (100 * base) 10000
   else 0
 
+/-- Charitable donations to approved or Government-owned Public Benefit Organisations:
+ITA Cap. 323 s. 41 (1) & (4) as repealed and replaced by Income Tax (Amendment) Act No. 1 of 2009 s. 6
+(sha256 `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`):
+"(4) A deduction in the charge year under this section shall be allowed before a deduction under sections thirty,
+thirty-one, thirty-two and thirty six and shall not exceed fifteen per centum of the assessable income of a person
+for that charge year." Verified unchanged across all held 2010-2025 Income Tax (Amendment) Acts and ZRA 2025/2026
+PAYE & Income Tax guides. Allocates household `charitable` across adults up to each adult's 15 % cap. -/
+def applyCharitable (rem : Int) : List Int → List Int × Int
+  | [] => ([], 0)
+  | inc :: rest =>
+    let cap := divR .down (1500 * inc) 10000
+    let ded := min (pos rem) cap
+    let (rs, d2) := applyCharitable (rem - ded) rest
+    ((inc - ded) :: rs, ded + d2)
+
 def out (c : Canon) : Out :=
-  let n : Int := c.adults.length
-  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let tis := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
-    pos (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i)
-  let it := sumInts (tis.map personTax)
+  -- Pension benefits are exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266
+  -- (sha256 `2953365f...`) and ITA Cap. 323 Second Schedule
+  -- Part IV para 7 (b) & (q) as amended by Act No. 43 of 2021 s. 11 (c).
+  let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
+  let (tis, charDed) := applyCharitable (pos c.charitable) rawIncs
+  let rt := rentalTax25 c.rentalIncome
+  let it := sumInts (tis.map personTax) + rt
   let w5 := (c.bool? "w5Contrib").getD true
   let np := if w5 then sumInts (c.adults.map fun a => napsa.amount a.wages) else 0
   let health := sumInts ((c.adults.zipIdx).map fun (a, i) => nhimaEmployee c i a)
   Out.make c "ZM" "ZMW" it (employeeSocial := np + health)
-    (detail := [Out.d "napsa" np, Out.d "nhima" health, Out.d "taxableIncome" (sumInts tis), Out.d "taxBeforeCredits" it,
-      Out.dStr "note" "Charging Schedule para 2 (1) (c)-(f) as amended by Act 22 of 2023 (unchanged for 2025 by Acts 22/2024 and 10/2025)"])
-    (unsupported := (if c.interest ≠ 0 ∨ c.dividends ≠ 0 then ["interest and dividends: withholding rates and Second Schedule exemptions in the consolidated Act were not reached"] else []) ++
-      (if c.capitalGains ≠ 0 then ["capital gains: property transfer tax regime not modelled"] else []) ++
-      (if c.pensionContributions ≠ 0 then ["approved fund deduction (s. 37) amount not reached"] else []) ++
-      (if c.rentalIncome ≠ 0 then ["rental income is charged by turnover tax (para 5 (e): 0 % to K12 000, 4 % to K800 000, 16 % above, Act 22/2024); the model puts it in the income bands"] else []) ++
-      ["NHIMA employee1% of explicit zmBasicSalary1/2 when corresponding zmNHIMA1/2 declares eligible membership (Reg9/ThirdSchedule reproduced official NHIMA page); missing basic salary uncomputed; employer contribution not included here",
-       "NAPSA contributions do not reduce employment chargeable income: official ZRA PAYE guidance states pension deduction ceased1January2018; no deduction applied",
-       "Charging Schedule para 2 (1) items (a)-(b) not read (consolidated Act not reached)"])
+    (detail := [Out.d "napsa" np, Out.d "nhima" health, Out.d "taxableIncome" (sumInts tis + pos c.rentalIncome), Out.d "taxBeforeCredits" it] ++
+      (if charDed > 0 then [Out.d "charitableDeduction" charDed] else []) ++
+      (if c.rentalIncome ≠ 0 then [Out.d "rentalIncomeTax" rt] else []) ++
+      [Out.dStr "note" "Charging Schedule para 2 (1) (c)-(f) as amended by Act 22 of 2023 (unchanged for 2025 by Acts 22/2024 and 10/2025); s. 41 PBO donation deduction <=15 % (Act 1/2009); rental turnover tax para 5 (e) (Act 22/2024)"])
+    (unsupported := (if c.capitalGains ≠ 0 then ["Zambia levies no general capital gains tax (ITA Cap. 323 ss. 14, 17); transfers of Zambian land/buildings and unlisted domestic shares are taxed separately at 8 % under the Property Transfer Tax Act Cap. 340 (disposals / securitiesTrades)"] else []) ++
+      (if c.pensionContributions ≠ 0 then ["employee contributions to approved pension funds (ITA Cap. 323 s. 37 (1)) are not deductible from employment income from 1 Jan 2018 (Act No. 16 of 2017 s. 5; Act No. 22 of 2024 s. 4)"] else []) ++
+      (if c.adults.any (fun a => a.pension > 0) then ["pension income exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 and ITA Cap. 323 Second Schedule Part IV para 7 (b) & (q) (Act 43/2021 s. 11 (c))"] else []) ++
+      (if c.charitable ≠ 0 then ["charitable donations deducted up to 15 % of assessable income under ITA Cap. 323 s. 41 (1) & (4) (Act No. 1 of 2009 s. 6); Minister-approved or Government-owned PBO status and no-consideration conditions assumed"] else []) ++
+      (if c.rentalIncome ≠ 0 then ["rental income taxed under Charging Schedule para 5 (e) standalone graduated turnover tax (2025: 0 % to K12 000, 4 % to K800 000, 16 % above, Act 22/2024 s. 15 (a) (ii)) on household/partnership gross rent; licensed lodges, movable/intangible asset rentals, and commercial-property 16 % VAT not modelled"] else []) ++
+      ["NHIMA employee 1 % (Act No. 2 of 2018 ss. 13, 15, 16; SI 63 of 2019 reg. 9 & Third Schedule per NHIMA guidance): default eligible for resident employees aged 19-65 (zmNHIMA1/2 overrides); uses zmBasicSalary1/2 when supplied else wages",
+       "NAPSA contributions do not reduce employment chargeable income: Income Tax (Amendment) Act No. 16 of 2017 s. 5 (from 1 Jan 2018) and Act No. 22 of 2024 s. 4 restrict ITA s. 37 (1) approved-fund deductions to employers; confirmed by ZRA PAYE guidance",
+       "Charging Schedule para 1 (1) (b) persons-with-disability tax credit (K7 200/yr, Act No. 24 of 2022 s. 13 (a), unchanged 2025-2026) not modelled (no disability flag in Canon)"])
 
 def country : Country := { code := "ZM", name := "Zambia (charge year 2025)", currency := "ZMW", year := "2025", compute := out }
 

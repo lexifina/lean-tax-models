@@ -2,7 +2,7 @@ import R4Common
 
 /-! # TG 2025: Social (P3-P7; generated from specs/pkgs/tg.json)
 
-CNSS employer contributions (CNSS Togo (rates fixed by decree): family 3 %, occupational risks 2 %, pensions 12,5 %): CNSS Togo, 'Cotisations sociales' (official site, w5/tg_cnss_cotis.txt): "Le taux de cotisation sociale est de 21,5%. ... la branche des prestations familiales pour 3%, la branche des risques professionnels ... pour 2%, une part de la branche des pensions de vieillesse pour 12,50%. Les 4% à la charge du travailleur salarié". The decree itself not; no ceiling stated.
+CNSS employer contributions (Décret n° 2012-038/PR art. 2 (17,5 % employer)): Journal officiel du 21 septembre 2012, Décret n° 2012-038/PR, art. 2: "La part patronale de ces cotisations assises sur l'ensemble des rémunérations versées par l'employeur aux salariés est fixée à 17,5 %". Loi n° 2011-006 art. 12 governs the contribution base.
 
 Assurance maladie obligatoire (employer share) (Décret n° 2023-096 art. 12 (10 %, at least half by the employer)): Décret 2023-096 art. 12: "Le taux de cotisation dû par les travailleurs salariés au titre du régime d'assurance maladie obligatoire est fixé à 10 % des rémunérations mensuelles soumises à cotisation, dont 50% au moins à la charge de l'employeur et le reste à la charge du travailleur." The statutory minimum employer share (5 %) is applied. -/
 
@@ -10,7 +10,7 @@ namespace TgGlobal
 open TaxKernel TaxKernel.Global
 
 def cnss : Family :=
-  R4.payrollCapFamily .sscEmployer "CNSS employer contributions" 1750 (-1) "CNSS Togo (rates fixed by decree): family 3 %, occupational risks 2 %, pensions 12,5 %" (level := .social)
+  R4.payrollCapFamily .sscEmployer "CNSS employer contributions" 1750 (-1) "Décret n° 2012-038/PR art. 2 (17,5 % employer)" (level := .social)
 
 def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } }
 #guard ((cnss.run [] cnssT []).map (·.due)) == [175000]
@@ -22,6 +22,6 @@ def amuT : CanonGlobal := { id := "c", entity := .company, household := { id := 
 #guard ((amu.run [] amuT []).map (·.due)) == [50000]
 
 def socialNotes (g : CanonGlobal) : List String :=
-  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["CNSS employer 17,5 % from the CNSS official page (decree not held); ceiling, if any, not applied"] else []) ++ (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["AMU: employer share taken at the statutory minimum (half of 10 %)"] else [])
+  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["CNSS: remuneration floor and exclusions (Loi n° 2011-006 art. 12) not applied"] else []) ++ (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["AMU: employer share taken at the statutory minimum (half of 10 %)"] else [])
 
 end TgGlobal

@@ -48,7 +48,7 @@ def out25 (c : Canon) : Out :=
   let rows := (((c.adults.zip (sh c.rentalIncome)).zip contribBy).zip (sh inv))
   let ps := rows.map fun (((a, r), k), i) => person25 a.wages a.selfEmployment r k i
   let unsup :=
-    (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS thresholds as printed in 2019"] else
+    (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
      ["employee contributions to the Sistema Integral de Pensiones (Ley 065) not reached: pass boEmployeeContrib (annual household total) or the base is overstated; employeeSocial = that input"]) ++ [
      "invoice credit (D.S. 21531 art. 8 c) 1, plus the 20 % extra for Bolivian-made goods of D.S. 5503 from December 2025) needs boInvoices; taken as 0",
      noteSMN,

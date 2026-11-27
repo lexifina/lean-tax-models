@@ -7,7 +7,13 @@ import TaxKernel.Global2
 /-!
 # GD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: The generated budget-only absent labels for
+OECD 4200/4300 were withdrawn: the official Ministry of Finance 2026 Budget
+Statement (presented 1 December 2025, https://www.finance.gd/docs/2025/Budget_Speech_2026.pdf,
+SHA-256
+629f98d5a27696948e7b8a4b4c54e64095e5349042f3894d33f4b01d82f48055)
+describes selected reliefs but is not an exhaustive revenue-law index. No
+operative 2026 provision establishing absence has been read.
 
 | 2025 family | 2026 |
 |---|---|
@@ -26,9 +32,9 @@ def familyYear (n : String) : FamilyYear :=
     .same "Standing corporate rate28%: ITA Cap149 FifthSchedule/SRO25of2018 s1/3 effective1January2019. Withholding15% on listedThirdSchedulepayments, dividendsnotlisted; Act27of2015 s11/18. Later2026amending-indexcoverage not certified."
   | "2200 National Insurance employer" =>
     .replace GdGlobal.Y2026.Social.families
-  | "1100 capital income and gains stacked on the 1.x model" =>
+  | "1100 capital and other receipts (uncomputed)" =>
     .replace [GdGlobal.Y2026.capF26]
-  | "4400 Property transfer tax (F2)" => .same "Deloitte Highlights 2025 (updated January 2025) and 2026 (updated January 2026) print the same text: property transfer tax paid by the seller, 5 % on a transfer to a resident and 15 % to a non-resident, on values above XCD 20,000 (XCD 150,000 for a transfer by deed); non-resident purchasers also need an alien landholding licence at 10 % of the value."
+  | "4400 Property transfer tax (F2)" => .same "Cap. 257C ss. 2, 4-6 as amended by Act 23/2015: property-transfer charge requires citizenship, property class, market value, transfer kind, connectedness and exemption facts; generic property transfer input is uncomputed on this key"
   | "Value Added Tax" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
@@ -37,10 +43,10 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence26,
     families := familyYear,
-    absent := [{ oecd := .estate, why := "Complete list of 2026 fiscal measures: Budget Statement 2026 (1.12.2025) announces no new tax and no rate change; it keeps the cost-of-living package (petrol and diesel taxes reduced to ..." }, { oecd := .wealth, why := "Complete list of 2026 fiscal measures: Budget Statement 2026 (1.12.2025) announces no new tax and no rate change; it keeps the cost-of-living package (petrol and diesel taxes reduced to ..." }],
-    notes := ["GD 2026: kernel 2.10.0 dated model; family statuses in GdGlobal/Y2026/Model.lean"],
+    absent := GdGlobal.Property.absent,
+    notes := ["GD 2026: kernel 2.10.0 dated model; family statuses in GdGlobal/Y2026/Model.lean", "GD 2026: OECD 4200 net-wealth and 4300 estate/gift tax status has not been established from the held law; treatment not computed"],
     keepUnsupported := false,
-    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ [] ++ (GdGlobal.Y2026.Social.notes26 g) }
+    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g }
 
 def model : GlobalModel := GdGlobal.model.forYear plan
 

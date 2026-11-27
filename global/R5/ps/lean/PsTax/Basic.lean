@@ -39,11 +39,37 @@ def personTax (income : Int) : Int × Int :=
   let ti := pos (income - exemption)
   (sched.tax Rule.unitDown ti, ti)
 
-def out (c : Canon) : Out :=
+/-- ITL 8/2011 arts. 1, 12(1), 31: resident allowance is not a nonresident assessment.
+    Official WAFA 30354 SHA256 d1adb1879aba85401ffba44cc34c5661a8ac266b7857674d1a15388afe603480;
+    current-year/source/withholding limits: owners/PS/NONRESIDENT_SCOPE_REVIEW.md. -/
+def adultFalseField (c : Canon) (i : Nat) (key : String) : Bool :=
+  match c.raw.getObjVal? "adults" with
+  | .ok (.arr adults) =>
+    match (adults.toList.getD i Lean.Json.null).getObjVal? key with
+    | .ok (.bool false) => true
+    | _ => false
+  | _ => false
+
+/-- Existing adult residence aliases share the excluded class; no alternative tariff.
+    Source/contract: owners/PS/ADULT_TAX_RESIDENT_REVIEW.md. -/
+def explicitNonresident (c : Canon) (i : Nat) : Bool :=
+  adultFalseField c i "resident" || adultFalseField c i "taxResident"
+
+/-- Assigned net rent stays with its recorded taxpayer (ITL 8/2011 arts. 3, 6, 14).
+    The list is computed by the native global route; the legacy entry uses [].
+    Sources/current-year limits-/
+def outWithRentAllocation (c : Canon) (assigned : List Int) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let incomes := (List.range c.adults.length).zip c.adults |>.map fun (i, a) => a.wages + a.selfEmployment + share c.rentalIncome i
-  let res := incomes.map personTax
+  let rent (i : Nat) : Int := share (c.rentalIncome - sumInts assigned) i + assigned.getD i 0
+  let incomes := (List.range c.adults.length).zip c.adults |>.map fun (i, a) => a.wages + a.selfEmployment + rent i
+  let res := incomes.zipIdx.map fun (income, i) =>
+    if explicitNonresident c i then (0, 0) else personTax income
+  let nonresidentNotes := (List.range c.adults.length).zip c.adults |>.filterMap fun (i, a) =>
+    if explicitNonresident c i && (a.wages != 0 || a.selfEmployment != 0 || rent i != 0) then
+      let key := if adultFalseField c i "resident" then "resident" else "taxResident"
+      some s!"Adult {i + 1}: {key}=false excludes the resident individual calculation; nonresident wage, self-employment and allocated rent assessment is not modelled. Resident-payer/source/withholding facts and current-year rules have not been established (ITL arts. 1, 12(1), 31); zero computed resident component is not a finding of zero nonresident liability"
+    else none
   let divTax := divR .down (1000 * pos c.dividends) BP
   Out.make c "PS" "ILS" (sumInts (res.map (·.1))) (surtaxes := [("dividendTaxAtSource", divTax)])
     (employeeSocial := 0)
@@ -53,7 +79,9 @@ def out (c : Canon) : Out :=
       (if c.interest ≠ 0 then ["interest: the 5 % final tax on bank interest (art. 31(8)) was repealed in 2014; its current treatment was not established"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains (art. 7(16) exempts gains on securities from investment portfolios) not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions (art. 7 exemptions) not modelled"] else []) ++
-      (if c.isCouple then ["optional joint assessment of spouses (art. 14(3)) not modelled"] else []))
+      (if c.isCouple then ["optional joint assessment of spouses (art. 14(3)) not modelled"] else []) ++ nonresidentNotes)
+
+def out (c : Canon) : Out := outWithRentAllocation c []
 
 def country : Country := { code := "PS", name := "Palestine (PA, West Bank)", currency := "ILS", year := "2025", compute := out }
 

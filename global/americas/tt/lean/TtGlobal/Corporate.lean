@@ -1,7 +1,8 @@
 import TtGlobal.Pit
+import TaxKernel.Global2.Sector
 
 /-!
-# Trinidad and Tobago 2025: corporation tax (1200)
+# Trinidad and Tobago 2025 and 2026: corporation tax (1200)
 
 Source: Board of Inland Revenue page "Corporations" (ird.gov.tt, fetched 2026-11-21; facts paraphrased): 25 % to the end of 2016; for 2017,
 25 % on the first $1,000,000 and 30 % on the excess; 30 % from income year 2018; 35 % for petrochemical companies. The official consolidation of Chap. 75:02
@@ -12,6 +13,9 @@ laws.gov.tt consolidation in force 2025-06-03 held): 15 % on payments to a compa
 company), the 2025 consolidation 8 % (3 %): the texts disagree and the amending Act was not read: not modelled.
 Business levy (0.6 % of gross sales, a minimum against corporation tax) and Green Fund Levy (0.3 % of gross sales) are
 on the same IRD page: not modelled.
+
+The `bank` sector represents a person licensed for banking under the Financial Institutions Act (Corporation Tax Act
+First Schedule paragraph 4). A company without a banking sector uses the ordinary rate rather than assuming a licence.
 
 **Revision of 2026-11-21:** distributions to non-residents: the laws.gov.tt Recent Update of Chap. 75:01 (PDF of 3 June 2025) Third Sched. Part II (i): 8 %, 3 % to a parent company (the 2016 RGD text read 10 %/5 %; the amending Act was not identified). "Parent company" is not defined in the Act: the 3 % is not modelled.
 -/
@@ -24,10 +28,31 @@ def regime : CorpRegime :=
 
 def citStatute : String := "Corporation Tax Act Chap. 75:02 s. 3 as amended (Finance Act 2017); IRD 'Corporations': 30 % from income year 2018"
 
+def bankRegime : CorpRegime := { regime with sched := Schedule.flat 3500 }
+
+def bankStatute : String := "Corporation Tax Act Chap. 75:02 s. 3 and First Schedule para. 4: licensed banking business, thirty-five per cent per annum"
+
+def petrochemicalStatute : String := "Corporation Tax Act Chap. 75:02 s. 3 and First Schedule para. 3(1)(b): manufacture of petro-chemicals, thirty-five per cent per annum"
+
+def naturalGasLiquefactionStatute : String := "Corporation Tax Act Chap. 75:02 s. 3 and First Schedule para. 3(1)(a): liquefaction of natural gas, thirty-five per cent per annum; Petroleum Taxes Act Chap. 75:04 s. 2(1) excludes liquefaction from production and refining business"
+
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .royalty, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .services, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .dividend, rateBp := 800, statute := "ITA Chap. 75:01 s. 50 (1) (a), Third Sched. Part II (i) (laws.gov.tt Recent Update, in force by 2025-06-03): distributions 8 %" }] }
 
-def citF : Family := corpFamily "1200 Corporation tax" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+def citF : Family :=
+  let ordinary := corpFamily "1200 Corporation tax" (fun _ => regime) (fun _ => citStatute) wht
+  let banking := corpFamily ordinary.name (fun _ => bankRegime) (fun _ => bankStatute) wht
+  let petrochemical := corpFamily ordinary.name (fun _ => { regime with sched := Schedule.flat 3500 })
+    (fun _ => petrochemicalStatute) wht
+  let liquefaction := corpFamily ordinary.name (fun _ => { regime with sched := Schedule.flat 3500 })
+    (fun _ => naturalGasLiquefactionStatute) wht
+  { ordinary with run := fun args entity prior =>
+      let sectors := (companySectors entity).getD []
+      if sectors.contains "bank" then banking.run args entity prior
+      else if sectors.contains "petrochemicalManufacturing" then
+        petrochemical.run args entity prior
+      else if sectors.contains "naturalGasLiquefaction" then liquefaction.run args entity prior
+      else ordinary.run args entity prior }
 
 def families : List Family := [citF]
 
@@ -38,7 +63,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
-  ++ when (g.entity == .company) "business levy 0.6 % of gross sales (minimum against corporation tax), Green Fund Levy 0.3 %, petrochemical 35 % and the 35 % rate for banks not modelled"
+  ++ when (g.entity == .company) "business levy 0.6 % of gross sales (minimum against corporation tax), Green Fund Levy 0.3 % and other First Schedule para. 3 activities not modelled"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "distributions to a parent company (3 %, ITA Third Sched. Part II (i)) not modelled: 8 % applied"
 
 #guard regime.citTax { profit := 1000000 } == 300000

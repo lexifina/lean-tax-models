@@ -9,6 +9,11 @@ year); PP 44/2015 JKK 0.24 % (lowest risk group) and JKM 0.3 %; Perpres 82/2018 
 namespace IdGlobal.Social
 open TaxKernel TaxKernel.Global
 
+/-- Uses the country PIT parser on the verbatim 1.x household retained by `CanonGlobal`; no kernel 2.x-only
+`employerOf` identifier is needed in this 2025 module. PP 44/2015 Pasal 16(1): “tingkat risiko sangat rendah:
+0,24%”, “rendah: 0,54%”, “sedang: 0,89%”, “tinggi: 1,27%”, “sangat tinggi: 1,74% dari Upah sebulan”. -/
+def jkkRate (g : CanonGlobal) (k : Nat) : Option Int := IdTax.employerJkkRateForAdult g.household k
+
 def employer0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then
@@ -21,8 +26,12 @@ def employer0 : Family :=
         charge .sscEmployer "BPJS JHT (3.7 %)" a.wages pos (fun b => divR .down (370 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 46/2015 Pasal 16"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "BPJS JP (2 %)" a.wages (fun w => min (pos w) 126568800) (fun b => divR .down (200 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 45/2015 Pasal 28"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
+        match jkkRate g k with
+        | some r => [charge .sscEmployer "BPJS JKK (employer risk class)" a.wages pos (fun b => divR .down (r * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 44/2015 Pasal 16 and Lampiran I")]
+        | none => [])
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "BPJS JKK (0.24 %) + JKM (0.3 %)" a.wages pos (fun b => divR .down (54 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 44/2015 Pasal 16, 18"))
+        charge .sscEmployer "BPJS JKM (0.3 %)" a.wages pos (fun b => divR .down (30 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 44/2015 Pasal 18"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "BPJS Kesehatan (4 %)" a.wages (fun w => min (pos w) 144000000) (fun b => divR .down (400 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Perpres 82/2018 Pasal 30 jo. Perpres 64/2020")) }
 
@@ -55,8 +64,40 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def riskClassNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+    (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
+      match IdTax.employerRiskClassInput g.household k with
+      | none => [s!"2200 BPJS JKK: adult {k + 1}: employerRiskClass is absent; PP 44/2015 sets no missing-class default; lowest-risk class I is assumed"]
+      | some cls => if (IdTax.employerJkkRateForClass cls).isSome then [] else
+          [s!"2200 BPJS JKK: adult {k + 1}: class {cls} is outside I-V; JKK not computed"]
 
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3700000, 2000000, 540000, 4000000]
+def unsupported (_ : List String) (g : CanonGlobal) : List String := riskClassNotes g
+
+private def classProbe (w : Int) (cls : String) : CanonGlobal :=
+  match Lean.Json.parse ("{\"id\":\"t\",\"year\":2025,\"adults\":[{\"wages\":" ++ toString w ++ (if cls == "" then "" else ",\"employerRiskClass\":\"" ++ cls ++ "\"") ++ "}]}") with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+
+private def numericClassProbe (w : Int) (cls : Nat) : CanonGlobal :=
+  match Lean.Json.parse ("{\"id\":\"t\",\"year\":2025,\"adults\":[{\"wages\":" ++ toString w ++ ",\"employerRiskClass\":" ++ toString cls ++ "}]}") with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+
+def classProbeDues (w : Int) (cls : String) : List Int := (fam0.run [] (classProbe w cls) []).map (·.due)
+
+#guard classProbeDues 100000000 "" == [3700000, 2000000, 240000, 300000, 4000000]
+#guard classProbeDues 100000000 "I" == [3700000, 2000000, 240000, 300000, 4000000]
+#guard classProbeDues 100000000 "II" == [3700000, 2000000, 540000, 300000, 4000000]
+#guard classProbeDues 100000000 "III" == [3700000, 2000000, 890000, 300000, 4000000]
+#guard classProbeDues 100000000 "IV" == [3700000, 2000000, 1270000, 300000, 4000000]
+#guard classProbeDues 100000000 "V" == [3700000, 2000000, 1740000, 300000, 4000000]
+#guard jkkRate (numericClassProbe 100000000 5) 0 == some 174
+#guard (riskClassNotes (classProbe 100000000 "")).length == 1
+#guard (riskClassNotes (classProbe 100000000 "V")).isEmpty
+#guard classProbeDues 100000000 "9" == [3700000, 2000000, 300000, 4000000]
+#guard (riskClassNotes (classProbe 100000000 "9")).length == 1
+
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3700000, 2000000, 240000, 300000, 4000000]
 
 end IdGlobal.Social

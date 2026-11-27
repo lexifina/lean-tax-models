@@ -48,6 +48,9 @@ def perDependant : Int := 2000   -- art. 01.03.19
 def depThreshold : Int := 350000 -- art. 01.03.19
 def ircmRate : Int := 2000       -- art. 01.04.04
 
+def ircmBase (receipt : Int) : Int := toMultiple .down 1000 (pos receipt)
+def ircmDue (base : Int) : Int := divR .down (base * ircmRate) 10000
+
 /-- W5 pattern A: CNaPS worker 1 % (CNaPS rate table), on wages up to 8 x SME (CPS art. 37), SME 2025 Ar 262 680. -/
 def cnapsWorkerBp : Int := 100
 def sme2025 : Int := 262680
@@ -69,6 +72,17 @@ def person (w soc : Int) (deps : Nat) : Int :=
   let socAllowed := min (pos soc) (pct 1000 w)
   perPeriod 12 (fun m => irsaMonth m deps) (w - socAllowed)
 
+def familyAllowanceRecipient (household : Canon) : Option Nat :=
+  match household.raw.getObjVal? "mgFamilyAllowanceRecipient" >>= Lean.Json.getNat? with
+  | .ok 1 => some 0
+  | .ok 2 => some 1
+  | _ => none
+
+def taxWithDependantRecipient (household : Canon) (taxWith : Option Nat → Int) : Int :=
+  if household.adults.length != 2 then taxWith (some 0)
+  else if household.married then taxWith (familyAllowanceRecipient household)
+  else min (taxWith (some 0)) (taxWith (some 1))
+
 def out (c : Canon) : Out :=
   let deps := c.childrenUnder 21
   let socIn := (c.int? "cnapsEmployee").getD 0
@@ -86,12 +100,14 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := if useStat then stat.getD i 0 else socBy soc i
-  -- art. 01.03.19: the reduction goes to one spouse (the one receiving family allowances): taken as the one for
-  -- whom it is worth more (an election; elections.json)
-  let taxWith (j : Nat) : Int := sumInts ((c.adults.zip (List.range n)).map fun (a, i) => person a.wages (share i) (if i = j then deps else 0))
-  let tax := if n = 2 then min (taxWith 0) (taxWith 1) else taxWith 0
-  let ircm := pct ircmRate (pos c.interest)
+  let taxWith (recipient : Option Nat) : Int :=
+    sumInts ((c.adults.zipIdx).map fun (adult, index) => person adult.wages (share index)
+      (if some index == recipient then deps else 0))
+  let tax := taxWithDependantRecipient c taxWith
+  let ircm := ircmDue (ircmBase c.interest)
   let unsup :=
+    (if c.married && n == 2 && deps > 0 && (familyAllowanceRecipient c).isNone then
+      ["CDI art. 01.03.19: dependant reduction not computed without the spouse receiving family allowances; supply mgFamilyAllowanceRecipient as adult 1 or 2."] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (impôt sur les revenus IR) not modelled"] else []) ++
     (if c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["dividends, rental income and capital gains (IR, IRI) not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: retirement pensions are exempt (art. 01.03.03 2°); not added"] else []) ++

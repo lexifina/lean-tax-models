@@ -27,22 +27,47 @@ open TaxKernel
 /-- s. 200(a)(3)(A), annual, Liberian dollars. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (70000, 500), (200000, 1500), (800000, 2500)]
 
-def person (a : Adult) : Int × Int :=
-  let ti := pos (a.wages + a.selfEmployment)
+def personWithAdditionalIncome (adult : Adult) (additionalIncome : Int) : Int × Int :=
+  let ti := pos (adult.wages + adult.selfEmployment + additionalIncome)
   (sched.tax Rule.unitDown ti, ti)
 
-def out (c : Canon) : Out :=
-  let ps := c.adults.map person
-  let soc := (c.int? "nasscorpEmployee").getD 0
+def person (a : Adult) : Int × Int := personWithAdditionalIncome a 0
+
+def employeeContributionBases (c : Canon) : List Int :=
+  c.adults.zipIdx.map fun (_, owner) =>
+    let adult := (arrField c.raw "adults")[owner]?.getD Lean.Json.null
+    pos (intField adult "socialContributionAssessmentBase")
+
+def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out :=
+  let ps := c.adults.zipIdx.map fun (adult, owner) =>
+    personWithAdditionalIncome adult (gains[owner]?.getD 0 + pensions[owner]?.getD 0 + dividends[owner]?.getD 0)
+  let suppliedSocial := c.int? "nasscorpEmployee"
+  let bases := employeeContributionBases c
+  let coveredPay := sumInts bases
+  let assessed := suppliedSocial.isNone && coveredPay > 0
+  let soc := suppliedSocial.getD (coveredPay * 4 / 100)
+  let missingBase := (c.adults.zip bases).any fun (adult, base) => adult.wages > 0 && base == 0
+  let socialNotes :=
+    if !assessed then ["NASSCORP employee contribution: decree not reached (input nasscorpEmployee reported only)"]
+    else if missingBase then ["NASSCORP employee contribution: wages without an insurable earnings base are not assessed"]
+    else []
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: final withholding rules not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   Out.make c "LR" "LRD" (sumInts (ps.map (·.1))) (employeeSocial := pos soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.2))),
-      Out.dStr "note" "individual taxation; s. 200(a) table (standard deduction 70,000 as the zero bracket, s. 205(a)); LRD"])
-    (unsupported := unsup ++ ["NASSCORP employee contribution: decree not reached (input nasscorpEmployee reported only)",
+      Out.dStr "note" "individual taxation; s. 200(a) table (standard deduction 70,000 as the zero bracket, s. 205(a)); LRD"] ++
+      (if gains.any (· ≠ 0) then [Out.d "taxableInvestmentGain" (sumInts gains)] else []) ++
+      (if pensions.any (· ≠ 0) then [Out.d "taxablePrivatePension" (sumInts pensions)] else []) ++
+      (if dividends.any (· ≠ 0) then [Out.d "taxableDividend" (sumInts dividends),
+        Out.dStr "taxableDividendStatute" "LRC ss. 200(a)(3)(A), 201(b)(3) and 201(c)"] else []) ++
+      (if assessed then [Out.d "nasscorpEmployeeAssessmentBase" coveredPay,
+        Out.dStr "nasscorpEmployeeStatute" "Executive Law s. 89.16(a), (f) and (g); NASSCORP General Regulations 2023 reg. 15 and Schedule I(b)"] else []))
+    (unsupported := unsup ++ socialNotes ++ [
       "business income taxed on the same table without business deductions", "amounts paid in US dollars must be converted to LRD by the user"])
+
+def out (c : Canon) : Out := outWithAnnualIncome c [] [] []
 
 def country : Country := { code := "LR", name := "Liberia (Revenue Code 2000 as amended)", currency := "LRD", year := "2025", compute := out }
 

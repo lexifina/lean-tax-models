@@ -1,48 +1,46 @@
 import TaxKernel.Global2
 
-/-! # HN: impuesto de tradición de inmuebles (1,5 % of the transfer value), kernel 2.15.0 property facts
+/-!
+# Honduras: immovable-property transfer tax evidence boundary, 2025 and 2026
 
-2026-11-23 (research HN 17). Source (secondary): Deloitte Honduras Highlights 2025 and 2026
-(both read, the same text): "The transfer of immovable property for consideration is subject to a transfer tax
-equal to 1.5% of the transfer value."; no stamp duty. The statute's text was not read: the same rule in 2025 and 2026.
+Official SAR Decreto 17-2010 art. 46 (La Gaceta 32,193, 22 April 2010),
+https://www.sar.gob.hn/download/decreto-17-2010-no-32193-del-22-de-abril-de-2010-contentivo-de-la-ley-de-fortalecimiento-de-los-ingresos-equidad-social-y-racionalizacion-del-gasto-publico-mediante-la-cual-se-reforman-los-articu/
+SHA256
+cf241bdeefb08e49debedaff387b1d3abef8a79cba236e830125fe9626b93b59:
+"Este impuesto se debe pagar sobre el valor de mercado o valor catastral, el que sea
+mayor. Cuando no exista valor catastral, se debe pagar sobre el valor declarado."
 
-Input (`"property"`, API.md §4e.17): `transfers[]` (`price`). Who bears it was not read: booked to the buyer; a sale
-(`"role": "seller"`) is listed, not computed. Exemptions not read. -/
+Official SAR Código 152 filing aid, PDF created 29 June 2026,
+https://www.sar.gob.hn/download/ayuda-declaracion-de-impuesto-sobre-tradicion-de-bienes-inmuebles-codigo-152-2/
+SHA256
+956a93e1a671ff802e0b5627cdf26138ea30a020cba21915f2556c6a23149d35:
+"El monto del Impuesto de Tradición de Bienes Inmuebles será de uno y medio por
+ciento (1.5%) del valor de la transacción" and "El tradente del inmueble, a cuyo cargo
+estará el pago del impuesto". This is 2026 authority guidance, not a 2025 rate notice.
+
+Conditions: an onerous immovable transfer is represented by `property.transfers`;
+the entity's seller role is an input. The law's choice of market, cadastral or declared
+value, the acts/contracts discussed with exemptions in Decreto 82-2004 art. 140,
+and the refund after a justified rescission within six months are not all modelled.
+That 2004 provision and a 2025 rate publication have not been read in full. No
+buyer charge is established. Seller liability is listed without a calculated amount
+on both year keys until the remaining conditions can be stated precisely.
+-/
 
 namespace HnGlobal.RealProperty
 open TaxKernel TaxKernel.Global
 
 def name : String := "4400 impuesto de tradición de inmuebles"
 
-def levies : List PropertyLevy := []
+def pending (year : Nat) : TransferLevy :=
+  { tax := "Impuesto de tradición de inmuebles"
+    side := .seller
+    unpriced := some (if year == 2026 then
+      "seller is liable under SAR Código 152 guide; valuation and Decreto 82-2004 art. 140 exemption conditions remain unread"
+      else "seller is liable under the later SAR guide; 2025 rate and exemption conditions remain unread") }
 
-def statute : String := "impuesto de tradición de inmuebles: 1,5 % of the transfer value of immovable property transferred for consideration (Deloitte Honduras Highlights 2025 and 2026; statute not read; booked to the buyer)"
+def family : Family := propertyLevyFamily name [] []
 
-def transfers : List TransferLevy :=
-  [{ tax := "Impuesto de tradición de inmuebles (1,5 %)", rate := { bands := [{ rateNum := 15 }], rateDen := 1000 }, statute := statute },
-   { tax := "Impuesto de tradición de inmuebles (1,5 %)", side := .seller,
-     unpriced := some "who bears the tax was not read: booked to the buyer", statute := statute }]
-
-def family : Family := propertyLevyFamily name levies transfers
-
-def notes (g : CanonGlobal) : List String := propertyLevyNotes levies transfers g
-
-def t (s : String) : CanonGlobal :=
-  match Lean.Json.parse s with
-  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
-  | .error _ => default
-def hh (y : Nat) (prop : String) : CanonGlobal :=
-  t ("{\"id\":\"h\",\"year\":" ++ toString y ++ ",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]}" ++
-     (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
-def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
--- 1,5 % of 1 000 000 = 15 000 in both years; rounded down (1,5 % of 333 333 = 4 999,995 -> 4 999)
-#guard dues (hh 2025 "{\"transfers\":[{\"price\":1000000,\"date\":\"2025-06-01\"}]}") == [15000]
-#guard dues (hh 2026 "{\"transfers\":[{\"price\":1000000}]}") == [15000]
-#guard dues (hh 2026 "{\"transfers\":[{\"price\":333333}]}") == [4999]
--- a sale: not computed, listed; no property input: nothing, listed
-#guard dues (hh 2025 "{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}") == []
-#guard (notes (hh 2025 "{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}")).length == 1
-#guard dues (hh 2025 "") == []
-#guard (notes (hh 2025 "")).length == 1
+def notes (g : CanonGlobal) : List String := propertyLevyNotes [] [pending g.year] g
 
 end HnGlobal.RealProperty

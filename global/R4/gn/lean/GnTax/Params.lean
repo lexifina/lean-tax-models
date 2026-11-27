@@ -8,7 +8,7 @@ Sources (copies in `../src/`), from the Journal officiel of the Secrétariat gé
 * Code général des impôts, Loi ordinaire L/2021/032/AN, "Promulguée par Décret D/2021/236/PRG/SGG du 21 Juillet 2021",
   "Code applicable à partir du 1er Janvier 2022".
 * Loi L/2024/023/CNT portant loi de finances pour l'année 2025 (scanned, OCR):
-  22 pages of budget articles, no amendment of the CGI.
+  Art. 13 amends CGI art. 72 I on the withholding remittance deadline; later amendments remain under review.
 * The lois de finances 2022-2024 were NOT read for CGI amendments: arts. 57-69 and 189-191 are taken in their 2021
   wording (access B).
 -/

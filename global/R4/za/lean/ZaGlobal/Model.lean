@@ -20,8 +20,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   (({ (GlobalModel.ofCountry ZaTax.country) with
-    families := [vat, excise, corporate, stt, healthPromotionLevy, uif, sdl, transferDuty, capeTownPropertyFamily, estateDuty, donationsTax, divTax], unsupported, absent := absentList,
-    notes := ["South Africa 2025 (R4): Rates and Monetary Amounts and Amendment of Revenue Laws Acts 21 of 2018, 19 of 2023, 45 of 2024 and 3 of 2026 (official PDFs from sars.gov.za, Government Gazette prints); SARS rate pages for the dividends tax", "Recurrent municipal property rates use the 2025/26 City of Cape Town reference schedule only; other municipalities, pensioner/indigent rebates, and owner-category concessions are not represented"] } : GlobalModel).withStack [zaCgt]).withCustoms [tariff]
+    families := [vat, excise, corporate, stt, healthPromotionLevy, uif, sdl, transferDuty, estateDuty, donationsTax, divTax], unsupported, absent := absentList,
+    notes := ["South Africa 2025 (R4): Rates and Monetary Amounts and Amendment of Revenue Laws Acts 21 of 2018, 19 of 2023, 45 of 2024 and 3 of 2026 (official PDFs from sars.gov.za, Government Gazette prints); SARS rate pages for the dividends tax"] } : GlobalModel).withStack [zaCgt]).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

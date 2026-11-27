@@ -71,6 +71,8 @@ def socialInsurance (wages : Int) : Int := perPeriod 12 siMonth (pos wages)
 #guard siMonth 10000 = 1100 ∧ siMonth 20000 = 1595 ∧ siMonth 1000 = 253
 #guard socialInsurance 120000 = 13200 ∧ socialInsurance 600000 = 19140
 
+/- Law 91/2005 art. 12(1): “لا تخضع للضريبة: 1 - المعاشات”.
++   The pension input is excluded from income tax; the legacy calculation already does this. -/
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let rs := c.adults.map fun a =>
@@ -80,8 +82,7 @@ def out (c : Canon) : Out :=
   Out.make c "EG" "EGP" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "socialInsurance" (sumInts (rs.map (·.2.2)))])
     (unsupported := ["Universal Health Insurance Law 2/2018 employee contribution not reached",
-      "rental income, dividends, interest and capital gains not modelled; excluded",
-      "pensions not modelled"])
+      "rental income, dividends, interest and capital gains not modelled; excluded"])
 
 def country : Country := { code := "EG", name := "Egypt (Income Tax Law 91/2005 as amended by Law 7/2024)", currency := "EGP", year := "2025", compute := out }
 

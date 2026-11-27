@@ -27,10 +27,13 @@ def rules : List ExciseRule :=
 https://bo.dsaj.gov.mo/bo/i/99/50/lei04.asp
 For imported non-rice spirit beverages, cifValue certifies the complete legal
 CIF/Macao import value; quantity is millilitres. cigarsKg and manufacturedTobaccoKg
-certify the table's tobacco class and quantity in thousandths of kilogram. -/
+certify the table's tobacco class and quantity in thousandths of kilogram.
+The tobacco table remains in force in 2026 (official annotated act read
+26 November 2026); Law 15/2026 art. 7 commences 1 September 2027. -/
 def qualifiedExcise2025 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
-    if g.year == 2025 && s.amount >= 0 && s.quantity >= 0 && x.imported &&
+    if (g.year == 2025 || (g.year == 2026 && s.good == .tobaccoOther)) &&
+       s.amount >= 0 && s.quantity >= 0 && x.imported &&
        ((s.good == .spirits && x.sub == "cifValue" && s.abvBp >= 0 && s.abvBp <= 10000) ||
         (s.good == .tobaccoOther && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then
       let due := if s.good == .spirits then
@@ -50,7 +53,7 @@ def absent : List Absent :=
 def notes : List String := ["CN-MO 5121: imposto de consumo on cigarettes and on drinks of 30 % vol or more (MOP 20 per litre; the 10 % on CIF not computed), Lei n.º 4/99/M Grupos II and III"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther && !(g.year == 2025 && x.imported && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then ["imposto de consumo: cigars (MOP 4 326/kg) and other manufactured tobacco (MOP 600/kg) not computed (incomplete)"] else [])
+  (if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther && !((g.year == 2025 || g.year == 2026) && x.imported && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then ["imposto de consumo: cigars (MOP 4 326/kg) and other manufactured tobacco (MOP 600/kg) not computed (incomplete)"] else [])
   ++ (if (consumptionX g).any (fun (s,x) => s.good == .spirits && !(g.year == 2025 && x.imported && x.sub == "cifValue")) then ["imposto de consumo: the 10 % on the CIF value of drinks of 30 % vol or more not computed (no CIF value in the input); MOP 20 per litre charged"] else [])
 
 #guard absent.length == 1

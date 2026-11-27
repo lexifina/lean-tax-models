@@ -51,8 +51,8 @@ def gi (w : Nat) (items : List Income) : CanonGlobal :=
 #guard (imrDiv.run [] (gi 12000000 [{ kind := .dividend, amount := 10000000 }]) []).map (·.due) == [2000000]
 -- interest on top of the dividends: 21 400 000 -> 31 400 000 crosses into the 30 % band: 2 970 000
 #guard (capF26.run [] (gi 12000000 [{ kind := .dividend, amount := 10000000 }, { kind := .interest, amount := 10000000 }]) []).map (·.due) == [1500000, 2970000]
--- no wages: 10 000 000 of interest alone: 58 320 + 15 % of 8 056 000 = 1 266 720
-#guard (capF26.run [] (gi 0 [{ kind := .interest, amount := 10000000 }]) []).map (·.due) == [1266720]
+-- no wages: 10 000 000 of interest alone: 58 320 + 15 % of 8 056 000 = 1 266 720; article 150 rounds to 1 266 700
+#guard (capF26.run [] (gi 0 [{ kind := .interest, amount := 10000000 }]) []).map (·.due) == [1266700]
 #guard capF26.name == imrDiv.name && intF26.name == imrInt.name
 #guard (intF26.run [] (gi 0 [{ kind := .interest, amount := 10000000 }]) []).length == 0
 

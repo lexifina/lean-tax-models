@@ -41,7 +41,18 @@ def tenElectric : VehicleTax :=
     fuels := [.electric, .hybrid, .pluginHybrid, .hydrogen], occasion := .registration, level := .state,
     statute := "Código Fiscal CDMX art. 161 BIS 10: electric motorcycles and automobiles, also with a combustion or hydrogen engine: 0 %" }
 
-def tenTs : List VehicleTax := tenElectric :: (tenMonths tenCar ++ tenMonths tenMoto ++ tenMonths tenPickup)
+/-- Código Fiscal CDMX art. 160, official SCJN texts (27-12-2024 and 08-10-2026):
+"siempre que su domicilio se encuentre en la Ciudad de México".
+The vehicle region states the owner's vehicle-tax jurisdiction. Source hashes and
+both-year conditions: owners/MX/VEHICLE_LAW_READ.md. -/
+def tenTs : List VehicleTax :=
+  (tenElectric :: (tenMonths tenCar ++ tenMonths tenMoto ++ tenMonths tenPickup)).map
+    fun t => { t with region := "CDMX" }
+
+def tenScopeNotes (g : CanonGlobal) : List String :=
+  g.vehicles.zipIdx.filterMap fun (v, k) =>
+    if v.region == "CDMX" then none else
+    some s!"tenencia (CDMX), vehicle {k + 1}: {if v.region.isEmpty then "owner domicile region not stated" else "owner domicile region " ++ v.region ++ " outside CDMX"}; no CDMX charge (Código Fiscal art. 160); other states' vehicle taxes not modelled"
 
 def tenF : Family := vehicleTaxFamily "tenencia (CDMX)" tenTs
 
@@ -52,7 +63,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (if true then ["Transfer, stamp and recurrent property taxes: statute not reached in a dated form (incomplete): not computed"] else []) ++ (if !g.vehicles.isEmpty then ["tenencia (CDMX): every vehicle taken as held by an owner domiciled in Mexico City (Código Fiscal CDMX art. 160; other States' taxes not modelled); value taken as the valor total without IVA; the yearly 100 % subsidy for vehicles up to $250,000 (an administrative resolution) not applied; trucks and buses (161 BIS 5 II by gross weight) not computed"] else []) ++ (if g.vehicles.any (fun v => v.firstRegYear != 2025) then ["tenencia (CDMX): vehicles first registered before 2025 (or without firstRegYear): used-vehicle tax (161 BIS 13, 15: value x depreciation x INPC factor of 161 BIS 1; 161 BIS 16 cuotas of the 27 Dec 2024 decree) not computed (incomplete)"] else []) ++ vehicleTaxUnknown "tenencia (CDMX)" tenTs g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (if true then ["Transfer, stamp and recurrent property taxes: statute not reached in a dated form (incomplete): not computed"] else []) ++ (if !g.vehicles.isEmpty then ["tenencia (CDMX): vehicle region CDMX interpreted as the owner's fiscal domicile (Código Fiscal CDMX art. 160; other States' taxes not modelled); value taken as the valor total without IVA; the yearly 100 % subsidy for vehicles up to $250,000 (an administrative resolution) not applied; trucks and buses (161 BIS 5 II by gross weight) not computed"] else []) ++ (if g.vehicles.any (fun v => v.firstRegYear != 2025) then ["tenencia (CDMX): vehicles first registered before 2025 (or without firstRegYear): used-vehicle tax (161 BIS 13, 15: value x depreciation x INPC factor of 161 BIS 1; 161 BIS 16 cuotas of the 27 Dec 2024 decree) not computed (incomplete)"] else []) ++ vehicleTaxUnknown "tenencia (CDMX)" tenTs g
 
 -- new petrol car bought in March 2025 for 400.000 (without IVA): 3 % = 12.000; x 0.83 = 9.960
 #guard ((tenMonths tenCar).getD 2 tenCar).amount 2025 { value := 400000, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 3, newReg := true } == 9960
@@ -63,8 +74,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if true th
 -- pick-up June, 500.000: 0.245 % = 1.225; x 0.58 = 710.5
 #guard ((tenMonths tenPickup).getD 5 tenPickup).amount 2025 { kind := "pickup", value := 500000, fuel := .diesel, firstRegYear := 2025, firstRegMonth := 6, newReg := true } == 710
 #guard tenElectric.amount 2025 { value := 900000, fuel := .electric, firstRegYear := 2025, firstRegMonth := 4, newReg := true } == 0
-#guard (tenTs.filter (·.computes 2025 { value := 400000, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 3, newReg := true })).length == 1
-#guard (tenTs.filter (·.computes 2025 { value := 400000, fuel := .petrol, firstRegYear := 2025, newReg := true })).isEmpty
-#guard (tenTs.filter (·.computes 2025 { value := 400000, fuel := .electric, firstRegYear := 2025, newReg := true })).length == 1
+#guard (tenTs.filter (·.computes 2025 { region := "CDMX", value := 400000, fuel := .petrol, firstRegYear := 2025, firstRegMonth := 3, newReg := true })).length == 1
+#guard (tenTs.filter (·.computes 2025 { region := "CDMX", value := 400000, fuel := .petrol, firstRegYear := 2025, newReg := true })).isEmpty
+#guard (tenTs.filter (·.computes 2025 { region := "CDMX", value := 400000, fuel := .electric, firstRegYear := 2025, newReg := true })).length == 1
 
 end MxGlobal.Transfers

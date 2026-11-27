@@ -26,7 +26,7 @@ import MtTax.Params
   apprenticeship, personally or through a cohabiting spouse (art. 90A(9)). Declaring all own part-time
   income on the ordinary return under art. 90A(2) restores the ordinary computation.
 * Credits: personal retirement scheme 25 % of contributions, max €750 per person (S.L. 123.163 r. 8),
-  `pensionContributions` split equally between spouses.
+  The household total `pensionContributions` is split equally unless a dated allocation by certified contributor is supplied.
 * Class One (employees) and Class Two (self-occupied) contributions: weekly, SSA Tenth Schedule; Children's
   Allowance: SSA art. 76, Fourteenth Schedule Part VI, children under 16, household income net of contributions.
 -/
@@ -510,6 +510,7 @@ structure Result where
   prsUsed : Int
   divTaxable : Int := 0
   assessedDivCredit : Option Int := none
+  custodyParentRate : Bool := false
   pensionRebateUsed : Int := 0
   employmentDeduction : Int := 0
   educationFees : Int := 0
@@ -638,6 +639,14 @@ def educationFees (c : Canon) (payer : Nat) : Int :=
 
 def feeAdjustedBase (amount fees : Int) : Int := if fees == 0 then amount else pos (amount - fees)
 
+def firstRetirementPayment? (c : Canon) : Option Int := do
+  guard ((c.year == 2025 || c.year == 2026) && c.adults.length == 2 && c.pensionContributions > 0)
+  let record ← (c.raw.getObjVal? "mtRetirementPayerAllocation").toOption
+  guard (feeNat? record "contributionYear" == some c.year)
+  let paid ← feeNat? record "firstAdultEuros"
+  guard ((paid : Int) ≤ c.pensionContributions)
+  return Int.ofNat paid
+
 def beforePensionRebate (c : Canon) (o : Options) : Result :=
   let oth := other c o
   let settle := (c.year == 2025 || c.year == 2026) && !(c.isCouple && c.married && o.separate)
@@ -646,15 +655,16 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
   -- qualifying contributions, “may not exceed seven hundred and fifty euro (€750)” per individual.
   let credit := fun (adult : Adult) amount =>
     if (c.year == 2025 || c.year == 2026) && adult.age < 18 then 0
-    else if settle then assessmentCents (min (prsCap * 100) (pos amount * prsRateBp / 100))
+    else if c.year == 2025 || c.year == 2026 then assessmentCents (min (prsCap * 100) (pos amount * prsRateBp / 100))
     else prsCredit amount * 100
   match c.adults with
   | [a, b] =>
     let ((q1, t1), (q2, t2)) := couplePartTime c o a b
     let e1 := earn c.year a q1
     let e2 := earn c.year b q2
-    let pc1 := credit a (half1 c.pensionContributions)
-    let pc2 := credit b (half2 c.pensionContributions)
+    let firstPayment := (firstRetirementPayment? c).getD (half1 c.pensionContributions)
+    let pc1 := credit a firstPayment
+    let pc2 := credit b (c.pensionContributions - firstPayment)
     let ptc := t1 + t2
     let education1 := educationFees c 1
     let education2 := educationFees c 2
@@ -701,13 +711,13 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
       let r1 := afterCredits x1 (pc1 + rebate1) d1
       let r2 := afterCredits x2 (pc2 + rebate2) d2
       let settleCombined := (c.year == 2025 || c.year == 2026) && c.married && o.separate &&
-        a.pension == 0 && b.pension == 0 && c.pensionContributions == 0 && c.dividends == 0 &&
-        oth.flatCents == 0 && ptc == 0
+        a.pension == 0 && b.pension == 0 && pc1 ≤ x1 && pc2 ≤ x2
       let progressive := if settleCombined then assessmentCents (x1 + x2) else x1 + x2
-      { incomeTaxCents := if settleCombined then progressive else r1 + r2 + oth.flatCents + ptc,
+      let dividendCredit := if settleCombined then assessmentCents dc else dc
+      { incomeTaxCents := (if settleCombined then progressive - pc1 - pc2 - dividendCredit else r1 + r2) + oth.flatCents + ptc,
         progressiveCents := progressive, partTimeCents := ptc,
         chargeable := [ci1, ci2], tables := [family1.table, family2.table],
-        prsUsed := min (pos x1) pc1 + min (pos x2) pc2, divTaxable := dt, assessedDivCredit := some dc,
+        prsUsed := min (pos x1) pc1 + min (pos x2) pc2, divTaxable := dt, assessedDivCredit := some dividendCredit,
         pensionRebateUsed := rebate1 + rebate2,
         employmentDeduction := relief1 + relief2, educationFees := education1 + education2 }
   | a :: _ =>
@@ -717,13 +727,18 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
     let relief := employmentDeduction c o 0 a tb q1
     let ciX := earn c.year a q1 + oth.declared - relief
     let education := educationFees c 1
-    let dt := divTaxable o.unlisted tb (ciX - education) oth.divGross
+    let fullIncome := feeAdjustedBase (ciX + oth.divGross) education
+    let custodyParentRate := c.year == 2026 && tb == .married && family.enhanced ≥ 2 &&
+      taxCentsYK c.year false family.enhanced .parent fullIncome < taxCents .married fullIncome
+    let applied := if custodyParentRate then .parent else tb
+    let dt := divTaxable o.unlisted applied (ciX - education) oth.divGross
     let ci := feeAdjustedBase (ciX + dt) education
-    let tx := assessed (taxCentsYK c.year false family.enhanced tb ci)
+    let tx := assessed (taxCentsYK c.year false family.enhanced applied ci)
     let dc := assessed (dt * 35)
     let pc := credit a c.pensionContributions
     { incomeTaxCents := afterCredits tx pc dc + oth.flatCents + t1, progressiveCents := tx,
-      partTimeCents := t1, chargeable := [ci], tables := [tb], prsUsed := min (pos tx) pc, divTaxable := dt,
+      partTimeCents := t1, chargeable := [ci], tables := [applied], custodyParentRate := custodyParentRate,
+      prsUsed := min (pos tx) pc, divTaxable := dt,
       assessedDivCredit := some dc, employmentDeduction := relief, educationFees := education }
   | [] => { incomeTaxCents := 0, progressiveCents := 0, partTimeCents := 0, chargeable := [], tables := [],
             prsUsed := 0 }
@@ -878,9 +893,19 @@ def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Na
   guard ((lastWeek : Int) ≤ contribWeeks year && toEuro gross == adult.wages)
   return (toEuro employee, toEuro employer)
 
+def article31Pension (household : Canon) (adult : Adult) (index : Nat) : Int :=
+  if household.year != 2025 && household.year != 2026 then 0 else
+    let person := ((arrField household.raw "adults")[index]?).getD .null
+    let award := (feeNat? person "mtArticle31SurvivorPension").getD 0
+    if (award : Int) ≤ adult.pension then award else 0
+
 def outWith (args : List String) (c : Canon) : Out :=
-  let o := applicableComputation c (if args.contains "--euromod" then euromodOptions c else options c)
-  let r := compute c o
+  let classified := c.adults.zipIdx.map fun (adult, index) => (adult, article31Pension c adult index)
+  let exempt := sumInts (classified.map (·.2))
+  let forTax := if exempt == 0 then c else
+    { c with adults := classified.map fun (adult, award) => { adult with pension := adult.pension - award } }
+  let o := applicableComputation forTax (if args.contains "--euromod" then euromodOptions forTax else options forTax)
+  let r := compute forTax o
   let oth := other c o
   let ss := c.adults.map (projectedSocialY c.year)
   let ordinaryC1 := sumInts (ss.map (·.c1))
@@ -907,8 +932,8 @@ def outWith (args : List String) (c : Canon) : Out :=
     let weekly := caWeeklyPerChildCentsY c.year (if caNmwFloorCentsApplies c.year means employment then 0 else means)
     toEuro (max 0 (contribWeeks c.year * Int.ofNat n16 - Int.ofNat excludedWeeks) * weekly)
   let isMarriedCouple := c.married && c.isCouple
-  let tJoint := incomeTax c { o with separate := false }
-  let tSep := incomeTax c { o with separate := true }
+  let tJoint := incomeTax forTax { o with separate := false }
+  let tSep := incomeTax forTax { o with separate := true }
   let statedAllocation := isMarriedCouple && (c.year == 2025 || c.year == 2026) &&
     (responsibleSpouse c == 1 || responsibleSpouse c == 2 ||
      (arrField c.raw "adults").any (fun person => intField person "mtDirectorFees" > 0))
@@ -920,7 +945,7 @@ def outWith (args : List String) (c : Canon) : Out :=
   Out.make c "MT" "EUR" (toEuro r.incomeTaxCents) (employeeSocial := c1 + c2) (benefits := ca + eventGrant + coursePayment)
     (detail := [Out.d "taxableIncome" (sumInts r.chargeable),
                 Out.d "taxBeforeCredits" (toEuro r.progressiveCents),
-                Out.dStr "tables" (String.intercalate "; " (r.tables.map Table.name)),
+                Out.dStr "tables" (if r.custodyParentRate then "parent (art. 56(1)(b)(v))" else String.intercalate "; " (r.tables.map Table.name)),
                 Out.d "interestFinalTax" oth.interestWht, Out.d "rentFinalTax" oth.rentFinal,
                 Out.d "partTimeTax" (toEuro r.partTimeCents),
                 Out.d "dividendGrossDeclared" oth.divGross, Out.d "dividendGrossTaxable" r.divTaxable,
@@ -928,6 +953,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                 Out.d "prsCreditUsed" (toEuro r.prsUsed),
                 Out.d "class1" c1, Out.d "class2" c2, Out.d "childrensAllowance" ca,
                 Out.dBool "separateComputation" (isMarriedCouple && o.separate)] ++ couple ++
+               (if exempt > 0 then [Out.d "article31PensionExempt" exempt] else []) ++
                (if r.educationFees > 0 then [Out.d "educationFeeDeduction" r.educationFees] else []) ++
                (if suppliedPayroll then [Out.d "classOnePayrollsUsed" (Int.ofNat (payrolls.filterMap id).length)] else []) ++
                (if (c.year == 2025 || c.year == 2026) && o.rentFinal && (c.raw.getObjVal? "mtRentalLeases").isOk then
@@ -941,6 +967,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
+      (if exempt > 0 then ["S.L.123.21 rule 2 and Schedule: the stated Cap.318 article 31 award remains in receipts but is not taxable pension income. Benefit entitlement and payment are not determined."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && children.any (fun child =>
         let award := (child.getObjVal? "mtChildAllowanceExclusion").toOption.getD .null
         feeNat? award "finalisedWeeks" != some 0 && ["basis", "awardYear", "finalisedWeeks"].any (fun key => (award.getObjVal? key).isOk)) then
@@ -989,7 +1016,9 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if (c.year == 2025 || c.year == 2026) && isMarriedCouple && o.separate then
         ["Article 50 computations charged to the responsible spouse retain aggregate rounding; separate-return settlement is not modelled."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && c.pensionContributions > 0 then
-        ["Retirement contributions are treated as certified qualifying payments; age is the age at payment. A two-adult household total does not identify the contributor and is split equally."] else []) ++
+        [if (firstRetirementPayment? c).isSome then
+          "Cap.123 art.57 and S.L.123.163 rr.4-8: the dated allocation identifies each adult's contributions on the licence holder's certificate, not whose assets funded them. Each has a separate credit limit. Age is the age at payment."
+         else "Retirement contributions are treated as certified qualifying payments; age is the age at payment. A two-adult household total does not identify the contributor and is split equally."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && c.interest > 0 then
         ["Resident household: interest not identified as qualifying in mtInterestSources enters ordinary assessment. Non-resident exemptions, foreign remittance, bearer-account relief and credits on an article 42 determination are not computed."] else []))
 

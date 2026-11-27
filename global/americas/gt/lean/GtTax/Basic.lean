@@ -1,28 +1,45 @@
 import TaxKernel.World
 
 /-!
-# Guatemala 2025: Impuesto Sobre la Renta, rentas del trabajo en relacion de dependencia (Decreto 10-2012, Libro I)
+# Guatemala 2025 & 2026: Impuesto Sobre la Renta de personas individuales (Decreto 10-2012, Libro I)
 
-Source: Decreto Numero 10-2012, Ley de Actualizacion Tributaria, SAT's annotated text (reform notes up to Decreto
-19-2013) `portal.sat.gob.gt/portal/descarga/1899/legislacion-tributaria/18261/decreto-numero-10-2012-ley-de-actualizacion-tributaria.pdf`,
-copy of 2022-07-02 (
-sha256 5433ea7389e70091...). Arts. 72 (base imponible: Q 48.000 personal expenses without proof + up to Q 12.000 of
-VAT paid, IGSS contributions, donations up to 5 % of renta bruta, life insurance), 73 (5 % up to Q 300.000; Q 15.000
-+ 7 % above), 92 (capital income 10 %), 93 (dividends 5 %). No reform note on arts. 72-73 in that text; reforms after
-2022 were not checked (access B).
-W5: art. 70 "Rentas exentas. Están exentas del impuesto: ... 5. El aguinaldo hasta el cien por ciento
-(100%) del sueldo o salario ordinario mensual. 6. La bonificación anual ... (bono 14) ... hasta el cien por ciento (100%)
-del sueldo o salario ordinario mensual" (src/d10_2012.txt, sha256 4610b593…). The annual wage does not say whether it
-holds them: input `gtFourteenPays` (default false: none in `wages`); true = `wages` is fourteen equal payments (twelve
-monthly salaries, the aguinaldo and Bono 14 of one monthly salary each), and two monthly salaries (2 x wages / 14) are
-exempt.
-W5 pattern A (2026-11-20): when `gtIgss` is not given, each adult's employee IGSS contribution is computed from the
-Junta Directiva agreements (IGSS's own consolidated copies on igssgt.org): Acuerdo 410 (Enfermedad y
-Maternidad, rev. 2018) art. 62 b) "Los trabajadores, el 2 % de su salario"; Acuerdo 1002 (Accidentes) art. 46 b) "Los
-trabajadores afiliados, el 1% de su salario" (on "los salarios mensuales totales, cualesquiera que sean sus
-denominaciones"); Acuerdo 1124 (Invalidez, Vejez y Sobrevivencia, rev. 13 Sep 2021) art. 40 b) "Los trabajadores
-afiliados, el 1.83% de sus salarios": 4.83 % of all wages, no ceiling, deducted under art. 72 as before. A given
-`gtIgss` still wins; `"w5Contrib": false` restores the earlier default (0).
+Primary official source: Decreto Número 10-2012, Ley de Actualización Tributaria, SAT consolidated text captured
+2026-04-17 (`https://portal.sat.gob.gt/portal/descarga/1899/legislacion-tributaria/78389/decreto-no-10-2012-ley-de-actualizacion-tributaria-2.pdf`,
+SHA-256
+`e2de77e5e36d616bc8a856e4fc931df952734c04ea0783479026020c8f2768d8`; also 2022-07-02 capture SHA-256 `5433ea7389e70091…`),
+in force for both 2025 and 2026:
+* **Art. 2**: cedular categories ("1. Las rentas de las actividades lucrativas. 2. Las rentas del trabajo. 3. Las rentas
+  del capital y las ganancias de capital. ... el impuesto se liquida en forma separada, conforme a cada uno de los
+  títulos de este libro").
+* **Rentas del trabajo en relación de dependencia (Título III)**:
+  - **Art. 70**: "Están exentas del impuesto: ... 5. El aguinaldo hasta el cien por ciento (100%) del sueldo o salario
+    ordinario mensual. 6. La bonificación anual ... (bono 14) ... hasta el cien por ciento (100%) del sueldo o salario
+    ordinario mensual. 7. Las pensiones, jubilaciones o montepíos que devengaren las personas individuales o sus
+    beneficiarios ... y cualesquiera otra persona individual o jurídica que pague o acredite directamente a personas
+    mayores de edad o incapacitados definitivamente para el trabajo". Input `gtFourteenPays` (default false): when true,
+    `wages` is fourteen equal payments and two monthly salaries (`2 x wages / 14`) are exempt.
+  - **Art. 72**: base imponible: a) Q.48,000 personal expenses without proof + up to Q.12,000 VAT paid (`gtVatPaid`);
+    b) proven donations (capped at 5 % of renta bruta for non-state entities); c) "Las cuotas por contribuciones al
+    Instituto Guatemalteco de Seguridad Social, al Instituto de Previsión Militar y al Estado y sus instituciones por
+    cuotas de regímenes de previsión social"; d) non-cash-value life insurance.
+  - **Art. 73**: 5 % up to Q.300,000; Q.15,000 + 7 % on the excess above Q.300,000.
+* **Rentas de actividades lucrativas de personas individuales (`selfEmployment`, Título II)**:
+  - **Art. 10 num. 7 & Art. 12**: resident individuals deriving income from "ejercicio de profesiones, oficios y artes"
+    or business activities are taxpayers of Título II.
+  - **Art. 14 & Art. 50**: default inscription when no regime is stated ("de lo contrario la Administración Tributaria
+    los inscribirá en el Régimen Sobre las Utilidades de Actividades Lucrativas") -> **Art. 36** "veinticinco por ciento
+    (25%)" on net taxable income (`pos a.selfEmployment`). When `"regime": "opcionalSimplificado"` is elected ->
+    **Arts. 43-45** (5 % up to Q.30,000/month = Q.360,000/year; Q.18,000/year + 7 % above).
+* **Rentas de capital y ganancias de capital (Título IV)**:
+  - **Art. 88 num. 1 & Art. 92**: movable capital income (`interest`) and capital gains (`capitalGains`) at "diez por
+    ciento (10%)".
+  - **Art. 88 num. 2 & Art. 92**: immovable capital income (`rentalIncome`) base = gross rent "menos un treinta por
+    ciento (30%) de esa renta en concepto de gastos, salvo prueba en contrario", taxed at "diez por ciento (10%)"
+    (effective 7 % on gross non-habitual rent).
+  - **Art. 93**: dividends "cinco por ciento (5%)".
+* **Employee IGSS (`employeeSocial`)**: when `gtIgss` is not given, computed from IGSS Junta Directiva Acuerdos
+  Acuerdo 410 art. 62 b) 2 % + Acuerdo 1002 art. 46 b) 1 % + Acuerdo 1124
+  art. 40 b) 1.83 % = 4.83 % of wages, no ceiling, deducted under art. 72 c).
 -/
 
 namespace GtTax
@@ -32,11 +49,16 @@ open TaxKernel
 el excedente de Q.300,000.00". -/
 def art73 : List CumRow := [⟨0, 0, 500⟩, ⟨300000, 15000, 700⟩]
 def art73Bands : Schedule := Schedule.ofList [(0, 500), (300000, 700)]
-/-- Art. 72 a): "Hasta sesenta mil Quetzales (Q.60,000.00), de los cuales cuarenta y ocho mil Quetzales (Q.48,000.00)
-corresponden a gastos personales sin necesidad de comprobacion alguna; y, doce mil Quetzales (Q.12,000.00) que podra
-acreditar por el Impuesto al Valor Agregado pagado". -/
+/-- Art. 44-45 (Régimen Opcional Simplificado annualised over 12 months): 5 % to Q.360,000; Q.18,000 + 7 % above. -/
+def art44Annual : List CumRow := [⟨0, 0, 500⟩, ⟨360000, 18000, 700⟩]
+/-- Art. 36 (Régimen Sobre las Utilidades): "veinticinco por ciento (25%)". -/
+def utilidadesRate : Int := 2500
+/-- Art. 72 a): "cuarenta y ocho mil Quetzales (Q.48,000.00) corresponden a gastos personales sin necesidad de
+comprobación alguna; y, doce mil Quetzales (Q.12,000.00) que podrá acreditar por el Impuesto al Valor Agregado pagado". -/
 def personalExpenses : Int := 48000
 def vatCreditCap : Int := 12000
+/-- Art. 88 num. 2: "menos un treinta por ciento (30%) de esa renta en concepto de gastos, salvo prueba en contrario". -/
+def rentExpenseBp : Int := 3000
 /-- Art. 92: capital income (mobiliarias e inmobiliarias) and capital gains "diez por ciento (10%)". -/
 def capitalRate : Int := 1000
 /-- Art. 93: dividends "cinco por ciento (5%)". -/
@@ -56,12 +78,19 @@ def person (wage igss vat : Int) : Person :=
   let base := pos (pos wage - personalExpenses - min (pos vat) vatCreditCap - pos igss)
   { base, tax := divR .halfUp (cumTicks art73 base) BP }
 
+/-- Self-employment cedular tax per adult (Título II, arts. 10 num. 7, 12, 14, 36, 43-45, 50). -/
+def selfEmpPerson (regime : String) (se : Int) : Person :=
+  let b := pos se
+  if b == 0 then { base := 0, tax := 0 }
+  else if regime == "" || regime == "utilidades" || regime == "sobreUtilidades" then
+    { base := b, tax := divR .halfUp (b * utilidadesRate) BP }
+  else if regime == "opcionalSimplificado" then
+    { base := b, tax := divR .halfUp (cumTicks art44Annual b) BP }
+  else { base := 0, tax := 0 }
+
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
-  proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
-  gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
   let wsumS := sumInts socW
   let socBy (x : Int) (i : Nat) : Int :=
@@ -81,32 +110,39 @@ def out (c : Canon) : Out :=
   let fourteen := (c.bool? "gtFourteenPays").getD false
   let taxableWage (w : Int) : Int := if fourteen then w - divR .down (2 * w) 14 else w
   let ps := ((c.adults.zip igssBy).zip (sh vat)).map fun ((a, g), v) => person (if a.wages > 0 then taxableWage a.wages else 0) g v
-  let capital := divR .halfUp ((pos c.interest + pos c.rentalIncome + pos c.capitalGains) * capitalRate) BP
+  let seReg := (c.str? "regime").getD ""
+  let seUnknown := seReg != "" && seReg != "utilidades" && seReg != "sobreUtilidades" && seReg != "opcionalSimplificado"
+  let ses := c.adults.map fun a => selfEmpPerson seReg a.selfEmployment
+  let rentNet := pos (pos c.rentalIncome - divR .halfUp (pos c.rentalIncome * rentExpenseBp) BP)
+  let capital := divR .halfUp ((pos c.interest + rentNet + pos c.capitalGains) * capitalRate) BP
   let divs := divR .halfUp (pos c.dividends * dividendRate) BP
   let unsup :=
     (if given.isNone && w5 then ["IGSS 4.83 % computed on all wages (with gtFourteenPays, on all fourteen payments: whether the aguinaldo and Bono 14 are contribution wages was not read)"] else
-     ["IGSS employee contribution (rate set by IGSS Junta Directiva agreements, not reached): pass gtIgss (annual household total) or the base is overstated; employeeSocial = gtIgss"]) ++ [
+     ["IGSS employee contribution (rate set by IGSS Junta Directiva agreements): pass gtIgss (annual household total) or w5Contrib=true; employeeSocial = gtIgss"]) ++ [
      "VAT-paid deduction (art. 72 a, up to Q 12.000) needs gtVatPaid; taken as 0",
-     "aguinaldo and Bono 14 (art. 70 num. 5, 6) exempt only with gtFourteenPays (wages = 14 equal payments); default: none in wages",
-     "reforms after the 2022 SAT text not checked"] ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: Regimen sobre utilidades (25 %) or Regimen opcional simplificado (5 % / 7 % of income) not modelled; ignored"] else []) ++
-    (if c.rentalIncome != 0 || c.interest != 0 || c.capitalGains != 0 then ["capital income: art. 92 10 % on the gross amount; art. 88-90 base rules (rent 30 % deduction etc.) not modelled"] else []) ++
-    (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
-  Out.make c "GT" "GTQ" (sumInts (ps.map (·.tax)) + capital) (surtaxes := [("ISR_dividendos_art93", divs)])
+     "aguinaldo and Bono 14 (art. 70 num. 5, 6) exempt only with gtFourteenPays (wages = 14 equal payments); default: none in wages"] ++
+    (if c.adults.any (·.selfEmployment > 0) && seUnknown then [s!"selfEmployment: elected regime \"{seReg}\" not modelled (incomplete): no tax charged on selfEmployment"] else
+     if c.adults.any (·.selfEmployment > 0) then ["selfEmployment: taxed separately under Decreto 10-2012 arts. 2, 10 num. 7, 12, 14, 36, 50 (default Régimen Sobre las Utilidades 25 % on net income; pass \"regime\": \"opcionalSimplificado\" for arts. 43-45 gross-income tariff)"] else []) ++
+    (if c.rentalIncome != 0 then ["rentalIncome: Decreto 10-2012 arts. 84 num. 1 a, 88 num. 2, 92 (non-habitual immovable rent: 30 % statutory expense deduction, 10 % rate; proof of higher actual expenses not modelled)"] else []) ++
+    (if c.capitalGains != 0 then ["capitalGains (1.x field): art. 92 10 % on the amount given"] else []) ++
+    (if c.adults.any (fun a => a.pension > 0 && a.age < 18) then ["pensions: Decreto 10-2012 art. 70 num. 7 exempts public/IGSS/IPM/college pensions for any beneficiary and private pensions paid directly to adults aged 18+ or permanently disabled; minor recipient treated as exempt"] else [])
+  Out.make c "GT" "GTQ" (sumInts (ps.map (·.tax)) + sumInts (ses.map (·.tax)) + capital) (surtaxes := [("ISR_dividendos_art93", divs)])
     (employeeSocial := pos igss)
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "capitalTax" capital])
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base)) + sumInts (ses.map (·.base))), Out.d "capitalTax" capital])
     (unsupported := unsup)
 
 def country : Country :=
-  { code := "GT", name := "Guatemala (ISR rentas del trabajo, Decreto 10-2012)", currency := "GTQ", year := "2025",
+  { code := "GT", name := "Guatemala (ISR personas individuales, Decreto 10-2012)", currency := "GTQ", year := "2025",
     compute := out }
 
 #guard (person 48000 0 0).tax == 0
 #guard (person 348000 0 0).tax == 15000
+#guard (selfEmpPerson "" 100000).tax == 25000
+#guard (selfEmpPerson "opcionalSimplificado" 240000).tax == 12000
+#guard (selfEmpPerson "opcionalSimplificado" 460000).tax == 25000
 
 end GtTax
 
 /- W5: wages 140,000 in fourteen payments: 20,000 exempt (art. 70 num. 5, 6); base 120,000 - 48,000 =
 72,000; tax 5 % = 3,600 (without the input: 92,000, 4,600). -/
 #guard (GtTax.person (140000 - 2 * 140000 / 14) 0 0).tax = 3600 ∧ (GtTax.person 140000 0 0).tax = 4600
-

@@ -22,20 +22,50 @@ def whtRule26 (r : WhtRule) : WhtRule :=
   | .dividend => { r with rateBp := 1000, statute := "Lei 9.249/1995 art. 10 § 4 (Lei 15.270/2025, from 1.1.2026, its art. 8): 10 % on profits and dividends paid or remitted abroad (A)" }
   | _ => { r with statute := r.statute ++ "; 2026: not re-read (B)" }
 
+/-- Federal 2026 foreign-dividend withholding. Held official MJ copy of Lei 15.270/2025,
+art. 3 inserting Lei 9.249/1995 art. 10 § 5º I, DOU 27 November 2025,
+https://dspace.mj.gov.br/bitstream/1/16356/1/LEI_PR_2025_15270.html,
+SHA-256 ed5d15afd498bffcd68aabab88337209247858ff0fee8f81e2207ed703a60c5d:
+"Não ficarão sujeitos à incidência do imposto de renda na fonte ... os lucros e
+dividendos: I - relativos a resultados apurados até o ano-calendário de 2025:
+a) cuja distribuição tenha sido aprovada até 31 de dezembro de 2025; e
+b) sejam exigíveis nos termos da legislação civil ou empresarial, desde que seu
+pagamento, crédito, emprego ou entrega ocorra nos termos originalmente previstos
+no ato de aprovação". Art. 8 produces effects from 1 January 2026.
+The company flag asserts that every foreign dividend payment in this input line
+meets all these result-year, approval, enforceability and original-terms facts.
+A mixed eligible/ineligible payment line must not use this aggregate assertion. -/
+def allForeignDividendsPriorApproved (co : Company) : Bool :=
+  co.flags.contains "brAllForeignDividendsPriorApproved"
+
+def whtRule26For (co : Company) (r : WhtRule) : WhtRule :=
+  let selectedRule := whtRule26 r
+  if r.kind == .dividend && allForeignDividendsPriorApproved co then
+    { selectedRule with rateBp := 0, statute := "Lei 9.249/1995 art. 10 § 5º I (Lei 15.270/2025, effects from 2026): foreign dividends from results through 2025, distribution approved by 31 December 2025, legally due and paid on originally approved terms; all payments in the line asserted" }
+  else selectedRule
+
 def wht26 : Wht := { wht with rules := wht.rules.map whtRule26 }
 
 def citF26 : Family :=
   let f := citFamilyFor wht26
   { f with run := fun a g p =>
-      let selected := { (whtFor g.company) with rules := (whtFor g.company).rules.map whtRule26 }
+      let selected := { (whtFor g.company) with rules := (whtFor g.company).rules.map (whtRule26For g.company) }
       ((citFamilyFor selected).run a g p).map fun ch =>
-      if ch.tax == "IRPJ" || ch.tax == "CSLL" then { ch with statute := ch.statute ++ irpjEv26 } else ch }
+      if ch.tax == "CSLL" && csllLc105I g.company then
+        { ch with statute := ch.statute ++ "; 2026: LC 224/2025 arts. 7, 14 preserves art. 3 II-A at 20 % from 1 Apr 2026" }
+      else if ch.tax == "CSLL" && csllArt3I g.company then
+        { ch with statute := ch.statute ++ "; 2026: LC 224/2025 arts. 7, 14 keeps art. 3 I at 15 % from 1 Apr 2026; art. 3 V local reinsurers excluded from this asserted class" }
+      else if ch.tax == "IRPJ" || ch.tax == "CSLL" then { ch with statute := ch.statute ++ irpjEv26 }
+      else ch }
 
 def families : List Family := [citF26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .dividend) then
-    ["1200 Withholding tax (non-residents): dividends at 10 % (Lei 9.249 art. 10 § 4); the § 5 exemptions (results to 2025 approved by 31.12.2025, foreign governments, sovereign funds, pension entities) and the art. 10-A credit are not applied"]
+    if allForeignDividendsPriorApproved g.company then
+      ["1200 Withholding tax (non-residents): art. 10 § 5º I prior-results exemption asserted for all foreign dividend payments; other § 5º recipient classes and the art. 10-A credit are not computed"]
+    else
+      ["1200 Withholding tax (non-residents): dividends at 10 % (Lei 9.249 art. 10 § 4); the § 5 exemptions (results to 2025 approved by 31.12.2025, foreign governments, sovereign funds, pension entities) and the art. 10-A credit are not applied"]
   else []
 
 -- dividends of R$ 1 000 000 paid abroad: 100 000 in 2026 (2025: 0); interest, royalties, services as in 2025

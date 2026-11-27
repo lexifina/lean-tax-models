@@ -2,21 +2,15 @@ import BoGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# BO: Impuesto a la Transmisión Gratuita de Bienes (TGB), Ley 843 Título VI (2026-11-23)
+# Bolivia central TGB, Ley 843 Title VI
 
-Source: Ley 843, Texto Ordenado of the SIN updated to 31.10.2026 (lines
-27463-27530, read and R12). Título VI carries no amending note, so the same text holds in 2025 and 2026.
-* art. 99: inheritances and gratuitous transfers of property; object "únicamente los bienes muebles, inmuebles, acciones,
-  cuotas de capital y derechos sujetos a registro";
-* art. 100: the beneficiary pays (natural or legal person);
-* art. 101: base = the avalúo of the regulation (taken: the transfer's statutory value, `assessed` when given, else `value`);
-* art. 102: a) ascendiente, descendiente y cónyuge 1 %; b) hermanos y sus descendientes 10 %; c) otros colaterales,
-  legatarios y donatarios gratuitos 20 %;
-* art. 103 b): non-profit institutions exempt (relation `charity`).
-Asset kinds (the transfer's `"assetKind"`) in the object: home, realEstate, land, vehicle (registered movables),
-listedShares, unlistedShares, business (cuotas de capital); deposits, bonds and pensionFund are outside it (no charge);
-`other` or no `"assetKind"`: not computed, listed. The Impuesto a las Transacciones on the same transfer (art. 102
-"independientemente") is heading 4400, not this family.
+2026 source: official SIN compilation updated 31 October 2026, Ley 843 arts. 99-105
+and DS 21789 arts. 1-8. URL, source hash, operative Spanish and complete input
+conditions are recorded in owners/BO/TGB_FIX_LAW.md. The 2025 computation is
+retained; its historical source verification and conditional exemption remain open.
+Supplied value/assessed denotes the statutory assessment; valuation generation is
+not modelled. New company-only and nonprofit scope validates the registered asset
+class and statutory exemptions before computing a charge.
 -/
 
 namespace BoGlobal.Tgb
@@ -41,24 +35,138 @@ def inObject : Option AssetKind → Option Bool
 
 def due (r v : Int) : Int := divR .down (r * pos v) BP
 
+
+/- Owner 2026 exemption conditions, generated
+Official SIN compilation 31 October 2026, PDF SHA256
+0214cc99697f77fa8b51d4531e3c6bc36dc061518da16ff745adedbf1e813c92.
+Ley843 art103(b): "autorizadas legalmente", exclusive statutory purposes,
+"en ningun caso se distribuyan directa o indirectamente", similar-purpose liquidation.
+DS21789 art8(b): "a condicion que acrediten previamente" items1-3.
+A known failed condition leaves ordinary art102(c) "20%" ON; missing facts are
+not computed. Exception facts are per transfer; ordinary non-charity rules unchanged.
+Only 2026 conditions freshly read; 2025 computation retained with year-source gap
+recorded in TGB_FIX_LAW.md. No claim that an unread 2025 history was checked. -/
+def nonprofitFacts (j : Lean.Json) : Option Bool :=
+  let keys := ["tgbLegalAuthorization", "tgbExclusiveStatutoryPurpose",
+    "tgbNoDistribution", "tgbSimilarPurposeOnLiquidation", "tgbPriorAccreditation"]
+  let vals := keys.map fun k => match j.getObjVal? k with
+    | .ok (.bool b) => some b
+    | _ => none
+  if vals.any (fun v => v == some false) then some false
+  else if vals.all (fun v => v == some true) then some true
+  else none
+
+/-- Ordinary BO registration contract; an explicitly foreign registration is outside DS21789art3. -/
+def registeredAbroad (j : Lean.Json) : Option Bool :=
+  match j.getObjVal? "tgbRegisteredAbroad" with
+  | .error _ => some false
+  | .ok (.bool b) => some b
+  | _ => none
+
+/-- Other statutory exemptions for a legal-person beneficiary; absent flags mean ordinary private transfer. -/
+def otherExemption (j : Lean.Json) : Option Bool :=
+  let vals := ["tgbPublicBeneficiary", "tgbLifeInsuranceCompensation"].map fun k =>
+    match j.getObjVal? k with
+    | .error _ | .ok .null => some false
+    | .ok (.bool b) => some b
+    | _ => none
+  if vals.any (fun v => v == some true) then some true
+  else if vals.all (fun v => v == some false) then some false
+  else none
+
+/-- The shared company-only parser omits transfers; recover only BO2026 TGB records locally. -/
+def transferInput (g : CanonGlobal) : CanonGlobal :=
+  if g.year == 2026 && g.companyOnly && g.transfers.isEmpty then
+    { g with transfers := (arrField g.raw "transfers").toList.map parseTransfer }
+  else g
+
+/-- New company records must state readable kind, relation and nonnegative value/assessment. -/
+def companyRecordReadable (j : Lean.Json) : Bool :=
+  let kindOk := match j.getObjVal? "kind" with
+    | .ok (.str k) => ["gift", "inheritance"].contains k
+    | _ => false
+  let relationOk := match j.getObjVal? "relation" with
+    | .error _ => true -- ordinary legal-person beneficiary defaults unrelated
+    | .ok (.str k) => ["spouse", "child", "grandchild", "parent", "sibling", "nieceNephew", "otherRelative", "unrelated", "charity"].contains k
+    | _ => false
+  let valueOk := match readKey j "value" readNumVal with | .num _ => true | _ => false
+  let assessedOk := match j.getObjVal? "assessed" with
+    | .error _ => true
+    | .ok .null => true
+    | _ => match readKey j "assessed" readNumVal with | .num _ => true | _ => false
+  kindOk && relationOk && valueOk && assessedOk
+
+def recipientRate (g : CanonGlobal) (t : Transfer) (i : Nat) : Option Int :=
+  let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+  if g.year == 2026 && g.companyOnly &&
+      (!companyRecordReadable raw || !(t.relation == .unrelated || t.relation == .charity)) then none
+  else if g.year == 2026 && (t.relation == .charity || g.companyOnly) then
+    match registeredAbroad raw with
+    | some false =>
+      if otherExemption raw == some true || (t.relation == .charity && nonprofitFacts raw == some true) then none
+      else if (otherExemption raw).isNone then none
+      else if t.relation == .charity then
+        match nonprofitFacts raw with | some false => some 2000 | _ => none
+      else rateBp t.relation
+    | _ => none
+  else rateBp t.relation
+
+/-- Generic business, debt and pension labels do not establish a registered-right class in the new scope. -/
+def objectFor (g : CanonGlobal) (t : Transfer) (x : TransferX) : Option Bool :=
+  if g.year == 2026 && (g.companyOnly || t.relation == .charity) &&
+      (x.assetKind == some .business || x.assetKind == some .bonds || x.assetKind == some .pensionFund) then none
+  else inObject x.assetKind
+
 def charges (g : CanonGlobal) : List Charge :=
+  let g := transferInput g
   (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
-    match rateBp t.relation, inObject x.assetKind with
+    match recipientRate g t i, objectFor g t x with
     | some r, some true =>
       some (charge .estate name t.statutoryValue (fun b => pos b) (fun b => due r b)
-        (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (statute := statute))
+        (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+        (statute := if g.year == 2026 && t.relation == .charity then
+          statute ++ "; DS21789 art8(b): stated failed nonprofit condition, no art103(b) exemption (TGB_FIX_LAW.md)" else statute))
     | _, _ => none
 
 def family : Family := { name := "4300 " ++ name, covers := [.estate], run := fun _ g _ => charges g }
 
 def notes (g : CanonGlobal) : List String :=
+  let g := transferInput g
   let unknown := (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
-    if (rateBp t.relation).isSome && (inObject x.assetKind).isNone then
-      some s!"4300 {name}: transfer {i + 1} does not say what it transfers (give \"assetKind\"): not computed"
+    if ((rateBp t.relation).isSome || (g.year == 2026 && t.relation == .charity)) && (objectFor g t x).isNone then
+      some (if g.year == 2026 && (g.companyOnly || t.relation == .charity) then
+        s!"4300 {name}: transfer {i + 1} assetKind or registered-right class not established: not computed"
+        else s!"4300 {name}: transfer {i + 1} does not say what it transfers (give \"assetKind\"): not computed")
     else none
-  let charity := if g.transfers.any (fun t => t.relation == .charity) then
-    ["4300 " ++ name ++ ": a transfer to a non-profit institution taken as exempt (art. 103 b): its statutes must meet the condition)"] else []
-  unknown ++ charity
+  let charity := if g.year == 2026 then
+    (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+      let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+      if t.relation == .charity && objectFor g t x != some false &&
+          registeredAbroad raw != some true && nonprofitFacts raw != some true &&
+          otherExemption raw != some true &&
+          ((registeredAbroad raw).isNone || (nonprofitFacts raw).isNone || (otherExemption raw).isNone) then
+        some s!"4300 {name}: transfer {i + 1}: nonprofit exemption or registration facts not established (Ley843 art103(b), DS21789 arts3/8(b)): legal authorization, exclusive statutory purposes, no distribution, similar-purpose liquidation, prior accreditation and other statutory exemptions; not computed"
+      else none
+    else if g.transfers.any (fun t => t.relation == .charity) then
+      ["4300 " ++ name ++ ": a transfer to a non-profit institution taken as exempt (art. 103 b): its statutes must meet the condition)"] else []
+  let companyNotes := if g.year == 2026 && g.companyOnly then
+    let listNote := match g.raw.getObjVal? "transfers" with
+      | .error _ | .ok .null | .ok (.arr _) => []
+      | _ => ["4300 " ++ name ++ ": company transfer list unreadable (expected an array): not computed"]
+    let recordNotes := (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+      let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+      if !companyRecordReadable raw then
+        some s!"4300 {name}: company transfer {i + 1} kind, relation, value or assessment unreadable: not computed"
+      else if !(t.relation == .unrelated || t.relation == .charity) then
+        some s!"4300 {name}: company transfer {i + 1} uses a natural-person kinship class for a legal-person beneficiary: not computed"
+      else if t.relation != .charity && objectFor g t x != some false && (registeredAbroad raw).isNone && otherExemption raw != some true then
+        some s!"4300 {name}: company transfer {i + 1} registration facts unreadable (DS21789art3): not computed"
+      else if t.relation != .charity && objectFor g t x != some false && registeredAbroad raw != some true && (otherExemption raw).isNone then
+        some s!"4300 {name}: company transfer {i + 1} public-beneficiary or life-insurance exemption facts unreadable (Ley843art103): not computed"
+      else none
+    listNote ++ recordNotes
+  else []
+  unknown ++ charity ++ companyNotes
 
 def t (s : String) : CanonGlobal :=
   match Lean.Json.parse s with

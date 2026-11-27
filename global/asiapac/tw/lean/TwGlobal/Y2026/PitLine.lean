@@ -15,7 +15,7 @@ open TaxKernel TaxKernel.Global
 def k26 : Country := { TwTax26.country with year := "2026" }
 
 def evidence : String :=
-  "income year 2026 (115): MOF notice 2025-11-27 amounts and brackets (A); art. 17 version 2026-01-01: minor children exemption +50 %, only personal insurance capped (A); retirement income 894,000 (A); basic living expense 115 not announced (114 value 213,000 kept); LI/NHI grades not re-read; 1.x copy TwTax26 +"
+  "income year 2026 (115): MOF notice 2025-11-27 amounts and brackets (A); art. 17 version 2026-01-01: minor children exemption +50 %, only personal insurance capped (A); retirement income 894,000 (A); basic living expense 115 not announced (114 value 213,000 kept); LI/EI 115 grades read from BLI Files/25696 (MOL order 1140091863, effective 2026-01-01); NHI 115 grades: MOHW1140153424 (2025-12-12), effective 2026-01-01, 58 grades 29500-313000; 1.x copy TwTax26 +"
 
 def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 1500000 }] }
 def hKid : Canon := { id := "a", adults := [{ age := 40, wages := 1500000 }], children := [{ age := 10 }] }
@@ -32,7 +32,7 @@ def hKid : Canon := { id := "a", adults := [{ age := 40, wages := 1500000 }], ch
 #guard ({ people := [], deps := 1, under7 := 0, interest := 0, dividends := 0, rentalNet := 0, donations := 0, married := false } : TwTax.Ret).exemptAll == 97000
 #guard (k26.computeWith [] hKid).incomeTax < (k26.computeWith [] h1).incomeTax
 #guard TwTax26.exemption70 - TwTax26.exemption == 50500
--- social contributions are not changed (grades not re-read)
+-- At this wage LI/EI is already capped; the changed 2026 low grade does not affect this example.
 #guard (k26.computeWith [] h1).employeeSocial == (TwTax.country.computeWith [] h1).employeeSocial
 
 end TwGlobal.Y2026

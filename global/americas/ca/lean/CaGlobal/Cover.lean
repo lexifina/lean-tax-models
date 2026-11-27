@@ -1,4 +1,5 @@
 import CaGlobal.Capital
+import CaTax.CwbStatus
 import CaGlobal.Corporate
 import CaGlobal.Y2026.Pit.Household
 
@@ -82,10 +83,16 @@ def hh25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : 
       let k := if i = 0 then nk else 0
       CaTax.ostc (1 + k) (k = 0) (nets.getD i 0) yb)
   let wis := ps.map fun p => pos p.wages + p.se
-  let elig : List Bool := ps.map fun p => decide (19 ≤ p.age)
-  let cwbV := if spouses then CaTax.cwb true wis nets y
+  -- ITA122.7(1)(c): the co-resident parent alternative also applies to optional income.
+  -- Same first-parent reference as ordinary household; only the read 2025/2026 keys.
+  -- Source/conditions: owners/CA/cwb_optional_age.json; dependent age/status unchanged.
+  let elig : List Bool := ps.mapIdx fun i p =>
+    decide (19 ≤ p.age) || ((c.year == 2025 || c.year == 2026) && i == 0 && !c.children.isEmpty)
+  let cwbOld := if spouses then CaTax.cwb true wis nets y
     else sumInts ((List.range ps.length).map fun i =>
       if elig.getD i true then CaTax.cwb (i = 0 && nk > 0) [wis.getD i 0] [nets.getD i 0] y else 0)
+  -- ITA122.7(1)/(2)/(5)/(10): separate CWB status and under19 dependant facts, both native years.
+  let cwbV := CaCwbStatus.calculate c spouses wis nets cwbOld (fun f w a => CaTax.cwb f w a y)
   { persons := rows, fedTax := sumInts (rows.map (·.fed.tax)), cwb := cwbV,
     onTax := sumInts (rows.map (·.on.tax)), ohp := sumInts (rows.map (·.on.ohp)),
     social := sumInts (incs.map (·.social.total)), ccb := ccbV, ocb := ocbV, gst := gstV, ostc := ostcV, afni }
@@ -137,10 +144,16 @@ def hh26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseIn
       let k := if i = 0 then nk else 0
       CaTax26.ostc (1 + k) (k = 0) (nets.getD i 0) yb)
   let wis := ps.map fun p => pos p.wages + p.se
-  let elig : List Bool := ps.map fun p => decide (19 ≤ p.age)
-  let cwbV := if spouses then CaTax26.cwb true wis nets y
+  -- ITA122.7(1)(c): the co-resident parent alternative also applies to optional income.
+  -- Same first-parent reference as ordinary household; only the read 2025/2026 keys.
+  -- Source/conditions: owners/CA/cwb_optional_age.json; dependent age/status unchanged.
+  let elig : List Bool := ps.mapIdx fun i p =>
+    decide (19 ≤ p.age) || ((c.year == 2025 || c.year == 2026) && i == 0 && !c.children.isEmpty)
+  let cwbOld := if spouses then CaTax26.cwb true wis nets y
     else sumInts ((List.range ps.length).map fun i =>
       if elig.getD i true then CaTax26.cwb (i = 0 && nk > 0) [wis.getD i 0] [nets.getD i 0] y else 0)
+  -- ITA122.7(1)/(2)/(5)/(10): separate CWB status and under19 dependant facts, both native years.
+  let cwbV := CaCwbStatus.calculate c spouses wis nets cwbOld (fun f w a => CaTax26.cwb f w a y)
   { persons := rows, fedTax := sumInts (rows.map (·.fed.tax)), cwb := cwbV,
     onTax := sumInts (rows.map (·.on.tax)), ohp := sumInts (rows.map (·.on.ohp)),
     social := sumInts (incs.map (·.social.total)), ccb := ccbV, ocb := ocbV, gst := gstV, ostc := ostcV, afni }

@@ -33,16 +33,16 @@ def reF : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => [.home, .realEstate, .land].contains d.kind).map fun (d, i) =>
         charge .pit "Thuế TNCN chuyển nhượng bất động sản (2 %)" d.proceeds pos (fun b => divR .down (200 * b) BP) (event := s!"disposal {i + 1}") (statute := "art. 23 (2) e") }
-/-- Official Government Gazette 28/VBHN-VPQH (26 February 2025), Arts3(9)-(10),4(4),18,23(2)d.
-https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/2/44467/55485-1-2025541-54228-vbhn-vpqh.pdf
-Single domestic resident acquisition with declared statutory valuation and explicit asset facts.
-Cash is outside the enumerated income scope; qualifying family real estate is exempt. -/
+/-- Official Gazette 103/VBHN-VPQH (11 September 2025), Arts3(9)-(10),4(4),18,23(2)d.
+https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/8/46034/58648-1-20251283-1284103-vbhn-vpqh.pdf
+2025 and 2026 through June: "vượt trên 10 triệu đồng" per receipt; "Thu nhập từ thừa kế, quà tặng 10" percent.
+Only enumerated registered assets are in scope; qualifying family real estate is exempt. -/
 def acquisitionFacts25 (g : CanonGlobal) : Lean.Json :=
   (g.raw.getObjVal? "facts").toOption.getD Lean.Json.null
 
 def acquisitionScope25 (g : CanonGlobal) : Bool :=
   let f := acquisitionFacts25 g
-  g.year == 2025 && g.transfers.length == 1 && boolField g.raw "resident" &&
+  (g.year == 2025 || g.year == 2026) && g.entity != .company && g.transfers.length == 1 && boolField g.raw "resident" &&
   boolField g.raw "singleAcquisitionOnDeclaredDate" &&
   boolField f "residentNaturalPerson" &&
   boolField f "singleFullOwnershipDomesticAcquisitionOnDeclaredDate" &&
@@ -54,6 +54,11 @@ def acquisitionScope25 (g : CanonGlobal) : Bool :=
      ((tx.2.assetKind == some .listedShares || tx.2.assetKind == some .unlistedShares) &&
       boolField f "sharesAreTaxableSecuritiesOrCapitalInEconomicOrganization") ||
      tx.2.assetKind == some .home))
+
+def giftCashKnown (g : CanonGlobal) : Bool :=
+  g.transfers.length == 1 &&
+  (transfersX g).all (fun tx => tx.2.assetKind == some .deposits &&
+    boolField (acquisitionFacts25 g) "cashDepositIsOrdinaryUnregisteredCashNotRegisteredOwnershipAsset")
 
 def acquisitionExempt25 (g : CanonGlobal) (t : Transfer) (x : TransferX) : Bool :=
   let f := acquisitionFacts25 g
@@ -74,9 +79,7 @@ def giftF : Family :=
             (fun b => divR .down (1000 * b) BP)
             (event := s!"transfer {i + 1}")
             (statute := "28/VBHN-VPQH2025 Arts3(9)-(10),4(4),18,23(2)d; specified domestic cash, securities, companycapital or home")
-      else
-        g.transfers.zipIdx.map fun (t, i) =>
-          charge .pit "Thuế TNCN thừa kế, quà tặng (10 %)" t.statutoryValue (fun v => pos (v - 10000000)) (fun b => divR .down (1000 * b) BP) (event := s!"transfer {i + 1}") (statute := "art. 18, art. 23 (2) d; asset classification and exemption facts may be incomplete") }
+      else [] }
 
 def families : List Family := [fam0, fam1, secF, reF, giftF]
 
@@ -85,11 +88,10 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if !acquisitionScope25 g && g.transfers.any (fun t => t.relation == .spouse || t.relation == .child || t.relation == .parent) then ["exemption of transfers between spouses, parents and children of real estate (art. 4 (1), (4)) not modelled"] else [])
+def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [5000]
 #guard (secF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 1 }] } []).map (·.due) == [1000]
-#guard (giftF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 110000000, relation := .unrelated }] } []).map (·.due) == [10000000]
+#guard (giftF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 110000000, relation := .unrelated }] } []).map (·.due) == []
 
 end VnGlobal.Capital

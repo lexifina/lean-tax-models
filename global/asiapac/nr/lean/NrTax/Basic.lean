@@ -31,12 +31,16 @@ open TaxKernel
 /-- Schedule (1): pay periods per year and the 0 % band per period (dollars). -/
 def periods (p : String) : Nat := if p == "weekly" then 52 else if p == "fortnightly" then 26 else 12
 def zeroBand (p : String) : Int := if p == "weekly" then 2129 else if p == "fortnightly" then 4257 else 9240
+def isStandardPeriod (period : String) : Bool := ["monthly", "fortnightly", "weekly"].contains period
 def rate : Int := 2000
 /-- Schedule (2)(b): expatriate employees of the Republic or a State-owned enterprise: 0 % to $20,000 a year. -/
 def expatBand : Int := 20000
 def rpcRate : Int := 3000
 /-- Naoero Superannuation Act 2018 Schedule 1 item (b) (employee 5 %). -/
 def superRate : Int := 500
+/-- Naoero Superannuation Act 2018 s. 22(1)(c): "is aged 18 years and above" (2025 and 2026).
+    The input age applies throughout the modelled pay periods. -/
+def superMinAge : Nat := 18
 
 /-- Employment tax in cents for one pay period of `mCents` (resident): 20 % above the period's band. -/
 def periodTaxCents (p : String) (mCents : Int) : Int := divR .down (rate * pos (mCents - zeroBand p * 100)) BP
@@ -51,6 +55,13 @@ def nonResidentTax (cat : String) (w : Int) : Int :=
   else if cat == "government" then divR .down (rate * pos (w - expatBand)) BP
   else divR .down (rate * pos w) BP
 
+def nonResidentEmploymentCategory (c : Canon) : Option String :=
+  match c.raw.getObjVal? "nrCategory" with
+  | .error _ | .ok .null => some "other"
+  | .ok (.str category) =>
+    if ["government", "rpc", "other"].contains category then some category else none
+  | _ => none
+
 def superYear (p : String) (w : Int) : Int :=
   if w ≤ 0 then 0 else divR .up (perPeriod (periods p) (fun m => divR .up (superRate * m) BP) (w * 100)) 100
 
@@ -59,24 +70,51 @@ structure Person where
   tax : Int
   super : Int
 
-def person (resident : Bool) (p cat : String) (a : Adult) : Person :=
+def eligibleForSuper (resident : Bool) (a : Adult) : Bool :=
+  resident && superMinAge ≤ a.age && a.wages > 0
+
+def person (resident : Bool) (p : String) (category : Option String) (a : Adult) : Person :=
   let w := pos a.wages
-  { wages := w, tax := if resident then residentTax p w else nonResidentTax cat w,
-    super := if resident then superYear p w else 0 }
+  let tax := if resident then (if isStandardPeriod p then residentTax p w else 0)
+    else (category.map fun cat => nonResidentTax cat w).getD 0
+  { wages := w, tax := tax,
+    super := if isStandardPeriod p && eligibleForSuper resident a then superYear p w else 0 }
+
+def residentServicesPeriod (c : Canon) : Option String := do
+  if c.bool? "resident" != some true || c.bool? "nrResidentServicesGross" != some true then none else
+  if !c.adults.any (·.selfEmployment > 0) || c.adults.any (·.selfEmployment < 0) then none else
+  let paymentPeriod ← c.str? "nrServicesPaymentPeriod"
+  if isStandardPeriod paymentPeriod then some paymentPeriod else none
 
 def out (c : Canon) : Out :=
   let resident := (c.bool? "resident").getD true
   let p := (c.str? "payPeriod").getD "monthly"
-  let cat := (c.str? "nrCategory").getD "other"
-  let ps := c.adults.map (person resident p cat)
+  let category := nonResidentEmploymentCategory c
+  let ps := c.adults.map (person resident p category)
+  let servicesTax := (residentServicesPeriod c).map fun paymentPeriod =>
+    sumInts (c.adults.map fun adult => residentTax paymentPeriod adult.selfEmployment)
+  let servicesDetail := match servicesTax with
+    | some due => [Out.d "servicesTax" due,
+        Out.dStr "servicesTaxStatute" "Employment and Services Tax Act 2014 ss. 8, 9, 12, 14 and Schedule (3)"]
+    | none => []
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment: services tax (s 12, same per-period scale for residents) and Business Tax Act 2016 not modelled"] else []) ++
+    (if !resident && category.isNone && ps.any (·.wages > 0) then
+      ["1100 Employment tax: unrecognized nonresident employment category (Employment and Services Tax Act 2014 Schedule (2)); wages not assessed (incomplete)"] else []) ++
+    (if resident && !isStandardPeriod p && ps.any (·.wages > 0) then
+      ["employment tax: nonstandard pay period requires the Secretary's withholding notice (Employment and Services Tax Act 2014 s. 17(3), Schedule (1)(d)); not assessed (incomplete)"] else []) ++
+    (if !isStandardPeriod p && c.adults.any (eligibleForSuper resident) then
+      ["employee superannuation: actual basic pay by period is required (Naoero Superannuation Act 2018 ss. 4, 26); not assessed (incomplete)"] else []) ++
+    (if (arrField c.raw "adults").any (fun adult => intField adult "employerPensionContribution" > 0) then
+      ["1100 Employment tax on employer retirement contributions: source and payment by pay period are not classified (Employment and Services Tax Act 2014 ss. 5, 9, 11); contribution not assessed (incomplete)"] else []) ++
+    (if (arrField c.raw "adults").any (fun adult => intField adult "terminationPayment" > 0) then
+      ["1100 Employment tax on termination payments: source and gross employment income for the relevant pay period are not classified (Employment and Services Tax Act 2014 ss. 5(1)(b), 9, 11, 13); separate payment not assessed (incomplete)"] else []) ++
+    (if servicesTax.isNone && c.adults.any (·.selfEmployment != 0) then ["self-employment: services tax (s 12, same per-period scale for residents) and Business Tax Act 2016 not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment income: outside the Employment and Services Tax Act (employment income and services fees only); no other income tax act read"] else [])
-  Out.make c "NR" "AUD" (sumInts (ps.map (·.tax)))
+  Out.make c "NR" "AUD" (sumInts (ps.map (·.tax)) + servicesTax.getD 0)
     (employeeSocial := sumInts (ps.map (·.super)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.wages))), Out.d "superannuationEmployee" (sumInts (ps.map (·.super))),
       Out.dStr "payPeriod" p,
-      Out.dStr "note" "employment tax per pay period, final (ESTA s 11, 14): 20 % above $9,240 a month ($4,257 a fortnight, $2,129 a week); superannuation 5 % (2025)"])
+      Out.dStr "note" "employment tax per pay period, final (ESTA s 11, 14): 20 % above $9,240 a month ($4,257 a fortnight, $2,129 a week); superannuation 5 % (2025)"] ++ servicesDetail)
     (unsupported := unsup ++ ["wages paid evenly in equal pay periods (input payPeriod: monthly | fortnightly | weekly; default monthly)"])
 
 def country : Country := { code := "NR", name := "Nauru (Employment and Services Tax Act 2014)", currency := "AUD", year := "2025", compute := out }

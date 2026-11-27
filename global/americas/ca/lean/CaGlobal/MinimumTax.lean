@@ -1,0 +1,112 @@
+import CaGlobal.Capital
+
+/-! Federal Canada and Ontario, 2025/2026: minimum tax on a declared ordinary return.
+Owner generator input: Official URLs, version dates,
+hashes, operative English and complete profile conditions: CA34_MINIMUM_TAX_REVIEW.md.
+`caOrdinaryMinimumReturn = true` declares one living individual, resident throughout
+the year in Ontario, an ordinary annual return (none of ITA127.55(a)/(c)), annual
+CPP/EI employment and ordinary non-exempt capital gains only. All ordinary BPA,
+CEA and CPP/EI credits are claimed. There are no other income/deductions/credits,
+foreign tax, TOSI, LCGE, ABIL, reserves, gifts, resource/partnership adjustments,
+loss or minimum-tax carryovers, pre-1986/ITA79 dispositions, or advanced CWB.
+The narrow input profile below rejects contrary or additional positive facts.
+Other returns, trusts, principal-residence claims and partial years are unpriced.
+Missing/false/zero declarations retain the existing ordinary-tax reference.
+Cent and whole-CAD half-up are the existing published interface conventions.
+-/
+
+namespace CaGlobal.MinimumTax
+open TaxKernel TaxKernel.Global AmerCommon Lean
+
+/-- Neutral extra fields do not change the declared profile. Depth is an input limit. -/
+def neutral : Nat → Json → Bool
+  | 0, _ => false
+  | n + 1, j => match j with
+    | .null => true
+    | .bool b => !b
+    | .str s => s == ""
+    | .num _ => j.getInt?.toOption == some 0
+    | .arr a => a.all (neutral n)
+    | .obj kv => kv.toList.all (fun (_, v) => neutral n v)
+
+def field (j : Json) (k : String) : Json := j.getObjVal? k |>.toOption.getD .null
+def integer (j : Json) (k : String) : Int := (j.getObjValAs? Int k).toOption.getD 0
+def known (j : Json) (keys : List String) : Bool :=
+  match j with
+  | .obj kv => kv.toList.all (fun (k, v) => keys.contains k || neutral 20 v)
+  | _ => false
+def declared (g : CanonGlobal) : Bool := !neutral 20 (field g.raw "caOrdinaryMinimumReturn")
+
+def profile (g : CanonGlobal) : Bool :=
+  let h := g.household
+  let hr := field g.raw "household"
+  let ar := (arrField hr "adults").toList.getD 0 .null
+  let zeroFields := ["selfEmployment", "pension"]
+  let zeroHouse := ["married", "cohabiting", "children", "interest", "dividends",
+    "rentalIncome", "charitable", "pensionContributions"]
+  boolField g.raw "caOrdinaryMinimumReturn" && g.entity == .household
+    && (g.year == 2025 || g.year == 2026) && h.year == g.year
+    && h.adults.length == 1 && h.adult1.age >= 25 && h.adult1.age <= 64
+    && (field ar "age").getInt?.toOption == some (Int.ofNat h.adult1.age)
+    && (field ar "wages").getInt?.toOption == some h.adult1.wages
+    && h.adult1.wages >= 0 && h.capitalGains >= 0
+    && zeroFields.all (fun k => neutral 20 (field ar k))
+    && zeroHouse.all (fun k => neutral 20 (field hr k))
+    && (neutral 20 (field hr "capitalGains") || (field hr "capitalGains").getInt?.toOption == some h.capitalGains)
+    && known ar ["age", "wages", "selfEmployment", "pension"]
+    && known hr ["id", "year", "adults", "capitalGains"]
+    && known g.raw ["id", "schema", "year", "date", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
+    && ((field g.raw "entity").getStr?.toOption == some "household" || neutral 20 (field g.raw "entity"))
+    && g.incomes.isEmpty && g.disposals.all (fun d => !d.mainHome && d.gain >= 0)
+    && (arrField g.raw "disposals").all (fun d =>
+      known d ["kind", "proceeds", "cost", "costs", "heldMonths", "acquiredYear", "listed", "stakeBp"]
+      && neutral 20 (field d "mainHome")
+      && ["proceeds", "cost"].all (fun k => (field d k).getInt?.toOption.any (· >= 0))
+      && (neutral 20 (field d "costs") || (field d "costs").getInt?.toOption.any (· >= 0)))
+
+/-- ITA127.51 C: first dollar amount117(2)(d); CRA annual row
+"Taxable income above which the 29% bracket begins":2025 $177,882;2026 $181,440. -/
+def exemption (year : Nat) : Int := if year == 2026 then 18144000 else 17788200
+
+/-- Ontario16/19.2/23, ON4282025 and T4127January2026:
+"$5,710"/"×20%", "$7,307"/"×36%";2026 5,818/7,446 and0.20/0.36. -/
+def surtax (year : Nat) (gross : Int) : Int :=
+  divR .halfUp (pos (gross - (if year == 2026 then 581800 else 571000)) * 2000) 10000
+    + divR .halfUp (pos (gross - (if year == 2026 then 744600 else 730700)) * 3600) 10000
+
+def amounts (year : Nat) (person : Json) : Int × Int :=
+  -- ITA127.52(1)(d)(i): "1/1"; (j)(iii): "1/2" of60(e)/(e.1)/(g).
+  let adjusted := integer person "netIncomeCents" + integer person "taxableCapitalGainsCents"
+    + divR .halfUp (integer person "cppEnhancedCents") 2
+  -- ITA127.51 A "20.5%";127.531(a) "1/2" of ordinary118/118.7 credits.
+  let gross := divR .halfUp (2050 * pos (adjusted - exemption year)) 10000
+  let credit := divR .halfUp (integer person "fedNrtcCents") 2
+  let minimum := pos (gross - credit)
+  let fed := pos (minimum - integer person "fedTaxCents")
+  -- Ontario19.2(3.1) I: lowest Ontario rate5.05% / federal127.51 A20.5%; J=1.
+  let basic := divR .halfUp (fed * 505) 2050
+  let oldGross := pos (integer person "onBasicTaxCents" - integer person "onNrtcCents")
+  let extraSurtax := pos (surtax year (oldGross + basic) - integer person "onSurtaxCents")
+  (fed, basic + extraSurtax)
+
+def family (pit : List String → Canon → Json) : Family :=
+  { name := "1100 minimum tax (declared ordinary return)", covers := [],
+    run := fun args g _ =>
+      if !profile g then [] else
+      let total := addToRaw g.household (CaGlobal.Capital.addAll g)
+      let detail := field (pit args total) "detail"
+      let person := (arrField detail "persons").toList.getD 0 .null
+      let (fed, ontario) := amounts g.year person
+      if fed == 0 then [] else
+      [flatCharge .pit "Federal minimum income tax supplement" (divR .halfUp fed 100)
+        (statute := "ITA127.5/127.51/127.52(1)(d),(j)/127.531/127.55; declared ordinary resident return; CRA annual exemption"),
+       flatCharge .pit "Ontario minimum income tax supplement" (divR .halfUp ontario 100)
+        (level := .state)
+        (statute := "Ontario Taxation Act19.2(3.1),(4),(5),16,23; full Ontario allocation; declared ordinary return")] }
+
+def unsupported (g : CanonGlobal) : List String :=
+  if !declared g then [] else
+  if profile g then ["minimum tax: declared ordinary individual Ontario return priced; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
+  else ["minimum tax: declared ordinary-return profile invalid or outside implemented conditions; unpriced (incomplete); ordinary tax continues"]
+
+end CaGlobal.MinimumTax

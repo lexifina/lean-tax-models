@@ -41,7 +41,7 @@ def out (c : Canon) : Out :=
   let ipr := sumInts (c.adults.map fun a => yearTax a.pension)
   let ircm := divR .down (pos c.dividends * dividendRate + pos c.interest * interestRate) BP
   let unsup :=
-    ["lois de finances 2022-2024 not read for CGI amendments (LF 2025 has none): ITS rates in their 2021 wording",
+    ["ITS rates use the 2021 CGI schedule; later amendments not fully verified",
      (if w5 then "employeeSocial: CNSS employee 5 % up to the 2 500 000 plafond (CNSS page, official secondary), deducted (art. 58); the 550 000 plancher not applied" else "employeeSocial: CNSS employee contributions not modelled (rate not read); the art. 58 deduction is therefore not taken"),
      "interest: taxed at 15 %; interest on savings accounts and term deposits over 3 months is exempt (art. 190 II), not distinguishable"] ++
     (if c.rentalIncome != 0 then ["rentalIncome: impôt sur les revenus fonciers not modelled"] else []) ++

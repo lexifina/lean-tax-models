@@ -505,6 +505,101 @@
     "readBefore": "not re-read against the official text",
     "verify": "partly"
    }
+  ],
+  "UZ": [
+   {
+    "from": "2022-01-01",
+    "controlBp": 2501,
+    "income": "all",
+    "lowTaxBelowBp": 1500,
+    "passiveShareMinBp": 2001,
+    "substanceExempt": false,
+    "statute": "Налоговый кодекс РУз ст. 39 ч. 1, ст. 40 ч. 1 («доля участия которого в иностранной компании составляет более 25 процентов»; более 10 процентов, если доля всех резидентов более 50 процентов: not tabled), ст. 203 ч. 3 («обязан включить ее нераспределенную прибыль в состав своих доходов»), ст. 204 ч. 1 п. 2-3 (освобождение: доля пассивных доходов не более 20 процентов; эффективная ставка не менее ставки п. 12 ст. 337, 15 %), ст. 208",
+    "read": "ownuz 2026-11-26 (19:47 UTC, section 2): LexUz consolidated texts in force 2025-01-01 and 2026-01-01 (copies and sha256 in the request); Section VII in force since 2022-01-01. Tabled from the owner's quotations. Not tabled: the 10 % / 50 % collective-control limb, the offshore exception to the active-company exemption (art. 204 (2)), the non-profit and licensed bank / insurer exemptions.",
+    "addedBy": "ENG15",
+    "proposedBy": "ownuz 2026-11-26"
+   }
+  ],
+  "MT": [
+   {
+    "controlBp": 5001,
+    "income": "spf",
+    "lowTaxBelowShareOfDomesticBp": 5000,
+    "exemptProfitMax": 750000,
+    "exemptNonTradingMax": 75000,
+    "exemptMarginMaxBp": 1000,
+    "from": "2019-01-01",
+    "url": "https://legislation.mt/eli/sl/123.187/eng/pdf",
+    "sha256": "ed39bc95c5f63e2bf65835c72958a0c949d941360712021ddf431060e3b2824d",
+    "statute": "S.L.123.187 regulations 2(2), 3, 7(1)-(3) and 8(a)-(f); consolidated through L.N.29/2020: «An entity, or a permanent establishment of which the profits are not subject to tax or are exempt from tax shall be treated as a controlled foreign company where the following conditions are met». Control: Only for whole basis points: statutory ‘more than fifty per cent (50%)’ of votes, capital OR profit rights, directly/indirectly, alone or with associated enterprises (reg.3); separate PE limb, not an equity threshold on a branch Low tax: Twice actual foreign tax must be strictly lower than hypothetical Maltese tax computed under the Income Tax Acts, not half the headline rate on a foreign accounting base. Exclude the subsidiary PE specified in reg.7(1)(b). Scope: Reg.7(2): non-distributed income from the specified arrangements; the assets or risks depend on controlling taxpayer's significant people functions carried out in Malta. Neither all profits nor passive income as such. No categorical EU/EEA or foreign-substance exception. Exclusions: Reg.7(3): ‘accounting profits of no more than seven hundred and fifty thousand euro (€750,000), and non-trading income of no more than seventy-five thousand euro (€75,000)’ OR profits ‘no more than ten per cent (10%) of its operating costs’; omit specified out-of-country cost of goods sold and associated-enterprise payments. Calculation: Reg.8(a)-(f): arm's-length assets/functions amount, proportional participation, taxpayer period in which entity year ends, distributions/disposals previously included and credit for foreign tax under arts.77 and 82. These are regulation 8, not regulation 7(4).",
+    "read": "tabled from the MT owner's record (line 2738), as conditional attribution, not as an all or passive row: applies only when the scenario states `controllerFunctionsIncome` on the controlled company. The hypothetical Maltese tax is taken as the model's rate on the same profit.",
+    "addedBy": "eng24"
+   }
+  ],
+  "LU": [
+   {
+    "controlBp": 5001,
+    "income": "spf",
+    "lowTaxBelowShareOfDomesticBp": 5000,
+    "domesticRateBp": 1600,
+    "exemptProfitMax": 750000,
+    "exemptMarginMaxBp": 1000,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://impotsdirects.public.lu/dam-assets/fr/legislation/LIR/texte-coordonn-en-vigueur-au-1er-janvier-2026-ver-08052026.pdf",
+    "scope": "Ordinary fully taxable corporate controller/domestic PE and qualifying foreign entity or PE, on the same comparable taxable base with counterfactual IRC income above EUR200000 and no special IRC reduction; controllerFunctionsIncome must state actual undistributed net income from the statutory qualifying arrangements and controller functions/assets/risks, determined at arm’s length, with the principal tax-purpose condition satisfied. Votes/capital/profit control aggregation with associated enterprises, eligible operating-cost exclusions, CFC loss vintages, fiscal periods, prior-inclusion adjustments and foreign-tax credit conditions remain facts to represent; ordinary capital-ownership fixed scenario only. No generic passive-income or general economic-activity attribution. LU has no separate non-trading-income limb in its EUR750000 exemption, so exemptNonTradingMax is deliberately omitted.",
+    "statute": "LIR164ter(1)(1): «soit détient une participation directe ou indirecte de plus de 50 pour cent des droits de vote»; also capital/profit rights, alone or with associated enterprises. For whole basis points, statutory more than50percent is controlBp5001. 164ter(1)(2): «est inférieur à la différence entre, d’une part, l'impôt sur le revenu des collectivités qui aurait été supporté ... et, d’autre part, l'impôt réel ... établi et payé»; actualTax < hypotheticalIRC-actualTax means actualTax < one-half hypotheticalIRC,5000bp. Exemptions164ter(1)(a): «réalise un bénéfice suivant le bilan commercial qui n’est pas supérieur à 750 000 euros»; or(b): «réalise un bénéfice suivant le bilan commercial qui ne dépasse pas 10 pour cent des coûts de fonctionnement»;10percent=1000bp, with statutory operating-cost exclusions. 164ter(3): «qui ne sont pas distribués au courant du même exercice d’exploitation au contribuable et qui proviennent de montages non authentiques mis en place essentiellement dans le but d’obtenir un avantage fiscal, sont à inclure dans le revenu net du contribuable». 164ter(4)(1): «sont limités aux montants générés par les actifs et les risques liés aux fonctions importantes assumées par le contribuable exerçant le contrôle» and arm’s-length articles56/56bis;164ter(4)(4): «le total des revenus nets à inclure dans le revenu net du contribuable est calculé au prorata de la participation». Hypothetical ordinary IRC under174(1)(3): «16 pour cent lorsque le revenu imposable dépasse 200 000 euros»;1600bp applies to IRC only, without municipal business tax/employment-fund surcharge.",
+    "read": "tabled from the owner's record (## LU, line 29)",
+    "addedBy": "eng25"
+   }
+  ],
+  "IE": [
+   {
+    "controlBp": 5001,
+    "income": "spf",
+    "lowTaxBelowShareOfDomesticBp": 5000,
+    "exemptProfitMax": 750000,
+    "exemptNonTradingMax": 75000,
+    "exemptMarginMaxBp": 1000,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://www.revenue.ie/en/tax-professionals/documents/notes-for-guidance/tca/part35b.pdf",
+    "scope": "Restricted greater-part capital/vote control by the same Irish controlling/chargeable company, actual arm’s-length Irish-functions attributable undistributed income and applicable arrangement conditions, CaseI attribution with correct matching-base corresponding Irish tax, full accounting periods, unlisted CFC residence and no QDTT/refunds/prior assessment/initial-period exemption; other control rights, CaseIII/IV/V rates, short periods, listed-country exemption disapplication, credits and later double-charge relief require their separate statutory facts, and this scope does not assert those facts from an empty foreign-company activity label.",
+    "statute": "TCA1997 s835J(1)(a): “the greater part of the share capital or issued share capital ... or of the voting power” (5001bp is the strict greater-than-half limb for whole basis points, not the whole control test). s835R(3): “to the extent that such income can reasonably be attributed to relevant Irish activities”; s835R(4): “the amount that would be payable by persons dealing at arm’s length” and “UI x AP”. Current835T(2): “not less than the difference between” corresponding Irish corporation/QDTT tax and foreign tax/QDTT; with matching tax bases/noQDTT/refunds, charge requires2F<C, i.e. below5000bp of corresponding Irish tax. s835U(2): “less than 10 per cent of its relevant operating costs” (1000bp, strict). s835V(1)(a): “less than €750,000” AND “non-trading income is less than €75,000”; (b) “accounting profits are less than €75,000” (all strict). FA2018s27(2)(b): “commencing on or after 1 January 2019”; requested2025/2026window lies within this commencement, subject to current cited amendments.",
+    "read": "tabled from the owner's record (## IE, line 75; full participation only, see the supplement at line 140)",
+    "addedBy": "eng25"
+   }
+  ],
+  "BW": [
+   {
+    "controlBp": 5000,
+    "income": "passive",
+    "lowTaxBelowBp": 1500,
+    "substanceExempt": false,
+    "from": "2026-07-01",
+    "until": "2026-12-31",
+    "url": "https://www.burs.org.bw/index.php/tax/tax-laws-2026?download=954:income-tax-act-amendment-2026",
+    "sha256": "8fb24f6a111dd07ad858c3fa36c814695797715a49f368b08051f0266672aede",
+    "scope": "2026/27 law only; ETR branch only. S119(8)(c)(ii)-(iii) adds foreign-income territorial/remittance and financial/corporate secrecy alternatives, which need distinct facts. Membership is maximum of voting, income and capital rights with direct/indirect and associates under s119(3); bare own share may miss qualifying control. ‘passive’ may be used only to the extent it equals s20(1) investment income, after excluding s9-taxed income and deducting the foreign/non-resident taxes actually paid on that income before attribution; an automatic gross inclusion with a foreign-tax credit is not equivalent. Resident status, foreign entity residence, s119(6)-(7) later-dividend relief and period mapping also need handling. See period warning below.",
+    "statute": "Income Tax Act 13/2026 s119(1): Botswana resident with ‘50 per cent or greater’ ‘membership interest held, directly or indirectly’ in a low tax entity includes attributed income A x B; A is resident percentage interest, B is total investment income excluding income taxed under s9. S119(2) reduces B by foreign income tax or non-resident tax paid on that investment income. S119(8)(c)(i): ‘has an effective corporate tax rate below 15 per cent’; the financial-accounting-profit denominator and paid or payable foreign income tax numerator are s119(8)(a).",
+    "read": "tabled from the owner's record (## BW, line 144)",
+    "addedBy": "eng25"
+   }
+  ],
+  "SK": [
+   {
+    "controlBp": 5001,
+    "income": "spf",
+    "lowTaxBelowShareOfDomesticBp": 5000,
+    "domesticRateBp": 2400,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://static.slov-lex.sk/static/SK/ZZ/2003/595/20260101.html",
+    "scope": "Actual resident SK legal-entity controller, foreign corporate entity, direct capital control, qualifying §17h(4)-(6) arrangements and arm-length attributable base, actual matching parent/CFC period ends and no prior inclusion. For the present numeric-rate subset the corresponding SK §§17-29 base equals the foreign profit, hypothetical taxable revenue exceeds5000000EUR and no special tax, exemption, relief or foreign-PE adjustment changes that ordinary24% tax. controllerFunctionsIncome must already be the taxable base attributable to THIS controller, with prior §17(5)(a) adjustments excluded; it is not all passive profit. Until the engine removes the additional ownership multiplication for SK, retained use must be confined to100% ownership. Other control alternatives/associated-person aggregation, foreign PE rules, differing taxable bases and paid-tax/credit/later relief require their statutory facts. Review horizon until2026-12-31 is not a repeal. §17h has no imported750000/75000/10% exemption.",
+    "statute": "ZDP595/2003 §17h(1)(a): «má priamy podiel alebo nepriamy podiel na základnom imaní viac ako 50 %», alternatively voting/profit rights, alone or with associated persons; 5001 is the first whole basis point strictly above50%. §17h(1)(b): «je nižšia ako rozdiel medzi daňou z príjmov právnickej osoby kontrolovanej zahraničnej spoločnosti vypočítanou podľa § 17 až 29 a daňou z príjmov právnickej osoby, ktorú by platila kontrolovaná zahraničná spoločnosť v zahraničí»; F<C−F is2F<C, hence strictly below5000bp of the corresponding SK tax, only on matching tax bases. §17h(4): «ktoré nie sú skutočné a ktoré boli vykonané za účelom získania daňovej výhody», only to the extent not already adjusted under§17(5)(a). §17h(5): «ktorý vykonáva významné funkcie, ku ktorým tento majetok a riziká prislúchajú». §17h(6): «v tom rozsahu, v ktorom je priraditeľný k majetku a rizikám súvisiacim s vykonávaním významných funkcií týmto daňovníkom»; «priradia v súlade s princípom nezávislého vzťahu podľa § 18 ods. 1». §15(b)(1c): «24 % pre daňovníka, ktorý dosiahol za zdaňovacie obdobie zdaniteľné príjmy (výnosy) prevyšujúce sumu 5 000 000 eur»; 2400bp is the ordinary counterfactual rate for this stated revenue subset in BOTH 2025 and2026, not a universal SK rate.",
+    "read": "tabled from the owner's record (line 398); full participation only: the engine multiplies the stated amount by the share, which s. 17h(6) does not (owner note engineValidationRequired); credit of s. 17h(8) not computed",
+    "addedBy": "eng26"
+   }
   ]
  }
 }

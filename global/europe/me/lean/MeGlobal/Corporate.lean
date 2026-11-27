@@ -13,11 +13,6 @@ Source: PwC Worldwide Tax Summaries, Montenegro, Corporate - Withholding taxes, 
 * withholding at 15 % covers dividends, interest, royalties and, among services, consulting, market research and audit fees paid to non-residents
 
 
-## 1200 services of non-resident individuals
-Source: PwC Worldwide Tax Summaries, Montenegro, its page on taxes on personal income (individuals), copy of 2025-03-22, facts only.
-* Zakon o porezu na dohodak fizičkih lica (PwC 2025: non-residents are taxed on income of a fixed base or permanent establishment in Montenegro and on royalties, interest and rent of property there): a fee for services paid to a non-resident individual who has no fixed base there is not taxed (cited 0 rule)
-
-
 ## 1200 porez na dobit and porez po odbitku: 2025 text read (čl. 28-29), A (incomplete)
 Source: Službeni list Crne Gore, Zakon o porezu na dobit pravnih lica čl. 28 (progressive rates, from 1.1.2022) and čl. 29 (as amended by 125/2023, from 1.1.2024), acts as published read from lexifina/montenegro-law (commits 4a9ce0906, 8c5a5042a).
 * čl. 28: 9 % on profit up to 100 000 EUR, 12 % from 100 000 to 1 500 000, 15 % above
@@ -30,6 +25,7 @@ National company rent withholding, 2025 and 2026, before treaty relief: čl. 29(
 National corporate service withholding, 2025 and 2026: čl. 29b(4) “usluge posredovanja i zastupanja, kao i usluge korišćenja raznih baza podataka”. Pure service fees only
 National commercial programme fees, 2025 and 2026: čl. 29(3) “izvođenja estradnog, zabavnog, umjetničkog, sportskog ili sličnog programa u Crnoj Gori”; (4) “po stopi od 15% na osnovicu koju čini iznos bruto prihoda”. Physical venue, not payer residence. See for scope.
 Personal non-wage sport fee, both years, ZPDFL čl. 37j: “standardni rashodi u visini 30% ... osim sportisti amateru ... 90%”; čl. 50b(1) “pri svakoj isplati prihoda ... primjenom stope od 15% na oporezivi prihod”
+Personal occasional independent work, national payer collection: ZPDFL čl. 4(2), 16, 20(2), 48a(1); Sl. list CG 88/24 (2025) and 160/25 (2026). Unclassified services have no assessed personal withholding. See
 -/
 
 namespace MeGlobal.Corporate
@@ -47,8 +43,7 @@ def citStatute : String := "Zakon o porezu na dobit pravnih lica (progressive 9 
 /-- Zakon o porezu na dobit pravnih lica (porez po odbitku) -/
 def p9wht2 : Wht :=
   { name := "Porez po odbitku (usluge)", rules := [
-    { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 1500, statute := "Zakon o porezu na dobit pravnih lica čl. 29(1)(2), 29(4), 29b(4)–(6): consulting, market financial audit; po stopi od 15% na osnovicu koju čini iznos bruto prihoda" },   -- p18 services to individuals: cited 0 (no fixed base)
-    { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 0, statute := "Zakon o porezu na dohodak fizičkih lica: services of a non-resident individual without a fixed base or permanent place of business are not taxed (cited 0)" }] }
+    { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 1500, statute := "Zakon o porezu na dobit pravnih lica čl. 29(1)(2), 29(4), 29b(4)–(6): consulting, market financial audit; po stopi od 15% na osnovicu koju čini iznos bruto prihoda" }] }
 
 def excludedService : Wht :=
   { name := p9wht2.name, rules := [WhtRule.zero .services
@@ -97,6 +92,24 @@ def personalSportAdvance (record : Lean.Json) (payment : Payment) (index : Nat) 
     (statute := "ZPDFL čl. 4(2), 37i, 37j, 37k, 50b(1): koji nemaju karakter zarade; " ++ basisText ++ "; pri svakoj isplati prihoda ... primjenom stope od 15% na oporezivi prihod")
   some { result with relieved := netTenths / 10 }
 
+def occasionalWithholding (record : Lean.Json) (payment : Payment) (index : Nat) : Option Charge := do
+  if strField record "serviceCategory" != "occasionalIndependentWork" || payment.amount ≤ 0 then none else
+  if (record.getObjVal? "toCompany").toOption != some (.bool false) then none else
+  let state := strField record "recipientState"
+  if state.length != 2 || !state.toList.all (fun ch => decide ('A' ≤ ch ∧ ch ≤ 'Z')) || ["ME", "XX", "ZZ"].contains state then none else
+  if (record.getObjVal? "sourceCountry").isOk && strField record "sourceCountry" != "ME" then none else
+  if !(["meRecipientPEIncome", "lowTax", "nonCooperative"].all fun key =>
+    let value := (record.getObjVal? key).toOption
+    value.isNone || value == some (.bool false)) then none else
+  let details ← (record.getObjVal? "meWorkDetails").toOption
+  let fields ← details.getObj?.toOption
+  if fields.size != 2 || strField details "placeOfWork" != "ME" || strField details "expenses" != "undocumented" then none else
+  let netTenths := payment.amount * 7
+  let result := flatCharge .pit "Porez po odbitku na povremenu samostalnu djelatnost" (Rule.unitDown.ofTicks (150 * netTenths))
+    (event := s!"payment {index + 1} (services)") (bearer := .withheld) (base := payment.amount)
+    (statute := "ZPDFL čl. 4(2), 16, 20(2), 48a(1): povremene samostalne djelatnosti; koji ne dokumentuje rashode ... 30% od ostvarenih prihoda; pri svakoj isplati ... po stopi od 15%")
+  some { result with relieved := netTenths / 10 }
+
 def serviceCharges (g : CanonGlobal) : List Charge :=
   let company := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
   let records := arrField company "paymentsAbroad"
@@ -104,11 +117,17 @@ def serviceCharges (g : CanonGlobal) : List Charge :=
     if payment.kind != .services then none else
     let record := records[index]?.getD Lean.Json.null
     let programme := strField record "serviceCategory" == "liveProgrammeOnly"
-    let sport := (record.getObjVal? "mePersonalSport").isOk
+    let details := (record.getObjVal? "mePersonalSport").toOption.getD Lean.Json.null
+    let sport := ["professionalAthlete", "amateurAthlete"].contains (strField details "participant")
     if sport && (!programme || payment.toCompany) then none else
     if !payment.toCompany then
-      if programme then personalSportAdvance record payment index else some (p9wht2.chargeOf payment index)
+      if programme then personalSportAdvance record payment index else occasionalWithholding record payment index
     else
+    let recipientType := (record.getObjVal? "toCompany").toOption
+    let state := strField record "recipientState"
+    if recipientType.isSome && recipientType != some (.bool true) then none else
+    if (record.getObjVal? "recipientState").isOk &&
+        (state.length != 2 || !state.toList.all (fun ch => decide ('A' ≤ ch ∧ ch ≤ 'Z')) || ["ME", "XX", "ZZ"].contains state) then none else
     let ordinary := ["lowTax", "nonCooperative", "meRecipientPEIncome"].all fun key =>
       let value := (record.getObjVal? key).toOption
       value.isNone || value == some (.bool false)
@@ -158,13 +177,12 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["ME 1200: PwC, last reviewed 25 March 2025", "ME 1200 withholding (services; companies): 2025-07-14", "ME 1200 services of non-resident individuals not taxed without a fixed base (PwC 2025-03-22)", "ME: 1200 porez na dobit and porez po odbitku: 2025 text read (čl. 28-29), A"]
+def notes : List String := ["ME 1200: PwC, last reviewed 25 March 2025", "ME 1200 withholding (services; companies): 2025-07-14", "ME: 1200 porez na dobit and porez po odbitku: 2025 text read (čl. 28-29), A"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services && !p.toCompany) then ["1200 withholding: services of a non-resident individual booked at a cited 0 (no fixed base or permanent place of business taken)"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 9000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 117000
@@ -172,7 +190,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
 #guard wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
 #guard p9wht2.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
-#guard p9wht2.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 0
-#guard (p9wht2.ruleFor { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 }).isSome
+#guard (p9wht2.ruleFor { kind := .services, amount := 10000, toCompany := false, stakeBp := 0 }).isNone
 
 end MeGlobal.Corporate

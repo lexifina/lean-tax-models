@@ -1,25 +1,44 @@
 import KhGlobal.Model
 import TaxKernel.Global2.MultiYear
 
-/-! # Cambodia 2026: capital gains tax of individuals (1100, new from 1.1.2026). sixth session; (errata hold settled):
-immovable property is NOT taxed in 2026: Prakas 1130 art. 18 (1)-(2) (KPMG Cambodia Jan 2026, PwC Cambodia 2.4.2026) apply the tax to gains on immovable property arising from
-1 January 2027 (0 % in 2026) and to the other capital assets (leases, investment assets, goodwill, IP, foreign currency, shares) from 1 January 2026 at 20 %. The immovable-property
-rules below (80 % presumed deduction, principal-residence exemption, 2007 scope) apply from 2027 and are kept as definitions.
-Prakas 1130 (31.12.2025; research entry 5, OCR of the Khmer scan: B):
-* art. 5: 20 % of the capital gain, from 1 January 2026;
-* art. 8 (1) immovable property: the taxpayer chooses a presumed deduction of 80 % of the proceeds or the actual documented
-  costs (the model takes the lower gain: the Prakas example, 800 m riel sold, gain 160 m, tax 32 m = 4 % of proceeds);
-  art. 8 (2) other capital: actual documented costs only;
-* art. 6 (1) exempt: principal residence held at least 5 years (`mainHome`, `heldMonths` >= 60); farmland farmed by
-  citizens, family succession and first family gift, state/diplomatic/expropriation (no input: listed);
-* immovable capital arising from 1 January 2007 only: an acquisition before 2007 (`acquiredYear`) is outside.
-Companies are taxed under the CIT (not this family). Vehicles, deposits and pension funds are not capital here. -/
+/-! # Cambodia 2026: capital gains of individuals.
+Official GDT Prakas 1130 (31 December 2025), articles 2–5, 7–10 and 18; Khmer
+PDF SHA256 e94fc47ac2b8cf217648cd85de9c7cf7b582a2b2de8bcb6dabc9b1767c8486e8.
+Source: https://www.tax.gov.kh/u6rhf7ogbi6/gdtstream/db67bc15-3ee3-40ca-9ae4-4ca5caaca0d4
+Article 5: ២០ (ម្ភៃ) ភាគរយ (20 percent).
+Article 18(1): direct transfers of leases, investment assets, goodwill, intellectual
+property and foreign currency from ថ្ងៃទី១ ខែមករា ឆ្នាំ២០២៦ (1 January 2026).
+Article 3(4)(c) includes shares, bonds and securities as investment assets.
+Article 18(3), មូលធនដោយប្រយោល, concerns INDIRECT transfers under separate provisions.
+Article 18(2): immovable-property gains from ថ្ងៃទី១ ខែមករា ឆ្នាំ២០២៧ (1 January 2027);
+the inactive immovable definitions below are retained, not enabled for 2026.
+The ordinary case here is a private resident individual's direct disposal with
+allowable documented costs supplied by the caller. Residence/source and treaty
+exceptions, indirect transfers, full share-base/retained-income adjustments and
+self-assessment business distinctions are not fully computed. Companies use CIT.
+Owner evidence and original-language conditions
+The published non-immovable annex amounts are checked with explicit statutory classes.
+Earlier four `other` example inputs are retained as incomplete-classification probes.
+See; no declared-class charge is applied to unknown assets.
+-/
 
 namespace KhGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 def immovable (d : Disposal) : Bool := [AssetKind.home, .realEstate, .land].contains d.kind
 def inScope (d : Disposal) : Bool := ![AssetKind.deposits, .pensionFund, .vehicle].contains d.kind
+/-- Prakas1130 art3(4): a declared statutory asset class is required. The kernel
+maps unrecognized strings to `other`, so the raw kind must distinguish these
+classes. `immovableLease` excludes movable financial and special leases;
+`intellectualProperty` declares commercial-use IP under art3(4)(ង).
+Original words, date, hash and remaining conditions: owners/KH/CAPITAL_CLASS_LAW.md. -/
+def classifiedCapital (g : CanonGlobal) (d : Disposal) (k : Nat) : Bool :=
+  if [AssetKind.listedShares, .unlistedShares, .bonds].contains d.kind then true
+  else if d.kind == .other then
+    let j := (arrField g.raw "disposals").toList.getD k Lean.Json.null
+    ["immovableLease", "goodwill", "intellectualProperty", "foreignCurrency"].contains (strField j "kind")
+  else false
+
 def exempt (d : Disposal) : Bool :=
   (immovable d && d.mainHome && d.heldMonths ≥ 60) || (immovable d && d.acquiredYear != 0 && d.acquiredYear < 2007)
 /-- The taxable gain: immovable property the lower of the actual gain and 20 % of the proceeds (art. 8 (1)); other
@@ -27,24 +46,40 @@ capital the actual gain (art. 8 (2)). -/
 def cgtBase (d : Disposal) : Int :=
   if immovable d then min (pos d.gain) (divR .down (2000 * pos d.proceeds) BP) else pos d.gain
 
-def cgtSt : String := "Prakas 1130 (31.12.2025) art. 5 (20 %), art. 8 (80 % presumed deduction or actual costs for immovable property), art. 6 (1) (exemptions); OCR of the Khmer scan (B)"
+def cgtSt : String := "Official GDT Prakas 1130 (31 December 2025), arts. 3(4), 5, 7-10, 18(1): direct capital transfers at 20% from 1 January 2026; Khmer PDF SHA256 e94fc47ac2b8cf217648cd85de9c7cf7b582a2b2de8bcb6dabc9b1767c8486e8; owners/KH/EXIT_AND_CGT_LAW.md"
 
 def cgtF : Family :=
   { name := "1100 capital gains tax (Prakas 1130)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
-      ((g.disposals.zipIdx.filter fun (d, _) => inScope d && !immovable d && !exempt d).map fun (d, k) =>
+      ((g.disposals.zipIdx.filter fun (d, k) => inScope d && !immovable d && !exempt d && classifiedCapital g d k).map fun (d, k) =>
         charge .pit "Capital gains tax (20 %)" (pos d.gain) (fun _ => cgtBase d) (fun b => divR .down (2000 * b) BP)
           (event := s!"disposal {k + 1}") (level := .central) (statute := cgtSt ++
             (if [AssetKind.listedShares, .unlistedShares, .bonds].contains d.kind then
-              "; Read actualPrakas1130art18(3): securities governedbyseparateprovisions. Read Prakas584(29July2026) transfer/reorganisationobligations, whichdoesnotestablishindividualsecurities20%rate/start. Existingpriced20% retained asqualifiedassumption, carried forward, 2026 unverified; separateoperativeinstrumentnotread."
-             else "; Read actualofficialPrakas1130articles5/8/18(1):20%actualdocumentedgain onleases/goodwill/IP/foreigncurrencyfrom1January2026; otherclassifications/exemptionspartial."))) }
+              "; Direct shares, bonds and securities are investment assets under art. 3(4)(c), effective under art. 18(1). Article 18(3) concerns indirect capital transfers, which are not computed. Full art. 10 share-base and retained-income adjustments are not computed."
+             else "; Articles 5, 7-9 and 18(1): direct leases, goodwill, intellectual property and foreign currency; actual documented allowable costs. Asset classification and special cases remain partial."))) }
 
 def cgtFamilies26 : List Family := [cgtF]
 
-def cgtUnsupported26 (g : CanonGlobal) : List String :=
+def cgtDisposalUnsupported26 (g : CanonGlobal) : List String :=
   if g.entity == .company || g.disposals.isEmpty then [] else
-  ["capital gains tax:20%actualdocumentedgain onleases/goodwill/IP/foreigncurrencyfrom1January2026readPrakas1130arts5/8/18(1); securitiesart18(3)requiresseparateprovisions. Existingsecurities20%pricedassumption carried forward, 2026 unverified; separateinstrumentnotread. Prakas584transfer/reorganisationobligationsdo notestablishthatindividualrate. Otherclassification/exemptiondetailspartial."]
+  ["Capital gains tax: Prakas 1130 arts. 3(4), 5, 7-10 and 18(1) cover direct transfers of investment assets, leases, goodwill, intellectual property and foreign currency from 1 January 2026. Ordinary private resident individuals with documented allowable costs are represented. Indirect transfers (art. 18(3)), residence/source and treaty exceptions, full share-base/retained-income adjustments, and self-assessment business distinctions are not fully computed."]
   ++ (if g.disposals.any (fun d => immovable d) then ["1100 capital gains tax on immovable property: Prakas 1130 art. 18 applies it to gains arising from 1 January 2027 (20 %; 80 % presumed deduction or actual costs): not taxed in 2026 (0 %), nothing charged for the immovable disposals of this line"] else [])
+  ++ (g.disposals.zipIdx.filterMap fun (d, k) =>
+    if inScope d && !immovable d && !classifiedCapital g d k then
+      some s!"Capital gains disposal {k + 1} not computed: asset class is not established under Prakas1130 art3(4); declare listedShares, unlistedShares, bonds, immovableLease, goodwill, intellectualProperty or foreignCurrency. Generic other/business, ambiguous lease and unknown kind require classification; no exemption is inferred."
+    else none)
+
+
+/-- A household aggregate does not establish the statutory class, basis or event
+facts in Prakas1130 arts3(4),7-10,18(1). It may overlap listed disposals; preserve
+their calculation and diagnose the unresolved aggregate without another charge.
+Held official source/conditions-/
+def cgtUnsupported26 (g : CanonGlobal) : List String :=
+  cgtDisposalUnsupported26 g ++
+    (if g.entity != .company && g.household.capitalGains != 0 then
+      ["Capital gains aggregate not computed separately: capitalGains does not establish the asset classes, disposal dates, allowable costs or its relationship to listed disposals under Prakas1130 arts3(4),7-10,18(1). Supply classified disposal records; existing disposal charges are retained. No exemption, additional taxable amount or loss netting is inferred."]
+     else [])
+
 
 def gd (d : Disposal) : CanonGlobal := { id := "t", household := { id := "t" }, disposals := [d] }
 -- immovable property: 0 % in 2026 (the Prakas example, land sold 800 m, cost 300 m, gives 32 m from 2027)

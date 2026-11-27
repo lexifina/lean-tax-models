@@ -43,7 +43,6 @@ def familyYear (n : String) : FamilyYear :=
     .same "LF 2026 (DGI circular): no registration-duty measure"
   | "4400 Registration duty on transfers of urban unbuilt land (average rate 5 %)" =>
     .same "LF 2026 (DGI circular): no registration-duty measure"
-  | "4100 Taxe sur la propriété foncière (0,1 % of the declared value of land and buildings)" => .replace CmGlobal.Y2026.families26
   | "5200 Contribution des patentes (rate on turnover by enterprise size, with floor and cap)" =>
     .same "CGI official edition 2026 (DGI, 15.5.2026) art. C 13 identical to the 2024 edition; LF 2026 patente changes (C 10 (2), C 11 (9), C 15-7) touch no modelled parameter (A; entry B)"
   | "3000 Employer contributions to the Crédit Foncier (1,5 %) and the Fonds National de l'Emploi (1 %)" =>
@@ -54,6 +53,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC Cameroon corporate other taxes (Last reviewed 14.8.2026): employer and employee contribute to the CNPS at 11.2 % and 4.2 %, base capped at XAF 750,000 a month; industrial accidents 1.75 %, 2.5 % or 5 % by risk group."
   | "2200 CNPS work accidents and occupational diseases, employer (1,75 %, risk group A)" =>
     .same "PwC Cameroon corporate other taxes (Last reviewed 14.8.2026): employer and employee contribute to the CNPS at 11.2 % and 4.2 %, base capped at XAF 750,000 a month; industrial accidents 1.75 %, 2.5 % or 5 % by risk group. Work accidents group A 1.75 % (B 2.5 %, C 5 %): as modelled."
+  | "4100 Taxe sur la propriété foncière (0,1 % of the declared value of land and buildings)" => .replace CmGlobal.Y2026.families26
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -64,7 +64,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "CGI edition officielle 2026 (DGI, updated to 1.1.2026, full text held): no tax on net wealth (full-text search impot sur la fortune / patrimoine net: none); not levied in 2026, as in 2025." }],
     notes := ["Cameroon 2026: kernel 2.10.0 dated model; family statuses in CmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun args g => CmGlobal.consumptionNotes g ++ CmGlobal.Y2026.propertyOwnerNotes g }
 
 def model : GlobalModel := CmGlobal.model.forYear plan
 

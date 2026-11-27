@@ -36,6 +36,12 @@ structure Adult where
   wages : Int
   selfEmployment : Int
   pension : Int
+  /-- Final employment-insurance business class; independent of health membership. -/
+  employmentBusinessClass : String := ""
+  /-- Final ordinary employment-insurance membership throughout the calendar year.
+      insured/excluded; all wages are ordinary employment wages under the existing
+      twelve-instalment payment convention. Eligibility is not inferred from wages. -/
+  employmentInsuranceStatus : String := ""
   deriving Repr, Inhabited
 
 structure Child where
@@ -66,6 +72,8 @@ structure Household where
   oecd : Bool := false
   healthPrefecture : String := ""
   fullTimeOfficer : Bool := false
+  /-- Actual deductible pension payments supplied through the explicit Global profile. -/
+  socialPaid : List Int := []
   deriving Repr, Inhabited
 
 structure Result where
@@ -131,7 +139,7 @@ adult (`flip = true`), and the children claimed as 扶養親族 by the larger in
 adult; gifts and the 児童手当 claimant stay with the larger income. -/
 def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Result :=
   let n := h.adults.length
-  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer
+  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass a.employmentInsuranceStatus
   let rentals := splitAmount h.rentalIncome n
   let divs := if h.aggregateDividends then splitAmount h.dividends n else List.replicate n 0
   let declare := !h.aggregateDividends && h.declaredDividends
@@ -146,7 +154,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     let a := h.adults.getD i default
     { age := a.age, wages := a.wages, business := a.selfEmployment, pension := a.pension,
       rental := rentals.getD i 0, dividends := divs.getD i 0, ideco := 0, donations := 0,
-      socialIns := (socials.getD i default).total, childUnder23, singleParent := false,
+      socialIns := (socials.getD i default).total + pos (h.socialPaid.getD i 0), childUnder23, singleParent := false,
       singleParentMother := h.singleParentMother, spouse := none, dependants := [],
       sepInterest := sepInts.getD i 0, sepDividends := sepDivs.getD i 0, sepGains := sepGains.getD i 0,
       declDividends := declDivs.getD i 0, declGains := declGains.getD i 0, oecdKyuyo := h.oecd, year := h.year }
@@ -201,7 +209,9 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
             let a := h.adults.getD i default
             !insuredAdult h a && decide (a.wages + a.selfEmployment > 0) && decide (a.age < 60) &&
             !dependantCovered h i)
-        then ["国民年金・国民健康保険 for adults who are not insured employees (not modelled; their 社会保険料控除 is 0)"]
+        then [if h.socialPaid.any (· > 0) then "Actual supplied national-pension payments enter the social-insurance deduction; other non-employee contributions and payments require further facts" else if (h.year == 2025 || h.year == 2026) && !h.oecd && !h.fullTimeOfficer &&
+          h.adults.any (fun a => a.employmentInsuranceStatus == "insured" && a.wages > 0 && !insuredAdult h a)
+          then "Employment-insurance membership is separate from health and pension membership. Reported employment premiums enter the social-insurance deduction; national health and pension contributions require their own membership and payment facts." else "国民年金・国民健康保険 for adults who are not insured employees (not modelled; their 社会保険料控除 is 0)"]
         else []) ++
       (if h.adults.any (fun a => decide (a.age ≥ 65) && decide (a.pension > 0))
         then ["後期高齢者医療 / 国民健康保険 / 介護保険第1号 premiums of pensioners (not modelled)"] else []) ++

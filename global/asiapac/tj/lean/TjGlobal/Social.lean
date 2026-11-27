@@ -9,7 +9,9 @@ Tax Code of the Republic of Tajikistan (2021, in force 1 Jan 2022), edition of 1
   tax as insurers; **art. 330 (1)**: base = wages, remuneration and other benefits paid for the period;
 * **art. 332 (1)**: insurers 25 % (budgetary institutions), **20 %** (other organisations); (2) insured persons 1 % / 2 %
   (withheld: the employee share is in the vendored PIT line).
-Wages are taken as paid by an organisation other than a budgetary institution; no ceiling in the Code.
+For insured residents' ordinary taxable wages, household.sector="public" denotes a budgetary institution,
+as in the employee line. Art. 332(1), 2025 and 2026: «барои муассисаҳои буҷетӣ - 25 фоиз;
+... барои ташкилотҳои дигар - 20 фоиз». The default is an organisation other than a budgetary institution.
 -/
 
 namespace TjGlobal.Social
@@ -18,8 +20,13 @@ open TaxKernel TaxKernel.Global
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
-      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "Social tax, insurer share (20 %)" a.wages pos (fun b => divR .down (2000 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Tax Code 2021 arts. 328, 330 (1), 332 (1)")) }
+      let budgetary := g.household.str? "sector" == some "public"
+      let rate : Int := if budgetary then 2500 else 2000
+      let label := if budgetary then "Social tax, insurer share (25 %)" else "Social tax, insurer share (20 %)"
+      (g.household.adults.zipIdx.filter fun (adult, _) => adult.wages > 0).map fun (adult, index) =>
+        charge .sscEmployer label adult.wages pos (fun base => divR .down (rate * base) BP)
+          (event := s!"adult {index + 1}") (level := .social) (bearer := .employer)
+          (statute := "Tax Code 2021 arts. 328, 330 (1), 332 (1)") }
 
 def families : List Family := [fam0]
 
@@ -29,7 +36,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if true then ["budgetary institutions (25 %) and individual entrepreneurs' minimum social tax (art. 332 (3)-(4)) not distinguished"] else [])
+  (if g.household.adults.any (fun adult => adult.selfEmployment > 0) then ["individual entrepreneurs' social tax (art. 332 (3)-(4)) is not modelled"] else [])
 
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [20000]
 

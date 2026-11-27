@@ -20,7 +20,30 @@ def accises26 : List R4.Exc :=
   [ { good := .beer, name := "Excise clear beer (2203.00.90)", advBp := 4000, vatBp := 1600, statute := "Second Schedule heading 4, 2203.00.90: 40 % from 1 Jan 2026 (Customs and Excise (Amendment) (No. 2) Act No. 18 of 2025, App. II (a))" },
     { good := .wine, name := "Excise wine (22.04)", advBp := 8000, vatBp := 1600, statute := "Second Schedule heading 5, 22.04: 80 % (Act No. 11 of 2025, from 19 Aug 2025; not amended by Act No. 18 of 2025)" },
     { good := .spirits, name := "Excise spirits (Ex.22.08)", advBp := 8000, vatBp := 1600, statute := "Second Schedule heading 6, Ex.22.08: 80 % (Act No. 11 of 2025, from 19 Aug 2025; not amended by Act No. 18 of 2025)" },
-    { good := .petrol, name := "Excise petroleum spirit (2710.12.10)", perUnitNum := 2340, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre (not amended by Acts No. 11 or 18 of 2025)" } ]
+    { good := .petrol, name := "Excise petroleum spirit (2710.12.10)", perUnitNum := 2340, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre (not amended by Acts No. 11 or 18 of 2025)" },
+    { good := .diesel, name := "Excise automotive gas-oils / diesel (2710.19.10)", perUnitNum := 750, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (e) (Act No. 24 of 2024 App. II (e); unit K0.75/ltr in ZRA National Tariff Book May 2025 p. 457; unchanged by Acts 11 & 18 of 2025): K0.75 per litre" },
+    { good := .cigarettes, name := "Excise cigarettes (24.02)", perUnitNum := 750, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 7 (2) (Act No. 11 of 2025 App. I (f) (i), from 19 Aug 2025; unchanged by Act No. 18 of 2025; unit per mille in ZRA National Tariff Book May 2025 p. 456): K750 per 1,000 sticks" },
+    { good := .electricity, name := "Excise electrical energy (2716.00.00)", advBp := 300, vatBp := 1600, statute := "Second Schedule heading 10 (2716.00.00, ZRA National Tariff Book May 2025 p. 457; unchanged by Acts 24/2024, 11/2025, 18/2025): 3 %" },
+    { good := .communication, name := "Excise airtime / electronic communications (Eighth Schedule heading 1)", advBp := 1750, vatBp := 1600, statute := "Customs and Excise Act Cap. 322 s. 76B & Eighth Schedule heading 1 (0000.11-19: Voice, SMS/MMS, Data, Other; confirmed in ZRA 2026 Customs Tariff Book p. 542; unchanged by Act 18/2025): 17.5 %" },
+    { good := .heatingOil, name := "Excise other fuel oils / heating oil (2710.19.20)", perUnitNum := 1050, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (f) (Act No. 24 of 2024 App. II (e); unit K1.05/ltr in ZRA 2026 Customs Tariff Book p. 458; unchanged by Acts 11 & 18 of 2025): K1.05 per litre" } ]
+
+/-- Zambia 2026 VAT: identical to 2025 except mains water supply (`.water`) moves from `.exempt` to `.zero`
+per ZRA 2026 Budget Highlights §2.1.2 (sha256
+`d921802bd4ce207a11b069df742152718f649539b7e137f2eba92bfeb45e2bd1`: `"2.1.2 Zero rate the supply of mains water ...
+Currently, mains water supply services are VAT exempt"`). Consumers still pay 0 % VAT; water utilities gain input VAT credit. -/
+def vatX26 : Vat :=
+  { ZmGlobal.vatX with
+    classOf := fun gd => match gd with
+      | .water => .zero
+      | _ => ZmGlobal.vatX.classOf gd }
+
+def vat26 : Family :=
+  { (R4.vatFamily vatX26 "Value Added Tax Act Cap. 331 (16 % standard; Act 19/2025 amends s. 19 remission only); VAT (Exemption) Order Groups 2, 3, 6, 7 & VAT (Zero-Rating) Order Groups 5, 6; mains water zero-rated in 2026 per ZRA 2026 Budget Highlights §2.1.2")
+    with name := ZmGlobal.vat.name }
+
+#guard vatX26.classOf .water == .zero ∧ ZmGlobal.vatX.classOf .water == .exempt
+#guard vatX26.proRataBp [{ good := .water, net := 10000 }] == 10000 ∧ ZmGlobal.vatX.proRataBp [{ good := .water, net := 10000 }] == 0
+#guard vat26.name == ZmGlobal.vat.name
 
 def excise26 : Family := R4.exciseFamily "Excise duty (Customs and Excise Act, Second Schedule)" accises26
 
@@ -28,8 +51,8 @@ def exciseFamilies26 : List Family := [excise26]
 
 def exciseNotes26 (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
-  ["zero-rated and exempt supplies are not listed in the guide: not applied",
-   "Zambia 2026 excise: clear beer 40 % (Act No. 18 of 2025), wine and spirits 80 % (Act No. 11 of 2025), petroleum spirit K2.34 a litre; cigarettes (K750 per Act No. 11 of 2025), non-alcoholic drinks (K2.00), diesel and opaque beer not modelled (the amending Acts print the figure but not the unit; consolidated Second Schedule not held)"]
+  ["VAT exempt/zero-rated classes modelled per VAT (Exemption) Order & VAT (Zero-Rating) Order (ZRA VAT Liability Guide & 2026 Budget Highlights §2.1.2): medicines, books & mains water zero-rated in 2026; health, education, residential rent, financial & insurance (5 % IPL applies) exempt; partial-scope groups (.food, .transport), commercial-property 16 % rent, bottled water, and K800 000 VAT threshold not separately distinguished",
+   "Zambia 2026 excise: clear beer 40 % (Act No. 18 of 2025), wine and spirits 80 % (Act No. 11 of 2025), petrol K2.34/ltr, diesel K0.75/ltr, other fuel oils / heating oil K1.05/ltr (2710.19.20, Act No. 24 of 2024; domestic kerosene K0.54/ltr & VAT-exempt not separately distinguished), cigarettes K750/mille (Act No. 11 of 2025), electricity 3 % (Second Schedule heading 10), airtime/electronic communications 17.5 % (Eighth Schedule heading 1, ZRA 2026 Tariff Book p. 542); non-alcoholic drinks (heterogeneous subheadings) and opaque beer (K0.25/ltr) not modelled"]
 
 /- 10 000 paid, VAT 16 % and excise inside; the kernel part rounds down at each step (net of VAT 8 620, as the 2025
 guard 3 232 for 60 %): beer 8 620 / 1.40 = 6 157 -> x 0.40 = 2 462; wine/spirits 8 620 / 1.80 = 4 788 -> x 0.80 = 3 830. -/
@@ -43,6 +66,11 @@ guard 3 232 for 60 %): beer 8 620 / 1.40 = 6 157 -> x 0.40 = 2 462; wine/spirits
 /- Petroleum spirit unchanged in both years. -/
 #guard (R4.exciseCharges accises26 [{ good := .petrol, amount := 100000, quantity := 10000 }] []).map (·.due) ==
   (R4.exciseCharges ZmGlobal.accises [{ good := .petrol, amount := 100000, quantity := 10000 }] []).map (·.due)
+#guard (R4.exciseCharges accises26 [{ good := .diesel, amount := 30000, quantity := 1000000 }] []).map (·.due) == [750]
+#guard (R4.exciseCharges accises26 [{ good := .cigarettes, amount := 2000, quantity := 1000000 }] []).map (·.due) == [750]
+#guard (R4.exciseCharges accises26 [{ good := .electricity, amount := 10000, quantity := 1000 }] []).map (·.due) == [251]
+#guard (R4.exciseCharges accises26 [{ good := .communication, amount := 13630 }] []).map (·.due) == [1750]
+#guard (R4.exciseCharges accises26 [{ good := .heatingOil, amount := 20000, quantity := 1000000 }] []).map (·.due) == [1050]
 #guard excise26.name == ZmGlobal.excise.name
 
 end ZmGlobal.Y2026

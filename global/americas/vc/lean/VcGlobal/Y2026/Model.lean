@@ -57,7 +57,7 @@ def plan : YearPlan :=
                { oecd := .wealth, why := "Complete list of 2026 budget measures: Budget Address 2026 \"Revenue Measures\": a 20 % cut in import concessions by tighter eligibility (no rate change); property registration and a nati ..." }] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: not levied in 2025 and 2026: Deloitte Highlights 2026 (updated January 2026; the 2025 edition is not published for this country) gives the law at the start of 2026;'s screen of the budget statements (2026, and FY2025/26 where listed) found no measure on it, so the 2025 value is read as the same: \"There is no inheritance tax or estate tax.\"." }],
     notes := ["VC 2026: kernel 2.10.0 dated model; family statuses in VcGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => VcGlobal.F2Property16.notes26 g ++ [] ++ droppedNotes args g ++ (VcGlobal.Y2026.Social.notes26 g) }
+    unsupported := fun args g => VcGlobal.F2Property16.notes26 g ++ VcGlobal.Capital.interestAssessmentNotes g ++ VcGlobal.Consumption.electricityVatNotes g ++ VcGlobal.Transfers.missingPropertyValueNotes g ++ VcGlobal.Corporate.lossScopeNotes g ++ VcGlobal.Corporate.entityIncomeNotes g ++ droppedNotes args g ++ (VcGlobal.Y2026.Social.notes26 g) }
 
 def model : GlobalModel := VcGlobal.model.forYear plan
 
