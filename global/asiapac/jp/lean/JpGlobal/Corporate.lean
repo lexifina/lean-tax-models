@@ -50,6 +50,17 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
     | _ => none
   else if stated "beneficialOwner" != some true then none
   else match state, payment.kind with
+  | "IL", .dividend | "KR", .dividend =>
+    -- Japan–Israel and Japan–Korea arts. 10(2)–(4): voting ownership throughout six months before the accounting period ends.
+    if stated "sourceEstablishmentConnected" != some false || stated "sourceFixedBaseConnected" != some false ||
+        stated "principalPurpose" != some false then none else
+    let convention := if state == "IL" then "Japan–Israel" else "Japan–Korea"
+    let votes := shareBp "sixMonthMinimumVotingSharesBeforePeriodEndBp"
+    if recipientCompany == some false || votes.any (· < 2500) then
+      some { kind := .dividend, rateBp := 1500, statute := convention ++ " art. 10(2)(b): other eligible dividends, 15% source ceiling" }
+    else if votes.any (· ≥ 2500) then
+      some { kind := .dividend, rateBp := 500, statute := convention ++ " art. 10(2)(a): corporate owner of at least 25% of voting shares throughout the prescribed six months, 5% source ceiling" }
+    else none
   | "PH", .dividend =>
     -- Japan–Philippines art. 10(2),(5), 2006 Protocol III: either direct share test throughout six months before payment.
     if stated "sourceEstablishmentConnected" != some false || stated "sourceFixedBaseConnected" != some false then none else
@@ -345,6 +356,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
   ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["IL", "KR"].contains (strField raw "recipientState") && strField raw "kind" == "dividend") then
+    ["For IL/KR, jpReliefAtSourceConfirmed attests an art. 10 dividend from a Japanese resident company, recipient residence, entitlement documented at payment (including applicable third-jurisdiction PE restrictions), and no lower domestic rate. State beneficial ownership, no effective connection with a Japanese PE or fixed base, and no principal-purpose issue. For a company, sixMonthMinimumVotingSharesBeforePeriodEndBp is the minimum voting share throughout the six months immediately before the end of the accounting period for which profits are distributed; stake on the payment date is not a substitute. Missing facts retain domestic withholding, not a determination of final liability."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "PH" && ["dividend", "royalty"].contains (strField raw "kind")) then
     ["For PH, jpReliefAtSourceConfirmed certifies Philippine residence, Japan source, an eligible payment documented at withholding and no lower domestic rate. State beneficial ownership and no effectively connected Japanese PE or fixed base. Dividend ownership fields are direct voting or issued shares throughout the six months immediately before payment, not holdings on payment day. Royalty class filmRoyalty means a cinematograph film; radioTelevisionFilmOrTape means films or tapes for broadcasting; otherArticle12Royalty confirms another art. 12(4) right. No gross cap is inferred for an unspecified class or a special-relationship excess. Incomplete claims retain domestic withholding, not final liability."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["AE", "AU"].contains (strField raw "recipientState") && strField raw "kind" == "dividend") then

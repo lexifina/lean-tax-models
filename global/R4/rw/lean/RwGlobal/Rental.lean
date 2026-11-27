@@ -88,7 +88,8 @@ def wrap (model : GlobalModel) : GlobalModel :=
     -- Keep the original gross resources; only the payroll adapter skips the scalar rent in this case.
     route := fun g =>
       let c := model.route g
-      if g.assets.isEmpty && g.incomes.isEmpty then c else { c with rentalIncome := 0 }
+      if g.assets.isEmpty && g.incomes.isEmpty &&
+          RwTax.ordinaryRental { c with raw := g.raw } then c else { c with rentalIncome := 0 }
     -- The local rental charge is booked by this family once, including the ordinary scalar profile.
     -- Preserve the existing zero legacy line.
     pitCharges := fun pj => (model.pitCharges pj).filter fun ch =>

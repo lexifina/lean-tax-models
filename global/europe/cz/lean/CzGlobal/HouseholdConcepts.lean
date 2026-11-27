@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import CzTax.Legacy
+import CzGlobal.Y2026.Pit.Legacy
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -98,6 +100,7 @@ structure Rule where
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
+  monthlyEmployeeDue? : Json → Option Int := fun _ => none
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -226,7 +229,15 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    let charges := delta m args g g' hd r.name r.statute x
+    let due := if field == "wages" && !args.contains "--oecd" then r.monthlyEmployeeDue? h else none
+    let charges := match due with
+      | none => charges
+      | some premium => charges.map fun item =>
+        if item.oecd != .sscEmployee then item else
+        let citation := item.statute ++ "; 589/1992 §§5,5d,6,7; 592/1992 §§2–4; 48/1997 §9(2): měsíční pojistné"
+        { item with due := premium, gross := premium, statute := citation }
+    { st with g := g', out := st.out ++ charges }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -423,6 +434,28 @@ def czCar (a : Json) : Int :=
   -- ZDP § 6 odst. 6: „za každý i započatý kalendářní měsíc poskytnutí vozidla“; no minimum without provision.
   max (1000 * months) (bp p (rate * months))
 
+private def ordinaryCarEmployeeDue? (household : Json) : Option Int := do
+  let [adult] := arr household "adults" | none
+  let year := num household "year"
+  guard (year == 2025 || year == 2026)
+  guard (strField adult "czRegime" "standard" == "standard" &&
+    ["wages", "selfEmployment", "czSelfReceipts", "czSroSalary", "czDppMonthly", "businessRevenue"].all
+      fun key => num adult key == 0)
+  guard (if year == 2026 then CzTax26.stateInsured (CzTax26R.parseHousehold household) 0 false
+         else CzTax.stateInsured (_root_.parseHousehold household) 0 false)
+  guard (!(str adult "carFuelType" == "electric" || str adult "carFuelType" == "hydrogen" ||
+    (has adult "carCo2" && num adult "carCo2" ≤ 50)))
+  let price ← (adult.getObjValD "companyCarListPrice").getNat?.toOption
+  let months ← carMonths? adult
+  guard (months > 0)
+  -- ZDP §6(6)(c): ordinary car “1 %” each supplied month; 589/1992 §§5d,6(1),7(3) round monthly, not in December.
+  let monthlyHaler := max 100000 (Int.ofNat price)
+  let params := CzTax26.yearP year
+  let social := (CzTax26.cappedMonthly params.eeSocialRate params.socialCeiling
+    (List.replicate months (CzTax26.cdiv monthlyHaler 100))).1
+  let health := CzTax26.cdiv (CzTax26.cdiv (monthlyHaler * CzTax26.healthRate) 1000000) CzTax26.healthEeDen
+  return social + Int.ofNat months * health
+
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
     statute := "ZDP § 6 odst. 3 (rozdíl mezi cenou obvyklou a cenou zaplacenou je příjmem ze závislé činnosti), § 6 odst. 1",
@@ -435,7 +468,7 @@ def rules25 : List Rule := [
     taxable := fun a _ => pos (num a "employerPensionContribution" - 50000), acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Bezplatné užívání služebního vozidla",
     statute := "ZDP § 6 odst. 6 (1 % vstupní ceny měsíčně; 0,5 % u nízkoemisních do 50 g/km; 0,25 % u bezemisních; nejméně 1 000 Kč za měsíc; § 21b odst. 6-7)",
-    taxable := fun a _ => czCar a, acts := [.add "wages" .income] },
+    taxable := fun a _ => czCar a, acts := [.add "wages" .income], monthlyEmployeeDue? := ordinaryCarEmployeeDue? },
   { key := "businessRevenue", who := .adult, name := "Příjmy ze samostatné činnosti (výdaje paušálem nebo skutečné)",
     statute := "ZDP § 7 odst. 7 (výdaje 60 % z příjmů do 1 200 000 Kč, 40 % u svobodných povolání do 800 000 Kč), § 7 odst. 1",
     taxable := fun a _ =>

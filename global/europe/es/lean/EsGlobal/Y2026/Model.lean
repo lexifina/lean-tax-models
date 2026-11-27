@@ -49,19 +49,27 @@ private def propertyRules26 : List StackRule :=
      statute := "LIRPF arts. 35.1–2 and 46(b): ordinary taxable non-home sale, statutory acquisition costs and normal market value",
      gainKinds := [.realEstate], into := .capitalGains }]
 
+private def unlistedRules26 : List StackRule :=
+  [{ name := "IRPF: ganancia por transmisión de valores no cotizados",
+     statute := "LIRPF arts. 37.1(b) and 46(b): ordinary equity not admitted to a regulated market; statutory transfer value",
+     gainKinds := [.unlistedShares], into := .capitalGains }]
+
+private def valuedRules26? (global : CanonGlobal) : Option (CanonGlobal × List StackRule) :=
+  ((EsGlobal.F3Stack0.ordinaryProperty? global).map (fun valued => (valued, propertyRules26))) <|>
+    ((EsGlobal.F3Stack0.unlistedShares? global).map (fun valued => (valued, unlistedRules26)))
+
 private def listedShareFamily26 : Family :=
   let family := EsGlobal.Cover.wrapFam 2026 (EsGlobal.F3Stack0.famOf savingsModel26 listedShareRules26)
-  let property := EsGlobal.F3Stack0.famOf savingsModel26 propertyRules26
   { family with run := fun args global previous =>
       let global := (EsGlobal.F3Stack0.quotedShares? global).getD global -- LIRPF art. 37.1(a): value the lot before the gain/loss scope check.
-      match EsGlobal.F3Stack0.ordinaryProperty? global with
-      | some valued => property.run args valued previous -- LIRPF art. 46(b): «transmisiones de elementos patrimoniales».
+      match valuedRules26? global with
+      | some (valued, rules) => (EsGlobal.F3Stack0.famOf savingsModel26 rules).run args valued previous -- LIRPF art. 46(b): «transmisiones de elementos patrimoniales».
       | none => if listedShareScope26 args global then family.run args global previous else [] }
 
 private def listedShareNotes26 (args : List String) (global : CanonGlobal) : List String :=
   let global := (EsGlobal.F3Stack0.quotedShares? global).getD global
-  if let some valued := EsGlobal.F3Stack0.ordinaryProperty? global then
-    stackUnknown savingsModel26.pit savingsModel26.route propertyRules26 args valued
+  if let some (valued, rules) := valuedRules26? global then
+    stackUnknown savingsModel26.pit savingsModel26.route rules args valued
   else
   EsGlobal.F3Stack0.kindNotes listedShareRules26 global ++
     if global.entity == .company || !(global.disposals.any (·.kind == .listedShares)) then []

@@ -599,8 +599,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- SHA256 ea0302965200918f5ef8ea9bda023b14e8baa5375f0977c41c53545dbe8003e0.
   -- Art. 152 historical text: https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/2cfa6e36-ea9b-4538-9907-d6e0cbb3126c
   -- SHA256 928021b8dd1118db8eda1c167544f06f087dc54d83cd8043a82b5273c82c6727.
-  -- Single pure-pension returns use all statutory income bands; a joint pure-pension return is
-  -- covered only where the full base alone extinguishes State tax.
+  -- Single pure-pension returns use all statutory income bands. Two pension-only spouses
+  -- without transfers use per-taxpayer limits and caps below (CIR92 arts. 150 and 153).
   let pensionBase := if c.year == 2025 then 221927 else if c.year == 2026 then 218206 else 0
   let pensionAddition := if c.year == 2025 then 45723 else if c.year == 2026 then 46787 else 0
   let pensionAdditionFullLimit := if c.year == 2025 then 1963000 else if c.year == 2026 then 2011000 else 0
@@ -672,20 +672,45 @@ def compute (o : Opts) (c : Canon) : Out :=
   let mixedAssessedImmovable := (assessedImmovable || mixedPensionCar) && pensionBase > 0
   let pensionArt147Zero := purePension && pensionBase > 0 &&
     pensionTaxable <= pensionFullBaseLimit && etat <= pensionBase
-  let additionAtIncome := if pensionTaxable <= pensionAdditionFullLimit then pensionAddition else
-    hu (pensionAddition * pos (pensionFullBaseLimit - pensionTaxable))
-      (pensionFullBaseLimit - pensionAdditionFullLimit)
+  let pensionAdditionAt := fun (income : Int) =>
+    if income <= pensionAdditionFullLimit then pensionAddition else
+      hu (pensionAddition * pos (pensionFullBaseLimit - income))
+        (pensionFullBaseLimit - pensionAdditionFullLimit)
   let baseTaperUpper := if c.year == 2025 then 5756000 else 5898000
-  let baseAtIncome :=
-    if pensionTaxable <= pensionFullBaseLimit then pensionBase
-    else if pensionTaxable < baseTaperUpper then
+  let pensionBaseAt := fun (income : Int) =>
+    if income <= pensionFullBaseLimit then pensionBase
+    else if income < baseTaperUpper then
       hu (pensionBase * (baseTaperUpper - pensionFullBaseLimit +
-        2 * (baseTaperUpper - pensionTaxable))) (3 * (baseTaperUpper - pensionFullBaseLimit))
-    else if c.year == 2025 || pensionTaxable <= 6026000 then hu pensionBase 3
-    else if pensionTaxable < 7231000 then
-      hu (pensionBase * (7231000 - pensionTaxable)) (3 * (7231000 - 6026000))
+        2 * (baseTaperUpper - income))) (3 * (baseTaperUpper - pensionFullBaseLimit))
+    else if c.year == 2025 || income <= 6026000 then hu pensionBase 3
+    else if income < 7231000 then
+      hu (pensionBase * (7231000 - income)) (3 * (7231000 - 6026000))
     else 0
-  let pensionRelief := if pensionSingleCovered || mixedLegalPension then
+  let additionAtIncome := pensionAdditionAt pensionTaxable
+  let baseAtIncome := pensionBaseAt pensionTaxable
+  -- CIR92 art. 150 (AI2010 onward, both income years 2025/2026):
+  -- «les réductions et les limites ... sont calculées par contribuable».
+  -- Official Fisconet, L22.12.2009 / MB31.12.2009; held version 03-08-2023:
+  -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/71abf6e3-b13a-47eb-a46e-fc0f015789d0
+  -- SHA256 258fae20db1f9dab1bebcabf86770cff91dd8a0f2091b79c419dc03bb7ff06ad.
+  -- Scope: two pension-only spouses, no quotient or exempt-sum transfer,
+  -- no children, other income or deductions. Indexed amounts are cited above.
+  let pensionPairCovered := joint? && ads.length == 2 && pensionBase > 0 &&
+    pos0.quotient == 0 && nK == 0 &&
+    ads.all (fun a => a.pension > 0 && cents a.pension >= P.exemptBase &&
+      a.wages == 0 && a.selfEmployment == 0) &&
+    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
+  -- CIR92 art. 153 (AI2015 onward): «ne peut excéder la quotité de l'impôt
+  -- ... afférente aux revenus à raison desquels elle est accordée».
+  -- Official Fisconet, L08.05.2014 / MB28.05.2014; held version 03-08-2023:
+  -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/b067344a-71f6-4619-83b6-2a1a148d4003
+  -- SHA256 45bf4955432e01659d46e74b7299272d0805876bf28e668219bd3ad157b07860.
+  let pensionPairRelief := sumInts (pos0.taxable.map fun income =>
+    min (single income income 0 0 false P).impotEtat
+      (pensionBaseAt income + pensionAdditionAt income))
+  let pensionRelief := if pensionPairCovered then min etat pensionPairRelief
+    else if pensionSingleCovered || mixedLegalPension then
       min etat (baseAtIncome + additionAtIncome)
     else if mixedAssessedImmovable then
       min etat (hu ((baseAtIncome + additionAtIncome) * pensionAmountCents)
@@ -697,7 +722,7 @@ def compute (o : Opts) (c : Canon) : Out :=
       min etat (hu ((baseAtIncome + additionAtIncome) * pensionAmountCents)
         (pensionTaxable - excluded))
     else if pensionArt147Zero then etat else 0
-  let pensionArt147Covered := pensionSingleCovered || mixedLegalPension ||
+  let pensionArt147Covered := pensionPairCovered || pensionSingleCovered || mixedLegalPension ||
     mixedAssessedImmovable || mixedPartialLegalPension || pensionArt147Zero
   let red := reduit (etat - pensionRelief)
   let reg := regionalTax red
