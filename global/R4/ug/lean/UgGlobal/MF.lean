@@ -107,9 +107,10 @@ def family (m : GlobalModel) : Family :=
 s. 139(a)'s express exception. Income records retain person ownership in UgTax.out. -/
 def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
-  { c with raw := c.raw.setObjVal! "incomePayers"
-      (match g.raw.getObjVal? "incomePayers" with | .ok j => j | _ => Lean.Json.null)
-      |>.setObjVal! "incomes" (match g.raw.getObjVal? "incomes" with | .ok j => j | _ => Lean.Json.arr #[]) }
+  let payers := match g.raw.getObjVal? "incomePayers" with | .ok j => j | _ => Lean.Json.null
+  let incomes := match g.raw.getObjVal? "incomes" with | .ok j => j | _ => Lean.Json.arr #[]
+  let raw := (c.raw.setObjVal! "incomePayers" payers).setObjVal! "incomes" incomes
+  { c with raw := raw }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let routed := { m with route := interestRoute m }

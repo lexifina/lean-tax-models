@@ -71,25 +71,32 @@ def preFundCharges (g : CanonGlobal) : List Charge :=
 company paid dividend distribution tax (s. 115-O: 15 % grossed up, surcharge 12 %, cess 4 %) -/
 def preDdt (g : CanonGlobal) : Bool := lawDate g < "2020-04-01"
 
-/-- Tax year2026: sole resident recipient on the default regime. Each flagged transfer is cash received
+/-- Tax year2026: independently assessed resident recipients on the default regime. Each flagged transfer is cash received
 in this tax year without consideration, from a statutory nonrelative, with no section92(3) exclusion
 (marriage, will/inheritance, contemplation of death, local authority, nonprofit, exempt transfer,
 relative-benefit trust or prescribed exempt class). These conditions are attested by
-transfers[].inCashGiftCompleteFacts; person must explicitly be0. Property gifts remain outside this rule.
+transfers[].inCashGiftCompleteFacts; person explicitly indexes an adult. Property gifts remain outside this rule.
 Income-tax Act2025s92(2)(m)(i),(3), effective1April2026, Gazette21August2025:
 https://egazette.gov.in/WriteReadData/2025/265620.pdf, SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
 Operative words: "any sum of money without consideration, the total of which exceeds ₹ 50000,
 the whole of such sum". The annual sum is modelled; cash/receipt/exclusion facts are input flags. -/
 def cashGiftEligible2026 (g : CanonGlobal) (j : Json) : Bool :=
-  g.year == 2026 && !g.companyOnly && g.household.adults.length == 1 &&
+  g.year == 2026 && !g.companyOnly &&
     strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
     boolField j "inCashGiftCompleteFacts" &&
-      (match j.getObjValAs? Nat "person" with | .ok 0 => true | _ => false)
+      (match j.getObjValAs? Nat "person" with | .ok i => i < g.household.adults.length | _ => false)
 
-def cashGiftIncome2026 (g : CanonGlobal) : Int :=
-  let total := sumI ((jArr g.raw "transfers").filter (cashGiftEligible2026 g))
-    (fun j => pos (intField j "value"))
-  if total > 50000 then total else 0
+/-- Act2025s92(2)(m)(i): "where any person receives in any tax year";
+"the total of which exceeds ₹50000, the whole of such sum". Aggregate per recipient. -/
+def cashGiftIncomeByAdult2026 (g : CanonGlobal) : List Int :=
+  let eligible := (jArr g.raw "transfers").filter (cashGiftEligible2026 g)
+  (List.range g.household.adults.length).map fun i =>
+    let total := sumI (eligible.filter fun j =>
+      match j.getObjValAs? Nat "person" with | .ok k => k == i | _ => false)
+      (fun j => pos (intField j "value"))
+    if total > 50000 then total else 0
+
+def cashGiftIncome2026 (g : CanonGlobal) : Int := sumInts (cashGiftIncomeByAdult2026 g)
 
 def cashGiftNeedsFacts2026 (g : CanonGlobal) : Bool :=
   g.year == 2026 && !g.companyOnly && (jArr g.raw "transfers").any (fun j =>
@@ -192,14 +199,25 @@ def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
+/-- Act2025s92: cash receipts are ordinary income of the named individual,
+with no salary deduction and no distribution to other household members. -/
+def withOtherIncome2026 (c : Canon) (shared : Int) (byAdult : List Int) : Canon :=
+  let c' := withInterest c shared
+  { c' with
+    raw := c'.raw.setObjVal! "inReceiptIncomeByAdult"
+      (Json.arr ((byAdult.map fun x => Json.mkObj [("amount", toJson x)]).toArray)) }
+
 def family (pit : List String → Canon → Json) : Family :=
   { name := "optional statutory inputs (IN)", covers := [],
     run := fun args g _ =>
       let c := ordinaryCanon2026 g
       let gift := cashGiftIncome2026 g
       let o := if g.companyOnly then 0 else otherIncome g
+      let augmented := if g.year == 2026 then
+        withOtherIncome2026 c (o - gift) (cashGiftIncomeByAdult2026 g)
+        else withInterest c o
       (if o != 0 then [flatCharge .pit "Income-tax: income from other sources (optional inputs)"
-          (jsonIncomeTax (pit args (withInterest c o)) - jsonIncomeTax (pit args c))
+          (jsonIncomeTax (pit args augmented) - jsonIncomeTax (pit args c))
           (statute := "Income-tax Act s. 10 (10D), s. 56 (2) (xii), (xiii), s. 10 (11)-(12) with rule 9D, s. 50AA; rates: 1.x model" ++
             (if gift > 0 then "; qualifying cash receipts: Income-tax Act2025s92(2)(m)(i),(3),s202(1),s516; FinanceAct2026s3(4)(b),(5),(15)" else ""))
           (base := if gift > 0 then o else 0)] else [])

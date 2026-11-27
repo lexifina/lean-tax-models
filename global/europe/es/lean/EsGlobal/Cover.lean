@@ -94,6 +94,8 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
 
 def irnrRentPensionSignal (adult : Json) : Bool := boolField adult "esIrnrGrossRentPensionConfirmed"
 
+private def irnrSpanishPensionSignal (adult : Json) : Bool := boolField adult "esIrnrSpanishPensionConfirmed"
+
 def declaredNonresident (adult : Json) : Bool :=
   match adult.getObjVal? "taxResident" with
   | .ok (.bool false) => true
@@ -112,6 +114,26 @@ def irnrRentPensionBases (g : CanonGlobal) : Option (Int × Int) := do
   let rent := ESTax.centsField household "rentalIncome"
   let pension := ESTax.centsField adult "pension"
   if rent ≥ 0 && pension ≥ 0 then some (rent, pension) else none
+
+/-- TRLIRNR arts. 13.1(d), 24.1 and 25.1(b): confirmed gross Spanish-source taxable pension, without a
+treaty override or exemption. This component does not classify the separate own-account activity. -/
+private def irnrPensionWithActivityBase (g : CanonGlobal) : Option Int := do
+  if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty then none else
+  let adults := adultsOf g
+  let ([adult], others) := adults.partition irnrSpanishPensionSignal | none
+  let otherWork := ["wages", "terminationPayment", "employerPensionContribution", "companyCarListPrice",
+    "employeeShareBenefit"]
+  if adults.length > 2 || !declaredNonresident adult || boolField adult "art93EligibilityConfirmed" ||
+      !g.incomes.isEmpty || !g.disposals.isEmpty ||
+      (otherWork.any fun key => ESTax.centsField adult key != 0) ||
+      (others.any fun other => (otherWork ++ ["selfEmployment", "pension"]).any fun key => ESTax.centsField other key != 0) ||
+      (["rentalIncome", "interest", "dividends", "capitalGains"].any fun key => ESTax.centsField g.household.raw key != 0) ||
+      ESTax.centsField adult "selfEmployment" <= 0 then none else
+  let pension := ESTax.centsField adult "pension"
+  if pension > 0 then some pension else none
+
+private def irnrBases (g : CanonGlobal) : Option (Int × Int) :=
+  (irnrRentPensionBases g).orElse fun _ => (irnrPensionWithActivityBase g).map fun pension => (0, pension)
 
 def irnrRentDue (rent : Int) : Int := divR .halfUp (rent * 2400) BP -- TRLIRNR art. 25.1(a): «el 24 por 100».
 
@@ -158,14 +180,14 @@ def bookNationalPit (ordinary detail : Json) (due : Int) : Json :=
 def art93Family (family : Family) : Family :=
   let run := fun args g prev =>
     let charges := family.run args g prev
-    if (art93Bases g).isSome || (irnrRentPensionBases g).isSome then charges.filter (·.oecd != .pit) else charges
+    if (art93Bases g).isSome || (irnrBases g).isSome then charges.filter (·.oecd != .pit) else charges
   { family with run := run }
 
 def wrapArt93 (m : GlobalModel) : GlobalModel :=
   { m with
     route := fun g =>
       let ordinary := m.route g
-      let canon := match irnrRentPensionBases g with
+      let canon := match irnrBases g with
         | some (rent, pension) => { ordinary with raw := ordinary.raw.setObjVal! irnrRouteKey (toJson [rent, pension]) }
         | none => if has ordinary.raw irnrRouteKey then { ordinary with raw := ordinary.raw.setObjVal! irnrRouteKey Json.null } else ordinary
       match art93Bases g with
@@ -200,6 +222,10 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
     families := m.families.map art93Family
     unsupported := fun args g => m.unsupported args g ++ (
       if (irnrRentPensionBases g).isSome then []
+      else if (irnrPensionWithActivityBase g).isSome then
+        ["1100 TRLIRNR: pension component only; treatment of the declared own-account activity not determined (incomplete)"]
+      else if (adultsOf g).any irnrSpanishPensionSignal then
+        ["1100 TRLIRNR: declared Spanish-source pension component scope not established (incomplete)"]
       else if (adultsOf g).any irnrRentPensionSignal then
         ["1100 TRLIRNR: declared rent and pension scope not established; no calculation for this profile (incomplete)"]
       else if (adultsOf g).any art93Signal && (art93Bases g).isNone then

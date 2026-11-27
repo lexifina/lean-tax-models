@@ -38,7 +38,11 @@ def route (g : CanonGlobal) (c : Canon) : Canon :=
   | some x => { c with raw := setIfAbsent c.raw "vnUiBaseCapMonthly" x }
 
 def model (m : GlobalModel) : GlobalModel :=
-  { m with route := fun g => route g (m.route g) }
+  -- EmploymentLaw38/2013 art58(2), Law74/2025 art34(2): carry the same declared
+  -- regional UI ceiling into a household concept's baseline and virtual return.
+  let fs := m.families.map (fun f => { f with run := fun args g previous =>
+    f.run args { g with household := route g g.household } previous })
+  { m with route := (fun g => route g (m.route g)), families := fs }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := model d.base, years := d.years.map model }

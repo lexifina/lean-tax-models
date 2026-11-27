@@ -1,4 +1,5 @@
 import PtGlobal.Y2026.Pit.Household
+import PtGlobal.HomeLoan
 
 -- Copied from the vendored 1.x `PTTax/Country.lean` (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -51,9 +52,11 @@ def units (c : Canon) (args : List String) : List String :=
 def englobFrom (args : List String) (c : Canon) : List Englob :=
   if args.contains "--no-englobamento" then [{}] else
     let capital := boolField c.raw "pt_englobCapital"  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
+    let gains := boolField c.raw "pt_englobGains"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
     let rent := boolField c.raw "pt_englobRent"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção dos respetivos titulares”.
-    let useRentElection := c.year == 2025 || c.year == 2026
-    englobOptions.filter fun election => election.capital == capital && (!useRentElection || election.rent == rent)
+    let explicitElections := c.year == 2025 || c.year == 2026
+    englobOptions.filter fun election => election.capital == capital &&
+      (!explicitElections || (election.gains == gains && election.rent == rent))
 
 def out (args : List String) (c : Canon) : Out :=
   -- `--start-of-year` (Eurostat earn_net ESMS 3.4): the tax parameters in force on 1 January; for 2025 the art. 68
@@ -78,7 +81,7 @@ def out (args : List String) (c : Canon) : Out :=
     (c.int? "pt_despesasGerais").isNone
   let availableUnits := units c args
   let homeLoanInterest := if (c.year == 2025 || c.year == 2026) && (persons.length == 1 || availableUnits == ["joint"]) then
-    eur (pos ((c.int? "homeLoanInterest").getD 0)) else 0
+    eur (PtGlobal.HomeLoan.eligibleInterest c.raw) else 0
   let cands := availableUnits.flatMap fun u => (englobFrom args c).map fun e =>
     houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention homeLoanInterest
   let h := bestOf cands
