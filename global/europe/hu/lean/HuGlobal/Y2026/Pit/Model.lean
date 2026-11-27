@@ -86,8 +86,10 @@ def atalanyTaxableY (y : Nat) (income : Int) : Int := pos (income - atalanyFreeF
 structure Person where
   age : Nat := 40
   wages : Int := 0
-  /-- átalány income (after the flat cost ratio, before the tax-free part) -/
+  /-- Flat-rate income before its exemption, or booked withdrawal under an explicit ordinary regime. -/
   atalany : Int := 0
+  /-- Szja tv. §§ 16 (4), 49/B: the supplied business amount is booked withdrawal. -/
+  ordinary : Bool := false
   skilled : Bool := false
   rental : Int := 0
   disabled : Bool := false
@@ -136,7 +138,8 @@ structure Stage1 where
   deriving Repr, Inhabited
 
 def stage1 (p : Person) : Stage1 :=
-  let atT := if p.kata then 0 else atalanyTaxableY p.year p.atalany
+  -- Szja tv. §§ 16 (4), 49/B: “A vállalkozói kivét összege önálló tevékenységből származó, az összevont adóalapba tartozó jövedelem”; the flat-rate exemption does not apply.
+  let atT := if p.kata then 0 else if p.ordinary then pos p.atalany else atalanyTaxableY p.year p.atalany
   let wages := p.wages
   let qual := pos (wages + atT)
   let base := pos (wages + atT + p.rental)
@@ -177,7 +180,7 @@ def notFullTimeShare (p : Person) (floor : Int) : Int :=
     let w12 := 12 * minWageFor p.year
     divR .halfUp (floor * (w12 - min w12 (pos p.wages))) w12
 
-/-- TB contribution base of a person (wages + the taxable átalány income, at least the minimum wage for a
+/-- TB contribution base of a person (wages + taxable flat-rate income or booked withdrawal, at least the minimum wage for a
 main-occupation sole trader), and the part the family contribution allowance may reduce (Tbj. § 34 (6) and NAV 73
 § 10: not the part paid only because of a minimum base). -/
 def tbBase (p : Person) (s : Stage1) : Int × Int :=
@@ -187,7 +190,7 @@ def tbBase (p : Person) (s : Stage1) : Int × Int :=
     let floor := if main then notFullTimeShare p (tbMinYearFor p.year p.skilled) else 0
     (p.wages + max s.atTaxable floor, p.wages + s.atTaxable)
 
-/-- Szocho paid by a sole trader on their own átalány income (min. 112.5 % of the minimum wage if main occupation). -/
+/-- Szocho on the taxable flat-rate income or booked withdrawal of a sole trader, subject to the year-specific minimum. -/
 def szochoSelf (p : Person) (s : Stage1) : Int :=
   if p.pensioner || p.kata || p.atalany ≤ 0 then 0
   else

@@ -80,7 +80,9 @@ def out (c : Canon) : Out :=
   let pen := sumInts (c.adults.map fun a => divR .down (pensionEmployee * pos a.wages) BP)
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits (art. 12 annual tables) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment and rental income not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["investment income not modelled"] else []) ++
+    -- Law 027/2022 art. 42: machinery/equipment; Law 048/2023 arts. 39–40: immovables in Rwanda.
+    (if c.rentalIncome ≠ 0 then ["Rental aggregate not assessed: Law 027/2022 art. 42 concerns machinery and equipment in Rwanda; Law 048/2023 arts. 39–40 concerns immovable property in Rwanda. Property type, situs and receipts by owner are required; the global property interface assesses qualifying immovable-property rent."] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions (exempt from the public institution, art. 16 3°) not modelled"] else [])
   Out.make c "RW" "RWF" tax (employeeSocial := pen + mat + cbhi)
     (detail := [Out.d "paye" tax, Out.d "pensionEmployee" pen, Out.d "maternityEmployee" mat, Out.d "cbhiEmployee" cbhi,

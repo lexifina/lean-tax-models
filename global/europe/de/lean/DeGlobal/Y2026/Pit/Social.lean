@@ -167,12 +167,18 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
   let healthRate := if explicitVoluntary then voluntaryRate else P.kvErmaessigtBp + P.kvZusatzBp
   let kvS := if selfMain || explicitVoluntary then bpOf healthRate seBase else 0
   let pvS := if selfMain || explicitVoluntary then bpOf100 (pvRateP P true age childless under25 g) seBase else 0
+  -- GKV §§3,5: attribute the minimum-capped business-only amount first;
+  -- the remainder of the combined contribution is shown as other income.
+  let selfOnlyBase := min (max (ct selfEmp) P.mindestBemessungJahrC) (ct P.bbgKV)
+  let selfPart := if selfEmp <= 0 then 0 else if explicitVoluntary then
+    bpOf healthRate selfOnlyBase + bpOf100 (pvRateP P true age childless under25 g) selfOnlyBase
+    else kvS + pvS
   let kind' : Nat := if kind = 5 ∧ pension > 0 then 3 else if kind = 5 ∧ explicitVoluntary ∧ selfEmp == 0 then 6 else if kind = 5 ∧ (selfMain || explicitVoluntary) then 4 else kind
   { rv, av, kv := kv + kvP + kvS, pv := pv + pvP + pvS, rvEmployer := rvEmp,
     kvBasis := kvBasis + kvP + kvS,
     hb4 := if selfMain || explicitVoluntary then P.hb10_4 else P.hb10_4Employee,
-    onPension := kvP + pvP, onSelfEmployment := if selfEmp > 0 then kvS + pvS else 0,
-    onVoluntaryOther := if explicitVoluntary && selfEmp == 0 then kvS + pvS else 0,
+    onPension := kvP + pvP, onSelfEmployment := selfPart,
+    onVoluntaryOther := if explicitVoluntary then max 0 (kvS + pvS - selfPart) else 0,
     erRv, erAv, erKv, erPv,
     minijob := kind = 1, kind := kind' }
 

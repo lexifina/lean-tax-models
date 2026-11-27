@@ -9,8 +9,8 @@ Canonical fields (`cmp/shared/CONTRACT.md`) and Hungary-only optional fields:
 * per adult: `huBirthMonth` (1-12, default 7: the month of the 25th birthday for an adult aged 25 in 2025),
   `huMother4` (§ 29/D), `huMother3` (2025. évi XV. tv., from October), `huQ4` (qualifying income earned after
   30 September), `huU30Months` (§ 29/G months), `huDisabled` (§ 29/E), `huPensioner` (default: a pension at the old-age pension age of 65, Tny. § 18: an own-right old-age pensioner, Tbj. § 6 (1)),
-  `huSkilled` (guaranteed-minimum-wage bases), `huRegime` ("atalany" default for `selfEmployment`, or "kata"),
-  `huSelfRevenue` (revenue; then `selfEmployment` is ignored and the átalány income is revenue × (1 − cost ratio)),
+  `huSkilled` (guaranteed-minimum-wage bases), `huRegime` ("atalany" default, "ordinary" when `selfEmployment` is booked withdrawal, or "kata"),
+  `huSelfRevenue` (flat-rate revenue; ignored under ordinary treatment), `huWithdrawal` (booked withdrawal under ordinary treatment; defaults to `selfEmployment`),
   `huCostRatio` (2026 general 45%, or 80%/90% when the activity qualifies), `huKataMonths`, `huFullTimeMonths` (months of employment of at least 36 hours a
   week, Tbj. § 42 (2) a); default: wages / the year's minimum wage, at most 12: `Model.notFullTimeShare`);
 * per household: `huStudents` (children 18+ still in education for whom családi pótlék is paid), `huExtraDependants`
@@ -38,13 +38,16 @@ def strField (j : Json) (k : String) (d : String := "") : String :=
 def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
   let j := rawAdult c i
   let regime := strField j "huRegime" "atalany"
+  let ordinary := regime == "ordinary"
   let rev := intField j "huSelfRevenue" (-1)
   -- Szja tv. § 53 (1)-(2), NAV 100 (2026-02-20) § 3: general activities have a 45% expense ratio.
   let cost := intField j "huCostRatio" atalanyCostDefault
-  let selfInc := if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
+  -- Szja tv. §§ 16 (4), 49/B: ordinary business income uses booked withdrawal, never flat-rate revenue.
+  let selfInc := if ordinary then intField j "huWithdrawal" a.selfEmployment
+    else if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
   let kata := regime == "kata"
   { age := a.age, wages := a.wages,
-    atalany := if kata then 0 else selfInc,
+    atalany := if kata then 0 else selfInc, ordinary,
     skilled := boolField j "huSkilled",
     rental, disabled := boolField j "huDisabled",
     birthMonth := natField j "huBirthMonth" 7,
@@ -117,7 +120,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       -- Szja tv. 8. § (1), 29/A. § (2): name the year selected by the canonical input.
       Out.dStr "note" ("Szja tv. " ++ toString c.year ++ " (annual return), Tbj. 18.5 % TB with family contribution allowance, Cst. családi pótlék; amounts in whole forints")])
     (unsupported := ["CSED/GYED/örökbefogadói díj allowance (2025. évi XVI. tv.) not modelled",
-      "sole trader with itemised costs (vállalkozói jövedelem/kivét) not modelled: selfEmployment is read as átalány income",
+      "ordinary business profit and dividend beyond booked withdrawal not modelled; default selfEmployment is read as flat-rate income",
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
       -- Y2026: what the 2026 copy keeps at 2025 or does not model
