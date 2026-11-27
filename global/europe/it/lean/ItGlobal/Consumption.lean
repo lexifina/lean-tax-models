@@ -133,6 +133,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   heatingOilQuantityNotes g ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 10 % (tabella A parte III); bread, milk, fresh produce and other parte II items are 4 %: tabella A not read item by item"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .gas) then ["gas at 10 % (DPR 633/1972 Tabella A parte III n. 127-bis: somministrazione di gas metano per usi civili limitatamente a 480 metri cubi annui; consumption above 480 m3/year is taxed at 22 % — volume cap not modelled without m3 quantity)"] else [])
   ++ (if g.entity == .company then ["no VAT registration threshold (the regime forfettario is an income-tax regime, not modelled)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits) then ["accisa sull'alcole etilico not modelled: the rate applied in 2025 is set by an ADM determinazione not in normattiva (All. I prints 765,44; D.L. 104/2013 art. 25 c. 3 b) 1019,21 from 2015)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["accisa sulla birra by the line's \"platoBp\" (degree Plato x 100); a beer line without it bears none"] else [])

@@ -82,6 +82,8 @@ def plan : YearPlan :=
         .replace [consumption26]
       else if name == capital.name then
         .same "Taxation Chamber guidance updated 27 Apr 2026, Capital Gains Tax Act 1986 art. 9 and linked Schedule II (2% of gain)"
+      else if name == social.name then
+        .same "carried forward from Social Insurance Act 1990 arts. 4(1), 6, 25(1)–(2), 41(a), 56(a)(i) (17% employer share; corroborated by ISSA Africa table up-to-date July 2024); 2016 Act full text and 2026 Council of Ministers rate resolutions unverified (Y26 y26b)"
       else .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     notes := ["SD: standard retail VAT verified for 2026; other carried rules unverified (Y26 y26b)"],
     keepUnsupported := true,

@@ -90,10 +90,10 @@ def assess (year : Nat) (g : CanonGlobal) : Except String Assessment := do
   let basic : Int := if use == "residential" then 15000 else 0
   let limit : Int := if year == 2026 then 8000001 else 7000001
   let extra ← if use == "residential" && value < limit then do
-      let occDefault := match readPropOwner g.raw with
+      let occDefault : Except String Bool := match readPropOwner g.raw with
         | .flag b => pure b
-        | .absent => .error "input absent (\"property\".\"ownerOccupied\" or \"property\".\"zaCapeTown\".\"primaryResidence\")"
         | .bad v => .error ("input unreadable (\"property\".\"ownerOccupied\": " ++ v ++ ")")
+        | _ => .error "input absent (\"property\".\"ownerOccupied\" or \"property\".\"zaCapeTown\".\"primaryResidence\")" 
       let primary ← match facts.getObjVal? "primaryResidence" with
         | .error _ | .ok .null => occDefault
         | .ok (.bool b) => pure b
