@@ -74,9 +74,9 @@ def k26 : Country :=
     name := "Nigeria (Nigeria Tax Act 2025)", year := "2026", compute := out26
     computeWith := fun _ c => out26 c }
 
-/- The 2026 line goes through `out26` (h1-like: 18,000,000 of wages, 8 % pension; 2025 2,854,400). -/
+/- The 2026 line goes through `out26` (h1-like: 18,000,000 of wages, 8 % pension; 2025 2,923,520). -/
 def h1 : Canon := { id := "h1", adults := [NgTax.adultW 18000000] }
-#guard (NgTax.country.computeWith [] h1).incomeTax = 2854400
+#guard (NgTax.country.computeWith [] h1).incomeTax = 2923520
 /- 2026: total income 16,560,000: 330,000 + 1,620,000 + 4,560,000 x 21 % = 2,907,600. -/
 #guard (k26.computeWith [] h1).incomeTax = 2907600
 
@@ -90,16 +90,16 @@ theorem sched26_progressive : sched26.progressive = true := by decide
 #guard sched26.tax Rule.unitDown 800000 = 0
 #guard sched26.tax Rule.unitDown 3000000 = 330000
 
-/- Year boundary. 840,000 of wages, no minimum-wage input: 2025 (CRA, 7 %/11 %) 32,528; 2026: total income 772,800
+/- Year boundary. 840,000 of wages, no minimum-wage input: 2025 (CRA, 7 %/11 %) 34,006; 2026: total income 772,800
 is inside the 0 % band. -/
-#guard (NgTax.person none (NgTax.adultW 840000) 0).1 = 32528
+#guard (NgTax.person none (NgTax.adultW 840000) 0).1 = 34006
 #guard (person none 0 (NgTax.adultW 840000) 0).1 = 0
 /- 100,000 of wages: 2025 the 1 % minimum tax (920); 2026 no minimum tax. -/
 #guard (NgTax.person none (NgTax.adultW 100000) 0).1 = 920
 #guard (person none 0 (NgTax.adultW 100000) 0).1 = 0
-/- 5,000,000 of wages: 2025 608,000; 2026 330,000 + 1,600,000 x 18 % = 618,000; with N3,000,000 rent paid the relief
+/- 5,000,000 of wages: 2025 627,200; 2026 330,000 + 1,600,000 x 18 % = 618,000; with N3,000,000 rent paid the relief
 is capped at N500,000: 330,000 + 1,100,000 x 18 % = 528,000; N2,000,000 rent: relief 400,000, 546,000. -/
-#guard (NgTax.person none (NgTax.adultW 5000000) 0).1 = 608000
+#guard (NgTax.person none (NgTax.adultW 5000000) 0).1 = 627200
 #guard (person none 0 (NgTax.adultW 5000000) 0).1 = 618000
 #guard (person none 3000000 (NgTax.adultW 5000000) 0).1 = 528000
 #guard (person none 2000000 (NgTax.adultW 5000000) 0).1 = 546000

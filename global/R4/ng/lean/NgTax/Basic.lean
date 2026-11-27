@@ -68,11 +68,9 @@ def person (nmw : Option Int) (a : Adult) (rental : Int) (praArmedForcesMember :
   let exempt := earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
   let gi := pos (empIncome + a.selfEmployment + rental)
-  -- PITA (Amendment) 2011 s. 33 (1): CRA = ₦200,000 + 20 % of gross income;
-  -- "gross income" for CRA = total emoluments before pension (LIRS practice, FIRS guidance);
-  -- pension is then separately deducted.  The pre-pension total is gi + pen (non-exempt).
-  let grossForCRA := if exempt then gi else gi + pen
-  let cra := max craFixed (pct craMinPct grossForCRA) + pct craPct grossForCRA
+  -- PITA s. 33 (2) (Finance Act 2020 s. 29): "gross income" is income from all sources less the tax-exempt items of
+  -- Sixth Schedule para. (2), which lists (d) National Pension Scheme: the relief base is AFTER pension (Q36).
+  let cra := max craFixed (pct craMinPct gi) + pct craPct gi
   let ti := pos (gi - cra)
   let t := sched.tax Rule.unitDown ti
   (if exempt then t else max t (pct minTaxPct gi), ti, gi, pen)
@@ -106,10 +104,10 @@ N840,000 annual employment wages are exempt; N840,001 remain under the ordinary 
 The direct helper's `none` guard below tests parameter mechanics, not the country year's statutory result. -/
 def adultW (w : Int) : Adult := { age := 40, wages := w, selfEmployment := 0, pension := 0 }
 #guard (person (some 70000) (adultW 840000) 0).1 = 0
-#guard (person (some 70000) (adultW 840001) 0).1 = 32528
+#guard (person (some 70000) (adultW 840001) 0).1 = 34006
 #guard (person none (adultW 100000) 0).1 = 920
 
 #guard (out { id := "statutory-minimum-2025", adults := [adultW 840000] }).incomeTax = 0
-#guard (out { id := "ordinary-above-minimum-2025", adults := [adultW 840001] }).incomeTax = 32528
+#guard (out { id := "ordinary-above-minimum-2025", adults := [adultW 840001] }).incomeTax = 34006
 
 end NgTax
