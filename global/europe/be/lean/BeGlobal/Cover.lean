@@ -83,9 +83,16 @@ def yearly (Y : Yr) (a : Json) : Int :=
   -- Official Justel consolidation updated 14-10-2026:
   -- https://www.ejustice.just.fgov.be/eli/arrete/1991/11/25/1991013192/justel
   -- SHA256 0f9fc139ba00050fa5b6bccfc788f04b4719c6ddc521e62b06e87317fef01050.
+  -- AR 25.11.1991 art. 65 §1: «Le chômeur qui peut prétendre à une
+  -- pension complète ne peut bénéficier des allocations.» This confirmed
+  -- entitlement bars benefits independently of age in income 2025 and 2026.
+  -- Art. 65 §2 treats incomplete/survivor pensions separately under art. 130;
+  -- the generic pension amount alone cannot classify that entitlement.
+  -- Official Justel, updated 14-10-2026, URL/SHA256 cited above.
   if !flag a "unemploymentBenefitClaim" ||
       num a "wages" > 0 || num a "selfEmployment" > 0 ||
       flag a "unemploymentIndependentWorkPrincipalContinuing" ||
+      flag a "unemploymentCompleteOldAgePensionConfirmed" ||
       (fullYearAgeCutoff && !flag a "unemploymentAgeLimitExceptionQualified") then 0 else
   let start := max 1 (num a "unemploymentMonth")
   let months := pos (12 - pos (num a "monthsWorkedFullTime"))

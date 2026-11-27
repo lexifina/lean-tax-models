@@ -117,6 +117,21 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
     else none
   | _, _ => none
 
+def domesticTradeDividendScenario (g : CanonGlobal) : CanonGlobal :=
+  let gross := g.household.dividends
+  let facts := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
+  let paid := intField facts "withheld" (-1)
+  if gross ≤ 0 || !g.incomes.isEmpty || !g.disposals.isEmpty ||
+      strField facts "payer" != "company" || !boolField facts "payerResident" ||
+      !boolField facts "recipientResident" || !boolField facts "regularDomesticCashDividend" ||
+      (TrGlobal.Cover.has facts "withheld" && (paid < 0 || paid > gross)) then g
+  else
+    let record := ((facts.setObjVal! "kind" (toJson "dividend")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
+    let household := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
+    let raw := g.raw.setObjVal! "incomes" (toJson [record])
+    let scenario : CanonGlobal := { g with household := household, incomes := [{ kind := .dividend, person := 0, amount := gross, withheld := pos paid }], raw := raw }
+    if (domesticDividendTradeLossInputs scenario).isSome then scenario else g
+
 def domesticDividendTradeLossBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
   let (gross, trade) ← domesticDividendTradeLossInputs g
   let taxable := gross * TrTax.KR / 2 + trade * TrTax.KR
@@ -295,6 +310,7 @@ def projectedDomesticCashDividendNotes (m : GlobalModel) (gross taxable : Int) :
   else []
 
 def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  let g := domesticTradeDividendScenario g
   if g.companyOnly || !domesticDividendFlag g "article88DomesticTradeLoss" then []
   else
     match domesticDividendTradeLossBase m g with
@@ -449,6 +465,7 @@ def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : C
 
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  let g := domesticTradeDividendScenario g
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let limit := domesticDividendLimit m
   if let some assessment := standaloneDomesticCashDividendAssessment m g then assessment

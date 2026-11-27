@@ -63,7 +63,10 @@ def Person.pensionRelief (p : Person) : Int :=
   min (pos p.contrib) (pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP)
 
 /-- Total income for income tax (s. 3, before DIRT interest, which is taxed at source as a final liability). -/
-def Person.totalIncome (p : Person) : Int := pos (p.emol + p.oneParentPayment + p.se + p.dividends + p.rent - p.pensionRelief)
+-- TCA1997 s.384(2)-(3): an excess Case V deficiency "shall be carried forward"
+-- against subsequent Case V profits; it is not deductible from wages/other income.
+-- Keep the signed rent input, but include only positive net Case V income here.
+def Person.totalIncome (p : Person) : Int := pos (p.emol + p.oneParentPayment + p.se + p.dividends + pos p.rent - p.pensionRelief)
 
 /-- s. 472(4): the lesser of €2,000 and the standard rate on the emoluments. -/
 def Person.employeeCr (p : Person) (y : YP := yp2025) : Int :=

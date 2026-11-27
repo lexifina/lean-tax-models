@@ -40,11 +40,37 @@ def localIncome (co : Company) : Charge :=
   let b := cit.taxableProfit co
   charge .cit "법인지방소득세 (local income tax)" b id (fun x => (Schedule.ofList [(0, 90), (200000000, 190), (20000000000, 210), (300000000000, 240)]).tax {} x) (level := .local) (statute := "지방세법 art. 103-20 (2025 rates)")
 
+/-- 법인세법 제98조 제1항 제1호 가목 (2025 lsiSeq 267551 & 2026 lsiSeq 280349):
+    "국가ㆍ지방자치단체 및 내국법인이 발행하는 채권에서 발생하는 이자소득: 지급금액의 100분의 14".
+    Applies 14 % WHT when a foreign-interest payment carries `assetKind = "bond"` / `"governmentSecurity"` or `bond = true`;
+    all other non-resident interest stays at 20 % (제98조 제1항 제1호 나목). -/
+def isBondPayment (pj : Lean.Json) : Bool :=
+  let ak := match pj.getObjVal? "assetKind" with | .ok (.str s) => s | _ => ""
+  let bf := match pj.getObjVal? "bond" with | .ok (.bool b) => b | _ => false
+  bf || ak == "bond" || ak == "governmentSecurity"
+
+def rawPayments (g : CanonGlobal) : Array Lean.Json :=
+  let coRaw := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  match coRaw.getObjVal? "paymentsAbroad" with
+  | .ok (.arr a) => a
+  | _ => match g.raw.getObjVal? "paymentsAbroad" with | .ok (.arr a) => a | _ => #[]
+
+def whtCharges (g : CanonGlobal) : List Charge :=
+  let raws := rawPayments g
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    if p.kind == .interest && isBondPayment (raws.getD i Lean.Json.null) then
+      charge (if p.toCompany then .cit else .pit) wht.name p.amount id
+        (fun _ => wht.round.ofTicks (1400 * pos p.amount))
+        (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld)
+        (statute := "법인세법 제98조 제1항 제1호 가목 (채권 이자소득 14 %)")
+    else
+      wht.chargeOf p i
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
-       ++ wht.charges g.company
+       ++ whtCharges g
        ++ [localIncome g.company] }]
 
 def absent : List Absent :=
@@ -55,7 +81,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["minimum tax (조특법 132), the land-gain surtax (art. 55-2) and the 투자ㆍ상생 surtax (조특법 100-32) not modelled"] else [])
-  ++ (if !g.company.paymentsAbroad.isEmpty then ["bond interest 14 % (art. 98 (1) 1 가) and the 10 % local income tax withheld on top (지방세법 103-52) not modelled"] else [])
+  ++ (if !g.company.paymentsAbroad.isEmpty then ["the 10 % local income tax withheld on top of non-resident WHT (지방세법 103-52) not modelled"] else [])
 
 #guard cit.citTax { profit := 1000000000 } == 170000000
 #guard cit.citTax { profit := 1000000000 } == 170000000
@@ -64,5 +90,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000 } == 200
 #guard wht.amount { kind := .services, amount := 1000 } == 200
 #guard wht.amount { kind := .interest, amount := 1000 } == 200
+#guard isBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "bond")]) == true
+#guard isBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "governmentSecurity")]) == true
+#guard isBondPayment (Lean.Json.mkObj []) == false
 
 end KrGlobal.Corporate
