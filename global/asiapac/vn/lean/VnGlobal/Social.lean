@@ -84,9 +84,9 @@ def fam0 : Family :=
         [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages (fun w => min (pos w) 561600000) (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 34; Luật BHYT art. 13"),
          -- Employment Law38/2013 arts57(1)(b),58(2): employer 1%, cap20 regional minimum wages.
          charge .sscEmployer "BHTN unemployment insurance (employer)" a.wages
-           (fun w => perPeriod 12 (fun m => min (pos m) ((g.raw.getObjValAs? Int "vnUiBaseCapMonthly").toOption.getD VnTax.uiCapRegionI)) w)
+           (fun w => perPeriod 12 (fun m => min (pos m) ((explicitUiCapMonthly g).getD VnTax.uiCapRegionI)) w)
            (fun b => divR .down (100 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-           (statute := "EmploymentLaw38/2013 arts57(1)(b),58(2); Decree74/2024 art3(1): RegionI 4960000 monthly in2025")]) }
+           (statute := "EmploymentLaw38/2013 arts57(1)(b),58(1)-(2); Decree74/2024 art3(1): declared applicable monthly ceiling; RegionI default")]) }
 
 def families : List Family := [fam0]
 

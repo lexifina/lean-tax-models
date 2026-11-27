@@ -943,8 +943,8 @@ def outWith (args : List String) (c : Canon) : Out :=
   let couple : List (String × Lean.Json) :=
     if isMarriedCouple then [Out.d "taxJointComputation" tJoint, Out.d "taxSeparateComputation" tSep,
       Out.d "separateSaves" (tJoint - tSep)] else []
-  -- art. 49(1)/50(1) Cap. 123: joint is the default; responsible spouse may elect separate; use the lower
-  let itax := if isMarriedCouple then min tJoint tSep else toEuro r.incomeTaxCents
+  -- Cap. 123 arts. 49(1), 50(1): the responsible spouse “may elect in writing”; respect a stated filing choice.
+  let itax := if isMarriedCouple && (c.bool? "mtSeparate").isNone then min tJoint tSep else toEuro r.incomeTaxCents
   Out.make c "MT" "EUR" itax (employeeSocial := c1 + c2) (benefits := ca + eventGrant + coursePayment)
     (detail := [Out.d "taxableIncome" (sumInts r.chargeable),
                 Out.d "taxBeforeCredits" (toEuro r.progressiveCents),

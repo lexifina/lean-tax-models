@@ -38,6 +38,7 @@ structure Person where
   dividends : Int := 0
   gains : Int := 0
   rent : Int := 0
+  rentRateBp : Int := rateRentHousing
   deriving Repr, Inhabited
 
 /-- Which categories the household englobes (art. 22 n.º 5: all income of the category or none). -/
@@ -96,7 +97,7 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let eF := if e.rent then p.rent else 0
   let lib := if e.capital then 0 else p.interest + p.dividends
   let auto := (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
-    + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf rateRentHousing (pos p.rent))
+    + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf p.rentRateBp (pos p.rent))
   let rb := pos p.wages + pos p.selfEmp + pos p.pension + p.interest + p.dividends + pos p.gains + pos p.rent
   { ss, exempt := exTotal, dedEsp := deA + (pos p.selfEmp - bTax) + deH, netWork, englobed := eCap + eG + eF,
     rb, liberatoria := lib, autonomous := auto,

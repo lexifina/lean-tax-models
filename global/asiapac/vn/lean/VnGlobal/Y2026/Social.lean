@@ -3,7 +3,7 @@ import VnGlobal.Model
 /-! # Viet Nam 2026: employer social, health and unemployment insurance (2200). sixth session.
 Research D2 (entry 10): BHXH + BHYT (employer 17.5 % + 3 %) on wages capped at 20 x lương cơ
 sở: 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)), i.e. 46.8 m then 50.6 m a month;
-BHTN (employer 1 %) capped at 20 x the region I minimum wage, 5,310,000 from 1.1.2026 (106.2 m a month; the 2025 model
+BHTN (employer 1 %) uses a declared applicable monthly ceiling, defaulting to 20 x the region I minimum wage, 5,310,000 from 1.1.2026 (106.2 m a month; the 2025 model
 took the BHXH cap for BHTN). Annual wages are spread evenly: six months under each BHXH cap. -/
 
 namespace VnGlobal.Y2026
@@ -12,6 +12,17 @@ open TaxKernel TaxKernel.Global
 def siBase26 (w : Int) : Int :=
   perPeriod 6 (fun m => min (pos m) 46800000) (half1 w) + perPeriod 6 (fun m => min (pos m) 50600000) (half2 w)
 def uiBase26 (w : Int) : Int := perPeriod 12 (fun m => min (pos m) 106200000) w
+
+/-- EmploymentLaw74/2025 art34(2): highest “20 lần mức lương tối thiểu tháng theo vùng”.
+Decree374/2025 art4(2): “Người sử dụng lao động đóng bằng 1% quỹ tiền lương tháng”;
+art45(1): effective1January2026. Signed31December2025, held official PDF:
+https://congbaocdn.chinhphu.vn/180507251028987904/2026/1/27/374signed-1769487531624346303243.pdf
+SHA256fed2ca11e854adff27fead115b1889d8d7168032f7fbe665731b4f03d0d73c64.
+A household's supplied final ceiling takes priority over the global default. -/
+def uiBaseWith26 (g : CanonGlobal) (w : Int) : Int :=
+  match explicitUiCapMonthly g with
+  | some cap => perPeriod 12 (fun m => min (pos m) cap) w
+  | none => uiBase26 w
 
 /-- A confirmed 2026 disability cohort outside the exact full-year uniform-pay
 profile cannot be assigned an annual employer amount from this aggregate input.
@@ -112,7 +123,7 @@ def socialF26 : Family :=
        else if g.entity == .company then [] else
        ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
          [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages siBase26 (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 33-34 (17.5 %), Luật BHYT (3 %): wages up to 20 x lương cơ sở, 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)); B"),
-          charge .sscEmployer "BHTN (employer 1 %)" a.wages uiBase26 (fun b => divR .down (100 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật Việc làm: 1 % on wages up to 20 x the region I minimum wage, 5,310,000 from 1.1.2026; B")]) }
+          charge .sscEmployer "BHTN (employer 1 %)" a.wages (uiBaseWith26 g) (fun b => divR .down (100 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "EmploymentLaw74/2025 arts34(2),54; Decree374/2025 arts4(2),45; Decree293/2025 arts3,5: declared applicable monthly ceiling; RegionI default")]) }
 
 def socialFamilies26 : List Family := [socialF26]
 

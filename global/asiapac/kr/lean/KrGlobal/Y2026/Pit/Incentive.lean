@@ -95,4 +95,22 @@ def ctc (k : Kind) (n : Nat) (x tot childCreditTaken : Int) (y : Int := 2025) : 
     let net := gross - childCreditTaken
     if net ≤ 0 then 0 else if net < 30000 then 30000 else net
 
+/-- 근로장려금 with asset test: 조세특례제한법 제100조의3 제1항 제4호 (2억4천만원 미만), 제100조의5 제4항
+(1억7천만원 이상 50%), 제100조의7 제3항 (감액 후 결정 하한; 법률 제21467호, lsiSeq=284389, 2025 & 2026 동일). -/
+def eitcWithAssets (k : Kind) (x tot assets : Int) (y : Int := 2025) : Int :=
+  if assets ≥ 240000000 ∨ tot ≥ eitcLimitY y k then 0
+  else
+    let raw := eitcTableY y k x
+    let adj := if assets ≥ 170000000 then raw / 2 else raw
+    eitcDecide k x adj
+
+/-- 자녀장려금 with asset test: 조세특례제한법 제100조의28 제1항 제4호 (2억4천만원 미만), 제100조의31 제1항·제2항. -/
+def ctcWithAssets (k : Kind) (n : Nat) (x tot childCreditTaken assets : Int) (y : Int := 2025) : Int :=
+  if n = 0 ∨ k = 0 ∨ assets ≥ 240000000 ∨ tot ≥ ctcLimitY y then 0
+  else
+    let gross0 := ctcTableY y k x * n
+    let gross := if assets ≥ 170000000 then gross0 / 2 else gross0
+    let net := gross - childCreditTaken
+    if net ≤ 0 then 0 else if net < 30000 then 30000 else net
+
 end KrTax26

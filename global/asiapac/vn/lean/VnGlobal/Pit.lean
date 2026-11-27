@@ -26,6 +26,17 @@ def setIfAbsent (j : Json) (k : String) (v : Int) : Json :=
 def with954 (c : Canon) : Canon :=
   { c with raw := setIfAbsent (setIfAbsent c.raw "vnSelfDeductionMonthly" 11000000) "vnDependantDeductionMonthly" 4400000 }
 
+/-- A final nonnegative applicable monthly UI ceiling. Household-specific facts
+precede the global default. EmploymentLaw38/2013 arts58(1)-(2) in2025;
+EmploymentLaw74/2025 art34(2) in2026. Wage-period and insurance eligibility
+remain the ordinary full-year input assumptions; the supplied ceiling resolves
+its workplace/pay-regime classification. -/
+def explicitUiCapMonthly (g : CanonGlobal) : Option Int :=
+  let valid := fun (x : Option Int) => x.bind (fun n => if n >= 0 then some n else none)
+  match valid (g.household.int? "vnUiBaseCapMonthly") with
+  | some cap => some cap
+  | none => valid (g.raw.getObjValAs? Int "vnUiBaseCapMonthly").toOption
+
 def note954 : String :=
   "family deductions: 11 / 4.4 million VND a month (Nghị quyết 954/2020/UBTVQH14, from tax period 2020) unless vnSelfDeductionMonthly / vnDependantDeductionMonthly are given"
 
