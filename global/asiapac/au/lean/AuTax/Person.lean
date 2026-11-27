@@ -66,7 +66,7 @@ def sacrificedC (p : Params) (x : Person) : Int := if x.sacrifice then concessio
 
 /-- ITAA 1997 s. 301-10: "If you are 60 years or over ... the benefit is not assessable income
 and is not exempt income". The declaration identifies an ordinary taxed-fund account-based
-benefit; s. 301-C untaxed components and s. 303-A defined benefits are separate categories.
+benefit; Subdivision 301-C untaxed components and Subdivision 303-A defined benefits are separate categories.
 Official 2025-01-01 and 2026-07-01 volume 6 copies:
 https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_6/document_6.html
 SHA256 1ce2a4c071ecb2bfa65df3b859ee9a7a1904442838c250682a2d409482cc171d;

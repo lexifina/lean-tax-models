@@ -66,8 +66,8 @@ disregarded (disposal key `acquiredDate`).
 **Companies**: R&D tax incentive (Div 355, s. 355-100): notional deductions of at least $20,000 (`rdExpenditure`)
 give an offset at the company's tax rate plus 18.5 points (aggregated turnover under $20 m, refundable), otherwise plus
 8.5 points up to 2 % R&D intensity and 16.5 points above (non-refundable); the expenditure is not also deducted
-(s. 355-715). Long-term construction contracts: profit on a contract not complete at year end, returned on the
-completed-contract basis (`contractProfitDeferred`, `contractProfitOnCompletion`). Petroleum resource rent tax
+(s. 355-715). Long-term contracts: annual derived profit remains assessable (ss. 6-5, 8-1);
+`contractProfitOnCompletion` supplies additional derived profit not already included in the company input. Petroleum resource rent tax
 (PRRT Act 1987 s. 4: 40 %; PRRTAA 1987: assessable receipts less deductible expenditure and undeducted expenditure
 carried forward with its uplift; from 1 July 2023 deductions of an LNG project at most 90 % of its assessable
 receipts): `prrtReceipts`, `prrtExpenditure`, `prrtCarried`, `prrtUpliftBp`, flag `lngProject`; PRRT is deductible
@@ -280,13 +280,20 @@ def rdAdj (g : CanonGlobal) (prior : List Charge) : Int :=
     let cit := (prior.filter (·.oecd == .cit)).foldl (fun a c => a + c.due) 0
     addBack - min offset (pos (cit + addBack))
 
-/-- The profit deferred is part of the year's profit: deferring it takes the taxable income to nil at most; a tax loss
-is carried forward (ITAA 1997 Div 36, s. 36-15), not refunded. -/
+/-- ITAA 1997 s. 6-5(2): assessable income includes ordinary income "derived ... during the income year";
+s. 8-1(1) permits a deduction for a "loss or outgoing" incurred in producing assessable income.
+`company.profit` supplies the year's derived business profit. A booking deferral supplies no
+loss or outgoing against that amount. Additional contract profit derived in the year but not
+already in that input is provided by `contractProfitOnCompletion`.
+Official versions 2025-01-01 and 2026-07-01, volume 1:
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_1/document_1.html
+SHA256 6a31ff1e262cd6c6c3e06b470376c32d5c455ee432fb961ee7647b2473df7eb3;
+https://www.legislation.gov.au/C2004A05138/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_1/document_1.html
+SHA256 9995335daba7a8896f899bad65e0b2ddb2d9e80886831114f35661f28a7530f9. -/
 def contractAdj (g : CanonGlobal) : Int :=
   let r := AuGlobal.Corporate.rateOf g.company
   let onC := intField (coRaw g) "contractProfitOnCompletion"
-  let deferred := min (intField (coRaw g) "contractProfitDeferred") (pos (g.company.profit + onC))
-  mulBp (onC - deferred) r
+  mulBp onC r
 
 def prrt (c : Json) : Int :=
   let rec_ := pos (intField c "prrtReceipts")
@@ -319,8 +326,8 @@ def coCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
   let p := prrt c
   (if has c "rdExpenditure" && intField c "rdExpenditure" 0 != 0 then [flatCharge .cit "Research and development tax offset (net of the deduction it replaces)" (rdAdj g prior)
       (statute := "ITAA 1997 Div 355, s. 355-100 (1) (rate + 18.5 points under $20 m aggregated turnover, refundable; otherwise + 8.5 / 16.5 points by R&D intensity, non-refundable), s. 355-715")] else [])
-  ++ (if has c "contractProfitDeferred" || has c "contractProfitOnCompletion" then [flatCharge .cit "Company tax: long-term contract profit on the completed-contract basis" (contractAdj g)
-      (statute := "ITAA 1997 s. 6-5; ATO IT 2450 (completed-contract basis); ITRA 1986 s. 23 (2)")] else [])
+  ++ (if has c "contractProfitDeferred" || has c "contractProfitOnCompletion" then [flatCharge .cit "Company tax: additional contract income" (contractAdj g)
+      (statute := "ITAA 1997 ss. 6-5(2), 8-1(1); ITRA 1986 s. 23(2)")] else [])
   ++ (if has c "prrtReceipts" then [flatCharge .cit "Petroleum resource rent tax" p (statute := "Petroleum Resource Rent Tax Act 1987 s. 4 (40 %); PRRTAA 1987 (deductible and carried-forward expenditure with uplift; LNG deduction cap 90 % from 1 July 2023)"),
       flatCharge .cit "Company tax: PRRT deducted" (-(mulBp p rate)) (statute := "ITAA 1997 s. 40-750")] else [])
   ++ (if has c "wineWholesaleValue" then [flatCharge .excise "Wine equalisation tax (after the producer rebate)" (wet c) (statute := "A New Tax System (Wine Equalisation Tax) Act 1999: 29 % of the wholesale value; s. 19-15 producer rebate up to $350,000, s. 19-20 associated producers")] else [])

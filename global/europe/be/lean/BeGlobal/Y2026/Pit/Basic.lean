@@ -376,7 +376,25 @@ def compute (o : Opts) (c : Canon) : Out :=
         if s2.impotEtat - s2.childCredit < s1.impotEtat - s1.childCredit then s2 else s1
       | _ => single 0 0 0 0 false
   let etat := pos0.impotEtat
-  let red := reduit etat
+  -- CIR 92 art. 147, al. 1, 1°: «lorsque le revenu net se compose exclusivement de pensions»;
+  -- art. 152 grants the full base reduction below the indexed 14,900-euro income limit.
+  -- AI 2026 (income 2025), Fisconet indexation notice dated 21-01-2025:
+  -- «réduction de base ... 2.219,27», income limit 28,780; https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/934106e5-36bd-4f61-8928-ba9ca100727f
+  -- SHA256 c5caa8451f55a5787817763e5e3558ff2d065687c2fc0cad96efdb958ebd3aee.
+  -- AI 2027 (income 2026), notice dated 03-08-2026:
+  -- «réduction de base ... 2.182,06», income limit 29,490; https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/042cb526-403e-4f40-9a45-dbccd0a12583
+  -- SHA256 68e22103701c037932ade0dd9b72b0d82cc704585a3dcfe3d46166b28f1c8b23.
+  -- This profile applies only where that base reduction alone extinguishes all State tax.
+  let pensionBase := if c.year == 2025 then 221927 else if c.year == 2026 then 218206 else 0
+  let pensionFullBaseLimit := if c.year == 2025 then 2878000 else if c.year == 2026 then 2949000 else 0
+  let purePension := (ads.length == 1 || joint?) &&
+    (ads.filter (fun a => a.pension > 0)).length == 1 &&
+    ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
+    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
+  let pensionArt147Zero := purePension && pensionBase > 0 &&
+    sumInts pos0.taxable <= pensionFullBaseLimit && etat <= pensionBase
+  let red := reduit (if pensionArt147Zero then 0 else etat)
   let reg := regionalTax red
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest
   let nTaxpayers : Int := if ads.length = 2 then 2 else 1
@@ -419,7 +437,7 @@ def compute (o : Opts) (c : Canon) : Out :=
   let (fam, oldReg) := famiris famIncome (c.children.map (·.age)) mono o.frozenAge P
   let unsupported : List String :=
     (if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
-    (if ads.any (·.pension > 0) then ["pension: taxed as professional income without the art. 147 reduction"] else []) ++
+    (if ads.any (·.pension > 0) && !pensionArt147Zero then ["pension: art. 147 reduction outside the covered zero-liability profile not modelled"] else []) ++
     (if ads.any (·.selfEmployment > 0) then ["self-employed social contributions (INASTI) not modelled"] else []) ++
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++

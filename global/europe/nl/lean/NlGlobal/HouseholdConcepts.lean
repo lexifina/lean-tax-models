@@ -491,9 +491,29 @@ def rules25 : List Rule := [
   { key := "companyCarListPrice", who := .adult, name := "Bijtelling auto van de zaak",
     statute := "Wet LB 1964 art. 13bis, Wet IB 2001 art. 3.81 (22 % van de cataloguswaarde; 17 % in 2025, 18 % in 2026 voor emissievrije auto's tot 30 000 EUR)",
     taxable := fun a _ => num a "companyCarListPrice", acts := [.alias "carListPrice"] },
+  -- Ordinary recognised current-employment share pay, 2025/2026.
+  -- Wet LB10: "Loon is al hetgeen uit een dienstbetrekking ... wordt genoten";
+  -- 10a(1): "de waarde in het economische verkeer ... ten tijde van" exercise
+  -- if immediately tradable, otherwise "het verhandelbaar worden".
+  -- Input supplies recognised taxable wage benefit, not an unrecognised grant.
+  -- Wfsv16(1): "het loon en de gage overeenkomstig de Wet op de loonbelasting".
+  -- Zvw42(1)(a): "loon overeenkomstig de Wet op de loonbelasting 1964 uit ...
+  -- tegenwoordige dienstbetrekking". Ordinary insured employment profile;
+  -- final-levy pay, director exceptions and former-employment options require
+  -- separate classification. The existing annual rates/caps remain in force.
+  -- Wet LB official2025/2026 XML copies (BWBR0002471):
+  -- https://wetten.overheid.nl/BWBR0002471/2025-01-01
+  -- owners/NL/pension_lb_2025-01-01_1.xml.gz SHA256fba2434ed6d86c5d4fe6c111f8c0b03e10b9f3a97163df5bb3576bbb6d47a0e9
+  -- https://wetten.overheid.nl/BWBR0002471/2026-01-01
+  -- owners/NL/pension_lb_2026-01-01_2.xml.gz SHA256563f88e71ffdd09b8e2f6562e0b492297f44a1a48c294e3311293cc81dd958fa
+  -- Wfsv16 official2025/2026 copies and hashes: Cover.sevCharges comment.
+  -- https://wetten.overheid.nl/BWBR0018450/2025-01-01
+  -- owners/NL/zvw-2025-01-01.html SHA2565944921ba840420b50df66d4b69d0a4e3a67e062d2fce54c14a5b19c9fc840ca
+  -- https://wetten.overheid.nl/BWBR0018450/2026-01-01
+  -- owners/NL/zvw-2026-01-01.html SHA2568ee1ffd404e0bfe437aed8189c216563e8f1d79088f0c00f3455872bb21c69f2
   { key := "employeeShareBenefit", who := .adult, name := "Loon uit werknemersaandelen en -opties",
-    statute := "Wet LB 1964 art. 10 (loon), art. 10a (optierecht: belast bij uitoefening of, vanaf 2023, bij verhandelbaarheid van de aandelen)",
-    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+    statute := "Wet LB arts.10,10a; Wfsv art.16(1); Zvw art.42(1)(a): recognised ordinary current-employment share pay in wage tax and contribution bases; annual rates/caps and ordinary employee profile retained",
+    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .income] },
   { key := "homeLoanInterest", who := .household, name := "Hypotheekrenteaftrek eigen woning",
     statute := "Wet IB 2001 art. 3.119a, 3.120 (aftrekbare kosten eigen woning), art. 3.112 (eigenwoningforfait), art. 2.10 lid 2-3 (aftrekbeperking)",
     taxable := fun h _ => num h "homeLoanInterest", acts := [.alias "ownHomeMortgageInterest"] },
