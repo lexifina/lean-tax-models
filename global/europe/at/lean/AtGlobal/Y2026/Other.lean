@@ -6,7 +6,8 @@ VersStG 1953 § 4 and § 6 are identical in the RIS versions of 1.7.2025 and
 22.11.2026 (Fassung vom 22.11.2026). Two things
 differ from the 2025 family, both written in that text:
 * electric cars (§ 6 (1) Z 2 lit. a) owe the tax since 1 April 2025 (§ 12 (1) Z 35, BGBl. I Nr. 7/2025, ausgegeben am
-  18.3.2025): the 2025 family books 9/12 of the year (`multiplierBp := 75`); 2026 is a whole year;
+  18.3.2025): an annual premium due after 31 March 2025 gives 12/12 of the annual amount (standard case, no due-date
+  input); both 2025 and 2026 families now use `multiplierBp := 100`; 2026 is a whole year as before;
 * cars first registered in 2026 (§ 6 (1) Z 2 lit. c sublit. cc): deductions 59 kW and 97 g CO2/km (combined), 59 kW and
   24 g/km (weighted combined, plug-in hybrids); the 2025 family has no rule for them.
 Every other rule is the 2025 one, its statute extended with the 2026 citation. -/
@@ -61,9 +62,9 @@ def vOld : Vehicle := { kind := "car", fuel := .diesel, engineKw := 90, firstReg
 def first (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Option Int :=
   (ts.filter (·.computes y v)).head?.map (·.amount y v)
 
--- electric car, 80 kW, 2 100 kg: 105,00 + 342,00 = 447 EUR a year; 2025: 9/12 = 335,25 -> 335
+-- electric car, 80 kW, 2 100 kg: 105,00 + 342,00 = 447 EUR a year; 2025 and 2026 both full year (annual premium due after 31 March 2025)
 #guard first veh26 2026 vEv == some 447
-#guard first AtGlobal.Other.p10atVeh 2025 vEv == some 335
+#guard first AtGlobal.Other.p10atVeh 2025 vEv == some 447
 -- first registration 2026, 100 kW, 130 g: (41 + 33) x 8,64 = 639,36 -> 639; a 2025 registration: (40 + 30) x 8,64 -> 604
 #guard first veh26 2026 vCar26 == some 639
 #guard first veh26 2026 vCar25 == some 604
