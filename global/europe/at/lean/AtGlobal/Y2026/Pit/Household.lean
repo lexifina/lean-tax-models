@@ -145,6 +145,13 @@ def secondAdultSoleClaimant (c : Canon) (o : Opts) (couple : Bool) : Bool :=
     (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
     (o.fbp == "auto" || o.fbp == "a2")
 
+/-- EStG § 33 Abs. 3a Z 3 lit. b: adult 2's eligibility for the maintenance
+credit and the selected Familienbonus allocation must be explicitly attested. -/
+def secondAdultMaintenanceEligible (c : Canon) (couple : Bool) : Bool :=
+  !couple && c.adults.length == 2 &&
+    (c.bool? "atSecondAdultMaintenanceEligible").getD false &&
+    !((c.bool? "atSecondAdultSoleParentClaimant").getD false)
+
 /-- Taxes of all adults for one Familienbonus allocation. -/
 def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids : Nat) (alloc : Int × Int) :
     List (PTax × Base × Bool) :=
@@ -188,7 +195,11 @@ def household (c : Canon) (o : Opts) : HhResult :=
   let fbps := kids.map (fbpYear · y)
   let total := sumInts fbps
   let allocs : List (Int × Int) :=
-    if ¬ couple then (if secondAdultSoleClaimant c o couple then [(0, total)] else [(total, 0)])
+    if ¬ couple then
+      if secondAdultSoleClaimant c o couple then [(0, total)]
+      else if secondAdultMaintenanceEligible c couple && o.fbp == "a2" then [(0, total)]
+      else if secondAdultMaintenanceEligible c couple && o.fbp == "half" then [(total - total / 2, total / 2)]
+      else [(total, 0)]
     else if o.fbp == "a1" then [(total, 0)]
     else if o.fbp == "a2" then [(0, total)]
     else if o.fbp == "half" then [(total - total / 2, total / 2)]
@@ -216,6 +227,15 @@ def out (o : Opts) (c : Canon) : Out :=
     (if (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
         !(secondAdultSoleClaimant c o (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false))) then
       ["EStG § 33: supplied adult-2 sole-parent claimant outside the two-adult, unpartnered, non-conflicting allocation scope is not computed"] else []) ++
+    (if (c.bool? "atSecondAdultMaintenanceEligible").getD false then
+      if secondAdultMaintenanceEligible c (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false)) then
+        ["EStG § 33 Abs. 4 Z 3: the maintenance credit itself is not computed"]
+      else ["EStG § 33 Abs. 3a Z 3: supplied adult-2 maintenance eligibility outside the two-adult, unpartnered, non-conflicting scope is not computed"]
+      else []) ++
+    (if c.adults.length == 2 && !(c.married || (c.bool? "cohabiting").getD false) &&
+        (o.fbp == "a2" || o.fbp == "half") &&
+        !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
+      ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++
     (if o.eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): a child aged 6-11 gets the most generous Familienbeihilfe of ages 6-11 (the amount from age 10); the Schulstartgeld is the same for ages 6-15; no 2025 EStG/ASVG/AMPFG parameter changes within the year, so the start-of-year rule changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 within-year changes (e.g. the 2022 tariff of § 124b Z 390) are not re-timed to 1 January" else "")] else []) ++
     -- Y2026
     (if c.year = 2026 then ["tax year 2026: EStG § 33, § 41 Abs. 4, § 67 Abs. 1 and ASVG Höchstbeitragsgrundlage 2026, AMPFG § 2a AV income bands 2026; GSVG maximum and UV amount, FLAG amounts and Kinderabsetzbetrag are the 2025 values (2026 not read or frozen)"] else []) ++

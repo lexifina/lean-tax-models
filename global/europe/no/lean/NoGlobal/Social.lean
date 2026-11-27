@@ -1,5 +1,6 @@
 import NoGlobal.Pit
 import NoGlobal.InboundPosting
+import NoGlobal.RepresentativeExpenses
 
 /-!
 # NO 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -148,7 +149,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   let entries := g.household.adults.zipIdx.map fun (adult, idx) =>
     let rawAdult := adults[idx]?.getD Lean.Json.null
     let inbound := inboundPostingApplies g.year rawAdult
-    let wages := pos adult.wages
+    let wages := pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages rawAdult)
     let refund := qualifyingPayRefund g.year rawAdult wages
     let childcare := privateChildcarePay g.year rawAdult wages
     let pension := if declared || inbound then
@@ -221,8 +222,10 @@ def financialCharges (year rateBp : Int) (statute : String) (g : CanonGlobal) : 
   let vatShare := (g.raw.getObjValAs? Int "noFinancialVatPayrollShareBp").toOption.getD
     (if year == 2025 then 0 else -1)
   if share < 3000 || share > 10000 || vatShare < 0 || vatShare > 7000 then [] else
-  let wages := if g.entity == .company then pos g.company.payroll
-    else (g.household.adults.map (fun a => pos a.wages)).foldl (· + ·) 0
+  let wages := if g.entity == .company then pos g.company.payroll else
+    let adults := arrField g.household.raw "adults"
+    (g.household.adults.zipIdx.map fun (adult, idx) =>
+      pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages (adults[idx]?.getD Lean.Json.null))).foldl (· + ·) 0
   let additional := pos ((g.raw.getObjValAs? Int "noFinancialAdditionalBase").toOption.getD 0)
   let excluded := pos ((g.raw.getObjValAs? Int "noFinancialExcludedPayroll").toOption.getD 0)
   let base := pos (wages + additional - excluded)
