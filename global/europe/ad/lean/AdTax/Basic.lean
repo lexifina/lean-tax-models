@@ -350,8 +350,60 @@ def cassFor (c : Canon) (i : Nat) (wages : Int) : Int :=
   let retired := retiredWages c i wages
   cass ((c.bool? "adCassGeneral2014").getD false) (wages - retired) + divR .halfUp (retired * 3) 100
 
+/-- IRPF12(1)(h), Llei42/2014 art1: "de forma irrevocable i des del moment inicial".
+Ordinary employerPensionContribution is additional employer-funded complementary
+retirement provision, vested and qualifying under Regulation596/2023 art18.
+Exception status describes different actual rights/product facts. CASS98(2)(a)
+excludes this retirement-plan funding from the salary contribution base.
+National2025/2026; sources/conditions-/
+def employerPensionStatus (j : Lean.Json) : String :=
+  match j.getObjVal? "adEmployerPensionStatus" with
+  | .error _ | .ok .null => "ordinary"
+  | .ok (.str s) => s
+  | _ => "unresolved"
+
+def employerPensionActive (j : Lean.Json) : Bool :=
+  match j.getObjVal? "employerPensionContribution" with
+  | .error _ | .ok .null => false
+  | _ => !relativeWhole j "employerPensionContribution" true || intField j "employerPensionContribution" != 0
+
+def employerPensionKnown (j : Lean.Json) : Bool :=
+  let resident := match j.getObjVal? "taxResident" with
+    | .error _ => true
+    | .ok (.bool b) => b
+    | _ => false
+  resident && relativeWhole j "employerPensionContribution" true &&
+    ["ordinary", "unvested", "vestedNonqualifying"].contains (employerPensionStatus j)
+
+def employerPensionIncome (c : Canon) (i : Nat) : Int :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  if familyCurrent c && employerPensionKnown j && employerPensionStatus j != "unvested"
+  then intField j "employerPensionContribution" else 0
+
+def employerPensionEligible (c : Canon) (i : Nat) : Int :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  if employerPensionStatus j == "ordinary" then employerPensionIncome c i else 0
+
+def employerPensionUnknown (c : Canon) : List String :=
+  if !familyCurrent c then
+    if (arrField c.raw "adults").any (fun j => intField j "employerPensionContribution" != 0) then
+      ["IRPF arts12(1)(h)/39: additional employer pension contributions require income/social treatment; not included in this personal-contribution reduction"] else []
+  else (arrField c.raw "adults").toList.zipIdx.flatMap fun (j,i) =>
+    if !employerPensionActive j then [] else
+    if !employerPensionKnown j then
+      [s!"IRPF employer pension adult {i+1}: amount, resident status or retirement-plan rights unresolved; this contribution's income and reduction not computed"]
+    else if employerPensionStatus j == "unvested" then
+      [s!"IRPF employer pension adult {i+1}: no irrevocable rights from inception; no current12(1)(h) income or39 reduction; later vesting/payment is not computed"]
+    else if employerPensionStatus j == "vestedNonqualifying" then
+      [s!"IRPF employer pension adult {i+1}: vested retirement contribution is work income; declared nonqualifying Regulation18 instrument receives no39 reduction"]
+    else []
+
 def workNetFor (c : Canon) (i : Nat) (wages : Int) : Int :=
-  if wages <= 0 then 0 else pos (wages - cassFor c i wages - min otherExpCap (divR .halfUp (wages * otherExpRate) BP))
+  -- IRPF13(2)(b) does not exclude12(1)(h): wages and vested employer
+  -- contributions share "un 3 per cent ... fins a un maxim de 2.500 euros".
+  let salary := pos wages
+  let gross := salary + employerPensionIncome c i
+  if gross <= 0 then 0 else pos (gross - cassFor c i salary - min otherExpCap (divR .halfUp (gross * otherExpRate) BP))
 
 /-- CASS106: retirement or lifetime widow pension, beneficiary3% of gross;
 the agency's7% is not a charge borne by this beneficiary. National2025/2026. -/
@@ -439,7 +491,8 @@ def contributionReduction (c : Canon) (i : Nat) : Int :=
   let a := c.adults.getD i {}
   let earned := pos (workNetFor c i a.wages + a.selfEmployment + pensionNet c i a.pension + receiptWorkNet c i)
   -- Integer-euro interface: truncate fractional cap, never exceed statutory thirty percent.
-  min (personalContribution c i) (min 5000 (earned * 30 / 100))
+  -- IRPF39(1): "tant ... el mateix obligat tributari com ... les empreses".
+  min (personalContribution c i + employerPensionEligible c i) (min 5000 (earned * 30 / 100))
 
 def contributionUnknown (c : Canon) : List String :=
   (if c.pensionContributions == 0 then [] else
@@ -449,8 +502,7 @@ def contributionUnknown (c : Canon) : List String :=
       ["IRPF Regulation art18: declared nonqualifying pension instrument excluded from reduction"] else []) ++
     (if (arrField c.raw "adults").any (fun j => !boolField j "taxResident" true) then
       ["IRPF arts7/39: resident pension contribution reduction not applied to declared nonresident"] else [])) ++
-  (if (arrField c.raw "adults").any (fun j => intField j "employerPensionContribution" != 0) then
-    ["IRPF arts12(1)(h)/39: additional employer pension contributions require income/social treatment; not included in this personal-contribution reduction"] else [])
+  employerPensionUnknown c
 
 /-- IRPF47, replaced by Llei5/2023art42: "quotes de tributació satisfetes ...
 impost comunal sobre els rendiments arrendataris ... radicació d'activitats ...
@@ -550,7 +602,14 @@ Internal projection only, both2025/2026; PROPERTY_GAINS_REVIEW.md. -/
 def propertyAmountC (c : Canon) (i : Nat) (key : String) : Int :=
   if familyCurrent c then intField ((arrField c.raw "_adPropertyGainsC").getD i Lean.Json.null) key else 0
 
-def allSavingsC (c : Canon) (i : Nat) : Int := savingsFor c i * 100 + propertyAmountC c i "gainC"
+/-- Article22(3) insurance returns preserve percentage cents until final tax rounding.
+The original received cash remains in global resources; INSURANCE_REVIEW.md. -/
+def insuranceAmountC (c : Canon) (i : Nat) : Int :=
+  if familyCurrent c then intField ((arrField c.raw "_adInsuranceSavingsC").getD i Lean.Json.null) "amountC" else 0
+
+def additionalSavingsC (c : Canon) (i : Nat) : Int := propertyAmountC c i "gainC" + insuranceAmountC c i
+
+def allSavingsC (c : Canon) (i : Nat) : Int := savingsFor c i * 100 + additionalSavingsC c i
 
 def out (c : Canon) : Out :=
   let as := c.adults
@@ -570,13 +629,13 @@ def out (c : Canon) : Out :=
     let personal := minimum + transfer + kidRed + tuitionReduction c i + relativeReduction c i
     personal + min (pos (own - personal)) (homeReduction c i + contributionReduction c i + maintenanceReduction c i)
   let initialPs := (gens.zipIdx).map fun (g, i) =>
-    let p := person g (red i) (savingsFor c i) (personalMinimum c i) (propertyAmountC c i "gainC")
+    let p := person g (red i) (savingsFor c i) (personalMinimum c i) (additionalSavingsC c i)
     { p with tax := p.tax + propertyAmountC c i "surchargeC" }
   let creditUsedC := sumInts (initialPs.zipIdx.map fun (p, i) => min p.tax (internalCreditClaim c i * 100))
   let creditUnusedC := sumInts (initialPs.zipIdx.map fun (p, i) => pos (internalCreditClaim c i * 100 - p.tax))
   let municipalPs := initialPs.zipIdx.map fun (p, i) => { p with tax := pos (p.tax - internalCreditClaim c i * 100) }
   let giftsC := municipalPs.zipIdx.map fun (p, i) =>
-    donationCreditC c i p.general (savingsFor c i) (propertyAmountC c i "gainC")
+    donationCreditC c i p.general (savingsFor c i) (additionalSavingsC c i)
   let giftUsedC := sumInts (municipalPs.zipIdx.map fun (p, i) => min p.tax (giftsC.getD i 0))
   let giftUnusedC := sumInts (municipalPs.zipIdx.map fun (p, i) => pos (giftsC.getD i 0 - p.tax))
   let ps := municipalPs.zipIdx.map fun (p, i) => { p with tax := pos (p.tax - giftsC.getD i 0) }
@@ -594,10 +653,16 @@ def out (c : Canon) : Out :=
     contributionUnknown c ++ donationUnknown c gens ++
     (if giftUnusedC > 0 then ["IRPF art48bis(4): unused current donation credit reported; carry-forward into the next three tax years is not automatically tracked"] else [])
   Out.make c "AD" "EUR" tax (employeeSocial := sumInts (as.zipIdx.map fun (a, i) => cassFor c i a.wages))
-    (detail := (if (arrField c.raw "_adPropertyGainsC").isEmpty then [] else
+    (detail := (let contributed := sumInts (as.zipIdx.map fun (_,i) => employerPensionIncome c i)
+      if contributed == 0 then [] else
+        [Out.d "employerPensionWorkIncome" contributed,
+         Out.d "employerPensionReductionEligible" (sumInts (as.zipIdx.map fun (_,i) => employerPensionEligible c i))]) ++
+      (if (arrField c.raw "_adPropertyGainsC").isEmpty then [] else
       [Out.d "propertyGainsCents" (sumInts (as.zipIdx.map fun (_,i) => propertyAmountC c i "gainC")),
        Out.d "propertySurchargeCents" (sumInts (as.zipIdx.map fun (_,i) => propertyAmountC c i "surchargeC"))]) ++
-      (if (arrField c.raw "_adSavingsByAdult").isEmpty && (arrField c.raw "_adPropertyGainsC").isEmpty then [] else
+      (if (arrField c.raw "_adInsuranceSavingsC").isEmpty then [] else
+      [Out.d "insuranceSavingsCents" (sumInts (as.zipIdx.map fun (_,i) => insuranceAmountC c i))]) ++
+      (if (arrField c.raw "_adSavingsByAdult").isEmpty && (arrField c.raw "_adPropertyGainsC").isEmpty && (arrField c.raw "_adInsuranceSavingsC").isEmpty then [] else
       [Out.d "savingsIncomeBeforeMinimum" (divR .halfUp (sumInts (as.zipIdx.map fun (_,i) => allSavingsC c i)) 100)]) ++
       (if giftUsedC + giftUnusedC == 0 then [] else
       [Out.d "donationCreditUsedCents" giftUsedC, Out.d "donationCreditUnusedCents" giftUnusedC]) ++
