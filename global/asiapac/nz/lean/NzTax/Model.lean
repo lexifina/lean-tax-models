@@ -107,7 +107,7 @@ structure PersonIn where
   selfEmployment : Int
   pension : Int
   interest : Int
-  /-- cash dividends from New Zealand companies, fully imputed -/
+  /-- Ordinary domestic cash dividends before withholding, excluding attached credits. -/
   dividends : Int
   rental : Int
   gifts : Int
@@ -115,6 +115,7 @@ structure PersonIn where
   /-- Actual whole eligible months under LC13-LC15, supplied for 2025-26/2026-27;
   absence retains the annual household proxy. Validated by the household adapter. -/
   ietcEligibleMonths : Option Int := none
+  unimputedDividends : Int := 0
   deriving Repr
 
 structure PersonOut where
@@ -137,7 +138,8 @@ structure PersonOut where
 pension income at age 65+), the IETC exclusions as IRD lists them (ss LC 13-LC 15; Special report p. 11: "main benefit, student allowance, New Zealand
 superannuation or veteran's pension or are eligible to receive Working for Families tax credits"). -/
 def person (p : Params) (y2024 : Bool) (x : PersonIn) (ietcAllowed : Bool) : PersonOut :=
-  let ic := (nzd x.dividends * companyRate) / (BP - companyRate)
+  -- ITA 2007 s CD 15(1)(a): include “an imputation credit attached to the dividend”.
+  let ic := (nzd (x.dividends - x.unimputedDividends) * companyRate) / (BP - companyRate)
   let ni := nzd (x.wages + x.selfEmployment + x.pension + x.interest + x.rental + x.dividends) + ic
   let t := taxOn p.sched (pos ni)
   let icUsed := min (pos t) ic

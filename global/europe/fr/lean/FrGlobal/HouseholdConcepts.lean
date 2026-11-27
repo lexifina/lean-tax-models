@@ -91,6 +91,7 @@ inductive Act where
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   | realActivityLevy (pass rateBp : Int)
   | pensionSocial (rateBp : Int)
+  | termination (pass : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
   | sub (field : String) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
@@ -320,6 +321,47 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
+  | .termination pass =>
+    -- CGI art. 80 duodecies 1(3°): « rémunération annuelle brute ... au cours
+    -- de l'année civile précédant »; statutory/collective minimum is uncapped.
+    -- Official DILA F987, verified 2026-11-20, quotes both 2025/2026 limits.
+    let cents (k : String) := if has person (k ++ "Cents") then pos (num person (k ++ "Cents"))
+      else 100 * pos (num person k)
+    let payment := 100 * x
+    let prior := cents "terminationPreviousYearGross"
+    -- CT R.1234-2/4 (2017-09-27 onward): « Un quart de mois » up to ten
+    -- years, « Un tiers de mois » thereafter; reference salary is supplied
+    -- after the statutory comparison of the twelve- and three-month means.
+    let months := pos (num person "terminationServiceMonths")
+    let salary := cents "terminationReferenceMonthlySalary"
+    let legal := salary * min months 120 / 48 + salary * pos (months - 120) / 36
+    let minimum := max legal (cents "terminationStatutoryMinimum")
+    let exPit := min payment (max minimum (min (6 * pass * 100) (max (2 * prior) (payment / 2))))
+    -- CSS L.242-1 II(7°): two PASS; all subject above ten PASS.
+    let exSocial := if x > 10 * pass then 0 else min exPit (2 * pass * 100)
+    let pitPart := divR .halfUp (pos (payment - exPit)) 100
+    let socialPart := divR .halfUp (pos (payment - exSocial)) 100
+    let gp := withHh g (mapIdx h "adults" ai (fun a => addI a "wages" pitPart))
+    -- Independent payroll base: the PIT-only inclusion must not become wages
+    -- for the social calculation and then be added for a second time.
+    let gs := withHh g (mapIdx h "adults" ai (fun a => setI a "wages" (num person "wages" + socialPart)))
+    let g0 := withHh g (mapIdx h "adults" ai (fun a => setI a "wages" (num person "wages")))
+    let pc := delta m args g gp .pit r.name r.statute pitPart
+    let sc := delta m args g0 gs .ssc r.name r.statute socialPart
+    -- CSS L.136-1-1 III(5°): lower of the legal/collective minimum and the
+    -- contribution exemption; no 1.75% wage abatement on this indemnity.
+    -- CSS L.136-8 I(1°) « 9,2 % » and ordinance 96-50 art.19 « 0,5 % ».
+    let exCsg := if x > 10 * pass then 0 else min minimum exSocial
+    let csgBase := pos (payment - exCsg)
+    let gross := pos (num person "wages")
+    let payrollAbatement := bp (pos (min (gross + socialPart) (4 * pass) - min gross (4 * pass))) 175
+    let payrollCsgBase := 100 * pos (socialPart - payrollAbatement)
+    let extra := divR .halfUp (pos (csgBase - payrollCsgBase) * 970) 1000000
+    let cs := if extra == 0 then [] else
+      [flatCharge .sscEmployee "CSG et CRDS sur indemnité de licenciement" extra
+        (level := .social) (bearer := .entity) (statute := r.statute)
+        (base := divR .halfUp (pos (csgBase - payrollCsgBase)) 100)]
+    { st with g := gp, out := st.out ++ pc ++ sc ++ cs }
   | .pensionSocial rateBp =>
     -- CSS L. 136-8 II-III bis, ordonnance 96-50 arts. 14/19, CSS L. 137-41:
     -- combined pension CSG, CRDS and CASA, rounded once at annual model precision.
@@ -539,17 +581,10 @@ def frRules (pass bnc : Int) : List Rule := [
     -- CGI art. 6(5): « peuvent toutefois opter pour l'imposition distincte » in the marriage year.
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "marriedThisYear" && (arr h "adults").length == 2 then 1 else 0,
     acts := [.separate] },
-  { key := "terminationPayment", who := .adult, name := "Impôt sur le revenu: indemnité de licenciement (part imposable)",
-    statute := "CGI art. 80 duodecies 1 (exonérée à hauteur du plus élevé de deux fois la rémunération annuelle brute ou de la moitié de l'indemnité, dans la limite de six PASS)",
-    taxable := fun a _ => let x := num a "terminationPayment"; pos (x - min (6 * pass) (max (2 * num a "wages") (x / 2))),
-    acts := [.add "wages" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Cotisations sur indemnité de rupture au-delà de la part exonérée plafonnée à deux PASS",
-    statute := "CSS art. L242-1 II 7° (exclusion de la part exonérée d'impôt dans la limite de deux PASS; assujettissement dès le premier euro au-delà de dix PASS)",
-    taxable := fun a _ =>
-      let x := num a "terminationPayment"
-      let exPit := min x (min (6 * pass) (max (2 * num a "wages") (x / 2)))
-      if x > 10 * pass then x else pos (x - min exPit (2 * pass)),
-    acts := [.add "wages" .ssc] },
+  { key := "terminationPayment", who := .adult, name := "Indemnité de licenciement: impôt et contributions",
+    statute := "CGI art. 80 duodecies 1 3°; CSS L.242-1 II 7°, L.136-1-1 III 5°, L.136-8 I 1°; ordonnance 96-50 arts.14/19; CT R.1234-2/4; DILA F987 verified 2026-11-20 (ordinary dismissal, excluding notice/pay for leave and PSE)",
+    taxable := fun a _ => pos (num a "terminationPayment"),
+    acts := [.termination pass] },
   { key := "employerPensionContribution", who := .adult, name := "Impôt sur le revenu: cotisations patronales de retraite supplémentaire au-delà de 8 %",
     statute := "CGI art. 83 2° (déductibles dans la limite de 8 % de la rémunération annuelle brute, plafonnée à huit PASS)",
     taxable := fun a _ => pos (num a "employerPensionContribution" - bp (min (num a "wages") (8 * pass)) 800), acts := [.add "wages" .pit] },

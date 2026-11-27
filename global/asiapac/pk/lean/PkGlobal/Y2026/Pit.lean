@@ -56,7 +56,13 @@ def superTax26 (specialSector : Bool) (income : Int) : Int :=
 def person26 (minWage : Option Int) (p : PersonIn)
     (specialSector : Bool := false) (statutoryIncome : Option Int := none) : PersonOut :=
   let podInTI := if p.pod > s7BLimit then p.pod else 0
-  let prop := pos (p.rent - repairsAllowance p.rent)
+  -- ITO s.56(1): "except income under the head salary"; s.56(2): no property-loss carry-forward.
+  -- Both TY2026/TY2027 FBR texts; signed negative rent declares an eligible net current loss.
+  -- Explicit netPropertyIncome includes allowable s.15A expenses; no second repairs allowance.
+  let propNet := p.netPropertyIncome.getD (if p.rent < 0 then p.rent else p.rent - repairsAllowance p.rent)
+  let prop := pos propNet
+  let propertyLossSetoff := min (pos p.business) (pos (-propNet))
+  let businessAfterPropertyLoss := p.business - propertyLossSetoff
   -- ITO s.12(2A)(ii): continued employment pension is taxed at ordinary Division I rates.
   -- ITO s.12(2A)(i), ss.9-11/4C(2)(ii): exempt former pensions at age70
   -- are excluded from taxable-income tests; s.12(2A)(ii) continued pensions remain chargeable.
@@ -64,11 +70,11 @@ def person26 (minWage : Option Int) (p : PersonIn)
   let ordinaryPension := if p.continuesFormerEmployer then taxablePension else 0
   -- ITO s.39(1)(la): "property received without consideration or received as gift".
   -- FBR TY2026/TY2027 consolidations; ss.39(3),85(5) conditions declared per adult.
-  let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension + p.taxableGiftReceipts - p.zakat)
+  let tiRest := pos (p.salary + businessAfterPropertyLoss + prop + podInTI + ordinaryPension + p.taxableGiftReceipts - p.zakat)
   let ti := tiRest + (taxablePension - ordinaryPension)
   -- ITO ss.9-11/37A(4): declared nonexempt gains enter taxable-income tests,
   -- while their separate Division VII charge is not added to the ordinary tax base.
-  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + p.taxableGiftReceipts + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
+  let taxableForTests := pos (p.salary + businessAfterPropertyLoss + prop + podInTI + ordinaryPension + p.taxableGiftReceipts + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
   -- Division I (2): salary income "exceeds seventy-five per cent of his taxable income".
   let salariedT := 4 * (p.salary + taxablePension) > 3 * taxableForTests && taxableForTests > 0
   let main := (if salariedT then salaried26 else general).tax r219 tiRest
@@ -84,7 +90,7 @@ def person26 (minWage : Option Int) (p : PersonIn)
   -- ITO s.63(2): A/B require complete assessed-tax and taxable-income amounts.
   -- The new former-pension path supports a declared pension-only profile.
   let pensionOnlyVps := p.pensionFundEligible && taxablePension > 0 &&
-    p.salary == 0 && p.business == 0 && p.rent == 0 && p.pod == 0 &&
+    p.salary == 0 && p.business == 0 && propNet == 0 && p.pod == 0 &&
     p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.taxableGiftReceipts == 0 && p.zakat == 0
   let cVps := if p.salary + p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
@@ -96,7 +102,7 @@ def person26 (minWage : Option Int) (p : PersonIn)
   let eobi := match minWage with
     | some w => if p.salary > 0 && p.age < 60 then 12 * divR .halfUp (eobiRate * w) BP else 0
     | none => 0
-  { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax26 specialSector (statutoryIncome.getD stInc), s7B, s5, eobi }
+  { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax26 specialSector (statutoryIncome.getD stInc), s7B, s5, eobi, propertyLossSetoff }
 
 def compute26 (c : Canon) : Out :=
   let n := c.adults.length
@@ -111,6 +117,7 @@ def compute26 (c : Canon) : Out :=
        gains := share c.capitalGains i,
        taxableGains := taxableGainsFor c i (share c.capitalGains i),
        taxableGiftReceipts := taxableGiftReceiptsFor c i,
+       netPropertyIncome := netPropertyIncomeFor c i,
        continuesFormerEmployer := continuesFormerEmployerFor c i,
        pensionFundEligible := pensionFundEligibleFor c i } : PersonIn)
   -- ITO s. 4C(2)/Division IIB: declarations belong to each individual, not the household.
@@ -127,7 +134,8 @@ def compute26 (c : Canon) : Out :=
                   ("profitOnDebt7B", s (·.s7B)), ("dividend5", s (·.s5))])
     (employeeSocial := s (·.eobi))
     -- ITO s.39(1)(la),(3): disclose the actual declared gift amount consumed by PIT.
-    (detail := [Out.d "taxableGiftReceipts39" (sumInts (ps.map (·.taxableGiftReceipts))),
+    (detail := [Out.d "propertyLossSetoff56" (s (·.propertyLossSetoff)),
+                 Out.d "taxableGiftReceipts39" (sumInts (ps.map (·.taxableGiftReceipts))),
       Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])

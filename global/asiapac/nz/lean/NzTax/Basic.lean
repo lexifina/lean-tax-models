@@ -6,7 +6,8 @@ import NzTax.Model
 * Individual assessment (no joint return in New Zealand). Two adults are partners (married, civil union or de facto:
   Working for Families tests a "partner", which includes a de facto partner), whether or not `married` is set.
 * Household investment income (interest, dividends, rent) and gifts are split equally between partners (`half1`,
-  `half2`). Dividends are cash dividends from New Zealand companies, fully imputed (credit 28/72 of the cash).
+  `half2`). Ordinary domestic cash dividends before withholding are fully imputed by default. For 2025 and 2026,
+  `nzUnimputedDividends` is the whole-dollar part of `dividends` paid without an attached credit (ITA 2007 s CD 15).
 * Capital gains: New Zealand has no general capital gains tax; gains on long-held listed shares held as an investor
   are not income (they are reported as untaxed; the bright-line test applies to residential land, not shares).
 * `pension`: taxed as income; at age 65+ it is taken to be NZ Superannuation for the default IETC calculation.
@@ -79,6 +80,14 @@ structure HouseholdResult where
   ietcAllowed : List Bool
   deriving Repr
 
+def unimputedDividendPart (c : Canon) : Option Int :=
+  match c.raw.getObjVal? "nzUnimputedDividends" with
+  | .error _ | .ok .null => some 0
+  | .ok field => do
+    let amount ← field.getInt?.toOption
+    guard ((c.year == 2025 || c.year == 2026) && decide (0 ≤ amount ∧ amount ≤ c.dividends))
+    return amount
+
 /-- The persons of a household, with investment income split equally; extension: `"investmentTo": 1` or `2` puts
 all of it (interest, dividends, rent, gifts) on that adult (for the income-splitting scans). -/
 def personsOf (c : Canon) : List PersonIn :=
@@ -90,6 +99,7 @@ def personsOf (c : Canon) : List PersonIn :=
     let f := if i == 0 then sh1 else sh2
     { age := a.age, wages := a.wages, selfEmployment := a.selfEmployment, pension := a.pension,
       interest := f c.interest, dividends := f c.dividends, rental := f c.rentalIncome, gifts := f c.charitable,
+      unimputedDividends := f ((unimputedDividendPart c).getD 0),
       studentLoan := adultStudentLoan c i, ietcEligibleMonths := adultIetcMonths c i }
 
 def nzSuper (x : PersonIn) : Bool := x.age ≥ 65 && x.pension > 0
@@ -189,6 +199,7 @@ def out (c : Canon) : Out :=
   let ie := sumInts (ps.map (·.ietc))
   let un := ((c.adults.zipIdx.filter fun (_, i) => adultIetcMonthsUnsupported c i).map
       fun (_, i) => s!"adults[{i}].nzIetcEligibleMonths: requires integer 0..12 for 2025 or 2026; invalid count grants no IETC, other years retain ordinary annual rules")
+    ++ (if (unimputedDividendPart c).isNone then ["nzUnimputedDividends: requires a whole-dollar portion of dividends from zero to the total, for 2025 or 2026; ordinary fully imputed calculation retained"] else [])
     ++ (if c.capitalGains ≠ 0 then ["capitalGains: not income (no general CGT; investor in listed shares)"] else [])
     ++ (if pieUnsupported c then ["pir: unsupported rate or investor class for individual multi-rate PIE income; requires integer basis points 1050, 1750 or 2800; zero-rated and foreign investor classes not modelled; no PIE charge computed"] else [])
     ++ (if c.pensionContributions ≠ 0 then ["pensionContributions: KiwiSaver government contribution (s MK) not modelled; member contributions not deductible"] else [])

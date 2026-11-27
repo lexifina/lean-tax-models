@@ -59,20 +59,6 @@ def vat : Vat :=
 
 def vatStatute : String := "GST Act 1999 s. 9-70 (10%), ss. 38-2, 38-7, 38-85 (GST-free), ss. 40-5, 40-35 (input taxed), s. 23-15"
 
-/-- GSTAct1999ss9-70/9-75(1): "10% of the value"; value is "Price" times10/11.
-For this tax-inclusive retail basket, sum the standard-rate prices before the
-whole-AUD output projection, rather than discarding a fraction on every item.
-Goods classification and company output/input GST are unchanged; bothyearkeys.
-This is a basket summary, not a new rule for invoice-cent rounding under s9-90. -/
-def gstBasket (xs : List Spend) : Int :=
-  let taxable := isum (xs.map fun s => if vat.rateOf s.good == vat.standard then pos s.amount else 0)
-  divR .down (taxable * vat.standard) (BP + vat.standard)
-
-def gstBasketCharge (xs : List Spend) : Charge :=
-  charge .vat vat.name (isum (xs.map (·.amount))) id (fun _ => gstBasket xs)
-    (event := "basket") (bearer := .consumer)
-    (statute := vatStatute ++ "; s. 9-75(1) tax-inclusive basket value")
-
 /-- One rate period of the Excise Tariff Act 1921 Schedule as indexed (ATO tables), rules in `firstOnly` order. -/
 def auPeriod (fr to : String) (fuel beerLo beerHi brandy spirits : Int) : List ExciseRule :=
   let st (it : String) := s!"Excise Tariff Act 1921 Schedule item {it} (indexed rate per the ATO table)"
@@ -126,7 +112,7 @@ def auNswVehDuty : List VehicleTax :=
 def families : List Family :=
   [{ name := "5111 GST; 5121 excise", covers := [.vat, .excise, .useOfGoods],
      run := fun _ g _ =>
-       (if g.consumption.isEmpty then [] else [gstBasketCharge g.consumption])
+       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ auExciseCharges g
        ++ vehicleTaxCharges auNswVehDuty g }]

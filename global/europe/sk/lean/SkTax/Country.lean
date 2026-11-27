@@ -26,7 +26,7 @@ values in `detail`). Slovak-only optional input fields:
 * per household: `skSpouseEligible` (bool: full-year qualification under §11(4)(a); default: married with
   ordinary care of a child under 3 present from January; other qualifying statuses require this input),
   `skBonusBy` (0/1: the adult claiming the bonus; default the better one), `skDivProfitYear` (the profit year a
-  dividend is paid from: actual assessment-period start year; 2017-2023 or ≥2025 →7 %, 2024 →10 %, §52zzz(4)/§52zzzb(5); pre2017 classes not assessed), `skGainsExempt` (bool: listed securities
+  dividend is paid from: actual assessment-period start year; absent period uses ordinary§43(1)(a)7 %; supplied2024 →10 %, supplied2017-2023 or ≥2025 →7 %, §52zzz(4)/§52zzzb(5); pre2017 classes not assessed), `skGainsExempt` (bool: listed securities
   held over a year, § 9 ods. 1 písm. k)).
 Options: `--statute-taper` applies § 33 ods. 8 and 11 as worded on 1. 1. 2025 (the ods. 11 reduction on the claimant's
 own base even when ods. 8 pooling is used); `--eurostat` (convention, Eurostat earn_net ESMS 3.4: "Income tax and social
@@ -133,8 +133,9 @@ def run (args : List String) (c : Canon) : HhOut × List Person :=
     { married := c.married, spouseEligible := (c.bool? "skSpouseEligible").getD (c.married && qualifyingCare),
       bonusBy := (c.int? "skBonusBy").map Int.toNat, pooledTaper := !(args.contains "--statute-taper" || args.contains "--eurostat"),
       divRate := if yearOf c ≤ 2024 then divRateFor (yearOf c)
-        -- §52zzz(4),§52zzzb(5): actual profit-period start, not distribution year.
-        else divRateForProfitPeriod ((c.int? "skDivProfitYear").getD 2024),
+        -- §43(1)(a): "7 % z príjmov podľa odseku 3 písm. r) a s)".
+        -- §52zzz(4),§52zzzb(5): actual2024 profits are conditional; an absent period is not assigned2024.
+        else ((c.int? "skDivProfitYear").map divRateForProfitPeriod).getD divRateNew,
       year := yearOf c }
   (household ps kids (eur c.interest) (eur c.dividends) o, ps)
 
@@ -163,8 +164,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       "§ 33 ods. 9 (90 % domestic income) assumed met; §11(4) spouse qualification: ordinary full-year care of a child under3, or actual qualifying status via skSpouseEligible; §11(5) partial-year claims and under6 special conditions not modelled"] ++
       (if yearOf c ≥ 2025 ∧ c.dividends > 0 then
         if (c.int? "skDivProfitYear").isNone then
-          ["dividend profit-period start not supplied: the estimate assumes 2024 (10%); actual2017-2023 or2025+ periods use7%; source/recipient exceptions require separate facts"]
-        else if (c.int? "skDivProfitYear").getD 2024 < 2017 then
+          ["dividend profit-period start not supplied: ordinary7% under§43(1)(a) is estimated; actual2024 profits require10%, while historical/mixed/source/recipient classes need actual facts; no profit-period year is assigned"]
+        else if (c.int? "skDivProfitYear").getD 0 < 2017 then
           ["pre2017 dividend profit-period income-tax and related health classes not assessed; no ordinary post2017 dividend charge is booked"]
         else []
       else []) ++

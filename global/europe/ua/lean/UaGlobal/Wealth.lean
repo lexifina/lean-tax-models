@@ -40,10 +40,10 @@ def cashGiftCharges (g : CanonGlobal) : List Charge :=
     let base := if exemptCashGift t j then 0 else pos t.value
     let event := s!"cash gift {i + 1}, recipient {t.person + 1}"
     [charge .pit "cashGiftIncomeTax" t.value (fun _ => base)
-      (fun x => (Schedule.flat 500).tax x) (event := event)
+      (fun x => (Schedule.flat 500).tax Rule.unitHalfUp x) (event := event)
       (statute := "ПКУ 174.1(ґ),174.6,174.2.1-2,167.2: Ставка податку становить 5 відсотків; 165.1.39: за винятком грошових виплат у будь-якій сумі; 2025 and 2026"),
      charge .pit "cashGiftMilitaryLevy" t.value (fun _ => base)
-      (fun x => (Schedule.flat 500).tax x) (event := event)
+      (fun x => (Schedule.flat 500).tax Rule.unitHalfUp x) (event := event)
       (statute := "ПКУ XX/10/16-1(1.2(1),1.3(1)): 5 відсотків від об’єкта оподаткування; 1.7 exempts zero-rated income; ordinary private cash gifts, 2025 and 2026")]
 
 def families : List Family :=
