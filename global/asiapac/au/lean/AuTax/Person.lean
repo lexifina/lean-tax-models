@@ -141,8 +141,20 @@ def div293C (p : Params) (x : Person) : Int :=
   let inc := taxableIncomeC p x + netInvestmentLossC x + c
   pct (min c (pos (inc - aud p.div293Threshold))) p.div293Rate
 
-/-- 15 % tax paid by the fund on concessional contributions (ITRA s. 26; ITAA 1997 s. 295-160). -/
-def contribTaxC (p : Params) (x : Person) : Int := pct (concessionalC p x) p.contribTaxRate
+/-- ITRA 1986 s. 26(1)(a): "in respect of the low tax component—15%".
+ITAA 1997 s. 295-160 includes employer contributions in the receiving fund's
+assessable income; s. 295-190(1), table item 1 includes a personal contribution
+"covered by a valid and acknowledged notice" under s. 290-170. Neither fund
+inclusion is limited by the member's annual concessional contributions cap.
+`superContrib` denotes contributions to a complying fund with the required notice
+for a personal deduction (see `Person`); other contributions are not this input.
+Official versions 2025-01-01 and 2026-07-01, both year keys:
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_6/document_6.html
+SHA256 1ce2a4c071ecb2bfa65df3b859ee9a7a1904442838c250682a2d409482cc171d;
+https://www.legislation.gov.au/C2004A03348/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_1/document_1.html
+SHA256 d075b7cffe3b5e63fb4a7c1ff00811c06a59621a485f2fa424ac28e0a31880b4.
+2026 copies and hashes: ownau/law_fetches.md. -/
+def contribTaxC (p : Params) (x : Person) : Int := pct (aud (pos x.superContrib)) p.contribTaxRate
 
 /-- HELP compulsory repayment (HESA s. 154-20; ATO tables): 2024-25 a rate on all repayment income; 2025-26
 marginal. In cents. -/

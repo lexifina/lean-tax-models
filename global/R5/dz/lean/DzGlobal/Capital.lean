@@ -57,7 +57,7 @@ def capital : Family :=
             (statute := "CIDTA art. 77 bis, 79 bis, 104-5-b (15 % final)"))
         else none }
 
-def capitalUnsupported (g : CanonGlobal) : List String :=
+private def dzDisposalUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   (if g.disposals.any (fun d => d.kind == .listedShares || (d.kind.isShares && d.listed)) then
     ["IRG on share gains: listed shares not charged (the exemption for securities listed on the stock exchange was not read)"] else []) ++
@@ -83,7 +83,7 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
   2025 and 2026 by LF 2025 art. 8 and LF 2026 art. 11):
   - **General rule (ordinary `créances, dépôts et cautionnements`, including shareholder/owner loans, bonds, term and
     sight deposits, `art. 55`)**: `10 %` withholding at source when paid in Algeria (`arts. 60, 104-II-4-b` al. 1),
-    constituting a non-refundable tax credit imputed once against the annual IRG assessment *par voie de rôle*
+    constituting a tax credit imputed once against the annual IRG assessment *par voie de rôle*
     (`art. 106` al. 1), while the full gross interest enters annual global net income (`arts. 55, 85, 87-4`) under
     the `art. 104-I` progressive scale (`art. 107` preserves the salary abatement via the fictitious pre-abatement
     salary IRG credit).
@@ -239,14 +239,15 @@ private def dzAdultIntRow (g : CanonGlobal) (js : List Json) (n : Nat) (savAggDo
 /-- Household interest charges (2025 & 2026): ordinary interest assessed under annual IRG (CIDTA arts. 55, 60, 85,
     104-I, 104-II-4-b, 106, 107) crediting 10 % domestic withholding once; confirmed qualifying savings interest
     (`savingsAccountInterest` / `savingsAccount`) taxed 1 % libératoire up to 50,000 DA and assessed above 50,000 DA. -/
-def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
+private def dzInterestAssessment (g : CanonGlobal) : List Charge × Int :=
+  if g.companyOnly then ([], 0) else
   let h := g.household
+  let savAggRaw := pos (intField h.raw "savingsAccountInterest" (intField g.raw "savingsAccountInterest" 0))
+  if h.interest <= 0 && savAggRaw == 0 && !(g.incomes.any (fun receipt => receipt.kind == .interest && receipt.amount > 0)) then ([], 0) else
   let n := max 1 h.adults.length
   let adults := if h.adults.isEmpty then [({} : Adult)] else h.adults
   let js := (arrField g.raw "incomes").toList
   let aggFor := dzAggPayerNonRes g "interest"
-  let savAggRaw := pos (intField h.raw "savingsAccountInterest" (intField g.raw "savingsAccountInterest" 0))
   let savAggDom := if aggFor then 0 else savAggRaw
   let ordAgg := pos (pos h.interest - savAggRaw)
   let ordAggDom := if aggFor then 0 else ordAgg
@@ -259,12 +260,12 @@ def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
       else some (pos x.amount, pos x.withheld)
     let domBase := savAggDom + ordAggDom + isum (recDomPairs.map Prod.fst)
     let domExt := isum (recDomPairs.map Prod.snd)
-    if domBase <= 0 then [] else
+    if domBase <= 0 then ([], 0) else
     let gross := divR .down (domBase * 1000) 10000
-    [charge .pit "IRG retenue à la source sur revenus des créances et dépôts (non-résidents, 10 %)"
+    ([charge .pit "IRG retenue à la source sur revenus des créances et dépôts (non-résidents, 10 %)"
       domBase pos (fun _ => gross) (credit := min gross domExt) (refundable := false)
       (event := "household interest")
-      (statute := "CIDTA arts. 55, 60, 104-II-4-b (10 %)")]
+      (statute := "CIDTA arts. 55, 60, 104-II-4-b (10 %)")], 0)
   else
     let forDivs := dzForeignDivPerAdult g n
     let rows : List DzIntRow := (adults.zipIdx).map fun ((a, k) : Adult × Nat) =>
@@ -299,7 +300,16 @@ def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
           (event := "household interest")
           (statute := "CIDTA arts. 55, 58, 85, 87-4, 104-I, 106, 107 (barème annuel IRG sous imputation de la retenue de 10 %)")]
       else []
-    chSav ++ chWht10 ++ chRole
+    -- CIDTA art. 106: « un crédit d’impôt d’un montant égal à cette retenue »; only the amount imputed reduces this assessment.
+    (chSav ++ chWht10 ++ chRole, wht10StatTot - cr10Tot)
+
+def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
+  (dzInterestAssessment g).1
+
+def capitalUnsupported (g : CanonGlobal) : List String :=
+  let unusedCredit := (dzInterestAssessment g).2
+  dzDisposalUnsupported g ++ (if unusedCredit > 0 then
+    [s!"CIDTA art. 106 : crédit sur la retenue d'intérêts non imputé dans ce calcul : {unusedCredit} DZD ; remboursement ou report non modélisé."] else [])
 
 private def dzHhProbe (yr : Nat) (wages interest div sav : Int) : CanonGlobal :=
   let base := Json.mkObj [
@@ -311,6 +321,10 @@ private def dzHhProbe (yr : Nat) (wages interest div sav : Int) : CanonGlobal :=
   let hh := if sav > 0 then base.setObjVal! "savingsAccountInterest" (toJson sav) else base
   let j := Json.mkObj [("id", toJson "h"), ("schema", toJson "global/2.0"), ("entity", toJson "household"), ("year", toJson yr), ("household", hh)]
   match parseGlobal j with | .ok g => g | .error _ => default
+
+#guard (dzInterestAssessment (dzHhProbe 2025 0 100000 0 0)).2 == 10000
+#guard (dzInterestAssessment (dzHhProbe 2026 0 700000 0 0)).2 == 0
+#guard (dzInterestAssessment (dzHhProbe 2025 0 50000 0 50000)).2 == 0
 
 -- Dividends: 15 % in 2025 (CIDTA art. 104-II-4-a), 10 % in 2026 (LF 2026 art. 11)
 #guard isum ((dzDividendCharges "2025" (dzHhProbe 2025 0 0 13320000 0)).map (·.due)) == 1998000

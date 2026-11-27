@@ -93,7 +93,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
 "fx": 1.55,
-"mtime": 1795782716,
+"mtime": 1795790908,
 "years": [
 2025,
 2026,
@@ -144,7 +144,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1795790712,
+"mtime": 1795790959,
 "years": [
 2025,
 2026
@@ -284,7 +284,7 @@
 "currency": "CAD",
 "exe": "global/americas/ca/lean/.lake/build/bin/caglobal",
 "fx": 1.39,
-"mtime": 1795790652,
+"mtime": 1795790874,
 "years": [
 2022,
 2023,
@@ -397,7 +397,7 @@
 "currency": "COP",
 "exe": "global/americas/co/lean/.lake/build/bin/coglobal",
 "fx": 4100.0,
-"mtime": 1795790692,
+"mtime": 1795790832,
 "years": [
 2025,
 2026
@@ -510,7 +510,7 @@
 "currency": "DZD",
 "exe": "global/R5/dz/lean/.lake/build/bin/dzglobal",
 "fx": 133.0,
-"mtime": 1795767703,
+"mtime": 1795790970,
 "years": [
 2025,
 2026
@@ -612,7 +612,7 @@
 "currency": "EUR",
 "exe": "global/europe/fr/lean/.lake/build/bin/frglobal",
 "fx": 0.885,
-"mtime": 1795787311,
+"mtime": 1795790907,
 "years": [
 2025,
 2026
@@ -773,7 +773,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1795790629,
+"mtime": 1795790802,
 "years": [
 2022,
 2023,
@@ -906,7 +906,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795788312,
+"mtime": 1795790819,
 "years": [
 2025,
 2026
@@ -1359,7 +1359,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1795790750,
+"mtime": 1795790970,
 "years": [
 2025,
 2026
@@ -1450,7 +1450,7 @@
 "currency": "PKR",
 "exe": "global/asiapac/pk/lean/.lake/build/bin/pkglobal",
 "fx": 282.0,
-"mtime": 1795790632,
+"mtime": 1795790911,
 "years": [
 2025,
 2026
@@ -1614,7 +1614,7 @@
 "currency": "SGD",
 "exe": "global/asiapac/sg/lean/.lake/build/bin/sgglobal",
 "fx": 1.31,
-"mtime": 1795790794,
+"mtime": 1795790976,
 "years": [
 2025,
 2026
@@ -1827,7 +1827,7 @@
 "currency": "TRY",
 "exe": "global/R5/tr/lean/.lake/build/bin/trglobal",
 "fx": 39.5,
-"mtime": 1795749933,
+"mtime": 1795790830,
 "years": [
 2025,
 2026

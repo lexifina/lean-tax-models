@@ -73,11 +73,32 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+def standaloneDomesticDividendGross (g : CanonGlobal) : Int :=
+  let h := g.household
+  let items := incomeItems g .dividend
+  match h.adults, TrGlobal.Cover.adultsJ g with
+  | [adult], [facts] =>
+    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0 &&
+        h.interest == 0 && h.rentalIncome == 0 && h.capitalGains == 0 && h.charitable == 0 &&
+        h.pensionContributions == 0 && g.incomes.all (·.kind == .dividend) &&
+        items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
+          boolField item.facts "payerResident") then
+      isum (items.map (·.amount))
+    else 0
+  | _, _ => 0
+
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let limit := if m.year == "2026" then 400000 else 330000
-  if pos g.household.dividends / 2 ≤ limit || payerOf g "dividends" != "company" || !boolField p "payerResident" false then [] else
+  if g.household.dividends == 0 then
+    let gross := standaloneDomesticDividendGross g
+    if gross ≤ 2 * limit then [] else
+    let taxable := gross * TrTax.KR / 2
+    let tax := if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable
+    [flatCharge .pit "Gelir vergisi: kâr payı" (TrTax.toTL tax) (base := gross)
+      (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103; annual assessment before withholding credit")]
+  else if pos g.household.dividends / 2 ≤ limit || payerOf g "dividends" != "company" || !boolField p "payerResident" false then [] else
   [flatCharge .pit "Gelir vergisi: kâr payı"
     (stackedFrom m args g "selfEmployment" [] (split g (pos g.household.dividends / 2)))
     (base := pos g.household.dividends)

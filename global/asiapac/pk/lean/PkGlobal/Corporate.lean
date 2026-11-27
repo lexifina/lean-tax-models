@@ -31,7 +31,7 @@ open TaxKernel TaxKernel.Global
 /-- The rate by the company's flags (sector), else the general rate. -/
 def rateOf (co : Company) : Int := if co.flags.contains "bank" then 4300 else if co.flags.contains "smallCompany" then 2000 else 2900
 
-/-- ITO 2001 Second Schedule Part I clause (103A) read with s. 59AA(1),(3):
+/- ITO 2001 Second Schedule Part I clause (103A) read with s. 59AA(1),(3):
 "Any income derived from inter-corporate dividend within the group companies entitled to group taxation under section
 59AA subject to the condition that return of the group has been filed for the tax year."
 s. 59AA(1): "Holding companies and subsidiary companies of 100% owned group may opt to be taxed as one fiscal unit."
@@ -79,7 +79,9 @@ s.219 rounds to nearest rupee. s.113(2)(c) future carry-forward is not applied h
 def minimum113Charge (g : CanonGlobal) (regular : Charge) (later : Bool := false) : Charge :=
   let co := minimum113Company g
   let minimum := divR .halfUp (minimum113Rate later co * co.turnover) BP
-  { regular with gross := max regular.gross minimum, due := max regular.due minimum,
+  { regular with
+    gross := max regular.gross minimum
+    due := max regular.due minimum
     statute := regular.statute ++ "; ITO s.113(1)-(3), First Schedule Part I Division IX: current payment is the higher of ordinary tax and statutory turnover minimum (ordinary 1.25%); s.4C/final-tax charges excluded; s.219 whole-rupee rounding" }
 
 def minimum113Notes (g : CanonGlobal) : List String :=

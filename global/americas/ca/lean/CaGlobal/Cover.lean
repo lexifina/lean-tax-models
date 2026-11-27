@@ -47,6 +47,7 @@ structure Res where
   fedBasic : List Int := []
   onPlus : List Int := []
   credits : List Int := []
+  unusedDividendCredit : List Int := []
   deriving Inhabited
 
 /-- The 1.x household computation of `NS` (`CaTax.household`, the same code line for line) with each adult's `Person`
@@ -108,7 +109,10 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
     employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
-    credits := h.persons.map (fun r => r.inc.social.creditBase) }
+    credits := h.persons.map (fun r => r.inc.social.creditBase),
+    -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
+    unusedDividendCredit := h.persons.map (fun r =>
+      pos (r.fed.dtc - pos (r.fed.basicTax - r.fed.nrtc - r.fed.giftCredit))) }
 
 /-- The 1.x household computation of `NS` (`CaTax26.household`, the same code line for line) with each adult's `Person`
 adjusted by `adj` before the computation and, for benefits, a non-resident cohabiting spouse's income `spouseInc`
@@ -169,7 +173,10 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
     employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
-    credits := h.persons.map (fun r => r.inc.social.creditBase) }
+    credits := h.persons.map (fun r => r.inc.social.creditBase),
+    -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
+    unusedDividendCredit := h.persons.map (fun r =>
+      pos (r.fed.dtc - pos (r.fed.basicTax - r.fed.nrtc - r.fed.giftCredit))) }
 
 /-! ## Inputs of one adult -/
 
@@ -455,7 +462,9 @@ def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
       let earnedCents := 100 * (pos p.wages + pos p.selfEmployment + (stockOption a).1)
       let combinedEarned := divR .down (pos (earnedCents - nthD r1.socialParts i)) 100
       -- OASA s. 2 income (a), (b): credit-base CPP/EI contributions are not already deducted in ITA net income.
-      let lawNet := divR .down (nthD r1.nets i - nthD r1.credits i) 100
+      -- OASA s. 2 income (d): deduct "three times the amount" by which the ITA s. 121 credit exceeds
+      -- the ITA s. 126(7)(a) tax before s. 121; the 2022 and current official texts agree.
+      let lawNet := divR .down (nthD r1.nets i - nthD r1.credits i - 3 * nthD r1.unusedDividendCredit i) 100
       gis lawNet (pos (intField a "oasPension")) combinedEarned
     else 0)
   r1.ben - r0.ben + gisV
