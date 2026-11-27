@@ -10,7 +10,7 @@ art. 2: "تطبق الضريبة بنسبة أساسية قدرها (15%) من �
 registration threshold to the Implementing Regulations ("تحدد اللائحة التوريدات المعفاة من الضريبة، والتوريدات الخاضعة
 للضريبة بنسبة الصفر"). Implementing Regulations (Board resolution 3839, 1438H, as amended to resolution 2-7-21,
 1443H; ZATCA English text archived 2025-04-20): Chapter Five exempts financial
-services (margin-based, `financial`) and the lease or licence of residential real estate (`rent`); Chapter Six
+services (margin-based, `financial`) and the lease or licence of residential real estate (`rent/residential`, sub != 'commercialLease'); commercial lease (`rent/commercialLease`) is taxable at 15 % (art. 30(1)(b) exempts only residential); Chapter Six
 zero-rates qualifying medicines and medical goods (`medicines`). Insurance other than life insurance stays taxable
 (`insurance` at 15 %, life cover not split out). The business registration threshold is not applied. Excise Tax Law (Royal Decree M/86): text not reached (no GUID found in the boe listing): not computed.
 -/
@@ -37,6 +37,12 @@ def vat : Vat :=
 def vatRateBp (s : Spend) (x : SpendX) : Int :=
   if s.good == .financial && x.sub == "explicitFee" then 1500
   else if s.good == .insurance && x.sub == "qualifyingLifeContract" then 0
+  -- Implementing Regulations art. 30(1)(b): only residential real estate lease is exempt;
+  -- commercial lease is a standard-rated supply (15 %).
+  -- Source: ZATCA VAT Implementing Regulations art. 30(1)(b), line 876,
+  --   "The Supply of residential real estate through lease or license" [exempt].
+  --   Year in force: 2025 (amended BoD Resolution 1-5-20, 14/02/1442H = 01/10/2020).
+  else if s.good == .rent && x.sub == "commercialLease" then 1500
   else vat.rate (vat.classOf s.good)
 
 /-- VAT embedded in a tax-inclusive amount for a single line, using sub-category. -/
