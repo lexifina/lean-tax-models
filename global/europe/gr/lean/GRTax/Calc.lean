@@ -76,7 +76,9 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let t := sch.tax Rule.unitHalfUp base
   let wp := wt + p.pension
   let ws := wageShare t base wp
-  let cr := if wp > 0 then (creditTaper year p.kids).amount wp else 0
+  -- ν. 5045/2023 art. 43 (EUROMOD policy date 30 June): art. 16 uses 2024 amounts from fiscal year 2023
+  let emYear := if em && year = 2023 then 2024 else year
+  let cr := if wp > 0 then (creditTaper emYear p.kids).amount wp else 0
   let used := min cr ws
   let real := wt0 + p.pension + pos p.selfEmp
   let pen := match p.cardSpent with
