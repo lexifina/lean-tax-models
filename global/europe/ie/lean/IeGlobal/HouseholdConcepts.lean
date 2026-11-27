@@ -253,7 +253,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let ai := if r.who == .adult then i else 0
   match a with
   | .add field hd =>
-    let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
+    let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
+    -- TCA787A(1),983: accommodation enters same-employer emoluments once. On
+    -- transferring the ss.118/119 amount to wages, clear its separate raw amount.
+    let h' := if r.who == .adult && r.key == "employerHousingValue" && field == "wages" then
+      mapIdx h' "adults" ai (fun a => setI a "employerHousingValue" 0) else h'
+    let g' := withHh g h'
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
     match r.std with

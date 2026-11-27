@@ -131,6 +131,12 @@ def unsupportedFor (h : Household) (o : Opts) : List Json :=
           ["Minijob wages: conflicting individual and flat taxation; the explicit employer flat election is used (§§40,40a EStG)"] else [])
     ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * (ypFor h.year).minijobMonat ∧ !a.minijobPensionInsured) then
           ["Minijob employee pension not determined without confirmed minijobPensionInsured status"] else [])
+    -- SGB V §§10(1),240(4); GKV Selbstzahler §§2(1),3(3): income alone
+    -- does not establish family insurance or voluntary membership (2025/2026).
+    ++ (if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 && !h.married &&
+        h.adults.any (fun a => a.age >= 25 && a.selfEmployment > 0 && a.wages == 0 &&
+          a.pension == 0 && !a.voluntaryGkvNoSickPay) then
+          ["Health and care insurance not determined: business income alone does not establish family insurance or voluntary membership; confirmed coverage and fund rate are required"] else [])
     ++ (if h.adults.any (fun a => a.voluntaryGkvNoSickPay && (voluntaryGkvOther h a).isNone && !voluntaryGkvPensionCase h a) then
           ["Voluntary GKV not determined for the supplied rate, coverage, year or income mix"] else [])
     ++ (if h.adults.any (fun a => a.agriculturalPensionInsured &&

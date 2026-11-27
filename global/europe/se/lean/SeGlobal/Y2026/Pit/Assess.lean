@@ -192,12 +192,9 @@ def localityNotes (c : Canon) : List String :=
   (if missingMunicipalRate c then ["1100: named municipality or region is unmapped; local income tax and associated state credit allocation are incomplete (incomplete)."] else []) ++
   (if missingBurialRate c then ["1100: named municipality or region has no mapped burial rate; burial fee is unread (incomplete)."] else [])
 
-/-- Begravningslagen 9 kap. 3–4 §§: the retained 2026 Stockholm default has no verified
-2026 rate publication in this model; explicit and convention rates are separate. -/
-def stockholmBurialSourceNotes (c : Canon) : List String :=
-  if !missingBurialRate c && (c.int? "seBegravningBp").isNone && (c.int? "seBegravning100k").isNone then
-    ["1100: the retained 2026 Stockholm burial-rate default has no verified 2026 source; the fee and total are provisional (incomplete)."]
-  else []
+/-- Begravningslagen 9 kap. 3–4 §§: Stockholms stad, Kommunalskatten, updated 2026-04-08,
+confirms the 2026 Stockholm burial rate is 7 öre per 100 kronor. Other places and convention rates are separate. -/
+def stockholmBurialSourceNotes (_c : Canon) : List String := []
 
 /-- Explicit local and burial rate inputs override the selected default. -/
 def paramsFor (base : Params) (c : Canon) : Params :=

@@ -56,18 +56,30 @@ def p10czSw2 : StateWht :=
      { rule := { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 3500, statute := "zákon 586/1992 Sb. § 36 odst. 1 písm. c): 35 % for recipients not resident in an EU/EEA state or a state with an implemented double-tax treaty or tax-information agreement" }, tests := [.euEea false, .treaty false], ifUnknown := .general }] ++ p8wht2.rules.map StateRule.plain, round := p8wht2.round }
 
 set_option linter.unusedVariables false in
-private def parentDividend (payment : Payment) (raw : Lean.Json) : Bool :=
+private def parentDividendStatute? (payment : Payment) (raw : Lean.Json) : Option String :=
   let facts := raw.getObjValD "czParentDividendFacts"
   let natural := fun (record : Lean.Json) (key : String) => ((record.getObjValD key).getNat?).toOption.getD 0
   let stake := natural raw "stakeBp"
   let minimum := natural facts "minimumDirectCapitalStakeBp"
-  payment.kind == .dividend && optBoolField raw "toCompany" == some true &&
-    ["CH", "NO", "IS", "LI"].contains (strField raw "recipientState") &&
+  let state := strField raw "recipientState"
+  let attested := fun key => optBoolField facts key == some true
+  let qualifies := payment.kind == .dividend && optBoolField raw "toCompany" == some true &&
     minimum >= 1000 && minimum <= stake && stake <= 10000 && natural facts "continuousHoldingMonths" >= 12 &&
     ["payerResidentCZ", "qualifyingCorporateForms", "recipientTreatyResidentInState",
-     "bothSubjectToNonzeroTaxWithoutExemptionOption", "holdingInBusinessAssets", "beneficialOwner"].all
-      (fun key => optBoolField facts key == some true) &&
-    optBoolField facts "payerInLiquidation" == some false && optBoolField facts "involvesSubfund" == some false
+     "bothSubjectToNonzeroTaxWithoutExemptionOption", "holdingInBusinessAssets", "beneficialOwner"].all attested &&
+    optBoolField facts "involvesSubfund" == some false
+  if !qualifies then none
+  else if ["CH", "NO", "IS", "LI"].contains state && optBoolField facts "payerInLiquidation" == some false &&
+      optBoolField facts "ordinaryProfitShare" != some false then
+    some "ZDP § 19 odst. 1 písm. ze) bod 1 a odst. 8: osvobozený podíl na zisku"
+  -- ZDP § 19 odst. 2 písm. a), odst. 3 písm. a)–c): podíl na zisku, nikoli podíl na likvidačním zůstatku.
+  else if ["AT", "BE", "BG", "HR", "CY", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+           "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"].contains state &&
+      optBoolField raw "euEea" != some false &&
+      ["ordinaryProfitShare", "recipientMeetsSection19EUResidence", "recipientDirectiveListedForm",
+       "recipientSubjectToDirectiveListedTax"].all attested then
+    some "ZDP § 19 odst. 1 písm. ze) bod 1, odst. 2 písm. a) a odst. 3: osvobozený podíl na zisku"
+  else none
 
 private def paymentRows (input : CanonGlobal) :=
   let records := arrField (input.raw.getObjValD "company") "paymentsAbroad"
@@ -76,16 +88,15 @@ private def paymentRows (input : CanonGlobal) :=
 
 private def sourceCharges (input : CanonGlobal) : List Charge :=
   (paymentRows input).map fun (payment, index, raw) =>
-    if parentDividend payment raw then
-      -- ZDP § 19 odst. 1 písm. ze) bod 1, odst. 2–4, 6, 8 a 11: doložený podíl mateřské společnosti.
+    if let some statute := parentDividendStatute? payment raw then
       charge .cit p10czSw.name payment.amount id (fun _ => 0)
         (event := s!"payment {index + 1} ({payment.kind.name})") (bearer := .withheld)
-        (statute := "ZDP § 19 odst. 1 písm. ze) bod 1 a odst. 8: osvobozený podíl na zisku")
+        (statute := statute)
     else p10czSw.chargeOf payment (PaymentX.ofJson raw) index
 
 private def missingStateFacts (input : CanonGlobal) : Bool :=
   input.entity == .company && (paymentRows input).any fun (payment, _, raw) =>
-    !parentDividend payment raw && !(whtPick payment (PaymentX.ofJson raw) p10czSw.rules).2.isEmpty
+    (parentDividendStatute? payment raw).isNone && !(whtPick payment (PaymentX.ofJson raw) p10czSw.rules).2.isEmpty
 
 def families : List Family :=
   [{ name := "1200 Daň z příjmů právnických osob", covers := [.cit],

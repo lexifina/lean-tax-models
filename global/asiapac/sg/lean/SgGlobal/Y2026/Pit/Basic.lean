@@ -105,6 +105,26 @@ def employerCpfAnnual (age : Nat) (wages : Int) : Int :=
   let total := 12 * divR .down (numerator + 6 * BP) (12 * BP)
   pos (total - cpfAnnual age wages)
 
+/-- CPF Act 1953 First Schedule; CPF Board, How much CPF contributions
+to pay, updated 19 October 2026,
+SHA256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84,
+https://www.cpf.gov.sg/employer/employer-obligations/how-much-cpf-contributions-to-pay:
+"New contribution rates apply from the first day of the month after the
+employee’s 55th, 60th, 65th or 70th birthday." Both year tables have these bands.
+cpfBirthMonth (adult) and cpfContributionMonth (household) are factual months.
+Age is the completed age in that contribution month. The existing annual
+calculation annualises twelve equal ordinary-wage months at this snapshot rate;
+it does not simulate a calendar-year birthday transition. -/
+def cpfMonthsKnown (c : Canon) (i : Nat) : Bool :=
+  let birth := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthMonth"
+  let paid := intField c.raw "cpfContributionMonth"
+  decide (1 ≤ birth ∧ birth ≤ 12 ∧ 1 ≤ paid ∧ paid ≤ 12)
+
+def cpfAgeForMonth (c : Canon) (i : Nat) (a : Adult) : Nat :=
+  let birth := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthMonth"
+  let paid := intField c.raw "cpfContributionMonth"
+  if cpfMonthsKnown c i && decide (birth < paid) then a.age + 1 else a.age
+
 /-- One resident: tax on chargeable income after reliefs (capped at $80,000). -/
 def personTax (assessable reliefs : Int) : Int := sched.tax Rule.unitDown (pos (assessable - min reliefs reliefCap))
 
@@ -192,7 +212,7 @@ def out (c : Canon) : Out :=
   let others (i : Nat) : List Int := rows.filterMap fun (_, j, _, inc) => if j ≠ i then some inc else none
   let baseReliefs (a : Adult) (i : Nat) : Int :=
     let eir := min (eirMax a.age) (earnedForRelief i a)
-    let cpf := if cpfMember i then cpfAnnual a.age a.wages else 0
+    let cpf := if cpfMember i then cpfAnnual (cpfAgeForMonth c i a) a.wages else 0
     let sp := if c.isCouple ∧ c.married ∧ earnedForRelief i a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
     eir + cpf + sp + pos (srsField i "srsRelief")
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
@@ -209,14 +229,17 @@ def out (c : Canon) : Out :=
     let _ := assessable
     baseReliefs a i + (if i = 0 then q0 else qTotal - q0)
   let taxes := rows.map fun (a, i, x, _) => personTax x (reliefsOf a i x)
-  let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual a.age a.wages else 0
-  let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual a.age a.wages else 0
+  let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual (cpfAgeForMonth c i a) a.wages else 0
+  let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "cpfEmployerContribution" (sumInts employerCpfs),
       Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months",
       Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "interest classified by source under IRAS Interest guidance; dividends treated as tax-exempt; QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])
-    (unsupported := (if (classifiedInterest c).isNone then ["interest source not supplied or recognised: loan, bank, security and foreign-source taxability not determined"] else []) ++
+    (unsupported := (if c.adults.zipIdx.any (fun (a, i) =>
+      [55, 60, 65, 70].contains a.age && decide (a.wages > 0) && cpfMember i && !(cpfMonthsKnown c i))
+      then ["CPF age boundary: birth month and contribution month are missing; the prior contribution band is used"] else []) ++
+      (if (classifiedInterest c).isNone then ["interest source not supplied or recognised: loan, bank, security and foreign-source taxability not determined"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
