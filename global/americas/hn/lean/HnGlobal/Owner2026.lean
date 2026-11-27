@@ -171,16 +171,16 @@ def olderTaxSaving (year : String) (c : Canon) : Int :=
   sumInts (c.adults.zipIdx.map fun (a, i) =>
     let r := if n == 2 then (if i == 0 then half1 c.rentalIncome else half2 c.rentalIncome) else c.rentalIncome
     let d := if n == 2 then (if i == 0 then half1 c.dividends else half2 c.dividends) else c.dividends
-    let pensionPaid := if year == "2025" then
+    let pensionPaid := HnTax.pensionPaidInput c i (if year == "2025" then
       HnTax.employeePension2025 ((c.bool? (if i == 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true) a.wages
-      else 0
+      else 0) -- LISR art. 10(h): use the same declared payment in the age overlay.
     let oldTax := if year == "2026" then
-      (HnGlobal.Y2026.person26 a.wages a.selfEmployment r a.age).tax
+      (HnGlobal.Y2026.person26 a.wages a.selfEmployment r a.age pensionPaid).tax
       else (HnTax.person a.wages a.selfEmployment r a.age pensionPaid).tax
     let newTax := if a.age < 65 then oldTax
       else if olderGross a r d <= 350000 then 0
       else if a.age == 65 then
-        if year == "2026" then (HnGlobal.Y2026.person26 a.wages a.selfEmployment r 66).tax
+        if year == "2026" then (HnGlobal.Y2026.person26 a.wages a.selfEmployment r 66 pensionPaid).tax
         else (HnTax.person a.wages a.selfEmployment r 66 pensionPaid).tax
       else oldTax
     pos (oldTax - newTax))

@@ -327,14 +327,23 @@ private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option
           ("; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (3), § 3-19-9 (3) a: " ++
             "25 kg NOx pr. tonn flytende energivare; § 3-19-10 (4) og § 5-1 g")
       | .error _ | .ok .null | .ok (.bool false) => do
-        let turbine ← (source.getObjValAs? Bool "verifiedShelfOrdinaryGasTurbineFallback").toOption
         let gasLitres ← (source.getObjValAs? Nat "shelfTurbineGasStandardLitres").toOption
-        if turbine then
+        match source.getObjVal? "verifiedShelfOrdinaryGasTurbineFallback" with
+        | .ok (.bool true) =>
           noxChargeOnMass year source (gasLitres * 16000) 1000000000 "b"
             "Norwegian shelf ordinary gas turbine NOx factor (µg NO2-equivalent)"
             ("; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (3), § 3-19-9 (3) a: " ++
               "16 g NOx pr. Sm³ gass; § 3-19-10 (4) og § 5-1 g")
-        else none
+        | .error _ | .ok .null | .ok (.bool false) => do
+          let lowNox ← (source.getObjValAs? Bool "verifiedShelfLowNoxGasTurbineFallback").toOption
+          let documentation ← (source.getObjValAs? String "shelfLowNoxTurbineDocumentation").toOption
+          if lowNox && (documentation == "manufacturerCertificate" || documentation == "sokkeldirektoratet") then
+            noxChargeOnMass year source (gasLitres * 1800) 1000000000 "b"
+              "Norwegian shelf low-NOx gas turbine factor (µg NO2-equivalent)"
+              ("; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (3), § 3-19-7, § 3-19-9 (3) b: " ++
+                "1,8 g NOx pr. Sm³ gass; § 3-19-10 (4) og (5), § 5-1 g")
+          else none
+        | .ok _ => none
       | .ok _ => none
     | .ok factor => do
       let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption

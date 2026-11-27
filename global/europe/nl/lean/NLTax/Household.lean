@@ -146,19 +146,23 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   -- owners/NL/zvw-2025-01-01.html SHA2565944921ba840420b50df66d4b69d0a4e3a67e062d2fce54c14a5b19c9fc840ca
   -- https://wetten.overheid.nl/BWBR0018450/2026-01-01
   -- owners/NL/zvw-2026-01-01.html SHA2568ee1ffd404e0bfe437aed8189c216563e8f1d79088f0c00f3455872bb21c69f2
-  -- Zvw43(4)/49(2),2025/2026: "bij wijze van inhouding geheven".
-  -- One domestic pension payer, regular full-year withholding, insured all year:
-  -- its own annual pension ceiling is independent of the employer's art.42 levy.
-  -- Handboek Loonheffingen2025/2026 section8.2.2: "(pre)pensioenuitkeringen";
-  -- "maximumbijdrageloon op jaarbasis". Existing year-specific rates/caps apply.
-  -- Official URLs, dated versions, hashes and original text: ownnl/X5b365bf6_law.json.
-  -- No assessed business income in this declared profile; other profiles retain
-  -- the art.43(5) assessment projection above. Multiple payers/partial years
-  -- and personal-withholding refunds under art.50 are not calculated here.
-  let zvwBase := if o.pensionWithholding && p.winst == 0 then
-      min (p0 p.pension) y.zvwMax
-    else min (p0 (bw + p.pension)) (p0 (y.zvwMax - p0 p.loon))
-  let zvw := y.zvwRate * zvwBase / 10000
+  -- Zvw43(4)/49(2): "bij wijze van inhouding geheven";50(1): "een
+  -- teruggaaf van de op het loon ingehouden inkomensafhankelijke bijdrage".
+  -- A single domestic pension payer withholds on its own ceiling, but the
+  -- annual burden nets the personal excess after employer-covered wages.
+  -- Zvw50(2): "niet meer bedraagt dan het in artikel9.4,vijfde lid ... bedrag";
+  -- WetIB9.4(5),both2025/2026: "niet, of met niet meer dan EUR18 te boven gaat".
+  -- The strictly-greater-than refundfloor is18EUR in both supportedyears.
+  -- Employer levies are retained. Existing rates/caps and ordinary full-year
+  -- one-payer/no-business profile remain; other payers/years are not added.
+  -- Official dated2025/2026 versions, originals/hashes: ownnl/X14_refund_law.json.
+  let annualBase := min (p0 (bw + p.pension)) (p0 (y.zvwMax - p0 p.loon))
+  let annualZvw := y.zvwRate * annualBase / 10000
+  let zvw := if o.pensionWithholding && p.winst == 0 then
+      let withheld := y.zvwRate * min (p0 p.pension) y.zvwMax / 10000
+      let refund := p0 (withheld - annualZvw)
+      if 1800 < refund then annualZvw else withheld
+    else annualZvw
   let ahk := ofPcm (ahkNum (if y.ahkOnVi then vi else p0 box1) y)
   let ak := if ai > 0 then ofPcm (akNum ai y) else 0
   let ik := if iackOk && ai > y.iackStart then ofPcm (iackNum ai y) else 0

@@ -28,7 +28,8 @@ fully liable resident whose only income is this salary, the latter gives full at
 two expressly unmarried residents have only separate wages and no shared income or deductions. A single
 resident's ordinary pension and explicitly taxable cash gifts retain their share of progressive tax on combined personal income
 when there are no ATP contributions or other deductions to allocate. With Danish wages as well, the
-ordinary working-age calculation is available while the wage deduction is linear and no job deduction arises. The annual
+ordinary working-age calculation is available while the wage deduction is linear and no job deduction arises.
+A single resident's nonnegative ordinary share income remains on its separate schedule when the salary is the only other income. The annual
 day-count fallback is an estimate, not a determination of eligibility or mixed-income proportional relief.
 -/
 
@@ -325,6 +326,19 @@ private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × I
   let household := g.household
   if let some pay := solePrivateForeignPay g then return [(household, pay)]
   let adults := adultsJ g
+  if let [adult] := adults then
+    -- LL § 33 A, stk. 1; PSL § 8 a, stk. 1–2: share income is not remuneration; leave its tax in the ordinary assessment.
+    let amount (record : Json) (key : String) := ((record.getObjVal? key).toOption.getD (toJson (0 : Int))).getInt?.toOption
+    let dividends ← amount household.raw "dividends"
+    let gains ← amount household.raw "capitalGains"
+    let shares ← amount adult "aktie"
+    guard (dividends == household.dividends && gains == household.capitalGains &&
+      dividends ≥ 0 && gains ≥ 0 && shares ≥ 0 && dividends + gains + shares > 0)
+    let adult := adult.setObjVal! "aktie" (toJson (0 : Int))
+    let raw := ((household.raw.setObjVal! "adults" (.arr #[adult])).setObjVal! "dividends" (toJson (0 : Int))).setObjVal! "capitalGains" (toJson (0 : Int))
+    let salary := { household with dividends := 0, capitalGains := 0, raw }
+    let pay ← solePrivateForeignPay { g with household := salary }
+    return [(salary, pay)]
   guard (adults.length == 2 && household.adults.length == 2 && optBool household.raw ["married"] == some false)
   guard (adults.any fun adult => optStr adult ["section33AStatus"] == some "privateFull")
   let mut salaries : List (Canon × Int) := []

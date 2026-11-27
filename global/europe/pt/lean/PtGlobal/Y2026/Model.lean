@@ -39,7 +39,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 Imposto sobre o valor acrescentado" => .replace PtGlobal.Y2026.Consumption.families
   | "5200 Imposto único de circulação (categoria A)" => .same "Código do IUC art. 9.º: portugal-law blob 1442ca22 identical at b6c1257edadb (1.1.2025), 502e43d2c874 (Lei 73-A/2025, OE 2026, from 1.1.2026: ISV arts. 8, 52 only) and ce55842bcd23 (DL 161/2026, from 5.8.2026: IUC arts. 4, 5, 7, 16, 17, 20, 24, 25, not art. 9)"
   | "1200 Retenção na fonte de IRC (não residentes) (8)" =>
-    .same "CIRC arts. 87.º(4), 94.º: ordinary 25 % and art. 87.º(4)(i) 35 % on qualifying capital income. The shared family selects the list for the assessment year: Portaria 292/2025/1 arts. 1.º–2.º remove Hong Kong, Liechtenstein and Uruguay from 1.1.2026."
+    .same "CIRC arts. 87.º(4), 94.º(3)–(5), 97.º(1)(a),(c),(j): final 25/35 % for qualifying nonresident capital income; ordinary PE-attributed capital income is withheld on account, with the applicable dispensations. Portaria 292/2025/1 arts. 1.º–2.º remove Hong Kong, Liechtenstein and Uruguay from 1.1.2026."
   | "5200 Imposto único de circulação (categoria B) (11)" =>
     .same "CIUC art. 10.º untouched in 2025-26: Lei 73-A/2025 amends only CISV arts. 8, 52; DL 161/2026 (from 5.8.2026) amends CIUC arts. 4, 5, 7, 16, 17, 20, 24, 25 (payment), not the rates (portugal-law)"
   | "4100 Adicional ao IMI (AIMI)" =>
