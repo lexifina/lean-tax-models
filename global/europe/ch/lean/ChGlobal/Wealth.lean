@@ -749,16 +749,26 @@ def tgEstateTax (t : Transfer) : Int :=
       | _ => 800
     divR .down (b * rate * (200000 + min b 500000)) (BP * 200000)
 
+/- TG ESchG641.8 §7(2)(4): "übliche Gelegenheitsgeschenke,
+Vermögensübergänge aufgrund gesetzlichen Erbrechtes oder einer Verfügung
+von Todes wegen bis zum Betrag von Fr.5'000". The CHF5000 inheritance
+exemption does not exclude ordinary gifts; an assessed usual-occasion gift
+is a separate inputfact, tgOccasionGift=true. Absent that assertion the
+requested assessment is an ordinary gift. Standing provision since1Jan2013,
+current officialversion2190 readforboth2025/2026; URL/hash above. -/
+def tgOccasionGift (g : CanonGlobal) : Bool :=
+  let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
+  (j.getObjValAs? Bool "tgOccasionGift").toOption == some true
+
 def statedTgEstate (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "TG" && g.transfers.all (fun t =>
-    t.relation != .charity && t.relation != .otherRelative &&
-    (t.kind != .gift || t.statutoryValue > 5000 || t.relation == .spouse ||
-      t.relation == .child || t.relation == .grandchild))
+    t.relation != .charity && t.relation != .otherRelative)
 
 def tgEstateCharges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
     charge .estate (if t.kind == .gift then "Schenkungssteuer Thurgau" else "Erbschaftssteuer Thurgau")
-      t.statutoryValue (fun _ => tgEstateBase t) (fun _ => tgEstateTax t)
+      t.statutoryValue (fun _ => tgEstateBase t)
+      (fun _ => if t.kind == .gift && tgOccasionGift g then 0 else tgEstateTax t) -- §7(2)(4).
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "TG ESchG RB641.8 §§1-4,7,10,15-18; version2190 since2013-01-01, current text read for2025/2026; ordinary statutory-value assessment, special deductions/reliefs not priced")
 
