@@ -35,7 +35,11 @@ def charges (g : CanonGlobal) : List Charge :=
   -- (2026-11-26, audit CODE3 row 22): the company pension of an ordinary insured workforce also on the 2026 key
   if g.entity == .company then companyEmployment g ++ JpGlobal.Social.companyPension2025 g else
   let adults := g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0
-  (adults.map fun (a,k) =>
+  -- Employees Pension Insurance Act arts. 9, 14(5), supp. 4-3(1),(7):
+  -- full-year age 70+ is outside ordinary coverage; explicit voluntary
+  -- enrollment with employer sharing is retained.
+  ((adults.filter fun (a,k) => a.age < 71 ||
+    ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false).map fun (a,k) =>
     charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages
       JpGlobal.Social.pensionStandardAnnual2025 (fun b => divR .down (915 * b) BP)
       (event := s!"adult {k+1}") (level := .social) (bearer := .employer)

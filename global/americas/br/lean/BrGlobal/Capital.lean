@@ -42,11 +42,20 @@ def asserted (j : Lean.Json) (k : String) : Bool :=
   | .ok (.bool true) => true
   | _ => false
 
+/-- typed fact `documentationHeld` on `disposals[]` (default `true` when absent):
+if explicitly `false`, required title/contract documentation for Lei 9.250/1995 art. 23
+and Lei 11.196/2005 art. 39 relief is not held and ordinary Lei 8.981/1995 art. 21 tax applies. -/
+def disposalDocumentationHeld (j : Lean.Json) : Bool :=
+  match j.getObjVal? "documentationHeld" with
+  | .ok (.bool b) => b
+  | _ => true
+
 def solePropertyExempt (g : CanonGlobal) (d : Disposal) (i : Nat) : Bool :=
   let j := disposalInput g i
   realPropertyDisposal d && d.proceeds > 0 && d.proceeds <= 440000
     && (g.disposals.filter realPropertyDisposal).length == 1
     && g.household.capitalGains == 0
+    && disposalDocumentationHeld j
     && asserted j "singleRegisteredPropertyOwned"
     && asserted j "noOtherAlienationPrior5Years"
     && asserted j "soleRegisteredTitle"
@@ -78,6 +87,7 @@ def residentialReinvestmentTaxable (g : CanonGlobal) (d : Disposal) (i : Nat) : 
       || !(asserted j "noUseReinvestmentReliefPrior5Years")
       || !(asserted j "completePurchaseSeries")
       || !(asserted j "reinvestmentExemptionClaimed")
+      || !(disposalDocumentationHeld j)
       || !(asserted j "soleRegisteredTitle") then
     return none
   return some ((pos d.gain * (saleProduct - reinvested)) / saleProduct)

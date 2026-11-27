@@ -68,9 +68,27 @@ A mixed eligible/ineligible payment line must not use this aggregate assertion. 
 def allForeignDividendsPriorApproved (co : Company) : Bool :=
   co.flags.contains "brAllForeignDividendsPriorApproved"
 
-def whtRule26For (co : Company) (r : WhtRule) : WhtRule :=
+/-- typed fact `documentationHeld` on `company` (default `true` when absent):
+under Lei 9.249/1995 art. 10 § 5º I "a"–"b" (inserted by Lei 15.270/2025 art. 3º, effective
+1 Jan 2026 per art. 8º), the prior-results exemption requires distribution approved by
+31 Dec 2025 and paid "nos termos originalmente previstos no ato de aprovação".
+If `documentationHeld` is explicitly `false`, the approval act is not held and the ordinary
+10 % IRRF under art. 10 § 4º applies. -/
+def companyDocumentationHeld (g : CanonGlobal) : Bool :=
+  let c := g.raw.getObjValD "company"
+  match c.getObjVal? "documentationHeld" with
+  | .ok (.bool b) => b
+  | _ =>
+    match g.raw.getObjVal? "documentationHeld" with
+    | .ok (.bool b) => b
+    | _ => true
+
+def allForeignDividendsPriorApprovedFor (g : CanonGlobal) : Bool :=
+  allForeignDividendsPriorApproved g.company && companyDocumentationHeld g
+
+def whtRule26For (co : Company) (r : WhtRule) (docHeld : Bool := true) : WhtRule :=
   let selectedRule := whtRule26 r
-  if r.kind == .dividend && allForeignDividendsPriorApproved co then
+  if r.kind == .dividend && allForeignDividendsPriorApproved co && docHeld then
     { selectedRule with rateBp := 0, statute := "Lei 9.249/1995 art. 10 § 5º I (Lei 15.270/2025, effects from 2026): foreign dividends from results through 2025, distribution approved by 31 December 2025, legally due and paid on originally approved terms; all payments in the line asserted" }
   else selectedRule
 
@@ -79,7 +97,8 @@ def wht26 : Wht := { wht with rules := wht.rules.map whtRule26 }
 def citF26Version (apr : Bool) : Family :=
   let f := citFamilyFor wht26
   { f with run := fun a g p =>
-      let selected := { (whtFor g.company) with rules := (whtFor g.company).rules.map (whtRule26For g.company) }
+      let docHeld := companyDocumentationHeld g
+      let selected := { (whtFor g.company) with rules := (whtFor g.company).rules.map (fun r => whtRule26For g.company r docHeld) }
       let bpOf := if apr then csllBp26Apr else csllBp
       let stOf := if apr then csllStatute26Apr else csllStatute
       ((citFamilyFor selected bpOf stOf).run a g p).map fun ch =>
@@ -103,7 +122,7 @@ def families : List Family := [citF26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .dividend) then
-    if allForeignDividendsPriorApproved g.company then
+    if allForeignDividendsPriorApprovedFor g then
       ["1200 Withholding tax (non-residents): art. 10 § 5º I prior-results exemption asserted for all foreign dividend payments; other § 5º recipient classes and the art. 10-A credit are not computed"]
     else
       ["1200 Withholding tax (non-residents): dividends at 10 % (Lei 9.249 art. 10 § 4); the § 5 exemptions (results to 2025 approved by 31.12.2025, foreign governments, sovereign funds, pension entities) and the art. 10-A credit are not applied"]
@@ -119,5 +138,8 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard families.length == 1
 #guard csllBp26Apr {} == 900 && csllBp26Apr { flags := ["csllLc105I"] } == 2000 && csllBp26Apr { flags := ["csllArt3I"] } == 1500
 #guard csllBp26Apr { flags := ["csllArt3IIC"] } == 1750 && csllBp26Apr { flags := ["csllArt3IIB"] } == 1200
+-- documentationHeld: explicit false blocks Lei 9.249/1995 art. 10 § 5º I exemption (10 % IRRF stays ON)
+#guard (whtRule26For { flags := ["brAllForeignDividendsPriorApproved"] } { kind := .dividend, rateBp := 0, statute := "" } true).rateBp == 0
+#guard (whtRule26For { flags := ["brAllForeignDividendsPriorApproved"] } { kind := .dividend, rateBp := 0, statute := "" } false).rateBp == 1000
 
 end BrGlobal.Y2026.Corporate

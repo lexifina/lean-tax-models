@@ -138,6 +138,13 @@ structure HhResult where
   benefits : Int
   deriving Inhabited
 
+/-- EStG § 33 Abs. 3a and Abs. 4 Z 2: this explicit fact attests that
+adult 2 is the eligible sole parent and claimant for all represented children. -/
+def secondAdultSoleClaimant (c : Canon) (o : Opts) (couple : Bool) : Bool :=
+  !couple && c.adults.length == 2 &&
+    (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
+    (o.fbp == "auto" || o.fbp == "a2")
+
 /-- Taxes of all adults for one Familienbonus allocation. -/
 def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids : Nat) (alloc : Int × Int) :
     List (PTax × Base × Bool) :=
@@ -153,10 +160,11 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
   let q2 := couple ∧ nKids > 0 ∧ e1 ≤ y.avabPartnerLimit
   let av1 := q1 ∧ (¬ q2 ∨ e1 ≥ e2)
   let av2 := q2 ∧ ¬ av1
-  -- § 33 Abs. 4 Z 2: Alleinerzieher (no partner, ≥ 1 child): the first adult
-  let ae1 := ¬ couple ∧ nKids > 0
+  -- EStG § 33 Abs. 4 Z 2: an attested sole-parent claimant may be adult 2.
+  let ae2 := ¬ couple ∧ nKids > 0 ∧ secondAdultSoleClaimant c o couple
+  let ae1 := ¬ couple ∧ nKids > 0 ∧ ¬ ae2
   let avab := fun (i : Nat) =>
-    if (i = 0 ∧ (av1 ∨ ae1)) ∨ (i = 1 ∧ av2) then avabAmountY y nKids else 0
+    if (i = 0 ∧ (av1 ∨ ae1)) ∨ (i = 1 ∧ (av2 ∨ ae2)) then avabAmountY y nKids else 0
   -- § 33 Abs. 6 Z 1: erhöhter PAB (married, partner's Einkünfte ≤ 2 673 €, no AVAB)
   let pabH := fun (i : Nat) =>
     c.married ∧ c.adults.length = 2 ∧ avab i = 0 ∧ (if i = 0 then e2 else e1) ≤ y.pabPartnerLimit
@@ -180,7 +188,7 @@ def household (c : Canon) (o : Opts) : HhResult :=
   let fbps := kids.map (fbpYear · y)
   let total := sumInts fbps
   let allocs : List (Int × Int) :=
-    if ¬ couple then [(total, 0)]
+    if ¬ couple then (if secondAdultSoleClaimant c o couple then [(0, total)] else [(total, 0)])
     else if o.fbp == "a1" then [(total, 0)]
     else if o.fbp == "a2" then [(0, total)]
     else if o.fbp == "half" then [(total - total / 2, total / 2)]
@@ -205,6 +213,9 @@ def out (o : Opts) (c : Canon) : Out :=
   let un : List String :=
     ["Pendlerpauschale/Pendlereuro, Unterhaltsabsetzbetrag, Kirchenbeitrag, außergewöhnliche Belastungen, investment-related Gewinnfreibetrag, Selbständigenvorsorge (BMSVG 1,53 %) not modelled",
      "pensionContributions: no deduction in Austrian law since 2021 for private pension saving (ignored)"] ++
+    (if (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
+        !(secondAdultSoleClaimant c o (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false))) then
+      ["EStG § 33: supplied adult-2 sole-parent claimant outside the two-adult, unpartnered, non-conflicting allocation scope is not computed"] else []) ++
     (if o.eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): a child aged 6-11 gets the most generous Familienbeihilfe of ages 6-11 (the amount from age 10); the Schulstartgeld is the same for ages 6-15; no 2025 EStG/ASVG/AMPFG parameter changes within the year, so the start-of-year rule changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 within-year changes (e.g. the 2022 tariff of § 124b Z 390) are not re-timed to 1 January" else "")] else []) ++
     -- Y2026
     (if c.year = 2026 then ["tax year 2026: EStG § 33, § 41 Abs. 4, § 67 Abs. 1 and ASVG Höchstbeitragsgrundlage 2026, AMPFG § 2a AV income bands 2026; GSVG maximum and UV amount, FLAG amounts and Kinderabsetzbetrag are the 2025 values (2026 not read or frozen)"] else []) ++

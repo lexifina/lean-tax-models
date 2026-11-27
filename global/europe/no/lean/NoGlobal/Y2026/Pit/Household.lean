@@ -158,8 +158,11 @@ private def householdUnionDuesDeduction (year : Nat) (taxableWages businessIncom
   let denominator := (paidPeriod.getObjValAs? Int "denominator").toOption.getD 0
   let scaledCap := cap * numerator
   let applicableCap := if paidForFullYear then cap else
-    if 0 < numerator && numerator < denominator && scaledCap % denominator == 0 then
-      scaledCap / denominator else 0
+    if 0 < numerator && numerator < denominator then
+      if pos paid * denominator <= scaledCap then pos paid
+      else if scaledCap % denominator == 0 then scaledCap / denominator
+      else 0
+    else 0
   if 0 < taxableWages || (0 < businessIncome && verifiedCrewShare) then
     min applicableCap (pos paid) else 0
 
