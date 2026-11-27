@@ -155,6 +155,33 @@ def domesticDividendSettlementCharges (m : GlobalModel) (g : CanonGlobal) (name 
     [recordedDomesticDividendSourceCharge gross paid
       "GVK arts. 22(3), 94(6)(b)(i), 121; recipient's tax already withheld, not a new payment", annual]
 
+def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
+  !domesticDividendSettlementRequested g && g.disposals.isEmpty &&
+    (incomeItems g .dividend).all (fun record =>
+      boolField record.facts "regularDomesticCashDividend" && !TrGlobal.Cover.has record.facts "withheld")
+
+def domesticCashDividendWithholding (gross : Int) : Int :=
+  TrTax.toTL (pct 1500 (gross * TrTax.KR))
+
+def projectedDomesticCashDividendCharges (m : GlobalModel) (name basis : String)
+    (gross : Int) (taxable : Option Int) : List Charge :=
+  let withheld := domesticCashDividendWithholding gross
+  let source := flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (hesaplanan)" withheld
+    (event := "dividend withholding") (base := gross)
+    (statute := "GVK arts. 22(3), 94(6)(b)(i), 96; BKK 2009/14592 art. 1(6)(a), as amended by CK 9286 arts. 1, 4: 15% of gross in 2025/2026")
+  match taxable with
+  | none => [source]
+  | some base =>
+    [source, charge .pit name gross (fun _ => TrTax.toTL base)
+      (fun _ => domesticDividendTax m base) (credit := withheld)
+      (statute := basis ++ "; projected annual balance assuming statutory withholding, before any excess refund")]
+
+def projectedDomesticCashDividendNotes (m : GlobalModel) (gross taxable : Int) : List String :=
+  let excess := domesticCashDividendWithholding gross - domesticDividendTax m taxable
+  if excess > 0 then
+    [s!"1100 cash dividends: TRY {excess} projected excess withholding; Art. 121 refund and actual withholding are not determined"]
+  else []
+
 def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
   if g.companyOnly || !domesticDividendFlag g "article88DomesticTradeLoss" then []
   else
@@ -163,10 +190,12 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
       if (domesticDividendTradeLossFinal m g).isSome then []
       else
         ["1100 dividend and trade loss: needs one resident, classified domestic dividends, a domestic deductible trade loss and no other income or deductions; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with actual Turkish withholding on every payment"]
-    | some (_, taxable) =>
+    | some (gross, taxable) =>
       match domesticDividendRecordedWithholding g with
       | none =>
-        if domesticDividendSettlementRequested g then
+        if projectDomesticCashDividendWithholding g then
+          projectedDomesticCashDividendNotes m gross taxable
+        else if domesticDividendSettlementRequested g then
           ["1100 dividend and trade loss: pre-credit assessment only; Art. 121 settlement needs a confirmed annual declaration and actual tax withheld on each dividend, with no disposal records"]
         else
           ["1100 dividend and trade loss: annual assessment before withholding credit; Art. 121 settlement and refunds are not computed"]
@@ -193,23 +222,11 @@ def standaloneDomesticCashDividendFinal (m : GlobalModel) (g : CanonGlobal) (gro
       !domesticDividendSettlementRequested g then positiveDomesticDividendWithholding g
   else none
 
-def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
-  !domesticDividendSettlementRequested g &&
-    (incomeItems g .dividend).all (fun record => !TrGlobal.Cover.has record.facts "withheld")
-
-def domesticCashDividendWithholding (gross : Int) : Int :=
-  TrTax.toTL (pct 1500 (gross * TrTax.KR))
-
 def standaloneDomesticCashDividendCharges (m : GlobalModel) (gross : Int) : List Charge :=
-  let withheld := domesticCashDividendWithholding gross
-  let source := flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (hesaplanan)" withheld
-    (event := "dividend withholding") (base := gross)
-    (statute := "GVK arts. 22(3), 94(6)(b)(i), 96; BKK 2009/14592 art. 1(6)(a), as amended by CK 9286 arts. 1, 4: 15% of gross in 2025/2026")
   let taxable := gross * TrTax.KR / 2
-  if taxable ≤ domesticDividendLimit m * TrTax.KR then [source] else
-    [source, charge .pit "Gelir vergisi: kâr payı" gross (fun _ => TrTax.toTL taxable)
-      (fun _ => domesticDividendTax m taxable) (credit := withheld)
-      (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103, 121; projected annual balance assuming statutory withholding, before any excess refund")]
+  projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı"
+    "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103, 121" gross
+    (if taxable > domesticDividendLimit m * TrTax.KR then some taxable else none)
 
 def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
   if g.companyOnly || domesticDividendRecordGross g == 0 ||
@@ -229,11 +246,9 @@ def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : Li
     else if (standaloneDomesticCashDividendFinal m g gross).isSome then []
     else if gross == 0 || !projectDomesticCashDividendWithholding g then
       ["1100 cash dividends: projection needs eligible standalone dividends with no actual amounts; final withholding at or below the Art. 86 limit needs actual Turkish withholding on each payment; annual credit needs Art. 121 settlement"]
-    else
-      let excess := domesticCashDividendWithholding gross - domesticDividendTax m taxable
-      if taxable > domesticDividendLimit m * TrTax.KR && excess > 0 then
-        [s!"1100 cash dividends: TRY {excess} projected excess withholding; Art. 121 refund and actual withholding are not determined"]
-      else []
+    else if taxable > domesticDividendLimit m * TrTax.KR then
+      projectedDomesticCashDividendNotes m gross taxable
+    else []
 
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -242,8 +257,12 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
   if g.household.dividends == 0 then
     match domesticDividendTradeLossBase m g with
     | some (gross, taxable) =>
-      domesticDividendSettlementCharges m g "Gelir vergisi: kâr payı ve ticari zarar"
-        "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 88, 103" gross taxable (domesticDividendRecordedWithholding g)
+      let name := "Gelir vergisi: kâr payı ve ticari zarar"
+      let basis := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 88, 103"
+      if projectDomesticCashDividendWithholding g then
+        projectedDomesticCashDividendCharges m name (basis ++ ", 121") gross (some taxable)
+      else
+        domesticDividendSettlementCharges m g name basis gross taxable (domesticDividendRecordedWithholding g)
     | none =>
       if let some (gross, paid) := domesticDividendTradeLossFinal m g then
         [recordedDomesticDividendSourceCharge gross paid

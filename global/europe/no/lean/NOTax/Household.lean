@@ -145,12 +145,14 @@ private def combinedFishingDeduction (year : Nat) (taxableWages businessIncome :
       0 < netBusiness && netBusiness ≤ businessIncome then
     fishingAllowance year (netWages + netBusiness) else 0
 
-private def employeeUnionDuesDeduction (year : Nat) (taxableWages : Int) (raw : Json) : Int :=
+private def householdUnionDuesDeduction (year : Nat) (taxableWages businessIncome : Int) (raw : Json) : Int :=
   let cap := if year == 2025 then 8250 else if year == 2026 then 8700 else 0
   let dues := (raw.getObjVal? "noTradeUnionDues").toOption.getD Json.null
   let paidForFullYear := (dues.getObjValAs? Bool "paidForFullYear").toOption.getD false
   let paid := (dues.getObjValAs? Int "documentedEligibleDuesPaid").toOption.getD 0
-  if paidForFullYear && 0 < taxableWages then min cap (pos paid) else 0
+  let verifiedCrewShare := (dues.getObjValAs? Bool "verifiedActiveCrewShareFisher").toOption.getD false
+  if paidForFullYear && (0 < taxableWages || (0 < businessIncome && verifiedCrewShare)) then
+    min cap (pos paid) else 0
 
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
@@ -188,7 +190,7 @@ def persons (c : Canon) : List PersonIn :=
           standaloneFishingDeduction c.year taxableWages (0 < a.pension) raw
         else if 0 < a.selfEmployment && 0 < taxableWages && a.pension == 0 && seafarer == 0 then
           combinedFishingDeduction c.year taxableWages a.selfEmployment raw else 0,
-      unionDuesDeduction := employeeUnionDuesDeduction c.year taxableWages raw,
+      unionDuesDeduction := householdUnionDuesDeduction c.year taxableWages a.selfEmployment raw,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
@@ -288,7 +290,8 @@ def out (oecd : Bool) (c : Canon) : Out :=
     (unsupported := (if yq.isSome then ["2022-2024: småbarnstillegg not modelled; "
         ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])
       ++ ["formuesskatt (wealth tax) not modelled",
-      "deductions not in the household: reisefradrag, særfradrag; fagforeningsfradrag beyond documented full-year employee dues",
+      "deductions not in the household: reisefradrag, særfradrag; fagforeningsfradrag beyond documented full-year employee dues"
+        ++ (if ps.any (fun p => p.wages == 0 && 0 < p.unionDuesDeduction) then " and qualifying crew-share fisher dues" else ""),
       "business income: no business capital, so no skjermingsfradrag (§ 12-12)",
       "kontantstøtte and other means-tested benefits not modelled",
       "§ 17-2 joint skattebegrensning for couples not modelled (each spouse alone)"])

@@ -71,8 +71,17 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !(vehicleTaxUnmatched "Motorrijtuigenbelasting" veh26 g).isEmpty then ["5200 Motorrijtuigenbelasting: a vehicle no rule reaches: LPG cars (art. 23 lid 2 b or 3 by installation type), bestelauto, motorrijwiel, vrachtauto, autobus (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .diesel && 2009 ≤ v.firstRegYear) then ["5200 Motorrijtuigenbelasting: a diesel car first admitted from 2009 is taken as emitting at most 5 mg/km of particulates (no fijnstoftoeslag, art. 23 lid 4); 2009 is read as from 1 September"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .hybrid || v.fuel == .pluginHybrid) then ["5200 Motorrijtuigenbelasting: a hybrid is taken as petrol-electric (no brandstoftoeslag, art. 23 lid 2)"] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 Motorrijtuigenbelasting: provinciale opcenten (Provinciewet art. 222) not modelled (incomplete)",
-        "5200 Motorrijtuigenbelasting 2026: the input mass is read as the eigen massa (from 1 July 2026 the act reads massa rijklaar = eigen massa + 100 kg, bands moved by 100 kg: same tax)"] else [])
+  -- Provinciewet art.222; the 2026 authority tables include provincial opcenten.
+  -- Belastingdienst motorrijtuigenbelasting-tarieven.js, fetched 2026-11-27,
+  -- SHA256 b3f1f517623242ac0779b890b386c5c5cbb4111d222dcb615cf97647df64db5d.
+  -- Covered provinces: NH Noord-Holland, OV Overijssel, FL Flevoland, UT Utrecht,
+  -- ZL Zeeland, LB Limburg, NB Noord-Brabant, DR Drenthe, FR Friesland,
+  -- GR Groningen, GL Gelderland, ZH Zuid-Holland; province is an input.
+  ++ (if g.vehicles.any (fun v => !(NlGlobal.Y2026.MrbAuthority.rules.any
+        (fun t => t.computes g.year v))) then
+        ["5200 Motorrijtuigenbelasting: provincial opcenten not modelled for vehicles outside the complete 2026 authority-table rules (Provinciewet art. 222, incomplete)"] else [])
+  ++ (if !g.vehicles.isEmpty then
+        ["5200 Motorrijtuigenbelasting 2026: the input mass is read as the eigen massa (from 1 July 2026 the act reads massa rijklaar = eigen massa + 100 kg, bands moved by 100 kg: same tax)"] else [])
   ++ ["6000 Other taxes (6000): not modelled (incomplete:, OECD Revenue Statistics book revenue under 6000)"]
   ++ NlGlobal.Other.bpmNotes bpmVeh26 g
 
