@@ -50,7 +50,8 @@ def plan : YearPlan :=
     absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There is no inheritance tax in India.\" and no gift tax on the donor (gifts a ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There are no wealth taxes in India.\"." }],
     notes := ["India 2026: kernel 2.10.0 dated model; family statuses in InGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) }
+    -- India-Albania Article 12(2)-(6): keep the conditional eligibility diagnostic on this year key.
+    unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) ++ InGlobal.Corporate.albaniaArticle12MissingFacts g }
 
 def model : GlobalModel := InGlobal.model.forYear plan
 
