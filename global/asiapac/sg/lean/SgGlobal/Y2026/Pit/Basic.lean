@@ -85,7 +85,7 @@ def cpfAnnual (age : Nat) (wages : Int) : Int :=
 /-- CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026,
 
 SHA256 7ab21a34bd830be773b5bf39020f590d61e744fb7df6c91922352cef82789496, official URL
-https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFContributionRatesTable_1Jan2026.pdf.
+https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFcontributionratesfrom1Jan2026.pdf.
 "Employer’s share = Total contribution - Employee’s share"; total is
 "rounded to the nearest dollar" (50 cents rounds up), employee share down.
 Table 1: citizens/third-year PRs, private-sector/non-pensionable employees;
@@ -233,7 +233,7 @@ def out (c : Canon) : Out :=
   let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "cpfEmployerContribution" (sumInts employerCpfs),
-      Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months",
+      Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months; official table: https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFcontributionratesfrom1Jan2026.pdf",
       Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "interest classified by source under IRAS Interest guidance; dividends treated as tax-exempt; QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])
     (unsupported := (if c.adults.zipIdx.any (fun (a, i) =>

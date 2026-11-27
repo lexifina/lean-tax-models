@@ -104,11 +104,21 @@ structure PersonIn where
   other : Int      -- interest + dividends (head "Income from other sources")
   c80 : Int
 
-def personTI (newRegime literal : Bool) (p : PersonIn) : Int :=
+/- Income-taxAct2025s109(1)(a), taxyear2026, Gazette21August2025p148:
+"loss under the head ... Profits and gains of business or profession ... shall not be set off
+against income assessable under the head ... Salaries".
+https://egazette.gov.in/WriteReadData/2025/265620.pdf
+SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+Current-year business loss is limited to available positive ordinary non-salary income here;
+other-source loss keeps its independent sign. Special-rate gains/losses and loss carry-forward
+require separate computations. The 2025 key remains separate pending the governing1961s71(2A) source. -/
+def personTI (newRegime literal : Bool) (p : PersonIn) (protectSalary : Bool := false) : Int :=
   let sd := if newRegime then (if literal then sdOld else sdNew) else sdOld
   let sal := pos (p.salary - min (pos p.salary) sd)
   let ded := if newRegime then 0 else min p.c80 cap80C
-  round10 (pos (sal + p.business + p.other - ded))
+  let nonSalary := if protectSalary && p.business < 0 then
+    p.other + max p.business (-(pos p.other)) else p.business + p.other
+  round10 (pos (sal + nonSalary - ded))
 
 def personBest (literal : Bool) (p : PersonIn) : Bool × Int × Int × Int × Int :=
   let tn := personTI true literal p
@@ -157,8 +167,8 @@ def regimeTax2026 (newRegime : Bool) (age : Nat) (ti : Int) (ag : Int := 0) : In
   taxAmounts2026 (it, sc, ce)
 
 def personBest2026 (p : PersonIn) (ag : Int := 0) : Bool × Int × Int × Int × Int :=
-  let tn := personTI true false p
-  let to := personTI false false p
+  let tn := personTI true false p (protectSalary := true)
+  let to := personTI false false p (protectSalary := true)
   let (a, b, c) := regimeTax2026 true p.age tn ag
   let (a', b', c') := regimeTax2026 false p.age to ag
   if a' + b' + c' < a + b + c then (false, to, a', b', c') else (true, tn, a, b, c)

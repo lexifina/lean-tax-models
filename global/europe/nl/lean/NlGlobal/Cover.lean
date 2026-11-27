@@ -101,6 +101,20 @@ def forfait (Y : Yr) (woz : Int) : Int :=
   else if woz ≤ 75000 then bp woz 25 else if woz ≤ Y.forfaitTop then bp woz 35
   else Y.forfaitFixed + bp (woz - Y.forfaitTop) 235
 
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
+def lawAsOf (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
+def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+
+/-- Ordinary positive former-employment cash. The explicit ordinary input takes
+priority over the earlier arrangement input. Wet IB arts.8.1/8.11; Wfsv arts.8/16. -/
+def formerPay (a : Json) : Int :=
+  if has a "formerEmploymentPayment" then pos (num a "formerEmploymentPayment")
+  else pos (num a "severanceToOwnCompany")
+def formerPayOn (g : CanonGlobal) (a : Json) : Bool :=
+  if has a "formerEmploymentPayment" then decide (0 < formerPay a)
+  else has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01")
+
 /-! ## Eigen woning -/
 def homeKeys : List String := ["ownHomeMortgageInterest"]
 
@@ -120,8 +134,21 @@ def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let i := if qual then pos (num h "ownHomeMortgageInterest") else 0
   let e := if f > i then (f - i) - (f - i) * Y.hillenNum / Y.hillenDen else f - i
   let k := topAdult h
-  let pj := Y.pit args h
-  let h' := addAdult h k "pension" e
+  -- WetIB3.1(2)(b),(e),3.110,3.120(1)(a),8.8; both2025/2026:
+  -- "Belastbare inkomsten uit eigen woning zijn de voordelen uit eigen woning
+  -- verminderd met de op die voordelen drukkende aftrekbare kosten";
+  -- "de renten van schulden die behoren tot de eigenwoningschuld";
+  -- credit "maximaal het bedrag van de gecombineerde inkomensheffing".
+  -- Former pay is assessed separately by sevCharges. Include that SAME existing
+  -- classified pay in both housing counterfactuals so the marginal home charge
+  -- combines with severance on one Box1 assessment/credit base. No pay or
+  -- mortgage qualification, allocation, annual figure or employer Zvw changes.
+  -- Official2025-07-01 /2026-01-01 URLs/full hashes/originals/conditions:
+  -- ownnl/X4a472ae1_law.json (Netherlands national).
+  let xs := (adults g).zipIdx.filter (fun (a, _) => formerPayOn g a)
+  let hBase := xs.foldl (fun acc (a, i) => addAdult acc i "pension" (formerPay a)) h
+  let pj := Y.pit args hBase
+  let h' := addAdult hBase k "pension" e
   let pj' := Y.pit args h'
   let p' := person pj' k
   -- WetIB2.10(3)(b),2025/2026: MKB relief is a rate-limited deduction only
@@ -276,19 +303,6 @@ def pebCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
      (statute := "Wet LB 1964 art. 19b (loon)"),
    flatCharge .pit "Revisierente" (bp tot 2000) (base := tot) (statute := "AWR art. 30i (20 %)")]
 
-/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
-def lawAsOf (g : CanonGlobal) : String :=
-  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
-def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
-
-/-- Ordinary positive former-employment cash. The explicit ordinary input takes
-priority over the earlier arrangement input. Wet IB arts.8.1/8.11; Wfsv arts.8/16. -/
-def formerPay (a : Json) : Int :=
-  if has a "formerEmploymentPayment" then pos (num a "formerEmploymentPayment")
-  else pos (num a "severanceToOwnCompany")
-def formerPayOn (g : CanonGlobal) (a : Json) : Bool :=
-  if has a "formerEmploymentPayment" then decide (0 < formerPay a)
-  else has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01")
 /-! ## Ontslagvergoeding naar eigen vennootschap (stamrecht) -/
 def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g

@@ -340,7 +340,7 @@ Both2025/2026. A bare taxResident=false does not establish every extra condition
 def auEtpForeignSimple (g : CanonGlobal) (person : Json) : Bool :=
   let h := hhJ g
   let zeroFields := ["selfEmployment", "pension", "interest", "dividends", "capitalGains",
-    "rentalIncome", "charitable", "superContrib", "pensionContributions", "frankingCredit", "investmentLoanInterest",
+    "rentalIncome", "charitable", "superContrib", "pensionContributions", "frankingCredit", "investmentLoanInterest", "financialInvestmentLoss",
     "wagesForWorkAbroad"]
   let zero (p : Json) := zeroFields.all (fun k => !has p k || auWholeAmount p k == some 0)
   auEtpSimple g person && flag person "nonResidentEtpOrdinary" &&

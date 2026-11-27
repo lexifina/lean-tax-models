@@ -33,8 +33,13 @@ private def listedShareRules26 : List StackRule :=
       gainKinds := [.listedShares]
       statute := "LIRPF arts. 37.1(a), 46(b), 49, 56, 66 and 76 (2026): listed-share gains calculated from statutory disposal values, stacked on the savings base" }
 
-private def listedShareScope26 (global : CanonGlobal) : Bool :=
-  global.household.adults.length == 1 &&
+private def listedShareScope26 (args : List String) (global : CanonGlobal) : Bool :=
+  let adults := EsGlobal.Cover.adultsOf global
+  let joint := !args.contains "--separate" && (args.contains "--joint" ||
+    (global.household.raw.getObjValAs? String "filing").toOption == some "joint")
+  let spouses := global.household.married && global.household.children.isEmpty && adults.length == 2 &&
+    adults.all (fun adult => (adult.getObjValAs? Bool "taxResident").toOption == some true)
+  (global.household.adults.length == 1 || (spouses && joint)) && -- LIRPF arts. 82.1, 83.1, 84.2: spouses elect one joint return; aggregate both spouses' income.
     !(EsGlobal.Cover.adultsOf global).any EsGlobal.Cover.declaredNonresident &&
     (global.disposals.filter (·.kind == .listedShares)).all
       (fun disposal => disposal.proceeds ≥ disposal.cost + disposal.costs)
@@ -42,14 +47,14 @@ private def listedShareScope26 (global : CanonGlobal) : Bool :=
 private def listedShareFamily26 : Family :=
   let family := EsGlobal.Cover.wrapFam 2026 (EsGlobal.F3Stack0.famOf savingsModel26 listedShareRules26)
   { family with run := fun args global previous =>
-      if listedShareScope26 global then family.run args global previous else [] }
+      if listedShareScope26 args global then family.run args global previous else [] }
 
 private def listedShareNotes26 (args : List String) (global : CanonGlobal) : List String :=
   EsGlobal.F3Stack0.kindNotes listedShareRules26 global ++
     if global.entity == .company || !(global.disposals.any (·.kind == .listedShares)) then []
-    else if listedShareScope26 global then
+    else if listedShareScope26 args global then
       stackUnknown savingsModel26.pit savingsModel26.route listedShareRules26 args global
-    else ["1100 LIRPF arts. 37.1(a) and 46(b): structured listed-share calculation requires a single resident adult and no listed-share loss (incomplete)"]
+    else ["1100 LIRPF arts. 37.1(a), 46(b) and 82–84: structured listed shares require a single resident adult or an expressly elected joint return of two declared resident spouses without dependants, and no listed-share loss (incomplete)"]
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=

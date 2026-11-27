@@ -65,7 +65,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
     ++ (if c.year = 2026 then ["inkomstår 2026: skiktgräns 643 000, pbb 59 200, ibb 83 400; jobbskatteavdrag 67 kap. 7 § "
       ++ "(25,1 %, 3,027 pbb) and 63 kap. 3 a § 2026 rows; Stockholm default 30,55 % when applicable; public service cap 1,42 ibb (Lag 2025:986); "
       ++ "67 kap. 9 b § reduction on sjukersättning not modelled"] else [])
-    ++ (if c.year < 2025 then ["2022-2024: begravningsavgift at the 2025 Stockholm rate (not sourced); the 65/66+ "
+    ++ (if c.year < 2025 then ["2022-2024: the 65/66+ "
       ++ "jobbskatteavdrag and förhöjt grundavdrag use the 2025 formulas; egenavgift rates as 2025"] else [])
     ++ ["kyrkoavgift (church members only) not included", "ISK/KF schablon, fastighetsavgift, RUT/ROT, "
       ++ "sjukersättning, sjöinkomst not modelled"]
@@ -83,7 +83,8 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       Out.d "creditsPensionJobbForvarv" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv)),
       Out.d "creditsAll" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv + r.used.underskott
         + r.used.gava + r.used.temporary)),
-      Out.d "kommunBp" p.kommun, Out.d "begravningBp" p.begravning,
+      Out.d "kommunBp" p.kommun,
+      ("begravningBp", match p.begravning100k with | some r => Json.num ⟨r, 1⟩ | none => toJson p.begravning),
       Out.dStr "region" (if p.kommun = 3060 then "Stockholm (0180)" else "custom municipal rate"),
       Out.dStr "creditOrder" (if stateFirst then "state first" else "municipal first"),
       Out.d "publicServiceAvgiftNotCounted" (if oecd then psFee else 0),

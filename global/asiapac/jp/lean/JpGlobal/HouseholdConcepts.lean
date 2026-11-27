@@ -660,6 +660,10 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
         ((monthlyShareResult? g adult index).getD ([], [])).1 ++ (healthAwardResult g adult index).1 }
   { m with families := m.families ++ [socialFamily],
            unsupported := fun args g => m.unsupported args g ++
+             -- 健康保険法3(5),(6),46,161; 厚生年金保険法3(1)(iii),(iv),25: the annual value alone does not classify noncash pay.
+             (if (awardAdults g).any (fun adult => num adult "employeeShareBenefit" > 0 &&
+                 !has adult "jpMonthlySharePay" && !has adult "jpPensionShareBonus") then
+               ["Employee share benefit: employee and employer social insurance is unassessed on this benefit, not determined to be zero. If shares were paid for work, supply payment frequency, final insurance valuation, coverage and assessed grade or bonus month. Use jpMonthlySharePay for twelve regular direct payments or jpPensionShareBonus for a single annual direct award; the tax benefit amount alone does not identify either case."] else []) ++
              (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
                ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month. For a half-yen split, ordinary cash settlement with no special agreement must be confirmed."] else []) ++
              (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then

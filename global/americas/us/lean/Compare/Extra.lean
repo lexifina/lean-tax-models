@@ -166,7 +166,8 @@ structure HouseX where
   -- of the owner's non-MEC life policy; excludes returned premiums and death benefits (2025/2026).
   insuranceSurrenderGain : Int := 0
   annuityIncome : Int := 0
-  contractMeets7702 : Bool := true
+  -- 26 U.S.C. §§ 61(a)(4),(9),(10), 72(a),(e)(2)(B)(i),(5)(A)(ii), 7702(g)(1): realized contract income taxable unless § 7702 life policy flag set
+  contractMeets7702 : Bool := false
   investorControl : Bool := false
   activityGrossIncome : Int := 0
   activityExpenses : Int := 0
@@ -261,7 +262,8 @@ def parseHouseX (j : Json) : HouseX :=
     -- IRC 72(e)(5)(A)(ii), (E)(ii): already net of investment in the contract.
     insuranceSurrenderGain := gi j "insuranceSurrenderGain",
     annuityIncome := gi j "annuityIncome" (gi j "nonqualifiedAnnuityIncome" (gi j "contractEarnings")),
-    contractMeets7702 := gb j "contractMeets7702" true,
+    -- 26 U.S.C. §§ 72(a),(e), 7702(g)(1): exempt inside build-up only when contractMeets7702 is explicitly true
+    contractMeets7702 := gb j "contractMeets7702",
     investorControl := gb j "investorControl",
     activityGrossIncome := gi j "activityGrossIncome", activityExpenses := gi j "activityExpenses",
     activityProfitYears := gi j "activityProfitYears", activityHorses := gb j "activityHorses",

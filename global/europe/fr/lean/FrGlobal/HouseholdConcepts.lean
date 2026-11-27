@@ -90,6 +90,7 @@ inductive Act where
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   | realActivityLevy (pass rateBp : Int)
+  | realActivityPension (pass minimumCents : Int) (complementary : Bool)
   | pensionSocial (rateBp : Int)
   /-- Keep the cash salary before the CGI83(2°) income-tax inclusion. -/
   | capturePensionWages
@@ -342,6 +343,22 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
+  | .realActivityPension pass minimumCents complementary =>
+    -- CSS L.136-3 III / D.136-5: « abattement de 26 % », bounded by « 1,76 % » / « 130 % » of PASS.
+    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
+    let baseCents := pos (x * 100 - abatCents)
+    let assessed := if complementary then baseCents else max minimumCents baseCents
+    -- CSS D.633-2: full-year ordinary active workers, minimum « 450 fois » the January hourly SMIC.
+    -- CSS D.633-3 I-II: « 17,15 % » capped plus « 0,72 % » on the entire assessment base.
+    -- CSS D.635-7(1°)-(2°): « 8,1 % » through one PASS, then « 9,1 % » through « quatre fois » PASS.
+    let numerator := if complementary then
+        min assessed (pass * 100) * 810 + pos (min assessed (pass * 400) - pass * 100) * 910
+      else min assessed (pass * 100) * 1715 + assessed * 72
+    -- CSS L.133-10: « arrondi à l'euro le plus proche » for the whole annual contribution.
+    let t := divR .halfUp numerator 1000000
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
+        (statute := r.statute) (base := divR .halfUp assessed 100)] }
   | .termination pass =>
     -- CGI art. 80 duodecies 1(3°): « rémunération annuelle brute ... au cours
     -- de l'année civile précédant »; statutory/collective minimum is uncapped.
@@ -708,6 +725,21 @@ def frRealServiceCrds (pass : Int) : Rule :=
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 50] }
 
+/-- Ordinary full-year active BIC services, real regime, positive profit before own contributions.
+CSS D.633-2/3 and D.635-7; decree 2024-688 art.6: « à compter du 1er janvier 2025 ».
+Official DILA versions/hashes are in jobs/ownfrb/SOURCES.md.
+The existing explicit receipts/costs/regime contract is retained; part-year affiliation,
+family helpers, RSA/prime-activité exceptions and contribution relief are outside this path. -/
+def frRealServicePensions (pass minimumCents : Int) : List Rule := [
+  { key := "businessRevenue", who := .adult, name := "Retraite de base sur activité indépendante",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime BIC services, no contribution relief",
+    taxable := fun a _ => frRealServiceProfit a,
+    acts := [.realActivityPension pass minimumCents false] },
+  { key := "businessRevenue", who := .adult, name := "Retraite complémentaire sur activité indépendante",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime BIC services, no contribution relief",
+    taxable := fun a _ => frRealServiceProfit a,
+    acts := [.realActivityPension pass 0 true] } ]
+
 /-- CSS L. 136-8 II 2° « 8,3 % », III « 3,8 % », III bis « 6,6 % »;
 III's two-year rule holds the reduced rate when either of the two reference
 incomes is at or below the indexed middle threshold. CNAV 2024/35 published
@@ -753,11 +785,13 @@ def frCar (evCap : Int) : Rule :=
       if str a "carFuelType" == "electric" then v - min (bp v 7000) evCap else v,
     acts := [.add "wages" .income] }
 
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582] ++ frPensionSocialRules 2025
+-- January2025 SMIC: décret2024-951 art.1 « 11,88 euros » (1188 cents); D.633-2 « 450 fois ».
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188)
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641] ++ frPensionSocialRules 2026
+-- CLEISS2026 publishes pension minimum base « 5 409 € » = D.633-2 450 * January SMIC1202 cents.
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202)
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",

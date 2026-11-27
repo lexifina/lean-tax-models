@@ -184,6 +184,29 @@ def seniorSocialPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   let detail := detail.setObjVal! "nationalInsurance" (toJson (ni - correction))
   (base.setObjVal! "employeeSocial" (toJson (total - correction))).setObjVal! "detail" detail
 
+/-- ITO s. 28(a): an explicitly confirmed current business loss may offset
+same-person other taxable income. This narrow path requires gross gains and
+an elected offset, with no other income or unused loss. -/
+def currentBusinessLossOffset (c : Canon) : Canon :=
+  match c.adults with
+  | [a] =>
+    let raw := ((arrField c.raw "adults")[0]?).getD Json.null
+    let ok := (c.year == 2025 || c.year == 2026) && !c.married && c.children.isEmpty &&
+      boolField raw "ilCurrentBusinessLossOffsetConfirmed" && a.selfEmployment < 0 &&
+      a.wages == 0 && a.pension == 0 && c.capitalGains > 0 &&
+      0 - a.selfEmployment <= c.capitalGains && c.interest == 0 && c.dividends == 0 &&
+      c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0 &&
+      (arrField c.raw "incomes").size == 0 && intField raw "studyFundEmployer" == 0 &&
+      intField raw "employeeShareBenefit" == 0 && intField raw "terminationPayment" == 0
+    if ok then
+      let net := c.capitalGains + a.selfEmployment
+      { c with capitalGains := net, raw := c.raw.setObjVal! "capitalGains" (toJson net) }
+    else c
+  | _ => c
+
+def lossOffsetPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+  seniorSocialPit m args (currentBusinessLossOffset c)
+
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
 
@@ -221,7 +244,7 @@ def citedPitCharges (year : String) (j : Json) : List Charge :=
       (statute := "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
 
 def withCover (m : GlobalModel) : GlobalModel :=
-  { m with pit := seniorSocialPit m,
+  { m with pit := lossOffsetPit m,
            pitCharges := citedPitCharges m.year,
            families := m.families.map wrap ++ [family m],
            unsupported := fun args g => m.unsupported args g ++
@@ -230,7 +253,13 @@ def withCover (m : GlobalModel) : GlobalModel :=
                    intField a "studyFundEmployer" > 0 &&
                    ((intField a "wages" != 0 && !studySocialConfirmedEligible g.household i a) ||
                     intField a "selfEmployment" != 0 || !studySocialAgeSupported g.household i a))
-              then ["Insurance on study-fund payments with cash wages, self-employment, other employment benefits or other insured age categories may be incomplete"] else []) }
+              then ["Insurance on study-fund payments with cash wages, self-employment, other employment benefits or other insured age categories may be incomplete"] else []) ++
+             (if (arrField g.household.raw "adults").toList.any (fun a =>
+                   boolField a "ilCurrentBusinessLossOffsetConfirmed" && intField a "selfEmployment" < 0) then
+                if (currentBusinessLossOffset g.household).capitalGains != g.household.capitalGains then
+                  ["Resident credit allocation against capital income is incomplete; business-loss eligibility and gross ownership are asserted"]
+                else ["Confirmed current business-loss offset is not modelled for these income or household conditions"]
+              else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }
 

@@ -203,6 +203,6 @@ def paramsFor (base : Params) (c : Canon) : Params :=
            begravning := (c.int? "seBegravningBp").getD (if missingBurialRate c then 0 else q.begravning),
            begravning100k := match c.int? "seBegravning100k" with
              | some r => some r
-             | none => if missingBurialRate c then some 0 else q.begravning100k }
+             | none => if missingBurialRate c then some 0 else if (c.int? "seBegravningBp").isSome then none else q.begravning100k }
 
 end SETax26

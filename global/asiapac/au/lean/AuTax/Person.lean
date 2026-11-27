@@ -90,6 +90,10 @@ structure Person where
   The actual qualified borrowing cost incurred by this recipient, after all s8-1(2) exclusions.
   It reduces that individual's assessable income without changing income ownership or franking credits. -/
   investmentLoanDeduction : Int := 0
+  /-- ITAA1997s995-1, total net investment loss paragraph(a): the complete annual
+  positive excess of deductions attributable to financial investments over their gross income.
+  A declared statutory income-test component, not an additional deduction or income receipt. -/
+  financialInvestmentLoss : Int := 0
   /-- Gifts to deductible gift recipients (ITAA 1997 s. 30-15). -/
   gifts : Int := 0
   /-- Personal contributions to a complying super fund for which a deduction is claimed (ITAA 1997 s. 290-150),
@@ -196,8 +200,14 @@ def taxableIncomeC (p : Params) (x : Person) : Int :=
   let ded := min (aud (pos x.gifts) + superDeductionC p x) (pos a)
   wholeDollars (pos (a - ded))
 
-/-- Total net investment loss (ITAA 1997 s. 995-1): here the rental loss. -/
-def netInvestmentLossC (x : Person) : Int := aud (pos (-x.rental))
+/-- ITAA1997s995-1: total net investment loss is "the sum of" the financial
+investment deduction excess (a) and rental deduction excess (b), FY2024-25/FY2025-26.
+Official vol10 2025-01-01 SHA4ca9a956bf58895e5b302d5c1086917e0e7e7ebf2cef83b1efdf87d806b5a3f6;
+2026-07-01 SHA13ed6c3b55ea15db64a6bc62041bca215a394016be55f554d566f9c7d1b70323.
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_10/document_10.html
+https://www.legislation.gov.au/C2004A05138/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_10/document_10.html -/
+def netInvestmentLossC (x : Person) : Int :=
+  aud (pos (-x.rental) + pos x.financialInvestmentLoss)
 
 /-- Reportable super contributions (s. 16-182): deducted personal contributions plus salary-sacrifice amounts. -/
 def reportableSuperC (p : Params) (x : Person) : Int := concessionalC p x

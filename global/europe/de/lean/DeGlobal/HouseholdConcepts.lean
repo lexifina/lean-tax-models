@@ -255,11 +255,12 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
   let h := hhJ g
   (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
     (arr h "children").isEmpty && !(flag h "married") && num person "age" < 65 &&
-    num person "wages" == 0 && num person "pension" == 0 && num person "selfEmployment" <= 0 &&
+    num person "wages" >= 0 && num person "pension" == 0 && num person "selfEmployment" <= 0 &&
     num person "progressionIncome" == 0 && num person "deProgressionIncome" == 0 &&
     num person "tariffInterest" == 0 && !(flag person "voluntaryGkvNoSickPay") &&
     !(has person "businessRevenue") &&
-    !(["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit",
+    -- EStG §34(1): employeeShareBenefit has already entered ordinary wages.
+    !(["retirementLumpSum", "employerPensionContribution",
        "carListPrice", "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
     num h "interest" ≥ 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
     !(args.contains "--32d6") &&
@@ -333,7 +334,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let basePit := (m.computeGlobal args g).pit
     let unit := ((arr (basePit.getObjValD "detail") "units").getD 0 Json.null)
     let remaining := num unit "zvE"
-    let eligible := pos (x - DeTax.P.arbeitnehmerPausch)
+    -- EStG §9a sentence 1 no.1(a): deduct only the allowance unused by wages/shares.
+    let baseMember := (arr unit "members").getD 0 Json.null
+    let unused := pos (DeTax.P.arbeitnehmerPausch - num baseMember "werbungskosten_19")
+    let eligible := pos (x - unused)
     let fifth := (if remaining < 0 then pos (remaining + eligible) else eligible) / 5
     let added := if remaining < 0 then fifth - remaining else fifth
     let target := if remaining < 0 then fifth else remaining + fifth
@@ -713,6 +717,11 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Gewinn aus Gewerbebetrieb oder selbständiger Arbeit",
     statute := "EStG § 4 (3) (Überschuss der Betriebseinnahmen über die Betriebsausgaben), §§ 15, 18; Kleinunternehmerregelung UStG § 19 betrifft nur die Umsatzsteuer",
     taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .pit] },
+  -- EStG §34(1) sentence 2: taxable share remuneration enters remaining income first.
+  { key := "employeeShareBenefit", who := .adult, name := "Lohnsteuer und Beiträge auf Vermögensbeteiligungen",
+    statute := "EStG § 19 (1), § 3 Nr. 39 (Vermögensbeteiligungen allen Beschäftigten angeboten: 2.000 EUR im Jahr steuer- und beitragsfrei, SvEV § 1 (1) Nr. 1)",
+    taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 2000) else x,
+    acts := [.add "wages" .income] },
   { key := "terminationPayment", who := .adult, name := "Einkommensteuer auf Entlassungsentschädigung (Fünftelregelung)",
     statute := "EStG §§ 19, 24 Nr. 1 a, 34 (1) (außerordentliche Einkünfte: das Fünffache der Steuer auf ein Fünftel); keine Beiträge (Abfindung für den Verlust des Arbeitsplatzes ist kein Arbeitsentgelt, SGB IV § 14)",
     taxable := fun a _ => num a "terminationPayment", acts := [.spread "rentalIncome" 5] },
@@ -737,10 +746,6 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
       let y := num h "year"
       if flag a "minijobFlatTax" && (y == 0 || y == 2025 || y == 2026) && 0 < w && w ≤ minijobLimit then w else 0,
     acts := [.levy .pit .employer .central "Einheitliche Pauschsteuer" 200] },
-  { key := "employeeShareBenefit", who := .adult, name := "Lohnsteuer und Beiträge auf Vermögensbeteiligungen",
-    statute := "EStG § 19 (1), § 3 Nr. 39 (Vermögensbeteiligungen allen Beschäftigten angeboten: 2.000 EUR im Jahr steuer- und beitragsfrei, SvEV § 1 (1) Nr. 1)",
-    taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 2000) else x,
-    acts := [.add "wages" .income] },
   { key := "farmIncome", who := .adult, name := "Einkommensteuer auf Einkünfte aus Land- und Forstwirtschaft",
     statute := "EStG § 13 (1), (3) S. 1-3 (Freibetrag 900 EUR, wenn die Summe der Einkünfte 30.700 EUR nicht übersteigt; bei Zusammenveranlagung verdoppelt auf 1.800 EUR und 61.400 EUR); Alterssicherung der Landwirte gesondert",
     taxable := fun a h =>
