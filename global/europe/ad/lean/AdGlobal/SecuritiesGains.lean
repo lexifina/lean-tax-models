@@ -10,7 +10,7 @@ collective-investment participation/redemption too; current article 5(k) is unch
 for 2026. Property-related entities/rights take precedence in the declared class.
 Basis and eligible incidental costs are supplied for the legally selected lot.
 Original nominal resources remain intact. Sources and full input contract:
-owners/AD/SECURITIES_REVIEW.md. -/
+owners/AD/SECURITIES_REVIEW.md and SHARE_LOSSES_REVIEW.md. -/
 namespace AdGlobal.SecuritiesGains
 open Lean TaxKernel TaxKernel.Global
 
@@ -55,16 +55,28 @@ def basisKnown (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
   ["costs", "marketValue", "indexBp"].all (PropertyGains.optionalWhole j) &&
   x.indexBp == 10000 && ownershipValid x j
 
-/-- None means unresolved scope, not a legally determined exemption. Exempt
-losses never offset other savings; taxable losses require their own history. -/
+/-- IRPF24(4)(e)-(g): a declared qualifying reacquisition defers the loss.
+The ordinary disposal contract has no such transaction in the completed applicable
+window; unresolved history must be stated. This field is an exception, not a
+positive confirmation required for the general32(1) current-loss rule.
+Later release and inter-period balances are not computed here. -/
+def currentLoss (j : Json) (amount : Int) : Option Int :=
+  match j.getObjVal? "adShareLossTiming" with
+  | .error _ => some amount
+  | .ok (.str s) =>
+    if s == "ordinary" then some amount else if s == "deferred" then some 0 else none
+  | _ => none
+
+/-- None means unresolved scope, not a legally determined exemption. Article5(k)
+exempt losses never offset other savings. Nonexempt current losses stay with their
+actual owner, subject to article24(4) and the ordinary documented-sale contract. -/
 def taxable (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Option Int :=
   if !basisKnown g c x j then none else
   if exempt g j then some 0 else
   let amount := gain x j
-  if amount < 0 then none else
   if amount == 0 then some 0 else
   if x.stakeBp > 2500 || (historyPresent j && intField j "adShareMaxRelatedStakeBp" > 2500)
-  then some amount else none
+  then (if amount < 0 then currentLoss j amount else some amount) else none
 
 def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
@@ -91,6 +103,11 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
       let kind := if strField j "adShareGainClass" == "regulatedFund" then "regulated collective-investment" else "ordinary equity"
       [if exempt g j then s!"IRPF equity disposal {i+1}: article 5(k) exempts the {kind} gain/loss; original nominal resources retained"
        else s!"IRPF equity disposal {i+1}: articles 25-26 use declared statutory lot basis and eligible incidental costs; original nominal resources retained"] ++
+      (if gain x j < 0 && !exempt g j then
+        [if strField j "adShareLossTiming" == "deferred" then
+          s!"IRPF equity disposal {i+1}: article24(4) qualifying reacquisition defers this loss; no current offset; later recognition is not computed"
+         else s!"IRPF equity disposal {i+1}: article32(1) current loss offsets only this owner's savings income; ordinary documented-sale facts include no article24(4) exception; inter-period balances are not computed"]
+       else []) ++
       [s!"IRPF equity disposal {i+1}: foreign-tax credits and payment settlement are not computed"]
 
 def model (m : GlobalModel) : GlobalModel :=
