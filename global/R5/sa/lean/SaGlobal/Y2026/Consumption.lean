@@ -22,7 +22,7 @@ def excise26 : List ExciseRule :=
   [sweet "softDrinks", sweet "sweetenedDrinks",
    { SaGlobal.drink "energyDrinks" 10000 "energy drinks 100 %" with
      statute := "Excise Tax Implementing Regulations art. 3 (2) (energy drinks 100 %, unchanged in the 2026 text)" },
-   { good := .cigarettes, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500,
+   { good := .cigarettes, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500, minNum := 400, minDen := 1000,
      statute := "Excise Tax Law (M/86) art. 2; Implementing Regulations art. 3 (1) (tobacco 100 %, unchanged in the 2026 text)" },
    { good := .tobaccoOther, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500,
      statute := "Excise Tax Law (M/86) art. 2; Implementing Regulations art. 3 (1) (tobacco 100 %, unchanged in the 2026 text)" }]
