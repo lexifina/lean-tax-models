@@ -27,7 +27,9 @@ def secF : Family :=
   { name := "1100 Thuế TNCN chuyển nhượng chứng khoán (0.1 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, i) =>
-        charge .pit "Thuế TNCN chuyển nhượng chứng khoán (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := "art. 23 (2) đ") }
+        charge .pit "Thuế TNCN chuyển nhượng chứng khoán (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := if g.year == 2026 then
+          "PIT Law103/VBHN-VPQH arts13(1),23(2) through 30 June 2026; Law109/2025/QH15 art13(2) from 1 July 2026: giá chuyển nhượng nhân (x) với thuế suất 0,1% theo từng lần chuyển nhượng"
+        else "PIT Law103/VBHN-VPQH (27 August 2025) arts13(1),23(2): securities price for each transfer, 0.1%") }
 def reF : Family :=
   { name := "1100 Thuế TNCN chuyển nhượng bất động sản (2 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
@@ -72,8 +74,14 @@ def acquisitionScope25 (g : CanonGlobal) : Bool :=
       !boolField f "realEstateQualifyingFamilialRelationshipDocumented" ||
       [Relation.spouse, .child, .parent, .grandchild, .sibling].contains tx.1.relation))
 
+/-- Ordinary unregistered cash is outside PIT Law103/VBHN-VPQH (27 August 2025)
+art.3(10) and Law109/2025/QH15 art.3(9), effective for gifts from 1 July 2026:
+"chứng khoán, phần vốn ... bất động sản và ... tài sản ... đăng ký".
+The cash fact and every transfer asset class must be declared; the statutes do
+not limit this exclusion to a single cash gift. Registered and mixed assets keep
+their existing assessment requirements. -/
 def giftCashKnown (g : CanonGlobal) : Bool :=
-  g.transfers.length == 1 &&
+  !g.transfers.isEmpty &&
   (transfersX g).all (fun tx => tx.2.assetKind == some .deposits &&
     boolField (acquisitionFacts25 g) "cashDepositIsOrdinaryUnregisteredCashNotRegisteredOwnershipAsset")
 

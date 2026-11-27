@@ -186,6 +186,13 @@ def out (c : Canon) : Out :=
   -- CPF Board, What constitutes wages for CPF contributions (held 26 Nov 2026),
   -- SHA-256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db.
   let housingBenefit (i : Nat) : Int := pos (srsField i "housingTaxableBenefit")
+  -- ITA 1947 s. 10(6): vested employment-share value is taxable employment income.
+  -- s. 39(2)(g): only contributions "paid, made or suffered" qualify for CPF relief.
+  -- CPF Act 1953 s. 2 and CPF Board wages guidance (6 Oct 2026): wages are
+  -- "remuneration in money"; "Benefit in kind" is not a wage payment.
+  -- Held official CPF page SHA256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db,
+  --; held ITA SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  let shareBenefit (i : Nat) : Int := pos (srsField i "employeeShareTaxableBenefit")
   -- ITA 1947 s. 10(1)(e): "any pension, charge or annuity" is income.
   -- s. 13(1)(j),(ja),(x) exempts CPF sums, qualifying approved-fund pre-1993
   -- portions, and resident government pensions; the exception facts are inputs.
@@ -201,15 +208,15 @@ def out (c : Canon) : Out :=
     n - exempt
   -- IRAS, Earned Income Relief (fetched 27 Nov 2026): "taxable earned income"
   -- includes employment and pension income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
-  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + taxablePension i a
+  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + shareBenefit i + taxablePension i a
   -- CPF Board, How much CPF contributions to pay (19 Oct 2026): "CPF contributions
   -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
   let cpfMember (i : Nat) : Bool :=
     !boolField ((arrField c.raw "adults").getD i Lean.Json.null) "foreigner"
-  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share c.rentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share c.rentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
-  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
   -- the adult who claims QCR: the higher assessable income (first on a tie)
   let top : Nat := match rows with

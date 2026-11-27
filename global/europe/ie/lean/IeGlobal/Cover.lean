@@ -96,13 +96,42 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
     | some _ => addI a "wages" (excess a) | none => a)
   let before := Y.pit args h
   let after := Y.pit args h'
+  -- Revenue Pensions Manual ch.24, Example6 (May2025): the excess "must be
+  -- included in the final employer payroll tax return". SWCA2005 s.13(2)(b):
+  -- "reckonable earnings in that week"; retain the model's weekly pay profile,
+  -- but put this benefit in its final week instead of spreading it over52 weeks.
+  let finalWeekCorrection : Int := match parseCanon h with
+    | .error _ => 0
+    | .ok c => isum ((IeTax.mkHH c args).persons.zipIdx.map (fun (p, i) =>
+      let a := (arr h "adults")[i]?.getD Json.null
+      let benefit := excess a
+      if benefit <= 0 || p.age < 16 || (p.age >= 66 && !p.prsiContinuing) ||
+          p.director || p.prsiClassJ then 0 else
+      let cash := match (a.getObjValAs? Int "employerPrsaFinalPayrollWeekCents").toOption with
+        | some v => if v >= 0 then v else pos p.wages / 52
+        | none => pos p.wages / 52
+      let month := num a "employerPrsaFinalPayrollMonth"
+      -- SW(MP)A2024 s.3 Table rows1/4: rates change "on and from1October".
+      -- No earlier final-payroll month declared: December year-end return.
+      let early := month >= 1 && month < 10
+      let rate := if Y.y >= 2026 then (if early then 420 else 435)
+        else (if early then 410 else 420)
+      let weekly := divR .halfUp (IeTax.prsiWeekX rate (cash + 100 * benefit)) 60000 -
+        divR .halfUp (IeTax.prsiWeekX rate cash) 60000
+      let single := (h.setObjVal! "adults" (toJson [a])).setObjVal! "ieDirector" (toJson false)
+      let singleAfter := single.setObjVal! "adults" (toJson [addI a "wages" benefit])
+      let annual := num (jv (Y.pit args singleAfter) "detail") "prsiClassA1Cents" -
+        num (jv (Y.pit args single) "detail") "prsiClassA1Cents"
+      weekly - annual))
   -- TCA787E(1A) charges the excess as income; SWCA2005 ss.13,21,30F contributions
   -- remain a separate liability. A contribution reduction cannot reduce income tax or USC.
   [flatCharge .pit "Income tax and USC on employer PRSA contributions above emoluments"
      (jsonIncomeTax after - jsonIncomeTax before)
      (base := isum (xs.map (fun (a, _) => num a "employerPrsaContribution")))
      (statute := "TCA 1997 ss.118(1), 118(5)(b), 787A(1), 787E(1A), as amended by FA2024 s.12(a)-(c) (ordinary employer limit: 100 % of the year's emoluments from that employer)")]
-  ++ (let employee := num after "employeeSocial" - num before "employeeSocial"
+  ++ (let detail := jv after "detail"
+      let corrected := num detail "prsiClassA1Cents" + num detail "prsiClassSCents" + finalWeekCorrection
+      let employee := divR .halfUp corrected 100 - num before "employeeSocial"
       if employee == 0 then [] else
       [flatCharge .sscEmployee "Employee PRSI on employer PRSA contributions above emoluments" employee
         (level := .social) (base := isum (xs.map (fun (a, _) => excess a)))
@@ -166,7 +195,10 @@ def extraFamily (Y : Yr) : Family :=
 
 def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
   { m with pit := fun args c => withBenefits (m.pit args c) c.raw,
-           families := m.families.map overrideF ++ [extraFamily Y] }
+           families := m.families.map overrideF ++ [extraFamily Y]
+           unsupported := fun args g => m.unsupported args g ++
+             (if (arr (hh g) "adults").any (fun a => num a "employerPrsaContribution" > 0) then
+               ["Taxable employer PRSA excess: employee Class A uses the final weekly payroll (Revenue Pensions Manual ch.24 Example6; SWCA13). The annual interface supplies equal weekly other pay and a December final return unless employerPrsaFinalPayrollWeekCents and employerPrsaFinalPayrollMonth declare actual facts. Monthly/other pay periods and earlier cessation need their actual period calculation; employer PRSI retains the annual profile. Director/Class J/age eligibility retains the original rules. The prior-year emoluments exception requires facts outside the ordinary-year cap."] else []) }
 
 def y25 : Yr := { y := 2025, pit := lineOf IeGlobal.model }
 def y26 : Yr := { y := 2026, pit := lineOf IeGlobal.Y2026.model }

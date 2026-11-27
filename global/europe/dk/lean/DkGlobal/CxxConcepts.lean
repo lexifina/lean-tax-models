@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import DKTax.Params
 
 /-!
 # DK: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -249,7 +250,13 @@ private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
     | .obj fields => fields.toList.all fun (key, value) => keys.contains key || value == toJson (0 : Int) || value == .arr #[]
     | _ => false
   guard (onlyFields g.raw ["id", "country", "currency", "year", "schema", "entity", "household"])
-  guard (onlyFields adult ["age", "taxResident", "section33AStatus", "wagesForWorkAbroad", "daysOutsideCountry"])
+  let defaultAtp := (DKTax.paramsFor g.household.year).atpOwn
+  let matchesDefault (key : String) (amount : Int) : Bool :=
+    (adult.getObjVal? key).toOption.getD (toJson amount) == toJson amount
+  let wageFields := ["age", "taxResident", "section33AStatus", "wagesForWorkAbroad", "daysOutsideCountry"]
+  -- LL § 33 A, stk. 1: spelling out the sole salary's ordinary ATP shares adds no other income.
+  let ordinaryAtp := matchesDefault "atpOwn" defaultAtp && matchesDefault "atpEmployer" (2 * defaultAtp)
+  guard (onlyFields adult (if ordinaryAtp then wageFields ++ ["atpOwn", "atpEmployer"] else wageFields))
   guard (onlyFields g.household.raw ["adults", "children", "married", "year", "id", "country", "currency",
     "church", "churchRate7", "municipalRate7"])
   let pay ← optInt adult ["wagesForWorkAbroad"]

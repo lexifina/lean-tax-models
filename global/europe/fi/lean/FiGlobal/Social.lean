@@ -92,6 +92,10 @@ def householdForeignInsuranceWages (g : CanonGlobal) (i : Nat) (key : String) : 
   else 0
 
 def householdContributionWages (g : CanonGlobal) (i : Nat) (c : Contribution) (wages : Int) : Int :=
+  let adult := ((arrField g.household.raw "adults")[i]?).getD .null
+  -- TyEL72;771/2016 5(1);555/1998 19a: the confirmed common assessment
+  -- already establishes the complete insurable wage base, including foreign pay.
+  if FiTax.centsField adult "socialContributionAssessmentBase" 0 > 0 then wages else
   wages + (if c.name == c1.name then householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages"
     else if c.name == c0.name then householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages"
     else if c.name == c2.name then householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages"

@@ -74,8 +74,10 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let wt0 := pos (p.wages - e)
   let ex := if p.art5G then divR .down wt0 2 else 0
   let wt := wt0 - ex
-  -- art. 28Α applies from the tax year 2023 (ν. 5073/2023 art. 15)
-  let bus := businessAfterMin p.selfEmp (if year ≥ 2023 then p.presumedMin else 0)
+  -- ΚΦΕ art. 28Β, ν. 5073/2023 arts. 16, 59(3), tax years 2023+: «μειώνεται κατά ποσό που αντιστοιχεί στο εισόδημα ... από τη μισθωτή εργασία, τη σύνταξη».
+  -- Net statutory-income bases under art. 14(1)(δ); art. 5Γ exempts tax on income, so its wage portion remains in the art. 28Β offset.
+  let minimum := if year ≥ 2023 then pos (min presumedCap p.presumedMin - wt0 - pensionNet) else 0
+  let bus := businessAfterMin p.selfEmp minimum
   let base := pos (wt + pensionNet) + pos bus  -- ΚΦΕ art. 27(1): «η ζημία αυτή μεταφέρεται για να συμψηφισθεί με τα επιχειρηματικά κέρδη διαδοχικά στα επόμενα πέντε (5) φορολογικά έτη».
   let sch := scaleFor year p.kids p.age
   let t := sch.tax Rule.unitHalfUp base
@@ -106,5 +108,10 @@ def childBenefit (parents : Nat) (kids : Nat) (famIncome : Int) : Int :=
   if kids = 0 then 0 else
   let q := scaleQuarters parents kids
   childBenefitAnnual (divR .down (famIncome * 4) q) kids
+
+-- ΚΦΕ art. 28Β: pension offsets the supplied floor; diagnostic amounts are not annual wage constants.
+#guard (personCalc 2025 { pension := eur 15000, selfEmp := eur 1000, presumedMin := eur 14000 }).business == eur 1000
+#guard (personCalc 2025 { pension := eur 10000, selfEmp := eur 1000, presumedMin := eur 14000 }).business == eur 4600
+#guard (personCalc 2025 { pension := eur 20000, selfEmp := eur 1000, presumedMin := eur 60000 }).business == eur 31200
 
 end GRTax

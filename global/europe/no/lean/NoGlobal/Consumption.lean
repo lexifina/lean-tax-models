@@ -319,7 +319,19 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
       | "norwegianOnshore" => some "; § 5-1 f"
       | "norwegianContinentalShelf" => some "; § 3-19-3 d og § 5-1 g"
       | _ => none
-    documentedNoxCharge year source "c" "documented flare NOx (g NO2-equivalent)" registration
+    if !actualNoxUnavailable source then
+      documentedNoxCharge year source "c" "documented flare NOx (g NO2-equivalent)" registration
+    else if location == "norwegianOnshore" then
+      let factor ← (source.getObjVal? "documentedOnshoreFlareNoxSourceFactor").toOption
+      let documentation ← (factor.getObjValAs? String "documentation").toOption
+      let standardLitres ← (source.getObjValAs? Nat "onshoreFlareGasStandardLitres").toOption
+      let microgramsPerLitre ← (factor.getObjValAs? Nat "noxMicrogramsPerGasStandardLitre").toOption
+      if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
+        noxChargeOnMass year source (standardLitres * microgramsPerLitre) 1000000000 "c"
+          "documented onshore flare source-factor NOx (ug NO2-equivalent)"
+          ("; § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4)" ++ registration)
+      else none
+    else none
 
 private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxRailVehicle").toOption

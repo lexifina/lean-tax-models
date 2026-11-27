@@ -203,8 +203,8 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
     g.household.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
   if oneThirdService then
-    let wage := (g.household.adults.map (·.wages)).getD i 0
-    return if wage > 0 then (1, 3, 3933) else (0, 1, 0)
+    let wage : Int := (g.household.adults.map (·.wages)).getD i 0
+    return if wage > (0 : Int) then (1, 3, 3933) else (0, 1, 0)
   let valid := g.entity != .company && (g.year == 2025 || g.year == 2026) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&

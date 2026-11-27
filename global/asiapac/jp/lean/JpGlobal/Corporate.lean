@@ -35,7 +35,8 @@ def paymentWithholding (g : CanonGlobal) : List Charge :=
     let raw := rawPayments[idx]?.getD Lean.Json.null
     let assessed := strField raw "jpSriLankaAssessedPayment"
     let applicable := (g.year == 2025 || g.year == 2026) && strField raw "recipientState" == "LK" &&
-      optBoolField raw "treaty" == some true && optBoolField raw "toCompany" == some true
+      (raw.getObjValAs? Bool "treaty").toOption == some true &&
+      (raw.getObjValAs? Bool "toCompany").toOption == some true
     -- Japan–Ceylon Convention VI(2),(4), VII(1),(3): assessed treaty claim at payment, no attributable PE.
     let rules : List WhtRule := if !applicable then [] else
       match payment.kind, assessed with
