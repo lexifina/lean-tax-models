@@ -202,15 +202,16 @@ def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   { t1, fbpUsed, vabC, pabC, tab := tabC, avab := cl.avab, t2, refundCap, afterCredits, sz, kmb := cl.kmb, kest,
     total := if cl.wh then afterCredits + sz + kest else assessedRound (afterCredits + sz - cl.kmb) * 100 + kest }
 
-/-- The taxpayer's tax with the cheaper of special rate and Regelbesteuerungsoption (§ 27a Abs. 5; "kann nur für
-sämtliche Einkünfte … ausgeübt werden"). Returns (tax, base used, regel?). -/
+/-- EStG § 27a Abs. 1 and 5: special rates unless the taxpayer applies for the general tariff
+for all capital income subject to these rates. Returns (tax, base used, regel?). -/
 def bestTax (p : PersonIn) (cl : Claims) : PTax × Base × Bool :=
   let b0 := base p false
   let t0 := taxOf b0 cl false p
   if p.interest + p.other27 = 0 ∨ p.noRegel then (t0, b0, false) else
   let b1 := base p true
   let t1 := taxOf b1 cl true p
-  if t1.total < t0.total then (t1, b1, true) else (t0, b0, false)
+  -- § 27a Abs. 5: the application determines the method, even if the special rate is lower.
+  (t1, b1, true)
 
 /-- § 33 Abs. 7 Kindermehrbetrag for `n` children and the tariff tax `t1` (Abs. 1): literal reading, "Ergibt sich …
 nach Abs. 1 eine Einkommensteuer unter 700 Euro … Die Differenz zwischen 700 Euro und der Einkommensteuer … erhöht

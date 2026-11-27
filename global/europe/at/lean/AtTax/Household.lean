@@ -32,6 +32,8 @@ structure Opts where
   noGfb : Bool := false
   noVfb : Bool := false
   noRegel : Bool := false
+  /-- Explicit application of EStG § 27a Abs. 5 to each adult. -/
+  regel : Bool := false
   /-- `--eurostat`: Eurostat earn_net ESMS 3.4 (sha256 89ab2734..., `tests/data/_methodology/earn_net_esms.htm`) -/
   eurostat : Bool := false
   deriving Repr, Inhabited
@@ -43,6 +45,7 @@ def parseOpts (args : List String) : Opts :=
     else if a == "--no-gfb" then { o with noGfb := true }
     else if a == "--no-vfb" then { o with noVfb := true }
     else if a == "--no-regel" then { o with noRegel := true }
+    else if a == "--regel" then { o with regel := true }
     else if a == "--bmf-pension-april" then { o with aprilAt6 := true }
     else if a == "--withholding" then { o with withholding := true }
     else if a == "--kmb-literal" then { o with kmbLiteral := true }
@@ -100,7 +103,9 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
       rental := 100 * sel c.rentalIncome, interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
-      aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb, noRegel := o.noRegel, year := c.year }
+      aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
+      -- EStG § 27a Abs. 5: a person must apply; otherwise use § 27a Abs. 1 rates.
+      noRegel := o.noRegel || !(o.regel || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atRegelbesteuerung"), year := c.year }
 
 /-- Has income from § 2 Abs. 3 Z 1-4 (the 30-day condition of § 33 Abs. 7; assumed met when there is any). -/
 def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0 ∨ p.farm ≠ 0
@@ -130,7 +135,8 @@ structure HhResult where
 def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids : Nat) (alloc : Int × Int) :
     List (PTax × Base × Bool) :=
   let y := ypOf c.year
-  let b0s := ps.map fun p => base p false
+  -- § 27a Abs. 5: use each person's applied method when computing related income limits.
+  let b0s := ps.map fun p => base p (!p.noRegel)
   let eink := b0s.map (·.einkuenfte)
   let t1s := b0s.map fun b => tariffTax b.einkommen y
   let e1 := eink.headD 0

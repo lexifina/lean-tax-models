@@ -383,7 +383,14 @@ def compute (o : Opts) (c : Canon) : Out :=
   let purePension := (ads.length == 1 || joint?) &&
     (ads.filter (fun a => a.pension > 0)).length == 1 &&
     ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
-    c.dividends == 0 && c.capitalGains == 0 &&
+    c.dividends == 0 &&
+    -- CIR 92 art. 90, al. 1, 1° and 9° (2025): «à l'exclusion des opérations de gestion normale
+    -- d'un patrimoine privé»; a certified private portfolio gain is outside progressive income.
+    -- Official Fisconet historical text, 2022 version applicable through 2025:
+    -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/bf107ac0-e566-46c7-895b-6ac629f8ad7d
+    -- SHA256 eecd39d2f9382de07cabd03f7f02919049bc3895f91682164cc6318490083c13.
+    (c.capitalGains == 0 || (c.year == 2025 &&
+      (c.bool? "capitalGainsPrivateNormalManagement").getD false)) &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
   -- CIR 92 art. 147, al. 1, 2° b): «à l'exclusion ... des revenus d'activités»
   -- where a legal pension is received at legal retirement age below the indexed 10,160-euro amount.

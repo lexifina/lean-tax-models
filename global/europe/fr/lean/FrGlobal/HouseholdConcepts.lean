@@ -509,7 +509,8 @@ def frAbat (a : Json) : Int :=
 def frRules (pass bnc : Int) : List Rule := [
   { key := "assessmentUnit", who := .household, name := "Imposition distincte des époux l'année du mariage",
     statute := "CGI art. 6, 1 (imposition commune des époux et partenaires de PACS) et 5 (l'année du mariage ou de la conclusion du PACS, les époux peuvent opter pour l'imposition distincte); the children are attached to the first adult",
-    taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" && flag h "marriedThisYear" then 1 else 0,
+    -- CGI art. 6(5): « peuvent toutefois opter pour l'imposition distincte » in the marriage year.
+    taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "marriedThisYear" && (arr h "adults").length == 2 then 1 else 0,
     acts := [.separate] },
   { key := "terminationPayment", who := .adult, name := "Impôt sur le revenu: indemnité de licenciement (part imposable)",
     statute := "CGI art. 80 duodecies 1 (exonérée à hauteur du plus élevé de deux fois la rémunération annuelle brute ou de la moitié de l'indemnité, dans la limite de six PASS)",

@@ -27,9 +27,10 @@ def councilTax26 (v : Int) (region : String := "") : Int :=
 def multiplierFor26 (rv : Int) : Int := if rv ≤ 50999 then 432 else if rv ≥ 500000 then 508 else 480
 def businessRates26 (rv : Int) : Int := divR .down (pos rv * multiplierFor26 rv) 1000
 
+-- LGFA 1992 s. 74(1)-(2): unknown Scottish authority gets no charge (marked unsupported), never Westminster fallback.
 def councilTaxCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home).map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !(a.region.startsWith "Scotland:" && !scotlandMapped26 a.region)).map fun (a, i) =>
     let byAuthority := UkGlobal.CouncilTaxRates.bandDByONS26.any (fun row => row.1 == a.region)
     charge .propertyRecurrent (if scotlandMapped26 a.region then "Council tax (Scotland authority)" else if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)")
       a.statutoryValue (fun v => v) (fun v => councilTax26 v a.region)

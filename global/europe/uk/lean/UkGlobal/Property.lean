@@ -86,14 +86,16 @@ def smallBusinessMultiplier : Int := 499
 def multiplierFor (rv : Int) : Int := if rv ≤ 50999 then smallBusinessMultiplier else standardMultiplier
 /-- Sch. 4ZA para. 1 over a full year (A x M), whole pounds rounded down. -/
 def businessRates (rv : Int) : Int := divR .down (pos rv * multiplierFor rv) 1000
+/-- LGFA 1992 s. 74(1)-(2): unknown Scottish authority gets no charge (marked unsupported), never £0 or Westminster. -/
+def scotlandUnmapped25 (g : CanonGlobal) (region : String) : Bool :=
+  region.startsWith "Scotland:" && !(g.year == 2025 && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == region))
+
 def councilTaxCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home).map fun (a, i) =>
-    let scotlandRegion := g.year == 2025 && a.region.startsWith "Scotland:"
-    let byScottishAuthority := scotlandRegion && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == a.region)
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !scotlandUnmapped25 g a.region).map fun (a, i) =>
+    let byScottishAuthority := g.year == 2025 && a.region.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == a.region)
     let byAuthority := g.year == 2025 && CouncilTaxRates.bandDByONS.any (fun row => row.1 == a.region)
     let label := if byScottishAuthority then "Council tax (Scotland authority)"
-      else if scotlandRegion then "Council tax (Scotland authority not mapped)"
       else if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)"
     charge .propertyRecurrent label a.statutoryValue (fun v => v) (fun v => councilTax v a.region g.year)
       (event := s!"asset {i + 1}") (level := .local)
@@ -178,7 +180,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.purchases.any (fun p => (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales") && ((g.year != 2025 && g.year != 2026) || p.kind != .home)) then ["LBTT/LTT: only 2025 and 2026 residential purchases modelled; devolved non-residential transactions and other years remain unsupported"] else [])
   ++ (if (g.year == 2025 || g.year == 2026) && g.purchases.any (fun p => p.kind == .home && (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales")) then ["LBTT/LTT: firstHome and additionalHome represent the qualifying statutory conditions; linked transactions, leases, multiple-dwelling relief and repayment conditions not modelled"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && a.assessed < 0) then ["4100 council tax: no 1991 value given: the market value stands in for the band"] else [])
-  ++ (if (g.year == 2025 || g.year == 2026) && g.assets.any (fun a => a.kind == .home && a.region.startsWith "Scotland:" && !CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == a.region)) then ["4100 council tax: Scottish authority has no mapped 2025-26 Band D amount"] else [])
+  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && a.region.startsWith "Scotland:" && !(if g.year == 2026 then CouncilTaxRates.scotlandTaxByAuthority26 else if g.year == 2025 then CouncilTaxRates.scotlandTaxByAuthority else []).any (fun row => row.1 == a.region)) then ["4100 council tax: Scottish authority not modelled (LGFA 1992 s. 74)"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .realEstate || a.kind == .land) then ["4100 council tax: let or empty dwellings (tenant liability, empty-home premiums) and discounts (single person s. 11, 25 %) not applied"] else [])
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && a.annualValue < 0) then ["4100 business rates: no rateable value (annualValue) given: no charge made"] else [])
   ++ (if g.entity == .company && g.assets.any (·.kind.isRealEstate) then ["4100 business rates: reliefs (small business rate relief SI 2023/1250, retail/hospitality/leisure, charitable, empty property) not applied"] else [])
