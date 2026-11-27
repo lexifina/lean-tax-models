@@ -128,7 +128,29 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.map (wrapCit m) ++ [family m] }
+/-- 26 U.S.C. §§ 1(h), 61(a)(3)-(5),(7),(10), 163(d), 1411(c)(1): preserve top-level household fields in `Canon.raw` when `g.raw` carries `"household"`, leaving legacy 1.x lines (`CanonGlobal.ofCanon`) unchanged. -/
+def nonHouseholdTopKeys : List String :=
+  ["household", "entity", "schema", "country", "kind", "incomes", "assets", "disposals", "transfers", "purchases", "consumption", "company", "incomePayers"]
+
+def mergeTopHousehold (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.entity == .company then c else
+  match g.raw, g.raw.getObjVal? "household", c.raw with
+  | .obj topKvs, .ok (.obj _), .obj _ =>
+    let raw' := topKvs.toList.foldl (fun acc (k, v) =>
+      if !(nonHouseholdTopKeys.contains k) then match acc.getObjVal? k with | .ok _ => acc | .error _ => acc.setObjVal! k v else acc) c.raw
+    { c with
+      interest := if c.interest != 0 then c.interest else intField raw' "interest",
+      dividends := if c.dividends != 0 then c.dividends else intField raw' "dividends",
+      capitalGains := if c.capitalGains != 0 then c.capitalGains else intField raw' "capitalGains",
+      rentalIncome := if c.rentalIncome != 0 then c.rentalIncome else intField raw' "rentalIncome",
+      charitable := if c.charitable != 0 then c.charitable else intField raw' "charitable",
+      pensionContributions := if c.pensionContributions != 0 then c.pensionContributions else intField raw' "pensionContributions",
+      raw := raw' }
+  | _, _, _ => c
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with route := fun g => mergeTopHousehold g (m.route g),
+           families := m.families.map (wrapCit m) ++ [family m] }
 
 -- base: UsGlobal.dated
 def before : DatedModel := UsGlobal.dated

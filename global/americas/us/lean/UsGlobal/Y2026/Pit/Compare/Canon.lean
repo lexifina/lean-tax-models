@@ -94,7 +94,11 @@ def parseCanon (j : Json) : Except String Canon := do
          rentalIncome := intField h "rentalIncome" (intField j "rentalIncome"),
          charitable := intField h "charitable" (intField j "charitable"),
          pensionContributions := intField h "pensionContributions" (intField j "pensionContributions"),
-         hx := Compare.Extra.parseHouseX h }
+         -- 26 U.S.C. §§ 1(h), 61(a)(3)-(5),(7),(10), 163(d), 1411(c)(1): merge top-level household fields with nested j["household"]
+         hx := Compare.Extra.parseHouseX (match hasH, j, h with
+           | true, .obj kvs, .obj _ => kvs.toList.foldl (fun acc (k, v) =>
+               if k != "household" then match acc.getObjVal? k with | .ok _ => acc | .error _ => acc.setObjVal! k v else acc) h
+           | _, _, _ => h) }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
 def Canon.gross (c : Canon) : Int :=
