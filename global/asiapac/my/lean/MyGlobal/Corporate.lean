@@ -62,7 +62,12 @@ def smeEligible (g : CanonGlobal) : Bool :=
     && !(co.getObjValD "smeForeignOwnershipEligible" == Lean.Json.bool false)
     && (intField co "foreignOwnershipBp" ≤ 2000)
     && !boolField co "businessTrust" && !boolField co "securitisationCompany"
+    -- ITA 1967 s. 2(9)(b) (AGC Online 2026, SHA-256 a5686ae61b81ce55ef36054149b98ccd1b04f73b937f5e44db8926484795416a):
+    -- Sch. 1 para. 2A "shall exclude a business trust and a company which is established for the issuance of asset-backed securities in a securitization transaction approved by the Securities Commission"
     && strField g.raw "entityKind" != "businessTrust"
+    && strField co "entityKind" != "businessTrust"
+    && strField g.raw "entityKind" != "securitisationCompany"
+    && strField co "entityKind" != "securitisationCompany"
 
 def citOf (g : CanonGlobal) : CorpRegime := if smeEligible g then citSme else cit
 

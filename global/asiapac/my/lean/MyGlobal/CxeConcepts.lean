@@ -234,7 +234,8 @@ def tiers (ts : List (Int × Int)) (x : Int) : Int :=
 def flagsOf (co : Json) : List String :=
   (arrField co "flags").toList.filterMap (fun j => match j with | .str s => some s | _ => none)
 def kindIs (g : CanonGlobal) (k : String) : Bool :=
-  strField g.raw "entityKind" == k || (flagsOf (coJ g)).contains k
+  --: entityKind may be placed on entity (g.raw) or company (coJ g)
+  strField g.raw "entityKind" == k || strField (coJ g) "entityKind" == k || (flagsOf (coJ g)).contains k
 
 def turnOn (p : P) (g : CanonGlobal) : Option Turn :=
   match p.turn with
@@ -334,8 +335,13 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | none => 0
   let e1 := eDiv + eGain + eIp + eTon + eRd + eCoop + eDon + eNid + eAm + eTerr + eLiq
   let a1 := aTon + aRing + aLoan + aDon
+  -- ITA 1967 s. 61A(1)-(2) (AGC Online 2026, SHA-256 a5686ae61b81ce55ef36054149b98ccd1b04f73b937f5e44db8926484795416a):
+  -- unit trust "approved by the Securities Commission as Real Estate Investment Trust or Property Trust Fund, and listed on Bursa Malaysia"
   let eReit := match p.reit with
     | some r => if has co "distributedBp" && kindIs g "reit" && decide (r.minDistBp ≤ num co "distributedBp")
+        && !(co.getObjValD "listed" == Json.bool false)
+        && !(g.raw.getObjValD "listed" == Json.bool false)
+        && !(co.getObjValD "documentationHeld" == Json.bool false)
         && !(r.noDomesticProperty && decide (0 < num co "domesticPropertyHeld")) then
         (if r.exempt then leftOf base0 e1 a1
          else min (leftOf base0 e1 a1) (bpOf (pos (num co "profit")) (min 10000 (num co "distributedBp"))))
@@ -486,6 +492,9 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"groupLossClaimed\":1290000,\"groupStakeBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 903000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"incentiveYear\":1}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 3010000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 4300000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"entityKind\":\"reit\",\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 4300000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"entityKind\":\"reit\",\"listed\":false,\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"entityKind\":\"reit\",\"documentationHeld\":false,\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"charitableDonations\":645000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 150500 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"foreignSourceProfit\":1720000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 1720000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":21500000,\"profit\":4300000,\"employees\":50,\"payroll\":4300000,\"dividendsReceived\":860000,\"foreignDividendsReceived\":516000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":215000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 344000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)

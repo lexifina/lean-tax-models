@@ -104,9 +104,14 @@ def out (c : Canon) : Out :=
   let srsField (i : Nat) (key : String) : Int :=
     intField ((arrField c.raw "adults").getD i Lean.Json.null) key
   -- ITA 1947 s. 10(2)(cb)(i): employer-paid rent is employment income, separate
-  -- from cash wages; it does not enlarge compulsory CPF wages or earned-income relief.
+  -- from cash wages. CPF Board classifies non-cash benefits outside contribution wages.
   -- Held SSO version in force 1–14 Nov 2024, SHA-256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  -- CPF Board, What constitutes wages for CPF contributions (held 26 Nov 2026),
+  -- SHA-256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db.
   let housingBenefit (i : Nat) : Int := pos (srsField i "housingTaxableBenefit")
+  -- IRAS, Earned Income Relief (fetched 27 Nov 2026): "taxable earned income"
+  -- includes employment income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
+  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i
   -- CPF Board, How much CPF contributions to pay (19 Oct 2026): "CPF contributions
   -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
@@ -122,9 +127,9 @@ def out (c : Canon) : Out :=
     | _ => 0
   let others (i : Nat) : List Int := rows.filterMap fun (_, j, _, inc) => if j ≠ i then some inc else none
   let baseReliefs (a : Adult) (i : Nat) : Int :=
-    let eir := min (eirMax a.age) (earned a)
+    let eir := min (eirMax a.age) (earnedForRelief i a)
     let cpf := if cpfMember i then cpfAnnual a.age a.wages else 0
-    let sp := if c.isCouple ∧ c.married ∧ earned a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
+    let sp := if c.isCouple ∧ c.married ∧ earnedForRelief i a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
     eir + cpf + sp + pos (srsField i "srsRelief")
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
   -- the total claim amounts must not exceed $4,000 (QCR) ... for each child" (IRAS QCR page, sha256
