@@ -1,5 +1,6 @@
 import NOTax.Years
 import NoGlobal.InboundPosting
+import NoGlobal.RepresentativeExpenses
 
 /-!
 # NOTax.Household: the canonical household (contract) mapped onto Norwegian returns
@@ -195,7 +196,8 @@ def persons (c : Canon) : List PersonIn :=
   let mk (a : Adult) (idx : Nat) (i d b g r di ip gf f : Int) (bsuK nwK apK : String) : PersonIn :=
     let raw := rawAdults[idx]?.getD Json.null
     let (nonTaxable, wageRate) := NoGlobal.InboundPosting.wageAssessment c.year a raw
-    let taxableWages := a.wages - nonTaxable
+    let verifiedWages := NoGlobal.RepresentativeExpenses.netOfVerifiedRefund c.year a.wages raw
+    let taxableWages := verifiedWages - nonTaxable
     let declaredProductLevyIncome := if c.year == 2025 || c.year == 2026 then
       (raw.getObjValAs? Int "noProductLevyFishingPersonIncome").toOption.getD 0 else 0
     let unionDues := householdUnionDuesDeduction c.year taxableWages a.selfEmployment raw

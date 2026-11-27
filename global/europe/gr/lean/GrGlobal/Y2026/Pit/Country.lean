@@ -83,19 +83,10 @@ def out (args : List String) (c : Canon) : Out :=
   let s (f : Calc → Int) := sumBy (ks.map f)
   let kids := dependants c
   -- child benefit family: spouses together; an unmarried couple's children belong to the declaring parent alone
-  -- Convention (--euromod, ν. 4512/2018 art. 214 par. 3): EUROMOD assigns the child to the lower-income parent of an
-  -- unmarried couple for the A21 equivalence scale (EUROMOD Greece country report, convention section).
-  let benefitParentIdx : Nat :=
-    if args.contains "--euromod" then
-      match c.adults with
-      | a0 :: a1 :: _ =>
-        if a0.wages + a0.pension + a0.selfEmployment ≤ a1.wages + a1.pension + a1.selfEmployment then 0 else 1
-      | _ => childrenWith c
-    else childrenWith c
   let (parents, fam) : Nat × Int :=
     if c.isCouple && c.married then (2, sumBy (pk.map fun (p, k) => benefitIncome p k))
     else if c.isCouple then
-      (1, match pk[benefitParentIdx]? with | some (p, k) => benefitIncome p k | none => 0)
+      (1, match pk[childrenWith c]? with | some (p, k) => benefitIncome p k | none => 0)
     else (1, sumBy (pk.map fun (p, k) => benefitIncome p k))
   let regularBen := childBenefit parents kids fam
   -- ν. 4917/2022 art. 54(5): “το μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
