@@ -67,12 +67,26 @@ inconsiderable extent (Class J, occupational injuries only). On the 52-equal-wee
 convention, weekly pay < €38 iff annual wages < 52 * 38 (€1,976). -/
 def prsiClassJThresholdYear : Int := 52 * 38
 
--- SWCA 2005 ss. 3(1)(a),(c), 12(1)(a)-(b), Sch. 1 Pt. 2 para. 5 & S.I. No. 312/1996 arts. 88(1), 90:
--- under age 16 (occupational injuries only) or < EUR 38/week (inconsiderable extent) is Class J.
+-- SWCA 2005 ss. 3(1)(a),(c), 12(1)(a)(i)-(ii) (substituted by SW(MP)A 2023 s. 30), Sch. 1 Pt. 2 para. 5 &
+-- S.I. No. 312/1996 arts. 88(1)(a),(c), 90 (art. 88(1)(a) substituted by S.I. No. 34/2024 art. 3(b), eff. 1 Jan 2024):
+-- Class J applies to employment: (1) under age 16 (s. 12(1)(a)(i)); (2) < EUR 38/week (art. 90);
+-- (3) attained age 70 (art. 88(1)(a)(ii)); (4) attained pensionable age (66) and born before 1 Jan 1958
+-- (explicit iePrsiBirthYear < 1958, or implied mathematically when year - age <= 1957: age >= 68 in 2025, >= 69 in 2026);
+-- (5) attained pensionable age (66) and awarded State pension (contributory) (art. 88(1)(a)(ii)).
+-- Persons aged 66-69 born on/after 1 Jan 1958 without an SPC award continue in Class A under s. 12(1)(a)(ii).
 def isHouseholdClassJ (year : Int) (h : Canon) (i : Nat) (w : Int) : Bool :=
-  let under16 := match h.adults[i]? with | some a => a.age < 16 | none => false
+  let ageClassJ := match h.adults[i]? with
+    | some a =>
+      if a.age < 16 || a.age ≥ 70 then true
+      else if a.age ≥ IeTax.prsiAgeLimit then
+        let spcAwarded := IeTax.statePensionContributoryAwarded h i == some true
+        let bornPre1958 := year - (a.age : Int) ≤ 1957 ||
+          (match IeTax.prsiBirthYear h i with | some b => b < 1958 | none => false)
+        spcAwarded || bornPre1958
+      else false
+    | none => false
   IeTax.prsiClassJEmployment h i ||
-    ((year == 2025 || year == 2026) && 0 < w && (w < prsiClassJThresholdYear || under16))
+    ((year == 2025 || year == 2026) && 0 < w && (w < prsiClassJThresholdYear || ageClassJ))
 
 /-- SI312/1996 art.88(2)(a)(ii), amended by SI534/2024 art.4, Table19:
 "0.6 percent" from 1Oct2024, "0.7 percent" from 1Oct2025,
@@ -254,5 +268,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard prsiEmployerJ 2026 1500 == 11
 #guard prsiEmployerJCompany 2025 500 1 == 3 && prsiEmployerJCompany 2026 500 1 == 3
 #guard prsiEmployerJCompany 2025 1000 2 == 6 && prsiEmployerJCompany 2026 1000 2 == 7
+-- SWCA 2005 s. 12(1)(a)(i)-(ii) (SW(MP)A 2023 s. 30), S.I. No. 312/1996 art. 88(1)(a) (S.I. No. 34/2024 art. 3(b)):
+#guard !isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 65, wages := 30000 }] } 0 30000
+#guard !isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 66, wages := 30000 }] } 0 30000
+#guard isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 68, wages := 30000 }] } 0 30000
+#guard isHouseholdClassJ 2026 { id := "g", year := 2026, adults := [{ age := 69, wages := 30000 }] } 0 30000
+#guard isHouseholdClassJ 2026 { id := "g", year := 2026, adults := [{ age := 70, wages := 30000 }] } 0 30000
+#guard isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 67, wages := 30000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", 67), ("wages", 30000), ("iePrsiBirthYear", 1957)]])] } 0 30000
+#guard !isHouseholdClassJ 2025 { id := "g", year := 2025, adults := [{ age := 67, wages := 30000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", 67), ("wages", 30000), ("iePrsiBirthYear", 1958), ("ieStatePensionContributoryAwarded", false)]])] } 0 30000
+#guard isHouseholdClassJ 2026 { id := "g", year := 2026, adults := [{ age := 67, wages := 30000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", 67), ("wages", 30000), ("iePrsiBirthYear", 1959), ("ieStatePensionContributoryAwarded", true)]])] } 0 30000
 
 end IeGlobal.Social

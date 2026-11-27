@@ -57,6 +57,25 @@ def eur (x : Int) : Int := 100 * x
 /-- The tax year: 2022-2025 are modelled (`years.json`); other years are computed with the nearest one. -/
 def yearOf (c : Canon) : Nat := max 2022 (min 2025 c.year)
 
+/-- Actual history for an ordinary adult proprietor active throughout the year, with no
+insurance interruptions or pension/disability exception. All four required fields must be present.
+ZSP§139(2),§21(1),(2)2025,§293gma2026; filing extension is a factual deadline status.
+History profits are adjusted pre-contribution bases in EUR; current health remains current-year.
+Missing history leaves the explicitly disclosed steady-income estimate. -/
+def socialHistoryOf (r : Lean.Json) : Option SeSocialHistory := do
+  let j ← match r.getObjVal? "skSocialHistory" with
+    | .ok (.obj o) => some (Lean.Json.obj o)
+    | _ => none
+  let earlier ← jInt? j "earlierProfit"
+  let prior ← jInt? j "priorProfit"
+  let receipts ← jInt? j "priorReceipts"
+  let insured ← jBool? j "insuredJanuary"
+  return { earlierProfit := eur earlier
+           priorProfit := eur prior
+           priorReceipts := eur receipts
+           insuredJanuary := insured
+           extendedReturn := (jBool? j "extendedReturn").getD false }
+
 def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
   let r := arrAt c.raw "adults" i
   let (rec, prof) := match jInt? r "skReceipts" with
@@ -73,6 +92,7 @@ def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
         | _ => none
     | _ => none
   { wages := eur a.wages, receipts := rec, profit := prof, pension := eur a.pension,
+    socialHistory := if yearOf c = 2025 then socialHistoryOf r else none,
     employmentDaysByMonth := employmentDays,
     dds := eur ((jInt? r "skDds").getD 0), year := yearOf c,
     healthAllowanceExcludedDays := (jInt? r "skHealthAllowanceExcludedDays").getD 0,
@@ -126,7 +146,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "incomeTax_cents" h.incomeTax, Out.d "taxBeforeBonus_cents" h.taxBeforeBonus,
       Out.d "taxable_cents" h.taxable, Out.d "bonus_cents" h.bonus, Out.d "contributions_cents" h.contributions,
       Out.d "pridavok_cents" h.pridavok, ("persons", Json.arr (h.persons.map personJson).toArray)])
-    (unsupported := ["SZČO contributions in steady state (this year's income stands for last year's)",
+    (unsupported := ["SZČO social: actual prior returns and January insurance status require per-adult skSocialHistory (earlierProfit, priorProfit, priorReceipts, insuredJanuary, extendedReturn); absent or incomplete history uses a steady-income estimate, which cannot represent differing current income with identical prior returns; supported history is an ordinary adult proprietor active all year, with no interruptions or pension/disability exception",
       "health 2022-2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum bases use published2025/2026 amounts; monthly employment duration uses skEmploymentDaysByMonth; state-payer days and business interruptions require further facts; earlier-year SZČO minimum indexing remains incomplete",
       "tax losses and their carry-forward (§ 30) not modelled; a negative business base is set to 0",
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",

@@ -491,7 +491,9 @@ def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
       let lawNet := divR .down (nthD r1.nets i - nthD r1.credits i - 3 * nthD r1.unusedDividendCredit i) 100
       gis lawNet (pos (intField a "oasPension")) combinedEarned
     else 0)
-  r1.ben - r0.ben + gisV
+  -- OASA ss. 3(1), 7(2): a supplied OAS pension is a paid benefit as well as taxable income.
+  let oasV := isum ((adultsOf c).map fun a => pos (intField a "oasPension"))
+  r1.ben - r0.ben + gisV + oasV
 
 def wrapFam (f : Family) : Family :=
   if f.name == "1100 capital income and gains (all disposals) stacked on the 1.x model" then

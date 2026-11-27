@@ -59,6 +59,17 @@ def householdCapital (c : Canon) : Int :=
   topCents c "interest" c.interest + pctOf listedDividendTaxable (topCents c "dividends" c.dividends)
     + topCents c "capitalGains" c.capitalGains + topCents c "rentalIncome" c.rentalIncome
 
+/-- 1341/1990 §3 final-source-taxed interest, a part of aggregate `interest`.
+`fiFinalSourceInterest` is the classified gross EUR amount, not a confirmation
+flag; qualifying resident/product and collected-source-tax facts are required.
+Generic interest is not classified automatically. 484/2012 §2(1), wording920/2024
+in force1.1.2025 and unchanged2026, uses "puhtaan ansiotulon ja puhtaan pääomatulon".
+Source-tax payment accounting and capital-tax deduction interactions remain outside
+this Yle-base rule. Full provenance-/
+def finalSourceInterestOf (c : Canon) : Int :=
+  if c.year != 2025 && c.year != 2026 then 0 else
+  min (pos (topCents c "interest" c.interest)) (pos (topCents c "fiFinalSourceInterest" 0))
+
 /-- National Finland; TyEL395/2006 sections5,72,150,153: comparable
 insured remuneration, not necessarily taxable wages. Official current source
 https://www.finlex.fi/fi/lainsaadanto/2006/395 fetched2026-11-27,
@@ -98,6 +109,7 @@ def yelDailyBaseOf (c : Canon) (i : Nat) (age : Nat) (wages : Int) : Option Int 
 def persons (c : Canon) : List Person :=
   let n := c.adults.length
   let cap := householdCapital c
+  let finalInterest := finalSourceInterestOf c
   let (uc, ue) := unlistedSplit (topCents c "fiUnlistedDividends" 0) (topCents c "fiNetAssets" 0)
   let kids := minors c
   let sole := n == 1
@@ -108,6 +120,7 @@ def persons (c : Canon) : List Person :=
       earnedDiv := if i = 0 then ue else 0,
       capital := (if n = 1 then cap else if i = 0 then half1 cap else half2 cap) + (if i = 0 then uc else 0),
       kids := kids, sole := sole, yel := yel && i = 0,
+      yleExcludedInterest := if n = 1 then finalInterest else if i = 0 then half1 finalInterest else half2 finalInterest,
       pensionWages := pensionBaseOf c i,
       yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year }
 
@@ -233,7 +246,8 @@ def out (c : Canon) : Out :=
       Out.d "childBenefitCents" cb,
       Out.d "municipalRateBp" r.municipal, Out.d "churchRateBp" r.church,
       Out.dBool "spouses" (spouses c),
-      ("persons", Json.arr (rs.map personJson).toArray)] ++ oecdLines c)
+      ("persons", Json.arr (rs.map personJson).toArray)] ++
+      (if finalSourceInterestOf c > 0 then [("yleExcludedFinalSourceInterestCents", toJson (finalSourceInterestOf c))] else []) ++ oecdLines c)
     (unsupported := (if (ypFor c.year).isSome then ["tax years 2022-2024: the deficit credit's first-home increase (131 §, until 2024) "
         ++ "follow the 2025 rules; capital income tax (124 § 2 mom, 785/2012) and eläketulon lisävero (124 § 4 mom, "
         ++ "1510/2016) are the same wording in all four years"] else []) ++ (if c.adults.any (fun a => a.selfEmployment ≠ 0) then
@@ -241,6 +255,8 @@ def out (c : Canon) : Out :=
       else []) ++
       (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then
         ["charitable / pensionContributions: not deductible in this model (TVL 98 a § gifts to universities only)"]
+      else []) ++ (if finalSourceInterestOf c > 0 then
+        ["Final-source-taxed interest: per-payment source-tax accounting and capital-tax deduction interactions are not modelled"]
       else []))
 
 end FiTax
