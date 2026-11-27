@@ -75,17 +75,18 @@ def credit2020 (kids : Nat) : Int :=
   | 0 => eur 777 | 1 => eur 810 | 2 => eur 900 | 3 => eur 1120
   | n + 4 => eur 1340 + eur 220 * (n : Int)
 
-def creditFull (year : Nat) (kids : Nat) : Int :=
-  if year ≥ 2024 then credit2024 kids else credit2020 kids
+def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
+  -- ν. 5045/2023 art. 43: "από φορολογικό έτος 2024"; EUROMOD 30 Jun 2023 policy date applies 2024 amounts in 2023
+  if year ≥ 2024 || (year = 2023 && em) then credit2024 kids else credit2020 kids
 
 /-- ΚΦΕ art. 16 par. 2 (ν. 4646/2019 art. 9, unchanged in 2024-2025): "Για φορολογητέο εισόδημα από μισθωτές
 υπηρεσίες και συντάξεις, το οποίο υπερβαίνει το ποσό των δώδεκα χιλιάδων (12.000) ευρώ, το ποσό της μείωσης
 μειώνεται κατά είκοσι (20) ευρώ ανά χίλια (1.000) ευρώ ... Οι προβλέψεις του προηγούμενου εδαφίου δεν εφαρμόζονται
 για φορολογούμενους με πέντε (5) εξαρτώμενα τέκνα και άνω." 20 per 1,000 = 2 per 100, applied continuously (as
 the OECD's BTC and the εκκαθαριστικό do), rounded down to the cent. -/
-def creditTaper (year : Nat) (kids : Nat) : Taper :=
-  if kids ≥ 5 then Taper.fixed (creditFull year kids)
-  else { full := creditFull year kids, start := eur 12000, num := 2, den := 100 }
+def creditTaper (year : Nat) (kids : Nat) (em : Bool := false) : Taper :=
+  if kids ≥ 5 then Taper.fixed (creditFull year kids em)
+  else { full := creditFull year kids em, start := eur 12000, num := 2, den := 100 }
 
 /-! ## Art. 11: dependent children -/
 

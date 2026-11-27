@@ -847,7 +847,7 @@ private inductive MineralClass where
   deriving Repr, DecidableEq
 
 private def classifyMineral (s : String) : Option MineralClass :=
-  match s.trim.toLower with
+  match (String.ofList (s.toList.filter (!Char.isWhitespace ·))).toLower with
   | "copper" | "cu" => some .copper
   | "cobalt" | "co" | "vanadium" | "v" => some .cobaltVanadium
   | "base" | "basemetal" | "basemetals" | "base_metal" | "base_metals"
@@ -1015,23 +1015,23 @@ def mineralRoyalty : Family :=
 -- 1. Copper incremental schedule (s. 68 (2)):
 --    P=$3,500 -> 4% (K10,000,000 -> K400,000); P=$5,000 -> 4.5% (K10,000,000 -> K450,000);
 --    P=$9,000 -> $595/$9,000 (K22,500,000 -> K1,487,500); USD+tonnes+fxRates.USD=25 -> identical K1,487,500
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000,"normPriceUsd":3500}]}}") []).map (·.due)) == [400000]
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000,"normPriceUsd":5000}]}}") []).map (·.due)) == [450000]
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1c","year":2026,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":22500000,"normPriceUsd":9000}]}}") []).map (·.due)) == [1487500]
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1d","year":2025,"entity":"company","fxRates":{"USD":25},"company":{"minerals":[{"mineral":"copper","tonnes":100,"normPriceUsd":9000}]}}") []).map (·.due)) == [1487500]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr1a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"normValue\":10000000,\"normPriceUsd\":3500}]}}") []).map (·.due)) == [400000]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr1b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"normValue\":10000000,\"normPriceUsd\":5000}]}}") []).map (·.due)) == [450000]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr1c\",\"year\":2026,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"normValue\":22500000,\"normPriceUsd\":9000}]}}") []).map (·.due)) == [1487500]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr1d\",\"year\":2025,\"entity\":\"company\",\"fxRates\":{\"USD\":25},\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"tonnes\":100,\"normPriceUsd\":9000}]}}") []).map (·.due)) == [1487500]
 -- 2. Cobalt & vanadium 8 % norm value (s. 68 (3)); other base metals (zinc) 5 % norm value (s. 68 (1) (a))
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr2a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"cobalt","normValue":5000000},{"mineral":"vanadium","normValue":2000000}]}}") []).map (·.due)) == [400000, 160000]
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr2b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"zinc","normValue":4000000}]}}") []).map (·.due)) == [200000]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr2a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"cobalt\",\"normValue\":5000000},{\"mineral\":\"vanadium\",\"normValue\":2000000}]}}") []).map (·.due)) == [400000, 160000]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr2b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"zinc\",\"normValue\":4000000}]}}") []).map (·.due)) == [200000]
 -- 3. Energy & industrial minerals 5 % gross value (s. 68 (1) (b)); gemstones 6 % gross value (s. 68 (1) (c)); precious metals (gold) 6 % norm value (s. 68 (1) (d))
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr3a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"coal","grossValue":3000000},{"mineral":"limestone","grossValue":1000000}]}}") []).map (·.due)) == [150000, 50000]
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr3b","year":2026,"entity":"company","company":{"minerals":[{"mineral":"emerald","grossValue":2500000},{"mineral":"gold","normValue":6000000}]}}") []).map (·.due)) == [150000, 360000]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr3a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"coal\",\"grossValue\":3000000},{\"mineral\":\"limestone\",\"grossValue\":1000000}]}}") []).map (·.due)) == [150000, 50000]
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr3b\",\"year\":2026,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"emerald\",\"grossValue\":2500000},{\"mineral\":\"gold\",\"normValue\":6000000}]}}") []).map (·.due)) == [150000, 360000]
 -- 4. Exemptions (s. 72 (1) remitted, s. 72 (2) assaySample, s. 68 (5) royaltyPaid) -> []; missing copper price / FX -> [] + Incomplete note; absent -> [] & 0 notes
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr4a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"gold","normValue":1000000,"remitted":true},{"mineral":"copper","normValue":1000000,"normPriceUsd":9000,"assaySample":true},{"mineral":"cobalt","normValue":1000000,"royaltyPaid":true}]}}") []).map (·.due)) == []
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr4b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000}]}}") []).map (·.due)) == []
-#guard (mineralRoyaltyNotes (vehExcT "{"id":"mr4b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000}]}}")).length == 1
-#guard (mineralRoyaltyNotes (vehExcT "{"id":"mr4c","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","tonnes":100,"normPriceUsd":9000}]}}")).length == 1
-#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr4d","year":2025,"entity":"company","company":{"turnover":1000000,"profit":200000}}") []).map (·.due)) == []
-#guard (mineralRoyaltyNotes (vehExcT "{"id":"mr4d","year":2025,"entity":"company","company":{"turnover":1000000,"profit":200000}}")).length == 0
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr4a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"gold\",\"normValue\":1000000,\"remitted\":true},{\"mineral\":\"copper\",\"normValue\":1000000,\"normPriceUsd\":9000,\"assaySample\":true},{\"mineral\":\"cobalt\",\"normValue\":1000000,\"royaltyPaid\":true}]}}") []).map (·.due)) == []
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr4b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"normValue\":10000000}]}}") []).map (·.due)) == []
+#guard (mineralRoyaltyNotes (vehExcT "{\"id\":\"mr4b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"normValue\":10000000}]}}")).length == 1
+#guard (mineralRoyaltyNotes (vehExcT "{\"id\":\"mr4c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"minerals\":[{\"mineral\":\"copper\",\"tonnes\":100,\"normPriceUsd\":9000}]}}")).length == 1
+#guard ((mineralRoyalty.run [] (vehExcT "{\"id\":\"mr4d\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":200000}}") []).map (·.due)) == []
+#guard (mineralRoyaltyNotes (vehExcT "{\"id\":\"mr4d\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":200000}}")).length == 0
 
 def otherNotesBase (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
