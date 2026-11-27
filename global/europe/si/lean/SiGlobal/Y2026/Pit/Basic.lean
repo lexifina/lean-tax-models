@@ -105,22 +105,46 @@ also employed: insured as s.p. only for the part of full time the employment doe
 contributions are that share of the full ones; fully insured through employment -> the čl. 20 lump sums. The
 flat-rate path keeps its declared `siNormFullTime` input. Before this fix every s.p. paid the full contributions
 whatever the employment. -/
+/- Y2026: ZPIZ-2 NPB 27 čl. 145(4)-(5) (60 % PP / 3,5 PP monthly): Jan 2026 PP = 2.394,92 EUR
+(60 % PP = "1436.95", 3,5 PP = "8382.22", FURS SZ_01_2026.xlsx SHA256 8b03b5eb...); Feb-Dec 2026 SURS 2025 PP = 2.536,03 EUR
+(60 % PP = "1521.62", 3,5 PP = "8876.11", FURS SZ_02_2026.xlsx SHA256 50078cda... & SZ_7_2026.xlsx SHA256 b387e702...).
+Side-occupation lump sums for 2026 (FURS "Plačevanje pavšalnih prispevkov v letu 2026", owners/SI/sources/fu_Pavsalni_prispevki_2026.docx.gz,
+SHA256 b33f4ae4a5632e8144fdb38d3c95bc07dcabb2db19bb53b427d1505f2004889f; Sklep Ur. l. RS 13/2026, 6. člen):
+PIZ "49,15 EUR mesečno" (Jan-Mar 2026) & "52,05 EUR mesečno" (from 1.4.2026); ZZ "13,63 EUR in 40,90 EUR mesečno";
+DO "6,43 EUR mesečno" (Oct 2025 PP = 2.572,07 EUR). -/
+def seMinBaseP (p : Person) : Int :=
+  if p.year = 2026 then
+    if p.june30 then 12 * 152162 else if p.startOfYear then 12 * 143695 else 143695 + 11 * 152162
+  else seMinBase
+
+def seMaxBaseP (p : Person) : Int :=
+  if p.year = 2026 then
+    if p.june30 then 12 * 887611 else if p.startOfYear then 12 * 838222 else 838222 + 11 * 887611
+  else seMaxBase
+
+def sideContribP (p : Person) : Int :=
+  if p.year = 2026 then
+    if p.june30 then 12 * (5205 + 1363 + 4090 + 643)
+    else if p.startOfYear then 12 * (4915 + 1363 + 4090 + 643)
+    else 3 * 4915 + 9 * 5205 + 12 * (1363 + 4090 + 643)
+  else sideContribYear
+
 def seContrib (p : Person) : Int :=
-  let full := pct (clamp seMinBase seMaxBase (pos p.se + normProfit p)) (yp p.year).seRate
+  let full := pct (clamp (seMinBaseP p) (seMaxBaseP p) (pos p.se + normProfit p)) (yp p.year).seRate
   if p.se > 0 then
     let s := employmentShare p
-    if s ≥ BP then sideContribYear else divR .halfUp (full * (BP - s)) BP
+    if s ≥ BP then sideContribP p else divR .halfUp (full * (BP - s)) BP
   else if p.normRev > 0 ∧ p.normFull then full
-  else if p.normRev > 0 then sideContribYear else 0
+  else if p.normRev > 0 then sideContribP p else 0
 
 /-- The part of the s.p. contributions deductible in the annual base (actual-expense s.p. only), at most the activity
-income: ZDoh-2 čl. 60(1)-(2) (in force for 2025): "Če je davčna osnova negativna, zavezanec izkaže izgubo. Izgubo lahko
+income: ZDoh-2 čl. 60(1)-(2) (in force for 2025 & NPB 36 for 2026): "Če je davčna osnova negativna, zavezanec izkaže izgubo. Izgubo lahko
 zavezanec pokriva z zmanjšanjem davčne osnove od dohodka iz dejavnosti v naslednjih petih letih" — a loss of the
 activity is carried forward against activity income only, never set against wages or pensions (cap added 2026-11-21;
 the carry-forward itself is not modelled: one year). -/
 def seContribDeductible (p : Person) : Int :=
   if p.se > 0 then
-    let c := if p.normRev > 0 then min (seContrib p) (pct (clamp seMinBase seMaxBase (pos p.se)) (yp p.year).seRate) else seContrib p
+    let c := if p.normRev > 0 then min (seContrib p) (pct (clamp (seMinBaseP p) (seMaxBaseP p) (pos p.se)) (yp p.year).seRate) else seContrib p
     min c p.se
   else 0
 
@@ -199,7 +223,9 @@ def capitalTax (p : Person) (holding : Int) : Int :=
   pct (pos (p.interest - interestExempt)) capitalRate + pct (pos p.dividends) capitalRate
     + pct (pos p.gains) (gainsRate holding) + pct (pos p.rent - pct (pos p.rent) rentCostPct) (rentRateY p.year)
 
-def normTax (p : Person) : Int := pct (normProfit p) normTaxRate
+def normTax (p : Person) : Int :=
+  if p.year ≥ 2026 then (if p.normFull then normSchedFull26 else normSchedPart26).tax Rule.unitHalfUp (normProfit p)
+  else pct (normProfit p) normTaxRate
 
 /-- Total of the čl. 114 child allowances for `n` children. -/
 def childTotal (n : Nat) : Int := ((List.range n).map childAmount).foldl (· + ·) 0
@@ -385,7 +411,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "loss of an actual-expense s.p. (contributions above the activity income) carried forward (ZDoh-2 čl. 60): not modelled, the year only"] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": schedule, general/child/dependant/age/young allowances, employee rate, OZP, s.p. rate and child benefit are year-specific; flat-rate expenses (čl. 59) and the rent rate (čl. 135.č) follow the dated ZDoh-2 versions; pension credit, capital and flat-rate s.p. rates are unchanged from 2025 in those versions; s.p. minimum/maximum bases (60 % / 350 % of the SURS average wage) and the side-occupation lump sums use 2025 values (not cited per year)"] else []) ++
       -- Y2026: what the 2026 year does not read
-      (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and2025 tables January-February under the stationary annual illustration; incomplete for application/renewal dates and the July2026 lone-parent definition. FURS Lestvica2026 (schedule and allowances,A); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); OZP 2026 read (37,17 EUR Jan-Feb, 39,36 EUR from 1 March 2026, Ur. l. RS 16/2026); not read for 2026, 2025 values kept (incomplete): minimum wage, s.p. rate and bases, flat-rate expenses"] else []) ++
+      (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and 2025 tables January-February under the stationary annual illustration; incomplete for application/renewal dates and the July 2026 lone-parent definition. FURS Lestvica 2026 (schedule and allowances); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); OZP 2026 read (37,17 EUR Jan-Feb, 39,36 EUR from 1 March 2026, Ur. l. RS 16/2026); 2026 minimum wage (1.481,88 EUR, GOV.SI / ZMinP, A), s.p. rate (40,20 %) & monthly PP bases / side-occupation lump sums (FURS SZ_01..07_2026 & Pavsalni_prispevki_2026), and flat-rate s.p. expenses & 20 % / 35 % progressive schedule (ZPZR Ur. l. RS 91/25, 32/26 čl. 6-7 & ZDoh-2 NPB 36 čl. 59) read; ZPZR čl. 6 prior-two-year turnover entry caps / 5-year re-entry cooldown and ZPIZ-2 čl. 145(2),(6) prior-year profit base reference not modelled"] else []) ++
       (if c.year == 2022 && !oecd && !euromod then ["2022: January-February child benefit at the March-2022 amounts (the 2021 table was not fetched)"] else []))
 
 def out (c : Canon) : Out := outWith [] c
@@ -404,5 +430,14 @@ def country : Country :=
 #guard seContribDeductible { wages := 4520300, se := 15100 } = 15100
 #guard seContrib { se := 1500000 } = 675941
 #guard seContrib { wages := 766632, se := 1500000 } = 337971
+
+-- Y2026 (ownsi) guards: 2026 s.p. minimum base (1436,95 + 11 * 1521,62 = 18 174,77 EUR) * 40,20 % = 7 306,26 EUR;
+-- 2026 side-occupation lump sum = 1 347,42 EUR; 2026 ZPZR čl. 7(1) progressive 20 % / 35 % flat-rate s.p. final tax.
+#guard seContrib { year := 2026, se := 1500000 } = 730626
+#guard seContrib { year := 2026, wages := 2000000, se := 15100 } = 134742
+#guard normTax { year := 2025, normRev := 15000000, normFull := true } = 2040000
+#guard normTax { year := 2026, normRev := 12000000, normFull := true } = 1440000
+#guard normTax { year := 2026, normRev := 15000000, normFull := true } = 2490000
+#guard normTax { year := 2026, normRev := 6000000, normFull := false } = 1010000
 
 end SiTax26

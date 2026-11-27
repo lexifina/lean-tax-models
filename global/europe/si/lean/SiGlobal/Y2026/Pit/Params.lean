@@ -126,8 +126,11 @@ def sideContribYear : Int := 3 * 4628 + 9 * 4915 + 12 * (1266 + 3797) + 6 * 597
 (fetched 2026-11-21, sha256 c1524aa3…; 2025 also in
 the ministry's notice of 24.1.2025 "bruto minimalna plača znašala 1.277,72 evra", sha256 c3a480b6…). Official
 secondary source for the amount. Used only for the convention of `Basic.employmentShare`. -/
+-- Y2026: 2026 gross minimum wage "od 1. januarja 2026 do 31. decembra 2026: 1.481,88 evra"
+-- (ZMinP, PISRS ZAKO5861; GOV.SI "Minimalna plača", https://www.gov.si/teme/minimalna-placa/, version 1.7.2026,
+--, SHA256 c1524aa309ef0f514fa721a17c8fe40547c5ddb476656410210af9459ae485a1).
 def minWageMonth (y : Nat) : Int :=
-  if y ≤ 2022 then 107443 else if y = 2023 then 120336 else if y = 2024 then 125390 else 127772
+  if y ≤ 2022 then 107443 else if y = 2023 then 120336 else if y = 2024 then 125390 else if y ≥ 2026 then 148188 else 127772
 
 /-! ## Flat-rate expenses (normirani odhodki), ZDoh-2 čl. 59 as amended by ZDoh-2AB (from 2025) -/
 
@@ -136,8 +139,15 @@ def normFullCap : Int := 6000000
 /-- čl. 59(2): otherwise 80 % up to 12.500 € and 40 % of revenue between 12.500 and 30.000 €. -/
 def normPartCap1 : Int := 1250000
 def normPartCap2 : Int := 3000000
-/-- čl. 135.a: "po stopnji 20 % in se šteje kot dokončen davek". -/
+/-- čl. 135.a: "po stopnji 20 % in se šteje kot dokončen davek" (in force through 2025). -/
 def normTaxRate : Int := 2000
+/-- Y2026: ZPZR (Ur. l. RS 91/25 in 32/26 – ZPZR-A, PISRS ZAKO9359 NPB 1,
+https://pisrs.si/api/rezultat/neuradno-precisceno-besedilo/486187352/details,
+SHA256 98ab1db478a6b6e41444cffecef5aeea8876ce9ea4a6e5330f3f9d6c8a6860e3), 7. člen (1), (3) & 21. člen (2) (for tax years
+from 1.1.2026): "Ne glede na 135.a člen ZDoh-2": full-time self-employed (>= 9 months / 75 % hours) "do 72.000: 20 %;
+nad 72.000: 14.400 + 35 % nad 72.000"; otherwise "do 33.000: 20 %; nad 33.000: 6.600 + 35 % nad 33.000". -/
+def normSchedFull26 : Schedule := Schedule.ofList [(0, 2000), (7200000, 3500)]
+def normSchedPart26 : Schedule := Schedule.ofList [(0, 2000), (3300000, 3500)]
 
 /-! ## Capital and rental income (final taxes, not in the annual base: čl. 131.a) -/
 
