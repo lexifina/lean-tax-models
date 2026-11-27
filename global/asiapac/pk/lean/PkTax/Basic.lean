@@ -47,10 +47,14 @@ clause (8), the old pension exemption): "pension received by an individual from 
 pension income". The former-employer pension table says "Where the amount of pension received does not exceed rupees
 ten million: 0% of the amount" and "Where the amount of pension received exceeds rupees ten million: 5% of the amount
 exceeding rupees ten million". Under s. 12(2A)(ii), a person who "continues to work for former employer or its
-associate" is taxed under Division I clause (1) or (2), as applicable; the model input has no flag for that status.
+associate" is taxed under Division I clause (1) or (2), as applicable. adult.pkContinuesFormerEmployer
+is the employment-status declaration; mixed pension employment statuses require further facts.
 FBR, Income Tax Ordinance amended to 31.07.2025, tax year 2026, s. 12(2A) and First Schedule Part I Division I,
 https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf,
-SHA-256 87e66ffa92d678229ff5fc55dcf322c39df2487cb0a411aac165aa721039df74. -/
+SHA-256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812.
+The quoted s.12(2A)(i)-(ii) is retained for tax year 2027 in FBR30.06.2026,
+https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf,
+SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. -/
 def pensionSched : Schedule := Schedule.ofList [(0, 0), (10000000, 500)]
 def pensionTax (age : Nat) (pension : Int) : Int :=
   if age < 70 then pensionSched.tax r219 pension else 0
@@ -356,7 +360,7 @@ def compute (c : Canon) : Out :=
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       -- ITO7B/151/DivisionIIIA: profitOnDebtNotes above states the actual declared source and unsupported scope.
       (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. The new former-pension credit also requires a complete pension-only profile, with no other separately assessed income or allowances; missing or false declaration leaves it unclaimed. Mixed former-pension profiles are not computed under the new credit path because complete section 63 A/B amounts are not available. Existing wage/business/continued-employment qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++
-      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): adult.pkContinuesFormerEmployer declares that the supplied pension is from an employer or associate for whom the adult continues to work; true uses ordinary Division I rates. The default false treats it as a former-employer pension. Mixed pension employment statuses and independent eligibility verification are not computed"] else []) ++
+      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): adult.pkContinuesFormerEmployer declares that the supplied pension is from an employer or associate for whom the adult continues to work; true uses ordinary Division I rates. The default false treats it as a former-employer pension. Mixed pension employment statuses and independent eligibility verification are not computed. Statutory pension year2026, FBR ITO31July2025 section12(2A); held official source SHA2563eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812"] else []) ++
       ["provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def country : Country :=

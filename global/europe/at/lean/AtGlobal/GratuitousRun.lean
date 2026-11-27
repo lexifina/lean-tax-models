@@ -4,17 +4,22 @@ import AtGlobal.HealthSettlement
 
 namespace AtGlobal.GratuitousRun
 open Lean TaxKernel TaxKernel.Global
-private def rentalLossLine (line : String) (lawDate : Option String) (profile : CanonGlobal) : String :=
+private def annualConfirmationLine (line : String) (lawDate : Option String) (profile : CanonGlobal) : String :=
   let nested := profile.raw.getObjVal? "household"
   let home := nested.toOption.getD profile.raw
-  if !boolField home "atRentalCurrentLossOffsetConfirmed" then line else
+  let adults := arrField home "adults"
+  let hasTrade := adults.any (fun adult => boolField adult "atCombinedSocialCeilingConfirmed")
+  if !boolField home "atRentalCurrentLossOffsetConfirmed" && !hasTrade then line else
   let selected := lineWhen lawDate profile
   let stated := fun (record : Json) => (record.getObjValD "year").getInt?.toOption
   let sameYear := fun (record : Json) => !(record.getObjVal? "year").isOk || stated record == some (selected.year : Int)
-  -- EStG § 2 Abs. 1, 2: the loss is confirmed for its stated assessment year, before a dated route rewrites it.
+  -- EStG § 2(1),(2); GSVG §§ 35a, 35b: these confirmations concern the stated year only.
   if selected.year == selected.eventYear && ((stated profile.raw).isSome || (stated home).isSome) &&
       sameYear profile.raw && sameYear home then line else
-    let limitedHome := home.setObjVal! "atRentalCurrentLossOffsetConfirmed" (.bool false)
+    let limitedHome := if boolField home "atRentalCurrentLossOffsetConfirmed" then
+      home.setObjVal! "atRentalCurrentLossOffsetConfirmed" (.bool false) else home
+    let limitedHome := if !hasTrade then limitedHome else limitedHome.setObjVal! "adults" (.arr (adults.map fun adult =>
+      if boolField adult "atCombinedSocialCeilingConfirmed" then adult.setObjVal! "atCombinedSocialCeilingConfirmed" (.bool false) else adult))
     (if nested.isOk then profile.raw.setObjVal! "household" limitedHome else limitedHome).compress
 
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)
@@ -25,7 +30,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   if !t.isEmpty then
     let parsed := (Json.parse t >>= parseGlobal).toOption
     let selected := (parsed.map (Gratuitous.selectParsed dm lawDate)).getD dm
-    let scopedLine := (parsed.map (rentalLossLine t lawDate)).getD t
+    let scopedLine := (parsed.map (annualConfirmationLine t lawDate)).getD t
     let result := guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) scopedLine
     o.putStrLn (match parsed with
       | some profile => HealthSettlement.supplement lawDate profile (EmployerDz.supplement args lawDate profile result)

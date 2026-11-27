@@ -773,13 +773,45 @@ def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
     else []
   | _ => []
 
+-- Loi coordonnée du 14 juillet 1994 art. 191, al. 1er, 7°:
+-- «une retenue de 3,55 % effectuée sur les pensions légales,
+-- réglementaires ou statutaires de vieillesse, de retraite, d'ancienneté,
+-- de survie». Official Justel consolidation fetched 27 November 2026 UTC:
+-- https://www.ejustice.just.fgov.be/eli/loi/1994/07/14/1994071451/justel
+-- Held SHA256 8b1c428d72952b6e6d5a962f630f6253edffe84f92c687e0d8e0341199e2fe62.
+-- Applies in income years 2025 and 2026. The explicit household input
+-- certifies one Belgian statutory old-age pensioner, twelve gross payments,
+-- full domestic health coverage and full-rate withholding above any floor.
+-- Other pension types, threshold transitions and partial years need their
+-- own facts; the separate PIT treatment of this withheld amount is not
+-- established by this social charge.
+def pensionHealthCharges (g : CanonGlobal) : List Charge :=
+  let key := "bePensionHealthFullRateStatutoryOldAgeConfirmed"
+  let confirmed := (g.raw.getObjValAs? Bool key).toOption.getD false ||
+    (match g.raw.getObjVal? "household" with
+     | .ok h => (h.getObjValAs? Bool key).toOption.getD false
+     | .error _ => false)
+  if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
+  match g.household.adults with
+  | [a] =>
+    if a.pension > 0 && a.wages == 0 && a.selfEmployment == 0 then
+      [charge .sscEmployee "Retenue assurance soins de santé sur pension légale"
+        a.pension id (fun p => divR .halfUp (355 * p) 10000)
+        (event := s!"twelve gross pension payments, {g.year}")
+        (level := .social) (bearer := .withheld)
+        (statute := "L14July1994art191al1(7):3.55percentoncoveredstatutoryoldagepension;certifiedfullrate12months,domesticcoverage,noexemption;income2025and2026")]
+    else []
+  | _ => []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
        householdCharges g ++ companyCharges g },
    { name := "2300 principal independent contributions", covers := [.sscSelf],
-     run := fun args g prev => principalIndependentCharges g ++ secondaryIndependentCharges g }]
+     run := fun args g prev => principalIndependentCharges g ++ secondaryIndependentCharges g },
+   { name := "2100 statutory pension health withholding", covers := [.sscEmployee],
+     run := fun args g prev => pensionHealthCharges g }]
 
 def absent : List Absent :=
   []

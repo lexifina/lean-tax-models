@@ -297,7 +297,21 @@ def compute (literal : Bool) (c : Canon) : Out :=
   let allocationFlag := match c.raw.getObjVal? "inInvestmentIncomeByAdultConfirmed" with
     | .ok (.bool true) => true | _ => false
   let total (k : String) : Int := sumInts (investments.toList.map fun a => intField a k)
-  let allocated := c.year == 2026 && allocationFlag && n > 0 && investments.size == n &&
+  /- FY2025-26 individual assessment, Income-taxAct1961s56(1),s115BAC(1A):
+  CBDT "Salaried Individuals for AY2026-27", versionAY2026-27 held27November2026,
+  https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1
+  SHA2563e208695b9c199627a7789617f018504271830f920ae589632df265bdfe2f9f8.
+  "ITR-1 (SAHAJ) - Applicable only for Individual"; "Other sources (Interest, Family Pension, Dividend etc.)".
+  Route final assessed ordinary interest to the confirmed taxpayer amounts instead of
+  replacing them with equal household shares. No rate or ownership determination is introduced.
+  For2025 this route is limited to interest-only investment allocations, no capital gains,
+  no agricultural income and no business losses. Ownership, transfer and clubbing facts
+  must already be reflected in the confirmed final amounts; they are not derived here. -/
+  let interestAllocation2025 := c.year == 2025 && c.dividends == 0 && c.rentalIncome == 0 &&
+    c.capitalGains == 0 && (arrField c.raw "adults").all (fun a =>
+      intField a "agriculturalIncome" == 0 && intField a "farmIncome" == 0 &&
+      intField a "selfEmployment" >= 0)
+  let allocated := (c.year == 2026 || interestAllocation2025) && allocationFlag && n > 0 && investments.size == n &&
     investments.toList.all (fun a => intField a "interest" ≥ 0 && intField a "dividends" ≥ 0 && intField a "rentalIncome" ≥ 0) &&
     total "interest" == c.interest && total "dividends" == c.dividends && total "rentalIncome" == c.rentalIncome
   let sharedOther := if c.year == 2026 then pos (intField c.raw "inSharedOtherIncome") else 0
@@ -418,8 +432,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
              intField a "inAssessedHousingPerquisite" < 0
          | _ => false)) then
         ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
-      (if c.year == 2026 && allocationFlag && !allocated then
-        ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household interest, dividends and statutory rental annual value; allocation not applied"] else []) ++
+      (if (c.year == 2025 || c.year == 2026) && allocationFlag && !allocated then
+        ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household totals;2025 supports only interest investment income without capital gains, agricultural income or business losses; allocation not applied"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++

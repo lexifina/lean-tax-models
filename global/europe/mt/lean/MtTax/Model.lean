@@ -966,12 +966,12 @@ def outWith (args : List String) (c : Canon) : Out :=
     { c with adults := classified.map fun (adult, award) => { adult with pension := adult.pension - award } }
   let o := applicableComputation forTax (if args.contains "--euromod" then euromodOptions forTax else options forTax)
   let nonresident := nonresidentBase? c
+  let nonresidentRent := if nonresident.any (·.2) then assessmentCents (rentalCharge c o).finalCents else 0 -- Cap. 123 art. 31D(2)-(3); S.L. 123.20 r. 2(ii).
   let r : Result := match nonresident with
     | none => compute forTax o
     | some (base, ordinary) =>
       let cents := if ordinary then assessmentCents (nonresidentTaxCents base) else 0
-      let finalRent := if ordinary then assessmentCents (rentalCharge c o).finalCents else 0 -- Cap. 123 art. 31D(2)-(3): separately assessed.
-      { incomeTaxCents := cents + finalRent, progressiveCents := cents, partTimeCents := 0, chargeable := [base],
+      { incomeTaxCents := cents + nonresidentRent, progressiveCents := cents, partTimeCents := 0, chargeable := [base],
         tables := [], prsUsed := 0 : Result }
   let oth := other c o
   let ss := c.adults.map (projectedSocialY c.year)
@@ -1045,7 +1045,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                   | some (_, true) => "ordinary nonresident (art. 56(1)(c))"
                   | some (_, false) => "nonresident assessment not determined"
                   | none => if r.custodyParentRate then "parent (art. 56(1)(b)(v))" else String.intercalate "; " (r.tables.map Table.name)),
-                Out.d "interestFinalTax" oth.interestWht, Out.d "rentFinalTax" oth.rentFinal,
+                Out.d "interestFinalTax" oth.interestWht, Out.d "rentFinalTax" (if nonresident.isSome then toEuro nonresidentRent else oth.rentFinal),
                 Out.d "partTimeTax" (toEuro r.partTimeCents),
                 Out.d "dividendGrossDeclared" oth.divGross, Out.d "dividendGrossTaxable" r.divTaxable,
                 Out.d "dividendCreditRefundable" (toEuro (r.assessedDivCredit.getD (r.divTaxable * 35))),
