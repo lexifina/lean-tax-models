@@ -9,7 +9,8 @@ import NzTax.Model
   `half2`). Dividends are cash dividends from New Zealand companies, fully imputed (credit 28/72 of the cash).
 * Capital gains: New Zealand has no general capital gains tax; gains on long-held listed shares held as an investor
   are not income (they are reported as untaxed; the bright-line test applies to residential land, not shares).
-* `pension`: taxed as income; at age 65+ it is taken to be NZ Superannuation, which excludes the IETC.
+* `pension`: taxed as income; at age 65+ it is taken to be NZ Superannuation for the default IETC calculation.
+  For 2025 and 2026, `adults[i].nzSuperFullYear: true` declares receipt in every month, independently of age.
 * Children: dependent if under 18 (Working for Families); Best Start for a child aged 0 (first year, no income test,
   born before 1 April 2026) or aged 1-2 (abated).
 * Extra input fields: `adults[i].studentLoan` (bool) adds the student loan repayment to `detail` (not a tax).
@@ -93,6 +94,10 @@ def personsOf (c : Canon) : List PersonIn :=
 
 def nzSuper (x : PersonIn) : Bool := x.age ≥ 65 && x.pension > 0
 
+def adultNzSuperFullYear (c : Canon) (index : Nat) : Bool :=
+  (c.year == 2025 || c.year == 2026) &&
+    boolField ((arrField c.raw "adults").getD index Json.null) "nzSuperFullYear"
+
 def householdCalc (c : Canon) : HouseholdResult :=
   let y2024 := c.year == 2024
   let p := paramsFor c.year
@@ -113,9 +118,11 @@ def householdCalc (c : Canon) : HouseholdResult :=
   let w0 := if y2024 then wff2024 n nb0 nb12 fsi work wages tax else wff p n nb0 nb12 fsi work wages tax
   -- Annual income is treated as a steady weekly rate, as elsewhere in this annual model.
   let w : Wff := { w0 with mftc := w0.mftc * weeks / 52 }
-  let allowed := xs.map fun x => match x.ietcEligibleMonths with
-    | some months => decide (months > 0)
-    | none => decide (w.total = 0) && !nzSuper x
+  let allowed := xs.zipIdx.map fun (personInput, index) =>
+    if adultNzSuperFullYear c index then false -- Income Tax Act 2007 s. LC 13: receipt excludes each month.
+    else match personInput.ietcEligibleMonths with
+      | some months => decide (months > 0)
+      | none => decide (w.total = 0) && !nzSuper personInput
   let ps := (xs.zip allowed).map fun (x, ok) => person p y2024 x ok
   { persons := ps, wff := w, ietcAllowed := allowed }
 

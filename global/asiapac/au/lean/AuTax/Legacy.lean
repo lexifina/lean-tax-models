@@ -54,6 +54,7 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
+      adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",
       capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",
@@ -74,13 +75,19 @@ def personJson (x : Person) (r : PersonResult) : Json := Json.mkObj [
   ("age", Json.num (JsonNumber.fromNat x.age)),
   ("taxableIncome", money r.taxable), ("frankingCredit", money r.frankingCredit),
   ("taxOnTaxableIncome", money r.basicTax), ("lowIncomeTaxOffset", money r.lito),
+  ("seniorTaxOffset", money r.seniorOffset),
   ("incomeTaxAfterOffsets", money r.incomeTax), ("medicareLevy", money r.levy),
   ("medicareLevySurcharge", money r.surcharge), ("division293", money r.div293),
   ("superContributionsTax", money r.contribTax), ("helpRepayment", money r.help),
   ("adjustedTaxableIncome", money r.broadIncome)]
 
 def unsupportedFor (h : Household) : List String :=
-  (if h.persons.any (·.age ≥ 67) then ["seniors and pensioners tax offset (SAPTO) not modelled"] else []) ++
+  (if h.persons.any (fun p => p.age ≥ 67 && !p.seniorRebateEntitled) then
+    ["senior rebate entitlement not declared; age alone does not establish ITAA1936 s.160AAAA conditions"] else []) ++
+  (if h.persons.any (·.seniorRebateEntitled) && (h.year < 2025 || h.year > 2026) then
+    ["senior rebate and levy thresholds for this income year not read"] else []) ++
+  (if coupled h && h.persons.any (·.seniorRebateEntitled) then
+    ["senior rebate spouse transfer, illness separation and changing marital status not modelled"] else []) ++
   (if h.children.any (fun a => a ≥ 16 && a ≤ 19) then ["children 16-19 assumed full-time secondary students"] else []) ++
   (if h.persons.any (·.superContrib > (paramsFor h.year).concessionalCap) then
     ["excess concessional contributions (Div 291) not modelled: contributions capped"] else []) ++

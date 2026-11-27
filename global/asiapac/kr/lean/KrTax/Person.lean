@@ -79,9 +79,10 @@ structure PersonOut where
 /-- The tax of a resident for one choice of `standard` (§59의4⑨: 표준세액공제 excludes 특별소득공제 and 특별세액공제). -/
 def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let soc0 := if p.oecdSocial ∧ p.wages > 0 then socialOecd p.age p.wages p.year else social p.age p.wages p.biz p.year
-  let other := nhiOtherIncome p.biz p.pension (pos p.interest + pos p.dividends)
-  -- 직장가입자: premium on other income above 2천만원; 지역가입자: on all of it (property part not modelled)
-  let soc := if p.wages > 0 then { soc0 with healthOther := healthOnOther other }
+  let finRaw := pos p.interest + pos p.dividends
+  let other := nhiOtherIncome p.biz p.pension finRaw
+  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44② (2천만원 차감 후 비율배분·연금 50% 평가); 지역가입자: §71②·시행규칙 §44③
+  let soc := if p.wages > 0 then { soc0 with healthOther := healthOnOtherAssessed (nhiEmployeeOtherBase p.biz p.pension finRaw) }
     else { soc0 with health := healthSelf other }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages

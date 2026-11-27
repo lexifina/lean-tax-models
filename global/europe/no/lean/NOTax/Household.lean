@@ -32,6 +32,13 @@ private def wagesOutsideInsurance (year : Nat) (adult : Adult) (raw : Json) : In
       adult.pension == 0 && adult.selfEmployment == 0 && 0 < declared && declared <= adult.wages then
     declared else 0
 
+private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : Int :=
+  let cap := if year == 2025 then 83000 else if year == 2026 then 86300 else 0
+  let days := (raw.getObjValAs? Nat "noQualifyingSeafarerDays").toOption.getD 0
+  let wages := (raw.getObjValAs? Int "noQualifyingSeafarerWages").toOption.getD 0
+  if 130 ≤ days && days ≤ 365 && 0 < wages && wages ≤ taxableWages then
+    min cap (wages * 30 / 100) else 0
+
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
@@ -55,6 +62,8 @@ def persons (c : Canon) : List PersonIn :=
       taWageRateOverride := wageRate,
       nonTaxablePostingWages := nonTaxable,
       wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,
+      seafarerDeduction := if a.pension == 0 && a.selfEmployment == 0 then
+        seafarerDeduction c.year (a.wages - nonTaxable) raw else 0,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
