@@ -356,17 +356,35 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- AI 2027 (income 2026), notice dated 03-08-2026:
   -- «réduction de base ... 2.182,06», income limit 29,490; https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/042cb526-403e-4f40-9a45-dbccd0a12583
   -- SHA256 68e22103701c037932ade0dd9b72b0d82cc704585a3dcfe3d46166b28f1c8b23.
-  -- This profile applies only where that base reduction alone extinguishes all State tax.
+  -- Art. 151/1: «Lorsque le revenu imposable est compris entre 10.160 euros ... et
+  -- 14.900 euros ... ces réductions ne sont accordées qu'à concurrence d'une quotité».
+  -- AI 2026 index notice: «réduction additionnelle ... 457,23», limits 19,630 and 28,780.
+  -- AI 2027 index notice: «réduction additionnelle ... 467,87», limits 20,110 and 29,490.
+  -- Fisconet art. 151/1: https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/4d270bea-032f-4f4d-b429-96b999442eeb
+  -- SHA256 1ffe890aa10d6bbff51fcdef51f03774128f527a68f4eaa5f5f4bff833b7f868.
+  -- Full art. 147/151/1 reduction is supported for one pensioner below the indexed full-base limit.
+  -- A joint pure-pension return is covered when the base alone extinguishes all State tax.
   let pensionBase := if c.year == 2025 then 221927 else if c.year == 2026 then 218206 else 0
+  let pensionAddition := if c.year == 2025 then 45723 else if c.year == 2026 then 46787 else 0
+  let pensionAdditionFullLimit := if c.year == 2025 then 1963000 else if c.year == 2026 then 2011000 else 0
   let pensionFullBaseLimit := if c.year == 2025 then 2878000 else if c.year == 2026 then 2949000 else 0
   let purePension := (ads.length == 1 || joint?) &&
     (ads.filter (fun a => a.pension > 0)).length == 1 &&
     ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
     c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
+  let pensionTaxable := sumInts pos0.taxable
+  let pensionSingleLowIncome := purePension && ads.length == 1 && pensionBase > 0 &&
+    pensionTaxable <= pensionFullBaseLimit
   let pensionArt147Zero := purePension && pensionBase > 0 &&
-    sumInts pos0.taxable <= pensionFullBaseLimit && etat <= pensionBase
-  let red := reduit (if pensionArt147Zero then 0 else etat)
+    pensionTaxable <= pensionFullBaseLimit && etat <= pensionBase
+  let additionAtIncome := if pensionTaxable <= pensionAdditionFullLimit then pensionAddition else
+    hu (pensionAddition * pos (pensionFullBaseLimit - pensionTaxable))
+      (pensionFullBaseLimit - pensionAdditionFullLimit)
+  let pensionRelief := if pensionSingleLowIncome then min etat (pensionBase + additionAtIncome)
+    else if pensionArt147Zero then etat else 0
+  let pensionArt147Covered := pensionSingleLowIncome || pensionArt147Zero
+  let red := reduit (etat - pensionRelief)
   let reg := regionalTax red
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest
   let nTaxpayers : Int := if ads.length = 2 then 2 else 1
@@ -409,7 +427,7 @@ def compute (o : Opts) (c : Canon) : Out :=
   let (fam, oldReg) := famiris famIncome (c.children.map (·.age)) mono o.frozenAge P
   let unsupported : List String :=
     (if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
-    (if ads.any (·.pension > 0) && !pensionArt147Zero then ["pension: art. 147 reduction outside the covered zero-liability profile not modelled"] else []) ++
+    (if ads.any (·.pension > 0) && !pensionArt147Covered then ["pension: art. 147 reduction outside the covered pure-pension profile not modelled"] else []) ++
     (if ads.any (·.selfEmployment > 0) then ["self-employed social contributions (INASTI) not modelled"] else []) ++
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++

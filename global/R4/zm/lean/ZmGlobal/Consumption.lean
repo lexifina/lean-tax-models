@@ -36,7 +36,55 @@ def vatX : Vat :=
       | .health | .education | .rent | .financial | .insurance | .water => .exempt
       | _ => .standard }
 
-def vat : Family := R4.vatFamily vatX "Value Added Tax Act Cap. 331 (standard rate 16 %); VAT (Exemption) Order (SI 68 of 2014 as amended) Groups 2 (health), 3 (education), 6 (residential rent), 7 (financial & insurance, corroborated by IPL Act 2015 s. 4 (2)), mains water exempt in 2025; VAT (Zero-Rating) Order (SI 69 of 2014 as amended) Groups 5 (medicines), 6 (books); verbatim in ZRA VAT Liability Guide & 2026 Budget Highlights"
+/-- Zambia VAT statutory & voluntary registration thresholds (2025 & 2026):
+* Value Added Tax Act Cap. 331 s. 8 (1) (a) as substituted by Value Added Tax (Amendment) Act No. 27 of 2023 s. 3
+  (sha256 `1e92fc88396fa1cb80fe2c9b3c03af840a5fdf9c4f0b1f6bd0aaadad43383cbd`):
+  `"taxable supply of goods or services, other than zero-rated supply, made in the Republic in furtherance of a business
+  by a registered supplier eligible for registration under section 28"`.
+* Zambia Revenue Authority, *VAT Guide 2023* (sha256
+  `15c90f92b578ae88c5d2dc4cd76839244cd60cb377640c5ec42e3a18337251f0`, pp. 15-16):
+  - Statutory registration: `"A supplier must apply to register if the value of taxable supplies in the course of
+    business exceeds or is likely to exceed the statutory registration threshold of K800,000.00 in an accounting year."`
+  - Voluntary registration: `"A taxable supplier with annual turnover of less than the statutory registration threshold
+    and has an annual turnover above K400,000 has an option to register under the voluntary registration upon meeting
+    the prescribed conditions."`
+* Unchanged in 2025 (VAT (Amendment) Act No. 23 of 2024, sha256 `582c1a17...`)
+  and 2026 (VAT (Amendment) Act No. 19 of 2025, sha256 `f82dc47c...`; ZRA *2026
+  Budget Highlights* §2.0, sha256 `d921802b...`).
+* Safety invariant: when `company.turnover` is omitted (`<= 0`), ordinary VAT stays ON; when `0 < turnover <= K800 000`,
+  company supplies bear 0 VAT unless voluntarily VAT-registered (`voluntaryVat`/`vatRegistered` true/flag) with
+  `turnover > K400 000`. Above K800 000, statutory registration applies and ordinary VAT is always ON. -/
+def zmVatThreshold : Int := 800000
+def zmVoluntaryVatMin : Int := 400000
+
+private def coBoolOpt (g : CanonGlobal) (k : String) : Bool :=
+  match (g.raw.getObjValD "company").getObjVal? k with
+  | .ok (.bool b) => b
+  | _ => false
+
+def zmCompanyVoluntaryVat (g : CanonGlobal) : Bool :=
+  coBoolOpt g "voluntaryVat" || coBoolOpt g "vatRegistered" ||
+  g.company.flags.contains "voluntaryVat" || g.company.flags.contains "vatRegistered"
+
+def zmCompanyVatLiable (g : CanonGlobal) : Bool :=
+  let t := g.company.turnover
+  if t ≤ 0 then true
+  else if t > zmVatThreshold then true
+  else zmCompanyVoluntaryVat g && t > zmVoluntaryVatMin
+
+def zmVatFamily (v : Vat) (statute : String) : Family :=
+  { name := s!"5111 {v.name}", covers := [.vat],
+    run := fun _ g _ =>
+      (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption statute])
+      ++ (if g.entity == .company && !g.company.sales.isEmpty then
+            if zmCompanyVatLiable g then [v.businessCharge g.company statute]
+            else
+              [charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
+                (event := "supplies") (bearer := .consumer)
+                (statute := statute ++ "; VAT Act Cap. 331 ss. 8 (1) (a) (Act 27/2023 s. 3) & 28 (ZRA VAT Guide 2023 pp. 15-16): company turnover <= K800 000 statutory threshold (and not voluntarily registered above K400 000) => 0 VAT")]
+          else []) }
+
+def vat : Family := zmVatFamily vatX "Value Added Tax Act Cap. 331 ss. 8 (1) (a) (Act 27/2023 s. 3) & 28 (standard rate 16 %; K800 000 statutory / >K400 000 voluntary registration threshold per ZRA VAT Guide 2023 pp. 15-16); VAT (Exemption) Order (SI 68 of 2014 as amended) Groups 2 (health), 3 (education), 6 (residential rent), 7 (financial & insurance, corroborated by IPL Act 2015 s. 4 (2)), mains water exempt in 2025; VAT (Zero-Rating) Order (SI 69 of 2014 as amended) Groups 5 (medicines), 6 (books); verbatim in ZRA VAT Liability Guide & 2026 Budget Highlights"
 
 -- the standard rate as printed: 16 % inside a tax-inclusive 11600; exempt/zero goods bear 0 VAT
 #guard vatX.embedded { good := .other, amount := 11600 } == 1600
@@ -46,6 +94,12 @@ def vat : Family := R4.vatFamily vatX "Value Added Tax Act Cap. 331 (standard ra
 #guard vatX.embedded { good := .health, amount := 10000 } == 0
 #guard vatX.embedded { good := .education, amount := 10000 } == 0
 #guard vatX.embedded { good := .water, amount := 10000 } == 0
+-- Company VAT registration threshold boundaries (2025): omitted turnover => ON; <=800k => 0; >800k => ON; voluntary >400k => ON; voluntary <=400k => 0
+#guard (vat.run [] { id := "v1", entity := .company, household := { id := "v1" }, company := { sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
+#guard (vat.run [] { id := "v2", entity := .company, household := { id := "v2" }, company := { turnover := 800000, sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [0]
+#guard (vat.run [] { id := "v3", entity := .company, household := { id := "v3" }, company := { turnover := 800001, sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
+#guard (vat.run [] { id := "v4", entity := .company, household := { id := "v4" }, company := { turnover := 500000, flags := ["voluntaryVat"], sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
+#guard (vat.run [] { id := "v5", entity := .company, household := { id := "v5" }, company := { turnover := 400000, flags := ["voluntaryVat"], sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [0]
 
 /-- Insurance Premium Levy (5 %, OECD 5126 `goodsOther`, 2025 & 2026):
 * Insurance Premium Levy Act No. 21 of 2015 (in operation 1 Jan 2016; sha256 `eb98d8a6c5109cc03e1faa25f57591f72981c33f2d8c506a24165318d06bd0b2`), s. 4 (1)-(2):
@@ -240,7 +294,7 @@ def telecomFlows : Family :=
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   (if g.consumption.isEmpty then [] else
-  ["VAT exempt/zero-rated classes modelled per VAT (Exemption) Order & VAT (Zero-Rating) Order (ZRA VAT Liability Guide): medicines & books zero-rated; health, education, residential rent, financial, insurance (5 % IPL applies), and mains water (exempt 2025, zero-rated 2026) 0 % VAT; partial-scope groups (.food unprocessed staples vs processed, .transport >=14-seat buses/rail/air/ferry vs taxis/freight), commercial-property 16 % rent, bottled water, and K800 000 mandatory VAT registration threshold not separately distinguished",
+  ["VAT exempt/zero-rated classes & K800 000 statutory / >K400 000 voluntary registration threshold modelled per VAT Act Cap. 331 ss. 8 (1) (a) (Act 27/2023 s. 3), 28, VAT (Exemption) & (Zero-Rating) Orders (ZRA VAT Guide 2023 pp. 15-16 & VAT Liability Guide): medicines & books zero-rated; health, education, residential rent, financial, insurance (5 % IPL applies), and mains water (exempt 2025, zero-rated 2026) 0 % VAT; partial-scope groups (.food unprocessed staples vs processed, .transport >=14-seat buses/rail/air/ferry vs taxis/freight), commercial-property 16 % rent, and bottled water not separately distinguished",
    "alcohol & cigarette rates by date: 1 Jan-18 Aug 2025 clear beer/wine/spirits 60 %, cigarettes K452/mille (Act 24/2024); from 19 Aug 2025 Act No. 11 of 2025 App. I (c)-(f): clear beer 50 %, wine & spirits 80 %, cigarettes K750/mille (an undated line is taken for each window's share of the year)",
    "petrol K2.34/ltr (2710.12.10), diesel K0.75/ltr (2710.19.10), other fuel oils / heating oil K1.05/ltr (2710.19.20, Act 24/2024; domestic kerosene K0.54/ltr & VAT-exempt not separately distinguished), electrical energy 3 % (2716.00.00, Second Schedule), and airtime/electronic communications 17.5 % (Eighth Schedule heading 1, ZRA 2026 Tariff Book p. 542) modelled",
    "non-alcoholic beverages not modelled uniformly (heterogeneous subheadings: bottled mineral water 2201 K1.00/ltr, sweetened non-aerated water 2202.10.10 K0.30/ltr, juices 20.09 & aerated/soft drinks 2202.10.20/.91/.99 K1.00->K2.00/ltr); opaque beer 2203.00.10 (K0.25/ltr) not modelled"])

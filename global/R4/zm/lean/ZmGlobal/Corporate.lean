@@ -208,11 +208,33 @@ def isTurnoverExcluded (g : CanonGlobal) : Bool :=
   let excl := ["mining", "artisanalMining", "smallScaleMining", "consultancy", "profession", "professional"]
   secs.any (excl.contains ·) || excl.contains act || isArtisanalMiningCompany g
 
-def isTurnoverEligible (g : CanonGlobal) : Bool :=
-  -- ITA Cap. 323 s. 64A (2) (Act No. 22 of 2024 s. 8 & Act No. 17 of 2025 s. 7 (b)): excludes consultancy services and mining operations
+/-- Voluntary VAT registration vs Turnover Tax eligibility (ITA Cap. 323 s. 64A (2)):
+* 2025: under s. 64A (2) prior to Act No. 17 of 2025 (confirmed by ZRA *2026 Budget Highlights* §1.3.3, held
+  sha256 `d921802b...`, pp. 5-6: `"Under the current law, persons on
+  voluntary VAT are required to be registered for Income Tax, even if they fall below the Income Tax registration
+  threshold"`), a business on voluntary VAT (`voluntaryVat` true/flag, `K400 000 < turnover <= K800 000`) is excluded
+  from Turnover Tax and assessed under ordinary CIT.
+* 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 7 (b) (in operation 1 Jan 2026; held
+  sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 271;
+  ZRA *2026 Budget Highlights* §1.3.3) replaced s. 64A (2) removing the voluntary-VAT exclusion so voluntary-VAT
+  taxpayers with turnover <= K5 000 000 may register for Turnover Tax. -/
+def isVoluntaryVatCompany (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let vol := boolField co "voluntaryVat" false || g.company.flags.contains "voluntaryVat"
+  vol && 400000 < g.company.turnover && g.company.turnover ≤ 800000
+
+def isTurnoverEligible (is2026 : Bool) (g : CanonGlobal) : Bool :=
+  -- ITA Cap. 323 s. 64A (2) (Act No. 22 of 2024 s. 8 [2025] & Act No. 17 of 2025 s. 7 (b) [2026]): excludes consultancy, mining, and (in 2025 only) voluntary-VAT taxpayers
   boolField (g.raw.getObjValD "company") "turnoverRegime" false &&
   !isTurnoverExcluded g &&
+  (is2026 || !isVoluntaryVatCompany g) &&
   0 ≤ g.company.turnover && g.company.turnover ≤ 5000000
+
+-- Guard checks: voluntary VAT excludes Turnover Tax in 2025, allowed in 2026 (Act No. 17 of 2025 s. 7 (b))
+#guard isTurnoverEligible false { id := "tv1", entity := .company, household := { id := "tv1" }, company := { turnover := 600000, flags := ["voluntaryVat"] }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])] } == false
+#guard isTurnoverEligible true  { id := "tv2", entity := .company, household := { id := "tv2" }, company := { turnover := 600000, flags := ["voluntaryVat"] }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])] } == true
+#guard isTurnoverEligible false { id := "tv3", entity := .company, household := { id := "tv3" }, company := { turnover := 600000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])] } == true
+#guard isTurnoverEligible false { id := "tv4", entity := .company, household := { id := "tv4" }, company := { turnover := 1200000, flags := ["voluntaryVat"] }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])] } == true
 
 def turnoverTaxCharge (exemptThr : Int) (yrStatute : String) (g : CanonGlobal) : Charge :=
   let base := pos (g.company.turnover - exemptThr)
@@ -484,7 +506,7 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             (base := pos g.company.profit) (bearer := .entity) (statute := exSt), true)
         | none =>
           if isArtisanalMiningEligible is2026 g then (artisanalMiningCharge is2026 g, false)
-          else if isTurnoverEligible g then (turnoverTaxCharge exemptThr totStatute g, false)
+          else if isTurnoverEligible is2026 g then (turnoverTaxCharge exemptThr totStatute g, false)
           else
             let fsp := foreignProfitExcl g
             let p1 := g.company.profit - fsp
