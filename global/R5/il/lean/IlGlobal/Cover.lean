@@ -44,30 +44,16 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
   wageCharge pit args g ((adultsJ g).zipIdx.map fun (a, i) => (i, excess a)) "Income tax: study fund deposit above the ceiling"
     "Income Tax Ordinance s. 3 (e), s. 9 (16a) (7.5 % of salary up to 15,712 a month); rates: 1.x model" 
 
-/-- ITO ss. 3(e), 102(c), NI Law s. 344(a): for 2026, an ordinary
-working-age employee without cash wages reaches the payroll ceiling when
-nontrustee assessed shares plus the fund payment, less the generous 8.4%
-upper bound on the fund exclusion, still reach that ceiling. Only insurance
-is changed; exact fund qualification and unsaturated cases remain outside
-this calculation. Annual inputs are twelve equal monthly payments. -/
-def jointBenefitsAtCeiling (c : Canon) (age : Nat) (a : Json) : Bool :=
-  let fund := pos (intField a "studyFundEmployer")
-  let shares := pos (intField a "employeeShareBenefit")
-  let gross := fund + shares
-  c.year == 2026 && age >= 18 && age < 60 && intField a "wages" == 0 &&
-    intField a "terminationPayment" == 0 && fund > 0 && shares > 0 &&
-    !boolField a "employeeShareScheme" &&
-    gross - divR .up (gross * 840) BP >= 12 * IlTax26.niCeilingMonth
-
-/-- ITO s. 3(e), NI Law s. 344(a): with no cash wage, the existing
-fund-only calculation uses the full employer payment. In the saturated
-case above, including the assessed shares cannot change the capped base. -/
+/-- ITO s. 3(e), NI Law s. 344(a): where an ordinary working-age
+employee has no cash wage, the employer's entire study-fund payment is
+employment income. The salary-dependent ceiling and other insurance
+categories remain outside this additional calculation. Annual inputs are
+assumed to represent twelve equal monthly payments. -/
 def studySocialAdds (c : Canon) : List (Nat × Int) :=
   ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
     let age := ((c.adults[i]?).map (·.age)).getD 0
-    let extra := if jointBenefitsAtCeiling c age a then pos (intField a "employeeShareBenefit") else 0
     (i, if age >= 18 && age < 60 && intField a "wages" == 0
-      then pos (intField a "studyFundEmployer") + extra else 0)
+      then pos (intField a "studyFundEmployer") else 0)
 
 /-- Preserve the original income tax; replace only its insurance fields with
 the dated PIT calculation on wages including the covered employer payment. -/
@@ -86,8 +72,6 @@ def studySocialPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
 family as ordinary wages, retaining its band, ceiling and rounding. -/
 def studySocialEmployer (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   let adds := studySocialAdds g.household
-  let hasShares := ((arrField g.household.raw "adults").toList.zipIdx).any fun (a, i) =>
-    jointBenefitsAtCeiling g.household (((g.household.adults[i]?).map (·.age)).getD 0) a
   if g.companyOnly || (m.year != "2025" && m.year != "2026") || adds.all (·.2 == 0) then [] else
   match m.families.find? (fun f => f.name == "2200 national insurance (employer)") with
   | none => []
@@ -96,9 +80,9 @@ def studySocialEmployer (m : GlobalModel) (args : List String) (g : CanonGlobal)
     let due := fun (h : CanonGlobal) => sumInts (((f.run args h []).filter (fun t => t.oecd == .sscEmployer)).map (·.due))
     let delta := due { g with household := raised } - due g
     if delta == 0 then [] else
-      [flatCharge .sscEmployer (if hasShares then "Employer national insurance on taxable employment benefits" else "Employer national insurance on taxable study-fund payment") delta
+      [flatCharge .sscEmployer "Employer national insurance on taxable study-fund payment" delta
         (event := "study fund") (level := .social) (bearer := .employer)
-        (statute := if hasShares then "Income Tax Ordinance ss. 3(e), 102(c); National Insurance Law s. 344(a), Schedule X" else "Income Tax Ordinance s. 3(e); National Insurance Law s. 344(a), Schedule X")]
+        (statute := "Income Tax Ordinance s. 3(e); National Insurance Law s. 344(a), Schedule X")]
 
 /-- The status input asserts the ordinary insured category for a worker
 aged 67–69 who does not receive an old-age pension. NI Law ss. 337, 342;

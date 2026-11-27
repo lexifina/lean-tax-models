@@ -36,12 +36,21 @@ def bpc : Int := 6576
 /-- Decreto 11/026 (DGI BPC table): BPC from 01.01.2026 = $ 6.864. -/
 def bpc26 : Int := 6864
 
-/-- BPS Valores Históricos Topes Art. 7º y 8º (Ley 16.713) - C / Niveles Art. 22 (Ley 20.130) - B:
-Febrero/2025 = $ 272.564 mensuales ($ 3.270.768 anuales); Febrero/2026 = $ 288.836 mensuales ($ 3.466.032 anuales). -/
+/-- Ley 16.713 arts. 7 C and 181; Ley 20.130 art. 22. Official BPS Valores Históricos,
+https://www.bps.gub.uy/5470/valores-historicos.html, held bps_valores_hist_id12_tope_c.html,
+SHA-256 de0e2caf51c7a0b1047cdee7a5ac34482e93e426b953c496f9eaa9f2cd38a6d0:
+"Febrero/2024 $ 256.821,00", "Febrero/2025 $ 272.564,00", "Febrero/2026 $ 288.836,00".
+The preceding February amount applies to January before each annual February adjustment. -/
+def montepioMonthlyCap24 : Int := 256821
 def montepioMonthlyCap : Int := 272564
-def montepioAnnualCap : Int := 12 * montepioMonthlyCap
+def montepioAnnualCap : Int := montepioMonthlyCap24 + 11 * montepioMonthlyCap
 def montepioMonthlyCap26 : Int := 288836
-def montepioAnnualCap26 : Int := 12 * montepioMonthlyCap26
+def montepioAnnualCap26 : Int := montepioMonthlyCap + 11 * montepioMonthlyCap26
+
+/-- Annual regular wage is allocated equally over twelve months; cap January and February-December separately. -/
+def regularJubBase (annualWage januaryCap febCap : Int) : Int :=
+  let w := pos annualWage
+  divR .down (min w (12 * januaryCap) + 11 * min w (12 * febCap)) 12
 
 /-- T.O. 2023 Título 7 art. 48 A (former T.O. 1996 art. 37 A, Ley 19.438 art. 168):
 "Hasta el MNIG de 84 BPC Exento; Más del MNIG y hasta 120 BPC 10%; Más de 120 BPC y hasta 180 BPC 15%;
@@ -110,7 +119,7 @@ structure Person where
   deriving Repr
 
 /-- Categoría II for one person for a given year BPC, scale and BPS jubilatorio cap. -/
-def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids : Nat) (childShareTenths : Int)
+def personFor (yrBpc yrJanuaryCap yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids : Nat) (childShareTenths : Int)
     (useFrl : Bool := true) (depSpouse : Bool := false) (mandatoryBonus : Int := 0)
     (independentPension : Int := 0) (independentFonasa : Int := 0) : Person :=
   let regWage := pos wage
@@ -131,7 +140,7 @@ def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids 
   let regularTax := sc.tax { mode := .halfUp, step := 1 } scaleTaxBase
   let bonusTax := if bonus > 0 then divR .halfUp (bonus * marginalRateFor yrBpc regularLabour) BP else 0
   let taxBefore := regularTax + bonusTax
-  let jubBase := min regWage (12 * yrMonthlyCap) + min bonus yrMonthlyCap
+  let jubBase := regularJubBase regWage yrJanuaryCap yrMonthlyCap + min bonus yrMonthlyCap
   let montepio := divR .halfUp (jubBase * montepioRate) BP
   let fonasa :=
     if totWage > 0 then divR .halfUp (totWage * fonasaRateFor yrBpc (regWage / 12) (nKids > 0) depSpouse) BP else 0
@@ -147,7 +156,7 @@ def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids 
 /-- Categoría II for one person (2025 parameters); `childShareTenths` = share of art. 49 D deduction (10 = whole). -/
 def person (wage se : Int) (nKids : Nat) (childShareTenths : Int) (useFrl : Bool := true)
     (depSpouse : Bool := false) (mandatoryBonus : Int := 0) : Person :=
-  personFor bpc montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
+  personFor bpc montepioMonthlyCap24 montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
 
 def adultBonus (raw : Json) (i : Nat) : Int :=
   match raw.getObjVal? "adults" with
@@ -236,6 +245,7 @@ def out (c : Canon) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
   let yrCap := if is26 then montepioMonthlyCap26 else montepioMonthlyCap
+  let yrJanuaryCap := if is26 then montepioMonthlyCap else montepioMonthlyCap24
   let sc := if is26 then scaleA26 else scaleA
   let n := c.adults.length
   let kids := c.childrenUnder 18
@@ -269,7 +279,7 @@ def out (c : Canon) : Out :=
       match childElection with
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
-    personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
+    personFor yrBpc yrJanuaryCap yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
       (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0)
   -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
   -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
@@ -304,7 +314,7 @@ def out (c : Canon) : Out :=
   let unsup :=
     (if anyBonus then [] else
       ["aguinaldo (SAC) and salario vacacional taxed at a proportional rate (T.O. 2023 Titulo 7 arts. 47-48) not separated unless adults[i].mandatoryBonus is given: all wages enter the scale"]) ++
-    ["montepio 15 % capped at 12 x BPS monthly tope ($ 272.564 in 2025, $ 288.836 in 2026; Ley 16.713 art. 7 C, Ley 20.130 art. 22); January pre-adjustment month not split from Feb-Dec"] ++
+    ["montepio 15 % uses separate January and February-December BPS monthly ceilings (Ley 16.713 art. 7 C, Ley 20.130 art. 22); twelve equal monthly regular wages assumed; uneven monthly wages and voluntary above-ceiling contributions not modelled"] ++
     (if childElection.isSome then
       ["nucleo familiar elections (art. 48 B/C) not modelled"]
      else
@@ -340,8 +350,9 @@ def country : Country :=
 #guard scaleA.tax { mode := .halfUp, step := 1 } (84 * bpc) == 0
 #guard scaleA.tax { mode := .halfUp, step := 1 } (120 * bpc) == 23674
 
-/- BPS jubilatorio cap 2025: 12 * 272.564 = 3.270.768 -> max montepio = 490.615; below cap unchanged. -/
-#guard (person 4000000 0 0 10).montepio == 490615
+/- BPS 2025: January 256.821 + February-December 11 × 272.564 = 3.255.025;
+Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged. -/
+#guard (person 4000000 0 0 10).montepio == 488254
 #guard (person 1000000 0 0 10).montepio == 150000
 
 /- FONASA dependent spouse surcharge (+2 %, Ley 18.211 art. 66): 4,5 % -> 6,5 %. -/
