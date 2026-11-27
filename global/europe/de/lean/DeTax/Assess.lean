@@ -67,6 +67,8 @@ structure Adult where
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
+  minijobIndividuallyTaxed : Bool := false
+  minijobFlatTax : Bool := false
   agriculturalPensionInsured : Bool := false -- confirmed farmer coverage and no exemption
   agriculturalPensionFullYear : Bool := false -- twelve insured months
   agriculturalPensionNoSubsidy : Bool := false -- confirmed no contribution subsidy
@@ -210,7 +212,9 @@ def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int
   -- annual assessment. Retain the existing Minijob flat-tax assumption;
   -- a wage that becomes a Minijob in October has nine ordinary months.
   -- Official dated sources and conditions: MIXED_MINIJOB29_LAW_READY.json.
-  let wC := if s.minijob then 0 else
+  -- EStG §§19(1),40(3) Satz 3,40a(2),(5): only flat-taxed wages are excluded.
+  let individual := (yr == 2025 || yr == 2026) && a.minijobIndividuallyTaxed && !a.minijobFlatTax
+  let wC := if s.minijob && !individual then 0 else
     if yr = 2022 && a.wages > 12 * y2022a.minijobMonat &&
       a.wages ≤ 12 * y2022b.minijobMonat then rndHalf (9 * ct a.wages) 12
     else ct a.wages

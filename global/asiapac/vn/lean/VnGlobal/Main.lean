@@ -14,6 +14,14 @@ import VnGlobal.UiRegion
 /- Country-specific coverage notes for facts that cannot be assessed from the supplied inputs. -/
 def coverageNotes (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
+      -- Law27/2008 (08/VBHN2022) art6(1); Law66/2025 (111/VBHN2026) art6(1)(a):
+      -- "giá do ... sản xuất ... nhập khẩu bán ra". The existing consumer-price
+      -- estimate does not supply that statutory producer/importer price.
+      (if (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+          ((g.raw.getObjValAs? (Array Lean.Json) "consumption").toOption.getD #[]).any
+            (fun s => (s.getObjValAs? String "good").toOption.getD "" == "petrol") then
+        ["5121: when petrol SCT applies, retail purchase value is a proxy for the producer/importer price net of VAT, environmental tax and SCT; actual producer/importer price and distribution margins are not supplied. Environmental protection tax is a separate quantity charge"]
+       else []) ++
       -- Canonical profit/gain fields do not identify gross transaction receipts.
       -- 103/VBHN-VPQH2025 art10(2): "Doanh thu là toàn bộ tiền ... cung ứng dịch vụ";
       -- art13(1): securities use "giá chuyển nhượng từng lần". Existing 2025/2026

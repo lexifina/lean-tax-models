@@ -35,6 +35,8 @@ def parseAdult (j : Json) : Adult :=
     pension := field j "pension",
     ordinaryTermination := field j "deOrdinaryTerminationIncome", -- EStG §§19,24,32a; internal assessment component
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
+    minijobIndividuallyTaxed := j.getObjValD "minijobIndividuallyTaxed" == Json.bool true,
+    minijobFlatTax := j.getObjValD "minijobFlatTax" == Json.bool true,
     agriculturalPensionInsured := j.getObjValD "agriculturalPensionInsured" == Json.bool true,
     agriculturalPensionFullYear := j.getObjValD "agriculturalPensionFullYear" == Json.bool true,
     agriculturalPensionNoSubsidy := j.getObjValD "agriculturalPensionNoSubsidy" == Json.bool true,
@@ -118,8 +120,12 @@ def unitJson (u : VUnit) (r : UnitResult) : Json :=
 def unsupportedFor (h : Household) (o : Opts) : List Json :=
   let l : List String :=
     (if h.children.any (· ≥ 25) then ["children aged 25+ not counted for Kindergeld/Freibeträge (§ 32 (4))"] else [])
-    ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * P.minijobMonat) then
-          ["Minijob wages: employer's 2 % flat tax (§ 40a (2)) and flat contributions not shown"] else [])
+    ++ (if h.adults.any (fun a => a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat &&
+          !(a.minijobFlatTax || ((h.year == 2025 || h.year == 2026) && a.minijobIndividuallyTaxed))) then
+          ["Minijob wages: individual or flat taxation not confirmed; personal assessment assumes flat taxation (§40a EStG)"] else [])
+    ++ (if (h.year == 2025 || h.year == 2026) && h.adults.any (fun a => a.wages > 0 &&
+          a.wages ≤ 12 * (ypFor h.year).minijobMonat && a.minijobFlatTax && a.minijobIndividuallyTaxed) then
+          ["Minijob wages: conflicting individual and flat taxation; the explicit employer flat election is used (§§40,40a EStG)"] else [])
     ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * (ypFor h.year).minijobMonat ∧ !a.minijobPensionInsured) then
           ["Minijob employee pension not determined without confirmed minijobPensionInsured status"] else [])
     ++ (if h.adults.any (fun a => a.voluntaryGkvNoSickPay && (voluntaryGkvOther h a).isNone && !voluntaryGkvPensionCase h a) then
