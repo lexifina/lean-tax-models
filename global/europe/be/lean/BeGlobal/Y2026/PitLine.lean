@@ -107,16 +107,16 @@ def P (s : String) : Json := (Json.parse s).toOption.getD Json.null
 def t26 (s : String) : Int := jsonIncomeTax (pitLine26 [] (P s))
 def t25 (s : String) : Int := jsonIncomeTax (origLine [] (P s))
 #guard BETax26.p2026.exemptBase == 1155000 && BETax26.p2025.exemptBase == 1091000 && (BETax26.yearP 2026).year == 2026
--- derived AI 2027 amounts (B): forfait cap 6.070, quotient cap 13.800, art. 133 supplement 1.320
-#guard (BETax26.p2026.forfaitCap, BETax26.p2026.quotientCap, BETax26.p2026.spExtraFull) == (607000, 1380000, 132000)
+-- Published AI2027: forfait6070, ordinaryquotient11780 (bothspouses66:12790), parentextra1290, child1/2:2130/5130.
+#guard (BETax26.p2026.forfaitCap, BETax26.p2026.quotientCap, BETax26.p2026.spExtraFull) == (607000, 1178000, 129000)
 -- single employee, 40 000: quotité 11.550, tranches and forfait cap 6.070
 #guard (t26 "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"married\":false,\"children\":[]}",
         t25 "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"married\":false,\"children\":[]}") == (6358, 6641)
--- couple, two children, 60 000: child supplements frozen, quotité and tranches indexed
-#guard t26 "{\"id\":\"k\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":60000}],\"married\":true,\"children\":[{\"age\":5},{\"age\":9}]}" == 12066
--- one-earner couple, 80 000: quotient conjugal cap 13.800 (2025: 13.460)
+-- One-adult/two-child source-arithmetic guard: published2130/5130supplements; existing single-assessment interpretation.
+#guard t26 "{\"id\":\"k\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":60000}],\"married\":true,\"children\":[{\"age\":5},{\"age\":9}]}" == 12057
+-- One-earner couple80000: published ordinaryAI2027quotient11780; AI2026quotient13460retained.
 #guard (t26 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}",
-        t25 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}") == (16747, 17334)
+        t25 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}") == (17201, 17334)
 -- Income2026 published ONSS A150936/B45120 cents: fiscal A50020+B28426=78446 cents; no pre-credit tax
 #guard t26 "{\"id\":\"l\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":15000}],\"married\":false,\"children\":[]}" == -784
 
