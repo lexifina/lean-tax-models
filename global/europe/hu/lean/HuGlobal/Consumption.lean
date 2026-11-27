@@ -42,35 +42,43 @@ def vat : Vat :=
 
 def vatStatute : String := "2007. évi CXXVII. törvény 82. § (1) 27 %, (2) 5 % (3. melléklet, II. 5. szálláshely), (3) 18 % (3/A. melléklet), (4) 0 % (3/B. melléklet 1. napilap, from 2024-01-01); 85.-86. § (mentes)"
 
-/-- Valid continuing-business exemption election for2025, with statutory2024/2025
-turnover and other legal conditions already established. Decree5/2025(I25)ss1-4,
-MagyarKozlony2025/6p144, raises the limit to18million retrospectively from1Jan2025;
-where required the effective election was filed by28Feb2025.
-https://magyarkozlony.hu/dokumentumok/adb61fb8113cf966d0ce01fa70ec50c73f1023d2/letoltes
-Official NAV application: https://nav.gov.hu/ado/afa/gyakran-ismetelt-kerdesek-az-alanyi-adomentesseg-ertekhataranak-emelesevel-kapcsolatban
-VATDirective2006/112art289: no input deduction under the small-enterprise exemption.
-New businesses, threshold-crossing transactions and special supplies remain unpriced. -/
+/-- Valid continuing-business domestic election; `vatSmallEnterprise` establishes
+status, and the prior/current qualifying turnover inputs establish its limit.
+2025: Decree 5/2025 (I.25.) §§ 1-4, 18 million forints.
+2026: Áfa tv. 188. § (1)-(2), as amended by 2025. évi LXXXIV. tv. 14. §
+from 2026-01-01; NAV 2025-12-11: "sem a 2025. naptári évben ténylegesen,
+sem a 2026. naptári évben észszerűen várhatóan, illetve ténylegesen nem haladja
+meg a 20 millió forintot".
+https://nav.gov.hu/ado/afa/Emelkedik_az_alanyi_adomentesseg_ertekhatara
+Áfa tv. 191. § (2): the supply crossing the limit is itself taxable.
+New businesses, mixed crossing sequences and special supplies remain unpriced. -/
 def smallActive (g : CanonGlobal) : Bool :=
   g.entity == .company && boolField (g.raw.getObjValD "company") "vatSmallEnterprise" false
 def smallPrior (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
+def smallLimit (g : CanonGlobal) : Int :=
+  if g.year == 2025 then 18000000 else if g.year == 2026 then 20000000 else -1
 def smallReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && !boolField (g.raw.getObjValD "company") "vatExemptionWaived" false && smallPrior g >= 0 && smallPrior g <= 18000000
-  && g.company.turnover >= 0 && g.company.turnover <= 18000000
+  smallLimit g > 0 && !boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
+  && smallPrior g >= 0 && smallPrior g <= smallLimit g
+  && g.company.turnover >= 0 && g.company.turnover <= smallLimit g
   && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
-def businessCharges (g : CanonGlobal) : List Charge :=
+def businessChargesFor (v : Vat) (st : String) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if !smallActive g then [vat.businessCharge g.company vatStatute] else
+  if !smallActive g then [v.businessCharge g.company st] else
   if !smallReady g then
-    -- Decree 5/2025 (I.25.) §§ 3 (1) a), 4: prior-year turnover above the
-    -- "18 000 000 forint" election limit, or an explicit waiver, leaves ordinary supplies taxable.
-    if g.year == 2025 &&
-      (smallPrior g > 18000000 || boolField (g.raw.getObjValD "company") "vatExemptionWaived" false) &&
+    -- Áfa tv. 188. § (1)-(2), 191. § (2): "amelynek ellenértékével meghaladja"
+    -- the limit is taxable; with one complete supply its position is known.
+    if smallLimit g > 0 &&
+      (smallPrior g > smallLimit g || boolField (g.raw.getObjValD "company") "vatExemptionWaived" false ||
+       (g.company.turnover > smallLimit g && g.company.sales.length == 1 &&
+        isum (g.company.sales.map (·.net)) == g.company.turnover)) &&
       (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
-    then [vat.businessCharge g.company vatStatute] else []
+    then [v.businessCharge g.company st] else []
   else
-  [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
+  [charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
     (event := "supplies") (bearer := .consumer)
-    (statute := "Decree5/2025(I25)ss1-4: valid2025exemption,2024and2025turnover<=18000000; VATDirective2006/112art289:no input deduction; https://magyarkozlony.hu/dokumentumok/adb61fb8113cf966d0ce01fa70ec50c73f1023d2/letoltes")]
+    (statute := "Áfa tv. 188. § (1)-(2), 191. § (2); 2025 Decree 5/2025 (I.25.) §§ 1-4: 18m; 2026 Act LXXXIV/2025 § 14: 20m; valid domestic election, prior/current turnover within limit, no input deduction")]
+def businessCharges (g : CanonGlobal) : List Charge := businessChargesFor vat vatStatute g
 
 def excise : Excise :=
   { rates := [

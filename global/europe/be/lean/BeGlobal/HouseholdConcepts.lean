@@ -314,26 +314,41 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         -- Held official SHA256 e9b1221ea2e74666ec11da6f15bc7a96ff131202ae3091e4937ac227c239d43d.
         -- Flags certify employer provision, private use for all 12 months,
         -- post-June-2023 acquisition and no transitional pre-July lease option.
-        -- Other fuels, emissions and periods need their own calculation.
-        let carMinimum := (g.year == 2025 || g.year == 2026) &&
+        -- Other fuels and periods need their own calculation.
+        let petrol := str person "carFuelType" == "petrol" &&
+          has person "carCo2" && num person "carCo2" >= 0
+        let electric := str person "carFuelType" == "electric" &&
+          num person "carCo2" == 0
+        let carEligible := (g.year == 2025 || g.year == 2026) &&
           -- Loi du 29 juin 1981 art. 38 §3quater: «Une cotisation de solidarité
           -- est due par l'employeur qui met à la disposition de son travailleur»;
           -- apply the certified vehicle charge to each car.
           (g.household.adults.length == 1 || g.household.adults.length == 2) &&
-          -- Loi du 29 juin 1981 art. 38 §3quater charges the employer for
-          -- certified private-use provision even if cash wages are zero.
-          -- ONSS DmfA 2025/1 and 2026/1: «Pour les véhicules électriques :
-          -- 20,83 EUR» per month before the post-30 June 2023 indexed minimum
-          -- «37,33 EUR» (2025) or «42,34 EUR» (2026) applies.
-          ((str person "carFuelType" == "petrol" && num person "carCo2" == 90) ||
-           (str person "carFuelType" == "electric" && num person "carCo2" == 0)) &&
+          (petrol || electric) &&
           flag person "companyCarPrivateUseAllYearConfirmed" &&
           flag person "companyCarPostJune2023NoTransitionalContractConfirmed"
-        let annualWhole := if g.year == 2025 then 448 else 508
-        pit ++ (if carMinimum then
+        -- ONSS DmfA 2025/1 and 2026/1: «Pour les véhicules à essence :
+        -- [(Y x 9) - 768] : 12 = montant (en EUR)». For 2025, «les montants
+        -- doivent être multipliés par 181,93 et divisés par 114,08» and the
+        -- post-30 June 2023 coefficient is «2,75 à partir du 1er janvier 2025».
+        -- For 2026 the published index is «185,85» / «114,08» and the
+        -- coefficient is «4,00 à partir du 1er janvier 2026».
+        -- Twelve certified months cancel the formula's monthly divisor 12.
+        let petrolAnnual : Int :=
+          if g.year == 2025 then
+            divR .halfUp ((9 * num person "carCo2" - 768) * 18193 * 275) (11408 * 100)
+          else
+            divR .halfUp ((9 * num person "carCo2" - 768) * 18585 * 400) (11408 * 100)
+        -- ONSS DmfA 2025/1 and 2026/1: the indexed minimum is «37,33 EUR»
+        -- per month in 2025 and «42,34 EUR» per month in 2026, rounded to
+        -- whole annual euros in this charge representation.
+        let annualMinimum : Int := if g.year == 2025 then 448 else 508
+        let annualWhole := if petrol && petrolAnnual > annualMinimum then
+          petrolAnnual else annualMinimum
+        pit ++ (if carEligible then
           [flatCharge .sscEmployer "Cotisation de solidarité pour véhicule de société"
             annualWhole (level := .social) (bearer := .employer)
-            (statute := "L29June1981art38§3quater;ONSS2025/1:minimumEUR37.33/month;ONSS2026/1:minimumEUR42.34/month;certifiedprivateuse12months,postJune2023acquisition,notransitionalcontract,petrol90g/km_or_electric0g/km")]
+            (statute := "L29June1981art38§3quater;ONSS2025/1:petrol9Yminus768,index181.93/114.08,multiplier2.75,minimumEUR37.33/month;ONSS2026/1:index185.85/114.08,multiplier4.00,minimumEUR42.34/month;certifiedprivateuse12months,postJune2023acquisition,notransitionalcontract")]
           else [])
       -- ONSS 2025/3 La notion de rémunération: «Constituent de la
       -- rémunération ... les indemnités dues par l'employeur pour rupture

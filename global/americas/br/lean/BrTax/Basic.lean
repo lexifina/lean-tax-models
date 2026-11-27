@@ -88,8 +88,17 @@ def decl (ti prev : Int) (deps : Nat) : Int × Bool :=
   let simp := (Rule.mk .halfUp 1).ofTicks (annualParcela (pos (ti - min simplifiedCap (divR .down (simplifiedPct * ti) BP))))
   if simp < full then (simp, true) else (full, false)
 
+-- Lei 8.134/1990 art. 6º; RFB IRPF 2026 question 428 (2026-04-23, held official PDF,
+-- SHA-256 f3740385c07fa4dc52f8614d009dd5bd038fbeb8bd935f89da4e9bc26ed2a3b0):
+-- "está limitado ao valor da receita mensal recebida"; December excess is not carried forward.
+-- Lei 7.739/1989 art. 14; the same official PDF question 445: "Podem ser excluídos do valor
+-- do aluguel recebido, quando o encargo tenha sido exclusivamente do locador".
+-- Annual net receipts of each activity are non-negative before combining with wages; neither
+-- activity's expenses reduce unrelated receipts. Both non-indexed rules apply in 2025 and 2026.
+-- URL: https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/dirpf/p-r-irpf-2026-v1-00-2026-04-23.pdf
+-- Held
 def taxable (a : Adult) (rentShare : Int) : Int :=
-  (a.wages + a.selfEmployment + rentShare) * 100 + pos (a.pension * 100 - (if a.age ≥ 65 then pension65 else 0))
+  (a.wages + pos a.selfEmployment + pos rentShare) * 100 + pos (a.pension * 100 - (if a.age ≥ 65 then pension65 else 0))
 
 def out (c : Canon) : Out :=
   let n := c.nChildren

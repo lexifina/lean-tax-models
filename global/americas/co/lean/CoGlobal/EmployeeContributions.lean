@@ -160,6 +160,26 @@ def qualifiedBankInterest2025 (c : Canon) : Int :=
   let amount := (PaidPensionHealth.integerField c.raw "coQualifiedBankInterestReceived").getD 0
   if amount <= c.interest then amount else 0
 
+/-- ET 335(2), 336(3–4); DUR 1.2.1.20.6. A negative signed rent here is a
+documented current rental deficit, not a carried loss. Gross rents are unknown:
+only use the net figure when adding gross receipts could not increase the
+limited exemptions. Taxable interest and rent must belong to the same adult. -/
+def currentRentalOffset (c : Canon) (p : CoTax.Person) : Int :=
+  if c.adults.length != 1 || !(c.bool? "coDocumentedCurrentRentalDeficit").getD false ||
+      c.rentalIncome >= 0 || c.interest <= 0 then 0 else
+  let uvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
+  if p.limited < min (p.depDed + p.exempt25) (uvt * CoTax.limitCapUVT) then 0 else
+  min (-c.rentalIncome) c.interest
+
+def applyCurrentRentalOffset (year : Nat) (p : CoTax.Person) (offset : Int) : CoTax.Person :=
+  if offset == 0 then p else
+  let general := pos (p.general - offset)
+  let base := general + p.pension + p.dividends
+  let tariff := if year == 2026 then CoTax26.tax241Y year base else tax2412025 base
+  let uvt := if year == 2026 then CoTax26.uvtFor year else CoTax.uvt
+  let discount := min tariff (divR .halfUp (pos (p.dividends - uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP)
+  { p with general, tax := tariff - discount, divDiscount := discount }
+
 def out (args : List String) (original : Canon) : Out :=
   let qualifiedInterest := qualifiedBankInterest2025 original
   let inflationExcluded := divR .down (qualifiedInterest * 5543) BP -- Decreto 898/2026 art. 2; año gravable 2025
@@ -195,7 +215,8 @@ def out (args : List String) (original : Canon) : Out :=
     serviceContributionsPaid adult ((rawAdults[index]?).getD Json.null)
   let totalServicePaid := sumInts servicePaid
   let ps := ((c.adults.zip originalPs).zip servicePaid).map fun ((a, p), paid) =>
-    let assessed := normalizeTax c.year (revise c.year a p w5 paid)
+    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid)
+    let assessed := applyCurrentRentalOffset c.year beforeRent (currentRentalOffset c beforeRent)
     let revised := if !paidSelected then assessed else
       PaidPensionHealth.revise c minimumAnnual healthAssessment assessed
         (fun base => if c.year == 2026 then CoTax26.tax241Y c.year base else tax2412025 base)
@@ -203,7 +224,8 @@ def out (args : List String) (original : Canon) : Out :=
       pensionHealth c.year a.pension + pensionSolidarity c.year a.pension -
         divR .halfUp (pos a.pension * CoTax.healthRatePensioner) BP
     { revised with social := revised.social + pensionChange }
-  if !paidSelected && totalServicePaid == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
+  let rentalOffset := sumInts (ps.map (currentRentalOffset c))
+  if rentalOffset == 0 && !paidSelected && totalServicePaid == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
     p.incr == q.incr && p.exempt25 == q.exempt25 && p.social == q.social && p.tax == q.tax && p.divDiscount == q.divDiscount) then old else
   let detail := (old.detail.map fun (k, v) =>
     let value : Option Int := match k with
@@ -217,6 +239,7 @@ def out (args : List String) (original : Canon) : Out :=
       | "dividendDiscount" => some (sumInts (ps.map (·.divDiscount)))
       | _ => none
     (k, value.map toJson |>.getD v)) ++
+      (if rentalOffset > 0 then [Out.d "currentRentalDeficitAppliedToCapitalIncome" rentalOffset] else []) ++
       (if totalServicePaid > 0 then [Out.d "serviceMandatoryContributionsPaidINCR" totalServicePaid] else []) ++
       (if !paidSelected then [] else if paidQualified then
         [Out.d "pensionHealthPaidINCR" ((PaidPensionHealth.paid c).getD 0),
@@ -224,9 +247,8 @@ def out (args : List String) (original : Canon) : Out :=
        else [Out.dStr "pensionHealthPaidINCR" "uncomputed"])
   { old with
     incomeTax := sumInts (ps.map (·.tax)), employeeSocial := if oecd then old.employeeSocial else sumInts (ps.map (·.social)), detail,
-    unsupported := (if w5 then old.unsupported.filter (fun s =>
-      !s.startsWith "contributions: the 1-SMMLV" && !s.startsWith "año gravable 2026:")
-      else old.unsupported) ++ (if w5 then
+    unsupported := ((if rentalOffset > 0 then old.unsupported.filter (fun s => !s.startsWith "rentalIncome: costs and expenses") else old.unsupported) |>.filter (fun s => !w5 || (
+      !s.startsWith "contributions: the 1-SMMLV" && !s.startsWith "año gravable 2026:"))) ++ (if w5 then
       ["Employee contribution profile: ordinary remuneration in twelve full months, no subsidised contribution, integral salary or concurrent employers; 1-25 current-year SMMLV base. Payment rounding unresolved; other pension-income and allowance qualifications retain the existing profile."] else []) ++
       ["ET206(10): additional ET336(3) dependant deduction precedes the labour exemption; ET387/Law2411 child age19-25 requires declared qualified education, and over18 certified dependency requires its declared statutory facts. Existing highest-wage claimant retained; custody/support certification belongs to that claimant."] ++
       (if !oecd && pensionProfile && c.adults.any (fun a => a.pension > 0) then

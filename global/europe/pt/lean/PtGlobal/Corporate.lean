@@ -29,7 +29,7 @@ Source: Código do IRC art. 4.º, 87.º, 94.º, Portal das Finanças.
 Source: Código do IRS art. 71.º, Portal das Finanças.
 * n.º 1: "Estão sujeitos a retenção na fonte a título definitivo, à taxa liberatória de 28 %: a) Os rendimentos de capitais obtidos em território português, por residentes ou não residentes" paid by entities with organised accounts
 * n.º 4: "à taxa liberatória de 25 %" for non-residents: a) employment income and all business and professional income, even from isolated acts
-* n.º 17: 35 % on capital income paid to residents of listed low-tax jurisdictions (not applied)
+* n.º 4 b): 25 % on capital income within art. 5.º n.º 2 m) and n); n.º 17 b): 35 % on qualifying listed-state recipients without a Portuguese establishment.
 -/
 
 namespace PtGlobal.Corporate
@@ -96,10 +96,32 @@ def corporatePaymentWht (year : Nat) : StateWht :=
       ifUnknown := .general : StateRule }
   { ordinary with rules := listed ++ ordinary.rules }
 
-/-- CIRS art. 71.º n.º 1 a), n.º 4 a) -/
+/-- CIRS art. 71.º n.º 1 a), n.º 4 a)–b), n.º 8. -/
 def p9whti : Wht :=
   { name := "Retenção na fonte de IRS (não residentes)", rules := [
-    { kind := .dividend, toCompany := some false, minStakeBp := 0, rateBp := 2800, statute := "CIRS art. 71.º n.º 1 a): taxa liberatória 28 % on capital income obtained in Portugal" },   { kind := .interest, toCompany := some false, minStakeBp := 0, rateBp := 2800, statute := "CIRS art. 71.º n.º 1 a): taxa liberatória 28 % on capital income obtained in Portugal" },   { kind := .royalty, toCompany := some false, minStakeBp := 0, rateBp := 2800, statute := "CIRS art. 71.º n.º 1 a): royalties of a holder other than the author are capital income: 28 %" },   { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 2500, statute := "CIRS art. 71.º n.º 4 a): taxa liberatória 25 % on business and professional income of non-residents, even from isolated acts" }] }
+    { kind := .dividend, toCompany := some false, minStakeBp := 0, rateBp := 2800, statute := "CIRS art. 71.º n.º 1 a): taxa liberatória 28 % on capital income obtained in Portugal" },
+    { kind := .interest, toCompany := some false, minStakeBp := 0, rateBp := 2800, statute := "CIRS art. 71.º n.º 1 a): taxa liberatória 28 % on capital income obtained in Portugal" },
+    { kind := .royalty, toCompany := some false, minStakeBp := 0, rateBp := 2500, statute := "CIRS arts. 3.º(1)(c), 5.º(2)(m),(n), 71.º(4)(a),(b),(8): taxa liberatória de 25 % on ordinary nonresident royalties" },
+    { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 2500, statute := "CIRS art. 71.º n.º 4 a): taxa liberatória 25 % on business and professional income of non-residents, even from isolated acts" }] }
+
+def individualPaymentCharges (g : CanonGlobal) : List Charge :=
+  let ordinary := StateWht.ofWht p9whti
+  let residences := listedRecipientStates g.year
+  let payments := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let facts := paymentXOf g index
+    let raw := payments[index]?.getD Lean.Json.null
+    let establishment := (raw.getObjValAs? Bool "recipientHasPortuguesePE").toOption
+    let listed := !payment.toCompany && residences.contains facts.recipientState
+    let attributed := (raw.getObjValAs? Bool "recipientPaymentAttributedToPortuguesePE").toOption
+    let schedule := if !payment.toCompany && (attributed == some true || (establishment == some true && attributed != some false)) then
+      { ordinary with rules := [] }
+    else if listed && establishment == some false && (payment.kind == .dividend || payment.kind == .interest) then
+      { ordinary with rules := [StateRule.plain { kind := payment.kind, toCompany := some false, rateBp := 3500, statute := "CIRS art. 71.º(1)(a),(17)(b): taxa liberatória de 35 %; sem estabelecimento estável em território português. Portarias 150/2004 and 292/2025/1." }] }
+    else if listed && payment.kind == .royalty && establishment != some true && (raw.getObjValAs? Bool "recipientIsOriginalHolder").toOption != some true then
+      { ordinary with rules := [] } -- CIRS art. 71.º(4)(b) and (17)(b): listed non-original-holder rate not established.
+    else ordinary
+    schedule.chargeOf payment facts index
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -111,7 +133,7 @@ def families : List Family :=
        (if g.entity == .company then (corporatePaymentWht g.year).charges g else []) },
    { name := "1200 Retenção na fonte de IRS (não residentes) (9)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p9whti.charges g.company else []) }]
+       (if g.entity == .company then individualPaymentCharges g else []) }]
 
 def absent : List Absent :=
   []
@@ -126,7 +148,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as performed or used in Portugal and not transport, communications or financial"] else [])
   ++ (if g.entity == .company && !g.company.paymentsAbroad.isEmpty then
     ["1200 withholding: art. 87(4)(i) covers ordinary corporate dividends and interest for identified listed residences. Partial territories, other capital categories, special exemptions and income attributable to a Portuguese establishment are not priced separately."] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .royalty && !p.toCompany) then ["1200 withholding: royalties are taken as received by a holder other than the original author (capital income); an author's royalties are professional income at 25 % (n.º 4 a))"] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => !p.toCompany) then ["1100 withholding: CIRS art. 71(17)(b) on ordinary dividends and interest requires identified listed domicile and recipientHasPortuguesePE=false. Without the establishment fact the ordinary rate is shown. A listed non-original-holder royalty potentially within arts. 71(4)(b) and (17)(b) is unpriced; recipientIsOriginalHolder=true identifies art. 3(1)(c) income. Portuguese establishment assessments, personal reliefs and unidentified third-party accounts are not calculated here."] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services && !p.toCompany) then ["1200 withholding: services are taken as performed or used in Portugal (CIRS art. 18.º)"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 150000000 } == 20000
@@ -144,7 +166,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 25000
 #guard p9whti.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } == 28000
 #guard p9whti.amount { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } == 28000
-#guard p9whti.amount { kind := .royalty, amount := 100000, toCompany := false, stakeBp := 0 } == 28000
+#guard p9whti.amount { kind := .royalty, amount := 100000, toCompany := false, stakeBp := 0 } == 25000
 #guard p9whti.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 25000
 
 end PtGlobal.Corporate

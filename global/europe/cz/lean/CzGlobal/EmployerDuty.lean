@@ -6,11 +6,17 @@ open Lean TaxKernel TaxKernel.Global
 private def minutes (record : Json) (key : String) : Except String Nat := do
   (← record.getObjVal? key).getNat?
 
+private structure EmployerAmounts where
+  social : Int
+  productTotal : Int
+  periods : Array Json
+  productBaseKnown : Bool
+
 /-- `soleInsuredEmployeeABNoRelief`: one domestic employer and its sole §3(3) insured employee,
     final monthly bases before the annual ceiling, exclusively §5a(1)(a) and (b) work, no other employment, discounts or
     category (c). Minutes are actual time in those legal classes, not a job title. In 2026
     `mandatoryProductDuty` is the established obligation for that month under 324/2025 §§2–4. -/
-private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except String Int := do
+private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except String EmployerAmounts := do
   unless input.entity == .household && input.household.adults.length == 1 &&
       !EmployerMonthly.requested input &&
       !(input.household.str? "czEmployerClaimMode" == some "full") &&
@@ -27,7 +33,11 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     previous := (← minutes profile "precedingOrdinaryMinutes", ← minutes profile "precedingCategoryBMinutes")
   let mut totalBase := 0
   let mut totalDue := 0
-  for month in months do
+  let mut productTotal := 0
+  let mut periods := #[]
+  let mut productBaseKnown := true
+  for index in [:months.size] do
+    let month := months[index]!
     let base : Int := Int.ofNat (← (← month.getObjVal? "base").getNat?)
     let ordinary ← minutes month "ordinaryMinutes"
     let special ← minutes month "categoryBMinutes"
@@ -39,6 +49,14 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     previous := (ordinary, special)
     -- §15a(1),(2)(a),(4): “Do vyměřovacího základu zaměstnavatele se nezahrnuje částka, která přesahuje maximální vyměřovací základ”.
     let assessed := min base (max 0 (48 * EmployerMonthly.average year - totalBase))
+    if duty then
+      -- 324/2025 Sb. §3(1),(3),(4): “4 % z vyměřovacího základu za rozhodné období”; “na celé koruny směrem nahoru”.
+      productBaseKnown := productBaseKnown && assessed == base
+      let amount := ceilDiv (4 * base) 100
+      let period := index + 1
+      let deadline := Json.mkObj [("month", toJson (period % 12 + 1)), ("year", toJson (year + period / 12))]
+      periods := periods.push (Json.mkObj [("month", toJson period), ("amountCZK", toJson amount), ("dueByMonthEnd", deadline)])
+      productTotal := productTotal + amount
     if assessed > 0 && ordMinutes + specialMinutes == 0 then throw "missing preceding worked-time allocation (§5a(2))"
     -- §5a(2): ordinary base rounds down; category (b) rounds up. §5a(3) takes priority for that month.
     let ordinaryBase := if duty || assessed == 0 then assessed else assessed * ordMinutes / (ordMinutes + specialMinutes : Nat)
@@ -51,7 +69,7 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     totalDue := totalDue + due
     totalBase := totalBase + base
   unless totalBase == worker.wages do throw "sum of final monthly bases must match the declared assessed wages"
-  return totalDue
+  return ⟨totalDue, productTotal, periods, productBaseKnown⟩
 
 private def profile? (input : CanonGlobal) : Option Json :=
   (input.household.raw.getObjVal? "czEmployerABMonths").toOption
@@ -59,10 +77,33 @@ private def profile? (input : CanonGlobal) : Option Json :=
 private def employerSocial (item : Charge) : Bool :=
   item.oecd == .sscEmployer && item.tax == Social.c0.name
 
+private def derivedKey := "czDerivedProductPeriods"
+
+private def productRoute (model : GlobalModel) (input : CanonGlobal) : Canon := Id.run do
+  let routed := model.route input
+  if let some profile := profile? input then
+    if let .ok amounts := premium 2026 input profile then
+      if amounts.productBaseKnown then
+        let ledger := Json.mkObj [("statute", toJson "324/2025 Sb. §§2–4, 12"), ("periodYear", toJson (2026 : Nat)),
+          ("totalCZK", toJson amounts.productTotal), ("periods", Json.arr amounts.periods)]
+        return { routed with raw := routed.raw.setObjVal! derivedKey ledger }
+  if (routed.raw.getObjVal? derivedKey).isOk then
+    return { routed with raw := routed.raw.setObjVal! derivedKey Json.null }
+  return routed
+
 private def wrap (model : GlobalModel) : GlobalModel :=
   if model.year != "2025" && model.year != "2026" then model else
   let year := if model.year == "2025" then 2025 else 2026
   { model with
+    route := if year == 2026 then productRoute model else model.route
+    pit := fun args household => Id.run do
+      let output := model.pit args household
+      if year == 2026 then
+        if let .ok ledger := household.raw.getObjVal? derivedKey then
+          if ledger != Json.null then
+            if let .ok detail := output.getObjVal? "detail" then
+              return output.setObjVal! "detail" (detail.setObjVal! "czPrivateRetirementProduct" ledger)
+      return output
     families := model.families.map fun family =>
       if family.name != "2200/3000 employer contributions" then family else
       { family with run := fun args input prior =>
@@ -73,8 +114,8 @@ private def wrap (model : GlobalModel) : GlobalModel :=
             if input.entity == .company then charges else
             match premium year input profile with
             | .error _ => charges.filter (fun item => !employerSocial item)
-            | .ok due => charges.map fun item => if !employerSocial item then item else
-                charge .sscEmployer item.tax item.base (fun wage => min wage (48 * EmployerMonthly.average year)) (fun _ => due) (event := item.event)
+            | .ok amounts => charges.map fun item => if !employerSocial item then item else
+                charge .sscEmployer item.tax item.base (fun wage => min wage (48 * EmployerMonthly.average year)) (fun _ => amounts.social) (event := item.event)
                   (level := item.level) (bearer := .employer)
                   (statute := s!"589/1992 Sb. §§5a,6(1),7(1)(a),(b),7(3),9(2),15a; {year}; měsíční vyměřovací základy") }
     unsupported := fun args input =>
@@ -83,8 +124,8 @@ private def wrap (model : GlobalModel) : GlobalModel :=
       | none => notices
       | some profile => match premium year input profile with
         | .error why => notices ++ ["2200 employer monthly class profile unsupported: " ++ why]
-        | .ok _ => (notices.filter (· != "maximum assessment base for social insurance (48 × average wage) not applied")) ++
-            (if year == 2026 then ["2200: private retirement-product payments are not public social premiums and are not computed here"] else []) }
+        | .ok amounts => (notices.filter (· != "maximum assessment base for social insurance (48 × average wage) not applied")) ++
+            (if !amounts.productBaseKnown then ["Private retirement-product amount unsupported: duty-month base crosses the public insurance ceiling"] else []) }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := wrap model.base, years := model.years.map wrap }

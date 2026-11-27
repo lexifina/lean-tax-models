@@ -70,17 +70,36 @@ def pension1999 (w : Int) : Int := clampedContribution rate1999 floor1999 ceilin
 def iloeThreshold : Int := 16000 * 12
 def iloe (w : Int) : Int := if w ≤ 0 then 0 else if w ≤ iloeThreshold then 5 * 12 else 10 * 12
 
-def personSocial (nat lawYear : String) (a : Adult) : Int × Int :=
+/-- FL 7/1999 art. 10(a)–(b), FDL 57/2023 art. 10(2): one federal private employment,
+January («في شهر يناير من كل سنة») or joining-month contract salary. `contributionMonths` counts
+months due for this year, not months since hire: FL 7/1999 art. 10(b) excludes a fractional final
+month; FDL 57/2023 art. 11(3) counts part of a month as a month. Both are supplied per insured. -/
+def privatePension? (lawYear : String) (adultRaw : Lean.Json) : Option Int := do
+  let profile ← (adultRaw.getObjVal? "aePrivatePension").toOption
+  let salary ← (profile.getObjValAs? Nat "monthlySalary").toOption
+  let months ← (profile.getObjValAs? Nat "contributionMonths").toOption
+  guard (months ≤ 12)
+  let (rate, floor, ceiling) ← match lawYear with
+    | "1999" => some (rate1999, floor1999, ceiling1999)
+    | "2023" => some (rate2023, floor2023, ceiling2023)
+    | _ => none
+  return pct rate ((months : Int) * clamp (floor / 12) (ceiling / 12) salary)
+
+def personSocial (nat lawYear : String) (a : Adult) (privateDue : Option Int) : Int × Int :=
   let ilo := if a.age < 18 then 0 else iloe a.wages
   let pen :=
     if nat ≠ "national" ∨ a.age < 18 then 0
-    else if lawYear = "1999" then pension1999 a.wages else pension2023 a.wages
+    else privateDue.getD (if lawYear = "1999" then pension1999 a.wages else pension2023 a.wages)
   (pen, ilo)
 
 def out (c : Canon) : Out :=
   let nat := nationality c
   let lawYear := (c.str? "aePensionLaw").getD "2023"
-  let parts := c.adults.map (personSocial nat lawYear)
+  let adultsRaw := arrField c.raw "adults"
+  let profiles := c.adults.zipIdx.map fun (adult, index) =>
+    (adult, if c.str? "emirate" == some "abudhabi" then none
+            else adultsRaw[index]? >>= privatePension? lawYear)
+  let parts := profiles.map fun (adult, due) => personSocial nat lawYear adult due
   let pen := sumInts (parts.map (·.1))
   let ilo := sumInts (parts.map (·.2))
   let se := c.adults.any (fun a => a.selfEmployment > 0)
@@ -88,6 +107,8 @@ def out (c : Canon) : Out :=
     (if se then ["self-employment: UAE Corporate Tax on a natural person's Business (FDL 47/2022 art. 11(6), Cabinet decision not read) not modelled"] else [])
     ++ (if c.str? "emirate" = some "abudhabi" then ["Abu Dhabi pension scheme (Emiratis employed in Abu Dhabi) not modelled"] else [])
     ++ (if nat = "gcc" then ["GCC national: contributions follow the home state's law (GCC unified insurance extension), not modelled"] else [])
+    ++ (if nat == "national" && c.str? "emirate" != some "abudhabi" && profiles.any (fun (adult, due) => adult.age ≥ 18 && adult.wages > 0 && due.isNone) then
+      ["GPSSA private employee pension: without a valid per-adult aePrivatePension (monthlySalary, contributionMonths), annual wages stand for constant pay over the full year"] else [])
   Out.make c "AE" "AED" 0 (employeeSocial := pen + ilo)
     (detail := [Out.d "pension" pen, Out.d "iloePremium" ilo, Out.dStr "nationality" nat,
       Out.dStr "pensionLaw" (if lawYear = "1999" then "FL 7/1999 arts. 1, 2(1): private contract salary and insured share; 2022 GPSSA text, later instruments unverified" else "FDL 57/2023 art. 4 (11 %)"),

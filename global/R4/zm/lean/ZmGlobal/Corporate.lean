@@ -824,6 +824,48 @@ def localContentDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
   if ded ≤ 0 then (0, "") else
   (ded, "; ITA Cap. 323 s. 34B (1)-(3) (Act No. 20 of 2020 & S.I. No. 120 of 2020 reg. 2, unchanged 2025/2026): 2 % local content allowance on prescribed locally grown agricultural inputs (max 3 charge years)")
 
+/-- Development allowance, ITA Cap. 323 s. 34A (1)-(2), applicable to both 2025 and 2026.
+Held official parliamentary consolidation (archive capture 17 Apr 2016),
+sha256
+ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2, URL
+http://www.parliament.gov.zm:80/sites/default/files/documents/acts/Income%20Tax%20Act.pdf:
+"Where a person incurs expenditure on the growing of tea, coffee, or banana plant or citrus fruit trees,
+or other similar plants or trees, an allowance ... of ten per centum of such expenditure shall be
+deducted in ascertaining the gains or profits of that business for the charge year."
+The Income Tax (Amendment) Act No. 20 of 2020 (effective 1 Jan 2021), amending s. 34A (2),
+is reproduced verbatim in official ZRA Practice Note No. 1/2021 p. 10,
+sha256
+e445f5da9d0e715dbb5641023b446cf6ac365831dd13c7fc645550d633282892, URL
+https://www.zra.org.zm/wp-content/uploads/2021/02/Practice-Note-No.-1-of-2021..pdf:
+"The development allowance referred to in subsection (1) may, in the case of a person growing for first
+time plants or trees referred to therein, be carried forward to the following charge years up to the first year
+of production, but in no case shall the development allowance in respect of more than five consecutive years
+be carried forward."
+The same official note expressly includes rose flowers in the eligible crops.
+Conditions: eligible crop and growing expenditure (inputs developmentCrop, developmentExpenditure);
+current expenditure deduction (modelled at 10%, independent of first-time status);
+carry-forward of already-computed allowances (input developmentAllowanceForward), only for a first-time
+grower in the first production year (input flags), representing 1-5 consecutive allowance years
+(input developmentAllowanceYears, modelled). Other similar plants/trees and multi-year state accumulation
+are not modelled. No deduction is inferred from an unspecified crop or an unspecified carry-forward window. -/
+def developmentAllowanceDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  if zmProfit ≤ 0 then (0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let crop := (strField coRaw "developmentCrop" "").toLower
+  let crops := ["tea", "coffee", "banana", "bananas", "citrus", "orange", "oranges", "lemon", "lemons", "rose", "roses", "roseflowers"]
+  if !crops.contains crop then (0, "") else
+  let exp := pos (intField coRaw "developmentExpenditure" 0)
+  -- ITA Cap. 323 s. 34A (1): "ten per centum of such expenditure" (2025 and 2026).
+  let current := divR .down (1000 * exp) BP
+  let years := intField coRaw "developmentAllowanceYears" 0
+  let carryEligible := boolField coRaw "firstTimeGrower" false &&
+    boolField coRaw "firstProductionYear" false && years ≥ 1 && years ≤ 5
+  -- ITA Cap. 323 s. 34A (2), Act No. 20 of 2020: "more than five consecutive years".
+  let carried := if carryEligible then pos (intField coRaw "developmentAllowanceForward" 0) else 0
+  let ded := min zmProfit (current + carried)
+  if ded ≤ 0 then (0, "") else
+  (ded, "; ITA Cap. 323 s. 34A (1)-(2) (Act No. 20 of 2020, effective 1 Jan 2021; unchanged 2025/2026): 10 % development allowance, first-time growing carry-forward up to first production and five consecutive allowance years")
+
 /-- Disallowed interest carry-forward under ITA Cap. 323 s. 29 (4) & (4A) (2025 vs 2026):
 * 2025: Income Tax (Amendment) Act No. 43 of 2021 s. 5 (a)-(b) (sha256
   `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, p. 540):
@@ -1055,19 +1097,20 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             let (mrD, mrSt) := mineralRoyaltyDed g (p2 - disDed - sdlD)
             let (afD, afSt) := employerApprovedFundDed g (p2 - disDed - sdlD - mrD)
             let (lcD, lcSt) := localContentDed g (p2 - disDed - sdlD - mrD - afD)
-            let p3 := p2 - disDed - sdlD - mrD - afD - lcD
-            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 then { g.company with profit := p3 } else g.company
+            let (daD, daSt) := developmentAllowanceDed g (p2 - disDed - sdlD - mrD - afD - lcD) -- ITA s. 34A (1)-(2)
+            let p3 := p2 - disDed - sdlD - mrD - afD - lcD - daD
+            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 || daD > 0 then { g.company with profit := p3 } else g.company
             let (cfDed, ebitdaFix, cfSt) := disallowedInterestCfDed is2026 g reg coPreCf
             let p4 := p3 - cfDed
             let cd := charitableDed g p4
             let (effLoss, lossSt) := effectiveLossesForward is2026 g
             let co' :=
-              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
+              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 || daD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
                 { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda,
                                  lossesForward := effLoss }
               else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ mrSt ++ afSt ++ lcSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ mrSt ++ afSt ++ lcSt ++ daSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
       let whtActive :=
         if isCornStarchMfez g then whtCornStarchMfez
         else if isMfezExportWhtExempt g then whtMfezExport
@@ -1283,5 +1326,29 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate.run [] { id := "lc25_imp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "pineapples"), ("grownInZambia", Lean.Json.bool false)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
 #guard ((corporate26.run [] { id := "lc26_cap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "tomatoes"), ("localContentCapitalExpenditure", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
 #guard ((corporate.run [] { id := "lc25_ret", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "retail"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "millet")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+
+#guard ((corporate.run [] { id := "da2025_current", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "tea"), ("developmentExpenditure", Lean.Json.num 200000), ("developmentAllowanceForward", Lean.Json.num 0), ("firstTimeGrower", Lean.Json.bool false), ("firstProductionYear", Lean.Json.bool false), ("developmentAllowanceYears", Lean.Json.num 0)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [98000]
+
+#guard ((corporate.run [] { id := "da2025_zra_example", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [97800]
+
+#guard ((corporate.run [] { id := "da2025_six_years", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
+
+#guard ((corporate.run [] { id := "da2025_not_first", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool false), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
+
+#guard ((corporate.run [] { id := "da2025_later_production", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool false), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
+
+#guard ((corporate.run [] { id := "da2025_other_crop", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "maize"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [100000]
+
+#guard ((corporate26.run [] { id := "da2026_current", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "tea"), ("developmentExpenditure", Lean.Json.num 200000), ("developmentAllowanceForward", Lean.Json.num 0), ("firstTimeGrower", Lean.Json.bool false), ("firstProductionYear", Lean.Json.bool false), ("developmentAllowanceYears", Lean.Json.num 0)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [98000]
+
+#guard ((corporate26.run [] { id := "da2026_zra_example", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [97800]
+
+#guard ((corporate26.run [] { id := "da2026_six_years", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
+
+#guard ((corporate26.run [] { id := "da2026_not_first", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool false), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
+
+#guard ((corporate26.run [] { id := "da2026_later_production", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool false), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
+
+#guard ((corporate26.run [] { id := "da2026_other_crop", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "maize"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [100000]
 
 end ZmGlobal

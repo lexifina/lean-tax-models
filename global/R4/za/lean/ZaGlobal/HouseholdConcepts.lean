@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import ZaGlobal.Cover
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -501,7 +502,7 @@ def zaRules (cap11F : Int) : List Rule := [
     acts := [.sub "wages" .pit] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefit: right of use of a motor vehicle",
     statute := "Income Tax Act Seventh Schedule para. 7 (4) (3.5 % of the determined value for each month; 3.25 % with maintenance plan not applied)",
-    taxable := fun a _ => bp (num a "companyCarListPrice") 4200, acts := [.add "wages" .pit] },
+    taxable := fun adult _ => ZaGlobal.Cover.ordinaryCompanyCarBenefit adult, acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Gain on vesting of an equity instrument",
     statute := "Income Tax Act s. 8C (gain on vesting of an equity instrument acquired by virtue of employment is income)",
     taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .pit] },

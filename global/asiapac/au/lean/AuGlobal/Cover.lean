@@ -38,7 +38,8 @@ family books no charge and the wrapped families run unchanged). Income year 2024
   (`heldDays`, `washed`; franked at the 1.x franking rate).
 **Fringe benefits tax** (FBTAA 1986; FBT year to 31 March; FBT Act 1986 rate 47 %; s. 5B gross-up: type 1 2.0802,
 type 2 1.8868): benefits taken instead of salary are not assessable income of the employee (ITAA 1936 s. 23L).
-Adult keys: `packagedBenefits`, `packagedBenefitsGst`, `mealEntertainment`, `employerKind` (`pbi`: s. 57A (1), cap
+Adult keys: `packagedBenefits`, `packagedBenefitsGst`, `mealEntertainment`, `mealEntertainmentGst`
+(GST-credit entitlement, default true), `employerKind` (`pbi`: s. 57A (1), cap
 $30,000 grossed up; `hospital`: s. 57A (2)-(3), cap $17,000; s. 5B (1E): salary-packaged meal entertainment has its
 own $5,000 cap), `carBaseValue`, `carDays`, `carZeroEmission` (s. 8A: zero or low emissions car under the
 fuel-efficient luxury car tax threshold), `carEmployeeContribution`; car statutory formula s. 9 (20 %);
@@ -235,6 +236,13 @@ def lafhaValue (a : Json) : Int :=
   let exempt := if boolField a "lafhaEligible" then min amount (pos (intField a "lafhaExempt")) else 0
   amount - exempt
 
+/-- FBTAA5C(3)-(4),149A: type 1 requires entitlement to an input tax credit;
+otherwise the expense benefit belongs to type 2 under5B(1C). The declared flag
+covers the provider and its GST group. Existing meal input defaults to creditable.
+Official2025/2026 text, URLs and hashes: ownaub/report.md X-7aad5a1f. -/
+def mealHasGstCredit (yr : Nat) (a : Json) : Bool :=
+  if yr == 2025 || yr == 2026 then boolField a "mealEntertainmentGst" true else true
+
 /-- (grossed-up taxable amount, statute) of adult a's benefits -/
 def fbtOf (yr : Nat) (a : Json) : Int :=
   let pk := pos (intField a "packagedBenefits")
@@ -242,13 +250,15 @@ def fbtOf (yr : Nat) (a : Json) : Int :=
   let t2 := (if boolField a "packagedBenefitsGst" then 0 else pk)
     + lafhaValue a
   let main := gross1 t1 + gross2 t2
-  let meal := gross1 (pos (intField a "mealEntertainment"))
+  let mealValue := pos (intField a "mealEntertainment")
+  let meal := if mealHasGstCredit yr a then gross1 mealValue else gross2 mealValue
   match strField a "employerKind" "other" with
   -- FBTAA1986s.5B(1E) steps1-4: combine grossed-up benefits, then step2
   -- "subtract $17,000" for a qualifying hospital employee; step3 "$30,000"
   -- otherwise; step4 reduce positive excess by the "lesser of ... $5,000"
-  -- and the salary-packaged meal/facility component. Meal is GST-creditable,
-  -- actual-value, annual employee share under s.5B(1M), already declared.
+  -- and the salary-packaged meal/facility component. Its GST-credit entitlement
+  -- is declared by mealEntertainmentGst; actual-value annual employee share
+  -- under s.5B(1M) is supplied by the existing amount input.
   -- EmployerKind denotes established s.57A qualification (endorsed PBI or
   -- eligible public/other hospital employment), not any private hospital.
   -- Official FBTAA1986versions2025-01-01/2026-07-01, same rule bothyearkeys;
@@ -267,10 +277,14 @@ ss.23,31B supply the declared taxable values; no GST-creditable benefit or s.57A
 Same 2025/2026 text; official URLs, versions and hashes in ownaub/report.md. -/
 def ordinaryType2Value (yr : Nat) (a : Json) : Option Int :=
   let pk := pos (intField a "packagedBenefits")
+  let meal := pos (intField a "mealEntertainment")
   let t1 := (if boolField a "packagedBenefitsGst" then pk else 0) + carValue yr a
+    + (if mealHasGstCredit yr a then meal else 0)
   let ordinary := strField a "employerKind" "other" == "other"
-  if ordinary && t1 == 0 && pos (intField a "mealEntertainment") == 0 then
-    some ((if boolField a "packagedBenefitsGst" then 0 else pk) + lafhaValue a)
+  if ordinary && t1 == 0 then
+    -- FBTAA5C(4),5B(1C),23: include the non-creditable external reimbursement.
+    some ((if boolField a "packagedBenefitsGst" then 0 else pk) + lafhaValue a
+      + (if mealHasGstCredit yr a then 0 else meal))
   else none
 
 def fbtCharges (yr : Nat) (g : CanonGlobal) : List Charge :=

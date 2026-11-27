@@ -466,6 +466,7 @@ def params26 : P :=
   { divAlways := true,
     div := some { tiers := [(0, (-1), 0, 10000)], statute := "Nigeria Tax Act 2025: dividends received from Nigerian resident companies exempt from further CIT (WHT at source is final)" },
     hol := some { sched := [(1, 5, 10000)], statute := "Nigeria Tax Act 2025 (Act No. 7) NASS s. 182(2) / LIRS s. 183(2) transitional saving & Industrial Development (Income Tax Relief) Act Cap. I7 LFN 2004 ss. 10(1)-(2), 16(1): unexpired pre-2026 pioneer tax holiday (3 years, extendable by 2) excludes certified pioneer profits from assessable and total profits and exempts them from income tax" },
+    ring := some { statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 27(6)(b) & (7) / LIRS s. 27(5)(b) & (6): 'loss can only be deducted from the trade or business in which the loss was incurred'; digital-asset transaction losses deductible only against digital/virtual-asset business profits" },
     reit := some { minDistBp := 7500, exempt := true, statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 162(1)(c) / LIRS s. 163(1)(c): dividend or rental income received by a real estate investment company on behalf of its shareholders exempt from Chapter Two tax where not less than 75 % is distributed within 12 months after financial year-end" },
     don := some { capProfitBp := 1000, statute := "Nigeria Tax Act 2025 s. 163 (1), (5) (donations to listed funds and institutions deducted up to 10 % of the profit before tax)" } }
 
@@ -487,3 +488,5 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"distributedBp\":7499}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
 
 end NgGlobal.CxeConcepts
+
+#guard (match Json.parse "{\"id\":\"ring26\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":300000000,\"profit\":50000000,\"ringFencedLoss\":20000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 20000000 | .error _ => false) | .error _ => false)
