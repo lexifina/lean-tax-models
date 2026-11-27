@@ -92,14 +92,19 @@ def minijobAmount (c : Contribution) (w : Int) : Int :=
   let monthlyCents := divR .halfUp (c.ticks w) (12 * (BP / 100))
   divR .halfUp (12 * monthlyCents) 100
 
-def employerAmount2025 (c : Contribution) (w : Int) : Int :=
+def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
     let (totalBase, employeeBase) := transitionalBasesCents w
     if c.name == c4.name then
       -- SGB III §358(2): the RV assessment base also governs this levy.
       divR .down (c.sched.topRate * totalBase) (100 * BP)
+    else if rvExempt && c.name == c0.name then
+      -- SGB VI§172(1), DRV GRA§172(02Feb2024)§7.2: half RV on BE for
+      -- an RV-exempt ordinary employee after the retirement age.
+      -- Sources/conditions: RV_EXEMPT_ROUND28_LAW_READY.json.
+      divR .down (divR .halfUp (c.sched.topRate * totalBase) BP) 100
     else
-      let totalCents := divR .halfUp (2 * c.sched.topRate * totalBase) BP
+      let totalCents := 2 * divR .halfUp (c.sched.topRate * totalBase) BP
       let employeeCents := divR .halfUp (c.sched.topRate * employeeBase) BP
       divR .down (max 0 (totalCents - employeeCents)) 100
   else c.amount w
@@ -116,7 +121,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     -- SGB V §5(5), SGB XI §20: the side employment carries RV/AV, not compulsory KV/PV.
     (contribs.filter (fun (c, _, _) => !(a.selfEmployment > a.wages && a.pension ≤ 0) ||
       (c.name != c1_2025.name && c.name != c2.name))).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => employerAmount2025 c x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages id (fun x => employerAmount2025 c x (a.age ≥ 67 && a.pension > 0)) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/

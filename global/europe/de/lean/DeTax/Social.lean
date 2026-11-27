@@ -68,9 +68,31 @@ def pvRateP (P : YP) (full : Bool) (age : Int) (childless : Bool) (under25 : Int
 def pvRateBp (full : Bool) (age : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
     (yr : Int := 2025) : Int := pvRateP (ypFor yr) full age childless under25 g
 
+/-- January–September2022: BVV§2(2) and SGBVI§168(1)Nr1d,
+SGBV§249(3), SGBIII§346(1a), SGBXI§58(5), historical wording in
+official21March2019circular§5.3.3.1. "Der Abzug des jeweiligen
+Arbeitgeberbeitragsanteils ... ergibt ... den ... Beitragsanteil des Arbeitnehmers."
+Monthly equal-pay base: round reduced base to cents, double rounded half-rate
+contribution, subtract rounded employer share on actual wages; childless PV
+surcharge separately on reduced base. DRV GRA§163 (24Oct2024) explicitly
+publishes2022F and formula. URLs, hashes, conditions and source inconsistency:
+owners/DE/TRANSITION22_ROUND28_LAW_READY.json. No new rate or eligibility. -/
+def transition2022Monthly (P : YP) (wages : Int) : Int × Int :=
+  let wageC := rndHalf (ct wages) 12
+  let gap := P.uebergangOG - P.minijobMonat
+  let baseC := rndHalf
+    (P.faktorF * ct P.minijobMonat * gap +
+      (P.uebergangOG * 10000 - P.minijobMonat * P.faktorF) * (wageC - ct P.minijobMonat))
+    (gap * 10000)
+  (wageC, baseC)
+
+def transition2022Share (halfRate100 wageC baseC : Int) : Int :=
+  12 * (2 * bpOf100 halfRate100 baseC - bpOf100 halfRate100 wageC)
+
 /-- Contributions of one adult. `childless`: no child ever (we take: none in the household); `under25`: the
 household's children under 25. Amounts in euros. -/
-def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false) : Sv :=
+def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int)
+    (g : Bool := false) (beforeOctober2022 : Bool := false) : Sv :=
   let wC := ct wages
   -- Regelaltersgrenze (SGB VI § 235 (2)): 66 years for those born in 1958, 66 and 2 months for 1959. Aged 67 or
   -- more at the end of 2025 (born 1958 or earlier), a person was past it all year: no AV (SGB III § 28 (1) Nr. 1)
@@ -94,10 +116,16 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
         else rndHalf (P.uebergangOG * (wC - ct (12 * P.minijobMonat))) (P.uebergangOG - P.minijobMonat)
       let rvBase := min baseAN (ct P.bbgRV)
       let kvBase := min baseAN (ct P.bbgKV)
-      let rv := if rvFree then 0 else bpOf P.rvEmployeeBp rvBase
-      let av := if avFree then 0 else bpOf P.avEmployeeBp rvBase
+      let oldTransition := beforeOctober2022 && !regular
+      let (oldWageC, oldBaseC) := transition2022Monthly P wages
+      let rv := if rvFree then 0 else if oldTransition then
+        transition2022Share (P.rvEmployeeBp * 100) oldWageC oldBaseC else bpOf P.rvEmployeeBp rvBase
+      let av := if avFree then 0 else if oldTransition then
+        transition2022Share (P.avEmployeeBp * 100) oldWageC oldBaseC else bpOf P.avEmployeeBp rvBase
       let kvRate := P.kvEmployeeBp + P.kvZusatzBp / 2
-      let kv := bpOf kvRate kvBase
+      let kv := if oldTransition then
+        transition2022Share (P.kvEmployeeBp * 100) oldWageC oldBaseC +
+        transition2022Share (P.kvZusatzBp * 50) oldWageC oldBaseC else bpOf kvRate kvBase
       -- § 10 (1) Nr. 3 a Satz 4: 4 % less when Krankengeld can be due (employees)
       let kvBasis := kv - bpOf P.kvKrankengeldCutBp kv
       -- the contribution base `BE` of SGB IV § 20 (2a) Satz 1 (in the Übergangsbereich
@@ -110,12 +138,23 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       -- (SGB XI § 58 (5) with SGB V § 249 (3)); the childless surcharge, a raise of the member's rate that "tragen
       -- die Beschäftigten" (SGB XI § 58 (1) Satz 3, § 55 (3)), on the contribution base BE itself
       let surcharge := childless ∧ age ≥ 23 ∧ (age < 86 ∨ g)
-      let pv := if regular then bpOf100 pvEmp kvBase
+      let pv := if oldTransition then
+        transition2022Share P.pvEmp100 oldWageC oldBaseC +
+          (if surcharge then 12 * bpOf100 P.pvKl100 oldBaseC else 0)
+        else if regular then bpOf100 pvEmp kvBase
         else bpOf100 (if childless then P.pvEmp100 else pvEmp) kvBase
           + (if surcharge then bpOf100 P.pvKl100 (min beC (ct P.bbgKV)) else 0)
       -- the employer's RV share (tax-free, EStG § 3 Nr. 62): the total on BE less the employee's share; after the
       -- Regelaltersgrenze the employer still pays its half (SGB VI § 172 (1))
-      let rvEmp := bpOf (2 * P.rvEmployeeBp) beC - rv
+      -- SGB VI§172(1): "die Hälfte des Beitrags" for an employee already treated
+      -- as RV-exempt; DRV GRA§172(02Feb2024)§7.2 applies the half rate to BE
+      -- after01Oct2022. Both-year sources/conditions: RV_EXEMPT_ROUND28_LAW_READY.json.
+      -- BVV§2(1),(2): double the rounded half-rate contribution before
+      -- subtracting the employee share. Both-year official source proof:
+      -- RV_ROUND_STAGE28_LAW_READY.json; no new rate/base/eligibility.
+      let rvEmp := if oldTransition then 12 * bpOf P.rvEmployeeBp oldWageC
+        else if rvFree then bpOf P.rvEmployeeBp beC
+        else 2 * bpOf P.rvEmployeeBp beC - rv
       (rv, av, if selfMain then 0 else kv, if selfMain then 0 else kvBasis, if selfMain then 0 else pv, rvEmp, if selfMain then 0 else kvBase, if regular then 0 else 2)
   -- statutory pension (KVdR): KV half rate + half Zusatz, full PV, under what is left of the KV ceiling
   let penBase := if g then min (ct pension) (ct P.bbgKV) else min (ct pension) (pos (ct P.bbgKV - kvBaseUsedC))
@@ -152,7 +191,7 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
 def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
     (yr : Int := 2025) : Sv :=
   if yr = 2022 then
-    Sv.mix (svPersonP y2022a age wages selfEmp pension childless under25 g)
+    Sv.mix (svPersonP y2022a age wages selfEmp pension childless under25 g true)
       (svPersonP y2022b age wages selfEmp pension childless under25 g) 9
   else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g
 

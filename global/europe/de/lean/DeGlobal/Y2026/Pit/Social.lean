@@ -117,7 +117,14 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
           + (if surcharge then bpOf100 P.pvKl100 (min beC (ct P.bbgKV)) else 0)
       -- the employer's RV share (tax-free, EStG § 3 Nr. 62): the total on BE less the employee's share; after the
       -- Regelaltersgrenze the employer still pays its half (SGB VI § 172 (1))
-      let rvEmp := bpOf (2 * P.rvEmployeeBp) beC - rv
+      -- SGB VI§172(1): "die Hälfte des Beitrags"; after01Oct2022 also in
+      -- the Übergangsbereich on BE (DRV GRA§172,02Feb2024,§7.2).
+      -- RV_EXEMPT_ROUND28_LAW_READY.json records2025/2026sources/conditions.
+      -- BVV§2(1),(2): double the rounded half-rate contribution before
+      -- subtracting the employee share. Both-year official source proof:
+      -- RV_ROUND_STAGE28_LAW_READY.json; no new rate/base/eligibility.
+      let rvEmp := if rvFree then bpOf P.rvEmployeeBp beC
+        else 2 * bpOf P.rvEmployeeBp beC - rv
       (rv, av, if selfMain then 0 else kv, if selfMain then 0 else kvBasis, if selfMain then 0 else pv, rvEmp, if selfMain then 0 else kvBase, if regular then 0 else 2)
   -- statutory pension (KVdR): KV half rate + half Zusatz, full PV, under what is left of the KV ceiling
   let penBase := if g then min (ct pension) (ct P.bbgKV) else min (ct pension) (pos (ct P.bbgKV - kvBaseUsedC))
