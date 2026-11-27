@@ -583,22 +583,28 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- ONSS 2026/3: «S = (W/H) x U» and «P = (H/U) x R»;
   -- Loi 29 June 1981 art. 38 §2 sets the ordinary employee rate at 13.07%.
   -- The flag certifies the same hourly rate as the full-time reference,
-  -- actual hours/pay, twelve equal-pay months, two ordinary nonmanual workers
-  -- and no other employee reduction. Each service fraction is below 55%.
+  -- actual hours/pay, twelve equal-pay months, one or two ordinary nonmanual
+  -- workers and no other employee reduction. Each service fraction is below 55%.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
   -- Held official SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
   let referenceMonthly26 : Nat := (c.raw.getObjValAs? Nat
     "bePayroll2026FullTimeReferenceMonthlyEuros").toOption.getD 0
   let referenceDen26 : Int := 12 * (referenceMonthly26 : Int)
-  let referencePair26 := c.year == 2026 &&
-    (c.bool? "bePayroll2026TwoWorkersReferenceHoursConfirmed").getD false &&
-    ads.length == 2 && referenceDen26 > 0 &&
+  let referenceHours26 := c.year == 2026 &&
+    -- ONSS2026/3 work bonus: «> 3.403,62 0,00» for an ordinary
+    -- nonmanual monthly full-time reference; annual actual pay alone cannot
+    -- establish service hours, so the single-worker input is certified.
+    ((ads.length == 2 &&
+      (c.bool? "bePayroll2026TwoWorkersReferenceHoursConfirmed").getD false) ||
+     (ads.length == 1 &&
+      (c.bool? "bePayroll2026SingleWorkerReferenceHoursConfirmed").getD false)) &&
+    referenceDen26 > 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0 &&
       a.wages < referenceDen26 && 20 * a.wages < 11 * referenceDen26)
   -- social security and professional income per adult
   let per := ads.zipIdx.map fun (a, i) =>
     let w := cents a.wages
-    let (onss, ba, bb) := if referencePair26 then
+    let (onss, ba, bb) := if referenceHours26 then
         onssYearWithService w P a.wages referenceDen26
       else if oneThirdService26 then onssYearWithService w P 1 3
       else if halfTimeSingle26 || halfTimeAll26 then

@@ -398,15 +398,20 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- 2025/4 bonus table says «> 3.271,48 0,00». A certified full-time
   -- monthly reference above both ceilings has neither low-wage relief.
   -- The separately entered reference is the ordinary hourly-pay basis for
-  -- each of two full-year part-time workers; self-employment is independent.
+  -- one or two full-year part-time workers; self-employment is independent.
   -- Official Q4 work-bonus https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-4/instructions/deductions/workers_reductions/workbonus.html
   -- SHA256 1ae6364a49da920e5306163a0225d3f149c38ceed50a5872ede098d6c82b8814.
   let refMonthly : Nat := (c.raw.getObjValAs? Nat
     "bePayroll2025FullTimeReferenceMonthlyEuros").toOption.getD 0
   let refCents : Int := 100 * refMonthly
   let highReference := c.year == 2025 && !oneThird && !halfTimeAll &&
-    (c.bool? "bePayroll2025PartTimeReferenceConfirmed").getD false &&
-    ads.length == 2 && refCents > 327148 && 3 * refCents > 1123389 &&
+    -- ONSS2025/4: «> 3.271,48 0,00» for the employee work bonus;
+    -- the certified single-worker profile uses the same full-time reference.
+    ((ads.length == 2 &&
+      (c.bool? "bePayroll2025PartTimeReferenceConfirmed").getD false) ||
+     (ads.length == 1 &&
+      (c.bool? "bePayroll2025SingleWorkerReferenceHoursConfirmed").getD false)) &&
+    refCents > 327148 && 3 * refCents > 1123389 &&
     ads.all (fun a => a.wages > 0 && a.pension == 0 &&
       a.wages < 12 * (refMonthly : Int))
   -- CIR92 art7 §1, 2° a), arts13/518; official SPF Finances private letting

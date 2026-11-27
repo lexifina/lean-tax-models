@@ -15,7 +15,7 @@ import CzGlobal.Y2026.Monitor
 | PIT | unknown: 23 % threshold 1 762 812 (TEDB, B) and the securities cap change researched; other 2026 amounts (slevy, employee max base) not| |
 | DPH + excises | replaced: cigarettes § 104 (1) 2026 (2,39 Kč/kus, min 4,66), the rest kept (QA fix) | czechia-law, e-Sbírka |
 | CIT, daň ze staveb, daň silniční | unchanged | |
-| srážková daň (služby) | unknown: ZDP § 36 odst. 1 not read for 2026 (QA fix) | |
+| srážková daň | event-specific basis retained | zákon 586/1992 Sb., e-Sbírka, znění k 1. 7. 2026 |
 | employer | changed (Y2026/Social.lean): max base 2 350 416 | § 21g |
 | gains (stacked on PIT) | unknown | |
 -/
@@ -35,7 +35,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "zákon 16/1993: last amendment 218/2025 (2025-07-01, czechia-law); TEDB 2026"
   | "2200/3000 employer contributions" => .replace CzGlobal.Y2026.Social.families
   | "5111 DPH, 5121 spotřební daně" => .replace CzGlobal.Y2026.Consumption.families
-  | "1200 Srážková daň (služby) (8)" => .same "ZDP § 36 odst. 1 písm. a) bod 1 (15 % on § 22 odst. 1 písm. c) services) in the czechia-law HEAD consolidated text of 2026-11-21"
+  | "1200 Srážková daň (podíly na zisku, úroky a licenční poplatky)"
+  | "1200 Srážková daň (služby) (8)" => .same "zákon č. 586/1992 Sb., e-Sbírka, znění k 1. 7. 2026"
   | "1100 gains stacked on the 1.x income tax (10)" => .replace CzGlobal.Y2026.Capital.families
   | _ => .unknown
 

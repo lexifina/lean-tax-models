@@ -10,7 +10,7 @@ Source: 26 U.S.C. (Cornell LII, current Code).
 * **§ 3301** "equal to 6 percent of the total wages (as defined in section 3306 (b))"; **§ 3306 (b) (1)** wages above
   "$7,000" are excluded; **§ 3302 (b)** the credit for state contributions "shall not exceed 90 percent of the tax":
   0.6 % net before California's 2025 1.2 % credit reduction (§ 3302 (c) (2)); total 1.8 % in the 2025 California family.
-* State payroll contributions (California UI, ETT; SDI is employee-paid) not read: unsupported.
+* California UI/ETT and employee SDI are selected by attributed covered employment; SDI annual sources are cited below.
 
 **P7 triage pass (2026-11-21): 3000 California Employment Training Tax**, re-filed from the P4 C entry "California UI and
 ETT" (OECD Guide §40: a levy on payroll that confers no entitlement to benefit is 3000, not 2000; §47). Cal. Unemployment
@@ -45,6 +45,43 @@ def futaCalifornia2025 : Contribution :=
 def californiaFutaWages (g : CanonGlobal) : Bool :=
   let j := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
   strField j "futaWageState" == "CA"
+
+/-- California STATE SDI, ordinary covered employment, annual 2025/2026.
+EDD Rates and Withholding, modified2026-11-19,
+https://edd.ca.gov/en/payroll_taxes/rates_and_withholding ; held official SHA256
+5642e20627338eff4330e317e7b304b97d0a70ce857a1378ec10ac3ccdfdde59.
+"The SDI withholding rate for 2025 is 1.2 percent" =120basis points;
+"The SDI withholding rate for 2026 is 1.3 percent" =130basis points.
+"Effective January 1, 2024, Senate Bill 951 removes the taxable wage limit
+and maximum withholdings for each employee subject to SDI contributions."
+CUIC602/603 coverage attribution is read in official EDD DE231D Rev13(2-22),
+https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231d.pdf : tests apply
+"to each employee, not the employer". Ordinary covered cash wages default
+from each adult; caSdiCoveredWages can supply a different established base.
+California attribution is modelled; valid voluntary-plan/state-plan exclusion
+facts are input overrides. Private-plan contributions and eligibility facts
+are not computed. Existing integer-dollar output truncation is retained. -/
+def sdiF : Family :=
+  { name := "2100 California State Disability Insurance", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if g.entity == .company || !(g.year == 2025 || g.year == 2026) then [] else
+      let h := g.household.raw
+      let raw := (arrField h "adults").toList
+      (g.household.adults.zip raw).zipIdx.flatMap fun ((a, j), i) =>
+        let wageState := strField j "caSdiWageState"
+        let inCalifornia := if wageState == "" then californiaFutaWages g else wageState == "CA"
+        let excluded := boolField j "caSdiExcluded" || boolField h "caSdiExcluded"
+          || boolField j "caSdiVoluntaryPlan" || boolField h "caSdiVoluntaryPlan"
+        if !inCalifornia || excluded then [] else
+        let coveredWages := max 0 (match j.getObjVal? "caSdiCoveredWages" with
+          | .ok _ => intField j "caSdiCoveredWages"
+          | .error _ => a.wages)
+        -- EDD annual SDI rows: 2025 "1.2 percent"; 2026 "1.3 percent"; no wage cap.
+        let rate : Int := if g.year == 2025 then 120 else 130
+        [charge .sscEmployee "California State Disability Insurance (employee)" coveredWages id
+          (fun wages => divR .down (wages * rate) 10000)
+          (event := s!"adult {i+1}") (level := .state)
+          (statute := "California STATE: CUIC602/603 jurisdiction (EDD DE231D Rev13(2-22)); EDD Rates and Withholding annual SDI rows2025=1.2%,2026=1.3%, SB951 removes wage cap from2024; ordinary state-plan covered wages, voluntary-plan/excluded employment supplied separately")] }
 
 def sscF : Family :=
   let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2025]

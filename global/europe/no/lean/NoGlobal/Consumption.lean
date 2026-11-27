@@ -317,11 +317,21 @@ private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option
   let capacity ← (source.getObjValAs? Nat "assessedNonElectricCombustionInputW").toOption
   if !verified || capacity <= 10000000 then none
   else if actualNoxUnavailable source then
-    let factor ← (source.getObjVal? "documentedShelfNoxSourceFactor").toOption
-    let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
-    documentedMassNoxFactorCharge year source factor fuelKg "b"
-      "documented Norwegian shelf combustion source-factor NOx (mg NO2-equivalent)"
-      "§ 3-19-2 (4), § 3-19-3 d" "sokkeldirektoratet" "g"
+    match source.getObjVal? "documentedShelfNoxSourceFactor" with
+    | .error _ | .ok .null => do
+      let turbine ← (source.getObjValAs? Bool "verifiedShelfLiquidFuelTurbineFallback").toOption
+      let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
+      if turbine then
+        noxChargeOnMass year source (fuelKg * 25000) 1000000 "b"
+          "Norwegian shelf liquid-fuel turbine NOx factor (mg NO2-equivalent)"
+          ("; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (3), § 3-19-9 (3) a: " ++
+            "25 kg NOx pr. tonn flytende energivare; § 3-19-10 (4) og § 5-1 g")
+      else none
+    | .ok factor => do
+      let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
+      documentedMassNoxFactorCharge year source factor fuelKg "b"
+        "documented Norwegian shelf combustion source-factor NOx (mg NO2-equivalent)"
+        "§ 3-19-2 (4), § 3-19-3 d" "sokkeldirektoratet" "g"
   else
     documentedNoxCharge year source "b" "documented Norwegian shelf combustion NOx (g NO2-equivalent)"
       "; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (1), § 3-19-10 (1) og § 5-1 g"

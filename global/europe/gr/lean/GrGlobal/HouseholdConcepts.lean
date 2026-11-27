@@ -67,6 +67,8 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  /-- ΚΦΕ arts.13(2),14(1)(δ): taxable benefit in cents, without inventing insured cash wages. -/
+  | wageBenefitCents
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -169,6 +171,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+  | .wageBenefitCents =>
+    let g' := withHh g (mapIdx h "adults" ai (fun a => addI a "_gr_wageBenefitCents" x))
+    { g := g', out := st.out ++ delta m args g g' .pit r.name r.statute (x / 100) }
   | .deduct =>
     let g' := withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
     { g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
@@ -324,16 +329,23 @@ open TaxKernel TaxKernel.Global Lean
 «δ) ... (20.001) έως ... (25.000) ευρώ ... τριάντα πέντε τοις εκατό (35%)»;
 «ε) ... (25.001) έως ... (30.000) ευρώ ... τριάντα επτά τοις εκατό (37%)»;
 «στ) ... (30.001) ευρώ ... είκοσι τοις εκατό (20%)». Low-emission exemption is retained. -/
-def grCar (a : Json) : Int :=
+def grCarCents (a : Json) : Int :=
   let p := num a "companyCarListPrice"
   if (str a "carFuelType" == "electric" || (has a "carCo2" && num a "carCo2" ≤ 50)) && p ≤ 40000 then 0 else
-  let value := bandTax [(0, 400), (14000, 2000), (17000, 3300), (20000, 3500), (25000, 3700), (30000, 2000)] p
+  -- ΚΦΕ art.13(2): retain cents from the percentage valuation until the final tax output.
+  let value := bandTax [(0, 400), (1400000, 2000), (1700000, 3300), (2000000, 3500), (2500000, 3700), (3000000, 2000)] (p * 100)
   let age := num a "companyCarAgeYears"
   -- ΚΦΕ art.13(2): «0-2 έτη καμία μείωση», «3-5 έτη ... (10%)», «6-9 έτη ... (25%)», «Από 10 έτη ... (50%)».
   -- Official KFE codification 06.04.2026, ADA Ε7ΔΠΗ-Φ32, p.26; https://diavgeia.gov.gr/doc/%CE%957%CE%94%CE%A0%CE%97-%CE%A632
   -- Held owngr/gr_kfe_codif_20260406_check.pdf SHA256 167f10cf4bf77f297d3dc9736a090c3a1c0d922cd617985478a30edc78441f39. Same non-indexed rule in2025/2026.
   let retainedBp := if age ≥ 10 then 5000 else if age ≥ 6 then 7500 else if age ≥ 3 then 9000 else 10000
   bp value retainedBp
+
+/-- Whole-euro display of the valuation; tax calculations use grCarCents. -/
+def grCar (a : Json) : Int := grCarCents a / 100
+
+#guard grCarCents (Json.mkObj [("companyCarListPrice", toJson (66405 : Int))]) == 1303100
+#guard grCarCents (Json.mkObj [("companyCarListPrice", toJson (30919 : Int))]) == 593380
 
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Φόρος αποζημίωσης απόλυσης (αυτοτελής φορολόγηση)",
@@ -342,7 +354,7 @@ def rules25 : List Rule := [
     acts := [.scale "Φόρος αποζημίωσης απόλυσης" [(0, 0), (60000, 1000), (100000, 2000), (150000, 3000)] 10000] },
   { key := "companyCarListPrice", who := .adult, name := "Παροχή σε είδος: εταιρικό αυτοκίνητο",
     statute := "ν. 4172/2013 άρθρο 13 παρ. 2 (ετήσια αξία: 4 % έως 20 % της λιανικής τιμής προ φόρων κατά κλίμακα τιμής; εξαίρεση οχημάτων μηδενικών ή χαμηλών εκπομπών έως 40 000 EUR)",
-    taxable := fun a _ => grCar a, acts := [.add "wages" .pit] },
+    taxable := fun a _ => grCarCents a, acts := [.wageBenefitCents] },
   { key := "childInvestmentIncome", who := .child, name := "Τόκοι ανήλικου τέκνου στο εισόδημα του γονέα",
     statute := "ν. 4172/2013 άρθρο 11 παρ. 4 (το εισόδημα των ανήλικων τέκνων προστίθεται στα εισοδήματα του γονέα που ασκεί τη γονική μέριμνα), άρθρο 40 (15 % επί τόκων)",
     taxable := fun c _ => if num c "age" < 18 then num c "childInvestmentIncome" else 0, acts := [.add "interest" .pit] },

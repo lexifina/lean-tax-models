@@ -114,14 +114,17 @@ Business, rent and capital may be combined; capital alone needs verified history
 def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   let capital := h.interest + h.dividends + h.capitalGains
   -- GKV Selbstzahler §§3,5; BSG B 12 KR 20/01 R and B 12 P 2/06 R: only care includes the regular Minijob pay.
-  let wageCase := h.year == 2026 || (h.year == 2025 && capital > 0 && h.rentalIncome == 0 && a.voluntaryGkvPriorCapitalEqualsCurrent)
+  -- SGB V §240; Selbstzahler §§3,5,7(3): include assessed business income and net rent; the single regular minijob enters only care.
+  let businessWage := a.selfEmployment > 0 && capital == 0
+  let wageCase := h.year == 2026 || (h.year == 2025 && (businessWage ||
+    (capital > 0 && h.rentalIncome == 0 && a.voluntaryGkvPriorCapitalEqualsCurrent)))
   if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
       a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
       a.voluntaryGkvEvenMonthlyIncome && a.voluntaryGkvFundSupplementKnown &&
       0 ≤ a.voluntaryGkvFundSupplementBp && a.voluntaryGkvFundSupplementBp < a.voluntaryGkvHealthBp &&
       a.voluntaryGkvHealthBp ≤ 10000 &&
       (a.wages == 0 || (wageCase && a.voluntaryGkvSingleMinijob &&
-        a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat && a.selfEmployment == 0)) &&
+        a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat && (a.selfEmployment == 0 || businessWage))) &&
       a.pension == 0 && a.selfEmployment ≥ 0 &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&
       h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends ≥ 0 && h.capitalGains ≥ 0 &&

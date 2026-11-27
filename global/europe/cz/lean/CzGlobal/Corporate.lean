@@ -6,7 +6,7 @@ import TaxKernel.Global2
 
 Source: zákon č. 586/1992 Sb., o daních z příjmů, wording in force 1 July 2025 (zakonyprolidi.cz, private publisher).
 * § 21 (1): "Sazba daně činí 21 %, pokud v odstavcích 2 a 3 není stanoveno jinak"
-* § 36 (2): "Zvláštní sazba daně z příjmů pro poplatníky uvedené v § 2 a 17 ... činí 15 %" (35 % for residents of non-treaty states, § 36 (1))
+* § 36 (1)(a)1 and (b)1: ordinary nonresident royalties, profit shares and interest; (c): higher rate subject to the stated residence and agreement conditions.
 
 
 ## 1200 Srážková daň (služby): services
@@ -36,7 +36,10 @@ def cit : CorpRegime :=
 
 def wht : Wht :=
   { name := "Srážková daň (zvláštní sazba)", rules := [
-    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ZDP § 36 (2): zvláštní sazba 15 %" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ZDP § 36 (2): 15 %" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ZDP § 36 (2): 15 %" }] }
+    -- ZDP §36(1)(b)1: “z příjmů uvedených v § 22 odst. 1 písm. g) bodech 3 a 4”; (a)1 includes points 1 and 2.
+    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ZDP § 36 odst. 1 písm. b) bod 1, § 22 odst. 1 písm. g) bod 3: 15 % (podíly na zisku)" },
+    { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ZDP § 36 odst. 1 písm. b) bod 1, § 22 odst. 1 písm. g) bod 4: 15 % (úroky z poskytnutých úvěrových finančních nástrojů)" },
+    { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ZDP § 36 odst. 1 písm. a) bod 1, § 22 odst. 1 písm. g) body 1 a 2: 15 % (náhrady za poskytnutí práva na užití nebo za užití)" }] }
 
 def citStatute : String := "zákon 586/1992 Sb. § 21 (1) (21 %)"
 
@@ -158,8 +161,10 @@ private def serviceNotes (input : CanonGlobal) : List String := Id.run do
 def families : List Family :=
   [{ name := "1200 Daň z příjmů právnických osob", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
-       ++ (if g.entity == .company then sourceCharges g else []) },
+       (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
+   { name := "1200 Srážková daň (podíly na zisku, úroky a licenční poplatky)", covers := [.cit],
+     run := fun args g prev =>
+       (if g.entity == .company then sourceCharges g else []) },
    { name := "1200 Srážková daň (služby) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then serviceCharges g else []) }]

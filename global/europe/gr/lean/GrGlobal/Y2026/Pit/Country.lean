@@ -74,7 +74,11 @@ def toPersons (c : Canon) : List Person :=
     let pm := presumedMinimum c i
     -- ΚΦΕ art.28Α(1): «το ετήσιο ελάχιστο εισόδημα ... τεκμαίρεται ότι δεν υπολείπεται»; a current per-adult counted business year also states activity with zero profit.
     let currentBusinessYear := (c.int? ("gr_art28CCountedBusinessYear" ++ sfx)).getD 0
-    { wages := eur a.wages, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
+    -- Internal cents-valued result of the art.13 concept, kept separate from insured cash wages.
+    let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+    let rawAdult := (rawAdults[i]?).getD Json.null
+    let benefit := (rawAdult.getObjValAs? Int "_gr_wageBenefitCents").toOption.getD 0
+    { wages := eur a.wages, wageBenefit := pos benefit, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
       kids := if n = 2 && !c.married && i ≠ childrenWith c then 0 else kids,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
       rent := share (eur c.rentalIncome) i, gains := share (eur c.capitalGains) i,

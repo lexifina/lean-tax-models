@@ -19,7 +19,7 @@ def toPersons (c : Canon) : List Person :=
     let pensionAssessment := if dated then PtGlobal.ActivePension.assess rawAdult cashWages else none
     let taxableCar := eur (pos (intField rawAdult "pt_taxableCarBenefit"))
     let wages := cashWages + shareDiscount + taxableCar
-    let nonresident := dated && (rawAdult.getObjValAs? Bool "taxResident").toOption == some false
+    let nonresident := dated && PtGlobal.NonresidentIncome.isNonresident rawAdult
     let wageSource := PtGlobal.NonresidentIncome.domestic rawAdult "pt_wageSourceCountry"
     let pensionSource := PtGlobal.NonresidentIncome.domestic rawAdult "pt_pensionSourceCountry"
     let monthly := if nonresident && wageSource then PtGlobal.NonresidentIncome.monthlyWageTax c.year c.raw rawAdult wages else none
@@ -128,6 +128,7 @@ def out (args : List String) (c : Canon) : Out :=
       "municipal IRS participation (RFALEI art. 26: 0-5 % returned by the município)",
       "Azores/Madeira regional rates", "categoria B other than art. 151 professional services; organised accounts",
       "abono: garantia para a infância complement, bonificação por deficiência"]
+      ++ PtGlobal.NonresidentIncome.residenceNotes c
       ++ (if !h.complete then ["regular IRS uncomputed: aggregate general expenses do not establish per-holder deductions for this assessment; autonomous taxes and social contributions remain computed"] else [])
       ++ (if cands.any (fun v => !v.complete) && h.complete then ["separate-assessment comparison uncomputed for aggregate household invoice totals; the reported joint assessment is computed"] else [])
       ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 rules applied"])

@@ -3,6 +3,20 @@ import TaxKernel.Canon
 namespace PtGlobal.NonresidentIncome
 open Lean TaxKernel
 
+def residenceFlags (adult : Json) : List Bool :=
+  ["taxResident", "resident"].filterMap fun key => (adult.getObjValAs? Bool key).toOption
+
+def isNonresident (adult : Json) : Bool :=
+  let flags := residenceFlags adult
+  flags.contains false && !flags.contains true  -- CIRS art. 71.º(4): “por não residentes”.
+
+def residenceNotes (household : Canon) : List String :=
+  if (household.year == 2025 || household.year == 2026) && (arrField household.raw "adults").any (fun adult =>
+      let flags := residenceFlags adult
+      flags.contains true && flags.contains false) then
+    ["Conflicting resident and taxResident inputs: the ordinary IRS calculation is provisional; nonresident withholding requires consistent residence facts."]
+  else []
+
 def quarter (cents : Int) : Int := (max 0 cents + 2) / 4  -- CIRS art. 71.º(4)(a),(c): “taxa liberatória de 25 %”.
 
 def domestic (adult : Json) (field : String) : Bool :=

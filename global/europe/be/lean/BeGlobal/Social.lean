@@ -135,7 +135,7 @@ lower ceiling applies in the earlier 2025 monthly tables. Official ONSS Q4
 https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-4/instructions/deductions/workers_reductions/workbonus.html
 held SHA256 1ae6364a49da920e5306163a0225d3f149c38ceed50a5872ede098d6c82b8814.
 The input certifies full-year equal monthly pay at ordinary reference hourly
-rates, two ordinary category1 nonmanual occupations and no targeted relief. -/
+rates, one or two ordinary category1 nonmanual occupations and no targeted relief. -/
 def declaredHighReference2025 (g : CanonGlobal) : Bool := Id.run do
   let h := match g.raw.getObjVal? "household" with
     | .ok j => j
@@ -144,8 +144,10 @@ def declaredHighReference2025 (g : CanonGlobal) : Bool := Id.run do
     "bePayroll2025FullTimeReferenceMonthlyEuros").toOption.getD 0
   let monthly : Int := 100 * reference
   return g.year == 2025 && g.entity != .company &&
-    g.household.adults.length == 2 &&
-    (h.getObjValAs? Bool "bePayroll2025PartTimeReferenceConfirmed").toOption.getD false &&
+    ((g.household.adults.length == 2 &&
+      (h.getObjValAs? Bool "bePayroll2025PartTimeReferenceConfirmed").toOption.getD false) ||
+     (g.household.adults.length == 1 &&
+      (h.getObjValAs? Bool "bePayroll2025SingleWorkerReferenceHoursConfirmed").toOption.getD false)) &&
     !((h.getObjValAs? Bool "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false) &&
     !((h.getObjValAs? Bool "bePayrollQ32025OneThirdAllWorkersConfirmed").toOption.getD false) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
@@ -181,13 +183,20 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
   let reference26 : Nat := (h.getObjValAs? Nat
     "bePayroll2026FullTimeReferenceMonthlyEuros").toOption.getD 0
   let referenceDen26 : Int := 12 * (reference26 : Int)
-  let referencePair26 := g.year == 2026 && g.entity != .company &&
-    (h.getObjValAs? Bool "bePayroll2026TwoWorkersReferenceHoursConfirmed").toOption.getD false &&
-    g.household.adults.length == 2 && referenceDen26 > 0 &&
+  let referenceHours26 := g.year == 2026 && g.entity != .company &&
+    -- RD 16.05.2003 art. 2: the confirmed full-time monthly reference and
+    -- actual pay establish U/H for one or two ordinary nonmanual workers.
+    -- ONSS2026/3 «R catégorie 1 = 0,1400 x (11.687,74 – S) +
+    -- 0,1600 x (9.738,14 - S)»; S=3 times the monthly reference.
+    ((g.household.adults.length == 2 &&
+      (h.getObjValAs? Bool "bePayroll2026TwoWorkersReferenceHoursConfirmed").toOption.getD false) ||
+     (g.household.adults.length == 1 &&
+      (h.getObjValAs? Bool "bePayroll2026SingleWorkerReferenceHoursConfirmed").toOption.getD false)) &&
+    referenceDen26 > 0 &&
     g.household.adults.all (fun a => a.wages > 0 && a.selfEmployment == 0 &&
       a.pension == 0 && a.wages < referenceDen26 &&
       20 * a.wages < 11 * referenceDen26)
-  if referencePair26 then
+  if referenceHours26 then
     let wage := (g.household.adults.map (·.wages)).getD i 0
     return (wage, referenceDen26, divR .halfUp (11800 * wage) referenceDen26)
   -- RD 16 May 2003 arts. 2(2°)(g,i), 3(2°)(c): at one-third

@@ -302,17 +302,20 @@ def compute (literal : Bool) (c : Canon) : Out :=
   s19(1)Table2 supplies the ordinary salary deduction. Gazette21August2025, effective1April2026,
   https://egazette.gov.in/WriteReadData/2025/265620.pdf
   SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
-  inAssessedHousingPerquisite is the final nonnegative taxable s17(1)(a) valuation, confirmed
-  by inAssessedHousingPerquisiteConfirmed after prescribed valuation, employee payments and
-  statutory exclusions, and not already included in wages or pension. These are input facts;
-  valuation rules are not derived here. employerHousingValue remains annual rental value.
+  inAssessedHousingPerquisite supplies the final nonnegative taxable s17(1)(a) valuation,
+  after prescribed valuation, employee payments and statutory exclusions, and not already
+  included in wages or pension. These are input facts; no separate confirmation election
+  is needed for this already-assessed value. Explicit inAssessedHousingPerquisiteConfirmed=false
+  records incomplete facts. Valuation rules are not derived here;
+  employerHousingValue remains annual rental value.
   The separately governed 2025 key is unchanged. -/
   let assessedHousing (i : Nat) : Int :=
     let a := (arrField c.raw "adults").getD i Lean.Json.null
     let supplied := match a.getObjVal? "inAssessedHousingPerquisite" with
       | .ok (.num _) => true | _ => false
     if c.year == 2026 && supplied &&
-      boolField a "inAssessedHousingPerquisiteConfirmed" &&
+      -- Act2025ss16(e),17(1)(a): the supplied assessed perquisite is salary without a separate election.
+      boolField a "inAssessedHousingPerquisiteConfirmed" true &&
       intField a "inAssessedHousingPerquisite" >= 0 then
       intField a "inAssessedHousingPerquisite" else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
@@ -396,10 +399,10 @@ def compute (literal : Bool) (c : Canon) : Out :=
         ["Income-taxAct2025s22(1)(b): let-property borrowing interest requires qualifying current-year acquisition/construction facts, one assessed adult and a nonnegative resulting property base; property losses and multiple-owner borrowing are not computed"] else []) ++
       (if c.year == 2026 && (arrField c.raw "adults").any (fun a =>
         (match a.getObjVal? "inAssessedHousingPerquisite" with
-         | .ok _ => !boolField a "inAssessedHousingPerquisiteConfirmed" ||
+         | .ok _ => !boolField a "inAssessedHousingPerquisiteConfirmed" true ||
              intField a "inAssessedHousingPerquisite" < 0
          | _ => false)) then
-        ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a confirmed nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; unconfirmed amount not reached"] else []) ++
+        ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
       (if c.year == 2026 && allocationFlag && !allocated then
         ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household interest, dividends and statutory rental annual value; allocation not applied"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&

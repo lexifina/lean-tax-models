@@ -1,5 +1,6 @@
 import PtGlobal.HouseholdConcepts
 import PtGlobal.ActivePension
+import PtGlobal.NonresidentIncome
 
 /-!
 # Professional receipts and accounting profit in IRS, 2025 and 2026
@@ -32,7 +33,7 @@ def simplifiedService (adult : Json) : Bool :=
 def otherService (adult : Json) : Bool := simplifiedService adult && !professional adult
 
 def finalServiceBase (adult : Json) : Int :=
-  if (adult.getObjValAs? Bool "resident").toOption == some false &&
+  if NonresidentIncome.isNonresident adult &&
       HouseholdConcepts.str adult "businessSourceCountry" == "PT" &&
       ["services", "profession"].contains (HouseholdConcepts.str adult "businessActivity") &&
       (adult.getObjValAs? Bool "businessHasPermanentEstablishment").toOption == some false &&
