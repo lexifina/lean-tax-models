@@ -75,13 +75,25 @@ def isHouseholdClassJ (year : Int) (h : Canon) (i : Nat) (w : Int) : Bool :=
 "0.6 percent" from 1Oct2024, "0.7 percent" from 1Oct2025,
 "0.85 percent" from 1Oct2026. Existing 52-week equal-pay profile,
 39 weeks before October; whole-euro charge. -/
-def prsiEmployerJ (year w : Int) : Int :=
+def prsiEmployerJRaw (year w : Int) : Int :=
   if w ≤ 0 || (year != 2025 && year != 2026) then 0 else
   let w1 := w * 39 / 52
   let w2 := w - w1
   let first := if year == 2025 then 60 else 70
   let second := if year == 2025 then 70 else 85
-  (w1 * first + w2 * second) / 10000
+  w1 * first + w2 * second
+
+def prsiEmployerJ (year w : Int) : Int :=
+  prsiEmployerJRaw year w / 10000
+
+/-- SWCA 2005 Sch. 1 Pt. 2 para. 5 & S.I. No. 312/1996 arts. 88(1),(2)(a)(ii), 90 (S.I. No. 534/2024 art. 4 Table 19):
+company employer PRSI Class J across `n` employees preserving `payroll % n`. -/
+def prsiEmployerJCompany (year payroll n : Int) : Int :=
+  if payroll ≤ 0 then 0 else
+  let cnt := max 1 n
+  let avg := payroll / cnt
+  let rem := payroll % cnt
+  ((cnt - rem) * prsiEmployerJRaw year avg + rem * prsiEmployerJRaw year (avg + 1)) / 10000
 
 def classJStatute : String :=
   "SI312/1996 art.88(1)/(2)(a); SI534/2024 art.4(a)/(b)/(c), Table19: employer-only0.6% then0.7% in2025,0.7% then0.85% in2026; declared eligible whole-year employment,52equalweeklypayments39beforeOctober"
@@ -106,20 +118,33 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
-/-- On a company's payroll, spread evenly over its employees (SWCA 2005 s. 13(2)(d)). -/
+/-- On a company's payroll, spread evenly over its employees (SWCA 2005 s. 13(2)(d); Sch. 1 Pt. 2 para. 5 &
+S.I. No. 312/1996 arts. 88(1),(2)(a)(ii), 90 for < EUR 38/week inconsiderable-extent Class J). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := companyEmployees g
   let avg := g.company.payroll / n
   let rem := g.company.payroll % n
-  if companyClassJ g then
+  let allLow := (g.year == 2025 || g.year == 2026) &&
+    ((rem == 0 && avg < prsiClassJThresholdYear) || (rem > 0 && avg + 1 < prsiClassJThresholdYear))
+  let classASt := "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii), as amended by SW(MP)A 2024 s. 3 and Table cols. (4)-(5): 7.9 % / 10.15 % to 30.9.2025, 8 % / 10.25 % from 1.10.2025, the whole week's pay at one rate; weekly threshold €527 (Social Welfare Act 2024)"
+  if companyClassJ g || allLow then
     [charge .sscEmployer "Employer PRSI (Class J)" g.company.payroll id
-      (fun _ => (n - rem) * prsiEmployerJ g.year avg + rem * prsiEmployerJ g.year (avg + 1)) (event := "payroll")
+      (fun _ => prsiEmployerJCompany g.year g.company.payroll n) (event := "payroll")
       (level := .social) (statute := classJStatute)]
+  else if (g.year == 2025 || g.year == 2026) && avg < prsiClassJThresholdYear && rem > 0 then
+    let lowPay := (n - rem) * avg
+    let hiPay := rem * (avg + 1)
+    [charge .sscEmployer "Employer PRSI (Class J)" lowPay id
+      (fun _ => ((n - rem) * prsiEmployerJRaw g.year avg) / 10000) (event := "payroll")
+      (level := .social) (statute := classJStatute),
+     charge .sscEmployer "Employer PRSI (Class A)" hiPay id
+      (fun _ => (rem * prsiEmployerRaw (avg + 1)) / 10000) (event := "payroll")
+      (level := .social) (statute := classASt)]
   else
     [charge .sscEmployer "Employer PRSI (Class A)" g.company.payroll id
       (fun _ => prsiEmployerCompany g.company.payroll n) (event := "payroll") (level := .social)
-      (statute := "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii), as amended by SW(MP)A 2024 s. 3 and Table cols. (4)-(5): 7.9 % / 10.15 % to 30.9.2025, 8 % / 10.25 % from 1.10.2025, the whole week's pay at one rate; weekly threshold €527 (Social Welfare Act 2024)")]
+      (statute := classASt)]
 
 /-- National Training Fund Act2000 ss.1,3,4(1),(4), as amended by
 Social Welfare (No.2) Act2019 s.29 from1January2020: uncapped employer1%.
@@ -210,5 +235,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard prsiEmployerJ 2025 869 == 5
 #guard prsiEmployerJ 2025 1931 == 12
 #guard prsiEmployerJ 2026 1500 == 11
+#guard prsiEmployerJCompany 2025 500 1 == 3 && prsiEmployerJCompany 2026 500 1 == 3
+#guard prsiEmployerJCompany 2025 1000 2 == 6 && prsiEmployerJCompany 2026 1000 2 == 7
 
 end IeGlobal.Social

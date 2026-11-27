@@ -31,16 +31,16 @@ def foreignHome (p : Purchase) : Bool := p.nonResident && p.kind == .home
 def fam : Family :=
   { MyGlobal.Property.fam0 with
     run := fun _ g _ =>
-      -- Non-citizen buyers of residential homes: flat 8 % of max(consideration, market value) (item 32 (ab))
-      dutyForeign.charges (g.purchases.filter foreignHome)
-        "Stamp Act 1949 First Schedule item 32 (ab) (Finance Act 2025, Act 874 s. 29): 8 % of the greater of consideration and market value, from 2026-01-01" (level := .central)
-      -- Non-citizen buyers of non-home real property: fixed 4 % under item 32 (aa) (Act 874 s. 29 raises only residential property to 8 % under item 32 (ab))
-      ++ MyGlobal.Property.dutyForeign25.charges (g.purchases.filter (fun p => p.nonResident && p.kind != .home))
-        "Stamp Act 1949 First Schedule item 32 (aa): 4 % flat for non-citizen individuals (excl. permanent residents) and foreign companies on non-residential real property (MOF Tax Measures 2026 App. 14; Act 874 s. 29 raises residential homes only to 8 % under item 32 (ab))" (level := .central)
-      -- Resident citizens: progressive scale; first residential home ≤ RM 500,000 fully exempt (extended to 31 Dec 2027)
-      ++ MyGlobal.Property.duty0.charges
+      -- Non-citizen buyers of residential homes: flat RM8 per RM100 or fractional part of max(consideration, market value) (item 32 (ab))
+      MyGlobal.Property.stampCharges dutyForeign (g.purchases.filter foreignHome)
+        "Stamp Act 1949 (Act 378) First Schedule item 32 (ab) (Finance Act 2025, Act 874 s. 29): RM8.00 per RM100 or fractional part of RM100 of the greater of consideration and market value, from 2026-01-01" (level := .central)
+      -- Non-citizen buyers of non-home real property: fixed RM4 per RM100 or fractional part under item 32 (aa) (Act 874 s. 29 raises only residential property to 8 % under item 32 (ab))
+      ++ MyGlobal.Property.stampCharges MyGlobal.Property.dutyForeign25 (g.purchases.filter (fun p => p.nonResident && p.kind != .home))
+        "Stamp Act 1949 (Act 378) First Schedule item 32 (aa): RM4.00 per RM100 or fractional part of RM100 of max(consideration, market value) for non-citizen individuals (excl. permanent residents) and foreign companies on non-residential real property (MOF Tax Measures 2026 App. 14; Act 874 s. 29 raises residential homes only to 8 % under item 32 (ab))" (level := .central)
+      -- Resident citizens: progressive scale per RM100 or fractional part of RM100 (item 32 (a)); first residential home ≤ RM 500,000 fully exempt (extended to 31 Dec 2027)
+      ++ MyGlobal.Property.stampCharges MyGlobal.Property.duty0
         (g.purchases.filter (fun p => !p.nonResident && !MyGlobal.Property.firstHomeExempt p))
-        "Stamp Act 1949 First Schedule item 32 (a); first residential home ≤ RM 500,000 exempt for citizens 2026-2027 (MOF Tax Measures 2026 App. 15)" (level := .central) }
+        "Stamp Act 1949 (Act 378) First Schedule item 32 (a): RM1/RM2/RM3/RM4 per RM100 or fractional part of RM100 of max(consideration, market value); first residential home ≤ RM 500,000 exempt for citizens 2026-2027 (MOF Tax Measures 2026 App. 15)" (level := .central) }
 
 def families26 : List Family := [fam]
 
@@ -57,5 +57,9 @@ def families26 : List Family := [fam]
 -- Non-citizen buyer of non-home real property in 2026: 4 % flat under Stamp Act 1949 First Schedule item 32 (aa)
 #guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .land, price := 500000, nonResident := true }] } []).map (·.due) == [20000]
 #guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 500000, nonResident := true }] } []).map (·.due) == [40000]
+-- Stamp Act 1949 (Act 378) First Schedule item 32(a)/(aa)/(ab): per RM100 or fractional part of max(price, assessed) in 2026
+#guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 500001, nonResident := true }] } []).map (·.due) == [40008]
+#guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .land, price := 500001, nonResident := true }] } []).map (·.due) == [20004]
+#guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .realEstate, price := 911936 }] } []).map (·.due) == [21360]
 
 end MyGlobal.Y2026.Property
