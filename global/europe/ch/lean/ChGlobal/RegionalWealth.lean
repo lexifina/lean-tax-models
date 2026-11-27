@@ -325,7 +325,9 @@ are recorded in owners/CH/FIXES.md. Lausanne BFS5586, both years:
 "FortuneRateCanton":155,"FortuneRateCity":78.5, ESTV annual metadata.
 Final stated taxable wealth must equal the supplied domestic listed-share values,
 with no debt, business deduction, real-estate valuation or allocation.
-The profile starts at CHF120000; lower-wealth exemption routing is not priced. -/
+The positive ordinary tariff includes childless single adults from the annual
+summary anchor CHF60000; other profiles retain CHF120000. Lower-wealth
+exemption routing is not priced. Source: owners/CH/VD_SINGLE_POSITIVE_SOURCE.md. -/
 def vdTariffCents (year : Nat) (b : Int) : Int :=
   let last : Int × Int × Int := if year == 2026 then (711000,175735,339) else (710000,175420,339)
   let anchors := ([(60000,3265,97),(95000,6660,169),(120000,10885,169),
@@ -346,7 +348,9 @@ def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "VD" && a.statutoryValue >= 0) &&
   g.assets.foldl (fun s a => s+a.statutoryValue) 0 == intField g.raw "chTaxableFortune" &&
   (if g.household.married then g.household.adults.length == 2 else g.household.adults.length == 1) &&
-  nominalBase g >= 120000 && vdBaseCents g * 23350 <= 3000 * nominalBase g
+  (nominalBase g >= 120000 ||
+    (!g.household.married && g.household.children.isEmpty && nominalBase g >= 60000)) &&
+  vdBaseCents g * 23350 <= 3000 * nominalBase g
 
 def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
   let b := nominalBase g
