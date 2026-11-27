@@ -169,8 +169,30 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
+def employerHousingValues (c : Canon) : List Int :=
+  (arrField c.raw "adults").toList.map (fun adult => pos (intField adult "employerHousingValue"))
+
+def housingPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+  let values := employerHousingValues c
+  if values.all (· == 0) then m.pit args c else
+  if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values).toJson
+  else (TrTax.outWithHousing c values).toJson
+
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := (fun g => foldRecords [.rent] g (m.route g)), unsupported := (fun args g => m.unsupported args g ++ interestUnsupported g) }
+  let assessed := { m with pit := housingPit m }
+  { assessed with
+    families := m.families ++ [family assessed]
+    route := fun g => foldRecords [.rent] g (m.route g)
+    unsupported := fun args g =>
+      m.unsupported args g ++ interestUnsupported g ++
+        (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
+          ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
+
+def householdConcepts (d : DatedModel) : DatedModel :=
+  let remaining := fun (rules : List HouseholdConcepts.Rule) =>
+    rules.filter (fun rule => rule.key != "employerHousingValue")
+  HouseholdConcepts.wrapDated (remaining HouseholdConcepts.rules25) (remaining HouseholdConcepts.rules26)
+    HouseholdConcepts.disp25 HouseholdConcepts.disp26 d
 
 -- base: TrGlobal.Cover.dated
 def before : DatedModel := TrGlobal.Cover.dated

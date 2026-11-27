@@ -77,11 +77,18 @@ https://wetten.overheid.nl/BWBR0002221/2025-01-01
 ownnl/age_rule_aow_2025-01-01.html SHA256 3a3b984c04927129cde8410fb904204ccda07dda0acbbd56054a2fbb0e3286b2
 Annual age 68 or greater establishes prior-year retirement age in both keys.
 The age-67 transition needs a birth month; partial-year premiums are not computed.
-Zvw is separate. Childcare surcharge remains pending the 2025 provision. -/
+Zvw is separate. Wet kinderopvang art.1.10(1), both years:
+"het heffen van een opslag op de premie, bedoeld in artikel 36 van de Wet
+financiering sociale verzekeringen". No Aof premium means no surcharge.
+2025 official article link (version 2024-12-11, requested valid 2025-01-01):
+https://wetten.overheid.nl/jci1.3:c:BWBR0017017&artikel=1.10&g=2025-01-01
+ownnl/age_rule_wk_2025_article110.html SHA256 bfeeae33b2c7293e0a37f27e39f1f9d60558cbcc86a452386c863aee005e9116
+2026 https://wetten.overheid.nl/BWBR0017017/2026-01-01
+ownnl/age_rule_wk_2026.html SHA256 51e72174c40d32d0e476d499283881d1138c2cc2f5f7731f18ed2018df3e3241 -/
 def fullYearEmployeeInsuranceContribs (g : CanonGlobal) (age : Nat)
     (xs : List (Contribution × Oecd × String)) : List (Contribution × Oecd × String) :=
   if (g.year == 2025 || g.year == 2026) && age > 67 then
-    xs.filter fun (c, _, _) => c.name == c0.name || c.name == c3.name
+    xs.filter fun (c, _, _) => c.name == c0.name
   else xs
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/

@@ -43,8 +43,9 @@ $30,000 grossed up; `hospital`: s. 57A (2)-(3), cap $17,000; s. 5B (1E): salary-
 own $5,000 cap), `carBaseValue`, `carDays`, `carZeroEmission` (s. 8A: zero or low emissions car under the
 fuel-efficient luxury car tax threshold), `carEmployeeContribution`; car statutory formula s. 9 (20 %);
 living-away-from-home allowance (ss. 30-31): `lafhaAllowance`, `lafhaExempt` (exempt accommodation and food
-components), `lafhaEligible` (s. 31C-31F conditions: a home maintained in Australia, first 12 months); otherwise the
-allowance is assessable salary.
+components), `lafhaEligible` (ss. 31/31A valuation conditions). `lafhaAllowance` denotes the qualifying
+s. 30 fringe benefit. It is excluded from employee assessable income by ITAA 1936 s. 23L in both cases;
+without the valuation concession, s. 31B taxes its full value to the employer.
 **Superannuation fund earnings**: ITRA 1986 s. 26 (1): 15 % on a complying fund's taxable income, 45 % on its
 non-arm's length component (ITAA 1997 s. 295-550); earnings on retirement-phase assets are exempt current pension
 income (Subdiv 295-F) within the transfer balance cap (Div 294: $1.9 m in 2024-25, $2 m from 1 July 2025).
@@ -154,9 +155,9 @@ def personAdj (g : CanonGlobal) (p : Nat) : Int × Int × Int :=
   let fr := personItems g "frankedDividend" p
   let frOk := sumI (fr.filter (frankAllowed g p)) (fun x => pos (intField x "amount"))
   let frNo := sumI (fr.filter (fun x => !(frankAllowed g p x))) (fun x => pos (intField x "amount"))
-  let a := (arrField (hhRaw g) "adults").toList.getD p Json.null
-  let lafha := if has a "lafhaAllowance" && !(boolField a "lafhaEligible") then pos (intField a "lafhaAllowance") else 0
-  (inc + frNo - ded, lafha, frOk)
+  -- ITAA 1936 s. 23L(1): a s. 30 living-away fringe benefit is not employee assessable income,
+  -- including when the FBTAA s. 31B full-value rule applies (no valuation concession).
+  (inc + frNo - ded, 0, frOk)
 
 def nAdults (g : CanonGlobal) : Nat := (arrField (hhRaw g) "adults").size
 
@@ -189,12 +190,29 @@ def carValue (yr : Nat) (a : Json) : Int :=
   let days := max 0 (min 365 (intField a "carDays" 365))
   pos (bv * 2000 * days / (10000 * 365) - intField a "carEmployeeContribution")
 
+/-- FBTAA 1986 s. 30(1): the qualifying allowance "constitutes a benefit provided by the employer".
+Under ss. 31/31A, reduce the value by the exempt accommodation and food components;
+otherwise s. 31B(2): "the taxable value ... is the amount of the fringe benefit".
+`lafhaAllowance` represents the s. 30 amount; `lafhaEligible` flags the valuation
+conditions, including the required declarations, rather than employee tax status.
+ITAA 1936 s. 23L(1): "is not assessable income and is not exempt income".
+Official copies covering 2025 and 2026:
+https://www.legislation.gov.au/C2004A03280/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_1/document_1.html
+SHA256 38f56f0aba8a6ab90eddf0172ed6f303625dd3634120f821efd51c26d52d6789;
+https://www.legislation.gov.au/C1936A00027/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_1/document_1.html
+SHA256 0345c6c519e4c12b921abd950527110f4fba182fe6c4bd733e4a98fd0c0d30be.
+2026-07-01 copies and hashes-/
+def lafhaValue (a : Json) : Int :=
+  let amount := pos (intField a "lafhaAllowance")
+  let exempt := if boolField a "lafhaEligible" then min amount (pos (intField a "lafhaExempt")) else 0
+  amount - exempt
+
 /-- (grossed-up taxable amount, statute) of adult a's benefits -/
 def fbtOf (yr : Nat) (a : Json) : Int :=
   let pk := pos (intField a "packagedBenefits")
   let t1 := (if boolField a "packagedBenefitsGst" then pk else 0) + carValue yr a
   let t2 := (if boolField a "packagedBenefitsGst" then 0 else pk)
-    + (if boolField a "lafhaEligible" then pos (intField a "lafhaAllowance" - intField a "lafhaExempt") else 0)
+    + lafhaValue a
   let main := gross1 t1 + gross2 t2
   let meal := gross1 (pos (intField a "mealEntertainment"))
   match strField a "employerKind" "other" with

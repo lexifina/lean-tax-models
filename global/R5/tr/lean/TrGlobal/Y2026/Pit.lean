@@ -41,12 +41,14 @@ def wageT26 (x : Int) : Int := wageTariff26.ticks x / BP
 def genT26 (x : Int) : Int := tariff26.ticks x / BP
 def mwBase26 : Int := minWage26 - premium26 minWage26
 
-def monthFig26 (w : Int) (m : Int) : Month :=
+def monthFig26 (w : Int) (m : Int) (housing : Int := 0) : Month :=
   let cumBase := fun (k : Int) => (List.range (Int.toNat k)).foldl (fun s (i : Nat) =>
-    let g := monthOf w ((i : Int) + 1)
-    s + (g - premium26 g)) 0
-  let g := monthOf w m
-  let p := premium26 g
+    let month := (i : Int) + 1
+    let cash := monthOf w month
+    s + (cash + monthOf housing month - premium26 cash)) 0
+  let cash := monthOf w m
+  let g := cash + monthOf housing m
+  let p := premium26 cash
   let cum := cumBase m
   let prev := cumBase (m - 1)
   let own := wageT26 cum - wageT26 prev
@@ -54,10 +56,10 @@ def monthFig26 (w : Int) (m : Int) : Month :=
   { gross := g, prem := p, base := g - p, cum, taxGross := own, exempt := min own mw,
     stamp := divR .halfUp (pos (g - minWage26) * stampNum) stampDen }
 
-def wageYear26 (wTL : Int) : WageYear :=
-  if wTL ≤ 0 then ⟨0, 0, 0, 0, 0, 0⟩ else
-  let w := wTL * KR
-  let ms := months.map (monthFig26 w)
+def wageYear26 (wTL : Int) (housingTL : Int := 0) : WageYear :=
+  if wTL ≤ 0 && housingTL ≤ 0 then ⟨0, 0, 0, 0, 0, 0⟩ else
+  let w := pos wTL * KR
+  let ms := months.map (fun month => monthFig26 w month (housingTL * KR))
   { premiums := sumInts (ms.map (·.prem)), base := sumInts (ms.map (·.base)),
     taxGross := sumInts (ms.map (·.taxGross)), exempt := sumInts (ms.map (·.exempt)),
     tax := sumInts (ms.map fun x => pos (x.taxGross - x.exempt)), stamp := sumInts (ms.map (·.stamp)) }
@@ -68,9 +70,9 @@ def rentNet26 (rentTL grossTL : Int) : Int :=
   let taxable := (rentTL - ex) * KR
   taxable - divR .down (taxable * rentLumpRate) BP
 
-def person26 (wTL seTL rentTL : Int) : Person :=
-  let wy := wageYear26 wTL
-  let gross := wTL + seTL + rentTL
+def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) : Person :=
+  let wy := wageYear26 wTL housingTL
+  let gross := wTL + housingTL + seTL + rentTL
   let rn := rentNet26 rentTL gross
   let se := pos seTL * KR
   let other := rn + se
@@ -80,10 +82,11 @@ def person26 (wTL seTL rentTL : Int) : Person :=
   { wage := wy, rent := rn, se, wagesDeclared := decl, declTax := dt }
 
 /-- `TrTax.out` with the 2026 person; one more unsupported line names the values kept from 2025. -/
-def out26 (c : Canon) : Out :=
+def out26WithHousing (c : Canon) (housingValues : List Int) : Out :=
   let n := c.adults.length
   let rentShares : List Int := if n == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
-  let ps := (c.adults.zip rentShares).map fun (a, r) => person26 a.wages a.selfEmployment r
+  let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
+    person26 a.wages a.selfEmployment r (housingValues.getD idx 0)
   let wageTax := sumInts (ps.map (·.wage.tax))
   let decl := sumInts (ps.map (·.declTax))
   let stamp := sumInts (ps.map (·.wage.stamp))
@@ -105,6 +108,8 @@ def out26 (c : Canon) : Out :=
                 Out.d "taxableIncome" (toTL (sumInts (ps.map fun p => p.wage.base + p.rent + p.se))),
                 Out.dStr "note" "individual assessment; no child relief: GVK art. 31 has disability amounts only; art. 32 (asgari geçim indirimi) is among the repealed provisions (193-mulga)"])
     (unsupported := unsup)
+
+def out26 (c : Canon) : Out := out26WithHousing c []
 
 def k26 : Country :=
   { TrTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }

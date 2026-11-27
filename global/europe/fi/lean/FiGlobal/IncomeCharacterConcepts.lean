@@ -85,8 +85,8 @@ def withPensionAssessment (c : Canon) (j : Json) : Json :=
     let before := if persons.isEmpty then 100 * intField j "employeeSocial"
       else persons.foldl (fun total p => total + intField p "contributionsCents" + intField p "medicalCents") 0
     let detail' := detail.setObjVal! "pensionAssessmentDeltaCents" (toJson delta)
-    (j.setObjVal! "employeeSocial" (toJson (FiTax.toEur (before + delta))))
-      .setObjVal! "detail" detail'
+    let out := j.setObjVal! "employeeSocial" (toJson (FiTax.toEur (before + delta)))
+    out.setObjVal! "detail" detail'
   | _ => j
 
 #guard assessedPensionCents 2025 { age := 40 } 5546200 == 396553
@@ -96,7 +96,7 @@ def withPensionAssessment (c : Canon) (j : Json) : Json :=
 #guard assessedPensionCents 2026 { age := 40, yel := true } 5546200 == 0
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrapFamily,
-    pit := fun args c => withPensionAssessment c (m.pit args c) }
+  { m with families := m.families.map wrapFamily
+           pit := fun args c => withPensionAssessment c (m.pit args c) }
 def dated (d : DatedModel) : DatedModel := { base := wrap d.base, years := d.years.map wrap }
 end FiGlobal.IncomeCharacterConcepts
