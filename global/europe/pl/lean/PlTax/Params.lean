@@ -112,10 +112,9 @@ def ryczBand2 : Int := 30000000
 
 /-! ## Cash benefits
 800+: ustawa z 11 lutego 2016 r. o pomocy państwa w wychowywaniu dzieci, art. 5 ust. 1 as amended by Dz.U. 2023
-poz. 1565 art. 1 pkt 1 ("500,00 zł" → "800,00 zł"), to age 18. Dobry start: rozporządzenie RM Dz.U. 2021 poz. 1092 § 3
-defines “uczące się w szkole dziecko”; § 4 grants once per school year to qualifying claimants up to age 20 (24 with disability);
-§ 5 ust. 1: “300 zł”; § 6 pkt 2 excludes preschool preparation. Dz.U. 2026 poz. 866 § 1 pkt 2 retains school attendance
-from 1 July 2026 and extends the qualifying caregiver categories; the original Dz.U. 2018 poz. 1061 was repealed in 2021. -/
+poz. 1565 art. 1 pkt 1 ("500,00 zł" → "800,00 zł"), to age 18. Dobry start: rozporządzenie RM Dz.U. 2018 poz. 1061 § 5
+ust. 1: "300 zł", once a year for a child starting the school year, up to age 20 (§ 4 ust. 2–3), not for the
+pre-school year (§ 6 pkt 2). -/
 def benefit800Annual : Int := 960000
 def dobryStart : Int := 30000
 
