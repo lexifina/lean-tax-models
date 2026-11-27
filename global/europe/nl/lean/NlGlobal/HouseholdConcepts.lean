@@ -535,25 +535,39 @@ def rules25 : List Rule := [
   { key := "employerHousingValue", who := .adult, name := "Huisvesting door de werkgever",
     statute := "Wet LB 1964 art. 13 (loon in natura: waarde in het economisch verkeer), art. 31a (vrije ruimte werkkostenregeling)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+  -- Wet IB 2001 arts.2.18 and8.10(2), both2025/2026: verzamelinkomen
+  -- includes "het inkomen uit aanmerkelijk belang" and the general credit is
+  -- reduced by "het gedeelte van het verzamelinkomen" above the annual limit.
+  -- Arts.8.3-8.6 allocate that credit to income tax and national insurance.
+  -- Route recognised current-year Box2 benefits through the existing resident
+  -- household assessment, retaining its annual schedule, credits and partner
+  -- allocation; Box2 benefits do not become national-insurance premium income.
+  -- Recognised substantial-interest income is supplied by these existing keys;
+  -- acquisition basis, foreign-resident classification and loss carryover need
+  -- their separate facts. Current-year combination/offset remains unchanged.
+  -- https://wetten.overheid.nl/BWBR0011353/2025-07-01
+  -- SHA25602dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c
+  -- https://wetten.overheid.nl/BWBR0011353/2026-02-21
+  -- owners/NL/ib-2026-february.html SHA2567dfc78ef5d2156d0043c46df7c7a55d7708298fcf8096d120c0059a15004f11f
   { key := "ownCompanyDividends", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < num a "ownCompanyDividends" then ownCompanyBox2Total a else 0,
-    acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (67804, 3100)] 10000] },
+    acts := [.add "nlBox2" .income] },
   { key := "ownCompanyShareGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < num a "ownCompanyDividends" || num a "ownCompanyShareGain" == 0 then 0
       else ownCompanyBox2Total a,
-    acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (67804, 3100)] 10000] },
+    acts := [.add "nlBox2" .income] },
   { key := "ownCompanyLiquidationGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < num a "ownCompanyDividends" || num a "ownCompanyShareGain" != 0 then 0
       else ownCompanyBox2Total a,
-    acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (67804, 3100)] 10000] } ]
+    acts := [.add "nlBox2" .income] } ]
 
 def rules26 : List Rule := rules25.map fun r =>
   if ["ownCompanyDividends", "ownCompanyShareGain", "ownCompanyLiquidationGain"].contains r.key then
     { r with statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2026: gezamenlijke voordelen, 24,5% tot EUR68.843, vaste voet EUR16.866, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2026-01-01",
-             acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (68843, 3100)] 10000] }
+             acts := [.add "nlBox2" .income] }
   else r
 
 def disp25 : List DispRule := [

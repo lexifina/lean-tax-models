@@ -399,10 +399,15 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## New Zealand (Income Tax Act 2007; legislation.govt.nz) -/
 
-/-- s. RD 68: ESCT rate by the employee's salary and contributions of the prior year. -/
+/-- ITA 2007 s. YA 1, s. RD 67(a) and Schedule 1 Part D cl. 1: `nzEsctThresholdCents`
+is salary plus gross employer superannuation for the preceding full employment year,
+or the employer's estimate for the current year if there is no such preceding year.
+Without a supplied threshold, use current annual amounts as the estimate. -/
 def nzEsct (a : Json) : Int :=
   let x := num a "employerPensionContribution"
-  let base := num a "wages" + x
+  let thresholdCents := ((a.getObjVal? "nzEsctThresholdCents").bind Json.getInt?).toOption
+  let estimate := num a "wages" + x
+  let base := ((thresholdCents.filter (fun amount => decide (0 ≤ amount))).map (· / 100)).getD estimate
   let r := if base ≤ 18720 then 1050 else if base ≤ 64200 then 1750 else if base ≤ 93720 then 3000 else if base ≤ 216000 then 3300 else 3900
   bp x r
 
@@ -414,7 +419,7 @@ def rules25 : List Rule := [
     statute := "Income Tax Act 2007 s. CE 1 (1) (employment income includes a payment for leaving employment)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Employer's superannuation contribution tax",
-    statute := "Income Tax Act 2007 ss. RD 65-RD 68 (ESCT at 10.5 %, 17.5 %, 30 %, 33 % or 39 % by the employee's salary and contributions)",
+    statute := "Income Tax Act 2007 s. RD 67(a), s. YA 1 and Schedule 1 Part D cl. 1 (ESCT on the contribution at the rate for the statutory threshold)",
     taxable := fun a _ => nzEsct a, acts := [.flat "Employer's superannuation contribution tax" 10000] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefit tax: motor vehicle",
     statute := "Income Tax Act 2007 s. CX 6, s. RD 50 (20 % of the cost price a year), Sch. 1 Part C (single rate 63.93 %)",

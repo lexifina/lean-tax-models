@@ -541,7 +541,7 @@ def frRules (pass bnc : Int) : List Rule := [
     taxable := fun a _ => if frMicro a (frLim pass a) then num a "businessRevenue" - bp (num a "businessRevenue") (frAbat a) else 0,
     acts := [.add "selfEmployment" .pit] },
   { key := "businessRevenue", who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
-    statute := "CSS art. L613-7; D613-4 (12,3 % ventes, 21,2 % prestations BIC, BNC 24,6 % en 2025 et 26,1 % en 2026)",
+    statute := "CSS art. L613-7; D613-4 (12,3 % ventes, 21,2 % prestations BIC, BNC 24,6 % en 2025 et 25,6 % en 2026)",
     taxable := fun a _ => if frMicro a (frLim pass a) then num a "businessRevenue" else 0,
     acts := [] },
   { key := "childInvestmentIncome", who := .child, name := "Revenus d'un enfant mineur imposés au foyer",
@@ -572,7 +572,7 @@ def frSocial (bnc : Int) (a : Json) : Int :=
 
 def frMicroSocial (pass bnc : Int) : Rule :=
   { key := "businessRevenue", who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
-    statute := "CSS art. L613-7, D613-4 (12,3 % ventes, 21,2 % prestations BIC, 24,6 % BNC en 2025 et 26,1 % en 2026)",
+    statute := "CSS art. L613-7, D613-4 (12,3 % ventes, 21,2 % prestations BIC, 24,6 % BNC en 2025 et 25,6 % en 2026)",
     taxable := fun a _ => if frMicro a (frLim pass a) then bp (num a "businessRevenue") (frSocial bnc a) else 0,
     acts := [.levy .sscSelf .entity .social "Cotisations micro-sociales" 10000] }
 
@@ -586,7 +586,10 @@ def frCar (evCap : Int) : Rule :=
     acts := [.add "wages" .income] }
 
 def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frCar 4582]
-def rules26 : List Rule := (frRules 48060 2610).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2610, frCar 4641]
+/-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
+« Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
+https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frCar 4641]
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",
