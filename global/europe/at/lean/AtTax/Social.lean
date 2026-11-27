@@ -14,7 +14,8 @@ rule is a **notch** (the rate applies to the whole base), proved in `Theorems.le
 namespace AtTax
 open TaxKernel
 
-/-- Ticks (cents × bp) to cents, commercial rounding (amounts "auf Cent zu runden", ASVG § 108 Abs. 6). -/
+/-- Ticks (cents × bp) to cents, half-up modelling convention. ASVG § 108 Abs. 6
+rounds indexed fixed amounts and does not itself prescribe this contribution rounding. -/
 def r2 (t : Int) : Int := divR .halfUp t BP
 
 /-- AMPFG § 2a Abs. 1: the employee's AV rate (bp) for a monthly Beitragsgrundlage `m` (cents): "bis 1 648 € 0 vH,

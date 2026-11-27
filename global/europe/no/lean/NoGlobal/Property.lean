@@ -28,15 +28,21 @@ private def osloPropertyInputs (g : CanonGlobal) : List (Asset × Json) :=
   g.assets.zip (arrField g.raw "assets").toList
 
 private inductive OsloPropertyClass where
-  | residential | ordinaryNonResidential
+  | residential | multiResidential (dwellingBases : List Int) | ordinaryNonResidential
 
 private def osloPropertyAssessment (entity : EntityKind) (asset : Asset) (raw : Json) :
     Option (Int × OsloPropertyClass) := do
   let assessment := raw.getObjValD "noOsloPropertyTax"
   let residential := boolField assessment "verifiedWholeNonBusinessDwelling"
+  let multipleDwellings := boolField assessment "verifiedWholeNonBusinessMultiDwelling"
   let nonResidential := boolField assessment "verifiedWholeOrdinaryNonResidentialProperty"
   let basis ← (assessment.getObjValAs? Int "baseAfterReduction").toOption
   if asset.region != "Oslo" || basis < 0 then none
+  else if multipleDwellings then
+    if residential || nonResidential || entity != .household || asset.kind != .home then none else
+    let dwellingBases ← (assessment.getObjValAs? (List Int) "dwellingBasesAfterReduction").toOption
+    if dwellingBases.length >= 2 && dwellingBases.all (fun unitBasis => decide (unitBasis > 0)) &&
+        isum dwellingBases == basis then some (basis, .multiResidential dwellingBases) else none
   else if residential && !nonResidential && entity == .household && asset.kind == .home then
     some (basis, .residential)
   else if nonResidential && !residential && (asset.kind == .realEstate || asset.kind == .land) then
@@ -65,6 +71,9 @@ private def osloPropertyFamily (allowance rate : Int) (residentialStatute genera
         let (basis, propertyClass) ← osloPropertyAssessment g.entity asset raw
         let (deduction, propertyRate, statute) := match propertyClass with
           | .residential => (allowance, rate, residentialStatute)
+          | .multiResidential dwellingBases =>
+            (isum (dwellingBases.map (min allowance)), rate,
+              residentialStatute ++ " § 4: utnyttet bunnfradrag begrenses til eiendomsskattegrunnlaget for hver boenhet.")
           | .ordinaryNonResidential => (0, osloOrdinaryPropertyRate, generalStatute)
         pure (charge .propertyRecurrent "Eiendomsskatt (Oslo)" basis (fun value => pos (value - deduction))
           (osloPropertyDue propertyRate) (event := s!"asset {index + 1}") (level := .local) (statute := statute)) }
