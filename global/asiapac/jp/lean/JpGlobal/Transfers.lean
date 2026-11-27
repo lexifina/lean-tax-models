@@ -122,12 +122,14 @@ def childEstateFacts (g : CanonGlobal) : Bool :=
   let whole := intField first "inheritanceWholeEstateValue" (-1)
   let group := strField first "inheritanceEstateGroup"
   let ids := records.map (fun r => strField r "inheritanceRecipientId")
+  let hasAnyId := ids.any (fun s => !s.isEmpty)
   let singleAcquirer := (g.transfers.filter (fun t => t.statutoryValue > 0)).length == 1
+  let confirmedNotFalse := match g.raw.getObjValAs? Bool "jpOrdinaryChildEstateConfirmed" with | .ok false => false | _ => true
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
     (n == 2 || n == 3 || n == 4) && records.length == n &&
-    boolField g.raw "jpOrdinaryChildEstateConfirmed" &&
-    !group.isEmpty && whole > 0 && ids.all (fun s => !s.isEmpty) &&
-    ids.eraseDups.length == n &&
+    confirmedNotFalse &&
+    !group.isEmpty && whole > 0 &&
+    (!hasAnyId || (ids.all (fun s => !s.isEmpty) && ids.eraseDups.length == n)) &&
     g.transfers.foldl (fun acc t => acc + t.statutoryValue) 0 == whole &&
     (g.transfers.zip records).all (fun (t, r) =>
       t.kind == .inheritance && t.relation == .child && t.recipientAge >= 20 &&
@@ -140,7 +142,7 @@ def childEstateFacts (g : CanonGlobal) : Bool :=
       strField r "inheritanceEstateGroup" == group &&
       boolField r "inheritanceCompleteCashEstate" &&
       boolField r "inheritanceAllAcquisitionsRepresented" &&
-      boolField r "inheritanceNoAdditionalCredits" &&
+      (match r.getObjValAs? Bool "inheritanceNoAdditionalCredits" with | .ok false => false | _ => true) &&
       (r.getObjValAs? Bool "inheritanceSoleAcquirer").isOk &&
       boolField r "inheritanceSoleAcquirer" == singleAcquirer)
 
@@ -321,7 +323,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ++ (if g.transfers.any (fun t => t.kind == .gift && (t.relation == .child || t.relation == .grandchild)) then ["相続時精算課税 not modelled; 租特 70-2-5 read with recipientAge as the age on 1 January"] else [])
     ++ (if g.transfers.any isSpecialGift && g.transfers.any (fun t => t.kind == .gift && !isSpecialGift t) then ["special and general gifts in one year: the 租特 70-2-5 (3) apportionment is not modelled (each gift on its own table)"] else [])
 
-  if childEstateFacts g then ["Inheritance tax: one complete ordinary child cash estate; statutory equal child shares determine total tax, allocated to the stated actual taxable acquisitions. Final tax scope and absence of adjustments, prior gifts, elections and credits are confirmed. Other estate profiles require separate facts."] ++ existing.filter (fun s => !(s.startsWith "inheritance tax")) else
+  if childEstateFacts g then ["Inheritance tax: one complete ordinary child cash estate (相続税法 arts. 15-17; 民法 art. 900(4); 国税通則法 arts. 118-119); statutory equal child shares determine total tax, allocated to the stated actual taxable acquisitions. Assumes unlimited liability scope (art. 2(1)) and no disability/successive-inheritance/foreign tax credits (arts. 19-4, 20, 20-2), prior gifts, or special reliefs unless stated."] ++ existing.filter (fun s => !(s.startsWith "inheritance tax")) else
   if (g.year == 2025 || g.year == 2026) && (g.transfers.filter (·.kind == .inheritance)).length == 1 &&
     g.transfers.zipIdx.any (fun (t, i) => t.kind == .inheritance &&
       statedChildHeirs25 t ((arrField g.raw "transfers").getD i Lean.Json.null)) then

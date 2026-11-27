@@ -50,10 +50,10 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   ["2200 employer social insurance: art. 4(2) statutory exclusions (civil service, armed forces/police, diplomatic staff, agricultural employers <30 workers, homeworkers, family members, direct domestic servants, unpaid apprentices <=3 months) and art. 3 insurable-wage components not modelled; NHIF employer health contribution (NHIF Act 2016, rates set by Council of Ministers resolution) not modelled; 2016 Act full text and 2025/2026 rate resolutions unread"]
 
 #guard (employerOn "test" "s" 1700 (-1)
-  (CanonGlobal.ofCanon { adults := [{ wages := 7299 }] })).map (·.due) == [1240]
+  (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 7299 }] })).map (·.due) == [1240]
 #guard (employerOn "test" "s" 1700 (-1)
-  (CanonGlobal.ofCanon { adults := [{ wages := 1178 }] })).map (·.due) == [200]
+  (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 1178 }] })).map (·.due) == [200]
 #guard (employerOn "test" "s" 1700 (-1)
-  (CanonGlobal.ofCanon { adults := [{ wages := 0 }] })).isEmpty
+  (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 0 }] })).isEmpty
 
 end SdGlobal
