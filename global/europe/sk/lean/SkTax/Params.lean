@@ -70,7 +70,7 @@ def smallBizLimit : Int := 10000000
 
 /-- § 43 ods. 1 písm. a) in the version in force until 31. 12. 2024: "10 % z príjmov podľa odseku 3 písm. r) a s)";
 § 52zzzb ods. 5 applies the new 7 % (znenie 1. 1. 2025) only to dividends "vykázaných za zdaňovacie obdobie začínajúce
-najskôr 1. januára 2025": dividends paid in 2025 out of 2024 (or earlier) profits stay at 10 %. -/
+najskôr 1. januára 2025": 2024 profit periods retain 10 %; ordinary 2017-2023 profit periods retain 7 %. -/
 def divRateOld : Int := 1000
 /-- § 43 ods. 1 písm. a) and § 15 písm. a) bod 5, znenie 1. 1. 2025: "7 %". -/
 def divRateNew : Int := 700
@@ -281,5 +281,18 @@ def schoolEntryFor (y : Nat) : Int :=
 /-- ZDP § 43 ods. 1 písm. a) (dividends): "7 % z príjmov podľa odseku 3 písm. r) a s)" in the versions of 1. 1. 2022
 and 1. 1. 2023; "10 %" in the version of 1. 1. 2024. -/
 def divRateFor (y : Nat) : Int := if y ≤ 2023 then 700 else divRateOld
+
+/-- ZDP595/2003§43(1)(a),§52zzz(4),§52zzzb(5), versions2025/2026;
+official Finančna správa article830591: "1.1.2017 - 31.12.2023" and
+"začínajúce najskôr 1.1.2025" are "sadzbou dane vo výške 7%";
+2024 profits are "sadzbou dane vo výške 10%".
+URL:https://podpora.financnasprava.sk/830591-Pr%C3%ADjem-charakteru-dividend-podielov-na-zisku-zo-zahrani%C4%8Dia
+Fetched2026-11-27, rawSHA256 f425b44d0fa237fea4fa7e20e30ef23e70f3ca65aef0e74689add05f79964bbe.
+Sources/conditions: ownsk/dividend-vintage-law-packet.json. The input is the actual
+year in which the profit assessment period started, for an ordinary resident shareholder
+and domestic/cooperative-source dividend. Pre2017 income-tax/health classes are not assessed. -/
+def divRateForProfitPeriod (y : Int) : Int :=
+  if y < 2017 then 0 else if y = 2024 then divRateOld else divRateNew
+
 
 end SkTax

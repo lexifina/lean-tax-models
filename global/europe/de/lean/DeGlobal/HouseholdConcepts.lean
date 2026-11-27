@@ -2,6 +2,7 @@ import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import DeTax.Params
 import DeGlobal.Y2026.Social
+import DeGlobal.Y2026.Pit.Years
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -262,8 +263,8 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
        "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
     num h "interest" ≥ 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
     !(args.contains "--32d6") &&
-    num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
-    g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+    num h "rentalIncome" ≤ 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
+    g.incomes.isEmpty && g.disposals.isEmpty &&
     !(args.any fun arg => arg.startsWith "--kist=")
 
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
@@ -307,16 +308,24 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- EStG §32d(1),(6): separately taxed interest stays in the baseline;
     -- only the incremental ordinary tariff is multiplied under §34(1).
     let corrected := 5 * (num probePit "incomeTax" - num basePit "incomeTax")
-    -- Below the existing 2025 SolZG §3(3) threshold there is no solidarity
-    -- surcharge in either 2025 or 2026; higher assessments retain the old path.
+    -- SolzG §§3(3),4: 2026 solidarity on the corrected tariff, not on one fifth.
+    let p26 := DeTax26.ypFor 2026
+    let threshold26 := p26.soliFreigrenze false
+    let soliCents26 := if corrected > threshold26 then
+      min (p26.soliRate * 100 * corrected) (p26.soliMilderung * 100 * (corrected - threshold26)) / 1000
+      else 0
+    let corrected26 := corrected + divR .halfUp soliCents26 100
+    -- 2025 solidarity-bearing cases retain the old path pending a dated source.
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
     -- ordinary tariff applies; §9a supplies the remaining wage allowance.
     let ordinary := r.key == "terminationPayment" && flag person "terminationPaymentNoRelief"
     let ordinaryG := withHh g (addTo h ai field (pos (x - DeTax.P.arbeitnehmerPausch)))
     let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
     let t := if ordinary then (if simple then ordinaryTax else 0)
-      else if simple && remaining < 0 && num probeUnit "zvE" == fifth &&
-        corrected <= DeTax.P.soliFreigrenze false then corrected else standard
+      else if simple && remaining < 0 && num probeUnit "zvE" == fifth then
+        if g.year == 2026 then corrected26
+        else if corrected <= DeTax.P.soliFreigrenze false then corrected else standard
+      else standard
     let name := if ordinary then "Entlassungsentschädigung ohne Tarifermäßigung" else r.name
     let statute := if ordinary then "EStG §§9a,19,24 Nr.1,32a: ordentlicher Tarif ohne §34-Ermäßigung" else r.statute
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := statute) (base := x)] }
