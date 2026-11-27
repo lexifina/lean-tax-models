@@ -79,10 +79,23 @@ s.219 rounds to nearest rupee. s.113(2)(c) future carry-forward is not applied h
 def minimum113Charge (g : CanonGlobal) (regular : Charge) (later : Bool := false) : Charge :=
   let co := minimum113Company g
   let minimum := divR .halfUp (minimum113Rate later co * co.turnover) BP
-  { regular with
-    gross := max regular.gross minimum
-    due := max regular.due minimum
-    statute := regular.statute ++ "; ITO s.113(1)-(3), First Schedule Part I Division IX: current payment is the higher of ordinary tax and statutory turnover minimum (ordinary 1.25%); s.4C/final-tax charges excluded; s.219 whole-rupee rounding" }
+  let statute := regular.statute ++ "; ITO s.113(1)-(3), First Schedule Part I Division IX: current payment is the higher of ordinary tax and statutory turnover minimum (ordinary 1.25%); s.4C/final-tax charges excluded; s.219 whole-rupee rounding"
+  -- s.113(2)(a): "aggregate ... turnover ... shall be treated as the income";
+  -- s.113(1)(d): credits cannot reduce the current payment below that minimum.
+  if minimum > regular.due then
+    { regular with base := co.turnover, relieved := co.turnover,
+      gross := minimum, credit := 0, due := minimum, statute := statute }
+  else { regular with statute := statute }
+
+-- s.113(1)(d), (2)(a)-(b): full ordinary credit leaves the current turnover payment.
+#guard (minimum113Charge
+  { company := { turnover := 41000000, profit := 1000000 } }
+  { oecd := .cit, tax := "Income tax on companies", base := 1000000,
+    relieved := 1000000, gross := 290000, credit := 290000, due := 0 }).due = 512500
+#guard (minimum113Charge
+  { company := { turnover := 41000000, profit := 1000000 } }
+  { oecd := .cit, tax := "Income tax on companies", base := 1000000,
+    relieved := 1000000, gross := 290000, credit := 290000, due := 0 }).WF
 
 def minimum113Notes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
