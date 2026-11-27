@@ -65,7 +65,12 @@ def receiptBounds (g : CanonGlobal) : Int × Int :=
       n + (if strField r "kind" == "dividend" && boolField r "exempt"
         && !boolField r "excludedFromAugmentedProfits" then pos (intField r "amount") else 0)) 0
     let gross := pos g.company.dividendsReceived + records
-    match co.getObjVal? "augmentedDistributionsExcluded" with
+    if g.year != 2025 && g.year != 2026 then
+      -- Preserve the preceding wrapper for other year keys; this change reads2025/2026law only.
+      let n := pos ((if g.company.participationBp > 5000 then 0 else g.company.dividendsReceived)
+        + records - pos (intField co "augmentedDistributionsExcluded"))
+      (n, n)
+    else match co.getObjVal? "augmentedDistributionsExcluded" with
     | .ok _ =>
       let n := pos (gross - pos (intField co "augmentedDistributionsExcluded"))
       (n, n)

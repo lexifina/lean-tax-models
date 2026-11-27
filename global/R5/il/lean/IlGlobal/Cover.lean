@@ -68,17 +68,19 @@ def studySocialAdds (c : Canon) : List (Nat × Int) :=
     (i, if studySocialAgeSupported c i a && intField a "wages" == 0
       then pos (intField a "studyFundEmployer") else 0)
 
-/-- ITO s. 102(c), NI Law s. 344(a): in 2026 the assessed nontrustee
-share benefit of an ordinary employee aged 18–61 is insured employment
-income. Fund, termination and self-employment combinations remain outside
-this PIT calculation. -/
+/-- ITO s. 102(c), NI Law s. 344(a): assessed nontrustee shares are
+insured employment income. The 2026 path covers ordinary ages 18–61;
+the 2025 path covers ages 18–59 only within the dated reduced band.
+Fund, termination and self-employment combinations remain outside. -/
 def assessedShareSocialAdds (c : Canon) : List (Nat × Int) :=
   ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
     let age := ((c.adults[i]?).map (·.age)).getD 0
-    (i, if c.year == 2026 && age >= 18 && age < 62 &&
-       intField a "studyFundEmployer" == 0 && intField a "terminationPayment" == 0 &&
-       intField a "selfEmployment" == 0 &&
-       !boolField a "employeeShareScheme" then pos (intField a "employeeShareBenefit") else 0)
+    let shares := pos (intField a "employeeShareBenefit")
+    let wage := pos (intField a "wages")
+    let dated := (c.year == 2026 && age >= 18 && age < 62) ||
+      (c.year == 2025 && age >= 18 && age < 60 && wage + shares <= 12 * IlTax.reducedBandMonth)
+    (i, if dated && intField a "studyFundEmployer" == 0 && intField a "terminationPayment" == 0 &&
+       intField a "selfEmployment" == 0 && !boolField a "employeeShareScheme" then shares else 0)
 
 /-- Preserve the original income tax; replace only insurance fields using the
 dated PIT calculation on wages including the covered employment benefits. -/
