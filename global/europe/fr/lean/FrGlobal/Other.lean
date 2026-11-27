@@ -71,15 +71,41 @@ def masse25 : List VehicleTax :=
      fuels := [.petrol, .diesel, .lpg, .cng, .other], parts := [(.massKg, masseBareme25)],
      statute := "CIBS L. 421-72, L. 421-75: barème pour les années 2024 et 2025 (0 to 1 599 kg; 10 / 15 / 20 / 25 / 30 € per kg from 1 600 / 1 800 / 1 900 / 2 000 / 2 100 kg)" },
    { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025,
-     fuels := [.electric, .hydrogen], «when» := [(.firstRegMonth, 0, 2)],
-     statute := "CIBS L. 421-78 (loi 2023-1322 wording, to 28.2.2025): a vehicle whose energy source is exclusively electricity, hydrogen or both is exempt" },
+     fuels := [.electric, .hydrogen], «when» := [(.firstRegMonth, 0, 12)],
+     statute := "CIBS L421-78, version2022-01-01 to2026-03-01 (LEGIARTI000044603109): exclusively electric/hydrogen vehicles exempt throughout2025" },
    { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025,
      fuels := [.hybrid], «when» := [(.firstRegMonth, 0, 2)], parts := [(.massKg, masseBareme25h)],
      statute := "CIBS L. 421-75, L. 421-79-1 (loi 2023-1322 art. 99 wording, to 28.2.2025): mass less 100 kg" }]
 
+/-- CIBS L421-74, unchanged from2022-01-01 through2026:
+"ne pas excéder un seuil égal à la différence" between the relevant maximum
+CO2 tariff and the CO2 charge. L421-62: "Supérieures à193 |60000" for January-
+February2025; "Supérieures à192 |70000" for March-December2025.
+Official DILA LEGIARTI000044603121; source dates/hashes in owner MASS_CAP_SOURCES.md.
+Only the existing ordinary new2025 WLTP calculations are combined here;
+used imports, special relief and unassessed CO2 calculations remain outside. -/
+def capReady25 (g : CanonGlobal) (v : Vehicle) : Bool :=
+  g.year == 2025 && v.firstRegYear == 2025 && 1 ≤ v.firstRegMonth &&
+    v.firstRegMonth ≤ 12 && p10frVeh.any (fun t => t.computesIn g v)
+
+def cappedMasseCharges25 (g : CanonGlobal) : List Charge :=
+  g.vehicles.zipIdx.flatMap fun (v, k) =>
+    let ms := (masse25.filter (fun t => t.computesIn g v)).take 1
+    ms.map fun t =>
+      let c := t.toChargeIn g v k
+      if !capReady25 g v then c else
+      match (p10frVeh.filter (fun ct => ct.computesIn g v)).head? with
+      | none => c
+      | some ct =>
+        let maximum := if v.firstRegMonth ≤ 2 then 60000 else 70000
+        let limit := max 0 (maximum - (ct.toChargeIn g v k).due)
+        if c.due > limit then
+          { c with gross := limit, due := limit, statute := c.statute ++ "; CIBS L421-74: mass tax limited to the applicable maximum CO2 tariff less this vehicle's CO2 tax" }
+        else c
+
 def masseF : Family :=
   { name := "5200 Taxe sur la masse en ordre de marche (malus au poids)", covers := [.useOfGoods],
-    run := fun _ g _ => vehicleTaxCharges masse25 g (firstOnly := true) }
+    run := fun _ g _ => cappedMasseCharges25 g }
 
 /-- notes of the mass tax for the rules `vs`: attributes missing, cars no rule reaches (`missed`), the L. 421-74 limit
 (`room v`: the CO2 tax's top tariff less the car's CO2 tax), the L. 421-77 abatement for 8 seats (`seats`), and the
@@ -94,10 +120,12 @@ def masseNotes (vs : List VehicleTax) (missed seats : String) (room : Vehicle �
   ++ (if cars.any (fun v => 0 ≤ v.massKg && (due v).any (fun a => 0 < a)) then ["5200 Taxe sur la masse en ordre de marche: personal reliefs (L. 421-76 wheelchair access, L. 421-80 disability, L. 421-81 three children) not applied (incomplete)"] else [])
 
 def masseUnsupported (g : CanonGlobal) : List String :=
-  masseNotes masse25
-    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: electric, hydrogen and hybrid cars first registered from 1.3.2025 (L. 421-78 to L. 421-79-1 as worded by loi 2025-127 not read), plug-in hybrids (L. 421-79: exempt to 28.2.2025 if the electric range exceeds 50 km, not given), cars first registered before 2025 (décote L. 421-73) (incomplete)"
+  (masseNotes masse25
+    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: non-rechargeable hybrid cars first registered from 1.3.2025 (the read L421-79-1 100 kg allowance is not yet computed for this period), plug-in hybrids (read L421-79 from1January2025: 200 kg within15% for homologated electric city range above50km, not given), cars first registered before 2025 (décote L. 421-73) (incomplete)"
     "5200 Taxe sur la masse en ordre de marche: the 500 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (incomplete)"
-    (fun v => if 1 ≤ v.firstRegMonth && v.firstRegMonth ≤ 2 then 60000 - p14frMalus24.amount v.co2GKm else 70000 - p10frMalus.amount v.co2GKm) g
+    (fun v => if 1 ≤ v.firstRegMonth && v.firstRegMonth ≤ 2 then 60000 - p14frMalus24.amount v.co2GKm else 70000 - p10frMalus.amount v.co2GKm) g).filter (fun note =>
+      !(note.startsWith "5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74") ||
+      g.vehicles.any (fun v => v.newReg && v.kind == "car" && !capReady25 g v))
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -153,7 +181,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard masseBareme25h.amount 1699 == 0 && masseBareme25h.amount 1900 == 2015
 #guard (masse25[0]!).amount 2025 { kind := "car", massKg := 1800, fuel := .diesel, firstRegYear := 2025, newReg := true } == 2015
 #guard (masse25.filter (·.selects 2025 { kind := "car", massKg := 1800, fuel := .electric, firstRegYear := 2025, firstRegMonth := 2, newReg := true })).length == 1
-#guard (masse25.filter (·.selects 2025 { kind := "car", massKg := 1800, fuel := .electric, firstRegYear := 2025, firstRegMonth := 3, newReg := true })).length == 0
+#guard (masse25.filter (·.selects 2025 { kind := "car", massKg := 1800, fuel := .electric, firstRegYear := 2025, firstRegMonth := 3, newReg := true })).length == 1
 #guard (masse25.filter (·.selects 2025 { kind := "car", massKg := 1800, fuel := .petrol, firstRegYear := 2024, newReg := true })).length == 0
 
 end FrGlobal.Other
