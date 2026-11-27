@@ -37,7 +37,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Tulumaks (jaotatud kasum)" =>
     .same "TuMS § 50 (1): 22/78 on distributed profit; TEDB CIT EE situation 2026 unchanged (the planned 24 % never entered into force, as the 1.x model reads RT I 08.07.2025, 1) (B)"
   | "2200/3000 employer contributions" =>
-    .same "Sotsiaalmaksuseadus (`rt_sms_130122025034.xml`) §§ 2 (2), (4), 2^1, 7 (33 %) and 2026. aasta riigieelarve seadus (`rt_res2026_118122025022.xml`) § 2 (6) (kuumäär 886 EUR/mo, 10 632 EUR/yr); TKindlS §§ 40-42, VV määrus 124092024004 § 1 (2) (0,8 %) (A)"
+    .same "Sotsiaalmaksuseadus (`rt_sms_130122025034.xml`) §§ 2 (2)-(4), 2^1, 7 (33 %), 8 (1) and 2026. aasta riigieelarve seadus (`rt_res2026_118122025022.xml`) § 2 (6) (kuumäär 886 EUR/mo, 10 632 EUR/yr -> 3 508,56 -> 3 509 EUR); TKindlS §§ 40-42 (0,8 %); MKS § 97 & TKindlS § 42 (3) (.halfUp to whole EUR) (A)"
   | "5111 käibemaks (two rate periods)" => .replace EeGlobal.Y2026.Consumption.families
   | "5200 Mootorsõidukimaks" => .replace EeGlobal.Y2026.Other.families
   | "1200 kinnipeetav tulumaks on payments abroad (7)" => .same "TMS § 4 (1) stays 22 % in 2026 (the 24 % of 645 SE cancelled by 734 SE, in force 28.12.2025); the 2025-26 TMS amendments (734, 787, 994 SE; 795 SE from 2027) do not touch §§ 15 (3), 29, 41, 43"

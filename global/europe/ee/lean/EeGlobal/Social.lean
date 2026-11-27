@@ -6,38 +6,72 @@ import EeGlobal.Pit
 Sources:
 * Sotsiaalmaksuseadus (SMS), Riigi Teataja consolidated texts `rt_sms_127092024008.xml` (2025-01-01..2025-12-31,
   sha256 `d95a81b2e3c90726406e3df6a1456e9014cd34508de747f3e7cd5a4fc7288b6e`) and `rt_sms_130122025034.xml`
-  (2026-01-01..2026-05-21, sha256 `dfcc8884c389597301af4179657c98f95d82cd359d1fbba55214df6e58c8dc23`; § 2, § 2^1, § 7
+  (2026-01-01..2026-05-21, sha256 `dfcc8884c389597301af4179657c98f95d82cd359d1fbba55214df6e58c8dc23`; §§ 2, 2^1, 7, 8, 9
   unchanged across all 2026 redactions through `rt_sms_121112026038.xml`):
   - § 7 (1): "Sotsiaalmaksu määr on 33 protsenti maksustatavalt summalt."
+  - § 8 (1): "Sotsiaalmaksuga maksustamise periood on kalendrikuu."
   - § 2 (2): "Sotsiaalmaksu makstakse töötajale või ametnikule kuu eest makstud tasult, kuid mitte vähem kui käesoleva
     seaduse §-s 2^1 nimetatud kuumääralt."
+  - § 2 (3) p. 3: "... kuid mitte vähem kui käesoleva seaduse §-s 2^1 nimetatud kuumääralt proportsionaalselt sellel kuul
+    töötatud ajaga ... 3) töötaja või ametniku puhul, kes on asunud tööle või lahkunud töölt sellel kuul."
   - § 2 (4): actual remuneration without the kuumäär floor for p. 3 ("kes kasvatab ... alla kolmeaastast last või kolme
     või enamat alla 19-aastast last") and p. 6 ("kes saab pensioni Eesti riigilt ... riikliku pensioni saaja").
 * 2025. aasta riigieelarve seadus (`rt_res2025_123122024014.xml`, sha256
   `35260c522de0fb2e637926d7eec5b9a94c9d271527428827b781fadc35a9c647`) § 2 (7):
-  "Sotsiaalmaksuseaduse § 2^1 alusel kehtestatav sotsiaalmaksu maksmise aluseks olev kuumäär on 820 eurot." (12 × 820 =
-  9 840 EUR/yr.)
+  "Sotsiaalmaksuseaduse § 2^1 alusel kehtestatav sotsiaalmaksu maksmise aluseks olev kuumäär on 820 eurot."
 * 2026. aasta riigieelarve seadus (`rt_res2026_118122025022.xml`, sha256
   `b73f45c042b3fbbc148c57d60ad5718c77779a29597458ef843ec8fc71b6b148`) § 2 (6):
-  "Sotsiaalmaksuseaduse § 2^1 alusel kehtestatav sotsiaalmaksu maksmise aluseks olev kuumäär on 886 eurot." (12 × 886 =
-  10 632 EUR/yr.)
+  "Sotsiaalmaksuseaduse § 2^1 alusel kehtestatav sotsiaalmaksu maksmise aluseks olev kuumäär on 886 eurot."
 * Töötuskindlustuse seadus (TKindlS, `rt_tkindls_106072023111.xml`, `rt_tkindls_103062025005.xml`) §§ 3 (2) p. 3,
-  40 (1) p. 1-2, 41, 42 (1) p. 2 and VV määrus RT I 24.09.2024, 4 (`reg_124092024004.xml`) § 1 (2):
-  "Tööandja töötuskindlustusmakse määr aastatel 2025–2028 on 0,8 protsenti".
+  40 (1) p. 1-2, 41, 42 (1) p. 2, 42 (3) ("ümardatakse sendi täpsusega") and VV määrus RT I 24.09.2024, 4
+  (`reg_124092024004.xml`) § 1 (2): "Tööandja töötuskindlustusmakse määr aastatel 2025–2028 on 0,8 protsenti".
+* Rounding to integer EUR output: Maksukorralduse seadus (MKS) § 97 ("Tasumisele kuuluv
+  maksusumma ... ümardatakse sendi täpsusega") and TKindlS § 42 (3) compute tax to the cent; conversion to whole-euro `Int`
+  uses half-up rounding (`Rule.mode := .halfUp`, matching `EeTax.euros c = divR .halfUp c 100`) on both 2025 and 2026 keys
+  (e.g. 2025 floor 9 840 × 33 % = 3 247,20 -> 3 247 EUR; 2026 floor 10 632 × 33 % = 3 508,56 -> 3 509 EUR).
 -/
 
 namespace EeGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Sotsiaalmaks", sched := Schedule.flat 3300, ceiling := -1 }
-def c1 : Contribution := { name := "Töötuskindlustusmakse (tööandja)", sched := Schedule.flat 80, ceiling := -1 }
+def c0 : Contribution := { name := "Sotsiaalmaks", sched := Schedule.flat 3300, ceiling := -1, round := { mode := .halfUp } }
+def c1 : Contribution := { name := "Töötuskindlustusmakse (tööandja)", sched := Schedule.flat 80, ceiling := -1, round := { mode := .halfUp } }
 
 def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "Sotsiaalmaksuseadus § 7 (1): 33 %"),
-   (c1, .sscEmployer, "TKindlS § 41; RT I 24.09.2024, 4 § 1 (2): 0,8 %")]
+  [(c0, .sscEmployer, "Sotsiaalmaksuseadus § 7 (1): 33 %; MKS § 97 (.halfUp to whole EUR)"),
+   (c1, .sscEmployer, "TKindlS §§ 41, 42 (3); RT I 24.09.2024, 4 § 1 (2): 0,8 % (.halfUp to whole EUR)")]
 
-/-- Annual minimum social-tax base (12 × kuumäär, SMS § 2 (2), § 2^1): 9 840 EUR in 2025, 10 632 EUR in 2026. -/
-def kuumaarAnnual (y : Nat) : Int := if y ≥ 2026 then 10632 else 9840
+/-- Monthly social-tax kuumäär (SMS § 2^1): 820 EUR in 2025, 886 EUR in 2026. -/
+def kuumaarMonthly (y : Nat) : Int := if y ≥ 2026 then 886 else 820
+
+/-- Annual minimum social-tax base for 12 full months: 9 840 EUR in 2025, 10 632 EUR in 2026. -/
+def kuumaarAnnual (y : Nat) : Int := 12 * kuumaarMonthly y
+
+/-- Extract adult `i`'s JSON object from `g.household.raw` if present. -/
+def adultJsonAt (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  match g.household.raw.getObjVal? "adults" with
+  | .ok (.arr arr) => if h : i < arr.size then arr[i] else Lean.Json.null
+  | _ => Lean.Json.null
+
+/-- SMS § 2 (3) p. 3: months worked in the year (`1..12`) from `adults[i].monthsWorked` (else `household.monthsWorked`);
+absent or ≤ 0 defaults to 12 full months. -/
+def monthsWorkedOf (g : CanonGlobal) (i : Nat) : Int :=
+  let mAdult := intField (adultJsonAt g i) "monthsWorked" 0
+  let mHh := intField g.household.raw "monthsWorked" 0
+  let m := if 0 < mAdult then mAdult else mHh
+  if 1 ≤ m && m ≤ 12 then m else 12
+
+/-- Optional `monthlyWages` array on `household` (`EeTax.monthlyList`, adult 0): per-month floor `max kuumäär mw` on
+active months (`mw > 0`) under SMS § 8 (1) and § 2 (2)-(3). -/
+def monthlyWagesFloorBase (g : CanonGlobal) (y : Nat) (i : Nat) : Option Int :=
+  if i != 0 then none else
+  match EeTax.monthlyList g.household with
+  | some ms =>
+    let active := ms.filter (· > 0)
+    if active.isEmpty then none else
+    let km := kuumaarMonthly y
+    some (active.foldl (fun acc mw => acc + max km mw) 0)
+  | none => none
 
 /-- SMS § 2 (2) binds employees/officials (not § 2 (1) p. 4 management-board fees), except § 2 (4) p. 3 (raising a
 child under 3 or ≥ 3 children under 19) and § 2 (4) p. 6 (state pension recipient, pension > 0). -/
@@ -48,11 +82,11 @@ def noMinObligation (g : CanonGlobal) (a : Adult) : Bool :=
 
 def stStatute (y : Nat) : String :=
   if y ≥ 2026 then
-    "Sotsiaalmaksuseadus § 7 (1) (33 %), § 2 (2), (4), § 2^1; 2026. a riigieelarve seadus § 2 (6) (kuumäär 886 EUR)"
+    "Sotsiaalmaksuseadus § 7 (1) (33 %), § 2 (2)-(4), § 2^1, § 8 (1); 2026. a riigieelarve seadus § 2 (6) (kuumäär 886 EUR); MKS § 97 (.halfUp)"
   else
-    "Sotsiaalmaksuseadus § 7 (1) (33 %), § 2 (2), (4), § 2^1; 2025. a riigieelarve seadus § 2 (7) (kuumäär 820 EUR)"
+    "Sotsiaalmaksuseadus § 7 (1) (33 %), § 2 (2)-(4), § 2^1, § 8 (1); 2025. a riigieelarve seadus § 2 (7) (kuumäär 820 EUR); MKS § 97 (.halfUp)"
 
-def uiStatute : String := "TKindlS §§ 40 (1), 41, 42 (1) p. 2; RT I 24.09.2024, 4 § 1 (2): 0,8 %"
+def uiStatute : String := "TKindlS §§ 40 (1), 41, 42 (1) p. 2, 42 (3) (.halfUp); RT I 24.09.2024, 4 § 1 (2): 0,8 %"
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdChargesAt (yMin : Nat) (g : CanonGlobal) : List Charge :=
@@ -60,7 +94,11 @@ def householdChargesAt (yMin : Nat) (g : CanonGlobal) : List Charge :=
   let y := max yMin g.year
   let bm := boolField g.household.raw "boardMember"
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let baseFn := fun w => if noMinObligation g a then w else max (kuumaarAnnual y) w
+    let baseFn := fun w =>
+      if noMinObligation g a then w else
+      match monthlyWagesFloorBase g y i with
+      | some mb => max mb w
+      | none => max (monthsWorkedOf g i * kuumaarMonthly y) w
     [charge .sscEmployer c0.name a.wages baseFn (fun b => c0.amount b) (event := s!"adult {i + 1}") (level := .social)
       (bearer := .employer) (statute := stStatute y)]
     ++ (if bm then [] else
@@ -93,18 +131,24 @@ def families2026 : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["EE 2200/3000: Sotsiaalmaksuseadus §§ 2, 2^1, 7 and TKindlS §§ 40-42 (2025 & 2026)"]
+def notes : List String := ["EE 2200/3000: Sotsiaalmaksuseadus §§ 2, 2^1, 7, 8 and TKindlS §§ 40-42; MKS § 97 (.halfUp) (2025 & 2026)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["social tax minimum obligation (SMS § 2 (2)-(4)): annual 12 x kuumäär applied except boardMember, pension > 0 (§ 2 (4) p. 6) or child < 3 / >= 3 children < 19 (§ 2 (4) p. 3); part-year employment (§ 2 (3)), reduced work ability, students and shortened hours not in input"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["social tax minimum obligation (SMS § 2 (2)-(4)): m × kuumäär applied (monthsWorked 1..12 or monthlyWages, default 12; except boardMember, pension > 0 or child < 3 / >= 3 children < 19); mid-month day proration (§ 2 (3)), reduced work ability, students and shortened hours not in input"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 16500
 #guard c0.amount 200000 == 66000
 #guard c1.amount 50000 == 400
 #guard c1.amount 200000 == 1600
-#guard c0.amount (max (kuumaarAnnual 2025) 443) + c1.amount 443 == 3250
-#guard c0.amount (max (kuumaarAnnual 2026) 443) + c1.amount 443 == 3511
+-- Half-up rounding (MKS § 97, TKindlS § 42 (3), EeTax.euros): 2025 floor 9 840 × 33 % = 3 247,20 -> 3 247; 2026 floor 10 632 × 33 % = 3 508,56 -> 3 509; UI on 443 = 3,54 -> 4
+#guard c0.amount (kuumaarAnnual 2025) == 3247
+#guard c0.amount (kuumaarAnnual 2026) == 3509
+#guard c0.amount (max (kuumaarAnnual 2025) 443) + c1.amount 443 == 3251
+#guard c0.amount (max (kuumaarAnnual 2026) 443) + c1.amount 443 == 3513
+-- SMS § 2 (3) proportional months: 6 months -> 6 × 820 = 4 920 (1 623,60 -> 1 624 EUR) in 2025; 6 × 886 = 5 316 (1 754,28 -> 1 754 EUR) in 2026
+#guard c0.amount (6 * kuumaarMonthly 2025) == 1624
+#guard c0.amount (6 * kuumaarMonthly 2026) == 1754
 
 end EeGlobal.Social
