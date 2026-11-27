@@ -112,8 +112,9 @@ def charges (g : CanonGlobal) : List Charge :=
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && 14 * 55110 < a.wages * 100)).flatMap fun (a, i) =>
       contribs26.map fun (c, st) =>
-        charge .sscEmployer c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := st)
+        let reduced := c.name == pv.name && AtGlobal.Social.pensionDeferralEligible g a i 6930
+        charge .sscEmployer c.name a.wages id (fun x => if reduced then AtGlobal.Social.pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st)
 
 /-- KommStG 1993 § 9 (3 %) for 2026: § 9 in force since 19.12.2001, RIS Fassung
 vom 22.11.2026; charged as in 2025 (company payroll spread over employees; each adult's wages, geringfügig included). -/
@@ -180,9 +181,9 @@ def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer], run := fun _ g _ => charges g ++ moreCharges g ++ kommCharges g }]
 
 def unsupported26 (g : CanonGlobal) : List String :=
-  if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
+  (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
     ["2026 employer contributions: KV, PV, AV, IESG-Zuschlag, Unfallversicherung on the 2026 ceiling 97 020 €, Dienstgeberbeitrag zum FLAF, Wohnbauförderungsbeitrag (83 160 €), Kommunalsteuer (added FLAF, AV, IESG, UV, WBF); IESG-ZuschlagsVO § 1: 0,1 vH read for 2026; IESG § 12 (2): full-year age 64+ exempt, age 63 requires monthly birthday facts; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; geringfügige Beschäftigung (up to 14 x 551,10 €): FLAF and UV only"]
-  else []
+  else []) ++ AtGlobal.Social.unsupportedDeferral g 6930
 
 #guard hbgl26 == 97020
 -- below both ceilings nothing changes; at and above 97 020 the 2026 ceiling binds (2025: 90 300)

@@ -100,6 +100,9 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   c.adults.zipIdx.map fun (a, i) =>
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
+      -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
+      deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+        (c.int? "atPayments").getD 14 == 12,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",

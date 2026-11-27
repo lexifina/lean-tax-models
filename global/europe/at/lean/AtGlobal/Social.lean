@@ -127,6 +127,28 @@ def cWBF : Contribution := { name := "Wohnbauförderungsbeitrag (Dienstgeber)", 
 /-- WBFBG § 3: on the allgemeine Beitragsgrundlage (no Sonderzahlungen): 12/14 of the year's pay. -/
 def regularPay (w : Int) : Int := w * 12 / 14
 
+/-- ASVG § 51 Abs. 7 applies only for confirmed qualifying deferral months. This narrow
+full-year branch covers 12 equal regular payments within the ordinary monthly ceiling. -/
+def pensionDeferralEligible (g : CanonGlobal) (a : Adult) (i : Nat) (monthCap : Int) : Bool :=
+  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  g.entity == .household && (g.year == 2025 || g.year == 2026) &&
+    boolField raw "atPensionDeferralFullYear" && (g.household.int? "atPayments").getD 14 == 12 &&
+    14 * 55110 < 100 * a.wages && a.wages ≤ 12 * monthCap
+
+/-- Employer PV for 12 equal payments, half funded by pension insurance; cents rounded monthly. -/
+def pensionDeferralEmployer (wages : Int) : Int :=
+  let monthCents := divR .halfUp (100 * wages) 12
+  let monthPart := divR .halfUp (1255 * monthCents) (2 * BP)
+  divR .halfUp (12 * monthPart) 100
+
+/-- A requested deferral outside the narrow supported input is not silently treated as ordinary. -/
+def unsupportedDeferral (g : CanonGlobal) (monthCap : Int) : List String :=
+  if (g.household.adults.zipIdx).any (fun (a, i) =>
+      boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+      !(pensionDeferralEligible g a i monthCap)) then
+    ["ASVG § 51 Abs. 7: requested pension deferral outside the 12 equal regular-payment, full-insurance, below-ceiling scope is not computed"]
+  else []
+
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "ASVG § 51 (1) Z 1 lit. b, (3): Dienstgeber 3,78 %"),
    (c1, .sscEmployer, "ASVG § 51 (3) Z 2: Dienstgeber 12,55 %"),
@@ -154,8 +176,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name) && (g.year != 2025 || a.age <= 63 || c.name != c4.name) && (g.year != 2025 || a.age <= 63 || c.name != c3.name))).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st))
+      let reduced := c.name == c1.name && pensionDeferralEligible g a i 6450
+      charge o c.name a.wages id (fun x => if reduced then pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung")] else [])
     ++ [charge .sscEmployer cWBF.name a.wages regularPay (fun x => cWBF.amount x) (event := s!"adult {i + 1}") (level := .social)
@@ -188,6 +211,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.adults.any (fun a => 0 < a.wages && a.wages * 100 ≤ 14 * 55110) then ["pay up to 14 x 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): FLAF excludes workers already aged60 throughout the modelled year. The statutory exemption starts the month after the60th birthday; within-year birthdays require monthly facts. Company age mix, disability relief and employer-wide small-payroll allowances remain uncomputed."] else [])
+  ++ unsupportedDeferral g 6450
 
 
 #guard c0.amount 50000 == 1890
