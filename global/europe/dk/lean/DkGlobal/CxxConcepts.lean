@@ -18,7 +18,7 @@ Denmark in the 10 years before the employment may choose to be taxed at 27 % of 
 arbejdsmarkedsbidrag (effective 32.84 %), the pay being left out of the taxable income, for at most 84 months, when the
 monthly pay is at least the indexed amount (59,500 kr. at 2010 level: 78,000 kr. in 2025 (Skattestyrelsen, Den juridiske vejledning C.F.6.1.4); 65,400 kr. in 2026 after the
 2025 amendment lowering it to 63,000 kr. at 2025 level, not read from an official text). Ligningsloven § 33 A: tax on
-qualifying employment income abroad is reduced proportionally. An adult's `section33AStatus` may be `ineligible`
+qualifying employment income abroad is reduced proportionally. For a declared resident, `section33AStatus` may be `ineligible`
 (no relief under this section) or `privateFull` (the qualifying stay and permissible interruptions are established,
 private employment, no Danish-work pay included and no treaty assigning the taxing right to Denmark). For a
 single fully liable resident whose only income is this salary, the latter gives full attribution. The annual
@@ -256,6 +256,9 @@ private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
   guard (pay > 0)
   return pay
 
+private def ineligibleResident (adult : Json) : Bool :=
+  optBool adult ["taxResident"] == some true && optStr adult ["section33AStatus"] == some "ineligible" -- LL § 33 A, stk. 1; KSL § 1
+
 def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
   | none => []
@@ -275,8 +278,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
       | none => none
       | some fw => if fw == 0 then none else
         let days := (optInt a ["daysOutsideCountry"]).getD 0
-        let ineligible := optStr a ["section33AStatus"] == some "ineligible"
-        let ex0 := if !ineligible && days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
+        let ex0 := if !ineligibleResident a && days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
         let ex := if f.cap < 0 then ex0 else min ex0 f.cap
         some (i, max 0 fw - ex)
     if adds.isEmpty then [] else
@@ -290,7 +292,7 @@ def foreignWorkScope (rs : Rules) (g : CanonGlobal) : List String :=
   | none => []
   | some rule => (adultsJ g).zipIdx.filterMap fun (adult, index) =>
     if (optInt adult ["wagesForWorkAbroad"]).getD 0 ≤ 0 then none else
-    if (solePrivateForeignPay g).isSome || optStr adult ["section33AStatus"] == some "ineligible" then none else
+    if (solePrivateForeignPay g).isSome || ineligibleResident adult then none else
     let basis := if (optInt adult ["daysOutsideCountry"]).isSome then
       "the annual day count is only a proxy for a qualifying stay"
       else "daysOutsideCountry not supplied as a number; the estimate includes the pay as ordinary wages"

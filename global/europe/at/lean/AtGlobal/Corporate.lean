@@ -50,6 +50,24 @@ def p8wht : Wht :=
   { name := "Abzugsteuer / KESt on payments abroad", rules := [
     { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "EStG 1988 § 98 (1) Z 5 lit. b: interest of non-residents is taxable only where KESt was withheld (bank and securities interest), never for non-individuals or residents of states with automatic exchange of information: none on a company's loan interest" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "EStG 1988 § 99 (1) Z 3, § 100 (1): Abzugsteuer 20 % on royalties (§ 28 (1) Z 3)" },   { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "EStG 1988 § 99 (1) Z 5, § 100 (1): Abzugsteuer 20 % on commercial or technical consulting carried out in Austria" }] }
 
+private def consultingInAustria (raw : Lean.Json) : Option Bool :=
+  let category := strField raw "atServiceClass"
+  if category != "pureCommercialConsulting" && category != "pureTechnicalConsulting" then none
+  else match strField raw "atConsultingPerformance" with
+    | "whollyInAustria" => some true
+    | "whollyOutsideAustria" => some false
+    | _ => none
+
+private def serviceCharges (g : CanonGlobal) : List Charge :=
+  let source := rawPayments g
+  let outside := WhtRule.zero .services "EStG §§ 98 Abs. 1 Z 3, 99 Abs. 1 Z 5: „im Inland ausgeübter kaufmännischer oder technischer Beratung“; pure consulting performed wholly outside Austria"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let raw := source[index]?.getD Lean.Json.null
+    -- EStG § 99 Abs. 1 Z 5: the place of performance applies to this payment alone.
+    let rates := if payment.kind == .services && consultingInAustria raw == some false then
+      { p8wht with rules := [outside] } else p8wht
+    rates.chargeOf payment index
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Körperschaftsteuer", covers := [.cit],
@@ -60,7 +78,7 @@ def families : List Family :=
            else []) },
    { name := "1200 Abzugsteuer / KESt on payments abroad (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p8wht.charges g.company else []) }]
+       (if g.entity != .company then [] else if g.year == 2025 || g.year == 2026 then serviceCharges g else p8wht.charges g.company) }]
 
 def absent : List Absent :=
   []
@@ -74,7 +92,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && (g.year == 2025 || g.year == 2026) && (rawPayments g).any (fun payment =>
         strField payment "kind" == "dividend" && !(payment.getObjValD "toCompany").getBool?.isOk) then
       ["Dividend recipient type not stated as a boolean: ordinary withholding used; the OECD heading follows the input parser, not a determination of recipient status"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as commercial or technical consulting carried out in Austria (§ 99 (1) Z 5): other services, or consulting done abroad, bear none"] else [])
+  ++ (if g.entity == .company && (rawPayments g).any (fun raw =>
+        IncomeKind.ofString (strField raw "kind") == .services && (consultingInAustria raw).isNone) then
+      ["Service type or place of performance unresolved: gross Austrian consulting withholding assumed (§§ 99, 100); identify pure consulting and split mixed locations into separately valued payments"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .royalty) then ["1200 withholding: § 99a exemption for royalties to associated EU companies not applied"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 23000

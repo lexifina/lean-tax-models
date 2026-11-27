@@ -207,6 +207,46 @@ def currentBusinessLossOffset (c : Canon) : Canon :=
 def lossOffsetPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   seniorSocialPit m args (currentBusinessLossOffset c)
 
+/-- NI Law s. 345b and Health Law s. 14(e1): the input confirms an
+ordinary employment-based early pension, below retirement age, with no other
+insured income, no exemption, regular monthly payments and the statutory
+minimum satisfied each month. Only the reduced band is implemented. -/
+def earlyPensionLowEligible (c : Canon) : Bool :=
+  match c.adults with
+  | [a] =>
+    let raw := ((arrField c.raw "adults")[0]?).getD Json.null
+    let sex := (c.str? "adult1Sex").getD ""
+    let ageOK := a.age >= 18 && a.age < 67 && ((sex != "F" && sex != "f") || a.age < 65)
+    let band := if c.year == 2026 then IlTax26.reducedBandMonth else IlTax.reducedBandMonth
+    (c.year == 2025 || c.year == 2026) && !c.married && c.children.isEmpty &&
+      boolField raw "ilEarlyOccupationalPensionLowBandConfirmed" && ageOK &&
+      a.pension > 0 && a.pension <= 12 * band && a.wages == 0 && a.selfEmployment == 0 &&
+      c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
+      c.charitable == 0 && c.pensionContributions == 0 && (arrField c.raw "incomes").size == 0 &&
+      intField raw "studyFundEmployer" == 0 && intField raw "employeeShareBenefit" == 0 &&
+      intField raw "terminationPayment" == 0
+  | _ => false
+
+/-- NI Law s. 345b(b) excludes Schedule X item 6; 2025–26 temporary
+Amendment 252 s. 7(a) sets that reduced-band component at 0.02%.
+NII employee table: 1.04% NI and 3.23% health in the reduced band. -/
+def earlyPensionPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+  let base := lossOffsetPit m args c
+  if !earlyPensionLowEligible c then base else
+  let p := ((c.adults[0]?).map (·.pension)).getD 0
+  let ni := divR .halfUp (p * 102) BP
+  let health := divR .halfUp (p * 323) BP
+  let detail := match base.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
+  let detail := detail.setObjVal! "nationalInsurance" (toJson (jInt detail "nationalInsurance" + ni))
+  let detail := detail.setObjVal! "healthInsurance" (toJson (jInt detail "healthInsurance" + health))
+  let detail := detail.setObjVal! "earlyPensionInsurance" (toJson (ni + health))
+  let notes := (arrField base "unsupported").map fun u =>
+    match u with
+    | .str s => if s.startsWith "pension:" then Json.str "Pension income-tax relief under s. 9a is not modelled; low-band insurance assumes confirmed statutory eligibility and minimum." else u
+    | _ => u
+  let out := (base.setObjVal! "employeeSocial" (toJson (jInt base "employeeSocial" + ni + health))).setObjVal! "detail" detail
+  out.setObjVal! "unsupported" (Json.arr notes)
+
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
 
@@ -236,15 +276,16 @@ def citedPitCharges (year : String) (j : Json) : List Charge :=
   let ni := jInt detail "nationalInsurance"
   let health := jInt detail "healthInsurance"
   let aggregate := jInt j "employeeSocial"
+  let pension := jInt detail "earlyPensionInsurance" > 0
   if ni < 0 || health < 0 || ni + health != aggregate then legacyCharges j else
     (legacyCharges j).filter (fun c => c.oecd != .sscEmployee) ++
-    [flatCharge .sscEmployee "דמי ביטוח לאומי – חלק העובד" ni (level := .social)
-      (statute := "National Insurance Law ss. 337(a)(1), 342(c)(1), Schedule 10 temporary 2025-2026; NII employee rate table, tax year " ++ year),
-     flatCharge .sscEmployee "דמי ביטוח בריאות – חלק העובד" health (level := .social)
-      (statute := "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
+    [flatCharge .sscEmployee (if pension then "דמי ביטוח לאומי – פנסיה מוקדמת" else "דמי ביטוח לאומי – חלק העובד") ni (level := .social)
+      (statute := if pension then "National Insurance Law s. 345b(b), Schedule X temporary 2025-2026; NII employee rate table, tax year " ++ year else "National Insurance Law ss. 337(a)(1), 342(c)(1), Schedule 10 temporary 2025-2026; NII employee rate table, tax year " ++ year),
+     flatCharge .sscEmployee (if pension then "דמי ביטוח בריאות – פנסיה מוקדמת" else "דמי ביטוח בריאות – חלק העובד") health (level := .social)
+      (statute := if pension then "National Health Insurance Law s. 14(e1), National Insurance Law s. 345b; NII employee rate table, tax year " ++ year else "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
 
 def withCover (m : GlobalModel) : GlobalModel :=
-  { m with pit := lossOffsetPit m,
+  { m with pit := earlyPensionPit m,
            pitCharges := citedPitCharges m.year,
            families := m.families.map wrap ++ [family m],
            unsupported := fun args g => m.unsupported args g ++
@@ -259,7 +300,11 @@ def withCover (m : GlobalModel) : GlobalModel :=
                 if (currentBusinessLossOffset g.household).capitalGains != g.household.capitalGains then
                   ["Resident credit allocation against capital income is incomplete; business-loss eligibility and gross ownership are asserted"]
                 else ["Confirmed current business-loss offset is not modelled for these income or household conditions"]
-              else []) }
+              else []) ++
+             (if (arrField g.household.raw "adults").toList.any (fun a =>
+                   boolField a "ilEarlyOccupationalPensionLowBandConfirmed" && intField a "pension" > 0) &&
+                   !earlyPensionLowEligible g.household
+              then ["Confirmed early-pension insurance is not modelled for these income, age or band conditions"] else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }
 

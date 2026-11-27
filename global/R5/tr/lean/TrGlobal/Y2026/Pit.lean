@@ -36,19 +36,21 @@ def rentExemptTL26 : Int := 58000
 def rentExemptLimitTL26 : Int := 1500000
 def wageDeclLimitTL26 : Int := 5300000
 
-def premium26 (g : Int) : Int := divR .halfUp (min g ssCeiling26 * rateEmployee) BP
+-- 5510 provisional art. 14(a): eligible SGDP employee share is 30% / 4 = 7.5%; GVK art. 63(2).
+def premium26 (g : Int) (employeeRate : Int := rateEmployee) : Int :=
+  divR .halfUp (min g ssCeiling26 * employeeRate) BP
 def wageT26 (x : Int) : Int := wageTariff26.ticks x / BP
 def genT26 (x : Int) : Int := tariff26.ticks x / BP
 def mwBase26 : Int := minWage26 - premium26 minWage26
 
-def monthFig26 (w : Int) (m : Int) (housing : Int := 0) : Month :=
+def monthFig26 (w : Int) (m : Int) (housing : Int := 0) (employeeRate : Int := rateEmployee) : Month :=
   let cumBase := fun (k : Int) => (List.range (Int.toNat k)).foldl (fun s (i : Nat) =>
     let month := (i : Int) + 1
     let cash := monthOf w month
-    s + (cash + monthOf housing month - premium26 cash)) 0
+    s + (cash + monthOf housing month - premium26 cash employeeRate)) 0
   let cash := monthOf w m
   let g := cash + monthOf housing m
-  let p := premium26 cash
+  let p := premium26 cash employeeRate
   let cum := cumBase m
   let prev := cumBase (m - 1)
   let own := wageT26 cum - wageT26 prev
@@ -56,10 +58,10 @@ def monthFig26 (w : Int) (m : Int) (housing : Int := 0) : Month :=
   { gross := g, prem := p, base := g - p, cum, taxGross := own, exempt := min own mw,
     stamp := divR .halfUp (pos (g - minWage26) * stampNum) stampDen }
 
-def wageYear26 (wTL : Int) (housingTL : Int := 0) : WageYear :=
+def wageYear26 (wTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmployee) : WageYear :=
   if wTL ≤ 0 && housingTL ≤ 0 then ⟨0, 0, 0, 0, 0, 0⟩ else
   let w := pos wTL * KR
-  let ms := months.map (fun month => monthFig26 w month (housingTL * KR))
+  let ms := months.map (fun month => monthFig26 w month (housingTL * KR) employeeRate)
   { premiums := sumInts (ms.map (·.prem)), base := sumInts (ms.map (·.base)),
     taxGross := sumInts (ms.map (·.taxGross)), exempt := sumInts (ms.map (·.exempt)),
     tax := sumInts (ms.map fun x => pos (x.taxGross - x.exempt)), stamp := sumInts (ms.map (·.stamp)) }
@@ -70,8 +72,8 @@ def rentNet26 (rentTL grossTL : Int) : Int :=
   let taxable := (rentTL - ex) * KR
   taxable - divR .down (taxable * rentLumpRate) BP
 
-def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) : Person :=
-  let wy := wageYear26 wTL housingTL
+def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmployee) : Person :=
+  let wy := wageYear26 wTL housingTL employeeRate
   let gross := wTL + housingTL + seTL + rentTL
   let rn := rentNet26 rentTL gross
   let se := pos seTL * KR
@@ -82,11 +84,11 @@ def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) : Person :=
   { wage := wy, rent := rn, se, wagesDeclared := decl, declTax := dt }
 
 /-- `TrTax.out` with the 2026 person; one more unsupported line names the values kept from 2025. -/
-def out26WithHousing (c : Canon) (housingValues : List Int) : Out :=
+def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := []) : Out :=
   let n := c.adults.length
   let rentShares : List Int := if n == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
   let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
-    person26 a.wages a.selfEmployment r (housingValues.getD idx 0)
+    person26 a.wages a.selfEmployment r (housingValues.getD idx 0) (employeeRates.getD idx rateEmployee)
   let wageTax := sumInts (ps.map (·.wage.tax))
   let decl := sumInts (ps.map (·.declTax))
   let stamp := sumInts (ps.map (·.wage.stamp))

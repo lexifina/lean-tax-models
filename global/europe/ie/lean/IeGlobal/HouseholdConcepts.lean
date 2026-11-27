@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import IeTax.Model
+import IeGlobal.EmploymentEmoluments
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -265,10 +266,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
-    -- TCA787A(1),983: accommodation enters same-employer emoluments once. On
-    -- transferring the ss.118/119 amount to wages, clear its separate raw amount.
-    let h' := if r.who == .adult && r.key == "employerHousingValue" && field == "wages" then
-      mapIdx h' "adults" ai (fun a => setI a "employerHousingValue" 0) else h'
+    -- TCA787A(1),983 and123(4): each same-employer Schedule E amount enters
+    -- the cap once. After moving its taxable part to wages, clear the separate input.
+    let h' := if r.who == .adult && field == "wages" &&
+        (r.key == "employerHousingValue" || r.key == "terminationPayment") then
+      mapIdx h' "adults" ai (fun a => setI a r.key 0) else h'
     let g' := withHh g h'
     -- SWCA2005 s.2 includes share remuneration in employee reckonable earnings;
     -- s.13(2)(da)(iii) removes it for employer contributions only. Without dated
@@ -537,12 +539,7 @@ Under s. 201 (5) (b) (i), two or more payments in respect of the same office/emp
 aggregated as a single payment, with the basic exemption deducted from the earlier year first (`priorTerminationPayment`).
 Prior lifetime termination exemptions from earlier employments (`priorTerminationExemptionUsed`) reduce the €200,000 cap. -/
 def ieTerminationTaxable (a : Json) : Int :=
-  let pay := pos (num a "terminationPayment")
-  let basicEx := min 200000 (10160 + 765 * pos (num a "serviceYears"))
-  let priorSame := pos (num a "priorTerminationPayment")
-  let priorLife := pos (num a "priorTerminationExemptionUsed")
-  let remBasic := min (pos (basicEx - priorSame)) (pos (200000 - priorLife - min basicEx priorSame))
-  pos (pay - remBasic)
+  IeGlobal.EmploymentEmoluments.terminationTaxable a
 
 /-- SWCA2005 ss.2,13(2)(b),(db),(da)(iii): qualifying share remuneration is
 employee reckonable earnings; the share reduction in (da) applies only to employers.

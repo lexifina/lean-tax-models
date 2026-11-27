@@ -17,8 +17,13 @@ Source: Ustawa o podatku dochodowym od osób prawnych (t.j. 2025) and od osób f
 namespace PlGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
+/- CIT art. 7 ust. 5 pkt 2 (Dz.U. 2025 poz. 278; Dz.U. 2026 poz. 554):
+"obniżyć jednorazowo ... o kwotę nieprzekraczającą 5 000 000 zł".
+The represented loss is assumed to be a qualifying same-source loss within five tax years
+with the one-off deduction elected; the annual 50% method needs loss-vintage facts. -/
 def cit : CorpRegime :=
-  { name := "Podatek dochodowy od osób prawnych",   sched := Schedule.flat 1900 }
+  { name := "Podatek dochodowy od osób prawnych", sched := Schedule.flat 1900,
+    lossFull := 5000000, lossExcessBp := 0 }
 
 def wht : Wht :=
   { name := "Zryczałtowany podatek dochodowy (dywidendy)", rules := [
@@ -49,6 +54,8 @@ def notes : List String := ["PL 1200: t.j. Dz.U. 2025 poz. 278", "PL 1200 withho
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  ++ (if g.entity == .company && g.company.lossesForward > 0 then
+        ["CIT art. 7 ust. 5: lossesForward assumes one eligible same-source loss within five tax years and a one-off election; original-loss 50% annual method, prior use and multiple vintages need separate facts"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as the intangible services listed in CIT art. 21 ust. 1 pkt 2a / PIT art. 29 ust. 1 pkt 5; other services bear none"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .interest || p.kind == .royalty) then ["1200 withholding: the art. 21 ust. 3 exemption for EU associated companies and the 2 000 000 zł pay-and-refund threshold (art. 26 ust. 2e) not applied"] else [])

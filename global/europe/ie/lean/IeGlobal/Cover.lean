@@ -1,4 +1,5 @@
 import IeGlobal.Y2026.Model
+import IeGlobal.EmploymentEmoluments
 
 /-!
 # Ireland: optional inputs read on top of the released model (2025 and 2026 keys)
@@ -88,7 +89,9 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   -- accommodation under ss.118(1),119. The adult input represents one employer;
   -- employerHousingValue is its taxable amount, not already included in wages.
   let excess (a : Json) : Int := if flag a "pre2025PrsaRule" then 0 else
-    pos (num a "employerPrsaContribution" - pos (num a "wages") - pos (num a "employerHousingValue"))
+    -- TCA123(2),(4),983: the assessable termination amount is also emoluments.
+    pos (num a "employerPrsaContribution" - pos (num a "wages") - pos (num a "employerHousingValue")
+      - IeGlobal.EmploymentEmoluments.terminationTaxable a)
   let h' := mapAdults h (fun i a => match xs.find? (fun (_, k) => k == i) with
     | some _ => addI a "wages" (excess a) | none => a)
   let before := Y.pit args h

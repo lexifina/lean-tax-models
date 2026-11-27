@@ -31,7 +31,9 @@ def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1)
 def months : List Int := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
 /-- Employee premium on a monthly wage (kuruş, half-up to the kuruş: reading, the statute sets no rounding). -/
-def premium (g : Int) : Int := divR .halfUp (min g ssCeiling * rateEmployee) BP
+-- 5510 provisional art. 14(a): eligible SGDP employee share is 30% / 4 = 7.5%; GVK art. 63(2).
+def premium (g : Int) (employeeRate : Int := rateEmployee) : Int :=
+  divR .halfUp (min g ssCeiling * employeeRate) BP
 
 /-- Tax (kuruş, down) of the wage tariff on a cumulative base in kuruş. -/
 def wageT (x : Int) : Int := wageTariff.ticks x / BP
@@ -55,14 +57,14 @@ structure Month where
   stamp : Int
   deriving Repr
 
-def monthFig (w : Int) (m : Int) (housing : Int := 0) : Month :=
+def monthFig (w : Int) (m : Int) (housing : Int := 0) (employeeRate : Int := rateEmployee) : Month :=
   let cumBase := fun (k : Int) => (List.range (Int.toNat k)).foldl (fun s (i : Nat) =>
     let month := (i : Int) + 1
     let cash := monthOf w month
-    s + (cash + monthOf housing month - premium cash)) 0
+    s + (cash + monthOf housing month - premium cash employeeRate)) 0
   let cash := monthOf w m
   let g := cash + monthOf housing m
-  let p := premium cash
+  let p := premium cash employeeRate
   let cum := cumBase m
   let prev := cumBase (m - 1)
   let own := wageT cum - wageT prev
@@ -80,10 +82,10 @@ structure WageYear where
   stamp : Int
   deriving Repr
 
-def wageYear (wTL : Int) (housingTL : Int := 0) : WageYear :=
+def wageYear (wTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmployee) : WageYear :=
   if wTL ≤ 0 && housingTL ≤ 0 then ⟨0, 0, 0, 0, 0, 0⟩ else
   let w := pos wTL * KR
-  let ms := months.map (fun month => monthFig w month (housingTL * KR))
+  let ms := months.map (fun month => monthFig w month (housingTL * KR) employeeRate)
   { premiums := sumInts (ms.map (·.prem)), base := sumInts (ms.map (·.base)),
     taxGross := sumInts (ms.map (·.taxGross)), exempt := sumInts (ms.map (·.exempt)),
     tax := sumInts (ms.map fun x => pos (x.taxGross - x.exempt)), stamp := sumInts (ms.map (·.stamp)) }
@@ -107,8 +109,8 @@ structure Person where
   declTax : Int
   deriving Repr
 
-def person (wTL seTL rentTL : Int) (housingTL : Int := 0) : Person :=
-  let wy := wageYear wTL housingTL
+def person (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmployee) : Person :=
+  let wy := wageYear wTL housingTL employeeRate
   let gross := wTL + housingTL + seTL + rentTL
   let rn := rentNet rentTL gross
   let se := pos seTL * KR
@@ -120,11 +122,11 @@ def person (wTL seTL rentTL : Int) (housingTL : Int := 0) : Person :=
 
 def toTL (k : Int) : Int := divR .halfUp k KR
 
-def outWithHousing (c : Canon) (housingValues : List Int) : Out :=
+def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := []) : Out :=
   let n := c.adults.length
   let rentShares : List Int := if n == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
   let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
-    person a.wages a.selfEmployment r (housingValues.getD idx 0)
+    person a.wages a.selfEmployment r (housingValues.getD idx 0) (employeeRates.getD idx rateEmployee)
   let wageTax := sumInts (ps.map (·.wage.tax))
   let decl := sumInts (ps.map (·.declTax))
   let stamp := sumInts (ps.map (·.wage.stamp))
