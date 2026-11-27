@@ -23,7 +23,11 @@ def model0 : GlobalModel :=
     unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ ClGlobal.K3Records14.notes25 g ++ ClGlobal.G3Property10.notes25 g }
 
 /-- The released 2025 model with the optional inputs of `ClGlobal.Cover` (absent: unchanged). -/
-def model : GlobalModel := Cover.wrapModel pitOf model0
+def model : GlobalModel :=
+  Cover.wrapModel pitOf
+    { model0 with
+      families := model0.families ++ [Social.independentHealth25],
+      unsupported := fun args g => model0.unsupported args g ++ Social.independentHealthNotes25 g }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

@@ -206,7 +206,8 @@ private def wrap (model : GlobalModel) : GlobalModel :=
     pit := fun args household =>
       let output := model.pit args household
       let notes := arrField output "unsupported"
-      let clarified := notes.map fun item => if item == Json.str "business profits (art. 12 annual tables) not modelled" then
+      -- Match the legacy scope notice's Law 027/2022 art. 14 citation.
+      let clarified := notes.map fun item => if item == Json.str "business profits (Law 027/2022 art. 14 annual tables) not modelled" then
         Json.str "Business profit is outside this payroll subtotal; see the separate annual business income tax assessment and qualifications in the global journal." else item
       if clarified == notes then output else output.setObjVal! "unsupported" (Json.arr clarified)
     unsupported := fun args g => model.unsupported args g ++ (results model.year g).zipIdx.filterMap fun ((event, outcome), index) => match outcome with

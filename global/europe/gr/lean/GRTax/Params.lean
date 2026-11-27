@@ -76,9 +76,10 @@ def credit2020 (kids : Nat) : Int :=
   | n + 4 => eur 1340 + eur 220 * (n : Int)
 
 def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
-  -- ν. 5045/2023 art. 43 enacted Jan 2023 (ΦΕΚ Α' 7/18.1.2023): "από το φορολογικό έτος 2023 και μετά"
-  -- credit2024 applies from fiscal year 2023 for all modes (statute, OECD, EUROMOD); credit2020 for ≤2022
-  if year ≥ 2023 then credit2024 kids else credit2020 kids
+  -- ν. 5045/2023 art. 43 enacted Jan 2023 (ΦΕΚ Α' 7/18.1.2023): credit2024 from fiscal year 2023 (statute + OECD)
+  -- EUROMOD 30-June policy date (em): parameters as of 30 June 2023 → ν. 5045/2023 not yet reflected → credit2020 for 2023
+  -- Convention (em): EUROMOD advances credit2024 to fiscal year 2023; statute/OECD uses credit2024 from 2023 (ν. 5045/2023 art. 43)
+  if year ≥ 2024 || (em && year = 2023) then credit2024 kids else credit2020 kids
 
 /-- ΚΦΕ art. 16 par. 2 (ν. 4646/2019 art. 9, unchanged in 2024-2025): "Για φορολογητέο εισόδημα από μισθωτές
 υπηρεσίες και συντάξεις, το οποίο υπερβαίνει το ποσό των δώδεκα χιλιάδων (12.000) ευρώ, το ποσό της μείωσης

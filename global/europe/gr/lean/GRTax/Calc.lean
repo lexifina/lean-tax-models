@@ -78,7 +78,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let ws := wageShare t base wp
   -- ν. 5045/2023 art. 43: credit2024 from fiscal year 2023 (statute); EUROMOD 30-June (em) uses credit2020 for 2023 (ν. 5045/2023 art. 51(5))
   let cr := if wp > 0 then (creditTaper year p.kids em).amount wp else 0
-  let used := min cr ws
+  let used := min t (min cr ws)  -- ΚΦΕ art. 16(1): «η μείωση του φόρου περιορίζεται στο ποσό του αναλογούντος φόρου».
   let real := wt0 + p.pension + pos p.selfEmp
   let pen := match p.cardSpent with
     | none => 0

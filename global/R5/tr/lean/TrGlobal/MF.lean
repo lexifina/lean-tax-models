@@ -367,13 +367,17 @@ def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (allowDividends
     else none
   | _, _ => none
 
+def ordinaryLoanInterestItem (item : IncomeItem) : Bool :=
+  strField item.facts "payer" == "company" && strField item.facts "instrument" == "loan"
+
+def ordinaryLoanNetAmount (items : List IncomeItem) : Int :=
+  pos (isum (items.map (·.amount)) -
+    isum (items.map (fun item => pos (intField item.facts "article78CollectionCosts"))))
+
 def ordinaryLoanInterestNet (g : CanonGlobal) (allowDividends : Bool := false) : Option Int := do
   let items ← personalInterestRecords g false allowDividends
   if g.incomes.all (fun item => item.kind != .interest || item.withheld == 0) &&
-      items.all (fun item => strField item.facts "payer" == "company" &&
-      strField item.facts "instrument" == "loan") then
-    some (pos (isum (items.map (·.amount)) -
-      isum (items.map (fun item => pos (intField item.facts "article78CollectionCosts")))))
+      items.all ordinaryLoanInterestItem then some (ordinaryLoanNetAmount items)
   else none
 
 def ordinaryLoanInterestLimit (m : GlobalModel) : Int := if m.year == "2026" then 22000 else 18000
@@ -430,24 +434,49 @@ def mixedDividendLoanNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
         [s!"1100 dividends and receivable interest: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
       else []
 
+def documentedBankDepositItem (item : IncomeItem) : Bool :=
+  strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
+  boolField item.facts "provisional67BankDepositWithholding"
+
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
   let items ← personalInterestRecords g true
   let gross := isum (items.map (·.amount))
-  if gross > 0 && g.disposals.isEmpty && items.all (fun item =>
-      strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
-      boolField item.facts "provisional67BankDepositWithholding") &&
+  if gross > 0 && g.disposals.isEmpty && items.all documentedBankDepositItem &&
       g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
         else item.withheld == 0) then
     some (gross, isum (g.incomes.map (·.withheld)))
   else none
 
+def recordedBankDepositCharge (gross paid : Int) : Charge :=
+  flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
+    (event := "bank deposit withholding") (base := gross)
+    (statute := "GVK art. 75(7), provisional art. 67(4), (7), (19); documented final withholding, no annual assessment")
+
 def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
   match documentedBankDepositWithholding g with
   | none => []
-  | some (gross, paid) =>
-    [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
-      (event := "bank deposit withholding") (base := gross)
-      (statute := "GVK art. 75(7), provisional art. 67(4), (7), (19); documented final withholding, no annual assessment")]
+  | some (gross, paid) => [recordedBankDepositCharge gross paid]
+
+def mixedDepositLoanAmounts (g : CanonGlobal) : Option (Int × Int × Int) := do
+  let items ← personalInterestRecords g false
+  let loans := items.filter ordinaryLoanInterestItem
+  let deposits := items.filter documentedBankDepositItem
+  let withheld := fun (item : IncomeItem) => intField item.facts "withheld"
+  if g.disposals.isEmpty && !loans.isEmpty && !deposits.isEmpty &&
+      loans.length + deposits.length == items.length && loans.all (fun item => withheld item == 0) &&
+      deposits.all (fun item => decide (0 < withheld item ∧ withheld item ≤ item.amount)) &&
+      g.incomes.all (fun item => item.amount > 0 || item.withheld == 0) then
+    some (ordinaryLoanNetAmount loans, isum (deposits.map (·.amount)), isum (deposits.map withheld))
+  else none
+
+def mixedDepositLoanCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  match mixedDepositLoanAmounts g with
+  | none => []
+  | some (loan, gross, paid) =>
+    recordedBankDepositCharge gross paid ::
+      (if loan ≤ ordinaryLoanInterestLimit m then [] else
+        [flatCharge .pit "Income tax on ordinary loan interest" (domesticDividendTax m (loan * TrTax.KR))
+          (base := loan) (statute := "GVK arts. 75(2)(6), 78, 85, 86(1)(d), 103 and provisional art. 67(7); deposit withheld separately")])
 
 /-- Ordinary receivable interest outside business activity (GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103).
 The annual declaration limit per resident person is 18,000 TRY in 2025 (GVGT 329 art. 3(2)(i):
@@ -494,8 +523,9 @@ def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
     ["1100 investment interest: income class or payer/recipient conditions are not established for this country rule (GVK art. 75(5)-(7), 86)"]) ++
   (if (g.incomes.any (fun item => item.kind == .interest && decide (0 < item.amount))) &&
       (ordinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone &&
-      (mixedDividendLoanBase m g).isNone && (mixedDividendLoanFinal m g).isNone then
-    ["1100 interest records: needs eligible standalone domestic loan income without withholding, or personal domestic bank deposits with documented Turkish withholding on each payment (GVK art. 75(6)-(7), 86 and provisional art. 67)"] else [])
+      (mixedDividendLoanBase m g).isNone && (mixedDividendLoanFinal m g).isNone &&
+      (mixedDepositLoanAmounts g).isNone then
+    ["1100 interest records: confirm the covered domestic loan or deposit classification and actual Turkish deposit withholding per payment (GVK arts. 75(6)-(7), 86 and provisional art. 67)"] else [])
 
 /-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).
 The input states insurance, basis and relief eligibility, not income. Zero month inputs retain the fallback. -/
@@ -541,7 +571,7 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m g ++ ordinaryLoanInterestCharges m args g ++
-    mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ independentWorkerCharges m g
+    mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++ independentWorkerCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

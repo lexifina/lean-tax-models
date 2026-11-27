@@ -53,37 +53,57 @@ private def trafficInsuranceInputs (g : CanonGlobal) : List (Vehicle × Lean.Jso
 private def trafficDayOfYear (year month day : Nat) : Nat :=
   (List.range (month - 1)).foldl (fun total offset => total + daysInMonth year (offset + 1)) day
 
-private def electricVanInsurance (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) :
+private def datedTrafficInsurance (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) :
     Option (Nat × Int × String) := do
-  let policy := raw.getObjValD "noElectricVanTrafficInsurance"
-  let weight := intField policy "registeredUnladenKg"
-  if !(boolField policy "verifiedOrdinaryDomesticPolicy") || vehicle.kind != "van" ||
-      !([.electric, .hydrogen] : List VehicleFuel).contains vehicle.fuel || weight <= 0 ||
-      vehicle.firstRegYear == 0 || vehicle.firstRegYear > year || year - vehicle.firstRegYear >= 30 ||
+  if vehicle.firstRegYear == 0 || vehicle.firstRegYear > year || year - vehicle.firstRegYear >= 30 ||
       (year != 2025 && year != 2026) then none else
+  let electricVan := vehicle.kind == "van" && ([.electric, .hydrogen] : List VehicleFuel).contains vehicle.fuel
+  let policyKey ← if electricVan then some "noElectricVanTrafficInsurance"
+    else if (vehicle.kind == "car" || vehicle.kind == "van") && vehicle.fuel == .diesel then
+      some "noDieselTrafficInsurance" else none
+  let policy := raw.getObjValD policyKey
+  if !boolField policy "verifiedOrdinaryDomesticPolicy" then none else
   let (startYear, startMonth, startDay) ← isoYmd? (strField policy "effectiveDate")
   let (endYear, endMonth, endDay) ← isoYmd? (strField policy "lastCoveredDate")
   let firstDay := trafficDayOfYear startYear startMonth startDay
   let lastDay := trafficDayOfYear endYear endMonth endDay
   if startYear != year || endYear != year || lastDay < firstDay then none else
-  let light := year == 2026 && weight < 1785
-  let group := if light then "g («varebiler med egenvekt under 1 785 kg»)" else "f"
-  let (rate, perDay) : Int × String :=
-    if year == 2025 then (if startMonth < 3 then (870, "8,70") else (896, "8,96"))
-    else if startMonth < 3 then (896, "8,96") else if light then (0, "0") else (916, "9,16")
+  let (group, rate, perDay) ← if electricVan then do
+    let weight := intField policy "registeredUnladenKg"
+    if weight <= 0 then none else
+    let light := year == 2026 && weight < 1785
+    let group := if light then "g («varebiler med egenvekt under 1 785 kg»)" else "f"
+    let (rate, perDay) : Int × String :=
+      if year == 2025 then (if startMonth < 3 then (870, "8,70") else (896, "8,96"))
+      else if startMonth < 3 then (896, "8,96") else if light then (0, "0") else (916, "9,16")
+    some (group, rate, perDay)
+  else do
+    let fitted ← (policy.getObjValAs? Bool "hasFactoryFittedParticulateFilter").toOption
+    let (rate, perDay) : Int × String :=
+      if fitted then
+        if year == 2025 && startMonth < 3 then (760, "7,60")
+        else if year == 2026 && startMonth >= 3 then (652, "6,52") else (638, "6,38")
+      else
+        if year == 2025 && startMonth < 3 then (911, "9,11")
+        else if year == 2026 && startMonth >= 3 then (810, "8,10") else (793, "7,93")
+    some ((if fitted then "a" else "b"), rate, perDay)
   let decision := if year == 2025 then "FOR-2024-12-13-3212" else "FOR-2025-12-18-2756"
   let statute := s!"{decision} § 2, avgiftsgruppe {group}: {perDay} kr per døgn; FOR-2001-12-11-1451 §§ 3-23-2 and 3-23-4."
   some (lastDay - firstDay + 1, rate, statute)
 
 def trafficInsuranceCharges (legacy : List VehicleTax) (g : CanonGlobal) : List Charge :=
   (trafficInsuranceInputs g).zipIdx.filterMap fun ((vehicle, raw), index) =>
-    match electricVanInsurance g.year vehicle raw with
+    match datedTrafficInsurance g.year vehicle raw with
     | some (days, rate, statute) => some (charge .useOfGoods "Trafikkforsikringsavgift" (Int.ofNat days)
         id (fun base => base * rate / 100) (event := s!"vehicle {index + 1} ({vehicle.source})") (statute := statute))
     | none => (legacy.find? (·.computesIn g vehicle)).map (·.toChargeIn g vehicle index)
 
 def hasUndatedTrafficInsurance (g : CanonGlobal) : Bool :=
-  (trafficInsuranceInputs g).any fun (vehicle, raw) => (electricVanInsurance g.year vehicle raw).isNone
+  (trafficInsuranceInputs g).any fun (vehicle, raw) => (datedTrafficInsurance g.year vehicle raw).isNone
+
+def hasUnverifiedDieselTrafficInsurance (g : CanonGlobal) : Bool :=
+  (trafficInsuranceInputs g).any fun (vehicle, raw) =>
+    vehicle.fuel == .diesel && (datedTrafficInsurance g.year vehicle raw).isNone
 
 /-- engangsavgift § 2: 12,44 kr per kg of egenvekt above 500 kg (den 100: kroner); § 5: vrakpantavgift 2 400 kr -/
 def p11noEng : List VehicleTax :=
@@ -108,7 +128,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown "Trafikkforsikringsavgift" p11noTfa g).isEmpty then ["5200 Trafikkforsikringsavgift: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if !(vehicleTaxUnmatched "Trafikkforsikringsavgift" p11noTfa g).isEmpty then ["5200 Trafikkforsikringsavgift: a vehicle no rule reaches: tractors, mopeds, motor equipment and other groups (incomplete)"] else [])
   ++ (if hasUndatedTrafficInsurance g then ["5200 trafikkforsikringsavgift: the insurance contract is taken as renewed on 1 January 2025 (column 'fra 1. mars 2024 t.o.m. februar 2025' all year); a renewal from March 2025 gives the lower last column (incomplete for the split)"] else [])
-  ++ (if g.vehicles.any (fun v => v.fuel == .diesel) then ["5200 trafikkforsikringsavgift: a diesel vehicle is taken as having a factory-fitted particle filter (group a, not b)"] else [])
+  ++ (if hasUnverifiedDieselTrafficInsurance g then ["5200 trafikkforsikringsavgift: a diesel vehicle is taken as having a factory-fitted particle filter (group a, not b)"] else [])
   ++ (if !(vehicleTaxUnknown "Engangsavgift på motorvogner" p11noEng g).isEmpty then ["5200 Engangsavgift på motorvogner: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg && !(p11noEng.any (·.selects g.year v))) then ["5200 Engangsavgift på motorvogner: a vehicle no rule reaches: new cars with a combustion engine (§ 3 needs NOx), other groups (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 engangsavgift: massKg is read as the egenvekt; the bruksfradrag for a used import (§ 4) is not applied"] else [])
