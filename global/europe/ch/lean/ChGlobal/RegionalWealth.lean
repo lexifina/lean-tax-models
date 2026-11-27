@@ -390,12 +390,12 @@ Both complete published annual tables reproduce nearest CHF0.05 base tax.
 "La fortune nette ... n'atteint pas CHF60000 ... CHF120000 pour
 les couples / partenaires enregistrés vivant en ménage commun."
 LICom art.8(3ter): "L'impôt cantonal et communal sur la fortune ne doit pas
-être inférieur à 3‰ après l'application de l'alinéa3." Ordinary assessments at or below that floor are priced without income-cap facts.
-For explicit zero assessed receipts, LICom art.8(3) and LI art.29's minimum
-1% deemed net wealth return make the 60% ceiling at least 6 per mille of the
-supplied taxable wealth, which is no greater than net wealth. Both 2025/2026
-minimum-return rules are described by the official Vaud authority's dated
-bouclier history and calculation examples (current page fetched26Nov2026):
+être inférieur à 3‰ après l'application de l'alinéa3."
+This route prices the ordinary LI art.59(1) tariff before income-dependent
+limitation. LICom art.8(3) and LI art.29's net-income and deemed-return facts
+belong to the separate final limited assessment. The limitation's history
+and calculation examples are described by the official Vaud authority
+(current page fetched26Nov2026):
 https://www.vd.ch/dfts/dgf/administration-cantonale-des-impots/bouclier-fiscal
 SHA256da81f82a04d3b7225c3e3f68e251f7596ad7867e6c164c329482eeff5171381e.
 Original words: "60 % du revenu imposable net"; "revenu minimal de 1% de la fortune".
@@ -430,29 +430,19 @@ def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   (if g.household.married then g.household.adults.length == 2 else g.household.adults.length == 1) &&
   (nominalBase g >= 120000 ||
     (!g.household.married && g.household.children.isEmpty && nominalBase g >= 60000)) &&
-  -- VD LICom art.8(3), LI art.29: "60%"; "rendement net de fortune de 1%".
-  -- Zero assessed receipts leave no income tax: the ceiling is at least 6 per mille.
-  -- The 3 per mille wealth-tax floor still certifies other income profiles.
-  (vdBaseCents g * 23350 <= 3000 * nominalBase g ||
-    (g.incomes.isEmpty && zeroStatedIncome g &&
-      (["interest", "dividends", "capitalGains", "rentalIncome"] : List String).all
-        (fun key => ((g.raw.getObjValD "household").getObjValAs? Int key).toOption == some 0) &&
-      g.household.adults.all (fun a => decide (a.age >= 18)) &&
-      (((g.raw.getObjValD "household").getObjValD "adults").getArr?.toOption).any
-        (fun adults => !adults.isEmpty && adults.all (fun a =>
-          (["wages", "selfEmployment", "pension"] : List String).all
-            (fun key => (a.getObjValAs? Int key).toOption == some 0))) &&
-      vdBaseCents g * 23350 <= 6000 * nominalBase g))
+  -- VD LI art.59(1), annual2025/2026 tables: ordinary tariff before limitation.
+  -- LICom art.8(3)/LI art.29 concern a separate final income-limited assessment.
+  strField g.raw "chWealthAssessmentStage" != "after income-dependent limitation"
 
 def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
   let b := nominalBase g
   let due := fun pct => divR .halfUp (pct * vdBaseCents g) 1000000
   [charge .wealth "Impôt sur la fortune Vaud (canton)" b id (fun _ => due 15500)
     (event := s!"31 December {g.year}") (level := .state)
-    (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; ordinary combined tax certified under LICom art.8(3ter) 3 per mille floor or art.8(3)/LI art.29 minimum deemed return with explicit zero income"),
+    (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; ordinary tariff before income-dependent limitation under LICom art.8(3)/LI art.29"),
    charge .wealth "Impôt sur la fortune Lausanne (commune)" b id (fun _ => due 7850)
     (event := s!"31 December {g.year}") (level := .local)
-    (statute := s!"VD LI art.59(1); Lausanne BFS5586; published {g.year} communal coefficient78.5%; supplied final net taxable wealth; church tax excluded")]
+    (statute := s!"VD LI art.59(1); Lausanne BFS5586; published {g.year} communal coefficient78.5%; ordinary tariff before income-dependent limitation; supplied final net taxable wealth; church tax excluded")]
 
 #guard vdTariffCents 2025 60000 == 3265
 #guard vdTariffCents 2026 60000 == 3265
