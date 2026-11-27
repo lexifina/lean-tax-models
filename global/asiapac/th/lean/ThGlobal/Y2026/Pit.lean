@@ -44,7 +44,7 @@ def out26 (c : Canon) : Out :=
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
       Out.dStr "note" "interest: cheaper of inclusion and the 15 % separate tax (s. 48 (3)); self-employment taken as net of the s. 40 (8) deduction"])
-    (unsupported := pensionContributionReliefUnsupported c ++
+    (unsupported := childQualificationUnsupported c ++ pensionContributionReliefUnsupported c ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 then ["dividends: 10 % final withholding or inclusion with the s. 47 bis credit not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent (s. 40 (5)): expense deduction by royal decree not modelled"] else []) ++

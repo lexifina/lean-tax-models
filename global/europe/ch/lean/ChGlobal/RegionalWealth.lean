@@ -384,7 +384,7 @@ def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
   let due := fun pct => divR .halfUp (pct * vdBaseCents g) 1000000
   [charge .wealth "Impôt sur la fortune Vaud (canton)" b id (fun _ => due 15500)
     (event := s!"31 December {g.year}") (level := .state)
-    (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; nominal combined tax below LICom art.8(3ter) 3‰ floor"),
+    (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; ordinary combined tax certified under LICom art.8(3ter) 3 per mille floor or art.8(3)/LI art.29 minimum deemed return with explicit zero income"),
    charge .wealth "Impôt sur la fortune Lausanne (commune)" b id (fun _ => due 7850)
     (event := s!"31 December {g.year}") (level := .local)
     (statute := s!"VD LI art.59(1); Lausanne BFS5586; published {g.year} communal coefficient78.5%; supplied final net taxable wealth; church tax excluded")]

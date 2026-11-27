@@ -136,6 +136,31 @@ def assignCredits (taxes : List Int) (credits : List Int) : List Int :=
     let best := (left.zipIdx).foldl (fun b (t, i) => if t > (left.getD b 0) then i else b) 0
     left.zipIdx.map fun (t, i) => if i == best then pos (t - cr) else t) taxes
 
+/-- Working Conditions Regulation 2022, ss. 222-225 (national, Bhutan):
+"The employer and employee shall each contribute a minimum of 5% of an employee’s
+monthly basic wage" (s. 225). Section 223: mandatory after probation; earlier by agreement.
+Definition, p. 82: basic wage excludes "overtime, allowances and other benefits".
+Held official 2022 copy:,
+SHA256 59e3a1a9d4643b133011b01cb5f0fbce279be60b465ca1b5d49a3a5975588645,
+https://www.moice.gov.bt/wp-content/uploads/2022/06/Regulation-on-Working-Conditions-2022.pdf
+Applied to 2025 and 2026: minimum 5%, not an annually indexed amount.
+Scenario defaults: covered employee participating after probation, wages are annual basic wage.
+btPFApplicable1/2 = 0 disables the default for persons outside this rule or not participating;
+btPFBasic1/2 supplies annual basic wage; btPF1/2 supplies the actual annual contribution.
+Only employeeSocial uses this default; PIT continues to use explicitly supplied deductions. -/
+def employeePf (c : Canon) (i : Nat) : Int :=
+  let suffix := if i = 0 then "1" else "2"
+  match c.int? ("btPF" ++ suffix) with
+  | some actual => actual
+  | none =>
+    if (c.int? ("btPFApplicable" ++ suffix)).getD 1 == 0 then 0 else
+      let a := (c.adults[i]?).getD {}
+      let basic := pos ((c.int? ("btPFBasic" ++ suffix)).getD a.wages)
+      divR .halfUp (500 * basic) BP -- s. 225: "minimum of 5%"; whole-BTN output.
+
+def employeePfNote : String :=
+  "employee provident contribution: Working Conditions Regulation 2022 ss. 222-225 minimum 5% of basic wage; default assumes covered, participating employment and wages equal basic wage. Use btPFApplicable1/2=0 outside this scope or before participation, btPFBasic1/2 for annual basic wage excluding overtime/allowances/benefits, or btPF1/2 for actual annual contributions. Default applies in both 2025 and 2026"
+
 def compute2026 (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -148,14 +173,14 @@ def compute2026 (c : Canon) : Out :=
   let credits := if edu > 0 then [] else ((List.range kids).map childCredit).reverse
   let before := rs.map (·.2.1)
   let after := assignCredits before credits
-  let pf (i : Nat) := (c.int? (if i = 0 then "btPF1" else "btPF2")).getD 0
+  let pf (i : Nat) := employeePf c i -- Working Conditions Regulation 2022 s. 225.
   Out.make c "BT" "BTN" (sumInts after)
     (surtaxes := [("finalWithholdingInterestDividends", sumInts (rs.map (·.2.2)))])
     (employeeSocial := pf 0 + (if n = 2 then pf 1 else 0))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))), Out.d "taxBeforeCredits" (sumInts before),
                 Out.d "childCredits" (sumInts before - sumInts after),
                 Out.dStr "law" "Income Tax Act of Bhutan 2025 (income year 2026)"])
-    (unsupported := ["employee NPPF/PF contributions: no deduction in the 2025 Act or Rules found; btPF1/btPF2 reported as employeeSocial only",
+    (unsupported := [employeePfNote, "employee NPPF/PF contributions: no deduction in the 2025 Act or Rules found; btPF1/btPF2 reported as employeeSocial only",
       "health contribution (Schedule 6 para 9) deducted only when btHealth1/btHealth2 are given (its rate is not in the tax law)",
       "child credit assumes citizen parents and children below 18; education relief (btEducation) replaces the credits (s. 161, reading)",
       "rent: gross rent taken as property income; rental expenses (Rules) not modelled",
@@ -184,7 +209,7 @@ def personAt2025 (literal : Bool) (c : Canon) (i : Nat) (dividends : Int) : Int 
 
 def computeWith2025 (literal : Bool) (c : Canon) : Out :=
   let n := c.adults.length
-  let pf (i : Nat) := (c.int? (if i = 0 then "btPF1" else "btPF2")).getD 0
+  let pf (i : Nat) := employeePf c i -- Working Conditions Regulation 2022 s. 225.
   let rs := c.adults.zipIdx.map fun (_, i) =>
     personAt2025 literal c i (share2025 c c.dividends i)
   Out.make c "BT" "BTN" (sumInts (rs.map (·.2.1)))
@@ -192,7 +217,7 @@ def computeWith2025 (literal : Bool) (c : Canon) : Out :=
     (employeeSocial := pf 0 + (if n = 2 then pf 1 else 0))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))),
                 Out.dStr "table" (if literal then "as printed (242,499)" else "band sums")])
-    (unsupported := ["NPPF/GPF and GIS contributions are deductible (Rules r. 35) at rates set outside the tax law: give btPF1/btPF2 (annual); default 0",
+    (unsupported := [employeePfNote, "NPPF/GPF and GIS contributions are deductible (Rules r. 35): give btPF1/btPF2 (annual) for the deduction; no automatic PIT deduction of the default employee contribution",
       "interest is not a PIT source after the 2016 repeal of s. 4.2 (d); TDS on interest not modelled",
       "pension income exempt (s. 5.3); capital gains not taxed under the 2001 Act"])
 
