@@ -100,24 +100,30 @@ def pttExemptTransferor (g : CanonGlobal) : Bool :=
   let ek := strField g.raw "entityKind" ""
   pttHasExemptTag secs || pttHasExemptTag g.company.flags || pttExemptTags.contains ek
 
-def ptt : Family :=
+def pttFor (is2026 : Bool := false) : Family :=
   { name := "4400 Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)",
     covers := [.transactions],
     run := fun _ g _ =>
       if pttExemptTransferor g then [] else
+      let rawDs := arrField g.raw "disposals"
       (g.disposals.zipIdx).filterMap fun (d, i) =>
+        let rawD := if h : i < rawDs.size then rawDs[i] else Lean.Json.null
+        if pttDisposalExemptOrNil is2026 g d rawD then none else
         let rv := pttRealisedValue g i d
         if [.home, .realEstate, .land].contains d.kind then
           some (charge .transactions "Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)"
             rv id (fun y => divR .down (800 * pos y) 10000)
             (event := s!"disposal {i + 1}")
-            (statute := "Property Transfer Tax Act Cap. 340 ss. 4 (1)-(2) (d), 5 (1) as amended by Property Transfer Tax (Amendment) Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value (open market value) on land (incl. buildings/improvements), charged on the transferor"))
+            (statute := "Property Transfer Tax Act Cap. 340 ss. 4 (1)-(2) (d), 5 (1), (4), (5), (5A) as amended by Property Transfer Tax (Amendment) Act No. 27 of 2024 ss. 3-4 (in operation 1 Jan 2025; 2026 Act No. 21 of 2025): 8 % of realised value on land (incl. buildings/improvements), charged on the transferor"))
         else if d.kind == .unlistedShares && !d.listed then
           some (charge .transactions "Property Transfer Tax on unlisted Zambian shares (8 % of the realised value, charged on the transferor)"
             rv id (fun y => divR .down (800 * pos y) 10000)
             (event := s!"disposal {i + 1}")
-            (statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (e), 5 (2) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value (open market value) on unlisted shares, charged on the transferor; LuSE-listed shares exempt"))
+            (statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (e), 5 (2), (2B), (4), 6 (1) (g)-(h) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025) & Act No. 21 of 2025 ss. 2-3 (in operation 1 Jan 2026): 8 % of realised value on unlisted shares, charged on the transferor; LuSE-listed shares exempt"))
         else none }
+
+def ptt : Family := pttFor false
+def ptt26 : Family := pttFor true
 
 def pttT : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .home, proceeds := 1000000, cost := 0 }, { kind := .home, proceeds := 250000000, cost := 0 }, { kind := .unlistedShares, proceeds := 500000, cost := 100000 }, { kind := .listedShares, proceeds := 500000, cost := 100000 }], purchases := [{ kind := .home, price := 1000000 }] }
 #guard ((ptt.run [] pttT []).map (·.due)) == [80000, 20000000, 40000]
@@ -256,5 +262,21 @@ def pttGratuitous : Family :=
 def propertyNotes (g : CanonGlobal) : List String :=
   if pttExemptTransferor g then [] else
   recordLevyNotes pttShareLevies g ++ propertyLevyNotes [] pttPropertyTransfers g ++ pttGratuitousUnknown g
+
+-- Cap. 340 s. 5 (4) immediate family disposal: actual price received (NOT OMV)
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"fam1\",\"household\":{\"id\":\"fam1\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":200000,\"marketValueAtDisposal\":1000000,\"relation\":\"child\"}]}") []).map (·.due)) == [16000]
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"fam2\",\"household\":{\"id\":\"fam2\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":0,\"marketValueAtDisposal\":1000000,\"relation\":\"spouse\"}]}") []).map (·.due)) == [0]
+-- Cap. 340 s. 5 (5A) (Act 27/2024 s. 4): bank/buildingSociety/moneyLender foreclosed property -> actual price received; non-lender still OMV
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"fc1\",\"entity\":\"company\",\"company\":{\"sector\":\"bank\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":300000,\"marketValueAtDisposal\":1000000,\"foreclosed\":true}]}") []).map (·.due)) == [24000]
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"fc2\",\"entity\":\"company\",\"company\":{\"sector\":\"retail\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":300000,\"marketValueAtDisposal\":1000000,\"foreclosed\":true}]}") []).map (·.due)) == [80000]
+-- Cap. 340 s. 5 (2B) (Act 21/2025 s. 2, 2026): share group reorganisation requires >= 3 years in group; < 3 years taxed at 8 % in 2026; land s. 5 (5) nil in both years
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"rg25\",\"entity\":\"company\",\"company\":{},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":1000000,\"groupReorganisation\":true,\"groupYears\":2}]}") []).map (·.due)) == []
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"rg26_lt3\",\"entity\":\"company\",\"company\":{},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":1000000,\"groupReorganisation\":true,\"groupYears\":2}]}") []).map (·.due)) == [80000]
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"rg26_ge3\",\"entity\":\"company\",\"company\":{},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":1000000,\"groupReorganisation\":true,\"groupYears\":3}]}") []).map (·.due)) == []
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"rg26_land\",\"entity\":\"company\",\"company\":{},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000,\"groupReorganisation\":true}]}") []).map (·.due)) == []
+-- Cap. 340 s. 6 (1) (g) shareholder equity contribution & s. 6 (1) (h) (Act 21/2025 s. 3) share surrender/forfeiture
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"eqc\",\"household\":{\"id\":\"eqc\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000,\"equityContribution\":true}]}") []).map (·.due)) == []
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"sf_ok\",\"household\":{\"id\":\"sf_ok\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":0,\"marketValueAtDisposal\":500000,\"surrenderOrForfeiture\":true}]}") []).map (·.due)) == []
+#guard ((ptt26.run [] (pttOmvT "{\"id\":\"sf_av\",\"household\":{\"id\":\"sf_av\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":0,\"marketValueAtDisposal\":500000,\"surrenderOrForfeiture\":true,\"taxAvoidancePurpose\":true}]}") []).map (·.due)) == [40000]
 
 end ZmGlobal

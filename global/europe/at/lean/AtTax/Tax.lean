@@ -31,6 +31,8 @@ structure PersonIn where
   payments : Int := 14
   pensionPay : Int := 0
   self : Int := 0
+  /-- Net agricultural profit; BSVG contributions are not inferred (BSVG § 2). -/
+  farm : Int := 0
   rental : Int := 0
   interest : Int := 0
   other27 : Int := 0
@@ -100,8 +102,11 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let szExcess := pos (szB0 - szFixedMax)
   let szB := szB0 - szExcess
   let gsvgC := gsvg p.self y
-  let gewinn := p.self - gsvgC
-  let selfE := if p.self = 0 then 0 else gewinn - (if p.noGfb then 0 else grundfreibetrag gewinn y)
+  -- EStG §§ 10, 21, 39; BSVG § 2: farm profit is not GSVG self-employment.
+  let selfProfit := p.self - gsvgC
+  let gewinn := selfProfit + p.farm
+  let allowanceBase := pos selfProfit + pos p.farm
+  let selfE := if p.self = 0 ∧ p.farm = 0 then 0 else gewinn - (if p.noGfb then 0 else grundfreibetrag allowanceBase y)
   let capital := p.interest + p.other27
   let other := selfE + p.rental
   let vfbUsed := if wageL + penL > 0 ∧ other > 0 ∧ ¬ p.noVfb then vfbAmount other else 0

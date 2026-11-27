@@ -4,9 +4,14 @@ import MyGlobal.Property
 
 Finance Act 2025 (Act 874, 27.12.2025) s. 29 inserts Stamp Act 1949 First Schedule item 32 (ab): a sale of residential
 property from 1 January 2026 "to a foreign company or a person who is not a citizen and not a permanent resident" is
-stamped at a flat 8 % of the greater of the consideration and the market value. Every
-other transfer keeps the item 32 (a) scale (1 / 2 / 3 / 4 %), which Act 874 does not amend. A purchase marked
-`nonResident` of a `home` is read as such a sale; its `assessed` value, when given, is the market value.
+stamped at a flat 8 % of the greater of the consideration and the market value (A; MOF Tax
+Measures 2026 Appendix 14, https://belanjawan.mof.gov.my/pdf/belanjawan2026/ucapan/tax-measures.pdf, SHA-256
+930ace0fa999eff2948ff9a6d7c7230772ae74f3eb20e981f914c91c77efa406). Non-residential real property transfers to
+non-citizens (excluding permanent residents) and foreign companies remain at the fixed 4 % rate under Stamp Act 1949
+First Schedule item 32 (aa) ("subject to a fixed rate of 4% under Item 32(aa), First Schedule, Stamp Act 1949"; Act 874
+increases only residential homes from 4 % to 8 %). Citizens and permanent residents keep the item 32 (a) scale
+(1 / 2 / 3 / 4 %), which Act 874 does not amend. A purchase marked `nonResident` of a `home` is read as an item 32 (ab)
+sale; its `assessed` value, when given, is the market value.
 
 First residential home 100 % stamp duty exemption for Malaysian citizens, priced up to RM 500,000, extended for 2 years:
 sale and purchase agreements executed 1 January 2026 to 31 December 2027.
@@ -29,9 +34,9 @@ def fam : Family :=
       -- Non-citizen buyers of residential homes: flat 8 % of max(consideration, market value) (item 32 (ab))
       dutyForeign.charges (g.purchases.filter foreignHome)
         "Stamp Act 1949 First Schedule item 32 (ab) (Finance Act 2025, Act 874 s. 29): 8 % of the greater of consideration and market value, from 2026-01-01" (level := .central)
-      -- Non-citizen buyers of non-home real property: still item 32 (a) scale (not amended by Act 874)
-      ++ MyGlobal.Property.duty0.charges (g.purchases.filter (fun p => p.nonResident && p.kind != .home))
-        "Stamp Act 1949 First Schedule item 32 (a); 2026: not amended by Finance Act 2025 (Act 874)" (level := .central)
+      -- Non-citizen buyers of non-home real property: fixed 4 % under item 32 (aa) (Act 874 s. 29 raises only residential property to 8 % under item 32 (ab))
+      ++ MyGlobal.Property.dutyForeign25.charges (g.purchases.filter (fun p => p.nonResident && p.kind != .home))
+        "Stamp Act 1949 First Schedule item 32 (aa): 4 % flat for non-citizen individuals (excl. permanent residents) and foreign companies on non-residential real property (MOF Tax Measures 2026 App. 14; Act 874 s. 29 raises residential homes only to 8 % under item 32 (ab))" (level := .central)
       -- Resident citizens: progressive scale; first residential home ≤ RM 500,000 fully exempt (extended to 31 Dec 2027)
       ++ MyGlobal.Property.duty0.charges
         (g.purchases.filter (fun p => !p.nonResident && !MyGlobal.Property.firstHomeExempt p))
@@ -49,5 +54,8 @@ def families26 : List Family := [fam]
 -- First home exemption (same cap in 2026 as 2025)
 #guard MyGlobal.Property.firstHomeExempt { kind := .home, price := 400000, firstHome := true }
 #guard !MyGlobal.Property.firstHomeExempt { kind := .home, price := 600000, firstHome := true }
+-- Non-citizen buyer of non-home real property in 2026: 4 % flat under Stamp Act 1949 First Schedule item 32 (aa)
+#guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .land, price := 500000, nonResident := true }] } []).map (·.due) == [20000]
+#guard (fam.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 500000, nonResident := true }] } []).map (·.due) == [40000]
 
 end MyGlobal.Y2026.Property

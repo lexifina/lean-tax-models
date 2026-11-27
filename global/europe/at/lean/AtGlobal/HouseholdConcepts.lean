@@ -153,7 +153,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - s) (pos (num a "pension"))
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
+def adultFields : List String := ["wages", "selfEmployment", "pension", "age", "atFarmPitAmount"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -397,7 +397,11 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else { m with
+    families := m.families ++ [family m rs ds],
+    unsupported := fun args g => m.unsupported args g ++
+      (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
+        ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -485,7 +489,8 @@ def atCar (a : Json) : Int :=
 def atRules (hbgl : Int) : List Rule := [
   { key := "farmIncome", who := .adult, name := "Einkünfte aus Land- und Forstwirtschaft",
     statute := "EStG 1988 § 21 (Einkünfte aus Land- und Forstwirtschaft), § 17 (Pauschalierung nach der LuF-PauschVO, nicht angewendet)",
-    taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .pit] },
+    -- EStG § 21 and BSVG § 2: use the farm PIT base without estimating GSVG contributions.
+    taxable := fun a _ => num a "farmIncome", acts := [.add "atFarmPitAmount" .pit] },
   { key := "investmentLoanInterest", who := .household, name := "Schuldzinsen bei Einkünften aus Kapitalvermögen",
     statute := "EStG 1988 § 20 (2) (Aufwendungen in Zusammenhang mit Kapitaleinkünften zum Sondersteuersatz nicht abzugsfähig)",
     taxable := fun h _ => num h "investmentLoanInterest", acts := [] },

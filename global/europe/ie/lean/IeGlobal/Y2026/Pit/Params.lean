@@ -142,8 +142,8 @@ of €650" (4.1 % before 1 October 2025, SW(MP)A 2024 Table amendment 9). For th
 Department of Social Protection and Revenue charge the blended 4.125 % (three quarters at 4.1 %, one at 4.2 %), as
 they charged 4.025 % for 2024: a reading of an annual charge whose rate changes on 1 October (FINDINGS F3).
 The rate is held as a fraction `prsiClassSNum / prsiClassSDen` = 4.125 %. -/
-def prsiClassSNum : Int := 4125
-def prsiClassSDen : Int := 100000
+def prsiClassSNum : Int := 41250
+def prsiClassSDen : Int := 1000000
 def prsiClassSMin : Int := eur 650
 /-- Reckonable income below €5,000 in the year: not a self-employed contributor (SWCA Sch. 1 Pt 3 and the
 Contributions Regulations; the threshold as the Department publishes it). -/
@@ -242,7 +242,7 @@ def yp2024 : YP :=
     bandIncreaseCap := eur 33000, basicCreditMarried := eur 3750, basicCreditSingle := eur 1875,
     spccCredit := eur 1750, homeCarerCredit := eur 1800, employeeCredit := eur 1875, earnedIncomeCredit := eur 1875,
     usc1 := eur 12012, usc2 := eur 13748, usc3 := eur 44284, usc3Rate := 400,
-    prsiRate1 := 400, prsiRate2 := 410, payWeeks := 52, payWeeksAtRate1 := 39, prsiClassSNum := 4025,
+    prsiRate1 := 400, prsiRate2 := 410, payWeeks := 52, payWeeksAtRate1 := 39, prsiClassSNum := 40250,
     wfpThreshold := fun n => match n with
       | 0 => 0 | 1 => eur 645 | 2 => eur 746 | 3 => eur 847 | 4 => eur 938 | 5 => eur 1064 | 6 => eur 1180
       | 7 => eur 1316 | _ => eur 1412 }
@@ -252,7 +252,7 @@ def yp2023 : YP :=
     bandIncreaseCap := eur 31000, basicCreditMarried := eur 3550, basicCreditSingle := eur 1775,
     spccCredit := eur 1650, homeCarerCredit := eur 1700, employeeCredit := eur 1775, earnedIncomeCredit := eur 1775,
     usc1 := eur 12012, usc2 := eur 10908, usc3 := eur 47124, usc3Rate := 450,
-    prsiRate1 := 400, prsiRate2 := 400, payWeeks := 52, payWeeksAtRate1 := 52, prsiClassSNum := 4000,
+    prsiRate1 := 400, prsiRate2 := 400, payWeeks := 52, payWeeksAtRate1 := 52, prsiClassSNum := 40000,
     wfpThreshold := fun n => match n with
       | 0 => 0 | 1 => eur 591 | 2 => eur 692 | 3 => eur 793 | 4 => eur 884 | 5 => eur 1010 | 6 => eur 1126
       | 7 => eur 1262 | _ => eur 1358 }
@@ -262,7 +262,7 @@ def yp2022 : YP :=
     bandIncreaseCap := eur 27800, basicCreditMarried := eur 3400, basicCreditSingle := eur 1700,
     spccCredit := eur 1650, homeCarerCredit := eur 1600, employeeCredit := eur 1700, earnedIncomeCredit := eur 1700,
     usc1 := eur 12012, usc2 := eur 9283, usc3 := eur 48749, usc3Rate := 450,
-    prsiRate1 := 400, prsiRate2 := 400, payWeeks := 52, payWeeksAtRate1 := 52, prsiClassSNum := 4000,
+    prsiRate1 := 400, prsiRate2 := 400, payWeeks := 52, payWeeksAtRate1 := 52, prsiClassSNum := 40000,
     wfpThreshold := fun n => match n with
       | 0 => 0 | 1 => eur 551 | 2 => eur 652 | 3 => eur 753 | 4 => eur 844 | 5 => eur 970 | 6 => eur 1086
       | 7 => eur 1222 | _ => eur 1318 }
@@ -287,7 +287,9 @@ def yp2026 : YP :=
     prsiRate1 := 420
     prsiRate2 := 435
     payWeeks := 52
-    payWeeksAtRate1 := 39 }
+    payWeeksAtRate1 := 39
+    -- SWCA 2005 s. 21(1)(a), s. 38BA(3); SW(MP)A 2024 s. 3(2)-(3) Table item 9: (9*4.2% + 3*4.35%)/12 = 4.2375%
+    prsiClassSNum := 42375 }
 
 /-- The year's parameters (2022-2025); other years fall back to the nearest modelled year and the output says so. -/
 def ypFor (year : Nat) : YP :=

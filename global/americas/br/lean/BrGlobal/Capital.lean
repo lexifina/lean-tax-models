@@ -158,15 +158,95 @@ def gcF : Family :=
                   charge .pit "Imposto sobre a renda: ganho de capital" d.gain (fun _ => pos d.gain) gcTax (event := s!"disposal {i + 1}")
                     (statute := "Lei 8.981/1995 art. 21 I-IV (Lei 13.259/2016): 15 %, 17,5 %, 20 %, 22,5 %") }
 
-/-- The household capital-gains aggregate retains its art. 21 calculation. An individual listed-share
-disposal has no complete monthly net, day-trade classification or monthly sales total; the Lei 11.033/2004
-arts. 2-3 assessment is available only from the explicit month record in Cover.stockMonthF. -/
+def assertedFalse (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok (.bool false) => true
+  | _ => false
+
+def hasStockMonths (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "stockTradingMonths" with
+  | .ok (.arr a) => !a.isEmpty
+  | _ => false
+
+/-- Lei 11.033/2004 arts. 2º I-II and 3º I (Senado compilation `l11033_senado_current.html`,
+SHA-256 e7256d570e3e2ecbfa6d990781415101c66513012da12f8ea8de2a765cd179b1; in force 2025 and 2026):
+- art. 2º I: "20% (vinte por cento), no caso de operação day trade";
+- art. 2º II: "15% (quinze por cento), nas demais hipóteses";
+- art. 3º I: "os ganhos líquidos auferidos por pessoa física em operações no mercado à vista de ações
+  nas bolsas de valores ... cujo valor das alienações, realizadas em cada mês, seja igual ou inferior
+  a R$ 20.000,00 (vinte mil reais), para o conjunto de ações".
+Shared across 2025 and 2026 via `BrGlobal.Y2026.Model.familyYear`. -/
+def listedShareCharge (gain : Int) (isDayTrade : Bool) (monthlySales : Int) (ev : String) : Charge :=
+  if isDayTrade then
+    charge .pit "Imposto sobre a renda: ganho líquido em day trade" gain (fun _ => pos gain)
+      (fun x => divR .down (x * 2000) 10000) (event := ev)
+      (statute := "Lei 11.033/2004 art. 2º I: 20 % sobre ganho líquido em operação day trade (sem isenção de R$ 20.000)")
+  else if monthlySales <= 20000 then
+    charge .pit "Isenção de IR: ações no mercado à vista (até R$ 20.000/mês)" gain id (fun _ => 0)
+      (event := ev)
+      (statute := "Lei 11.033/2004 art. 3º I: ganho líquido isento se alienações mensais de ações <= R$ 20.000")
+  else
+    charge .pit "Imposto sobre a renda: ganho líquido em ações (mercado à vista)" gain (fun _ => pos gain)
+      (fun x => divR .down (x * 1500) 10000) (event := ev)
+      (statute := "Lei 11.033/2004 art. 2º II: 15 % sobre ganhos líquidos em bolsa (alienações mensais > R$ 20.000)")
+
+/-- Optional asset-class and monthly gross-sales metadata on `household.capitalGains` for Lei 11.033/2004
+arts. 2º I-II and 3º I. Without explicit Brazilian exchange, trade-class and monthly-sales facts, generic
+`household.capitalGains` stays on the general Lei 8.981/1995 art. 21 schedule. -/
+def householdListedShareCharge (g : CanonGlobal) : Option Charge :=
+  if g.entity == .company || g.household.capitalGains <= 0 then none else
+  let h := g.household.raw
+  let r := g.raw
+  let kind := strField h "capitalGainsAssetKind" (strField r "capitalGainsAssetKind" "")
+  let brMarket := strField h "capitalGainsMarket" (strField r "capitalGainsMarket" "") == "BRStockExchange"
+    || asserted h "brStockExchange" || asserted r "brStockExchange"
+  let isDayTrade := asserted h "capitalGainsDayTrade" || asserted r "capitalGainsDayTrade" || kind == "dayTradeShares"
+  let isSpot := assertedFalse h "capitalGainsDayTrade" || assertedFalse r "capitalGainsDayTrade" || kind == "spotShares"
+  let sales := intField h "capitalGainsMonthlySales" (intField r "capitalGainsMonthlySales"
+    (intField h "monthlyShareSales" (intField r "monthlyShareSales" (-1))))
+  if !(kind == "listedShares" || kind == "spotShares" || kind == "dayTradeShares") || !brMarket then none
+  else if isDayTrade then some (listedShareCharge g.household.capitalGains true 0 "year")
+  else if isSpot && sales > 0 && sales >= g.household.capitalGains then
+    some (listedShareCharge g.household.capitalGains false sales "year")
+  else none
+
+/-- Qualified individual listed-share disposal under Lei 11.033/2004 arts. 2º I-II and 3º I: requires
+explicit Brazilian exchange, trade-class (`dayTrade` or `class`) and complete monthly share sales
+(`monthlyShareSales` or `noOtherMonthlyShareSales` on a single listed-share disposal). -/
+def listedShareDisposalCharge (g : CanonGlobal) (d : Disposal) (i : Nat) : Option Charge :=
+  if d.kind != .listedShares || d.gain <= 0 then none else
+  let j := disposalInput g i
+  let brMarket := strField j "market" "" == "BRStockExchange" || asserted j "brStockExchange"
+  let isDayTrade := asserted j "dayTrade" || strField j "class" "" == "dayTradeShares"
+  let isSpot := assertedFalse j "dayTrade" || strField j "class" "" == "spotShares"
+  let listedCount := (g.disposals.filter fun x => x.kind == .listedShares).length
+  let explicitSales := intField j "monthlyShareSales" (-1)
+  let sales :=
+    if explicitSales > 0 && explicitSales >= d.proceeds && explicitSales >= d.gain then explicitSales
+    else if asserted j "noOtherMonthlyShareSales" && listedCount == 1 && d.proceeds > 0 && d.proceeds >= d.gain then d.proceeds
+    else -1
+  if !brMarket then none
+  else if isDayTrade then some (listedShareCharge d.gain true 0 s!"disposal {i + 1}")
+  else if isSpot && sales > 0 then some (listedShareCharge d.gain false sales s!"disposal {i + 1}")
+  else none
+
+/-- The household capital-gains aggregate retains its art. 21 calculation unless explicit Lei 11.033/2004
+arts. 2-3 listed-share metadata is supplied. Qualified listed-share disposals with explicit exchange,
+trade-class and monthly-sales facts are also assessed here when `stockTradingMonths` is absent; full
+monthly schedules remain in Cover.stockMonthF. -/
 def bolsaF : Family :=
   { name := "1100 ganho líquido em ações e ganho de capital agregado (Lei 11.033 art. 2; Lei 14.754 art. 2; Lei 8.981 art. 21)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       if g.household.capitalGains > 0 then
-        [charge .pit "Imposto sobre a renda: ganho de capital (total informado)" g.household.capitalGains (fun _ => pos g.household.capitalGains) gcTax
-          (statute := "Lei 8.981/1995 art. 21 I-IV (Lei 13.259/2016): 15 %, 17,5 %, 20 %, 22,5 %")] else [] }
+        match householdListedShareCharge g with
+        | some ch => [ch]
+        | none =>
+          [charge .pit "Imposto sobre a renda: ganho de capital (total informado)" g.household.capitalGains (fun _ => pos g.household.capitalGains) gcTax
+            (statute := "Lei 8.981/1995 art. 21 I-IV (Lei 13.259/2016): 15 %, 17,5 %, 20 %, 22,5 %")]
+      else if !hasStockMonths g then
+        g.disposals.zipIdx.filterMap fun (d, i) =>
+          if d.kind == .listedShares then listedShareDisposalCharge g d i else none
+      else [] }
 
 def families : List Family := [capF, gcF, bolsaF]
 
@@ -176,8 +256,10 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported g
+  ++ when (g.entity != .company && g.household.capitalGains > 0 && (householdListedShareCharge g).isNone)
+    "household.capitalGains: aggregate net gain lacks asset class, trade class and aggregate monthly gross sale proceeds; taxed under Lei 8.981/1995 art. 21 (for Lei 11.033/2004 art. 3 I spot-share exemption <= R$ 20,000/month supply stockTradingMonths, qualified listedShares disposal, or household capitalGainsAssetKind/capitalGainsMonthlySales metadata)"
   ++ when (g.entity != .company && g.disposals.any isGc) "ganho de capital: art. 23 and art. 39 relief require complete eligibility facts; Lei 7.713 art. 18 and Lei 11.196 art. 40 reductions require acquisition and sale dates and one dated cost layer; later improvements remain uncomputed: upper bound"
-  ++ when (g.entity != .company && g.disposals.any fun d => d.kind == .listedShares) "listed-share disposal records: monthly net gain, trade class and complete monthly sales are not established by a single disposal; use qualified stockTradingMonths for Lei 11.033 arts. 2-3"
+  ++ when (g.entity != .company && (g.disposals.zipIdx.any fun (d, i) => d.kind == .listedShares && (g.household.capitalGains > 0 || hasStockMonths g || (listedShareDisposalCharge g d i).isNone))) "listed-share disposal records: monthly net gain, trade class and complete monthly sales are not established by a single disposal; use qualified stockTradingMonths or explicit disposal market/dayTrade/monthlyShareSales facts for Lei 11.033 arts. 2-3"
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
@@ -196,6 +278,17 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard gcTax 40000000 == 7875000
 #guard isGc { kind := .listedShares, proceeds := 10, cost := 5 } == false
 
+-- Unqualified listed-share disposal remains uncomputed
 #guard (bolsaF.run [] { (default : CanonGlobal) with disposals := [{ (default : Disposal) with kind := .listedShares, proceeds := 1000000, cost := 100000 }] } []).map (·.due) == []
+-- Lei 11.033/2004 arts. 2º I-II & 3º I boundary checks (R$ 5,000 & R$ 20,000 exempt; R$ 20,001 -> 15 %; day trade -> 20 %)
+#guard (listedShareCharge 700 false 5000 "year").due == 0
+#guard (listedShareCharge 700 false 20000 "year").due == 0
+#guard (listedShareCharge 700 false 20001 "year").due == 105
+#guard (listedShareCharge 700 true 5000 "year").due == 140
+-- Qualified household.capitalGains with Lei 11.033/2004 metadata vs generic aggregate
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (5000 : Int))] } } []).map (·.due) == [0]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (25000 : Int))] } } []).map (·.due) == [105]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "dayTradeShares"), ("capitalGainsMarket", "BRStockExchange")] } } []).map (·.due) == [140]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700 } } []).map (·.due) == [105]
 
 end BrGlobal.Capital
