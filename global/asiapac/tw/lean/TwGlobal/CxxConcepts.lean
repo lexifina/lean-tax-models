@@ -320,9 +320,12 @@ def rules (_yr : String) : Rules :=
     nonResident := some (nr _yr) }
 
 def nonResidentDividendReturn (c : Canon) : Bool :=
-  match c.adults, (arrField c.raw "adults").toList with
-  | [_], [adult] => optBool adult ["taxResident"] == some false && c.dividends > 0
-  | _, _ => false
+  c.dividends > 0 &&
+    (match c.adults, (arrField c.raw "adults").toList with
+     | [_], [adult] => optBool adult ["taxResident"] == some false
+     | [_, _], [first, second] => -- 所得稅法第2、73條：兩人皆非居住者，不適用第71條結算申報。
+       optBool first ["taxResident"] == some false && optBool second ["taxResident"] == some false
+     | _, _ => false)
 
 def withoutNonResidentDividends (c : Canon) : Canon :=
   if nonResidentDividendReturn c then
