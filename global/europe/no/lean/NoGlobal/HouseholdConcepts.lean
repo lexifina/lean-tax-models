@@ -105,6 +105,7 @@ structure Rule where
   taxable : Json → Json → Int
   acts : List Act
   applies : CanonGlobal → Bool := fun _ => true
+  appliesTo : CanonGlobal → Json → Bool := fun _ _ => true
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -328,7 +329,7 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   if !r.applies st.g then st else
   (people r h0).foldl (fun st (i, p) =>
-    if !has p r.key then st else
+    if !has p r.key || !r.appliesTo st.g p then st else
     let x := r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
@@ -473,6 +474,7 @@ def rules25 : List Rule := [
     statute := "skatteloven § 5-15 (2) jf. FSFIN § 5-15-1 (tilskudd til kollektiv pensjonsordning i arbeidsforhold er ikke skattepliktig inntekt for arbeidstaker), § 6-46; folketrygdloven § 23-2 (4) (arbeidsgiveravgift på arbeidsgivers tilskudd til pensjonsordninger, sone I 14,1 %)",
     taxable := fun a _ => num a "employerPensionContribution",
     applies := fun g => !NoGlobal.Social.hasDeclaredEmployerScope g,
+    appliesTo := fun g adult => !NoGlobal.Social.inboundPostingApplies g.year adult,
     acts := [.levy .sscEmployer .employer .social "Arbeidsgiveravgift på tilskudd til pensjonsordning" 1410] },
   { key := "homeLoanInterest", who := .household, name := "Fradrag for gjeldsrenter i alminnelig inntekt (22 %)",
     statute := "skatteloven § 6-40 (1) (renter av gjeld er fradragsberettiget), § 15-2 (alminnelig inntekt 22 %); ikke i personinntekt",
