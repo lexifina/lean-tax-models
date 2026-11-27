@@ -64,6 +64,21 @@ def vat : Vat :=
 
 def vatStatute : String := "ustawa o VAT art. 41 ust. 1, 2, 2a, art. 146ef (23 %, 8 %, 5 %); art. 43 (zwolnienia); art. 113 ust. 1 (200 000 zł)"
 
+/-- VAT Act art. 106e ust. 7, 9, 11 (Dz.U. 2024 poz. 361):
+"wartość sprzedaży brutto" for goods at a given rate, "z podziałem na poszczególne stawki podatku";
+invoice amounts "zaokrągla się do pełnych groszy". The basket is treated as one gross-price invoice.
+The global charge reports whole PLN, so only the final sum of rounded grosz is truncated. -/
+def vatBasketDue (v : Vat) (xs : List Spend) : Int :=
+  let forRate (r : Int) : Int :=
+    let gross := isum ((xs.filter (fun s => v.rateOf s.good == r)).map (·.amount))
+    divR .down (2 * pos gross * 100 * r + (BP + r)) (2 * (BP + r))
+  divR .down (forRate v.standard + forRate v.reduced + forRate v.superReduced) 100
+
+def vatBasketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
+  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => vatBasketDue v xs)
+    (event := "basket") (bearer := .consumer)
+    (statute := statute ++ "; art. 106e ust. 7, 9, 11 (gross-price formula by rate, grosz rounding)")
+
 def petrol : ExciseRule := { good := .petrol, name := "Akcyza (benzyny silnikowe)", perUnitNum := 1529, perUnitDen := 1000, statute := "ustawa o podatku akcyzowym art. 89 ust. 1 pkt 2 (1529 zł/1000 l)" }
 def diesel : ExciseRule := { good := .diesel, name := "Akcyza (oleje napędowe)", perUnitNum := 1160, perUnitDen := 1000, statute := "ustawa o podatku akcyzowym art. 89 ust. 1 pkt 6 (1160 zł/1000 l)" }
 def spirits : ExciseRule := { good := .spirits, name := "Akcyza (alkohol etylowy)", perUnitNum := 7991, perUnitDen := 100, onPureAlcohol := true, statute := "ustawa o podatku akcyzowym art. 93 ust. 4, art. 165a ust. 1 pkt 1 lit. d (7991,00 zł / hl 100 % vol., 2025)" }
@@ -106,7 +121,8 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 VAT, 5121 akcyza", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       -- Ustawa o VAT art. 106e ust. 7, 9, 11 (2025): gross amounts grouped by rate, grosz rounding.
+       (if g.consumption.isEmpty then [] else [vatBasketCharge vat g.consumption (vatStatute ++ "; Dz.U. 2024 poz. 361 art. 106e ust. 7, 9, 11 (2025 gross-price invoice)")])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ exciseRuleCharges (rules.filter (fun r => r.good != .cigarettes)) g
        ++ cigaretteCharges g

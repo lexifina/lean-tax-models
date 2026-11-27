@@ -773,7 +773,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1795781595,
+"mtime": 1795782284,
 "years": [
 2022,
 2023,
@@ -1460,7 +1460,7 @@
 "currency": "PLN",
 "exe": "global/europe/pl/lean/.lake/build/bin/plglobal",
 "fx": 3.77,
-"mtime": 1795781571,
+"mtime": 1795782431,
 "years": [
 2022,
 2023,
@@ -1523,7 +1523,7 @@
 "currency": "RON",
 "exe": "global/europe/ro/lean/.lake/build/bin/roglobal",
 "fx": 4.45,
-"mtime": 1795782191,
+"mtime": 1795782438,
 "years": [
 2025,
 2026

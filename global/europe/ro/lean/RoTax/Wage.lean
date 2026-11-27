@@ -100,7 +100,7 @@ def wageMonth (L : MonthLaw) (w : WageIn) : WageOut :=
   { untaxed := s, cas, cass, dedBase := dB, dedYoung := dY, dedSchool := dS, ded, base,
     tax := wageWithholding base }
 
-/-- Art. 77 alin. (2) in 2022; OUG 67/2022 art. 1(1)(a), (2) excludes the qualifying sum before table lookup. -/
+/-- Art. 77 alin. (2) in 2022; OUG 67/2022 art. 1(1)(a)–(b), (2) excludes the qualifying sum before table lookup. -/
 def wageMonth2022 (L : MonthLaw) (w : WageIn) : WageOut :=
   let exempt := if w.documentedIncrease2022 && increasedBase2022 ≤ w.gross then L.untaxed else 0
   let b := pos (w.gross - exempt)
@@ -150,6 +150,7 @@ structure WageYear where
 structure Increase2022 where
   wholeMonths : List Nat := []
   payroll : Option (List Int) := none
+  newHireMonth : Option Nat := none
   deriving Repr, Inhabited
 
 /-- A year of wages: each month under that month's law (`lawOf` month 1..12). `baseOf` gives the contractual base
