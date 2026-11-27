@@ -26,6 +26,14 @@ def families : List Family :=
          charge .estate "Schenkungssteuer (nicht erhoben)" t.statutoryValue (fun _ => 0) (fun _ => 0)
            (event := s!"gift {i + 1}")
            (statute := "ErbStG 1955 § 1 Abs. 1 Z 2: aufgehoben durch VfGH, BGBl. I Nr. 39/2007") },
+   -- ErbStG 1955 § 1 Abs. 1 Z 1 (2025 and 2026):
+   -- "aufgehoben durch VfGH, BGBl. I Nr. 9/2007".
+   { name := "4300 Erbschaft (nicht erhoben)", covers := [.estate],
+     run := fun _ g _ =>
+       (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .inheritance)).map fun (t, i) =>
+         charge .estate "Erbschaftsteuer (nicht erhoben)" t.statutoryValue (fun _ => 0) (fun _ => 0)
+           (event := s!"inheritance {i + 1}")
+           (statute := "ErbStG 1955 § 1 Abs. 1 Z 1: aufgehoben durch VfGH, BGBl. I Nr. 9/2007") },
    -- Vermögensteuergesetz 1954 § 25a, BGBl. 818/1993 Art. XII:
    -- "Dieses Gesetz ist auf Sachverhalte nicht mehr anzuwenden, die nach dem 31. Dezember 1993 liegen."
    { name := "4200 Vermögensteuer (nicht erhoben)", covers := [.wealth],
