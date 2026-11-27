@@ -153,7 +153,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - s) (pos (num a "pension"))
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
+def adultFields : List String := ["wages", "selfEmployment", "pension", "age", "pt_accountingProfit"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=

@@ -25,6 +25,7 @@ def toPersons (c : Canon) : List Person :=
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   c.adults.zipIdx.map fun (a, i) =>
     { wages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages), selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
+      accountingProfit := eur (intField (rawAdults[i]?.getD Json.null) "pt_accountingProfit"),
       independentFullYearDue := boolField (rawAdults[i]?.getD Json.null) "pt_independentFullYearDue",
       jovemYear := (c.int? (if i = 0 then "pt_jovemYear1" else "pt_jovemYear2")).getD 0,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,

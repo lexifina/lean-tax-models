@@ -22,8 +22,25 @@ def jub : Contribution := { name := "Aporte jubilatorio patronal", sched := Sche
 def fonasa : Contribution := { name := "Fonasa aporte patronal básico", sched := Schedule.flat 500 }
 def frl : Contribution := { name := "Fondo de Reconversión Laboral (patronal)", sched := Schedule.flat 10 }
 def fam1 : Family := employerFamily "2200 BPS employer contributions" [jub, fonasa, frl] "BPS guide 2026: jubilatorio patronal 7.5 %; Fonasa 5 %; FRL 0.10 %" (inBp := 10000) (oecd := .sscEmployer) (level := .social)
-def fgcl : Contribution := { name := "Fondo de Garantía de Créditos Laborales", sched := Schedule.flat 2 }
-def fam2 : Family := employerFamily "2200 Fondo de Garantía de Créditos Laborales" [fgcl] "Ley 19.690 (BPS guide 2026): 0.025 %" (inBp := 10000) (oecd := .sscEmployer) (level := .social)
+-- Ley 19.690 art. 10 (in force for 2025 and 2026): "Créase una contribución especial de
+-- seguridad social de 0,025% de las partidas que constituyan materia gravada" under
+-- Ley 16.713 art. 153. Official text https://www.impo.com.uy/bases/leyes/19690-2018,
+-- fetched 2026-11-27, SHA-256 b3abf43e2e3e6c5a3443a0632a60ed53054a08eb3f82e9b707d255b636bdc1ab.
+-- The 2026 BPS CESS guide confirms the private-sector dependent-pay scope and 0.025% rate.
+-- Compute with a finer denominator because Schedule.flat measures whole basis points.
+def fgclAmount (w : Int) : Int := divR .down (pos w * 25) 100000
+def fam2 : Family :=
+  { name := "2200 Fondo de Garantía de Créditos Laborales", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then
+        [charge .sscEmployer "Fondo de Garantía de Créditos Laborales" g.company.payroll id
+          (fun _ => payrollAmount fgclAmount g.company) (event := "payroll")
+          (level := .social) (bearer := .entity) (statute := "Ley 19.690 art. 10: 0.025%")]
+      else
+        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+          charge .sscEmployer "Fondo de Garantía de Créditos Laborales" a.wages id fgclAmount
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+            (statute := "Ley 19.690 art. 10: 0.025%") }
 
 def families : List Family := [fam1, fam2]
 
@@ -33,11 +50,12 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "BPS employer 7.5 % + 5 % + 0.1 % + 0.025 % without the jubilatorio cap (Ley 16.713 art. 14 A): employer jubilatorio on asignaciones up to $ 15,000 of May 1995, indexed (art. 12); 2025 value not reached: upper bound above it); aguinaldo exoneration from Fonasa and the complemento de cuota mutual not applied; FGCL 0.025 % charged at 0.02 % (basis-point resolution)"
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "BPS employer 7.5 % + 5 % + 0.1 % + 0.025 % without the jubilatorio cap (Ley 16.713 art. 14 A): employer jubilatorio on asignaciones up to $ 15,000 of May 1995, indexed (art. 12); 2025 value not reached: upper bound above it); aguinaldo exoneration from Fonasa and the complemento de cuota mutual not applied; FGCL 0.025 % charged at its statutory rate"
 
 #guard jub.amount 1000000 == 75000
 #guard fonasa.amount 1000000 == 50000
 #guard frl.amount 1000000 == 1000
-#guard fgcl.amount 1000000 == 200
+#guard fgclAmount 1000000 == 250
+#guard fgclAmount 1359072 == 339
 
 end UyGlobal.Social

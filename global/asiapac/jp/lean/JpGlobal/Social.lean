@@ -78,17 +78,54 @@ def companyPensionEnabled2025 (g : CanonGlobal) : Bool :=
     g.company.payroll > 0 &&
     (g.raw.getObjValAs? Bool "jpCompanyPensionInsured").toOption.getD false
 
+/-- EmployeesPensionInsuranceAct20(1): "標準報酬月額は、被保険者の報酬月額に基づき".
+Act81(3): "標準報酬月額及び標準賞与額にそれぞれ保険料率を乗じて得た額";
+Act82(1): "それぞれ保険料の半額を負担する". JPS R07/R08 official tables:
+"全額18.300％ 折半額9.150％",32 grades, unchanged for2025/2026.
+Source URLs, original words beside every grade, dates and hashes:
+Y26D/sources/jp_assessed_grades_source.json. National Japan.
+Each explicit array entry supplies one legally assessed monthly remuneration
+for one employee; employer-borne contributions leave entity net unchanged.
+The confirmation certifies that each assessment applies throughout all twelve
+months at this employer, with no exempt periods, bonuses or multiple-employer
+allocation; ordinary insured status and no pension-fund membership remain required.
+Actual assessment decisions and eligibility are supplied facts, not inferred. -/
+def companyPensionDeclaredRequested (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .company &&
+    ((g.raw.getObjVal? "jpCompanyPensionStandardMonthlyRemuneration").isOk ||
+     (g.raw.getObjVal? "jpCompanyPensionAssessedGradesConfirmed").isOk)
+
+def companyPensionDeclaredBase (g : CanonGlobal) : Option Int :=
+  if !companyPensionEnabled2025 g ||
+      (g.raw.getObjValAs? Bool "jpCompanyPensionAssessedGradesConfirmed").toOption != some true then none else
+  match (g.raw.getObjValAs? (Array Int) "jpCompanyPensionStandardMonthlyRemuneration").toOption with
+  | none => none
+  | some grades =>
+    let valid : List Int := [88000, 98000, 104000, 110000, 118000, 126000, 134000, 142000, 150000, 160000, 170000, 180000, 190000, 200000, 220000, 240000, 260000, 280000, 300000, 320000, 340000, 360000, 380000, 410000, 440000, 470000, 500000, 530000, 560000, 590000, 620000, 650000]
+    if grades.size != g.company.employees || !grades.toList.all valid.contains then none else
+      some (12 * grades.toList.foldl (· + ·) 0)
+
+def companyPensionDeclaredNotes (g : CanonGlobal) : List String :=
+  if !companyPensionDeclaredRequested g then [] else
+  if (companyPensionDeclaredBase g).isNone then
+    ["Company pension uncomputed: explicit assessed-grade request is incomplete or invalid. Requires ordinary insured company employees, positive payroll/count, one valid assessed monthly remuneration per employee, and jpCompanyPensionAssessedGradesConfirmed=true for twelve full contribution months without bonuses, exempt periods or multiple-employer allocation. No pension amount computed from an invalid request."]
+  else
+    ["Company pension uses the supplied legally assessed monthly remuneration for each employee, confirmed for twelve full contribution months. Actual grade/eligibility decisions are supplied facts; partial periods, reassessment, bonuses, exempt periods, pension-fund membership and multiple-employer allocation are outside this profile."]
+
 def companyPension2025 (g : CanonGlobal) : List Charge :=
   if !companyPensionEnabled2025 g then [] else
   let n : Int := g.company.employees
   let q := g.company.payroll / n
   let r := g.company.payroll % n
-  let base := (n-r) * pensionStandardAnnual2025 q +
-    r * pensionStandardAnnual2025 (q+1)
-  [charge .sscEmployer "厚生年金保険料 (company ordinary insured workforce)"
+  let base? := if companyPensionDeclaredRequested g then companyPensionDeclaredBase g else
+    some ((n-r) * pensionStandardAnnual2025 q + r * pensionStandardAnnual2025 (q+1))
+  match base? with
+  | none => []
+  | some base =>
+    [charge .sscEmployer "厚生年金保険料 (company ordinary insured workforce)"
     g.company.payroll (fun _ => base) (fun b => divR .down (915 * b) BP)
     (event := "payroll") (level := .social) (bearer := .employer)
-    (statute := "厚生年金保険法 arts.20-22,81,82;令和2年政令246号 art.1; ordinary insured company workforce,32 remuneration grades,12constantmonths,no bonuses;employer half of18.3percent" ++ (if g.year == 2026 then "; 2026: official JapanPensionService R08ryougaku.pdf, FY2026 edition read26November2026; 全額18.300％ 折半額9.150％; standard remuneration grades88000..650000; PensionAct20/81/82 and Order246/2020art1" else ""))]
+    (statute := (if companyPensionDeclaredRequested g then "厚生年金保険法20(1),81(3)-(4),82(1); 令和2年政令246号1; JPS R07/R08: explicit individual assessed monthly remuneration for twelve full months, employer9.15percent, no bonuses/exempt periods/multiple-employer allocation" else "厚生年金保険法 arts.20-22,81,82;令和2年政令246号 art.1; ordinary insured company workforce,32 remuneration grades,12constantmonths,no bonuses;employer half of18.3percent") ++ (if g.year == 2026 then "; 2026: official JapanPensionService R08ryougaku.pdf, FY2026 edition read26November2026; 全額18.300％ 折半額9.150％; standard remuneration grades88000..650000; PensionAct20/81/82 and Order246/2020art1" else ""))]
 
 /-- EmploymentInsuranceAct4-6 and CollectionAct11/31: final ordinary status
 by adult index, separate from health/pension membership. Owner source/conditions:
@@ -208,7 +245,8 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if companyPensionEnabled2025 g then
+  companyPensionDeclaredNotes g ++
+  (if companyPensionEnabled2025 g && !companyPensionDeclaredRequested g then
     [(if g.company.employees > 1 then "Company pension: employees are declared ordinarily insured,under70,outside an EmployeesPensionFund and without bonuses. The model splits aggregate annual payroll as evenly as possible across employees and assumes constant regular pay throughout the year. The pension amount is conditional on this allocation, which the jpCompanyPensionInsured flag does not separately certify. Actual worker remuneration or assessed grades are needed to determine contributions for other allocations. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts." else "Company pension: all employees declared ordinarily insured,under70,not members of an EmployeesPensionFund;equal annual pay across12constantmonths,no bonuses. Assessment grades88000..650000monthly. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts.")] else []) ++
   (if R7Social.enabled g.raw then R7Social.unsupported g else
   (if g.household.adults.any (fun a => a.age ≥ 40 && a.age < 65 && a.wages > 0) then ["介護保険料 (40-64, 1.59 %) not modelled"] else [])

@@ -58,18 +58,21 @@ def person26 (minWage : Option Int) (p : PersonIn)
   let podInTI := if p.pod > s7BLimit then p.pod else 0
   let prop := pos (p.rent - repairsAllowance p.rent)
   -- ITO s.12(2A)(ii): continued employment pension is taxed at ordinary Division I rates.
-  let ordinaryPension := if p.continuesFormerEmployer then p.pension else 0
+  -- ITO s.12(2A)(i), ss.9-11/4C(2)(ii): exempt former pensions at age70
+  -- are excluded from taxable-income tests; s.12(2A)(ii) continued pensions remain chargeable.
+  let taxablePension := if p.age >= 70 && !p.continuesFormerEmployer then 0 else p.pension
+  let ordinaryPension := if p.continuesFormerEmployer then taxablePension else 0
   let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension - p.zakat)
-  let ti := tiRest + (p.pension - ordinaryPension)
+  let ti := tiRest + (taxablePension - ordinaryPension)
   -- ITO ss.9-11/37A(4): declared nonexempt gains enter taxable-income tests,
   -- while their separate Division VII charge is not added to the ordinary tax base.
-  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
+  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
   -- Division I (2): salary income "exceeds seventy-five per cent of his taxable income".
-  let salariedT := 4 * (p.salary + p.pension) > 3 * taxableForTests && taxableForTests > 0
+  let salariedT := 4 * (p.salary + taxablePension) > 3 * taxableForTests && taxableForTests > 0
   let main := (if salariedT then salaried26 else general).tax r219 tiRest
-  let pen := pensionTax p.age (p.pension - ordinaryPension)
+  let pen := pensionTax p.age (taxablePension - ordinaryPension)
   let divI := main + pen
-  let derivesSalary := p.salary + p.pension > 0
+  let derivesSalary := p.salary + taxablePension > 0
   -- ITO ss.9-11, 4AB/37A(4): nonexempt gains remain in the threshold;
   -- Finance Act 2026 retains "no surcharge shall be payable" for Salary.
   let surchargeTI := taxableForTests

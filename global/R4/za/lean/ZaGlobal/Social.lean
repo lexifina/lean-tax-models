@@ -42,7 +42,7 @@ def uifT : CanonGlobal := { id := "c", entity := .company, household := { id := 
 #guard ((uif.run [] uifT []).map (·.due)) == [2125]
 
 
-def sdlLevy : EmployerLevy := { name := "Skills Development Levy (1 % of remuneration)", level := .central, companies := true, rules := [{ rateBp := 100, tests := [.payrollAtLeast 500001], ifUnknown := .presume, statute := "Skills Development Levies Act 9 of 1999 s. 3, 4 (b) (SARS page 'Skills Development Levy'): 1 % of remuneration; an employer whose remuneration over the next 12 months will not exceed R500 000 is exempt (tested on the employer's annual payroll; model presumption when it is not given: above the threshold)" }] }
+def sdlLevy : EmployerLevy := { name := "Skills Development Levy (1 % of remuneration)", level := .central, companies := true, rules := [{ rateBp := 100, tests := [.payrollAtLeast 500001], ifUnknown := .presume, statute := "Skills Development Levies Act 9 of 1999 ss. 3(1)(b), 3(4), 4(b), as amended by Act 9 of 2005 s. 24: 1 % of remuneration; an employer whose remuneration over the next 12 months will not exceed R500 000 is exempt (tested on annual payroll including at least the wages represented; model presumption when payroll is not given: above the threshold)" }] }
 
 /-- SDLAct9/1999 section4(a),(d); section4(c) as amended by
 Act45/2003 section196. PBO flag requires income-tax exemption and solely the
@@ -61,7 +61,11 @@ def sdl : Family :=
   let base := sdlLevy.family
   { base with
     run := fun args g prev =>
-      if (sdlExempt g) then [] else base.run args g prev }
+      if sdlExempt g then [] else
+        (sdlLevy.lines g).filterMap fun (facts, wages, event) =>
+          -- Skills Development Levies Act s. 4(b): remuneration paid or payable by that employer to all its employees.
+          let payroll := if facts.payroll < 0 then facts.payroll else max facts.payroll wages
+          sdlLevy.chargeOf { facts with payroll := payroll } wages event }
 
 def sdlT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"t0\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t0\", \"year\": 2025, \"adults\": [{\"age\": 40, \"wages\": 300000, \"employerPayroll\": 2000000}]}}" with
