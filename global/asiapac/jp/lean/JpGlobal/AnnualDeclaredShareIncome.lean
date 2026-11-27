@@ -140,7 +140,10 @@ def wrap (m : GlobalModel) : GlobalModel :=
       match qualified m g with
       | some c => { c with raw := c.raw.setObjVal! routeMarker (.bool true) }
       | none => let c := m.route g
-                { c with raw := c.raw.setObjVal! routeMarker Json.null }
+                -- Company routes can have non-object raw data; preserve them.
+                match c.raw with
+                | .obj _ => { c with raw := c.raw.setObjVal! routeMarker Json.null }
+                | _ => c
     pit := fun args c =>
       let pj := m.pit args c
       if verified c.raw routeMarker then annotateAnnual pj else pj

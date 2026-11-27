@@ -54,21 +54,28 @@ def unlistedSplit (d na : Int) : Int × Int :=
     + pctOf unlistedCapitalPartAbove (pos (within - unlistedLimit))
   (cap, pctOf unlistedEarnedPart (pos (pos d - within)))
 
-/-- Net capital income of the household (cents): interest + 85 % of listed dividends + gains + rent. -/
-def householdCapital (c : Canon) : Int :=
-  topCents c "interest" c.interest + pctOf listedDividendTaxable (topCents c "dividends" c.dividends)
-    + topCents c "capitalGains" c.capitalGains + topCents c "rentalIncome" c.rentalIncome
-
 /-- 1341/1990 §3 final-source-taxed interest, a part of aggregate `interest`.
 `fiFinalSourceInterest` is the classified gross EUR amount, not a confirmation
 flag; qualifying resident/product and collected-source-tax facts are required.
 Generic interest is not classified automatically. 484/2012 §2(1), wording920/2024
 in force1.1.2025 and unchanged2026, uses "puhtaan ansiotulon ja puhtaan pääomatulon".
-Source-tax payment accounting and capital-tax deduction interactions remain outside
-this Yle-base rule. Full provenance-/
+TVL1535/1992 section139 (30December1993/1502): "Korkotulon lähdeverosta
+annetussa laissa tarkoitettu korko ei ole tämän lain mukaan veronalaista tuloa."
+Official https://www.finlex.fi/fi/lainsaadanto/1992/1535, version2026-10-09,
+fetched2026-11-27, SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257.
+The classified part is excluded from TVL capital income in2025/2026.
+Payment-based source tax is separately modelled by FiGlobal.FinalInterest.
+Original Yle provenance-/
 def finalSourceInterestOf (c : Canon) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
   min (pos (topCents c "interest" c.interest)) (pos (topCents c "fiFinalSourceInterest" 0))
+
+/-- TVL139: classified source-taxed interest is outside taxable capital income;
+other interest remains in the ordinary TVL assessment,2025/2026. -/
+def householdCapital (c : Canon) : Int :=
+  topCents c "interest" c.interest - finalSourceInterestOf c
+    + pctOf listedDividendTaxable (topCents c "dividends" c.dividends)
+    + topCents c "capitalGains" c.capitalGains + topCents c "rentalIncome" c.rentalIncome
 
 /-- National Finland; TyEL395/2006 sections5,72,150,153: comparable
 insured remuneration, not necessarily taxable wages. Official current source
@@ -131,7 +138,6 @@ def yelDailyBaseOf (c : Canon) (i : Nat) (age : Nat) (wages : Int) : Option Int 
 def persons (c : Canon) : List Person :=
   let n := c.adults.length
   let cap := householdCapital c
-  let finalInterest := finalSourceInterestOf c
   let (uc, ue) := unlistedSplit (topCents c "fiUnlistedDividends" 0) (topCents c "fiNetAssets" 0)
   let kids := minors c
   let sole := n == 1
@@ -142,7 +148,7 @@ def persons (c : Canon) : List Person :=
       earnedDiv := if i = 0 then ue else 0,
       capital := (if n = 1 then cap else if i = 0 then half1 cap else half2 cap) + (if i = 0 then uc else 0),
       kids := kids, sole := sole, yel := yel && i = 0,
-      yleExcludedInterest := if n = 1 then finalInterest else if i = 0 then half1 finalInterest else half2 finalInterest,
+      yleExcludedInterest := 0, --TVL139 already removes source interest from capital;484/2012 section2(1).
       pensionWages := pensionBaseOf c i,
       unemploymentWages := unemploymentBaseOf c i, --555/1998 section19;TVL96(1).
       yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year, taxYear := c.year }
