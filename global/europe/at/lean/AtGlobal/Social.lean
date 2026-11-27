@@ -313,18 +313,18 @@ def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
 
 /-- GSVG §§ 35a, 35b: disclose an out-of-scope combined-ceiling request. -/
 def unsupportedCombinedSocial (args : List String) (g : CanonGlobal) : List String :=
+  let payments := (AtTax.parseOpts args).payments
   if g.entity == .household && g.household.adults.zipIdx.any (fun (_, i) =>
       let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
       boolField raw "atCombinedSocialCeilingConfirmed" &&
-        !(avAge63YearOk g && AtTax.combinedSocialCeilingEligible g.year (equalPayments args g) g.household.raw raw)) then
+        !(avAge63YearOk g && AtTax.combinedSocialCeilingEligible g.year payments g.household.raw raw)) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling outside the confirmed full-year scope is not computed"]
   else if g.entity == .household && g.household.adults.zipIdx.any (fun (_, i) =>
       let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-      let pay := equalPayments args g
-      let h := if (g.household.int? "atPayments").isNone && pay == 14 then
+      let h := if !(g.household.raw.getObjVal? "atPayments").isOk && payments.isNone then
         g.household.raw.setObjVal! "atPayments" (Lean.toJson (14 : Int)) else g.household.raw
       intField raw "selfEmployment" > 0 && !(boolField raw "atCombinedSocialCeilingConfirmed") && avAge63YearOk g &&
-        AtTax.combinedSocialCeilingEligible g.year pay h (raw.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool true))) then
+        AtTax.combinedSocialCeilingEligible g.year payments h (raw.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool true))) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling is not computed without full-year confirmation"] else []
 
 /-- ASVG § 51 Abs. 7 and § 54 Abs. 3: confirmed qualifying deferral months,

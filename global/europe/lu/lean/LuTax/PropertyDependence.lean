@@ -14,7 +14,9 @@ treats ordinary wages and statutory pensions as Luxembourg insured. `luDependenc
 state a different coverage status, and `luPropertyTaxResident: false` excludes a nonresident.
 For one adult, `capitalC` uses the ordinary qualifying-dividend assessment (LIR arts. 107(1)(3)
 and 115 nos. 15 and 15a); `rentalIncome` is net (art. 10 no. 7). The ordinary assessment model
-does not establish a property basis for separately taxed interest, miscellaneous gains or joint ownership. -/
+does not establish a property basis for separately taxed interest, miscellaneous gains or joint ownership.
+Under CSS art. 378(1) and (4), a miscellaneous gain of unknown tax treatment does not erase
+a contribution independently payable on the known positive net categories. -/
 def amountC (household : Canon) (rate capitalC : Int) : Option Int :=
   if (household.year != 2025 && household.year != 2026) ||
       (household.rentalIncome == 0 && household.dividends == 0 &&
@@ -25,10 +27,18 @@ def amountC (household : Canon) (rate capitalC : Int) : Option Int :=
     match household.adults with
     | [adult] =>
       let covered := (household.bool? "luDependenceCovered").getD (adult.wages > 0 || adult.pension > 0)
-      if covered && household.interest == 0 && household.capitalGains == 0 then
-        some (dueC rate capitalC (household.rentalIncome * 100))
+      if covered && household.interest == 0 then
+        let knownDue := dueC rate capitalC (household.rentalIncome * 100)
+        if household.capitalGains == 0 || knownDue > 0 then some knownDue else none
       else none
     | _ => none
+
+def notes (household : Canon) (amount : Option Int) : List String :=
+  if amount.isNone then
+    ["property-income dependence contribution (CSS art. 378): coverage or positive net categories not established"]
+  else if household.capitalGains != 0 && amount.getD 0 > 0 then
+    ["property-income dependence contribution (CSS art. 378): reported for assessed categories only; miscellaneous gains not assessed"]
+  else []
 
 #guard dueC 140 0 177000 == 0
 #guard dueC 140 0 177200 == 2481

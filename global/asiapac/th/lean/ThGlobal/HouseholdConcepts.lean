@@ -478,9 +478,10 @@ def rules25 : List Rule := [
     statute := "Revenue Code s. 47 (1) (Royal Decree/Ministerial Regulation: interest on a loan to buy a residence, up to THB 100,000); deducted after expenses from assessable income of every kind (s. 48 (1); rent of buildings s. 40 (5) with the 30 % standard expense)",
     -- Code47(1)(ซ), MR126 clause2(53): "โดยจำนองอาคารที่ซื้อหรือสร้างเป็นประกันการกู้ยืมนั้น".
     -- An explicit negative qualification rejects the claim in 2025 and 2026;
-    -- a qualified single taxpayer's claim is already in the PIT base (Code48(1)).
+    -- a qualified single or explicitly identified claimant is already in the PIT base (Code47(1)(ซ),48(1)).
     taxable := fun h _ => if has h "thHomeLoanInterestQualified" &&
-        ((arr h "adults").length == 1 || !flag h "thHomeLoanInterestQualified") then 0
+        ((arr h "adults").length == 1 || !flag h "thHomeLoanInterestQualified" ||
+          has h "thHomeLoanInterestOwnerIndex") then 0
       else min (num h "homeLoanInterest") 100000, acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "rentalIncome*7000", "incomes:rent*7000"] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",

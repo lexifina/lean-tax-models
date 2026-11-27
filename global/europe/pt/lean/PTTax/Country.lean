@@ -25,6 +25,7 @@ def toPersons (c : Canon) : List Person :=
     let monthly := if nonresident && wageSource then PtGlobal.NonresidentIncome.monthlyWageTax c.year c.raw rawAdult wages else none
     let finalWageTax := if nonresident then some (if wageSource then monthly.getD (PtGlobal.NonresidentIncome.quarter wages) else 0) else none
     { wages, shareDiscount, finalWageTax, monthlyWageApplied := monthly.isSome,
+      finalServiceTax := if nonresident then PtGlobal.NonresidentIncome.quarter (eur (PtGlobal.NonresidentIncome.serviceBase rawAdult)) else 0,
       finalPensionGross := if nonresident && pensionSource then eur (pos a.pension) else 0,
       pensionEmployeeDue := pensionAssessment.map (·.worker),
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
@@ -110,6 +111,7 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "firstDeclColetavel_cents" d0.coletavel]
     ++ (if persons.any (·.finalWageTax.isSome) then
         [Out.d "nonresidentWageWithholding_cents" ((persons.map fun person => person.finalWageTax.getD 0).sum),
+         Out.d "nonresidentServiceWithholding_cents" ((persons.map (·.finalServiceTax)).sum),
          Out.d "nonresidentPensionWithholding_cents" ((persons.map fun person => PtGlobal.NonresidentIncome.pensionTax person.finalPensionGross y.dedEsp).sum),
          ("ptMonthlyWageThresholdApplied", toJson (persons.map (·.monthlyWageApplied)))] else [])
     ++ (if y.year == 2025 || y.year == 2026 then PtGlobal.ActivePension.details c else [])

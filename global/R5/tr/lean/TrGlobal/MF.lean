@@ -353,6 +353,7 @@ def standaloneDomesticCashDividendGross (g : CanonGlobal) (rentalIncome : Int :=
         (item.amount != 0 || item.withheld == 0)) &&
       records.all (fun record => boolField record.facts "regularDomesticCashDividend") then
     domesticDividendRecordGross g 0 rentalIncome allowBankDeposits true
+      (allowSeparatePrivateShareGain := rentalIncome == 0 && g.incomes.all (fun item => item.kind == .dividend))
   else 0
 
 def standaloneAggregateWithholding (scenario : CanonGlobal) (gross minimum : Int) : Option Int :=

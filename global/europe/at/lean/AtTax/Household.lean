@@ -134,11 +134,14 @@ def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
 /-- GSVG §§ 35a, 35b, 48; ASVG §§ 45, 54: the caller confirms simultaneous
 full-year compulsory insurance, one unchanged job with twelve equal regular and
 two equal special payments, and coverage for the separate accident contribution. -/
-def combinedSocialCeilingEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
+def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Lean.Json) : Bool :=
   let monthCap : Int := if year == 2025 then 645000 else 693000
   let wages := intField a "wages"
-  (year == 2025 || year == 2026) && pay == 14 && intField h "atPayments" == 14 &&
-    wholeNumberOrAbsent h "atPayments" && ["age", "wages", "selfEmployment"].all (wholeNumberOrAbsent a) &&
+  -- GSVG §§ 35a, 35b: count confirmed special payments; do not infer them from a clamped or default schedule.
+  let scheduleOk := if (h.getObjVal? "atPayments").isOk then
+    wholeNumberOrAbsent h "atPayments" && intField h "atPayments" == 14 && payments.getD 14 == 14
+    else payments == some 14
+  (year == 2025 || year == 2026) && scheduleOk && ["age", "wages", "selfEmployment"].all (wholeNumberOrAbsent a) &&
     -- GSVG § 2 Abs. 1 Z 1, §§ 35a, 35b: confirmed compulsory cover is not a profit test.
     intField a "age" > 0 && 100 * wages >= 14 * monthCap &&
     boolField a "atCombinedSocialCeilingConfirmed" && !(boolField a "atPensionDeferralFullYear") &&
@@ -176,7 +179,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
       combinedSocialCeiling :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        AtTax.combinedSocialCeilingEligible c.year pay c.raw raw,
+        AtTax.combinedSocialCeilingEligible c.year o.payments c.raw raw,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
