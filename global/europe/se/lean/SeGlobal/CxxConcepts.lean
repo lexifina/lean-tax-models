@@ -382,7 +382,8 @@ def foreignWorkNotes (g : CanonGlobal) : List String :=
     decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
       (optBool a ["taxResident"] == some false || decide (((optInt a ["wages"]).getD 0) < 0))
   if !hasForeign then [] else
-    ["Foreign work: partial foreign taxation, one-year and special ship rules, and changed circumstances are not modelled (IL 3 kap. 9–13 §§)."] ++
+    ["Foreign work: partial foreign taxation, one-year and special ship rules, and changed circumstances are not modelled (IL 3 kap. 9–13 §§).",
+     "gross/net: wagesForWorkAbroad is not automatically included in gross resources; totals are incomplete unless the income is separately represented (incomplete)."] ++
     (if missing then ["1100: foreign-work exemption eligibility is not stated; foreign remuneration is treated as taxable pending confirmation (incomplete)."] else []) ++
     (if coverageUnknown || otherUnresolved then [
       "2100: foreign employee pension coverage is incomplete; the contribution is provisional (incomplete).",

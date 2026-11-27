@@ -57,8 +57,12 @@ def ravTable : Table :=
     {lo := 900001, hi := 1000000, value := 12350} ]
 def rav (m : Int) : Int := if m ≤ 0 then 0 else Table.lookup ravTable m 13000
 
-/-- CGI 2024 art. C 58 (= CGI 2026 art. C 86): annual TDL by monthly base salary (maximum rates; the commune's own
-rate is not modelled). -/
+/-- Law 2024/020 art. C 86(a), applicable in 2025 and unchanged for employees
+in the 2026 amendment: annual TDL by "salaire de base mensuel". The new law
+prints the statutory amounts without the former CGI 2024 C 58 "taux maxima"
+qualification. Official CGI 2026 reprints C 86 and the 2026 amendment:
+"pour les employés du secteur public et privé : sans changement".
+The payroll input below assumes that monthly gross wages equal basic salary. -/
 def tdlTable : Table :=
   [ {lo := 62000, hi := 75000, value := 3000}, {lo := 75001, hi := 100000, value := 6000},
     {lo := 100001, hi := 125000, value := 9000}, {lo := 125001, hi := 150000, value := 12000},
@@ -145,9 +149,9 @@ def out (args : List String) (c : Canon) : Out :=
     (localIncomeTax := cac + td) (employeeSocial := cnps)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "irppWages" irpp, Out.d "ircm" rcm,
       Out.d "centimesAdditionnels" cac, Out.d "taxeDeveloppementLocal" td, Out.d "fraisProfessionnels" (sumInts (ps.map (·.frais))),
-      Out.dStr "note" "IRPP on wages: (gross - 30 % frais capped 4.8 M - CNPS pension) - 500 000, art. 69 bands 10/15/25/35 %; CAC 10 % of IRPP and IRCM (art. 71); TDL at the CGI's maximum rates; CFC 1 %; RAV monthly table; CNPS pension 4.2 % capped 750 000 a month"])
+      Out.dStr "note" "IRPP on wages: (gross - 30 % frais capped 4.8 M - CNPS pension) - 500 000, art. 69 bands 10/15/25/35 %; CAC 10 % of IRPP and IRCM (art. 71); TDL statutory schedule (Law 2024/020 art. C 86); CFC 1 %; RAV monthly table; CNPS pension 4.2 % capped 750 000 a month"])
     (unsupported := unsup ++ ["individual taxation: no family quotient or child relief in the CGI (art. 67)",
-      "wages paid evenly over 12 months; TDL base taken as the monthly wage (the CGI uses the monthly base salary) at the maximum communal rates"])
+      "wages paid evenly over 12 months; TDL uses monthly wages as basic salary (Law 2024/020 art. C 86); a separate basic-salary amount is not supplied"])
 
 def country : Country :=
   { code := "CM", name := "Cameroon (IRPP + CAC + TDL + CFC + RAV)", currency := "XAF", year := "2025", compute := out [], computeWith := out }

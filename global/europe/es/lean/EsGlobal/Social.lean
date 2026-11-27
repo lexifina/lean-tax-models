@@ -52,26 +52,47 @@ def officeEmployerCharges (g : CanonGlobal) (w common professional : Int) (ev : 
       (fun _ => divR .down ((it + ims) * professional) 1000000)
       (event := ev) (level := .social) (bearer := .employer) (statute := statute)]
 
-def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer) : List Charge :=
-  let full := (g.raw.getObjValAs? Bool "esFullYearFullTime").toOption.getD false
-  let group := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
-  let floor := if full then commonFloorCents group else 0
+def employerFloorGroup (g : CanonGlobal) (adultIndex : Option Nat) : Nat :=
+  let rootFull := (g.raw.getObjValAs? Bool "esFullYearFullTime").toOption.getD false
+  let rootGroup := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
+  match adultIndex with
+  | none => if rootFull then rootGroup else 0
+  | some index =>
+    let adult := (arrField g.household.raw "adults").toList.getD index Lean.Json.null
+    let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD rootFull
+    let group := (adult.getObjValAs? Nat "contributionGroup").toOption.getD rootGroup
+    if full then group else 0
+
+def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Bearer)
+    (parts : List (String × Int × String)) : List Charge := Id.run do
+  let mut carry : Int := if annual then 500000 else 0
+  let mut charges := #[]
+  for (name, numerator, statute) in parts do
+    let amount := carry + numerator
+    let due := amount / 1000000
+    carry := if annual then amount % 1000000 else 0
+    charges := charges.push (charge .sscEmployer name pay id (fun _ => due)
+      (event := event) (level := .social) (bearer := payer) (statute := statute))
+  return charges.toList
+
+def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
+    (adultIndex : Option Nat := none) : List Charge :=
+  let floor := commonFloorCents (employerFloorGroup g adultIndex) -- PJC/178/2025 arts. 2–4: «para cada grupo de categorías profesionales».
   let common := min (5891400 * n) (max (pos w * 100) (floor * n))
   let professional := min (5891400 * n) (max (pos w * 100) (if floor > 0 then 1657440 * n else 0))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6480540 * n) - 5891400 * n)
   let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
   let band3 := pos (pos w * 100 - 8837100 * n)
-  let mk := fun (name : String) (cents bp : Int) (st : String) =>
-    charge .sscEmployer name w id (fun _ => divR .down (bp * cents) 1000000)
-      (event := ev) (level := .social) (bearer := payer) (statute := st)
+  let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
+  ordinaryPortions (floor > 0) w ev payer
   [mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/178/2025 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
    mk "Formacion profesional (empresa)" professional 60 "PJC/178/2025 art.33(2)(c): employer0.60%",
    mk "MEI (empresa)" common 67 "PJC/178/2025 art.16: employer0.67% on common-contingency base",
-   mk "FOGASA (empresa)" professional 20 "PJC/178/2025 art.33(2)(b): employer0.20%, ordinary General Regime",
-   flatCharge .sscEmployer "Cotizacion adicional de solidaridad (empresa)"
+   mk "FOGASA (empresa)" professional 20 "PJC/178/2025 art.33(2)(b): employer0.20%, ordinary General Regime"] ++
+   [flatCharge .sscEmployer "Cotizacion adicional de solidaridad (empresa)"
      (divR .down (77 * band1 + 83 * band2 + 98 * band3) 1000000)
      (event := ev) (level := .social) (bearer := payer)
      (statute := "PJC/178/2025 art.17(1): employer0.77/0.83/0.98% above monthly4909.50/5400.45/7364.25; annual steady earnings")] ++
@@ -82,7 +103,7 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    if g.year == 2025 then ordinaryEmployer2025 g a.wages 1 s!"adult {i + 1}" .employer else
+    if g.year == 2025 then ordinaryEmployer2025 g a.wages 1 s!"adult {i + 1}" .employer (some i) else
     contribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)

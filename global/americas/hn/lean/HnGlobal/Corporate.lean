@@ -30,9 +30,24 @@ def solidarity (g : CanonGlobal) : List Charge :=
     (base := base)
     (statute := "Decreto 278-2013 art. 15, replacing Decreto 51-2003 art. 22: 5 % on taxable net income above HNL 1000000 from fiscal 2014 onward; special export/tourism regimes excluded; nondeductible")]
 
+/-- LISR art. 12(e), SAR consolidation through SAR-007-2025, national 2025/2026:
+"Los intereses de los capitales invertidos o prestados en las empresas mercantiles,
+por los dueños o sus parientes, socios o accionistas" are not deductible.
+Held official copy
+`company.hnOwnerLoanInterest` is that interest already deducted in `profit`
+and not yet included in `addBacks`; unrelated productive debt remains under art. 11(c).
+The August 2026 SAR code-103 guide pp. 26-27 restricts third-party interest
+expenses to unrelated companies. This local input applies to both rule years. -/
+def ownerLoanAdjusted (g : CanonGlobal) : CanonGlobal :=
+  if g.entity != .company then g else
+  let amount := pos (intField (g.raw.getObjValD "company") "hnOwnerLoanInterest")
+  { g with company := { g.company with addBacks := g.company.addBacks + amount } }
+
 def citF : Family :=
   let base := corpFamily "1200 Impuesto sobre la renta (personas jurídicas)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
-  { base with run := fun a g p => base.run a g p ++ solidarity g }
+  { base with run := fun a g p =>
+      let adjusted := ownerLoanAdjusted g -- LISR art. 12(e): same taxable net income for ISR and solidarity.
+      base.run a adjusted p ++ solidarity adjusted }
 
 def families : List Family := [citF]
 
@@ -42,7 +57,11 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  when (g.entity == .company) "LISR art. 12(e): hnOwnerLoanInterest is interest from owners, their relatives, partners or shareholders already deducted in profit and not yet in addBacks; art. 11(c) productive-debt eligibility and other interest restrictions need separate facts"
+  ++ when (g.entity == .company && g.company.interestExpense > 0 &&
+      !(match (g.raw.getObjValD "company").getObjVal? "hnOwnerLoanInterest" with
+        | .ok .null => false | .ok _ => true | .error _ => false))
+      "LISR art. 12(e): lender identity is not provided; supply hnOwnerLoanInterest (zero for no unadded owner-class interest) or include nondeductible interest in addBacks"
   ++ when (g.entity == .company) "gross-income minimum not modelled; solidarityExempt flag asserts a qualifying statutory special export/tourism regime; the solidarity contribution otherwise uses ISR taxable net income"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "LISR art. 5: interest paid to a related party is taxed as a dividend (also 10 %); num. 9 (10 % software and telecoms) and num. 13 (10 % other operating income) not distinguished from services"
 

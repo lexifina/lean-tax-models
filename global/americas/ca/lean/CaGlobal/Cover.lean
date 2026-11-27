@@ -295,13 +295,15 @@ def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc :
       let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
                employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
-               netIncomeDeduction := 100 * recovery.getD i 0 }) spouseInc
+               -- ITA s. 20(1)(c)(i): qualifying investment-loan interest reduces net income, not pensionable wages; household amount is assigned to the first adult.
+               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0)) }) spouseInc
   else res25 c (fun i p =>
       let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
       let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
                employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
-               netIncomeDeduction := 100 * recovery.getD i 0 }) spouseInc
+               -- ITA s. 20(1)(c)(i): qualifying investment-loan interest reduces net income, not pensionable wages; household amount is assigned to the first adult.
+               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0)) }) spouseInc
 
 /-- The adjustment: field 0 (rent, ordinary income) and field 1 (interest), cents. -/
 def adjOf (g : CanonGlobal) : Nat → Int → Int → Int := fun i x f =>

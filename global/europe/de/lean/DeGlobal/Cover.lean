@@ -224,6 +224,31 @@ source and conditions: jobs/owndeb/X-5e1cbd68-law.json. -/
 def preClaimFundGains (h : Json) : Int :=
   min (pos (num h "capitalGains")) (pos (num h "buergergeldPreClaimFundGains"))
 
+/-- SGB II §§11–12; BA FW 11.60a: “Wertsteigerung von Vermögensgegenständen
+(z. B. Aktien, Aktienfonds …)”. Directly held shares are separate from fund units. -/
+def preClaimAssetGains (h : Json) : Int :=
+  let funds := preClaimFundGains h
+  let shares := ((jv h "buergergeldPreClaimShareGains").getNat?).toOption.getD 0
+  if funds + (shares : Int) ≤ pos (num h "capitalGains") then funds + shares else funds
+
+/-- SGB II §11(2); Bürgergeld-V §1(1) Nr.3 “100,00 Euro kalenderjährlich”,
+§6(1) Nr.1 “30 Euro monatlich” (2025). Whole euros; full-year single adult,
+sole ordinary gross yields, no tax paid on these yields, costs or other deductions. -/
+def monthlyYieldBenefit (Y : Yr) (h : Json) (need : Int) : Option Int := do
+  guard (Y.y == 2025 && flag h "buergergeldFullYearSoleGrossYields")
+  let [adult] := arr h "adults" | none
+  guard ((arr h "children").isEmpty && 18 ≤ num adult "age" && num adult "age" < 65 &&
+    ["wages", "selfEmployment", "pension", "tariffInterest"].all (fun key => num adult key == 0) &&
+    num h "rentalIncome" == 0 && num h "capitalGains" == preClaimAssetGains h &&
+    num h "interest" ≥ 0 && num h "dividends" ≥ 0)
+  let receipts ← (arr h "buergergeldGrossYieldsByMonth").mapM (fun value => value.getInt?.toOption)
+  guard (receipts.length == 12 && receipts.all (fun amount => amount ≥ 0) &&
+    isum receipts == num h "interest" + num h "dividends")
+  let (_, benefit) := receipts.foldl (fun (state : Int × Int) amount =>
+    let used := min state.1 amount
+    (state.1 - used, state.2 + pos (need - pos (amount - used - 30)))) (100, 0)
+  return benefit
+
 def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   if !flag h "buergergeldClaim" then 0 else
   let as := arr h "adults"
@@ -238,10 +263,10 @@ def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   let allIncome := isum (as.map (fun a => num a "wages" + num a "selfEmployment" + num a "pension" +
     num a "tariffInterest" - pos (num a "tariffInterestExpenses"))) +
     pos (num h "interest") + pos (num h "dividends") + pos (num h "rentalIncome") +
-    pos (num h "capitalGains" - preClaimFundGains h) -- SGB II §§11,12: existing fund assets
+    pos (num h "capitalGains" - preClaimAssetGains h) -- SGB II §§11,12: existing assets
   let net := pos (allIncome - jsonIncomeTax pj - num pj "employeeSocial") / 12
   let inc := pos (net - freibetrag gross (kids.length > 0)) + (if Y.y == 2025 then 255 else 259) * kids.length
-  pos (need - inc) * 12
+  (monthlyYieldBenefit Y h need).getD (pos (need - inc) * 12)
 
 /-! ## Assembly -/
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
@@ -267,7 +292,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
       if !has c.raw "buergergeldClaim" then pj else
       -- SGB II §11b: use deductions of the income still counted for benefits;
       -- the original PIT output below continues to include the fund gain.
-      let assetGain := preClaimFundGains c.raw
+      let assetGain := preClaimAssetGains c.raw
       let benefitPit := if assetGain == 0 then pj else
         Y.pit args (addI c.raw "capitalGains" (-assetGain))
       let v := buergergeld Y benefitPit c.raw
@@ -277,7 +302,12 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       let u := m.unsupported args g ++ carPensionUnsupported Y args g ++ -- SGB VI §§6(1b),168(1)1b
         (if flag g.household.raw "buergergeldClaim" then
-          ["1100 incomplete: basic-support asset eligibility, dated asset allowances and local reasonable housing costs are not fully computed"] else [])
+          ["1100 incomplete: basic-support asset eligibility, dated asset allowances and local reasonable housing costs are not fully computed"] ++
+          (if has g.household.raw "buergergeldPreClaimShareGains" &&
+              ((jv g.household.raw "buergergeldPreClaimShareGains").getNat?.isOk == false || preClaimAssetGains g.household.raw - preClaimFundGains g.household.raw != num g.household.raw "buergergeldPreClaimShareGains") then
+            ["Basic support: direct-share appreciation must be a nonnegative amount distinct from fund gains and within total gains"] else []) ++
+          (if (flag g.household.raw "buergergeldFullYearSoleGrossYields" || has g.household.raw "buergergeldGrossYieldsByMonth") && (monthlyYieldBenefit Y g.household.raw 0).isNone then
+            ["Basic support: monthly gross capital yields not assessed separately; requires the 2025 full-year single-adult sole-yield facts and twelve reconciled nonnegative monthly amounts"] else []) else [])
       if erbOverride g then u.filter (fun s => s != "ErbStG § 13 (1) Nr. 4b/4c family home and §§ 13a-13c business reliefs not modelled") else u }
 
 def y25 : Yr := { y := 2025, pit := lineOf DeGlobal.fullModel }

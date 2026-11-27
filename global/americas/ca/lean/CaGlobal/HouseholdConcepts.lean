@@ -515,10 +515,10 @@ def caRules (y26 : Bool) : List Rule := [
   { key := "homeLoanInterest", who := .household, name := "Interest on a home mortgage",
     statute := "ITA s. 18 (1) (h) (personal or living expenses not deductible); s. 20 (1) (c) requires an income-earning purpose",
     taxable := fun h _ => num h "homeLoanInterest", acts := [] },
+  -- ITA s. 20(1)(c)(i): interest on "borrowed money used for the purpose of earning income" is deducted in the PIT base by Cover.resOf, without changing employment earnings.
   { key := "investmentLoanInterest", who := .household, name := "Interest on money borrowed to earn income from property",
-    statute := "ITA s. 20 (1) (c) (i) (deductible from income); deducted in computing income from every source (ITA s. 3; taxable capital gains at one half, s. 38 (a)); dividends not used as a base here (gross-up and dividend tax credit, ss. 82, 121)",
-    taxable := fun h _ => num h "investmentLoanInterest", acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent", "interest", "incomes:interest", "capitalGains*5000"] },
+    statute := "ITA s. 20(1)(c)(i) (interest on borrowed money used for the purpose of earning income); ITA s. 3 (income calculation)",
+    taxable := fun h _ => num h "investmentLoanInterest", acts := [] },
   { key := "tuitionPaid", who := .household, name := "Tuition tax credit",
     statute := inCite y26 "ITA ss. 117 (2) (a), 118.5 (1) (a), 118.81, 118.9, 248 (1) (14.5 % appropriate percentage for 2025; transfer to a parent capped at $5,000 per child)"
       "ITA ss. 117 (2) (a), 118.5 (1) (a), 118.81, 118.9, 248 (1) (14 % appropriate percentage from 2026; transfer to a parent capped at $5,000 per child)",

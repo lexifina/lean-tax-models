@@ -125,20 +125,69 @@ def oldAgePensionerEvents (g : CanonGlobal) : List String :=
     let confirmed := (record.getObjValAs? Bool "coEmployerOldAgePensionCessationConfirmed").toOption.getD false
     if adult.wages > 0 && adult.pension > 0 && confirmed then some s!"adult {index + 1}" else none
 
+/-- Private, ordinary, nonintegral pay in twelve equal full months from one
+ET 114-1 eligible employer. Cash wages and the additional vested allocation
+are the complete remuneration; the allocation is not already in wages.
+`salary` confirms direct consideration (CST 127); `nonSalary` confirms a
+qualifying expressly agreed benefit (CST 128), not disguised direct pay.
+In a mixed ten-SMMLV case the health exemption is a separate worker fact. -/
+private structure AllocationBase where
+  annualIBC : Int
+  healthExempt : Option Bool
+
+private def allocationBases (g : CanonGlobal) : List (String × AllocationBase) :=
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
+  let adults := arrField g.household.raw "adults"
+  g.household.adults.zipIdx.filterMap fun (adult, index) => do
+    let record ← adults[index]?
+    let payment ← (record.getObjValAs? Int "employerPensionContribution").toOption
+    let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
+    guard (adult.wages > 0 && payment > 0 && adult.pension == 0)
+    guard (treatment == "salary" || treatment == "nonSalary")
+    let total := adult.wages + payment
+    let salary := if treatment == "salary" then total else adult.wages
+    -- Ley 1393/2010 art. 30: «no podrán ser superiores al 40% del total de la remuneración».
+    let covered := max salary (total * (100 - 40) / 100)
+    let annualIBC := 12 * (if g.year == 2026 then Y2026.Social.ibc26 covered else Social.ibc covered)
+    let cutoff := 12 * 10 * EmployeeContributions.minimumWage g.year
+    let healthExempt := if salary >= cutoff then some false else if total < cutoff then some true
+      else (record.getObjValAs? Bool "coEmployerHealthExemptForWorker").toOption
+    return (s!"adult {index + 1}", { annualIBC, healthExempt })
+
+private def allocationCharge (year : Nat) (basis : AllocationBase) (assessment : Charge) : Option Charge := do
+  let base := basis.annualIBC
+  let amount ← match assessment.tax with
+    | "Pension contribution (employer)" => some (if year == 2026 then Y2026.Social.pensionEmp26 base else Social.pensionEmp base)
+    | "Health contribution (employer)" => basis.healthExempt.map fun exempt =>
+      if exempt then 0 else divR .down (850 * base) BP -- Ley 100 art. 204: «a cargo del empleador será del 8.5%».
+    | "ARL premium (employer, class I)" => some (if year == 2026 then Y2026.Social.arlEmp26 base else Social.arlEmp base)
+    | _ => return assessment
+  let statute := assessment.statute ++ "; CST arts. 127–128; Ley 1393/2010 art. 30; Decreto 1295/1994 art. 17; annualised monthly contribution base"
+  return { assessment with base, gross := amount, due := amount, statute }
+
 def pensionFamily (f : Family) : Family :=
   { f with run := fun args g ts =>
       let events := oldAgePensionerEvents g
-      (f.run args g ts).map fun assessment =>
+      let allocations := allocationBases g
+      (f.run args g ts).filterMap fun assessment =>
         if assessment.tax == "Pension contribution (employer)" && events.contains assessment.event then
           let statute := "Ley 100 de 1993 art. 17; Ley 797 de 2003 art. 4 (cessation of mandatory employer pension)"
-          { assessment with gross := 0, credit := 0, due := 0, statute }
-        else assessment }
+          some { assessment with gross := 0, credit := 0, due := 0, statute }
+        else match allocations.lookup assessment.event with
+          | some basis => allocationCharge g.year basis assessment
+          | none => some assessment }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   let families := m.families.map fun f =>
     if f.name == CoGlobal.Social.paraF.name then family f else
     if f.name == CoGlobal.Social.sscF.name then pensionFamily f else f
   let unsupported := fun args g => m.unsupported args g ++ notes g ++
+    (allocationBases g |>.filterMap fun (event, basis) => if basis.healthExempt.isSome then none else
+      some (event ++ ": employer health uncomputed: confirm ET art. 114-1 exemption for the worker; the pension IBC is not the exemption threshold.")) ++
+    (if g.entity == .company then [] else (arrField g.household.raw "adults").toList.zipIdx.filterMap fun (record, index) =>
+      if intField record "employerPensionContribution" > 0 && ((allocationBases g).lookup s!"adult {index + 1}").isNone then
+        some (s!"adult {index + 1}: employer contribution base uses wages only; private pension allocation requires confirmed ordinary salary or qualifying nonsalary treatment (CST arts. 127–128; Ley 1393/2010 art. 30).")
+      else none) ++
     (if (oldAgePensionerEvents g).isEmpty then [] else
       ["Ley 100 art. 17: mandatory employer pension ceased for the confirmed old-age pensioner. Employee contributions, voluntary pension payments and aggregate company payroll are outside this profile."])
   { m with families, unsupported }

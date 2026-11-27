@@ -45,6 +45,14 @@ def terminationPriorReady (a : Json) : Bool :=
   has a "terminationPriorNormalYearArt171TaxCents" &&
   num a "terminationPriorNormalYearTaxableIncome" > 0 &&
   num a "terminationPriorNormalYearArt171TaxCents" >= 0
+/-- ONSS DmfA 2025/1 and 2026/3, Loi 29 June 1981 art. 38 §3duodecies:
+Sigedis confirms the pension-objective excess and the employer's share of the
+reference-year acquired-reserve increase; the current premium is a different base. -/
+def pensionReserveReady (a : Json) : Bool :=
+  flag a "employerPensionObjectiveExceededSigedisConfirmed" &&
+  flag a "employerPensionReserveIncreaseShareSigedisConfirmed" &&
+  has a "employerPensionReserveIncreaseShare" &&
+  num a "employerPensionReserveIncreaseShare" >= 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -515,7 +523,10 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
         m.unsupported args g ++
         (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
             num a "terminationPayment" > 0 && !terminationPriorReady a) then [] else
-          ["Termination-payment income tax: CIR92 art171(5)(a) requires the last earlier twelve-month professional-income year's taxable income and article-171 reference tax, plus separate-versus-global assessment; these facts are absent, amount not computed"]) }
+          ["Termination-payment income tax: CIR92 art171(5)(a) requires the last earlier twelve-month professional-income year's taxable income and article-171 reference tax, plus separate-versus-global assessment; these facts are absent, amount not computed"]) ++
+        (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
+            num a "employerPensionReserveIncreaseShare" > 0 && !pensionReserveReady a) then [] else
+          ["Additional employer pension contribution: Loi29June1981 art38§3duodecies requires Sigedis-confirmed pension-objective excess and employer reserve-increase share; current premium alone is not the base, amount not computed"]) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -606,6 +617,16 @@ def rules25 : List Rule := [
   { key := "employerPensionContribution", who := .adult, name := "Cotisation spéciale sur les versements patronaux de pension complémentaire",
     statute := "CIR 92 art. 38 § 1 al. 1 18° (non imposables); loi du 29 juin 1981 art. 38 § 3ter (cotisation spéciale de 8,86 %)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [.levy .sscEmployer .employer .social "Cotisation spéciale 8,86 %" 886] },
+  -- Loi du 29 juin 1981 art. 38 §3duodecies; ONSS DmfA 2025/1:
+  -- «En cas de dépassement de cet objectif de pension, l'employeur est
+  -- redevable d'une cotisation de 3 % sur sa part dans l'augmentation des
+  -- réserves acquises». Official https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-1/instructions/special_contributions/other_specialcontributions/high-extra-legal-pensions.html
+  -- held SHA256 b4fa60805e59d6668310cd1947c9eeef39a1184b55a33483be4126c8f93e3507.
+  { key := "employerPensionReserveIncreaseShare", who := .adult,
+    name := "Cotisation additionnelle sur réserves de pension complémentaire",
+    statute := "L29June1981art38§3duodecies;ONSS DmfA2025/1:3% of Sigedis-confirmed employer share of acquired-reserve increase when pension objective exceeded;separate from art38§3ter premium levy",
+    taxable := fun a _ => if pensionReserveReady a then num a "employerPensionReserveIncreaseShare" else 0,
+    acts := [.levy .sscEmployer .employer .social "Cotisation additionnelle sur réserves de pension complémentaire" 300] },
   { key := "childEarnings", who := .child, name := "Impôt et cotisations de l'enfant sur sa rémunération",
     statute := "CIR 92 art. 3 (habitants du Royaume), art. 31 (rémunérations des travailleurs)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
@@ -616,6 +637,14 @@ def rules26 : List Rule :=
       { r with
         statute := "CIR92art36§2;SPF Finances Voitures de société income2026/AI2027: «1.690 euros par an» for a car provided all year, CO2refpetrol70g/diesel58g; official public page captured27Nov2026 SHA256 b5a29941f2bbb2d78176f5c6d0ed3418ba269cc1d233634e5180dcc1a0d85bde"
         taxable := fun a _ => companyCarBenefit 1690 70 58 a }
+    else if r.key == "employerPensionReserveIncreaseShare" then
+      -- ONSS DmfA 2026/3: «À partir de l'année de cotisation 2026,
+      -- le taux de 3% s'élève à 12,50%». Official held
+      -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/special_contributions/other_specialcontributions/high-extra-legal-pensions.html
+      -- SHA256 b0a26af6efe43c08c3e08af8c3c9b9e35a03fd8b54a2e44cf249213307f281ee.
+      { r with
+        statute := "L29June1981art38§3duodecies;ONSS DmfA2026/3:12.50% of Sigedis-confirmed employer share of acquired-reserve increase when pension objective exceeded;separate from art38§3ter premium levy"
+        acts := [.levy .sscEmployer .employer .social "Cotisation additionnelle sur réserves de pension complémentaire" 1250] }
     else r
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []

@@ -61,7 +61,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "Not levied in 2026: Deloitte Honduras Highlights 2026 (updated January 2026, a 2026-reviewed guide): \"A tax applies to the total net assets of legal entities domiciled in Honduras at a rate of 1% ..." }] ++ [{ oecd := .estate, why := "4300: no inheritance, estate or gift tax in 2026: Deloitte Honduras Highlights 2026 (updated January 2026): \"There is no inheritance tax or estate tax\"; no gift tax in its complete list" }],
     notes := ["Honduras 2026: kernel 2.10.0 dated model; family statuses in HnGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => HnGlobal.F2Excise3.notes26 g ++ HnGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
+    unsupported := fun args g => HnGlobal.F2Excise3.notes26 g ++ HnGlobal.RealProperty.notes g ++ HnGlobal.Corporate.unsupported args g ++ droppedNotes args g } -- LISR art. 12(e): retain corporate lender-input conditions in 2026.
 
 def model : GlobalModel := HnGlobal.model.forYear plan
 

@@ -40,14 +40,6 @@ def vat : Vat :=
 
 def vatStatute : String := "Ley 37/1992 art. 90 (21 %), art. 91 Uno (10 %), Dos (4 %); art. 20 Uno (exenciones)"
 
-private def basketCharge (spending : List Spend) : Charge :=
-  -- LIVA arts. 88.Uno and 90.Uno: «repercutir íntegramente el importe del impuesto»; project to whole euros only for the basket output.
-  let embedded := spending.foldl (fun total spend =>
-    let rate := vat.rateOf spend.good
-    total + ((pos spend.amount * rate : Int) : Rat) / ((BP + rate : Int) : Rat)) (0 : Rat)
-  charge .vat vat.name (isum (spending.map (·.amount))) id (fun _ => embedded.floor)
-    (event := "basket") (bearer := .consumer) (statute := vatStatute)
-
 def excise : Excise :=
   { rates := [
       { good := .petrol, name := "Impuesto sobre Hidrocarburos (gasolina)", perUnitNum := 47269, perUnitDen := 100000, statute := "Ley 38/1992 art. 50.1 epígrafe 1.2.2: 400,69 + 72 EUR / 1.000 l" },
@@ -122,7 +114,7 @@ def esAnnualAdjustment (g : CanonGlobal) : List Charge :=
 def families : List Family :=
   [{ name := "5111 IVA, 5121 IIEE", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [basketCharge g.consumption])
+       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g

@@ -467,7 +467,7 @@ private def missingMunicipalAssessment (g : CanonGlobal) : Bool :=
   !g.companyOnly && (adults g).zipIdx.any fun (adult, index) =>
     let missingRate := !(adult.getObjValAs? Int "nhiIncomeRateBp").isOk
     let retired := intField adult "wages" == 0 &&
-      ((adult.getObjValAs? Nat "age").toOption.any (· < 75)) &&
+      !((adult.getObjValAs? Nat "age").toOption.any (· ≥ 75)) && -- 国民健康保険法5・6・76・81: unknown age is not proof of exclusion.
       ["pension", "retirementAllowance", "retirementLumpSum", "terminationPayment"].any (fun key => intField adult key > 0)
     (legacy && missingRate && !insuredEmployee adult && !dependentSpouse g index adult) ||
       (retired && (!legacy || missingRate))
@@ -476,7 +476,7 @@ def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
   if !nhiShinjukuPresent g then
     -- 国民健康保険法5,6,76(1),81: omitted municipal facts do not establish a zero premium or a payroll liability.
     if missingMunicipalAssessment g then
-      ["Municipal National Health Insurance unassessed: current retirement receipts or the nationalInsurance flag do not establish municipal coverage or a zero premium. Supply membership and exclusions, municipality and premium-versus-tax choice, fiscal membership period, household and prior-year assessment/relief records. A complete Shinjuku premium is a household assessment (OECD 2300), not employee payroll (2100)."]
+      ["Municipal National Health Insurance unassessed: current retirement receipts or the nationalInsurance flag do not establish municipal coverage or a zero premium. Supply age, membership and exclusions, municipality and premium-versus-tax choice, fiscal membership period, household and prior-year assessment/relief records. A complete Shinjuku premium is a household assessment (OECD 2300), not employee payroll (2100)."]
     else []
   else
   if nhiShinjukuUnemploymentPresent (nhiShinjukuRaw g) then
