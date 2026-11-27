@@ -188,12 +188,9 @@ def HH.fam2 (h : HH) : Bool := h.kids.length ≥ 2 && h.biSum ≤ h.yp.madFam2Li
 /-- Art. 4 for an individual return of adult `i` (prorated "por partes iguales" when both parents live with the
 child); art. 18.1 limits. -/
 def HH.nacInd (h : HH) (i : Nat) : Int :=
-  -- DLeg 1/2010 art. 4: "por partes iguales" only when both parents qualify;
-  -- sole qualifying parent takes the full deduction (the other is above madLimInd)
   let full := h.yp.madNacimiento * h.under3
   if h.biOf i ≤ h.yp.madLimInd && h.biSum ≤ h.yp.madLimUnidad then
-    let otherQual := (List.range h.n).any (fun j => j != i && h.biOf j ≤ h.yp.madLimInd)
-    if otherQual then share h.n i full else full
+    share h.n i full -- Madrid DLeg 1/2010 art. 4.3: «se prorrateará por partes iguales».
   else 0
 
 def HH.nacJoint (h : HH) : Int :=

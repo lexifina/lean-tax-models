@@ -17,7 +17,10 @@ namespace VnGlobal.Social
 open TaxKernel TaxKernel.Global
 
 /-- A region from 1 to 4 declares ordinary Vietnamese employees insured for
-all twelve months of 2025 under employer-set salaries (Employment Law38/2013 art58(2)), with the supplied salary being the assessable salary.
+all twelve months of 2025, with the supplied salary being the assessable salary.
+Company wages use employer-set salaries (Employment Law38/2013 art58(2));
+household wages use that regional default unless the final applicable UI ceiling
+is supplied, including insured state-set pay under art58(1).
 The regional classification and any approved reduced accident rate are final
 facts, uniform across the workforce. Partial periods and salary floors are not
 resolved by this profile. -/
@@ -51,6 +54,10 @@ def ordinaryCharges2025 (g : CanonGlobal) (w : Int) (n : Nat)
     (event : String) (bearer : Bearer) : List Charge :=
   if n == 0 || w <= 0 then [] else
   let accident : Int := if (g.raw.getObjValAs? Bool "vnInjuryReducedApproved").toOption.getD false then 30 else 50
+  -- EmploymentLaw38/2013 arts58(1)-(2): "hai mươi tháng lương cơ sở" or
+  -- "hai mươi tháng lương tối thiểu vùng"; a household supplies its final applicable ceiling.
+  let uiCap := if g.entity == .company then 240 * regionalMinimum2025 g
+    else 12 * ((explicitUiCapMonthly g).getD (20 * regionalMinimum2025 g))
   let parts : List (String × Int × Int × String) :=
     [("BHXH sickness and maternity (employer)", 300, 561600000,
       "Law58/2014 art86(1)(a); Law41/2024 art34(1)(a)"),
@@ -60,8 +67,8 @@ def ordinaryCharges2025 (g : CanonGlobal) (w : Int) (n : Nat)
       "Law84/2015 art44; Decree58/2020 arts4,5,8,9"),
      ("BHYT health insurance (employer)", 300, 561600000,
       "HealthInsuranceLaw arts13,14; Decree146/2018 art7; Decree188/2025 art6(1)(a)"),
-     ("BHTN unemployment insurance (employer)", 100, 240 * regionalMinimum2025 g,
-      "EmploymentLaw38/2013 arts57(1)(b),58(2); Decree74/2024 art3")]
+     ("BHTN unemployment insurance (employer)", 100, uiCap,
+      "EmploymentLaw38/2013 arts57(1)(b),58(1)-(2); Decree74/2024 art3: final household UI ceiling or regional employer-set default")]
   let q := pos w / (n : Int)
   let r := pos w % (n : Int)
   parts.map fun (nm, rate, cap, citation) =>
