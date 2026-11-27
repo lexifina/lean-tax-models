@@ -147,8 +147,9 @@ def personRes (p : Person) (reliefs : Int) : Res :=
 /-- All the person's income taxes (cents): IIN at progressive, capital and rent rates, the IIN part of the
 royalty regime, the 3 % additional rate and the micro-enterprise tax. -/
 def Res.taxes (r : Res) : Int := r.iin + r.capTax + r.rentTax + r.royaltyIin + r.surtax + r.micro
-/-- All the person's contributions (cents). -/
-def Res.social (r : Res) : Int := r.vsaoi + r.solid + r.seSoc + r.royaltySoc
+/-- Social contributions (cents). The separate tax on earnings above the contribution ceiling is reported
+in `solidarityTaxEmployee` (Solidaritātes nodokļa likums, 3. pants). -/
+def Res.social (r : Res) : Int := r.vsaoi + r.seSoc + r.royaltySoc
 
 /-- Monthly withholding on wages (IIN 15. panta 3. daļa, 12. panta 1. daļa, 13. panta 1.2 daļa, 10. panta 2. daļa:
 the month's own contributions are deducted), salary paid in 12 equal months, tax book at this employer. -/

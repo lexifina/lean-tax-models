@@ -59,11 +59,14 @@ structure Person where
 /-- One person. `contrib` = annual employee social-security contributions (Ley 843 art. 25: excluded from the base);
 `invoices` = annual value of invoices presented (VAT credit at 13 %, D.S. 21531 art. 8 c) 1). -/
 def person (wage se rent contrib invoices : Int) : Person :=
-  let monthlyWage := pos wage / 12
-  let monthlyContrib := pos contrib / 12
   let isEmployee := wage > 0
-  let monthlyBase := if isEmployee then pos (monthlyWage - monthlyContrib - mniSMN * smn) else 0
-  let baseYear := 12 * monthlyBase
+  -- D.S. 21531 art. 8 a)-b), operative in 2026: "La diferencia entre los ingresos
+  -- y las deducciones ... constituye la base"; retain fractional monthly values.
+  -- Official SIN compilation 31 October 2026:
+  -- https://www.impuestos.gob.bo/wp-content/uploads/2026/11/1.-LEY-N%C2%B0-843-10-26.pdf
+  -- SHA256 0214cc99697f77fa8b51d4531e3c6bc36dc061518da16ff745adedbf1e813c92.
+  -- Equal-month annual ordinary dependent wages; diplomatic additional deduction not modelled.
+  let baseYear := if isEmployee then pos (pos wage - pos contrib - 12 * mniSMN * smn) else 0
   let taxBefore := divR .halfUp (baseYear * rcivaRate) BP
   -- Y2026: the credit on creditSMNs (1) SMN, the minimum (art. 26 I) stays mniSMN (2) SMN
   let creditSMN := if isEmployee then 12 * divR .halfUp (creditSMNs * smn * rcivaRate) BP else 0

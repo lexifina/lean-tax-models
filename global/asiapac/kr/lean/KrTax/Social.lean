@@ -32,8 +32,17 @@ def pensionEmployee (age : Nat) (wages : Int) (y : Int := 2025) : Int :=
     6 * mulDiv (pensionBase f1 c1 m) pensionRatePermille 1000
       + 6 * mulDiv (pensionBase f2 c2 m) pensionRatePermille 1000
 
-def healthEmployee (wages : Int) : Int := mulDiv (pos wages) healthRateTotal 20000
-def ltcEmployee (wages : Int) : Int := mulDiv (pos wages) ltcRatePpm 2000000
+/-- 2025 월별 보험료액 상한 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제1호·제2호, 2024.12.30 개정, 2025.01.01 시행;
+    "1. 직장가입자의 보수월액보험료 : 9,008,340원" [근로자 부담 4,504,170원/월 = 연 54,050,040원],
+    "2. 직장가입자의 소득월액 보험료 및 지역가입자의 월별 보험료액 : 4,504,170원" [연 54,050,040원];
+    
+    sha256 `ab49085eb99c85c04e31187e2cf2206d8f243041a0fa4882982cb8f9492c0a28`). -/
+def healthCapAnnual2025 : Int := 12 * 4504170
+
+/-- 2025 employee 건강보험료 (국민건강보험법 §69④·⑥, 시행령 §32·§44①, 보건복지부고시 제2024-289호 제2조 제1호). -/
+def healthEmployee (wages : Int) : Int := min (mulDiv (pos wages) healthRateTotal 20000) healthCapAnnual2025
+/-- 2025 employee 장기요양보험료 (노인장기요양보험법 §9①, 시행령 §4: 건강보험료 × 0.9182% / 7.09%). -/
+def ltcEmployee (wages : Int) : Int := mulDiv (healthEmployee wages) ltcRatePpm (healthRateTotal * 100)
 def employmentEmployee (wages : Int) : Int := mulDiv (pos wages) empRatePermille 2000
 
 /-- Tax years 2022–2023 (tests round 5). 국민건강보험법 시행령 §44①: "1만분의 699" in the version in force from
@@ -45,10 +54,14 @@ before: the same decree (제32302호, 2021. 12. 31.) as in force on 2022-01-01 (
 `refs/lawgo/고용보험_및_산업재해보상보험의_보험료징수_등에_관한_법률_시행령_32302.txt`): §12①2 "실업급여의 보험료율: 1천분의
 16"; 부칙 제2조 applies the new rate from the monthly premium of July 2022. -/
 def healthEmployeeY (y : Int) (wages : Int) : Int :=
-  if y = 2022 then mulDiv (pos wages) 699 20000 else healthEmployee wages
+  if y = 2022 then mulDiv (pos wages) 699 20000
+  else if y = 2025 then healthEmployee wages
+  else mulDiv (pos wages) healthRateTotal 20000
 def ltcEmployeeY (y : Int) (wages : Int) : Int :=
-  if y = 2022 then mulDiv (healthEmployeeY 2022 wages) 1227 10000 else if y = 2023 then mulDiv (pos wages) 9082 2000000
-  else ltcEmployee wages
+  if y = 2022 then mulDiv (healthEmployeeY 2022 wages) 1227 10000
+  else if y = 2023 then mulDiv (pos wages) 9082 2000000
+  else if y = 2025 then ltcEmployee wages
+  else mulDiv (pos wages) ltcRatePpm 2000000
 def employmentEmployeeY (y : Int) (wages : Int) : Int :=
   if y = 2022 then mulDiv (pos wages) 16 4000 + mulDiv (pos wages) 18 4000 else employmentEmployee wages
 
@@ -60,7 +73,10 @@ def pensionSelf (age : Nat) (biz : Int) : Int :=
     6 * mulDiv (pensionBase pensionFloorH1 pensionCeilH1 m) (2 * pensionRatePermille) 1000
       + 6 * mulDiv (pensionBase pensionFloorH2 pensionCeilH2 m) (2 * pensionRatePermille) 1000
 
-def healthSelf (biz : Int) : Int := mulDiv (pos biz) healthRateTotal 10000 + mulDiv (pos biz) ltcRatePpm 1000000
+/-- 2025 지역가입자 건강보험료 + 장기요양보험료 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
+def healthSelf (biz : Int) : Int :=
+  let h := min (mulDiv (pos biz) healthRateTotal 10000) healthCapAnnual2025
+  h + mulDiv h ltcRatePpm (healthRateTotal * 100)
 
 structure SocialOut where
   pension : Int
@@ -79,8 +95,10 @@ exceeds 1천만원, then in full; 사업소득 in full; 연금 at 100분의 50 (
 def nhiOtherIncome (biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + (if fin > 10000000 then fin else 0)
 
-/-- 보수 외 소득월액보험료 of an employee on other income `x` above 연간 2천만원 (국민건강보험법 §71①, 시행령 §41④). -/
-def healthOnOther (x : Int) : Int := mulDiv (pos (x - 20000000)) (healthRateTotal * 100 + ltcRatePpm) 1000000
+/-- 2025 보수 외 소득월액보험료 + 장기요양보험료 of an employee on other income `x` above 연간 2천만원 (국민건강보험법 §71①·§69⑥, 시행령 §41④·§32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
+def healthOnOther (x : Int) : Int :=
+  let h := min (mulDiv (pos (x - 20000000)) healthRateTotal 10000) healthCapAnnual2025
+  h + mulDiv h ltcRatePpm (healthRateTotal * 100)
 /-- The premiums deductible under ITA §52① (건강·장기요양·고용, employee share only). -/
 def SocialOut.special (s : SocialOut) (employee : Bool) : Int := if employee then s.health + s.ltc + s.employment else 0
 

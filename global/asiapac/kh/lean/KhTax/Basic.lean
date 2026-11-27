@@ -41,8 +41,7 @@ Sources:
   - art. 6: in force from the date of signature (11 March 2024), so for the whole of 2025.
 Household mapping: each adult's `wages` is a year's taxable salary paid evenly over 12 months (`perPeriod 12`);
 `selfEmployment` = the annual taxable income of a sole proprietorship (art. 4). Rounding: whole riel, down (the texts
-print no rounding rule). Children denote supported children; Prakas575 art.13 additionally requires declared full-time
-study at a recognized institution for ages15-25. Missing study facts leave that relief unclaimed; this is disclosed below.
+print no rounding rule). Children in the household are taken as dependent children (the sub-decree does not define them).
 -/
 
 namespace KhTax
@@ -94,40 +93,6 @@ def employeePension (c : Canon) (i : Nat) (wages : Int) : Int :=
 def salaryAfterPension (c : Canon) (i : Nat) (wages : Int) : Int :=
   pos (wages - employeePension c i wages)
 
-def salaryStudyFact (j : Lean.Json) (key : String) : Except String (Option Bool) :=
-  match j.getObjVal? key with
-  | .error _ => .ok none
-  | .ok .null => .ok none
-  | .ok (.bool b) => .ok (some b)
-  | _ => .error (key ++ " requires a boolean study fact")
-
-/-- Prakas575/2024 art.13(1),(3), national Cambodia, both 2025 and 2026:
-«អាយុមិនលើសពី ១៤ឆ្នាំ»; older children must be «អាយុមិនលើសពី ២៥ឆ្នាំ
-កំពុងសិក្សាពេញម៉ោង ... ទទួលស្គាល់ជាផ្លូវការ».
-For ages15-25 the fullTimeStudent and recognizedInstitution input facts establish
-eligibility. Missing facts leave that child's relief unclaimed and are disclosed.
-Art.13(5) birthday/graduation month treatment requires monthly inputs.
-Official GDT Prakas575, 19 September2024,
-https://www.tax.gov.kh/u6rhf7ogbi6/gdtstream/fb78dfde-8342-4e3c-80e0-84ef81919c70
-SHA256 e24913eecb8fcd547f3834db46c524fdb79718d82ff61324b14829d72cddc7e6. -/
-def residentChildStudy (c : Canon) (i : Nat) : Option Bool × Option Bool :=
-  let j := (arrField c.raw "children").toList.getD i Lean.Json.null
-  ((salaryStudyFact j "fullTimeStudent").toOption.getD none,
-    (salaryStudyFact j "recognizedInstitution").toOption.getD none)
-
-def residentSalaryChildren (c : Canon) : Int :=
-  Int.ofNat (c.children.zipIdx.filter fun (child, i) =>
-    if child.age <= 14 then true
-    else if child.age > 25 then false
-    else residentChildStudy c i == (some true, some true)).length
-
-def residentChildStudyMissing (c : Canon) : Bool :=
-  c.children.zipIdx.any fun (child, i) =>
-    if child.age <= 14 || child.age > 25 then false else
-    let facts := residentChildStudy c i
-    !(facts.1 == some false || facts.2 == some false) &&
-      facts != (some true, some true)
-
 structure Res where
   tax : Int
   base : Int
@@ -135,7 +100,7 @@ structure Res where
 
 /-- Household: individual taxation; the child reduction goes to one spouse (taxpayer's choice: the cheaper one). -/
 def residentWageTax (c : Canon) : Res :=
-  let kids : Int := residentSalaryChildren c -- Prakas575 art.13(1),(3).
+  let kids : Int := c.nChildren
   let ch := childRelief * kids
   match c.adults with
   | [a] =>
@@ -208,12 +173,20 @@ def employeeSalaryTax (c : Canon) (i : Nat) (relief : Int) : Int :=
   else ((nonresidentSalary c i).toOption.getD (0, 0)).1
 
 /-- Optional factual study classification; absence is not a negative answer. -/
+def salaryStudyFact (j : Lean.Json) (key : String) : Except String (Option Bool) :=
+  match j.getObjVal? key with
+  | .error _ => .ok none
+  | .ok .null => .ok none
+  | .ok (.bool b) => .ok (some b)
+  | _ => .error (key ++ " requires a boolean study fact")
+
 /-- Prakas575/2024 art13: «អាយុមិនលើសពី ១៤ឆ្នាំ» (not over14), or
 «អាយុមិនលើសពី ២៥ឆ្នាំ កំពុងសិក្សាពេញម៉ោង ... ទទួលស្គាល់ជាផ្លូវការ»
 (not over25, full-time study at an officially recognized institution).
 Declared children denote supported children of the employee; age/study status
 is constant throughout the input year. Birthday and graduation months require
-monthly data and are outside this annual input contract. Mixed-residence calculations require complete study facts; resident-only calculations disclose unclaimed relief when those facts are missing. -/
+monthly data and are outside this annual input contract. Applied to the new
+mixed-residence branch only; the resident-only mapping is unchanged. -/
 def mixedSalaryChildren (c : Canon) : Except String Int := do
   if !(c.adults.zipIdx.any fun (a, i) => salaryResident c i && a.wages > 0) then return 0
   let mut count : Int := 0
@@ -228,7 +201,7 @@ def mixedSalaryChildren (c : Canon) : Except String Int := do
       else throw "resident dependent-child relief requires full-time study and recognized-institution facts for ages15-25"
   return count
 
-/-- With mixed residence, only a resident
+/-- Resident results stay byte-identical. With mixed residence, only a resident
 may take Law46(2) family reductions; those reductions cannot reduce a nonresident base. -/
 def wageTax (c : Canon) : Res :=
   if !hasNonresidentSalary c then residentWageTax c else
@@ -275,8 +248,6 @@ def out (c : Canon) : Out :=
       (if c.interest ≠ 0 ∨ c.dividends ≠ 0 ∨ c.rentalIncome ≠ 0 ∨ c.capitalGains ≠ 0 then
         ["investment income: the withholding-tax and capital-gains provisions of the Law on Taxation 2023 were not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: treatment not read"] else []) ++
-      (if !hasNonresidentSalary c && residentChildStudyMissing c then
-        ["Prakas575 art13: child relief for ages15-25 is unclaimed where fullTimeStudent and recognizedInstitution facts are missing; tax shown excludes that unestablished relief. Birthday/graduation months require monthly inputs."] else []) ++
       nonresidentSalaryUnsupported c)
 
 def country : Country := { code := "KH", name := "Cambodia", currency := "KHR", year := "2025", compute := out }

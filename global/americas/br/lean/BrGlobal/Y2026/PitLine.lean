@@ -15,7 +15,7 @@ Written for tax year 2026 from the 1.x model `BrTax` (vendored, not edited), reu
 ): 7,5 % to 1.621,00; 9 % to 2.902,84; 12 % to 4.354,27; 14 % to 8.475,55 (teto) (`inss26`, RESUME 9).
 * Lei 15.270/2025, new Lei 9.250 art. 6º-A: “montante superior a R$ 50.000,00 ... em um mesmo mês ... à alíquota de 10% ... sobre o total”.
   Complete 2026 payer-month withholding is an optional Cover family; a bare aggregate dividend is not enough.
-  The annual minimum IRPFM (art. 16-A) and its withholding credit remain uncomputed. -/
+  The annual minimum IRPFM (art. 16-A), art. 16-B reducer and art. 6º-A advance credit/refund are modelled as an optional Cover family (`brIrpfmAnnual`). -/
 
 namespace BrGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean

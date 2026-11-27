@@ -25,7 +25,17 @@ def person25 (wage se rent contrib invoices : Int) : Person :=
   -- SHA256 c4ccdc354a0c1626967e4e2b90f68df3f32a70d84abf6f2b74f1988f86bd653a.
   -- Scope: dependent wage (modelled); invoice credit separate input; monthly carry/UFV not changed.
   let cr := if wage > 0 then divR .halfUp ((4 * 2 + 8 * 1) * smn * rcivaRate) BP else 0
-  { p with creditSMN := cr, wageTax := pos (p.taxBeforeCredits - cr - p.creditInvoices) }
+  -- D.S. 21531 art. 8 a)-b): "total de pagos o acreditaciones mensuales";
+  -- "La diferencia entre los ingresos y las deducciones ... constituye la base".
+  -- Equal-month annual inputs: retain all wage/contribution units before final output rounding.
+  -- SIN compilation 31 October 2026, DS 21531 art. 8 (same base clause in 2023 text):
+  -- https://www.impuestos.gob.bo/wp-content/uploads/2026/11/1.-LEY-N%C2%B0-843-10-26.pdf
+  -- SHA256 0214cc99697f77fa8b51d4531e3c6bc36dc061518da16ff745adedbf1e813c92.
+  -- Ordinary domestic dependent wages modelled; equal monthly pay assumed;
+  -- diplomatic extra deduction and monthly UFV balances not modelled.
+  let baseYear := if wage > 0 then pos (pos wage - pos contrib - 12 * mniSMN * smn) else 0
+  let taxBefore := divR .halfUp (baseYear * rcivaRate) BP
+  { p with baseYear := baseYear, taxBeforeCredits := taxBefore, creditSMN := cr, wageTax := pos (taxBefore - cr - p.creditInvoices) }
 
 def noteSMN : String :=
   "credit D.S. 21531 art. 8 c) 2: 13 % of 2 SMN a month January-April 2025, of 1 SMN from May 2025 (D.S. 5383 disposicion adicional unica)"

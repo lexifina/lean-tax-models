@@ -81,7 +81,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "Receita Federal Tabelas 2026 (annual table ano-calendario 2026); Lei 9.250 art. 11-A reducao anual and art. 10 X desconto simplificado 17.640,00 (Lei 15.270/2025); Y2026/PitLine.lean; INSS employee bands 2026 not read (2025 bands), dividend retention and IRPFM not modelled: B",
+    pit := .line (fun args c => pitLine26 args c.raw) "Receita Federal Tabelas 2026 (annual table ano-calendario 2026); Lei 9.250 art. 11-A reducao anual and art. 10 X desconto simplificado 17.640,00 (Lei 15.270/2025); Portaria Interministerial MPS/MF 13/2026 INSS employee bands 2026 (Y2026/PitLine.lean); Lei 9.250 arts. 6º-A, 16-A and 16-B dividend withholding, annual minimum IRPFM and reducer modelled on complete optional inputs (Cover.lean)",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "PwC WWTS Brazil (pages last reviewed 23.9.2026): there are no net wealth/worth taxes in Brazil (the federal large-fortunes tax of Constituicao art. 153 VII has never been instituted), as in the 20 ..." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, BRA, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribuicao de melhoria yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["Brazil 2026: kernel 2.10.0 dated model; family statuses in BrGlobal/Y2026/Model.lean"],
