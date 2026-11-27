@@ -250,11 +250,44 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
         (statute := st)
 
+/-- AR n°38 du 27.07.1967 art.12 §1: «Les cotisations ainsi établies sont dues,
+même s'il n'a pas été réalisé de bénéfices ... pour l'année de cotisation».
+Official Justel consolidation captured 26.11.2026:
+https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&numac_search=1967072702
+SHA256 e635aa0cbe948cd38b3c94d0490b399b74c3031439396d51b28e3ffb9e2d7009.
+INASTI, Cotisations 2026 pp.2–3, continuing «Indépendant en activité
+principale», definitive 2026: «20,50 % ... sur un revenu minimum de 17.374,08
+EUR» and «cotisation trimestrielle minimum 890,42». Four full quarters give
+EUR3,561.68, rounded to EUR3,562 in Global Charge whole-euro fields.
+https://www.rsvz-inasti.fgov.be/sites/rsvz/files/2024-01/folder_cotisations_sociales.pdf
+SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148.
+The explicit input flag certifies continuing principal activity during all
+four 2026 quarters, no starter, secondary, student or pension status, and no
+reduced payment decision. Only a one-adult, no-wage, no-pension profile below
+the indexed floor is covered. This is definitive liability before fund fees;
+actual 2026 payments and PIT deductibility are separate inputs not inferred. -/
+def principalIndependentCharges (g : CanonGlobal) : List Charge :=
+  let confirmed := (g.raw.getObjValAs? Bool
+    "bePrincipalIndependentContinuingFourQuartersConfirmed").toOption.getD false
+  if g.year != 2026 || g.entity == .company || !confirmed then [] else
+  match g.household.adults with
+  | [a] =>
+    if a.selfEmployment > 0 && a.selfEmployment <= 17374 &&
+       a.wages == 0 && a.pension == 0 then
+      [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
+        a.selfEmployment id (fun _ => 3562)
+        (event := "four complete 2026 quarters") (level := .social)
+        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:principal minimum EUR890.42 per quarter, indexed floor EUR17374.08; certified continuing status; fund fees excluded")]
+    else []
+  | _ => []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges g ++ companyCharges g },
+   { name := "2300 principal independent contributions", covers := [.sscSelf],
+     run := fun args g prev => principalIndependentCharges g }]
 
 def absent : List Absent :=
   []

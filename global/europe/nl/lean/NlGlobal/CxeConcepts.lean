@@ -65,6 +65,8 @@ structure Part where
 /-- IP regime: share of the qualifying income (times the nexus fraction) taken out of the base, by tiers of income -/
 structure Ip where
   tiers : List (Int × Int)
+  /-- Exact exempt share where the statute specifies a fraction rather than a rounded rate. -/
+  exactExempt : Option (Int × Int) := none
   nexus : Bool := true
   statute : String
 /-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`) -/
@@ -289,7 +291,12 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let eIp := match p.ip with
     | some r => if has co "ipRegimeIncome" then
         let nx := if r.nexus && has co "ipNexusBp" then max 0 (min 10000 (num co "ipNexusBp")) else 10000
-        tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
+        match r.exactExempt with
+        | some (n, d) =>
+          -- Wet Vpb12b/12bb: apply the exact share to the nexus-qualified benefit,
+          -- then retain the existing whole-euro downward rounding convention.
+          divR .down (pos (num co "ipRegimeIncome") * nx * n) (10000 * d)
+        | none => tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
       else 0
     | none => 0
   let eTon := match p.ton with
@@ -461,7 +468,12 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 def params : P :=
   { div := some { tiers := [(500, (-1), 0, 10000)], statute := "Wet Vpb 1969 art. 13 lid 1-2 (deelnemingsvrijstelling: deelneming van ten minste 5 % van het nominaal gestorte kapitaal; geen bezitsduur)" },
     gain := some { tiers := [(500, (-1), 0, 10000)], statute := "Wet Vpb 1969 art. 13 lid 1-2 (deelnemingsvrijstelling, ook voor vervreemdingsvoordelen; deelneming van ten minste 5 %)" },
-    ip := some { tiers := [((-1), 6511)], statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
+    -- Wet Vpb12b: "in aanmerking genomen voor 9/H gedeelte";
+    -- art22, 2025/2026: "25,8%". In basis points H=2580 and 9%=900.
+    -- Eligible self-developed positive benefits, election, nexus and cost threshold
+    -- remain the declared input classification; this repairs only the fraction.
+    -- Dated official URLs, originals and full SHA256: ownnl/X74_innovation_law.json.
+    ip := some { tiers := [], exactExempt := some (2580 - 900, 2580), statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
     ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, statute := "Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
     grp := some { minStakeBp := 9500, statute := "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)" },
     reit := some { minDistBp := 10000, statute := "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)", noDomesticProperty := true },
@@ -473,7 +485,12 @@ def params : P :=
 def params26 : P :=
   { div := some { tiers := [(500, (-1), 0, 10000)], statute := "Wet Vpb 1969 art. 13 lid 1-2 (deelnemingsvrijstelling: deelneming van ten minste 5 % van het nominaal gestorte kapitaal; geen bezitsduur)" },
     gain := some { tiers := [(500, (-1), 0, 10000)], statute := "Wet Vpb 1969 art. 13 lid 1-2 (deelnemingsvrijstelling, ook voor vervreemdingsvoordelen; deelneming van ten minste 5 %)" },
-    ip := some { tiers := [((-1), 6511)], statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
+    -- Wet Vpb12b: "in aanmerking genomen voor 9/H gedeelte";
+    -- art22, 2025/2026: "25,8%". In basis points H=2580 and 9%=900.
+    -- Eligible self-developed positive benefits, election, nexus and cost threshold
+    -- remain the declared input classification; this repairs only the fraction.
+    -- Dated official URLs, originals and full SHA256: ownnl/X74_innovation_law.json.
+    ip := some { tiers := [], exactExempt := some (2580 - 900, 2580), statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
     ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, statute := "Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
     grp := some { minStakeBp := 9500, statute := "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)" },
     reit := some { minDistBp := 10000, statute := "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)", noDomesticProperty := true },
@@ -487,7 +504,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shareGain\":265500,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 265500 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shareGain\":265500,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"ipRegimeIncome\":354000,\"ipNexusBp\":8000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 184391 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"ipRegimeIncome\":354000,\"ipNexusBp\":8000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 184409 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shippingProfit\":531000,\"netTonnage\":30000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 531000 && (deltas params g).2.1 == 54684 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"groupLossClaimed\":265500,\"groupStakeBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 265500 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 885000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)

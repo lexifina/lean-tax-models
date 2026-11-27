@@ -5,6 +5,13 @@ import SkTax.Household
 
 Amounts in the contract are whole euros; the model computes in cents and reports euros rounded by § 47 (and the cent
 values in `detail`). Slovak-only optional input fields:
+* per adult social: `skSocialHistory` object (2025/2026, ZSP461/2003§139(2)):
+  `earlierProfit` is the adjusted pre-contribution base of year−2; `priorProfit` and
+  `priorReceipts` are the adjusted pre-contribution base and actual receipts of year−1, inEUR;
+  `insuredJanuary` is actual compulsory insurance at year start; `extendedReturn` (defaultfalse)
+  states the extended filing deadline. Ordinary adult proprietor active throughout the year,
+  no interruptions or pension/disability exception; wages retain the even-month profile.
+  Incomplete history gives an explicitly disclosed steady-income estimate.
 * per adult: `skReceipts` (§ 6 ods. 1, 2 receipts, €), `skExpenses` (actual expenses, €; without it the § 6 ods. 10
   paušálne výdavky 60 % up to 20 000 € are used); without `skReceipts`, `selfEmployment` is the profit before
   contributions and also stands for the receipts; `skDds` (§ 11 ods. 8 contributions);
