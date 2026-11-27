@@ -53,11 +53,13 @@ private def listedShareFamily26 : Family :=
   let family := EsGlobal.Cover.wrapFam 2026 (EsGlobal.F3Stack0.famOf savingsModel26 listedShareRules26)
   let property := EsGlobal.F3Stack0.famOf savingsModel26 propertyRules26
   { family with run := fun args global previous =>
+      let global := (EsGlobal.F3Stack0.quotedShares? global).getD global -- LIRPF art. 37.1(a): value the lot before the gain/loss scope check.
       match EsGlobal.F3Stack0.ordinaryProperty? global with
       | some valued => property.run args valued previous -- LIRPF art. 46(b): «transmisiones de elementos patrimoniales».
       | none => if listedShareScope26 args global then family.run args global previous else [] }
 
 private def listedShareNotes26 (args : List String) (global : CanonGlobal) : List String :=
+  let global := (EsGlobal.F3Stack0.quotedShares? global).getD global
   if let some valued := EsGlobal.F3Stack0.ordinaryProperty? global then
     stackUnknown savingsModel26.pit savingsModel26.route propertyRules26 args valued
   else

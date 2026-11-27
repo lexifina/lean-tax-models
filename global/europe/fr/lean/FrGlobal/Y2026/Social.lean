@@ -291,6 +291,7 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   FrGlobal.Social.unsupported args g
+  ++ FrGlobal.Social.payrollReferenceIssues smicAn26Cents g
   ++ (if g.entity != .company && boolField g.raw "frMicroEligible" then
     ["FR2300 micro-social: final eligibility and activity inputs describe one metropolitan enterprise without the minimum-contribution election; annual turnover is aggregated once, actual monthly/quarterly receipts and mixed/special activities are not represented; legacy PIT profit is a separate input"] ++
     (if boolField g.raw "frMicroAcre" then

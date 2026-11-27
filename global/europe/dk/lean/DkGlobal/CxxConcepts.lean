@@ -25,7 +25,8 @@ qualifying employment income abroad is reduced proportionally. For a declared re
 (no relief under this section) or `privateFull` (the qualifying stay and permissible interruptions are established,
 private employment, no Danish-work pay included and no treaty assigning the taxing right to Denmark). For a
 fully liable resident whose only income is this salary, the latter gives full attribution, including when
-two expressly unmarried residents have only separate wages and no shared income or deductions. A single
+two expressly unmarried residents have only separate wages and no shared income or deductions. If the other
+resident's foreign salary is expressly ineligible, ordinary Danish tax remains due on that worker. A single
 resident's ordinary pension and explicitly taxable cash gifts retain their share of progressive tax on combined personal income
 when there are no ATP contributions or other deductions to allocate. With Danish wages as well, the
 ordinary working-age calculation is available while the wage deduction is linear and no job deduction arises.
@@ -259,11 +260,10 @@ private def confirmedDanishResident (adult : Json) : Bool :=
   optBool adult ["taxResident"] == some true &&
     (adult.getObjVal? "residenceCountry").toOption.getD (toJson "DK") == toJson "DK"
 
-/-- Only an expressly classified private assignment with no competing income, spouse or
-nonstandard financial facts can attribute every Danish income-tax component to the same pay. -/
-private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
+/-- Read the sole foreign salary for the requested classification without inferring eligibility from the other earner. -/
+private def soleResidentForeignPay (g : CanonGlobal) (status : String) : Option Int := do
   let [adult] := adultsJ g | none
-  guard (optStr adult ["section33AStatus"] == some "privateFull" && confirmedDanishResident adult)
+  guard (optStr adult ["section33AStatus"] == some status && confirmedDanishResident adult)
   guard (g.isLegacy && !g.household.married && g.household.children.isEmpty)
   guard (onlyFields g.raw ["id", "country", "currency", "year", "schema", "entity", "household"])
   let defaultAtp := (DKTax.paramsFor g.household.year).atpOwn
@@ -299,7 +299,7 @@ private def foreignPersonalCharge (args : List String) (g : CanonGlobal) (name :
     adults := [{ person with pension := 0, wages := 0 }]
     raw := household.raw.setObjVal! "adults" (.arr #[salaryAdult]) }
   let salaryRaw := if events.isEmpty then g.raw else g.raw.setObjVal! "transfers" (.arr #[])
-  let pay ← solePrivateForeignPay { g with household := salary, transfers := [], raw := salaryRaw }
+  let pay ← soleResidentForeignPay { g with household := salary, transfers := [], raw := salaryRaw } "privateFull"
   let combined := DKTax.ofCanon (withWages household 0 pay)
   let stacked ← combined.results.head?
   let domestic ← (DKTax.ofCanon household).results.head?
@@ -322,9 +322,13 @@ private def foreignPersonalCharge (args : List String) (g : CanonGlobal) (name :
       else "Ligningsloven § 33 A, stk. 1; C.F.4.3.1–2: qualifying private foreign salary, retaining progression on the pension")
   return { entry with gross := credit + due, credit }
 
-private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × Int)) := do
+private structure SeparateSalaries where
+  qualifying : List (Canon × Int)
+  ordinary : List (Canon × Int) := []
+
+private def separateForeignSalaries (g : CanonGlobal) : Option SeparateSalaries := do
   let household := g.household
-  if let some pay := solePrivateForeignPay g then return [(household, pay)]
+  if let some pay := soleResidentForeignPay g "privateFull" then return { qualifying := [(household, pay)] }
   let adults := adultsJ g
   if let [adult] := adults then
     -- LL § 33 A, stk. 1; PSL § 8 a, stk. 1–2: share income is not remuneration; leave its tax in the ordinary assessment.
@@ -337,17 +341,20 @@ private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × I
     let adult := adult.setObjVal! "aktie" (toJson (0 : Int))
     let raw := ((household.raw.setObjVal! "adults" (.arr #[adult])).setObjVal! "dividends" (toJson (0 : Int))).setObjVal! "capitalGains" (toJson (0 : Int))
     let salary := { household with dividends := 0, capitalGains := 0, raw }
-    let pay ← solePrivateForeignPay { g with household := salary }
-    return [(salary, pay)]
+    let pay ← soleResidentForeignPay { g with household := salary } "privateFull"
+    return { qualifying := [(salary, pay)] }
   guard (adults.length == 2 && household.adults.length == 2 && optBool household.raw ["married"] == some false)
   guard (adults.any fun adult => optStr adult ["section33AStatus"] == some "privateFull")
   let mut salaries : List (Canon × Int) := []
+  let mut ordinary : List (Canon × Int) := []
   for (person, adult) in household.adults.zip adults do
     guard (confirmedDanishResident adult)
     -- LL § 33 A, stk. 1; PSL § 10, stk. 3: another unmarried taxpayer's wages are not this person's income.
     let single := { household with adults := [person], raw := household.raw.setObjVal! "adults" (.arr #[adult]) }
-    if let some pay := solePrivateForeignPay { g with household := single } then
+    if let some pay := soleResidentForeignPay { g with household := single } "privateFull" then
       salaries := (single, pay) :: salaries
+    else if let some pay := soleResidentForeignPay { g with household := single } "ineligible" then
+      ordinary := (single, pay) :: ordinary
     else
       guard (onlyFields adult ["age", "taxResident", "residenceCountry", "wages", "atpOwn", "atpEmployer"])
       guard (optInt adult ["wages"] == some person.wages && decide (0 ≤ person.wages))
@@ -355,7 +362,7 @@ private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × I
         | .error _ => true
         | .ok value => match value.getInt? with | .ok amount => decide (0 ≤ amount) | _ => false)
   guard (!salaries.isEmpty)
-  return salaries.reverse
+  return { qualifying := salaries.reverse, ordinary := ordinary.reverse }
 
 private def ineligibleResident (adult : Json) : Bool :=
   optBool adult ["taxResident"] == some true && optStr adult ["section33AStatus"] == some "ineligible" -- LL § 33 A, stk. 1; KSL § 1
@@ -367,15 +374,19 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
     let c := g.household
     if let some personalCharge := foreignPersonalCharge args g f.name then [personalCharge] else
     if let some salaries := separateForeignSalaries g then
-      let pay := salaries.foldl (fun total salary => total + salary.2) 0
-      let gross := salaries.foldl (fun total salary =>
+      let pay := (salaries.qualifying ++ salaries.ordinary).foldl (fun total salary => total + salary.2) 0
+      let credit := salaries.qualifying.foldl (fun total salary =>
         let stacked := pit args (withWages salary.1 0 salary.2)
         let detail := stacked.getObjValD "detail"
         total + jInt detail "taxBeforeCredits" + jInt detail "kommuneKirkeGross" + jInt (stacked.getObjValD "surtaxes") "AMbidrag") 0
       -- LL § 33 A, stk. 1; C.F.4.3.1: value only the components attributable to the qualifying pay, before the allowance.
-      let entry := flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)" 0 (base := pay)
-        (statute := "Ligningsloven § 33 A, stk. 1: full proportional relief on the qualifying private foreign salary; C.F.4.3.1")
-      [{ entry with gross, credit := gross }]
+      -- LL § 33 A, stk. 1; PSL § 10, stk. 3: one unmarried relief cannot offset the other's ordinary liability.
+      let due := salaries.ordinary.foldl (fun total salary => total + jsonIncomeTax (pit args (withWages salary.1 0 salary.2))
+        - jsonIncomeTax (pit args salary.1)) 0
+      let entry := flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)" due (base := pay)
+        (statute := if salaries.ordinary.isEmpty then "Ligningsloven § 33 A, stk. 1: full proportional relief on the qualifying private foreign salary; C.F.4.3.1"
+          else "Ligningsloven § 33 A, stk. 1; PSL § 10, stk. 3: qualifying salary relieved; the other unmarried taxpayer's ineligible salary taxed separately")
+      [{ entry with gross := credit + due, credit }]
     else
     let adds := (adultsJ g).zipIdx.filterMap fun (a, i) =>
       match optInt a ["wagesForWorkAbroad"] with

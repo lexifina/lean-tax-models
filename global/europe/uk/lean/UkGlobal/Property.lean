@@ -257,9 +257,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ltt { kind := .home, price := 40000, additionalHome := true } == 2000
 
 -- FA 2003 s. 48(1)(a): SDLT (Table A and Table B) applies to land in England or Northern Ireland, not Scotland or Wales
-#guard (transferCharges { year := 2025, purchases := [{ kind := .realEstate, price := 300000, region := "Scotland" }] }).length == 0
-#guard (transferCharges { year := 2026, purchases := [{ kind := .realEstate, price := 300000, region := "Wales" }] }).length == 0
-#guard (transferCharges { year := 2025, purchases := [{ kind := .realEstate, price := 300000 }] }).length == 1
-#guard (transferCharges { year := 2026, purchases := [{ kind := .realEstate, price := 300000 }] }).length == 1
+#guard (transferCharges { (default : CanonGlobal) with year := 2025, purchases := [{ kind := .realEstate, price := 200000, region := "Scotland" }] }).length == 0
+#guard (transferCharges { (default : CanonGlobal) with year := 2026, purchases := [{ kind := .realEstate, price := 200000, region := "Wales" }] }).length == 0
+#guard (transferCharges { (default : CanonGlobal) with year := 2025, purchases := [{ kind := .realEstate, price := 200000 }] }).length == 1
+#guard (transferCharges { (default : CanonGlobal) with year := 2026, purchases := [{ kind := .realEstate, price := 200000 }] }).length == 1
 
 end UkGlobal.Property
