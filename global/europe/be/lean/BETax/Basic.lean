@@ -356,7 +356,7 @@ def compute (o : Opts) (c : Canon) : Out :=
   let movable := pctBp movableRate (divTaxable + cents c.interest)
   -- federal credits
   let wbf := sumInts (per.map fun (_, _, ba, bb, _, _) => fiscalWorkBonus ba bb P)
-  let federal := red + movable - wbf - pos0.childCredit
+  let federal := pos (red + movable - wbf) - pos0.childCredit
   -- municipal tax (art. 466): on the "impôt total" (federal + regional), less the tax on movable income (al. 2)
   let commune := pctBp communeBp (red + reg)
   -- CSSS (loi 30.03.1994 art. 108): household income = Σ taxable income, joint or individual scale

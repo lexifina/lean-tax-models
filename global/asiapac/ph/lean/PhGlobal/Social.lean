@@ -74,7 +74,7 @@ def employeesCompensation2025 (g : CanonGlobal) : List Charge :=
     let n : Int := max 1 (g.company.employees : Int)
     let w := g.company.payroll / n
     [charge .sscEmployer "Employees Compensation (SSS administered)" g.company.payroll id
-      (fun _ => n * 12 * (if salaryCredit2025 w < 15000 then 10 else 30))
+      (fun _ => n * 12 * (if salaryCredit2025 (w / 12) < 15000 then 10 else 30))
       (event := "payroll") (level := .social)
       (statute := "SSS Circular2024-006 II.A employerECcolumn,II.B(1),IV:2025 monthly10/30 percoveredemployee; equalpay")]
   else
@@ -92,7 +92,7 @@ def sssF : Family :=
       let regular := if g.entity == .company then
         if g.year != 2025 || g.company.payroll <= 0 then [] else
         let n : Int := max 1 (g.company.employees : Int)
-        let basis := n * 12 * salaryCredit2025 (g.company.payroll / n)
+        let basis := n * 12 * salaryCredit2025 (g.company.payroll / n / 12)
         [charge .sscEmployer "SSS (employer regular social security)" g.company.payroll (fun _ => basis)
           (fun b => divR .down (1000 * b) BP) (event := "payroll") (level := .social)
           (statute := "SSS Circular2024-006 II.A/II.B/IV:2025 monthlygrades andpooledMSCcap20000 percoveredemployee; equalpay; providentaccount excluded")]

@@ -20,7 +20,7 @@ def regime : CorpRegime :=
 def citStatute : String := "LISR art. 9 (30 %)"
 
 def wht : Wht :=
-  { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1000, statute := "LISR arts. 140, 164: additional 10 % on dividends" }, { kind := .interest, rateBp := 3500, statute := "LISR (DOF 01-04-2024) art. 166 fr. V: other interest, the art. 152 top rate (35 %)" }, { kind := .royalty, rateBp := 3500, statute := "LISR (DOF 01-04-2024) art. 167 párr. 4: patents, trademarks, nombres comerciales, publicidad: tasa máxima del art. 152 (35 %)" }, { kind := .services, rateBp := 2500, statute := "LISR (DOF 01-04-2024) art. 167 fr. II (technical assistance) and art. 156 (services presumed rendered in Mexico when paid to a related party): 25 %" }] }
+  { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1000, statute := "LISR arts. 140, 164: additional 10 % on dividends" }, { kind := .interest, rateBp := 3500, statute := "LISR (DOF 01-04-2024) art. 166 fr. V: other interest, the art. 152 top rate (35 %)" }, { kind := .royalty, rateBp := 2500, statute := "LISR (DOF 01-04-2024) art. 167 fr. II: regalías distintas de la fr. I y asistencia técnica: 25 % (patentes/marcas/nombres comerciales/publicidad at art. 152 top rate 35 %, not separately modelled)" }, { kind := .services, rateBp := 2500, statute := "LISR (DOF 01-04-2024) art. 167 fr. II (technical assistance) and art. 156 (services presumed rendered in Mexico when paid to a related party): 25 %" }] }
 
 def citF : Family := corpFamily "1200 Impuesto sobre la renta (personas morales)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
 
@@ -34,12 +34,12 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company) "PTU (employees' profit share, 10 %) and losses not modelled"
-  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "LISR art. 166 fr. I-IV reduced interest rates (banks 10 %, 4.9 %, reinsurers 15 %, fr. IV 21 %), the 35 % on patent and trademark royalties (art. 167) and the source rule for services rendered abroad by an unrelated provider (art. 156) not modelled"
+  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "LISR art. 166 fr. I-IV reduced interest rates (banks 10 %, 4.9 %, reinsurers 15 %, fr. IV 21 %), the source rule for services rendered abroad by an unrelated provider (art. 156) not modelled"
 
 #guard regime.citTax { profit := 1000000 } == 300000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 350000
-#guard wht.amount { kind := .royalty, amount := 1000000 } == 350000
+#guard wht.amount { kind := .royalty, amount := 1000000 } == 250000
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
 
 end MxGlobal.Corporate
