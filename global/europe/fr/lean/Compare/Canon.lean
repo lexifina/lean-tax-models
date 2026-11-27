@@ -34,7 +34,7 @@ structure Canon where
   capitalGains : Int := 0
   /-- CGI art. 200 A, 2: express global election for the progressive scale. -/
   frCapitalScaleOption : Bool := false
-  /-- CGI art. 83: supplied wages already represent the net taxable salary in box 1AJ. -/
+  /-- CGI art. 83: internal capital-income attribution may treat wages as the net taxable salary in box 1AJ. -/
   frWagesTaxable : Bool := false
   rentalIncome : Int := 0
   charitable : Int := 0
@@ -79,7 +79,7 @@ def parseCanon (j : Json) : Except String Canon := do
          children := (arrField j "children").toList.map fun c => { age := natField c "age" },
          interest := intField j "interest", dividends := intField j "dividends",
          capitalGains := intField j "capitalGains", frCapitalScaleOption := boolField j "frCapitalScaleOption",
-         frWagesTaxable := boolField j "frWagesTaxable", rentalIncome := intField j "rentalIncome",
+         rentalIncome := intField j "rentalIncome",
          charitable := intField j "charitable", pensionContributions := intField j "pensionContributions" }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
