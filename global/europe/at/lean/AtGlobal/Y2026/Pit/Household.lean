@@ -106,7 +106,10 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
         (c.int? "atPayments").isSome && (c.int? "atPayments").getD 14 == pay &&
         (pay == 12 || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
-          "atPensionDeferralSpecialPaymentsConfirmed"), -- ASVG § 54 Abs. 3
+          "atPensionDeferralSpecialPaymentsConfirmed") && -- ASVG § 54 Abs. 3
+        (100 * a.wages ≤ pay * (ypOf c.year).hbglMonth ||
+          boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
+            "atPensionDeferralSingleEmploymentConfirmed"), -- ASVG §§ 45, 54
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",

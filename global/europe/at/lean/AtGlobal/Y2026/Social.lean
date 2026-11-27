@@ -114,7 +114,7 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
       contribs26.map fun (c, st) =>
         let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
         let reduced := c.name == pv.name && AtGlobal.Social.pensionDeferralEligible args g a i 6930
-        charge .sscEmployer c.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => if reduced then AtGlobal.Social.pensionDeferralEmployer x (AtGlobal.Social.equalPayments args g) else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        charge .sscEmployer c.name a.wages (fun x => if reduced then AtGlobal.Social.pensionDeferralBase x (AtGlobal.Social.equalPayments args g) 6930 else AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => if reduced then AtGlobal.Social.pensionDeferralEmployer a.wages (AtGlobal.Social.equalPayments args g) 6930 else c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st)
 
 /-- KommStG 1993 § 9 (3 %) for 2026: § 9 in force since 19.12.2001, RIS Fassung

@@ -286,6 +286,8 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let eLiq := match p.liq with
     | some r => if has co "liquidationGain" && propOk r co then bpOf (pos (num co "liquidationGain")) (partBp r co) else 0
     | none => 0
+  -- CGI art. 238; BOI-BIC-BASE-110-30 §§340, 380: remove the full eligible net result
+  -- from the ordinary base before separately assessing it at 10%.
   let eIp := match p.ip with
     | some r => if has co "ipRegimeIncome" then
         let nx := if r.nexus && has co "ipNexusBp" then max 0 (min 10000 (num co "ipNexusBp")) else 10000
@@ -399,7 +401,28 @@ def wrapF (p : P) (f : Family) : Family :=
 def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let co := coJ g
   let base0 := num co "profit" + num co "addBacks" - num co "exemptIncome"
-  let cit := (prev.filter isCit).foldl (fun s c => s + c.due) 0
+  let ordinaryCit := (prev.filter isCit).foldl (fun s c => s + c.due) 0
+  -- CGI art. 238; BOI-BIC-BASE-110-30 §§340, 380 (version 2020-04-22,
+  -- current in 2025 and 2026): "un taux réduit de 10 %"; current-year fiscal
+  -- losses may offset the eligible result "euro pour euro" on the company's
+  -- election. ipCompensateCurrentLoss asserts that full compensation decision.
+  let ipC := match p.ip with
+    | some r => if has co "ipRegimeIncome" then
+        let nx := if r.nexus && has co "ipNexusBp" then max 0 (min 10000 (num co "ipNexusBp")) else 10000
+        let eligible := tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
+        let d := deltas p g
+        let ordinaryBase := base0 - d.1 + d.2.1
+        let compensated := if boolField co "ipCompensateCurrentLoss" then
+          min eligible (pos (0 - ordinaryBase)) else 0
+        let taxable := eligible - compensated
+        let due := divR .halfUp (taxable * 1000) BP
+        if due == 0 then [] else
+          [flatCharge .cit "Impôt sur le résultat net de propriété intellectuelle" due
+            (statute := "CGI art. 238; BOI-BIC-BASE-110-30 §§340, 380 (22 April 2020-current): 10% separate assessment; optional euro-for-euro current-year loss compensation")
+            (base := taxable)]
+      else []
+    | none => []
+  let cit := ordinaryCit + (ipC.filter isCit).foldl (fun s c => s + c.due) 0
   let rdC := match p.rd with
     | some r => if has co "rdSpend" && r.creditBp != 0 then
         let b := pos (num co "rdSpend")
@@ -441,7 +464,7 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
         if d == 0 then [] else [flatCharge .cit r.tax d (statute := r.statute) (base := b)]
       else []
     | none => []
-  rdC ++ donC ++ tC ++ lC ++ sC
+  ipC ++ rdC ++ donC ++ tC ++ lC ++ sC
 
 def extra (p : P) : Family :=
   { name := "concept inputs (company)", covers := [],
@@ -466,7 +489,7 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 def params : P :=
   { div := some { tiers := [(500, (-1), 730, 9500)], statute := "CGI art. 145 (régime mère-fille: at least 5 % held at least two years) and art. 216 I (quote-part de frais et charges 5 %)" },
     gain := some { tiers := [(500, (-1), 730, 8800)], statute := "CGI art. 219 I a quinquies (titres de participation held at least two years: net gain taxed at 0 %, a quote-part of 12 % of the gross gain taxed)", noPropertyRich := true },
-    ip := some { tiers := [((-1), 6000)], statute := "CGI art. 238 (net income from patents and software taxed at 10 % instead of the 25 % rate of art. 219 I, times the nexus ratio)" },
+    ip := some { tiers := [((-1), 10000)], statute := "CGI art. 238; BOI-BIC-BASE-110-30 §§340, 380: full eligible net result removed from ordinary base and separately assessed at 10%" },
     ton := some { bands := [(1000, 93), (10000, 71), (25000, 47), ((-1), 24)], statute := "CGI art. 209-0 B II; BOI-IS-BASE-60-40-30-10 (daily taxable income per 100 net tonnes: EUR 0.93 to 1000; 0.71 to 10000; 0.47 to 25000; 0.24 above)" },
     grp := some { minStakeBp := 9500, statute := "CGI art. 223 A (intégration fiscale: at least 95 % of the capital)" },
     rd := some { creditBp := 3000, creditBaseCap := 100000000, refundable := true, tax := "Crédit d'impôt recherche", statute := "CGI art. 244 quater B I (30 % of research expenditure up to EUR 100 million; 5 % above not modelled); art. 199 ter B (set off and refunded)" },
@@ -478,7 +501,7 @@ def params : P :=
 def params26 : P :=
   { div := some { tiers := [(500, (-1), 730, 9500)], statute := "CGI art. 145 (régime mère-fille: at least 5 % held at least two years) and art. 216 I (quote-part de frais et charges 5 %)" },
     gain := some { tiers := [(500, (-1), 730, 8800)], statute := "CGI art. 219 I a quinquies (titres de participation held at least two years: net gain taxed at 0 %, a quote-part of 12 % of the gross gain taxed)", noPropertyRich := true },
-    ip := some { tiers := [((-1), 6000)], statute := "CGI art. 238 (net income from patents and software taxed at 10 % instead of the 25 % rate of art. 219 I, times the nexus ratio)" },
+    ip := some { tiers := [((-1), 10000)], statute := "CGI art. 238; BOI-BIC-BASE-110-30 §§340, 380: full eligible net result removed from ordinary base and separately assessed at 10%" },
     ton := some { bands := [(1000, 93), (10000, 71), (25000, 47), ((-1), 24)], statute := "CGI art. 209-0 B II; BOI-IS-BASE-60-40-30-10 (daily taxable income per 100 net tonnes: EUR 0.93 to 1000; 0.71 to 10000; 0.47 to 25000; 0.24 above)" },
     grp := some { minStakeBp := 9500, statute := "CGI art. 223 A (intégration fiscale: at least 95 % of the capital)" },
     rd := some { creditBp := 3000, creditBaseCap := 100000000, refundable := true, tax := "Crédit d'impôt recherche", statute := "CGI art. 244 quater B I (30 % of research expenditure up to EUR 100 million; 5 % above not modelled); art. 199 ter B (set off and refunded)" },
@@ -492,7 +515,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shareGain\":265500,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 233640 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shareGain\":265500,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"ipRegimeIncome\":354000,\"ipNexusBp\":8000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 169920 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"ipRegimeIncome\":354000,\"ipNexusBp\":8000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 283200 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shippingProfit\":531000,\"netTonnage\":30000,\"validTonnageElection\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 531000 && (deltas params g).2.1 == 56830 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shippingProfit\":531000,\"netTonnage\":30000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shippingProfit\":531000,\"netTonnage\":30000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
