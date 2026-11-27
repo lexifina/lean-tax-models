@@ -446,7 +446,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
-        ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed"] else []) ++
+        ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed; the employerPensionContribution input is not added to gross or net"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0) then
+        ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
       (if flag (hhJ g) "atRentalLoanInterestConfirmed" && pos (num (hhJ g) "investmentLoanInterest") > pos (num (hhJ g) "rentalIncome") then
         ["Rental borrowing interest exceeding rental income: expense and resulting loss are not computed"] else []) }
 

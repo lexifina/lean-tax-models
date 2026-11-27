@@ -3,7 +3,7 @@ import TaxKernel.World
 -- Copied from the vendored 1.x `JmTax/Basic.lean` (namespace JmTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
-# Jamaica: income tax (PAYE) and statutory deductions of an employee, year of assessment 2025 (access B)
+# Jamaica: income tax (PAYE) and statutory deductions of an employee, year of assessment 2026 (access B)
 
 Sources:
 * The Income Tax Act, Ministry of Justice consolidation (archive
@@ -26,6 +26,7 @@ Sources:
 namespace JmTax26
 open TaxKernel
 
+-- TAJ Payroll Taxes and Statutory Contributions, Table #3 (YA 2026): “Effective Threshold - 2026 1,876,614”; Income Tax (Amendment) Act 2025 s. 4 supplies the 25 % / 30 % statutory-income bands.
 -- Y2026: YA 2026 effective threshold 1,799,376 x 3/12 + 1,902,360 x 9/12
 def threshold : Int := 1876614
 def ageRelief : Int := 250040
@@ -74,7 +75,7 @@ def out (c : Canon) : Out :=
     (employeeSocial := sumInts (ps.map (fun p => p.nis + p.nht)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.si))), Out.d "nis" (sumInts (ps.map (·.nis))),
       Out.d "nht" (sumInts (ps.map (·.nht))),
-      Out.dStr "note" "YA 2025 effective threshold 1,774,554 (TAJ: 1,700,088 Jan-Mar, 1,799,376 Apr-Dec); 25 % to 6M of statutory income, 30 % above; NIS 3 % to 5M, NHT 2 %, Education Tax 2.25 % (official secondary)"])
+      Out.dStr "note" "YA 2026 effective threshold 1,876,614 (TAJ Table #3); 25 % to 6M of statutory income, 30 % above; NIS 3 % to 5M, NHT 2 %, Education Tax 2.25 % (official secondary)"])
     (unsupported := unsup ++ ["amounts from TAJ tables (official secondary): the Act's current wording was not reached",
       "age limits for NIS/NHT/Education Tax not read (applied at all ages)", "annual computation with the effective threshold (PAYE is monthly)"])
 

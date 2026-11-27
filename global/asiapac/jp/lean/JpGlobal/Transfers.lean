@@ -299,11 +299,41 @@ def annualGiftRecordsFacts25 (g : CanonGlobal) : Bool :=
     annualMixedGiftFacts25 (annualGiftRecordAggregate25 g)
 
 
+/-- 相続税法21-2(1),21-7; 租特70-2-4; 国税通則法118,119:
+ordinary unrelated gifts acquired by the same resident recipient in the same
+calendar year form one assessment. Person 0 denotes the first recipient;
+missing person is unambiguous only for a one-adult household. Preserve the
+existing path for other recipients, categories, prior gifts and relief facts. -/
+def annualUnrelatedGiftRecords (g : CanonGlobal) : Bool :=
+  let raw := (arrField g.raw "transfers").toList
+  (g.year == 2025 || g.year == 2026) && g.entity == .household &&
+    g.household.adults.length >= 1 && g.transfers.length >= 2 &&
+    ((adultJson g 0).getObjValAs? Bool "taxResident").toOption != some false &&
+    g.assets.isEmpty && g.purchases.isEmpty && raw.length == g.transfers.length &&
+    (g.household.adults.length == 1 || raw.all (fun r => (r.getObjVal? "person").isOk)) &&
+    g.transfers.all (fun t => t.kind == .gift && t.relation == .unrelated &&
+      t.person == 0 && t.statutoryValue > 0 && t.prior.isEmpty &&
+      t.homeValue == 0 && t.businessValue == 0) &&
+    raw.all (fun r => strField r "kind" == "gift" &&
+      strField r "relation" == "unrelated" &&
+      annualGiftRecordDeclaredValue25 r "person" 0 && annualGiftRecordDate25 g.year r)
+
+def annualUnrelatedGiftCharges (g : CanonGlobal) : List Charge :=
+  let total := g.transfers.foldl (fun a t => a + t.statutoryValue) 0
+  let taxable := (pos (total - 1100000) / 1000) * 1000
+  let t := g.transfers.headD default
+  let due := divR .down ((gift.classFor t).ticks taxable) (BP * 100) * 100
+  [charge .estate "贈与税 (暦年課税, 一般)" total (fun _ => taxable) (fun _ => due)
+    (event := s!"recipient 1 annual {g.year}")
+    (statute := "相続税法21-2(1),21-7;租税特別措置法70-2-4;国税通則法118,119;同年同一受贈者の一般贈与")]
+
+
 def inhF2 : Family :=
   { name := "4300 相続税・贈与税", covers := [.estate],
     run := fun _ g _ => if annualGiftRecordsFacts25 g then
       annualMixedGiftCharges25 (annualGiftRecordAggregate25 g)
-      else if annualMixedGiftFacts25 g then annualMixedGiftCharges25 g else inheritanceCharges g
+      else if annualMixedGiftFacts25 g then annualMixedGiftCharges25 g
+      else if annualUnrelatedGiftRecords g then annualUnrelatedGiftCharges g else inheritanceCharges g
       ++ gift.charges (g.transfers.filter (fun t => t.kind == .gift && !isSpecialGift t)) "相続税法 arts. 21-5, 21-7; 租特 70-2-4 (一般税率)"
       ++ giftSp.charges (g.transfers.filter isSpecialGift) "相続税法 art. 21-5; 租特 70-2-4, 70-2-5 (1) (特例税率: 直系尊属からの贈与, 18歳以上)" }
 

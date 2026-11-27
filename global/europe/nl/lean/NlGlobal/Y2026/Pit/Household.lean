@@ -41,6 +41,8 @@ structure Opts where
   parameters of the tax system are referred in EM to 30 June", EUROMOD technical note on nowcasting excise prices,
   JRC 2025, section 1.4), i.e. the Q1-Q2 amount in all four quarters; the statute pays Q3-Q4 at the 1 July amount. -/
   june30 : Bool := false
+  /-- Declared domestic single-payer regular full-year pension withholding. -/
+  pensionWithholding : Bool := false
   deriving Repr
 
 structure PIn where
@@ -139,7 +141,19 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   -- owners/NL/zvw-2025-01-01.html SHA2565944921ba840420b50df66d4b69d0a4e3a67e062d2fce54c14a5b19c9fc840ca
   -- https://wetten.overheid.nl/BWBR0018450/2026-01-01
   -- owners/NL/zvw-2026-01-01.html SHA2568ee1ffd404e0bfe437aed8189c216563e8f1d79088f0c00f3455872bb21c69f2
-  let zvw := y.zvwRate * min (p0 (bw + p.pension)) (p0 (y.zvwMax - p0 p.loon)) / 10000
+  -- Zvw43(4)/49(2),2025/2026: "bij wijze van inhouding geheven".
+  -- One domestic pension payer, regular full-year withholding, insured all year:
+  -- its own annual pension ceiling is independent of the employer's art.42 levy.
+  -- Handboek Loonheffingen2025/2026 section8.2.2: "(pre)pensioenuitkeringen";
+  -- "maximumbijdrageloon op jaarbasis". Existing year-specific rates/caps apply.
+  -- Official URLs, dated versions, hashes and original text: ownnl/X5b365bf6_law.json.
+  -- No assessed business income in this declared profile; other profiles retain
+  -- the art.43(5) assessment projection above. Multiple payers/partial years
+  -- and personal-withholding refunds under art.50 are not calculated here.
+  let zvwBase := if o.pensionWithholding && p.winst == 0 then
+      min (p0 p.pension) y.zvwMax
+    else min (p0 (bw + p.pension)) (p0 (y.zvwMax - p0 p.loon))
+  let zvw := y.zvwRate * zvwBase / 10000
   let ahk := ofPcm (ahkNum (if y.ahkOnVi then vi else p0 box1) y)
   let ak := if ai > 0 then ofPcm (akNum ai y) else 0
   let ik := if iackOk && ai > y.iackStart then ofPcm (iackNum ai y) else 0
@@ -237,8 +251,19 @@ def giftDeduction (gifts viBefore : Int) : Int :=
   let thr := max giftFloor (viBefore / 100)
   min (p0 (gifts - thr)) (p0 viBefore / 10)
 
+/-- Declared regular full-year pension from one domestic withholding payer,
+insured all year, with ordinary employer-paid Zvw on current wages and no other
+personal contribution streams. Initial scope: one adult, no assessed business
+income,2025/2026. Zvw43(4),49(2); original official sources in
+ownnl/X5b365bf6_law.json. Partial years and multiple personal payers require
+separate computation and must not use this profile. -/
+def pensionWithholdingProfile (c : Canon) : Bool :=
+  (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
+    c.adults.all (fun a => a.selfEmployment == 0) &&
+    (c.bool? "nlPensionZvwRegularFullYearSinglePayer").getD false
+
 def assess (o0 : Opts) (c : Canon) : HRes :=
-  let o := { o0 with year := c.year }
+  let o := { o0 with year := c.year, pensionWithholding := pensionWithholdingProfile c }
   let y := ypFor c.year
   let ps := people o c
   let kids := c.children.map (·.age)

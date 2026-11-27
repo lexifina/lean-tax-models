@@ -293,7 +293,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
                 if (arr (hhJ g) "adults").any (fun a =>
                      num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
                      !(shareSocialViaPit a m.year))
-                then ["Insurance on employee shares outside the supported age, income band or payment combinations may be incomplete"] else []) }
+                then ["Insurance on employee shares with unsupported age, 2025 high band, self-employment, fund or termination payments may be incomplete"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
