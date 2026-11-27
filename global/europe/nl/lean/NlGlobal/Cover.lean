@@ -238,17 +238,32 @@ def bijtelling (Y : Yr) (a : Json) : Int :=
       if ev then nlEvAnnual Y lp hydrogen none else bp lp 2200
   pos (gross - pos (num a "carEmployeeContribution"))
 
-def carCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   let xs := (adults g).zipIdx.filter (fun (a, _) => has a "carListPrice")
   if xs.isEmpty then [] else
   let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (bijtelling Y a)) h
   let tot := isum (xs.map (fun (a, _) => bijtelling Y a))
-  let er := isum (xs.map (fun (a, _) => Y.zvwEr.amount (num a "wages" + bijtelling Y a) - Y.zvwEr.amount (num a "wages")))
+  -- Wfsv16(1),2025/2026: "het loon en de gage overeenkomstig de Wet op de
+  -- loonbelasting 1964" includes WetLB13bis(1) private-use remuneration.
+  -- Arts27/36 charge the applicable premiums on that same wage; existing
+  -- insurance, fund selection, AOW exclusion, assessed Whk and annual cap apply.
+  -- Reassess each adult's employer base once, including Zvw, then take the
+  -- marginal charge. This also covers a car-only insured remuneration profile.
+  -- Dated official bodies, annual publications and SHA256: ownnlb/X0205d793_law.json.
+  -- https://wetten.overheid.nl/BWBR0017745/2025-01-01 and /2026-01-01.
+  let g' : CanonGlobal := { g with household := { g.household with
+    adults := g.household.adults.zipIdx.map fun (a, i) =>
+      { a with wages := a.wages + bijtelling Y ((adults g).getD i Json.null) } } }
+  let before := soc.flatMap (fun f => f.run args g [])
+  let employer := (soc.flatMap (fun f => f.run args g' [])).map fun c =>
+    let old := isum ((before.filter (fun b => b.tax == c.tax && b.event == c.event)).map (·.due))
+    flatCharge c.oecd (c.tax ++ " op bijtelling") (c.due - old) (base := tot)
+      (event := c.event) (level := c.level) (bearer := c.bearer)
+      (statute := c.statute ++ "; Wfsv16(1),WetLB13bis(1): taxable private-use car benefit in the same employer premium base")
   [flatCharge .pit "Inkomstenbelasting en premies: bijtelling auto van de zaak" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h)) (base := tot)
-     (statute := "Wet LB 1964 art. 13bis; Wet IB 2001 art. 3.145 (22 %; zero emission reduced on the first € 30.000; no premies werknemersverzekeringen)"),
-   flatCharge .sscEmployer "Werkgeversheffing Zvw op bijtelling" er (base := tot) (level := .social) (bearer := .employer)
-     (statute := "Zvw art. 42-43")]
+     (statute := "Wet LB 1964 art.13bis; Wet IB 2001 art.3.145: taxable company-car benefit; employer premiums follow Wfsv16(1),27,36 and Zvw42-43")]
+    ++ employer.filter (fun c => c.due != 0)
 
 /-! ## Pensioen in eigen beheer: afkoop -/
 def pebCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -381,7 +396,7 @@ def overrideF (f : Family) : Family :=
 def extraFamily (Y : Yr) (soc : List Family) : Family :=
   { name := "1100 optional inputs (eigen woning, peildatum, auto van de zaak, pensioen)", covers := [],
     run := fun args g _ => if g.entity == .company then [] else
-      homeCharges Y args g ++ arbCharges Y args g ++ carCharges Y args g ++ pebCharges Y args g ++ sevCharges Y soc args g }
+      homeCharges Y args g ++ arbCharges Y args g ++ carCharges Y soc args g ++ pebCharges Y args g ++ sevCharges Y soc args g }
 
 def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
   { m with

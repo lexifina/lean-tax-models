@@ -53,8 +53,9 @@ def hhc (w : Nat) (key : String) (x : Nat) : Json :=
 /-! Guards. Employee aged 40; CNSS worker 5 % deducted (Décret 18/041 art. 3; Loi 23/053 art. 71). -/
 -- Article 150: 12 000 000 (net 11 400 000): IRPP 1 476 700; 2025 IPR 1 476 720
 #guard jsonIncomeTax (pitLine26 [] (hh 12000000)) == 1476700 && jsonIncomeTax (origLine [] (hh 12000000)) == 1476720
--- no monthly minimum in 2026: 600 000 (net 570 000): 17 100 (IPR: 24 000)
-#guard jsonIncomeTax (pitLine26 [] (hh 600000)) == 17100 && jsonIncomeTax (origLine [] (hh 600000)) == 24000
+-- Law23/053 arts118,122,153: no wage minimum in2026; 600000 (net570000):17100.
+-- The2025 comparison uses30000: LF23/056 art35, art84§4 « 2.500,00 ... par mois ».
+#guard jsonIncomeTax (pitLine26 [] (hh 600000)) == 17100 && jsonIncomeTax (origLine [] (hh 600000)) == 30000
 -- art. 123: 60 000 000 (net 57 000 000) with 3 children: 14 437 500 after article 150 (IPR, 2 % on the whole tax: 14 106 317)
 #guard jsonIncomeTax (pitLine26 [] (hhk 60000000 3)) == 14437500 && jsonIncomeTax (origLine [] (hhk 60000000 3)) == 14106317
 -- Base rounded down to the thousand, tax to the hundred: 5 264 106 (net 5 000 901): 516 700 (IPR, nearest 10: 516 855)

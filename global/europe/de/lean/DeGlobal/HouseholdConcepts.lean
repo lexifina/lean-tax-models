@@ -455,8 +455,54 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
+/-- EStG §§26b,34(1) sentences 1–3: "auf alle im Veranlagungszeitraum
+bezogenen außerordentlichen Einkünfte"; spouses' income "zusammengerechnet".
+BMF LStH2025 official §§26b/34, SHA256 6bbbb55207f54bea1ae1eac4d71bf9bbdde6b24876e288ff19471761297c8ced /
+f8a17b9f2d616de7e3286fcc23391b6499c36ffe05e8929e2d780da291a71c94.
+One joint compensation assessment; §9a uses each adult's remaining allowance,
+§10c is already in the baseline; §32a(5) and SolzG §§3–4 use joint parameters.
+Both 2025 and 2026 reuse their existing statutory tariff and surcharge figures. -/
+def jointTermination (m : GlobalModel) (args : List String) (st : St) (r : Rule) : Option (List Charge) :=
+  let g := st.g
+  let h := hhJ g
+  let persons := arr h "adults"
+  if r.key != "terminationPayment" || !(flag h "married") || args.contains "--separate" ||
+      !(simpleSeparateTerm args (withHh g (h.setObjVal! "married" (Json.bool false)))) ||
+      !(persons.all (fun a => num a "terminationPayment" >= 0 &&
+        !(flag a "terminationPaymentNoRelief") && num a "carListPrice" == 0)) then none else
+  let base := (m.computeGlobal args g).pit
+  let units := arr (base.getObjValD "detail") "units"
+  let unit := units.getD 0 Json.null
+  let members := arr unit "members"
+  if units.length != 1 || !(flag unit "joint") || members.length != persons.length then none else
+  let gross := isum (persons.map (fun a => num a "terminationPayment"))
+  -- §9a sentence 1 no.1(a), sentence 2: "1 230 Euro", limited to income;
+  -- only the unused amount reduces each adult's eligible compensation.
+  let eligible := isum ((persons.zip members).map (fun (a, b) =>
+    pos (num a "terminationPayment" - pos (DeTax.P.arbeitnehmerPausch - num b "werbungskosten_19"))))
+  let remaining := num unit "zvE"
+  let fifth := (if remaining < 0 then pos (remaining + eligible) else eligible) / 5
+  let added := if remaining < 0 then fifth - remaining else fifth
+  let target := if remaining < 0 then fifth else remaining + fifth
+  let probe := (m.computeGlobal args (withHh g (addI h "rentalIncome" added))).pit
+  let probeUnit := (arr (probe.getObjValD "detail") "units").getD 0 Json.null
+  if num probeUnit "zvE" != target then none else
+  let baseTax := num base "incomeTax"
+  let extraTax := 5 * (num probe "incomeTax" - baseTax)
+  let p26 := DeTax26.ypFor 2026
+  let threshold := if g.year == 2026 then p26.soliFreigrenze true else DeTax.P.soliFreigrenze true
+  let rate := if g.year == 2026 then p26.soliRate else DeTax.P.soliRate
+  let marginal := if g.year == 2026 then p26.soliMilderung else DeTax.P.soliMilderung
+  -- SolzG §§3–4: compute surcharge on the full joint assessed income tax.
+  let soli (v : Int) := if v > threshold then
+    min (rate * 100 * v) (marginal * 100 * (v - threshold)) / 1000 else 0
+  let due := extraTax + divR .halfUp (soli (baseTax + extraTax)) 100 - divR .halfUp (soli baseTax) 100
+  some (if due == 0 then [] else [flatCharge .pit r.name due (statute := r.statute ++ "; EStG §26b: gemeinsame Einkünfte") (base := gross)])
+
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
-  (people r h0).foldl (fun st (i, p) =>
+  match jointTermination m args st r with
+  | some cs => { st with out := st.out ++ cs }
+  | none => (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let x := r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st

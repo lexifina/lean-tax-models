@@ -47,7 +47,7 @@ def rentTaxable (r : Int) : Int := if r ≤ 0 then 0 else if r ≤ 4000 then pos
 are set locally (city notices; e.g. Beijing's 京人社发〔2026〕7号 sets the base limits only from July 2026: 36,348 / 7,270 a
 month; the 2025 notice was not reached), so they are optional inputs: `cnSocialRate` (employee basic pension + medical +
 unemployment, basis points of the base), `cnHousingFundRate` (basis points), `cnBaseCapMonthly`, `cnBaseFloorMonthly`
-(yuan a month). Without them nothing is deducted (as before). Wages are paid evenly over 12 months. -/
+(yuan a month). Explicit Beijing ordinary employee salaries also have the statutory pension default below; other components remain input-driven. Wages are paid evenly over12months. -/
 structure Special where
   siRate : Int := 0
   hfRate : Int := 0
@@ -169,6 +169,24 @@ def socialAssessment (j : Lean.Json) (fallback : Int) : Int :=
   let x := intField j "cnSocialAssessmentMonthly"
   if x > 0 then x else fallback
 
+/-- IIT Law art6(1), Beijing decree183 art12: ordinary covered employees pay
+"按照8%的比例缴纳基本养老保险费"; deductible statutory payment, both2025/2026.
+Explicit municipality and ordinary full-year salary scope; explicit rate overrides.
+Official sources/hashes/conditions: owners/CN/EMPLOYEE_PENSION_DEFAULT_REVIEW.md. -/
+def beijingEmployeePensionDefault (c : Canon) : Bool :=
+  c.str? "region" == some "CN-BJ" && (c.year == 2025 || c.year == 2026) &&
+    (c.int? "cnSocialRate").isNone
+
+def beijingEmployeePensionPeriod (c : Canon) (i : Nat) (s : Special) : Special :=
+  if !beijingEmployeePensionDefault c then s else
+    -- HRSS2026-11-06 history: "养老、失业、工伤缴费基数上限", pension "缴费基数下限".
+    let bounds : Int × Int := if c.year == 2025 then
+      -- "2024.07-2025.06 35283 6821"; "2025.07-2026.06 35811 7162".
+      (if i < 6 then (6821, 35283) else (7162, 35811))
+      -- "2025.07-2026.06 35811 7162"; "2026.07-2027.06 36348 7270".
+      else (if i < 6 then (7162, 35811) else (7270, 36348))
+    { s with siRate := 800, floor := s.floor.or (some bounds.1), cap := s.cap.or (some bounds.2) }
+
 def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
     (adultIndex : Nat := 0) : Int :=
   if w <= 0 then 0 else
@@ -183,14 +201,18 @@ def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
         else Lean.Json.null
       let s := periodSpecial sp j
       let personal := (arrField j "adultAssessments").getD adultIndex Lean.Json.null
-      let socialWage := socialAssessment personal (socialAssessment adult m)
+      let socialSp := beijingEmployeePensionPeriod c i s
+      -- NBS Order1 arts4(3)/7 "奖金": steady assessment remuneration includes annual employment bonus.
+      let bonus := if beijingEmployeePensionDefault c then pos (intField adult "annualBonus") else 0
+      let bonusMonth := bonus / 12 + (if i == 11 then bonus % 12 else 0)
+      let socialWage := socialAssessment personal (socialAssessment adult (m + bonusMonth))
       let wage := fundAssessment personal (fundAssessment adult m)
       let explicitAssessment := fundAssessment personal 0 > 0 || fundAssessment adult 0 > 0
       let fund := if deductible then
           if explicitAssessment then fundDeductible s wage
           else divR .down (min s.hfRate 1200 * housingBase s m) BP
         else divR .down (s.hfRate * housingBase s wage) BP
-      s.siRate * contribBase s socialWage + BP * fund) w) BP
+      socialSp.siRate * contribBase socialSp socialWage + BP * fund) w) BP
 
 def fundAssessmentWarnings (c : Canon) : List String :=
   let ps := if payrollPeriodsReady c (specialOf c) then
@@ -610,7 +632,9 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.2.2))), Out.d "comprehensiveTax" comp,
       Out.d "businessTax" biz, Out.d "flatRateTax" flat])
     (unsupported := [(if homeLoanRequested c && (homeLoanElection c).isSome then "专项附加扣除: existing child/medical/education/elderly claims and declared full home-loan-interest election considered; housing rent, half-share loan elections, parent education elections and multiple certificates not computed" else if (arrField c.raw "adults").any (fun a => elderSupportRequested a && (elderSupportValue a).isSome) then "专项附加扣除: existing child/medical/education claims and declared own elderly support considered; housing, parent education elections and multiple certificates not computed" else if (arrField c.raw "adults").any (fun a => continuingCertificateRequested a && (continuingCertificateValue c.year a).isSome) then "专项附加扣除: existing child/medical/degree claims and the declared own continuing-certificate award-year claim considered; elderly support, housing, parent education elections and multiple certificates not computed" else if (arrField c.raw "adults").any (fun a => continuingDegreeRequested a && (continuingDegreeMonths a).isSome) then "专项附加扣除: existing child/medical claims and the declared continuing-degree self claim considered; elderly support, housing, parental education elections and certificate relief not computed" else if medicalFamilyRequested c && medicalFamilyReady c then "专项附加扣除: existing child claims and explicit patient-level medical elections applied; separate patient limits, no automatic medical election or carry-forward; elderly support, housing and continuing education not computed" else if (arrField c.raw "adults").any (fun a => medicalSelfClaimAmount a > 0) then "专项附加扣除: existing child claims and each adult patient's declared medical self claim applied; elderly support, housing, continuing education, spouse medical transfers and child-patient medical claims not computed" else "专项附加扣除: children (education / infant care, 2,000 a month each) applied with the household's least-tax 第六条 allocation (inputs cnChildAlloc, cnChildDeduction); elderly support, housing, continuing education and serious illness not applied (no inputs)"),
-      "专项扣除 (employee social insurance and housing fund, art. 6 (1)): city rates and bases not read; deducted only when cnSocialRate / cnHousingFundRate (and cnBaseCapMonthly / cnBaseFloorMonthly) are given",
+      (if beijingEmployeePensionDefault c then
+        "专项扣除 (IIT art6(1), Beijing decree183 art12): explicit CN-BJ ordinary covered full-year salary defaults to deductible employee pension8%, with2025/2026 half-year bounds; steady wages plus annual employment bonus proxy prior assessed pay. Explicit rate/bounds/assessment inputs take precedence. Other employee insurance and fund components need explicit inputs; retirement/status changes, contribution holidays and bonus-only employment are not reconstructed."
+       else "专项扣除 (employee social insurance and housing fund, art. 6 (1)): outside the explicit Beijing pension default, calculated from cnSocialRate / cnHousingFundRate and supplied base bounds"),
       "interest ignored (deposit-interest tax under art. 18 suspended by the State Council; not read)",
       "preferential notices (listed dividends, residential rent at 10 %, listed-share gains) not applied"] ++ payrollPeriodWarnings c ++ fundAssessmentWarnings c ++ socialAssessmentWarnings c ++ otherComprehensiveWarnings c ++ personalPensionWarnings c ++ netBusinessDonationWarnings c ++ (if medicalFamilyRequested c && medicalFamilyReady c then (medicalSelfClaimWarnings c).map (fun line => line.replace "spouse transfers and child-patient claims not computed" "this self-claim input is patient-specific; separate valid family elections are considered") else medicalSelfClaimWarnings c) ++ medicalFamilyWarnings c ++ (if (arrField c.raw "adults").any (fun a => continuingCertificateRequested a && (continuingCertificateValue c.year a).isSome) then (continuingDegreeWarnings c).map (fun line => line.replace "parental claims, multiple programmes and certificate relief not computed" "parental degree claims and multiple degree programmes not computed; separate certificate claim considered") else continuingDegreeWarnings c) ++ continuingCertificateWarnings c ++ elderSupportWarnings c ++ homeLoanWarnings c ++ ((arrField c.raw "adults").toList.zipIdx.filterMap fun (a, i) =>
       if c.year >= 2023 && c.year <= 2027 && boolField a "individualBusiness" && intField a "selfEmployment" > 0 then

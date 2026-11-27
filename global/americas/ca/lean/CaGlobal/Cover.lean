@@ -645,14 +645,16 @@ def unsupported (g : CanonGlobal) : List String :=
 "pension adjustment ... exceeds the lesser of ... the money purchase limit ... and ...
 18% of the member’s compensation from the employer". CRA annual "Money purchase limit"
 rows (page modified 2026-10-28) give $33,810 for 2025 and $35,390 for 2026.
-Reported wages and current employment benefits form a review estimate of compensation;
+ITA s. 147.1(1) limits compensation to employment amounts included by ss. 5 or 6;
+s. 7(1) option benefits are not added to the reported-compensation estimate.
+Reported wages and the s. 6 company-car standby benefit form that estimate;
 actual pension adjustment, employer allocation, plan type and prescribed exceptions are
 not supplied. The review does not establish revocation or wage income. -/
 def pensionAdjustmentReview (g : CanonGlobal) : List String :=
   let annualLimit : Int := if g.year == 2026 then 35390 else 33810
   when (g.entity == .household && (g.year == 2025 || g.year == 2026) &&
     (adultsOf g.household).any (fun a =>
-      let reportedComp := pos (intField a "wages") + (stockOption a).1 + pos (intField a "companyCarStandbyBenefit")
+      let reportedComp := pos (intField a "wages") + pos (intField a "companyCarStandbyBenefit")
       let reviewLimit := min annualLimit (divR .down (18 * reportedComp) 100)
       intField a "employerPensionContribution" > reviewLimit))
     "Employer registered-pension contribution above the lesser of the annual money-purchase limit and 18% of reported compensation: actual pension adjustment, employer allocation, plan type, prescribed exceptions and registration status unpriced (ITA s. 147.1(8)(a), incomplete); no wage payment inferred"

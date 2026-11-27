@@ -231,15 +231,18 @@ def preClaimAssetGains (h : Json) : Int :=
   let shares := ((jv h "buergergeldPreClaimShareGains").getNat?).toOption.getD 0
   if funds + (shares : Int) ≤ pos (num h "capitalGains") then funds + shares else funds
 
-/-- SGB II §11(2); Bürgergeld-V §1(1) Nr.3 “100,00 Euro kalenderjährlich”,
-§6(1) Nr.1 “30 Euro monatlich” (2025). Whole euros; full-year single adult,
-sole ordinary gross yields, no tax paid on these yields, costs or other deductions. -/
-def monthlyYieldBenefit (Y : Yr) (h : Json) (need : Int) : Option Int := do
-  guard (Y.y == 2025 && flag h "buergergeldFullYearSoleGrossYields")
-  let [adult] := arr h "adults" | none
-  guard ((arr h "children").isEmpty && 18 ≤ num adult "age" && num adult "age" < 65 &&
+def basicSupportSoleReceiptScope (Y : Yr) (h : Json) : Bool := Id.run do
+  let [adult] := arr h "adults" | return false
+  return (Y.y == 2025 || Y.y == 2026) && (arr h "children").isEmpty &&
+    18 ≤ num adult "age" && num adult "age" < 65 &&
     ["wages", "selfEmployment", "pension", "tariffInterest"].all (fun key => num adult key == 0) &&
-    num h "rentalIncome" == 0 && num h "capitalGains" == preClaimAssetGains h &&
+    num h "capitalGains" == preClaimAssetGains h
+
+/-- SGB II §11(2); Bürgergeld-V/GrusiGV §1(1) Nr.3 “100,00 Euro kalenderjährlich”,
+§6(1) Nr.1 “30 Euro monatlich”. The 2026 reform, Art.11(14), changes the title and §1(1) Nr.9 only.
+Full-year sole ordinary gross yields, no tax paid on them, costs or other deductions. -/
+def monthlyYieldBenefit (Y : Yr) (h : Json) (need : Int) : Option Int := do
+  guard (basicSupportSoleReceiptScope Y h && flag h "buergergeldFullYearSoleGrossYields" && num h "rentalIncome" == 0 &&
     num h "interest" ≥ 0 && num h "dividends" ≥ 0)
   let receipts ← (arr h "buergergeldGrossYieldsByMonth").mapM (fun value => value.getInt?.toOption)
   guard (receipts.length == 12 && receipts.all (fun amount => amount ≥ 0) &&
@@ -248,6 +251,15 @@ def monthlyYieldBenefit (Y : Yr) (h : Json) (need : Int) : Option Int := do
     let used := min state.1 amount
     (state.1 - used, state.2 + pos (need - pos (amount - used - 30)))) (100, 0)
   return benefit
+
+/-- SGB II §§11,11b; Bürgergeld-V/GrusiGV §6(1) Nr.1: “30 Euro monatlich” for an adult.
+Confirmed sole private rent after necessary expenses, stable need, no taxes or contributions paid
+from it or competing deduction, and equal monthly receipts in cents throughout the claim year. -/
+def regularRentBenefit (Y : Yr) (h : Json) (need : Int) : Option Int := do
+  let rent ← (jv h "rentalIncome").getNat?.toOption
+  guard (basicSupportSoleReceiptScope Y h && flag h "buergergeldFullYearSoleRegularNetRent" &&
+    num h "interest" == 0 && num h "dividends" == 0 && (rent * 100) % 12 == 0)
+  return pos (12 * need - pos ((rent : Int) - 12 * 30))
 
 /-- SGB II §7a, RV-Altersgrenzenanpassungsgesetz Art. 2 Nr. 3, both keys:
 “vor dem 1. Januar 1947 ... 65. Lebensjahres”; 1947–1958 one additional month per cohort
@@ -260,25 +272,33 @@ def basicSupportAgeLimitMonths (birthYear : Int) : Int :=
 /-- SGB II §§7(1) Nr.1, 7(2), 7a: bounds on months up to the age limit, not a
 decision about other eligibility conditions. A recorded age can be attained at
 any point in the assessment year; do not assume a birthday or a pension type. -/
-def basicSupportAgeWindow (Y : Yr) (h : Json) : Option (Int × Int) := do
+structure BasicSupportAgeBounds where
+  leastMonths : Int
+  mostMonths : Int
+  inconsistent : Bool
+
+def basicSupportAgeWindow (Y : Yr) (h : Json) : Option BasicSupportAgeBounds := do
   guard ((Y.y == 2025 || Y.y == 2026) && (arr h "children").isEmpty)
   let [adult] := arr h "adults" | none
   let year : Int := Y.y
   let birth := (jv adult "birthYear").getNat?.toOption.map Int.ofNat
   let age := (jv adult "age").getNat?.toOption.map Int.ofNat
-  guard ((!has adult "birthYear" || birth.isSome) && (!has adult "age" || age.isSome))
+  let invalid := (has adult "birthYear" && birth.isNone) || (has adult "age" && age.isNone)
+  let disagreement := match birth, age with
+    | some born, some years => born != year - years && born != year - years - 1
+    | _, _ => false
   let (earliest, latest) ← match birth, age with
-    | some born, some years => if born == year - years || born == year - years - 1 then some (born, born) else none
+    | some born, some years => if disagreement then some (year - years - 1, year - years) else some (born, born)
     | some born, none => some (born, born)
     | none, some years => some (year - years - 1, year - years)
     | none, none => none
   guard (0 < earliest && latest ≤ year)
   let months := fun born offset => min 12 (pos (12 * (born - year) + offset + basicSupportAgeLimitMonths born))
-  return (months earliest 0, months latest 12)
+  return ⟨months earliest 0, months latest 12, invalid || disagreement⟩
 
 def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   if !flag h "buergergeldClaim" then 0 else
-  let months := ((basicSupportAgeWindow Y h).map Prod.snd).getD 12
+  let months := ((basicSupportAgeWindow Y h).map (·.mostMonths)).getD 12
   if months == 0 then 0 else
   let as := arr h "adults"
   let kids := (arr h "children").map (fun c => num c "age")
@@ -295,7 +315,7 @@ def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
     pos (num h "capitalGains" - preClaimAssetGains h) -- SGB II §§11,12: existing assets
   let net := pos (allIncome - jsonIncomeTax pj - num pj "employeeSocial") / 12
   let inc := pos (net - freibetrag gross (kids.length > 0)) + (if Y.y == 2025 then 255 else 259) * kids.length
-  (monthlyYieldBenefit Y h need).getD (pos (need - inc) * months)
+  ((monthlyYieldBenefit Y h need).orElse (fun _ => regularRentBenefit Y h need)).getD (pos (need - inc) * months)
 
 /-! ## Assembly -/
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
@@ -333,14 +353,17 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
         (if flag g.household.raw "buergergeldClaim" then
           ["1100 incomplete: basic-support asset eligibility, dated asset allowances and local reasonable housing costs are not fully computed"] ++
           (match basicSupportAgeWindow Y g.household.raw with
-           | some (first, last) => if first < last then
-               [s!"SGB II §7a: month of reaching the age limit is not determined; the annual estimate uses the maximum {last} of {first}–{last} possible months before exclusion"] else []
+           | some window => (if window.inconsistent then ["SGB II §7a: invalid or conflicting age and birth year; using the valid age if available, otherwise the valid birth year"] else []) ++
+               (if window.leastMonths < window.mostMonths then
+                 [s!"SGB II §7a: month of reaching the age limit is not determined; the annual estimate uses the maximum {window.mostMonths} of {window.leastMonths}–{window.mostMonths} possible months before exclusion"] else [])
            | none => []) ++
           (if has g.household.raw "buergergeldPreClaimShareGains" &&
               ((jv g.household.raw "buergergeldPreClaimShareGains").getNat?.isOk == false || preClaimAssetGains g.household.raw - preClaimFundGains g.household.raw != num g.household.raw "buergergeldPreClaimShareGains") then
             ["Basic support: direct-share appreciation must be a nonnegative amount distinct from fund gains and within total gains"] else []) ++
           (if (flag g.household.raw "buergergeldFullYearSoleGrossYields" || has g.household.raw "buergergeldGrossYieldsByMonth") && (monthlyYieldBenefit Y g.household.raw 0).isNone then
-            ["Basic support: monthly gross capital yields not assessed separately; requires the 2025 full-year single-adult sole-yield facts and twelve reconciled nonnegative monthly amounts"] else []) else [])
+            ["Basic support: monthly gross capital yields not assessed separately; requires full-year single-adult sole-yield facts and twelve reconciled nonnegative monthly amounts"] else []) ++
+          (if flag g.household.raw "buergergeldFullYearSoleRegularNetRent" && (regularRentBenefit Y g.household.raw 0).isNone then
+            ["Basic support: regular net rent not assessed separately; requires confirmed sole equal monthly receipts in cents for a full-year single adult"] else []) else [])
       if erbOverride g then u.filter (fun s => s != "ErbStG § 13 (1) Nr. 4b/4c family home and §§ 13a-13c business reliefs not modelled") else u }
 
 def y25 : Yr := { y := 2025, pit := lineOf DeGlobal.fullModel }

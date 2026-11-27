@@ -367,12 +367,9 @@ def hhCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 /-! ## Capital gains: shares, securities -/
 def dispKeys2 : List String := ["shareLossReliefClaim", "deeplyDiscountedSecurity"]
 
-def lossIncomeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+def lossIncomeStep (Y : Yr) (args : List String) (g : CanonGlobal) (h : Json) : Json × List Charge :=
   let ds := rawDisposals g
-  if !(ds.any (fun (_, r) => anyKey r dispKeys2)) then [] else
-  let hBase0 := hAfterOptionalIncome Y args (hh g)
-  let hBase1 := if (adults g).any (fun a => anyKey a empKeys) then (empStep Y args hBase0).1 else hBase0
-  let h := if anyKey (hh g) hhKeys then (hhStep Y args hBase1).1 else hBase1
+  if !(ds.any (fun (_, r) => anyKey r dispKeys2)) then (h, []) else
   let pj := Y.pit args h
   let sl := isum ((ds.filter (fun (d, r) => flag r "shareLossReliefClaim" && d.kind == .unlistedShares)).map (fun (d, _) => pos (-d.gain)))
   let dds := ds.filter (fun (_, r) => flag r "deeplyDiscountedSecurity")
@@ -383,9 +380,66 @@ def lossIncomeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Cha
      (hSl, [flatCharge .pit "Share loss relief against income" (dIt Y.pit args h hSl) (base := sl)
               (event := "disposals") (statute := "ITA 2007 ss. 131-151, 24A")])
    else (h, [])
-  cSl ++ (if dds.isEmpty then [] else
-       [flatCharge .pit "Income tax on deeply discounted securities" (dIt Y.pit args hAfterSl (addI hAfterSl "interest" ddsProfit)) (base := ddsProfit)
-          (event := "disposals") (statute := "ITTOIA 2005 ss. 427-460 (profit is savings income; a loss gives no relief)")])
+  let hAfterDds := if dds.isEmpty then hAfterSl else addI hAfterSl "interest" ddsProfit
+  let cDds := if dds.isEmpty then [] else
+       [flatCharge .pit "Income tax on deeply discounted securities" (dIt Y.pit args hAfterSl hAfterDds) (base := ddsProfit)
+          (event := "disposals") (statute := "ITTOIA 2005 ss. 427-460 (profit is savings income; a loss gives no relief)")]
+  (hAfterDds, cSl ++ cDds)
+
+def lossIncomeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let ds := rawDisposals g
+  if !(ds.any (fun (_, r) => anyKey r dispKeys2)) then [] else
+  let hBase0 := hAfterOptionalIncome Y args (hh g)
+  let hBase1 := if (adults g).any (fun a => anyKey a empKeys) then (empStep Y args hBase0).1 else hBase0
+  let h := if anyKey (hh g) hhKeys then (hhStep Y args hBase1).1 else hBase1
+  (lossIncomeStep Y args g h).2
+
+/-- True when any optional household income/relief key is present so TCGA 1992 s. 1I(1)-(2) unused basic-rate band
+must be evaluated on the household after all optional income and Step 2 deductions. -/
+def hasOptionalHouseholdIncome (g : CanonGlobal) : Bool :=
+  let as := adults g
+  as.any (fun a => anyKey a bikKeys || anyKey a figKeys || flag a "carersAllowanceClaim" || pclsTaxable a > 0 || anyKey a empKeys)
+    || anyKey (hh g) hhKeys
+    || (rawDisposals g).any (fun (_, r) => anyKey r dispKeys2)
+
+/-- Household JSON after BIK (ITEPA 2003 ss. 114-164), FIG, Carer's Allowance (ITEPA 2003 ss. 660-661), taxable PCLS,
+Part 7A/ERS/employment loss relief (ITA 2007 ss. 23, 24A, 128-129), tainted Gift Aid / residential finance costs,
+and share loss relief / deeply discounted securities. -/
+def hAfterAllIncome (Y : Yr) (args : List String) (g : CanonGlobal) : Json :=
+  let h0 := hAfterOptionalIncome Y args (hh g)
+  let h1 := if (adults g).any (fun a => anyKey a empKeys) then (empStep Y args h0).1 else h0
+  let h2 := if anyKey (hh g) hhKeys then (hhStep Y args h1).1 else h1
+  (lossIncomeStep Y args g h2).1
+
+/-- TCGA 1992 ss. 1H(2)-(3), 1I(1)-(2), 1K (as amended by FA 2025 s. 7 for 2025-26/2026-27: 18 % basic-rate band,
+24 % above, £3,000 annual exempt amount): stack `disposals` on `hAfterAllIncome` whenever optional household income
+or `coverDisposals` keys are present so Step 3 taxable income includes BIK, Carer's Allowance and Step 2 reliefs. -/
+def cgtChargesFull (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hAfterAllIncome Y args g
+  if !coverDisposals g then
+    let x := UkGlobal.Capital.gains g.disposals
+    [charge .pit "Capital gains tax (disposals, stacked on the 1.x model)" (isum (g.disposals.map (·.gain))) (fun _ => x)
+       (fun _ => dIt Y.pit args h (addI h "capitalGains" x)) (event := "disposals")
+       (statute := "TCGA 1992 ss. 1H, 1I, 1K, 222-223; rates, bands and annual exempt amount stacked on post-benefit Step 3 income")]
+  else
+    let ds := rawDisposals g
+    let used := isum ((adults g).map (fun a => num a "businessAssetDisposalReliefUsed"))
+    let bGross := pos (isum ((ds.filter (fun (d, r) => badrGain r d)).map (fun (d, r) => chargeableMain Y d r)))
+    let b := min bGross (pos (1000000 - used))
+    let other := isum ((ds.filter (fun (d, r) => !badrGain r d)).map (fun (d, r) => chargeableMain Y d r)) + (bGross - b)
+    let pit := fun (x : Int) => jsonIncomeTax (Y.pit args (addI h "capitalGains" x))
+    let withB := pit b
+    let aeaLeft := pos (3000 - pos (num h "capitalGains"))
+    let badrTax := bp (pos (b - aeaLeft)) Y.badrBp
+    let otherTax := if other ≤ 0 then 0 else pit (b + pos other) - withB
+    let dist := isum ((ds.filter (fun (d, r) => taar d r)).map (fun (d, _) => pos d.gain))
+    [flatCharge .pit "Capital gains tax (disposals)" (badrTax + otherTax) (base := isum (ds.map (fun (d, _) => d.gain)))
+       (event := "disposals")
+       (statute := s!"TCGA 1992 ss. 1H, 1I, 1K, 169H-169S (rate {Y.badrBp / 100} %, £1,000,000 lifetime), 222-223 (residence and final 9 months), 236H, 51 (1); annual exempt amount set first against the relieved gains")]
+    ++ (if dist > 0 then
+          [flatCharge .pit "Income tax on winding-up distributions treated as dividends"
+             (dIt Y.pit args h (addI h "dividends" dist)) (base := dist) (event := "disposals")
+             (statute := "ITTOIA 2005 s. 396B (conditions A-D)")] else [])
 
 def extraFamily2 (Y : Yr) : Family :=
   { name := "optional inputs (second part)", covers := [],
@@ -414,5 +468,14 @@ def extraFamily2 (Y : Yr) : Family :=
 #guard
   let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (43447 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("employmentLoss", toJson (43447 : Int))]]), ("married", Json.bool false), ("year", toJson (2025 : Int))]
   jsonIncomeTax (y25.pit [] (empStep y25 [] (hAfterOptionalIncome y25 [] h)).1) == 951
+-- FA 2025 s. 3(2) & s. 7; TCGA 1992 ss. 1H(3)-(4), 1I(1)-(2), 1K (£3,000 AEA, 24 % higher CGT rate); ITA 2007 s. 12B (45 % savings additional rate):
+-- England 2025-26 single adult with employer van (£4,020) and Carer's Allowance (£4,331):
+-- interest £137,652 -> £51,904; interest £125,138 + £12,514 share gain -> £48,556 (reduction £3,348 = round(£5,631.30 - £2,283.36))
+#guard
+  let hA := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("carersAllowanceClaim", Json.bool true), ("vanProvided", Json.bool true)]]), ("interest", toJson (137652 : Int)), ("year", toJson (2025 : Int))]
+  let hB := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("carersAllowanceClaim", Json.bool true), ("vanProvided", Json.bool true)]]), ("interest", toJson (125138 : Int)), ("capitalGains", toJson (12514 : Int)), ("year", toJson (2025 : Int))]
+  jsonIncomeTax (y25.pit [] (hAfterCarer y25 [] hA)) == 51904 &&
+  jsonIncomeTax (y25.pit [] (hAfterCarer y25 [] hB)) == 48556 &&
+  jsonIncomeTax (y25.pit [] (hAfterCarer y25 [] hA)) - jsonIncomeTax (y25.pit [] (hAfterCarer y25 [] hB)) == 3348
 
 end UkGlobal.Cover

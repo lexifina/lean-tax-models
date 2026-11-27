@@ -51,7 +51,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (SgGlobal.Y2026.k26.computeWith args c).toJson) SgGlobal.Y2026.evidence,
     families := familyYear,
-    absent := [{ oecd := .sscEmployer, why := "PwC Worldwide Tax Summaries singapore, last reviewed 2 July 2026 (research/src/sg/r14/pwc_*.html), corporate other taxes: the Central Provident Fund (employer 17 %, employee 20 % of ordinary wages ..." }, { oecd := .estate, why := "PwC Worldwide Tax Summaries singapore, last reviewed 2 July 2026 (research/src/sg/r14/pwc_*.html), individual other taxes: \"Estate duty has been abolished for deaths occurring on or after 15 Febru ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries singapore, last reviewed 2 July 2026 (research/src/sg/r14/pwc_*.html), individual other taxes: \"There are no net wealth or net worth taxes in Singapore.\"." }],
+    absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries singapore, last reviewed 2 July 2026 (research/src/sg/r14/pwc_*.html), individual other taxes: \"Estate duty has been abolished for deaths occurring on or after 15 Febru ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries singapore, last reviewed 2 July 2026 (research/src/sg/r14/pwc_*.html), individual other taxes: \"There are no net wealth or net worth taxes in Singapore.\"." }],
     notes := ["Singapore 2026: kernel 2.10.0 dated model; family statuses in SgGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g }

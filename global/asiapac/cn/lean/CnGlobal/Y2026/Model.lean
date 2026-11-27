@@ -55,7 +55,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "no 2026 change: tax tables 1 and 2, 60,000 basic deduction, 20 % rates, rent and donation rules as in the 1.x (IIT law last amended 2018, flk not re-read in 2026; press on the 2026 special additional deductions reports no change, secondary flagged); child education and infant care 2,000 a month per child (the 1.x W5 review of the gov.cn texts, 2026-11-20); social contributions stay optional inputs",
+    pit := .same "no 2026 change: tax tables 1 and 2, 60,000 basic deduction, 20 % rates, rent and donation rules as in the 1.x (IIT law last amended 2018, flk not re-read in 2026; press on the 2026 special additional deductions reports no change, secondary flagged); child education and infant care 2,000 a month per child (the 1.x W5 review of the gov.cn texts, 2026-11-20); explicit Beijing ordinary employee salaries default to deductible pension8% under decree183 art12 with2026 half-year limits; other components remain optional inputs",
     families := familyYear,
     absent := [{ oecd := .estate, why := "No inheritance or gift tax: flk lists no 遗产税 / 赠与税 law (2026-11-22, B)" },
                { oecd := .wealth, why := "No net wealth tax: flk lists no 房地产税 / 财产税 law; the 2021 NPCSC pilot authorisation never implemented (2026-11-22, B)" },

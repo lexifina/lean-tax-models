@@ -633,20 +633,43 @@ def principalIndependentCharges (g : CanonGlobal) : List Charge :=
     else []
   | _ => []
 
-/-- 2026 supplementary self-employment, separately certified from wage service. -/
+/-- Supplementary self-employment, separately certified from wage service.
+AR n°38 of 27 July 1967 art. 12 §2: «L'assujetti qui, en dehors de
+l'activité donnant lieu à l'assujettissement au présent arrêté, exerce
+habituellement et en ordre principal une autre activité professionnelle»;
+above the indexed exemption, the first income band owes «20,50 p.c.».
+Official consolidated text, updated 01 June 2026; rate effective 01 January 2018:
+https://www.ejustice.just.fgov.be/cgi_loi/change_lg.pl?language=fr&la=F&cn=1967072701&table_name=loi
+SHA256 54a03b6787dbe0c9ff194a76d3e160348b523e726dbcf0b290cbe2b41e654f51.
+The 2025 branch requires a separate confirmation that the definitive net
+base exceeds the 2025 indexed exemption and remains in its first band;
+no 2026 indexed amount is carried into 2025. Fund fees are excluded. -/
 def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
   let key := "beSecondaryIndependentNetBaseFourQuartersConfirmed"
   let confirmed := (g.raw.getObjValAs? Bool key).toOption.getD false ||
     (match g.raw.getObjVal? "household" with
      | .ok j => (j.getObjValAs? Bool key).toOption.getD false
      | .error _ => false)
-  if g.year != 2026 || g.entity == .company || !confirmed then [] else
+  let band25Key := "beSecondary2025FirstBandAboveExemptionConfirmed"
+  let band25Confirmed := (g.raw.getObjValAs? Bool band25Key).toOption.getD false ||
+    (match g.raw.getObjVal? "household" with
+     | .ok j => (j.getObjValAs? Bool band25Key).toOption.getD false
+     | .error _ => false)
+  if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
   match g.household.adults with
   | [a] => if a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 then
-      [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2026"
-        a.selfEmployment id (fun _ => secondaryIndependentAnnual2026 a.selfEmployment)
-        (event := "four complete 2026 quarters") (level := .social)
-        (statute := "ARno38of27July1967art12§2;INASTI Cotisations2026 p5:netbasebelowEUR1922.16zero,then20.50%toEUR75024.54,14.16%toEUR110562.42,quarterlyminimumEUR98.51/maximumEUR5103.05;certifiedsupplementarystatusandnetbase;fundfeesexcluded")]
+      if g.year == 2025 then
+        if band25Confirmed then
+          [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2025"
+            a.selfEmployment id (fun _ => divR .halfUp (2050 * a.selfEmployment) 10000)
+            (event := "four complete 2025 quarters") (level := .social)
+            (statute := "ARno38of27July1967art12§2:20.50%firstband;certified2025indexedexemptionandfirstband;certifiedsupplementarystatusanddefinitivenetbase;fundfeesexcluded")]
+        else []
+      else
+        [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2026"
+          a.selfEmployment id (fun _ => secondaryIndependentAnnual2026 a.selfEmployment)
+          (event := "four complete 2026 quarters") (level := .social)
+          (statute := "ARno38of27July1967art12§2;INASTI Cotisations2026 p5:netbasebelowEUR1922.16zero,then20.50%toEUR75024.54,14.16%toEUR110562.42,quarterlyminimumEUR98.51/maximumEUR5103.05;certifiedsupplementarystatusandnetbase;fundfeesexcluded")]
     else []
   | _ => []
 
