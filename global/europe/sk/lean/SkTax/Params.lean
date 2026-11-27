@@ -272,7 +272,7 @@ def pridavokAt (y : Nat) (m : Int) : Int :=
 /-- The one-off increase for the first school entry (September): ZPD § 8 ods. 1 version 1. 7. 2022 "zvýši o 100 eur
 za kalendárny mesiac, v ktorom nezaopatrené dieťa prvýkrát nastúpilo do prvého ročníka základnej školy"; 1. 1. 2023 and
 1. 1. 2024: "o 110 eur"; 2025: `schoolEntryIncrease`. -/
-/-- Opatrenie 497/2021 § 1(b), effective 1 January 2022:
+/- Opatrenie 497/2021 § 1(b), effective 1 January 2022:
 "suma podľa § 8 ods. 1 druhej vety zákona je 106,33 eura".
 The 2022 published amount applies to explicit first school entry; § 8(1) in 2025/2026 remains 110 eur. -/
 def schoolEntryFor (y : Nat) : Int :=

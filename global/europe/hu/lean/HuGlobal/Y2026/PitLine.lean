@@ -40,8 +40,8 @@ def both (s : String) : (Int × Json) × (Int × Json) :=
 #guard HuTax26.minWageFor 2026 == 322800 && HuTax26.minWageFor 2025 == 290800
 #guard HuTax26.guaranteedMinWageFor 2026 == 373200 && HuTax26.youthCapFor 2026 == 715765 && HuTax26.youthCapFor 2025 == 656785
 #guard HuTax26.szochoMinMonthlyFor 2026 == 363150 && HuTax26.szochoMinMonthlySkilledFor 2026 == 419850 && HuTax26.personalMonthlyFor 2026 == 107600
--- family allowance: couple, two children, 10 000 000: 2026 frame 266 660 x 2 x 12 = 6 399 840 (2025: 3 999 960)
-#guard both "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":7000000},{\"age\":38,\"wages\":3000000}],\"married\":true,\"children\":[{\"age\":4},{\"age\":8}]}" == ((540024, toJson (1850000 : Int)), (900006, toJson (1850000 : Int)))
+-- Szja tv. § 29/A (2), § 29/B (1a), (1d): 2026 two-child frame 266 660 x 2 x 12 = 6 399 840; equal allocation with one base below half (2025 frame 3 999 960).
+#guard both "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":7000000},{\"age\":38,\"wages\":3000000}],\"married\":true,\"children\":[{\"age\":4},{\"age\":8}]}" == ((570012, toJson (1850000 : Int)), (900006, toJson (1850000 : Int)))
 -- under 25 all year, 9 600 000: cap 12 x 715 765 = 8 589 180 (2025: 12 x 656 785)
 #guard both "{\"id\":\"y\",\"year\":2025,\"adults\":[{\"age\":22,\"wages\":9600000,\"huBirthMonth\":7}],\"married\":false,\"children\":[]}" == ((151623, toJson (1776000 : Int)), (257787, toJson (1776000 : Int)))
 -- under-30 mother, 12 000 000, one child: no cap in 2026 (2025: 12 x 656 785)
