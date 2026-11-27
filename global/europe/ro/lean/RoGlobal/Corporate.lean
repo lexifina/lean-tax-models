@@ -51,15 +51,25 @@ def p10roSw : StateWht :=
   { name := p9wht.name, rules := [
      { rule := { kind := .interest, toCompany := some false, minStakeBp := 0, rateBp := 1000, statute := "Codul fiscal art. 224 alin. (4) lit. c^1): 10 % on income of art. 223 alin. (1) lit. b)-i), k)-p) of individuals resident in an EU member state or a state with a double-tax convention with Romania" }, tests := [.euEea true], ifUnknown := .general },    { rule := { kind := .interest, toCompany := some false, minStakeBp := 0, rateBp := 1000, statute := "Codul fiscal art. 224 alin. (4) lit. c^1): 10 % on income of art. 223 alin. (1) lit. b)-i), k)-p) of individuals resident in an EU member state or a state with a double-tax convention with Romania" }, tests := [.treaty true], ifUnknown := .general },    { rule := { kind := .royalty, toCompany := some false, minStakeBp := 0, rateBp := 1000, statute := "Codul fiscal art. 224 alin. (4) lit. c^1): 10 % on income of art. 223 alin. (1) lit. b)-i), k)-p) of individuals resident in an EU member state or a state with a double-tax convention with Romania" }, tests := [.euEea true], ifUnknown := .general },    { rule := { kind := .royalty, toCompany := some false, minStakeBp := 0, rateBp := 1000, statute := "Codul fiscal art. 224 alin. (4) lit. c^1): 10 % on income of art. 223 alin. (1) lit. b)-i), k)-p) of individuals resident in an EU member state or a state with a double-tax convention with Romania" }, tests := [.treaty true], ifUnknown := .general },    { rule := { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 1000, statute := "Codul fiscal art. 224 alin. (4) lit. c^1): 10 % on income of art. 223 alin. (1) lit. b)-i), k)-p) of individuals resident in an EU member state or a state with a double-tax convention with Romania" }, tests := [.euEea true], ifUnknown := .general },    { rule := { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 1000, statute := "Codul fiscal art. 224 alin. (4) lit. c^1): 10 % on income of art. 223 alin. (1) lit. b)-i), k)-p) of individuals resident in an EU member state or a state with a double-tax convention with Romania" }, tests := [.treaty true], ifUnknown := .general }] ++ p9wht.rules.map StateRule.plain, round := p9wht.round }
 
-/-- Art. 223(1)(i),(k): an ordinary corporate service wholly performed abroad is not a Romanian-source service.
-    `ordinary` excludes management, consultancy, commissions, royalties and other separately classified payments. -/
+/-- Art. 223(1)(i),(k): management and consulting are Romanian-source when paid by a resident even if performed abroad. -/
+private def ordinaryForeignService (facts : Lean.Json) : Bool :=
+  let nature := (facts.getObjVal? "roServiceNature").toOption
+  let category := (facts.getObjVal? "serviceCategory").toOption
+  let teaching := category == some (.str "teachingOnly")
+  let sourceConsistent := match (facts.getObjVal? "sourceCountry").toOption with
+    | none => true
+    | some value => value.getStr?.toOption.any fun code => code.length == 2 && code.toUpper != "RO"
+  strField facts "roPerformancePlace" == "whollyAbroad" && sourceConsistent && (category.isNone || teaching) &&
+    (nature == some (.str "ordinary") || (nature.isNone && teaching))
+
+/-- Art. 223(1)(k): `ordinary` excludes management, consultancy, commissions, royalties and separately classified income. -/
 def sourceWhtCharges (regime : StateWht) (g : CanonGlobal) : List Charge :=
   let company := (g.raw.getObjVal? "company").toOption.getD .null
   let payments := arrField company "paymentsAbroad"
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let facts := payments[index]?.getD .null
     if payment.toCompany && payment.kind == .services && strField facts "kind" == "services" &&
-        strField facts "roServiceNature" == "ordinary" && strField facts "roPerformancePlace" == "whollyAbroad" then
+        ordinaryForeignService facts then
       charge .cit regime.name 0 id (fun _ => 0) (event := s!"payment {index + 1} ({payment.kind.name})")
         (bearer := .withheld) (statute := "Codul fiscal art. 223 alin. (1) lit. i), k): ordinary corporate services wholly performed outside Romania; no Romanian-source service income")
     else regime.chargeOf payment (paymentXOf g index) index
@@ -82,7 +92,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: each corporate service with roServiceNature=ordinary and roPerformancePlace=whollyAbroad is outside art. 223 (1) i), k). Otherwise the calculation assumes management/consultancy or Romanian performance; mixed locations, international transport and individual service exceptions are not distinguished."] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: wholly foreign performance (roPerformancePlace=whollyAbroad) of an ordinary corporate service (roServiceNature=ordinary or serviceCategory=teachingOnly) is outside art. 223 (1) i), k). Conflicting service or source facts do not establish that treatment; management/consultancy remains Romanian-source. Mixed locations, international transport and individual service exceptions are not distinguished."] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => !p.toCompany) then ["1200 withholding: the 10% rate for individuals resident in the EU or a treaty state (art. 224 (4) c^1)) is not applied: the input does not give the recipient's state"] else [])
   ++ (if g.entity == .company && !g.company.paymentsAbroad.isEmpty then ["1200 withholding: the 50% rate (art. 224 (4) c)) and the EU directive exemptions are not applied"] else [])
   ++ (if !(p10roSw.notes g).isEmpty then ["1200 withholding: the 10 % of Codul fiscal art. 224 alin. (4) lit. c^1) (individual resident in the EU or a treaty state) was not tested because euEea and treaty are not given: 16 % is booked"] else [])
