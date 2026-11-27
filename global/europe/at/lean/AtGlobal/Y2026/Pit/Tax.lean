@@ -92,16 +92,21 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 10 Abs. 46 and § 2 Abs. 8: full-year age 64+.
   let avExempt := p.year >= 2022 && p.year <= 2026 && p.age >= 64
   -- ASVG § 51 Abs. 3 Z 2, Abs. 7: half the employee PV part is funded by pension insurance.
-  -- Only 12 equal regular full-insurance payments below the monthly ceiling are covered here.
+  -- ASVG § 54 Abs. 1, 3: explicitly confirmed equal special payments share the PV allocation.
+  -- Full-insurance regular and special payments remain within the monthly and annual ceilings.
   let sv0 := svMonth p.wagePay y avExempt
-  let defer := p.deferredPensionYear && p.payments == 12 && p.year >= 2025 && p.year <= 2026 &&
+  let defer := p.deferredPensionYear && 12 ≤ p.payments && p.payments ≤ 14 && p.year >= 2025 && p.year <= 2026 &&
     y.geringfuegig < p.wagePay && p.wagePay ≤ y.hbglMonth -- ASVG § 5 Abs. 2, § 51 Abs. 7
   let svMonth1 := if defer then
       let cut := divR .halfUp (pvRate * p.wagePay) (2 * BP)
       { sv0 with pv := sv0.pv - cut, tot := sv0.tot - cut }
     else sv0
   let sv := svMonth1.scale 12
-  let svSZ := svSonder p.wagePay k y avExempt
+  let svSZ0 := svSonder p.wagePay k y avExempt
+  let svSZ := if defer then
+      let cut := k * divR .halfUp (pvRate * p.wagePay) (2 * BP)
+      { svSZ0 with pv := svSZ0.pv - cut, tot := svSZ0.tot - cut }
+    else svSZ0
   let penL := 12 * p.pensionPay
   let penSZ := 2 * p.pensionPay
   let (kvPenL, kvPenSZ) := if p.pensionPay > 0 then kvPension p.pensionPay p.aprilAt6 y else (0, 0)

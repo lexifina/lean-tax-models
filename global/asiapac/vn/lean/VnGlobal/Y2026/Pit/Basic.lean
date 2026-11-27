@@ -134,7 +134,7 @@ def out (c : Canon) : Out :=
       Out.d "unemploymentInsurance" (sumInts (c.adults.map fun a => uiWith p a.wages)),
       Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10)); 2026: official Law109/2025 arts9/10/29(2), five-band tariff and deductions15.5/6.2 million a month; employee BHXH 8 % + BHYT 1.5 % + BHTN 1 % deducted (Nghị định 188/2025 Điều 6, Nghị định 374/2025 Điều 4); investment-income rates not re-read"])
     (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["Resident ordinary employees: official2026 deductions15.5/6.2 million monthly; minor children only. Other qualifying dependants and part-year eligibility need separate facts; wages assumed fully insurable and spread evenly over12months",
-        "unemployment insurance (BHTN) base capped at 20 x the region I minimum wage (106.2 m a month from 1.1.2026); regions II-IV have lower caps: give vnUiBaseCapMonthly"] else []) ++
+        (if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance (BHTN) uses the declared monthly base ceiling; workplace region and applicable pay regime determine that ceiling" else "unemployment insurance (BHTN) base capped at 20 x the region I minimum wage (106.2 m a month from 1.1.2026); regions II-IV have lower caps: give vnUiBaseCapMonthly")] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent: turnover-based tax not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: 0.1 % of proceeds (securities) / 2 % (real estate) need the price"] else []))

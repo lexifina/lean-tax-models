@@ -30,7 +30,7 @@ def citStatute : String := "NIRC s. 27 (A) as amended by RA 11534 s. 6 and RA 12
 def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
       { kind := .dividend, toCompany := some true, rateBp := 2500, statute := "NIRC s. 28 (B) (1), RA 11534 s. 7 / RA 12214 s. 7: general nonresident corporate income rate" },
-      { kind := .interest, toCompany := some true, rateBp := 2000, statute := "NIRC s. 28 (B) (5) (a)" },
+      { kind := .interest, toCompany := some true, rateBp := 2500, statute := "NIRC s. 28 (B) (1): non-resident foreign corporation, general rate 25 %; s. 28 (B) (5) (a) (interest on foreign loans 20 %) is superseded — every amending act (RA 11534, RA 12214) leaves that sub-clause as 'x x x'; general 25 % applies" },
       { kind := .royalty, toCompany := some true, rateBp := 2500, statute := "NIRC s. 28 (B) (1)" },
       { kind := .services, toCompany := some true, rateBp := 2500, statute := "NIRC s. 28 (B) (1)" },
       { kind := .dividend, toCompany := some false, rateBp := 2500, statute := "NIRC s. 25 (B): nonresident alien not engaged in trade or business, 25 % of the gross amount" },

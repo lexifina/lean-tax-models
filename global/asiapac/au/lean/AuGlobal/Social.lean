@@ -30,23 +30,32 @@ uses qualifying regional employees under3A, supplied as an annual fact.
 The900000deduction phases out at45% above3000000Australian wages.
 Both surcharges use0.5% above10million plus0.5% above100million,
 apportioned by TW/(TW+IW). WholeAUD down-rounding only at final charge. -/
-def vic2025 (g : CanonGlobal) : List Charge :=
+/-- PayrollTaxAct2007(Vic)Sch1cl1, authorised041 asat1May2026:
+TA: "financial year commencing on 1 July 2024—$900 000"; from1July2025
+"$1 000 000". PR: firstyear "45%"; from1July2025 "50%".
+FY2024-25 is key2025;FY2025-26 is key2026. Otherconditions/rates retained.
+Held official https://content.legislation.vic.gov.au/sites/default/files/2026-05/07-26aa041-authorised.pdf
+SHA256 c815c5df521b9534ff42ab40567552caa9092628419012138a9a7df1c7a8155b. -/
+def vicPayroll (g : CanonGlobal) : List Charge :=
   let exempt := pos ((g.raw.getObjValAs? Int "auVicExemptWages").toOption.getD 0)
   let tw := pos (g.company.payroll - exempt)
   let iw := pos ((g.raw.getObjValAs? Int "auVicInterstateWages").toOption.getD 0)
   let total := tw + iw
   let share := (g.raw.getObjValAs? Int "auVicRegionalWageShareBp").toOption.getD 0
   let rate := if share >= 8500 && share <= 10000 then 12125 else 48500
+  -- Sch1cl1 TA/PR, unchanged900000/45%for2025;1000000/50%for2026.
+  let threshold := if g.year == 2026 then 1000000 else 900000
+  let phaseNumerator := if g.year == 2026 then 10 else 9
   let denominator := 20 * max 1 total
-  let ndNumerator := pos (tw * (18000000 - 9 * pos (total - 3000000)))
+  let ndNumerator := pos (tw * (20 * threshold - phaseNumerator * pos (total - 3000000)))
   let taxableNumerator := pos (tw * denominator - ndNumerator)
-  let core := if total <= 900000 then 0
+  let core := if total <= threshold then 0
     else divR .down (taxableNumerator * rate) (denominator * 1000000)
-  let base := if total <= 900000 then 0 else divR .down taxableNumerator denominator
+  let base := if total <= threshold then 0 else divR .down taxableNumerator denominator
   let extra := divR .down (tw * (pos (total - 10000000) + pos (total - 100000000))) (200 * max 1 total)
   [charge .payroll "Payroll tax (Victoria)" tw (fun _ => base) (fun _ => core)
      (level := .state) (bearer := .entity)
-     (statute := "PayrollTaxAct2007(Vic)3A/8;Sch1clauses1-5:FY2024-25,4.85%/1.2125%,900000deduction phased45%above3000000,interstateapportionment"),
+     (statute := "PayrollTaxAct2007(Vic)3A/8;Sch1clauses1-5:FY2024-25TA900000PR45%;FY2025-26TA1000000PR50%;4.85%/1.2125%,phaseabove3000000,interstateapportionment"),
    charge .payroll "Mental health and wellbeing surcharge (Victoria)" tw id (fun _ => extra)
      (level := .state) (bearer := .entity)
      (statute := "PayrollTaxAct2007(Vic)Sch1clauses1A/5:S,0.5%above10million plus0.5%above100million Australianwages,Victorianapportionment"),
@@ -56,8 +65,8 @@ def vic2025 (g : CanonGlobal) : List Charge :=
 
 def fam0 : Family :=
   { nswPayroll with run := fun args g prev =>
-    if g.year == 2025 && g.entity == .company &&
-        (g.raw.getObjValAs? Bool "auPayrollVictoria").toOption.getD false then vic2025 g
+    if (g.year == 2025 || g.year == 2026) && g.entity == .company &&
+        (g.raw.getObjValAs? Bool "auPayrollVictoria").toOption.getD false then vicPayroll g
     else nswPayroll.run args g prev }
 
 def families : List Family := [fam0]
@@ -68,9 +77,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.year == 2025 && g.entity == .company &&
+  if (g.year == 2025 || g.year == 2026) && g.entity == .company &&
       (g.raw.getObjValAs? Bool "auPayrollVictoria").toOption.getD false then
-    ["Victoria payroll covers financialyear2024-25, non-group employer liable all365days. company.payroll is Victorian wages including super/fringe benefits; auVicExemptWages is the final legally exempt portion (Part4/Sch2, e.g.qualifyingcharitablework, definedhealthprovider, training orparentalleave). auVicInterstateWages is interstate taxablewages; no interstate tax itself is added. auVicRegionalWageShareBp is the annual qualifyingregionalemployee share, threshold85% under3A(2)(b)/(3). Grouping, changesofstatus, monthlyprovisionalpayments, disputedexemptions and partialyears remainunrepresented. FinalwholeAUD down-rounding is an interfaceapproximation."]
+    ["Victoria payroll covers financialyears2024-25 and2025-26, non-group employer liable all365days. company.payroll is Victorian wages including super/fringe benefits; auVicExemptWages is the final legally exempt portion (Part4/Sch2, e.g.qualifyingcharitablework, definedhealthprovider, training orparentalleave). auVicInterstateWages is interstate taxablewages; no interstate tax itself is added. auVicRegionalWageShareBp is the annual qualifyingregionalemployee share, threshold85% under3A(2)(b)/(3). Grouping, changesofstatus, monthlyprovisionalpayments, disputedexemptions and partialyears remainunrepresented. FinalwholeAUD down-rounding is an interfaceapproximation."]
   else []
 
 #guard (fam0.run [] { id := "t", entity := .company, household := { id := "t" }, company := { payroll := 2200000 } } []).map (·.due) == [54500]

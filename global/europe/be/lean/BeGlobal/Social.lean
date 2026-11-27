@@ -258,26 +258,36 @@ SHA256 e635aa0cbe948cd38b3c94d0490b399b74c3031439396d51b28e3ffb9e2d7009.
 INASTI, Cotisations 2026 pp.2–3, continuing «Indépendant en activité
 principale», definitive 2026: «20,50 % ... sur un revenu minimum de 17.374,08
 EUR» and «cotisation trimestrielle minimum 890,42». Four full quarters give
-EUR3,561.68, rounded to EUR3,562 in Global Charge whole-euro fields.
+EUR3,561.68, rounded to EUR3,562 in Global Charge whole-euro fields. Above
+the floor the same 2026 table says «20,50 % ... n'excédant pas 75.024,54 EUR»,
+«14,16 % ... sans excéder 110.562,42 EUR» and «cotisation trimestrielle maximum
+5.103,05». Those bands continue the ordinary liability above the minimum.
 https://www.rsvz-inasti.fgov.be/sites/rsvz/files/2024-01/folder_cotisations_sociales.pdf
 SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148.
 The explicit input flag certifies continuing principal activity during all
 four 2026 quarters, no starter, secondary, student or pension status, and no
-reduced payment decision. Only a one-adult, no-wage, no-pension profile below
-the indexed floor is covered. This is definitive liability before fund fees;
-actual 2026 payments and PIT deductibility are separate inputs not inferred. -/
+reduced payment decision. Only a one-adult, no-wage, no-pension profile is
+covered. This is definitive liability before fund fees; actual 2026 payments
+and PIT deductibility are separate inputs not inferred. -/
+def principalIndependentAnnual2026 (income : Int) : Int :=
+  let p := pos income * 100
+  let dueCents := if p <= 1737408 then 4 * 89042 else
+    min (4 * 510305)
+      (divR .halfUp (2050 * min p 7502454) 10000 +
+       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
+  divR .halfUp dueCents 100
+
 def principalIndependentCharges (g : CanonGlobal) : List Charge :=
   let confirmed := (g.raw.getObjValAs? Bool
     "bePrincipalIndependentContinuingFourQuartersConfirmed").toOption.getD false
   if g.year != 2026 || g.entity == .company || !confirmed then [] else
   match g.household.adults with
   | [a] =>
-    if a.selfEmployment > 0 && a.selfEmployment <= 17374 &&
-       a.wages == 0 && a.pension == 0 then
+    if a.wages == 0 && a.pension == 0 then
       [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
-        a.selfEmployment id (fun _ => 3562)
+        a.selfEmployment id (fun _ => principalIndependentAnnual2026 a.selfEmployment)
         (event := "four complete 2026 quarters") (level := .social)
-        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:principal minimum EUR890.42 per quarter, indexed floor EUR17374.08; certified continuing status; fund fees excluded")]
+        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:minimum EUR890.42 per quarter on floor EUR17374.08, then 20.50% to EUR75024.54 and 14.16% to EUR110562.42, maximum EUR5103.05 per quarter; certified continuing status; fund fees excluded")]
     else []
   | _ => []
 

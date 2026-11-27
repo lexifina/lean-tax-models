@@ -45,7 +45,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .food) "food: zero rated only for the kinds specified in the ABST Regulations; other food 17 % (ABST Act 2006 s. 8(3)(d), as amended by Act 13 of 2023 s. 2(b); lower bound; 2025 and 2026)"
+  when (g.consumption.any fun s => s.good == .food) "food: zero rated only for the kinds specified in the ABST Regulations; other food 15 % (lower bound)"
   ++ when (g.consumption.any fun s => s.good == .medicines) "medicines: only prescription medicines are exempt (Sched. 4 item 13); all read as exempt"
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "excise and consumption taxes on alcohol and tobacco (incl. the 10 % additional excise tax of Act 13 of 2023) not modelled"
 

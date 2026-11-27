@@ -6,6 +6,7 @@ import VnGlobal.HouseholdConcepts
 import VnGlobal.MF
 import VnGlobal.OwnerRent26
 import VnGlobal.OwnerCit26
+import VnGlobal.UiRegion
 -- statutory corrections (cover/MF): VnGlobal.MF.dated wraps VnGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (VnGlobal.HouseholdConcepts.dated (VnGlobal.CxxConcepts.wrap (VnGlobal.CxeConcepts.wrapD VnGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -99,4 +100,4 @@ def datedCoverageNotes (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.Date
   { d with base := coverageNotes d.base, years := d.years.map coverageNotes }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (datedCoverageNotes (VnGlobal.HouseholdConcepts.dated (VnGlobal.CxxConcepts.wrap (VnGlobal.CxeConcepts.wrapD VnGlobal.OwnerCit26.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (VnGlobal.UiRegion.dated (datedCoverageNotes (VnGlobal.HouseholdConcepts.dated (VnGlobal.CxxConcepts.wrap (VnGlobal.CxeConcepts.wrapD VnGlobal.OwnerCit26.dated))))) args
