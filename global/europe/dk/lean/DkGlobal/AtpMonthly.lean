@@ -39,8 +39,11 @@ ordinary covered private employee/employment/employer, twelve full calendar
 months with unchanged coverage/status, and final constant legally assessed
 monthly hours. Existing ROOT dkAtpMonthlyHoursKnown=true and integer
 dkAtpMonthlyHours>=0 are required; ROOT dkAtpRateClass="A" is explicit.
-Households with exactly one adult18+ and positive annual wages only; zero remuneration, mixed pension/self-employment,
-companies, foreign exceptions, partial years, irregular pay periods/hours,
+Households with exactly one adult18+. For 2025/26, confirmed employment and
+assessed hours govern both shares regardless of the form of remuneration or
+separate own-account income. The historical employer-only profile still
+requires positive wages and no pension or self-employment income.
+Companies, foreign exceptions, partial years, irregular pay periods/hours,
 other employment and non-A classifications are outside this scope. Missing
 or contradictory facts leave the modern subtotal unchanged plus incomplete;
 historical ATP remains incomplete with no amount. No facts inserted in tests.
@@ -62,7 +65,7 @@ def flag (g : CanonGlobal) (k : String) : Bool :=
 
 def requested (g : CanonGlobal) : Bool := flag g "dkAtpCoveredAnnualMonthly"
 
-def outside (g : CanonGlobal) : Bool :=
+def outsideAnnualProfile (g : CanonGlobal) : Bool :=
   !requested g || g.entity == .company || g.household.adults.length != 1 ||
   !flag g "dkAtpMonthlyHoursKnown" ||
   (g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption.isNone ||
@@ -70,8 +73,11 @@ def outside (g : CanonGlobal) : Bool :=
   (g.raw.getObjValAs? String "dkAtpRateClass").toOption.getD "" != "A" ||
   ["dkAtpForeignException", "dkAtpPartialYear", "dkAtpVariableHours",
    "dkAtpWeeklyOrCasual", "dkAtpOtherEmployment"].any (flag g) ||
-  g.household.adults.any (fun a => a.age < 18 || a.wages <= 0 ||
-    a.selfEmployment != 0 || a.pension != 0)
+  g.household.adults.any (fun adult => adult.age < 18)
+
+def outside (g : CanonGlobal) : Bool :=
+  outsideAnnualProfile g || g.household.adults.any (fun adult =>
+    adult.wages <= 0 || adult.selfEmployment != 0 || adult.pension != 0)
 
 def monthlyCents (y : Nat) (hours : Int) : Int :=
   if hours < 39 then 0 -- both ordinancesannex1:"Under39 ...0,00"; ATP2026 table too.
@@ -100,6 +106,15 @@ def missing : String :=
 def remainder : String :=
   "2200 employer total: only ATP component represented; AUB,AES,Barsel.dk,finansieringsbidrag and other employer amounts not modelled (incomplete)"
 
+/-- ATP-loven §§ 2, 15(6); BEK 1621/2023 § 3, bilag 1: for private A in
+2025/26 the employee pays half the employer share in every monthly band. -/
+def routeAnnualShares (year : Nat) (global : CanonGlobal) (household : Canon) : Canon :=
+  if outsideAnnualProfile global then household else
+  let employer := amount year global
+  let adults := (arrField household.raw "adults").map fun adult =>
+    (adult.setObjVal! "atpOwn" (Lean.toJson (employer / 2))).setObjVal! "atpEmployer" (Lean.toJson employer)
+  { household with raw := household.raw.setObjVal! "adults" (Lean.Json.arr adults) }
+
 def family (y : Nat) : Family :=
   { name := "2200/3000 employer contributions", covers := [.sscEmployer],
     run := fun _ g _ => charges y g }
@@ -115,20 +130,19 @@ def modern (m : GlobalModel) : GlobalModel :=
   if m.year != "2025" && m.year != "2026" then m else
   let y := if m.year == "2025" then 2025 else 2026
   { m with
+    route := fun global => routeAnnualShares y global (m.route global),
     families := m.families.map (fun f =>
       if f.name != "2200/3000 employer contributions" then f else
       { f with run := fun args g prev =>
           let old := f.run args g prev
-          if !requested g || outside g then old else
-          old.map (fun c =>
-            if c.tax != "ATP-bidrag (arbejdsgiverandel)" then c else
-            charge .sscEmployer c.tax c.base id (fun _ => amount y g)
-              (event := c.event) (level := c.level) (bearer := c.bearer) (statute := statute y)) }),
+          if outsideAnnualProfile g then old else
+          let hours := (Social.atpHours g).getD 0
+          old.filter (fun item => item.tax != "ATP-bidrag (arbejdsgiverandel)") ++
+            [charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" hours id (fun _ => amount y g)
+              (event := "adult 1") (level := .social) (bearer := .employer) (statute := statute y)] }),
     unsupported := fun args g => m.unsupported args g ++
-      (if !requested g then [] else (if outside g then [missing] else []) ++ [remainder]) }
+      (if !requested g then [] else (if outsideAnnualProfile g then [missing] else []) ++ [remainder]) }
 
 def dated (d : DatedModel) : DatedModel :=
-  { d with
-    base := modern d.base,
-    years := (d.years.map modern ++ ([2022,2023,2024].map fun y => DkGlobal.model.forYear (plan y))) }
+  { d with years := d.years ++ ([2022,2023,2024].map fun y => DkGlobal.model.forYear (plan y)) }
 end DkGlobal.AtpMonthly

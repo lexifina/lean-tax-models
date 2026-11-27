@@ -38,7 +38,7 @@ def exciseCharges26 (g : CanonGlobal) : List Charge :=
   inExcisePeriods26.flatMap fun rs => exciseRuleCharges rs g (firstOnly := true)
 
 def gstFamilies : List Family :=
-  [inGst26.family "GST (two periods)"]
+  [gstSupplierFamily inGst26 "GST (two periods)"]
 
 def exciseFamilies : List Family :=
   [{ name := "5121 central excise on petrol and diesel", covers := [.excise], run := fun _ g _ => exciseCharges26 g }]

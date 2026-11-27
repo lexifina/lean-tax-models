@@ -213,6 +213,17 @@ def kidRb (age : Int) : Int := if age ≤ 5 then 357 else if age ≤ 13 then 390
 def freibetrag (gross : Int) (kids : Bool) : Int :=
   let top := if kids then 1500 else 1200
   min gross 100 + bp (pos (min gross 520 - 100)) 2000 + bp (pos (min gross 1000 - 520)) 3000 + bp (pos (min gross top - 1000)) 1000
+/-- SGB II §§11,12; BSG 28.02.2024, B 4 AS 22/22 R:
+"Anteile an einem Investmentfonds bleiben auch dann Vermögen, wenn ihr Wert steigt."
+The amount identifies gains already in capitalGains from fund units owned
+before the benefit claim and sold at market value. It does not exempt their
+value from the asset test or change income tax. Both 2025/2026 use this
+income/asset distinction; their existing benefit rates are unchanged.
+Official judgment SHA256 c154b22d5df67b7f4cabfda09235bb710981861d01c5d50aa8d94a3c9bae5a70;
+source and conditions: jobs/owndeb/X-5e1cbd68-law.json. -/
+def preClaimFundGains (h : Json) : Int :=
+  min (pos (num h "capitalGains")) (pos (num h "buergergeldPreClaimFundGains"))
+
 def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   if !flag h "buergergeldClaim" then 0 else
   let as := arr h "adults"
@@ -226,7 +237,8 @@ def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   let gross := isum (as.map (fun a => num a "wages" + num a "selfEmployment")) / 12
   let allIncome := isum (as.map (fun a => num a "wages" + num a "selfEmployment" + num a "pension" +
     num a "tariffInterest" - pos (num a "tariffInterestExpenses"))) +
-    pos (num h "interest") + pos (num h "dividends") + pos (num h "rentalIncome") + pos (num h "capitalGains")
+    pos (num h "interest") + pos (num h "dividends") + pos (num h "rentalIncome") +
+    pos (num h "capitalGains" - preClaimFundGains h) -- SGB II §§11,12: existing fund assets
   let net := pos (allIncome - jsonIncomeTax pj - num pj "employeeSocial") / 12
   let inc := pos (net - freibetrag gross (kids.length > 0)) + (if Y.y == 2025 then 255 else 259) * kids.length
   pos (need - inc) * 12
@@ -253,7 +265,12 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
     pit := fun args c =>
       let pj := m.pit args c
       if !has c.raw "buergergeldClaim" then pj else
-      let v := buergergeld Y pj c.raw
+      -- SGB II §11b: use deductions of the income still counted for benefits;
+      -- the original PIT output below continues to include the fund gain.
+      let assetGain := preClaimFundGains c.raw
+      let benefitPit := if assetGain == 0 then pj else
+        Y.pit args (addI c.raw "capitalGains" (-assetGain))
+      let v := buergergeld Y benefitPit c.raw
       (pj.setObjVal! "benefits" (toJson (num pj "benefits" + v))).setObjVal! "benefitsAdded"
         (Json.mkObj [("buergergeld", toJson v), ("statute", Json.str "SGB II §§ 7, 9, 11, 11b (2)-(3), 19-22; RBEG/Regelbedarfe 2025 and 2026 (563/506/471/390/357 EUR); BKGG § 6 (Kindergeld 255/259 EUR as income of the child)")]),
     families := m.families.map overrideF ++ [extraFamily Y (m.families.filter (·.name == "2200/3000 employer contributions"))],

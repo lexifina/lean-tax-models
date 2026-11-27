@@ -172,11 +172,17 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
 private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
   let lightOil := (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption.getD false
   let naturalGas := (source.getObjValAs? Bool "verifiedOnshoreNativeNaturalGasBoilerFallback").toOption.getD false
-  if lightOil && naturalGas then none
-  else if naturalGas then
+  let convertedGas := (source.getObjValAs? Bool "verifiedOnshoreConvertedNaturalGasBoilerFallback").toOption.getD false
+  if (lightOil && (naturalGas || convertedGas)) || (naturalGas && convertedGas) then none
+  else if naturalGas || convertedGas then
     let standardLitres ← (source.getObjValAs? Nat "onshoreNaturalGasStandardLitres").toOption
-    noxChargeOnMass year source (standardLitres * 1700) 1000000000 "b" "onshore natural-gas boiler NOx factor (ug NO2-equivalent)"
-      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) h: 1,7 g NOx per Sm³ naturgass, gasskjeler; § 5-1 f"
+    if convertedGas then
+      noxChargeOnMass year source (standardLitres * 2800) 1000000000 "b"
+        "onshore converted natural-gas boiler NOx factor (ug NO2-equivalent)"
+        "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) i: 2,8 g NOx per Sm³ naturgass, konverterte kjeler; § 5-1 f"
+    else
+      noxChargeOnMass year source (standardLitres * 1700) 1000000000 "b" "onshore natural-gas boiler NOx factor (ug NO2-equivalent)"
+        "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) h: 1,7 g NOx per Sm³ naturgass, gasskjeler; § 5-1 f"
   else if lightOil then
     let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
     noxChargeOnMass year source (fuelKg * 3600) 1000000 "b" "onshore light-oil boiler NOx factor (mg NO2-equivalent)"

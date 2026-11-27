@@ -111,17 +111,20 @@ SHA-256 6c0ddb7be452ece394912123d37858d80cc9049036779f1aaef9f1ad7abd80d5.
 It sets "fifteen per cent of every dollar of such payment" (1500 bp).
 The Grenada payer and non-resident recipient are the paymentsAbroad scope;
 company recipient and non-employment are modelled by toCompany. Technical-fee
-class, no treaty claim and no Grenada PE attribution are explicit input flags.
-Generic services and unstated conditions are left uncomputed. -/
+class is an explicit input flag; PE attribution and treaty qualification establish exceptions.
+Generic services without a statutory fee classification remain uncomputed.
+Section 50(1): "the payer shall deduct tax ... unless" PE attribution applies.
+The domestic rule needs no confirmation that relief is absent: the preceding
+PE and treaty branches apply established relief first. The 2026 key carries
+this standing provision; its later amendment coverage remains unverified. -/
 def technicalFeeDomesticEligible (g : CanonGlobal) (i : Nat) : Bool :=
-  let x := paymentXOf g i
   let cj := match g.raw.getObjVal? "company" with
     | .ok c => c
     | .error _ => Lean.Json.null
   let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
-  x.treaty == some false &&
-    (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
-    (p.getObjValAs? Bool "attributableToPE").toOption == some false
+  -- Cap. 149 s. 50(1), Act 27/2015 s. 11: deduct unless PE attribution applies.
+  (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
+    (p.getObjValAs? Bool "attributableToPE").toOption != some true
 
 def technicalFeeDomesticWht : Wht :=
   { name := wht.name, rules := [{ kind := .services, rateBp := 1500, statute := "Income Tax Act Cap. 149 s. 50(1), as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(d), as substituted by Act 27/2015 s. 18, includes technical assistance fees; para. 3: fifteen per cent of every dollar, final" }] }

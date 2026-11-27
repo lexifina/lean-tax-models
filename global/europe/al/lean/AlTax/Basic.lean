@@ -63,7 +63,7 @@ def out (c : Canon) : Out :=
   -- Held official3/24 excerpts: (a4c62316b1871a664f95900f2891de8b8fc65250c6948bc07a8b58d9a6eaf527),
   -- law29_2026_article3.txt (1da0ad7e92a1c0026cd777c3b48f02d65fe341a72c98dc046e80f1f7bb5bc686);
   -- https://qbz.gov.al/eli/ligj/2023/03/30/29, dated2025-03-13/2026-01-30; rate/source hashes in ownal/FIXES.md.
-  let liquidationInput :=
+  let liquidationInput : Int :=
     if c.year == 2025 || c.year == 2026 then
       match c.raw.getObjValAs? (Array Lean.Json) "adults" with
       | .ok adults => sumInts (adults.toList.map fun a =>

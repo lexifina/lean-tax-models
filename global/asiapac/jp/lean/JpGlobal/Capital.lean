@@ -31,7 +31,7 @@ def fam1 : Family :=
       ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares].contains d.kind).map fun (d, k) =>
         charge .pit "所得税 + 復興特別所得税 (株式等の譲渡, 15.315 %)" d.gain pos (fun b => divR .down (15315 * b) 100000) (event := s!"disposal {k + 1}") (level := .central) (statute := "租特 arts. 37-10, 37-11; 復興 art. 28"))
       ++ ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares].contains d.kind).map fun (d, k) =>
-        charge .pit "住民税 (株式等の譲渡, 5 %)" d.gain pos (fun b => divR .down (500 * b) BP) (event := s!"disposal {k + 1}") (level := .local) (statute := "地方税法 附則 35-2")) }
+        charge .pit "住民税 (株式等の譲渡, 5 %)" d.gain pos (fun b => divR .down (500 * b) BP) (event := s!"disposal {k + 1}") (level := .local) (statute := if d.kind == .listedShares && (g.year == 2025 || g.year == 2026) then "地方税法 附則 35-2-2" else "地方税法 附則 35-2")) }
 
 def families : List Family := [fam0, fam1]
 

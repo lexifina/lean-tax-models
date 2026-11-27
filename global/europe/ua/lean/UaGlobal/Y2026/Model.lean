@@ -35,6 +35,8 @@ def alcoholFamily26 : Family :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
+  | "1100 Private cash gifts" =>
+    .same "Tax Code174.1(ґ),174.2.1-2,174.6,167.2 and XX/10/16-1(1.2,1.3,1.7): resident private cash gifts 5% PIT plus5% levy; zero-rate exceptions retained; official editions15June2025 and17September2026 read27November2026"
   | "2200/3000 employer contributions" =>
     .same "Budget4695-IX art8/32 (edition24June2026): ordinary monthly base capped at 20 x 8647 = 172940; Law2464-VI art7(3),8(5), DPS2026 general22%; Social family selects the year, twelve equal months; special service compensation excluded"
   | "5121 Акцизний податок (пиво, електроенергія)" => .replace [alcoholFamily26]
@@ -59,7 +61,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Податковий кодекс України ст. 9 (п. 9.1 national taxes: profit, PIT, VAT, excise, ecological, rent, customs duty; п. 9.4) and ст. 10 (п. 10.1 local taxes: property tax, single tax; п. 10.2 fees: parking, tourist; п. 10.4); п. 7.3: \"Установлення загальнодержавних податків та зборів, не передбачених цим Кодексом, забороняється. ... Установлення місцевих податків та зборів, не передбачених цим Кодексом, забороняється.\" (zakon.rada.gov.ua/laws/show/2755-17, archived copy: redaction 15.06.2025 (capture 20250624110415) and redaction 17.09.2026 (capture 20261013204133); arts 7.3, 9, 10 identical; A, 2026)" }],
     notes := ["Ukraine 2026: kernel 2.10.0 dated model; family statuses in UaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => UaGlobal.Consumption.uaVatNotes26 g ++ UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g ++ UaGlobal.Social.unsupported args g }
+    unsupported := fun args g => UaGlobal.Consumption.uaVatNotes26 g ++ UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g ++ UaGlobal.Social.unsupported args g ++ UaGlobal.Wealth.unsupported args g }
 
 def model : GlobalModel := UaGlobal.model.forYear plan
 

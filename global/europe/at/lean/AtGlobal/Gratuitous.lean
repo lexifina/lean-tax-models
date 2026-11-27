@@ -86,10 +86,7 @@ def updateModel (lawYear : Nat) (m : GlobalModel) : GlobalModel :=
           s.replace "Grunderwerbsteuer: 2026 not modelled (incomplete)" "")
       notes.filter (fun s => s != "") }
 
-def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
-  match Json.parse line >>= parseGlobal with
-  | .error _ => dm
-  | .ok g =>
+def selectParsed (dm : DatedModel) (lawDate : Option String) (g : CanonGlobal) : DatedModel :=
     let w := lineWhen lawDate g
     let year := w.year
     if (year == 2025 || year == 2026) && w.eventYear == year &&
@@ -101,4 +98,7 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
           if m.year == "2026" then updateModel year m else m)
         { dm with years := updatedYears }
     else dm
+def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
+  ((Json.parse line >>= parseGlobal).toOption.map (selectParsed dm lawDate)).getD dm
+
 end AtGlobal.Gratuitous
