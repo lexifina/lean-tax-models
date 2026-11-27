@@ -3,8 +3,8 @@ import BeGlobal.Y2026.Model
 /-!
 # Belgium: full unemployment benefit, an optional input on top of the released model (2025 and 2026 keys)
 
-Without `unemploymentBenefitClaim` the PIT line and every family are the released ones; the added family returns
-nothing. Statute: arrêté royal du 25 novembre 1991 portant réglementation du chômage, arts. 111-116 (daily amount: 65 %
+Without `unemploymentBenefitClaim` the PIT line and every family are the released ones. With a
+payable claim, the PIT line is computed on the combined replacement income and the benefit is reported. Statute: arrêté royal du 25 novembre 1991 portant réglementation du chômage, arts. 111-116 (daily amount: 65 %
 of the lost daily wage in months 1-6, 60 % in months 7-12, between the minimum and maximum of each phase and
 category: cohabitant with family charge, isolated, cohabitant; then a flat amount), as amended by the law of
 18 July 2025 (Moniteur 29 July 2025): for rights opened from 1 March 2026 the benefit lasts 12 months plus one month
@@ -36,7 +36,6 @@ def pence (j : Json) (k : String) : Int :=
 
 structure Yr where
   y : Nat
-  pit : Line
 
 /-- (minimum, maximum) daily amount in cents by category and month of unemployment (ONEM, 1.9.2026). -/
 def band (cat : String) (m : Int) : Int × Int :=
@@ -86,31 +85,33 @@ def yearly (Y : Yr) (a : Json) : Int :=
     let m := start + (k : Int)
     if limited && m > lastMonth a then 0 else 26 * daily (str a "unemploymentCategory") (num a "previousDailyWage") m))
 
-def withBenefits (Y : Yr) (pj : Json) (h : Json) : Json :=
+def withBenefits (Y : Yr) (base : Line) (args : List String) (pj : Json) (h : Json) : Json :=
   let as := arr h "adults"
-  if !as.any (fun a => flag a "unemploymentBenefitClaim") then pj else
-  let v := isum (as.map (yearly Y))
-  if v == 0 then pj else
-    (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
+  let xs := as.zipIdx.filter (fun (a, _) => yearly Y a > 0)
+  if xs.isEmpty then pj else
+  let v := isum (xs.map (fun (a, _) => yearly Y a))
+  let h' := mapAdults h (fun i a =>
+    if xs.any (fun (_, k) => k == i) then addI a "pension" (yearly Y a / 100) else a)
+  -- CIR 92 art. 147, al. 1, 1° and 7° (income 2025): «une réduction de base de
+  -- 1.148,93 euros ... et une réduction additionnelle de 236,38 euros» for both
+  -- pension/replacement income and unemployment; 2° and 8° allocate those amounts
+  -- by their respective shares of net income. The 2025 combined credit is the same
+  -- sum because both sources use identical statutory amounts. Income 2026 uses its
+  -- own PIT year key; the distinct unemployment reduction remains a model limit.
+  -- Official Fisconet art. 147 historical text, 2022 version applicable in 2025:
+  -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/3be0dbf1-e10f-479b-a336-078292dcbc0e
+  -- SHA256 a6ab64292cde72b4f93b357159dc768fa5e1fdc7b0de6adc8996a73ee44ba9d0.
+  let combined := base args h'
+  ((combined.setObjVal! "benefits"
+      (Json.num { mantissa := pence combined "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
       (Json.mkObj [("unemploymentBenefit", Json.num { mantissa := v, exponent := 2 }),
-                   ("statute", Json.str "AR 25.11.1991 arts. 44-48, 111-116; loi du 18 juillet 2025 (limitation in time from 1.3.2026); ONEM barèmes 1.9.2026")])
-
-def taxCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := g.household.raw
-  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => yearly Y a > 0)
-  if xs.isEmpty then [] else
-  let h' := mapAdults h (fun i a => if xs.any (fun (_, k) => k == i) then addI a "pension" (yearly Y a / 100) else a)
-  [flatCharge .pit "Impôt des personnes physiques sur les allocations de chômage" (jsonIncomeTax (Y.pit args h') - jsonIncomeTax (Y.pit args h))
-     (base := isum (xs.map (fun (a, _) => yearly Y a / 100)))
-     (statute := "CIR 92 arts. 31-34 (revenus de remplacement), taxed through the 1.x PIT as replacement income")]
+                   ("statute", Json.str "AR 25.11.1991 arts. 44-48, 111-116; loi du 18 juillet 2025 (limitation in time from 1.3.2026); ONEM barèmes 1.9.2026")]))
 
 def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c => withBenefits Y (m.pit args c) c.raw,
-           families := m.families ++ [{ name := "1100 optional inputs (allocations de chômage)", covers := [],
-                                        run := fun args g _ => if g.entity == .company then [] else taxCharges Y args g }] }
+  { m with pit := fun args c => withBenefits Y (lineOf m) args (m.pit args c) c.raw }
 
-def y25 : Yr := { y := 2025, pit := lineOf BeGlobal.model }
-def y26 : Yr := { y := 2026, pit := lineOf BeGlobal.Y2026.model }
+def y25 : Yr := { y := 2025 }
+def y26 : Yr := { y := 2026 }
 def model25 : GlobalModel := wrap y25 BeGlobal.model
 def model26 : GlobalModel := wrap y26 BeGlobal.Y2026.model
 def dated : DatedModel := { base := model25, years := [model26] }

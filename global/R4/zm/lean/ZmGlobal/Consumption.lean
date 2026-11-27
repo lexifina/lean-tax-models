@@ -201,11 +201,78 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "Excise cigarettes (24.02)", perUnitNum := 750, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 7 (2) (Act No. 11 of 2025 App. I (f) (i), from 19 Aug 2025; unit per mille in ZRA National Tariff Book May 2025 p. 456): K750 per 1,000 sticks" },
     { good := .electricity, name := "Excise electrical energy (2716.00.00)", advBp := 300, vatBp := 1600, statute := "Second Schedule heading 10 (2716.00.00, ZRA National Tariff Book May 2025 p. 457; unchanged by Acts 24/2024, 11/2025, 18/2025): 3 %" },
     { good := .communication, name := "Excise airtime / electronic communications (Eighth Schedule heading 1)", advBp := 1750, vatBp := 1600, statute := "Customs and Excise Act Cap. 322 s. 76B & Eighth Schedule heading 1 (0000.11-19: Voice, SMS/MMS, Data, Other; Act 47/2016; Seventh Schedule para 2 per Act 25/2022 s. 14; confirmed in ZRA 2026 Customs Tariff Book p. 542, unchanged 2025 & 2026): 17.5 %" },
-    { good := .heatingOil, name := "Excise other fuel oils / heating oil (2710.19.20)", perUnitNum := 1050, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (f) (Act No. 24 of 2024 App. II (e); unit K1.05/ltr in ZRA 2026 Customs Tariff Book p. 458; unchanged by Acts 11 & 18 of 2025): K1.05 per litre" } ]
-def exciseWin : List (String × String) := [("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", "")]
+    { good := .heatingOil, name := "Excise other fuel oils / heating oil (2710.19.20)", perUnitNum := 1050, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (f) (Act No. 24 of 2024 App. II (e); unit K1.05/ltr in ZRA 2026 Customs Tariff Book p. 458; unchanged by Acts 11 & 18 of 2025): K1.05 per litre" },
+    -- Second Schedule headings 1 (2009.* juices) & 3 (2)-(4) (2202.10.20 aerated waters, 2202.91.00 non-alcoholic beer, 2202.99.00 other): K1.00/ltr to 18 Aug 2025, K2.00/ltr from 19 Aug 2025 (Act No. 11 of 2025 App. I (a)-(b))
+    { good := .nonAlcoholic, name := "Excise non-alcoholic beverages (20.09 / 2202.10.20/.91/.99)", perUnitNum := 1000, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule headings 1 (20.09 juices) & 3 (2)-(4) (2202.10.20/.91/.99 aerated/sweetened drinks; Act No. 24 of 2024): K1.00 per litre (to 18 Aug 2025)" },
+    { good := .nonAlcoholic, name := "Excise non-alcoholic beverages (20.09 / 2202.10.20/.91/.99)", perUnitNum := 2000, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule headings 1 (20.09 juices) & 3 (2)-(4) (2202.10.20/.91/.99 aerated/sweetened drinks; Customs and Excise (Amendment) Act No. 11 of 2025 App. I (a)-(b), from 19 Aug 2025): K2.00 per litre" } ]
+def exciseWin : List (String × String) := [("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", ""), ("", "2025-08-19"), ("2025-08-19", "")]
+
+/-- Sub-category Second Schedule excises (unchanged across 2025 & 2026; pp. 456-458):
+* Heading 2 (`2201.10.11`/`2201.10.20`, Act 24/2024): packed/aerated mineral waters K1.00/ltr (`sub = "mineralWater"` / `"bottledWater"`).
+* Heading 3 (1) (`2202.10.10`, Act 25/2023): non-aerated sweetened/flavoured waters K0.30/ltr (`sub = "sweetenedWater"` / `"stillWater"`).
+* Heading 4 (a) (`2203.00.10`, Act 24/2024): opaque beer K0.25/ltr (`sub = "opaque"`).
+* Heading 5 (3)-(4) (`2206.00.10`/`.90`, not amended by Acts 11 & 18 of 2025): ciders & other fermented beverages 60 % (`sub = "cider"`).
+* Heading 7 (4) (`24.04`, Act 25/2022, unchanged by Acts 11 & 18 of 2025): smokeless/heated tobacco & nicotine inhalation products 145 % (`sub = "nicotine"` / `"heatedTobacco"`). -/
+def zmSubExcises : List ExciseRule :=
+  [ { good := .nonAlcoholic, sub := "mineralWater", name := "Excise mineral/bottled water (2201.10.11/.20)", perUnitNum := 1000, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 2 (2201.10.11/.20, Act No. 24 of 2024; ZRA 2026 Customs Tariff Book p. 457): K1.00 per litre" },
+    { good := .nonAlcoholic, sub := "bottledWater", name := "Excise mineral/bottled water (2201.10.11/.20)", perUnitNum := 1000, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 2 (2201.10.11/.20, Act No. 24 of 2024; ZRA 2026 Customs Tariff Book p. 457): K1.00 per litre" },
+    { good := .nonAlcoholic, sub := "sweetenedWater", name := "Excise non-aerated sweetened water (2202.10.10)", perUnitNum := 300, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 3 (1) (2202.10.10, Act No. 25 of 2023; ZRA 2026 Customs Tariff Book p. 457): K0.30 per litre" },
+    { good := .nonAlcoholic, sub := "stillWater", name := "Excise non-aerated sweetened water (2202.10.10)", perUnitNum := 300, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 3 (1) (2202.10.10, Act No. 25 of 2023; ZRA 2026 Customs Tariff Book p. 457): K0.30 per litre" },
+    { good := .beer, sub := "opaque", name := "Excise opaque beer (2203.00.10)", perUnitNum := 250, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 4 (a) (2203.00.10, Act No. 24 of 2024; ZRA 2026 Customs Tariff Book p. 457): K0.25 per litre" },
+    { good := .wine, sub := "cider", name := "Excise cider / fermented beverages (2206.00.10/.90)", adValoremBp := 6000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 5 (3)-(4) (2206.00.10/.90; not amended by Acts 11 & 18 of 2025; ZRA 2026 Customs Tariff Book p. 457): 60 %" },
+    { good := .tobaccoOther, sub := "nicotine", name := "Excise nicotine/inhalation products (24.04)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 7 (4) (24.04; ZRA 2026 Customs Tariff Book p. 458, unchanged 2025 & 2026): 145 %" },
+    { good := .tobaccoOther, sub := "heatedTobacco", name := "Excise nicotine/inhalation products (24.04)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 7 (4) (24.04; ZRA 2026 Customs Tariff Book p. 458, unchanged 2025 & 2026): 145 %" } ]
+
+/-- Second Schedule heading 7 (3) (`2403.11.00`, `2403.19.10`, `2403.19.90`, `2403.91.00`, `2403.99.00`):
+other manufactured tobacco — `145 % or K452 per kg, whichever is higher` to 18 Aug 2025 (Act No. 24 of 2024) and
+`145 % or K750 per kg, whichever is higher` from 19 Aug 2025 & in 2026 (Act No. 11 of 2025 App. I (f) (ii),
+unchanged by Act No. 18 of 2025; ZRA 2026 Customs Tariff Book p. 458 & ZRA Excise leaflet `"whichever is higher"`).
+Reads mass in grams from `x.massG` (when `>= 0`) or falls back to `s.quantity` (thousandths of a kg). -/
+def tobaccoOtherCharge (year : Nat) (s : Spend) (x : SpendX) (minPerKg : Int) (vFrom vTo statute : String) : List Charge :=
+  let r : ExciseRule :=
+    { good := .tobaccoOther, name := "Excise other manufactured tobacco (24.03)",
+      adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600,
+      validFrom := vFrom, validTo := vTo, statute := statute }
+  if !r.inWindow year x then [] else
+  let sx := r.scaled year s x
+  let s' := sx.1
+  let x' := sx.2
+  let grams := if 0 ≤ x'.massG then x'.massG else pos s'.quantity
+  let adv := r.adValorem s' x'
+  let minDuty := divR .down (grams * minPerKg) 1000
+  let due := max adv minDuty
+  let ev := if x.sub == "" then s.good.name else x.sub
+  let note := if r.openWindow || (dayOfYear? year x.date).isSome then ""
+    else s!"; {r.windowDays year}/{daysInYear year} of the year"
+  [charge .excise r.name s'.amount (fun _ => r.value s' x') (fun _ => due) (event := ev) (bearer := .consumer)
+    (statute := statute ++ note)]
+
+/-- Dispatch Second Schedule excises with exact sub-category precedence: if `x.sub != ""` matches a dedicated rule for
+`s.good`, only those sub-category rules run; otherwise the default (`sub == ""`) rules (and heading 7 (3) `.tobaccoOther`
+`145 % or K452/K750 per kg` rule) apply, preserving 2025 split-year date-window scaling on undated lines. -/
+def zmExciseCharges (is2026 : Bool) (rules : List ExciseRule) (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s, x) =>
+    let hasSub := x.sub != "" && rules.any fun e => e.good == s.good && e.sub == x.sub
+    if hasSub then
+      (rules.filter fun e => e.sub == x.sub && e.appliesTo g.year s x).map (·.toCharge g.year s x)
+    else if s.good == .tobaccoOther then
+      if is2026 then
+        tobaccoOtherCharge g.year s x 750 "" ""
+          "Second Schedule heading 7 (3) (2403.11-99; Act No. 11 of 2025 App. I (f) (ii), unchanged by Act No. 18 of 2025; ZRA 2026 Customs Tariff Book p. 458): 145 % or K750/kg, whichever is higher"
+      else
+        tobaccoOtherCharge g.year s x 452 "" "2025-08-19"
+          "Second Schedule heading 7 (3) (2403.11-99; Act No. 24 of 2024): 145 % or K452/kg, whichever is higher (to 18 Aug 2025)"
+        ++ tobaccoOtherCharge g.year s x 750 "2025-08-19" ""
+          "Second Schedule heading 7 (3) (2403.11-99; Act No. 11 of 2025 App. I (f) (ii), from 19 Aug 2025): 145 % or K750/kg, whichever is higher"
+    else
+      (rules.filter fun e => e.sub == "" && e.appliesTo g.year s x).map (·.toCharge g.year s x)
+
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
-def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
-def excise : Family := exciseRuleFamily "Excise duty (Customs and Excise Act, Second Schedule)" accisesD
+def accisesD : List ExciseRule :=
+  ((accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }) ++ zmSubExcises
+def excise : Family :=
+  { name := "5121 Excise duty (Customs and Excise Act, Second Schedule)", covers := [.excise],
+    run := fun _ g _ => zmExciseCharges false accisesD g }
 def excT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
@@ -264,6 +331,18 @@ def excT (s : String) : CanonGlobal :=
 #guard (exciseRuleCharges [accisesD.getD 10 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"electricity\",\"amount\":10000,\"quantity\":1000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [251]
 #guard (exciseRuleCharges [accisesD.getD 11 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"communication\",\"amount\":13630,\"date\":\"2025-01-01\"}]}")).map (·.due) == [1750]
 #guard (exciseRuleCharges [accisesD.getD 12 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"heatingOil\",\"amount\":20000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [1050]
+-- Non-alcoholic beverages (headings 1, 2, 3), opaque beer (heading 4(a)), cider (heading 5(3)), other tobacco (heading 7(3)-(4))
+#guard (excise.run [] (excT "{\"id\":\"na1\",\"household\":{\"id\":\"na1\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-01-01\"}]}") []).map (·.due) == [100]
+#guard (excise.run [] (excT "{\"id\":\"na2\",\"household\":{\"id\":\"na2\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [200]
+#guard (excise.run [] (excT "{\"id\":\"na3\",\"household\":{\"id\":\"na3\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"sub\":\"mineralWater\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [100]
+#guard (excise.run [] (excT "{\"id\":\"na4\",\"household\":{\"id\":\"na4\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"sub\":\"sweetenedWater\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [30]
+#guard (excise.run [] (excT "{\"id\":\"op1\",\"household\":{\"id\":\"op1\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"sub\":\"opaque\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [25]
+#guard (excise.run [] (excT "{\"id\":\"cid1\",\"household\":{\"id\":\"cid1\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":10000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [3232]
+#guard (excise.run [] (excT "{\"id\":\"tob1\",\"household\":{\"id\":\"tob1\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":28420,\"massG\":1000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [14500]
+#guard (excise.run [] (excT "{\"id\":\"tob2\",\"household\":{\"id\":\"tob2\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":1160,\"massG\":1000,\"date\":\"2025-01-01\"}]}") []).map (·.due) == [591]
+#guard (excise.run [] (excT "{\"id\":\"tob3\",\"household\":{\"id\":\"tob3\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":1160,\"massG\":1000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [750]
+#guard (excise.run [] (excT "{\"id\":\"tob4\",\"household\":{\"id\":\"tob4\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":500,\"quantity\":1000,\"date\":\"2025-01-01\"}]}") []).map (·.due) == [452]
+#guard (excise.run [] (excT "{\"id\":\"tob5\",\"household\":{\"id\":\"tob5\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"sub\":\"nicotine\",\"amount\":28420,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [14500]
 
 /-- Airtime and electronic communications service excise (17.5 %) on payment flows (`flows.airtime`, `flows.telecomBills`).
 Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1
@@ -297,7 +376,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ["VAT exempt/zero-rated classes & K800 000 statutory / >K400 000 voluntary registration threshold modelled per VAT Act Cap. 331 ss. 8 (1) (a) (Act 27/2023 s. 3), 28, VAT (Exemption) & (Zero-Rating) Orders (ZRA VAT Guide 2023 pp. 15-16 & VAT Liability Guide): medicines & books zero-rated; health, education, residential rent, financial, insurance (5 % IPL applies), and mains water (exempt 2025, zero-rated 2026) 0 % VAT; partial-scope groups (.food unprocessed staples vs processed, .transport >=14-seat buses/rail/air/ferry vs taxis/freight), commercial-property 16 % rent, and bottled water not separately distinguished",
    "alcohol & cigarette rates by date: 1 Jan-18 Aug 2025 clear beer/wine/spirits 60 %, cigarettes K452/mille (Act 24/2024); from 19 Aug 2025 Act No. 11 of 2025 App. I (c)-(f): clear beer 50 %, wine & spirits 80 %, cigarettes K750/mille (an undated line is taken for each window's share of the year)",
    "petrol K2.34/ltr (2710.12.10), diesel K0.75/ltr (2710.19.10), other fuel oils / heating oil K1.05/ltr (2710.19.20, Act 24/2024; domestic kerosene K0.54/ltr & VAT-exempt not separately distinguished), electrical energy 3 % (2716.00.00, Second Schedule), and airtime/electronic communications 17.5 % (Eighth Schedule heading 1, ZRA 2026 Tariff Book p. 542) modelled",
-   "non-alcoholic beverages not modelled uniformly (heterogeneous subheadings: bottled mineral water 2201 K1.00/ltr, sweetened non-aerated water 2202.10.10 K0.30/ltr, juices 20.09 & aerated/soft drinks 2202.10.20/.91/.99 K1.00->K2.00/ltr); opaque beer 2203.00.10 (K0.25/ltr) not modelled"])
+   "non-alcoholic beverages (juices 20.09 & aerated/sweetened drinks 2202.10.20/.91/.99 K1.00->K2.00/ltr from 19 Aug 2025 per Act 11/2025; sub mineralWater/bottledWater K1.00/ltr heading 2; sub sweetenedWater/stillWater K0.30/ltr heading 3 (1)), opaque beer K0.25/ltr (sub opaque, heading 4 (a)), cider 60 % (sub cider, heading 5 (3)), and other manufactured tobacco 145 % or K452->K750/kg (heading 7 (3), Act 11/2025; sub nicotine/heatedTobacco 145 % heading 7 (4)) modelled"])
   ++ flowNotes telecomFlowLevies g ++ recordLevyNotes insuranceDocLevies g
 
 end ZmGlobal

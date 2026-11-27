@@ -43,6 +43,7 @@ structure PersonIn where
   /-- foreldrefradrag claimed by this person (already within the household cap) -/
   foreldre : Int := 0
   seafarerDeduction : Int := 0
+  fishingDeduction : Int := 0
   bsu : Int := 0
   netWealth : Int := 0
   /-- receives alderspensjon/AFP (sktl. § 16-1 (1) a-b) -/
@@ -79,7 +80,7 @@ def giftDeduction (p : PersonIn) : Int := if p.gifts < giftMin then 0 else min p
 def alminneligBeforeOpp (p : PersonIn) : Int :=
   p.wages + p.pension + p.business + p.interest + dividendNet p + p.gains + p.rental
     - minstefradrag p.wages p.pension - pos p.debtInterest - ipsDeduction p - giftDeduction p - pos p.foreldre
-    - pos p.seafarerDeduction
+    - pos p.seafarerDeduction - pos p.fishingDeduction
 
 /-- The oppjustering itself (the 0.72 added on top of dividends and gains). -/
 def oppTillegg (p : PersonIn) : Int := oppjuster (dividendNet p) - dividendNet p + (oppjuster p.gains - p.gains)
