@@ -45,7 +45,7 @@ def employerAssessmentCents (g : CanonGlobal) (i : Nat) (wages : Int) : Int :=
   if g.year = 2026 then
     match SkGlobal.Social.employerMonthlyBases g i wages with
     | some ds => SkGlobal.Social.employerMonthlyCents employerMonthlyMaximum contribs26 ds
-    | none => employerAnnualCents wages
+    | none => SkGlobal.Social.employerBoundCents employerMonthlyMaximum contribs26 wages
   else employerAnnualCents wages
 
 /-- One whole-EUR summary of the annual estimate; whole-EUR formatting is not a statutory payment rule. -/
@@ -85,7 +85,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (g.household.adults.zipIdx).any (fun (a, i) => 0 < a.wages &&
       (g.year != 2026 || (SkGlobal.Social.employerMonthlyBases g i a.wages).isNone)) ||
       (g.entity == .company && g.company.payroll > 0) then
-    ["employer monthly social maximum needs per-adult skEmployerMonthlyBases (twelve nonnegative actual bases agreeing with annual ordinary wages); missing/incomplete or other-year data retain an annual estimate. Supported monthly profile: one employer, ordinary non-disabled/non-pensioner insured employee, full covered months, no excluded days, special class or retrospective adjustments; company monthly employee allocation is not modelled. Accident and health remain uncapped."] else [])
+    ["Missing actual employer monthly bases: 2025/2026 household estimates are bounded by twelve statutory monthly amounts for each capped component; actual allocation still needs skEmployerMonthlyBases (twelve nonnegative actual bases agreeing with annual ordinary wages). Other years and company payroll retain the existing annual estimate. Supported monthly profile: one employer, ordinary non-disabled/non-pensioner insured employee, full covered months, no excluded days, special class or retrospective adjustments; company monthly employee allocation is not modelled. Accident and health remain uncapped."] else [])
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezk písm. c)) and cross-border insurance status not modelled"] else [])
 
 #guard c8.amount 50000 == 5500

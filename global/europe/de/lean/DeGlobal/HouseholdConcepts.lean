@@ -248,6 +248,23 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- The restricted EStG §§9a,24,32a,34 termination-payment assessment
+requires one adult and no other relevant concept or coverage facts. -/
+def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
+  let h := hhJ g
+  (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
+    (arr h "children").isEmpty && !(flag h "married") && num person "age" < 65 &&
+    num person "wages" == 0 && num person "pension" == 0 && num person "selfEmployment" <= 0 &&
+    num person "progressionIncome" == 0 && num person "deProgressionIncome" == 0 &&
+    num person "tariffInterest" == 0 && !(flag person "voluntaryGkvNoSickPay") &&
+    !(has person "businessRevenue") &&
+    !(["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit",
+       "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
+    num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
+    num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
+    g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+    !(args.any fun arg => arg.startsWith "--kist=")
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -278,14 +295,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- one fifth, after the employee allowance (subject to income). The
     -- restricted path avoids assumptions about other assessment components.
     let simple := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
-      (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
-      (arr h "children").isEmpty && !(flag h "married") && num person "age" < 65 &&
-      num person "wages" == 0 && num person "pension" == 0 && num person "selfEmployment" <= 0 &&
-      num person "progressionIncome" == 0 && num person "tariffInterest" == 0 &&
-      num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
-      num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
-      g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
-      !(has person "businessRevenue") && !(args.any fun arg => arg.startsWith "--kist=")
+      simpleTermination args g person
     let unit := ((arr ((m.computeGlobal args g).pit.getObjValD "detail") "units").getD 0 Json.null)
     let remaining := num unit "zvE"
     let fifth := pos (remaining + pos (x - DeTax.P.arbeitnehmerPausch)) / 5
@@ -295,9 +305,17 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let corrected := 5 * num probePit "incomeTax"
     -- Below the existing 2025 SolZG §3(3) threshold there is no solidarity
     -- surcharge in either 2025 or 2026; higher assessments retain the old path.
-    let t := if simple && remaining < 0 && num probeUnit "zvE" == fifth &&
+    -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
+    -- ordinary tariff applies; §9a supplies the remaining wage allowance.
+    let ordinary := r.key == "terminationPayment" && flag person "terminationPaymentNoRelief"
+    let ordinaryG := withHh g (addTo h ai field (pos (x - DeTax.P.arbeitnehmerPausch)))
+    let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
+    let t := if ordinary then (if simple then ordinaryTax else 0)
+      else if simple && remaining < 0 && num probeUnit "zvE" == fifth &&
         corrected <= DeTax.P.soliFreigrenze false then corrected else standard
-    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit r.name t (statute := r.statute) (base := x)] }
+    let name := if ordinary then "Entlassungsentschädigung ohne Tarifermäßigung" else r.name
+    let statute := if ordinary then "EStG §§9a,19,24 Nr.1,32a: ordentlicher Tarif ohne §34-Ermäßigung" else r.statute
+    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := statute) (base := x)] }
   | .credit name rate cap refundable =>
     let c0 := capAt cap (bp x rate)
     let c := if refundable then c0 else min c0 (pos (pitOf (chargesOf m args g) + pitOf st.out))
@@ -427,7 +445,13 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+  { m with
+    families := m.families ++ [family m rs ds],
+    unsupported := fun args g => m.unsupported args g ++
+      (if (arr (hhJ g) "adults").any (fun a => flag a "terminationPaymentNoRelief" &&
+          has a "terminationPayment" && !(simpleTermination args g a)) then
+        ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
