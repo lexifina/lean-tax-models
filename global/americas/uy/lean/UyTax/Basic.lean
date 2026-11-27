@@ -187,6 +187,12 @@ def out (c : Canon) : Out :=
   let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
   let intTax := divR .halfUp (pos c.interest * otherCapitalRate) BP
   let rentTax := divR .halfUp (pos c.rentalIncome * otherCapitalRate) BP
+  -- T.O. 2023 Título 7 arts. 35 B and 37 B, 2025 and 2026: "Restantes Rentas 12 %".
+  -- Art. 38 E exempts shares meeting public-subscription, domestic-listing and pro-rata conditions
+  -- together, or shares listed on 30 September 2010; art. 38 I covers qualifying small transfers.
+  -- The exemption facts are recorded by uyCapitalGainExempt; otherwise capitalGains is an ordinary net gain.
+  let cgTax := if (c.bool? "uyCapitalGainExempt").getD false then 0
+               else divR .halfUp (pos c.capitalGains * otherCapitalRate) BP
   let unsup :=
     (if anyBonus then [] else
       ["aguinaldo (SAC) and salario vacacional taxed at a proportional rate (T.O. 2023 Titulo 7 arts. 47-48) not separated unless adults[i].mandatoryBonus is given: all wages enter the scale"]) ++
@@ -198,9 +204,9 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.pension != 0) then ["pensions: taxed by the IASS (Ley 18.314), not by the IRPF: not modelled in 1.x line"] else []) ++
     (if c.interest != 0 then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
-    (if c.capitalGains != 0 then ["capitalGains: incrementos patrimoniales (12 %) not modelled in 1.x line"] else []) ++
+    (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % deduction applied; IRAE option and BPS contributions of non-dependents not modelled"] else [])
-  Out.make c "UY" "UYU" labourTax
+  Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
     (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.labour))),
