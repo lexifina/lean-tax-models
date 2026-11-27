@@ -57,7 +57,8 @@ def out (c : Canon) : Out :=
   let s := sumInts (c.adults.map ssPerson)
   let h := sumInts (c.adults.map hsdlPerson)
   let uns := if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed social security contributions not modelled"] else []
-  Out.make c "KN" "XCD" 0 (employeeSocial := s + h)
+  -- Housing and Social Development Levy Act Cap. 20.21 s. 14: proceeds go to the Consolidated Fund.
+  Out.make c "KN" "XCD" 0 (surtaxes := [("housingSocialDevelopmentLevy", h)]) (employeeSocial := s)
     (detail := [Out.d "socialSecurity" s, Out.d "housingSocialDevelopmentLevy" h,
       Out.dStr "note" "Income Tax Act Cap. 20.22 s. 3(3): no tax on non-company income since 1 May 1980; HSDL Act s. 3(2) (Acts 1/2024, 14/2025); SS Regs 5 % up to $6,500 a month"])
     (unsupported := uns)

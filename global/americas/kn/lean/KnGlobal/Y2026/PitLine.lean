@@ -48,8 +48,8 @@ def es (j : Json) : Int := (j.getObjValAs? Int "employeeSocial").toOption.getD (
 #guard KnTax26.hsdlPerson { wages := 25000 } == 0 && KnTax.hsdlPerson { wages := 25000 } == 437 -- after patch
 -- wage 60,000: 2026 one year at $27,040 = 2,100 (equal to the 2025 weighted 2,100: both thresholds below the wage)
 #guard KnTax26.hsdlPerson { wages := 60000 } == 2100 && KnTax.hsdlPerson { wages := 60000 } == 2100
--- line level: employee social security + levy, wage 25,000: 1,250 + 0 in 2026, 1,250 + 437 in 2025
-#guard (es (pitLine26 [] (hh 25000)), es (origLine [] (hh 25000))) == (1250, 1687) -- after patch
-#guard jsonIncomeTax (pitLine26 [] (hh 60000)) == 0
+-- HSDL Act Cap. 20.21 s. 14: levy paid into the Consolidated Fund; employeeSocial records social security alone.
+#guard (es (pitLine26 [] (hh 25000)), es (origLine [] (hh 25000))) == (1250, 1250)
+#guard jsonIncomeTax (pitLine26 [] (hh 60000)) == 2100
 
 end KnGlobal.Y2026

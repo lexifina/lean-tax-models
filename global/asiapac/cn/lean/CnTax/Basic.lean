@@ -83,7 +83,10 @@ def positiveInput (c : Canon) (key : String) : Option Int :=
 /-- Annual employee 专项扣除 (social insurance + housing fund) on wages `w`. -/
 def special (sp : Special) (w : Int) : Int :=
   if w ≤ 0 then 0 else
-  perPeriod 12 (fun m => divR .down (sp.siRate * contribBase sp m) BP + divR .down (sp.hfRate * housingBase sp m) BP) w
+  -- IIT Law art. 6(1): “以每一纳税年度的收入额…减除…专项扣除”.
+  -- Preserve supplied social-rate fractions until the annual whole-CNY output (both rule years).
+  divR .down (perPeriod 12 (fun m => sp.siRate * contribBase sp m +
+    BP * divR .down (sp.hfRate * housingBase sp m) BP) w) BP
 
 
 /-- 财税〔2006〕10号 II limits the deductible amount to actual payment and
@@ -172,7 +175,9 @@ def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
     let ready := payrollPeriodsReady c sp
     let ps := (arrField c.raw "cnPayrollPeriods").toList
     let adult := (arrField c.raw "adults").getD adultIndex Lean.Json.null
-    perPeriodIdx 12 (fun i m =>
+    -- IIT Law art. 6(1), annual qualifying deductions: retain social-rate precision
+    -- across months; municipal component payment rounding remains outside this rate/base proxy.
+    divR .down (perPeriodIdx 12 (fun i m =>
       let j := if ready then
         (ps.find? (fun j => periodContains j (Int.ofNat (i + 1)))).getD Lean.Json.null
         else Lean.Json.null
@@ -185,7 +190,7 @@ def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
           if explicitAssessment then fundDeductible s wage
           else divR .down (min s.hfRate 1200 * housingBase s m) BP
         else divR .down (s.hfRate * housingBase s wage) BP
-      divR .down (s.siRate * contribBase s socialWage) BP + fund) w
+      s.siRate * contribBase s socialWage + BP * fund) w) BP
 
 def fundAssessmentWarnings (c : Canon) : List String :=
   let ps := if payrollPeriodsReady c (specialOf c) then
@@ -222,7 +227,7 @@ def payrollPeriodWarnings (c : Canon) : List String :=
 
 #guard special {} 240000 = 0
 #guard special { siRate := 1050, hfRate := 1200, cap := some 36348, floor := some 7270 } 1200000 =
-  12 * (divR .down (1050 * 36348) BP + divR .down (1200 * 36348) BP)
+  divR .down (12 * 1050 * 36348) BP + 12 * divR .down (1200 * 36348) BP
 
 /-- 子女教育 / 3岁以下婴幼儿照护 (国发〔2023〕13号 一、二): 2,000 yuan a month for each child, i.e. 24,000 a year. A child
 under 3 takes the infant-care deduction, a child of 3 or more the education deduction (第五条: from 3, pre-school then
