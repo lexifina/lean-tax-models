@@ -164,11 +164,15 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
   let halfTimeSingle := g.entity != .company && g.household.adults.length == 1 &&
     (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false
+  -- RD 16.05.2003 arts. 2-3: «S = W x (13 x U/H)». This separate flag
+  -- certifies one category-1 worker at half time in four equal 2025 quarters.
+  let halfTimeSingleDated := g.entity != .company && g.household.adults.length == 1 &&
+    (g.raw.getObjValAs? Bool "beStructural2025DatedHalfTimeSingleConfirmed").toOption.getD false
   let nestedHalfTimeAll := match g.raw.getObjVal? "household" with
     | .ok j => (j.getObjValAs? Bool
         "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false
     | .error _ => false
-  let halfTime := (halfTimeSingle ||
+  let halfTime := (halfTimeSingle || halfTimeSingleDated ||
     (g.entity != .company && g.household.adults.length == 2 && nestedHalfTimeAll)) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
@@ -196,7 +200,7 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
     else 100 * coreGross
   let reduction := if oneThird || highReference then 0
     else if halfTime then
-      (if nestedHalfTimeAll then structuralReductionCents2025DatedHalfTime w
+      (if nestedHalfTimeAll || halfTimeSingleDated then structuralReductionCents2025DatedHalfTime w
        else structuralReductionCents2025Q3HalfTime w)
     else if eligible then
       (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w)
@@ -206,7 +210,7 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
     else if highReference then
       "RD16May2003art3(2c);ONSS2025/1-4:certifiedfulltimemonthlyreferenceabove3800,quarterSaboveS0allquarters,no structural credit;ordinary19.88%+5.12%,quartercentrounding"
     else if halfTime then
-      (if nestedHalfTimeAll then
+      (if nestedHalfTimeAll || halfTimeSingleDated then
         "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/1-4:certifiedhalf-timeequalquarters,datedS0/S2,referenceS=2W,mu0.50,beta1.18;ordinary19.88%+5.12%,quartercentrounding"
        else "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/3:certifiedhalf-timeQ3,referenceS=2W,mu0.50,beta1.18,category1S011233.89/S29360;ordinary19.88%+5.12%,quartercentrounding")
     else if highBaseCeilingQ3 g then
@@ -287,7 +291,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- separately to cents each quarter. Assign their whole-euro aggregation
       -- remainder to moderation so the two Global charges sum to coreDue.
       let q3SingleHalf := g.household.adults.length == 1 &&
-        (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false
+        ((g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false ||
+         (g.raw.getObjValAs? Bool "beStructural2025DatedHalfTimeSingleConfirmed").toOption.getD false)
       let q3NestedHalf := match g.raw.getObjVal? "household" with
         | .ok j => (j.getObjValAs? Bool
             "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false

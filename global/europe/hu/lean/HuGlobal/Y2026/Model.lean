@@ -65,7 +65,7 @@ def plan : YearPlan :=
     notes := ["Hungary 2026: kernel 2.10.0 dated model; family statuses in HuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => HuGlobal.Y2026.Consumption.unsupported args g ++ HuGlobal.Corporate.unsupported args g ++ HuGlobal.Y2026.Other.notes26 g ++ HuGlobal.Capital.unsupported args g ++ HuGlobal.Social.unsupported args g ++ HuGlobal.Cover.kataSupplementalUnsupported g ++ HuGlobal.Cover.kataFullTimeUnsupported g ++ (if (List.range g.household.adults.length).any (fun i => HuTax26.flatRateOverLimit g.household (HuTax26.rawAdult g.household i)) then
-      ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit and dividend remain unmodelled"] else []) }
+      ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) }
 
 def model : GlobalModel := HuGlobal.Cover.wrapModel 2026 (HuGlobal.model0.forYear plan)
 

@@ -57,6 +57,18 @@ def rgduCoef (tDelta w : Int) : Int :=
 
 /-- CSS L. 241-13 III: the réduction = the coefficient × the year's gross pay, to the nearest euro. -/
 def rgdu (tDelta w : Int) : Int := (2 * rgduCoef tDelta w * w + 10000) / 20000
+/-- CSS D. 241-7 IV (2026): « corrigé à proportion de la durée de travail ...
+inscrite à leur contrat de travail ... rapportée à celle correspondant à la durée légale ».
+Code du travail L. 3121-27: « trente-cinq heures par semaine ». -/
+def rgduCoefPartTime (tDelta w hours : Int) : Int :=
+  if w ≤ 0 then 0 else
+  let smicPartCents := smicAn26Cents * hours / 35
+  let num := 3 * smicPartCents - 100 * w
+  if num ≤ 0 then 0 else
+  let v : Int := pow175 num.toNat (200 * w).toNat
+  200 + (2 * tDelta * v + (K : Int)) / (2 * (K : Int))
+def rgduPartTime (tDelta w hours : Int) : Int :=
+  (2 * rgduCoefPartTime tDelta w hours * w + 10000) / 20000
 
 /-- AT/MP at the taux net moyen national 2026 (arrêté du 30 décembre 2025, art. 2: 2,08 %): declared convention. -/
 def frAtmp26 (w : Int) : Int := w * 208 / 10000
@@ -167,11 +179,19 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
       let ordinaryFnal := ordinaryServiceFnal g i && nm == "FNAL (contribution au Fonds national d'aide au logement)"
+      let contractHours := ((adultJson g i).getObjValAs? Int "hoursPerWeek").toOption.getD 35
+      let partTimeRelief := 0 < contractHours && contractHours < 35 &&
+        nm == "Réduction générale dégressive unique des cotisations patronales (RGDU)"
       charge o nm a.wages id (fun x =>
         if ordinaryFnal then socialDeclaration26 nm 50 x (fnal26 true x)
-        else trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x (f x)))
+        else
+          let fallback := if partTimeRelief then
+            -(rgduPartTime (if 50 ≤ (employerOf g i).employees then 3821 else 3781) x contractHours)
+            else f x
+          trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x fallback))
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
         (statute := if ordinaryFnal then st ++ "; CCH L. 813-5 2°: supplied ordinary services employer with at least 50 employees, 0.5% of wages; CSS L. 133-10: nearest EUR"
+                    else if partTimeRelief then st ++ "; CSS D. 241-7 IV: annual SMIC corrected in proportion to contracted duration; CT L. 3121-27: 35 hours weekly"
                     else socialDeclarationStatute26 nm (trainingStatute26 nm st))
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=

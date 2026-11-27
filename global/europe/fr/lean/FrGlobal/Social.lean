@@ -89,6 +89,18 @@ def rgCoef (tBp w : Int) : Int :=
 /-- CSS L. 241-13 III: the réduction = the coefficient × the year's gross pay (to the nearest euro); T (tBp) for January to
 April, T − 0,0001 from 1 May 2025 (décret n° 2025-318 art. 1 5° a, art. 5), the pay evenly spread over the year. -/
 def frReduction (tBp w : Int) : Int := (4 * rgCoef tBp w * w + 8 * rgCoef (tBp - 1) w * w + 60000) / 120000
+/-- CSS D. 241-7 II (2025): « corrigé à proportion de la durée de travail ...
+inscrite à leur contrat de travail ... rapportée à celle correspondant à la durée légale ».
+Code du travail L. 3121-27: « trente-cinq heures par semaine ». `hoursPerWeek`
+means the weekly contractual duration throughout the annual pay period. -/
+def rgCoefPartTime (tBp w hours : Int) : Int :=
+  if w ≤ 0 then 0 else
+  let smicPartCents := smicAnCents * hours / 35
+  let num := tBp * (16 * smicPartCents - 1000 * w)
+  let den := 6 * (100 * w)
+  if num ≤ 0 then 0 else min tBp ((2 * num + den) / (2 * den))
+def frReductionPartTime (tBp w hours : Int) : Int :=
+  (4 * rgCoefPartTime tBp w hours * w + 8 * rgCoefPartTime (tBp - 1) w hours * w + 60000) / 120000
 /-- Code du travail L. 6331-1 (fewer than eleven: 0,55 %), L. 6331-3 (at least eleven: 1 %). -/
 def frCfp (big : Bool) (w : Int) : Int := w * (if big then 100 else 55) / 10000
 /-- Code du travail L. 6241-1-1 II: taxe d'apprentissage 0,68 %. -/
@@ -195,11 +207,19 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs ++ sized 1).map fun (nm, f, o, st) =>
       let ordinaryFnal := ordinaryServiceFnal g i && nm == "FNAL (contribution au Fonds national d'aide au logement)"
+      let contractHours := ((adultJson g i).getObjValAs? Int "hoursPerWeek").toOption.getD 35
+      let partTimeRelief := 0 < contractHours && contractHours < 35 &&
+        nm == "Réduction générale des cotisations patronales"
       charge o nm a.wages id (fun x =>
         if ordinaryFnal then divR .halfUp (pos x * 50) BP
-        else trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x (f x)))
+        else
+          let fallback := if partTimeRelief then
+            -(frReductionPartTime (if 50 ≤ (employerOf g i).employees then 3234 else 3194) x contractHours)
+            else f x
+          trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x fallback))
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
         (statute := if ordinaryFnal then st ++ "; CCH L. 813-5 2°: supplied ordinary services employer with at least 50 employees, 0.5% of wages; CSS L. 133-10: nearest EUR"
+                    else if partTimeRelief then st ++ "; CSS D. 241-7 II: annual SMIC corrected in proportion to contracted duration; CT L. 3121-27: 35 hours weekly"
                     else socialDeclarationStatute2025 g nm (trainingStatute2025 g nm st))
 
 /-- Allocate whole-EUR payroll as evenly as possible without discarding its remainder.

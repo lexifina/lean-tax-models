@@ -328,19 +328,31 @@ entire investment-loan interest meets the relevant qualifying loan, lender and t
 def investmentInterestQualifies (h : Json) : Option Bool :=
   (h.getObjValAs? Bool "seInvestmentLoanInterestQualifies").toOption
 
-def investmentHasLimitedTaxpayer (h : Json) : Bool :=
+def hasLimitedInterestTaxpayer (h : Json) : Bool :=
   (arr h "adults").any fun a => (a.getObjValAs? Bool "taxResident").toOption == some false
 
-def investmentInterestDeduction (year : Nat) (h : Json) (x : Int) : Int :=
+def homeInterestQualifies (h : Json) : Option Bool :=
+  (h.getObjValAs? Bool "seHomeLoanInterestQualifies").toOption
+
+/-- IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: absent a qualifying
+loan declaration, the ordinary non-qualifying calculation is provisional. -/
+def loanInterestDeduction (year : Nat) (h : Json) (eligible : Option Bool) (x : Int) : Int :=
   if x ≤ 0 || (year != 2025 && year != 2026) then x
-  else if (investmentInterestQualifies h).getD false then x
-  else if year == 2025 && !investmentHasLimitedTaxpayer h then x / 2 else 0
+  else if eligible.getD false then x
+  else if year == 2025 && !hasLimitedInterestTaxpayer h then x / 2 else 0
+
+def investmentInterestDeduction (year : Nat) (h : Json) (x : Int) : Int :=
+  loanInterestDeduction year h (investmentInterestQualifies h) x
+
+def homeInterestDeduction (year : Nat) (h : Json) (x : Int) : Int :=
+  loanInterestDeduction year h (homeInterestQualifies h) x
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let raw := r.taxable p h0
-    let x := if r.key == "investmentLoanInterest" then investmentInterestDeduction st.g.year p raw else raw
+    let x := if r.key == "investmentLoanInterest" then investmentInterestDeduction st.g.year p raw
+      else if r.key == "homeLoanInterest" then homeInterestDeduction st.g.year p raw else raw
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
@@ -418,13 +430,23 @@ def investmentInterestNotes (g : CanonGlobal) : List String :=
   let eligible := investmentInterestQualifies h
   if g.entity == .company || (g.year != 2025 && g.year != 2026) || amount ≤ 0 then [] else
     (if eligible.isNone then ["1100: investment-loan qualification is not stated; the ordinary non-qualifying calculation is provisional (incomplete)."] else []) ++
-    (if g.year == 2025 && investmentHasLimitedTaxpayer h && !eligible.getD false then ["1100: limited-taxpayer investment-interest conditions and allocation are unread (incomplete)."] else []) ++
+    (if g.year == 2025 && hasLimitedInterestTaxpayer h && !eligible.getD false then ["1100: limited-taxpayer investment-interest conditions and allocation are unread (incomplete)."] else []) ++
     (if g.year == 2025 && !eligible.getD false && decide (amount % 2 ≠ 0) then ["1100: half-krona investment-interest deduction precision is unread (incomplete)."] else [])
+
+
+def homeInterestNotes (g : CanonGlobal) : List String :=
+  let h := hhJ g
+  let amount := num h "homeLoanInterest"
+  let eligible := homeInterestQualifies h
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) || amount ≤ 0 then [] else
+    (if eligible.isNone then ["1100: home-loan qualification is not stated; the ordinary non-qualifying calculation is provisional (incomplete)."] else []) ++
+    (if g.year == 2025 && hasLimitedInterestTaxpayer h && !eligible.getD false then ["1100: limited-taxpayer home-loan-interest conditions and allocation are unread (incomplete)."] else []) ++
+    (if g.year == 2025 && !eligible.getD false && decide (amount % 2 ≠ 0) then ["1100: half-krona home-loan-interest deduction precision is unread (incomplete)."] else [])
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
     { m with families := m.families ++ [family m rs ds],
-             unsupported := fun args g => m.unsupported args g ++ investmentInterestNotes g }
+             unsupported := fun args g => m.unsupported args g ++ investmentInterestNotes g ++ homeInterestNotes g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -497,7 +519,7 @@ def rules25 : List Rule := [
     statute := "IL 11 kap. 6 § (tjänstepensionspremier är inte skattepliktiga för den anställde); lag (1991:687) om särskild löneskatt på pensionskostnader 1-2 §§ (24,26 %)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [.levy .payroll .employer .central "Särskild löneskatt på pensionskostnader" 2426] },
   { key := "homeLoanInterest", who := .household, name := "Ränteutgifter i inkomstslaget kapital",
-    statute := "IL 42 kap. 1 §; 67 kap. 2 och 10 §§: eligible interest reduces capital income, only the remaining deficit gives a non-refundable reduction within the tax available, in the statutory order",
+    statute := "IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: qualifying loans remain deductible; other interest is half deductible in 2025 and not deductible in 2026",
     taxable := fun h _ => num h "homeLoanInterest", acts := [.alias "interestPaid"] },
   { key := "investmentLoanInterest", who := .household, name := "Ränteutgifter i inkomstslaget kapital",
     statute := "IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: qualifying loans remain deductible; other interest is half deductible in 2025 and not deductible in 2026",

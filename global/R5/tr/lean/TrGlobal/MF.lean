@@ -522,12 +522,17 @@ def documentedBankDepositItem (item : IncomeItem) : Bool :=
   boolField item.facts "provisional67BankDepositWithholding"
 
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
-  let items ← personalInterestRecords g true (allowCertifiedPrivateGain := true)
+  let items ← personalInterestRecords g true .dividend (allowCertifiedPrivateGain := true)
+  let dividends := incomeItems g .dividend
+  let payments := g.incomes.filter (·.kind == .interest)
   let gross := isum (items.map (·.amount))
   if gross > 0 && g.disposals.isEmpty && items.all documentedBankDepositItem &&
-      g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
+      (g.household.capitalGains == 0 || dividends.isEmpty) &&
+      dividends.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
+        boolField item.facts "payerResident" && boolField item.facts "regularDomesticCashDividend") &&
+      payments.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
         else item.withheld == 0) then
-    some (gross, isum (g.incomes.map (·.withheld)))
+    some (gross, isum (payments.map (·.withheld)))
   else none
 
 def recordedBankDepositCharge (gross paid : Int) : Charge :=
@@ -545,33 +550,32 @@ def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
     ["1100 share disposal and rental deficit: separate securities taxation and rental-loss eligibility are not assessed by the bank withholding rule"]
   else []
 
-def separateDepositDividendAmounts (model : GlobalModel) (scenario : CanonGlobal) : Option (Int × Option (Int × Int)) := do
+def separateDepositDividendGross (model : GlobalModel) (scenario : CanonGlobal) : Option Int := do
   let deposits ← personalInterestRecords scenario false .dividend
   let dividend := domesticDividendRecordGross scenario 0 0 true
   if dividend > 0 && dividend ≤ 2 * domesticDividendLimit model && scenario.disposals.isEmpty &&
       !domesticDividendSettlementRequested scenario && deposits.all documentedBankDepositItem &&
       scenario.incomes.all (fun item => item.amount > 0 || item.withheld == 0) &&
       (incomeItems scenario .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
-    let withheld := fun (item : IncomeItem) => intField item.facts "withheld"
-    let bank := if deposits.all (fun item => decide (0 < withheld item ∧ withheld item ≤ item.amount)) then
-        some (isum (deposits.map (·.amount)), isum (deposits.map withheld))
-      else none
-    some (dividend, bank)
+    some dividend
   else none
 
 def separateDepositDividendCharges (model : GlobalModel) (scenario : CanonGlobal) : List Charge :=
-  match separateDepositDividendAmounts model scenario with
+  match separateDepositDividendGross model scenario with
   | none => []
-  | some (dividend, bank) =>
-    let dividends := if let some paid := positiveDomesticDividendWithholding scenario true then
-        [recordedDomesticDividendSourceCharge dividend paid
-          "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 121; dividend not declared; covered bank deposit source separate"]
-      else if projectDomesticCashDividendWithholding scenario then
-        standaloneDomesticCashDividendCharges model dividend
-      else []
-    match bank with
-    | none => dividends
-    | some (gross, paid) => recordedBankDepositCharge gross paid :: dividends
+  | some dividend =>
+    if let some paid := positiveDomesticDividendWithholding scenario true then
+      [recordedDomesticDividendSourceCharge dividend paid
+        "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 121; dividend not declared; covered bank deposit source separate"]
+    else if projectDomesticCashDividendWithholding scenario then
+      standaloneDomesticCashDividendCharges model dividend
+    else []
+
+def separateDepositDividendNotes (model : GlobalModel) (scenario : CanonGlobal) : List String :=
+  if !scenario.companyOnly && (incomeItems scenario .dividend).any (fun item => item.amount > 0) &&
+      (documentedBankDepositWithholding scenario).isSome && (separateDepositDividendGross model scenario).isNone then
+    ["1100 dividends with bank deposits: documented bank withholding is separate; the dividend and any loss are not assessed by this route"]
+  else []
 
 def mixedDepositLoanAmounts (g : CanonGlobal) : Option (Int × Int × Int) := do
   let items ← personalInterestRecords g false
@@ -640,8 +644,7 @@ def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
   (if (g.incomes.any (fun item => item.kind == .interest && decide (0 < item.amount))) &&
       (ordinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone &&
       (mixedDividendLoanBase m g).isNone && (mixedDividendLoanFinal m g).isNone &&
-      (mixedDepositLoanAmounts g).isNone && (workplaceRentLoanBase g).isNone &&
-      ((separateDepositDividendAmounts m g).bind Prod.snd).isNone then
+      (mixedDepositLoanAmounts g).isNone && (workplaceRentLoanBase g).isNone then
     ["1100 interest records: confirm the covered domestic loan or deposit classification and actual Turkish deposit withholding per payment (GVK arts. 75(6)-(7), 86 and provisional art. 67)"] else [])
 
 /-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).
@@ -733,7 +736,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
       TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
         standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m g ++
-        privateListedShareAndRentNotes g ++
+        privateListedShareAndRentNotes g ++ separateDepositDividendNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
 
