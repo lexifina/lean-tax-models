@@ -138,6 +138,65 @@ def indreRegistrationCharges26 (g : CanonGlobal) : List Charge :=
       indreRegistration26 (event := s!"purchase {i + 1}")
       (statute := "CGI 683, 1594 D, 1584, 1595 bis, 1647 V a, 1724; DGFiP DMTO departmental rates 2026-06, Indre")
 
+/- CGI1594Fquinquies A (2024-07-01 to2027-01-01): "taux de0,70%",
+"immeubles neufs ... lorsqu'elles sont soumises ... TVA", excluding CGI268 margin.
+CGI257 I2(2): "pas achevés depuis plus de cinq années", construction nouvelle.
+This route reads an actual taxable seller and non-taxable household buyer, the
+full-price VAT regime, positive VAT due and sufficient VAT already paid for the
+same supply (CGI annexeII251; BOI-ENR-DMTOI-10-40§90), and the existing assessed
+CGI683 registration base. No VAT base or liability is inferred from newBuild.
+CGI1647 Vb: "2,14% en sus du montant ... au taux de0,70%"; all2025/2026 versions read.
+CGI1584(1)/1595bis(1): "taxe additionnelle n'est pas perçue ...0,70%".
+CGI674: "Il ne peut être perçu moins de25€" for proportional/progressive duty.
+CGI1724: each tax nearestEUR, half upward. Assessed supplies the complete statutory
+registration base; the ordinary price, VAT and notary/security charges are separate.
+Both years; one completed original new building in France, one purchase,
+ordinary non-taxable household buyer. Construction/renovation undertakings,
+VEFA/uncompleted works, land, special-party reliefs and VAT merely taken into
+charge require other facts/routes and are not assessed here.
+Source versions/URLs/hashes and condition matrix-/
+def propertyCalendarYmd? (s : String) : Option (Nat × Nat × Nat) :=
+  match s.splitOn "-" with
+  | [y, m, d] => if y.length == 4 && m.length == 2 && d.length == 2 then isoYmd? s else none
+  | _ => none
+
+def fullPriceVatFacts (g : CanonGlobal) : Bool :=
+  if g.year != 2025 && g.year != 2026 then false else
+  if strField g.raw "entity" != "household" || g.purchases.length != 1 then false else
+  let p := g.purchases.head!
+  let j := (arrField g.raw "purchases").getD 0 Lean.Json.null
+  if !(p.kind == .home || p.kind == .realEstate) || p.price <= 0 || p.assessed <= 0 then false else
+  if !regStr j "assetCountry" "FR" || !regStr j "constructionOrigin" "new" ||
+      !regStr j "vatRegime" "fullPrice" || !regStr j "sellerVatStatus" "taxable" ||
+      !regStr j "buyerVatStatus" "nonTaxable" then false else
+  let vatDue := intField j "vatDue" (-1)
+  if vatDue <= 0 || intField j "vatPaid" (-1) < vatDue then false else
+  match propertyCalendarYmd? (strField j "date"), propertyCalendarYmd? (strField j "completionDate") with
+  | some (y, m, d), some (cy, cm, cd) =>
+    y == g.year && dayOrd cy cm cd <= dayOrd y m d &&
+      dayOrd (y - 5) m d <= dayOrd cy cm cd
+  | _, _ => false
+
+def fullPriceVatPrincipal (base : Int) : Int :=
+  max 25 (divR .halfUp (pos base * 70) 10000)
+
+def fullPriceVatCharges (g : CanonGlobal) : List Charge :=
+  g.purchases.zipIdx.flatMap fun (p, i) =>
+    let principal := fullPriceVatPrincipal p.assessed
+    [charge .transactions "Taxe de publicité foncière / enregistrement (TVA sur prix total)" p.assessed id
+      fullPriceVatPrincipal (event := s!"purchase {i + 1}") (level := .state)
+      (statute := "CGI1594FquinquiesA,257I2(2),683,674,1584(1),1595bis(1),1724; CGIannII251 and BOI-ENR-DMTOI-10-40§90: actual full-price VAT payment;2025/2026; departmental principal"),
+     charge .transactions "Frais d'assiette et de recouvrement (mutation à 0,70 %)" principal id
+      (fun b => divR .halfUp (b * 214) 10000) (event := s!"purchase {i + 1}") (level := .central)
+      (statute := "CGI1647Vb:2.14% in addition to the departmental principal; CGI1724 separate EUR rounding; all2025/2026 versions read")]
+
+def fullPriceVatNotes (g : CanonGlobal) : List String :=
+  if !(g.year == 2025 || g.year == 2026) then [] else
+  if !(arrField g.raw "purchases").any (fun p => (p.getObjVal? "vatRegime").toOption.isSome) then [] else
+  if fullPriceVatFacts g then
+    ["4400 full-price VAT: stated completed original building within five years, actual paid full-price VAT and assessed CGI683 base;0.70% principal with CGI674 minimum,2.14% State addition, no communal addition. Other acquisition reliefs, VAT itself, CSI and notary charges are not assessed by this line"]
+  else ["4400 full-price VAT reduced duty unassessed: missing, inconsistent or out-of-scope acquisition/VAT/base facts; ordinary limited registration route retained"]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4100 taxe foncière (Paris)", covers := [.propertyRecurrent],
@@ -145,6 +204,7 @@ def families : List Family :=
        tfbCharges g.assets g.year },
    { name := "4400 Droits de mutation à titre onéreux (immeubles)", covers := [.transactions],
      run := fun args g prev =>
+       if fullPriceVatFacts g then fullPriceVatCharges g else
        if statedParisRegistration25 g then parisRegistrationCharges25 g else
        if statedIndreRegistration26 g then indreRegistrationCharges26 g else
        p6dmto.charges g.purchases "CGI art. 683, 1594 D, 1584, 1595 bis (5,80 % in all)" }] ++ [Insurance.family]
@@ -162,9 +222,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.year == 2026 && g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then
     ["4100 Paris2026: statutory EUR rounding applied; aggregate rate retained from2025 and unverified for2026. Commune2026 published separately; TSE/TASA/GEMAPI components require the2026 individual rates"] else [])
   ++ (if !g.purchases.isEmpty then
+    if fullPriceVatFacts g then [] else
     if statedParisRegistration25 g then
       ["4400 Paris2025: complete existing-dwelling price and personal qualification; departmental5% (4.5% for explicitly qualified first-property mainhome), commune1.2%, State2.37% of departmental duty, per-tax EUR rounding; CSI/notaryfees/VAT excluded. Other region/date/VATproperty/exemptions need further facts; general country note describes the fallback route"]
     else ["4400 Paris: the département's rate rose for acts from 1 April 2025 (up to 6,3 % in all, not modelled); new buildings under TVA (0,715 %) and first-time-buyer exemptions not separated; notary fees not taxes"] else [])
+  ++ fullPriceVatNotes g
   ++ Insurance.unsupported g
 
 -- VLC 4 000: base 2 000 (art. 1388, 50 %); x 21,21 % = 424,20

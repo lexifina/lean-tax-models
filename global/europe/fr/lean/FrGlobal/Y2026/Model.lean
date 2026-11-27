@@ -50,7 +50,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 insurance contract tax" =>
     .same "CGI991/1001/1724: dated contract-echeance tariff and supplied fire-risk classification; both2026 versions read in official DILA XML"
   | "4400 Droits de mutation à titre onéreux (immeubles)" =>
-    .same (ev "CGI art. 1594 D (3,80 %, plafond 4,50 %; the 5 % option of loi 2025-127 runs 1.4.2025-31.3.2028): unchanged")
+    .same (ev "CGI art. 1594 D (3,80 %, plafond 4,50 %; the 5 % option of loi 2025-127 runs 1.4.2025-31.3.2028): unchanged; actual full-price VAT new-building acquisition CGI1594FquinquiesA/257, paid-VAT proof and CGI674/1647/1724 liquidation dated independently for2026")
   | "4300 droits de mutation à titre gratuit" =>
     .same (ev "CGI art. 777 tariffs (8 072 / 12 109 / 15 932 / 552 324 / 902 838 / 1 805 677 €) and art. 779 (100 000 €) without a 2025-26 NOTA: unchanged")
   | "4200 IFI" =>
