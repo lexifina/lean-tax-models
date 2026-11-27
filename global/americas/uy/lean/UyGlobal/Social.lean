@@ -55,7 +55,26 @@ def fam2 : Family :=
             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
             (statute := "Ley 19.690 art. 10: 0.025%") }
 
-def families : List Family := [fam1, fam2]
+-- Ley 16.713 art. 173: "1ª) Once veces la Base Ficta de Contribución" for
+-- nondependent workers without staff; Ley 18.083 art. 87: "Fíjase en el 7,5%"
+-- the generic BPS employer pension rate. Official https://www.impo.com.uy/bases/leyes/18083-2006/87,
+-- fetched 2026-11-27, SHA-256 002d7943cfce46a8e9dd608fd55e20983f01c3b26b6106550acf8afd6ac3e03a.
+-- UyTax.bfcCents cites the DGI-published January 2025 and 2026 BFC amounts.
+def independentJub : Family :=
+  { name := "2200 BPS first-category nondependent employer pension", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      let cents := UyTax.bfcCents g.household.year
+      let annualBaseCents := 11 * 12 * cents
+      let annualBase := divR .down annualBaseCents 100
+      let due := divR .down (annualBaseCents * 750) (100 * BP)
+      if g.entity == .company || cents == 0 then [] else
+        (g.household.adults.zipIdx.filter fun (_, i) =>
+          UyTax.adultBpsFirstCategoryFullYear g.household.raw i).map fun (_, i) =>
+          charge .sscEmployer "Aporte jubilatorio patronal no dependiente" annualBase id
+            (fun _ => due) (event := s!"adult {i + 1}") (level := .social)
+            (bearer := .employer) (statute := "Ley 16.713 art. 173; Ley 18.083 art. 87") }
+
+def families : List Family := [fam1, fam2, independentJub]
 
 def absent : List Absent :=
   []

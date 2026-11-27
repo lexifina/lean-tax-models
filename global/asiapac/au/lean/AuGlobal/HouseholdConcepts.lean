@@ -273,12 +273,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- ITAA1997s.82-10(2)-(3): assessable component; income-tax rate "does not exceed"
     -- 15%/30%, rather than an unconditional flat tax. MLA1986ss.6-7: ordinary threshold.
     -- Simple annual adult/full-year resident assessment: one payment wholly within
-    -- its cap, one adult, no dependants, no HELP, appropriate full-year hospital cover.
+    -- its cap, one adult, no dependants, no HELP, full-year declared cover status.
     -- Other categories retain their prior calculation pending complete annual treatment.
     let simple := (g.household.year == 2025 || g.household.year == 2026) &&
       (arr h "adults").length == 1 && (arr h "children").isEmpty &&
       !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt" &&
-      boolField person "privateHospitalCover" true &&
+      -- MLA1986s.8B(1)-(4): for a full-year uninsured single adult, include
+      -- the annual surcharge increment; prescribed persons are excluded by AuTax.
       -- ITAA1997s.82-10(3) also limits the taxable remainder of a qualified
       -- redundancy; s.83-170(2) tax-free part is excluded before this test.
       x == pos (if has person "_auEtpFullTaxableComponent" then
@@ -295,7 +296,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let after := assess g'
       let income := min (pos (after.incomeTax - before.incomeTax)) (x * rate / 100)
       let levy := after.medicareLevy - before.medicareLevy
-      (income + levy) / 100
+      -- MLA1986s.8B(2): additional1% of taxable income, tier2+0.25%, tier3+0.5%.
+      -- Both annual thresholds are supplied by the existing year-specific AuTax params.
+      let surcharge := after.mls - before.mls
+      (income + levy + surcharge) / 100
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .scale name bands mult =>
     let t := bp (bandTax bands x) mult

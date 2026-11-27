@@ -36,6 +36,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "BPS guide edicion 2026 (27.5.2026): employer jubilatorio 7,5 %, Fonasa 5 %, FRL 0,10 %, FGCL 0,025 % as in 2025; IMPO Ley 18.211 art. 61 last amended by Ley 18.731 (2011) in the text current to Ley 20.446; uruguay-law: Ley 16.713 no version after 1.12.2023, Ley 19.690 none after 2018 (A)"
   | "2200 Fondo de Garantía de Créditos Laborales" =>
     .same "BPS guide edicion 2026 (27.5.2026): employer jubilatorio 7,5 %, Fonasa 5 %, FRL 0,10 %, FGCL 0,025 % as in 2025; IMPO Ley 18.211 art. 61 last amended by Ley 18.731 (2011) in the text current to Ley 20.446; uruguay-law: Ley 16.713 no version after 1.12.2023, Ley 19.690 none after 2018 (A)"
+  | "2200 BPS first-category nondependent employer pension" =>
+    .same "Ley 16.713 arts. 155, 173 and 181: first category 11 BFC monthly for a nondependent worker without staff; Ley 18.083 art. 87: employer rate 7.5% since 2007; DGI BFC Enero/2025 $ 1.744,40 and Enero/2026 $ 1.847,96, each from its year-specific official page. Only the BFC amount changes in 2026."
   | "1100 capital income and gains stacked on the 1.x model" => .replace [UyGlobal.Y2026.Capital.capF26]
   | "4400 impuesto a las trasmisiones patrimoniales (ITP)" => .same "PwC WWTS Uruguay (reviewed 2.9.2026; Budget Law 20.446 does not touch the ITP): 2 % for each party unchanged (kernel maintainer K2b)"
   | "4300 Impuesto a las Transmisiones Patrimoniales (transmisiones gratuitas) (F1)" => .same "ITP on gratuitous transfers of real estate 4 % / 3 % (direct heirs and legatees), unchanged in 2026 (PwC Uruguay 2.9.2026)"

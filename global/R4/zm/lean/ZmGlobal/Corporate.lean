@@ -896,6 +896,84 @@ def specialWhtCharges (g : CanonGlobal) : List Charge :=
     else []
   branchCh ++ commCh ++ reitCh
 
+/-- Advance Income Tax without a valid Tax Clearance Certificate (ITA Cap. 323 s. 81C (1), (1A) & Charging Schedule
+para 6 (2), 2025 & 2026):
+* **2025** (Income Tax (Amendment) Act No. 22 of 2024 ss. 10 & 15 (b), assent 20 Dec 2024, in operation 1 Jan 2025; held
+  sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, pp. 365 & 368):
+  - s. 81C (1A): `"Subject to subsection (3), a person or partnership shall pay advance income tax, at the rate specified
+    in the Charging Schedule, where that person or partnership, without a tax clearance certificate, is— (a) exporting
+    goods for commercial purposes at the port of entry; or (b) remitting a transaction above two thousand United States
+    dollars or kwacha equivalent through a commercial bank."`
+  - Charging Schedule para 6 (2): `"The tax required to be paid under section 81C shall be at the rate of fifteen percent
+    of the value for any— (a) import or export for duty purposes of the goods; and (b) remittance."`
+* **2026** (Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 11, assent 23 Dec 2025, in operation 1 Jan 2026; held
+  sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 273;
+  corroborated by ZRA 2026 Budget Highlights §1.2.2):
+  - s. 81C (1A) amended by deleting para (b) and substituting `"(c) remitting a transaction above two thousand United
+    States Dollars or Kwacha equivalent."` — extending 15 % AIT on foreign remittances > USD 2,000 without a TCC from
+    commercial banks only (2025) to all financial institutions and remittance platforms (2026).
+  - Charging Schedule para 6 (2) rate unchanged at **15 %**.
+* Conditions strictly enforced:
+  1. Applies ONLY when the company has no valid Tax Clearance Certificate (`company.noTaxClearanceCertificate = true` or
+     `company.hasTaxClearanceCertificate = false`; default `hasTaxClearanceCertificate = true` so ordinary compliant
+     companies are untouched) and is not exempt under s. 81C (3) (`company.aitExempt = true` exempts).
+  2. Commercial import/export value for duty purposes: `company.commercialImportValue` / `company.importValueForDuty`
+     and `company.commercialExportValue` / `company.exportValueForDuty` (neutral 0).
+  3. Remittance > USD 2,000 or Kwacha equivalent: `company.foreignRemittance` (alias `company.remittanceAmount`,
+     neutral 0) AND explicit threshold trigger (`company.remittanceExceedsUsd2000 = true`, or `company.remittanceUsd > 2000`,
+     or `company.fxRateZmwPerUsd > 0` with `remittance > 2000 * fxRate`). In 2025, applies ONLY to commercial bank
+     remittances (`company.throughCommercialBank = true` or `company.remittanceChannel` in `["commercialBank", "bank"]`);
+     in 2026, applies regardless of channel (commercial bank, non-bank financial institution, or remittance platform). -/
+def advanceIncomeTaxCharges (is2026 : Bool) (g : CanonGlobal) : List Charge :=
+  let coRaw := g.raw.getObjValD "company"
+  let hasTcc : Bool :=
+    match coRaw.getObjVal? "hasTaxClearanceCertificate" with
+    | .ok (.bool b) => b
+    | _ => !(boolField coRaw "noTaxClearanceCertificate" false)
+  let aitExempt := boolField coRaw "aitExempt" false
+  if hasTcc || aitExempt then [] else
+  let imp1 := pos (intField coRaw "commercialImportValue" 0)
+  let imp2 := pos (intField coRaw "importValueForDuty" 0)
+  let impVal := if imp1 > 0 then imp1 else imp2
+  let exp1 := pos (intField coRaw "commercialExportValue" 0)
+  let exp2 := pos (intField coRaw "exportValueForDuty" 0)
+  let expVal := if exp1 > 0 then exp1 else exp2
+  let impCh :=
+    if impVal > 0 then
+      [flatCharge .incomeOther "Advance Income Tax on commercial import without Tax Clearance Certificate (15 %)"
+        (divR .down (1500 * impVal) 10000) (base := impVal) (bearer := .entity)
+        (statute := "Income Tax Act Cap. 323 s. 81C (1) & Charging Schedule para 6 (2) (a) (Act No. 22 of 2024 s. 15 (b), unchanged 2026): 15 % AIT on commercial import value for duty purposes without TCC")]
+    else []
+  let expCh :=
+    if expVal > 0 then
+      [flatCharge .incomeOther "Advance Income Tax on commercial export without Tax Clearance Certificate (15 %)"
+        (divR .down (1500 * expVal) 10000) (base := expVal) (bearer := .entity)
+        (statute := "Income Tax Act Cap. 323 s. 81C (1A) (a) & Charging Schedule para 6 (2) (a) (Act No. 22 of 2024 ss. 10, 15 (b), unchanged 2026): 15 % AIT on commercial export value for duty purposes without TCC")]
+    else []
+  let rem1 := pos (intField coRaw "foreignRemittance" 0)
+  let rem2 := pos (intField coRaw "remittanceAmount" 0)
+  let remVal := if rem1 > 0 then rem1 else rem2
+  let fxRate := pos (intField coRaw "fxRateZmwPerUsd" 0)
+  let exceedsThr :=
+    boolField coRaw "remittanceExceedsUsd2000" false ||
+    intField coRaw "remittanceUsd" 0 > 2000 ||
+    (fxRate > 0 && remVal > 2000 * fxRate)
+  let ch := strField coRaw "remittanceChannel" ""
+  let isBankCh :=
+    boolField coRaw "throughCommercialBank" false || ch == "commercialBank" || ch == "bank"
+  let remEligible := remVal > 0 && exceedsThr && (is2026 || isBankCh)
+  let remCh :=
+    if remEligible then
+      let st :=
+        if is2026 then
+          "Income Tax Act Cap. 323 s. 81C (1A) (c) & Charging Schedule para 6 (2) (b) (Act No. 22 of 2024 s. 15 (b); amended by Act No. 17 of 2025 s. 11, in operation 1 Jan 2026): 15 % AIT on remittance above USD 2 000 or Kwacha equivalent without TCC (any channel)"
+        else
+          "Income Tax Act Cap. 323 s. 81C (1A) (b) & Charging Schedule para 6 (2) (b) (Act No. 22 of 2024 ss. 10, 15 (b), in operation 1 Jan 2025): 15 % AIT on remittance above USD 2 000 or Kwacha equivalent through a commercial bank without TCC"
+      [flatCharge .incomeOther "Advance Income Tax on remittance above USD 2,000 without Tax Clearance Certificate (15 %)"
+        (divR .down (1500 * remVal) 10000) (base := remVal) (bearer := .entity) (statute := st)]
+    else []
+  impCh ++ expCh ++ remCh
+
 def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
@@ -937,7 +1015,7 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
         else if isMfezExportWhtExempt g then whtMfezExport
         else if isMiningOperations g then whtMining
         else whtR
-      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ companyWhtCharges is2026 whtActive g ++ specialWhtCharges g }
+      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ companyWhtCharges is2026 whtActive g ++ specialWhtCharges g ++ advanceIncomeTaxCharges is2026 g }
 
 def corporate : Family :=
   corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)" false
@@ -1031,6 +1109,17 @@ def corporate26 : Family :=
 #guard ((corporate.run [] { id := "dis25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disabledEmployees", Lean.Json.num 10)])], company := { profit := 1000000 } } []).map (·.due)) == [294000]
 #guard ((corporate26.run [] { id := "dis26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disabledEmployees", Lean.Json.num 10)])], company := { profit := 1000000 } } []).map (·.due)) == [292500]
 #guard ((corporate26.run [] { id := "dis26_tot", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("disabledEmployees", Lean.Json.num 10)])], company := { profit := 100000, turnover := 1000000 } } []).map (·.due)) == [48500]
+-- ITA Cap. 323 s. 81C (1), (1A) & Charging Schedule para 6 (2): Advance Income Tax 15 % without TCC (2025 Act 22/2024 ss. 10, 15 (b); 2026 Act 17/2025 s. 11)
+#guard ((corporate.run [] { id := "ait25_tcc", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("commercialExportValue", Lean.Json.num 100000), ("foreignRemittance", Lean.Json.num 100000), ("remittanceUsd", Lean.Json.num 4000), ("throughCommercialBank", Lean.Json.bool true)])], company := { profit := 0 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ait25_exp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("commercialExportValue", Lean.Json.num 200000)])], company := { profit := 0 } } []).map (·.due)) == [0, 30000]
+#guard ((corporate.run [] { id := "ait25_imp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("noTaxClearanceCertificate", Lean.Json.bool true), ("commercialImportValue", Lean.Json.num 400000)])], company := { profit := 0 } } []).map (·.due)) == [0, 60000]
+#guard ((corporate.run [] { id := "ait25_bank", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("foreignRemittance", Lean.Json.num 100000), ("remittanceUsd", Lean.Json.num 3500), ("remittanceChannel", Lean.Json.str "commercialBank")])], company := { profit := 0 } } []).map (·.due)) == [0, 15000]
+#guard ((corporate.run [] { id := "ait25_le2k", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("foreignRemittance", Lean.Json.num 50000), ("remittanceUsd", Lean.Json.num 2000), ("remittanceChannel", Lean.Json.str "commercialBank")])], company := { profit := 0 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ait25_nonbank", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("foreignRemittance", Lean.Json.num 100000), ("remittanceUsd", Lean.Json.num 3500), ("remittanceChannel", Lean.Json.str "nonBank")])], company := { profit := 0 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ait26_nonbank", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("foreignRemittance", Lean.Json.num 100000), ("remittanceUsd", Lean.Json.num 3500), ("remittanceChannel", Lean.Json.str "nonBank")])], company := { profit := 0 } } []).map (·.due)) == [0, 15000]
+#guard ((corporate26.run [] { id := "ait26_fx", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("foreignRemittance", Lean.Json.num 60000), ("fxRateZmwPerUsd", Lean.Json.num 25)])], company := { profit := 0 } } []).map (·.due)) == [0, 9000]
+#guard ((corporate26.run [] { id := "ait26_fx_le", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("foreignRemittance", Lean.Json.num 50000), ("fxRateZmwPerUsd", Lean.Json.num 25)])], company := { profit := 0 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ait26_exempt", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("hasTaxClearanceCertificate", Lean.Json.bool false), ("aitExempt", Lean.Json.bool true), ("foreignRemittance", Lean.Json.num 100000), ("remittanceUsd", Lean.Json.num 3500)])], company := { profit := 0 } } []).map (·.due)) == [0]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -1041,6 +1130,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (d), (e), (f), (h), (j), (k), (l)-(o), para 5 (4), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 24/2022, 22/2024, 17/2025): localAuthority, tradeUnion, non-profit agricultural/mining/commercial society (para 5 (1) (d)), non-distributing social/recreation club (para 5 (1) (e)), approvedFund/medicalAidSociety, approved employees' savings scheme (para 5 (1) (h)), politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved pension scheme (para 5 (1) (n)/(o)), approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt), and non-resident reciprocal shipping/air transport (para 5 (4)) modelled for 2025 & 2026; co-operative society per-member gross-income threshold (para 5 (3)) and Ministerial development orders (para 5 (5)) not separately modelled",
    "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ordinary CIT deductions modelled for 2025 & 2026: s. 43D disability employment (K2 000 / K2 500 per full-time employee, Act 17/2025 s. 5), s. 43E SDL (Act 22/2024 s. 5), s. 43B mineral royalty payable and paid (Act 43/2021 s. 6), and s. 37 (1)-(3) employer approved-fund contributions (Act 16/2017 s. 5 & Act 22/2024 s. 4; 20 % emoluments cap modelled in aggregate against company.taxableEmoluments / payroll, per-employee split not modelled)",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
+   "Advance Income Tax without Tax Clearance Certificate (ITA Cap. 323 s. 81C (1), (1A) & Charging Schedule para 6 (2); Act No. 22 of 2024 ss. 10, 15 (b) [2025] & Act No. 17 of 2025 s. 11 [2026]): 15 % on commercial import/export duty value and on remittances > USD 2 000 or Kwacha equivalent (2025 commercial banks only; 2026 all channels/platforms) modelled when hasTaxClearanceCertificate = false / noTaxClearanceCertificate = true (s. 81C (3) exemption via aitExempt = true)",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
 
 -- ITA Cap. 323 s. 29 (4) & (4A) disallowed interest carry-forward (2025 5yr/10yr vs 2026 unlimited, Act 43/2021 s. 5 & Act 17/2025 s. 3 (b))

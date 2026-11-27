@@ -118,7 +118,8 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
         Compare.Extra.pos (p.x.lumpSumEmployerStockValue - p.x.lumpSumEmployerStockBasis) else 0),
       niitExcludedPlanGain := sumP (fun p => if p.x.employerStockSoldSameYear then
         Compare.Extra.pos (p.x.lumpSumEmployerStockValue - p.x.lumpSumEmployerStockBasis) else 0),
-      pensions := sumP (fun p => p.pension + Compare.Extra.pos p.x.lumpSumEmployerStockBasis),
+      -- 26 U.S.C. §§ 61(a)(10), 402(a), 408(d)(1): pensions and retirement distributions included in gross income
+      pensions := Compare.Extra.pos hx.retirementIncome + sumP (fun p => p.pension + Compare.Extra.pos p.x.lumpSumEmployerStockBasis),
       iraDistributions := sumP (fun p => p.x.iraDistributions + Compare.Extra.conversionTaxable p.x
         + Compare.Extra.pos p.x.inheritedIraDistribution),
       socialSecurity := sumP (fun p => p.x.socialSecurity),
@@ -340,9 +341,9 @@ def benefitsX (c : Canon) (r : Res) : Int :=
   let both := couple && elig.length == 2
   let fbr : Int := if xYear == 2026 then (if both then 1491 else 994) else (if both then 1450 else 967)
   let sumA (f : Adult → Int) : Int := (if both then c.adults else elig).foldl (fun a p => a + f p) 0
-  -- 42 U.S.C. § 1382a(b)(23)(A): interest and dividend income on countable resources is excluded from SSI income
+  -- 42 U.S.C. § 1382a(a)(2)(B), (b)(23)(A): pensions/annuities count as unearned income; interest/dividends excluded
   let unearned := sumA (fun p => p.pension + p.x.socialSecurity + p.x.iraDistributions)
-    + (if both || c.adults.length == 1 then c.rentalIncome else 0)
+    + (if both || c.adults.length == 1 then c.rentalIncome + Compare.Extra.pos hx.retirementIncome else 0)
   let earned := sumA (fun p => p.wages + p.selfEmployment)
   let cu := Compare.Extra.pos (unearned - 240)
   let left := Compare.Extra.pos (240 - unearned)
