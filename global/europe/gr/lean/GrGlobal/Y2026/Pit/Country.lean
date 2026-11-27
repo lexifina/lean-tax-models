@@ -16,13 +16,17 @@ def dependants (c : Canon) : Nat :=
 compounding. Art. 28Γ(1), from tax year 2023: “δεν εφαρμόζονται για τα τρία (3) πρώτα έτη” from first start;
 “Για το τέταρτο έτος ... μειώνεται κατά δύο τρίτα (2/3)” and “Για το πέμπτο έτος ... μειώνεται κατά ένα τρίτο (1/3)”.
 The per-adult gr_art28CCountedBusinessYear1/2 input is the 1-based business year since first start, excluding
-interruption periods under art. 28Δ. Without it, the existing gr_yearsInBusiness base calculation is retained. -/
+interruption periods under art. 28Δ. gr_yearsInBusiness is the legacy household default in the same counted-year units; nonpositive values are unspecified. -/
 def presumedMinimum (c : Canon) (i : Nat) : Int :=
   let suffix := if i = 0 then "1" else "2"
-  let counted := c.int? ("gr_art28CCountedBusinessYear" ++ suffix)
+  let validYear := fun (value : Option Int) =>
+    match value with
+    | some y => if 0 < y then some y else none
+    | none => none
+  let counted := validYear (c.int? ("gr_art28CCountedBusinessYear" ++ suffix))
   let years := match counted with
     | some y => some y
-    | none => c.int? "gr_yearsInBusiness"
+    | none => validYear (c.int? "gr_yearsInBusiness")
   -- The annual statutory wage is a rule value for published years; historical inputs remain explicit.
   let monthly := match publishedMinWageMonthly c.year with
     | some mw => some mw
@@ -32,9 +36,10 @@ def presumedMinimum (c : Canon) (i : Nat) : Int :=
     let base := eur (14 * mw)
     let steps : Nat := if yrs ≥ 13 then 3 else if yrs ≥ 10 then 2 else if yrs ≥ 7 then 1 else 0
     let grown := (List.range steps).foldl (fun a _ => divR .halfUp (a * 11) 10) base
-    if counted.isSome && 1 ≤ yrs && yrs ≤ 3 then 0
-    else if counted.isSome && yrs = 4 then divR .down grown 3
-    else if counted.isSome && yrs = 5 then divR .down (2 * grown) 3
+    -- ΚΦΕ art.28Γ(1): «δεν εφαρμόζονται για τα τρία (3) πρώτα έτη»; fourth/fifth-year reductions apply to either input spelling.
+    if yrs ≤ 3 then 0
+    else if yrs = 4 then divR .down grown 3
+    else if yrs = 5 then divR .down (2 * grown) 3
     else grown
   | _, _ => 0
 

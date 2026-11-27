@@ -249,7 +249,11 @@ def out (o : Opts) (c : Canon) : Out :=
     + (match churchMult church with | some m => multRp m capSimple | none => 0)
   let fedRp := s (·.fedRp) + capFedRp
   let localRp := s (·.cantonRp) + s (·.cityRp) + s (·.churchRp) + 100 * s (·.personal) + capLocalRp
-  let social := rpToChf (sumInts (ps.map fun p => p.ahvRp + p.alvRp + p.nbuRp))
+  -- AHVG5/8; official2025notice1.2025section2/2026leaflet2.02section4:
+  -- self-employed amounts are booked once by the 2300 family, outside employeeSocial.
+  let social := rpToChf (sumInts (ps.map fun p => p.ahvRp + p.alvRp + p.nbuRp -
+    (if (c.year == 2025 || c.year == 2026) && p.age >= 18 && p.age < 64
+     then ahvSelfRp p.age p.self else 0)))
   let unsup := (if c.capitalGains ≠ 0 then ["capitalGains: private capital gains are tax-free (DBG Art. 16 Abs. 3)"] else [])
     ++ (if ps.any (fun p => decide (p.self > 0)) then
          ["self-employment: AHV contributions on the reported amount (no AHVV Art. 9 Abs. 4 grossing-up), IV/EO scale proportional"] else [])

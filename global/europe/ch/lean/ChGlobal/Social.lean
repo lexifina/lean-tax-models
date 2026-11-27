@@ -48,7 +48,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
-/-- AHVG arts.8/9; AHVV arts.19/21/22; IVG art.3; EOG art.27.
+/- AHVG arts.8/9; AHVV arts.19/21/22; IVG art.3; EOG art.27.
 2025 combined rates: official notice 1.2025, section2, copy from
 https://www.ahv-iv.ch/p/1.2025.d . AHVG dated primary text:
 https://fedlex.data.admin.ch/eli/cc/63/837_843_843/20250101/de
@@ -61,6 +61,70 @@ AHV/IV/EO contributions. For a single adult, positive chSelfReportedNetIncome
 instead declares the tax authority's reported net amount after those deductions.
 Investment interest, partial insurance years and retirement profiles are not
 computed here. The net-income input is restricted to zero invested equity. -/
+/-- AHVG Arts.3(1bis),(3),10; federal Switzerland, ordinary full-year
+insured residents aged21..63. Official 2025 notice1.2025 section3 and 2026
+leaflet2.03 sections3..8: "unter CHF 350 000.00 530.00", "ab CHF
+350 000.00 636.00", then CHF106 per CHF50000 through CHF1750000,
+CHF159 per further CHF50000, maximumCHF26500 at CHF8950000.
+"Vermögen und mit 20 vervielfachtes jährliches Renteneinkommen";
+"Bei Verheirateten ... Hälfte des ehelichen Vermögens";
+"Vermögenserträge" excluded from pension-income basis (section7).
+2025: https://www.ahv-iv.ch/p/1.2025.d, version1January2025.
+2026: https://www.ahv-iv.ch/p/2.03.d, version1January2026,
+SHA256117702f2085c5f5a14daea198322570e3bcb5fa96585fc2de0bcacd84a4c9e8f.
+Held official sources and annual hashes: ownch/ahv_adjustments_2025.meta.json
+and ownch/ahv_nonemployed_2026.meta.json. -/
+def nonEmployedAmount (basis : Int) : Int :=
+  if basis < 350000 then 530
+  else if basis <= 1750000 then 636 + ((basis - 350000) / 50000) * 106
+  else min 26500 (3604 + ((basis - 1750000) / 50000) * 159)
+
+def adultRaw (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  (xs[i]?).getD Lean.Json.null
+
+def adultFlag (g : CanonGlobal) (i : Nat) (key : String) (fallback : Bool := false) : Bool :=
+  ((adultRaw g i).getObjValAs? Bool key).toOption.getD fallback
+
+/-- An explicit zero business result needs chSelfActive=true; a negative result
+already declares an activity. AHVG8(2): "Mindestbeitrag ... es sei denn,
+dieser Betrag sei bereits auf seinem massgebenden Lohn entrichtet worden".
+2025 notice1.2025 section2 and 2026 leaflet2.02 section4:
+"weniger als 10 100 Franken ... Mindestbeitrag von 530 Franken". -/
+def selfActive (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
+  a.selfEmployment != 0 || adultFlag g i "chSelfActive"
+
+def nonEmployedBasis (g : CanonGlobal) : Int :=
+  let declared := (g.raw.getObjValAs? Int "chAhvNetWealth").toOption.getD
+    (((g.raw.getObjValD "netWealth").getObjValAs? Int "net").toOption.getD 0)
+  let pensions := g.household.adults.foldl (fun s a => s + pos a.pension) 0
+  let b := pos declared + 20 * pensions
+  if g.household.married then b / 2 else b
+
+/-- chAhvInsured/chAhvFullYear default to the ordinary resident full-year
+profile. chAhvExempt declares a proved exemption; chAhvSpouseMinimumPaid
+jointly attests an employed insured spouse and paid double minimum under
+AHVG3(3). chAhvMinimumOnly declares a category under AHVG10(2).
+chAhvNonEmployed explicitly declares assessed non-employment when other
+household members work; otherwise automatic assessment is restricted to
+households with no wage or self-employment activity. Partial-year and
+reference-age-transition assessment is not computed. -/
+def nonEmployedFamily : Family :=
+  { name := "2100 AHV/IV/EO non-employed", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if (g.year != 2025 && g.year != 2026) || g.entity == .company then [] else
+      let noActivity := !(g.household.adults.zipIdx.any fun (a,i) => a.wages > 0 || selfActive g i a)
+      (g.household.adults.zipIdx.filter fun (a,i) =>
+        a.age >= 21 && a.age < 64 && a.wages <= 0 && !selfActive g i a &&
+        (noActivity || adultFlag g i "chAhvNonEmployed") &&
+        adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
+        !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid").map fun (_,i) =>
+        let b := nonEmployedBasis g
+        charge .sscEmployee "AHV/IV/EO Nichterwerbstätige" b id
+          (fun x => if adultFlag g i "chAhvMinimumOnly" then 530 else nonEmployedAmount x)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .entity)
+          (statute := s!"AHVG3(1bis),(3),10; {g.year} officialAHV/IV contributions: full-year non-employed; wealth plus20-times pension income; minimumCHF530; administration excluded") }
+
 def selfRate2025 (w : Int) : Int :=
   let bands : List (Int × Int) :=
     [(17600,5371),(23000,5494),(25500,5617),(28000,5741),
@@ -83,7 +147,8 @@ def selfBasis2025 (g : CanonGlobal) (profit : Int) : Int :=
   (gross / 100) * 100
 
 def selfAmount2025 (g : CanonGlobal) (profit : Int) : Int :=
-  if profit <= 0 then 0 else
+  -- AHVG8(2), official2025notice1.2025section2/2026leaflet2.02section4:
+  -- an active loss-making business still owes the CHF530 combined minimum.
   let net := selfDeclaredNet2025 g
   let relevant := if net > 0 then net else profit
   let ancillary := (g.raw.getObjValAs? Bool "chSelfAncillaryExempt").toOption.getD false
@@ -97,7 +162,7 @@ def selfFamily2025 : Family :=
   { name := "2300 AHV/IV/EO self-employed", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.year != 2025 || g.entity == .company then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0 && a.age >= 18 && a.age < 64).map fun (a,i) =>
+      (g.household.adults.zipIdx.filter fun (a, i) => selfActive g i a && a.age >= 18 && a.age < 64).map fun (a,i) =>
         charge .sscSelf "AHV/IV/EO Selbstständigerwerbende" a.selfEmployment
           (selfBasis2025 g) (fun _ => selfAmount2025 g a.selfEmployment)
           (event := s!"adult {i + 1}") (level := .social) (bearer := .entity)
@@ -107,7 +172,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }, selfFamily2025]
+       householdCharges g ++ companyCharges g }, selfFamily2025, nonEmployedFamily]
 
 def absent : List Absent :=
   []
@@ -116,10 +181,10 @@ def notes : List String := ["CH 2200/3000: fedlex 2025"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled"] else [])
+  (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled", "Non-employed AHV/IV/EO: ordinary insured full-year ages21..63; explicit exemptions and working-spouse payment proof required. Supply chAhvNetWealth or netWealth.net for net assessment wealth; absent wealth defaults to0, so the contribution is a lower bound when wealth is unknown. Pension includes declared ordinary pensions, excluding investment returns; other pension-equivalent receipts and IV exclusions need classified inputs. Ages64+, partial years and mixed-employment comparisons remain unrepresented. Personal contribution income-tax deduction is not added by this family."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 && g.household.adults.any (·.selfEmployment > 0) then
-    ["Self-employed AHV/IV/EO: ordinary full-year insured adults18..63, no investment-interest deduction. Ages64+ need reference-date facts and are not charged by this family. Positive chSelfReportedNetIncome applies only to a single adult, with zero invested equity; otherwise selfEmployment is contribution income before personal contributions. chSelfAncillaryExempt declares ancillary activity with no request for contributions up toCHF2500; chSelfMinimumPaidEmployment declares proof and request under AHVG8(2). Negative/zero business results, partial insurance years, FAK and administrative fees remain unrepresented. Legacy PIT/social-deduction output remains separate."] else [])
+    ["Self-employed AHV/IV/EO: ordinary full-year insured adults18..63, no investment-interest deduction. Ages64+ need reference-date facts and are not charged by this family. Positive chSelfReportedNetIncome applies only to a single adult, with zero invested equity; otherwise selfEmployment is contribution income before personal contributions. chSelfAncillaryExempt declares ancillary activity with no request for contributions up toCHF2500; chSelfMinimumPaidEmployment declares proof and request under AHVG8(2). Negative business results and explicit chSelfActive zero results owe the ordinary minimum unless a proved exception applies. Partial insurance years, FAK and administrative fees remain unrepresented. Legacy PIT contribution-deduction convention remains separate."] else [])
 
 #guard c0.amount 50000 == 2650
 #guard c0.amount 200000 == 10600

@@ -458,6 +458,12 @@ open TaxKernel TaxKernel.Global Lean
 
 def phEight (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 3000000
 
+-- NIRC s. 33(A), RA 10963 s. 10: exclude rank and file and benefits necessary to or for the convenience of the employer.
+def phOrdinaryFringe (adult : Json) (employerPurpose : String) : Bool :=
+  let role := strField adult "phEmployeeClass"
+  (role == "managerial" || role == "supervisory") && !flag adult employerPurpose &&
+    !flag adult "phSection25FringeRate"
+
 def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Income tax on business income at the graduated rates",
     statute := "NIRC s. 24 (A) (2) (a) (graduated rates on taxable income: gross less allowable deductions, s. 34)",
@@ -469,10 +475,12 @@ def rules25 : List Rule := [
     acts := [.flat "Income tax (8 % option)" 800] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefit tax: motor vehicle",
     statute := "NIRC s. 33 (35 % on the grossed-up monetary value); RR 3-98 s. 2.33 (C) (vehicle owned by the employer: one fifth of the acquisition cost, half for private use)",
-    taxable := fun a _ => (pos (bp (num a "companyCarListPrice") 1000) * 100) / 65, acts := [.levy .pit .employer .central "Fringe benefit tax (vehicle)" 3500] },
+    taxable := fun a _ => if phOrdinaryFringe a "phVehicleForEmployer" then (pos (bp (num a "companyCarListPrice") 1000) * 100) / 65 else 0,
+    acts := [.levy .pit .employer .central "Fringe benefit tax (vehicle)" 3500] },
   { key := "employerHousingValue", who := .adult, name := "Fringe benefit tax: housing",
     statute := "NIRC s. 33 (35 % on the grossed-up monetary value); RR 3-98 s. 2.33 (C) (leased residence: 50 % of the rental value)",
-    taxable := fun a _ => (pos (bp (num a "employerHousingValue") 5000) * 100) / 65, acts := [.levy .pit .employer .central "Fringe benefit tax (housing)" 3500] },
+    taxable := fun a _ => if phOrdinaryFringe a "phHousingForEmployer" then (pos (bp (num a "employerHousingValue") 5000) * 100) / 65 else 0,
+    acts := [.levy .pit .employer .central "Fringe benefit tax (housing)" 3500] },
   { key := "childInvestmentIncome", who := .child, name := "Final tax on the child's interest",
     statute := "NIRC s. 24 (B) (1) (20 % final tax on interest from bank deposits)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

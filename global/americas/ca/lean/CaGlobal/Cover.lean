@@ -747,6 +747,14 @@ def unsupported (g : CanonGlobal) : List String :=
       (!has a "stockOptionDeductionConditionsMet" ||
        (!has a "stockOptionPriceAtFmv" && !(boolField a "stockOptionCcpc" && has a "stockOptionHeldMonths")))) )
     "Stock option deduction unpriced without explicit s. 110(1)(d)/(d.1) conditions and grant-price or CCPC holding facts; taxable benefit included, deduction not inferred (incomplete)"
+  -- ITA ss. 12(1)(c), 20(1)(c)(i), both 2025/2026: interest is received or
+  -- receivable "by the taxpayer"; borrowed money must be used by that taxpayer
+  -- to earn income. With two adults a household total does not name the borrower.
+  -- Official I-3.3 FullText, current 2026-10-29, SHA256
+  -- 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
+  ++ when (g.household.adults.length == 2 && intField g.household.raw "investmentLoanInterest" > 0 &&
+      !(adultsOf g.household).any (fun a => has a "investmentLoanInterest"))
+    "Investment-loan interest for two adults: borrower shares unspecified; household amount provisionally assigned to first adult. Supply adult investmentLoanInterest amounts for each legal borrower (ITA ss. 12(1)(c), 20(1)(c)(i); incomplete)"
   -- OASA ss. 7, 7.1; ESDC OAS quarterly maximum, 2025 Q4: "age 75 and over ... $814.10";
   -- 2026 Q4: "age 75 and over ... $838.75"; both footnotes: "increased by 0.6% for
   -- every month it is delayed, up to 36% at age 70". A conservative ordinary
