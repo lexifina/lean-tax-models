@@ -48,7 +48,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (none added or removed), so the 2025 heading-6000 reading (and its grade) carries over; not modelled." }],
     notes := ["Greece 2026: kernel 2.10.0 dated model; family statuses in GrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => GrGlobal.F2Vehicles5.notes26 g ++ (if g.assets.any (·.kind.isRealEstate) then ["4100 ΕΝΦΙΑ 2026: the 50 % reduction for main residences in small settlements (ν. 5246/2025) not applied (settlement size not in the input)"] else []) ++ GrGlobal.Corporate.p8wht.notes g ++ GrGlobal.Wealth.transferUnsupported g ++ GrGlobal.Y2026.Social.unsupported args g }
+    unsupported := fun args g => GrGlobal.F2Vehicles5.notes26 g ++ (if g.assets.any (·.kind.isRealEstate) then ["4100 ΕΝΦΙΑ 2026: the 50 % reduction for main residences in small settlements (ν. 5246/2025) not applied (settlement size not in the input)"] else []) ++ GrGlobal.Wealth.transferUnsupported g ++ GrGlobal.Y2026.Social.unsupported args g }
 
 def model : GlobalModel := GrGlobal.model.forYear plan
 
