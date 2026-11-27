@@ -55,17 +55,39 @@ automobilistica. D.L. 98/2011 art. 23 c. 21 (as amended by D.L. 201/2011 art. 16
 on autovetture and autoveicoli per il trasporto promiscuo; D.L. 201/2011 art. 16 c. 15-ter: after 5, 10 and 15 years
 from construction 60, 30 and 15 per cent, nothing after 20 years, the years running from 1 January of the year after
 construction (so from age year - construction year 6, 11, 16, 21). italy-law testo vigente (no amendment since 2011).
-The year of first registration stands for the year of construction. -/
+The year of first registration stands for the year of construction.
+DM7October2011 art.1(4): "dovuta in misura integrale" on first registration;
+ACI official guide: "Il superbollo è dovuto per anni solari e non è frazionabile".
+No monthly proration applies in either 2025 or 2026. -/
 def sbTax : VehicleTax :=
   { name := "Addizionale erariale della tassa automobilistica (superbollo)", kinds := ["car"],
     «when» := [(.engineKw, 185, VehicleTax.noBound)],
     parts := [(.engineKw, { steps := [(0, 0), (185, 2000)], den := 100 })],
-    ageFactors := [(6, 6000), (11, 3000), (16, 1500), (21, 0)], level := .central,
+    ageFactors := [(6, 6000), (11, 3000), (16, 1500), (21, 0)], level := .central, proRata := false,
     statute := "D.L. 98/2011 art. 23 c. 21 (D.L. 201/2011 art. 16 c. 1): 20 EUR per kW above 185 kW; D.L. 201/2011 art. 16 c. 15-ter: 60 / 30 / 15 % after 5 / 10 / 15 years, none after 20 (italy-law)" }
+
+/-- DPR39/1953, appended TU art.20, both 2025/2026: "per il periodo di
+cinque anni a decorrere dalla data del collaudo". ACI's official guide
+(updated 10 October 2025), applying DL98/2011 art.23(21) and DM7October2011
+arts.1/3: "il superbollo non risulta dovuto ... regime di esenzione";
+"Non trovano ... applicazione ... le riduzioni". The existing first-registration
+year represents the documented exemption start. Only complete years within
+that five-year period are resolved here; its expiry year is not reclassified.
+https://aci.gov.it/approfondimento/guida-al-bollo-auto/informazioni-utili-per-tutti-gli-automobilisti/bollo-auto-addizionale-erariale-dal-2012-veicoli-oltre-185-kw-superbollo/
+Source versions, original words and hashes-/
+def sbElectricExempt (year : Nat) (v : Vehicle) : Bool :=
+  v.kind == "car" && v.fuel == .electric && v.firstRegYear != 0 &&
+    v.firstRegYear <= year && year < v.firstRegYear + 5
 
 def sbF : Family :=
   { name := "5200 Addizionale erariale (superbollo)", covers := [.useOfGoods],
-    run := fun _ g _ => vehicleTaxCharges [sbTax] g }
+    run := fun _ g _ => g.vehicles.zipIdx.flatMap fun (v, k) =>
+      let t := if sbElectricExempt g.year v then
+          { sbTax with
+            multiplierBp := 0
+            statute := "DPR39/1953 TU art.20; DL98/2011 art.23(21), DM7October2011 arts.1/3; ACI official guide updated10October2025: national additional vehicle tax follows the five-year pure-electric vehicle exemption; first-registration year represents its documented start" }
+        else sbTax
+      if t.computesIn g v then [t.toChargeIn g v k] else [] }
 
 def sbUnsupported (g : CanonGlobal) : List String :=
   if g.vehicles.any (fun v => 185 < v.engineKw) then ["5200 superbollo: the year of first registration stands for the year of construction (D.L. 201/2011 art. 16 c. 15-ter)"] else []
@@ -97,17 +119,41 @@ def electricPeriodNotes (g : CanonGlobal) : List String :=
     ["5200 Lazio electric bollo calculation is incomplete (incomplete): the five-year exemption expires in this input year. DPR39/1953 art.20 and L449/1997 art.17(5)(b) require the actual exemption and subsequent tax period. A registration year alone does not establish that period. No regional amount is computed for this line, not a full-year statutory exemption. Later complete years retain the quarter-rate annual charge; national superbollo remains separate."]
   else []
 
+/-- L449/1997 art.17(5)(a), both2025/2026: "ridotto ad un quarto";
+"omologati ... esclusivamente" for LPG/methane, with equipment conforming
+to91/441/CEE or91/542/CEE and subsequent amendments. These two per-vehicle
+facts describe that statutory relief; the fuel enum alone is insufficient.
+Lazio G16786/2025 and G17596/2026: annual "€2,84", final minimum "€21,02".
+Sources, quoted originals and conditions-/
+def exclusiveGasEligible (v : Vehicle) (j : Lean.Json) : Bool :=
+  v.kind == "car" && (v.fuel == .lpg || v.fuel == .cng) &&
+    boolField j "itExclusiveGasHomologation" && boolField j "itGasDirectiveCompliant"
+
+def gasPeriodIncomplete (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
+  representedBolloRegion v.region && exclusiveGasEligible v j &&
+    0 < v.months && v.months < 12 &&
+    ((p11itVeh.filter (·.computesIn g v)).take 1).any (fun t => !t.parts.isEmpty)
+
+def gasPeriodNotes (g : CanonGlobal) : List String :=
+  if (vehicleRecords g).any (fun (v, j, _) => gasPeriodIncomplete g v j) then
+    ["5200 Lazio exclusive-gas bollo calculation is incomplete (incomplete): a qualifying vehicle has a fractional annual period. The annual quarter-rate does not establish the applicable fractionated tariff or payment period. No regional amount is computed for this line, not a statutory exemption. National superbollo remains separate."] else []
+
 def scopedBolloCharges (g : CanonGlobal) : List Charge :=
-  g.vehicles.zipIdx.flatMap fun (v, k) =>
-    if !representedBolloRegion v.region || electricExpiryYear g v then [] else
-      ((p11itVeh.filter (·.computesIn g v)).take 1).map (·.toChargeIn g v k)
+  (vehicleRecords g).zipIdx.flatMap fun ((v, j, _), k) =>
+    if !representedBolloRegion v.region || electricExpiryYear g v || gasPeriodIncomplete g v j then [] else
+      ((p11itVeh.filter (·.computesIn g v)).take 1).map fun t =>
+        let t := if exclusiveGasEligible v j && v.months == 12 && !t.parts.isEmpty then
+            { t with parts := [(.engineKw, QtyTable.perUnit 71 100)],
+                      statute := "L449/1997 art.17(5)(a); Regione Lazio G16786 tariff2025 / G17596 tariff2026: exclusive LPG or methane homologation with specified EU technical compliance; one quarter of 2.84 EUR/kW, final minimum21.02 EUR, reported in whole EUR" }
+          else t
+        t.toChargeIn g v k
 
 /-- The generated2026 plan has its own default-Lazio note. Refine its reach
 without rewriting that generated plan or changing any represented amount. -/
 def bolloNotes26 (g : CanonGlobal) (ns : List String) : List String :=
   (if g.vehicles.any (fun v => representedBolloRegion v.region) then ns else
     ns.filter (fun s => !s.startsWith "5200 bollo 2026: the region of Roma")) ++
-  bolloScopeNotes g ++ electricPeriodNotes g
+  bolloScopeNotes g ++ electricPeriodNotes g ++ gasPeriodNotes g
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -123,7 +169,7 @@ def notes : List String := ["IT 5200 Tassa automobilistica regionale (bollo) tar
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  bolloScopeNotes g ++ electricPeriodNotes g ++
+  bolloScopeNotes g ++ electricPeriodNotes g ++ gasPeriodNotes g ++
   (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
   ++ (if !(vehicleTaxUnknown "Tassa automobilistica regionale (bollo)" p11itVeh g).isEmpty then ["5200 Tassa automobilistica regionale (bollo): a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if !(vehicleTaxUnmatched "Tassa automobilistica regionale (bollo)" p11itVeh g).isEmpty then ["5200 Tassa automobilistica regionale (bollo): a vehicle no rule reaches: motorcycles, mopeds, lorries, buses and other classes (other rows of the tariffario) (incomplete)"] else [])
