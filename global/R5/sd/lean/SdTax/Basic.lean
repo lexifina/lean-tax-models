@@ -10,44 +10,75 @@ distinguished. the Act is accessible but its amounts may have been changed by la
 Sources (Taxation Chamber, tax.gov.sd/laws/ "القوانين و اللوائح", uploads of February 2025;
 ):
 * "The Income Tax Act, 1986" (Ministry of Justice English consolidation, Sudan Currency Printing Press;
-  `Income-tax.pdf`, 140 pages). s. 30: "The tax, on the personal income, shall be paid at the rates set forth in Sector
-  (B) of Schedule III annexed hereto"; Schedule III Sector (B) "Rates of Personal Income Tax (See Section 30) ...
-  Resident and non-resident person | Income in Sudanese Pound | Rate | For the 9,090 pounds | Nill | For the next 120
-  pounds | 5% | For the next 240 pounds | 10% | Above that | 15% | The threshhold exempted from tax shall not be enjoyed
-  by non-resident individuals"; the amendment note under the table reads "Act No. 25, 2013" (symbol font). s. 2:
-  "Assessment year" means twelve months. The table does not say whether its amounts are monthly or annual; the model
-  applies them to annual personal income (the assessment is annual; employers withhold monthly, s. 41).
+  `Income-tax.pdf`, 140 pages).
+  - s. 29(1): "Tax shall be paid, on business profits, and on estates leases income ... at the rates set forth in
+    Sector (A) of Schedule III annexed hereto".
+  - s. 30: "The tax, on the personal income, shall be paid at the rates set forth in Sector (B) of Schedule III
+    annexed hereto".
+  - Schedule III Sector (A): "Tax shall be due for payment on business profits and estates leases income at the
+    following rates:— (A) in respect of resident and non-resident persons and Professionals according to the
+    following table: For the first 3000 Pounds: Nill; For the next 3000 Pounds: 5%; For the next 4000 Pounds:
+    10%; For more than the same: 15%" (amendment note Act No. 10, 2003 / Act No. 15, 2006 / Act No. 25, 2007 /
+    Act No. 30, 2008 / Act No. 34, 2011 beneath the table).
+  - Schedule III Sector (B): "Rates of Personal Income Tax (See Section 30) ... Resident and non-resident person |
+    Income in Sudanese Pound | Rate | For the 9,090 pounds | Nill | For the next 120 pounds | 5% | For the next
+    240 pounds | 10% | Above that | 15% | The threshhold exempted from tax shall not be enjoyed by non-resident
+    individuals"; the amendment note under the table reads "Act No. 25, 2013" (symbol font).
+  - s. 2: "Assessment year" means twelve months. The tables do not say whether their amounts are monthly or
+    annual; the model applies them to annual personal income and annual business profits (the assessment is
+    annual; employers withhold monthly, s. 41).
 * The Arabic text (`income1.pdf`) and the Income Tax Regulations 2021/2022 were downloaded; their text layer is not
   searchable (no Arabic OCR): not used.
-Not reached: finance laws after 2013 that may change Sector (B); social insurance (National Social Insurance Fund law).
+Not reached: finance laws after 2013 that may change Sector (A) or Sector (B); social insurance (National Social
+Insurance Fund law); Sector A sub-paragraphs (b) estates leases income, (c)(1)–(7) company rates; Sector B
+non-resident denial of threshold.
+
+Conditions modelled (Sector A):
+* Business profits of resident/non-resident persons and professionals: `adult.selfEmployment > 0` → Sector (A)(A)
+  rates (progressive schedule, 0 / 5 / 10 / 15 %).
+Not modelled: s. 29 allowable deductions; Sector A(b) estates leases rates; Sector A(c) company rates (handled
+separately in Corporate.lean); Schedule I exemptions; Schedule II deductions; non-resident threshold denial.
 -/
 
 namespace SdTax
 open TaxKernel
 
-/-- Schedule III Sector (B), applied to annual personal income (see the note on the unit). -/
+/-- Schedule III Sector (B): personal income tax on wages and salaries, applied annually. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (9090, 500), (9210, 1000), (9450, 1500)]
+
+/-- Schedule III Sector (A)(A): business profits tax on individuals and professionals, applied annually.
+    ITA 1986 s.29(1) and Schedule III Sector (A): 0% on first SDG 3,000; 5% on next 3,000;
+    10% on next 4,000; 15% above. Amendment note: Act No. 10, 2003 / 15, 2006 / 25, 2007 / 30, 2008 / 34, 2011. -/
+def schedA : Schedule := Schedule.ofList [(0, 0), (3000, 500), (6000, 1000), (10000, 1500)]
 
 def out (c : Canon) : Out :=
   let ps := c.adults.map fun a => sched.tax Rule.unitDown (pos a.wages)
+  let bps := c.adults.map fun a => schedA.tax Rule.unitDown (pos a.selfEmployment)
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits (Sector A) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["estates leases income and other income not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
+      ["estates leases income and other income not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
-  Out.make c "SD" "SDG" (sumInts ps)
+  Out.make c "SD" "SDG" (sumInts ps + sumInts bps)
     (detail := [Out.d "personalIncome" (sumInts (c.adults.map fun a => pos a.wages)),
       Out.dStr "authority" "Government of Sudan (Taxation Chamber, tax.gov.sd)",
-      Out.dStr "note" "Schedule III Sector (B) as printed in the Ministry of Justice consolidation (amendment note Act No. 25, 2013), applied annually"])
-    (unsupported := unsup ++ ["Schedule I exemptions (allowances) and Schedule II deductions not modelled: gross wage taxed",
-      "finance laws after 2013 not reached: Sector (B) amounts may be out of date", "social insurance contributions not reached",
-      "unit of the Sector (B) amounts (monthly or annual) not stated in the table: annual assumed"])
+      Out.dStr "note" "Schedule III Sector (B) (wages, s.30, Act No.25/2013) and Sector (A)(A) (business profits, s.29(1), Act No.34/2011) as printed in the Ministry of Justice consolidation, applied annually"])
+    (unsupported := unsup ++ ["Schedule I exemptions (allowances) and Schedule II deductions not modelled: gross income taxed",
+      "finance laws after 2013 not reached: Sector (A) and (B) amounts may be out of date", "social insurance contributions not reached",
+      "unit of the Sector amounts (monthly or annual) not stated in the table: annual assumed"])
 
 def country : Country := { code := "SD", name := "Sudan (Income Tax Act 1986)", currency := "SDG", year := "2025", compute := out }
 
 theorem sched_progressive : sched.progressive = true := by decide
+theorem schedA_progressive : schedA.progressive = true := by decide
 
-/- Hand-computed: tax on the first 9,450 pounds = 6 + 24 = 30; every pound above that bears 15 %. -/
+/- Hand-computed Sector B: tax on first 9,450 pounds = 6 + 24 = 30; every pound above bears 15 %. -/
 #guard sched.tax Rule.unitDown 9450 = 30
 #guard sched.tax Rule.unitDown 19450 = 30 + 1500
+
+/- Hand-computed Sector A: tax at 3,000 = 0; at 6,000 = 150; at 10,000 = 550; at 20,000 = 2050. -/
+#guard schedA.tax Rule.unitDown 3000 = 0
+#guard schedA.tax Rule.unitDown 6000 = 150
+#guard schedA.tax Rule.unitDown 10000 = 550
+#guard schedA.tax Rule.unitDown 20000 = 2050
 
 end SdTax
