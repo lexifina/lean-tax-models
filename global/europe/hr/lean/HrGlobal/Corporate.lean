@@ -3,10 +3,13 @@ import HrGlobal.Pit
 /-!
 # HR 2025: Porez na dobit (1200) and withholding on payments abroad
 
-Source: Narodne novine (official gazette) amending acts NN 138/2020 and NN 114/2023 (`nn2023_114_1613_dobit.html`); the article's full wording from the unofficial consolidated text of zakon.hr (to NN 53/26), no official consolidation.
-* čl. 28 st. 1 (consolidated): "Porez na dobit plaća se na utvrđenu poreznu osnovicu po stopi: 1. 10% ako su u poreznom razdoblju ostvareni prihodi do 1.000.000,00 eura, ili 2. 18% ako su u poreznom razdoblju ostvareni prihodi jednaki ili veći od 1.000.000,00 eura."
-* NN 114/2023: "U članku 28. stavku 1. točki 1. riječi: »995.421,06 eura« zamjenjuju se riječima: 1.000.000,00 eura«. U točki 2. riječi: »995.421,06 eura« zamjenjuju se riječima: »1.000.000,00 eura«."
-* NN 138/2020: "U članku 28. točki 1. riječi: »12%« zamjenjuju se riječima: »10%«."
+Source: official Narodne novine acts NN115/2016 art.9, NN121/2019 art.10, NN138/2020 art.4, NN114/2022 art.7 and NN114/2023 art.8; official PU amendment list through NN151/2025 (effective 1 January 2026, no change to art.28). Original pages, hashes, dated operative words and conditions: SG1/HR_rate_boundary_20261127/evidence.json.
+* NN115/2016 art.9 (effective 2017): "12% ... prihodi do 3.000.000,00 kuna" and "18% ... prihodi jednaki ili veći od 3.000.000,01 kuna".
+* NN121/2019 art.10 (effective 2020): 3.000.000,00/3.000.000,01 -> 7.500.000,00/7.500.000,01 kuna.
+* NN138/2020 art.4 (effective 2021): "12%" -> "10%".
+* NN114/2022 art.7 (euro commencement): "prihodi do" 995.421,06 eura; upper limb "veći od 995.421,06 eura".
+* NN114/2023 art.8 (periods from 1 January 2024): both 995.421,06 amounts -> "1.000.000,00 eura".
+* 2025 and 2026: 10% through EUR1,000,000 inclusive; 18% above. Existing integer-euro input convention retained; fractional revenue, fiscal revenue classification, exempt entities and special regimes are not certified by this boundary change.
 
 
 ## 1200 withholding on payments abroad
@@ -24,9 +27,9 @@ namespace HrGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Porez na dobit",   sched := Schedule.flat 1800,   smallTurnover := 999999,   smallSched := Schedule.flat 1000 }
+  { name := "Porez na dobit",   sched := Schedule.flat 1800,   smallTurnover := 1000000,   smallSched := Schedule.flat 1000 }
 
-def citStatute : String := "Zakon o porezu na dobit čl. 28 st. 1 (10 % if revenue below 1.000.000,00 eura, 18 % otherwise); NN 138/2020 (12 -> 10 %), NN 114/2023 čl. 8 (threshold 1.000.000,00 eura from 1.1.2024)"
+def citStatute : String := "Zakon o porezu na dobit čl. 28 st. 1: 10 % za prihode do 1.000.000,00 eura; 18 % za prihode veće od 1.000.000,00 eura; NN115/2016 čl.9, NN121/2019 čl.10, NN138/2020 čl.4, NN114/2022 čl.7, NN114/2023 čl.8 (razdoblja od 1.1.2024); NN151/2025 ne mijenja čl.28, od 1.1.2026"
 
 /-- Zakon o porezu na dobit čl. 31 (dividends 10 %, interest and royalties 15 %) -/
 def p6wht : Wht :=
@@ -65,7 +68,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 18000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 180000
 #guard cit.citTax { profit := 100000, turnover := 999999 } == 10000
-#guard cit.citTax { profit := 100000, turnover := 1000000 } == 18000
+#guard cit.citTax { profit := 100000, turnover := 1000000 } == 10000
+#guard cit.citTax { profit := 100000, turnover := 1000001 } == 18000
 #guard p6wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 10000
 #guard p6wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
 #guard p6wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
