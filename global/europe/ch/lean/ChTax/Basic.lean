@@ -95,7 +95,16 @@ def bvgOecdRp (wage : Int) : Int := divR .halfUp (pos (wage - bvgCoordLo) * oecd
 /-- Annual allowance for one child (francs). -/
 def famAllowance (oecd : Bool) (age : Nat) (yr : Nat := 2025) : Int :=
   let F := fedFor yr
-  if oecd then (if age < 16 then 12 * kzOld else if age < 25 then 12 * azMonthly else 0)
+  /- EG FamZG ZH §4(1)/(2), year quantities: version111 (2022-2024),
+  "danach monatlich Fr. 250" / Ausbildung "monatlich Fr. 250";
+  current127 effective1Jan2025, also current27Nov2026: "Fr. 268" for both.
+  Official versions: zh.ch zhlex LS836.1 erlass-836_1-2009_01_19-2009_07_01-111/127.
+  Held PDF SHA256111 19437b7b3f363d6a4d65d50edae68b5c1d20cb48539237d3054372ba754be0b7;
+  SHA256127 8fd3bc2cba36b6a6502981b186391d1d3dbba7fbe6d6d04729471a6294852771.
+  The selected scenario convention uses the older-child amount for under16;
+  retain that explicit profile assumption, but read the chosen year's amount.
+  This convention is not a statutory guarantee of that amount for younger children. -/
+  if oecd then (if age < 16 then 12 * F.kzOld else if age < 25 then 12 * F.az else 0)
   else if age < 12 then 12 * F.kzYoung else if age < 16 then 12 * F.kzOld else if age < 25 then 12 * F.az else 0
 
 /-! ## The household -/

@@ -502,6 +502,19 @@ def ieCar (evRed : Int) (a1 : Bool) (a : Json) : Int :=
     else if co2 < 180 then 3375 else 3750
   pos (bp omv r - pos (num a "carEmployeeContribution"))
 
+/-- TCA 1997 s. 123, s. 201 (1) (a), (5) (a)-(b) (i), (8); Revenue.ie basic-exemption.aspx (published 24 April 2026):
+basic exemption is €10,160 + €765 per complete year of service, subject to the €200,000 lifetime limit.
+Under s. 201 (5) (b) (i), two or more payments in respect of the same office/employment or associated employers are
+aggregated as a single payment, with the basic exemption deducted from the earlier year first (`priorTerminationPayment`).
+Prior lifetime termination exemptions from earlier employments (`priorTerminationExemptionUsed`) reduce the €200,000 cap. -/
+def ieTerminationTaxable (a : Json) : Int :=
+  let pay := pos (num a "terminationPayment")
+  let basicEx := min 200000 (10160 + 765 * pos (num a "serviceYears"))
+  let priorSame := pos (num a "priorTerminationPayment")
+  let priorLife := pos (num a "priorTerminationExemptionUsed")
+  let remBasic := min (pos (basicEx - priorSame)) (pos (200000 - priorLife - min basicEx priorSame))
+  pos (pay - remBasic)
+
 def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
   { key := "assessmentUnit", who := .household, name := "Assessment of spouses as single persons",
     statute := "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the single person's credits and band), s. 1017 (joint assessment otherwise); the children are attached to the first adult",
@@ -514,8 +527,8 @@ def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
     statute := "TCA 1997 s. 18 (Schedule D Cases I and II), s. 81 (deductions); PRSI Class S, USC",
     taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .income] },
   { key := "terminationPayment", who := .adult, name := "Termination payment above the basic exemption",
-    statute := "TCA 1997 s. 123, s. 201 (5) (basic exemption 10,160 EUR plus 765 EUR for each complete year of service); exempt from PRSI",
-    taxable := fun a _ => pos (num a "terminationPayment" - (10160 + 765 * num a "serviceYears")), acts := [.add "wages" .pit] },
+    statute := "TCA 1997 s. 123, s. 201 (5) (a)-(b) (i), (8) (basic exemption 10,160 EUR plus 765 EUR per complete year of service, 200,000 EUR lifetime limit; same/associated-employer instalments aggregated with exemption deducted in earlier year first via priorTerminationPayment); exempt from PRSI",
+    taxable := fun a _ => ieTerminationTaxable a, acts := [.add "wages" .pit] },
   { key := "retirementLumpSum", who := .adult, name := "Retirement lump sum between 200,000 and 500,000 EUR",
     statute := "TCA 1997 s. 790AA (first 200,000 EUR tax-free; the next 300,000 EUR at the standard rate of 20 %)",
     taxable := fun a _ => num a "retirementLumpSum", acts := [.scale "Tax on retirement lump sum" [(0, 0), (200000, 2000), (500000, 0)] 10000] },
@@ -565,6 +578,13 @@ def disp26 : List DispRule := disp25
 -- TDM para. 6.3.1 example: electric car, 2026, OMV 55,000: (55,000 - 10,000 - 20,000) x 15 % = 3,750
 #guard ieCar 20000 true (Json.mkObj [("companyCarListPrice", toJson (55000 : Int)), ("carFuelType", Json.str "electric")]) == 3750
 #guard ieCar 20000 true (Json.mkObj [("companyCarListPrice", toJson (50000 : Int)), ("carCo2", toJson (190 : Int))]) == 18750
+-- TCA 1997 s. 201(5)(b)(i) & (8): single payment vs two-year instalments (same employment) and €200,000 lifetime cap
+#guard ieTerminationTaxable (Json.mkObj [("terminationPayment", toJson (20350 : Int))]) == 10190
+#guard ieTerminationTaxable (Json.mkObj [("terminationPayment", toJson (10176 : Int))])
+     + ieTerminationTaxable (Json.mkObj [("terminationPayment", toJson (10174 : Int)), ("priorTerminationPayment", toJson (10176 : Int))]) == 10190
+#guard ieTerminationTaxable (Json.mkObj [("terminationPayment", toJson (6000 : Int))])
+     + ieTerminationTaxable (Json.mkObj [("terminationPayment", toJson (14350 : Int)), ("priorTerminationPayment", toJson (6000 : Int))]) == 10190
+#guard ieTerminationTaxable (Json.mkObj [("terminationPayment", toJson (250000 : Int)), ("serviceYears", toJson (300 : Int))]) == 50000
 
 /-! The positive value is a dwelling interest satisfying CATCA s. 86 occupancy, ownership and continued-use conditions. -/
 def transfer25 : List TransferRule := [

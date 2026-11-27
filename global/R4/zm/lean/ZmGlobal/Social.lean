@@ -51,19 +51,37 @@ def sdlExemptTurnover (g : CanonGlobal) : Bool :=
       | _ => false
     | _ => false
 
+/-- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (a) & (c) (sha256
+`e213415d...`, as amended by Act No. 13 of 2017 s. 2, sha256 `718aaa44...`;
+unchanged 2025 & 2026):
+* s. 6 (1) (a): `"an employer in the public service or a local authority;"`
+* s. 6 (1) (c): `"a public benefit organisation approved as such under the Income Tax Act, exclusively established for
+  the purpose of providing a public benefit or an organisation exempted from income taxation under any other written law."` -/
+def sdlExemptTags : List String :=
+  ["public", "publicService", "government", "localAuthority", "charity", "pbo", "publicBenefitOrganisation"]
+
+def sdlHasExemptTag (tags : List String) : Bool :=
+  tags.any (fun s => sdlExemptTags.contains s)
+
+def sdlExemptEntity (g : CanonGlobal) : Bool :=
+  -- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (a) & (c) (Act 13/2017 s. 2)
+  let secs := (jsonStrings (g.raw.getObjValD "company") "sector").getD []
+  let ek := strField g.raw "entityKind" ""
+  sdlHasExemptTag secs || sdlHasExemptTag g.company.flags || sdlExemptTags.contains ek
+
 def sdlAdultExempt (g : CanonGlobal) (i : Nat) : Bool :=
-  -- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (b): employer annual turnover < K800,000 exempt
-  let t := (employerOf g i).turnover
-  0 ≤ t && t < 800000
+  -- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (a)-(c): turnover < K800,000 or public-service/local-authority/approved-PBO employer
+  let ef := employerOf g i
+  (0 ≤ ef.turnover && ef.turnover < 800000) || sdlHasExemptTag (ef.sectors.getD [])
 
 def sdlStatute : String :=
-  "Skills Development Levy Act No. 46 of 2016 ss. 4 (1), 6 (1) (b) (0.5 % of gross emoluments; exempt where employer annual turnover is below K800 000) as amended by Act No. 13 of 2017 and Act No. 24 of 2020 s. 2 (s. 4 (3): employer bears levy, not deductible from employee emoluments; primary Acts &, zm_node8676)"
+  "Skills Development Levy Act No. 46 of 2016 ss. 4 (1), 6 (1) (a)-(c) (0.5 % of gross emoluments; exempt for public service/local authority, employer annual turnover below K800 000, and approved PBO / income-tax-exempt organisation) as amended by Act No. 13 of 2017 s. 2 and Act No. 24 of 2020 s. 2 (s. 4 (3): employer bears levy, not deductible from employee emoluments; primary Acts &, zm_node8676)"
 
 def sdl : Family :=
   { name := "3000 Skills Development Levy (0,5 % of gross emoluments)", covers := [.payroll],
     run := fun _ g _ =>
       if g.entity == .company then
-        if sdlExemptTurnover g || g.company.payroll ≤ 0 then [] else
+        if sdlExemptTurnover g || sdlExemptEntity g || g.company.payroll ≤ 0 then [] else
         [charge .payroll "Skills Development Levy (0,5 % of gross emoluments)" g.company.payroll id
           (fun x => divR .down (50 * pos x) BP) (event := "payroll") (level := .central) (statute := sdlStatute)]
       else
@@ -86,6 +104,12 @@ def sdlJ (s : String) : CanonGlobal :=
 #guard ((sdl.run [] (sdlJ "{\"id\":\"h2\",\"household\":{\"id\":\"h2\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":800000}]}}") []).map (·.due)) == [1000]
 #guard ((sdl.run [] (sdlJ "{\"id\":\"h3\",\"household\":{\"id\":\"h3\",\"adults\":[{\"age\":40,\"wages\":200000}]}}") []).map (·.due)) == [1000]
 #guard ((sdl.run [] (sdlJ "{\"id\":\"h4\",\"household\":{\"id\":\"h4\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":500000},{\"age\":38,\"wages\":200000,\"employerTurnover\":1000000}]}}") []).map (fun c => (c.event, c.due))) == [("adult 2", 1000)]
+#guard ((sdl.run [] (sdlJ "{\"id\":\"c_pub\",\"entity\":\"company\",\"company\":{\"payroll\":1000000,\"turnover\":5000000,\"sector\":\"public\"}}") []).map (·.due)) == []
+#guard ((sdl.run [] (sdlJ "{\"id\":\"c_pbo\",\"entity\":\"company\",\"company\":{\"payroll\":1000000,\"turnover\":5000000,\"sector\":\"pbo\"}}") []).map (·.due)) == []
+#guard ((sdl.run [] (sdlJ "{\"id\":\"c_gen\",\"entity\":\"company\",\"company\":{\"payroll\":1000000,\"turnover\":5000000,\"sector\":\"general\"}}") []).map (·.due)) == [5000]
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h_pub\",\"household\":{\"id\":\"h_pub\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":5000000,\"employerSector\":\"public\"}]}}") []).map (·.due)) == []
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h_pbo\",\"household\":{\"id\":\"h_pbo\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":5000000,\"employerSector\":\"charity\"}]}}") []).map (·.due)) == []
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h_ret\",\"household\":{\"id\":\"h_ret\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":5000000,\"employerSector\":\"retail\"}]}}") []).map (·.due)) == [1000]
 
 def nhima : Family :=
   zmPayrollCapFamily .sscEmployer "National Health Insurance contribution, employer share (1 % of basic salary)" 100 (-1) "National Health Insurance Act No. 2 of 2018; National Health Insurance (General) Regulations, S.I. No. 63 of 2019, reg. 9 (read: contribution 'at the rates set out in the Third Schedule'; the Third Schedule page is missing from the only copies reached, both truncated at 1 MiB); rate from NHIMA 'Registration steps' quoting the Third Schedule (copy of 2021-09-18, 'Basic Pay 1% Employee Contribution 1% Employer Contribution'); official secondary" (level := .social)
@@ -94,6 +118,6 @@ def nhimaT : CanonGlobal := { id := "c", entity := .company, household := { id :
 #guard ((nhima.run [] nhimaT []).map (·.due)) == [10000]
 
 def socialNotes (_ : CanonGlobal) : List String :=
-  ["Skills Development Levy Act No. 46 of 2016 s. 6 (1) (b) (< K800 000 annual turnover exemption) modelled when company.turnover or adult.employerTurnover is given (2025 & 2026); s. 6 (1) (a) (public service/local authority) and s. 6 (1) (c) (approved PBO) exemptions not separately flagged"]
+  ["Skills Development Levy Act No. 46 of 2016 s. 6 (1) (a)-(c) (Act 13/2017 s. 2): < K800 000 annual turnover exemption (s. 6 (1) (b)) and public-service/local-authority/approved-PBO exemptions (s. 6 (1) (a), (c)) modelled via company.turnover/sector/flags, entityKind, and adult.employerTurnover/employerSector (2025 & 2026); discretionary Ministerial SI exemptions under s. 6 (2) not separately flagged"]
 
 end ZmGlobal
