@@ -1,4 +1,5 @@
 import FiGlobal.Y2026.Model
+import FiGlobal.Social
 
 /-!
 Published employer contribution profile, separately selected by
@@ -88,10 +89,44 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap d.base, years := d.years.map wrap }
 
+/-- National Finland, YEL1272/2006 sections4,109,112,114-115.
+Official Finlex https://www.finlex.fi/fi/lainsaadanto/2006/1272,
+fetched2026-11-27, SHA2560865ae832755df3924ed04c6b7cdfc109cbb93e18cd9cba4f3ed6102d34fd7ce.
+109: "Yrittäjä on velvollinen ottamaan 1 §:ssä tarkoitetun vakuutuksen
+kuuden kuukauden kuluessa ... yrittäjätoiminnan alkamisesta."
+114: "työtulon perusteella lasketun työeläkevakuutusmaksun".
+The existing Social.yelCharges eligibility certifies insured work, confirmed
+annual work value (not profit), months, and any section115 starter entitlement.
+ETK official Työeläkemaksut notice, held2026-11-19,
+https://www.etk.fi/suomen-elakejarjestelma/rahoitus-ja-sijoitustoiminta/tyoelakemaksut/,
+SHA256f0c7958f686150e150a1dccfdea74b43eb6c7f14f7d67a5d4fbaa81001934eb0:
+2025 "24,1" (age40);2026 "24,4"; shared yelRateBp also handles2025 age53-62.
+Legacy household social cash includes this covered premium, with its own
+cent detail. Global mode continues to emit its separate OECD2300 charge;
+this legacy-only bridge does not add a second global charge. Payment-date
+adjustments and deduction of paid YEL contributions are outside this bridge. -/
+def withYelCash (c : Canon) (o : TaxKernel.Out) : TaxKernel.Out :=
+  let charges := FiGlobal.Social.yelCharges (CanonGlobal.ofCanon c)
+  if charges.isEmpty then o else
+    let workIncome := (c.raw.getObjValAs? Int "fiYelWorkIncome").toOption.getD 0
+    let months := (c.raw.getObjValAs? Int "fiYelInsuredMonths").toOption.getD 12
+    let factor := if (c.bool? "fiYelStarterDiscount").getD false then 78 else 100
+    let cents := match c.adults.head? with
+      | none => 0
+      | some a => divR .halfUp (100 * workIncome * FiGlobal.Social.yelRateBp c.year a.age * months * factor)
+          (BP * 12 * 100)
+    { o with
+      employeeSocial := FiTax.toEur (100 * o.employeeSocial + cents)
+      detail := o.detail ++ [TaxKernel.Out.d "yelContributionCents" cents]
+      unsupported := o.unsupported.map (fun message =>
+        if message == "selfEmployment: taxed as earned income from work; YEL contributions and the business-income split are not modelled"
+        then "selfEmployment: taxed as earned income from work; business-income split, paid YEL deduction and payment-date adjustments are not modelled"
+        else message) }
+
 def legacy (args : List String) : IO UInt32 :=
   let original := FiTax.country (args.contains "--euromod")
   let country : Country := { original with computeWith := fun options c =>
-    let o := original.computeWith options c
+    let o := withYelCash c (original.computeWith options c)
     if (enabled options) then { o with detail := o.detail ++ fields c } else o }
   TaxKernel.countryMain country args
 

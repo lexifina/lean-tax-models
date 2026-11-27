@@ -329,13 +329,14 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
     if !has p r.key then st else
     -- AU ITAA1997 s.82-10(4)(c),(5): cap uses this taxpayer's other taxable income,
     -- after deductions and non-assessable receipts; preserve per-adult allocation.
-    let pForTax := if r.key == "terminationPayment" && r.who == .adult &&
-        (st.g.household.year == 2025 || st.g.household.year == 2026) then
-      let c := m.route st.g
-      let c := AuGlobal.cgt.into.addAll c (AuGlobal.cgt.amounts c.adults.length st.g)
-      let line := m.pit args c
-      let person := (arr (line.getObjValD "detail") "persons").getD i Json.null
-      if has person "taxableIncome" then setI p "_auEtpOtherTaxableIncome" (num person "taxableIncome") else p
+    let pForTax :=
+      if r.key == "terminationPayment" && r.who == .adult &&
+          (st.g.household.year == 2025 || st.g.household.year == 2026) then
+        let c := m.route st.g
+        let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length st.g)
+        let line := m.pit args c
+        let person := (arr (line.getObjValD "detail") "persons").getD i Json.null
+        if has person "taxableIncome" then setI p "_auEtpOtherTaxableIncome" (num person "taxableIncome") else p
       else p
     let x := r.taxable pForTax h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st

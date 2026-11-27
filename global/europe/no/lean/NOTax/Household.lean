@@ -119,7 +119,12 @@ private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : In
   let later := (boundary.getObjValAs? Bool "reasonableExpectationOfLaterQualification").toOption.getD false
   let earlier := (boundary.getObjValAs? Bool "qualifiedInEarlierYears").toOption.getD false
   let coveredBoundary := verifiedSoleFishing && ((event == "start" && later) || (event == "end" && earlier))
-  let meetsDays := 130 ≤ days || (0 < days && (coveredPlan || coveredBoundary))
+  let transport := (fishing.getObjVal? "crewEquipmentTransport").toOption.getD Json.null
+  let verifiedOwnerOrSkipper := (transport.getObjValAs? Bool "verifiedBoatOwnerOrSkipper").toOption.getD false
+  let transportDays := (transport.getObjValAs? Nat "qualifyingDays").toOption.getD 0
+  let countableDays := if verifiedOwnerOrSkipper && 0 < days && days + transportDays ≤ 365 then
+    days + transportDays else days
+  let meetsDays := 130 ≤ countableDays || (0 < days && (coveredPlan || coveredBoundary))
   let noOtherOccupation := (fishing.getObjValAs? Bool "noOtherOccupation").toOption.getD false
   let qualifyingOccupation := if withPension then noOtherOccupation && 130 ≤ days else principal && meetsDays
   let netIncome := (fishing.getObjValAs? Int "netQualifyingBusinessIncome").toOption.getD 0

@@ -237,8 +237,127 @@ def psvT_bus55 : CanonGlobal :=
 #guard ((psvPresumptive.run [] psvT_bus55 []).map (·.due)) == [12960]
 #guard ((psvPresumptive26.run [] psvT_bus55 []).map (·.due)) == []
 
+/-! ## Motor vehicle excise duty at registration / acquisition (5121; Second Schedule heading 14, 2025 & 2026)
+Customs and Excise Act (Cap. 322) s. 76 & Second Schedule heading 14 (verified verbatim in ZRA 2026 Customs Tariff Book
+Second Schedule pp. 459-460):
+* Heading 14 (1) (`Ex.87.02`, Act No. 25 of 2022): `"Motor vehicles for the transport of ten but not more than fourteen
+  persons including the driver"` -> `25 %` (buses with >14 seats excluded: `0 %`).
+* Heading 14 (2) (`87.03`): `"Motor Cars and other motor vehicles principally designed for the transport of persons
+  (Other than those of heading 87.02) including station wagon and racing cars"`:
+  - Petrol (`8703.21.90` <=1000cc, `8703.22.90` 1001-1500cc) & diesel (`8703.31.90` <=1500cc): `20 %`.
+  - Petrol (`8703.23.90` 1501-3000cc, `8703.24.90` >3000cc) & diesel (`8703.32.90` 1501-2500cc, `8703.33.90` >2500cc): `30 %`.
+  - Hybrid & plug-in hybrid (`8703.40`, `8703.50`, `8703.60`, `8703.70`):
+    * **2025**: `25 %` per Customs and Excise (Amendment) Act No. 25 of 2023 s. 15 & Appendix II (e)
+      (sha256 `4984b6f3adcb93dedc7ef88655f1f9af140bbf14ea8fd7f13ef60c26f55d0900`, p. 438:
+      `"heading 14, in the Duty Rate Column opposite subheadings 8703.40.90; 8703.50.90; 8703.60.90 and 8703.70.90, by the
+      deletion of the figure '30%' and the substitution therefor of the figure '25%'"`);
+    * **2026**: `15 %` per Customs and Excise (Amendment) (No. 2) Act No. 18 of 2025 s. 12 & Appendix II (c) (in operation
+      1 Jan 2026; sha256 `8509ebfa38764005fabc8074d287096e4ec809166829222f1a343cb939c4970a`,
+      p. 287: replaces `8703.40/50/60/70.90` with `.19/.29/.39` at `15%`).
+  - Pure electric (`8703.80`) & hydrogen cars: `0 %` (omitted from Second Schedule heading 14).
+  - Other motor cars (`8703.90.90`, e.g. LPG/CNG/other): `30 %`.
+* Heading 14 (3) (`8704.21.00`-`8704.90.90`): `"Motor Vehicles for Transport of goods"` (`"van"`, `"truck"`): `10 %`
+  (pure electric goods vehicles `8704.60` omitted from heading 14 (3) -> `0 %`).
+* Applies once on new registration / acquisition (`occasion := .registration`, i.e. `registeredThisYear = true` or
+  `firstRegYear == year`); existing vehicles not registered in the tax year are unaffected (`selects25` requires `v.newReg`).
+  Used-vehicle Third Schedule specific Kwacha surtax/excise schedules (vehicles 2-5 yrs / >5 yrs) are not separately modelled. -/
+def vehicleExciseTaxes (hybridBp : Int) (hybridStatute : String) : List VehicleTax :=
+  [ { name := "Motor vehicle excise duty (10-14 seat passenger bus, Ex. 87.02, 25 %)",
+      oecd := .excise, occasion := .registration, kinds := ["bus"],
+      when := [(.seats, 9, 14)],
+      parts := [(.value, QtyTable.perUnit 2500 10000)],
+      proRata := false,
+      statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (1) (Ex. 87.02; Act No. 25 of 2022; ZRA 2026 Customs Tariff Book p. 459): 25 % for 10-14 seat passenger vehicles" },
+    { name := "Motor vehicle excise duty (>14 seat bus, excluded from Second Schedule heading 14)",
+      oecd := .excise, occasion := .registration, kinds := ["bus"],
+      when := [(.seats, 14, VehicleTax.noBound)],
+      fixed := 0, proRata := false,
+      statute := "Customs and Excise Act Cap. 322 Second Schedule heading 14 (1) (Ex. 87.02 applies only to 10-14 seats; buses >14 seats exempt 0 %)" },
+    { name := "Motor vehicle excise duty (petrol/diesel car <=1500cc, 8703.21/.22/.31, 20 %)",
+      oecd := .excise, occasion := .registration, kinds := ["car"],
+      fuels := [.petrol, .diesel],
+      when := [(.engineCcm, -1, 1500)],
+      parts := [(.value, QtyTable.perUnit 2000 10000)],
+      proRata := false,
+      statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.21.90, 8703.22.90, 8703.31.90; ZRA 2026 Customs Tariff Book p. 459): 20 % for <=1500cc petrol/diesel cars" },
+    { name := "Motor vehicle excise duty (petrol/diesel car >1500cc, 8703.23/.24/.32/.33, 30 %)",
+      oecd := .excise, occasion := .registration, kinds := ["car"],
+      fuels := [.petrol, .diesel],
+      when := [(.engineCcm, 1500, VehicleTax.noBound)],
+      parts := [(.value, QtyTable.perUnit 3000 10000)],
+      proRata := false,
+      statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.23.90, 8703.24.90, 8703.32.90, 8703.33.90; ZRA 2026 Customs Tariff Book p. 459): 30 % for >1500cc petrol/diesel cars" },
+    { name := s!"Motor vehicle excise duty (hybrid motor car, 8703.40-70, {hybridBp / 100} %)",
+      oecd := .excise, occasion := .registration, kinds := ["car"],
+      fuels := [.hybrid, .pluginHybrid],
+      parts := [(.value, QtyTable.perUnit hybridBp 10000)],
+      proRata := false,
+      statute := hybridStatute },
+    { name := "Motor vehicle excise duty (electric/hydrogen motor car, 8703.80, exempt 0 %)",
+      oecd := .excise, occasion := .registration, kinds := ["car"],
+      fuels := [.electric, .hydrogen],
+      fixed := 0, proRata := false,
+      statute := "Customs and Excise Act Cap. 322 Second Schedule heading 14 (2) (8703.80 electric motor cars omitted from Second Schedule: 0 % excise)" },
+    { name := "Motor vehicle excise duty (other motor car, 8703.90.90, 30 %)",
+      oecd := .excise, occasion := .registration, kinds := ["car"],
+      fuels := [.lpg, .cng, .other],
+      parts := [(.value, QtyTable.perUnit 3000 10000)],
+      proRata := false,
+      statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.90.90; ZRA 2026 Customs Tariff Book p. 460): 30 %" },
+    { name := "Motor vehicle excise duty (goods transport vehicle, 8704.21-90, 10 %)",
+      oecd := .excise, occasion := .registration, kinds := ["van", "truck"],
+      fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],
+      parts := [(.value, QtyTable.perUnit 1000 10000)],
+      proRata := false,
+      statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (3) (8704.21.00-8704.90.90; ZRA 2026 Customs Tariff Book p. 460): 10 % on goods transport vehicles" },
+    { name := "Motor vehicle excise duty (electric/hydrogen goods vehicle, 8704.60, exempt 0 %)",
+      oecd := .excise, occasion := .registration, kinds := ["van", "truck"],
+      fuels := [.electric, .hydrogen],
+      fixed := 0, proRata := false,
+      statute := "Customs and Excise Act Cap. 322 Second Schedule heading 14 (3) (8704.60 electric goods vehicles omitted from Second Schedule: 0 % excise)" } ]
+
+def vehicleExciseTaxes25 : List VehicleTax :=
+  vehicleExciseTaxes 2500
+    "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.40.90-8703.70.90; Act No. 25 of 2023 s. 15 & App. II (e)): 25 % for hybrid motor cars (2025)"
+
+def vehicleExciseTaxes26 : List VehicleTax :=
+  vehicleExciseTaxes 1500
+    "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.40.19-8703.70.39; Act No. 18 of 2025 s. 12 & App. II (c), from 1 Jan 2026): 15 % for hybrid motor cars (2026)"
+
+def vehicleExcise : Family :=
+  { name := "5121 Excise duty on motor vehicles (Second Schedule heading 14)",
+    covers := [],
+    run := fun _ g _ => vehicleTaxCharges vehicleExciseTaxes25 g true }
+
+def vehicleExcise26 : Family :=
+  { name := "5121 Excise duty on motor vehicles (Second Schedule heading 14)",
+    covers := [],
+    run := fun _ g _ => vehicleTaxCharges vehicleExciseTaxes26 g true }
+
+private def vehExcT (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+
+-- Fix 70 guards: Second Schedule heading 14 motor vehicle excise (2025 & 2026)
+-- Petrol car <=1500cc: 20 %; >1500cc: 30 %
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve1\",\"year\":2025,\"household\":{\"id\":\"ve1\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"fuel\":\"petrol\",\"engineCcm\":1500,\"value\":200000,\"registeredThisYear\":true}]}") []).map (·.due)) == [40000]
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve2\",\"year\":2025,\"household\":{\"id\":\"ve2\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"fuel\":\"diesel\",\"engineCcm\":2000,\"value\":200000,\"registeredThisYear\":true}]}") []).map (·.due)) == [60000]
+-- Hybrid car: 25 % in 2025 (Act 25/2023) -> 15 % in 2026 (Act 18/2025)
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve3\",\"year\":2025,\"household\":{\"id\":\"ve3\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"fuel\":\"hybrid\",\"value\":200000,\"registeredThisYear\":true}]}") []).map (·.due)) == [50000]
+#guard ((vehicleExcise26.run [] (vehExcT "{\"id\":\"ve3b\",\"year\":2026,\"household\":{\"id\":\"ve3b\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"fuel\":\"hybrid\",\"value\":200000,\"registeredThisYear\":true}]}") []).map (·.due)) == [30000]
+-- Electric car: 0 %; goods truck: 10 %; electric van: 0 %
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve4\",\"year\":2025,\"household\":{\"id\":\"ve4\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"fuel\":\"electric\",\"value\":200000,\"registeredThisYear\":true}]}") []).map (·.due)) == [0]
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve5\",\"year\":2025,\"household\":{\"id\":\"ve5\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"truck\",\"fuel\":\"diesel\",\"value\":300000,\"registeredThisYear\":true}]}") []).map (·.due)) == [30000]
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve5e\",\"year\":2025,\"household\":{\"id\":\"ve5e\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"van\",\"fuel\":\"electric\",\"value\":300000,\"registeredThisYear\":true}]}") []).map (·.due)) == [0]
+-- Bus 12 seats: 25 %; bus 30 seats: 0 %; existing car (not registered this year): []
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve6\",\"year\":2025,\"household\":{\"id\":\"ve6\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"bus\",\"seats\":12,\"value\":400000,\"registeredThisYear\":true}]}") []).map (·.due)) == [100000]
+#guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve7\",\"year\":2025,\"household\":{\"id\":\"ve7\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"bus\",\"seats\":30,\"value\":400000,\"registeredThisYear\":true}]}") []).map (·.due)) == [0]
+#guard ((vehicleExcise.run [] carbonT0 []).map (·.due)) == []
+
 def otherNotes (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g
+  ++ vehicleTaxUnknown "Excise duty on motor vehicles (Second Schedule heading 14)" vehicleExciseTaxes25 g
 
 end ZmGlobal

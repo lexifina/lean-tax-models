@@ -169,7 +169,7 @@ def foreignTaxCredit : Family :=
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry ZmTax.country) with
     route := routeIncomes,
-    families := [vat, insuranceLevy, insuranceDocLevy, tourismLevy, excise, telecomFlows, corporate, roadTax, carbon, psvPresumptive, napsa, sdl, nhima, ptt, pttShares, pttPropTransfer, pttGratuitous, divWht, foreignTaxCredit, gamblingWht25, gamblingOperator, bettingExcise25], unsupported, absent := absentList,
+    families := [vat, insuranceLevy, insuranceDocLevy, tourismLevy, excise, telecomFlows, corporate, roadTax, carbon, vehicleExcise, psvPresumptive, napsa, sdl, nhima, ptt, pttShares, pttPropTransfer, pttGratuitous, divWht, foreignTaxCredit, gamblingWht25, gamblingOperator, bettingExcise25], unsupported, absent := absentList,
     notes := ["Zambia 2025 (R4): ZRA tax information pages (official secondary: live 2026-11-21 and copy of 2025-05-16); Income Tax (Amendment) Acts 2023-2025 held"] } : GlobalModel).withCustoms [tariff]
 
 -- Guard checks: domestic wages/selfEmployment/services/royalty routed to adult; foreign excluded per ITA s. 14 (1) (a)

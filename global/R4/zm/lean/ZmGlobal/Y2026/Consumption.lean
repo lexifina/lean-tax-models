@@ -111,4 +111,10 @@ guard 3 232 for 60 %): beer 8 620 / 1.40 = 6 157 -> x 0.40 = 2 462; wine/spirits
 #guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"arm26\",\"year\":2026,\"household\":{\"id\":\"arm26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"firearms\",\"amount\":15080}]}") []).map (·.due) == [3000]
 #guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"crt26\",\"year\":2026,\"household\":{\"id\":\"crt26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cartridges\",\"amount\":15080}]}") []).map (·.due) == [3000]
 
+-- Fix 70 guards (2026 parity for headings 9 (1)-(3) coal/coke/kerosene/whiteSpirit/LPG & heading 15 reconstituted milk)
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"coal26\",\"year\":2026,\"household\":{\"id\":\"coal26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"coal\",\"amount\":12180}]}") []).map (·.due) == [500]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"ker26\",\"year\":2026,\"household\":{\"id\":\"ker26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"heatingOil\",\"sub\":\"kerosene\",\"amount\":10000,\"quantity\":100000}]}") []).map (·.due) == [54]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"lpg26\",\"year\":2026,\"household\":{\"id\":\"lpg26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"gas\",\"sub\":\"lpg\",\"amount\":10000,\"quantity\":100000}]}") []).map (·.due) == [54]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"milk26\",\"year\":2026,\"household\":{\"id\":\"milk26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"sub\":\"reconstitutedMilk\",\"amount\":5000,\"quantity\":100000}]}") []).map (·.due) == [150]
+
 end ZmGlobal.Y2026
