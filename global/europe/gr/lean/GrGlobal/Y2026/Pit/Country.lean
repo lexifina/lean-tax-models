@@ -119,9 +119,10 @@ def out (args : List String) (c : Canon) : Out :=
     ++ (ks.zipIdx.map fun (k, i) => Out.d s!"mainTax{i+1}_cents" k.mainTax)
   -- Convention (--euromod): EUROMOD applies art. 16 credit jointly for spouses (ΚΦΕ art. 67 par. 4(α); EUROMOD GR convention: credits of both spouses offset the joint wageShareTax before flooring at zero)
   let em := args.contains "--euromod"
-  let jointCreditAdj := if em && c.married && c.isCouple then
-    pos (min (s (·.taxScale)) (s (·.creditFull)) - s (·.creditUsed))  -- ΚΦΕ art. 67 par. 4(α); EUROMOD convention: pool credits against total joint tax
-  else 0  -- art. 16: credit applied jointly by EUROMOD convention
+  -- When pooled credits >= total tax, the remaining unused credit from the lower-income spouse reduces the other's tax further; adj only applies in that case (ΚΦΕ art. 67 par. 4(α))
+  let jointCreditAdj := if em && c.married && c.isCouple && s (·.creditFull) ≥ s (·.taxScale) then
+    pos (s (·.taxScale) - s (·.creditUsed))  -- ΚΦΕ art. 67 par. 4(α); EUROMOD convention: pool credits against total joint tax
+  else 0
   Out.make c "GR" "EUR" (s Calc.incomeTax - jointCreditAdj) (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
     (employeeSocial := s (·.efka)) (benefits := ben) (detail := detail)
     (unsupported := ["self-employed EFKA contributions (fixed monthly categories, ν. 4387/2016 art. 39)",

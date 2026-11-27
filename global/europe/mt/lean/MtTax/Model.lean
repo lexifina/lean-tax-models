@@ -316,7 +316,7 @@ def FamilyScope.table (scope : FamilyScope) : Table :=
   if scope.ordinary || scope.enhanced > 0 then .parent else .single
 
 def familyScope (c : Canon) (individual : Option Nat) : FamilyScope := Id.run do
-  if c.year != 2025 && c.year != 2026 then
+  if c.year < 2022 || c.year > 2026 then
     let count := qualifyingChildren c
     return ⟨count > 0, count, count > 0⟩
   let adults := arrField c.raw "adults"
@@ -347,8 +347,12 @@ def familyScope (c : Canon) (individual : Option Nat) : FamilyScope := Id.run do
     let incomeOk := match facts.getObjVal? "mtOwnIncomeCents" with
       | .error _ => true
       | .ok value => value.getNat?.toOption.any (· ≤ 340000)
-    { ordinary := scope.ordinary || (ofAge && basic), enhanced := scope.enhanced + (if enhanced then 1 else 0),
-      custody := scope.custody || (soleAge && held && incomeOk) }) {}
+    -- Cap. 123 art. 56(1)(b), second proviso (income 2022–24): “if gainfully occupied did not earn income in excess of €3,400”.
+    let ordinaryIncomeOk := c.year ≥ 2025 || !boolField facts "mtGainfullyOccupied" ||
+      ((facts.getObjVal? "mtOwnIncomeCents").bind Lean.Json.getNat?).toOption.any (· ≤ 340000)
+    let soleCustody := if c.year < 2025 then decide (child.age ≤ 18) else soleAge && held && incomeOk
+    { ordinary := scope.ordinary || (ofAge && basic && ordinaryIncomeOk), enhanced := scope.enhanced + (if enhanced then 1 else 0),
+      custody := scope.custody || soleCustody }) {}
 
 def statedFamilyScope (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026) && ((arrField c.raw "adults").any (fun adult =>
@@ -648,12 +652,13 @@ def firstRetirementPayment? (c : Canon) : Option Int := do
   guard ((paid : Int) ≤ c.pensionContributions)
   return Int.ofNat paid
 
--- Cap. 123 art. 56 as amended by Act VII of 2022 s.28 (in force YA 2023 i.e. income 2022 through YA 2026 i.e. income 2025):
--- employment/self-employment tax rebate per eligible earner.
--- Married table: 0-20000→€140, 20001-40000→€110, 40001-59999→€65; above 60000→0.
--- Single table:  0-15000→€125, 15001-30000→€95,  30001-59999→€60; above 60000→0.
--- Parent table:  0-15000→€135, 15001-30000→€105, 30001-59999→€60; above 60000→0.
--- Rebate applies only when the person has employment or self-employment income (wages+selfEmployment > 0).
+-- Cap. 123 art. 56 as amended by Act VII of 2022 s.28: employment/self-employment tax rebate (YA 2023-2026, income 2022-2025).
+-- Joint computation (married): ONE rebate on total household employment income, married table thresholds.
+-- Separate computation: rebate per person on own employment income, own table thresholds.
+-- Single/parent adult: rebate on own employment income, own table thresholds.
+-- Married: 0-20000→€140, 20001-40000→€110, 40001-59999→€65; ≥60000→0.
+-- Single:  0-15000→€125, 15001-30000→€95,  30001-59999→€60; ≥60000→0.
+-- Parent:  0-15000→€135, 15001-30000→€105, 30001-59999→€60; ≥60000→0.
 def empRebateCents (year : Nat) (t : Table) (earnIncome : Int) : Int :=
   if year < 2022 || year > 2025 then 0
   else if earnIncome <= 0 || earnIncome >= 60000 then 0
@@ -689,10 +694,9 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
       let ci := feeAdjustedBase (ciX + dt) (education1 + education2)
       let tx := assessed (taxCentsYK c.year true (familyScope c none).enhanced .married ci)
       let dc := assessed (dt * 35)
-      -- Cap. 123 art. 56 / Act VII of 2022 s.28: per-earner employment rebate on joint computation
-      let er1j := empRebateCents c.year .married (a.wages + a.selfEmployment)
-      let er2j := empRebateCents c.year .married (b.wages + b.selfEmployment)
-      { incomeTaxCents := afterCredits tx (pc1 + pc2 + er1j + er2j) dc + oth.flatCents + ptc,
+      -- Cap. 123 art. 56 / Act VII of 2022 s.28: joint computation gets one rebate on total household employment income
+      let erJoint := empRebateCents c.year .married (a.wages + a.selfEmployment + b.wages + b.selfEmployment)
+      { incomeTaxCents := afterCredits tx (pc1 + pc2 + erJoint) dc + oth.flatCents + ptc,
         progressiveCents := tx, partTimeCents := ptc, chargeable := [ci], tables := [.married],
         prsUsed := min (pos tx) (pc1 + pc2), divTaxable := dt, assessedDivCredit := some dc,
         educationFees := education1 + education2 }
@@ -726,7 +730,7 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
         else 0
       let rebate1 := ownRebate a family1 x1 pc1
       let rebate2 := ownRebate b family2 x2 pc2
-      -- Cap. 123 art. 56 / Act VII of 2022 s.28: per-earner employment rebate on separate computation
+      -- Cap. 123 art. 56 / Act VII of 2022 s.28: separate computation gets per-person rebate
       let er1 := empRebateCents c.year family1.table (a.wages + a.selfEmployment)
       let er2 := empRebateCents c.year family2.table (b.wages + b.selfEmployment)
       let r1 := afterCredits x1 (pc1 + rebate1 + er1) d1
@@ -1030,6 +1034,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "company tax on dividends (35 %) is not in incomeTax; declared dividends show the refundable credit"] ++
       (if (c.year == 2025 || c.year == 2026) && o.rentFinal && (c.raw.getObjVal? "mtRentalLeases").isOk then
         ["Cap.123 art.31D and S.L.123.201: one individual lessor, all current gross rents. Commercial tenements and clubs require an unrelated tenant. Only registered long private leases with contract terms and a filed claim receive a day-proportional rebate, limited to tax on that lease. Unclassified receipts and incomplete or duplicate schedules fall back to ordinary assessment. Ordinary expenses, multiple lessors and amended or disputed claims are not determined."] else []) ++
+      (if 2022 ≤ c.year && c.year ≤ 2024 && !c.children.isEmpty then ["Cap.123 art.56(1)(b), ordinary parent rates: custody or qualifying maintenance is personal to the claimant. Where relationships and occupation are not stated the dependent-child assumption is used. For a child stated to be gainfully occupied (mtGainfullyOccupied), mtOwnIncomeCents must establish the limit. Pay alone does not establish which adult qualifies."] else []) ++
       (if statedFamilyScope c then ["Cap.123 art.56(1): custody or art.12(1)(t) maintenance is assessed per adult; full-time education extends the ordinary age test through 23. Unstated relationships retain the domestic dependent-child assumption. From 2026 enhanced rates require EU/EEA nationality of the taxpayer or spouse, or qualifying long-term status and Malta birth and residence of each counted child. With no relevant status stated the domestic national profile is assumed. The separate sole-custody certificate must cover the same child, including income, maintenance and co-residence conditions. Custody, certified relationships and studies are not independently verified."] else []) ++
       (if statedAllocation then
         ["Cap.123 arts.49-50: a written separate computation excludes office directors' fees from each spouse's qualifying earnings. Included fees must not overlap registered part-time pay or exceed wages. Other assessable income goes to the higher qualifying earner, or on a tie to the elected responsible spouse (mtResponsibleSpouse, 1 or 2; first assumed on an unspecified tie). Neither passive income nor directors' fees alone establish qualifying income of the other spouse. Separate returns, benefit-only emoluments and pension source are not determined."] else []) ++
