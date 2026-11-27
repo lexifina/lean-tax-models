@@ -35,19 +35,51 @@ def citStatute : String :=
 /-- Declared ordinary assessable profits, before loss and capital-allowance deductions (NTA27(1)). -/
 def devAssessable (co : Company) : Int := pos (co.profit + co.addBacks - co.exemptIncome)
 
+def jBoolFalse (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok (.bool false) => true | _ => false
+
+def coJson (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+
+/-- NTA 2025 NASS s. 201 / LIRS s. 202: "provided that any business providing professional services shall not be classified as a small company". -/
+def isProfServices (g : CanonGlobal) : Bool :=
+  let cj := coJson g
+  let secs := (companySectors g).getD []
+  let ak := let s := strField cj "activityKind"; if s.isEmpty then strField g.raw "activityKind" else s
+  let ek := let s := strField cj "entityKind"; if s.isEmpty then strField g.raw "entityKind" else s
+  g.company.flags.contains "professionalServices" || boolField cj "professionalServices" ||
+    secs.any (fun s => s == "professionalServices" || s == "professional") ||
+    ak == "professionalServices" || ak == "professional" || ek == "professionalServices"
+
+def small26G (g : CanonGlobal) : Bool := small26 g.company && !isProfServices g
+
+def pick26G (g : CanonGlobal) : CorpRegime × R4.MinTax :=
+  (if small26G g then citSmall else citOther, NgGlobal.minB0)
+
 /-- Explicit statutory exceptions on the represented company/base, not an ordinary-liability confirmation. -/
 def devExcluded (co : Company) : Bool :=
   co.flags.contains "ngDevLevyNonResident" || co.flags.contains "ngDevLevyHydrocarbonBase"
+
+/-- NTA 2025 s. 59(1): "other than small companies and non-resident companies". -/
+def devExcludedG (g : CanonGlobal) : Bool :=
+  let cj := coJson g
+  devExcluded g.company || jBoolFalse cj "resident" || jBoolFalse g.raw "resident" ||
+    boolField cj "nonResident" || boolField g.raw "nonResident" || g.company.flags.contains "nonResident"
 
 def devLevy (co : Company) : List Charge :=
   if small26 co || devExcluded co then [] else
   [charge .cit "Development levy (4 % of assessable profits)" (devAssessable co) id (fun x => divR .down (400 * pos x) BP)
     (event := "year") (statute := "Nigeria Tax Act2025 s59(1),(4), s20-22 and27(1): 2026 development levy4%on assessable profits; small/non-resident companies excluded; HCT assessable profits excluded. Declared ordinary base is accounts profit+non-deductible addBacks-exemptIncome before losses/capital allowances. company.flags ngDevLevyNonResident establishes statutory non-residence; ngDevLevyHydrocarbonBase asserts entire represented base is HCT-assessable; mixed-profit allocation not computed. Both official LIRS/NASS2026versions read; URLs/version/hashes/conditions in owners/NG/DEVELOPMENT_BASE.md. Existing small-company version/proxy and specialised/dividend/other-claim limitations retained.")]
 
+def devLevyG (g : CanonGlobal) : List Charge :=
+  if small26G g || devExcludedG g then [] else
+  [charge .cit "Development levy (4 % of assessable profits)" (devAssessable g.company) id (fun x => divR .down (400 * pos x) BP)
+    (event := "year") (statute := "Nigeria Tax Act2025 s59(1),(4), s20-22 and27(1): 2026 development levy4%on assessable profits; small/non-resident companies excluded; HCT assessable profits excluded. Declared ordinary base is accounts profit+non-deductible addBacks-exemptIncome before losses/capital allowances. company.flags ngDevLevyNonResident establishes statutory non-residence; ngDevLevyHydrocarbonBase asserts entire represented base is HCT-assessable; mixed-profit allocation not computed. Both official LIRS/NASS2026versions read; URLs/version/hashes/conditions in owners/NG/DEVELOPMENT_BASE.md. Existing small-company version/proxy and specialised/dividend/other-claim limitations retained.")]
+
 def corporate : Family :=
   { name := "1200 Companies income tax", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
-      [R4.citCharge (pick26 g.company).1 (pick26 g.company).2 g.company citStatute] ++ devLevy g.company }
+      [R4.citCharge (pick26G g).1 (pick26G g).2 g.company citStatute] ++ devLevyG g }
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -70,5 +102,8 @@ def cit (co : Company) : Int := R4.corpTax (pick26 co).1 (pick26 co).2 co 1
 #guard cit { profit := 1000000, turnover := 100000001 } == 300000
 #guard ((devLevy { profit := 20000100, turnover := 200001000 }).map (·.due)) == [800004]
 #guard (devLevy { profit := 1000000, turnover := 50000000 }).isEmpty
+-- NTA 2025 s. 201 / s. 202 professional-services proviso & s. 59(1) non-resident exclusion:
+#guard ((corporate.run [] { id := "ps", entity := .company, household := { id := "ps" }, company := { profit := 10000000, turnover := 50000000, assets := 50000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("activityKind", Lean.Json.str "professionalServices")])] } []).map (·.due)) == [3000000, 400000]
+#guard ((corporate.run [] { id := "nr", entity := .company, household := { id := "nr" }, company := { profit := 20000000, turnover := 200000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("resident", Lean.Json.bool false)])] } []).map (·.due)) == [6000000]
 
 end NgGlobal.Y2026.Corporate

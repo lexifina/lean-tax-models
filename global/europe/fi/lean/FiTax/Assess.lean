@@ -39,9 +39,12 @@ structure Person where
   kids : Nat := 0
   /-- no spouse in the sense of the TVL and sole guardian (doubles the child increase) -/
   sole : Bool := false
-  /-- an owner-manager insured under YEL (yrittäjän eläkelaki), not TyEL: no employee TyEL or unemployment
-  contribution on the salary (the YEL contribution itself is not modelled) -/
+  /-- YEL coverage, rather than employee TyEL/unemployment coverage. -/
   yel : Bool := false
+  /-- Separately confirmed, constant full-year YEL work income in cents;
+  household input validation is in yelDailyBaseOf. SVL 18:13, 18:15, 11:4. -/
+  yelWorkIncome : Option Int := none
+  yelYear : Nat := 2025
   /-- TyEL72 insurance remuneration in cents, after contribution-law coverage
   tests. TVL96 deducts the resulting actual statutory employee contribution.
   Source/provenance in Household.pensionBaseOf; absent uses ordinary wages. -/
@@ -89,7 +92,31 @@ def dailyContribution : Contribution :=
   { name := "päivärahamaksu", sched := Schedule.flat dailyAllowanceRate, floor := dailyAllowanceLimit,
     round := Rule.unitHalfUp }
 
-def dailyAllowance (p : Person) : Int := if p.age ≥ 68 then 0 else dailyContribution.amount (dailyBase p)
+/-- SVL 1224/2004 18:15 and 11:4: "Yrittäjätulona huomioidaan ... vahvistettu työtulo."
+The covered full-year proprietor uses confirmed work income, independently of trading profit.
+Keep dailyBase for the existing medical assessment; that separate base is outside this rule. -/
+def dailyInsuranceBase (p : Person) : Int :=
+  if p.yel then pos p.wages + pos (p.yelWorkIncome.getD p.selfEmp) else dailyBase p
+
+/-- SVL 18:13: "Yrittäjän lisärahoitusosuutta peritään päivärahamaksun lisäksi
+vakuutetulta, jolla on voimassa ... vakuutus." No ordinary daily-allowance floor.
+Official Vero social-insurance table (updated 8.12.2025), source hash
+8bcd6f407e8e9bfd; full URL, hash and conditions in ownfi/X114_conditions.md. -/
+def yelDailySupplement (p : Person) : Int :=
+  if !p.yel || p.age < 18 || p.age ≥ 68 then 0 else
+  let rate := if p.yelYear = 2025 then 20 -- "YEL-yrittäjän päivärahamaksun korotus": 0,20 % (2025).
+    else if p.yelYear = 2026 then 23 -- Same official table: 0,23 % (2026).
+    else 0
+  pctOf rate (pos (p.yelWorkIncome.getD 0))
+
+def dailyAllowance (p : Person) : Int :=
+  if p.age ≥ 68 then 0 else
+  let normal := if p.yelWorkIncome.isSome && p.yelYear == 2026 then
+    -- Vero 2026: "Vakuutetun päivärahamaksu" 0,88 %, "17 255 euroa tai enemmän".
+    ({ name := "päivärahamaksu", sched := Schedule.flat 88, floor := 1725500,
+       round := Rule.unitHalfUp } : Contribution).amount (dailyInsuranceBase p)
+    else dailyContribution.amount (dailyInsuranceBase p)
+  normal + yelDailySupplement p
 
 /-- The deductible contributions of TVL 96 § 1 mom. -/
 def contributions (p : Person) : Int := tyel p + unemployment p + dailyAllowance p

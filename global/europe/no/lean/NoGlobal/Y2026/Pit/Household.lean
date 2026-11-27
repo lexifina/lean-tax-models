@@ -153,8 +153,15 @@ private def householdUnionDuesDeduction (year : Nat) (taxableWages businessIncom
   let paidForFullYear := (dues.getObjValAs? Bool "paidForFullYear").toOption.getD false
   let paid := (dues.getObjValAs? Int "documentedEligibleDuesPaid").toOption.getD 0
   let verifiedCrewShare := (dues.getObjValAs? Bool "verifiedActiveCrewShareFisher").toOption.getD false
-  if paidForFullYear && (0 < taxableWages || (0 < businessIncome && verifiedCrewShare)) then
-    min cap (pos paid) else 0
+  let paidPeriod := (dues.getObjVal? "verifiedEligiblePaidYearFraction").toOption.getD Json.null
+  let numerator := (paidPeriod.getObjValAs? Int "numerator").toOption.getD 0
+  let denominator := (paidPeriod.getObjValAs? Int "denominator").toOption.getD 0
+  let scaledCap := cap * numerator
+  let applicableCap := if paidForFullYear then cap else
+    if 0 < numerator && numerator < denominator && scaledCap % denominator == 0 then
+      scaledCap / denominator else 0
+  if 0 < taxableWages || (0 < businessIncome && verifiedCrewShare) then
+    min applicableCap (pos paid) else 0
 
 private def fishingBusinessDuesDeduction (year : Nat) (businessIncome : Int) (raw : Json) : Int :=
   let fixedCap := if year == 2025 then 8250 else if year == 2026 then 8700 else 0
@@ -291,6 +298,10 @@ def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option
 
 def out (oecd : Bool) (c : Canon) : Out :=
   let ps := persons c
+  let hasPartYearDues := ((arrField c.raw "adults").toList.zip ps).any fun (raw, person) =>
+    let dues := (raw.getObjVal? "noTradeUnionDues").toOption.getD Json.null
+    let fullYear := (dues.getObjValAs? Bool "paidForFullYear").toOption.getD false
+    0 < PersonIn.unionDuesDeduction person && !fullYear
   let yq := ypFor c.year
   let deductionOf (p : PersonIn) : Int :=
     match yq with
@@ -331,7 +342,8 @@ def out (oecd : Bool) (c : Canon) : Out :=
         ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])
       ++ ["formuesskatt (wealth tax) not modelled",
       "deductions not in the household: reisefradrag, særfradrag; fagforeningsfradrag beyond documented full-year employee dues"
-        ++ (if ps.any (fun p => p.wages == 0 && 0 < p.unionDuesDeduction) then " and qualifying crew-share fisher dues" else ""),
+        ++ (if ps.any (fun p => p.wages == 0 && 0 < p.unionDuesDeduction) then " and qualifying crew-share fisher dues" else "")
+        ++ (if hasPartYearDues then " and documented eligible part-year dues" else ""),
       "business income: no business capital, so no skjermingsfradrag (§ 12-12)",
       "kontantstøtte and other means-tested benefits not modelled",
       "§ 17-2 joint skattebegrensning for couples not modelled (each spouse alone)"])

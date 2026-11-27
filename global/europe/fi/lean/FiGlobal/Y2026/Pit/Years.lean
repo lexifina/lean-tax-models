@@ -161,7 +161,7 @@ def unemploymentY (q : YP) (p : Person) : Int :=
 def dailyY (q : YP) (p : Person) : Int :=
   if p.age ≥ 68 then 0
   else ({ name := "päivärahamaksu", sched := Schedule.flat q.dailyR, floor := q.dailyLim,
-          round := Rule.unitHalfUp } : Contribution).amount (dailyBase p)
+          round := Rule.unitHalfUp } : Contribution).amount (dailyInsuranceBase p) + yelDailySupplement p -- SVL 18:13, 18:15; yearly Vero rates.
 def contributionsY (q : YP) (p : Person) : Int := tyelY q p + unemploymentY q p + dailyY q p
 
 /-- TVL 105 a § (2023-2024): 51 % of the work income between 2 500 and 7 230 €, 28 % above, at most 3 570 €, less

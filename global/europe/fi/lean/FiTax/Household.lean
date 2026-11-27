@@ -82,6 +82,18 @@ def pensionBaseOf (c : Canon) (i : Nat) : Option Int :=
   let base := centsField j "socialContributionAssessmentBase" 0
   if base > 0 then some base else none
 
+/-- SVL 1224/2004 18:13, 18:15 and 11:4: confirmed YEL work income;
+not trading profit. This input profile covers a constant full insured year,
+first adult, no separate employment wages. Partial-year/change-of-base and
+mixed YEL/employment salary assessments remain outside this profile.
+Official Vero 2025/2026 annual figures: ownfi/X114_conditions.md. -/
+def yelDailyBaseOf (c : Canon) (i : Nat) (age : Nat) (wages : Int) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let insured := (c.bool? "fiYel").getD false
+  let months := (c.raw.getObjValAs? Int "fiYelInsuredMonths").toOption.getD 12
+  let base := topCents c "fiYelWorkIncome" 0
+  if insured && i == 0 && age ≥ 18 && age < 68 && months == 12 && wages == 0 && base > 0 then some base else none
+
 /-- The persons of a household. -/
 def persons (c : Canon) : List Person :=
   let n := c.adults.length
@@ -96,7 +108,8 @@ def persons (c : Canon) : List Person :=
       earnedDiv := if i = 0 then ue else 0,
       capital := (if n = 1 then cap else if i = 0 then half1 cap else half2 cap) + (if i = 0 then uc else 0),
       kids := kids, sole := sole, yel := yel && i = 0,
-      pensionWages := pensionBaseOf c i }
+      pensionWages := pensionBaseOf c i,
+      yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year }
 
 /-- One person without a spouse: the deficit credit against their own taxes. -/
 def finishAlone (st : Stage) (p : Person) (inc : Int) : Result :=
