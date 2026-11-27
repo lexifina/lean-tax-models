@@ -88,11 +88,26 @@ def eisSen (w : Int) (age : Nat) : Int :=
 #guard socsoSen 650 40 = 325 ∧ socsoSen 5050 40 = 2525 ∧ socsoSen 5950 40 = 2975 ∧ socsoSen 9000 40 = 2975 ∧ socsoSen 150 40 = 85
 #guard eisSen 350 40 = 70 ∧ eisSen 5050 40 = 1010 ∧ eisSen 5950 40 = 1190 ∧ eisSen 9000 40 = 1190 ∧ eisSen 5000 60 = 0
 
-/-- Annual employee contributions of one adult: (EPF, SOCSO + EIS), ringgit. -/
+/-- Annual employee contributions of one adult: (EPF, SOCSO + EIS), ringgit.
+Employees' Social Security Act 1969 (Act 4) Third Schedule para. 2 (as amended by Act A1724 s. 3;
+held official AGC text `my_agc_law_4.pdf`, SHA-256 6e7e74ea869c1eb6cb722eed5e254f1bf9aa19ad47b3ef385dadfe82b6ea027e):
+"1. Gaji hingga RM30 ... 10 sen; 2. Apabila gaji melebihi RM30 tetapi tidak melebihi RM50 ... 20 sen; ...
+9. Apabila gaji melebihi RM400 tetapi tidak melebihi RM500 ... RM2.25"; same upper-bound rule in
+Employment Insurance System Act 2017 (Act 800) Second Schedule para. 2 (Act A1725 s. 3).
+For integer annual wages `a.wages`, `a.wages / 12 ≤ B` in exact rationals iff `ceilDiv a.wages 12 ≤ B`,
+so SOCSO/EIS band lookup uses `wSe := ceilDiv a.wages 12`.
+EPF Act 1991 (Act 452) Third Schedule Part A starts at RM10.01 ("10.01 to 20.00 ... 3.00"), so monthly
+wages strictly exceeding RM10.00 (`a.wages > 120`) enter the RM10.01-20.00 band rather than nil. -/
 def contributions (a : Adult) : Int × Int :=
   if a.wages ≤ 0 then (0, 0) else
   let w := a.wages / 12
-  (12 * epfMonthly w a.age, divR .halfUp (12 * (socsoSen w a.age + eisSen w a.age)) 100)
+  let wSe := ceilDiv a.wages 12
+  let wEpf := if w ≤ 10 && a.wages > 120 then 11 else w
+  (12 * epfMonthly wEpf a.age, divR .halfUp (12 * (socsoSen wSe a.age + eisSen wSe a.age)) 100)
+
+#guard contributions { age := 52, wages := 124 } = (36, 2)
+#guard contributions { age := 48, wages := 361 } = (60, 4)
+#guard contributions { age := 51, wages := 4803 } = (528, 38)
 
 /-- One resident: (exact tax in BP ticks after s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5).
 ITA 1967 Sch. 1 Part I para. 1 ("For every ringgit of the first 5,000 ... 0 per cent; For every ringgit of the next
