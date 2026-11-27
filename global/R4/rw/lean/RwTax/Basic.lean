@@ -18,8 +18,8 @@ its API `apis.amategeko.gov.rw/v1/site/documents-files/<id>` -> `file_url`):
   subject to contribution: (a) from 1st January 2025: 12%"; it repeals P.O. n° 009/01 of 10/05/2016 (6 %, 3 % each).
 * Law n° 05/2015 of 30/03/2015 governing the organization of pension schemes (`law05_2015.pdf`) art. 8: "The employer
   and the employee shall contribute equally to the pension scheme": employee share 6 % in 2025.
-Not reached: maternity leave benefits contribution, community-based health insurance contribution (amounts set by
-other laws/orders): listed unsupported.
+Employee maternity and community health contributions are implemented in the W5 section below.
+Their separate amounts are included in employeeSocial and exposed in detail.
 -/
 
 /-!
@@ -87,7 +87,8 @@ def out (c : Canon) : Out :=
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions (exempt from the public institution, art. 16 3°) not modelled"] else [])
   Out.make c "RW" "RWF" tax (employeeSocial := pen + mat + cbhi)
     (detail := [Out.d "paye" tax, Out.d "pensionEmployee" pen, Out.d "maternityEmployee" mat, Out.d "cbhiEmployee" cbhi,
-      Out.dStr "note" "art. 56 Table 2 monthly on gross employment income (employee pension share not deducted); pension 6 % (12 % shared equally)"])
+      -- Law 027/2022 art. 56 Table 2: « Umusoro usoreshwa ku kwezi ».
+      Out.dStr "note" "Monthly PAYE uses gross employment income (Law 027/2022 art. 56 Table 2). employeeSocial sums the pensionEmployee, maternityEmployee and cbhiEmployee detail amounts."])
     (unsupported := unsup ++ ["wages paid evenly over 12 months (the tax is withheld monthly, art. 56; annual declaration rules not modelled)"])
 
 def country : Country := { code := "RW", name := "Rwanda (Law 027/2022)", currency := "RWF", year := "2025", compute := out }

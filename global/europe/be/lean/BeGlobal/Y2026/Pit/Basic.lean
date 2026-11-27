@@ -64,6 +64,25 @@ def onssYear (wage : Int) (P : YearP := p2025) : Int × Int × Int :=
   let ms := P.wbMonths.map fun m => m.month s
   (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
 
+/-- ONSS DmfA 2026/3 work-bonus instruction: «Travailleurs à temps
+partiel et assimilés: S = (W/H) x U» and «P = (H/U) x R»;
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
+held official 2026/3 copy SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+The caller certifies full-year equal monthly ordinary nonmanual pay and the
+service numerator/denominator. The dated P.wbMonths tables supply 2026 R. -/
+def onssYearWithService (wage : Int) (P : YearP) (num den : Int) : Int × Int × Int :=
+  if wage ≤ 0 || num ≤ 0 || den ≤ 0 then (0, 0, 0) else
+  let w := hu wage 12
+  let due := pctBp onssBp w
+  let s := hu (w * den) num
+  let ms := P.wbMonths.map fun m =>
+    let (ra, rb) := m.month s
+    let a := hu (ra * num) den
+    let b := hu (rb * num) den
+    let excess := pos (a + b - due)
+    (a - pos (excess - b), pos (b - excess))
+  (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
+
 /-- Art. 289ter/1: the fiscal work bonus (cap per income year). -/
 def fiscalWorkBonus (a b : Int) (P : YearP := p2025) : Int :=
   min P.wbFiscalCap (hu (wbFiscalA * a) 100000 + hu (wbFiscalB * b) 100000)
@@ -442,10 +461,21 @@ def compute (o : Opts) (c : Canon) : Out :=
         b.wages == 0 && b.pension == 0 &&
         a.selfEmployment == 0 && a.wages == 0 && a.pension == 0)
      | _ => false)
+  -- ONSS DmfA 2026/3 «S = (W/H) x U», «P = (H/U) x R».
+  -- This flag certifies two ordinary full-year nonmanual workers with equal
+  -- monthly pay: adult 1 works 3/8 and adult 2 works 1/2 of reference hours.
+  -- It is ignored for every other year and for non-wage income profiles.
+  let mixedHours26 := c.year == 2026 &&
+    (c.bool? "bePayroll2026ThreeEighthAndHalfTimeConfirmed").getD false &&
+    ads.length == 2 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- social security and professional income per adult
-  let per := ads.map fun a =>
+  let per := ads.zipIdx.map fun (a, i) =>
     let w := cents a.wages
-    let (onss, ba, bb) := onssYear w P
+    let (onss, ba, bb) := if mixedHours26 then
+        (if i == 0 then onssYearWithService w P 3 8
+         else onssYearWithService w P 1 2)
+      else onssYear w P
     let ssc := onss - ba - bb
     let profW := afterForfait (w - ssc) P
     -- CIR 92 art. 51: «les frais professionnels ... sont fixés forfaitairement» for

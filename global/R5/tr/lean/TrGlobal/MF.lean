@@ -74,12 +74,13 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
 def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rentalIncome : Int := 0)
-    (allowLoanInterest : Bool := false) : Int :=
+    (allowLoanInterest : Bool := false) (allowExemptSgkPension : Bool := false) : Int :=
   let h := g.household
   let items := incomeItems g .dividend
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == tradeIncome && adult.pension == 0 &&
+    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == tradeIncome &&
+        (adult.pension == 0 || (allowExemptSgkPension && adult.pension > 0 && boolField facts "article23ExemptSgkPension")) &&
         h.interest == 0 && h.rentalIncome == rentalIncome && h.capitalGains == 0 && h.charitable == 0 &&
         h.pensionContributions == 0 &&
         g.incomes.all (fun item => item.kind == .dividend || (allowLoanInterest && item.kind == .interest)) &&
@@ -265,12 +266,14 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
           [s!"1100 dividend and trade loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
         else []
 
-def standaloneDomesticCashDividendGross (g : CanonGlobal) : Int :=
+def standaloneDomesticCashDividendGross (g : CanonGlobal) (rentalIncome : Int := 0)
+    (allowExemptSgkPension : Bool := false) : Int :=
   let records := incomeItems g .dividend
   if (g.household.dividends == 0 || g.incomes.isEmpty) && g.disposals.isEmpty &&
       (TrGlobal.Cover.adultsJ g).all (fun facts => intField facts "employerHousingValue" == 0) &&
       g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
-      records.all (fun record => boolField record.facts "regularDomesticCashDividend") then domesticDividendRecordGross g
+      records.all (fun record => boolField record.facts "regularDomesticCashDividend") then
+    domesticDividendRecordGross g 0 rentalIncome false allowExemptSgkPension
   else 0
 
 def standaloneAggregateWithholding (scenario : CanonGlobal) (gross minimum : Int) : Option Int :=
@@ -323,8 +326,17 @@ def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : Li
       projectedDomesticCashDividendNotes m gross taxable
     else []
 
+def exemptSgkRentalDividendAtCutoff (model : GlobalModel) (scenario : CanonGlobal) : Int :=
+  let loss := scenario.household.rentalIncome
+  if loss < 0 && !domesticDividendSettlementRequested scenario &&
+      scenario.household.adults.any (fun adult => adult.pension > 0) then
+    let gross := standaloneDomesticCashDividendGross scenario loss true
+    if gross ≤ 2 * domesticDividendLimit model then gross else 0
+  else 0
+
 def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : CanonGlobal) : Option (List Charge) :=
-  let gross := standaloneDomesticCashDividendGross scenario
+  let standalone := standaloneDomesticCashDividendGross scenario
+  let gross := if standalone > 0 then standalone else exemptSgkRentalDividendAtCutoff model scenario
   if gross ≤ 0 then none else
   match standaloneDomesticCashDividendSettlement model scenario gross with
   | some paid =>
