@@ -61,8 +61,11 @@ def stdMonthly (grades : List (Int × Int)) (top : Int) (w : Int) : Int :=
 def kenpoStd (w : Int) : Int := stdMonthly kenpoGrades kenpoTop w
 def kouseiStd (w : Int) : Int := stdMonthly kouseiGrades kouseiTop w
 
-/-- Insured as an employee: monthly wage at least 88,000 yen (健康保険法第3条第1項第9号ロ). -/
-def insuredEmployee (w : Int) : Bool := decide (w ≥ 12 * 88000)
+/-- Ordinary employee at a covered workplace (健康保険法第3条第1項, 厚生年金保険法第9条):
+positive wages (`w > 0`). The 88,000 yen monthly wage exclusion (健康保険法第3条第1項第9号ロ,
+厚生年金保険法第12条第5号ロ) applies only to short-time workers (短時間労働者, < 3/4 of regular
+hours/days), not to ordinary employees. -/
+def insuredEmployee (w : Int) : Bool := decide (w > 0)
 
 /-- Health (and, for ages 40–64, 介護) rate, in hundred-thousandths, for each month of 2025: January and February are
 令和6年度 months (9.98 % / 11.58 %), March to December 令和7年度 (9.91 % / 11.50 %). -/

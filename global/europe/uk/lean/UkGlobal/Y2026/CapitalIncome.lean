@@ -5,7 +5,7 @@ import UkGlobal.Y2026.PitLine
 # United Kingdom 2026-27: income tax on `incomes[]` records, stacked on the 2026-27 PIT
 
 Same structure as `UkGlobal.CapitalIncome` but stacked on the 2026-27 PIT (`pitOf26`). The dividend rates for
-2026-27 are 10.75 % / 35.75 % / 39.35 % (FA 2026 s. 2); the dividend allowance is £500 (unchanged from 2025-26).
+2026-27 are 10.75 % / 35.75 % / 39.35 % (FA 2026 s. 2); the dividend allowance is £500 (unchanged).
 ITA 2007 s. 18 (savings income) and ITTOIA 2005 Part 3 / ss. 783BF-783BG (property income, £1,000 allowance) are
 unchanged.
 -/
@@ -18,8 +18,8 @@ def chargesOf26 (args : List String) (g : CanonGlobal) : List Charge :=
   let divs := isum ((g.incomes.filter (fun i => i.kind == .dividend)).map (·.amount))
   let ints := isum ((g.incomes.filter (fun i => i.kind == .interest)).map (·.amount))
   let rent := isum ((g.incomes.filter (fun i => i.kind == .rent)).map (·.amount))
-  -- ITTOIA 2005 s. 783BF-783BG: property income allowance £1,000 (unchanged for 2026-27)
-  let rentTaxable := pos (rent - propertyAllowance)
+  -- ITTOIA 2005 s. 783BF-783BG: rent ≤ £1,000 is fully exempt; rent > £1,000 is stacked in full
+  let rentBase := if rent ≤ propertyAllowance then 0 else rent
   let mk (name statute : String) (add : HouseholdAdd) (base : Int) : Option Charge :=
     if base ≤ 0 then none
     else some (flatCharge .pit name (stackedTax (Y2026.pitOf26 args) g.household add) (base := base)
@@ -30,9 +30,9 @@ def chargesOf26 (args : List String) (g : CanonGlobal) : List Charge :=
   (mk "Income tax on savings income (interest, stacked on the 1.x model)"
       "ITA 2007 s. 18; ITTOIA 2005 Part 4 Ch. 2; rates and personal savings allowance of the 2026-27 PIT"
       { interest := ints } ints).toList ++
-  (mk "Income tax on property income net of allowance (stacked on the 1.x model)"
+  (mk "Income tax on property income (stacked on the 1.x model; exempt when gross rent does not exceed £1,000)"
       "ITTOIA 2005 Part 3 and ss. 783BF-783BG (property income allowance £1,000); rates of the 2026-27 PIT"
-      { rentalIncome := rentTaxable } rentTaxable).toList
+      { rentalIncome := rentBase } rentBase).toList
 
 set_option linter.unusedVariables false in
 def families : List Family :=

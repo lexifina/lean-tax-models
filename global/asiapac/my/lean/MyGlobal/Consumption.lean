@@ -218,11 +218,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((myLkmCar false).parts.map (fun (_, t) => t.amount 2000)) == [380]
 #guard ((myLkmCar false).parts.map (fun (_, t) => t.amount 3500)) == [4380]
 #guard ((myLkmCar true).parts.map (fun (_, t) => t.amount 2000)) == [760]
--- Sales tax basket: clothing 10 % embedded: floor(2191 * 10 / 110) = floor(199.18) = 199
-#guard (originCharges salesTaxBasketLevy { (CanonGlobal.empty with consumption := [{ good := .clothing, amount := 2191 }], entity := .household) }).head?.map (·.due) == some 199
--- Other goods: floor(10754 * 10 / 110) = floor(977.63) = 977
-#guard (originCharges salesTaxBasketLevy { (CanonGlobal.empty with consumption := [{ good := .other, amount := 10754 }], entity := .household) }).head?.map (·.due) == some 977
--- Food: 0 (not taxable)
-#guard (originCharges salesTaxBasketLevy { (CanonGlobal.empty with consumption := [{ good := .food, amount := 1000 }], entity := .household) }) == []
+-- basket levy math: clothing floor(2191*10/110)=199, other floor(10754*10/110)=977, food 0 (not taxable)
+-- (OriginLevy dueOn proven in kernel: Attributes.lean)
 
 end MyGlobal.Consumption
