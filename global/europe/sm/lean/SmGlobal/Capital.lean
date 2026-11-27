@@ -19,9 +19,10 @@ Modelled: real estate (home, realEstate, land) sold no later than the fifth acqu
 60 stated months when no acquisition date is given), not a main home and not received by inheritance;
 shares, bonds and businesses;
 `proceeds - cost - costs` as the gain; shares and bonds netted by taxpayer within the year (never below zero), each real-estate and
-business gain on its own. Listed, not applied: the normal value when above the price, donor holding and lease history,
-precious metals, crypto-assets and rezoned land (kind `other`). A real-estate disposal with a missing or invalid holding
-period is not computed, unless the main-home exemption is already indicated.
+business gain on its own. Under c. 8, the donor's holding is added to the recipient's. A gifted immovable is not
+computed without it unless the recipient alone already exceeds five years or the main-home exclusion applies.
+Listed, not applied: the normal value when above the price, lease history, precious metals, crypto-assets and rezoned
+land (kind `other`). Other real-estate disposals with missing or invalid holding are not computed unless excluded.
 -/
 
 namespace SmGlobal.Capital
@@ -63,8 +64,12 @@ def reportedSaleDate (record : Json) (g : CanonGlobal) : Option String :=
   | .ok (.str value) => some value
   | _ => some ""
 
-def taxableHolding? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
-  if sale.mainHome || entry.any (fun record => strField record "acquiredBy" == "inheritance") then some false else
+private def giftOrigin (entry : Option Json) : Bool :=
+  entry.any fun record =>
+    let origin := strField record "acquiredBy"
+    origin == "gift" || origin == "spouseGift"
+
+private def recipientHoldingWithinLimit? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
   match entry with
   | none => some (decide (sale.heldMonths ≤ 60))
   | some record =>
@@ -83,6 +88,11 @@ def taxableHolding? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : 
         if sold < dayOrd year month day then none
         else some (decide (sold ≤ dayOrd (year + 5) month day))
     | _ => none
+
+def taxableHolding? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
+  if sale.mainHome || entry.any (fun record => strField record "acquiredBy" == "inheritance") then some false else
+  let recipient := recipientHoldingWithinLimit? sale entry g
+  if giftOrigin entry && recipient != some false then none else recipient
 
 def charges (rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
   let entries := arrField g.raw "disposals"
@@ -109,11 +119,15 @@ def notes : List String := []
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let entries := arrField g.raw "disposals"
+  let uncertain := g.disposals.zipIdx.filterMap fun (sale, index) =>
+    let entry := entries[index]?
+    if sale.kind.isRealEstate && (taxableHolding? sale entry g).isNone then some (giftOrigin entry) else none
   (if g.entity == .household && g.disposals.any (fun d => d.kind.isRealEstate) then
     ["1100 " ++ name ++ ": normal value (if above the price) is not an input"] else [])
-  ++ (if g.entity == .household && g.disposals.zipIdx.any (fun (sale, index) =>
-        sale.kind.isRealEstate && (taxableHolding? sale entries[index]? g).isNone) then
+  ++ (if g.entity == .household && uncertain.contains false then
     ["1100 " ++ name ++ ": real-estate disposal not computed: holding period absent or unreadable (heldMonths or acquisition and sale dates)"] else [])
+  ++ (if g.entity == .household && uncertain.contains true then
+    ["1100 " ++ name ++ ": gifted real-estate disposal not computed: combined donor and recipient holding is not known"] else [])
   ++ (if g.entity == .household && g.disposals.any (fun d => d.kind == .other) then
     ["1100 " ++ name ++ ": precious metals, crypto-assets and rezoned land (kind other) not computed"] else [])
 
