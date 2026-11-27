@@ -12,11 +12,15 @@ open TaxKernel TaxKernel.Global
 def families : List Family := []
 
 def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "National Retirement Scheme Act Cap. 273 (SPK) (employer 8.5 %): provident fund credited to members' accounts, non-tax (OECD)" }]
+  [{ oecd := .sscEmployer, why := "National Retirement Scheme Act Cap. 273 s. 10(1) and Schedule 2: employer contributions to members' accounts are classified as non-tax (OECD); contributions are not computed" }]
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .household && g.household.adults.any (fun a => a.wages > 0) then
+    ["National Retirement Scheme: employee eligibility conditions are not fully checked",
+     "National Retirement Scheme: employer contributions, where applicable, are not computed"]
+  else []
 
 #guard absent.length == 1
 

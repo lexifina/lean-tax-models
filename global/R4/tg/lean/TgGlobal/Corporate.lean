@@ -35,13 +35,28 @@ def retenues : Wht :=
               { kind := .royalty, rateBp := 2000, statute := "LPF art. 98 (20 % of the gross)" },
               { kind := .services, rateBp := 2000, statute := "LPF art. 98 (20 % of the gross)" }] }
 
+private def isCooperative (g : CanonGlobal) : Bool :=
+  (g.raw.getObjVal? "entityKind").toOption == some (Lean.Json.str "cooperative")
+
 def corporate : Family :=
-  (R4.corpRule is mfp 1000).family "impôt sur les sociétés" "CGI art. 101 (losses: 50 % of the profit, no time limit), art. 113 (27 %), art. 120 (minimum 1 % of turnover, at least 20 000 F)" retenues
+  let ordinary := (R4.corpRule is mfp 1000).family "impôt sur les sociétés" "CGI art. 101 (losses: 50 % of the profit, no time limit), art. 113 (27 %), art. 120 (minimum 1 % of turnover, at least 20 000 F)" retenues
+  let cooperative := (R4.corpRule is {} 1000).family "impôt sur les sociétés" "CGI arts. 101 and 113 (ordinary taxable profit); art. 121 (cooperative exempt from minimum tax)" retenues
+  { ordinary with run := fun args g prior =>
+      if isCooperative g then cooperative.run args g prior else ordinary.run args g prior }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  if isCooperative g then
+    ["CGI art. 93: cooperative exemptions on particular activities are not classified; provide taxable profit or assessed exempt income"]
+  else
   ["CGI art. 120: the minimum is on the last closed year's turnover; the year's turnover is used"]
   ++ (if g.company.flags.contains "usedCarImporter" then ["CGI art. 120: 2 % for importers of used vehicles not modelled"] else [])
+
+def withCorporateNotes2026 (dated : DatedModel) : DatedModel :=
+  { dated with years := dated.years.map fun model =>
+      if model.year == "2026" then
+        { model with unsupported := fun args canon => model.unsupported args canon ++ corporateNotes canon }
+      else model }
 
 -- art. 101: 10 M profit, 30 M losses: half the profit offset, IS 27 % of 5 M
 #guard R4.corpTax is mfp { profit := 10000000, lossesForward := 30000000, turnover := 50000000 } 1000 == 1350000

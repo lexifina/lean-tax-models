@@ -19,8 +19,11 @@ by OCR and checked against the page image):
   National Minimum Wage or less from an employment".
 * Pension Reform Act 2014 (pencom.gov.ng PRA_2014.pdf, sha256 66c91953…, OCR) s. 4 (1) (b) "a minimum of eight per cent
   by the employee" of "monthly emoluments".
-Unit: individual. The model applies the employee pension contribution to total wages (the Act's "emoluments" are basic,
-housing and transport pay, which the contract does not separate; flagged).
+Unit: individual. PRA2014 s120 defines monthly emoluments as contract-defined total, not less than basic salary,
+housing allowance and transport allowance (official enrolled copy visually read).
+The ordinary contribution estimate still uses total wages; payment and employment-contract facts are not represented.
+PRA5(1)(a) Nigerian Armed Forces membership removes the inferred compulsory contribution on both year keys.
+Section4(7) permits voluntary contributions under guidelines; no actual voluntary amount is inferred.
 -/
 
 namespace NgTax
@@ -41,16 +44,27 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 earns gross income of National Minimum Wage or less from such employment" is exempt; s. 30 (s. 37 proviso): the minimum
 tax "under this section or as provided for under the Sixth Schedule ... shall not apply to a person in any year of
 assessment where such person earns the National Minimum Wage or less from an employment" (s. 108: the extant National
-Minimum Wage under the National Minimum Wage Act). The amount is not in the statutes read: optional input
-`ngMinWageMonthly` (naira a month; the year's employment income is compared with 12 times it). -/
+Minimum Wage under the National Minimum Wage Act).
+2025 statutory monthly amount: "the lowest-earning workers will now earn at least N70,000 a month"
+(President's enacted-law broadcast, 4 August 2024, https://statehouse.gov.ng/president-tinubus-broadcast-on-the-nationwide-protest/;
+SHA256 fa2a4c8f616dfc9e0870a321ed8c43e86cda48a0cd8d1fd6a2cecef0d98da237).
+NSIWC implementation circular published 30 September 2024,
+full source hashes, quotations and conditions
+The annual contract compares full-year employment wages with twelve monthly amounts; employment duration is not represented.
+The country computation supplies the statute's amount, independently of the legacy optional case key. -/
+def minimumWageMonthly2025 : Int := 70000
+
 def earnsMinWageOrLess (nmw : Option Int) (a : Adult) : Bool :=
   match nmw with
   | some w => a.wages > 0 && a.wages ≤ 12 * w
   | none => false
 
 /-- (tax, taxable income, gross income, pension) of one person. -/
-def person (nmw : Option Int) (a : Adult) (rental : Int) : Int × Int × Int × Int :=
-  let pen := pension.amount a.wages
+def person (nmw : Option Int) (a : Adult) (rental : Int) (praArmedForcesMember : Bool := false) : Int × Int × Int × Int :=
+  -- PRA2014 s5(1)(a), assented official enrolled copy: "including members of the Armed Forces".
+  -- Per-adult Nigerian membership fact; voluntary s4(7) payments are not inferred.
+  -- Official URL, hash, year qualifications and all conditions: owners/NG/PRA_HELD_REVIEW.md.
+  let pen := if praArmedForcesMember then 0 else pension.amount a.wages
   let exempt := earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
   let gi := pos (empIncome + a.selfEmployment + rental)
@@ -62,16 +76,18 @@ def person (nmw : Option Int) (a : Adult) (rental : Int) : Int × Int × Int × 
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let nmw := c.int? "ngMinWageMonthly"
-  let rs := (c.adults.zip (List.range n)).map fun (a, i) => person nmw a (share c.rentalIncome i)
+  let nmw := some minimumWageMonthly2025
+  let members := (arrField c.raw "adults").toList.map (fun j => boolField j "ngPraArmedForcesMember")
+  let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
+    person nmw a (share c.rentalIncome i) ((members[i]?).getD false)
   Out.make c "NG" "NGN" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "grossIncome" (sumInts (rs.map (·.2.2.1))),
       Out.dStr "region" "Lagos State (PITA is uniform; administered by the State of residence)"])
-    (unsupported := (if nmw.isNone && c.adults.any (·.wages > 0) then ["Third Schedule para. 33 and s. 37 proviso (FA 2020: employment income of a person earning the National Minimum Wage or less is exempt, and the minimum tax does not apply) need ngMinWageMonthly; not applied"] else []) ++ [
+    (unsupported := (if members.any id then ["PRA2014 s5(1)(a): declared Nigerian Armed Forces member has no compulsory scheme contribution; s4(7) voluntary contributions not represented", "2025 military-wage PIT exemption and later amendments unread; existing ordinary PIT computation with no inferred compulsory contribution deduction"] else []) ++ [
       "National Housing Fund (2.5 %) and NHIS contributions not modelled (Acts not read)",
       "interest and dividends: final withholding tax (no further tax), rates not read; excluded",
       "pensions and capital gains (Capital Gains Tax Act) not modelled",
-      "pension contribution applied to total wages (PRA 'monthly emoluments' = basic + housing + transport)",
+      "PRA2014 s120 monthly emoluments are contract-defined total, not less than basic salary plus housing and transport; ordinary estimate uses total wages; actual payments, employer count and voluntary contributions not represented",
       "minimum tax (Sixth Schedule: 1 per cent of 'Gross Income') read on the s. 33 (2) gross income (net of the tax-exempt pension contribution), as the consolidated relief allowance in the same sentence"])
 
 def country : Country := { code := "NG", name := "Nigeria (PITA, Lagos)", currency := "NGN", year := "2025", compute := out }
@@ -81,12 +97,15 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- The table's cumulative tax at the top of each band: -/
 #guard sched.ticks 3200000 = (21000 + 33000 + 75000 + 95000 + 336000) * BP
 
-/- FA 2020 (Third Schedule para. 33, s. 37 proviso): with a National Minimum Wage of 70,000 a month (an input, not read
-from statute here), 840,000 of wages is exempt and pays nothing; 840,001 is taxed under the Sixth Schedule
-(CRA on gross income net of the 8 % pension: 34,006), a notch. Without the input the minimum tax applies (1 %). -/
+/- FA 2020 Third Schedule para. 33/s. 37 proviso, statutory monthly amount for 2025: N70,000.
+N840,000 annual employment wages are exempt; N840,001 remain under the ordinary tariff.
+The direct helper's `none` guard below tests parameter mechanics, not the country year's statutory result. -/
 def adultW (w : Int) : Adult := { age := 40, wages := w, selfEmployment := 0, pension := 0 }
 #guard (person (some 70000) (adultW 840000) 0).1 = 0
 #guard (person (some 70000) (adultW 840001) 0).1 = 34006
 #guard (person none (adultW 100000) 0).1 = 920
+
+#guard (out { id := "statutory-minimum-2025", adults := [adultW 840000] }).incomeTax = 0
+#guard (out { id := "ordinary-above-minimum-2025", adults := [adultW 840001] }).incomeTax = 34006
 
 end NgTax

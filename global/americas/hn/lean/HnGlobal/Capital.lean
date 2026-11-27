@@ -30,7 +30,10 @@ def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax :
 
 def other3 (d : Disposal) : Bool := d.kind == .deposits || d.kind == .pensionFund
 
-def taxable (_g : CanonGlobal) (d : Disposal) : Bool := !other3 d
+/-! Decreto 113-2011 art. 14 (SAR consolidation through Decreto 7-2017):
+"no se considera las ganancias o pérdidas que resulten de la enajenación de la
+vivienda habitual del contribuyente". The explicit mainHome input states that exception. -/
+def taxable (_g : CanonGlobal) (d : Disposal) : Bool := !other3 d && !(d.mainHome && (d.kind == .home || d.kind == .realEstate))
 /-- The text gives no base rule: price less cost and costs (our reading). -/
 def gainOf (d : Disposal) : Int := pos (d.proceeds - d.cost - d.costs)
 def taxOf (d : Disposal) : Int := divR .down (1000 * gainOf d) BP
@@ -47,7 +50,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entity == .company then [] else
-  when (g.disposals.any fun d => taxable g d) "ganancias de capital: the base (price less cost and costs) is not defined in the text; no exemption read (main home, listed shares, movables); losses not offset")
+  when (g.disposals.any fun d => taxable g d) "ganancias de capital: the base (price less cost and costs) is not defined in the text; main-home disposals excluded under Decreto 113-2011 art. 14; other exceptions and capital losses not modelled")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 

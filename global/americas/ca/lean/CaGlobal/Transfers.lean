@@ -1,4 +1,5 @@
 import CaGlobal.Pit
+import TaxKernel.Global2.Dated
 
 /-!
 # Canada 2025 (Toronto): Ontario Land Transfer Tax and Toronto Municipal Land Transfer Tax (4400); Toronto property
@@ -49,6 +50,72 @@ the City calculator's MNRST purchaser type, which carries no rebate): no rebate 
 namespace CaGlobal.Transfers
 open TaxKernel TaxKernel.Global AmerCommon CaGlobal
 
+/-- Territorial scope, both2025/2026; no tariff changes. LTTA1(1): "land in Ontario";
+TorontoCode760-1 LAND: "located in the City";767-1.1 TAXES: "real property located within the City".
+Official URLs/versions/hashes, original words and remaining conditions: owners/CA/location_scope.json.
+Absent location retains the existing Ontario/Toronto reference; an explicit other place does not. -/
+def ontarioLocation (region : String) : Bool :=
+  ["", "Ontario", "ontario", "ON", "on", "Toronto", "toronto"].contains region
+
+def torontoLocation (region : String) : Bool :=
+  ["", "Toronto", "toronto"].contains region
+
+/-- Ontario9.2 / Toronto760-1,760-60: explicit full first-home qualification facts.
+official sources/conditions: owners/CA/first_home_facts.json.
+Qualified declares a sole transferee/full eligible interest, age18+, citizenship/permanent
+residence at conveyance, no disqualifying personal/spousal home ownership, qualifying
+principal home occupied withinnine months, and timely approved application within18months.
+It is independent of fiscal residence. Ineligible states that this program's conditions fail.
+Contradictory flags do not grant a refund. Missing/false keeps the existing reference.
+Partial interests and later status acquisition require separate facts, outside this declaration. -/
+def firstHomeFacts (g : CanonGlobal) (i : Nat) (fieldBase : String) (p : Purchase) : Purchase :=
+  if g.year != 2025 && g.year != 2026 then p else
+  -- LTTA9.2(1) / Toronto760-1: "an individual who is at least 18 years of age".
+  -- A company record represents its own purchase, not an individual beneficiary claim.
+  if g.entity == .company then { p with firstHome := false } else
+  let raw := ((arrField g.raw "purchases").toList).getD i Lean.Json.null
+  if boolField raw (fieldBase ++ "Ineligible") then { p with firstHome := false }
+  else if p.firstHome && boolField raw (fieldBase ++ "Qualified") then
+    { p with nonResident := false }
+  else p
+
+/-- Registered-conveyance tax-point date for MLTT, separately declared from an agreement date.
+Toronto760-9.2: "when the conveyance is tendered for registration"; City2026 amendment
+"The new MLTT rates will take effect on April 1, 2026". Both2025/2026 require a valid date
+in the declared rule year. Missing/empty retains the line-event-date reference.
+Official sources/conditions and hashes: owners/CA/mltt_conveyance_date.json. -/
+def mlttCalendar (year : Nat) (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [y, m, d] =>
+    let month := m.toNat?.getD 0
+    let day := d.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    y == toString year && m.length == 2 && d.length == 2 && month >= 1 && month <= 12
+      && day >= 1 && day <= (days[month - 1]?).getD 0
+  | _ => false
+
+def mlttConveyanceDeclared (raw : Lean.Json) : Bool :=
+  match raw.getObjVal? "caMlttConveyanceDate" with
+  | .error _ | .ok .null | .ok (.bool false) => false
+  | .ok (.num n) => n.mantissa != 0
+  | .ok (.str date) => !date.isEmpty
+  | _ => true
+
+def mlttConveyanceDate? (g : CanonGlobal) (i : Nat) : Option String :=
+  let raw := ((arrField g.raw "purchases").toList).getD i Lean.Json.null
+  if g.year != 2025 && g.year != 2026 then some (eventDate g)
+  else if !mlttConveyanceDeclared raw then some (eventDate g)
+  else
+    match raw.getObjVal? "caMlttConveyanceDate" with
+    | .ok (.str date) => if mlttCalendar g.year date then some date else none
+    | _ => none
+
+def mlttDateNotes (g : CanonGlobal) : List String :=
+  g.purchases.zipIdx.flatMap fun (p, i) =>
+    if p.kind.isRealEstate && torontoLocation p.region && (mlttConveyanceDate? g i).isNone then
+      [s!"4400 incomplete: Toronto MLTT purchase {i + 1} needs a valid registered-conveyance date in its 2025/2026 rule year; actual MLTT unpriced"]
+    else []
+
 /-- LTTA s. 2 (1) (a) and (b): land with one or two single family residences (+ 0.5 % above $2,000,000). -/
 def lttHome : TransferDuty :=
   { name := "Land Transfer Tax (Ontario)", kinds := [.home],
@@ -63,8 +130,8 @@ def ltt (p : Purchase) : Int :=
   t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4000 t else 0)
 def lttF : Family :=
   { name := "4400 Ontario land transfer tax", covers := [.transactions],
-    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate).map fun (p, i) =>
-      charge .transactions "Land Transfer Tax (Ontario)" p.price id (fun _ => ltt p) (event := s!"purchase {i + 1}")
+    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && ontarioLocation p.region).map fun (p, i) =>
+      charge .transactions "Land Transfer Tax (Ontario)" p.price id (fun _ => ltt (firstHomeFacts g i "caOntarioFullFirstHomeRefund" p)) (event := s!"purchase {i + 1}")
         (level := .state) (statute := "Land Transfer Tax Act (Ont.) s. 2 (1) (a), (b) (one or two single family residences); s. 9.2 (2), (2.1) (b) first-time purchaser refund max $4,000") }
 
 /-- Toronto MLTT § 760-9.2 A (one or two single-family residences). -/
@@ -77,16 +144,24 @@ def mlttOther : TransferDuty :=
   { name := "Municipal Land Transfer Tax (Toronto)", kinds := [.realEstate, .land],
     sched := Schedule.ofList [(0, 50), (55000, 100), (250000, 150), (400000, 200)] }
 
+/-- TorontoCode760-10: "No tax is payable where the amount of tax payable, subsequent
+to the calculation of any applicable refunds and rebates, is less than $72."
+Nonindexed rule, 2025/2026; current official PDF fetched2026-11-27 SHA256
+92cad2833405143fcf2735a0d73255c82445b80ee761aadf5f83426d14cf95ff.
+https://www.toronto.ca/legdocs/municode/1184_760.pdf; owner inputs mltt_minimum.json. -/
+def mlttMinimum (amount : Int) : Int := if amount < 72 then 0 else amount
+
 /-- MLTT after the first-time purchaser rebate (at most $4,475). -/
 def mltt (p : Purchase) : Int :=
   let t := mlttRes.amount p + mlttOther.amount p
-  t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4475 t else 0)
+  mlttMinimum (t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4475 t else 0))
 
 def mlttF : Family :=
   { name := "4400 Toronto Municipal Land Transfer Tax", covers := [.transactions],
-    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate).map fun (p, i) =>
-      charge .transactions "Municipal Land Transfer Tax (Toronto)" p.price id (fun _ => mltt p) (event := s!"purchase {i + 1}")
-        (level := .local) (statute := "Toronto Municipal Code ch. 760 § 760-9.2 (from 1 Jan 2024); first-time purchaser rebate max $4,475") }
+    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && torontoLocation p.region).flatMap fun (p, i) =>
+      if (mlttConveyanceDate? g i).isNone then [] else
+      [charge .transactions "Municipal Land Transfer Tax (Toronto)" p.price id (fun _ => mltt (firstHomeFacts g i "caTorontoFullFirstHomeRebate" p)) (event := s!"purchase {i + 1}")
+        (level := .local) (statute := "Toronto Municipal Code ch. 760 § 760-9.2 (from 1 Jan 2024); first-time purchaser rebate max $4,475")] }
 
 /-- 2025 residential rates, per 100,000,000 of assessed value: City 0.592653 % + City Building Fund 0.008434 %;
 education 0.153 %. -/
@@ -95,7 +170,7 @@ def eduTax (v : Int) : Int := divR .down (pos v * 153000) 100000000
 
 def propF : Family :=
   { name := "4100 Toronto property tax (residential)", covers := [.propertyRecurrent],
-    run := fun _ g _ => (g.assets.zipIdx.filter fun (a, _) => a.kind.isRealEstate).flatMap fun (a, i) =>
+    run := fun _ g _ => (g.assets.zipIdx.filter fun (a, _) => a.kind.isRealEstate && torontoLocation a.region).flatMap fun (a, i) =>
       [charge .propertyRecurrent "Property tax, municipal (Toronto)" a.statutoryValue id cityTax (event := s!"asset {i + 1}") (level := .local)
          (statute := "City of Toronto 2025 residential rate 0.592653 % + City Building Fund 0.008434 % (toronto.ca rate table)"),
        charge .propertyRecurrent "Property tax, education (Ontario)" a.statutoryValue id eduTax (event := s!"asset {i + 1}") (level := .state)
@@ -108,8 +183,13 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := when (!g.purchases.isEmpty) "Ontario LTT: a home read as land with one or two single family residences, the s. 9.2 refund applied when flagged firstHome and not nonResident (age and earlier ownership not checked), NRST (s. 2 (2.1)) and Toronto MNRST not modelled; MLTT: a home read as land with one or two single-family residences, the first-time rebate applied when the purchase is flagged firstHome and not nonResident (a nonResident purchaser read as not a citizen or permanent resident; age and earlier ownership not checked)"
+def unsupported (_ : List String) (g : CanonGlobal) : List String := when (!g.purchases.isEmpty) "Ontario LTT: a home read as land with one or two single family residences, the s. 9.2 refund applied when flagged firstHome and not nonResident (age and earlier ownership not checked), NRST (s. 2 (2.1)) and Toronto MNRST not modelled; MLTT: a home read as land with one or two single-family residences, the first-time rebate applied when the purchase is flagged firstHome and not nonResident (a nonResident purchaser read as not a citizen or permanent resident; age and earlier ownership not checked)" ++ mlttDateNotes g
   ++ when (g.assets.any fun a => a.kind.isRealEstate) "Toronto property tax at the 2025 residential rates on the asset's assessed (MPAC) value; other real estate and land read as residential; vacant home tax and municipal surcharges not modelled"
+
+  ++ (g.purchases.filter fun p => p.kind.isRealEstate && !torontoLocation p.region).map (fun p =>
+    s!"Ontario LTT: stated property location {p.region}; only the matching provincial reference is computed, Toronto MLTT and other applicable location tariffs not modelled by these families")
+  ++ (g.assets.filter fun a => a.kind.isRealEstate && !torontoLocation a.region).map (fun a =>
+    s!"Property tax at stated location {a.region}: outside the Toronto assessed-property reference; applicable property tax not modelled by this family")
 
 #guard ltt { kind := .home, price := 500000 } == 275 + 1950 + 2250 + 2000
 #guard ltt { kind := .home, price := 3000000 } == 275 + 1950 + 2250 + 32000 + 25000

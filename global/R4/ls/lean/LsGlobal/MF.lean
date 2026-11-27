@@ -101,8 +101,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.interest, .rent] g (m.route g) }
 
--- base: LsGlobal.dated
-def before : DatedModel := LsGlobal.dated
+-- base: LsGlobal.branchDated
+def before : DatedModel := LsGlobal.branchDated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
 

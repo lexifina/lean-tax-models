@@ -1,9 +1,10 @@
 import SrGlobal.Pit
+import SrGlobal.DeedDuty
 
 /-!
-# SR 2025: Transfers family — no dated statute text reached (incomplete)
+# SR: national deed duty (4400)
 
-* Transfer, stamp and recurrent property taxes (Wet Overdrachtsbelasting): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+SrGlobal.DeedDuty applies the standing Zegelwet to ordinary domestic purchases on both dated keys. Other stamp instruments and recurrent property assessments are not priced here.
 -/
 
 namespace SrGlobal.Transfers
@@ -17,7 +18,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (true) "Transfer, stamp and recurrent property taxes: statute not reached in a dated form (incomplete): not computed"
+  when (true) "Other stamp instruments and recurrent property assessments are not computed by the deed-duty family."
 
 
 end SrGlobal.Transfers

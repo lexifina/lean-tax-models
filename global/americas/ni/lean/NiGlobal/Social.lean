@@ -1,4 +1,5 @@
 import NiGlobal.Pit
+import TaxKernel.Global2.Employer
 
 /-!
 # Nicaragua 2025: employer INSS contributions, Régimen Integral (2200)
@@ -11,14 +12,9 @@ de 50 trabajadores"; Riesgos Profesionales "A cargo del empleador: 1.50%"; Víct
 1.50%"; Enfermedad y Maternidad "A cargo del Empleador 6.00%". Total 22.5 % (50 workers or more) or 21.5 %.
 **Art. 16**: "A partir del 1 de Febrero de 2019 no existirá límite máximo para la remuneración" (no ceiling).
 Companies: by `employees` (50 or more: 22.5 %; a company without a head count is taken as below 50). Households:
-employer size unknown, 21.5 % (flagged). (secondary host of the Gazette text). 
+per-worker `employerEmployees`; when unknown the lower band is assumed and disclosed. The INSS Consejo Directivo resolution 1/325 of 28 January 2019, art. 11(2), confirms the inclusive headcount boundary; no new annual rate. 
 
-**INATEC** (3000), Ley Orgánica del Instituto Nacional Tecnológico, Decreto 40-94 (La Gaceta 192 of 14 Oct 1994;
-Justia Nicaragua copy) **art. 24 a)**: "El aporte mensual obligatorio del 2%
-sobre el monto total de las planillas de sueldos brutos, o fijos a cargo de todos los empleadores de la República";
-**art. 25**: collected by the social security institute with its own contributions. The 2009 reform (Decreto of 6 Aug
-2009, also held) changes art. 11 only. Applied at 2 % of the whole wage, no ceiling. (text read on a
-secondary host of the decree).
+INATEC (3000): consolidated Ley 582 arts. 34–36 (La Gaceta 72, 21 April 2022, p. 4313): employer's contribution on eligible wages, not a levy on average employee pay. Art. 36 specifies the remaining payroll of the Education and Health Ministries, not all education or health establishments. Ley 1092 art. 4 and annex III item 115 list Decreto 40-94 as historical. The two indexed ministry categories identify the employer, not any individual employee's eligibility.
 -/
 
 namespace NiGlobal.Social
@@ -27,6 +23,20 @@ open TaxKernel TaxKernel.Global AmerCommon NiGlobal
 def rateBp (big : Bool) : Int := if big then 2250 else 2150
 def inss (big : Bool) : Contribution := { name := "INSS Régimen Integral (empleador)", sched := Schedule.flat (rateBp big) }
 def inssStatute : String := "Decreto 975 art. 11 (2) as reformed by Decreto 06-2019: IVM 13.5 % (50+ workers) / 12.5 %, RP 1.5 %, VG 1.5 %, EM 6 %; art. 16 no ceiling"
+private def employeeCount? (g : CanonGlobal) (index : Nat) : Option Nat := do
+  let .num number ← ((adultJson g index).getObjVal? "employerEmployees").toOption | none
+  let scale := (10 : Int) ^ number.exponent
+  guard (number.mantissa > 0 && number.mantissa % scale == 0)
+  return (number.mantissa / scale).toNat
+
+def sizeNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let earners := g.household.adults.zipIdx.filter fun (adult, _) => adult.wages > 0
+  let missing := earners.filter fun (_, index) => (employeeCount? g index).isNone
+  if missing.isEmpty then [] else if missing.length == earners.length then
+    ["INSS employer 21.5 % (employer with fewer than 50 workers assumed; 22.5 % from 50)"]
+  else missing.map fun (_, index) => s!"INSS employer: adult {index + 1} has no valid employer headcount; the lower Régimen Integral band was used."
+
 def sscF : Family :=
   { name := "2200 INSS employer (Régimen Integral)", covers := [.sscEmployer],
     run := fun _ g _ =>
@@ -36,10 +46,33 @@ def sscF : Family :=
           (event := "payroll") (level := .social) (bearer := .entity) (statute := inssStatute)]
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-          charge .sscEmployer "INSS Régimen Integral (empleador)" a.wages id (fun b => (inss false).amount b)
+          charge .sscEmployer "INSS Régimen Integral (empleador)" a.wages id (fun b => (inss (decide (50 ≤ (employeeCount? g i).getD 0))).amount b)
             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := inssStatute) }
-def inatec : Contribution := { name := "INATEC aporte mensual (2 %)", sched := Schedule.flat 200 }
-def inatecF : Family := employerFamily "3000 INATEC 2 %" [inatec] "Decreto 40-94 (Ley Orgánica del INATEC) arts. 24 a), 25: 2 % of gross payroll, all employers" (inBp := 10000) (oecd := .payroll) (level := .central)
+def inatec : PayrollTax := { name := "INATEC aporte mensual (2 %)", rateBp := 200 }
+
+private def ministryPayroll (sectors : Option (List String)) : Bool :=
+  (sectors.getD []).any fun sector => ["Ministerio de Educación", "MINED", "Ministerio de Salud", "MINSA"].contains sector
+
+private def trainingCharge (base : Int) (event : String) (bearer : Bearer) : Charge :=
+  charge .payroll inatec.name base id inatec.amount (event := event) (level := .central) (bearer := bearer)
+    (statute := "Ley 582 arts. 34–36 (La Gaceta 72, 21 Apr 2022): 2 % of contributable employer wages; Treasury transfers and specified Ministry staff are subject to separate provisions.")
+
+def inatecF : Family :=
+  { name := "3000 INATEC 2 %", covers := [.payroll], run := fun _ facts _ =>
+      if facts.entity == .company then
+        if facts.company.payroll > 0 && ministryPayroll (companyEmployer facts).sectors then [] else
+          [trainingCharge facts.company.payroll "payroll" .entity]
+      else facts.household.adults.zipIdx.filterMap fun (adult, index) =>
+        if adult.wages > 0 && !ministryPayroll (employerOf facts index).sectors then
+          some (trainingCharge adult.wages s!"adult {index + 1}" .employer)
+        else none }
+
+def trainingNotes (facts : CanonGlobal) : List String :=
+  let limit := "Ley 582 art. 36: INATEC is due on the remaining staff payroll; covered and excluded Ministry staff are not distinguished, so the amount is not computed."
+  if facts.entity == .company then
+    if facts.company.payroll > 0 && ministryPayroll (companyEmployer facts).sectors then [limit] else []
+  else facts.household.adults.zipIdx.filterMap fun (adult, index) =>
+    if adult.wages > 0 && ministryPayroll (employerOf facts index).sectors then some s!"adult {index + 1}: {limit}" else none
 
 def families : List Family := [sscF, inatecF]
 
@@ -48,9 +81,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0)) "INSS employer 21.5 % (employer with fewer than 50 workers assumed; 22.5 % from 50)"
-  ++ when (g.entity == .company) "INSS employer by head count (no head count: below 50)"
+def unsupported (_ : List String) (g : CanonGlobal) : List String := trainingNotes g ++ sizeNotes g ++ when (g.entity == .company) "INSS employer by head count (no head count: below 50)"
 
 #guard (inss true).amount 1000000 == 225000
 #guard (inss false).amount 1000000 == 215000

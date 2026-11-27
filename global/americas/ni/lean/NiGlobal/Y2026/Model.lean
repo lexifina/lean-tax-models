@@ -34,15 +34,15 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 INSS employer (Régimen Integral)" =>
     .same "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform)."
   | "3000 INATEC 2 %" =>
-    .same "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). INATEC 2 % of the monthly payroll, as modelled (Decreto 40-94 art. 24 a)."
+    .same "The 2026 key uses the same existing 2 % on contributable salaries (Ley 582 arts. 34–36, consolidated in La Gaceta 72, 21 April 2022). Employer headcount is not the wage base. No separate 2026 rate enactment certified."
   | "1100 capital income and gains stacked on the 1.x model" =>
     .replace ([NiGlobal.Capital.capF].map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). Stacked tax on additional interest, dividends and rent follows the 1.x PIT, which research holds unchanged (CIAT); PwC 2026: dividends, interest and royalties to residents 15 % WHT (definitive), as modelled. (withStack family rebuilt on the 2026 PIT, which is .same)" } })
   | "4100 impuesto sobre bienes inmuebles (IBI, Decreto 3-95)" => .same "PwC WWTS Nicaragua (reviewed 4.8.2026, no significant developments): IBI 1 % of 80 % of the cadastral value unchanged; nicaragua-law: no 2025-26 commit on Decreto 3-95 (kernel maintainer K2b)"
   | "1100 ganancias de capital (Ley 822 arts. 82-87, Ley 987)" =>
     .same "Deloitte Nicaragua Highlights 2026 (updated January 2026): capital gains 15 % for residents and nonresidents; dividends and interest as capital income 15 % (30 % to tax-haven residents); as modelled (Ley 822 art. 87 num. 2 as amended by Ley 987: 15 %)."
-  | "5121 Impuesto Selectivo al Consumo (F2)" => .replace [NiGlobal.F2Excise3.family26]
+  | "5121 Impuesto Selectivo al Consumo (F2)" => .replace [NiGlobal.ExcisePeriod.family26]
   | "4300 Inheritance, gift and wealth taxes (X3)" => .same "EY Worldwide Personal Tax and Immigration Guide, Nicaragua chapter, the 2024 edition and the 2025-26 edition (March 2026) carry the same sentence: gifts or inheritances from Nicaraguan sources are treated as capital gains and taxed at a flat 15 %. So no separate inheritance or wealth tax: 15 % flat on the value received, both years. OECD heading 4300 revenue is nil for 2022-2024 (separate heading; the 15 % is booked in income tax)."
-  | "5112 Municipal sales and services tax (IMI) (X3)" => .replace [NiGlobal.X3Company4.family26]
+  | "5112 Municipal sales and services tax (IMI) (X3)" => .replace [NiGlobal.MunicipalIncome.family26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -53,7 +53,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform)." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, NIC, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The municipal special contributions yield no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["Nicaragua 2026: kernel 2.10.0 dated model; family statuses in NiGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => NiGlobal.X3Company4.notes26 g ++ NiGlobal.X3Gifts13.notes26 g ++ NiGlobal.F2Excise3.notes26 g ++ NiGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
+    unsupported := fun args g => NiGlobal.MunicipalIncome.scope g ++ NiGlobal.X3Company4.notes26 g ++ NiGlobal.X3Gifts13.notes26 g ++ NiGlobal.ExcisePeriod.notes26 args g ++ NiGlobal.RealProperty.notes g ++ NiGlobal.Property.unsupported [] g ++ NiGlobal.Social.trainingNotes g ++ NiGlobal.Social.sizeNotes g ++ NiGlobal.Capital.prizeNotes g ++ NiGlobal.Capital.basisNotes g ++ NiGlobal.Corporate.coverageNotes g ++ droppedNotes args g }
 
 def model : GlobalModel := NiGlobal.model.forYear plan
 

@@ -6,11 +6,14 @@ import R5Common
 # Jordan 2025: employer social security contributions (2200) (re-cited to the SSC 2025 edition)
 
 Social Security Law No. 1 of 2014 as amended to Law 11 of 2023, SSC consolidated edition (Jan 2024,
-art. 59 page read as an image, the others from the OCR, where the rates are spelt in words):
+physical pages35/45/49/55 visuallyread from the original Arabic by ownjo2026-11-26):
 * art. 59(أ)(1) old age, disability and death: "تؤديها المنشأة بنسبة (11٪) من أجور المؤمن عليهم" (p. 54);
-* art. 26(أ) work injuries: "(اثنين بالمائة)";
-* art. 43(أ)(1) maternity: "ثلاثة أرباع الواحد بالمائة";
+* art. 24(أ) work injuries: "(اثنين بالمائة)";
+* art. 42(أ)(1) maternity: "ثلاثة أرباع الواحد بالمائة";
 * art. 48(أ) unemployment: "(نصف بالمائة)".
+Official Arabic source URL https://www.ssc.gov.jo/wp-content/uploads/2024/01/قانون-الضمان-الاجتماعي-رقم-١-لسنة-٢٠١٤-وفقاً-لآخر-التعديلات-حتى-تاريخ-١٦_٤_٢٠٢٣_compressed.pdf;
+SHA2567bd6415d26a15ed0ecb3b0005d655f93455622f83a52c2375ef0bb53b975e8a6, Law1/2014 amendedthrough2023-04-16.
+These rate provisions continue in2025/2026; this correction changes citations only.
 Total 14.25 %. Wage ceiling (art. 20(ب), indexed): 3,668 JOD a month for 2025 (SSC statement on the 2026 ceiling,
 "كان العام الماضي (3668) ديناراً"), as in the 1.x model.
 
@@ -23,7 +26,7 @@ firm's request the old-age contribution the firm pays is reduced by **40 % in a 
 **20 % in a medium firm (26-50)** (art. 3) for an insured who is Jordanian, had no earlier mandatory coverage, has not
 completed 30 and is not the owner (art. 4(b)). Applied when the adult's `"sscReduction": true` (the firm applied and the
 art. 4(b) conditions hold), `age` < 30 and `"employerEmployees"` ≤ 50; otherwise listed. **.**
-Not applied: art. 20(ج) older ceilings of members insured before 2009.
+Not applied: art. 20(ج) historical contribution caps; qualifying coverage dates and prior wage bases require verified facts.
 -/
 
 namespace JoGlobal
@@ -54,12 +57,12 @@ def social : Family :=
           (fun b => divR .down (joRate g a i * b) BP)
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
           (statute := if joRate g a i == 1425 then
-              "SSL 1/2014 (to Law 11/2023; SSC edition of 26/1/2025) art. 59(a)(1) 11 %, 26(a) 2 %, 43(a)(1) 0.75 %, 48(a) 0.5 %; ceiling 3,668 a month (2025)"
-            else "SSL 1/2014 art. 59(a)(1), 59(c); Regulation 45/2024 art. 3-4 (old-age 11 % reduced 40 % small / 20 % medium firm, insured under 30); 26(a), 43(a)(1), 48(a); ceiling 3,668 a month") }
+              "SSL 1/2014 (to Law 11/2023; SSC Arabic consolidation to2023-04-16) art. 59(a)(1) 11 %, 24(a) 2 %, 42(a)(1) 0.75 %, 48(a) 0.5 %; ceiling 3,668 a month (2025)"
+            else "SSL 1/2014 art. 59(a)(1), 59(c); Regulation 45/2024 art. 3-4 (old-age 11 % reduced 40 % small / 20 % medium firm, insured under 30); 24(a), 42(a)(1), 48(a); ceiling 3,668 a month") }
 
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
-  ["employer social security: art. 20(c) ceilings of members insured before 2009 not applied"]
+  ["employer social security: historical contribution caps under art. 20(c) not applied; qualifying coverage dates and prior wage bases require verified facts"]
   ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < 30 && !joAsked g i) then
     ["Regulation 45/2024: a small/medium private firm may reduce the 11 % old-age share by 40 %/20 % for a first-insured Jordanian under 30 on request: not applied without the adult's sscReduction and employerEmployees"] else [])
   ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < 30 && joAsked g i && (employerOf g i).employees < 0) then

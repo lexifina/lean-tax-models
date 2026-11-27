@@ -7,7 +7,7 @@ PwC Worldwide Tax Summaries PNG (reviewed 23.9.2026, after the Income Tax Act 20
 National Budget Vol. 1 ch. 5 (the complete list of 2026 revenue measures):
 * resident companies and PEs: 30 % under ITA 2025, as in 2025 (entry 2);
 * ITA 2025 s. 14 non-resident tax (final, Schedule 1 Part 1) replaces the separate withholding taxes (entry 3):
-  dividends 15 % (2025: 17 %), interest 15 %, royalties 10 % (30 % to associates), technical fees (administrative,
+  ordinary dividends 15 % in both years, interest 15 %, royalties 10 % (30 % to associates), technical fees (administrative,
   management, technical, professional, consultancy) 15 % (management fees 2025: 17 %).
 Not modelled (listed): royalties to associates (30 %), the new kinds (insurance premiums 3 %, entertainment fees 10 %,
 annuities and natural resource amounts 15 %), the 15 % branch profits tax on PEs' notional remittances, non-resident
@@ -42,9 +42,9 @@ def unsupported26 (g : CanonGlobal) : List String :=
 
 #guard cit26.citTax { profit := 1000000 } == 300000
 #guard cit.citTax { profit := 1000000 } == 300000
--- dividends and technical fees 15 % in 2026 (2025: 17 %); interest and royalties unchanged
+-- ordinary dividends 15 % in both years; management fees 17 % in 2025
 #guard wht26.amount { kind := .dividend, amount := 1000 } == 150
-#guard wht.amount { kind := .dividend, amount := 1000 } == 170
+#guard wht.amount { kind := .dividend, amount := 1000 } == 150
 #guard wht26.amount { kind := .services, amount := 1000 } == 150
 #guard wht.amount { kind := .services, amount := 1000 } == 170
 #guard wht26.amount { kind := .interest, amount := 1000 } == 150

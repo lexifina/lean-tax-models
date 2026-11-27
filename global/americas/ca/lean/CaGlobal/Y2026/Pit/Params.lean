@@ -77,9 +77,16 @@ def fedDtcDen : Int := 11
 def cgInclusionNum : Int := 1
 def cgInclusionDen : Int := 2
 
-/-- ITA s. 146(1) "RRSP dollar limit" for 2025 = money purchase limit for 2024 ($32,490; s. 147.1(1)); s. 146(1)
-"RRSP deduction limit": 18 % of earned income. -/
+/-- ITA s.146(1) RRSP dollar limit: "the money purchase limit for the preceding year".
+CRA2026 table: "RRSP dollar limit" $33,810;2025 MP limit $33,810;2025 RRSP $32,490.
+https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html
+Page2026-10-28; SHA2562b94b219be14cd53146a87fdadc51904ee6f4d0f1b20d8cf35beea8e87eaf1ab.
+Default and original CaTax2025 module remain $32,490. The existing prior-earned-income/room
+reference convention remains; full conditions and held statute provenance-/
 def rrspDollarLimit : Int := dol 32490
+
+def rrspDollarLimitFor (year : Nat) : Int :=
+  if year == 2026 then dol 33810 else rrspDollarLimit
 def rrspPct : Int := 1800
 
 /-! ### Canada workers benefit, ITA s. 122.7 (2025 values: IDX) -/
@@ -495,10 +502,14 @@ def benefitParams (year : Nat) : YP :=
 /-- Tax year 2026 (y2026 S3; RESEARCH_ERRATA 2026-11-22 ca pit, pit): ITA s. 117 (2) (a) 14 % for
 taxation years after 2025 (lowest rate and credit rate); s. 117.1 (1) factor 0.020 (CPI Oct 2024-Sep 2025 over Oct
 2023-Sep 2024, StatCan v41690973): brackets 58,523 / 117,045 / 181,440 / 258,482, BPA 14,829 / 16,452 (taper on the
-4th and 5th brackets), CEA 1,500, age amount 9,209 above 46,432, CWB 1,666 / 2,869, phase-out 27,392 / 31,252,
+4th and 5th brackets), CEA 1,501, age amount 9,208 above 46,432, CWB 1,665 / 2,869, phase-out 27,392 / 31,251,
 secondary exemption 16,714. EI 1.63 % to 68,900 (ESDC, A); Ontario brackets 53,891 / 107,785, surtax 5,818 / 7,446,
 BPA 12,989 (indexation 1.9 %, secondary tables: B). CPP YMPE 74,600 / YAMPE 85,000 (CRA, A).
-Kept at 2025 values, not read for 2026: the other Ontario amounts (spouse, age, pension, tax reduction, OCB, OSTC), the RRSP dollar limit. -/
+OCB/OSTC payment-year limitations remain. RRSP2026 dollar cap read from CRA2026-10-28; see rrsp2026.json. -/
+-- CA owner generator update_ontario_credits.py / ontario_credits_2026.json: Ontario TA ss.9/23;
+-- CRA TD1ON E (26): spouse $11,029 / floor $1,103; age $6,342 / threshold $47,210; pension cap $1,796.
+-- Owner amounts (owners/CA/update_amounts.py, amounts2026.json): CRA indexed 2026 CEA $1,501 and age $9,208;
+-- Ontario TA ss.20/23, CRA T4127 122nd edition (2026, rev.26/05): basic reduction $300, eligible dependant $554.
 def y2026 : YP :=
   { y2025 with
     year := 2026
@@ -509,13 +520,13 @@ def y2026 : YP :=
     bpaMax := dol 16452
     bpaTaperStart := dol 181440
     bpaTaperEnd := dol 258482
-    ceaMax := dol 1500
-    ageAmount := dol 9209
+    ceaMax := dol 1501
+    ageAmount := dol 9208
     ageThreshold := dol 46432
-    cwbMaxSingle := dol 1666
+    cwbMaxSingle := dol 1665
     cwbMaxFamily := dol 2869
     cwbOutSingle := dol 27392
-    cwbOutFamily := dol 31252
+    cwbOutFamily := dol 31251
     cwbSecondaryExemption := dol 16714
     -- Y2026: EI Act s. 66.5 rate and MIE 2026; Ontario TA s. 3 / s. 48 indexation 1.9 % (B)
     eiRate := 163
@@ -526,7 +537,14 @@ def y2026 : YP :=
     onSchedule := onSched 53891 107785
     onBpa := dol 12989
     onSurtaxT1 := dol 5818
-    onSurtaxT2 := dol 7446 }
+    onSurtaxT2 := dol 7446
+    onSpouseMax := dol 11029
+    onSpouseFloor := dol 1103
+    onAgeAmount := dol 6342
+    onAgeThreshold := dol 47210
+    onPensionMax := dol 1796
+    onReductionBasic := dol 300
+    onReductionPerDependant := dol 554 }
 
 /-- The year's parameters (2022-2025; later years use 2025, earlier 2022, and the output says so). -/
 def ypFor (year : Nat) : YP :=

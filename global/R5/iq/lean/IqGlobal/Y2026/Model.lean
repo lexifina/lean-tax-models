@@ -4,58 +4,49 @@ import TaxKernel.Global2
 /-!
 # Iraq: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
-
-| 2025 family | 2026 |
-|---|---|
-| PIT | same: ITL 113/1982 arts. 12, 13 (iq pit) |
-| sales tax, income tax (companies), social security, real estate, transfer | unknown (incomplete): 2026 not read (iq 2 open) |
+Primary official sources for 2026:
+* GCT consolidated Income Tax Law No. 113 of 1982 (GCT WP page 2029),
+  Law No. 48 of 2015 (*Al-Waqai' Al-Iraqiyya* 4391), and Direct Deduction
+  Instructions No. 1 of 2007 (*Al-Waqai' Al-Iraqiyya* 4038);
+* GCT Assessment Year 2026 Guidelines (post 3593 of 6.5.2026, pp. 9, 29:
+  15 % CIT scale and Direct Deduction Instructions No. 1 of 2007 confirmed in force), GCT transfer controls post 3598
+  of 6.5.2026, and GCT circulars list (page 3382, modified 26.7.2026);
+* Worker Retirement and Social Security Law No. 18 of 2023 (*Al-Waqai'
+  Al-Iraqiyya* 4734), Real Estate Tax Law No. 162 of 1959, RCC Decision No. 36 of 1997
+  and Constitution of the Republic of Iraq (2005) art. 28 First.
 -/
 
 namespace IqGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
-set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
-def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
-  (((IqGlobal.model.families.filter fun f => [].contains f.name).flatMap fun f => f.run args g []).filter
-    fun ch => ["ضريبة الاستقطاع", "ضريبة الدخل (الشركات)", "ضريبة العقار", "ضريبة نقل ملكية العقار (المالك الناقل)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
-
-set_option linter.unusedVariables false in
-def y26StaticRaw (j : Lean.Json) : Lean.Json :=
-  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
-  | .ok r => r
-  | .error _ => j
-
-def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
-  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
-
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "4100 ضريبة العقار" =>
-    .same "PwC Iraq (Last reviewed 24.6.2026; corporate significant developments: none in the past year) property taxes: basic tax of 10 % on the annual revenue of all real estate, collected from the owner or long-term lessee, the annual revenue discounted by 10 % for expenses and maintenance (= Law 162/19 ..."
+    .same "Real Estate Tax Law 162/1959 arts. 1(6)-(7), 2(1)-(2), 4(1) (GCT legislation page 2113; no amending law in GCT circulars page 3382 of 26.7.2026): 10 % after 10 % maintenance deduction"
   | "2200 social security (employer)" =>
-    .same "PwC Iraq (Last reviewed 24.6.2026; corporate significant developments: none in the past year) individual and corporate other taxes: employer contribution 12 % (prime-category employers 25 %), employee 5 %, as modelled (Law 18/2023 art. 14)."
+    .same "Worker Retirement and Social Security Law 18/2023 arts. 14 Second (b)-(c), 15 First (*Al-Waqai' Al-Iraqiyya* 4734): permanent statute in force in 2026 (12 % / 25 % plus 8 % State share for oil-sector and foreign workers; 1x-5x minimum-wage bounds under art. 15 First)"
   | "1200 ضريبة الدخل" =>
-    .same "PwC Iraq (corporate pages last reviewed 24.6.2026): significant developments none in the past year; company income tax 15 % as in 2025 (iq 6, secondary). The family's withholding charges (ITL 113/1982 arts. 2 (2), 19 (1) (a), 21 (5)) belong to entry 1, the same law and family, and carry its evidence (hand tie)"
-  | "1100 Capital income and gains of individuals (detail) (F3)" => .replace [IqGlobal.F3Stack0.family26 (GlobalModel.ofCountry IqTax.country)]
+    .same "Income Tax Law 113/1982 arts. 2(2), 13(2), 19(1)(a), 21(5) and GCT Assessment Year 2026 Guidelines (post 3593 of 6.5.2026, p. 9: 15 % CIT rate confirmed; WHT 15 % on cross-border non-bank interest, 0 % on taxed-profit dividends)"
+  | "1100 Capital income and gains of individuals (detail) (F3)" =>
+    .replace [IqGlobal.F3Stack0.family26 (GlobalModel.ofCountry IqTax.country)]
   | "5126 ضريبة المبيعات" =>
-    .same "PwC Iraq (Last reviewed 24.6.2026; corporate significant developments: none in the past year) other taxes: services of deluxe and first-class restaurants and hotels bear 10 % sales tax (as modelled) (tied by hand: heading 5126 and the RCC decision 36/1997 statute of entry 6 read)"
-  | "4400 ضريبة نقل ملكية العقار" => .replace ((IqGlobal.model.families.filter (·.name == "4400 ضريبة نقل ملكية العقار")).map fun f =>
-      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
-          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+    .same "RCC decision 36/1997 item First (GCT legislation page 2113): permanent 10 % sales tax on hotel and restaurant services (second-class extension of Budget Law 13/2023 art. 20 First unverified for 2026 on explicit class profiles)"
+  | "4400 ضريبة نقل ملكية العقار" =>
+    .same "Income Tax Law 113/1982 art. 2(4)(a)-(b) as added by Law 48/2015 art. 1 First (*Al-Waqai' Al-Iraqiyya* 4391, GCT legislation page 2113 and transfer controls post 3598 of 6.5.2026): first IQD 50 000 000 exempt, 3/4/5/6 % at 50/100/150 million"
   | _ => .unknown
 
-set_option linter.unusedVariables false in
+def absent26 : List Absent :=
+  otherAbsent.map fun a =>
+    { a with why := a.why ++ "; 2026: Constitution of the Republic of Iraq (2005) art. 28 First; GCT legislation index (page 2113), circulars (page 3382, 26.7.2026) and 2026 Guidelines (post 3593, 6.5.2026): no wealth, inheritance/gift or general VAT law enacted." }
+
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Income Tax Law 113/1982 art. 12 allowances and art. 13 (1) scale (3/5/10/15 % at 250 000 / 500 000 / 1 000 000 IQD) as in the 1.x model: the GCT consolidated ITL page served 23.11.2026 (last edited 11.6.2023); art. 13 bis (4) routes changes through the budget law and no 2026 budget law was enacted (1/12 rule; Shafaq, secondary); GCT circulars list (26.7.2026) and PwC (13.1.2026): no 2026 change (iq pit, B)",
+    pit := .same "Income Tax Law 113/1982 arts. 6, 7(6)(a), 12, 13(1)(a), Direct Deduction Instructions 1/2007 arts. 5-8, and GCT Assessment Year 2026 Guidelines (post 3593 of 6.5.2026, p. 29): allowances (2.5M / 2.0M / 200k / 3.2M / 300k), pension exemption, and 3/5/10/15 % scale unchanged in 2026",
     families := familyYear,
-    absent := [],
-    notes := ["Iraq 2026: kernel 2.10.0 dated model; family statuses in IqGlobal/Y2026/Model.lean"],
-    keepUnsupported := false,
-    unsupported := fun args g => IqGlobal.F3Stack0.notes26 (GlobalModel.ofCountry IqTax.country) args g ++ [] ++ droppedNotes args g }
+    absent := absent26,
+    notes := ["Iraq 2026: kernel 2.10.0 dated model; primary statutory citations in IqGlobal/Y2026/Model.lean"],
+    keepUnsupported := true,
+    unsupported := fun args g => IqGlobal.F3Stack0.notes26 (GlobalModel.ofCountry IqTax.country) args g }
 
 def model : GlobalModel := IqGlobal.model.forYear plan
 
@@ -67,7 +58,7 @@ end IqGlobal.Y2026
 namespace IqGlobal
 open TaxKernel TaxKernel.Global
 
-/-- Iraq with its tax years: 2025 (the released model, unchanged) and 2026. -/
+/-- Iraq with its tax years: 2025 and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
 
 theorem dated_base : dated.base = model := rfl

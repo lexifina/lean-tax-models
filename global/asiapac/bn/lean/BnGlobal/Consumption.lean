@@ -33,9 +33,9 @@ def absent : List Absent :=
 def notes : List String := ["BN 5121: excise duty on cigarettes ($0.25 per stick) and beer ($30 per decalitre), BTTC 2012 excise column (Order text not read: B); other excisable goods listed"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 Excise duties: cigars and cigarillos ($200/kg), beedies ($120/kg) and other tobacco not computed (incomplete)"] else [])
+  (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 Excise duties: other tobacco not computed (incomplete)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine || s.good == .spirits) then ["5121 Excise duties: wine and spirits not computed (rows not read; incomplete)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic) then ["5121 Excise duties: sweetened drinks ($4 per decalitre, high sugar content; threshold not read) not computed (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic) then ["5121 Excise duties: non-alcoholic drinks not computed; applicable conditions not read (incomplete)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["5121 Excise duties: motor fuel not computed (BTTC column unclear; incomplete)"] else [])
 
 #guard absent.length == 1

@@ -82,7 +82,11 @@ withholding tables were not opened: they are a referee dataset). Provisions used
   education relief excludes the credit (when btEducation is given the credits are not claimed: reading).
 * s. 10 (2), s. 280 (1), Schedule 1 para 7 (2)(b): interest and dividends of individuals are final withholding payments
   at 10 %; Schedule 3 para 8 (fixed-deposit interest to Nu 400,000) and para 9 (dividends to Nu 300,000) exempt.
-* Schedule 3 para 13 ("Pension income": sums in an NPPF / approved fund account): pensions taken as exempt (reading).
+* Schedule 3 para 13 exempts "Any sums standing to the account of an individual" in an NPPF or Ministry-designated
+  approved pension/provident fund. Para 10 separately exempts "Income from deferred annuity scheme by an individual".
+  Section 112 treats annuity payments as interest and repayment of capital. A generic adult.pension amount does not
+  identify the arrangement or its treatment: the 2026 model leaves that component uncomputed and reports it explicitly.
+  The 2025 exemption under the old Act s. 5.3 is unchanged. Official sources and conditions
 -/
 
 def sched2026 : Schedule :=
@@ -156,20 +160,33 @@ def compute2026 (c : Canon) : Out :=
       "child credit assumes citizen parents and children below 18; education relief (btEducation) replaces the credits (s. 161, reading)",
       "rent: gross rent taken as property income; rental expenses (Rules) not modelled",
       "interest read as fixed-deposit interest (Schedule 3 para 8 exemption); savings-account interest is exempt (para 7)",
-      "pension income exempt (Schedule 3 para 13, reading); presumptive taxation of small businesses (Schedule 2) not modelled"])
+      "presumptive taxation of small businesses (Schedule 2) not modelled"] ++
+      (if c.adults.any (fun a => a.pension > 0) then
+        ["pension amounts supplied: tax not computed; Schedule 3 para 13 covers sums in NPPF or Ministry-designated approved pension/provident fund accounts; deferred annuities have a separate exemption (para 10); other annuities require the interest/capital split (s. 112). The omitted pension component is not a finding of tax exemption"]
+       else []))
 
 /- A married couple, wages 1,000,000 and 0, two children: taxable 850,000; tax 35,000 + 15,000 = 50,000; credits
 1,250 + 1,000 to the earner: 47,750. -/
 #guard (let r := person2026 1000000 0 0 0 0 0 0 0; r.1 = 850000 ∧ r.2.1 = 50000)
 #guard assignCredits [50000, 0] [1250, 1000] = [47750, 0]
 
+/-- The household aggregate convention used for each 2025 taxpayer. -/
+def share2025 (c : Canon) (x : Int) (i : Nat) : Int :=
+  if c.adults.length = 1 then x else if i = 0 then half1 x else half2 x
+
+/-- The existing individual calculation with an explicitly supplied annual dividend
+total. Used both by aggregate PIT and the global record adjustment. -/
+def personAt2025 (literal : Bool) (c : Canon) (i : Nat) (dividends : Int) : Int × Int × Int :=
+  let a := (c.adults[i]?).getD {}
+  person literal a.wages a.selfEmployment dividends (share2025 c c.rentalIncome i)
+    ((c.int? (if i = 0 then "btPF1" else "btPF2")).getD 0)
+    (if i = 0 then c.charitable else 0) (if i = 0 then (c.int? "btEducation").getD 0 else 0)
+
 def computeWith2025 (literal : Bool) (c : Canon) : Out :=
   let n := c.adults.length
-  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let pf (i : Nat) := (c.int? (if i = 0 then "btPF1" else "btPF2")).getD 0
-  let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person literal a.wages a.selfEmployment (share c.dividends i) (share c.rentalIncome i) (pf i)
-      (if i = 0 then c.charitable else 0) (if i = 0 then (c.int? "btEducation").getD 0 else 0)
+  let rs := c.adults.zipIdx.map fun (_, i) =>
+    personAt2025 literal c i (share2025 c c.dividends i)
   Out.make c "BT" "BTN" (sumInts (rs.map (·.2.1)))
     (surtaxes := [("surcharge14A", sumInts (rs.map (·.2.2)))])
     (employeeSocial := pf 0 + (if n = 2 then pf 1 else 0))

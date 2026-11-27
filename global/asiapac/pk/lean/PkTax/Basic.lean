@@ -43,7 +43,19 @@ def general : Schedule :=
 /-- Division I clause (2), proviso inserted by the Finance Act, 2025 (with the omission of Second Schedule Part I
 clause (8), the old pension exemption): "pension received by an individual from a former employer in a tax year":
 "0% of the amount" up to "rupees ten million", "5% of the amount exceeding rupees ten million". -/
+/- ITO s. 12(2A)(i): "the individual who has attained the age of seventy years shall not be charged to tax on
+pension income". The former-employer pension table says "Where the amount of pension received does not exceed rupees
+ten million: 0% of the amount" and "Where the amount of pension received exceeds rupees ten million: 5% of the amount
+exceeding rupees ten million". Under s. 12(2A)(ii), a person who "continues to work for former employer or its
+associate" is taxed under Division I clause (1) or (2), as applicable; the model input has no flag for that status.
+FBR, Income Tax Ordinance amended to 31.07.2025, tax year 2026, s. 12(2A) and First Schedule Part I Division I,
+https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf,
+SHA-256 87e66ffa92d678229ff5fc55dcf322c39df2487cb0a411aac165aa721039df74. -/
 def pensionSched : Schedule := Schedule.ofList [(0, 0), (10000000, 500)]
+def pensionTax (age : Nat) (pension : Int) : Int :=
+  if age < 70 then pensionSched.tax r219 pension else 0
+#guard pensionTax 69 10000000 = 0 ∧ pensionTax 69 10000001 = 0 ∧
+  pensionTax 69 11000000 = 50000 ∧ pensionTax 70 11000000 = 0
 
 /- The printed fixed amounts of both tables are the band sums (cumulative column checked). -/
 def cum (s : Schedule) (x : Int) : Int := s.ticks x / BP
@@ -123,7 +135,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- Division I (2): salary income (incl. pension) "exceeds seventy-five per cent of his taxable income"
   let salariedT := 4 * (p.salary + p.pension) > 3 * ti && ti > 0
   let main := (if salariedT then salaried else general).tax r219 tiRest
-  let pen := pensionSched.tax r219 p.pension
+  let pen := pensionTax p.age p.pension
   let divI := main + pen
   let derivesSalary := p.salary + p.pension > 0
   let sur := if ti > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
@@ -171,6 +183,7 @@ def compute (c : Canon) : Out :=
     (unsupported := (if c.capitalGains ≠ 0 then ["capital gains (s. 37/37A rates by holding period and acquisition date) not modelled; capitalGains ignored"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
+      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++
       ["provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def country : Country :=

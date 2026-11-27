@@ -17,6 +17,6 @@ open TaxKernel TaxKernel.Global
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
-  ["VAT not modelled: no sales-tax law is held: Law No. 37 of 2025 is the Income Tax Law (modelled under 1200) and the 2020 'Xeerarka Maaliyadda' is the public financial management regulation; the archived mof.gov.so PDFs hold only the 2020 customs tariff and valuation book", "excises not modelled: no excise text for 2025 is held (only the 2020 customs tariff schedule on mof.gov.so, not read)"]
+  ["VAT not modelled: federal sales-tax texts are held (Legislative Decree 2/1984 and MOF/OM/0089/23 Arts. 2-3); this basket does not establish liability, and applicable exemptions and 2026 authority remain unverified", "excises not modelled: no excise text for 2025 is held (only the 2020 customs tariff schedule on mof.gov.so, not read)"]
 
 end SoGlobal

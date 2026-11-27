@@ -1,4 +1,5 @@
 import JoTax.Basic
+import JoTax.InterestPayer
 
 /-! # Jordan 2026: income tax of a resident individual and the employee social security contribution
 
@@ -9,6 +10,12 @@ the indexed wage ceiling is 3,733 JOD a month for 2026 (SSC announcement, A; 3,6
 `JoTax.out` with that ceiling (the employee SSC is not deducted from taxable income in the 1.x, so only
 `employeeSocial` moves). (fifth session). -/
 
+/- Jordan owner ownjo: a household with one adult assigns all household rental income to that adult.
+ITL34/2014 amended38/2018 art3(a)(6): "الدخل من تأجير عقارات واقعة في المملكة والدخل من الخلو والمفتاحية".
+No spouse exists to take the second half; the two-adult allocation convention is retained. Both2025/2026.
+Held official ISTD Arabic page1, captured2026-11-20/footer2026-11-16:
+https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل;SHA256087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. -/
+
 namespace JoGlobal.Y2026.Pit
 open TaxKernel JoTax
 
@@ -17,8 +24,9 @@ def ssc2026 : Contribution := Contribution.flatCapped "SSC old age + unemploymen
 
 def out26 (c : Canon) : Out :=
   let rent := c.rentalIncome
-  let g1 := grossOf c.adult1 (half1 rent)
-  let g2 := match c.adult2? with | some a => grossOf a (half2 rent) | none => 0
+  let (ordinaryInterest1, ordinaryInterest2) := JoTax.InterestPayer.ordinaryShares c
+  let g1 := grossOf c.adult1 (if c.adult2?.isSome then half1 rent else rent) + ordinaryInterest1
+  let g2 := (match c.adult2? with | some a => grossOf a (half2 rent) | none => 0) + ordinaryInterest2
   let (e1, e2) := exemptions c g1 g2
   -- art. 9 (ج): an unused exemption of one spouse passes to the other (total within 23,000)
   let u1 := pos (e1 - g1)
@@ -27,16 +35,16 @@ def out26 (c : Canon) : Out :=
   let ti2 := if c.isCouple then pos (g2 - e2 - u1) else 0
   let tax := taxOn ti1 + taxOn ti2
   let nc := nationalContribution ti1 + nationalContribution ti2
-  let intTax := pos c.interest * 5 / 100
+  let intTax := pos (JoTax.InterestPayer.finalAmount c) * 5 / 100
   let w5 := (c.bool? "w5Contrib").getD true
   let ss := sumInts (c.adults.map fun a => (if w5 then ssc2026 else ssc).amount a.wages)
   Out.make c "JO" "JOD" (tax + intTax) (surtaxes := [("nationalContribution", nc)]) (employeeSocial := ss)
     (detail := [Out.d "taxableIncome" (ti1 + ti2), Out.d "taxOnTaxable" tax, Out.d "interestFinalWHT" intTax,
       Out.d "exemptions" (e1 + e2)])
     (unsupported := ["art. 9 (أ) (3) expense exemptions (up to 1,000 + 1,000 + 3,000 against invoices) not claimed",
-      "SSC wage ceiling: 2026 indexed 3,733 JOD/month (SSC statement on the 2026 ceiling); members insured before 15/10/2009 have their own indexed ceiling (art. 20 (ج)): not modelled",
+      "SSC wage ceiling: 2026 indexed 3,733 JOD/month (SSC statement on the 2026 ceiling); historical caps under art. 20 (ج) not modelled; qualifying coverage dates and prior wage bases require verified facts",
       "rental income taken gross (expenses not modelled); dividends of excepted sectors (banks, telecoms …) not separated",
-      "self-employed social security (voluntary/optional schemes) not modelled"])
+      "self-employed social security (voluntary/optional schemes) not modelled"] ++ JoTax.InterestPayer.notes c)
 
 def k26 : Country :=
   { JoTax.country with

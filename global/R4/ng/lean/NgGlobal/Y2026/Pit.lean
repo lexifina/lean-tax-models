@@ -13,7 +13,13 @@ read):
 * s. 58 and Fourth Schedule: "(a) First N800,000 at 0% ; (b) Next N2,200,000 at 15% ; (c) Next N9,000,000 at 18% ;
   (d) Next N13,000,000 at 21% ; (e) Next N25,000,000 at 23% ; and (f) Above N50,000,000 at 25%."
 * s. 162 (1) (t): exempt "income of a person from an employment where such person earns gross income of national
-  minimum wage or less from such employment" (same input `ngMinWageMonthly` as the 2025 model).
+  minimum wage or less from such employment". The current LIRS gazette s. 202 defines the extant wage by
+  the National Minimum Wage (Amendment) Act 2024; the NASS print instead names Cap. N61 (version discrepancy logged).
+  Official enacted-law publication: "the lowest-earning workers will now earn at least N70,000 a month"
+  (President, 4 August 2024, https://statehouse.gov.ng/president-tinubus-broadcast-on-the-nationwide-protest/,
+  SHA256 fa2a4c8f616dfc9e0870a321ed8c43e86cda48a0cd8d1fd6a2cecef0d98da237).
+  NSIWC 30 September 2024 implementation circular, full evidence
+  This non-indexed 2024 amount remains the parameter for 2026 under the read extant-wage provision; later wage amendments unread.
 The employee pension (8 %, PRA 2014 s. 4, unchanged) stays deductible (s. 30 (2) (a) (iii)). Annual rent paid: optional
 input `ngRentPaid` (household, split as rental income). -/
 
@@ -26,10 +32,15 @@ def sched26 : Schedule :=
 def rentReliefPct : Int := 2000
 def rentReliefMax : Int := 500000
 
+/-- 2026 extant statutory wage: "at least N70,000 a month" (official publication quoted above). -/
+def minimumWageMonthly2026 : Int := 70000
+
 /-- (tax, chargeable income, total income, pension) of one person. -/
-def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) : Int × Int × Int × Int :=
-  let pen := NgTax.pension.amount a.wages
-  let exempt := NgTax.earnsMinWageOrLess nmw a
+def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryOfficer : Bool := false) (praArmedForcesMember : Bool := false) : Int × Int × Int × Int :=
+  -- PRA2014 s5(1)(a): explicit Nigerian Armed Forces membership, independent of the wage-PIT flag.
+  -- Assented official source and both-year qualifications: owners/NG/PRA_HELD_REVIEW.md.
+  let pen := if praArmedForcesMember then 0 else NgTax.pension.amount a.wages
+  let exempt := (militaryOfficer && decide (a.wages > 0)) || NgTax.earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
   let total := pos (empIncome + a.selfEmployment + rental)
   let relief := min rentReliefMax (NgTax.pct rentReliefPct (pos rent))
@@ -39,18 +50,23 @@ def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) : Int × I
 def out26 (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let nmw := c.int? "ngMinWageMonthly"
+  let nmw := some minimumWageMonthly2026
   let rent := c.int? "ngRentPaid"
-  let rs := (c.adults.zip (List.range n)).map fun (a, i) => person nmw (share (rent.getD 0) i) a (share c.rentalIncome i)
+  -- NTA2025 LIRS163(1)(u)/NASS162(1)(u): "wages and salaries of military officers".
+  -- Each flag states that adult's officer class and wage/salary income, from 1 January2026.
+  -- National rule; both official source URLs/hashes/conditions: owners/NG/MILITARY_OFFICER.md.
+  let officers := (arrField c.raw "adults").toList.map (fun j => boolField j "ngMilitaryOfficer")
+  let members := (arrField c.raw "adults").toList.map (fun j => boolField j "ngPraArmedForcesMember")
+  let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
+    person nmw (share (rent.getD 0) i) a (share c.rentalIncome i) ((officers[i]?).getD false) ((members[i]?).getD false)
   Out.make c "NG" "NGN" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "totalIncome" (sumInts (rs.map (·.2.2.1))),
       Out.dStr "law" "Nigeria Tax Act 2025 (from 1 January 2026; PITA repealed)"])
-    (unsupported := (if nmw.isNone && c.adults.any (·.wages > 0) then ["NTA 2025 s. 162 (1) (t) (employment income of a person earning the National Minimum Wage or less is exempt) needs ngMinWageMonthly; not applied"] else []) ++
-      (if rent.isNone then ["NTA 2025 s. 30 (2) (a) (vi) rent relief (20 % of annual rent paid, max N500,000) needs ngRentPaid; not applied"] else []) ++ [
+    (unsupported := (if members.any id then ["PRA2014 s5(1)(a): declared Nigerian Armed Forces member has no compulsory scheme contribution; s4(7) voluntary contributions not represented"] else []) ++ (if officers.any id then ["Military-officer wages/salaries exemption applied per adult (NTA2025 LIRS163(1)(u)/NASS162(1)(u)); PRA Nigerian membership is a separate ngPraArmedForcesMember fact"] else []) ++ (if rent.isNone then ["NTA 2025 s. 30 (2) (a) (vi) rent relief (20 % of annual rent paid, max N500,000) needs ngRentPaid; not applied"] else []) ++ [
       "National Housing Fund and NHIS contributions, owner-occupied mortgage interest and life insurance premiums (NTA 2025 s. 30 (2) (a) (i), (ii), (iv), (v)) not modelled",
       "interest and dividends: withholding tax (Withholding Regulations 2024, continued by NTA s. 198 (b)); excluded",
       "pensions and chargeable gains of individuals (NTA Part VIII) not modelled",
-      "pension contribution applied to total wages (PRA 'monthly emoluments' = basic + housing + transport)"])
+      "PRA2014 s120 monthly emoluments are contract-defined total, not less than basic salary plus housing and transport; ordinary estimate uses total wages; actual payments, employer count and voluntary contributions not represented"])
 
 /-- `computeWith` is set too: a `{ c with compute }` update keeps the old default `computeWith` closure. -/
 def k26 : Country :=
@@ -87,9 +103,12 @@ is capped at N500,000: 330,000 + 1,100,000 x 18 % = 528,000; N2,000,000 rent: re
 #guard (person none 0 (NgTax.adultW 5000000) 0).1 = 618000
 #guard (person none 3000000 (NgTax.adultW 5000000) 0).1 = 528000
 #guard (person none 2000000 (NgTax.adultW 5000000) 0).1 = 546000
-/- Minimum-wage exemption (input 70,000 a month). -/
+/- Direct parameter helper: N70,000 a month; country year supplies the statutory amount. -/
 #guard (person (some 70000) 0 (NgTax.adultW 840000) 0).1 = 0
 /- Top band: 60,000,000 of self-employment income: 10,430,000 + 10,000,000 x 25 %. -/
 #guard (person none 0 { age := 40, wages := 0, selfEmployment := 60000000, pension := 0 } 0).1 = 12930000
+
+#guard (out26 { id := "statutory-minimum-2026", adults := [NgTax.adultW 840000] }).incomeTax = 0
+#guard (out26 { id := "ordinary-above-minimum-2026", adults := [NgTax.adultW 1000000] }).incomeTax = 18000
 
 end NgGlobal.Y2026.Pit

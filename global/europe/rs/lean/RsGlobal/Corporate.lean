@@ -34,7 +34,13 @@ def citStatute : String := "Zakon o porezu na dobit pravnih lica čl. 39 (15 %)"
 /-- Zakon o porezu na dobit pravnih lica čl. 40 (20 %; 25 % to listed tax havens) -/
 def p6wht : Wht :=
   { name := "withholding tax on payments abroad", rules := [
-    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 (20 %; 25 % to listed tax havens)" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 (20 %; 25 % to listed tax havens)" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 (20 %; 25 % to listed tax havens)" }] }
+    { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 st. 1 t. 1 (20 % WHT on dividends paid to non-resident legal entity)" },
+    { kind := .dividend, toCompany := some false, minStakeBp := 0, rateBp := 1500, statute := "Zakon o porezu na dohodak građana čl. 8, 61, 64, 99 st. 1 t. 3 (15 % WHT on dividends paid to non-resident individual)" },
+    { kind := .interest, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 st. 1 t. 3 (20 % WHT on interest paid to non-resident legal entity; 25 % to preferential tax jurisdictions per st. 4)" },
+    { kind := .interest, toCompany := some false, minStakeBp := 0, rateBp := 1500, statute := "Zakon o porezu na dohodak građana čl. 8, 61, 64, 99 st. 1 t. 3 (15 % WHT on interest paid to non-resident individual; dinar deposits & state/NBS bonds exempt per čl. 65)" },
+    { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 (20 %; 25 % to listed tax havens)" },
+    { kind := .rent, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "Zakon o porezu na dobit pravnih lica čl. 40 st. 1 t. 4 (20 % WHT on rent/sublease of immovable & movable property in RS paid to non-resident legal entity; 25 % to preferential tax jurisdictions per st. 4)" },
+    { kind := .rent, toCompany := some false, minStakeBp := 0, rateBp := 1500, statute := "Zakon o porezu na dohodak građana čl. 65v, 65g (20 % on 75 % = 15 % effective WHT on rental income paid to non-resident individual)" }] }
 
 /-- Zakon o porezu na dobit pravnih lica čl. 40 (withholding) -/
 def p8wht2 : Wht :=
@@ -60,7 +66,7 @@ def notes : List String := ["RS 1200: Paragraf consolidated text, current at fet
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  (if g.entity == .company && g.company.interestExpense > 0 then ["thin capitalization (Zakon o porezu na dobit pravnih lica čl. 62: 4:1 related-party debt-to-equity limit, 10:1 for banks/financial leasing) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company then ["1200 withholding: EU parent-subsidiary / interest-royalty exemptions and the higher tax-haven rates not modelled"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as the listed consulting/audit services; the 25 % tax-haven rate is not applied"] else [])
@@ -72,5 +78,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
 #guard p8wht2.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
 #guard p8wht2.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 20000
+#guard p6wht.amount { kind := .rent, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
+#guard p6wht.amount { kind := .rent, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
+#guard p6wht.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
+#guard p6wht.amount { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
 
 end RsGlobal.Corporate

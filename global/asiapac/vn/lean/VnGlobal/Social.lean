@@ -23,7 +23,8 @@ facts, uniform across the workforce. Partial periods and salary floors are not
 resolved by this profile. -/
 def ordinaryAssessment2025 (g : CanonGlobal) : Bool :=
   let region := (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0
-  g.year == 2025 && region >= 1 && region <= 4
+  g.year == 2025 && region >= 1 && region <= 4 &&
+    (g.entity != .company || (g.raw.getObjValAs? Bool "vnEmployerOrdinaryInsured").toOption.getD true)
 
 /-- Decree 74/2024 art.3(1), effective 1 July 2024 under art.5:
 https://vanban.chinhphu.vn/?pageid=27160&docid=210536 .

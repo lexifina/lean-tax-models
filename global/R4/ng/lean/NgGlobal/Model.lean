@@ -17,7 +17,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry NgTax.country) with
-    families := [vat, corporate, stampConveyance, tet, itf, nsitf, nhia, divWht] ++ [NgGlobal.F3Company5.family25], unsupported := fun a g => unsupported a g ++ NgGlobal.F3Company5.notes25 g,
+    families := [vat, corporate, stampConveyance, tet, itf, nsitf, divWht] ++ [NgGlobal.F3Company5.family25], unsupported := fun a g => unsupported a g ++ NgGlobal.F3Company5.notes25 g,
     notes := ["Nigeria 2025 (R4): -"] } : GlobalModel).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

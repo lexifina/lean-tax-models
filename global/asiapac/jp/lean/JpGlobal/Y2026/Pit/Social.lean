@@ -102,6 +102,15 @@ def koyoRateY (y : Int) (month : Nat) : Int :=
   else if y = 2023 then (if month ≤ 3 then 500 else 600)
   else koyoRate month
 
+/-- Final statutory business class; official FY2024/25/26 employee special-rate increment.
+    General-rate exceptions are classified as general by the supplied final facts.
+    Owner generator input-/
+def koyoBusinessRateY (y : Int) (month : Nat) (businessClass : String) : Int :=
+  koyoRateY y month +
+    (if (y == 2025 || y == 2026) &&
+      (businessClass == "agriculture_forestry_fishery_sake" || businessClass == "construction")
+     then 100 else 0)
+
 structure SocialOut where
   kenpoStd : Int
   kouseiStd : Int
@@ -120,15 +129,39 @@ def monthPay (w : Int) (m : Nat) : Int := if m = 12 then w - 11 * (w / 12) else 
 /-- The employee contributions of one person for 2025: `w` annual wages, `age` on 31 December 2025 (used for the
 whole year). Health insurance up to 74 (from 75 the 後期高齢者医療制度), 介護 40–64 (介護保険法第9条第2号), 厚生年金
 under 70 (厚生年金保険法第9条). -/
-def social (w age : Int) (y : Int := 2025) : SocialOut :=
-  if !insuredEmployee w then { kenpoStd := 0, kouseiStd := 0, health := 0, pension := 0, koyo := 0 } else
+/- Owner JP supplementary generator: owners/JP/profile_patch.json.
+HealthInsuranceAct3/40/160/161; PensionAct9/20/81/82; EmploymentInsuranceAct4.
+Osaka official R8_27osaka.pdf: March2026 health10.13%, with care11.75%;
+April2026 support0.23%, employee half. Jan-Feb use R7 Osaka10.24%/11.83%.
+The full-time-officer fact attests ordinary insured remunerated status, no
+concurrent employee capacity, constant full-year regular pay and no bonuses.
+The supplied prefecture is the insured establishment's prefecture. -/
+def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : String := "") : SocialOut :=
+  let officer := y == 2026 && fullTimeOfficer
+  let insured := if officer then decide (w > 0) else insuredEmployee w
+  -- EmploymentInsuranceAct4-6: final ordinary membership is independent of health eligibility.
+  -- Missing/unknown status retains the existing coverage convention. Full-time officers
+  -- attest no concurrent worker capacity and retain their separate existing profile.
+  let employmentInsured := if officer then false
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "insured" then decide (w > 0)
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "excluded" then false
+    else insured
+  let koyo := if !employmentInsured then 0 else
+    months.foldl (fun acc m => acc + rhd (monthPay w m * koyoBusinessRateY y m employmentBusinessClass) 100000) 0
+  if !insured then { kenpoStd := 0, kouseiStd := 0, health := 0, pension := 0, koyo } else
   let hs := kenpoStd w
   let ps := kouseiStd w
   let kaigo := decide (40 ≤ age ∧ age ≤ 64)
   let health := if age ≥ 75 then 0 else
-    months.foldl (fun acc m => acc + rhd (hs * healthRateY y m kaigo) 200000) 0
+    months.foldl (fun acc m =>
+      if y == 2026 && prefecture == "Osaka" then
+        let rate := if m <= 2 then (if kaigo then 11830 else 10240)
+          else (if kaigo then 11750 else 10130)
+        -- Separate printed health/care and support half-amounts; payroll deduction note1.
+        acc + rhd (hs * rate) 200000 +
+          (if m >= 4 then rhd (hs * 230) 200000 else 0)
+      else acc + rhd (hs * healthRateY y m kaigo) 200000) 0
   let pension := if age ≥ 70 then 0 else 12 * rhd (ps * 18300) 200000
-  let koyo := months.foldl (fun acc m => acc + rhd (monthPay w m * koyoRateY y m) 100000) 0
   { kenpoStd := hs, kouseiStd := ps, health, pension, koyo }
 
 /-- **`--oecd` only (convention mode; the statute is `social` above).** The OECD Taxing Wages arithmetic for Japan,

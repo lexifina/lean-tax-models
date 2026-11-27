@@ -7,7 +7,11 @@ import TaxKernel.Global2
 HKD 550,000, 8 % on the next HKD 250,000 and 12 % on the remainder (official RVD schedule: https://www.rvd.gov.hk/en/progressive_rating_system.html).
 The model treats `home` as domestic; ambiguous realEstate / land kinds retain 5 %. The 2025/26 first-quarter rate concession and 2026/27
 first-two-quarter concessions follow the official RVD calculator; the 2025/26 ceiling is HKD 500 per property (Budget Support Measures: https://www.budget.gov.hk/2025/eng/budget46.html).
-Government Rent (Cap. 515) 3 % of rateable value; both use the annual value (`annualValue`). Stamp Duty Ordinance Sch. 1 head 1 (1AAB) Scale 2 (from 2024-02-28
+Government Rent (Cap. 515) 3 % of rateable value; both use the annual value (`annualValue`). Stamp Duty Ordinance s. 18A: any fraction of $1 in the duty is reckoned as $1;
+IRO official historical rate table https://www.ird.gov.hk/eng/pdf/sd_pty_rates.pdf,
+Last-Modified 29 May 2026, note (iii): "where the stamp duty calculated includes a
+fraction of $1, round-up the duty to the nearest $1" (effective from 1 July 1998;
+unchanged for both 2025 and 2026). Stamp Duty Ordinance Sch. 1 head 1 (1AAB) Scale 2 (from 2024-02-28
 for all buyers; 2025-02-26: $100 up to $4 m): `avd`, with the marginal relief bands.
 Session 11 (year in force): IRD "AVD" FAQ (copy of 2025-01-06 and 2025-06-30):
 Scale 2 for instruments executed from 22 February 2023 and before 26 February 2025: up to $3,000,000 $100; to $3,528,240
@@ -66,12 +70,12 @@ def fam0 : Family :=
 
 /-- Ad valorem stamp duty, Scale 2 (whole-amount rates with marginal relief), from 2025-02-26. -/
 def avd (p : Int) : Int :=
-  if p ≤ 4000000 then 100 else if p ≤ 4323780 then 100 + (p - 4000000) / 5
-  else if p ≤ 4500000 then divR .down (150 * p) BP else if p ≤ 4935480 then 67500 + (p - 4500000) / 10
-  else if p ≤ 6000000 then divR .down (225 * p) BP else if p ≤ 6642860 then 135000 + (p - 6000000) / 10
-  else if p ≤ 9000000 then divR .down (300 * p) BP else if p ≤ 10080000 then 270000 + (p - 9000000) / 10
-  else if p ≤ 20000000 then divR .down (375 * p) BP else if p ≤ 21739120 then 750000 + (p - 20000000) / 10
-  else divR .down (425 * p) BP
+  if p ≤ 4000000 then 100 else if p ≤ 4323780 then 100 + divR .up (p - 4000000) 5
+  else if p ≤ 4500000 then divR .up (150 * p) BP else if p ≤ 4935480 then 67500 + divR .up (p - 4500000) 10
+  else if p ≤ 6000000 then divR .up (225 * p) BP else if p ≤ 6642860 then 135000 + divR .up (p - 6000000) 10
+  else if p ≤ 9000000 then divR .up (300 * p) BP else if p ≤ 10080000 then 270000 + divR .up (p - 9000000) 10
+  else if p ≤ 20000000 then divR .up (375 * p) BP else if p ≤ 21739120 then 750000 + divR .up (p - 20000000) 10
+  else divR .up (425 * p) BP
 def avdF : Family :=
   { name := "4400 ad valorem stamp duty", covers := [.transactions],
     run := fun _ g _ => (g.purchases.filter (·.kind.isRealEstate)).zipIdx.map fun (p, i) =>
@@ -80,8 +84,8 @@ def avdF : Family :=
 /-- Scale 2 for instruments executed before 26 February 2025 (from 22 February 2023): IRD AVD FAQ, captures 2025-01-06 and
 2025-06-30. Above $4,500,000 the two scales are the same. -/
 def avd24 (p : Int) : Int :=
-  if p ≤ 3000000 then 100 else if p ≤ 3528240 then 100 + (p - 3000000) / 10
-  else if p ≤ 4500000 then divR .down (150 * p) BP else avd p
+  if p ≤ 3000000 then 100 else if p ≤ 3528240 then 100 + divR .up (p - 3000000) 10
+  else if p ≤ 4500000 then divR .up (150 * p) BP else avd p
 /-- The date of purchase `i` (`"date"` on the input record), as yyyymmdd. -/
 def purDay (g : CanonGlobal) (i : Nat) : Option Nat :=
   AdvanceTax.dayOfRecord ((arrField g.raw "purchases").toList.getD i Lean.Json.null)

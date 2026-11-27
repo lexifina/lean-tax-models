@@ -17,9 +17,9 @@ theorem month_250k : divR .down (monthly.ticks 250000) BP = 39430 := by decide
 theorem zero_band : iutsMonth abatOrdinary 0 43000 = 0 ∧ iutsMonth abatOrdinary 0 43200 > 0 := by decide
 
 /-- F1: the family reduction is a share of the tax (8-14 %), so it is worth most to the highest earners: four charges
-save 14 % of the tax, 718 F a month at a 100 000 F wage and 45 420 F a month at 2 000 000 F. -/
+save 14 % of the tax, 718 F a month at a 100 000 F wage and 47 730 F a month at 2 000 000 F. -/
 theorem charges_regressive :
     iutsMonth abatOrdinary 0 100000 - iutsMonth abatOrdinary 4 100000 = 718 ∧
-    iutsMonth abatOrdinary 0 2000000 - iutsMonth abatOrdinary 4 2000000 = 45420 := by decide
+    iutsMonth abatOrdinary 0 2000000 - iutsMonth abatOrdinary 4 2000000 = 47730 := by decide
 
 end BfTax

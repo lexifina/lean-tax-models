@@ -2,7 +2,7 @@ import TaxKernel.Global2
 import R5Common
 
 /-!
-# Türkiye 2025: motorlu taşıtlar vergisi (MTV, 5200) on cars
+# Türkiye 2025: motorlu taşıtlar vergisi (MTV, 5200) on cars, motorcycles, minibuses and buses
 
 Law 197 (Motorlu Taşıtlar Vergisi Kanunu) art. 5 (I) tariff for cars registered from 1/1/2018 (by engine size, vehicle
 value and age) and provisional art. 8 (I/A) tariff for cars registered up to 31/12/2017 (by engine size and age), amounts
@@ -11,10 +11,10 @@ for 2025 as revalued by 43,93 % (VUK General Communiqué 574) and announced in *
 . Age bands 1-3, 4-6, 7-11, 12-15, 16+ years; value bands "not exceeding" (upper bound
 included). Payer: the registered owner (art. 3).
 Model: cars (`vehicleKind` "car") with `engineCcm`, `firstRegYear`, and for 2018+ cars `value`; the law's age counts the
-model year as year 1: model year taken = `firstRegYear` (kernel age 0-2 = 1-3 yaş); the (I) tariff's "taşıt değeri" (value
-at first registration, revalued) taken as the asset `value`; months held pro rata (the law charges by half-year
-instalments: not modelled). Electric cars: see the section "Electric cars";
-(II) tariff vehicles: no rule (listed). motorcycles added (I) tariff part 2 (100-250 / 251-650 / 651-1200 / 1201+ cm³ by age; none below 100 cm³). (communiqué text read; it prints the statutory tariffs).
+model year as year 1: model year taken = `firstRegYear` only when an input confirms equality (kernel age 0-2 = 1-3 yaş);
+the (I) tariff's "taşıt değeri" taken as asset `value` only when confirmed to be the initial taxable value;
+only full-year liability is computed because the law uses half-year periods rather than monthly proration. Electric cars: see the section "Electric cars";
+(II) tariff minibuses and buses: five printed seat/age rows, with solely electric vehicles at 25%; other (II)/(IV) classes remain unread. motorcycles added (I) tariff part 2 (100-250 / 251-650 / 651-1200 / 1201+ cm³ by age; none below 100 cm³). (communiqué text read; it prints the statutory tariffs).
 -/
 
 namespace TrGlobal
@@ -284,14 +284,77 @@ def mtvMEV : List VehicleTax :=
 
 #guard mtvMEV.length == 5
 
-def mtv : List VehicleTax := mtvEV ++ mtvMEV ++ [mtvM0, mtvM1, mtvM2, mtvM3, mtvM4, mtvI1, mtvI2, mtvI3, mtvI4, mtvI5, mtvI6, mtvI7, mtvI8, mtvI9, mtvI10, mtvI11, mtvI12, mtvI13, mtvI14, mtvI15, mtvI16, mtvI17, mtvI18, mtvI19, mtvI20, mtvIA1, mtvIA2, mtvIA3, mtvIA4, mtvIA5, mtvIA6, mtvIA7, mtvIA8, mtvIA9]
+/-! Tariff (II), Law 197 arts. 2 and 6: minibuses have 9–17 seats including
+the driver, buses at least 18. Solely electric vehicles pay 25% of their row.
+GİB MTV General Communiqué Serial 57 art. 4(2), in force 1/1/2025:
+https://www.resmigazete.gov.tr/eskiler/2024/12/20241230M2-6.htm
+SHA-256 846853c995d08ed6b59b8645080e9d87be49f83b8298d849553134c80cec5d4b.
+Amounts below follow “1 - 6 yaş”, “7 - 15 yaş”, “16 ve yukarı yaş”.
+Input `seats` is usable only with `trMtvSeatsIncludeDriverConfirmed`, because
+the generic vehicle contract does not specify whether the driver is counted.
+Full source and condition ledger-/
+def mtvIINonElectricFuels : List VehicleFuel :=
+  [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng]
 
-def vehicles : Family := vehicleTaxFamily "motorlu taşıtlar vergisi" mtv
+def mtvIIRow (kind : String) (seatLo seatHi a b c : Int) (row : String) : VehicleTax :=
+  { name := "motorlu taşıtlar vergisi", kinds := [kind], fuels := mtvIINonElectricFuels,
+    when := [(.seats, seatLo, seatHi)],
+    parts := [(.age, QtyTable.ofCeilings [(5, a), (14, b)] c)],
+    statute := s!"Law 197 arts. 2, 3, 6 (II), 10; MTV General Communiqué No. 57 art. 4(2): {row}" }
+
+def mtvIIordinary : List VehicleTax :=
+  [mtvIIRow "minibus" 8 17 5780 3817 1862 "1) Minibüs: 5.780 / 3.817 / 1.862 TL",
+   mtvIIRow "bus" 17 25 14603 8720 3817 "3) Otobüs, 25 kişiye kadar: 14.603 / 8.720 / 3.817 TL",
+   mtvIIRow "bus" 25 35 17513 14603 5780 "26-35 kişiye kadar: 17.513 / 14.603 / 5.780 TL",
+   mtvIIRow "bus" 35 45 19489 16530 7707 "36-45 kişiye kadar: 19.489 / 16.530 / 7.707 TL",
+   mtvIIRow "bus" 45 VehicleTax.noBound 23381 19489 11666 "46 kişi ve yukarısı: 23.381 / 19.489 / 11.666 TL"]
+
+def mtvIIelectric : List VehicleTax :=
+  mtvIIordinary.map fun r =>
+    let st := r.statute ++ "; Law 197 art. 6: solely electric minibus/bus at 25% of its (II) row"
+    { r with fuels := [VehicleFuel.electric], multiplierBp := 2500, statute := st }
+
+#guard mtvIIordinary.length == 5 && mtvIIelectric.length == 5
+#guard (QtyTable.ofCeilings [(5, 5780), (14, 3817)] 1862).amount 0 == 5780
+#guard (QtyTable.ofCeilings [(5, 23381), (14, 19489)] 11666).amount 15 == 11666
+
+def mtv : List VehicleTax := mtvEV ++ mtvMEV ++ mtvIIelectric ++ mtvIIordinary ++ [mtvM0, mtvM1, mtvM2, mtvM3, mtvM4, mtvI1, mtvI2, mtvI3, mtvI4, mtvI5, mtvI6, mtvI7, mtvI8, mtvI9, mtvI10, mtvI11, mtvI12, mtvI13, mtvI14, mtvI15, mtvI16, mtvI17, mtvI18, mtvI19, mtvI20, mtvIA1, mtvIA2, mtvIA3, mtvIA4, mtvIA5, mtvIA6, mtvIA7, mtvIA8, mtvIA9]
+
+/- Law 197 art. 2(18): "Yaş: Motorlu taşıtlarda model yılına göre geçen
+süredir. Bu süre takvim yılı itibarıyla tespit edilir." The shared vehicle
+age attribute instead uses firstRegYear, so the input must confirm equality.
+Art. 2(20)/5 also requires the initial taxable value for a 2018+ car. Arts.
+3, 4 and 7-9 require a liable non-exempt owner and annual facts. -/
+/- Q15 (2026-11-27): each condition below is read as met unless the input states it false. Art. 3 makes the
+registered owner the taxpayer and a vehicle listed among an entity's assets is that entity's; art. 4 exemptions are
+exceptions that need a stated fact; art. 2(18) counts age by model year and `firstRegYear` is the only year a row
+states; art. 5 value is the stated `value`; `months == 12` is the full year (art. 9). -/
+def mtvFactsReady (g : CanonGlobal) : Bool :=
+  boolField g.raw "trMtvModelYearEqualsFirstRegistrationConfirmed" true &&
+    boolField g.raw "trMtvOwnerConfirmed" true &&
+    boolField g.raw "trMtvNoArticle4ExemptionConfirmed" true &&
+    boolField g.raw "trMtvFullYearLiabilityConfirmed" true &&
+    (!(g.vehicles.any (fun v => v.kind == "minibus" || v.kind == "bus")) ||
+      boolField g.raw "trMtvSeatsIncludeDriverConfirmed" true) &&
+    g.vehicles.all (fun v => v.months == 12 && v.fuel != .unknown) &&
+    (!(g.vehicles.any (fun v => v.kind == "car" && v.firstRegYear >= 2018)) ||
+      boolField g.raw "trMtvInitialTaxValueConfirmed" true)
+
+/-- Law 197 art. 5 assigns one tariff row per vehicle. The family selects one charge
+for each vehicle; electric-specific rows precede the ordinary rows in `mtv`. -/
+def mtvConfirmedFamily (ts : List VehicleTax) : Family :=
+  let f := vehicleTaxFamily "motorlu taşıtlar vergisi" ts true
+  { f with run := fun args g prev =>
+      if mtvFactsReady g then f.run args g prev else [] }
+
+def vehicles : Family := mtvConfirmedFamily mtv
 
 def vehiclesUnsupported (g : CanonGlobal) : List String :=
-  vehicleTaxUnknown "motorlu taşıtlar vergisi" mtv g ++ vehicleTaxUnmatched "motorlu taşıtlar vergisi" mtv g
-  ++ (if g.vehicles.isEmpty then [] else
-      ["MTV: model year taken as the first-registration year; (I) tariff value taken as the asset value; motorcycles by the (I) tariff part 2 (age from the first-registration year); only-electric cars from 2018 at 25 % of the row matched by engineKw (art. 5 fourth paragraph); only-electric motorcycles at 25 % of the part 2 row matched by engineKw (art. 5 fifth paragraph); (II) tariff vehicles not computed"])
+  if g.vehicles.isEmpty then [] else if !mtvFactsReady g then
+    ["MTV: registered owner, fuel class, driver-inclusive seat count for minibuses/buses, no Art. 4 exemption, model year equal to first-registration year, initial car tax value and full-year liability not all confirmed; not computed (Law 197 arts. 2-5, 7-9)"]
+  else
+    vehicleTaxUnknown "motorlu taşıtlar vergisi" mtv g ++ vehicleTaxUnmatched "motorlu taşıtlar vergisi" mtv g ++
+      ["MTV: confirmed model year equals first-registration year; (I) tariff value is the confirmed initial taxable value; full-year liability; motorcycles by the (I) tariff part 2; only-electric cars and motorcycles at 25 % of the applicable row; (II) tariff minibuses/buses computed by stated seat class and fuel; other (II)/(IV) classes not computed"]
 
 #guard (QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499).amount 0 == 4834
 #guard (QtyTable.ofCeilings [(2, 28142), (5, 21677), (10, 12734), (14, 7577)] 2982).amount 3 == 21677

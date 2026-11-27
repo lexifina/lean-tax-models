@@ -5,9 +5,9 @@ import TaxKernel.Global2.MultiYear
 
 (DGI circular on the LF 2026): 0,1 % stays the common rate; where a
 taxpayer holds property worth over FCFA 500 million in total, 0,2 % on the slice 500 million - 1 billion and 0,3 %
-above 1 billion. Reading: the household is the taxpayer; the slices apply to the cumulative declared value
-of its land and buildings, each asset taking its slices in the order the entity lists them (the total equals the
-schedule on the total value). Rounded down to the franc on each asset. -/
+above 1 billion. Household assets use the declared adult owner; company assets share the company taxpayer. Each
+owner's assets take slices in input order. Rounded down to the franc on each asset. Property eligibility and
+exemptions require further facts. -/
 
 namespace CmGlobal.Y2026
 open TaxKernel TaxKernel.Global
@@ -21,18 +21,37 @@ def foncierStatute26 : String :=
 
 def foncierKinds : List AssetKind := [.home, .realEstate, .land]
 
+/-- A household property owner must identify a valid adult; omitted person defaults to adult 0. -/
+def propertyOwnerUnknown (g : CanonGlobal) : Bool :=
+  g.entity != .company && (g.assets.zipIdx).any (fun (a, i) =>
+    foncierKinds.contains a.kind &&
+      (decide (g.household.adults.length ≤ a.person) ||
+        match (assetJson g i).getObjVal? "person" with
+        | .error _ => false
+        | .ok (.num n) => decide (n.mantissa < 0) || n.mantissa % (10 : Int) ^ n.exponent != 0
+        | _ => true))
+
+def propertyOwnerNotes (g : CanonGlobal) : List String :=
+  if propertyOwnerUnknown g then
+    ["2026 property tax not computed: a household asset owner index is invalid or has no matching adult"]
+  else []
+
 def foncier26 : Family :=
   { CmGlobal.foncier with
     run := fun _ g _ =>
+      if propertyOwnerUnknown g then [] else
       let xs := g.assets.zipIdx.filter (fun (a, _) => foncierKinds.contains a.kind)
-      let rec go (cum : Int) : List (Asset × Nat) → List Charge
+      let rec go (totals : List (Nat × Int)) : List (Asset × Nat) → List Charge
         | [] => []
         | (a, i) :: rest =>
+          let owner := if g.entity == .company then 0 else a.person
+          let cum := ((totals.find? fun p => p.1 == owner).map Prod.snd).getD 0
           let v := pos a.statutoryValue
+          let next := (owner, cum + v) :: totals.filter (fun p => p.1 != owner)
           charge .propertyRecurrent (String.join ((CmGlobal.foncier.name.toList.drop 5).map toString)) a.statutoryValue id
               (fun x => tf26 (cum + pos x) - tf26 cum)
-              (event := s!"asset {i + 1}") (level := .local) (statute := foncierStatute26) :: go (cum + v) rest
-      go 0 xs }
+              (event := s!"asset {i + 1}") (level := .local) (statute := foncierStatute26) :: go next rest
+      go [] xs }
 
 def families26 : List Family := [foncier26]
 

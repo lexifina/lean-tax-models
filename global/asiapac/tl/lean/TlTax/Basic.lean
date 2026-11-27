@@ -29,23 +29,45 @@ def wageSched : Schedule := Schedule.flatAbove 500 1000
 def wageTaxMonthly (m : Int) : Int := wageSched.tax Rule.unitDown (pos m)
 def wageTax (annual : Int) : Int := perPeriod 12 wageTaxMonthly annual
 
+def nonresidentWageTax (annual : Int) : Int :=
+  perPeriod 12 ((Schedule.flat 1000).tax Rule.unitDown) (pos annual)
+
 /-- Anexo VI a): annual income tax of a resident individual on non-wage income, 10 % above US$ 6,000. -/
 def incomeSched : Schedule := Schedule.flatAbove 6000 1000
 
 /-- DL 20/2017 art. 10: employee contribution 4 %, no ceiling. -/
 def social : Contribution := { name := "INSS", sched := Schedule.flat 400 }
 
+def contributionBase (c : Canon) (adultIndex : Nat) (wages : Int) : Int :=
+  let adult := (arrField c.raw "adults")[adultIndex]?.getD Lean.Json.null
+  let assessed := intField adult "socialContributionAssessmentBase"
+  if assessed > 0 then assessed else wages
+
+def isTaxResident (c : Canon) (adultIndex : Nat) : Bool :=
+  let input := (arrField c.raw "adults")[adultIndex]?.getD Lean.Json.null
+  boolField input "resident" true && boolField input "taxResident" true
+
+def ordinaryInterestSupported (c : Canon) (adultIndex : Nat) : Bool :=
+  c.rentalIncome == 0 && c.pensionContributions == 0 && isTaxResident c adultIndex
+
+def nonWageIncome (c : Canon) (index : Nat) (adult : Adult) : Int :=
+  let share (amount : Int) :=
+    if c.adults.length == 1 then amount else if index == 0 then half1 amount else half2 amount
+  pos adult.selfEmployment + pos (share c.rentalIncome) +
+    (if ordinaryInterestSupported c index then pos (share c.interest) else 0)
+
 def out (c : Canon) : Out :=
-  let n : Int := c.adults.length
-  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let wt := sumInts (c.adults.map fun a => wageTax a.wages)
-  let other (i : Nat) (a : Adult) : Int := pos a.selfEmployment + pos (share c.rentalIncome i)
-  let otherIncs := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => other i a
+  let wt := sumInts (c.adults.zipIdx.map fun (adult, index) =>
+    if isTaxResident c index then wageTax adult.wages else nonresidentWageTax adult.wages)
+  let otherIncs := c.adults.zipIdx.map fun (adult, index) => nonWageIncome c index adult
   let it := sumInts (otherIncs.map fun x => incomeSched.tax Rule.unitDown x)
-  let ss := sumInts (c.adults.map fun a => social.amount a.wages)
+  let ss := sumInts (c.adults.zipIdx.map fun (adult, index) => social.amount (contributionBase c index adult.wages))
   Out.make c "TL" "USD" (wt + it) (employeeSocial := ss)
     (detail := [Out.d "wageTax" wt, Out.d "incomeTaxOtherIncome" it, Out.d "taxableIncome" (sumInts otherIncs)])
-    (unsupported := (if c.interest ≠ 0 ∨ c.dividends ≠ 0 then ["interest and dividends: withholding regime (Lei 8/2008 art. 53-56) and exemptions not modelled"] else []) ++
+    (unsupported :=
+      (if c.interest != 0 && (c.adults.zipIdx.any fun (_, adultIndex) => !ordinaryInterestSupported c adultIndex) then
+        ["interest: non-residence, mixed rental income or pension contribution deductions not modelled"] else []) ++
+      (if c.dividends ≠ 0 then ["dividends: special regimes not modelled (Lei 8/2008 art. 29 f): ordinary dividends exempt"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: business-asset gains only (art. 27 (2)); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: tax treatment not modelled"] else []))
 

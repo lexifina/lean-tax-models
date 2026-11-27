@@ -63,6 +63,7 @@ def familyYear (n : String) : FamilyYear :=
     .replace CaGlobal.Y2026.Transfers.mlttFamilies
   | "4100 Toronto property tax (residential)" =>
     .replace CaGlobal.Y2026.Transfers.propFamilies
+  | "1100 minimum tax (declared ordinary return)" => .replace [CaGlobal.MinimumTax.family (fun args c => pitLine26 args c.raw)]
   | "1100 capital income and gains (all disposals) stacked on the 1.x model" =>
     .replace CaGlobal.Y2026.Capital.families
   | "5112 Retail sales tax (Ontario RST on insurance premiums) (G2)" => .replace [CaGlobal.G2Vat12.family26]
@@ -72,12 +73,12 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "ITA s. 117 (2) 14 % after 2025 and s. 117.1 factor 0.020 (RESEARCH_ERRATA ca pit): federal brackets, BPA, CEA, age amount, CWB indexed; EI 1.63 % / MIE 68,900 (ESDC, A); Ontario brackets 53,891 / 107,785, surtax 5,818 / 7,446, BPA 12,989 (secondary); CPP YMPE / YAMPE, other Ontario amounts and RRSP dollar limit kept at 2025 values, so B",
+    pit := .line (fun args c => pitLine26 args c.raw) "ITA s. 117 (2) 14 % after 2025 and s. 117.1 factor 0.020 (RESEARCH_ERRATA ca pit): federal brackets, BPA, CEA, age amount, CWB indexed; EI 1.63 % / MIE 68,900 (ESDC, A); Ontario brackets 53,891 / 107,785, surtax 5,818 / 7,446, BPA 12,989 (secondary); CPP YMPE / YAMPE and Ontario credit amounts read for 2026 (CRA annual tables/TD1ON/T4127); RRSP dollar limit $33,810 (ITA146(1), CRA2026-10-28); OCB/OSTC payment-year and RRSP prior-income/room conventions remain; owner provenance",
     families := familyYear,
     absent := [],
     notes := ["Canada 2026: kernel 2.10.0 dated model; family statuses in CaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CaGlobal.Y2Estate22.notes26 g ++ CaGlobal.G2Vat12.notes26 g ++ CaGlobal.Consumption.dutyNotes g ++ CaGlobal.Corporate.unsupported args g ++ CaGlobal.Y2026.Social.unsupported args g ++ CaGlobal.Y2026.CompanySocial.unsupported g ++ CaGlobal.Y2026.Excise.unsupported26 g ++ (CaGlobal.Y2026.Customs.customsUnknown26 g ++ CaGlobal.Y2026.Corporate.unsupported26 g ++ CaGlobal.Y2026.Transfers.unsupported26 g ++ CaGlobal.Capital.unsupported args g) }
+    unsupported := fun args g => CaGlobal.Y2Estate22.notes26 g ++ CaGlobal.G2Vat12.notes26 g ++ CaGlobal.Consumption.dutyNotes g ++ CaGlobal.Corporate.unsupported args g ++ CaGlobal.Y2026.Social.unsupported args g ++ CaGlobal.Y2026.CompanySocial.unsupported g ++ CaGlobal.Y2026.Excise.unsupported26 g ++ (CaGlobal.Y2026.Customs.customsUnknown26 g ++ CaGlobal.Y2026.Corporate.unsupported26 g ++ CaGlobal.Y2026.Transfers.unsupported26 g ++ CaGlobal.Capital.unsupported args g ++ CaGlobal.MinimumTax.unsupported g) }
 
 def model : GlobalModel := CaGlobal.Cover.wrapModel 2026 (CaGlobal.model0.forYear plan)
 

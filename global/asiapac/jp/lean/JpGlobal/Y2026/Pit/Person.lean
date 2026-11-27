@@ -71,7 +71,7 @@ structure PersonOut where
 
 /-- The 総所得金額 and its parts. -/
 def incomeParts (p : PersonIn) : Int × Int × Int × Int :=
-  let k := if p.oecdKyuyo then (if 2020 ≤ p.year ∧ p.year ≤ 2024 then kyuyoFormula2024 p.wages else kyuyoFormula p.wages)
+  let k := if p.oecdKyuyo then (if p.year = 2026 then kyuyoFormula2026 p.wages else if 2020 ≤ p.year ∧ p.year ≤ 2024 then kyuyoFormula2024 p.wages else kyuyoFormula p.wages)
     else kyuyoShotokuY p.year p.wages
   let a1 := adjust1 p.wages p.childUnder23
   -- 公的年金等控除: "公的年金等に係る雑所得以外の合計所得金額", computed without the pension (and so without 第2項)

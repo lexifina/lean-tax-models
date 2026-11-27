@@ -13,6 +13,7 @@ Parameters:
 * receipt stamp on cash payments above 100 000 F: 1 (2025) -> 1 (2026); CGI art. 423 s. 4 (LF 2025)
 * stamp on air transport contracts (goods): {'fixed': 1000} (2025) -> {'fixed': 1000} (2026); CGI art. 429 s. 1
 * stamp on maritime bills of lading: {'fixed': 3000} (2025) -> {'fixed': 3000} (2026); CGI art. 429 s. 2
+* share-transfer registration duty not computed: None (2025) -> None (2026); CGI 2025/2026 arts. 318, 320, 321, 347(2), 348(4)
 
 An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
 The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
@@ -35,14 +36,16 @@ def levies25 : List RecordLevy :=
    { list := .documents, oecd := .transactions, tax := "Droit de timbre de quittance", kinds := ["receipt"], base := .none, fixed := 100, statute := "CGI 2026 art. 423: 100 F par quittance" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre de quittance sur les paiements en espèces", kinds := ["receipt"], conds := [.text "paymentMethod" ["cash"], .textOr "role" ["issuer"] "issuer"], above := 100000, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "CGI 2026 art. 423: 1 % du montant total du paiement en espèces supérieur à 100 000 F, perçu par le bénéficiaire" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les contrats de transport et connaissements", kinds := ["other"], conds := [.text "class" ["airWaybill"]], base := .none, fixed := 1000, statute := "CGI 2026 art. 429: contrat de transport de marchandises par air, 1 000 F" },
-   { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les contrats de transport et connaissements", kinds := ["other"], conds := [.text "class" ["billOfLading"]], base := .none, fixed := 3000, statute := "CGI 2026 art. 429: connaissement maritime, 3 000 F" }]
+   { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les contrats de transport et connaissements", kinds := ["other"], conds := [.text "class" ["billOfLading"]], base := .none, fixed := 3000, statute := "CGI 2026 art. 429: connaissement maritime, 3 000 F" },
+   { list := .documents, oecd := .transactions, tax := "Droit enregistrement cession actions ou parts sociales", kinds := ["shareTransfer"], unpriced := some "registration duty not computed: territorial scope and applicable exceptions not established", statute := "CGI 2025/2026 arts. 318, 320, 321, 347(2), 348(4)" }]
 def levies26 : List RecordLevy :=
   [{ list := .documents, oecd := .transactions, tax := "Droit de timbre de dimension", kinds := ["contract", "lease", "powerOfAttorney"], base := .none, fixed := 1200, perSheet := true, statute := "CGI 2026 art. 410: 1 200 F par feuille, quelle que soit la dimension du papier" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les effets de commerce", kinds := ["bill"], rate := { bands := [{ rateNum := 1 }], rateDen := 1000 }, statute := "CGI 2026 art. 415: 1 F par 1 000 F ou fraction de 1 000 F (0,1 %)" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre de quittance", kinds := ["receipt"], base := .none, fixed := 100, statute := "CGI 2026 art. 423: 100 F par quittance" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre de quittance sur les paiements en espèces", kinds := ["receipt"], conds := [.text "paymentMethod" ["cash"], .textOr "role" ["issuer"] "issuer"], above := 100000, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "CGI 2026 art. 423: 1 % du montant total du paiement en espèces supérieur à 100 000 F, perçu par le bénéficiaire" },
    { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les contrats de transport et connaissements", kinds := ["other"], conds := [.text "class" ["airWaybill"]], base := .none, fixed := 1000, statute := "CGI 2026 art. 429: contrat de transport de marchandises par air, 1 000 F" },
-   { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les contrats de transport et connaissements", kinds := ["other"], conds := [.text "class" ["billOfLading"]], base := .none, fixed := 3000, statute := "CGI 2026 art. 429: connaissement maritime, 3 000 F" }]
+   { list := .documents, oecd := .transactions, tax := "Droit de timbre sur les contrats de transport et connaissements", kinds := ["other"], conds := [.text "class" ["billOfLading"]], base := .none, fixed := 3000, statute := "CGI 2026 art. 429: connaissement maritime, 3 000 F" },
+   { list := .documents, oecd := .transactions, tax := "Droit enregistrement cession actions ou parts sociales", kinds := ["shareTransfer"], unpriced := some "registration duty not computed: territorial scope and applicable exceptions not established", statute := "CGI 2025/2026 arts. 318, 320, 321, 347(2), 348(4)" }]
 
 def family25 : Family := recordLevyFamily name levies25
 def family26 : Family := recordLevyFamily name levies26

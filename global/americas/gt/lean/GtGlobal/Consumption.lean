@@ -70,7 +70,7 @@ def declaredDuty2025 (s : Spend) (x : SpendX) : Option Int :=
 def exciseF : Family :=
   { name := "5121 excises", covers := [.excise],
     run := fun _ g _ => (consumptionX g).flatMap fun (s, x) =>
-      match (if g.year == 2025 then declaredDuty2025 s x else none) with
+      match (if g.year == 2025 || g.year == 2026 then declaredDuty2025 s x else none) with
       | some due => [charge .excise "Impuesto a la distribucion (categoria declarada)" s.amount id
           (fun _ => due) (bearer := .consumer)
           (statute := "Decreto21-2004 arts4,9-16; Decreto38-92art12A as inserted by Decreto11-2003art5; https://scp.gob.gt/ (official primary copies)")]

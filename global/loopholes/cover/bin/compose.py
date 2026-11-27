@@ -291,6 +291,71 @@ def data():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
+    if off("eng14r"):      #: corrections of treaty rows of earlier builders (/treaty_corrections.jsonl)
+        for r14 in (d["twht"].get("rows") or {}).values():
+            for q14, v14 in (r14.get("eng14Corrected") or {}).items():
+                if v14 is None:
+                    r14.pop(q14, None)
+                else:
+                    r14[q14] = v14
+    if off("eng14e") or off("eng14l"):      #: rows tabled; rows that need the ledger key exceptLocal
+        xe14 = d["x"].get("exitOnMove") or {}
+        for k14 in [k for k, r in xe14.items() if isinstance(r, dict) and (
+                (off("eng14e") and r.get("addedBy") == "eng14") or
+                (off("eng14l") and any((r.get(s14) or {}).get("exceptLocal") for s14 in ("departure", "arrival"))))]:
+            xe14.pop(k14)
+    if off("eng14e"):
+        cx14 = (d.get("cx") or {}).get("rules") or {}
+        for k14 in list(cx14):
+            cx14[k14] = [r for r in cx14[k14] if not (isinstance(r, dict) and r.get("addedBy") == "eng14")]
+            if not cx14[k14]:
+                cx14.pop(k14)
+        pd14 = d["x"].get("privilegedDividend") or {}
+        for k14 in [k for k, r in pd14.items() if isinstance(r, dict) and r.get("addedBy") == "eng14"]:
+            pd14.pop(k14)
+    if off("eng20r"):      #: rows tabled (addedBy "eng20": relief.json dividendExcludedCredit)
+        rl20 = d.get("relief") or {}
+        for k20 in list(rl20):
+            e20 = rl20[k20].get("dividendExcludedCredit") if isinstance(rl20[k20], dict) else None
+            if isinstance(e20, dict) and e20.get("addedBy") == "eng20":
+                rl20[k20] = {a20: b20 for a20, b20 in rl20[k20].items() if a20 != "dividendExcludedCredit"}
+                if not rl20[k20]:
+                    rl20.pop(k20)
+    if off("eng22r"):      #: rows tabled (addedBy "eng22": interest_limits, cfc_rules, group_relief)
+        for tab22 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc22 in list(tab22):
+                if isinstance(tab22[cc22], list):
+                    tab22[cc22][:] = [r for r in tab22[cc22] if not (isinstance(r, dict) and r.get("addedBy") == "eng22")]
+                    if not tab22[cc22]:
+                        tab22.pop(cc22)
+    if off("eng23r"):      #: rows tabled (addedBy "eng23": interest_limits, cfc_rules, group_relief)
+        for tab23 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc23 in list(tab23):
+                if isinstance(tab23[cc23], list):
+                    tab23[cc23][:] = [r for r in tab23[cc23] if not (isinstance(r, dict) and r.get("addedBy") == "eng23")]
+                    if not tab23[cc23]:
+                        tab23.pop(cc23)
+    if off("eng24r"):      #: rows tabled (addedBy "eng24": cfc_rules, group_relief)
+        for tab24 in (d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc24 in list(tab24):
+                if isinstance(tab24[cc24], list):
+                    tab24[cc24][:] = [r for r in tab24[cc24] if not (isinstance(r, dict) and r.get("addedBy") == "eng24")]
+                    if not tab24[cc24]:
+                        tab24.pop(cc24)
+    if off("eng26r"):      #: rows tabled (addedBy "eng26": interest_limits BF, cfc_rules SK)
+        for tab26 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc26 in list(tab26):
+                if isinstance(tab26[cc26], list):
+                    tab26[cc26][:] = [r for r in tab26[cc26] if not (isinstance(r, dict) and r.get("addedBy") == "eng26")]
+                    if not tab26[cc26]:
+                        tab26.pop(cc26)
+    if off("eng25r"):      #: rows tabled (addedBy "eng25": interest_limits, cfc_rules, group_relief)
+        for tab25 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc25 in list(tab25):
+                if isinstance(tab25[cc25], list):
+                    tab25[cc25][:] = [r for r in tab25[cc25] if not (isinstance(r, dict) and r.get("addedBy") == "eng25")]
+                    if not tab25[cc25]:
+                        tab25.pop(cc25)
     if off("eng13e"):      #: exit rows tabled (xrules exitOnMove, company_exit.json)
         xe13 = d["x"].get("exitOnMove") or {}
         for k13 in [k for k, r in xe13.items() if isinstance(r, dict) and r.get("addedBy") == "eng13"]:
@@ -760,7 +825,7 @@ def directive_cap(src, res, kind, to_company, stake_bp, date):
     return None, None
 
 
-def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None):
+def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, date=None):
     """patch 1/1b: the cap of data/treaty_wht.json for the ordered pair or the reverse pair (reciprocal
     reading), a row from an authority's consolidated table before one from an unconsolidated treaty text; or the
     business-profits default for services; (None, None) when the table says nothing"""
@@ -771,12 +836,58 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None):
     cands = [(r, rev) for r, rev in cands if r is not None and not (
         rev and (r.get("oneWay") is True or (isinstance(r.get("oneWay"), list) and k in r["oneWay"] and
                                              not off("eng3t"))))]
+    if date and not off("eng15y"):
+        # (eng15y): a row with a year split (eng10YearSplit) is read with the values of the payment's year
+        y15, c15 = str(date)[:4], []
+        for r15, rev15 in cands:
+            sp15 = r15.get("eng10YearSplit")
+            if isinstance(sp15, dict) and any(isinstance(v15, dict) and y15 in v15 for v15 in sp15.values()):
+                r15 = dict(r15)
+                for k15, v15 in sp15.items():
+                    if isinstance(v15, dict) and y15 in v15:
+                        if v15[y15] is None:
+                            r15.pop(k15, None)
+                        else:
+                            r15[k15] = v15[y15]
+            c15.append((r15, rev15))
+        cands = c15
     if not cands and not in_wht:
         return None, None
     if (recip or {}).get("beneficialOwner") is False:
         return None, f"treaty {src}-{res} not available: recipient is not the beneficial owner"
+    if not off("eng15p") and (recip or {}).get("principalPurpose"):
+        # (eng15p): a row that records the treaty's principal-purpose article denies the cap, as treaty_benefit_ok does
+        pp15 = [r.get("ppt") for r, _ in cands if r.get("ppt")]
+        if pp15:
+            return None, (f"treaty {src}-{res} not available: principal purpose test "
+                          f"({pp15[0] if isinstance(pp15[0], str) else 'treaty'})")
+    cls16 = None
+    if not off("eng16c"):
+        # (eng16c): a class of payment stated by the case selects the pair's class cap (rows' key `classes`)
+        tf16 = (recip or {}).get("treatyFacts")
+        cls16 = tf16.get("treatyClass") if isinstance(tf16, dict) else None
+        if isinstance(cls16, str) and cls16:
+            hv16 = [(r, rev) for r, rev in cands
+                    if isinstance(((r.get("classes") or {}).get(k) or {}).get(cls16), int)]
+            hv16.sort(key=lambda x: (bool(x[0].get("uncons")), x[1]))
+            if hv16:
+                r16, rev16 = hv16[0]
+                return int(r16["classes"][k][cls16]), (
+                    f"treaty {src}-{res} class {cls16} ({'reciprocal reading of ' + res + ' table; ' if rev16 else ''}"
+                    f"owners' class records, treaty_wht.json)")
+        else:
+            cls16 = None
     have = [(r, rev) for r, rev in cands if r.get(k) is not None]
     have.sort(key=lambda x: (bool(x[0].get("uncons")), x[1]))
+    if not have and k == "services" and cls16 == "technicalServiceRoyalty" and not off("eng17t"):
+        # (eng17t): the case states that the treaty's royalty article covers the fees: the row's royalty cap
+        hv17 = [(r, rev) for r, rev in cands if isinstance(r.get("royalty"), int)]
+        hv17.sort(key=lambda x: (bool(x[0].get("uncons")), x[1]))
+        if hv17:
+            r17, rev17 = hv17[0]
+            return int(r17["royalty"]), (
+                f"treaty {src}-{res}: fees for technical services under the royalty article, as the case states "
+                f"({'reciprocal reading of ' + res + ' table; ' if rev17 else ''}royalty cap, treaty_wht.json)")
     if not have:
         if k == "services":
             sd = T.get("servicesDefault") or {}
@@ -802,6 +913,20 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None):
                         continue
                 elif cd13 and cd13.get("eng13new"):
                     continue
+                if cd13 and (cd13.get("requires") or cd13.get("eng14new") or cd13.get("requiresStated")):
+                    # (eng14t): a tier with a condition that is not a holding period (subject to tax, the
+                    # profits' own taxation, who owns the recipient ...): a fact of `treatyFacts` on the payment or
+                    # the recipient; not stated = met, stated false = the tier is not granted
+                    if off("eng14t"):
+                        if cd13.get("eng14new"):
+                            continue
+                    else:
+                        tf14 = (recip or {}).get("treatyFacts")
+                        tf14 = tf14 if isinstance(tf14, dict) else {}
+                        if any(tf14.get(q14) is False for q14 in cd13.get("requires") or []):
+                            continue
+                        if any(tf14.get(q14) is not True for q14 in cd13.get("requiresStated") or []):
+                            continue      # patch 2: a qualification that must be stated (an amount invested)
                 if stake_bp >= int(st) and (c is None or int(bp) < c):
                     c = int(bp)
             if (recip or {}).get("treatyConditionsMet") is True and not off("eng3t"):
@@ -814,7 +939,8 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None):
         return None, None
     srcs = T.get("sources") or []
     u = next((srcs[x].get("url") for x in (row.get("src") or []) if 0 <= x < len(srcs)), "treaty_wht.json")
-    return int(cap), (f"treaty {src}-{res} ({'reciprocal reading of ' + res + ' table; ' if rev else ''}"
+    return int(cap), (f"treaty {src}-{res} ({'class ' + cls16 + ' not tabled for the pair, general cap; ' if cls16 else ''}"
+                      f"{'reciprocal reading of ' + res + ' table; ' if rev else ''}"
                       f"{'treaty text not consolidated with later protocols; ' if row.get('uncons') else ''}{u})")
 
 
@@ -860,12 +986,27 @@ def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, direct
     if scoped is not None:
         return scoped
     t = treaty(D, src, res, date, rate_kind=kind)
+    if t is not None and not off("eng19c") and not off("eng16c") and not off("eng2t"):
+        # (eng19c): a class of payment stated by the case (treatyFacts.treatyClass) selects the pair's class cap
+        # (treaty_wht.json rows' key `classes`) ALSO when the base table (wht.json) holds a general rate for the pair.
+        # Before, twht_cap was asked only when the base table had no rate of the kind, so the class caps of every pair
+        # of the base table (all United States pairs among them) were never read. No class stated: unchanged.
+        tf19 = (recip or {}).get("treatyFacts")
+        cls19 = tf19.get("treatyClass") if isinstance(tf19, dict) else None
+        tk19 = t.get(kind) if t.get(kind) is not None else (t.get("other") if kind in ("services", "other") else None)
+        if isinstance(cls19, str) and cls19 and tk19 is not None:
+            c19, w19 = twht_cap(D, src, res, kind, to_company, stake_bp, recip, True, held=held, date=date)
+            if c19 is not None and w19 and f" class {cls19} (" in w19:
+                ok19, why19 = treaty_benefit_ok(t, recip)
+                if not ok19:
+                    return None, f"treaty {src}-{res} not available: {why19}"
+                return c19, w19
     if not off("eng2t"):
         # patch 1: a pair or a kind that wht.json does not table is read from data/treaty_wht.json
         tk = None if t is None else (t.get(kind) if t.get(kind) is not None else
                                      (t.get("other") if kind in ("services", "other") else None))
         if tk is None:
-            c2, w2 = twht_cap(D, src, res, kind, to_company, stake_bp, recip, t is not None, held=held)
+            c2, w2 = twht_cap(D, src, res, kind, to_company, stake_bp, recip, t is not None, held=held, date=date)
             if c2 is not None or w2:
                 return c2, w2
     if t is None:
@@ -1669,6 +1810,31 @@ def apply_part_facts(co, pfs):
     ded = sum(pf["amount"] for pf in pfs if pf["what"] == "dividend" and pf.get("deducted"))
     if ded > 0:
         co["dividendsDeductibleAtSource"] = int(co.get("dividendsDeductibleAtSource", 0)) + ded
+
+
+def priv14(D, n, Y, amount, facts):
+    """(eng14p): the part of a dividend from abroad that is booked as a dividend when its payer is stated to be
+    resident in a privileged regime (xrules `privilegedDividend` of the recipient's country: the share the statute
+    excludes over the share the model excludes on every foreign dividend); the rest stays in the profit as income"""
+    if off("eng14p") or D is None or not isinstance(facts, dict) or facts.get("payerPrivilegedRegime") is not True:
+        return amount
+    r = xrule(D, "privilegedDividend", n.cc, f"{Y}-12-31")
+    if not r or int(amount) <= 0:
+        return amount
+    law = (r["taxedProvenExcludedBp"] if facts.get("payerTaxedProven") is True else
+           r["substanceProvenExcludedBp"] if facts.get("payerSubstanceProven") is True else r["unprovenExcludedBp"])
+    mb = int(r["modelExcludedBp"])
+    bk = min(int(amount), (2 * int(amount) * int(law) + mb) // (2 * mb))
+    _note1(n, f"dividend from a payer in a privileged regime: {int(law) / 100:g} % of {int(amount)} excluded "
+              f"({r['statute'][:120]}); {bk} booked as a dividend, the rest as income (xrules privilegedDividend)")
+    return bk
+
+
+def cw14(fr):
+    """(eng14c): the foreign tax of an inflow that counts for the credit"""
+    w = int(fr.get("withheld", 0))
+    cs = fr.get("_credShare14")
+    return w * int(cs[0]) // 10000 if cs else w
 
 
 def char_of(D, cc, kind, payer_treat):
@@ -2852,9 +3018,18 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
             continue
         pk = PAYKIND.get(kind)
         recip = R.spec if R is not None and R.kind != "household" else (f.get("recipient") or {})
+        if isinstance(f.get("treatyFacts"), dict) and not off("eng14t"):
+            # (eng14t): facts a treaty tier asks for, stated on the payment (they win over the recipient's)
+            recip = dict(recip or {}, treatyFacts={**(((recip or {}).get("treatyFacts")) or {}), **f["treatyFacts"]})
+            if f["treatyFacts"].get("beneficialOwner") is False:
+                recip["beneficialOwner"] = False
         amt = amt_p
         fr0 = {"i": i, "kind": kind, "amount": amt, "src": pcc, "res": rc, "pk": pk, "toCompany": to_company,
                "stakeBp": stake, "from": f.get("from"), "to": f.get("to"), "recip": recip,
+               **({"payAttrs14": REG.attrs("paymentsAbroad[]", [(f, True)])}
+                  if REG is not None and REG.rec.get("paymentsAbroad[]") and not off("eng14f") else {}),
+               **({k14: f[k14] for k14 in ("payerPrivilegedRegime", "payerTaxedProven", "payerSubstanceProven")
+                   if k14 in f} if f.get("payerPrivilegedRegime") is True and not off("eng14p") else {}),
                **({"heldDays": held_days(f)} if held_days(f) is not None and not off("eng13c") else {}),
                **({"feeFacts": {k: f[k] for k in ("treatyServiceScopeConfirmed", "treatyServiceCategory",
                                                   "serviceArmLengthConfirmed", "serviceConnectedToSourcePE",
@@ -3132,6 +3307,15 @@ def group_relief(D, sc, nodes, alias, notes, Y):
             continue
         if r.get("maxShareOfLossBp"):
             x = min(x, loss * int(r["maxShareOfLossBp"]) // 10000)
+        if r.get("holdingShareOfLossCap") and not off("eng24g"):
+            #: the relief is the holding company's percentage of the subsidiary's share capital times the
+            # subsidiary's loss: the claimant's holding in the surrendering company, the surrendering company's in
+            # the claimant, or the common holding company's in the surrendering company
+            hp24 = ht or hs or max([0] + [
+                sum(sh for o, sh in S.owners if alias.get(o, (o,))[0] == p24.id) for p24 in nodes.values()
+                if sum(sh for o, sh in T.owners if alias.get(o, (o,))[0] == p24.id) >= ms])
+            x = min(x, loss * hp24 // 10000)
+            how += f"; {hp24 / 100:g} % holding of the loss"
         if c.get("amount") is not None:
             x = min(x, max(0, int(c["amount"])))
         if x <= 0:
@@ -3812,7 +3996,7 @@ def prop_limit(clp, n, js, T, W):
         F = min(max(0, F), W)
         lg = (2 * T * F + W) // (2 * W)
         lim += lg
-        cr += min(sum(int(n.foreign[j].get("withheld", 0)) for j in g), lg)
+        cr += min(sum(cw14(n.foreign[j]) for j in g), lg)
     return min(lim, T), min(cr, T), len(gs)
 
 
@@ -3875,6 +4059,11 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             # (eng13x): the row says the state left has no charge on a company's change of residence
             n.notes.append(f"change of residence to {mg.get('to', '?')}: no exit charge in {n.cc} "
                            f"({xr['statute'][:100]})")
+        elif xr and xr.get("exceptToEEA") and not off("eng14n") and iso(str(mg.get("to") or "")) in EEA and \
+                mg.get("lowTaxWithoutRealActivity") is not True:
+            # (eng14n): the row charges a move out of the EEA only (or into a low-tax EEA state without real activity)
+            n.notes.append(f"change of residence to {mg.get('to', '?')}: no exit charge in {n.cc} on a move within the EEA "
+                           f"({xr['statute'][:100]})")
         elif xr:
             co["profit"] = int(co.get("profit", 0)) + int(mg["latentGain"])
             n.notes.append(f"change of residence to {mg.get('to', '?')}: latent gain {int(mg['latentGain'])} taxed "
@@ -3907,9 +4096,10 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
                 co["profit"] = int(co.get("profit", 0)) + a + ic
                 continue
         if k in ("dividend", "dividends"):
-            co["dividendsReceived"] = int(co.get("dividendsReceived", 0)) + a
+            a14 = priv14(D, n, Y, a, inc) if (inc.get("foreign") is True or inc.get("payerResident") is False) else a
+            co["dividendsReceived"] = int(co.get("dividendsReceived", 0)) + a14
             if inc.get("foreign") is True or inc.get("payerResident") is False:
-                fdiv += a
+                fdiv += a14
         co["profit"] = int(co.get("profit", 0)) + a
     if imp_c and "nocredit" not in str(lid):
         n.imp = (imp_c, imp_r)
@@ -3944,10 +4134,11 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
                 _note1(n, f"dividend from abroad below the participation threshold: {nu_}/{de_} of {fr['amount']} "
                           f"exempt, {tx_} taxed as income (relief.json {n.cc}.company.dividend.elseExemptRatio)")
         elif fr["char"] == "dividend":
-            co["dividendsReceived"] = int(co.get("dividendsReceived", 0)) + fr["amount"]
+            a14 = priv14(D, n, Y, fr["amount"], fr)
+            co["dividendsReceived"] = int(co.get("dividendsReceived", 0)) + a14
             co["participationBp"] = max(int(co.get("participationBp", 0)), int(fr.get("stakeBp", 0)))
             co["profit"] = int(co.get("profit", 0)) + fr["amount"]
-            fdiv += fr["amount"]
+            fdiv += a14
         elif fr["char"] != "none":
             co["profit"] = int(co.get("profit", 0)) + fr["amount"]
             co["turnover"] = int(co.get("turnover", 0)) + max(0, fr["amount"])
@@ -3980,6 +4171,8 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
                 rec["lowTax"] = True
             if p.get("nonCooperative"):
                 rec["nonCooperative"] = True
+            for k14, v14 in (p.get("payAttrs14") or {}).items():      # (eng14f): registered payment facts
+                rec.setdefault(k14, v14)
             pays.append(rec)
     if pays:
         co["paymentsAbroad"] = pays
@@ -4334,6 +4527,8 @@ class Plan:
                 o = res.get(self.lid(s, "p1"), {})
                 tax = _itax(o) if "error" not in o else 0
             etr = tax * 10000 // prof
+            if s.spec.get("statedTaxRateBp") is not None and not off("eng18r"):
+                etr = int(s.spec["statedTaxRateBp"])      #: the case states the company's own tax rate
             passive = int(s.spec.get("passiveIncome", -1))
             if passive < 0:
                 passive = sum(int(x.get("amount", 0)) for x in s.spec.get("incomes") or []
@@ -4378,6 +4573,16 @@ class Plan:
                 r = next((x for x in (X.get(key) or []) if in_window(x, self.date)), None)
                 if not r:
                     continue
+                # (switch eng24c): `income: "spf"`: the rule of ATAD art. 7 (2) (b) and 8 (2). Only the
+                # undistributed income that arises from assets and risks run by the controlling company's people is
+                # attributed, by the owner's share, and only when the scenario states that amount on the controlled
+                # company (`controllerFunctionsIncome`); the low-tax test is the row's own
+                # (`lowTaxBelowShareOfDomesticBp`: the tax paid against that share of the tax the owner's state
+                # would charge on the same profit); exemptions `exemptProfitMax` (with `exemptNonTradingMax`) and
+                # `exemptMarginMaxBp` (profit against operating costs)
+                spf24 = r.get("income") == "spf"
+                if spf24 and off("eng24c"):
+                    continue
                 if "ownerMinBp" in r and not off("eng4o"):
                     # patch 7: control by the residents of the owner's state together, and a lower threshold
                     # for the owner's own share
@@ -4397,6 +4602,9 @@ class Plan:
                     low = etr < int(r["lowTaxBelowBp"])
                 if "lowTaxBelowRatioBp" in r:
                     low = etr < int(r["domesticRateBp"]) * int(r["lowTaxBelowRatioBp"]) // 10000
+                if "lowTaxBelowShareOfDomesticBp" in r and not off("eng24c"):
+                    dom24 = int(r.get("domesticRateBp") or cit_rate_bp(D, O.cc, self.Y, self.date) or 0)
+                    low = dom24 > 1 and etr * 10000 < dom24 * int(r["lowTaxBelowShareOfDomesticBp"])
                 if r.get("listed") and listed(D, r["listed"], s.cc, "lowTax", self.date):
                     low = True
                 if not low:
@@ -4412,6 +4620,23 @@ class Plan:
                             (r.get("substanceExemptEEA") and s.cc in EEA)):
                     s.notes.append(f"CFC rule of {O.cc} not applied: substantive economic activity")
                     continue
+                st24 = None
+                if spf24:
+                    st24 = s.spec.get("controllerFunctionsIncome")
+                    if st24 is None:
+                        s.notes.append(f"CFC rule of {O.cc} not applied: the scenario does not state the income that "
+                                       f"arises from functions carried out by the controlling company")
+                        continue
+                    if "exemptProfitMax" in r and cv(prof, s.cc, O.cc) <= int(r["exemptProfitMax"]) and \
+                            ("exemptNonTradingMax" not in r or
+                             cv(max(0, passive), s.cc, O.cc) <= int(r["exemptNonTradingMax"])):
+                        s.notes.append(f"CFC rule of {O.cc} not applied: profit within the exempt amount")
+                        continue
+                    cs24 = int((s.spec.get("company") or {}).get("turnover", 0)) - \
+                        int((s.spec.get("company") or {}).get("profit", 0))
+                    if "exemptMarginMaxBp" in r and cs24 > 0 and prof * 10000 <= cs24 * int(r["exemptMarginMaxBp"]):
+                        s.notes.append(f"CFC rule of {O.cc} not applied: profit within the exempt share of costs")
+                        continue
                 ok = r.get("ownerKeys")
                 if ok and O.kind != "household" and O.treat in ("opaque", "model"):
                     # the owner's model computes the inclusion, deduction and credit from these keys
@@ -4431,7 +4656,10 @@ class Plan:
                                           "res": O.cc, "pk": None, "person": a[1], "stakeBp": share, "withheld": 0,
                                           "relief": "credit", "cfc": s.id, "whtWhy": "CFC income passed as keys"})
                     continue
-                inc = (passive if r.get("income") == "passive" else prof) * share // 10000
+                base24 = passive if r.get("income") == "passive" else prof
+                if spf24:
+                    base24 = max(0, min(prof, int(st24)))
+                inc = base24 * share // 10000
                 wtax = tax * inc // prof
                 ts = r.get("tested")
                 if ts and r.get("income") == "passive":
@@ -4628,6 +4856,17 @@ class Plan:
                 fr["reliefMethod"] = meth
                 if st:
                     fr["reliefStatute"] = st
+                fr.pop("_credShare14", None)
+                if who == "company" and fr["char"] == "dividend" and meth == "credit" and not off("eng14c"):
+                    # (eng14c): a dividend the model excludes in part: the foreign tax counts in the share the
+                    # statute allows (relief.json <CC>.dividendExcludedCredit)
+                    dc14 = (self.D["relief"].get(n.cc) or {}).get("dividendExcludedCredit")
+                    while isinstance(dc14, list):
+                        dc14 = next((e14 for e14 in dc14 if in_window(e14, rdate)), None)
+                    if isinstance(dc14, dict) and in_window(dc14, rdate) and not fr.get("_partExempt") and \
+                            fr.get("payerPrivilegedRegime") is not True and \
+                            int(fr.get("stakeBp", 0)) >= int(dc14.get("minStakeBp", 0)):
+                        fr["_credShare14"] = (int(dc14["creditableShareBp"]), str(dc14.get("statute", "")))
                 if meth == "remittance":
                     taxed = fr.get("remitted", True) is not False
                     if taxed and fr.get("_remitRule") == "sameYear":
@@ -4833,11 +5072,14 @@ class Plan:
                 if rl and rl["credit"] and "error" not in o:
                     o2 = res.get(self.lid(n, "nocredit"), {})
                     if "error" not in o2:
-                        wsum = sum(int(n.foreign[j].get("withheld", 0)) for j in rl["credit"])
+                        wsum = sum(cw14(n.foreign[j]) for j in rl["credit"])
                         names = (self.D["relief"].get(n.cc) or {}).get("creditAgainst")
                         lim = max(0, _itax(o, names) - _itax(o2, names))
                         cr = min(wsum, lim)
                         memo, how = [], ""
+                        cs14 = [n.foreign[j]["_credShare14"] for j in rl["credit"] if n.foreign[j].get("_credShare14")]
+                        how14 = (f"; foreign tax on a dividend excluded in part counted for {cs14[0][0] / 100:g} % "
+                                 f"({cs14[0][1][:80]})") if cs14 else ""
                         if not off("eng3c"):
                             rr = self.D["relief"].get(n.cc) or {}
                             oe_ = "1100" if n.treat == "household" else "1200"
@@ -4848,7 +5090,7 @@ class Plan:
                                     og = res.get(self.lid(n, f"nocredit_g{gi}"), {})
                                     lg = max(0, _itax(o, names) - _itax(og, names)) if "error" not in og else 0
                                     lim += lg
-                                    cr += min(sum(int(n.foreign[j].get("withheld", 0)) for j in js), lg)
+                                    cr += min(sum(cw14(n.foreign[j]) for j in js), lg)
                                 lim0 = max(0, _itax(o, names) - _itax(o2, names))
                                 lim, cr = min(lim, lim0), min(cr, lim0)    # never more than the tax on all of them
                                 how = f"; limited {len(gs)} times ({str(rl.get('limitStatute'))[:80]})"
@@ -4901,7 +5143,7 @@ class Plan:
                                          "tax": "foreign tax credit", "event": "foreign income", "bearer": "entity",
                                          "due": -cr, **({"base": lim} if memo else {}),
                                          "statute": f"relief.json: credit (foreign tax {wsum}, "
-                                                    f"limit {lim}{how})", "by": "composer"})
+                                                    f"limit {lim}{how}{how14})", "by": "composer"})
                         comp += memo
                 imp_ = getattr(n, "imp", None)
                 if imp_ and "error" not in o and not off("eng4m"):

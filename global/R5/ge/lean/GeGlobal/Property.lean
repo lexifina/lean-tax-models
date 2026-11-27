@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import R5Common
+import GeGlobal.Capital
 
 /-!
 # Georgia 2025: property tax of natural persons on buildings (4100)
@@ -30,10 +31,71 @@ computed. Input: land asset `"areaM2"`. Same archived copy.
 namespace GeGlobal
 open TaxKernel TaxKernel.Global R5Common
 
+/-- Tax Code art. 202(6)-(7): family income for property-tax threshold/band:
+includes all income (gross wages, self-employment, pensions, investment/other incomes, non-exempt disposal gains)
+plus 25 % of small-business gross revenue (art. 202(6)(დ.ა)) or net profit of ordinary businessRevenue (art. 202(6)(ა));
+excludes gains on a residential dwelling owned > 2 years (art. 202(7)(ა.ბ)). -/
+def businessFamilyInc (hRaw : Lean.Json) : Int :=
+  isum ((arrField hRaw "adults").toList.map fun a =>
+    let rev := pos (intField a "businessRevenue")
+    if rev == 0 then 0
+    else if boolField a "simplifiedRegime" false && rev ≤ 500000 then divR .down (rev * 2500) BP
+    else pos (rev - pos (intField a "businessCosts")))
+
+/-- True when a natural person is explicitly marked non-resident (`resident: false` or `taxResident: false`).
+Under Tax Code art. 202(7)(ბ), family income of a non-resident Georgian citizen is determined solely by Georgian-source income. -/
+def isNonResidentNp (g : CanonGlobal) : Bool :=
+  !boolField g.raw "resident" true || !boolField g.household.raw "resident" true ||
+  !boolField g.raw "taxResident" true || !boolField g.household.raw "taxResident" true
+
+def disposalFamilyInc (g : CanonGlobal) (nonRes : Bool := false) : Int :=
+  let rawDs := (arrField g.raw "disposals").toList
+  isum (g.disposals.zipIdx.map fun (d, i) =>
+    if nonRes && boolField (rawDs.getD i Lean.Json.null) "foreign" false then 0
+    else if (d.kind == .home || d.mainHome) && disposalHeldOver g d i 24 then 0
+    else pos d.gain)
+
+/-- Tax Code art. 202(6)-(7): optional household-concept incomes and benefits included in family income without
+regard to PIT exemptions (art. 202(6)); excludes employer company-car benefit (art. 202(7)(ა.ვ)), intra-family
+child wages already inside parent's selfEmployment (`childEmployedByParent`), and `wagesForWorkAbroad` for non-residents (art. 202(7)(ბ)). -/
+def conceptFamilyInc (hRaw : Lean.Json) (nonRes : Bool := false) : Int :=
+  isum ((arrField hRaw "adults").toList.map fun a =>
+    pos (intField a "farmIncome") + pos (intField a "terminationPayment")
+      + pos (intField a "employerHousingValue") + pos (intField a "employeeShareBenefit")
+      + pos (intField a "employerPensionContribution")
+      + pos (intField a "retirementLumpSum") + (if nonRes then 0 else pos (intField a "wagesForWorkAbroad")))
+  + isum ((arrField hRaw "children").toList.map fun c =>
+    (if boolField c "childEmployedByParent" false then 0 else pos (intField c "childEarnings"))
+      + pos (intField c "childInvestmentIncome"))
+
+/-- Tax Code art. 202(6)(ბ), 202(7)(ა.ა), (ა.ე), (ბ): gifts and inheritances from non-family members (`unrelated`) are
+included in family income unless exempt (`estateTaxExempt`) or foreign for a non-resident; family transfers excluded. -/
+def transferFamilyInc (g : CanonGlobal) (nonRes : Bool := false) : Int :=
+  let rawTs := (arrField g.raw "transfers").toList
+  isum (g.transfers.zipIdx.map fun (t, i) =>
+    let tJ := rawTs.getD i Lean.Json.null
+    if t.relation == .unrelated && !boolField tJ "estateTaxExempt" false && !(nonRes && boolField tJ "foreign" false) then
+      pos t.statutoryValue
+    else 0)
+
+/-- Tax Code art. 202(6)(ბ): natural-person gambling winnings (regardless of PIT exemptions) and operator GGR
+included in family income. -/
+def gamblingFamilyInc (g : CanonGlobal) : Int :=
+  isum ((arrField g.raw "gambling").toList.map fun j =>
+    if strField j "role" == "operator" then pos (pos (intField j "stakes") - pos (intField j "winnings"))
+    else pos (intField j "winnings"))
+
 def familyIncome (g : CanonGlobal) : Int :=
   let h := g.household
+  let nonRes := isNonResidentNp g
   isum (h.adults.map fun a => a.wages + a.selfEmployment + a.pension)
-    + h.interest + h.dividends + h.rentalIncome + h.capitalGains + isum (g.incomes.map (·.amount))
+    + h.interest + h.dividends + h.rentalIncome + h.capitalGains
+    + isum ((g.incomes.filter fun inc => !(nonRes && inc.foreign)).map (·.amount))
+    + businessFamilyInc h.raw
+    + conceptFamilyInc h.raw nonRes
+    + disposalFamilyInc g nonRes
+    + transferFamilyInc g nonRes
+    + gamblingFamilyInc g
 
 /-- art. 202(5) band maximum (bp) by family income; 0 when exempt under art. 206(1)(a). -/
 def propRateBp (income : Int) : Int :=
@@ -41,36 +103,128 @@ def propRateBp (income : Int) : Int :=
 
 def propTax (income value : Int) : Int := divR .down (pos value * propRateBp income) BP
 
+/-- art. 202(9): months owned during the tax year (0..12, default 12 when absent). -/
+def assetMonthsOf (g : CanonGlobal) (i : Nat) : Nat :=
+  let m := intField ((arrField g.raw "assets").toList.getD i Lean.Json.null) "months" 12
+  (min 12 (max 0 m)).toNat
+
+/-- art. 202(9): prorate annual property tax by months owned / 12 (identical to full-year tax when months == 12). -/
+def prorateMonths (annual : Int) (months : Nat) : Int :=
+  if months == 12 then annual else divR .down (annual * (months : Int)) 12
+
 /-- art. 204(2): GEL 0.24 per m² × coefficient 1.5 (maximum), in tetri then down to GEL. -/
 def landTaxM2 (area : Int) : Int := divR .down (pos area * 36) 100
 
+/-- True when `assets[i]` is explicitly situated outside Georgia (`foreign: true` or `situs` ≠ `"GE"`).
+Georgian property tax (arts. 201-204) is a local municipal tax levied on property/land located in Georgia. -/
+def isForeignJson (j : Lean.Json) : Bool :=
+  let s := strField j "situs"
+  boolField j "foreign" false || (s != "" && s != "GE")
+
+def isForeignAsset (g : CanonGlobal) (i : Nat) : Bool :=
+  isForeignJson ((arrField g.raw "assets").toList.getD i Lean.Json.null)
+
 def landAreaOf (g : CanonGlobal) (i : Nat) : Int := intField ((arrField g.raw "assets").toList.getD i Lean.Json.null) "areaM2"
 
+/-- Tax Code art. 206(1)(ჩ) (`z`, unchanged in 2025 and 2026): property within a Free Industrial Zone is exempt
+from property tax (including land). -/
+def isFizCo (g : CanonGlobal) : Bool := g.company.flags.contains "fiz"
+
+/-- Tax Code art. 206(1)(ჰ³) (`gg3`, unchanged in 2025 and 2026): HS heading 8903 (yachts/cutters/pleasure boats)
+exempt from property tax for all taxpayers. -/
+def isExemptBoatJson (j : Lean.Json) : Bool :=
+  strField j "kind" == "boat" || strField j "vehicleKind" == "boat"
+
+def isExemptBoatAsset (g : CanonGlobal) (i : Nat) : Bool :=
+  isExemptBoatJson ((arrField g.raw "assets").toList.getD i Lean.Json.null)
+
 def landCharges (g : CanonGlobal) : List Charge :=
-  (g.assets.zipIdx.filter fun (a, i) => a.kind == .land && landAreaOf g i > 0).map fun (a, i) =>
+  if g.entity == .company && isFizCo g then [] else
+  (g.assets.zipIdx.filter fun (a, i) => a.kind == .land && !isForeignAsset g i && landAreaOf g i > 0).map fun (_, i) =>
     charge .propertyRecurrent "ქონების გადასახადი მიწაზე (land tax)" (landAreaOf g i) pos landTaxM2 (event := s!"land {i + 1}")
       (level := .local) (statute := "Tax Code art. 203, 204(2) (GEL 0.24 per m² × territorial coefficient, maximum 1.5)")
+
+/-- Tax Code art. 201(1)(ა), 202(1) (identical in 2025 and 2026): enterprise fixed assets (buildings, business assets,
+vehicles) taxed at up to 1 % of average annual net book value (no natural-person income threshold). -/
+def enterpriseAssetKind (k : AssetKind) : Bool :=
+  k == .home || k == .realEstate || k == .business || k == .vehicle
+
+def enterprisePropTax (value : Int) : Int := divR .down (pos value * 100) BP
+
+/-- Tax Code art. 202(3¹) (identical in 2025 and 2026): leasing company leased-out taxable property taxed at
+maximum 0.6 % (`60 bp`) of initial book value, vs 1 % (`100 bp`) for ordinary enterprises (art. 202(1)). -/
+def isLeasingCo (g : CanonGlobal) : Bool :=
+  g.company.flags.contains "leasing" || strField (g.raw.getObjValD "company") "sector" == "leasing"
+
+def enterprisePropRateBp (g : CanonGlobal) : Int :=
+  if isLeasingCo g then 60 else 100
+
+def enterprisePropTaxFor (g : CanonGlobal) (value : Int) : Int :=
+  divR .down (pos value * enterprisePropRateBp g) BP
+
+def enterprisePropStatute (g : CanonGlobal) (m : Nat) : String :=
+  if isLeasingCo g then
+    s!"Tax Code art. 201(1)(ა), 202(3¹) (leasing company leased-out property, maximum 0.6 % of initial book value), 205(8) ({m}/12); 2025 and 2026"
+  else
+    s!"Tax Code art. 201(1)(ა), 202(1) (enterprise taxable fixed assets, maximum 1 % of average annual net book value), 205(8) ({m}/12); 2025 and 2026"
+
+def companyVehicleCharges (g : CanonGlobal) : List Charge :=
+  if isFizCo g then [] else
+  let vs := (arrField (g.raw.getObjValD "company") "vehicles").toList
+  (vs.zipIdx.filter fun (j, _) => !isForeignJson j && !isExemptBoatJson j && intField j "value" (-1) > 0).map fun (j, k) =>
+    let v := intField j "value" 0
+    let m := (min 12 (max 0 (intField j "months" 12))).toNat
+    charge .propertyRecurrent "ქონების გადასახადი (საწარმო)" v pos (fun x => prorateMonths (enterprisePropTaxFor g x) m)
+      (event := s!"company vehicle {k + 1}")
+      (level := .local)
+      (statute := enterprisePropStatute g m)
+
+def enterprisePropertyCharges (g : CanonGlobal) : List Charge :=
+  if isFizCo g then [] else
+  ((g.assets.zipIdx.filter fun (a, i) => enterpriseAssetKind a.kind && !isForeignAsset g i && !isExemptBoatAsset g i && a.value > 0).map fun (a, i) =>
+    let m := assetMonthsOf g i
+    charge .propertyRecurrent "ქონების გადასახადი (საწარმო)" a.value pos (fun v => prorateMonths (enterprisePropTaxFor g v) m) (event := s!"property {i + 1}")
+      (level := .local)
+      (statute := enterprisePropStatute g m))
+  ++ companyVehicleCharges g
 
 def property : Family :=
   { name := "4100 ქონების გადასახადი (property tax)", covers := [.propertyRecurrent],
     run := fun _ g _ =>
-      if g.entity == .company then [] else
+      if g.entity == .company then enterprisePropertyCharges g ++ landCharges g else
       let y := familyIncome g
-      ((g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate).map fun (a, i) =>
-        charge .propertyRecurrent "ქონების გადასახადი" a.value pos (propTax y) (event := s!"property {i + 1}")
-          (statute := s!"Tax Code art. 201(1)(c.a), 202(5) (maximum {propRateBp y} bp), 206(1)(a) (exempt to GEL 40 000)"))
+      ((g.assets.zipIdx.filter fun (a, i) => !isForeignAsset g i && (a.kind == .home || a.kind == .realEstate || a.kind == .business)).map fun (a, i) =>
+        let m := assetMonthsOf g i
+        charge .propertyRecurrent "ქონების გადასახადი" a.value pos (fun v => prorateMonths (propTax y v) m) (event := s!"property {i + 1}")
+          (statute := s!"Tax Code art. 201(1)(c.a)/(c.c), 202(5) (maximum {propRateBp y} bp), 202(9) ({m}/12), 206(1)(a) (exempt to GEL 40 000)"))
       ++ landCharges g }
 
 def propertyUnsupported (g : CanonGlobal) : List String :=
-  (if g.entity == .company then ["enterprise property tax (art. 202(1): up to 1 % of average net book value) not computed"] else [])
-  ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then
+  let hasCoVeh := (arrField (g.raw.getObjValD "company") "vehicles").toList.any (fun j => !isForeignJson j && !isExemptBoatJson j && intField j "value" (-1) > 0)
+  let hasDomEnt := g.assets.zipIdx.any (fun (a, i) => !isForeignAsset g i && !isExemptBoatAsset g i && enterpriseAssetKind a.kind && a.value > 0) || hasCoVeh
+  let hasDomNp := g.assets.zipIdx.any (fun (a, i) => !isForeignAsset g i && (a.kind == .home || a.kind == .realEstate || a.kind == .business))
+  let hasDomLand := g.assets.zipIdx.any (fun (a, i) => !isForeignAsset g i && a.kind == .land)
+  (if g.entity == .company && isFizCo g then
+    if hasDomEnt || hasDomLand then
+      ["FIZ property tax exemption (art. 206(1)(ჩ)): assumes property is located in the Free Industrial Zone and not leased out (art. 206(2))"]
+    else []
+   else if g.entity == .company && hasDomEnt then
+    if isLeasingCo g then
+      ["enterprise property tax (art. 201(1)(ა), 202(3¹)): leasing-company rate taken at 0.6 % maximum on initial book value"]
+    else
+      ["enterprise property tax (art. 201(1)(ა), 202(1)): municipal rate taken at 1 % maximum on asset value as average annual net book value; pre-2005 real-estate revaluation multipliers (art. 202(1)(ა)-(დ)) not separately adjusted"]
+   else if g.entity == .company && g.company.assets > 0 && g.assets.isEmpty then
+    ["enterprise property tax (art. 202(1): up to 1 % of average net book value of fixed assets): supply taxable fixed assets in assets[] (company.assets balance-sheet total includes non-taxable assets)"]
+   else [])
+  ++ (if g.entity != .company && hasDomNp then
     ["property tax: municipal rate taken at the art. 202(5) maximum (0.2 % / 1 %); the exemption test uses this year's family income"] else [])
-  ++ (if g.assets.any (·.kind == .land) then ["land tax: non-agricultural land at the maximum coefficient (GEL 0.36 per m²) when areaM2 is given; agricultural land (art. 204(1)) not computed"] else [])
+  ++ (if hasDomLand && !(g.entity == .company && isFizCo g) then ["land tax: non-agricultural land at the maximum coefficient (GEL 0.36 per m²) when areaM2 is given; agricultural land (art. 204(1)) not computed"] else [])
 
 #guard propTax 40000 800000 == 0
 #guard propTax 60000 800000 == 1600
 #guard propTax 120000 800000 == 8000
 
 #guard landTaxM2 600 == 216
+#guard enterprisePropTax 500000 == 5000
 
 end GeGlobal

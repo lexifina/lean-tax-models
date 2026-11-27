@@ -1,4 +1,5 @@
 import VuGlobal.Pit
+import VuGlobal.SupplyTaxConcepts
 import TaxKernel.Global2
 
 /-!
@@ -64,9 +65,16 @@ def absent : List Absent :=
 
 def notes : List String := ["VU 5111: VAT Act Cap 247 (consolidation 2020)"]
 
+def unresolvedInsurance : List Spend → List Lean.Json → Bool
+  | spend :: rest, facts :: remaining =>
+    (spend.good == .insurance && (SupplyTaxConcepts.classedSpend spend facts).good == .insurance &&
+      !["zero", "exempt", "outside"].contains (strField facts "consumptionTaxTreatment")) ||
+      unresolvedInsurance rest remaining
+  | spends, _ => spends.any (fun spend => spend.good == .insurance)
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["5121 Excise tax: other tobacco and nicotine products (4 000 VT/kg), electronic cigarettes and fuel (rows not transcribed) not computed (incomplete)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .insurance) then ["insurance: whether it is a Schedule 1 financial service was not read (standard rate)"] else [])
+  ++ (if unresolvedInsurance g.consumption (SupplyTaxConcepts.consumptionJs g) then ["insurance: whether it is a Schedule 1 financial service was not read (standard rate)"] else [])
 
 #guard vat.embedded { good := .food, amount := 11500 } == 1500
 def dx (y : Nat) (s : Spend) (x : SpendX) : List Int := (exciseRules.filter (·.appliesTo y s x)).map (·.duty y s x)

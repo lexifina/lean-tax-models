@@ -43,6 +43,16 @@ def vat : Vat :=
 
 def vatStatute : String := "VAT Act (Cap. 406) art. 19 (18 %); Eighth Schedule (7 % accommodation, 5 % electricity ...); Fifth Schedule Part One items 9-11 (food, pharmaceutical goods, scheduled passenger transport: exempt with credit), Part Two item 15 (water by a public authority: exempt)"
 
+def excise : Excise :=
+  { rates := [
+      { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 107, perUnitDen := 1000, adValoremBp := 2340, minNum := 33, minDen := 200, statute := "TEDB MT manufactured tobacco (1.7.2025): 107 EUR per 1 000 cigarettes + 23.4 % of the retail selling price, at least 165 EUR per 1 000" },
+      { good := .beer, name := "Excise duty on beer", perUnitNum := 23, perUnitDen := 5, onPureAlcohol := true, statute := "TEDB MT beer (1.7.2025): 4.6 EUR per hl and % vol (= per litre of pure alcohol)" },
+      { good := .wine, name := "Excise duty on still wine", perUnitNum := 41, perUnitDen := 200, statute := "TEDB MT still wine (1.7.2025): 20.5 EUR per hl of product" },
+      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 68, perUnitDen := 5, onPureAlcohol := true, statute := "TEDB MT ethyl alcohol (1.7.2025): 1360 EUR per hl of pure alcohol" },
+      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 359, perUnitDen := 1000, statute := "TEDB MT energy products (1.7.2025): unleaded petrol 359 EUR per 1 000 l" },
+      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 33, perUnitDen := 100, statute := "TEDB MT energy products (1.7.2025): gas oil used as propellant 330 EUR per 1 000 l" },
+      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 17209, perUnitDen := 100000, statute := "TEDB MT energy products (1.7.2025): gas oil used as heating fuel (non-business use) 172.09 EUR per 1 000 l" }] }
+
 /-- An explicit valid domestic small-enterprise VAT status, effective for every represented supply.
 The caller establishes registration/election, domestic establishment and eligibility; absent/false retains
 ordinary VAT treatment. It is not inferred from turnover alone. -/
@@ -78,30 +88,20 @@ def businessVatCharges (g : CanonGlobal) : List Charge :=
   let exempt := { vat with threshold := g.company.turnover }
   [exempt.businessCharge g.company (vatStatute ++ "; Cap.406 art.11; Sixth Schedule Part One: valid small-enterprise registration, EUR35000; exempt without input credit")]
 
-def excise : Excise :=
-  { rates := [
-      { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 107, perUnitDen := 1000, adValoremBp := 2340, minNum := 33, minDen := 200, statute := "TEDB MT manufactured tobacco (1.7.2025): 107 EUR per 1 000 cigarettes + 23.4 % of the retail selling price, at least 165 EUR per 1 000" },
-      { good := .beer, name := "Excise duty on beer", perUnitNum := 23, perUnitDen := 5, onPureAlcohol := true, statute := "TEDB MT beer (1.7.2025): 4.6 EUR per hl and % vol (= per litre of pure alcohol)" },
-      { good := .wine, name := "Excise duty on still wine", perUnitNum := 41, perUnitDen := 200, statute := "TEDB MT still wine (1.7.2025): 20.5 EUR per hl of product" },
-      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 68, perUnitDen := 5, onPureAlcohol := true, statute := "TEDB MT ethyl alcohol (1.7.2025): 1360 EUR per hl of pure alcohol" },
-      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 359, perUnitDen := 1000, statute := "TEDB MT energy products (1.7.2025): unleaded petrol 359 EUR per 1 000 l" },
-      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 33, perUnitDen := 100, statute := "TEDB MT energy products (1.7.2025): gas oil used as propellant 330 EUR per 1 000 l" },
-      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 17209, perUnitDen := 100000, statute := "TEDB MT energy products (1.7.2025): gas oil used as heating fuel (non-business use) 172.09 EUR per 1 000 l" }] }
-
 /-- ExciseDutyActCap382 ThirdSchedule:23.4percentof designatedretailprice plus107EURper1000cigarettes, minimum165EURper1000; components combined beforefinalwholeEUR reporting. Held officialstatute text read; tableagreeswith July2025TEDB
 https://legislation.mt/eli/cap/382/eng/pdf
 The specific and retail components are combined before final whole-currency reporting. -/
-def cigaretteDue2025 (s : Spend) : Int :=
+def cigaretteDue (s : Spend) : Int :=
   let ordinary := divR .down (pos s.quantity * 107 * 10000 + pos s.amount * 2340 * 1000 * 1000) (1000 * 1000 * 10000)
   let minimum := divR .down (pos s.quantity * 165) (1000 * 1000)
   max ordinary minimum
 
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
-  if g.year != 2025 then excise.charges lines else
+  if g.year != 2025 && g.year != 2026 then excise.charges lines else
   lines.map fun s => charge .excise "Excise duty on cigarettes" s.quantity id
-    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
-    (statute := "ExciseDutyActCap382 ThirdSchedule:23.4percentof designatedretailprice plus107EURper1000cigarettes, minimum165EURper1000; components combined beforefinalwholeEUR reporting. Held officialstatute text read; tableagreeswith July2025TEDB; https://legislation.mt/eli/cap/382/eng/pdf")
+    (fun _ => cigaretteDue s) (event := "cigarettes") (bearer := .consumer)
+    (statute := if g.year == 2026 then "Cap.382 art.3 and Third Schedule: 23.4% of the statutory retail price plus EUR107 per 1000 cigarettes, at least EUR165 per 1000. Amount denotes that retail-price total. Until 31 March 2026 the recommended price or highest normal fallback applies; from 1 April the established price or lowest-established local fallback applies (Act III/2026 ss.43(2),50)." else "ExciseDutyActCap382 ThirdSchedule:23.4percentof designatedretailprice plus107EURper1000cigarettes, minimum165EURper1000; components combined beforefinalwholeEUR reporting. Held officialstatute text read; tableagreeswith July2025TEDB; https://legislation.mt/eli/cap/382/eng/pdf")
 
 set_option linter.unusedVariables false in
 def families : List Family :=

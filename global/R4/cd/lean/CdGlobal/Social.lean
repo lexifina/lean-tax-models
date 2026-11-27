@@ -5,7 +5,7 @@ import TaxKernel.Global2
 
 CNSS employer contributions (family 6,5 %, pensions 5 %, occupational risks 1,5 %) (Décret n° 18/041 du 24 novembre 2018 fixant les taux de cotisations dues à la CNSS art. 2-4, 8, 10 (droitcongolais.info file 830.11.18.8); assiette déplafonnée (Ordonnance 92-087 du 20 août 1992; arrêté du 1er mars 2013) [text version: Décret n° 18/041 du 24 novembre 2018 as published (droitcongolais.info file 830.11.18.8); no later rate decree located (flag)]): art. 2: prestations aux familles '6,5 %, à charge exclusive de l'employeur'; art. 3: pensions 10 %: '5 % à charge de l'employeur; 5 % à charge du travailleur'; art. 4: risques professionnels '1,5 % à charge exclusive de l'employeur'; art. 8: base not below the SMIG; art. 10: transitional rates only to 1 January 2019.
 
-Contribution patronale à l'ONEM (0,5 %) (Arrêté ministériel n° 028/CAB/MIN/ETPS/MBL/DKL/dag/2013 du 18 mars 2013 art. 1er (droitcongolais.info file 820.03.13) [text version: arrêté of 18 March 2013 as published (droitcongolais.info file 820.03.13); no later arrêté located (flag)]): art. 1er: 'Le taux de contribution due à l'Office National de l'Emploi, ONEM en sigle, par chaque employeur, tant public, parapublic que privé, est fixé à 0,5 % de la rémunération mensuelle payée par l'employeur à ses travailleurs.'
+Contribution patronale à l'ONEM (0,5 %) (Order 028/2025 art. 1: 0.5% of monthly remuneration paid; arts. 6 and 10: unpaid-contribution transition and commencement on signature. The exact September signature date, the prior rate provision, employer exemptions and subsequent changes are not fully verified. The model applies 0.5% to annual payroll without resolving dates or payment status.): Order 028/2025 art. 1: « Le taux de contribution due à l’Office National de l’Emploi, “ONEM” en sigle, par chaque employeur, tant public, parapublic que privé est fixé à 0,5 % de la rémunération mensuelle payée par l’employeur à ses travailleurs. » Article 6 addresses unpaid contributions; article 10 makes the order effective on signature. The previous operative rate article and later amendment chain remain unread; the annual calculation is unverified.
 
 INPP contribution (employer, vocational training: 3 % / 2 % / 1 % of pay by headcount) (Ordonnance-loi 206 of 29 June 1964 and Decree 09/55 of 3 December 2009 (INPP); interministerial rate order after 1984 not read; rates by headcount from PwC Worldwide Tax Summaries, Congo, Democratic Republic of the, Individual - Other taxes, social security section: last reviewed 15 October 2024 (copy of 2025-11-14) and the same rates on the page last reviewed 21 April 2026): Secondary-source sweep (2026-11-22): the guide gives an employer-only INPP contribution of 3 % for private employers with at most 50 employees and for State-owned companies, 2 % for 51-300 employees and 1 % above 300; the same three rates appear in the PwC review of 15 October 2024 (captured November 2025) and of 21 April 2026, so they held through 2025. Kernel 2.6.0 employer facts: the employer's headcount ('employerEmployees' of an adult, 'employees' of a company); headcount unknown -> no charge, incomplete (never guessed). Worked cases (hand): wages 1 000 000 at an employer of 40 -> 30 000; of 120 -> 20 000; of 400 -> 10 000; no headcount -> nothing, listed; company payroll 10 000 000 with 40 employees -> 300 000, with 301 -> 100 000. -/
 
@@ -19,7 +19,7 @@ def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id :=
 #guard ((cnss.run [] cnssT []).map (·.due)) == [130000]
 
 def onem : Family :=
-  R4.payrollFamily .payroll "Contribution patronale à l'ONEM (0,5 %)" 50 "Arrêté ministériel n° 028/CAB/MIN/ETPS/MBL/DKL/dag/2013 du 18 mars 2013 art. 1er (droitcongolais.info file 820.03.13) [text version: arrêté of 18 March 2013 as published (droitcongolais.info file 820.03.13); no later arrêté located (flag)]" (level := .central)
+  R4.payrollFamily .payroll "Contribution patronale à l'ONEM (0,5 %)" 50 "Order 028/2025 art. 1: 0.5% of monthly remuneration paid; arts. 6 and 10: unpaid-contribution transition and commencement on signature. The exact September signature date, the prior rate provision, employer exemptions and subsequent changes are not fully verified. The model applies 0.5% to annual payroll without resolving dates or payment status." (level := .central)
 
 def onemT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 #guard ((onem.run [] onemT []).map (·.due)) == [5000]
@@ -62,6 +62,6 @@ def inppT5 : CanonGlobal :=
 #guard ((inpp.run [] inppT5 []).map (·.due)) == [100000]
 
 def socialNotes (g : CanonGlobal) : List String :=
-  []
+  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["ONEM: the model applies 0.5% to annual payroll. Order 028/2025 arts. 1, 6 and 10 change the rate in September and address unpaid contributions. Payment dates, transition status, exemptions and the earlier rate are not determined; the annual amount is unverified (incomplete)."] else []) ++ inppLevy.unknown g
 
 end CdGlobal

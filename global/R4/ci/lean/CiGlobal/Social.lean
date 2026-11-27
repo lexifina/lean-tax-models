@@ -4,9 +4,9 @@ import R4Common
 
 Contributions à la charge des employeurs, local staff (contribution nationale 1,2 %, taxe d'apprentissage 0,4 %, FPC 1,2 %) (CGI (DGI online edition cgici.com, V2025) art. 134 4°, 143, 146 as amended by loi n° 2024-1109 du 18 déc. 2024 (annexe fiscale 2025) art. 16-2, 16-3): art. 146: local staff: contribution employeur proprement dite '-', contribution nationale pour le développement économique, culturel et social 1,2 %, taxe d'apprentissage 0,4 %, taxe additionnelle pour la formation professionnelle continue 1,2 %, total 2,8 % (expatriate staff 12 %); art. 134 4°: local staff exempt from the contribution proprement dite.
 
-CNPS old-age insurance, employer share (7,7 % up to the retirement ceiling) (CNPS Côte d'Ivoire, page 'Employeur' as captured on 14 September 2025 (copy of 2025-09-14; page last modified 3 January 2023), Code de prévoyance sociale art. 23; the same rates and ceilings as the 2026 copy held earlier (ci/src/cnps_employeur.html) [text version: 2023 page as served in September 2025]): CNPS (facts restated): the retirement contribution is shared, 7,7 % employer and 6,3 % employee; ceiling 45 times the SMIG, now 19 767 780 F a year (1 647 315 FCFA a month).
+CNPS old-age insurance, employer share (7,7 % up to the retirement ceiling) (Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999); CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986 du 21 décembre 2022, https://www.cnps.ci/wp-content/uploads/2023/01/NOUVEAU-PLAFOND-DES-COTISATIONS-SOCIALES-DE-LA-CNPS.pdf; plafond en vigueur à compter du 1er janvier 2023, SMIG encore 75 000 en 2025 et 2026): Art. 23: “les rémunérations dépassant un certain montant déterminé dans des conditions fixées par décret ... ne sont comptées que pour ce montant”; CNPS communiqué: “Le nouveau salaire mensuel plafond de la branche retraite s’établit à 3 375 000 FCFA”, soit 40 500 000 FCFA par an, en vigueur dès le 1er janvier 2023. Part patronale 7,7 % selon la page CNPS Employeur; le plancher individuel n’est pas calculé ici.
 
-CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 70 000 F a month) (CNPS Côte d'Ivoire, page 'Employeur' as captured on 14 September 2025 (copy of 2025-09-14; page last modified 3 January 2023), Code de prévoyance sociale art. 23; the same rates and ceilings as the 2026 copy held earlier (ci/src/cnps_employeur.html) [text version: 2023 page as served in September 2025]): CNPS: '5 % pour les Prestations Familiales ; 0,75 % pour l'Assurance Maternité ; 2 à 5 % (selon le secteur d'activité) pour les Accidents du Travail ... à la charge exclusive de l'employeur'; 'Les plafonds sont de: 840 000 F par an (... 70 000 FCFA par mois)'. -/
+CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 75 000 F a month) (Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999); CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986 du 21 décembre 2022, https://www.cnps.ci/wp-content/uploads/2023/01/NOUVEAU-PLAFOND-DES-COTISATIONS-SOCIALES-DE-LA-CNPS.pdf; plafond des autres branches en vigueur dès le 1er janvier 2023, SMIG encore 75 000 en 2025 et 2026): Art. 23: “les rémunérations dépassant un certain montant déterminé dans des conditions fixées par décret ... ne sont comptées que pour ce montant”; CNPS communiqué: “Le nouveau salaire mensuel plafond des autres branches (Assurance Maternité, Prestations Familiales et Accidents du Travail et Maladies Professionnelles), est fixé à 75 000 FCFA”, soit 900 000 FCFA par an, en vigueur dès le 1er janvier 2023. Taux patronaux 5 %, 0,75 % et 2–5 % selon la page CNPS Employeur; le modèle prend 2 % pour les accidents, et le plancher individuel n’est pas calculé ici. -/
 
 namespace CiGlobal
 open TaxKernel TaxKernel.Global
@@ -18,16 +18,16 @@ def contribEmployeurT : CanonGlobal := { id := "c", entity := .company, househol
 #guard ((contribEmployeur.run [] contribEmployeurT []).map (·.due)) == [28000]
 
 def cnpsRetraite : Family :=
-  R4.payrollCapFamily .sscEmployer "CNPS old-age insurance, employer share (7,7 % up to the retirement ceiling)" 770 (19767780) "CNPS Côte d'Ivoire, page 'Employeur' as captured on 14 September 2025 (copy of 2025-09-14; page last modified 3 January 2023), Code de prévoyance sociale art. 23; the same rates and ceilings as the 2026 copy held earlier (ci/src/cnps_employeur.html) [text version: 2023 page as served in September 2025]" (level := .social)
+  R4.payrollCapFamily .sscEmployer "CNPS old-age insurance, employer share (7,7 % up to the retirement ceiling)" 770 (40500000) "Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999); CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986 du 21 décembre 2022, https://www.cnps.ci/wp-content/uploads/2023/01/NOUVEAU-PLAFOND-DES-COTISATIONS-SOCIALES-DE-LA-CNPS.pdf; plafond en vigueur à compter du 1er janvier 2023, SMIG encore 75 000 en 2025 et 2026" (level := .social)
 
-def cnpsRetraiteT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 39535560, employees := 1 } }
-#guard ((cnpsRetraite.run [] cnpsRetraiteT []).map (·.due)) == [1522119]
+def cnpsRetraiteT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 81000000, employees := 1 } }
+#guard ((cnpsRetraite.run [] cnpsRetraiteT []).map (·.due)) == [3118500]
 
 def cnpsPfAt : Family :=
-  R4.payrollCapFamily .sscEmployer "CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 70 000 F a month)" 775 (840000) "CNPS Côte d'Ivoire, page 'Employeur' as captured on 14 September 2025 (copy of 2025-09-14; page last modified 3 January 2023), Code de prévoyance sociale art. 23; the same rates and ceilings as the 2026 copy held earlier (ci/src/cnps_employeur.html) [text version: 2023 page as served in September 2025]" (level := .social)
+  R4.payrollCapFamily .sscEmployer "CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 75 000 F a month)" 775 (900000) "Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999); CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986 du 21 décembre 2022, https://www.cnps.ci/wp-content/uploads/2023/01/NOUVEAU-PLAFOND-DES-COTISATIONS-SOCIALES-DE-LA-CNPS.pdf; plafond des autres branches en vigueur dès le 1er janvier 2023, SMIG encore 75 000 en 2025 et 2026" (level := .social)
 
-def cnpsPfAtT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1680000, employees := 1 } }
-#guard ((cnpsPfAt.run [] cnpsPfAtT []).map (·.due)) == [65100]
+def cnpsPfAtT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1800000, employees := 1 } }
+#guard ((cnpsPfAt.run [] cnpsPfAtT []).map (·.due)) == [69750]
 
 def socialNotes (g : CanonGlobal) : List String :=
   []

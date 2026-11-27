@@ -7,9 +7,9 @@ import TaxKernel.Global2
 * br 6 (A): Decreto 12.922 of 7.4.2026: the specific IPI on cigarettes (RIPI art. 212-B) is R$ 3,50 per maço or box from
   1.8.2026 (was R$ 2,25); the ad valorem 66,70 % is unchanged; the minimum retail price R$ 7,50 per vintena from 1.5.2026
   (was 6,50) is not a tax parameter of the model (not applied, as in 2025). The 15 % valor tributável is kept as built;
-  notes its cited source (Decreto 7.555/2011) was revoked by Decreto 10.668/2021: citation to re-source.
+  the current RIPI art. 212-B I (Decreto 10.668/2021) expressly supplies that base, as read in the Câmara compilation 26.11.2026.
 * br 5 (evidence A, entry B): TIPI rates of drinks and other tobacco unchanged (RFB consolidated TIPI to ADE RFB 5/2026).
-* CIDE-combustíveis was not read for 2026: not charged, incomplete.
+* CIDE-combustíveis is charged from the 2026 dated rules below; Decreto 5.060/2004 art. 1º-A sets the temporary gasoline zero period.
 -/
 
 namespace BrGlobal.Y2026.Excise
@@ -19,7 +19,7 @@ open TaxKernel TaxKernel.Global BrGlobal.Consumption
 def ipiCig26 (perPack : Int) (s : Spend) : Int := divR .down (s.quantity * perPack * 100 + 20010000 * pos s.amount) 200000000
 
 def stCig (perPack : String) : String :=
-  "IPI cigarros, regime especial: RIPI art. 212-B § 1: 66,70 % + R$ " ++ perPack ++ " per maço or box (Decreto 12.127/2024; Decreto 12.922/2026 from 1.8.2026: R$ 3,50); valor tributável 15 % of the retail price as in 2025 (its cited Decreto 7.555/2011 was revoked by Decreto 10.668/2021: source to re-check)"
+  "IPI cigarros, regime especial: RIPI art. 212-B § 1: 66,70 % + R$ " ++ perPack ++ " per maço or box (Decreto 12.127/2024; Decreto 12.922/2026 from 1.8.2026: R$ 3,50); valor tributável 15 % of retail under current RIPI art. 212-B I (Decreto 10.668/2021, Câmara compilation read 26.11.2026)"
 def stDrink : String := "TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026: no chapter 22 or 24 change"
 
 /-- CIDE-combustíveis 2026: Decreto 5.060/2004 art. 1 I R$ 100 per m³ of gasoline;

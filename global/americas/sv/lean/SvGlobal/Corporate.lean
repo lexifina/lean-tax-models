@@ -39,10 +39,16 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+def lossForwardScopeNotes (g : CanonGlobal) : List String :=
+  when (g.entity == .company && decide (0 < g.company.lossesForward))
+    ("A positive company.lossesForward input can reduce positive ordinary taxable profit. " ++
+      "The model does not verify loss type, period, unused balance, or legal eligibility.")
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  when (g.entity == .company) "The company income tax calculation does not verify interest deduction limits or participation exemptions."
   ++ when (g.entity == .company) "pago mínimo (LISR arts. 76-81) not modelled; the US$150,000 test is applied to turnover"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "Código Tributario art. 158 reduced rates (10 % to qualifying foreign financial institutions, 5 % transport, insurance and audiovisual) and art. 158-A (25 % to tax havens) not modelled"
+  ++ lossForwardScopeNotes g
 
 #guard regime.citTax { profit := 1000000, turnover := 5000000 } == 300000
 #guard regime.citTax { profit := 100000, turnover := 140000 } == 25000

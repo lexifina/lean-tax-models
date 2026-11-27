@@ -1,11 +1,12 @@
 import R4Common
+import TaxKernel.Global2
 
 /-!
 # Central African Republic 2025: corporate income tax (1200) and withholding (generated from `R4/specs/cf.json`)
 
 Sources: Code général des impôts, édition officielle mise à jour 2023; LF 2025 OCR pages 1-60 (`lf2025.ocr1-60.txt`).
 
-art. 133: "Le taux de l'impôt est fixé à 30%, mais il est réduit à 20% pour les activités agricoles. Cependant, le montant de l'impôt dû par chaque personne morale ne peut être inférieur au minimum obtenu par application des taux au chiffre d'affaires" (art. 133 bis rates not read). art. 130: losses carried forward "jusqu'au troisième exercice qui suit l'exercice déficitaire".
+art. 133: "Le taux de l'impôt est fixé à 30%, mais il est réduit à 20% pour les activités agricoles. Cependant, le montant de l'impôt dû par chaque personne morale ne peut être inférieur au minimum obtenu par application des taux au chiffre d'affaires" (2023 art. 133 bis rates were read; target-year rates and eligibility remain unverified). art. 130: losses carried forward "jusqu'au troisième exercice qui suit l'exercice déficitaire".
 
 art. 166 bis 1: "en ce qui concerne les revenus des capitaux mobiliers, la retenue à la source est effectuée au taux de 15% des revenus bruts distribués. S'agissant des rémunérations des prestations de services versées à l'étranger et sous réserve des conventions internationales, le taux de la retenue est de 15%. Cette retenue constitue pour le redevable un prélèvement libératoire"; services include "les travaux d'études, de recherches, et d'expertises ... les prestations de professions libérales" and assimilated "livraisons de biens meubles incorporels (brevets, marques etc.)". Art. 52 e: capital income paid to persons without domicile or seat in the CAR bears a final IRPP withholding at the art. 84 rate; art. 84: "application de 15% du montant brut des revenus distribués".
 -/
@@ -31,12 +32,22 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
+/-- Do not apply the general corporate rate to an explicitly agricultural or mixed activity. -/
+def corporateAgriculture (g : CanonGlobal) : Bool :=
+  ((companySectors g).getD []).contains "agriculture"
+
 def corporate : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CGI art. 133 (30 %; 20 % agriculture)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else
+      (if corporateAgriculture g then [] else
+        [R4.citCharge citR minT g.company "CGI art. 133 (30 %; 20 % agriculture)" (step := 1)]) ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["CGI art. 133: minimum on turnover (rates in art. 133 bis not read): not applied", "CGI art. 130: losses carry forward 3 years (age not an input)", "2023 edition of the CGI; LF 2025 pages 1-60 held with no change to these articles found"]
+  (if corporateAgriculture g then
+    ["1200 agricultural or mixed corporate activity: income tax not computed; current rate and activity split unverified (CGI art. 133)"] else []) ++
+  ["CGI art. 133 bis: turnover minimum not computed; current-year rate, base and eligibility unverified",
+   "CGI art. 130: loss carryforward period and loss age not fully modelled",
+   "corporate rates and further amendments for the target year are not fully verified"]
 
 end CfGlobal

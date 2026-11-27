@@ -60,7 +60,35 @@ def mnLocalProp : LocalTax :=
     statute := "Үл хөдлөх эд хөрөнгийн албан татварын тухай хууль arts. 5.1, 6.1 (0.6-2.0 %, set by the Khural)" }
 def mnHomesBeyondTwo (g : CanonGlobal) : Nat := (g.assets.filter (·.kind == .home)).length - 2
 
-def families : List Family := [fam0, mnPropF, mnLocalProp.family]
+/-- Third or later dwelling (not exempt under art. 7.1.2) charged at localRates.propertyTax when given and
+strictly within art. 6.1's 0.6-2.0 % range (never clamped, no default). -/
+def mnExtraHomeItems (g : CanonGlobal) : List (Asset × Nat × LocalItem) :=
+  ((g.assets.zipIdx.filter fun (a, _) => a.kind == .home).drop 2).map fun (a, i) =>
+    (a, i, { event := s!"asset {i + 1}", base := a.statutoryValue, relieved := pos a.statutoryValue,
+             record := assetJson g i, region := a.region })
+
+def mnExtraHomeCharges (g : CanonGlobal) : List Charge :=
+  (mnExtraHomeItems g).filterMap fun (a, i, it) =>
+    match mnLocalProp.resolve g it with
+    | .rate r how =>
+        some (charge .propertyRecurrent "Үл хөдлөх эд хөрөнгийн албан татвар (орон сууц, 3+ — Khural rate)"
+          a.statutoryValue pos (fun b => taxAt mnLocalProp.unit b r.num r.den)
+          (event := s!"asset {i + 1}") (level := .local)
+          (statute := s!"Үл хөдлөх эд хөрөнгийн албан татварын тухай хууль arts. 5.1, 6.1, 7.1.2 ({r.text} %, {how}; first two capital dwellings exempt)"))
+    | _ => none
+
+def mnExtraHomeUnknown (g : CanonGlobal) : List String :=
+  (mnExtraHomeItems g).filterMap fun (_, i, it) =>
+    match mnLocalProp.resolve g it with
+    | .rate _ _ => none
+    | .outOfRange r how => some s!"asset {i + 1} (3rd+ dwelling): {how}.propertyTax = {r.text} % outside art. 6.1 statutory range 0.6-2.0 % (incomplete, not clamped)"
+    | .unknown msg => some s!"asset {i + 1} (3rd+ dwelling, art. 6.1 rate 0.6-2.0 %, art. 7.1.2 exempts first two in capital): {msg} (incomplete)"
+
+def mnLocalPropFam : Family :=
+  let f := mnLocalProp.family
+  { f with run := fun args g prev => f.run args g prev ++ mnExtraHomeCharges g }
+
+def families : List Family := [fam0, mnPropF, mnLocalPropFam]
 
 def absent : List Absent :=
   []
@@ -68,9 +96,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.assets.any (fun a => a.kind == .home) && g.entity == .company then ["a company's dwellings are exempt only within art. 7.1.2's two in the capital; rate on the rest not read (incomplete)"] else [])
-  ++ (if mnHomesBeyondTwo g > 0 then ["immovable property tax on a third or later dwelling (art. 6.1 rate, art. 7.1.2 exempts two in the capital): homes are not in the LocalTax base: incomplete"] else [])
-  ++ (if false then [] else mnLocalProp.unknown g) ++ (if false then [""] else [])
+  (if g.assets.any (fun a => a.kind == .home) && g.entity == .company then ["a company's dwellings are exempt only within art. 7.1.2's two in the capital; rate on the rest requires localRates.propertyTax in 0.6-2.0 % (incomplete if omitted)"] else [])
+  ++ mnExtraHomeUnknown g
+  ++ mnLocalProp.unknown g
   ++ (if g.purchases.any (fun p => [AssetKind.home, .realEstate, .land].contains p.kind) then ["4400 stamp duty: 0.03 % between spouses, children and parents (art. 9.1.2) not distinguished: 0.05 % booked"] else [])
 
 #guard (mnPropF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 300000000 }] } []).map (·.due) == [0]
@@ -79,5 +107,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (mnLocalProp.charges { id := "t", household := { id := "t" }, assets := [{ kind := .land, value := 100000000 }], raw := (Lean.Json.parse "{\"localRates\": {\"propertyTax\": 1.0}}").toOption.getD Lean.Json.null }).map (·.due) == [1000000]
 #guard (mnLocalProp.charges { id := "t", household := { id := "t" }, assets := [{ kind := .land, value := 100000000 }], raw := (Lean.Json.parse "{\"localRates\": {\"propertyTax\": 2.5}}").toOption.getD Lean.Json.null }).length == 0
 #guard (mnLocalProp.charges { id := "t", household := { id := "t" }, assets := [{ kind := .land, value := 100000000 }] }).length == 0
+#guard (mnExtraHomeCharges { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 100000000 }, { kind := .home, value := 200000000 }, { kind := .home, value := 300000000 }], raw := (Lean.Json.parse "{\"localRates\": {\"propertyTax\": 1.0}}").toOption.getD Lean.Json.null }).map (·.due) == [3000000]
+#guard (mnExtraHomeCharges { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 100000000 }, { kind := .home, value := 200000000 }, { kind := .home, value := 300000000 }], raw := (Lean.Json.parse "{\"localRates\": {\"propertyTax\": 2.5}}").toOption.getD Lean.Json.null }).length == 0
+#guard (mnExtraHomeCharges { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 100000000 }, { kind := .home, value := 200000000 }, { kind := .home, value := 300000000 }] }).length == 0
 
 end MnGlobal.Property

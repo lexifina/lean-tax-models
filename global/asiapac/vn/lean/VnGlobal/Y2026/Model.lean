@@ -57,7 +57,10 @@ def plan : YearPlan :=
                { oecd := .estate, why := "No separate inheritance, estate or gift tax: Luật 109/2025 art. 3 (9), art. 18 keep inheritances and gifts in the PIT" }],
     notes := ["Viet Nam 2026: kernel 2.10.0 dated model; family statuses in VnGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => VnGlobal.Y2026.whtUnread g }
+    unsupported := fun args g => VnGlobal.Y2026.whtUnread g ++
+      (if socialHousingActive26 g && !socialHousingReady26 g then
+        ["5111 incomplete: 2026 social-housing basket needs year-valid dates for changing fuel rates, domestic lines and declared product classes; amount not computed"]
+       else []) }
 
 def model : GlobalModel := VnGlobal.model.forYear plan
 

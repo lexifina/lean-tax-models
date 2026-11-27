@@ -1,51 +1,414 @@
-import TaxKernel.Global
-import R5Common
-
-/-!
-# Sudan 2025: value added tax (5111)
-
-Value Added Tax Act 2000 (قانون الضريبة على القيمة المضافة لسنة 2000) as consolidated by the Taxation Chamber to Act 35 of
-2015 (`tax.gov.sd/documents/VAT law.pdf`, created 24/07/2016, copy of 2017-01-02; Arabic
-art. 14 read on the page image p. 12):
-* art. 14(1): 15 % on goods, services and works, exports at zero; footnote: Council of Ministers order of 19/06/2012
-  sets the rate at **17 %** (art. 15 lets the Council amend the rate by order); a Council order of 07/05/2015 sets the
-  tax on cigarettes at **30 %**;
-* art. 14(2): telecommunication services **30 %**;
-* art. 36(1) exemptions: (a) goods: agricultural products sold in their natural state, livestock, meat, poultry, fish,
-  dairy and their products, fertilisers, seeds, pesticides, medicines, locally produced flour, bread; (b) services:
-  financial services, insurance, education, medical services, renting and sale of residential real estate.
-Basket classes: food, medicines, health, education, financial, insurance, rent exempt; communication and cigarettes
-30 %; every other good 17 %. the 17 % and the cigarette rate are the Council orders as footnoted in the
-Chamber's consolidation (orders not read); Finance Acts after 2015 not read.
--/
+import TaxKernel.Global2.Attributes
 
 namespace SdGlobal
-open TaxKernel TaxKernel.Global R5Common
+open TaxKernel TaxKernel.Global
 
-def vat : Vat :=
-  { name := "الضريبة على القيمة المضافة", standard := 1700, reduced := 3000,
-    classOf := fun g => match g with
-      | .food | .medicines | .health | .education | .financial | .insurance | .rent => .exempt
-      | .communication | .cigarettes => .reduced
-      | _ => .standard }
+def vat : Vat := { name := "الضريبة على القيمة المضافة", standard := 1700 }
 
-def consumptionPre3q : Family :=
+def telecomVat : Vat := { vat with standard := 4000 }
+
+def telecomService (good : Good) (sub : String) : Bool :=
+  good == .communication && sub == "telecomService"
+
+def telecomStatute : String :=
+  "VAT Act 2001 art. 14(2) and 20 January 2022 VAT Amendment Act art. 2(a); Finance Ministry 10 August 2025 (40%: بنسبة 40% على الخدمات التي يقدمها قطاع الاتصالات)"
+
+def absentOrFalse (scope : Lean.Json) (key : String) : Bool :=
+  match scope.getObjVal? key with | .error _ | .ok (.bool false) => true | _ => false
+
+def knownGoodsList (scope : Lean.Json) (key : String) : Bool :=
+  match scope.getObjVal? key with
+  | .error _ => true
+  | .ok (.arr goods) => goods.all (fun good => match good with | .str _ => true | _ => false)
+  | .ok _ => false
+
+def domesticRetailLine (global : CanonGlobal) (spend : Spend) (line : Lean.Json) : Bool :=
+  ["", "SD", "DOMESTIC"].contains (strField line "destination").toUpper &&
+    !(strList global.raw "importedGoods").contains spend.good.name &&
+    (["origin", "destination"].all (fun key =>
+      match line.getObjVal? key with | .ok (.str _) | .error _ => true | .ok _ => false)) &&
+    (match readOrigin global line spend with | .flag true | .bad _ => false | _ => true)
+
+def bankService (good : Good) (sub : String) : Bool :=
+  good == .financial && ["bankCashFinancing", "bankCashWithdrawal", "bankCashDeposit"].contains sub
+
+def investmentFinanceService (good : Good) (sub : String) : Bool :=
+  good == .financial &&
+    ["investmentCompanyCashFinancing", "investmentCompanyCashWithdrawal", "investmentCompanyCashDeposit",
+      "financingFundCashFinancing", "financingFundCashWithdrawal", "financingFundCashDeposit"].contains sub
+
+def cashFinanceService (good : Good) (sub : String) : Bool :=
+  bankService good sub || investmentFinanceService good sub
+
+def providerSecuritiesSale (good : Good) (sub : String) : Bool :=
+  good == .financial &&
+    ["bankShareSale", "bankBondSale", "investmentCompanyShareSale", "investmentCompanyBondSale",
+      "financingFundShareSale", "financingFundBondSale"].contains sub
+
+def licensedPremium (good : Good) (sub : String) : Bool :=
+  good == .insurance && sub == "licensedInsurancePremium"
+
+def licensedEducation (good : Good) (line : Lean.Json) : Bool :=
+  good == .education &&
+    ["licensedPrimaryAcademicTuition", "licensedSecondaryAcademicTuition", "licensedUniversityAcademicTuition",
+      "licensedGeneralTechnicalSecondaryTuition"].contains (strField line "sub") &&
+    absentOrFalse line "educationExemptionExcluded"
+
+def educationExemption : String :=
+  "VAT Act 2001 art. 37(1)(b)(iii), VAT Regulations 2017 reg. 32(xvii): التعليم الأكاديمي والفني العام ... بواسطة جهات يصدق لها رسمياً من الجهات المختصة ما عدا الحالات التي يتم استبعادها"
+
+def bankServiceExemption : String :=
+  "VAT Act 2001 art. 37(1)(b)(i), VAT Regulations 2017 reg. 32(xv): الخدمات المالية التي تقدمها المصارف في شكل تمويل نقدي أو عمليات السحب والإيداع"
+
+def investmentFinanceExemption : String :=
+  "VAT Act 2001 art. 37(1)(b)(i), VAT Regulations 2017 reg. 32(xv): شركات توظيف الأموال وصناديق التمويل في شكل تمويل نقدي أو عمليات السحب والإيداع"
+
+def securitiesExemption : String :=
+  "VAT Act 2001 art. 37(1)(b)(i), VAT Regulations 2017 reg. 32(xv): الخدمات المالية التي تقدمها المصارف وشركات توظيف الأموال وصناديق التمويل ... وتشمل أيضاً بيع الأسهم والسندات والأوراق المالية"
+
+def licensedPremiumExemption : String :=
+  "VAT Act 2001 art. 37(1)(b)(ii), VAT Regulations 2017 reg. 32(xvi): قيمة أقساط التأمين التي يدفعها المؤمن له من الأشخاص المرخص لهم بمزاولة نشاط التأمين"
+
+def rawLivestockMeat (good : Good) (sub : String) : Bool :=
+  good == .food && ["rawBeef", "rawSheepMeat", "rawCamelMeat", "rawGoatMeat"].contains sub
+
+def liveLivestock (good : Good) (sub : String) : Bool :=
+  good == .other && ["liveCattle", "liveSheep", "liveCamels", "liveGoats"].contains sub
+
+def livestockOrMeat (good : Good) (sub : String) : Bool :=
+  liveLivestock good sub || rawLivestockMeat good sub
+
+def standardLivestockProduct (good : Good) (sub : String) : Bool :=
+  good == .other && ["rawLivestockHide", "tannedLivestockHide", "livestockWool", "livestockHair"].contains sub
+
+def livestockYarn (line : Lean.Json) : Bool :=
+  strField line "good" == "other" &&
+    ["manufacturedSheepWoolYarn", "manufacturedCamelHairYarn"].contains (strField line "sub")
+
+def standardFishProduct (good : Good) (sub : String) : Bool :=
+  good == .food && ["cannedFish", "manufacturedFish"].contains sub
+
+def exemptFreshFish (good : Good) (sub : String) : Bool :=
+  good == .food && sub == "freshFish"
+
+def exemptBread (good : Good) (sub : String) : Bool :=
+  good == .food && sub == "bread"
+
+def exemptPoultryEggs (good : Good) (sub : String) : Bool :=
+  good == .food && sub == "poultryEggs"
+
+def taxableLivestockProduct (spend : Spend) (facts : SpendX) : Bool :=
+  standardLivestockProduct spend.good facts.sub
+
+def taxableFishProduct (spend : Spend) (facts : SpendX) : Bool :=
+  standardFishProduct spend.good facts.sub
+
+def standardRatedRetail (spend : Spend) (facts : SpendX) (line : Lean.Json) : Bool :=
+  spend.good == .clothing || taxableLivestockProduct spend facts || taxableFishProduct spend facts || livestockYarn line
+
+def adultPoultry (good : Good) (sub : String) : Bool :=
+  good == .other && sub == "liveAdultPoultry"
+
+def poultryChicks (good : Good) (sub : String) : Bool :=
+  good == .other && sub == "livePoultryChicks"
+
+def livePoultry (good : Good) (sub : String) : Bool :=
+  adultPoultry good sub || poultryChicks good sub
+
+def livestockExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(ii): الماشية واللحوم ويقصد بالماشية البقر والضأن والإبل والماعز"
+
+def poultryExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(iii): الدواجن ومنتجاتها من البيض والكتاكيت"
+
+def breadExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(viii), VAT Regulations 2017 reg. 32(xi): الخبز"
+
+def localFlourExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(vii), VAT Regulations 2017 reg. 32(x): الدقيق المنتج محلياً"
+
+def localDairyExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(v): الألبان ومنتجاتها من الجبن والسمن والزبد والزبادي وذلك باستثناء الألبان ومنتجاتها المستوردة"
+
+def agriculturalInputExemption (good : Good) (sub : String) : Option String :=
+  if good != .other then none else
+    match sub with
+    | "licensedChemicalFertilizer" =>
+      some "VAT Act 2001 art. 37(1)(a)(iii), VAT Regulations 2017 reg. 32(vi), (ix): الأسمدة"
+    | "registeredVarietyPlantingSeed" =>
+      some "VAT Act 2001 art. 37(1)(a)(iv), VAT Regulations 2017 reg. 32(ix): التقاوى"
+    | "registeredInsecticide" | "registeredHerbicide" =>
+      some "VAT Act 2001 art. 37(1)(a)(v), VAT Regulations 2017 reg. 32(viii), (ix): المبيدات الحشرية ومبيدات الحشائش"
+    | _ => none
+
+def domesticNonExportRetailLine (global : CanonGlobal) (spend : Spend) (line : Lean.Json) : Bool :=
+  domesticRetailLine global spend line &&
+    [global.raw, line].all (fun scope => absentOrFalse scope "export")
+
+def medicineExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(vi), VAT Regulations 2017 reg. 32(vii), (ix): الأدوية للاستعمالات البشرية والبيطرية"
+
+def classifiedMedicine (good : Good) (sub : String) : Bool :=
+  good == .medicines && ["humanMedicine", "veterinaryMedicine"].contains sub
+
+def retailMedicine (good : Good) (line : Lean.Json) : Bool :=
+  good == .medicines &&
+    (match line.getObjVal? "sub" with
+    | .error _ => true
+    | .ok (.str sub) => sub == "" || classifiedMedicine good sub
+    | _ => false)
+
+def clinicalExemption : String :=
+  "VAT Act 2001 art. 37(1)(b)(iv), VAT Regulations 2017 reg. 32(xviii): العناية الصحية والعلاجية البشرية والبيطرية"
+
+def clinicalService (good : Good) (sub : String) : Bool :=
+  good == .health &&
+    ["hospitalConsultation", "clinicConsultation", "dispensaryConsultation", "hospitalDiagnosticImaging",
+      "clinicDiagnosticImaging", "medicalLaboratoryTest", "hospitalTherapeuticSurgery", "clinicTherapeuticSurgery",
+      "veterinaryClinicTreatment", "veterinaryHospitalTreatment", "hospitalMedicalEndoscopy",
+      "clinicMedicalEndoscopy"].contains sub
+
+def fishClassification : String :=
+  "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(iv): الأسماك باستثناء الأسماك المعلبة أو المصنعة"
+
+def exemptCompanyProduct (good : Good) (sub : String) : Bool :=
+  exemptFreshFish good sub || exemptBread good sub || exemptPoultryEggs good sub ||
+    livestockOrMeat good sub || livePoultry good sub || classifiedMedicine good sub || clinicalService good sub ||
+    cashFinanceService good sub || providerSecuritiesSale good sub || licensedPremium good sub ||
+    (agriculturalInputExemption good sub).isSome
+
+def livestockProductClassification : String :=
+  "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(ii): ويستثني من ذلك الجلود مدبوغة كانت أو خاماً والصوف والوبر"
+
+def livestockYarnClassification : String :=
+  "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(ii): ويستثني من ذلك ... والصوف والوبر ومنتجاتها"
+
+def locallyProduced (global : CanonGlobal) (spend : Spend) (line : Lean.Json) : Bool :=
+  ["SD", "DOMESTIC"].contains (strField line "origin").toUpper ||
+    (match readOrigin global line spend with | .flag false => true | _ => false)
+
+def wholeRawProduce (sub : String) : Bool :=
+  ["wholeRawFruit", "wholeRawVegetables", "wholeRawSorghumGrain", "wholeRawMilletGrain"].contains sub
+
+def naturalProduceExemption : String :=
+  "VAT Act 2001 art. 37(1)(a)(i), VAT Regulations 2017 reg. 32(i): المنتجات الزراعية التي تباع بحالتها الطبيعية الناتجة عن نشاط زراعي تم داخل البلاد"
+
+def naturalProduce (global : CanonGlobal) (spend : Spend) (facts : SpendX) (line : Lean.Json) : Bool :=
+  spend.good == .food && wholeRawProduce facts.sub &&
+    locallyProduced global spend line && !(strList global.raw "importedGoods").contains spend.good.name &&
+    (match line.getObjVal? "origin" with | .ok (.str _) | .error _ => true | .ok _ => false) &&
+    (match readOrigin global line spend with | .flag true | .bad _ => false | _ => true)
+
+def retailExemption (g : CanonGlobal) (spend : Spend) (facts : SpendX) (line : Lean.Json) : Option String :=
+  if retailMedicine spend.good line then
+    some medicineExemption
+  else if clinicalService spend.good facts.sub then
+    some clinicalExemption
+  else if licensedEducation spend.good line && domesticRetailLine g spend line then
+    some educationExemption
+  else if bankService spend.good facts.sub && domesticRetailLine g spend line then
+    some bankServiceExemption
+  else if investmentFinanceService spend.good facts.sub && domesticRetailLine g spend line then
+    some investmentFinanceExemption
+  else if providerSecuritiesSale spend.good facts.sub && domesticRetailLine g spend line then
+    some securitiesExemption
+  else if licensedPremium spend.good facts.sub && domesticRetailLine g spend line then
+    some licensedPremiumExemption
+  else if spend.good == .other && domesticNonExportRetailLine g spend line then
+    if liveLivestock spend.good facts.sub then some livestockExemption
+    else if livePoultry spend.good facts.sub then some poultryExemption
+    else agriculturalInputExemption spend.good facts.sub
+  else if rawLivestockMeat spend.good facts.sub && domesticNonExportRetailLine g spend line then
+    some livestockExemption
+  else if spend.good == .food then
+    match facts.sub with
+    | "bread" => some breadExemption
+    | "poultryEggs" => some poultryExemption
+    | "freshFish" => some fishClassification
+    | "butter" =>
+      if locallyProduced g spend line then
+        some "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(v): والزبد ... باستثناء الألبان ومنتجاتها المستوردة"
+      else none
+    | "milk" | "cheese" | "ghee" | "yogurt" =>
+      if locallyProduced g spend line then
+        some "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(v): الألبان ومنتجاتها باستثناء الألبان ومنتجاتها المستوردة"
+      else none
+    | "flour" =>
+      if locallyProduced g spend line then
+        some localFlourExemption
+      else none
+    | _ => if naturalProduce g spend facts line then some naturalProduceExemption else none
+  else none
+
+def knownRetailPrice (line : Lean.Json) : Bool :=
+  match line.getObjVal? "amount" with
+  | .ok (.num amount) => amount.mantissa >= 0
+  | _ => false
+
+def explicitVatGood (good : Good) (line : Lean.Json) : Bool :=
+  strField line "good" == good.name
+
+def ordinaryValuation (scope : Lean.Json) : Bool :=
+  ["relatedParty", "nonArmsLength", "selfSupply"].all (absentOrFalse scope)
+
+def retailBasket (g : CanonGlobal) : Bool :=
+  g.entity == .household && !g.consumption.isEmpty &&
+    ordinaryValuation g.raw &&
+    absentOrFalse g.raw "imported" &&
+    ["importedGoods", "localGoods"].all (knownGoodsList g.raw) &&
+    (originLines g).all (fun ((spend, facts), line, _) =>
+      explicitVatGood spend.good line && knownRetailPrice line && ordinaryValuation line &&
+        !facts.imported && absentOrFalse line "imported" &&
+        ["", "SD", "DOMESTIC"].contains (strField line "origin").toUpper &&
+        domesticNonExportRetailLine g spend line &&
+        (standardRatedRetail spend facts line || (g.year == 2025 && telecomService spend.good facts.sub) ||
+          (retailExemption g spend facts line).isSome))
+
+def basketStatute (g : CanonGlobal) : String :=
+  let standard := "VAT Act 2001 arts. 12–15, 22, 37; art. 14(1) and 19 June 2012 Council order (17%: بتعديل فئة الضريبة إلى ١٧٪), as published by the Taxation Chamber in its 2025 laws index"
+  let exemptions := ((originLines g).filterMap (fun ((spend, facts), line, _) => retailExemption g spend facts line)).eraseDups
+  "; ".intercalate ((if (originLines g).any (fun ((spend, facts), line, _) => standardRatedRetail spend facts line) then [standard] else []) ++
+    (if (consumptionX g).any (fun (spend, facts) => taxableLivestockProduct spend facts) then [livestockProductClassification] else []) ++
+    (if (originLines g).any (fun (_, line, _) => livestockYarn line) then [livestockYarnClassification] else []) ++
+    (if (consumptionX g).any (fun (spend, facts) => taxableFishProduct spend facts) then [fishClassification] else []) ++
+    (if g.year == 2025 && g.consumption.any (fun spend => spend.good == .communication) then [telecomStatute] else []) ++ exemptions).eraseDups
+
+def ordinaryDomesticSupply (line : Lean.Json) : Bool :=
+  (match line.getObjVal? "net" with | .ok (.num amount) => amount.mantissa >= 0 | _ => false) &&
+  ordinaryValuation line &&
+    ["origin", "destination"].all (fun key =>
+      match line.getObjVal? key with
+      | .error _ => true
+      | .ok (.str territory) => ["", "SD", "DOMESTIC"].contains territory.toUpper
+      | .ok _ => false) &&
+    ["imported", "export"].all (absentOrFalse line)
+
+def companySaleLines (global : CanonGlobal) : Array Lean.Json :=
+  arrField (global.raw.getObjValD "company") "sales"
+
+def companyHasProduct (global : CanonGlobal) (qualifies : Good → String → Bool) : Bool :=
+  (companySaleLines global).any (fun line => qualifies (parseSupply line).good (strField line "sub"))
+
+def companyHasLicensedEducation (global : CanonGlobal) : Bool :=
+  (companySaleLines global).any (fun line => licensedEducation (parseSupply line).good line)
+
+def explicitDomesticFood (good : Good) (line : Lean.Json) : Bool :=
+  good == .food &&
+    ["SD", "DOMESTIC"].contains (strField line "origin").toUpper
+
+def localFlourSale (good : Good) (line : Lean.Json) : Bool :=
+  explicitDomesticFood good line && strField line "sub" == "flour"
+
+def localDairySale (good : Good) (line : Lean.Json) : Bool :=
+  explicitDomesticFood good line && ["milk", "cheese", "ghee", "butter", "yogurt"].contains (strField line "sub")
+
+def localProduceSale (good : Good) (line : Lean.Json) : Bool :=
+  explicitDomesticFood good line && wholeRawProduce (strField line "sub")
+
+def companyHasLocalFlour (global : CanonGlobal) : Bool :=
+  (companySaleLines global).any (fun line => localFlourSale (parseSupply line).good line)
+
+def companyHasLocalDairy (global : CanonGlobal) : Bool :=
+  (companySaleLines global).any (fun line => localDairySale (parseSupply line).good line)
+
+def companyHasLocalProduce (global : CanonGlobal) : Bool :=
+  (companySaleLines global).any (fun line => localProduceSale (parseSupply line).good line)
+
+def registeredDomesticSales (global : CanonGlobal) : Bool :=
+  let company := global.raw.getObjValD "company"
+  let sales := global.company.sales
+  global.entity == .company &&
+    (match readKey company "consumptionTaxRegistered" readBoolVal with | .flag true => true | _ => false) &&
+    !sales.isEmpty && sales.all (fun sale => !sale.exported) &&
+    (companySaleLines global).all (fun line =>
+      let good := (parseSupply line).good
+      let sub := strField line "sub"
+      explicitVatGood good line && ordinaryDomesticSupply line &&
+        (good == .clothing || standardLivestockProduct good sub || standardFishProduct good sub || livestockYarn line ||
+          (global.year == 2025 && telecomService good sub) ||
+          exemptCompanyProduct good sub || licensedEducation good line ||
+          localFlourSale good line || localDairySale good line || localProduceSale good line)) &&
+    (match company.getObjVal? "inputs" with | .ok (.arr inputs) => inputs.isEmpty | _ => false) &&
+    [global.raw, company].all (fun scope =>
+      ordinaryValuation scope && knownGoodsList scope "importedGoods" &&
+      sales.all (fun sale => !(strList scope "importedGoods").contains sale.good.name) &&
+      ["imported", "export"].all (absentOrFalse scope))
+
+def taxableCompanySales (global : CanonGlobal) : List Supply :=
+  (companySaleLines global).toList.filterMap (fun line =>
+    let sale := parseSupply line
+    if exemptCompanyProduct sale.good (strField line "sub") ||
+        licensedEducation sale.good line || localFlourSale sale.good line || localDairySale sale.good line ||
+        localProduceSale sale.good line
+    then none else some sale)
+
+def consumption : Family :=
   { name := "5111 الضريبة على القيمة المضافة", covers := [.vat],
     run := fun _ g _ =>
-      if g.consumption.isEmpty then [] else
-        [vat.basketCharge g.consumption "VAT Act 2000 art. 14(1) (17 % by Council of Ministers order of 19/06/2012), 14(2) (telecommunications 30 %), Council order of 07/05/2015 (cigarettes 30 %), art. 36(1) exemptions"] }
+      if retailBasket g then
+        let total := isum (g.consumption.map (·.amount))
+        let standard := (originLines g).filterMap (fun ((spend, facts), line, _) =>
+          if standardRatedRetail spend facts line then some spend else none)
+        let telecom := g.consumption.filter (fun spend => spend.good == .communication)
+        [charge .vat vat.name total id (fun _ => vat.basket standard + telecomVat.basket telecom) (event := "basket") (bearer := .consumer)
+          (statute := basketStatute g)]
+      else if registeredDomesticSales g then
+        let sales := taxableCompanySales g
+        let (telecomSales, ordinarySales) := sales.partition (fun sale => sale.good == .communication)
+        let fresh := companyHasProduct g exemptFreshFish
+        let bread := companyHasProduct g exemptBread
+        let poultry := companyHasProduct g exemptPoultryEggs || companyHasProduct g livePoultry
+        let livestock := companyHasProduct g livestockOrMeat
+        let flour := companyHasLocalFlour g
+        let dairy := companyHasLocalDairy g
+        let produce := companyHasLocalProduce g
+        let medicines := companyHasProduct g classifiedMedicine
+        let clinical := companyHasProduct g clinicalService
+        let education := companyHasLicensedEducation g
+        let bank := companyHasProduct g bankService
+        let finance := companyHasProduct g investmentFinanceService
+        let securities := companyHasProduct g providerSecuritiesSale
+        let premium := companyHasProduct g licensedPremium
+        let agriculture := ((companySaleLines g).toList.filterMap (fun line =>
+          agriculturalInputExemption (parseSupply line).good (strField line "sub"))).eraseDups
+        let standard := "VAT Act 2001 arts. 12–14, 16(2), 22(1) and 34; 19 June 2012 Council order (17%: بتعديل فئة الضريبة إلى ١٧٪), as published in the Taxation Chamber's 2025 laws index"
+        let statute := "; ".intercalate ((if ordinarySales.isEmpty then [] else [standard]) ++
+          (if telecomSales.isEmpty then [] else [telecomStatute]) ++
+          (if companyHasProduct g standardLivestockProduct then [livestockProductClassification] else []) ++
+          (if (companySaleLines g).any livestockYarn then [livestockYarnClassification] else []) ++
+          (if fresh || companyHasProduct g standardFishProduct then [fishClassification] else []) ++
+          (if bread then [breadExemption] else []) ++ (if poultry then [poultryExemption] else []) ++
+          (if livestock then [livestockExemption] else []) ++
+          (if flour then [localFlourExemption] else []) ++ (if dairy then [localDairyExemption] else []) ++
+          (if produce then [naturalProduceExemption] else []) ++
+          (if medicines then [medicineExemption] else []) ++ (if clinical then [clinicalExemption] else []) ++
+          (if education then [educationExemption] else []) ++
+          (if bank then [bankServiceExemption] else []) ++ (if finance then [investmentFinanceExemption] else []) ++
+          (if securities then [securitiesExemption] else []) ++
+          (if premium then [licensedPremiumExemption] else []) ++ agriculture)
+        let label := if bread || poultry || livestock || flour || dairy || produce || medicines || clinical || education ||
+            bank || finance || securities || premium || !agriculture.isEmpty then
+            "VAT on registered domestic sales (output only; classified lines exempt)"
+          else if fresh then "VAT on registered domestic sales (output only; fresh fish exempt)"
+          else if !telecomSales.isEmpty then "VAT on registered domestic sales including telecom services (output only)"
+          else if sales.all (fun sale => sale.good == .clothing) then
+          "VAT on registered domestic clothing sales (output only)"
+          else "VAT on registered domestic standard-rated sales (output only)"
+        [charge .vat label (isum (sales.map (·.net))) id
+          (fun _ => vat.outputTax ordinarySales + telecomVat.outputTax telecomSales)
+          (event := "supplies") (bearer := .consumer) (statute := statute)]
+      else [] }
 
-def consumptionUnsupportedPre3q (g : CanonGlobal) : List String :=
-  if g.consumption.isEmpty then [] else
-    ["VAT: food taken as exempt (art. 36(1)(a): natural agricultural products, meat, fish, dairy, flour, bread; processed food not separated); excise duties not read; Finance Acts after 2015 not read"]
-
-#guard vat.basket [{ good := .clothing, amount := 11700 }] == 1700
-#guard vat.basket [{ good := .communication, amount := 13000 }] == 3000
-
-
-/-- year-in-force audit: incomplete. 5111 VAT incomplete (year-in-force audit): the VAT Act 2000 consolidation to Act 35/2015 (Taxation Chamber, 2016) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied The family above is kept (`consumptionPre3q`) for a later re-cite;
-it is not in the model. -/
 def consumptionUnsupported (g : CanonGlobal) : List String :=
-  (if (consumptionPre3q.run [] g []).isEmpty then [] else ["5111 VAT incomplete (year-in-force audit): the VAT Act 2000 consolidation to Act 35/2015 (Taxation Chamber, 2016) is the version read; its 2025 version or amendment history was not reached, so the rule is not applied"]) ++ consumptionUnsupportedPre3q g
+  if registeredDomesticSales g then ["5111 VAT: only output tax is modelled; net settlement, credits and adjustments are not modelled"]
+  else if g.entity == .company then ["5111 VAT incomplete: business VAT is not modelled"]
+  else if g.consumption.isEmpty || retailBasket g then []
+  else if (originLines g).any (fun (_, line, _) => !knownRetailPrice line) then
+    ["5111 VAT: a household retail line lacks a nonnegative numeric tax-inclusive purchase price; returns and price adjustments are not modelled"]
+  else if !ordinaryValuation g.raw || (originLines g).any (fun (_, line, _) => !ordinaryValuation line) then
+    ["5111 VAT: the ordinary retail price rule does not cover related-party, non-arm's-length, self-supply or malformed valuation facts; alternative valuation is not modelled"]
+  else if g.year == 2025 then
+    ["5111 VAT incomplete: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified telecom services, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
+  else ["5111 VAT incomplete: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
 
 end SdGlobal

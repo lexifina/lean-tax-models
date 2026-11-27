@@ -35,14 +35,18 @@ def wht : Wht :=
 Cal. R&TC § 23151 (f) (2): 8.84 percent upon the basis of the net income; § 23153 (d) (1): minimum franchise tax of
 $800 (the higher is due). § 24416.24 (a), (c): no net operating loss deduction for taxable years beginning in
 2024-2026 for a taxpayer with income subject to tax of $1,000,000 or more (below it, § 24416 / IRC § 172 as
-conformed: offset in full here). The company is taken as doing all its business in California (no apportionment). -/
+conformed: offset in full here). For a stated California company region, all business is taken as in California (no apportionment). -/
 def caRegime (co : Company) : CorpRegime :=
   let r : CorpRegime := { name := "California corporation franchise tax", sched := Schedule.flat 884, minFixed := 800 }
   if r.beforeLosses co ≥ 1000000 then { r with lossFull := 0, lossExcessBp := 0 } else r
 
-/-- IRC164(a)(3): state income/franchise tax paid or accrued is deductible for federal CIT. -/
+/-- A stated California company region supplies the location condition of R&TC § 23151(a). -/
+def inCalifornia (co : Company) : Bool :=
+  co.region == "CA" || co.region.startsWith "CA-"
+
+/-- IRC164(a)(3): the California charge is deducted where the company has a stated California region. -/
 def federalCompany (co : Company) : Company :=
-  { co with profit := co.profit - (caRegime co).citTax co }
+  if inCalifornia co then { co with profit := co.profit - (caRegime co).citTax co } else co
 
 def citF : Family :=
   let f := corpFamily "1200 Federal corporate income tax" (fun _ => regime)
@@ -50,15 +54,22 @@ def citF : Family :=
   { f with run := fun args g prev =>
       let j := g.raw.getObjValD "company"
       let co := match j.getObjVal? "federalDividendStateTax" with
-        | .ok _ => { g.company with profit := g.company.profit - intField j "federalDividendStateTax" }
+        | .ok _ => if inCalifornia g.company then
+            { g.company with profit := g.company.profit - intField j "federalDividendStateTax" }
+          else g.company
         | _ => federalCompany g.company
       f.run args { g with company := co } prev }
 
 def caStatute : String :=
   "Cal. R&TC § 23151 (f) (2) (8.84 % of net income), § 23153 (d) (1) (minimum franchise tax $800), § 24416.24 (a), (c) (no NOL deduction in taxable years 2024-2026 when income is $1,000,000 or more) (united-states-california-law)"
 
-def caF : Family := corpFamily "1200 California corporation franchise tax" caRegime (fun _ => caStatute)
-  { name := "California corporation franchise tax", rules := [] } (fun _ => [])
+def caF : Family :=
+  let f := corpFamily "1200 California corporation franchise tax" caRegime (fun _ => caStatute)
+    { name := "California corporation franchise tax", rules := [] } (fun _ => [])
+  { f with run := fun args g prev =>
+      if inCalifornia g.company then
+        (f.run args g prev).map (fun c => { c with level := .state })
+      else [] }
 
 def families : List Family := [citF, caF]
 
@@ -70,14 +81,14 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company) "the corporate AMT (§ 55, 15 % of adjusted financial statement income above $1 billion) not modelled"
-  ++ when (g.entity == .company) "California franchise tax: all business taken as in California (no apportionment, R&TC § 25128), banks and financial corporations (§ 23186) and the first-year minimum tax exemption (§ 23153 (f)) not inputs, state base = profit plus add-backs minus exempt income before its own NOL rules; modeled state tax paid or accrued deducted from the federal base (26 U.S.C. § 164 (a) (3))"
+  ++ when (g.entity == .company && inCalifornia g.company) "California franchise tax: all business taken as in California (no apportionment, R&TC § 25128), banks and financial corporations (§ 23186) and the first-year minimum tax exemption (§ 23153 (f)) not inputs, state base = profit plus add-backs minus exempt income before its own NOL rules; modeled state tax paid or accrued deducted from the federal base (26 U.S.C. § 164 (a) (3))"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "services performed in the United States by the foreign recipient (30 %, §§ 881 (a), 1442) not distinguished: payments abroad for services taken as performed abroad"
   ++ when (g.entity == .company && g.company.lossesForward > 0) "losses brought forward read as post-2017 NOLs (§ 172 (a) (2) (B): 80 % limit); pre-2018 NOLs (unlimited) not separated"
 
 #guard regime.citTax { profit := 1000000 } == 210000
-#guard regime.citTax (federalCompany { profit := 1000000 }) == 191436
-#guard regime.citTax (federalCompany { profit := 1000000, lossesForward := 5000000 }) == 38287
-#guard regime.citTax (federalCompany { profit := 5000 }) == 882
+#guard regime.citTax (federalCompany { profit := 1000000, region := "CA" }) == 191436
+#guard regime.citTax (federalCompany { profit := 1000000, lossesForward := 5000000, region := "CA" }) == 38287
+#guard regime.citTax (federalCompany { profit := 5000, region := "CA" }) == 882
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 300000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 300000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 300000

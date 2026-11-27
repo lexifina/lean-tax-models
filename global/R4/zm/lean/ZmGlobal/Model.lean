@@ -18,7 +18,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry ZmTax.country) with
-    families := [vat, excise, corporate, roadTax, carbon, napsa, sdl, nhima, ptt, divWht], unsupported, absent := absentList,
+    families := [vat, insuranceLevy, insuranceDocLevy, tourismLevy, excise, telecomFlows, corporate, roadTax, carbon, napsa, sdl, nhima, ptt, pttShares, divWht, gamblingWht25, gamblingOperator, bettingExcise25], unsupported, absent := absentList,
     notes := ["Zambia 2025 (R4): ZRA tax information pages (official secondary: live 2026-11-21 and copy of 2025-05-16); Income Tax (Amendment) Acts 2023-2025 held"] } : GlobalModel).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

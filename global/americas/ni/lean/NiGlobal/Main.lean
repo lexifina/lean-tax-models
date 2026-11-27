@@ -6,4 +6,4 @@ import NiGlobal.HouseholdConcepts
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain NiGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (NiGlobal.HouseholdConcepts.dated NiGlobal.MF.dated) args
+  NiGlobal.ExcisePeriod.datedMain legacyMain (NiGlobal.HouseholdConcepts.dated NiGlobal.MF.dated) args

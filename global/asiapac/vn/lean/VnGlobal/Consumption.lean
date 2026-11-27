@@ -14,8 +14,11 @@ consolidation marks each later amendment with its effective date; provisions cha
   Điều 9 … (còn 8%), trừ … viễn thông, hoạt động tài chính, ngân hàng, chứng khoán, bảo hiểm, kinh doanh bất động sản,
   sản phẩm kim loại, sản phẩm khai khoáng (trừ than), … hàng hóa và dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng)".
 * **Điều 5** not subject to VAT: 8. life and health insurance, 9. credit services, 10. medical services, 13. teaching.
-First half of 2025: the 2008 VAT Law and Resolution 174/2024/QH15 applied; they were not read, and the second-half rules
-are applied to the whole year (flagged per entity).
+First half of 2025: Resolution 174/2024/QH15 section 8 and Decree 180/2024/NĐ-CP arts. 1(1)(b), 1(2)(a), 2(1).
+The decree says "Giảm ... mức thuế suất 10%, trừ ... Sản phẩm hàng hóa và dịch vụ chịu thuế tiêu thụ đặc biệt" and
+"được áp dụng mức thuế suất thuế giá trị gia tăng 8%". The held official SCT consolidation 08/VBHN-VPQH art. 2(1)(g)
+lists "Xăng các loại". Petrol therefore remains at 10% through 30 June 2025; Resolution 204/2025/QH15 and Decree
+174/2025/NĐ-CP except petrol from that exclusion from 1 July 2025.
 -/
 
 namespace VnGlobal.Consumption
@@ -25,15 +28,18 @@ def vat : Vat :=
   { name := "Thuế giá trị gia tăng", standard := 1000, reduced := 500, reduced2 := 800,
     classOf := fun gd => match gd with
       | .water | .medicines | .books | .newspapers => .reduced
-      | .food | .nonAlcoholic | .clothing | .electricity | .gas | .petrol | .diesel | .heatingOil | .transport | .recreation | .restaurants | .hotels | .rent | .other => .reduced2
+      | .food | .nonAlcoholic | .clothing | .electricity | .gas | .petrol | .diesel | .heatingOil | .transport | .recreation | .restaurants | .hotels | .other => .reduced2
+      | .rent => .standard -- ordinary real-estate rental; qualifying social housing has a scoped 5% route
       | .education | .health | .financial | .insurance => .exempt
       | _ => .standard }
 
 def vatStatute : String := "Luật Thuế GTGT 48/2024/QH15 Điều 5, Điều 9 khoản 2-3; Nghị quyết 204/2025/QH15 (8 % from 1 July 2025)"
 
-def vatH1 : Vat := { vat with name := "Thuế giá trị gia tăng (đến 30/6/2025)" }
+def vatH1Base : Vat := { vat with name := "Thuế giá trị gia tăng (đến 30/6/2025)" }
+def vatH1 : Vat :=
+  { vatH1Base with classOf := fun gd => if gd == .petrol then .standard else vat.classOf gd }
 
-def vatStatuteH1 : String := "Luật Thuế GTGT 13/2008/QH12 (as amended); Nghị quyết 174/2024/QH15, Nghị định 180/2024/NĐ-CP (8 % from 1 January to 30 June 2025): the second-half classes applied (first-half texts not read)"
+def vatStatuteH1 : String := "Luật Thuế GTGT 13/2008/QH12 (as amended); Nghị quyết 174/2024/QH15 mục 8; Nghị định 180/2024/NĐ-CP Điều 1(1)(b), 1(2)(a), 2(1): petrol subject to special consumption tax retains 10% through 30 June 2025"
 
 /-- Kernel 2.1 `DatedVat`: Law 13/2008 with Resolution 174/2024 to 30 June 2025, Law 48/2024 with Resolution 204/2025 from
 1 July 2025. Hand-edited: do not regenerate. -/
@@ -77,10 +83,134 @@ def vnBasketActive (g : CanonGlobal) : Bool := (consumptionX g).any fun (_,x) =>
 def vnRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
 def vnBusinessActive (g : CanonGlobal) : Bool := (vnRegime g).startsWith "vn"
 
+/-- The amended Law 13/2008 art. 8(2)(q) taxes Housing-Law social housing at 5%
+from 1 July 2013; art. 8(3) leaves ordinary real-estate rent at 10%.
+Law 48/2024 art. 18(3) replaces that amended law on 1 July 2025.
+Official consolidation: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2016/4/19582/14022-1-01vbhn-vpqh14103pdf -/
+def vnH1SingleRentReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .rent && (x.sub == "vnSocialHousing" || x.sub == "vnOrdinaryRealEstate") &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- Amended Law 13/2008 art. 8(3) keeps 10% on residual supplies;
+Decree 180/2024 art. 1(1)(a) excludes metal products from the temporary 8% reduction.
+The metal-product class must be declared for a single domestic H1 2025 basket line. -/
+def vnH1SingleMetalReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .other && x.sub == "vnMetalProduct" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- Amended Law 13/2008 art. 5(7), art. 8(3) and Decree 180/2024 art. 1(1)(a):
+ordinary nonlife insurance outside the listed exemptions keeps 10% in H1 2025. -/
+def vnNonlifeOrdinaryActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .insurance && x.sub == "vnNonlifeOrdinary"
+
+def vnH1SingleNonlifeReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .insurance && x.sub == "vnNonlifeOrdinary" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- Amended Law 13/2008 art. 5(15) excludes the domestic publishing or
+distribution of a declared textbook from VAT in the first half of 2025. -/
+def vnTextbookActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .books && x.sub == "vnTextbook"
+
+def vnH1SingleTextbookReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .books && x.sub == "vnTextbook" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- Circular 219/2013 art. 10(1) places bottled drinking water outside the
+clean-water 5% class; Decree 180/2024 art. 1 gives eligible supplies 8% in H1 2025. -/
+def vnBottledWaterActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .water && x.sub == "vnBottledWaterEligible"
+
+def vnH1SingleBottledReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .water && x.sub == "vnBottledWaterEligible" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- `vnFarmerUnprocessed` declares the original producer selling their own
+crop/livestock/fish product without processing beyond ordinary preliminary steps.
+Amended Law 13/2008 art. 5(1) excludes this declared supply in H1 2025. -/
+def vnFarmerOwnProductionActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .food && x.sub == "vnFarmerUnprocessed"
+
+def vnH1SingleFarmerReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .food && x.sub == "vnFarmerUnprocessed" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- `vnNewspaper` declares publishing or distribution of a listed newspaper.
+Amended Law 13/2008 art. 5(15) excludes this supply in H1 2025. -/
+def vnNewspaperActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .newspapers && x.sub == "vnNewspaper"
+
+def vnH1SingleNewspaperReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .newspapers && x.sub == "vnNewspaper" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
+/-- Amended Law 13/2008 art. 8(2)(a): declared clean water for production
+or domestic use is in the 5% VAT class in the first half of 2025. -/
+def vnH1SingleCleanWaterReady (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  let dateReady := d.startsWith "2025-" &&
+    (match dayOfYear? 2025 d with
+      | some day => day < startDay 2025 "2025-07-01"
+      | none => false)
+  g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .water && x.sub == "vnCleanWater" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+
 def vnBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && vnDate (strField g.raw "date")
-  && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
-    && (x.date == "" || vnDate x.date) && (vnRate s.good x.sub).isSome)
+  g.year == 2025 && (vnH1SingleRentReady g || vnH1SingleMetalReady g || vnH1SingleNonlifeReady g || vnH1SingleTextbookReady g || vnH1SingleBottledReady g || vnH1SingleFarmerReady g || vnH1SingleNewspaperReady g || vnH1SingleCleanWaterReady g ||
+    (vnDate (strField g.raw "date") &&
+      (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
+        && (x.date == "" || vnDate x.date) && (vnRate s.good x.sub).isSome)))
 
 def vnBasket (g : CanonGlobal) : List Charge :=
   if !vnBasketActive g || g.consumption.isEmpty || !vnBasketReady g then [] else
@@ -88,7 +218,24 @@ def vnBasket (g : CanonGlobal) : List Charge :=
     let bp := (vnRate s.good x.sub).getD 0
     divR .down (s.amount*bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := vnScopedStatute)]
+    (event := "basket") (bearer := .consumer)
+    (statute := if vnH1SingleRentReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 8 khoản 2 điểm q, khoản 3; Nghị định 180/2024/NĐ-CP Điều 1(1)(a)"
+      else if vnH1SingleMetalReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 8 khoản 3; Nghị định 180/2024/NĐ-CP Điều 1 khoản 1 điểm a: kim loại và sản phẩm từ kim loại đúc sẵn không thuộc nhóm giảm 8%"
+      else if vnH1SingleNonlifeReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 5 khoản 7, Điều 8 khoản 3; Nghị định 180/2024/NĐ-CP Điều 1 khoản 1 điểm a: bảo hiểm không thuộc nhóm giảm 8%"
+      else if vnH1SingleTextbookReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 5 khoản 15: phát hành sách giáo khoa không thuộc đối tượng chịu thuế"
+      else if vnH1SingleBottledReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 Điều 8 khoản 2 điểm a, khoản 3; Thông tư 219/2013/TT-BTC Điều 10 khoản 1: nước uống đóng chai thuộc nhóm 10%; Nghị định 180/2024/NĐ-CP Điều 1 khoản 2 điểm a: nhóm đủ điều kiện còn 8%"
+      else if vnH1SingleFarmerReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 5 khoản 1: sản phẩm chưa chế biến do tổ chức, cá nhân tự sản xuất bán ra không thuộc đối tượng chịu thuế"
+      else if vnH1SingleNewspaperReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 5 khoản 15: xuất bản, phát hành báo không thuộc đối tượng chịu thuế"
+      else if vnH1SingleCleanWaterReady g then
+      "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 8 khoản 2 điểm a: nước sạch phục vụ sản xuất và sinh hoạt chịu thuế suất 5%"
+      else vnScopedStatute)]
 
 def vnRates (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField (g.raw.getObjValD "company") "sales"
@@ -174,8 +321,24 @@ def sctCharge (e : ExciseRule) (year : Nat) (s : Spend) (x : SpendX) : Charge :=
   charge .excise e.name sx.1.amount (fun _ => e.value sx.1 sx.2) (fun _ => e.adValorem sx.1 sx.2)
     (event := if x.sub == "" then s.good.name else x.sub) (bearer := .consumer) (statute := e.statute)
 
+/-- For 2025 petrol, remove the VAT of the same period from the retail-price proxy
+used for the SCT base. An undated annual basket follows the VAT period split.
+Decree 180/2024/NĐ-CP arts. 1-2: petrol retains 10% VAT through 30 June 2025;
+Decree 174/2025/NĐ-CP arts. 1-2: petrol has 8% from 1 July 2025. -/
 def sctCharges (g : CanonGlobal) : List Charge :=
-  (consumptionX g).flatMap fun (s, x) => ((sctRules.filter (·.appliesTo g.year s x)).take 1).map (sctCharge · g.year s x)
+  (consumptionX g).flatMap fun (s, x) =>
+    ((sctRules.filter (·.appliesTo g.year s x)).take 1).flatMap fun e =>
+      if g.year == 2025 && s.good == .petrol then
+        match dayOfYear? g.year x.date with
+        | some d =>
+          [sctCharge (if d < startDay g.year "2025-07-01" then e.withVat vatH1 else e) g.year s x]
+        | none =>
+          let n := daysInYear g.year
+          let h1 := startDay g.year "2025-07-01"
+          let s1 : Spend := { s with amount := scaleDays s.amount h1 n, quantity := scaleDays s.quantity h1 n }
+          let s2 : Spend := { s with amount := scaleDays s.amount (n - h1) n, quantity := scaleDays s.quantity (n - h1) n }
+          [sctCharge (e.withVat vatH1) g.year s1 x, sctCharge e g.year s2 x]
+      else [sctCharge e g.year s x]
 
 def eptStatute : String := "Luật Thuế bảo vệ môi trường 57/2010/QH12; Nghị quyết 60/2024/UBTVQH15 Điều 1 khoản 1 (01/01/2025-31/12/2025): "
 
@@ -194,23 +357,28 @@ def families : List Family := [vnQualifiedFamily,
 def absent : List Absent :=
   []
 
-def notes : List String := ["VN 5111: Law 48/2024/QH15 (consolidation 12/VBHN-VPQH) with Resolution 204/2025/QH15; second-half-2025 rules", "VN 5121: SCT Law 27/2008/QH12 (08/VBHN-VPQH) Điều 6-7; EPT Resolution 60/2024/UBTVQH15 (2025)"]
+def notes : List String := ["VN 5111: Resolution 174/2024/QH15 and Decree 180/2024/NĐ-CP to 30 June 2025; Law 48/2024/QH15 and Resolution 204/2025/QH15 from 1 July 2025", "VN 5121: SCT Law 27/2008/QH12 (08/VBHN-VPQH) Điều 6-7; EPT Resolution 60/2024/UBTVQH15 (2025)"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if vnBasketActive g && !g.consumption.isEmpty && !vnBasketReady g then
-    ["5111 incomplete: explicitJuly-December2025domestic qualification required; unknown products,imports,invalid or out-of-period dates unpriced"] else []) ++
+    ["5111 incomplete: explicit 2025 domestic product/date classification required; first-half rent or metal product needs one classified item; unknown, imported or mixed first-half items unpriced"] else []) ++
   (if vnBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !vnBusinessReady g then
     ["5111 incomplete: validJuly-December2025 creditmethod/product or direct-enterprise annualsales/activity/invoice facts required; unknowns,creditmethod inputs,exports and out-of-period dates unpriced"] else []) ++
-  (if !g.consumption.isEmpty && !vnBasketActive g then ["first half of 2025 (VAT Law 13/2008 with Resolution 174/2024/QH15): its own period, with the second-half classes (texts not read)"] else [])
+  (if !g.consumption.isEmpty && !vnBasketActive g then ["first half of 2025: ordinary product classes beyond petrol retain the later-period approximation; product-level exclusions require a supplied classification"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["special consumption tax read on the retail price net of VAT and EPT (Điều 6: the producer's or importer's selling price); cut tobacco and cigars, cars and other SCT goods not modelled"] else [])
   ++ (if !vnBasketActive g && g.consumption.any (fun s => s.good == .food) then ["food taken at the reduced 8 % (processed food); unprocessed produce is 5 % (Điều 9 khoản 2 d)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 10800 } == 800
+#guard vat.embedded { good := .rent, amount := 110000 } == 10000
+#guard vatH1.embedded { good := .rent, amount := 110000 } == 10000
 #guard vat.embedded { good := .beer, amount := 11000 } == 1000
 #guard vat.embedded { good := .water, amount := 10500 } == 500
 #guard vat.embedded { good := .health, amount := 10500 } == 0
 
 #guard (vnVat.vatOn 2025 "2025-03-01").map (·.reduced2) == some 800
+#guard (vnVat.vatOn 2025 "2025-06-30").map (·.rateOf .petrol) == some 1000
+#guard (vnVat.vatOn 2025 "2025-07-01").map (·.rateOf .petrol) == some 800
+#guard (vnVat.vatOn 2025 "2025-06-30").map (·.rateOf .clothing) == some 800
 #guard ((sctRules.find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.adValorem { good := .petrol, amount := 2100000, quantity := 100000 } {})) == some 158585
 #guard ((sctRules.find? (fun e => e.good == .beer)).map (fun e => e.adValorem { good := .beer, amount := 50000, quantity := 1000 } {})) == some 17905
 #guard ((eptRules.find? (fun e => e.good == .diesel)).map (fun e => e.dutyOn { good := .diesel, amount := 1000000, quantity := 50000 } {})) == some 50000

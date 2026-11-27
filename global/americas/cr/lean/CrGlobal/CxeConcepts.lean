@@ -452,12 +452,12 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 /-- the 2025 model -/
 def params : P :=
   { divAlways := true,
-    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley del Impuesto sobre la Renta No. 7092 - distribución de dividendos exenta cuando la sociedad matriz es otra sociedad de capital domiciliada en Costa Rica que desarrolla una actividad económica sujeta al impuesto sobre la renta" } }
+    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley del Impuesto sobre la Renta No. 7092 arts. 6 h) y 28 bis inc. 3 - distribución de dividendos exenta cuando la sociedad matriz es otra sociedad de capital domiciliada en Costa Rica que desarrolla una actividad económica sujeta al impuesto sobre la renta" },
+    don := some { capProfitBp := 1000, statute := "Ley 7092 art. 8 q) (reformado Ley 10657 de 10 mar 2025, SINALEVI v83/148972): donaciones comprobadas a entidades autorizadas deducibles hasta el 10 % de la renta neta calculada sin tomar en cuenta la donación" },
+    terr := some { exemptBp := 10000, statute := "Ley 7092 art. 1 (reformado Ley 10381 de 14 sep 2023, SINALEVI v83/148972): impuesto territorial (rentas, ingresos o beneficios de fuente costarricense generados exclusivamente en el territorio nacional); utilidades de fuente extranjera no sujetas (salvo rentas pasivas de entidades no calificadas de grupos multinacionales, art. 2 bis)" } }
 
 /-- the 2026 key -/
-def params26 : P :=
-  { divAlways := true,
-    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Ley del Impuesto sobre la Renta No. 7092 - distribución de dividendos exenta cuando la sociedad matriz es otra sociedad de capital domiciliada en Costa Rica que desarrolla una actividad económica sujeta al impuesto sobre la renta" } }
+def params26 : P := params
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
 
@@ -465,5 +465,12 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":2525000000,\"profit\":505000000,\"employees\":50,\"payroll\":505000000,\"dividendsReceived\":101000000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 101000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":2525000000,\"profit\":505000000,\"employees\":50,\"payroll\":505000000,\"dividendsReceived\":101000000,\"participationBp\":2500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 101000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":2525000000,\"profit\":505000000,\"employees\":50,\"payroll\":505000000,\"dividendsReceived\":101000000,\"foreignDividendsReceived\":25250000,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 101000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+
+-- Ley 7092 art. 1 (territoriality: 100 % foreignSourceProfit exempt) and art. 8 q) (donations capped at 10 % of net income before donation)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":500000000,\"profit\":100000000,\"foreignSourceProfit\":40000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 40000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":500000000,\"profit\":100000000,\"foreignSourceProfit\":40000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 40000000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
+-- profit 85M after 15M charitableDonations -> income before donation 100M -> 10 % cap = 10M -> add-back 5M
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":500000000,\"profit\":85000000,\"charitableDonations\":15000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 5000000 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":500000000,\"profit\":85000000,\"charitableDonations\":15000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 5000000 | .error _ => false) | .error _ => false)
 
 end CrGlobal.CxeConcepts

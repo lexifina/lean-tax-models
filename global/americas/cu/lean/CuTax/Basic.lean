@@ -59,6 +59,20 @@ def wageSched : Schedule := Schedule.ofList
 /-- Ley 174 art. 20.2: 5 % of monthly income up to 15,000 and 10 % of the excess. -/
 def cessMonth (m : Int) : Int := divR .down (500 * min (pos m) 15000 + 1000 * pos (m - 15000)) 10000
 
+/-- Ley 174 art. 20.2 (2025), Ley 181 art. 20.3 (2026):
+"un cinco por ciento (5 %) ... hasta quince mil pesos mensuales; por el exceso ...
+diez por ciento (10 %)". Same monthly bands for uniform pay, retaining fractional
+pesos until the per-person annual whole-CUP output. No monthly whole-peso truncation
+is specified by these provisions. Sources/conditions: owners/CU/FIXES.md CU-01. -/
+def cessAnnual (w : Int) : Int :=
+  divR .down (500 * min (pos w) (15000 * 12) + 1000 * pos (w - 15000 * 12)) 10000
+
+-- CUP 1,619/month: 80.95 * 12 = 971.40, reported in annual whole CUP.
+#guard cessAnnual 19428 == 971
+#guard cessAnnual (17000 * 12) == 950 * 12
+#guard cessAnnual (24310 * 12) == 1681 * 12
+#guard cessAnnual (12500 * 12) == 625 * 12
+
 structure Person where
   cess : Int
   base : Int
@@ -66,13 +80,13 @@ structure Person where
 
 def person (a : Adult) (annual : Bool) : Person :=
   let w := pos a.wages
-  let cess := perPeriod 12 cessMonth w
+  let cess := cessAnnual w
   let base := pos (w - minimoExento - cess)
   { cess := cess, base := base, tax := if annual then sched.tax Rule.unitDown base else 0 }
 
 def monthlyPerson (a : Adult) : Person :=
   let w := pos a.wages
-  { cess := perPeriod 12 cessMonth w, base := pos (w - minimoExento),
+  { cess := cessAnnual w, base := pos (w - minimoExento),
     tax := wageSched.tax Rule.unitDown w }
 
 def out (c : Canon) : Out :=

@@ -3,12 +3,11 @@ import TaxKernel.Global2
 /-!
 # BS 6: Self-employed National Insurance (2300), generated (2026-11-23)
 
-Kind `flat_on_base`, input `wages`.
-2025: Deloitte Bahamas Highlights 2026 (updated January 2026) and 2025 (updated January 2025), both read: employee 4.65 %, employer 6.65 %, self-employed 10.3 %, ceiling BSD 3,510 a month / 810 a week since the July 2024 biennial adjustment. Biennial adjustment of 1.7.2026 (2010 amendments to the NI Regulations): ceiling 810 -> 830 a week, 3,510 -> 3,597 a month (Tribune 4.6.2026 and Nassau Guardian 8.6.2026, read only through search-result extracts: tribune242.com, nib-bahamas.com did not resolve;-). Rates unchanged. NOTE: the 2025 model uses the last printed ceiling BSD 2,600 a month (reg. 52); the 2025 administrative ceiling was 3,510 (errata). Self-employed: 10.3 % of average insurable income up to the same ceiling (not modelled in 2025).
-2026: Deloitte Bahamas Highlights 2026 (updated January 2026) and 2025 (updated January 2025), both read: employee 4.65 %, employer 6.65 %, self-employed 10.3 %, ceiling BSD 3,510 a month / 810 a week since the July 2024 biennial adjustment. Biennial adjustment of 1.7.2026 (2010 amendments to the NI Regulations): ceiling 810 -> 830 a week, 3,510 -> 3,597 a month (Tribune 4.6.2026 and Nassau Guardian 8.6.2026, read only through search-result extracts: tribune242.com, nib-bahamas.com did not resolve;-). Rates unchanged. NOTE: the 2025 model uses the last printed ceiling BSD 2,600 a month (reg. 52); the 2025 administrative ceiling was 3,510 (errata). Self-employed: 10.3 % of average insurable income up to the same ceiling (not modelled in 2025).
+Kind `flat_on_base`, input `wages`. Spec: National Insurance (Contributions) Regulations 30(1), LRO 1/2017; S.I. 37/2024 regulations 5 and 9.
+2025: Official regulation 30(1): the contribution week uses income from the preceding calendar year; that base and first-year/retirement conditions are not input.
+2026: Official regulation 30(1): the preceding-year base and first-year/retirement conditions are not input; July 2026 indexed ceiling unread.
 Parameters:
-* self-employed NI: 10.3 % cap 42120 (2025) -> 10.3 % cap 42120 (2026); NI Act Fifth Schedule; NI Regulations biennial adjustment
-* self-employed NI: None (2025) -> 10.3 % cap 43164 (2026, from 2026-07-01); NI Act Fifth Schedule; NI Regulations biennial adjustment
+
 
 An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
 The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
@@ -65,11 +64,10 @@ def baseOf (r : WRule) (amt : Int) : Int :=
   if 0 ≤ r.cap then min b r.cap else b
 
 def levies25 : List WLevy :=
-  [{ name := "Self-employed National Insurance", oecd := .sscSelf, level := .social, bearer := .entity, field := .selfEmployment, rules := [{ rateNum := 103, rateDen := 1000, cap := 42120, statute := "National Insurance Act (Bahamas), Fifth Schedule and NI Regulations (biennial adjustment of the ceiling): self-employed 10.3 % of average insurable income to the ceiling (BSD 3,510 a month)" }] }]
+  []
 
 def levies26 : List WLevy :=
-  [{ name := "Self-employed National Insurance", oecd := .sscSelf, level := .social, bearer := .entity, field := .selfEmployment, rules := [{ rateNum := 103, rateDen := 1000, cap := 42120, toDate := "2026-07-01", statute := "National Insurance Act (Bahamas), Fifth Schedule and NI Regulations (biennial adjustment of the ceiling): self-employed 10.3 % of average insurable income to the ceiling (BSD 3,510 a month to 30.6.2026)" },
-     { rateNum := 103, rateDen := 1000, cap := 43164, fromDate := "2026-07-01", statute := "National Insurance Act (Bahamas), Fifth Schedule and NI Regulations (biennial adjustment of the ceiling): self-employed 10.3 % of average insurable income to the ceiling (BSD 3,597 a month from 1.7.2026, NIB biennial adjustment)" }] }]
+  []
 
 def adultsOf (g : CanonGlobal) : List (Adult × Nat) :=
   if g.entity == .company then [] else g.household.adults.zipIdx
@@ -91,41 +89,19 @@ def unknownNotes (ls : List WLevy) (g : CanonGlobal) : List String :=
       some (l.oecd.code ++ " " ++ l.name ++ ": adult " ++ toString (i + 1) ++ ": the rate depends on the employer's risk class (\"employerRiskClass\"), not given or not one of the classes read (not computed, incomplete)")
     else none
 
-def family25 : Family := { name := name, covers := [.sscSelf], run := fun _ g _ => charges levies25 g }
-def family26 : Family := { name := name, covers := [.sscSelf], run := fun _ g _ => charges levies26 g }
-def notes25 (g : CanonGlobal) : List String := unknownNotes levies25 g
-def notes26 (g : CanonGlobal) : List String := unknownNotes levies26 g
+def family25 : Family := { name := name, covers := [], run := fun _ g _ => charges levies25 g }
+def family26 : Family := { name := name, covers := [], run := fun _ g _ => charges levies26 g }
+def notes25 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.household.adults.any (·.selfEmployment > 0) then
+    ["2300 Self-employed National Insurance: prior-calendar-year income, first-year employment history and retirement-benefit status are not in the household input (Contributions Regulations reg. 30 and Fifth Schedule); contribution not computed"]
+  else []
+def notes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.household.adults.any (·.selfEmployment > 0) then
+    ["2300 Self-employed National Insurance: prior-calendar-year income, first-year employment history, retirement-benefit status and July 2026 indexed ceiling are not established by the household input and official annual notice (Contributions Regulations reg. 30 and Fifth Schedule); contribution not computed"]
+  else []
 
-#guard dues family25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":1000}]}}") == [103]
-#guard dues family25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21060}]}}") == [2169]
-#guard dues family25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":50000}]}}") == [4338]
-#guard dues family25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":84240}]}}") == [4338]
-#guard dues family25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":3000000}]}}") == [4338]
 #guard dues family25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40}]}}") == []
 #guard (notes25 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40}]}}")).length == 0
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":1000}]}}") == [103]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-01-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":1000}]}}") == [103]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":1000}]}}") == [103]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-06-30\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":1000}]}}") == [103]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-12-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":1000}]}}") == [103]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21060}]}}") == [2169]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21582}]}}") == [2222]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-01-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21582}]}}") == [2222]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21582}]}}") == [2222]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-06-30\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21582}]}}") == [2222]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-12-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":21582}]}}") == [2222]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":50000}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":84240}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":86328}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-01-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":86328}]}}") == [4338]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":86328}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-06-30\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":86328}]}}") == [4338]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-12-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":86328}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":3000000}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-01-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":3000000}]}}") == [4338]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":3000000}]}}") == [4445]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-06-30\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":3000000}]}}") == [4338]
-#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-12-15\",\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"selfEmployment\":3000000}]}}") == [4445]
 #guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40}]}}") == []
 #guard (notes26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40}]}}")).length == 0
 

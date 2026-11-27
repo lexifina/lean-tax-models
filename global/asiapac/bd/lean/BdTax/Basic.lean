@@ -78,6 +78,73 @@ def surchargeRate (netWealth : Int) (cars : Nat) (bigHouse : Bool) : Int :=
   if netWealth > 500000000 then 3500 else if netWealth > 200000000 then 3000
   else if netWealth > 100000000 then 2000 else if netWealth > 40000000 || cars > 1 || bigHouse then 1000 else 0
 
+/-- FA2026 Schedule2 Part2 paraক, Gazette20429–20430, AY2026–27 through2030–31:
+"বা, স্বীয় নামে একের অধিক মোটর গাড়ি; বা, মোট ৮০০০ বর্গফুটের অধিক আয়তনের
+গৃহ-সম্পত্তি ... ১০%". These are each individual's statement facts. Areas are
+exact JSON decimals, not rounded currency. Source/hash/conditions:
+global/owners/BD/WEALTH_SURCHARGE.md. -/
+def surchargeCarsKey (i : Nat) : String := if i = 0 then "bdCars" else "bdCars2"
+def surchargeAreaKey (i : Nat) : String :=
+  if i = 0 then "bdHousePropertyAreaSqFt" else "bdHousePropertyAreaSqFt2"
+
+def surchargeCarCount? (j : Lean.Json) : Option Nat :=
+  match j with
+  | .num n =>
+    let d : Int := 10 ^ n.exponent
+    if n.mantissa >= 0 && n.mantissa % d == 0 then some (n.mantissa / d).toNat else none
+  | _ => none
+
+def surchargeCars (c : Canon) (i : Nat) : Nat :=
+  (surchargeCarCount? (c.raw.getObjValD (surchargeCarsKey i))).getD 0
+
+def surchargeBigHouse (c : Canon) (i : Nat) : Bool :=
+  match c.raw.getObjVal? (surchargeAreaKey i) with
+  | .ok (.num area) => decide (area.mantissa > 8000 * (10 : Int) ^ area.exponent)
+  | _ => false
+
+def surchargeFactsUnsupported (c : Canon) : List String :=
+  (List.range c.adults.length).flatMap fun i =>
+    let cars := surchargeCarsKey i
+    let area := surchargeAreaKey i
+    let carNotes := match c.raw.getObjVal? cars with
+      | .error _ => []
+      | .ok j => if (surchargeCarCount? j).isSome then [] else
+        [cars ++ ": nonnegative integral own-name motor-car count required; car trigger not assessed"]
+    let areaNotes := match c.raw.getObjVal? area with
+      | .error _ => []
+      | .ok (.num n) => if n.mantissa < 0 then
+          [area ++ ": nonnegative individual house-property area required; property trigger not assessed"] else []
+      | .ok _ => [area ++ ": numeric individual house-property area required; property trigger not assessed"]
+    carNotes ++ areaNotes
+
+/-- ITA2023 Sixth Schedule Part1(4), both original versions:
+"সরকারি পেনশন তহবিল হইতে করদাতা কর্তৃক গৃহীত বা করদাতার বকেয়া পেনশন".
+Only the declared government-fund portion already included in adult.pension
+is excluded. Original July2025 p41/current August2026 p42, hashes and scope:
+global/owners/BD/GOVERNMENT_PENSION.md. Other fund classes are not inferred. -/
+def pensionInput (c : Canon) (i : Nat) (a : Adult) : Except String Int :=
+  let rawAdult := ((arrField c.raw "adults")[i]?).getD Lean.Json.null
+  match rawAdult.getObjVal? "bdGovernmentPension" with
+  | .error _ => .ok a.pension
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    if n.mantissa < 0 || n.mantissa % d != 0 || n.mantissa / d > pos a.pension then
+      .error "bdGovernmentPension must be a nonnegative whole-BDT portion of pension; pension scope not assessed"
+    else .ok (a.pension - n.mantissa / d)
+  | .ok _ => .error "bdGovernmentPension must be a numeric whole-BDT portion of pension; pension scope not assessed"
+
+def taxablePension (c : Canon) (i : Nat) (a : Adult) : Int :=
+  match pensionInput c i a with
+  | .ok amount => amount
+  | .error _ => 0
+
+def pensionFactsUnsupported (c : Canon) : List String :=
+  c.adults.zipIdx.flatMap fun (a, i) =>
+    match pensionInput c i a with
+    | .error why => [s!"pension, adult {i + 1}: {why}; wages and other income remain assessed"]
+    | .ok amount => if amount > 0 then
+        [s!"pension, adult {i + 1}: remaining receipts use ordinary employment treatment; other fund and gratuity exclusions not modelled"] else []
+
 /- The cumulative tax at the top of each band (statute's bands summed). -/
 #guard sched.tax r331 700000 = 30000 ∧ sched.tax r331 1100000 = 90000 ∧ sched.tax r331 1600000 = 190000 ∧
   sched.tax r331 3600000 = 690000
@@ -90,38 +157,51 @@ structure PersonOut where
   surcharge : Int
   limit : Int
 
+/-- ITA2023 s70(2), table items1/2, both keys:
+"কেবল মূলধনি আয়ের সহিত সমন্বয় করা যাইবে" and
+"কেবল ব্যবসা হইতে আয়ের সহিত সমন্বয় করা যাইবে".
+FA2026 s56 adds "বা পেশা" to the business head; neither permits an offset
+against employment or another head. Apply the restriction to the supplied
+net business and capital amounts, without calculating a carry-forward balance.
+Official Gazette22June2023 p8151; FA2026 Gazette30June2026 p20356.
+URLs, version chain, hashes and conditions: owners/BD/LOSS_SCOPE.md. -/
+def lossFactsUnsupported (c : Canon) : List String :=
+  if c.capitalGains < 0 || c.adults.any (fun a => a.selfEmployment < 0) then
+    ["ITA2023 s70(2): negative net business or capital income is not offset against other income heads; source-specific loss eligibility and carry-forward balances are not modelled"]
+  else []
+
 def person (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : PersonOut :=
   let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"
   let flagB (k : String) := (c.bool? k).getD false
   let lim := exemptLimit a.age female (flagB (if i = 0 then "bdDisabled1" else "bdDisabled2"))
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
-  let sal := a.wages + a.pension
-  let ti := pos (sal - salaryExempt sal) + a.selfEmployment + other
+  let sal := a.wages + taxablePension c i a
+  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other
   let t := (schedFor lim).tax r331 ti
   let reb := min t (rebate ti investment)
   let afterReb := t - reb
   let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
   let nw := if i = 0 then (c.int? "bdNetWealth").getD 0 else (c.int? "bdNetWealth2").getD 0
-  let cars := if i = 0 then ((c.int? "bdCars").getD 0).toNat else 0
-  let sur := divR .halfUp (surchargeRate nw cars false * t) BP
+  let cars := surchargeCars c i
+  let sur := divR .halfUp (surchargeRate nw cars (surchargeBigHouse c i) * t) BP
   { ti, taxRates := t, reb, tax, surcharge := sur, limit := lim }
 
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person c i a (share (c.interest + c.dividends + c.rentalIncome + c.capitalGains) i)
+    person c i a (share (c.interest + c.dividends + c.rentalIncome + pos c.capitalGains) i)
       (if i = 0 then c.pensionContributions else 0)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "BD" "BDT" (s (·.tax))
     (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
-    (unsupported := ["interest, dividends, rent and gains taxed at the regular rates as total income; withholding as minimum tax (s. 163 (2)), house-property allowances and the capital-gains rates of the Sixth Schedule not modelled",
+    (unsupported := ["interest, dividends, rent and gains use regular rates; separate capital-gain rates (Seventh Schedule), rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
-      "environmental surcharge (Schedule 2 Part 3, per extra car) not modelled"])
+      "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)
 
 def country : Country :=
   { code := "BD", name := "Bangladesh (income year 2025-26, AY 2026-27)", currency := "BDT", year := "2025-26",

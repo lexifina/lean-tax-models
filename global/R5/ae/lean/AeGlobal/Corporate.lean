@@ -16,7 +16,7 @@ Source: Federal Decree-Law No. 47 of 2022 (English, "not an official translation
 -/
 
 namespace AeGlobal
-open TaxKernel TaxKernel.Global R5Common
+open TaxKernel TaxKernel.Global R5Common Lean
 
 def ct : CorpRegime :=
   { name := "Corporate Tax", sched := Schedule.ofList [(0, 0), (375000, 900)], lossFull := 0, lossExcessBp := 7500,
@@ -32,12 +32,103 @@ def aeWht : Wht :=
   { name := "Withholding Tax", rules := Wht.zeroOn [.dividend, .interest, .royalty, .services]
       "FDL 47/2022 art. 45(1) (by FDL 40/2024): State Sourced Income of a non-resident 0 %; art. 13" }
 
-def corporate : Family := corpFamily "1200 Corporate Tax" (fun _ => ct)
-  (fun _ => "FDL 47/2022 art. 3(1) (0 % to AED 375,000 [Cabinet decision, not read], 9 % above), art. 23, art. 37(2) (75 %)")
-  aeWht
+/-! Ministerial Decision No. 115 of 2023, art. 5(1)-(2), applies to tax periods in 2025 and 2026. Operative Arabic:
+`يجوز لصاحب العمل الخاضع للضريبة خصم القيمة الإجمالية للاشتراكات التي يدفعها إلى صندوق المعاشات الخاص عن العاملين لديه من أعضاء نظام المعاشات في الفترة الضريبية التي يتم فيها دفع هذه الاشتراكات.`
+`يجب ألا تتجاوز قيمة الاشتراكات التي يجوز خصمها بموجب البند (1) من هذه المادة عن كل عضو في نظام المعاشات نسبة (%15) خمسة عشر بالمائة من إجمالي أجر عضو نظام المعاشات القابل للخصم لأغراض ضريبة الشركات في الفترة الضريبية المعنية.`
+
+The company input may supply `employerPensionContributions`, with one entry per member and a unique opaque
+`memberKey`, containing: `privateFund`, `employee`, `pensionMember`, `paid` (paid in this tax period),
+`deductibleRemuneration` (member's remuneration deductible for CT in this period), `bookedExpense` (the amount
+included as an expense in this period's accounting profit), `businessPurpose`, `nonCapital`, and
+`relatedPartyConditionMet` (true if the payment is not to a connected person or satisfies the connected-person market
+value condition). These statutory facts and the per-member amounts are input flags. Taxable employer status is
+represented by company entity; the paid-period rule and 15% per-member cap are modelled. Where Article 28 or 36
+conditions fail, the booked expense is added back and no special deduction is allowed. Ineligible fund/member records
+are left unadjusted and reported as unsupported. The tax-base adjustment handles both a book expense above the cap
+and an allowed payment not yet reflected in profit. Malformed or duplicate member records are left unadjusted and
+reported as unsupported. Decision art. 7 says it takes effect the day after publication; the MoF
+catalogue search on 2026-11-26 returned Decision 115 as the pension-related entry, with no amendment surfaced.
+No fund-level exemption condition is inferred from arts. 2-4 for this employer deduction in art. 5.
+Official sources: MoF, MD 115/2023 Arabic PDF, created 2023-05-18,
+SHA-256
+`93ad0e922ae26848b6c12c357f2b3a7d122a10b355b0f59f6f17f8349f5213f7`; and MoF's current Arabic FDL 47/2022
+consolidation modified 2026-01-12, SHA-256
+`a23da0e5b164157adc4e646337327a893162a35da9186d32570e8b43b65e4725`. FDL 47/2022 art. 28(1) requires expenditure to be wholly and exclusively for the taxable person's business and
+not capital in nature; arts. 28 and 36 conditions are input flags. The rule stores whole AED and floors the 15%
+calculation to the kernel's whole-unit precision; no sub-dirham rounding rule was established. Decision URL: https://mof.gov.ae/wp-content/uploads/2023/05/قرار-وزاري-رقم-115-لسنة-2023-في-شأن-صناديق-المعاشات-الخاصة-وصناديق-التأمينات-الاجتماعية-الخاصة-لأغراض-ضريبة-الشركات.pdf .
+-/
+
+def pensionCompanyRaw (g : CanonGlobal) : Json :=
+  match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Json.null
+
+def pensionRows (g : CanonGlobal) : List Json :=
+  (arrField (pensionCompanyRaw g) "employerPensionContributions").toList
+
+def pensionStringField (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok (.str _) => true | _ => false
+
+def pensionBoolField (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok (.bool _) => true | _ => false
+
+def pensionNumberField (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok (.num _) => true | _ => false
+
+def pensionRowValid (j : Json) : Bool :=
+  pensionStringField j "memberKey" && strField j "memberKey" != "" &&
+  pensionBoolField j "privateFund" && pensionBoolField j "employee" && pensionBoolField j "pensionMember" &&
+  pensionBoolField j "businessPurpose" && pensionBoolField j "nonCapital" && pensionBoolField j "relatedPartyConditionMet" &&
+  pensionNumberField j "paid" && pensionNumberField j "bookedExpense" && pensionNumberField j "deductibleRemuneration" &&
+  0 ≤ intField j "paid" && 0 ≤ intField j "bookedExpense" && 0 ≤ intField j "deductibleRemuneration"
+
+def pensionKeyCount (key : String) : List Json → Nat
+  | [] => 0
+  | j :: js => (if strField j "memberKey" == key then 1 else 0) + pensionKeyCount key js
+
+def pensionRowUnique (rows : List Json) (j : Json) : Bool :=
+  pensionRowValid j && pensionKeyCount (strField j "memberKey") rows == 1
+
+def pensionRowAdjustment (j : Json) : Int :=
+  let cap := divR .down (1500 * pos (intField j "deductibleRemuneration")) BP
+  pos (intField j "bookedExpense") - min (pos (intField j "paid")) cap
+
+def pensionAdjustment (g : CanonGlobal) : Int :=
+  let rows := pensionRows g
+  rows.foldl (fun total j =>
+    if pensionRowUnique rows j && boolField j "privateFund" && boolField j "employee" && boolField j "pensionMember"
+    then
+      let delta := if boolField j "businessPurpose" && boolField j "nonCapital" && boolField j "relatedPartyConditionMet"
+        then pensionRowAdjustment j else pos (intField j "bookedExpense")
+      total + delta
+    else total) 0
+
+def pensionInputIncomplete (g : CanonGlobal) : Bool :=
+  let company := pensionCompanyRaw g
+  match company.getObjVal? "employerPensionContributions" with
+  | .error _ => false
+  | .ok (.arr _) => (pensionRows g).any fun j =>
+      !pensionRowValid j || pensionKeyCount (strField j "memberKey") (pensionRows g) != 1 ||
+      (0 < intField j "paid" && !(boolField j "privateFund" && boolField j "employee" && boolField j "pensionMember"))
+  | .ok _ => true
+
+def corporate : Family :=
+  { name := "1200 Corporate Tax", covers := [.cit, .incomeOther],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let delta := pensionAdjustment g
+      let co := { g.company with addBacks := g.company.addBacks + delta }
+      let baseStatute := "FDL 47/2022 art. 3(1) (0 % to AED 375,000 [Cabinet decision, not read], 9 % above), art. 23, art. 37(2) (75 %)"
+      let pensionStatute := if delta == 0 then "" else
+        "; Ministerial Decision 115/2023 art. 5(1)-(2) (نسبة (%15) خمسة عشر بالمائة per member of CT-deductible remuneration)"
+      [ct.citCharge co (baseStatute ++ pensionStatute)] ++ aeWht.charges g.company }
+
+def corporatePensionUnsupported (g : CanonGlobal) : List String :=
+  if g.entity == .company && pensionInputIncomplete g then
+    ["private pension contribution entries incomplete or duplicated; affected entries left unadjusted"]
+  else []
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false false
+  ++ corporatePensionUnsupported g
   ++ (if g.entity == .company then ["small business relief (Ministerial Decision 73/2023), free-zone 0 % and DMTT not modelled"] else [])
 
 #guard ct.citTax { profit := 375000 } == 0

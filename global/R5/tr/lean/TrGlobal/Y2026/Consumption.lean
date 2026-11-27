@@ -1,4 +1,5 @@
 import TrGlobal.Consumption
+import TrGlobal.Y2026.FuelNotices
 
 /-! # Türkiye 2026: KDV and ÖTV (5111, 5121)
 
@@ -10,19 +11,23 @@ sets the amounts used from 1/1/2026: beer 63 % / 12,4849 per degree-litre; 22.04
 22.05 626,0018; 2205.10.10 (≤ 18 %) 497,1163; 2206.00 135,4355; 2205.10.90.00.12, 2207.20, 22.08 1.919,1384 per litre of
 alcohol; rakı (2208.90.48.00.11, 2208.90.71.00.11) 1.705,9025 (TR-specific sub `"raki"`). Art. 2 (2) keeps art. 12 (3)
 off for January-June 2026; no other (III) (A) decision in 2026 (GİB list, 244 items), CK 11489 art. 2 suspends 12 (3) for
-the cigarette goods only, so the statutory revaluation applies on **3/7/2026**: +16,09 % (TÜİK Yİ-ÜFE June 2026 from a
-secondary bulletin only), 4 decimals half up as for 2025.
+the cigarette goods only. TÜİK's June 2026 Yİ-ÜFE bulletin (3/7/2026, id 58032) prints the six-month +16,09 % change;
+Law 4760 art. 12(3) applies it from announcement day. GİB's official 3/7/2026 list III(A), PDF SHA-256
+3a0b3f32c9eec5c65fe3cbd63cf622e136ff170fccdff520906e712e5cabd9a4, directly prints the amounts below. The
+old CK 10799 amounts apply to 2/7/2026; the printed new amounts apply from 3/7/2026. Undated annual lines use the
+kernel's effective-window share, not an asserted transaction date.
 
 **(III) (B) cigarettes**: CK 10799 45 %, asgari 1,9750, maktu 17,2720 to 2/7/2026 (12 (3) off January-June); **CK 11489**
 (in force 3/7/2026): 42 %, asgari 2,2953 per stick, maktu 23,7404 per pack
 (12 (3) off July-December 2026).
 
-**(I) fuels**: CK 10799 amounts (95 oktan 14,8277, 98 oktan 15,5437, motorin 13,9006) to 3/3/2026; art. 12 (5) off for
-all of 2026 (CK 10799 art. 1 (2), CK 11488 art. 3). From 4/3/2026 the CK 10995 sliding scale (eşel mobil; daily amounts
-in GİB notices, not extracted): **not computed, incomplete** (a note) until it ends: for motorin CK 11606 sets monthly amounts
+**(I) fuels**: CK 10799 amounts (95 oktan 14,8277, 98 oktan 15,5437, motorin 13,9006) to 4/3/2026; art. 12 (5) off for
+all of 2026 (CK 10799 art. 1 (2), CK 11488 art. 3). From 5/3/2026, CK 10995 sliding-scale amounts for 95/98-octane petrol
+and motorin are read from 53 dated official GİB notices (owner FUEL_NOTICES_2026.jsonl; each source URL, SHA-256, effective
+date and Turkish figure is quoted beside its generated rule). Undated fuel remains unread. For motorin CK 11606 sets monthly amounts
 from 13/8/2026 (0; 3; 6; 9; 12 TL/l from 1/9, 1/10, 1/11, 1/12/2026), for petrol CK 11488 art. 2 ends CK 10995 on 1/10/2026
 and CK 11822 sets 7,90 / 8,90 (95 / 98 oktan) to 31/10/2026, 11,36 / 12,36 in November and the CK 10799 amounts from
-1/12/2026. Soft drinks 10 % / 35 %: restated unchanged by CK 10799 art. 2 (1). -/
+1/12/2026. Separately listed plain/fruit soda 10 % and cola 35 %: restated by CK 10799 art. 2 (1); broad 20.09/22.02 categories require packaged/wholesale and exclusion-class facts. -/
 
 namespace TrGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common TrGlobal
@@ -32,19 +37,25 @@ def kdvEvidence26 : String :=
 
 /-! ## (III) (A) alcohol -/
 
-/-- art. 12 (3) on 3/7/2026: TÜİK Yİ-ÜFE six-month change +16,09 % (secondary bulletin) -/
-def alkUp (a : AlkAmounts) (pctE2 : Int) : AlkAmounts :=
-  { beer := reval a.beer pctE2, wine := reval a.wine pctE2, sparkling := reval a.sparkling pctE2,
-    vermouth := reval a.vermouth pctE2, vermouth18 := reval a.vermouth18 pctE2, fermented := reval a.fermented pctE2,
-    spirits := reval a.spirits pctE2, raki := reval a.raki pctE2 }
+/-! Official GİB list III(A), effective 3/7/2026:
+https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv/yardim-kaynaklar/yararli-bilgiler/ozel-tuketim-vergisi-oranlari/03072026_3sayili.pdf
+SHA-256 3a0b3f32c9eec5c65fe3cbd63cf622e136ff170fccdff520906e712e5cabd9a4.
+Each figure below is printed in the original Turkish beside its GTIP. Amounts are 1/10000 TL;
+beer is per degree-litre, wine classes per litre, spirits/rakı per litre of contained alcohol.
+-/
+def alk20260703 : AlkAmounts :=
+  { beer := 144937,      -- “2203.00 Malttan üretilen biralar” 14,4937 TL; 63 %
+    wine := 712692,      -- “22.04 Taze üzüm şarabı” 71,2692 TL
+    sparkling := 4815146, -- “2204.10 Köpüklü şaraplar” 481,5146 TL
+    vermouth := 7267254, -- “22.05 Vermut ve diğer taze üzüm şarapları” 726,7254 TL
+    vermouth18 := 5771023, -- “2205.10.10.00.00 Alkol derecesi hacim itibariyle % 18 veya daha az olanlar” 577,1023 TL
+    fermented := 1572270, -- “2206.00 Fermente edilmiş diğer içecekler” 157,2270 TL
+    spirits := 22279277, -- “2207.20 ...”; “22.08 ... damıtım yoluyla elde edilen alkollü içkiler” 2.227,9277 TL
+    raki := 19803822 }   -- “2208.90.48.00.11 Rakı”; “2208.90.71.00.11 Rakı” 1.980,3822 TL
 
 def alkWindows26 : List (String × String × AlkAmounts × String) :=
-  [("", "2026-07-03", alk10799, "CK 10799 art. 2 (1); 12 (3) off Jan-Jun 2026"),
-   ("2026-07-03", "", alkUp alk10799 1609, "CK 10799 amount + 16,09 % (art. 12 (3), 3/7/2026; PPI from a secondary bulletin)")]
-
-#guard alkUp alk10799 1609 ==
-  { beer := 144937, wine := 712693, sparkling := 4815146, vermouth := 7267255, vermouth18 := 5771023,
-    fermented := 1572271, spirits := 22279278, raki := 19803822 }
+  [("", "2026-07-03", alk10799, "CK 10799 art. 2 (1), (2); Law 4760 art. 12(3) before TÜİK 3/7/2026 announcement"),
+   ("2026-07-03", "", alk20260703, "GİB list III(A) 3/7/2026, Law 4760 art. 12(3), TÜİK June Yİ-ÜFE +16,09 % announced 3/7/2026")]
 
 def biraCharges26 (g : CanonGlobal) : List Charge :=
   biraChargesW alkWindows26 g
@@ -52,22 +63,24 @@ def biraCharges26 (g : CanonGlobal) : List Charge :=
 def alcoholCharges26 (g : CanonGlobal) : List Charge :=
   biraCharges26 g ++ alkWindows26.flatMap (fun w => exciseRuleCharges (ickiIn26 w) g (firstOnly := true))
 
--- 1 litre of 5 % beer at 120 TL: to 2/7/2026 asgari 12,4849 × 5 = 62,42 (63 % case 38): 62; from 3/7/2026 14,4937 × 5 = 72,47
+-- 1 litre of 5 % beer at 120 TL in Jan-Jun 2026: asgari 12,4849 × 5 = 62,42 (63 % case 38): 62
 #guard (biraAsgari26 (alkWindows26.getD 0 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 62
-#guard (biraAsgari26 (alkWindows26.getD 1 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 72
 #guard (biraOran26 (alkWindows26.getD 0 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 38
 -- year boundary: the same beer in the 2025 model's last window (3/7/2025, 11,5661 × 5 = 57,83)
 #guard (biraAsgari (alkWindows.getD 2 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 57
--- 0,7 l of 40 % spirits: 0,28 × 1.919,1384 = 537,36; from 3/7/2026 0,28 × 2.227,9278 = 623,82; 2025 (3/7/2025): 497
+-- 0,7 l of 40 % spirits in Jan-Jun 2026: 0,28 × 1.919,1384 = 537,36; 2025 (3/7/2025): 497
 #guard ((ickiIn26 (alkWindows26.getD 0 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 537
-#guard ((ickiIn26 (alkWindows26.getD 1 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 623
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 497
 -- 0,7 l of 45 % rakı: 0,315 × 1.705,9025 = 537,36
 #guard ((ickiIn26 (alkWindows26.getD 0 default)).getD 6 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4500 } { sub := "raki" } == 537
--- 1 litre of 12 % wine: 61,3914 to 2/7/2026, 71,2693 after; 2025 (3/7/2025): 56,87
+-- 1 litre of 12 % wine: 61,3914 in Jan-Jun 2026; 2025 (3/7/2025): 56,87
 #guard ((ickiIn26 (alkWindows26.getD 0 default)).getD 5 default).dutyOn { good := .wine, amount := 500, quantity := 1000, abvBp := 1200 } {} == 61
-#guard ((ickiIn26 (alkWindows26.getD 1 default)).getD 5 default).dutyOn { good := .wine, amount := 500, quantity := 1000, abvBp := 1200 } {} == 71
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 5 default).dutyOn { good := .wine, amount := 500, quantity := 1000, abvBp := 1200 } {} == 56
+-- 2026 announcement boundary: 1 litre wine is 61 through 2/7, 71 from 3/7; 2025 guard above stays 56.
+#guard ((ickiIn26 (alkWindows26.getD 1 default)).getD 5 default).dutyOn { good := .wine, amount := 500, quantity := 1000, abvBp := 1200 } {} == 71
+#guard (biraAsgari26 (alkWindows26.getD 1 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 72
+#guard ((ickiIn26 (alkWindows26.getD 1 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 623
+#guard ((ickiIn26 (alkWindows26.getD 1 default)).getD 6 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4500 } { sub := "raki" } == 623
 
 /-! ## (III) (B) cigarettes -/
 
@@ -85,14 +98,14 @@ def tobacco26 : List ExciseRule :=
 
 /-! ## (I) fuels -/
 
-/-- petrol `(validFrom, validTo, 95 oktan, 98 oktan)` in 1/10000 TL per litre; no window 5/3-30/9/2026 (sliding scale) -/
+/-- petrol `(validFrom, validTo, 95 oktan, 98 oktan)` in 1/10000 TL per litre; CK10995 windows are appended from GİB notices -/
 def benzinWindows26 : List (String × String × Int × Int × String) :=
   [("", "2026-03-05", 148277, 155437, "CK 10799; 12 (5) off Jan-Jun 2026"),
    ("2026-10-01", "2026-11-01", 79000, 89000, "CK 11822 art. 1, 2 (to 31/10/2026)"),
    ("2026-11-01", "2026-12-01", 113600, 123600, "CK 11822 art. 1, 2 (1/11-30/11/2026)"),
    ("2026-12-01", "", 148277, 155437, "CK 11822 art. 1, 2 (from 1/12/2026)")]
 
-/-- motorin `(validFrom, validTo, amount, source)`; no window 5/3-12/8/2026 (sliding scale) -/
+/-- motorin `(validFrom, validTo, amount, source)`; CK10995 windows are appended from GİB notices -/
 def motorinWindows26 : List (String × String × Int × String) :=
   [("", "2026-03-05", 139006, "CK 10799; 12 (5) off Jan-Jun 2026"),
    ("2026-08-13", "2026-09-01", 0, "CK 11606 art. 1 (13/8-31/8/2026)"),
@@ -105,21 +118,20 @@ def fuelRules26 : List ExciseRule :=
   (benzinWindows26.flatMap fun (f, t, b95, b98, src) =>
     [yakitRule .petrol "98" b98 f t s!"2710.12.49 kurşunsuz benzin 98 oktan ({src})",
      yakitRule .petrol "" b95 f t s!"2710.12.45 kurşunsuz benzin 95 oktan ({src})"])
-  ++ motorinWindows26.map fun (f, t, m, src) => yakitRule .diesel "" m f t s!"2710.19.43.00.11 motorin ({src})"
+  ++ (motorinWindows26.map fun (f, t, m, src) => yakitRule .diesel "" m f t s!"2710.19.43.00.11 motorin ({src})")
+  ++ (gib10995PetrolWindows.flatMap fun (f, t, b95, b98, src) =>
+    [yakitRule .petrol "98" b98 f t s!"2710.12.49 kurşunsuz benzin 98 oktan ({src})",
+     yakitRule .petrol "" b95 f t s!"2710.12.45 kurşunsuz benzin 95 oktan ({src})"])
+  ++ (gib10995DieselWindows.map fun (f, t, m, src) =>
+    yakitRule .diesel "" m f t s!"2710.19.43.00.11 motorin ({src})")
 
-def carriedFuelRules26 : List ExciseRule :=
-  ([yakitRule .petrol "98" 155437 "2026-03-05" "2026-10-01" "2025 closing rate, 98 octane",
-    yakitRule .petrol "" 148277 "2026-03-05" "2026-10-01" "2025 closing rate, 95 octane",
-    yakitRule .diesel "" 139006 "2026-03-05" "2026-08-13" "2025 closing rate, diesel"]).map fun r =>
-      { r with statute := r.statute ++ "; carried forward, 2026 unverified (daily sliding-scale amounts unread)" }
-
-/-- each rule's window is disjoint from the others of its good and sub: `firstOnly` picks the line's window -/
+/-- a dated line has at most one applicable duty; an undated line has no established period -/
 def fuelCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
-    let ms := (fuelRules26 ++ carriedFuelRules26).filter (·.appliesTo g.year s x)
-    let ms := if (dayOfYear? g.year x.date).isSome then ms.take 1 else
-      (ms.foldl (fun acc r => if acc.any (fun q => q.validFrom == r.validFrom) then acc else acc ++ [r]) [])
-    ms.map (·.toCharge g.year s x)
+    if (dayOfYear? g.year x.date).isSome then
+      let ms := fuelRules26.filter (·.appliesTo g.year s x)
+      (ms.take 1).map (·.toCharge g.year s x)
+    else []
 
 -- 40 l of 95 octane: 593 (January), 316 (October), 454 (November); 98 octane in October 356
 #guard ((fuelRules26.getD 1 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {}) == 593
@@ -132,14 +144,15 @@ def fuelCharges26 (g : CanonGlobal) : List Charge :=
 #guard ((fuelRules26.getD 10 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {}) == 150
 #guard ((fuelRules26.getD 13 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {}) == 600
 #guard ((yakitIn (yakitWindows.getD 1 default)).getD 2 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {} == 649
-#guard fuelRules26.length == 14
+#guard fuelRules26.length == 168
 
-/-- a fuel line in the CK 10995 sliding-scale period (petrol 5/3-30/9, motorin 5/3-12/8/2026), or undated -/
+/-- a fuel line with no established dated amount in the CK10995 period, or with no date -/
 def slidingScale (year : Nat) (s : Spend) (x : SpendX) : Bool :=
   (s.good == .petrol || s.good == .diesel) && decide (0 < s.quantity) &&
     match dayOfYear? year x.date with
     | some d => decide (startDay year "2026-03-05" ≤ d) &&
-        decide (d < startDay year (if s.good == .petrol then "2026-10-01" else "2026-08-13"))
+        decide (d < startDay year (if s.good == .petrol then "2026-10-01" else "2026-08-13")) &&
+        !(fuelRules26.any (·.appliesTo year s x))
     | none => true
 
 /-! ## The family -/
@@ -157,16 +170,12 @@ def consumption26 : Family :=
 def consumptionUnsupported26 (g : CanonGlobal) : List String :=
   consumptionUnsupported g
   ++ (if (consumptionX g).any (fun (s, x) => slidingScale g.year s x) then
-    ["ÖTV list (I) fuels 5/3/2026-30/9/2026 (petrol) and 5/3/2026-12/8/2026 (motorin): CK10995 dated4March2026 published5March2026 RG33187, art6 effectivepublication; sliding scale (daily amounts in GİB notices, not extracted): carried forward, 2026 unverified (2025 closing rates for that period)"] else [])
+    ["ÖTV list (I) fuels: an event date and a supported GİB CK10995 product class are needed to select the applicable official duty; the missing or unmatched amount is not computed"] else [])
 
-#guard slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-09-30" }
+#guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-09-30" }
 #guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-10-01" }
-#guard slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-08-12" }
+#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-08-12" }
 #guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-08-13" }
 #guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-03-03" }
-
-#guard ((carriedFuelRules26.getD 1 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {}) == 593
-#guard ((carriedFuelRules26.getD 2 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {}) == 695
-#guard carriedFuelRules26.length == 3
 
 end TrGlobal.Y2026

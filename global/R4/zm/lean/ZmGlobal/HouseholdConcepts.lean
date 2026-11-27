@@ -315,19 +315,66 @@ end ZmGlobal.HouseholdConcepts
 namespace ZmGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-/-! ## ZM: Income Tax Act, Cap. 323 -/
+/-! ## ZM: Income Tax Act, Cap. 323
+* Small-business Turnover Tax (ITA Cap. 323 s. 64A & Ninth Schedule Part II) when `adult.simplifiedRegime = true`
+  and `0 ≤ businessRevenue ≤ 5,000,000`:
+  - 2025: Income Tax (Amendment) Act No. 22 of 2024 ss. 8 & 14 (b) (in operation 1 Jan 2025
+    lines 266-270): 0 % on first K12,000, 5 % on excess up to K5,000,000.
+  - 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 ss. 7 (b) & 16 (b) (in operation 1 Jan 2026; held
+    lines 228-232; corroborated by ZRA June 2026 `Turnover-Tax.pdf` p. 3 worked example):
+    0 % on first K30,000, 5 % on excess up to K5,000,000.
+* Otherwise (`simplifiedRegime` absent/false, or `businessRevenue > 5,000,000`): net business profit `pos (businessRevenue - businessCosts)`
+  is taxed as self-employment income under ITA Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1). -/
 
-def rules25 : List Rule := [
+def zmTot (a : Json) : Bool :=
+  flag a "simplifiedRegime" && 0 ≤ num a "businessRevenue" && num a "businessRevenue" ≤ 5000000
+
+def rulesFor (totExempt : Int) (totStatute : String) : List Rule := [
+  { key := "businessRevenue", who := .adult, name := "Income tax on net business income",
+    statute := "Income Tax Act, Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1) (net business profit taxed at progressive individual bands)",
+    taxable := fun a _ => if zmTot a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
+    acts := [.add "selfEmployment" .pit] },
+  { key := "businessRevenue", who := .adult, name := "Turnover Tax (5 % above exempt band, up to K5 000 000)",
+    statute := totStatute,
+    taxable := fun a _ => if zmTot a then pos (num a "businessRevenue" - totExempt) else 0,
+    acts := [.flat "Turnover Tax (5 % on gross turnover above exempt band, up to K5 000 000)" 500] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
     statute := "Income Tax Act, Cap. 323 (each individual is taxed on its own income; no rule attributes a minor's income to the parents)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
+  { key := "farmIncome", who := .adult, name := "Farming income tax (10 % maximum rate above K61 200 zero band)",
+    statute := "Income Tax Act, Cap. 323 Charging Schedule para 5 (b) as amended by Income Tax (Amendment) Act No. 27 of 2011 (held zm_node3420_ita27_2011.pdf, p. 9: 'fifteen' -> 'ten') and Act No. 10 of 2012 (held zm_node3182_ita_2012.pdf, p. 6: farming and agro-processing) & s. 2 (1) (Act 15/2019 s. 2 (a)); unchanged 2025 & 2026: 10 % maximum rate on net farming income above unused K61 200 zero band",
+    taxable := fun a _ =>
+      let f := pos (num a "farmIncome")
+      let otherInc := pos (num a "wages" + num a "selfEmployment")
+      let remZero := pos (61200 - otherInc)
+      pos (f - remZero),
+    acts := [.flat "Income tax on farming income (10 % maximum rate)" 1000] },
+  { key := "wagesForWorkAbroad", who := .adult, name := "Foreign-source employment income (outside Zambia territorial charge)",
+    statute := "Income Tax Act, Cap. 323 s. 14 (1) (a) & s. 18 (1) (b)-(c) (held zm_ita_cap323.pdf: tax charges income from a source within or deemed within the Republic; employment exercised wholly outside Zambia is exempt except Government/statutory corporation service under s. 18 (1) (c))",
+    taxable := fun _ _ => 0, acts := [] },
+  { key := "terminationPayment", who := .adult, name := "Exempt termination / severance / gratuity benefit",
+    statute := "Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 (held zm_node4834_const2_2016.pdf: 'A pension benefit shall be exempt from tax'; 'pension benefit' includes compensation, gratuity or similar allowance; confirmed in ZRA Pay-As-You-Earn-2025.pdf §7: gratuity, redundancy pay, severance pay / compensation for loss of office exempt from 5 Jan 2016)",
+    taxable := fun _ _ => 0, acts := [] },
+  { key := "retirementLumpSum", who := .adult, name := "Exempt retirement / pension lump sum",
+    statute := "Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 and ITA Cap. 323 Second Schedule Part IV para 7 (b) & (q) (Act 43/2021 s. 11 (c); confirmed in ZRA Pay-As-You-Earn-2025.pdf §7: pension and refund/withdrawal of employee/employer pension contributions exempt)",
+    taxable := fun _ _ => 0, acts := [] },
   { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Act, Cap. 323 (employment income is taxed on the employee, the child included)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
-def disp25 : List DispRule := []
-def disp26 : List DispRule := []
+def rules25 : List Rule :=
+  rulesFor 12000 "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)"
+
+def rules26 : List Rule :=
+  rulesFor 30000 "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 17 of 2025 ss. 7 (b), 16 (b), in operation 1 Jan 2026; ZRA Turnover Tax Guide June 2026 p. 3): 0 % to K30 000, 5 % above K30 000 up to K5 000 000 (excludes consultancy & mining)"
+def disp25 : List DispRule := [
+  { key := "buyerConnected", name := "Open market value on transfer to a connected person (PTT)",
+    statute := "Property Transfer Tax Act Cap. 340 s. 5 (1)-(2) (held zm_ptt_cap340.pdf: realised value of land or shares is open market value as determined by the Commissioner-General; s. 5 (4) immediate-family actual-price exception not separately flagged)",
+    rw := connectedRw 0 false },
+  { key := "donatedToCharity", name := "Gift of property to an approved Public Benefit Organisation (money's worth deduction)",
+    statute := "Income Tax Act Cap. 323 s. 41 (1) (a) & (4) as replaced by Act No. 1 of 2009 s. 6 (donations in money or money's worth to approved PBOs deductible up to 15 % of assessable income; PTT Act Cap. 340 s. 6 (1) (d) exempts PBO transferors rather than private donors)",
+    rw := charityRw2 false 2 } ]
+def disp26 : List DispRule := disp25
 
 end ZmGlobal.HouseholdConcepts
 

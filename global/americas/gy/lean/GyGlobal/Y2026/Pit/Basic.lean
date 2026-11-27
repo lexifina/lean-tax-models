@@ -75,7 +75,7 @@ def out (c : Canon) : Out :=
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   Out.make c "GY" "GYD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.nis)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "nis" (sumInts (ps.map (·.nis))),
-      Out.dStr "note" "individual taxation (s. 34); s. 20 as replaced by Act 2/2025 (max(1,560,000, total/3), 120,000 per child under 18 to one parent); NIS deductible (s. 16(1)(k)); 25 % to 3,120,000, 35 % above (ss. 36, 36A)"])
+      Out.dStr "note" "2026 income tax: s.20(1)(a) greater of GYD 1,680,000 and one third of eligible total income; s.36 and s.36A 25% to GYD 3,360,000 of chargeable income and 35% above; other deductions are subject to model limitations"])
     (unsupported := unsup ++ ["NIS rate and ceiling are Board figures (official secondary, nis.org.gy), not statute",
       "life and medical insurance premiums (s. 16(1)(l)) not modelled", "wages assumed paid evenly over 12 months (NIS ceiling is monthly)"])
 

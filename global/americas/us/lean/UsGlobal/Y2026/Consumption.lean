@@ -8,6 +8,7 @@ import UsGlobal.Consumption
   research). Same rates as 2025. The current TTB table (fetched 2026-11-26), headed Calendar Years 2018 to Present, reads still wine 16% and under $1.07, over 16-21% $1.57, over 21-24% $3.15 per wine gallon; 26 USC 5041(b)(1)-(3). The strength bands use the separately read 2025 implementation. Ordinary still wine and general rates are supplied facts; carbonation, cider classes and producer credits are outside this representation.
 * **California fuel** (R&TC § 7360 (b) annual adjustment, § 60050), CDTFA "Sales tax rates for fuels" (fetched
   2026-11-22): gasoline "$0.612" for 07/2025-06/2026 and "07/2026–06/2027 … $0.634"; diesel "$0.466" and "$0.482".
+  Aviation gasoline is separately $0.190 and $0.197 per gallon in the same periods.
   Dated: the 2025-26 rates up to 30 June 2026, the 2026-27 rates from 1 July 2026 (`Family.dated`). (CDTFA
   determinations, the statute's adjustment itself not read).
 * **California cigarettes and alcohol**: CDTFA "Tax rates for special taxes and fees": "$0.1435/cigarette ($2.87/pack
@@ -36,23 +37,30 @@ def caFuel (petrol diesel : Int) (period : String) : List ExLine :=
 def caH1 : List ExLine := caFuel 612000000 466000000 "07/2025-06/2026, gasoline $0.612, diesel $0.466 per gallon" ++ caOther
 -- Y2026: CDTFA, "07/2026–06/2027 … $0.634" (gasoline), "$0.482" (diesel)
 def caH2 : List ExLine := caFuel 634000000 482000000 "07/2026-06/2027, gasoline $0.634, diesel $0.482 per gallon" ++ caOther
+def caAviationH1 : ExLine := UsGlobal.Consumption.caAviationFuel 190000000 "07/2025-06/2026 $0.190 per gallon"
+def caAviationH2 : ExLine := UsGlobal.Consumption.caAviationFuel 197000000 "07/2026-06/2027 $0.197 per gallon"
 
-def exciseWith (ca : List ExLine) : Family :=
+def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
   { name := "5121 federal and California excises", covers := [.excise],
-    run := fun _ g _ => exciseCharges (federal26.filter (fun e => e.good != .wine)) g.consumption
+    run := fun _ g _ => exciseCharges (federal26.filter (fun e => e.good != .wine)) (UsGlobal.Consumption.nonAviationGasolineSpends g)
+      ++ exciseCharges [UsGlobal.Consumption.federalAviation] (UsGlobal.Consumption.federalAviationSpends g)
       ++ exciseRuleCharges UsGlobal.Consumption.federalWine g
-      ++ (exciseCharges ca g.consumption).map fun c => { c with level := .state } }
+      ++ ((exciseCharges (ca.filter fun e => e.good == .petrol || e.good == .diesel) (UsGlobal.Consumption.californiaFuelSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges [aviation] (UsGlobal.Consumption.californiaAviationFuelSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges (ca.filter fun e => e.good == .wine || e.good == .beer) (UsGlobal.Consumption.californiaBeerWineSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges (ca.filter fun e => e.good == .spirits) (UsGlobal.Consumption.californiaSpiritsSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges (ca.filter fun e => e.good == .cigarettes) (UsGlobal.Consumption.californiaCigaretteSpends g)).map fun c => { c with level := .state }) }
 
 def exciseF : Family :=
   Family.dated "5121 federal and California excises" [.excise]
-    (versions [("2026-01-01", exciseWith caH1), ("2026-07-01", exciseWith caH2)])
+    (versions [("2026-01-01", exciseWith caH1 caAviationH1), ("2026-07-01", exciseWith caH2 caAviationH2)])
 
 def families : List Family := [exciseF]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ((UsGlobal.Consumption.unsupported args g).filter fun s => !s.startsWith "California fuel:")
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel)
-      then ["California fuel: excise by the event date (2025-26 rates to 30 June 2026, 2026-27 rates from 1 July 2026; CDTFA tables); the sales tax on fuel (partial exemption R&TC 6357.7, diesel rate) is taken at the general rate"]
+      then ["California fuel: excise requires an identified California terminal-rack removal, refinery-rack removal or non-bulk state entry; rates follow the event date (R&TC §§ 7362-7364, 60051-60052; CDTFA tables); other taxable events and exceptions need further facts; the sales tax on fuel is taken at the general rate"]
       else [])
 
 -- 1 000 litres = 264.17 gallons
@@ -84,9 +92,10 @@ def salesStatute2 : String :=
   "CDTFA-823 rev. 10-26 and CDTFA rate API: Los Angeles County General Retail Transactions and Use Tax 0.50 % operative 1.10.2026 (R&TC Part 1.6): City of Los Angeles 10.250 %"
 
 def salesF : Family :=
-  Family.dated "5112 California sales and use tax" UsGlobal.Consumption.vatF.covers
-    (versions [("2026-01-01", vatFamily "5112 California sales and use tax" UsGlobal.Consumption.vat salesStatute1 .salesTax .state),
-               ("2026-10-01", vatFamily "5112 California sales and use tax" { UsGlobal.Consumption.vat with standard := 1025 } salesStatute2 .salesTax .state)])
+  UsGlobal.Consumption.citySalesFamily
+    (Family.dated "5112 California sales and use tax" UsGlobal.Consumption.vatF.covers
+      (versions [("2026-01-01", vatFamily "5112 California sales and use tax" UsGlobal.Consumption.vat salesStatute1 .salesTax .state),
+                 ("2026-10-01", vatFamily "5112 California sales and use tax" { UsGlobal.Consumption.vat with standard := 1025 } salesStatute2 .salesTax .state)]))
 
 def salesFamilies : List Family := [salesF]
 

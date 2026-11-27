@@ -17,13 +17,34 @@ import TaxKernel.World
   The first limit is printed "378.0000" (sic); the next row starts at 378.001, so the limit is read as 378 000 (FINDINGS F2).
 Loi de finances 2025 (finances.gouv.cf, scanned; OCR of pp. 1-60 `lf2025.ocr1-60.txt`): its fiscal articles 9-18 amend
 CGI arts. 135 bis 4, 249, 275 bis, 344 and LPF arts. 4, 71, 88, 171, 226, 243: no wage-tax article. The 2024 finance
-law was not found on the ministry's site (only the 2024 collectif, OCR checked); see PROGRESS.
+law was obtained from the finance ministry and partly reviewed: Loi 23.0014 du 28 décembre 2023,
+https://finances.gouv.cf/sites/default/files/2024-03/Loi%20de%20Finances%202024.pdf,
+SHA-256 738aafbbc084ace0a25989f0b02fb7a7751bc08128090873026bcf0a2f16f223. Article 3 states
+"Sous réserve des dispositions de la présente Loi, continueront d'être opérées, pendant l'année 2024 ... la perception
+des impôts"; other amending instruments remain unverified.
 Employee CNSS contributions are fixed outside the CGI and were not reached: optional input `cnssEmployee` (annual
 household total, deducted per art. 39), 0 by default. The CDS (arts. 237-243, 10 %) is an employer tax: not modelled.
 -/
 
 namespace CfTax
 open TaxKernel
+
+/-- CGI art. 35(8), official 2023 edition: "les pensions de retraites versées par le Trésor Public
+centrafricain et l’Office Centrafricain de Sécurité Sociale" are exempt. Finance laws for 2025 and 2026
+continue prior taxes subject to their provisions; further amendments remain unverified. Source: ministry CGI
+https://finances.gouv.cf/sites/default/files/2023-05/CGI%20RCA%202017%20mise%20%C3%A0%20jour%202023.pdf
+SHA-256 9a31a1c421ae4d66a4052333dcc2fae8d328dc468fb816ad9326c983b7a22331. -/
+def pensionMode (j : Lean.Json) : String :=
+  let typ := match j.getObjVal? "pensionType" with
+    | .ok (.str s) => s
+    | _ => ""
+  let payer := match j.getObjVal? "pensionPayer" with
+    | .ok (.str s) => s
+    | _ => ""
+  if typ == "retirement" && (payer == "cfTreasury" || payer == "cfSocialSecurity") then "exempt"
+  else if typ == "" then "default"
+  else if typ == "retirement" && payer == "other" then "general"
+  else "unsupported"
 
 def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
@@ -56,10 +77,22 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := socBy soc i
-  let ps := (c.adults.zip (List.range n)).map fun (a, i) => person a.wages a.pension (share i)
+  let adultInputs := (arrField c.raw "adults").toList
+  let mode (i : Nat) := pensionMode (adultInputs.getD i Lean.Json.null)
+  let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
+    person a.wages (if mode i == "general" then a.pension else 0) (share i)
+  let pensionUnread := (c.adults.zip (List.range n)).any fun (a, i) =>
+    a.pension != 0 && (mode i == "default" || mode i == "unsupported")
   let wageTax := sumInts (ps.map (·.tax))
-  let rcm := pct rcmRate (pos c.dividends + pos c.interest)
+  /- CGI 2023 art. 53: "les intérêts de compte d’épargne logement pour les sommes inscrites
+     sur les comptes concernés" are exempt. The input identifies the account category; the 2025
+     and 2026 finance laws continue earlier taxes subject to amendments, not all verified. -/
+  let housingSavings := match c.raw.getObjVal? "interestType" with
+    | .ok (.str s) => s == "housingSavings"
+    | _ => false
+  let rcm := pct rcmRate (pos c.dividends + (if housingSavings then 0 else pos c.interest))
   let unsup :=
+    (if pensionUnread then ["pension exemptions or treatment for the stated pension type are not fully modelled (CGI art. 35)"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (art. 81: 30 % with a turnover minimum) not modelled"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
@@ -67,8 +100,9 @@ def out (c : Canon) : Out :=
   Out.make c "CF" "XAF" (wageTax + rcm) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "irppWages" wageTax, Out.d "ircm" rcm,
       Out.dStr "note" "IRPP on wages: gross less 30 % frais (art. 38) and CNSS (art. 39), rounded down to 1 000 (art. 80), art. 86 bands 0/8/15/28/40 %; RCM 15 % (art. 84); individual assessment"])
-    (unsupported := unsup ++ ["interest taxed like distributed income at 15 % (art. 84 names 'revenus distribués'; the interest rule was not read)",
-      "the 2024 finance law was not reached (CGI consolidated to 2023; LF 2025 and the 2024 collectif checked)"])
+    (unsupported := unsup ++
+      (if housingSavings && c.interest != 0 then [] else ["interest taxed like distributed income at 15 % (art. 84 names 'revenus distribués'; the interest rule was not read)"]) ++
+      ["2024 finance law partly reviewed; other amending instruments remain unverified"])
 
 def country : Country := { code := "CF", name := "Central African Republic (IRPP)", currency := "XAF", year := "2025", compute := out }
 

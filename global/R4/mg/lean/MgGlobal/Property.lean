@@ -10,10 +10,10 @@ namespace MgGlobal
 open TaxKernel TaxKernel.Global
 
 def ifpb : Family :=
-  let f := R4.propertyFamily "Impôt foncier sur la propriété bâtie" 500 0 "CGI art. 10.02.10 (5 % of the rental value; minimum Ar 5 000) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]"; { f with run := fun a g c => (f.run a g c).filter (fun x => x.event.endsWith "(built)") }
+  R4.propertyAnnualFamily "Impôt foncier sur la propriété bâtie" 500 [.home, .realEstate] "CGI art. 10.02.10 (5 % of the rental value; minimum Ar 5 000) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]" (abateBp := 0) (floor := 5000)
 
-def ifpbT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 0, annualValue := 1000000 }, { kind := .land, value := 1000000 }] }
-#guard ((ifpb.run [] ifpbT []).map (·.due)) == [50000]
+def ifpbT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 0, annualValue := 1000000 }, { kind := .home, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
+#guard ((ifpb.run [] ifpbT []).map (·.due)) == [50000, 5000]
 
 def regImm : Family :=
   R4.transferDutyFamily "Droit de vente d'immeubles" 500 [.home, .realEstate, .land] "CGI art. 02.02.39 1° (5 %) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]"
@@ -22,6 +22,6 @@ def regImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases 
 #guard ((regImm.run [] regImmT []).map (·.due)) == [50000]
 
 def propertyNotes (g : CanonGlobal) : List String :=
-  (if !(g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty) then ["IFPB 5 % on annualValue (minimum Ar 5 000 not applied); IFT on land: communal tariffs (art. 10.01.07), not modelled"] else [])
+  (if !(g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty) then ["IFPB 5% on supplied statutory annual rental value with a 5,000 MGA minimum per ordinary taxable building; ownership at 1 January, valuation/adjustments, exemptions and communal forfaits not determined. IFT on land (art. 10.01.07) not modelled."] else [])
 
 end MgGlobal

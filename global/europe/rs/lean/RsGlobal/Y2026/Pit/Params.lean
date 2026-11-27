@@ -23,6 +23,12 @@ def wageRate : Int := 1000
 -- Y2026 (ownrs): ZPDG čl. 15a st. 2, 4, 5 as amended by Zakon o izmenama i dopunama ZPDG (Sl. glasnik RS 109/2025, parlament.gov.rs 2172-25-LAT..pdf, art. 1 & 7, effective 2026-01-01): "u članu 15a st. 2, 4. i 5. reči: „28.423 dinara” zamenjuju se rečima: „34.221 dinara”."
 def monthlyNonTaxable : Int := 34221
 
+-- Y2026 (ownrs): ЗПДГ чл. 21а ст. 1 т. 2 & ст. 2 monthly voluntary pension salary-tax exemption cap:
+-- * Jan 2026: 8.449 RSD/mo (Notice 05 br. 43-499/2025 of 23.01.2025, eff. 01.02.2025–31.01.2026)
+-- * Feb–Dec 2026: 8.677 RSD/mo (Notice 05 br. 43-441/2026 of 22.01.2026, eff. 01.02.2026, `purs_neoporezivi_2026.html`, SHA-256 `3f2d8e74...`)
+def pensionExemptJan : Int := 8449
+def pensionExemptFebDec : Int := 8677
+
 /-- ЗПДГ чл. 38: "Стопа пореза на приходе од самосталне делатности износи 10%." -/
 def selfRate : Int := 1000
 /-- ЗПДГ чл. 64 (capital income: interest, dividends) and чл. 77 (capital gains): 15 %. -/

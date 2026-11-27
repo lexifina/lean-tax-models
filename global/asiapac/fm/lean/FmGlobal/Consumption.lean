@@ -1,10 +1,13 @@
 import FmGlobal.Pit
 
 /-!
-# Micronesia (Federated States) 2025: Pohnpei State sales tax (5112) and national import duties (5120)
+# Micronesia: historical inactive state functions and current national import duties (2025/2026)
+
+The opening historical research and functions through familiesPre11 are inactive. Current rules begin below
+at National import duties. This is a custom country-written family (mkcons.py documents custom families as hand-written).
 
 No VAT: the FSM has no national tax on general sales; the states levy sales taxes on the first commercial sale of
-goods. Pohnpei (the capital Palikir) is modelled; Chuuk, Kosrae and Yap have their own codes (not modelled).
+goods. Historical pre-audit research treated Pohnpei (the capital Palikir) as modelled; Chuuk, Kosrae and Yap have their own codes (not modelled).
 
 **Pohnpei sales tax.** Code of the State of Pohnpei, 2012 edition (advance copy, fsmlaw.org
 ),
@@ -82,34 +85,110 @@ def familiesPre11 : List Family :=
   [{ name := "5112 Pohnpei sales tax; 5120 national import duties", covers := [.salesTax, .goodsOther],
      run := fun _ g _ => basketCharges g.consumption ++ businessCharges g }]
 
-/-! ## FSM national import duties (5120; 2025 fix, fm 2)
-54 F.S.M.C. 221 (FSM Code 2014, fsmlaw.org; Source PL 9-139 § 9, last amended by PL 13-60): the FSM Legal Information System
-amendments table lists Title 54 amendments through the 23rd Congress (P.L. 23-23, 23-31) and none touches § 221 after PL
-13-60, so the 2014 text is the 2025 text: cigarettes 25 %, other tobacco 50 %, soft drinks and other non-alcoholic beverages,
-beer and wine 25 % ad valorem; distilled alcoholic beverages $10 per gallon; gasoline and diesel 5 cents per gallon. The duty
-is taken inside the household's price (ad valorem part: rate / (1 + rate) of the price; the state sales taxes inside the
-price, not modelled, are not netted out); every taxed good is taken as imported; the 3 % (foodstuffs) and 4 % (all other
-imports) duties not modelled. The Pohnpei State sales tax (5112) stays incomplete (session 11 audit). -/
-def dutyIn25 (s : Spend) : Int :=
-  let (n, d) := dutySpecific s.good
-  divR .down (s.quantity * n) (d * 1000) + divR .down (pos s.amount * dutyBp s.good) (BP + dutyBp s.good)
+/-! ## National import duties, 2025 and 2026
+PL 13-60 section 1 replaces 54 F.S.M.C. 221; effective 2005-01-01 (section 3).
+Official enacted PDF and DOFA consolidated copy, versions/hashes/conditions: owners/FM/IMPORT_REVIEW.md.
+The historical inactive functions above retain the pre-amendment text and are not used by this family.
+* §221(1): "$0.025 per cigarette ... increase by $0.005 ... 2007, 2009, 2011, 2013 and 2015": $0.05 in both years.
+* §221(2): other tobacco "fifty percent ad valorem"; §221(4): beverages "twenty five percent ad valorem",
+  except "fruit juice content of twenty five percent or more by volume ... three percent ad valorem".
+* §221(5): beer "$0.25 per 12 fluid ounces"; §221(6): spirits "twelve dollars per gallon";
+  §221(7): wine "thirty percent ad valorem"; §221(9): gasoline/diesel "five cents per gallon".
+* §221(8): "foodstuffs for human consumption ... three percent ad valorem", but "fresh and frozen fish and
+  seafood ... twenty five percent ad valorem". Coffee/tea/drink preparations remain §221(4), 25%.
+* §221(3): perfumery/cosmetics/toiletries "not having medicinal properties ... twenty five percent ad valorem";
+  §221(10): "laundry bar soap ... twenty five percent ad valorem"; §221(11): "all other imported products,
+  except those specified above ... four percent ad valorem". Product subcategories state these classifications.
+  These unindexed rates apply to both 2025 and 2026; see owners/FM/IMPORT_REVIEW.md for source/version/hash.
+Quantity is thousandths of a stick/litre. US-volume convention retained; NIST SP811 (2008), Appendix B.8:
+1 US gallon = 3.785412 litres; 1 US fluid ounce = 29.57353 ml (published rounded conversions).
+§223(1): ad valorem means CIF price: a positive customsValue supplies it; otherwise retain the stated
+tax-inclusive import-price convention, excluding unmodelled state taxes and distribution margins.
+Ordinary basket goods are treated as imported unless imported=false or origin=FM/domestic; the exception
+fmImportDutyExempt states a fully qualified section 222 exemption/waiver/refund, not merely a low basket amount.
+-/
+def importBp (s : Spend) (j : Lean.Json := Lean.Json.null) : Int :=
+  match s.good with
+  | .nonAlcoholic => if intField j "fruitJuiceBp" ≥ 2500 then 300 else 2500
+  | .wine => 3000
+  | .tobaccoOther => 5000
+  | .food => if ["freshFish", "frozenFish", "freshSeafood", "frozenSeafood", "coffee", "coffeeGreen",
+      "coffeeRoasted", "coffeeExtract", "tea", "drinkMix", "drinkPreparation"].contains (strField j "sub") then 2500 else 300
+  | .clothing | .medicines | .books | .newspapers | .heatingOil | .gas => 400
+  | .other | .recreation => if ["perfumery", "cosmetics", "toiletries", "laundryBarSoap"].contains (strField j "sub") then 2500 else 400
+  | _ => 0
+
+/-- Heating-oil classification remains unresolved: the broad consumption category does not establish the
+    residual product class in section 221(11). No current regulatory fuel classification is asserted.
+    Both-year scope and sources
+    The general food class means ordinary food, with named statutory exceptions. A mixed/unspecified other
+    category cannot establish merchandise or its tariff. Subclasses carry product facts, not tax elections. -/
+def importClassKnown (s : Spend) (j : Lean.Json) : Bool :=
+  let sub := strField j "sub"
+  match s.good with
+  | .heatingOil => false
+  | .food => ["", "ordinaryFood", "rice", "flour", "freshCitrus", "cannedFish", "freshFish", "frozenFish",
+      "freshSeafood", "frozenSeafood", "coffee", "coffeeGreen", "coffeeRoasted", "coffeeExtract", "tea",
+      "drinkMix", "drinkPreparation"].contains sub
+  | .nonAlcoholic => ["", "softDrink", "drinkMix", "drinkPreparation", "coffee", "tea", "juice", "fruitJuice"].contains sub
+  | .other | .recreation => ["generalMerchandise", "perfumery", "cosmetics", "toiletries", "laundryBarSoap", "medicinalPreparation"].contains sub
+  | _ => true
+
+def importSpecific (g : Good) : Int × Int :=
+  match g with
+  | .cigarettes => (1, 20)
+  | .beer => (25000000, 35488236)
+  | .spirits => (12000000, 3785412)
+  | .petrol | .diesel => (50000, 3785412)
+  | _ => (0, 1)
+
+def importInScope (s : Spend) (j : Lean.Json) : Bool :=
+  (importBp s j > 0 || (importSpecific s.good).1 > 0) &&
+  boolField j "imported" true && !( ["FM", "fm", "domestic"].contains (strField j "origin")) &&
+  !(boolField j "fmImportDutyExempt")
+
+def importReady (s : Spend) (j : Lean.Json) : Bool :=
+  importClassKnown s j && ((importSpecific s.good).1 == 0 || s.quantity > 0) &&
+  (s.good != .nonAlcoholic ||
+    (0 ≤ intField j "fruitJuiceBp" && intField j "fruitJuiceBp" ≤ 10000 &&
+      (!( ["juice", "fruitJuice"].contains (strField j "sub")) || (j.getObjVal? "fruitJuiceBp").isOk)))
+
+def dutyIn25 (s : Spend) (j : Lean.Json := Lean.Json.null) : Int :=
+  let (n, d) := importSpecific s.good
+  let bp := importBp s j
+  let adv := if intField j "customsValue" > 0 then divR .down (intField j "customsValue" * bp) BP
+    else divR .down (pos s.amount * bp) (BP + bp)
+  divR .down (pos s.quantity * n) (d * 1000) + adv
 
 def families : List Family :=
   [{ name := "5120 FSM national import duties", covers := [.goodsOther],
-     run := fun _ g _ => (g.consumption.filter fun s => dutyBp s.good > 0 || (dutySpecific s.good).1 > 0).map fun s =>
-       charge .goodsOther "FSM national import duties" s.amount id (fun _ => dutyIn25 s) (event := s.good.name) (bearer := .consumer)
-         (statute := "54 F.S.M.C. 221 (1)-(2), (4)-(7), (9) (FSM Code 2014; no amendment after PL 13-60 through the 23rd Congress)") }]
+     run := fun _ g _ => g.consumption.zipIdx.filterMap fun (s, k) =>
+       let j := (arrField g.raw "consumption").toList.getD k Lean.Json.null
+       if importInScope s j && importReady s j then
+         some (charge .goodsOther "FSM national import duties" s.amount id (fun _ => dutyIn25 s j)
+           (event := s.good.name) (bearer := .consumer)
+           (statute := "54 F.S.M.C. 221 (1)-(11), as replaced by PL13-60 §1 effective 2005-01-01; §223 CIF value; 2025/2026 scheduled rates"))
+       else none }]
 
 def absent : List Absent :=
   [{ oecd := .vat, why := "no value added tax: FSM Code Title 54 levies income, gross revenue and import taxes only; sales taxes are state taxes (Pohnpei Code 2012, 12 PC 2-102)" }]
 
-def notes : List String := ["FM 5120: 54 F.S.M.C. 221, current through the 23rd Congress (fm 2); 5112: incomplete (session 11 year-in-force audit); sources were Pohnpei Code 2012 Title 12 ch. 2 (Pohnpei taken for the FSM); 5120: FSM Code 2014 Title 54 § 221"]
+def notes : List String := ["FM national import duties: enacted PL13-60 §1 and DOFA consolidated §221; prior held fsmlaw chapter omits the amendment. State sales tax not modelled."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if !g.consumption.isEmpty || g.entity == .company then ["5112 Pohnpei sales tax not modelled (5120 FSM national import duties are: fm 2; session 11 year-in-force audit: Pohnpei Code 2012 edition (advance copy) and FSM Code 2014 codification, later public laws not read; no 2025 version reached: incomplete)"] else []) ++
-  (if !g.consumption.isEmpty then ["state sales taxes: Pohnpei modelled; Chuuk, Kosrae and Yap codes not read; the tax is due on the first commercial sale (importer or wholesaler) and is taken inside the household's retail price, which overstates it"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .recreation || s.good == .electricity || s.good == .water || s.good == .restaurants) then ["recreation taken as merchandise (5 %); electricity, tap water and restaurant meals taken as services (not merchandise under 12 PC 2-101 (3))"] else [])
-  ++ (if !g.consumption.isEmpty then ["import duties applied as if every taxed good were imported; the 3 % (foodstuffs) and 4 % (all other imports) duties of FSMC 54 § 221 (8), (11) not modelled; excise-type duties of Chuuk, Kosrae, Yap not modelled"] else [])
+  (if !g.consumption.isEmpty || g.entity == .company then
+    ["state sales taxes of Pohnpei, Chuuk, Kosrae and Yap are not modelled: current state/year texts not established"] else []) ++
+  (if !g.consumption.isEmpty then
+    ["national import duties: ordinary lines treated as imports unless stated domestic; customsValue is CIF when positive, otherwise tax-inclusive import-price approximation; state taxes/margins excluded; section 222 requires qualified exemption facts",
+     "national import duties: ordinary food excludes named statutory exceptions; unclassified other/recreation or ambiguous food subcategories are unsupported; US-volume conversion uses NIST rounded table values"] else []) ++
+  g.consumption.zipIdx.filterMap fun (s, k) =>
+    let j := (arrField g.raw "consumption").toList.getD k Lean.Json.null
+    if importInScope s j && !importReady s j then
+      some (if s.good == .heatingOil then
+        s!"national import duty, line {k + 1} (heatingOil): product and current tariff classification unresolved; no charge computed"
+      else
+        s!"national import duty, line {k + 1} ({s.good.name}): product classification, positive quantity or valid fruit-juice percentage needed; no charge computed")
+    else none
 
 #guard salesTaxIn { good := .clothing, amount := 1050 } == 50
 #guard salesTaxIn { good := .beer, amount := 1250 } == 250
@@ -119,13 +198,17 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- 10 litres of spirits: $10 per gallon = 26.4 dollars
 #guard dutyIn { good := .spirits, amount := 400, quantity := 10000 } == 26
 #guard absent.length == 1
--- 2025 fix: duty inside the price: cigarettes 1250 -> 250 (25 %), other tobacco 1500 -> 500 (50 %), beer 1250 -> 250
-#guard dutyIn25 { good := .cigarettes, amount := 1250 } == 250
+-- PL13-60 examples: compilation guards, not independent referee evidence.
+#guard dutyIn25 { good := .cigarettes, amount := 1250, quantity := 1000000 } == 50
 #guard dutyIn25 { good := .tobaccoOther, amount := 1500 } == 500
-#guard dutyIn25 { good := .beer, amount := 1250, quantity := 5000 } == 250
--- 10 l of spirits: $10 per gallon (3,785412 l) = 26,4 -> 26; 100 l of petrol: 5 cents per gallon = 1,32 -> 1; food: no duty
-#guard dutyIn25 { good := .spirits, amount := 400, quantity := 10000 } == 26
+#guard dutyIn25 { good := .wine, amount := 1300 } == 300
+#guard dutyIn25 { good := .beer, amount := 1250, quantity := 5000 } == 3
+#guard dutyIn25 { good := .spirits, amount := 400, quantity := 10000 } == 31
 #guard dutyIn25 { good := .petrol, amount := 150, quantity := 100000 } == 1
-#guard dutyIn25 { good := .food, amount := 1000 } == 0
+#guard importReady { good := .beer, amount := 1250 } Lean.Json.null == false
+
+#guard dutyIn25 { good := .food, amount := 1030 } == 30
+#guard dutyIn25 { good := .clothing, amount := 1040 } == 40
+#guard importReady { good := .other, amount := 1040 } Lean.Json.null == false
 
 end FmGlobal.Consumption

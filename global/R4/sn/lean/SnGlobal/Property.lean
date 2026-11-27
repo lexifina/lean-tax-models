@@ -22,6 +22,6 @@ def regImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases 
 #guard ((regImm.run [] regImmT []).map (·.due)) == [50000]
 
 def propertyNotes (g : CanonGlobal) : List String :=
-  (if !(g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty) then ["CGI art. 290: built property without an annual rental value (annualValue) is not taxed here; exemptions art. 291-293 and the surtaxe on unbuilt land not applied"] else []) ++ (if !(g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty) then ["CGI art. 472 II 1°: 5 % on the price (or a higher assessed value); the 1 % social-housing rate (art. 472 V 1°) and the land-registry fees (art. 536 ff.) not applied"] else [])
+  (if !(g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty) then ["CFPB (CGI, janvier 2025): built property requires annualValue; exemptions, including the single principal residence provisions in art. 285 (9° and 10°), are not applied. Arts. 290–291 govern valuation and arts. 292–293 identify the liable party. The separate surtax on land is not computed."] else []) ++ (if !(g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty) then ["CGI art. 472 II 1°: 5 % on the price (or a higher assessed value); the 1 % social-housing rate (art. 472 V 1°) and the land-registry fees (art. 536 ff.) not applied"] else [])
 
 end SnGlobal

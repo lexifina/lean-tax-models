@@ -16,9 +16,10 @@ Sources (official):
   ten percent (10%) of the income taxes paid by that employee in that tax year". Section 21(a): "this Act shall be
   effective on January 1, 2023". § 1106: social assistance payment for the informal makit sector (not modelled).
 * Palau National Code Title 40 (palaugov.pw, 2018 consolidation, `Palau-National-Code-Title-40.pdf`): background.
-* Later amendments: none found among the palaugov.pw uploads (archive CDX listing of
-  palaugov.pw/wp-content/uploads matching "RPPL", 2018-2025) or in Global law (Palau corpus: Constitution, Titles 1
-  and 17 only). Social security (41 PNC) and the Civil Service Pension Plan were not reached: not modelled.
+* RPPL 11-34 § 27 (2024-06-10), retained in 40 PNC § 1104 (2026-11-03): "earned more than fifteen thousand
+  dollars ($15,000) and not more than thirty thousand dollars ($30,000) in a tax year" is eligible for the
+  fixed refund, "the amount of four hundred eighty dollars ($480)". The two boundaries apply to earnings
+  before rounding to whole dollars; the § 1101 base and charge retain the model's whole-dollar convention.
 -/
 
 namespace PwTax
@@ -28,6 +29,8 @@ open TaxKernel
 def sched : Schedule := Schedule.ofList [(0, 600), (8000, 1000), (40000, 1200)]
 /-- 40 PNC § 1104: full refund for a citizen employee who "earned fifteen thousand dollars ($15,000) or less". -/
 def citizenRefundLimit : Int := 15000
+def citizenPartialRefundLimit : Int := 30000
+def citizenPartialRefund : Int := 480
 
 structure Person where
   wages : Int
@@ -36,24 +39,39 @@ structure Person where
   tax : Int
 
 /-- One employee: the tax is on "all wages and salaries received by every employee" (no allowance), withheld by the
-    employer; a citizen whose earnings for the year are at most $15,000 gets it all back on application (§ 1104).
+    employer; § 1104 gives citizens a full or fixed refund on application, by annual earnings.
     "Earned" is read as wages and salaries (the tax base); the refund is modelled as claimed. -/
-def person (citizen : Bool) (a : Adult) : Person :=
+def person (citizen : Bool) (a : Adult) (wageInput : Option Lean.JsonNumber := none) : Person :=
   let w := pos a.wages
   let t := sched.tax Rule.unitDown w
-  let r := if citizen && decide (w ≤ citizenRefundLimit) then t else 0
+  let wageInput := wageInput.filter fun amount => numToInt amount == a.wages
+  let atMost (limit : Int) : Bool :=
+    match wageInput with
+    | some amount => decide (amount.mantissa ≤ limit * (10 : Int) ^ amount.exponent)
+    | none => decide (w ≤ limit)
+  let r := if !citizen then 0
+    else if atMost citizenRefundLimit then t
+    else if atMost citizenPartialRefundLimit then citizenPartialRefund
+    else 0
   { wages := w, taxBeforeRefund := t, refund := r, tax := t - r }
 
 def out (c : Canon) : Out :=
   let citizen := (c.bool? "citizen").getD true
-  let ps := c.adults.map (person citizen)
+  let rawAdults := arrField c.raw "adults"
+  let ps := c.adults.zipIdx.map fun (adult, index) =>
+    let wageInput : Option Lean.JsonNumber := do
+      let rawAdult ← rawAdults[index]?
+      match rawAdult.getObjVal? "wages" with
+      | .ok (.num amount) => some amount
+      | _ => none
+    person citizen adult wageInput
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: Business Profits Tax (RPPL 11-11) not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment income: not taxed by § 1101 (wages only); other provisions of RPPL 11-11 not modelled"] else [])
   Out.make c "PW" "USD" (sumInts (ps.map (·.tax)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.wages))), Out.d "taxBeforeCitizenRefund" (sumInts (ps.map (·.taxBeforeRefund))),
       Out.d "citizenRefund" (sumInts (ps.map (·.refund))),
-      Out.dStr "note" "wage and salary tax 6/10/12 % (8,000/40,000), individual; citizen refund at or below $15,000 (§ 1104) applied when citizen (default true)"])
+      Out.dStr "note" "wage and salary tax 6/10/12 % (8,000/40,000), individual; § 1104 citizen refund assumed claimed (citizen defaults to true)"])
     (unsupported := unsup ++ ["social security (41 PNC) and Civil Service Pension Plan contributions not reached: employeeSocial = 0",
       "tuition and donation refund (§ 1104, up to 10 % of tax) needs inputs not in the contract"])
 
@@ -64,9 +82,9 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- § 1101: 6 % of 8,000 = 480; + 10 % of 32,000 = 3,200 at 40,000. -/
 #guard sched.tax Rule.unitDown 8000 = 480
 #guard sched.tax Rule.unitDown 40000 = 3680
-/- § 1104 cliff: a citizen at $15,000 pays 0 after the refund; at $15,001 pays 1,180 (480 + 10 % of 7,001). -/
+/- § 1104: the full and fixed citizen refunds have different upper limits. -/
 #guard (person true { age := 30, wages := 15000, selfEmployment := 0, pension := 0 }).tax = 0
-#guard (person true { age := 30, wages := 15001, selfEmployment := 0, pension := 0 }).tax = 1180
+#guard (person true { age := 30, wages := 15001, selfEmployment := 0, pension := 0 }).tax = 700
 #guard (person false { age := 30, wages := 15000, selfEmployment := 0, pension := 0 }).tax = 1180
 
 end PwTax

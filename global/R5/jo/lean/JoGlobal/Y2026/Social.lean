@@ -4,7 +4,7 @@ import JoGlobal.Social
 
 Social Security Law 1/2014 art. 20 (ب): the employer contribution (14.25 %, or the Regulation 45/2024 reduced rate, as
 in 2025) is charged on wages up to the indexed ceiling, 3,733 JOD a month for 2026 (SSC announcement
-entry 2,: annual 44,796, was 44,016). Rates not re-read. (fifth session). -/
+entry 2,: annual 44,796, was 44,016). Original Arabic physicalpages35/45/49/55 nowvisuallyread byownjo;correctarticle references24(a)/42(a)(1),ratesunchanged2025/2026 (sourceURL/hash inJoGlobal.Social). (fifth session). -/
 
 namespace JoGlobal.Y2026
 open TaxKernel TaxKernel.Global JoGlobal
@@ -20,8 +20,8 @@ def social26 : Family :=
           (fun b => divR .down (joRate g a i * b) BP)
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
           (statute := if joRate g a i == 1425 then
-              "SSL 1/2014 (to Law 11/2023; SSC edition of 26/1/2025) art. 59(a)(1) 11 %, 26(a) 2 %, 43(a)(1) 0.75 %, 48(a) 0.5 %; ceiling 3,733 a month (2026, SSC announcement)"
-            else "SSL 1/2014 art. 59(a)(1), 59(c); Regulation 45/2024 art. 3-4 (old-age 11 % reduced 40 % small / 20 % medium firm, insured under 30); 26(a), 43(a)(1), 48(a); ceiling 3,733 a month (2026)") }
+              "SSL 1/2014 (to Law 11/2023; SSC Arabic consolidation to2023-04-16) art. 59(a)(1) 11 %, 24(a) 2 %, 42(a)(1) 0.75 %, 48(a) 0.5 %; ceiling 3,733 a month (2026, SSC announcement)"
+            else "SSL 1/2014 art. 59(a)(1), 59(c); Regulation 45/2024 art. 3-4 (old-age 11 % reduced 40 % small / 20 % medium firm, insured under 30); 24(a), 42(a)(1), 48(a); ceiling 3,733 a month (2026)") }
 
 def socialFamilies26 : List Family := [social26]
 

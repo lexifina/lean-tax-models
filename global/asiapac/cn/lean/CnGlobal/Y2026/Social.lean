@@ -29,12 +29,12 @@ def fam26 : Family :=
 def families : List Family := [fam26]
 
 -- below the cap: as in 2025 (100 000: 16 000 + 500)
-#guard (fam26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [16000, 500]
+#guard (fam26.run [] { id := "t", raw := Lean.Json.mkObj [("region", Lean.Json.str "CN-BJ")], household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [16000, 500]
 -- above the cap: base 432 954 (2025 model: 423 396): 16 % = 69 272, 0.5 % = 2 164
 #guard base26 60000 == 86592
 #guard base26 1000000 == 432954
-#guard (fam26.run [] { id := "t", household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [69272, 2164]
-#guard (CnGlobal.Social.fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [68250, 2132]
+#guard (fam26.run [] { id := "t", raw := Lean.Json.mkObj [("region", Lean.Json.str "CN-BJ")], household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [69272, 2164]
+#guard (CnGlobal.Social.fam0.run [] { id := "t", raw := Lean.Json.mkObj [("region", Lean.Json.str "CN-BJ")], household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [68250, 2132]
 -- each half capped on its own: 430 000 (215 000 a half) exceeds only the first half's cap
 #guard base26 430000 == 214866 + 215000
 

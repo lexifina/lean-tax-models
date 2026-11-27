@@ -12,17 +12,20 @@ Sources:
   0 à 800 000 : 0% ; 800 001 à 6 000 000 : 10,5% ; 6 000 001 à 7 500 000 : 15% ; 7 500 001 à 9 000 000 : 20% ;
   9 000 001 à 12 000 000 : 25% ; Plus de 12 000 000 : 30% (Le reste sans changement)". The unchanged V reads "Le calcul
   de l'Impôt sur les Revenus du Capital se fait par application du taux de 20% au revenu net de chaque catégorie."
-* Loi de finances 2025 (archived 2025-04-06, scanned, OCR `lf2025.ocr.txt`): no change to art. 1; art. 116 no longer
-  refers to "the tarif fixé par l'article 115" (the old quotient tariff); art. 82 and 90 (capital income withholding,
-  plus-values 18 %) amended. LF 2024 circular (archived 2024-02-16): Prélèvement pour la Sécurité Alimentaire (PSA)
+* Loi 008/AN/SENAT/2025, art. 4, CGI art. 2, ancien et nouveau : « revenus réalisés dans l’État ou en provenant,
+  et à raison desdits revenus ». The ordinary resident wage schedule does not establish nonresident liability.
+* LF 2024 circular (archived 2024-02-16): Prélèvement pour la Sécurité Alimentaire (PSA)
   "Le tarif du PSA est de 400 FCFA et s'applique sur l'ensemble des traitements et salaires" (monthly; official
   secondary: the LF 2024 text itself was archived truncated).
-* The wage base: the current CGI was not reached (only the 2016 edition is archived). CGI 2016 art. 47 I (deduct
-  "les retenues faites par l'employeur en vue de la constitution des pensions ... dans la limite de 3.5 % des
-  appointements, ainsi que les retenues effectuées au titre de la sécurité sociale") and art. 48 I ("une déduction de
-  40 % est appliquée au montant net") are applied, flagged in `unsupported`. The 2016 family quotient (arts. 109-111,
-  tariff art. 115) is not applied: art. 1 IV as rewritten taxes the work income on the barème directly and LF 2025
-  dropped art. 116's reference to the art. 115 tariff.
+* DGI, Code général des impôts, édition officielle 2025, arts. 9 II, 46–48, 109, 111 and 115. Art. 47 deducts
+  mandatory payroll retentions. Art. 48 I: « Abrogé (LFI 2018) »; art. 109: « Abrogé (art 12 LFI 2018) ».
+  The former professional allowance, family quotient and thousand-franc floor do not enter ordinary annual wage IRPP.
+  LF 2026 art. 3 retains the annual wage schedule and reference to CGI 9 II; art. 18 concerns different provisions.
+* CGI art. 45, 1°: « Sont affranchis de l'impôt : 1° Les pensions d'une manière générale ». LF 2026 art. 8
+  reproduces this provision in the prior text and adds only 18° (« Le reste sans changement »).
+* CGI art. 3, 3° (2025), art. 45, 18° (2026): « Les salaires versés aux personnes vivant avec un handicap,
+  tant dans le secteur public que dans le secteur privé ». Per adult, `tdQualifyingDisability: true` states
+  qualification for that year; in 2026 the definition is that of the Labour Code and ILO texts (LF 2026 arts. 5, 8).
 Employee CNPS contributions: rate not reached; optional input `cnpsEmployee` (annual household total), 0 by default.
 -/
 
@@ -34,17 +37,59 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 /-- CGI art. 1 IV as rewritten by LF 2023 art. 36. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (800000, 1050), (6000000, 1500), (7500000, 2000), (9000000, 2500), (12000000, 3000)]
 def deduction : Int := 4000      -- CGI 2016 art. 48 I (assumed unchanged)
-def capitalRate : Int := 2000    -- CGI art. 1 V
+def capitalRate (year : Nat) : Int := if year == 2026 then 1500 else 2000
+private def residentFlags (record : Lean.Json) : Bool :=
+  ["resident", "taxResident"].all fun key =>
+    match record.getObjVal? key with
+    | .error _ => true
+    | .ok value => value == .bool true
+
+def ordinaryResident (adult : Lean.Json) : Bool :=
+  residentFlags adult && ["residence", "residenceCountry"].all fun key =>
+    match adult.getObjVal? key with
+    | .error _ => true
+    | .ok value => value.getStr?.toOption.any (fun country => country.toUpper == "TD")
+
+private def residentCapitalScope (c : Canon) : Bool :=
+  residentFlags c.raw && (arrField c.raw "adults").all ordinaryResident
+
 def psaMonth : Int := 400        -- LF 2024 (circular 001)
+
+private def transportExempt (year : Nat) (wages : Int) (adult : Lean.Json) : Option Nat := do
+  let .ok value := adult.getObjVal? "tdMonthlyPay" | return 0
+  let rows ← value.getArr?.toOption
+  if rows.isEmpty then return 0
+  guard (year == 2025 || year == 2026)
+  guard (rows.size ≤ 12)
+  let mut months : List Nat := []
+  let mut included := 0
+  let mut exempt := 0
+  for row in rows do
+    let amount := fun key => (row.getObjVal? key).toOption.bind (·.getNat?.toOption)
+    let month ← amount "month"
+    guard (month ≥ 1 && month ≤ 12 && !months.contains month)
+    if (row.getObjVal? "year").isOk then guard (amount "year" == some year)
+    let base ← amount "baseSalary"
+    let allowance ← amount "transportAllowanceInWages"
+    let allStaff ← (row.getObjVal? "transportForAllStaff").toOption.bind (·.getBool?.toOption)
+    months := month :: months
+    included := included + base + allowance
+    if allStaff then exempt := exempt + min allowance (base * 30 / 100)
+  guard (included ≤ wages.toNat)
+  return exempt
 
 structure Person where
   taxable : Int
   tax : Int
   deriving Repr
 
-def person (w pension soc : Int) : Person :=
-  let net := pos (pos w + pos pension - soc)
+def person (wages social : Int) : Person :=
+  let net := pos (pos wages - social)
   let taxable := toMultiple .down 1000 (pos (net - pct deduction net))
+  { taxable := taxable, tax := sched.tax Rule.unitDown taxable }
+
+private def annualWage (wages social : Int) : Person :=
+  let taxable := pos (pos wages - pos social)
   { taxable := taxable, tax := sched.tax Rule.unitDown taxable }
 
 def out (c : Canon) : Out :=
@@ -59,27 +104,55 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := socBy soc i
-  let ps := (c.adults.zip (List.range n)).map fun (a, i) => person a.wages a.pension (share i)
+  let adultFacts := arrField c.raw "adults"
+  let modelYear := c.year == 2025 || c.year == 2026
+  let unpriced := c.adults.zipIdx.map fun (adult, index) =>
+    let facts := adultFacts[index]?.getD .null
+    modelYear && adult.wages > 0 && !ordinaryResident facts && !boolField facts "tdQualifyingDisability"
+  let transport := (c.adults.zipIdx).map fun (adult, index) =>
+    if unpriced.getD index false then some 0 else transportExempt c.year adult.wages (adultFacts[index]?.getD .null)
+  let wage := if modelYear then annualWage else person
+  let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
+    if unpriced.getD i false || adultFacts[i]?.any (fun adult => boolField adult "tdQualifyingDisability") then wage 0 0
+    else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0)) (share i)
   let wageTax := sumInts (ps.map (·.tax))
-  let capTax := pct capitalRate (pos c.interest + pos c.dividends)
+  let residentCapital := residentCapitalScope c
+  let scopedRent := modelYear && residentCapital
+  let rentTax := if scopedRent then pct (if c.year == 2026 then 1000 else 2000) (pos c.rentalIncome) else 0
+  let securitiesTax := if modelYear && !residentCapital then 0 else pct (capitalRate c.year) (pos c.interest + pos c.dividends)
+  let capTax := securitiesTax + rentTax
+  let capNote := if c.year == 2026 then "taxable net interest and dividends 15 % (CGI art. 1 V)"
+    else "capital income 20 % (art. 1 V)"
   let psa := 12 * psaMonth * (c.adults.filter (·.wages > 0)).length
   let unsup :=
+    (if modelYear && adultFacts.any (fun adult => (adult.getObjVal? "wagesForWorkAbroad").toOption.any (fun value => value.getInt?.toOption != some 0)) then
+      ["CGI arts. 1–2: the separate adult foreign-work amount is not assessed from this field or added to global gross resources. Report a receipt only once; source, residence and treaty treatment may affect liability."] else []) ++
+    (if unpriced.any id then ["CGI art. 2: wage IRPP not assessed for an earner outside the ordinary resident case. Chad-source pay, deemed domicile, public service and treaty treatment may affect liability. Omission is not an exemption; separate PSA and social amounts do not determine IRPP."] else []) ++
+    (if transport.any (·.isNone) then ["CGI art. 45, 13°: incomplete or inconsistent monthly pay facts; the ordinary gross-wage estimate includes any unverified transport allowance."] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (revenus du travail: BIC/BNC) not modelled"] else []) ++
-    (if c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["rental income and capital gains (art. 1 V 20 %, plus-values art. 90) not modelled"] else []) ++
+    (if c.rentalIncome == 0 then (if c.capitalGains != 0 then ["annual rental income and capital gains not modelled"] else []) else
+      (if !scopedRent then ["Annual aggregate rent not assessed: year or recipient residence is outside the ordinary resident case; ownership, source and treaty treatment not determined."]
+       else if c.rentalIncome < 0 then ["Rental loss not offset against other categories; prior losses and carry-forward not assessed."]
+       else [if c.year == 2026 then "CGI art. 1 V: annual IRPP/loyer on ordinary resident net property rent at 10%, before prepayments. No second deduction, withholding or foreign tax credit calculated."
+             else "CGI art. 1 ancien: annual IRPP on ordinary resident net property rent at 20%, before prepayments. No second deduction, withholding or foreign tax credit calculated."]) ++
+      (if c.capitalGains != 0 then ["Annual capital gains not assessed from an unclassified aggregate."] else [])) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 then
+      [if modelYear && !residentCapital then "CGI art. 2: worldwide annual securities income not assessed on these residence facts. Unallocated totals do not establish a recipient or Chad-source amount; any source tax or treaty liability is undetermined."
+       else "Annual household interest and dividends represent ordinary net taxable personal income; instrument-specific exemptions, source tax credits and nonresident rules are not determined from these totals."] else []) ++
     (if soc = 0 then ["employee CNPS contribution not modelled (rate not reached): give cnpsEmployee to deduct it"] else [])
   Out.make c "TD" "XAF" (wageTax + capTax) (surtaxes := [("PSA", psa)]) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "irppTravail" wageTax, Out.d "irppCapital" capTax,
-      Out.dStr "note" "Revenus du travail: wages less social contributions and 40 % (CGI 2016 arts. 47-48), barème art. 1 IV (LF 2023): 0/10.5/15/20/25/30 %; capital income 20 % (art. 1 V); PSA 400 FCFA a month"])
-    (unsupported := unsup ++ ["the wage base (40 % deduction, pension cap 3.5 %) is the CGI 2016 rule: the current CGI's art. 9-II, which art. 1 IV cites, was not reached",
-      "no family quotient: the 2016 arts. 109-111 are taken as superseded by the 2023 art. 1 IV (not verified against a current CGI)"])
+      Out.dStr "note" ((if modelYear then "Annual wage IRPP: taxable pay less reported compulsory social withholding (CGI arts. 1 IV, 9 II, 46–48); arts. 48 I and 109 repealed. " else "Historical wage-base estimate. ") ++ capNote ++ "; PSA 400 FCFA a month")])
+    (unsupported := unsup ++ (if modelYear && (c.int? "pensionContributions").getD 0 != 0 then
+      ["CGI art. 47: a household pension contribution does not establish a compulsory employer withholding for a qualifying retirement pension; no separate deduction from this aggregate."] else []))
 
 def country : Country := { code := "TD", name := "Chad (IRPP revenus du travail)", currency := "XAF", year := "2025", compute := out }
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: gross 6 000 000: less 40 % = 3 600 000; 10.5 % x 2 800 000 = 294 000. -/
-#guard (person 6000000 0 0).tax = 294000
+#guard (person 6000000 0).tax = 294000
 /- gross 30 000 000: 18 000 000: 546 000 + 225 000 + 300 000 + 750 000 + 30 % x 6 000 000 = 3 621 000. -/
-#guard (person 30000000 0 0).tax = 3621000
+#guard (person 30000000 0).tax = 3621000
 
 end TdTax

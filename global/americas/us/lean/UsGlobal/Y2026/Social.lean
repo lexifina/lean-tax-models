@@ -23,14 +23,18 @@ Read26Nov2026. California employer with ordinary state credit, first$7000 per em
 def futaCalifornia2026 : Contribution :=
   Contribution.flatCapped "FUTA (California 2026 credit reduction included)" 210 7000
 
-def sscF : Family := employerFamily "2200 employer FICA and FUTA" [oasdi, UsGlobal.Social.hi, futaCalifornia2026]
-  "26 U.S.C. § 3111 (a) 6.2 % to $184,500 (SSA, FR 2025-19763; IRS Topic 751), (b) 1.45 %; §§3301,3306(b)(1),3302(c)(2): ordinary0.6% plus California2026 final credit reduction1.5%, total2.1% on first$7000; DOL/ETA final2026 table updated10Nov2026, BCR waiver approved"
+def sscF : Family :=
+  let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, UsGlobal.Social.hi, futaCalifornia2026]
+    "26 U.S.C. § 3111 (a) 6.2 % to $184,500 (SSA, FR 2025-19763; IRS Topic 751), (b) 1.45 %; §§3301,3306(b)(1),3302(c)(2): ordinary0.6% plus California2026 final credit reduction1.5%, total2.1% on first$7000; DOL/ETA final2026 table updated10Nov2026, BCR waiver approved"
+  let ordinary := employerFamily "2200 employer FICA and FUTA" [oasdi, UsGlobal.Social.hi, UsGlobal.Social.futa]
+    "26 U.S.C. § 3111 (a) 6.2 % to $184,500, (b) 1.45 %; §§ 3301, 3306 (b) (1): ordinary FUTA 0.6 % on first $7,000 after full ordinary state credit"
+  { ca with run := fun args g prev =>
+      if UsGlobal.Social.californiaFutaWages g then ca.run args g prev else ordinary.run args g prev }
 
 def families : List Family := [sscF]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (UsGlobal.Social.unsupported args g).map fun s =>
-    s.replace "the 2025 FUTA credit reduction for California" "the 2026 FUTA credit reduction for California"
+  UsGlobal.Social.unsupported args g
 
 #guard Compare26.Us.wageBase == 184500
 -- 2026: 6.2 % × 184,500 = 11,439; 2025: 6.2 % × 176,100 = 10,918.20

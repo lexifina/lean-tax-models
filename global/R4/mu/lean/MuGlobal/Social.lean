@@ -4,7 +4,7 @@ import R4Common
 
 Contribution Sociale Généralisée (employer) (Social Contribution and Social Benefits Act 2021 s. 4 (1) (a) (ii), (b) (ii); First Schedule Part II (Rs 50 000)): s. 4 (1): "(a) where a participant, other than a self-employed, earns, in a month, remuneration not exceeding the amount specified in Part II of the First Schedule - ... (ii) the participant's employer shall ... pay ... social contribution at the rate of 3 per cent of that remuneration; (b) where a participant ... earns, in a month, remuneration exceeding the amount specified in Part II of the First Schedule - ... (ii) the participant's employer shall ... pay ... social contribution at the rate of 6 per cent of that remuneration"; First Schedule "PART II 50,000 rupees". The rate applies to the whole remuneration (a notch).
 
-National Savings Fund, employer contribution (2,5 % of the basic wage up to Rs 18 740 a month) (National Savings Fund Act 1995 s. 5 (1) and First Schedule item 2 (c) (employer 2,5 %; as replaced by Act 37 of 2011, amended by Act 7 of 2020), s. 2 'basic wage or salary' capped at the maximum of the National Pensions Act 1976 Fifth Schedule (a) (Rs 18 740 a month, last replaced w.e.f. 1 July 2019); MRA/AG consolidations held (mu_npa1976.txt)): First Schedule: '(c) Any other employee: 2.5% (by employer), 1% (by employee)'; NPA Fifth Schedule: '(a) in respect of a monthly pay period, the insurable wage or salary of the insured person not exceeding 18,740 rupees'.
+National Savings Fund, employer contribution (2,5 % of the basic wage up to the National Pensions Act Fifth Schedule monthly ceiling: Rs 28 570 from 1 July 2025, Rs 29 710 from 1 July 2026) (National Savings Fund Act 1995 ss. 2, 5 (1) and First Schedule item 2 (c) (employer 2,5 %; as replaced by Act 37 of 2011, amended by Act 7 of 2020); MRA Guide to Employers on Pension Contributions (October 2025, p. 9) 'as from 01 July 2025 ... Monthly 28,570' (table subtitle prints 'Effective as from 01 July 2024'); MRA NPF/NSF Contributions and Monthly PAYE/CSG/NSF Return tables (mra_monthly_paye_csg_nsf_return.html) 'as from 01 July 2026 ... Monthly 29,710'): First Schedule: '(c) Any other employee: 2.5% (by employer), 1% (by employee)'.
 
 Training levy (Human Resource Development Act, 1,5 % of the basic wage) (Human Resource Development Act 2003 (Act 27 of 2003) s. 18 (1)-(2), (5C) and First Schedule ('One and a half per cent'); MRA consolidation to Act 12 of 2023; Finance Acts 2024-2026 held: no change to the rate): S. 18 (1): 'every employer shall, in respect of every employee, other than a household worker pay a training levy'; (2): 'payable on the employee's total basic wage or salary, excluding overtime, bonuses and allowances ... at the rate specified in the First Schedule'; (5C) (1 July 2023 - 30 June 2025): 1,5 % (0,75 % National Training Fund + 0,75 % Workfare Programme Fund).
 
@@ -21,11 +21,15 @@ def csgT : CanonGlobal := { id := "c", entity := .company, household := { id := 
 def csgU : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 600012, employees := 1 } }
 #guard ((csg.run [] csgU []).map (·.due)) == [36000]
 
+def nsfWithCap (monthlyCap : Int) (capCite : String) : Family :=
+  R4.payrollCapFamily .sscEmployer "National Savings Fund, employer contribution" 250 (12 * monthlyCap) ("National Savings Fund Act 1995 ss. 2, 5 (1) and First Schedule item 2 (c) (employer 2,5 % of basic wage up to National Pensions Act Fifth Schedule monthly maximum); " ++ capCite) (level := .social)
+
 def nsf : Family :=
-  R4.payrollCapFamily .sscEmployer "National Savings Fund, employer contribution (2,5 % of the basic wage up to Rs 18 740 a month)" 250 (224880) "National Savings Fund Act 1995 s. 5 (1) and First Schedule item 2 (c) (employer 2,5 %; as replaced by Act 37 of 2011, amended by Act 7 of 2020), s. 2 'basic wage or salary' capped at the maximum of the National Pensions Act 1976 Fifth Schedule (a) (Rs 18 740 a month, last replaced w.e.f. 1 July 2019); MRA/AG consolidations held (mu_npa1976.txt)" (level := .social)
+  nsfWithCap 28570 "2025-26 (1 July 2025 - 30 June 2026): MRA Guide to Employers on Pension Contributions (October 2025, p. 9) 'as from 01 July 2025 ... Monthly 28,570' (annual cap 12 × Rs 28,570 = Rs 342,840; table subtitle prints 'Effective as from 01 July 2024')"
 
 def nsfT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 449760, employees := 1 } }
-#guard ((nsf.run [] nsfT []).map (·.due)) == [5622]
+#guard ((nsf.run [] nsfT []).map (·.due)) == [8571]
+#guard (((nsfWithCap 29710 "2026-27").run [] nsfT []).map (·.due)) == [8913]
 
 def hrdLevy : Family :=
   R4.payrollFamily .payroll "Training levy (Human Resource Development Act, 1,5 % of the basic wage)" 150 "Human Resource Development Act 2003 (Act 27 of 2003) s. 18 (1)-(2), (5C) and First Schedule ('One and a half per cent'); MRA consolidation to Act 12 of 2023; Finance Acts 2024-2026 held: no change to the rate" (level := .central)
@@ -42,6 +46,6 @@ def prgfU : CanonGlobal := { id := "c", entity := .company, household := { id :=
 #guard ((prgf.run [] prgfU []).map (·.due)) == [0]
 
 def socialNotes (g : CanonGlobal) : List String :=
-  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["CSG employer: 3 % / 6 % by monthly remuneration (Rs 50 000 notch); for a company the average monthly wage decides; domestic-service rates (Part III) not applied"] else []) ++ (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["PRGF: a company line without an employee count gets no PRGF charge (the Rs 200 000 test needs the monthly wage per worker)"] else [])
+  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["CSG employer: 3 % / 6 % by monthly remuneration (Rs 50 000 notch); for a company the average monthly wage decides; domestic-service rates (Part III) not applied"] else []) ++ (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["PRGF: a company line without an employee count gets no PRGF charge (the Rs 200 000 test needs the monthly wage per worker)"] else []) ++ (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["NSF employer: employee age bounds (ages 18-64, NSF Act s. 2 and Second Schedule), minimum insurable remuneration, public-sector/export-enterprise categories, basic-wage exclusions (bonuses, overtime, allowances) and monthly nearest-rupee rounding are not distinguished on R4.payrollCapFamily"] else [])
 
 end MuGlobal

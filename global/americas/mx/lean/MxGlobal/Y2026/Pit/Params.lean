@@ -246,11 +246,13 @@ def subsidyYear (y : Int) (m : Nat) (base : Int) : Int :=
   if y = 2024 then subsidy2024 m base else oldSubsidy base
 
 -- Y2026
-/-- Ejercicio 2026 (y2026 S3; pit, RESEARCH_ERRATA 2026-11-22 mx pit). LISR art. 96 monthly tarifa
-2026 (Anexo 8 RMF 2026, DOF 28.12.2025: 0.01 / 0.00 / 1.92 ... 425,642.00 / 133,488.54 / 35.00), (UNAM
-transcription; SAT PDF and dof.gob.mx not read). Art. 152 annual tarifa: the research gives only its last row
-(5,107,703.93 / 1,601,862.46) and "monthly x 12": the other rows are the monthly limits x 12 (upper limit x 12 + 0.01)
-and cuotas x 12 (may differ from the published annual rows by centavos). UMA 2026 117.31 / 3,566.22 /
+/-- Ejercicio 2026. Anexo 8 RMF 2026, DOF 28-12-2025, C.II (LISR arts. 97/152,
+regla 3.17.1): published annual lower limits, fixed quotas and marginal percentages.
+B.V (LISR art. 96): all monthly rows match the same official publication.
+Source: https://dof.gob.mx/nota_detalle.php?codigo=5777219&fecha=28/12/2025
+Source hash, Spanish quotations and both-year controls
+Annual definition generated from that input.
+UMA 2026 117.31 / 3,566.22 /
 42,794.64 from 1.2.2026 (INEGI, A); subsidio para el empleo 15.02 % of the monthly UMA (January 15.59 % of the 2025
 UMA), bases up to 11,492.66 (Decreto DOF 31.12.2025 via secondary sources). Salario mínimo general 2026: 315.04
 (Resolución CONASAMI, DOF 9.12.2025, A). -/
@@ -258,7 +260,28 @@ def tarifa96_2026 : List Row := [
   ⟨1, 0, 192⟩, ⟨84460, 1622, 640⟩, ⟨716852, 42095, 1088⟩, ⟨1259803, 101168, 1600⟩, ⟨1464465, 133914, 1792⟩, ⟨1753365, 185684, 2136⟩, ⟨3536284, 566516, 2352⟩, ⟨5573669, 1045709, 3000⟩, ⟨10641051, 2565923, 3200⟩, ⟨14188067, 3700969, 3400⟩, ⟨42564200, 13348854, 3500⟩]
 
 def tarifa152_2026 : List Row := [
-  ⟨1, 0, 192⟩, ⟨1013509, 19464, 640⟩, ⟨8602213, 505140, 1088⟩, ⟨15117625, 1214016, 1600⟩, ⟨17573569, 1606968, 1792⟩, ⟨21040369, 2228208, 2136⟩, ⟨42435397, 6798192, 2352⟩, ⟨66884017, 12548508, 3000⟩, ⟨127692601, 30791076, 3200⟩, ⟨170256793, 44411628, 3400⟩, ⟨510770393, 160186246, 3500⟩]
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 0.01 10,135.11 0 1.92
+  ⟨1, 0, 192⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 10,135.12 86,022.11 194.59 6.40
+  ⟨1013512, 19459, 640⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 86,022.12 151,176.19 5,051.37 10.88
+  ⟨8602212, 505137, 1088⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 151,176.20 175,735.66 12,140.13 16.00
+  ⟨15117620, 1214013, 1600⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 175,735.67 210,403.69 16,069.64 17.92
+  ⟨17573567, 1606964, 1792⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 210,403.70 424,353.97 22,282.14 21.36
+  ⟨21040370, 2228214, 2136⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 424,353.98 668,840.14 67,981.92 23.52
+  ⟨42435398, 6798192, 2352⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 668,840.15 1,276,925.98 125,485.07 30.00
+  ⟨66884015, 12548507, 3000⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 1,276,925.99 1,702,567.97 307,910.81 32.00
+  ⟨127692599, 30791081, 3200⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 1,702,567.98 5,107,703.92 444,116.23 34.00
+  ⟨170256798, 44411623, 3400⟩,
+  -- C.II (2026), límite inferior / superior / cuota fija / por ciento: 5,107,703.93 En adelante 1,601,862.46 35.00
+  ⟨510770393, 160186246, 3500⟩]
 
 def mxY2026 : MxYear :=
   { year := 2026, umaDaily := 11731, umaMonthly := 356622, umaAnnual := 4279464,

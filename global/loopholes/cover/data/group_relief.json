@@ -145,6 +145,82 @@
     "statute": "TCA 1997 s. 411 (group relief: 75 per cent subsidiaries), s. 420",
     "read": "s. 411 itself NOT read. Read on 2026-11-26 in Revenue's Notes for Guidance on Part 8 (text): 'the 75% shareholding requirement in section 411'. The profit and asset entitlement tests and consortium relief are not tabled"
    }
+  ],
+  "BA": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 5001,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "statute": "Zakon o porezu na dobit FBiH, arts. 41(1): “među njima postoji neposredna ili posredna kontrola više od 50% dionica, odnosno udjela”; 41(2): “sva privredna društva u grupi su rezidenti Federacije” and “da postoji odluka društava učesnika, da su saglasni sa konsolidacijom”; 41(3): parent files “zahtjev za odobrenje” for the stated tax period; 41(4): approval is issued “u roku 30 radnih dana od dana podnošenja zahtjeva”; 42(1): separate returns and a parent-filed “konsolidovani porezni bilans”; 42(2): “gubici jednog ili više privrednih društava prebijaju se na račun dobiti ostalih privrednih društava u grupi”; 42(3): group profit “ne može se umanjiti za iznos poreznog gubitka koji se prenosi iz prethodnih godina”; 42(4): members owe shares “srazmjerno oporezivoj dobiti” and the parent remits; 43(1): “primjenjuje najmanje pet godina”; 43(2): early individual taxation requires payment of the tax difference.",
+    "url": "https://www.fmf.gov.ba/Content/Open/102394?n=Zakon_o_porezu_na_dobit_FBiH.pdf",
+    "sha256": "cddf6d1c6e61a32a50f73ec7d0b22b374964900facac179ea7de68bda7513b4d",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "conditions": [
+     "direct or indirect control must exceed 50% of shares/units",
+     "every group company must be an FBiH resident",
+     "participants must consent by decision",
+     "parent must file for the covered period and obtain tax-authority approval",
+     "separate member tax balances plus parent consolidated balance",
+     "current-year member losses may offset other members’ profits; prior-year carried losses cannot",
+     "liability follows member taxable-profit shares and parent remits",
+     "approved regime lasts at least five years; early individual taxation triggers the difference"
+    ],
+    "scope": "Static rule-presence descriptor only for FBiH. It does not assert that a particular company/group elected or qualified, and it does not calculate consolidated tax. Do not apply to RS or Brcko District.",
+    "date_scope": "review window for model years 2025 and 2026; not a statutory commencement or expiry date",
+    "addedBy": "eng22",
+    "source": "/REQUESTS.md line 3432 (owner BA)",
+    "read": "tabled from the owner's quotation of arts. 41 to 43 (Federation of BiH only; Republika Srpska and Brcko District are not covered by this row). from/until are the owner's review window, not statutory dates. Applied only to claims a scenario states. Switch eng22r."
+   }
+  ],
+  "LU": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 9500,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://impotsdirects.public.lu/dam-assets/fr/legislation/LIR/texte-coordonn-en-vigueur-au-1er-janvier-2026-ver-08052026.pdf",
+    "minimumCommitmentExercises": 5,
+    "scope": "ordinary qualifying fiscal group only;10000means no separatepercentagecap on currentgroupnetloss; does not remove priorloss/otherconditions",
+    "statute": "LIR art. 164bis(2): «dont 95 pour cent au moins du capital est détenu directement ou indirectement»; «peuvent, sur demande, être intégrées fiscalement dans la société mère intégrante conformément aux conditions du présent article». 164bis(9): «s’obtient en regroupant ou en compensant les totaux des revenus nets ... de tous les membres du groupe intégré».",
+    "addedBy": "eng23",
+    "source": "/REQUESTS.md lines 2526 to 2579 (owner LU; the quotations are the owner's, lines above the object)",
+    "read": "tabled from the owner's quotations of art. 164bis(2) and (9): ordinary fiscal integration, 95 per cent at least, on application. The exceptional 75 per cent route of 164bis(6) is not covered. from/until are the owner's review window. Applied only to claims a scenario states. Switch eng23r."
+   }
+  ],
+  "PK": [
+   {
+    "mechanism": "group relief",
+    "minStakeBp": 7500,
+    "maxShareOfLossBp": 10000,
+    "holdingShareOfLossCap": true,
+    "consortium": false,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf",
+    "scope": "no listed company in the group (75 %; the 55 % case of a listed company is not tabled); the conditions of s. 59B(2) (five years' continued ownership, no trading company, Board approval, prescribed rules) are taken as met when the scenario states the claim",
+    "statute": "Section 59B(1): “where one of the company in the group is a public company listed on a registered stock exchange in Pakistan, the holding company shall directly hold fifty-five per cent or more of the share capital of the subsidiary company. Where none of the companies in the group is a listed company, the holding company shall hold directly seventy-five per cent or more of the share capital of the subsidiary company.” Section 59B(1A): “(A/100) x B”, where “A is the percentage share capital held by the holding company of its subsidiary company” and “B is the assessed loss of the subsidiary company.”",
+    "read": "tabled from the PK owner's record (object at line 4960); cap of s. 59B(1A) by composer switch eng24g.",
+    "addedBy": "eng24"
+   }
+  ],
+  "FI": [
+   {
+    "mechanism": "contribution",
+    "minStakeBp": 9000,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "url": "https://www.finlex.fi/fi/lainsaadanto/1986/825",
+    "scope": "Ordinary Finnish-resident osakeyhtio/osuuskunta donor and recipient taxed under EVL, excluding deposit banks, credit, insurance and pension institutions; a stated qualifying contribution claim represents an actually performed non-capital payment with matched expense/income book entries, the whole-year statutory group relationship and matching year ends or the statutory accounting-board exception. The engine transfer measures only the current-year loss-offset component: 10000 means no additional percentage haircut of that component, subject to the donor pre-contribution business-result cap and recipient inclusion. The engine from/to names describe loss offset, not the direction of the underlying paid contribution. Direct qualifying parent/subsidiary or common-parent relations only in the preview; statutory combined indirect holdings, new foreign-residence periods, foreign PE/EU/treaty cases, prior losses and payments beyond current losses are not certified by this row. No consortium relief is inferred outside the enumerated statutory group relationship. Dates bound the project evidence window, not commencement or repeal.",
+    "statute": "KonsAvL (825/1986), national Finland, continuing wording for 2025 and 2026. «2 § [L (15.3.2019/310)] Osakeyhtiö tai osuuskunta voi antaa toiselle osakeyhtiölle tai osuuskunnalle konserniavustuksen, jos sekä konserniavustuksen antajan että saajan verotuksessa sovelletaan elinkeinotulon verottamisesta annettua lakia (360/1968). Konserniavustuksella tarkoitetaan muuna kuin pääomansijoituksena suoritettua avustusta, jota ei elinkeinotulon verottamisesta annetun lain mukaan saa vähentää tulosta. Mitä 1 momentissa säädetään osakeyhtiöstä ja osuuskunnasta, sovelletaan myös sellaiseen tuloverolain (1535/1992) 9 §:n 1 momentin 1 kohdassa tarkoitettuun yleisesti verovelvolliseen ulkomaiseen yhteisöön, joka rinnastuu mainitun lain 3 §:n 4 kohdassa tarkoitettuun osakeyhtiöön tai osuuskuntaan. [L (30.12.2020/1190)]» «3 § Jos kotimainen osakeyhtiö tai osuuskunta (emoyhteisö) omistaa vähintään yhdeksän kymmenesosaa toisen kotimaisen osakeyhtiön tai osuuskunnan (tytäryhteisö) osakepääomasta tai osuuksista, emoyhteisö saa vähentää tytäryhteisölleen suorittamansa konserniavustuksen veronalaisesta elinkeinotulosta. Suoritetun konserniavustuksen määrä luetaan tytäryhteisön veronalaiseksi elinkeinotuloksi. [L (30.12.1992/1540)] Tytäryhteisönä pidetään myös sellaista osakeyhtiötä tai osuuskuntaa, jonka osakepääomasta tai osuuksista emoyhteisö yhden tai useamman tytäryhteisönsä kanssa omistaa vähintään yhdeksän kymmenesosaa. Mitä 1 momentissa on säädetty, sovelletaan vastaavasti myös konserniavustukseen, jonka tytäryhteisö on suorittanut emoyhteisölleen tai emoyhteisön toiselle tytäryhteisölle.» «4 § Konserniavustus luetaan antajansa verotuksessa kuluksi ja saajan verotuksessa tuotoksi sinä verovuonna, jona se on suoritettu.» «5 § Verovelvollisella on oikeus vähentää antamansa konserniavustus kuluna vain, mikäli vastaavat meno- ja tulokirjaukset on tehty antajan ja saajan kirjanpidossa.» «6 § [L (30.12.1992/1540)] Konserniavustus ei saa ylittää elinkeinotoiminnan tulosta ennen konserniavustuksen vähentämistä.» «7 § Edellytyksenä avustuksen käsittelemiselle konserniavustuksena on lisäksi: 1) että 3 §:ssä tarkoitettu konsernisuhde antajan ja saajan kesken on kestänyt koko verovuoden; 2) että sekä antajan että saajan tilikaudet päättyvät samanaikaisesti, mikäli kirjanpitolautakunta ei ole myöntänyt osakeyhtiölain (734/78) 11 luvun 10 §:ssä tarkoitettua poikkeusta; ja 3) ettei antaja eikä saaja ole elinkeinotulon verottamisesta annetussa laissa tarkoitettu talletuspankki eikä luotto-, vakuutus- tai eläkelaitos. [L (30.12.1992/1540)] Sovellettaessa 1 momentin 1 kohtaa 2 §:n 2 momentissa tarkoitetussa tilanteessa konsernisuhteen katsotaan olleen olemassa vain sen ajan, jona ulkomainen yhteisö oli Suomessa yleisesti verovelvollinen. [L (30.12.2020/1190)]»",
+    "read": "tabled from the owner's record (### FI-GROUP-0240, line 119)",
+    "addedBy": "eng25"
+   }
   ]
  }
 }

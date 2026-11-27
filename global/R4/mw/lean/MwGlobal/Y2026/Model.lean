@@ -27,12 +27,12 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5121 Excise duty" => .replace [MwGlobal.Y2026.Corp.excise26]
+  | "5121 Excise duty" => .replace [MwGlobal.scopedExcise (fun _ => MwGlobal.Y2026.Corp.accises26)]
   | "1200 Income tax on companies" => .replace [MwGlobal.Y2026.Corp.corporate26]
   | "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)" => .replace ((MwGlobal.model.families.filter (·.name == "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax on companies", "Value added tax", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: 2026-27 Budget Policy Statement (27.2.2026), paras 118-142, the complete list of tax measures for the budget (the speech's complete list of measures is the evidence; the enacting Acts Nos 3-6 of 2026 were published 14.4.2026." } })
   | "5111 Value added tax" =>
-    .replace [MwGlobal.Y2026.vat26]
+    .replace [MwGlobal.scopedBasketVat MwGlobal.Y2026.vat26 (fun _ => MwGlobal.Y2026.vatX26)]
   | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
 
 set_option linter.unusedVariables false in
@@ -40,10 +40,10 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "Taxation Act Eleventh Schedule as amended by Act No. 36 of 2025 s. 6 (c) (https://malawilii.org/akn/mw/act/2025/36/eng@2025-12-30, read): PAYE 0 % to K170,000 a month, 30 % to K1,570,000, 35 % to K10,000,000, 40 % above; non-employment 0 % to K2,040,000, 30 % above: the 2025 model's scales; the 2026-27 Budget Policy Statement (27.2.2026) paras 37, 118-142 changes none of them (pit). Not applied (carried forward, 2026 unverified (Y26, 2026-11-26)): from 1.4.2026 residential rent bears a 15 % final withholding tax and listed-share disposals 2 % of gross proceeds (Act No. 3 of 2026, text not read); the employee pension contribution is the 2025 rule",
     families := familyYear,
-    absent := [{ oecd := .sscEmployer, why := "MalawiLII lists no Pension (Amendment) Act in 2025-26 (Acts of 2025 and Nos 1-6 of 2026), and neither Budget Policy Statement has a social-security measure." }],
+    absent := [],
     notes := ["MW 2026: kernel 2.10.0 dated model; family statuses in MwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g ++ (MwGlobal.Y2026.vatNotes26 g) ++ MwGlobal.Y2026.Corp.notes26 g }
+    unsupported := fun args g => [] ++ droppedNotes args g ++ (MwGlobal.Y2026.vatNotes26 g) ++ MwGlobal.Y2026.Corp.notes26 g ++ MwGlobal.calendarDutyNotes g ++ MwGlobal.vehicleExciseNotes g ++ MwGlobal.socialNotes g ++ MwGlobal.exciseScopeNotes g ++ MwGlobal.scheduledVatNotes g }
 
 def model : GlobalModel := MwGlobal.model.forYear plan
 

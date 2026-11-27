@@ -5,10 +5,14 @@ import TmGlobal.Pit
 
 Generated from the R3 registry for every P3-P7 heading that no other family file models, cites or
 lists: a cited absence where the registry records the tax as not levied, a C entry (not modelled) where it is levied.
+The resident-fee filter is generated
+The simplified-regime warning is generated
 -/
 
+/-! Simplified-regime warning generated from owners/TM/work/Other_warning.template.lean by owners/TM/generate_simplified_warning.py. -/
+/-! Territorial-fee coverage warning generated from owners/TM/work/Other_fee_coverage.template.lean by owners/TM/generate_fee_coverage_warning.py. -/
 namespace TmGlobal.Other
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 /-- 6000 target fee for the improvement of towns and villages (Tax Code arts. 207-208, last worded by the Law of 1.12.2018;
 errata "tm 6, gaps", A, unchanged 2025-26): "для других физических лиц - 5 манатов в месяц", payable by
@@ -20,7 +24,8 @@ def targetFee : Family :=
   { name := "6000 target fee for improvement of towns and villages (Tax Code arts. 207-208)", covers := [.other],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+      (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 &&
+        boolField ((arrField g.household.raw "adults")[i]?.getD Json.null) "taxResident" true).map fun (a, i) =>
         charge .other "Целевой сбор на обустройство территории городов, поселков и сельских населенных пунктов" a.wages (fun w => pos w)
           (fun _ => 12 * feeMonthly) (event := s!"adult {i + 1}")
           (statute := "Налоговый кодекс ст. 207 п. 1 а), ст. 208 (5 манатов в месяц для других физических лиц), ст. 209 п. 2 (удерживает налоговый агент)") }
@@ -37,8 +42,16 @@ def absent : List Absent :=
 def notes : List String := ["TM P7: 3 cited absences, 4 levied taxes not modelled; TM 2025-FIX-B17: target fee on employed individuals modelled"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
-  ["fee on owners of motor vehicles (Tax Code arts. 220-226, multiples of the base amount per vehicle) not computed: the base amount for taxes and fees is set outside the Code and was not reached; fee of individual entrepreneurs (0,3 % of gross receipts, art. 208) and of legal persons (1,5 % of profit) not computed"]
+  (if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
+    ["fee on owners of motor vehicles (Tax Code arts. 220-226, multiples of the base amount per vehicle) not computed: the base amount for taxes and fees is set outside the Code and was not reached; fee of individual entrepreneurs (0,3 % of gross receipts, art. 208) and of legal persons (1,5 % of profit) not computed"]) ++
+  (if g.entity != .company && g.household.adults.zipIdx.any (fun (_, i) =>
+      boolField ((arrField g.household.raw "adults")[i]?.getD Json.null) "simplifiedRegime") then
+    ["simplified self-employment tax is not computed; mixed simplified and ordinary business income cannot be separated"] else []) ++
+  (if g.entity == .company && !(g.company.flags.contains "tmCentralBank") then
+    ["6000 territorial-improvement fee for legal persons not computed (incomplete); eligibility, exceptions and statutory profit base required"] else []) ++
+  (if g.entity != .company && g.household.adults.zipIdx.any (fun (a, i) =>
+      a.selfEmployment != 0 || boolField ((arrField g.household.raw "adults")[i]?.getD Json.null) "simplifiedRegime") then
+    ["6000 territorial-improvement fee for individual entrepreneurs not computed (incomplete); gross sales, activity months and exemptions required"] else [])
 
 #guard absent.length == 3
 

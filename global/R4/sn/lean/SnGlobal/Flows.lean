@@ -1,5 +1,6 @@
 import TaxKernel.Global2
 import SnGlobal.Consumption
+import SnGlobal.EmployerHealth
 
 /-! # SN: droit de timbre des quittances on cash payments (CGI art. 516, Loi 2025-17 art. 9), kernel 2.14.0 payment flows
 
@@ -38,12 +39,24 @@ def family : Family := flowFamily name levies
 /-- The days of `year` before 5.10.2025 that a 2025 line covers (the old per-payment rule). -/
 def oldDays (year : Nat) : Nat := startDay year from17
 
+def transferNotes (g : CanonGlobal) : List String :=
+  let afterPublication := match dayOfYear? g.year (flowsDate g.raw) with
+    | some day => decide (startDay g.year "2025-10-02" ≤ day)
+    | none => true
+  if !afterPublication then [] else
+    (if (flowAmount? g .mobileMoneyTransfers).getD 0 > 0 then
+      ["Taxe sur les transferts d'argent (CGI arts. 395–399 bis): not computed for mobile-money transfers; the aggregate does not identify individual amounts or exempt payments such as salaries"]
+     else []) ++
+    (if (flowAmount? g .mobileMoneyWithdrawals).getD 0 > 0 then
+      ["Taxe sur les transferts d'argent (CGI arts. 395–399 bis): not computed for mobile-money withdrawals; individual amounts and withdrawals within each 24-hour period are needed"]
+     else [])
+
 def notes (g : CanonGlobal) : List String :=
   let d := flowsDate g.raw
   let before := match dayOfYear? g.year d with
     | some k => decide (k < oldDays g.year)
     | none => decide (0 < oldDays g.year)
-  flowNotes levies g ++
+  SnGlobal.EmployerHealth.notes g ++ transferNotes g ++ flowNotes levies g ++
   (if (flowAmount? g .cashPayments).isSome && g.year == 2025 && before then
     ["Droit de timbre des quittances before 5.10.2025 (CGI art. 516: none up to 100 000 F, 1 % of the whole payment above, any means of payment): not computed (per-payment amounts not given)"]
    else []) ++

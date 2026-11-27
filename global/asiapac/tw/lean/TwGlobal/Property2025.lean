@@ -14,6 +14,16 @@ local current-value threshold:1 percent. Other house/deed defaults and
 all2025income output are retained. Only2025July1 full-year/full-interest
 one-object facts; valuation, qualification, local legal decisions and
 later chains are not inferred. WholeTWD final floor remains unread.
+Owner extension: HOUSE_2026_REVIEW.md; held official G0340102.html,
+SHA256 babe31f596dc5b1aa7e8dec0bdca77128e39840e969ee7f05e6b433ea53a0d44,
+amended2024-01-03, consolidation2026-11-13; art25 effective2024-07-01.
+Art5(1)1(1):「本人、配偶及未成年子女於全國僅持有一戶房屋，供自住且
+房屋現值在一定金額以下者，為其房屋現值百分之一」. The1% rate is
+unchanged in2025/2026, not annually indexed. Local legally applicable
+threshold and substantive self-use/full-year facts remain supplied.
+Only this house relief extends to2026; land scope stays2025. Above the
+threshold the ordinary house charge continues. No2026 fact is inferred
+from the legacy twOtherTaxRules2025Confirmed key.
 -/
 namespace TwGlobal.Property2025
 open Lean TaxKernel TaxKernel.Global
@@ -51,8 +61,108 @@ def landAmount (g : CanonGlobal) : Int :=
     min (pos (x - 10 * s)) (5 * s) * 35 + min (pos (x - 15 * s)) (5 * s) * 45 +
     pos (x - 20 * s) * 55) / 1000
 
+def houseCommon (g : CanonGlobal) : Bool :=
+  common g ||
+    (g.year == 2026 && g.entity == .household && strField g.raw "date" == "2026-07-01" &&
+      g.assets.length == 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
+      boolField g.raw "twOtherTaxCompleteFacts" &&
+      boolField g.raw "twPropertyFullYearAndInterestConfirmed" &&
+      boolField g.raw "twPropertyNoOtherReliefsConfirmed")
+
+/- Ordinary residential use: 房屋稅條例5(1)(1)(4),5(2),6,25.
+「其他住家用房屋」 is distinct from 「非住家用房屋」 under5(1)(2).
+Local source URLs/version dates/SHA256 and conditions:
+residential_house_inputs/sources_taoyuan.json.
+Schedules read for both2025-07-01 and2026-07-01. Tainan effective2025-07-01;
+other retained municipal schedules effective2024-07-01. Earlier Tainan rate not extended.
+Generated
+-/
+def residentialAt (g : CanonGlobal) (i : Nat) : Bool :=
+  let raws := (g.raw.getObjValD "assets").getArr?.toOption.getD #[]
+  match raws[i]? with
+  | none => false
+  | some j => strField j "twUseCategory" == "3.其他非自住住家用房屋" ||
+      strField j "twUseCategory" == "other_residential"
+
+def hasResidential (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) &&
+    (g.assets.zipIdx.any fun (_, i) => residentialAt g i)
+
+/-- Complete-facts one-asset input declares one nationwide ordinary taxable unit.
+An explicit legal nationwide count takes precedence; zero/malformed is unsupported. -/
+def residentialCount (g : CanonGlobal) : Int :=
+  match g.raw.getObjVal? "twHouseNationwideOtherResidentialCount" with
+  | .error _ => if boolField g.raw "twOtherTaxCompleteFacts" && g.assets.length == 1 then 1 else 0
+  | .ok j => j.getInt?.toOption.getD 0
+
+/-- Enacted whole-count rates; source words are beside each representation. -/
+def residentialRate (region : String) (n : Int) : Option (Int × String) :=
+  if n <= 0 then none else
+  if ["A", "Taipei", "臺北市"].contains region then
+    -- 臺北市房屋稅徵收自治條例4(1)1(4),12, amended2024-11-29:
+    -- 二戶以內...百分之三點二;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
+    some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
+      "臺北市房屋稅徵收自治條例4(1)1(4),12;2024-11-29;effective2024-07-01")
+  else if ["E", "Kaohsiung", "高雄市"].contains region then
+    -- 高雄市房屋稅徵收自治條例4(1)1(4),10, amended2025-02-10:
+    -- 二戶以內...百分之三點二;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
+    some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
+      "高雄市房屋稅徵收自治條例4(1)1(4),10;2025-02-10;effective2024-07-01")
+  else if ["O", "Hsinchu City", "新竹市"].contains region then
+    -- 新竹市房屋稅徵收率自治條例2(1)1(4),3, effective2024-07-01:
+    -- 一戶...百分之二點六;二至四戶...三點二;五至六戶...三點八;七戶以上...四點八
+    some (if n == 1 then 260 else if n <= 4 then 320 else if n <= 6 then 380 else 480,
+      "新竹市房屋稅徵收率自治條例2(1)1(4),3;effective2024-07-01")
+  else if ["C", "Keelung", "基隆市"].contains region then
+    -- 基隆市房屋稅徵收率自治條例2(1)1(4),3, amended2024-12-17:
+    -- 一戶以內...百分之二點六;二至四戶...三點二;五至六戶...三點八;七戶以上...四點八
+    some (if n == 1 then 260 else if n <= 4 then 320 else if n <= 6 then 380 else 480,
+      "基隆市房屋稅徵收率自治條例2(1)1(4),3;2024-12-17;effective2024-07-01")
+  else if ["B", "Taichung", "臺中市"].contains region then
+    -- 臺中市房屋稅徵收率自治條例3(1)1(4),3(2),5, amended2025-01-13:
+    -- 二戶以下...百分之三點二;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
+    some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
+      "臺中市房屋稅徵收率自治條例3(1)1(4),3(2),5;2025-01-13;effective2024-07-01")
+  else if ["D", "Tainan", "臺南市"].contains region then
+    -- 臺南市房屋稅徵收率自治條例3(1)1(4),3(3),4, amended2025-12-29:
+    -- 二戶以內...百分之二點六;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
+    -- 第4條: 自中華民國一百十四年七月一日施行; both supported July1 dates qualify.
+    some (if n <= 2 then 260 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
+      "臺南市房屋稅徵收率自治條例3(1)1(4),3(3),4;2025-12-29;effective2025-07-01")
+  else if ["H", "Taoyuan", "桃園市"].contains region then
+    -- 桃園市房屋稅徵收率自治條例2(1)1(4),4, amended2024-12-25:
+    -- 二戶以內...百分之三點二;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
+    some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
+      "桃園市房屋稅徵收率自治條例2(1)1(4),4;2024-12-25;effective2024-07-01")
+  else none
+
+def residentialReady (g : CanonGlobal) : Bool :=
+  houseCommon g && residentialAt g 0 &&
+    boolField g.raw "twHouseCurrentBuildingValueConfirmed" &&
+    !boolField g.raw "twHouseArticle5SelfUseConditionsConfirmed" &&
+    !boolField g.raw "twHouseSingleNationwideOwnerSpouseMinorChildrenConfirmed" &&
+    g.assets.all (fun a => a.kind == .realEstate && 0 <= a.assessed &&
+      (residentialRate a.region (residentialCount g)).isSome)
+
+def residentialCharges (g : CanonGlobal) : List Charge :=
+  if !residentialReady g then [] else
+  g.assets.zipIdx.filterMap fun (a, i) =>
+    match residentialRate a.region (residentialCount g) with
+    | none => none
+    | some (bp, citation) =>
+      some (charge .propertyRecurrent "房屋稅 (其他住家用)" a.assessed id
+        (fun v => divR .down (v * bp) BP)
+        (event := s!"asset {i + 1}") (level := .local)
+        (statute := s!"房屋稅條例5(1)1(4),5(2),6;{citation};year={g.year};nationwide ordinary taxable count={residentialCount g};rate={bp}bp;complete full-year ownership and residual residential classification supplied;existing whole-TWD down-rounding convention"))
+
+def residentialNotes (g : CanonGlobal) : List String :=
+  if !hasResidential g then [] else if residentialReady g then
+    ["房屋稅: declared ordinary residential category and complete nationwide taxable count; enacted municipal schedule for supplied year. Assessed building value, full year/interest and no other reliefs supplied; fractional TWD uses the existing model convention."]
+  else
+    ["房屋稅 unsupported: other residential use under 房屋稅條例5(1)1(4); local ordinance or complete nationwide-count/current-value/full-year/classification facts not established. No business-use rate applied."]
+
 def houseEnabled (g : CanonGlobal) : Bool :=
-  common g && boolField g.raw "twHouseCurrentBuildingValueConfirmed" &&
+  houseCommon g && boolField g.raw "twHouseCurrentBuildingValueConfirmed" &&
     boolField g.raw "twHouseArticle5SelfUseConditionsConfirmed" &&
     boolField g.raw "twHouseSingleNationwideOwnerSpouseMinorChildrenConfirmed" &&
     boolField g.raw "twHouseLocalThresholdLegallyApplicableConfirmed" &&
@@ -70,11 +180,16 @@ def landCharge (g : CanonGlobal) : Charge :=
 def family (f : Family) : Family :=
   { f with run := fun args g prev =>
       let cs := f.run args g prev
+      -- A declared residential building is never charged as business premises.
+      let cs := cs.filter fun c => !(c.oecd == .propertyRecurrent &&
+        (g.assets.zipIdx.any fun (_, i) => residentialAt g i && c.event == s!"asset {i + 1}"))
+      let cs := cs ++ residentialCharges g
       if landEnabled g then cs ++ [landCharge g] else
       cs.map fun c => if c.oecd == .propertyRecurrent && houseEnabled g then
         { c with
+          tax := "房屋稅 (全國單一自住 1 %)",
           gross := houseAmount g, credit := 0, due := houseAmount g,
-          statute := "房屋稅條例article5(1)1(1);confirmed2025July1singlenationwideself-use/currentvalue/local1percentthreshold; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340102" }
+          statute := s!"房屋稅條例article5(1)1(1),25;confirmed{g.year}July1singlenationwideself-use/currentvalue/legallyapplicablelocal1percentthreshold; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340102" }
       else c }
 
 def note (g : CanonGlobal) (s : String) : String :=
@@ -89,10 +204,14 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
   | .error _ => dm
   | .ok g =>
     let w := lineWhen lawDate g
-    if w.year == 2025 && w.eventYear == 2025 && (landEnabled g || houseEnabled g) then
-      let m : GlobalModel := { dm.base with
-        families := dm.base.families.map (fun f => if f.name == "4100 房屋稅" then family f else f),
-        unsupported := fun args g => (dm.base.unsupported args g).map (note g) }
-      { dm with base := m }
+    if w.year == g.year && w.eventYear == g.year && (landEnabled g || houseEnabled g || hasResidential g) then
+      let wrap (m : GlobalModel) : GlobalModel := { m with
+        families := m.families.map (fun f => if f.name == "4100 房屋稅" then family f else f),
+        unsupported := fun args g =>
+          ((m.unsupported args g).filter fun s =>
+            !(s.startsWith "房屋稅 on business-use buildings" &&
+              !(g.assets.zipIdx.any fun (a, i) => a.kind == .realEstate && !residentialAt g i))).map (note g)
+          ++ residentialNotes g }
+      { dm with base := wrap dm.base, years := dm.years.map wrap }
     else dm
 end TwGlobal.Property2025

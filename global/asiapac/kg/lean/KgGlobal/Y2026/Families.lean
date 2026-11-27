@@ -5,11 +5,21 @@ import KgGlobal.Model
 
 . Tax Code of 18 January 2022, kyrgyzstan-law consolidated edition 44293
 (29.10.2025) and Law No. 262 of 31.12.2025 (in force 1.1.2026):
-* **art. 191(6)(4-1)** (Law No. 243 of 29.10.2025, replacing (4)): dividends of domestic organisations are exempt for
-  citizens of the Kyrgyz Republic whatever their residence and for resident non-citizens. A household line is taken as
-  resident: its domestic dividends are a cited zero (10 % remains for non-resident non-citizens, not a household case).
+* **art. 191(7)(4-1)** (Law No. 243 of 29.10.2025, replacing (4)): dividends of domestic organisations are exempt for
+  citizens of the Kyrgyz Republic whatever their residence and for resident non-citizens. An ordinary domestic dividend
+  of an explicitly non-resident non-citizen bears 10 % (art. 197(1): "в размере 10 процентов").
+  Art. 191(7)(11) also exempts a non-resident's dividend from profit taxed under art. 423(6-1); the income record's
+  `profitTaxedUnderArticle423_6_1` flag states that legal fact. No nationality/residence supplied retains the resident
+  citizen convention of the 2025 model. Sources and conditions: (2026-11-26).
 * **art. 336(1) row 12 1)**: filter cigarettes 3 000 som per 1 000 for 2025, **3 250** for 1.1-31.12.2026 (3 500 from
-  2027); vodka 300, wine 100, beer 30 som per litre unchanged.
+  2027).
+* Cabinet Resolution No. 94 of 22 February 2022, para. 2 and annex 3 row 10, as amended by
+  No. 811 of 18 December 2025: "Пиво, расфасованное и нефасованное, классифицируемое в товарной
+  позиции ТН ВЭД 2203"; "с 1 января по 31 декабря 2026 года"; "20 сомов/литр".
+  Official Customs copy, version through 18 December 2025, PDF created 2 February 2026:
+  SHA256
+  4d082e465a1d90b61b6206b3c7e3776ea510df9ccf115b167f5a7f299ea0f2d9.
+  The 2025 actual beer tariff is not established by this 2026 schedule; no 2025 rate is inferred.
 -/
 
 namespace KgGlobal.Y2026.Families
@@ -19,8 +29,19 @@ def capital26 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
-        charge .pit "Подоходный налог с дивидендов (освобождены)" i.amount pos (fun _ => 0) (event := s!"income {k + 1}") (level := .central)
-          (statute := "Tax Code 2022 art. 191 ч. 7 п. 4-1 as replaced by Law No. 243 of 29.10.2025: dividends of domestic organisations exempt for KG citizens (any residence) and resident non-citizens")) }
+        let recipient := adultNationality g i.person
+        let citizen := (recipient.national? "KG").getD true
+        let resident := recipient.resident.getD true
+        let record := (arrField g.raw "incomes")[k]?.getD Lean.Json.null
+        let exemptProfit := boolField record "profitTaxedUnderArticle423_6_1"
+        if citizen || resident || exemptProfit then
+          charge .pit "Подоходный налог с дивидендов (освобождены)" i.amount pos (fun _ => 0) (event := s!"income {k + 1}") (level := .central)
+            (statute := if !citizen && !resident && exemptProfit then
+              "Tax Code 2022 art. 191 ч. 7 п. 11: non-resident dividend from profit taxed under art. 423 ч. 6-1 (2026)"
+            else "Tax Code 2022 art. 191 ч. 7 п. 4-1 as replaced by Law No. 243 of 29.10.2025: dividends of domestic organisations exempt for KG citizens (any residence) and resident non-citizens")
+        else
+          charge .pit "Подоходный налог с дивидендов (10 %)" i.amount pos (fun b => divR .down (1000 * b) BP) (event := s!"income {k + 1}") (level := .central)
+            (statute := "Tax Code 2022 arts. 185(1)(4), 186(1)(4), 197(1), 201(1); art. 191(7)(4-1), (11) exemptions do not cover this recipient and profit (2026)")) }
 
 def ev26 : String := "; 2026: unchanged (Tax Code art. 336(1), kyrgyzstan-law ed. 44293 and Law No. 262)"
 
@@ -28,6 +49,8 @@ def excise26 : Excise :=
   { KgGlobal.Consumption.excise with
     rates := KgGlobal.Consumption.excise.rates.map fun r => if r.good == .cigarettes then
       { r with perUnitNum := 3250, statute := "Tax Code 2022 art. 336(1) row 12 1) (1 000 штук: 3 250 сомов for 1.1-31.12.2026)" }
+    else if r.good == .beer then
+      { r with perUnitNum := 20, statute := "Cabinet Resolution No. 94 (22.02.2022), para. 2, annex 3 row 10, as amended by No. 811 (18.12.2025): beer HS 2203, 20 KGS/litre from 01.01 to 31.12.2026" }
     else { r with statute := r.statute ++ ev26 } }
 
 /-- the 2025 family `f` with its VAT and sales-tax charges kept (cited for 2026) and its excise charges replaced -/
@@ -36,10 +59,10 @@ def consumption26Of (f : Family) : Family :=
       ((f.run a g p).filter fun ch => !ch.tax.startsWith "Акциз").map (fun ch => { ch with statute := ch.statute ++ "; 2026: НК КР ст. 254 12 %, ст. 366(1), 368 unchanged (consolidated text of 2026-11-03, kyrgyzstan-law)" })
       ++ excise26.charges g.consumption }
 
--- 20 cigarettes: 65 som in 2026, 60 in 2025; a litre of beer 30 both years
+-- 20 cigarettes: 65 som in 2026, 60 in 2025; ordinary beer in 2026: 20 som per litre.
 #guard excise26.duty { good := .cigarettes, amount := 150, quantity := 20000 } == 65
 #guard KgGlobal.Consumption.excise.duty { good := .cigarettes, amount := 150, quantity := 20000 } == 60
-#guard excise26.duty { good := .beer, amount := 100, quantity := 1000 } == KgGlobal.Consumption.excise.duty { good := .beer, amount := 100, quantity := 1000 }
+#guard excise26.duty { good := .beer, amount := 100, quantity := 1000 } == 20
 -- domestic dividends of 100 000: 0 in 2026 (exempt); 0 in the 2025 model too since the 2025 fix (art. 191 ч. 7 п. 4)
 #guard (capital26.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [0]
 #guard (KgGlobal.Capital.fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [0]

@@ -1,17 +1,17 @@
 import TaxKernel.Global2
 
 /-!
-# TV 3: Non-resident withholding (Schedule 4) (1200), generated (2026-11-23)
+# TV 3: Non-resident withholding (Schedule 5) (1200), generated (2026-11-23)
 
-Kind `table_by_class`, input `company`. (2026-11-23 RW2).
-2025: Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income: dividend and service fees 15 %, specified alimony 15 %, other gross income 30 %, reduced to a treaty maximum where a treaty is in effect; item (4) 40 % of amounts paid to a non-resident for work performed in Tuvalu; Part B 10 % of throughput for petroleum supply, carriage by air or sea and general risk insurance premiums supplied by non-residents. R14 screen: no amendment in 2025-26. text, B for no change. Note: the printed schedule lays out the dividend 15 % beside "service fees"; read with item (2) proviso.
-2026: Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income: dividend and service fees 15 %, specified alimony 15 %, other gross income 30 %, reduced to a treaty maximum where a treaty is in effect; item (4) 40 % of amounts paid to a non-resident for work performed in Tuvalu; Part B 10 % of throughput for petroleum supply, carriage by air or sea and general risk insurance premiums supplied by non-residents. R14 screen: no amendment in 2025-26. text, B for no change. Note: the printed schedule lays out the dividend 15 % beside "service fees"; read with item (2) proviso.
+Kind `table_by_class`, input `company`. Spec: https://tuvalu-legislation.tv/cms/images/LEGISLATION/PRINCIPAL/1992/1992-0005/1992-0005_2.pdf.
+2025: 2022 Revised Edition, current file in the government index. The official 2025 and 2026 Acts and subsidiary lists contain no Income Tax amendment. Ordinary domestic withholding on non-exempt Tuvalu-source gross income paid or credited to non-residents; a lower applicable treaty maximum takes precedence.
+2026: 2022 Revised Edition, current file in the government index. The official 2025 and 2026 Acts and subsidiary lists contain no Income Tax amendment. Ordinary domestic withholding on non-exempt Tuvalu-source gross income paid or credited to non-residents; a lower applicable treaty maximum takes precedence.
 Parameters:
-* non-resident withholding: dividends (dividend): 15 (2025) -> 15 (2026); Income Tax Act 1992 Sch. 4 Part A (2)(a)
-* non-resident withholding: service fees (services): 15 (2025) -> 15 (2026); Sch. 4 Part A (2)(b)
-* non-resident withholding: other gross income (interest, royalties, rents) (interest): 30 (2025) -> 30 (2026); Sch. 4 Part A (2)(d)
-* non-resident withholding: other gross income (interest, royalties, rents) (royalty): 30 (2025) -> 30 (2026); Sch. 4 Part A (2)(d)
-* non-resident withholding: other gross income (interest, royalties, rents) (rent): 30 (2025) -> 30 (2026); Sch. 4 Part A (2)(d)
+* dividend: dividend 15%: 15 (2025) -> 15 (2026); Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(a)
+* services: service fees 15%: 15 (2025) -> 15 (2026); Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(b)
+* interest: gross income other than dividends, service fees or specified alimony payments; 15%: 15 (2025) -> 15 (2026); Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d)
+* royalty: gross income other than dividends, service fees or specified alimony payments; 15%: 15 (2025) -> 15 (2026); Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d)
+* rent: gross income other than dividends, service fees or specified alimony payments; 15%: 15 (2025) -> 15 (2026); Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d)
 
 An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
 The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
@@ -20,7 +20,7 @@ The guards below were computed by famgen.py's own Python evaluation of the same 
 namespace TvGlobal.G2Company3
 open TaxKernel TaxKernel.Global
 
-def name : String := "1200 Non-resident withholding (Schedule 4) (G2)"
+def name : String := "1200 Non-resident withholding (Schedule 5) (G2)"
 
 def gl (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -59,20 +59,20 @@ def holds (l : CLevy) (g : CanonGlobal) : Option Bool :=
 def levies25 : List CLevy :=
   []
 
-def wht25 : Wht := { name := "Non-resident withholding (Income Tax Act 1992 Schedule 4)", rules := [{ kind := .dividend, rateBp := 1500, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): dividend 15 %" },
-   { kind := .services, rateBp := 1500, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): services 15 %" },
-   { kind := .interest, rateBp := 3000, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): interest 30 %" },
-   { kind := .royalty, rateBp := 3000, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): royalty 30 %" },
-   { kind := .rent, rateBp := 3000, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): rent 30 %" }] }
+def wht25 : Wht := { name := "Non-resident withholding (Income Tax Act Schedule 5)", rules := [{ kind := .dividend, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(a): dividend 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .services, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(b): service fees 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .interest, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d): gross income other than dividends, service fees or specified alimony payments; 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .royalty, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d): gross income other than dividends, service fees or specified alimony payments; 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .rent, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d): gross income other than dividends, service fees or specified alimony payments; 15% (domestic rate before any applicable treaty maximum)" }] }
 
 def levies26 : List CLevy :=
   []
 
-def wht26 : Wht := { name := "Non-resident withholding (Income Tax Act 1992 Schedule 4)", rules := [{ kind := .dividend, rateBp := 1500, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): dividend 15 %" },
-   { kind := .services, rateBp := 1500, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): services 15 %" },
-   { kind := .interest, rateBp := 3000, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): interest 30 %" },
-   { kind := .royalty, rateBp := 3000, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): royalty 30 %" },
-   { kind := .rent, rateBp := 3000, statute := "Income Tax Act 1992 Schedule 4 Part A item (2): non-resident withholding income, reduced to a treaty maximum where a treaty is in effect (not modelled): rent 30 %" }] }
+def wht26 : Wht := { name := "Non-resident withholding (Income Tax Act Schedule 5)", rules := [{ kind := .dividend, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(a): dividend 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .services, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(b): service fees 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .interest, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d): gross income other than dividends, service fees or specified alimony payments; 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .royalty, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d): gross income other than dividends, service fees or specified alimony payments; 15% (domestic rate before any applicable treaty maximum)" },
+   { kind := .rent, rateBp := 1500, statute := "Income Tax Act (Cap. 26.16), s. 37(2), Schedule 5 Part A (2)(d): gross income other than dividends, service fees or specified alimony payments; 15% (domestic rate before any applicable treaty maximum)" }] }
 
 
 def leviesOf (ls : List CLevy) (g : CanonGlobal) : List Charge :=
@@ -105,15 +105,15 @@ def notes26 (g : CanonGlobal) : List String := notesOf levies26 g
 
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000}]}}") == [15000]
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"services\",\"amount\":100000}]}}") == [15000]
-#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"interest\",\"amount\":100000}]}}") == [30000]
-#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"royalty\",\"amount\":100000}]}}") == [30000]
-#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"rent\",\"amount\":100000}]}}") == [30000]
+#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"interest\",\"amount\":100000}]}}") == [15000]
+#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"royalty\",\"amount\":100000}]}}") == [15000]
+#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"rent\",\"amount\":100000}]}}") == [15000]
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000}]}}") == [15000]
 #guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"services\",\"amount\":100000}]}}") == [15000]
-#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"interest\",\"amount\":100000}]}}") == [30000]
-#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"royalty\",\"amount\":100000}]}}") == [30000]
-#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"rent\",\"amount\":100000}]}}") == [30000]
+#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"interest\",\"amount\":100000}]}}") == [15000]
+#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"royalty\",\"amount\":100000}]}}") == [15000]
+#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"rent\",\"amount\":100000}]}}") == [15000]
 #guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g2\",\"adults\":[{\"age\":40,\"wages\":100000}]}}") == []
 

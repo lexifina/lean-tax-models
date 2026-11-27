@@ -4,7 +4,7 @@ import BdGlobal.Y2026.Pit
 /-!
 # Bangladesh: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-96 of 2026).
+96 of 2026); owner threshold input and evidence.
 
 | 2025 family | 2026 |
 |---|---|
@@ -31,13 +31,14 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 corporate income tax and withholding" =>
     .same "FA 2026 Schedule 2 para (ঘ) (tax years 2026-27 to 2030-31) keeps the company rates the 2025 model applies (A); non-resident deduction sections not among those FA 2026 amends (Finance Act 2026 (Act 96 of 2026, gazette 30.6.2026; Bengali OCR): its section headers list every ITA 2023 section it amends; B)"
   | "4400 tax on stock-exchange transactions (ITA 2023 s. 137)" =>
-    .same "ITA 2023 s. 137 not among the sections FA 2026 amends; Finance Act 2026 (Act 96 of 2026, gazette 30.6.2026; Bengali OCR): its section headers list every ITA 2023 section it amends"
+    .same "ITA2023 s137 names collection from stock-exchange members at payment; Act89/2026 s85 changes only its rate; FA2026 s80 inserts distinct137ka. Generic seller disposals do not establish this collection; owners/BD/EXCHANGE_COLLECTION.md"
   | "4400 transfer duties on property" =>
     .same "stamp duty on conveyances not amended by FA 2026; Finance Act 2026 (Act 96 of 2026, gazette 30.6.2026; Bengali OCR): its section headers list every ITA 2023 section it amends"
+  | "5123 customs import duty (WTO IDB 2025)" =>
+    .same "carried forward, 2026 unverified; 2025 customs schedule retained pending primary2026 schedule"
   | "5111 VAT and 5112 turnover tax" => .replace (BdGlobal.Consumption.families.map fun f =>
-      { f with run := fun a g p => (f.run a (carryInput g) p).map fun ch =>
+      { f with run := fun a g p => (BdGlobal.Consumption.carriedCharges2026 (carryInput g)).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; 2025 calendar input retained" } })
-  | "5123 customs import duty (WTO IDB 2025)" => .same "carried forward, 2026 unverified; 2025 customs schedule retained pending primary2026 schedule"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -48,7 +49,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .payroll, why := "Not levied: FA 2026 creates no payroll tax; Finance Act 2026 (Act 96 of 2026, gazette 30.6.2026; Bengali OCR): its section headers list every ITA 2023 section it amends" }],
     notes := ["Bangladesh 2026: kernel 2.10.0 dated model; family statuses in BdGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun args g => BdGlobal.Corporate.unsupported args g ++ BdGlobal.Transfers.unsupported args g ++ BdGlobal.Capital.unsupported args g ++ BdGlobal.Consumption.carriedUnsupported2026 (carryInput g) ++ ((BdGlobal.Customs.unsupported args (carryInput g)).map (fun s => s ++ "; carried tariff schedule, 2026 unverified")) }
 
 def model : GlobalModel := BdGlobal.model.forYear plan
 

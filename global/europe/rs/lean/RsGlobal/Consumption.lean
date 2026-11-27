@@ -79,10 +79,28 @@ def exciseRules25 : List ExciseRule :=
    { good := .cigarettes, name := "Akciza na cigarete", perUnitNum := 10540, perUnitDen := 2000,
      adValoremBp := 3300, valueBase := .retail, validFrom := "2025-07-01", validTo := "2026-01-01",
      statute := "Zakon o akcizama čl. 40a, 40b (SG RS 10/2025, H2 2025): 105,40 din/pak (20 kom) + 33 %" },
+   -- Smoking tobacco & other tobacco products CN 2403 (art. 40d): 43 % ad valorem on retail price (since 2016-01-01)
+   { good := .tobaccoOther, name := "Akciza na duvan za pušenje i ostale duvanske prerađevine",
+     adValoremBp := 4300, valueBase := .retail,
+     statute := "Zakon o akcizama čl. 40d st. 1 t. 5 (CT 2403): 43 % od maloprodajne cene" },
    -- Electricity (art. 40i-40k): 7.5 % on price before excise and 20 % VAT
    { good := .electricity, name := "Akciza na električnu energiju", adValoremBp := 750,
      valueBase := .beforeTax, vatBp := 2000,
-     statute := "Zakon o akcizama čl. 40i–40k: 7,5 % na cenu električne energije bez akcize i PDV" }]
+     statute := "Zakon o akcizama čl. 40i–40k: 7,5 % na cenu električne energije bez akcize i PDV" },
+   -- Heating oil (gas oils used for heating, net after art. 9(5)(1)(2) REF-G refund): 8.30 din/L Jan 2025, 8.66 din/L from 2025-02-01
+   { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 830, perUnitDen := 100,
+     validFrom := "2025-01-01", validTo := "2025-02-01",
+     statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 30/2024, jan. 2025): neto 8,30 din/lit" },
+   { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 866, perUnitDen := 100,
+     validFrom := "2025-02-01", validTo := "2026-01-01",
+     statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 10/2025, od 01.02.2025): neto 8,66 din/lit" },
+   -- Natural gas for heating (art. 40nj, 40o(1)): 68.11 din/MWh Jan 2025, 71.04 din/MWh from 2025-02-01 (per kWh = /1000)
+   { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 6811, perUnitDen := 100000,
+     validFrom := "2025-01-01", validTo := "2025-02-01",
+     statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 30/2024, jan. 2025): 68,11 din/MWh za grejanje" },
+   { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 7104, perUnitDen := 100000,
+     validFrom := "2025-02-01", validTo := "2026-01-01",
+     statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 10/2025, od 01.02.2025): 71,04 din/MWh za grejanje" }]
 
 def exciseRules26 : List ExciseRule :=
   [-- Petrol: 70.11 din/L to 2026-02-14, 72.00 din/L from 2026-02-15 (SG 12/2026)
@@ -123,10 +141,28 @@ def exciseRules26 : List ExciseRule :=
    { good := .cigarettes, name := "Akciza na cigarete", perUnitNum := 10840, perUnitDen := 2000,
      adValoremBp := 3300, valueBase := .retail, validFrom := "2026-07-01", validTo := "2027-01-01",
      statute := "Zakon o akcizama čl. 40a, 40b (SG RS 109/2025, H2 2026): 108,40 din/pak (20 kom) + 33 %" },
+   -- Smoking tobacco & other tobacco products CN 2403 (art. 40d): 43 % ad valorem on retail price (unchanged in 2026)
+   { good := .tobaccoOther, name := "Akciza na duvan za pušenje i ostale duvanske prerađevine",
+     adValoremBp := 4300, valueBase := .retail,
+     statute := "Zakon o akcizama čl. 40d st. 1 t. 5 (CT 2403): 43 % od maloprodajne cene" },
    -- Electricity (art. 40i-40k): 7.5 % before excise and 20 % VAT
    { good := .electricity, name := "Akciza na električnu energiju", adValoremBp := 750,
      valueBase := .beforeTax, vatBp := 2000,
-     statute := "Zakon o akcizama čl. 40i–40k: 7,5 % na cenu električne energije bez akcize i PDV" }]
+     statute := "Zakon o akcizama čl. 40i–40k: 7,5 % na cenu električne energije bez akcize i PDV" },
+   -- Heating oil (art. 9(5)(1)(2) net after REF-G refund): 8.66 din/L to 2026-02-14, 8.89 din/L from 2026-02-15
+   { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 866, perUnitDen := 100,
+     validFrom := "2026-01-01", validTo := "2026-02-15",
+     statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 10/2025, do 14.02.2026): neto 8,66 din/lit" },
+   { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 889, perUnitDen := 100,
+     validFrom := "2026-02-15", validTo := "2027-01-01",
+     statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 12/2026, od 15.02.2026): neto 8,89 din/lit" },
+   -- Natural gas for heating (art. 40nj, 40o(1)): 71.04 din/MWh to 2026-02-14, 72.96 din/MWh from 2026-02-15
+   { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 7104, perUnitDen := 100000,
+     validFrom := "2026-01-01", validTo := "2026-02-15",
+     statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 10/2025, do 14.02.2026): 71,04 din/MWh za grejanje" },
+   { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 7296, perUnitDen := 100000,
+     validFrom := "2026-02-15", validTo := "2027-01-01",
+     statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 12/2026, od 15.02.2026): 72,96 din/MWh za grejanje" }]
 
 def exciseFamily25 : Family := exciseRuleFamily "Akcize (Zakon o akcizama)" exciseRules25 (firstOnly := false)
 def exciseFamily26 : Family := exciseRuleFamily "Akcize (Zakon o akcizama)" exciseRules26 (firstOnly := false)
@@ -152,6 +188,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food) then ["food at 10 % (čl. 23 st. 2: bread, milk, flour, sugar, oils ...); other food 20 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["5121 cigarettes: specific + 33 % ad valorem applied (čl. 40a-40b); half-yearly weighted-average minimum excise floor (separate Government Decision) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer && s.abvBp == 0) then ["5121 beer: non-alcoholic beer ≤ 0.5 % ABV exemption (čl. 12 st. 4) not applied when abvBp is absent"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 tobaccoOther: 43 % ad valorem on retail price applied (čl. 40d, CT 2403); half-yearly minimum excise floor (čl. 10(4)-(5)) and per-stick cigars/cigarillos (čl. 40g) not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .heatingOil) then ["5121 heatingOil: net heating excise after REF-G refund applied (čl. 9(5)(1)(2)); upfront collection of full gas-oil excise before refund not separated"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .gas) then ["5121 gas: heating rate applied (čl. 40o(1)); motor-vehicle CNG rate (1 180.59 / 1 231.36 / 1 264.61 din/MWh) not modelled"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 12000 } == 2000
 #guard vat.embedded { good := .food, amount := 11000 } == 1000
@@ -181,5 +220,15 @@ private def sp (yr : Nat) (gd : Good) (amt qty abv : Int) (dt : String) : CanonG
 #guard (exciseRuleCharges exciseRules26 (sp 2026 .spirits 2000 1000 4000 "2026-06-15")).map (·.due) == [230] -- 0.4 L pure * 575.7084
 #guard (exciseRuleCharges exciseRules26 (sp 2026 .cigarettes 450 20000 0 "2026-08-01")).map (·.due) == [256] -- 108 + 148
 #guard (exciseRuleCharges exciseRules26 (sp 2026 .electricity 12900 0 0 "2026-06-15")).map (·.due) == [750]
+
+-- Heating oil & natural gas excise guards (2025 & 2026)
+#guard (exciseFamily25.run [] { id := "eh25", year := 2025, household := { id := "eh25" }, consumption := [{ good := .heatingOil, amount := 100000, quantity := 1000000 }], raw := Lean.Json.mkObj [("date", "2025-06-01")] } []).map (·.due) == [8660]
+#guard (exciseFamily26.run [] { id := "eh26", year := 2026, household := { id := "eh26" }, consumption := [{ good := .heatingOil, amount := 100000, quantity := 1000000 }], raw := Lean.Json.mkObj [("date", "2026-06-01")] } []).map (·.due) == [8890]
+#guard (exciseFamily25.run [] { id := "eg25", year := 2025, household := { id := "eg25" }, consumption := [{ good := .gas, amount := 50000, quantity := 10000000 }], raw := Lean.Json.mkObj [("date", "2025-06-01")] } []).map (·.due) == [710]
+#guard (exciseFamily26.run [] { id := "eg26", year := 2026, household := { id := "eg26" }, consumption := [{ good := .gas, amount := 50000, quantity := 10000000 }], raw := Lean.Json.mkObj [("date", "2026-06-01")] } []).map (·.due) == [729]
+
+-- Smoking tobacco / tobaccoOther guards (art. 40d: 43 % on retail price, 2025 & 2026)
+#guard (exciseFamily25.run [] { id := "et25", year := 2025, household := { id := "et25" }, consumption := [{ good := .tobaccoOther, amount := 10000, quantity := 1000 }] } []).map (·.due) == [4300]
+#guard (exciseFamily26.run [] { id := "et26", year := 2026, household := { id := "et26" }, consumption := [{ good := .tobaccoOther, amount := 10000, quantity := 1000 }] } []).map (·.due) == [4300]
 
 end RsGlobal.Consumption

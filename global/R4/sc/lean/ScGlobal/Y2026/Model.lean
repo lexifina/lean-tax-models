@@ -30,7 +30,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 Excise tax" => .replace ((ScGlobal.model.families.filter (·.name == "5121 Excise tax")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Business tax on payments to non-residents (s. 8)", "Business tax (entities)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: complete screen of the SRC legislation page (fetched 23.11.2026; lists every tax Act and S.I. by tax, current to Act 13 of 2026 and S.I. 68 of 2026): the 2025-26 instruments are SI 9, 102 of 2025 (CRS), SI 20 and 56 of 2025 (VAT First/Second Schedule exemptions, read), SI 55 of 2025 (excise remi ..." } })
   | "1200 Business tax (entities)" =>
-    .same "Business Tax: the latest instruments are SI 102, 107, 108 of 2024 (in the 2025 model); entities 15 % on the first SCR 1,000,000 and 25 % above unchanged.; Business Tax First Schedule item 3 (non-resident withholding) last amended by SI 107/2024 (in the 2025 model): 15 % unchanged."
+    .same "Business Tax: the latest instruments are SI 102, 107, 108 of 2024 (in the 2025 model); entities 15 % on the first SCR 1,000,000 and 25 % above unchanged.; Business Tax First Schedule item 3 (non-resident withholding) last amended by SI 107/2024 (in the 2025 model): ordinary technical fees 15 %, qualifying management fees payable by a financial institution operating in Seychelles 33 % under S.I. 92/2010; subject to Business Tax Act ss. 5, 8 and 66. Item 3(e) nonresident deposit and bank-to-bank rates in S.I. 107/2024 retained for 2026."
   | "6000 Tourism Marketing Tax (F3)" => .replace [ScGlobal.F3Company1.family26]
   | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
 
@@ -42,7 +42,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["SC 2026: kernel 2.10.0 dated model; family statuses in ScGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => ScGlobal.F3Company1.notes26 g ++ [] ++ droppedNotes args g }
+    unsupported := fun args g => (if g.entity == .company then ScGlobal.scServiceNotes g else []) ++ ScGlobal.F3Company1.notes26 g ++ [] ++ droppedNotes args g }
 
 def model : GlobalModel := ScGlobal.model.forYear plan
 

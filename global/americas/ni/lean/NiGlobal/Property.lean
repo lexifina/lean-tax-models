@@ -1,9 +1,9 @@
 import NiGlobal.Pit
 
 /-!
-# NI 2025: Property family — no dated statute text reached (incomplete)
+# NI: property coverage
 
-* Inheritance, gift and wealth taxes (Ley 822 (ganancias de capital on inheritances)): tried not read; would unlock: the act's 2025 text.
+The X3 transfer module emits estimates. Ley 822 art. 76 names the recipient; art. 84 refers to market value less inherent transfer expenses. Current-year reliefs and registration-specific treatment are not certified here.
 -/
 
 namespace NiGlobal.Property
@@ -17,7 +17,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (true) "Inheritance, gift and wealth taxes: statute not reached in a dated form (incomplete): not computed"
+  when (!g.transfers.isEmpty) "Gift and inheritance IR estimate: the model uses assessed value when supplied, otherwise market value. Transfer expenses, source, recipient exemptions and registration-specific treatment are not determined (Ley 822 arts. 16, 76, 84, 87)."
 
 
 end NiGlobal.Property

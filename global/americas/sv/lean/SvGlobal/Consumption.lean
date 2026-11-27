@@ -10,11 +10,39 @@ fetched 2026-11-21; ARCHIVE_INDEX.tsv). Its reform list runs to D.L. 586 of 20 M
 2026; the 2025-2026 entries are special-purpose decrees (projects, CEL contracts, renewable energy, statistics) that do not
 touch arts. 46 or 54.
 * **Art. 54**: "LA TASA DEL IMPUESTO ES EL TRECE POR CIENTO" (reform (2), D.L. 370 of 1995); no reduced rate.
-* **Art. 46 (exempt services)**: a) health services by public institutions and those of public utility; b) rent of
-  dwellings; e) education by institutions authorised by the Ministry of Education; f) interest on deposits and loans; h)
-  water and sewerage by public institutions; i) "De transporte público terrestre de pasajeros"; j) "SEGUROS DE PERSONAS,
-  EN LO QUE SE REFIERE AL PAGO DE LAS PRIMAS".
+* **Art. 46 (exempt services, 2025 and 2026)**: the `sub` field on each basket, sale or input line attests all
+  conditions of the applicable exemption; absent or mismatched tags leave ordinary domestic services at 13 %.
+  * (a) `svQualifiedHealthProvider`: "De salud, prestados por instituciones públicas e instituciones de utilidad pública,
+    calificadas por la Dirección General".
+  * (b) `svResidentialLease`: lease, sublease or temporary grant of use or enjoyment of real estate
+    "destinados a viviendas para la habitación".
+  * (d) `svQualifiedPublicCulturalPerformance`: "De espectáculos públicos culturales calificados y autorizados
+    por la Dirección General".
+  * (e) `svAuthorizedEducation`: consideration for educational services paid to "INSTITUCIONES EDUCATIVAS PÚBLICAS
+    O PRIVADAS AUTORIZADAS POR EL MINISTERIO DE EDUCACIÓN".
+  * (f) `svEligibleDepositLoanInterest`: "PAGO O DEVENGO DE INTERESES" on deposits, other fund-raising or money loans
+    by an eligible institution: SSF-supervised bank or other institution; savings and credit cooperative association or
+    society; foreign financial institution authorised at home and previously qualified by BCR; or a public-law or
+    public-utility corporation or foundation granted the income-tax exclusion by DGII under LISR art. 6 and making loans.
+  * (g) `svEligibleSecuritiesInterest`: interest paid or accrued on securities issued and placed by the State or autonomous
+    official institutions, or by private entities through a primary public offering on an authorised stock exchange.
+  * (h) `svPublicWaterOrSewerage`: "DE SUMINISTRO DE AGUA, Y SERVICIO DE ALCANTARILLADO, PRESTADOS POR INSTITUCIONES PÚBLICAS".
+  * (i) `svPublicLandPassengerTransport`: "De transporte público terrestre de pasajeros".
+  * (j) `svPersonalInsurancePremium`: "SEGUROS DE PERSONAS, EN LO QUE SE REFIERE AL PAGO DE LAS PRIMAS";
+    `svReinsurance`: "LOS REASEGUROS EN GENERAL".
+  * (m) `svQualifiedRuralDomesticWater`: nonprofit potable water via a residential connection to a rural property
+    where one or more families reside, supplied by a listed, legally constituted provider with the declaration of
+    social interest under the ANDA tariff agreement.
 * No exemption for food, medicines, electricity, fuel or books in the Act: all taxed at 13 %.
+* **Arts. 22, 24, 28 and 55**: liability on business supplies; the small-trader exclusion “no tiene aplicación respecto de
+  sociedades e importadores”. For the company entity, itemized sales and deductible inputs determine net VAT; no
+  separate aggregate turnover input is required.
+* **Arts. 71 and 66**: `svOccasionalFixedAssetTransfer` attests a domestic transfer of title to tangible fixed or capital
+  property, “NO FORMAN PARTE DEL GIRO O ACTIVIDAD DEL CONTRIBUYENTE Y CARECEN DE HABITUALIDAD”. Supply
+  `svFixedAssetUseMonths` as completed months assigned to that asset class, not months since purchase. At 48 months
+  or more (“ANTES DE LOS CUATRO AÑOS DE ESTAR LOS BIENES AFECTADOS A DICHO ACTIVO” is the taxable exception)
+  the transfer is non-subject, not exempt or zero-rated. Exclude the non-subject sale from proration only if
+  `svNoAttributableInputCredit` asserts “NO EXISTEN CRÉDITOS FISCALES ATRIBUIBLES A LAS OPERACIONES NO SUJETAS”.
 
 **Excises (- the compilations are of August 2022 and later reforms were not checked (FT 6); Ministerio de Hacienda "Índice Legislativo" compilations, copy of 23 Aug 2022,
 reforms after August 2022 not checked):**
@@ -47,12 +75,147 @@ open TaxKernel TaxKernel.Global AmerCommon SvGlobal
 def vat : Vat :=
   { name := "Impuesto a la Transferencia de Bienes Muebles y a la Prestación de Servicios (IVA)", standard := 1300,
     classOf := fun gd => match gd with
-      | .health | .rent | .education | .financial | .water | .transport | .insurance => .exempt
+      | .health | .rent | .education | .financial | .water | .transport | .insurance | .recreation => .exempt
       | _ => .standard }
 
-def vatStatute : String := "D.L. 296/1992 art. 54 (13 %), art. 46 a), b), e), f), h), i), j) (exempt services); Asamblea consolidated text to D.L. 586/2026"
+inductive VatServiceRef where
+  | securitiesInterest
+  | ruralDomesticWater
+  deriving BEq
 
-def vatF : Family := vatFamily "Impuesto a la Transferencia de Bienes Muebles y a la Prestación de Servicios (IVA)" vat vatStatute .vat .central
+private def vatServiceRef (good : Good) (line : Lean.Json) : Option VatServiceRef :=
+  match good, strField line "sub" with
+  | .financial, "svEligibleSecuritiesInterest" => some .securitiesInterest
+  | .water, "svQualifiedRuralDomesticWater" => some .ruralDomesticWater
+  | _, _ => none
+
+def vatStatute (hasCulturalPerformance : Bool) (refs : List VatServiceRef) : String :=
+  "D.L. 296/1992 art. 54 (13 %), art. 46 a), b), e), f), h), i), j) (exempt services); Asamblea consolidated text to D.L. 586/2026"
+  ++ (if hasCulturalPerformance then "; art. 46 d): DGII-qualified and authorised public cultural performance" else "")
+  ++ (if refs.contains .securitiesInterest then "; art. 46 g): qualifying securities interest" else "")
+  ++ (if refs.contains .ruralDomesticWater then "; art. 46 m): qualifying nonprofit rural domestic potable water" else "")
+
+def qualifiedVatService (good : Good) (category : String) : Bool :=
+  match good with
+  | .health => category == "svQualifiedHealthProvider"
+  | .rent => category == "svResidentialLease"
+  | .recreation => category == "svQualifiedPublicCulturalPerformance"
+  | .education => category == "svAuthorizedEducation"
+  | .financial => category == "svEligibleDepositLoanInterest" || category == "svEligibleSecuritiesInterest"
+  | .water => category == "svPublicWaterOrSewerage" || category == "svQualifiedRuralDomesticWater"
+  | .transport => category == "svPublicLandPassengerTransport"
+  | .insurance => category == "svPersonalInsurancePremium" || category == "svReinsurance"
+  | _ => false
+
+def vatGood (good : Good) (line : Lean.Json) : Good :=
+  if vat.classOf good == .exempt && !qualifiedVatService good (strField line "sub") then .other else good
+
+def vatSpend (g : CanonGlobal) : List (Spend × Option VatServiceRef) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (spend, index) =>
+    let line := raw[index]?.getD Lean.Json.null
+    let good := vatGood spend.good line
+    ({ spend with good := good }, vatServiceRef good line)
+
+structure BusinessVatSupply where
+  supply : Supply
+  nonSubject : Bool
+  excludeFromProration : Bool
+  serviceRef : Option VatServiceRef
+
+def vatSupplies (supplies : List Supply) (raw : Array Lean.Json) : List BusinessVatSupply :=
+  supplies.zipIdx.map fun (supply, index) =>
+    let line := raw[index]?.getD Lean.Json.null
+    let assignedMonths := ((line.getObjVal? "svFixedAssetUseMonths").bind Lean.Json.getNat?).toOption.getD 0
+    let nonSubject := !supply.exported && strField line "good" == "other" &&
+      strField line "sub" == "svOccasionalFixedAssetTransfer" && decide (48 ≤ assignedMonths)
+    let good := vatGood supply.good line
+    { supply := { supply with good := good }, nonSubject := nonSubject,
+      excludeFromProration := nonSubject && boolField line "svNoAttributableInputCredit",
+      serviceRef := vatServiceRef good line }
+
+private def vatCompanyRaw (g : CanonGlobal) : Lean.Json :=
+  (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+
+def businessVatInputIssue (g : CanonGlobal) : Option String :=
+  let rawCompany := vatCompanyRaw g
+  let sales := arrField rawCompany "sales"
+  let inputs := arrField rawCompany "inputs"
+  let invalidList := fun key =>
+    match rawCompany.getObjVal? key with
+    | .error _ | .ok .null | .ok (.arr _) => false
+    | _ => true
+  let invalidNet := fun line : Lean.Json =>
+    match line.getObjVal? "net" with
+    | .ok (.num _) => false
+    | _ => true
+  let invalidExport := fun line : Lean.Json =>
+    match line.getObjVal? "export" with
+    | .error _ | .ok .null | .ok (.bool _) => false
+    | _ => true
+  let invalidText := fun (line : Lean.Json) key =>
+    match line.getObjVal? key with
+    | .error _ | .ok .null | .ok (.str _) => false
+    | _ => true
+  let invalidCategory := fun line => invalidText line "good" || invalidText line "sub"
+  if invalidList "sales" || invalidList "inputs" then
+    some "Business VAT is not calculated: sales and purchases must be lists when provided."
+  else if sales.any invalidNet || inputs.any invalidNet then
+    some "Business VAT is not calculated: each listed sale and purchase must include a numeric net amount."
+  else if sales.any invalidExport then
+    some "Business VAT is not calculated: a non-null export flag on a sale must be true or false."
+  else if sales.any invalidCategory || inputs.any invalidCategory then
+    some "Business VAT is not calculated: non-null good and sub fields on sales and purchases must be strings."
+  else none
+
+def vatCompany (g : CanonGlobal) : List BusinessVatSupply × List BusinessVatSupply :=
+  let rawCompany := vatCompanyRaw g
+  (vatSupplies g.company.sales (arrField rawCompany "sales"),
+    vatSupplies g.company.inputs (arrField rawCompany "inputs"))
+
+/-- Art. 64: represent the period balance exactly until reporting it in whole USD. -/
+def vatPeriodBalance (sales inputs : List BusinessVatSupply) : Option (Int × Int) :=
+  let debit := isum (sales.map fun line =>
+    if line.nonSubject || line.supply.exported then 0 else vat.rateOf line.supply.good * line.supply.net)
+  let credit := isum (inputs.map fun line =>
+    if line.nonSubject then 0 else vat.rateOf line.supply.good * line.supply.net)
+  let prorationBase := isum ((sales.filter fun line => !line.excludeFromProration).map (·.supply.net))
+  let taxable := isum ((sales.filter fun line => !line.nonSubject &&
+    (line.supply.exported || vat.classOf line.supply.good != .exempt)).map (·.supply.net))
+  if credit != 0 && ((decide (0 < taxable) && decide (prorationBase < taxable)) ||
+      (decide (taxable < 0) && decide (0 < prorationBase))) then none
+  else if prorationBase ≤ 0 then some (debit - credit, BP)
+  else some (debit * prorationBase - credit * taxable, BP * prorationBase)
+
+/-- The amount payable this period. Art. 67 carries excess credit forward, and arts. 76–77 give exporters
+separate credit and refund procedures; neither balance transfers nor refund claims are modelled here. -/
+def vatBusinessCharge (sales inputs : List BusinessVatSupply) : Option Charge := do
+  let salesTotal := isum (sales.map (·.supply.net))
+  let (balance, scale) ← vatPeriodBalance sales inputs
+  let domesticAndInputs := (sales.filter fun line => !line.supply.exported) ++ inputs
+  let applicableStatute := vatStatute
+    (domesticAndInputs.any (·.supply.good == .recreation)) (domesticAndInputs.filterMap (·.serviceRef))
+    ++ (if sales.any (·.nonSubject) || inputs.any (·.nonSubject) then
+      "; art. 71: qualifying occasional fixed-asset transfer is non-subject" else "")
+    ++ (if sales.any (·.excludeFromProration) then
+      "; art. 66: qualifying non-habitual sales without attributable input credit omitted from proration" else "")
+    ++ (if sales.any (·.supply.exported) then
+      "; arts. 74–75: sales reported as qualifying exports are zero-rated" else "")
+  let statute := if balance < 0 then
+    applicableStatute ++ "; arts. 67, 76–77: excess credit is not deducted beyond current debit; carryforward and refund claims not modelled"
+    else applicableStatute
+  return charge .vat vat.name salesTotal id (fun _ => divR .down (pos balance) scale) (event := "supplies")
+    (bearer := .consumer) (statute := statute)
+
+def vatF : Family :=
+  { name := vat.name, covers := [.vat], run := fun _ g _ =>
+      let classified := vatSpend g
+      let spend := classified.map Prod.fst
+      (if spend.isEmpty then []
+       else [vat.basketCharge spend (vatStatute (spend.any (·.good == .recreation)) (classified.filterMap Prod.snd))])
+      ++ (if g.entity == .company && !g.company.sales.isEmpty && (businessVatInputIssue g).isNone then
+        let (sales, inputs) := vatCompany g
+        (vatBusinessCharge sales inputs).toList else []) }
 
 def lines : List ExLine :=
   [{ good := .petrol, name := "Contribución de Conservación Vial (FOVIAL)", num := 20000, den := 378500, statute := "Ley del Fondo de Conservación Vial art. 26: US$ 0.20 per gallon" },
@@ -93,14 +256,44 @@ def svMatRule (kind : String) (w : List (VehicleAttr × Int × Int)) (bp : Int) 
 def svMat : List VehicleTax :=
   [svMatRule "car" [] 400 "categoría 2.1/2.2 (read as 4x2)", svMatRule "motorcycle" [(.engineCcm, -1, 250)] 100 "subcategoría 4.1 (hasta 250 cm3)",
    svMatRule "motorcycle" [(.engineCcm, 250, VehicleTax.noBound)] 800 "subcategoría 4.2 (más de 250 cm3)"]
+private def svMatExceedsCarCapacity (vehicle : Vehicle) : Bool :=
+  vehicle.kind == "car" && decide (9 < vehicle.seats)
+private def svMatFutureRegistration (year : Nat) (vehicle : Vehicle) : Bool :=
+  vehicle.newReg && decide (year < vehicle.firstRegYear)
+private def svMatRulesFor (year : Nat) (vehicle : Vehicle) : List VehicleTax :=
+  if svMatExceedsCarCapacity vehicle || svMatFutureRegistration year vehicle then [] else svMat
+private def svMatBadRegistrationFlag (raw : Lean.Json) : Bool :=
+  match raw.getObjVal? "registeredThisYear" with
+  | .error _ | .ok .null | .ok (.bool _) => false
+  | _ => true
+private def svMatValidVehicles (records : List (Vehicle × Lean.Json × String)) : List Vehicle :=
+  records.filterMap fun (vehicle, raw, _) => if svMatBadRegistrationFlag raw then none else some vehicle
+def svMatInputNotes (g : CanonGlobal) : List String :=
+  let records := vehicleRecords g
+  let valid := svMatValidVehicles records
+  (if valid.any (fun vehicle => vehicle.newReg && svMatExceedsCarCapacity vehicle) then
+    ["First-registration tax is not calculated for a vehicle reported as a car with more than nine seats. Its applicable vehicle class and tax are not established."]
+  else []) ++ (if valid.any (svMatFutureRegistration g.year) then
+    ["First-registration tax is not calculated for a vehicle reported as registered this year with a later first-registration year. Confirm the registration year and event."]
+  else []) ++ records.filterMap (fun (_, raw, path) =>
+    if svMatBadRegistrationFlag raw then
+      some s!"First-registration tax is not calculated for {path}: registeredThisYear must be true or false when non-null."
+    else none)
 def svMatF : Family :=
-  { name := "5200 Impuesto especial a la primera matrícula", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges svMat g (firstOnly := true) }
+  { name := "5200 Impuesto especial a la primera matrícula", covers := [.useOfGoods], run := fun _ g _ =>
+      (vehicleRecords g).zipIdx.filterMap fun ((vehicle, raw, _), index) =>
+        if svMatBadRegistrationFlag raw then none
+        else ((svMatRulesFor g.year vehicle).find? (·.computesIn g vehicle)).map (·.toChargeIn g vehicle index) }
 def svMatNotes (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown svMatName svMat g).isEmpty then ["5200 primera matrícula: a new vehicle lacks its price, cm3 or first-registration year (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && (v.firstRegYear != g.year || (v.kind != "car" && v.kind != "motorcycle"))) then ["5200 primera matrícula: imported or used vehicles (customs value plus duties), buses, goods and special vehicles not modelled (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && v.kind == "car") then ["5200 primera matrícula: cars read as 4x2 (4 %; 4x4 pay 6 %): lower bound"] else [])
+  let consistent := (svMatValidVehicles (vehicleRecords g)).filter fun vehicle => !svMatFutureRegistration g.year vehicle
+  let inCapacity := consistent.filter fun vehicle => !svMatExceedsCarCapacity vehicle
+  (if inCapacity.any (fun vehicle => svMat.any (·.selects g.year vehicle) &&
+      !svMat.any (·.computesIn g vehicle)) then ["5200 primera matrícula: a new vehicle lacks its price, cm3 or first-registration year (incomplete)"] else [])
+  ++ (if consistent.any (fun v => v.newReg && (v.firstRegYear != g.year || (v.kind != "car" && v.kind != "motorcycle"))) then ["5200 primera matrícula: imported or used vehicles (customs value plus duties), buses, goods and special vehicles not modelled (incomplete)"] else [])
+  ++ (if inCapacity.any (fun v => v.newReg && v.kind == "car") then ["5200 primera matrícula: cars read as 4x2 (4 %; 4x4 pay 6 %): lower bound"] else [])
+  ++ svMatInputNotes g
 def svMatAmt (v : Vehicle) : Int :=
-  match svMat.find? (·.computes 2025 v) with
+  match (svMatRulesFor 2025 v).find? (·.computes 2025 v) with
   | some t => t.amount 2025 v
   | none => -1
 
@@ -113,7 +306,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   svMatNotes g ++
-  when (g.consumption.any fun s => s.good == .health) "health services read as public or public-utility providers (exempt, art. 46 a)); private health services are taxed at 13 % (lower bound)"
+  when (g.consumption.any fun s => s.good == .health) "health services: art. 46 a) exemption requires sub=svQualifiedHealthProvider (public or public-utility institution qualified by DGII); ordinary VAT otherwise"
   ++ when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "fuel: FOVIAL only; COTRANS (US$ 0.10/gal, law not held) and the D.L. 225/2009 ad valorem (0-1 % by the barrel reference price) not charged (lower bound)"
   ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "other tobacco (puros 100 %, picado per gram) not charged"
   ++ when (g.consumption.any fun s => s.good == .spirits) "spirits at US$ 0.09 per % vol per litre (rum, vodka > 37 %); whisky, gin, liqueurs US$ 0.16 (upper rate not applied)"
@@ -121,8 +314,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 #guard vat.embedded { good := .clothing, amount := 1130 } == 130
 #guard vat.embedded { good := .food, amount := 1130 } == 130
-#guard vat.embedded { good := .rent, amount := 1130 } == 0
-#guard vat.embedded { good := .transport, amount := 1130 } == 0
+#guard vat.embedded { good := vatGood .rent Lean.Json.null, amount := 1130 } == 130
+#guard vat.embedded { good := vatGood .transport (Lean.Json.mkObj [("sub", .str "svPublicLandPassengerTransport")]), amount := 1130 } == 0
 -- 100 litres of petrol: FOVIAL 100 x 0.20 / 3.785 = 5.28
 #guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 120, quantity := 100000 } == 5
 -- 100 litres of beer at 5 % vol for US$ 300: 5 l pure x 9 = 45; 300 / 1.13 = 265, less 45 = 220, / 1.08 = 203, 8 % = 16

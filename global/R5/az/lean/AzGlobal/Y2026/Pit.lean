@@ -18,10 +18,10 @@ def table2 : Schedule := Schedule.ofList [(0, 300), (2500, 1000), (8000, 1400)]
 #guard table2.ticks 8000 = 625 * BP
 
 def monthTax (pub : Bool) (m : Int) : Int :=
-  if pub then AzTax.r AzTax.table1 (m - AzTax.smallExempt m) else AzTax.r table2 m
+  if pub then AzTax.r AzTax.table1 (m - AzTax.smallExempt m) else AzTax.r table2 (m - AzTax.smallExempt m)
 
-/- 1 000 manat a month, private sector: 2026 30; 2025 0. 10 000 a month: 2026 625 + 280 = 905; 2025 280. -/
-#guard monthTax false 1000 = 30 ∧ AzTax.monthTax false 1000 = 0
+/- 1 000 manat a month, private sector: 2026 24 after the 200 main-workplace exemption; 2025 0. 10 000 a month: 2026 625 + 280 = 905; 2025 280. -/
+#guard monthTax false 1000 = 24 ∧ AzTax.monthTax false 1000 = 0
 #guard monthTax false 10000 = 905 ∧ AzTax.monthTax false 10000 = 280
 #guard monthTax false 8000 = 625 ∧ AzTax.monthTax false 8000 = 0
 /- The state sector is unchanged. -/
@@ -50,9 +50,8 @@ def rentRate26 (c : Canon) : Int :=
 def out26 (c : Canon) : Out :=
   let pub := (c.str? "sector") == some "public"
   let rows := c.adults.map fun a =>
-    let m := divR .halfUp (pos a.wages) 12
-    let wageTax := if a.wages > 0 then 12 * monthTax pub m else 0
-    let soc := if a.wages > 0 then 12 * monthSoc26 pub m else 0
+    let wageTax := AzTax.annualWageTax pub table2 a.wages
+    let soc := AzTax.annualEmployeeSocial pub (if pub then AzTax.medical else medical26) a.wages
     (wageTax + AzTax.pct AzTax.entRate (pos a.selfEmployment), soc)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2))
@@ -79,18 +78,18 @@ def k26 : Country :=
 def evidence : String :=
   "employee medical 2 % band to 2 500 a month in the non-oil private sector (Law 725-IQ art. 15-10.1.2-1) and residential letting to individuals 10 % (art. 124.1), both from Law 297-VIIQD (A). Tax Code art. 101.1-1 as replaced by Law 297-VIIQD (9.12.2025), azerbaijan-law code/46948/madde-101.md @ 885cfb86c102: 2026 private non-oil wages 3 % to AZN 2 500 a month, 75 + 10 % to 8 000, 625 + 14 % above; employee premiums (social, unemployment, medical) not re-read for 2026 (2025 rates kept)"
 
-/- 12 000 a year in the private sector: 2026 tax 12 x 30 = 360 (2025: 0); premiums unchanged 12 x 111. -/
+/- 12 000 a year in the private sector: 2026 tax 12 x 24 = 288 after the main-workplace exemption (2025: 0); premiums unchanged 12 x 111. -/
 def h1 : Canon := { id := "z", adults := [{ wages := 12000 }] }
-/-: 36 000 a year (3 000 a month): premiums 12 x 7 lower in 2026; rent 10 000: 1 000 in 2026, 1 400 in 2025 -/
+/-: 36 000 a year (3 000 a month): premiums 12 x 7.5 lower in 2026 (annual whole-AZN output); rent 10 000: 1 000 in 2026, 1 400 in 2025 -/
 def h2 : Canon := { id := "z", adults := [{ wages := 36000 }] }
-#guard (k26.computeWith [] h2).employeeSocial + 84 = (AzTax.country.computeWith [] h2).employeeSocial
+#guard (k26.computeWith [] h2).employeeSocial + 90 = (AzTax.country.computeWith [] h2).employeeSocial
 def h3 : Canon :=
   { id := "z"
     adults := [{ wages := 0 }]
     rentalIncome := 10000
     raw := Lean.Json.mkObj [("rentTenant", Lean.Json.str "individual"), ("rentPropertyKind", Lean.Json.str "privateDwelling")] }
 #guard (k26.computeWith [] h3).incomeTax = 1000 ∧ (AzTax.country.computeWith [] h3).incomeTax = 1400
-#guard (k26.computeWith [] h1).incomeTax = 360 ∧ (AzTax.country.computeWith [] h1).incomeTax = 0
+#guard (k26.computeWith [] h1).incomeTax = 288 ∧ (AzTax.country.computeWith [] h1).incomeTax = 0
 #guard (k26.computeWith [] h1).employeeSocial = 12 * 111
 
 end AzGlobal.Y2026.Pit

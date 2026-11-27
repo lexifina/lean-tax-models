@@ -1,137 +1,59 @@
 import TaxKernel.World
+import UyTax.Basic
 
--- Copied from the vendored 1.x `UyTax/Basic.lean` (namespace UyTax26); only the
--- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
-# Uruguay 2025: IRPF (Titulo 7, Texto Ordenado 1996) Categoria II (trabajo) and Categoria I (capital); BPS, FONASA
+# Uruguay 2026: IRPF (Título 7, T.O. 2023), BPS montepío, FONASA, FRL (`UyTax26`)
 
-Dual income tax: labour income on the progressive art. 37 scale in BPC, capital income at proportional rates
-(art. 26). Sources (read 2026-11-20):
-* TO 1996 (DGI) Titulo 7 as kept up to date by IMPO, `https://www.impo.com.uy/bases/todgi1996/338-1996`
-  (arts. 26, 27, 33, 34, 35, 36, 37, 38; art. 37 wording of Ley 19.438 art. 168, art. 38 of Ley 20.124 art. 1).
-* BPC 2025 = $ 6.576 (Decreto No. 05/025 de 10.01.025, vigencia 01.01.025): DGI table "Base de Prestaciones y
-  Contribuciones (BPC)", gub.uy/direccion-general-impositiva/comunicacion/publicaciones/base-prestaciones-contribuciones-bpc
-  (official secondary: the decree itself is behind IMPO's login).
-* Ley 16.713 art. 181 (personal montepio 15 %), Ley 18.211 art. 61 (FONASA 3 / 4,5 / 6 %): Global law
-  uruguay/national/acts (in force 2025-06-30), official text IMPO.
-
-* D9 review (2026-11-20): Ley 19.689 (D.O. 08/11/2018) art. 17: "La tasa de aportacion al Fondo de Reconversion
-  Laboral, a partir del 1 de enero de 2019, se establece para empleadores, trabajadores y Estado en un 0,10% ...
-  calculado sobre las asignaciones computables gravadas por contribuciones especiales de seguridad social" (IMPO,
-); deductible for the IRPF: Titulo 7 art. 38 B) "Los aportes ... al Fondo de
-  Reconversion Laboral". Input `"uyFrl": false` restores the pre-review model (no FRL).
-
-Unit: the individual (art. 37 A); the nucleo familiar elections (art. 37 B, C) are not modelled.
+2026 statutory parameters (all):
+* BPC 2026 = $ 6.864 from 01.01.2026 (`Decreto Nº 11/026 de 20.01.026`, DGI BPC table `dgi_bpc.html`,
+  SHA-256 `823da4b416877417d9a21914865288917f304a36ad39be93a14d60ec6e08bf28`; BPS `bps_valores_hist_id20_bpc.html`,
+  SHA-256 `6500adea879454b83a4a1fd0cabaa881264d012dc8fe250fd054a79b563e5411`).
+* BPS personal jubilatorio monthly ceiling (`Topes Art. 7º y 8º Ley 16.713 - C` / `Niveles Art. 22 Ley 20.130 - B`):
+  Febrero/2026 = $ 288.836/month ($ 3.466.032/year), `bps_valores_hist_id12_tope_c.html`
+  (SHA-256 `de0e2caf51c7a0b1047cdee7a5ac34482e93e426b953c496f9eaa9f2cd38a6d0`) and `bps_valores_hist_id36_nivel_b.html`
+  (SHA-256 `ae6c9346ab725291e4c3c76d1a5f14b1dccb0d17cae988050cb593d10ee734d7`).
+* FONASA personal rates (3 % / 4,5 % / 6 % under Ley 18.211 art. 61 + 2 % dependent-spouse surcharge under
+  Ley 18.211 art. 66, Decreto 2/008 art. 20, Decreto 318/010 arts. 1, 8, 9) and FRL 0,10 % (Ley 19.689 art. 17)
+  in force unchanged in 2026 (`bps_tasas_fonasa_10314.html`, `bps_tributacion_24270.pdf`).
 -/
 
 namespace UyTax26
-open TaxKernel
+open TaxKernel Lean
 
--- Y2026: BPC from 01.01.2026 = $ 6.864 (BPS valores table, pit, A; the 2026 decree number not read)
-/-- BPC 2026 (Y2026 copy). -/
+/-- Decreto 11/026 (DGI BPC table): BPC from 01.01.2026 = $ 6.864. -/
 def bpc : Int := 6864
+def montepioMonthlyCap : Int := 288836
+def montepioAnnualCap : Int := 12 * montepioMonthlyCap
 
-/-- Art. 37 A (Ley 19.438 art. 168): "Hasta el MNIG de 84 BPC Exento; Mas del MNIG y hasta 120 BPC 10%; Mas de 120 BPC
-y hasta 180 BPC 15%; ... 180-360 24%; 360-600 25%; 600-900 27%; 900-1.380 31%; Mas de 1.380 BPC 36%". -/
-def art37AUnits : List (Int × Int) :=
-  [(0, 0), (84, 1000), (120, 1500), (180, 2400), (360, 2500), (600, 2700), (900, 3100), (1380, 3600)]
+def art37AUnits : List (Int × Int) := UyTax.art37AUnits
 def scaleA : Schedule := Schedule.ofUnits art37AUnits .halfUp 1 bpc
 
-/-- Art. 38 D: "20 BPC (veinte Bases de Prestaciones y Contribuciones) anuales por hijo" (minor children). -/
-def childDeductionBPC : Int := 20
-/-- Art. 38 penultimate paragraph: "la tasa del 14% ... si sus ingresos nominales anuales son iguales o inferiores a
-180 BPC ... y la tasa de 8% (ocho por ciento) para los restantes casos". -/
-def deductionRateLow : Int := 1400
-def deductionRateHigh : Int := 800
-def deductionRateLimitBPC : Int := 180
-/-- Art. 34: "se deducira del monto total de los ingresos un 30% (treinta por ciento) en concepto de gastos". -/
-def selfEmployedExpenseRate : Int := 3000
-/-- Ley 16.713 art. 181: "la tasa de aportacion personal jubilatoria (montepio) ... sera del 15% (quince por ciento)". -/
-def montepioRate : Int := 1500
-/-- Ley 18.211 art. 61: 6 % above 2,5 BPC a month with children under 18, 4,5 % above without, 3 % at or below. -/
-def fonasaChildren : Int := 600
-def fonasaNoChildren : Int := 450
-def fonasaLow : Int := 300
-/-- 2,5 BPC a month, in tenths of a BPC. -/
-def fonasaLimitTenthsBPC : Int := 25
-/-- Ley 19.689 art. 17: FRL 0,10 % of the wage (workers' share), from 1 January 2019. -/
-def frlRate : Int := 10
-/-- Art. 26 B: dividends of IRAE taxpayers 7 %; "Restantes rentas 12%" (used for interest and rent: see notes). -/
-def dividendRate : Int := 700
-def otherCapitalRate : Int := 1200
+def fonasaRate (monthlyWage : Int) (children : Bool) (depSpouse : Bool := false) : Int :=
+  UyTax.fonasaRateFor bpc monthlyWage children depSpouse
 
-def fonasaRate (monthlyWage : Int) (children : Bool) : Int :=
-  if monthlyWage * 10 ≤ fonasaLimitTenthsBPC * bpc then fonasaLow
-  else if children then fonasaChildren else fonasaNoChildren
-
-structure Person where
-  labour : Int
-  taxBefore : Int
-  montepio : Int
-  fonasa : Int
-  frl : Int
-  childDed : Int
-  deductions : Int
-  deductionRate : Int
-  credit : Int
-  irpf : Int
-  deriving Repr
-
-/-- Categoria II for one person; `childShareTenths` = this person's share of the art. 38 D deduction (10 = whole). -/
-def person (wage se : Int) (nKids : Nat) (childShareTenths : Int) (useFrl : Bool := true) : Person :=
-  let labour := pos wage + (pos se - divR .down (pos se * selfEmployedExpenseRate) BP)
-  let taxBefore := scaleA.tax { mode := .halfUp, step := 1 } labour
-  let montepio := divR .halfUp (pos wage * montepioRate) BP
-  let fonasa := if wage > 0 then divR .halfUp (pos wage * fonasaRate (wage / 12) (nKids > 0)) BP else 0
-  let frl := if useFrl then divR .halfUp (pos wage * frlRate) BP else 0       -- art. 38 B): deductible
-  let childDed := divR .down (childDeductionBPC * bpc * (nKids : Int) * childShareTenths) 10
-  let deductions := montepio + fonasa + frl + childDed
-  let rate := if labour ≤ deductionRateLimitBPC * bpc then deductionRateLow else deductionRateHigh
-  let credit := divR .halfUp (deductions * rate) BP
-  { labour, taxBefore, montepio, fonasa, frl, childDed, deductions, deductionRate := rate, credit,
-    irpf := pos (taxBefore - credit) }
+def person (wage se : Int) (nKids : Nat) (childShareTenths : Int) (useFrl : Bool := true)
+    (depSpouse : Bool := false) (mandatoryBonus : Int := 0) : UyTax.Person :=
+  UyTax.personFor bpc montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
 
 def out (c : Canon) : Out :=
-  let n := c.adults.length
-  let kids := c.childrenUnder 18
-  let share : Int := if n == 2 then 5 else 10
-  let useFrl := (c.bool? "uyFrl").getD true
-  let ps := c.adults.map fun a => person a.wages a.selfEmployment kids share useFrl
-  let labourTax := sumInts (ps.map (·.irpf))
-  let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
-  let intTax := divR .halfUp (pos c.interest * otherCapitalRate) BP
-  let rentTax := divR .halfUp (pos c.rentalIncome * otherCapitalRate) BP
-  let unsup :=
-    ["aguinaldo (SAC) and salario vacacional taxed at a proportional rate (art. 36 inc. 2, 37 last inc.) not separated: all wages enter the scale",
-     "montepio 15 % applied without the cap of Ley 20.130 art. 22 ($ 215.179 at the law's base date, 2026 value not reached); FONASA spouse surcharge not modelled",
-     "nucleo familiar elections (art. 37 B/C) not modelled; child deduction shared equally between two parents (art. 38: shared in equal parts when the parents agree)"] ++
-    (if c.adults.any (·.pension != 0) then ["pensions: taxed by the IASS (Ley 18.314), not by the IRPF: not modelled"] else []) ++
-    (if c.interest != 0 then ["interest: art. 26 A rates depend on currency and term (0,5 % to 12 %); 12 % ('restantes rentas') applied"] else []) ++
-    (if c.rentalIncome != 0 then ["rent: art. 26 B 12 % on gross rent (deductible costs and the art. 27 J exemption below 40 BPC not modelled)"] else []) ++
-    (if c.capitalGains != 0 then ["capitalGains: incrementos patrimoniales (arts. 20-24, 12 %) not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 34 30 % deduction applied; IRAE option and BPS contributions of non-dependents not modelled"] else [])
-  Out.make c "UY" "UYU" labourTax
-    (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
-    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl))
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.labour))),
-                Out.d "taxBeforeCredits" (sumInts (ps.map (·.taxBefore))),
-                Out.d "deductionsBase" (sumInts (ps.map (·.deductions))),
-                Out.d "deductionCredit" (sumInts (ps.map (·.credit))),
-                Out.d "montepio" (sumInts (ps.map (·.montepio))), Out.d "fonasa" (sumInts (ps.map (·.fonasa))),
-                Out.d "frl" (sumInts (ps.map (·.frl))),
-                Out.d "bpc" bpc])
-    (unsupported := unsup)
+  UyTax.out { c with year := 2026 }
 
 def country : Country :=
   { code := "UY", name := "Uruguay (IRPF Categorias I y II; BPS montepio, FONASA)", currency := "UYU", year := "2026",
     compute := out }
 
--- Y2026: guards at BPC 6.864
-/- Art. 37 A at BPC 6.864: 84 BPC = 576.576 exempt; the next 36 BPC at 10 %. -/
+/- Art. 48 A at BPC 6.864: 84 BPC = 576.576 exempt; the next 36 BPC at 10 %. -/
 #guard scaleA.tax { mode := .halfUp, step := 1 } (84 * bpc) == 0
 #guard scaleA.tax { mode := .halfUp, step := 1 } (120 * bpc) == 24710
 
-/- D9 review: FRL 0,10 % of 1.000.000 = 1.000; deducted at the art. 38 rate; `uyFrl := false` gives the old person. -/
+/- BPS jubilatorio cap 2026: 12 * 288.836 = 3.466.032 -> max montepio = 519.905; below cap unchanged. -/
+#guard (person 4000000 0 0 10).montepio == 519905
+#guard (person 1000000 0 0 10).montepio == 150000
+
+/- Mandatory bonus proportional rate (T.O. 2023 Título 7 arts. 47-49): 780.000 regular + 65.000 bonus -> 3.655 in 2026. -/
+#guard (person 780000 0 0 10 true false 65000).irpf == 3655
+
+/- D9 review: FRL 0,10 % of 1.000.000 = 1.000; deducted at the art. 49 rate; `uyFrl := false` gives the old person. -/
 #guard (person 1000000 0 0 10).frl == 1000 ∧ (person 1000000 0 0 10 false).frl == 0
 #guard (person 1000000 0 0 10).deductions == (person 1000000 0 0 10 false).deductions + 1000
 

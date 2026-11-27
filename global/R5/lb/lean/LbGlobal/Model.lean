@@ -6,19 +6,26 @@ import LbGlobal.Social
 import LbGlobal.Payroll
 import LbGlobal.Transfers
 import LbGlobal.Other
-import LbGlobal.Y1Property4
+import LbGlobal.Property
+import LbGlobal.CapitalIncome
+import LbGlobal.Vehicles
+import LbGlobal.Records
 
-/-! # Lebanon: kernel-2.0 model (generated from the family modules; DESIGN.md §6) -/
+/-! # Lebanon: kernel-2.0 model (consumption/excise, corporate, social employee & employer, transfers, property, Title III capital income, vehicles, stamp & betting duties) -/
 
 namespace LbGlobal
 open TaxKernel TaxKernel.Global
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ socialUnsupported g ++ payrollUnsupported g ++ transfersUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  consumptionUnsupported g ++ corporateUnsupported g ++ socialUnsupported g ++ payrollUnsupported g
+    ++ transfersUnsupported g ++ builtPropertyUnsupported g ++ vehiclesUnsupported g ++ recordsUnsupported g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry LbTax.country) with
-    families := [consumption, corporate, social, transfers] ++ [LbGlobal.Y1Property4.family25], unsupported := fun a g => unsupported a g ++ LbGlobal.Y1Property4.notes25 g, absent := otherAbsent,
-    notes := ["Lebanon 2025, kernel 2.0 (global/R5/lb); statutes cited per charge"] }
+    families := [consumption, corporate, socialEmployee, social, transfers, capitalIncome, builtProperty, vehiclesFamily, recordsFamily],
+    unsupported := unsupported,
+    absent := otherAbsent,
+    notes := ["Lebanon 2025, kernel 2.0 (global/R5/lb); primary statutes cited per charge"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

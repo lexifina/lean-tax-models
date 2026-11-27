@@ -7,7 +7,9 @@ import TaxKernel.Global2
 /-!
 # TN: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Tunisia, Code de l'IRPP et de l'IS: household `dividends`: retenue à la source libératoire of 10 % (art. 19 bis, art. 52 I d); household `interest` on deposits and securities: retenue libératoire of 20 % for individuals (art. 52 I a).
+Tunisia, Code de l'IRPP et de l'IS (DGELF July 2025; unchanged by LF 2026 Loi 2025-17):
+- household `dividends`: retenue à la source libératoire of 10 % (art. 29 II (a)/(c), II bis; art. 52-I-c bis; art. 52-II-1), deductible/refundable (0 net tax) for natural persons whose annual distributed income does not exceed 10,000 TND (art. 52-II-1 para. 7; DGI Note commune n° 14/2018);
+- household `interest` (`revenus de capitaux mobiliers`, arts. 34, 35): folded into `TnTax/Basic.lean` global taxable income (art. 39 I, art. 44 I progressive barème + 0.5 % CSS), since the 20 % art. 52-I-c WHT is final only for non-residents (art. 52-II-1) and creditable/refundable for residents (art. 54 I).
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -72,12 +74,22 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Code IRPP-IS art. 52-I-c bis & art. 52-II-1 para. 7 (DGI NC 14/2018): 10 % final tax per natural person
+whose annual distributed income exceeds 10,000 TND; deductible/refundable (0 net tax) at or below 10,000 TND. -/
+def dividendTax (g : CanonGlobal) (x : Int) : Int :=
+  isum ((split g x).map fun (_, y) => if y > 10000 then pct 1000 y else 0)
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "Retenue à la source libératoire sur les dividendes (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Code de l'IRPP et de l'IS art. 19 bis, 52 I d (10 %)")] else []) else [])
-  ++ (if true then (let x := h.interest + isum ((g.incomes.filter (·.kind == .interest)).map (·.amount)); if 0 < x then [charge .pit "Retenue à la source libératoire sur les intérêts (20 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 2000 y) (event := "household interest") (statute := "Code de l'IRPP et de l'IS art. 52 I a (20 %, libératoire for individuals)")] else []) else [])
+  let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount))
+  let t := dividendTax g x
+  if 0 < t then
+    [charge .pit "Retenue à la source libératoire sur les dividendes (10 %)" x pos (fun _ => t)
+      (event := "household dividends")
+      (statute := "Code de l'IRPP et de l'IS art. 29 II (a)/(c), II bis, art. 52-I-c bis (10 %), art. 52-II-1 (libératoire; imputable/restituable si ≤ 10 000 TND/an par personne; DGI NC 14/2018)")]
+  else []
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -100,7 +112,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent, .interest] g (m.route g), families := m.families ++ [family m] }
 
 -- base: TnGlobal.dated
 def before : DatedModel := TnGlobal.dated

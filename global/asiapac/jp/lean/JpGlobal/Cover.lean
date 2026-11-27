@@ -28,7 +28,19 @@ family books nothing. Tax year 2025 (calendar) for the 2025 key, 2026 for the 20
   the life when fully elapsed), at least 2 years; 租税特別措置法 41条の4の3: the part of a real-estate loss from
   depreciation of a used building abroad computed that way is disregarded. `incomes[]` kind `rentalBuilding` (`cost`,
   `lifeYears`, `elapsedYears`, `used`, `foreign`, `rent`).
-**National pension and health insurance** (household flag `nationalInsurance`): 国民年金法 87条: monthly premium
+**Shinjuku national health insurance**: household `nhiShinjukuAssessment` supplies complete final statutory
+full fiscal-year census, prior-year income and unchanged fiscal categories. Other premium reliefs must be absent,
+or final `maternityRelief` / `unemploymentRelief` records with statutory qualification, evidence, date basis,
+unadjusted additive salary records, compatible relief declarations and timely assessment confirmed.
+新宿区国民健康保険条例14–19-5/24-6・付則3 applies actual FY2025/2026 rates, separate household component caps,
+lowincome and preschool relief, and FY2026 child-support fees/cohorts. Continuous former members include
+recognized65–74 later-elder insured (高齢者医療確保法50(2), 国保法6(8), ordinance19-2); final statutory
+regional-union disability recognition is required in addition to continuity/census facts. Complete statutory separation
+records can supply prior-year salary income for the30% substitution (Order29-7-2/ordinance19-3), with original
+aggregate-income and earner predicates preserved. Explicit no-adjustment/loss-interaction facts are required;
+only a whole active or inactive fiscal year is computed, with maternity when stated. This is an annual premium assessment;
+calendar payments, deductible payments and changing eligibility require separate records.
+**National pension and legacy health-insurance rate inputs** (household flag `nationalInsurance`): 国民年金法 87条: monthly premium
 16,980円 (FY2024), 17,510円 (FY2025), 17,920円 (FY2026) for adults 20-59 who are not insured employees (厚生年金保険法
 12条: monthly wage under 88,000円) and not dependent spouses (国民年金法 7条 1項 3号; 健康保険法 3条 7項: annual income
 under 130万); 国民健康保険 (国民健康保険法 76条, 地方税法 703条の4) at the municipality's income rate `nhiIncomeRateBp`
@@ -42,8 +54,11 @@ parent or child (18条, `relation`); spouse credit (19条の2) up to 1億6,000�
 land (租税特別措置法 69条の4): 80 % off up to 330 m² for a home site, 400 m² business, 50 % off up to 200 m² rented
 (`homeLandValue`, `homeLandM2`, `landUse`). Condominium units: statutory value at least 60 % of `marketValue` (財産評価
 基本通達, 2024 区分所有補正, `condominium`). Gifts: 租税特別措置法 70条の2の2 (education funds in trust to a lineal
-descendant under 30, up to 1,500万, made by 31 March 2026) and 70条の2の3 (marriage and childcare, up to 1,000万, by 31
-March 2025) (`educationTrust`, `weddingTrust`, `date`). 相続税法 1条の3, 1条の4: assets abroad given to a recipient
+descendant, contract age under30 and additional-receipt age under30, up to 1,500万, made by31March2026) and
+70条の2の3 (marriage and childcare, up to1,000万, by31March2027) (`educationTrust`, `weddingTrust`, `date`).
+Both receipt kinds require explicit managed-gift contract, income, prior-pool, declared amount and complete annual
+assessment facts; the selector alone supplies none of them. `educationFundLifecycle` supplies final statutory
+termination/funding/cohort/expenditure/prior-inheritance records for separate annual assessment. 相続税法 1条の3, 1条の4: assets abroad given to a recipient
 abroad are outside the tax only if the recipient has had no domicile in Japan for 10 years (or is not a national) and
 the donor has had none for 10 years (`foreignAsset`, `recipientYearsAbroad`, `recipientNational`, `donorYearsAbroad`).
 **Companies**: 租税特別措置法 59条の3 (innovation box, fiscal years from 1 April 2025): 30 % of the income from
@@ -147,7 +162,323 @@ def dependentSpouse (g : CanonGlobal) (i : Nat) (a : Json) : Bool :=
   boolField (hhRaw g) "married" && i == 1 && insuredEmployee ((adults g).getD 0 Json.null)
     && intField a "wages" + intField a "selfEmployment" < 1300000
 
-def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
+/-! ## 新宿区: annual municipal premium
+source ledger LAW_NHI_REVIEW.md. Subnationalplace 東京都・新宿区.
+FY2025/2026 ordinance14–19-5/24-6 and Supplement3; NHIAct76/81/110-2; CareAct9.
+Complete final statutory census/income/category records for full fiscalyear only.
+Final maternity records may be supplied; qualification, evidence, effective date basis,
+timeliness and one annual period per insured are input facts. Other premium reliefs
+and changing membership require further records and rules.
+Fiscal assessment does not establish calendar cash payments or their tax deduction. -/
+
+def nhiShinjukuRaw (g : CanonGlobal) : Json :=
+  ((hhRaw g).getObjVal? "nhiShinjukuAssessment").toOption.getD Json.null
+
+def nhiShinjukuPresent (g : CanonGlobal) : Bool :=
+  ![Json.null, Json.mkObj [], toJson ([] : List Json), toJson false,
+    toJson (0 : Int), toJson ""].contains (nhiShinjukuRaw g)
+
+def nhiShinjukuFlags : List String :=
+  ["fullFiscalYearMembershipAndCensusConfirmed", "unchangedFiscalCategoriesConfirmed",
+   "completePriorYearStatutoryIncomeRecordsConfirmed", "otherPremiumReliefsAbsentConfirmed",
+   "annualFiscalAssessmentOnlyConfirmed"]
+
+def nhiShinjukuBool (p : Json) (k : String) : Bool :=
+  (p.getObjValAs? Bool k).isOk
+
+def nhiShinjukuInt (p : Json) (k : String) : Bool :=
+  (p.getObjValAs? Int k).isOk
+
+def nhiShinjukuMemberValid (p : Json) : Bool :=
+  let insured := boolField p "insured"
+  let former := boolField p "continuousFormerMember"
+  let category := strField p "fiscalCategory"
+  let id := strField p "memberId"
+  !id.isEmpty && ["insured", "continuousFormerMember", "head"].all (nhiShinjukuBool p) &&
+    ["incomeForAssessment", "aggregateIncomeForBasicAllowance", "incomeForLowIncomeAssessment"].all (nhiShinjukuInt p) &&
+    nhiShinjukuBool p "qualifyingSalaryOrPensionIncome" &&
+    !(insured && former) &&
+    -- 高齢者医療確保法50(2)「六十五歳以上七十五歳未満…認定を受けた」;
+    -- NHIAct6(8) excludes recognized later-elder insured from current NHI.
+    !(insured && (p.getObjValAs? Bool "laterElderDisabilityRecognitionConfirmed").toOption == some true) &&
+    (if insured then ["preschool", "under18", "adultUnder40", "care40to64", "adult65to74"].contains category
+     else if former then category == "former75plus" ||
+       (category == "former65to74" &&
+        (p.getObjValAs? Bool "laterElderDisabilityRecognitionConfirmed").toOption == some true)
+     else boolField p "head" && category == "headOtherInsurance")
+
+/-- Annual maternity records: both-year ordinance19-5/24-6 and NHIRegulation
+FY2025 32-10-2 / FY2026 32-10-3. Final qualification, evidence, notice basis,
+timely assessment (Act110-2), and one annual period per insured remain input facts. -/
+def nhiShinjukuMaternityRaw (p : Json) : Json :=
+  (p.getObjVal? "maternityRelief").toOption.getD Json.null
+
+def nhiShinjukuMaternityPresent (p : Json) : Bool :=
+  ![Json.null, Json.mkObj [], toJson ([] : List Json), toJson false,
+    toJson (0 : Int), toJson ""].contains (nhiShinjukuMaternityRaw p)
+
+def nhiShinjukuMaternityDate (r : Json) : String :=
+  if strField r "dateBasis" == "expectedBeforeBirthNotification" then
+    strField r "expectedBirthDate" else strField r "actualBirthDate"
+
+def nhiShinjukuMaternityDateValid (r : Json) : Bool :=
+  let xs := (nhiShinjukuMaternityDate r).splitOn "-"
+  let ys := (xs[0]?).getD ""
+  let ms := (xs[1]?).getD ""
+  let ds := (xs[2]?).getD ""
+  let y := ys.toNat?.getD 0
+  let m := ms.toNat?.getD 0
+  let day := ds.toNat?.getD 0
+  let days := if m == 2 then (if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) then 29 else 28)
+    else if [4,6,9,11].contains m then 30 else 31
+  xs.length == 3 && ys.length == 4 && ms.length == 2 && ds.length == 2 &&
+    decide (0 < y && 1 <= m && m <= 12 && 1 <= day && day <= days)
+
+/-- Both-year Order29-7-2 and ward19-3/24-5. Final ordinary entitlement,
+event-date reason/age, notice/evidence and unadjusted prior salary records are facts.
+Salary adjustments and loss interactions are expressly outside this branch. -/
+def nhiShinjukuUnemploymentRaw (p : Json) : Json :=
+  (p.getObjVal? "unemploymentRelief").toOption.getD Json.null
+
+def nhiShinjukuUnemploymentPresent (p : Json) : Bool :=
+  ![Json.null, Json.mkObj [], toJson ([] : List Json), toJson false,
+    toJson (0 : Int), toJson ""].contains (nhiShinjukuUnemploymentRaw p)
+
+def nhiShinjukuSeparationDateValid (r : Json) : Bool :=
+  nhiShinjukuMaternityDateValid (Json.mkObj [
+    ("dateBasis", toJson "actualAfterBirthNotification"),
+    ("actualBirthDate", toJson (strField r "separationDate"))])
+
+/-- Ward19: 「…となつた日の属する月から、月割」. Order29-7-2(2):
+「離職の日の翌日の属する年度の翌年度の末日まで」. -/
+def nhiShinjukuUnemploymentMonths (yr : Nat) (r : Json) : Int :=
+  let xs := (strField r "separationDate").splitOn "-"
+  let y := ((xs[0]?).getD "").toInt?.getD 0
+  let m := ((xs[1]?).getD "").toInt?.getD 0
+  let day := ((xs[2]?).getD "").toInt?.getD 0
+  let days := if m == 2 then (if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) then 29 else 28)
+    else if [4,6,9,11].contains m then 30 else 31
+  let first := y * 12 + m + (if day == days then 1 else 0)
+  let nextFiscalYear := (first - 4) / 12
+  let last := nextFiscalYear * 12 + 27
+  pos (min last ((yr : Int) * 12 + 15) - max first ((yr : Int) * 12 + 4) + 1)
+
+def nhiShinjukuUnemploymentValid (p : Json) : Bool :=
+  let relief := nhiShinjukuUnemploymentRaw p
+  let records := JpGlobal.Cover.jArr relief "records"
+  let people := JpGlobal.Cover.jArr p "members"
+  let yr := (intField p "fiscalYear").toNat
+  (p.getObjValAs? Bool "otherPremiumReliefsAbsentConfirmed").toOption == some false &&
+    ["completeStatutorySeparationAndIncomeRecordsConfirmed", "timelyEffectiveAssessmentChangeConfirmed",
+     "unadjustedPriorYearIncomeRecordsConfirmed", "nonMaternityAndUnemploymentPremiumReliefsAbsentConfirmed"].all
+      (fun k => (relief.getObjValAs? Bool k).toOption == some true) &&
+    (relief.getObjValAs? Bool "nonUnemploymentPremiumReliefsAbsentConfirmed").toOption ==
+      some (!nhiShinjukuMaternityPresent p) &&
+    !records.isEmpty && records.all (fun r =>
+      ["ageAtSeparation", "salaryIncomeBeforeRelief", "incomeCalendarYear", "officialReasonCode"].all (nhiShinjukuInt r) &&
+      ["ordinaryBenefitEntitlementConfirmed", "statutoryReasonQualificationAtSeparationConfirmed",
+       "statutoryAgeAtSeparationConfirmed", "effectiveMunicipalNoticeAndEvidenceConfirmed",
+       "incomeAdjustmentsAndLossInteractionsAbsentConfirmed", "singleQualificationPeriodAndNoOverlapConfirmed"].all
+        (fun k => (r.getObjValAs? Bool k).toOption == some true) &&
+      -- Official ward 「離職日時点で65歳未満」; ordinary entitlement excludes high-age benefits.
+      decide (0 ≤ intField r "ageAtSeparation" && intField r "ageAtSeparation" < 65 &&
+        0 ≤ intField r "salaryIncomeBeforeRelief" && intField r "incomeCalendarYear" == (yr : Int) - 1) &&
+      ((strField r "qualification" == "specialRecipient" &&
+        [11,12,21,22,31,32].contains (intField r "officialReasonCode")) ||
+       (strField r "qualification" == "specialReasonSeparating" &&
+        [23,33,34].contains (intField r "officialReasonCode"))) &&
+      nhiShinjukuSeparationDateValid r &&
+      (nhiShinjukuUnemploymentMonths yr r == 0 || nhiShinjukuUnemploymentMonths yr r == 12) &&
+      people.any (fun m => (boolField m "insured" || boolField m "continuousFormerMember") &&
+        strField m "memberId" == strField r "memberId" &&
+        decide (intField m "incomeForAssessment" ≥ intField r "salaryIncomeBeforeRelief" &&
+          intField m "incomeForLowIncomeAssessment" ≥ intField r "salaryIncomeBeforeRelief"))) &&
+    (records.map (strField · "memberId")).eraseDups.length == records.length
+
+/-- Salary only: 「同条第2項…100分の30」. Preserve tenths, other income,
+the original 合計所得 allowance selector and original earner census predicates. -/
+def nhiShinjukuSalaryReductionTenths (p : Json) (m : Json) : Int :=
+  if !nhiShinjukuUnemploymentValid p then 0 else
+  let r := ((JpGlobal.Cover.jArr (nhiShinjukuUnemploymentRaw p) "records").find? fun r =>
+    strField r "memberId" == strField m "memberId").getD Json.null
+  if nhiShinjukuUnemploymentMonths (intField p "fiscalYear").toNat r == 12 then
+    intField r "salaryIncomeBeforeRelief" * 7 else 0
+
+def nhiShinjukuMaternityValid (p : Json) : Bool :=
+  let relief := nhiShinjukuMaternityRaw p
+  let records := JpGlobal.Cover.jArr relief "records"
+  let people := JpGlobal.Cover.jArr p "members"
+  (p.getObjValAs? Bool "otherPremiumReliefsAbsentConfirmed").toOption == some false &&
+    ["completeStatutoryMaternityRecordsConfirmed", "timelyEffectiveAssessmentChangeConfirmed"].all
+      (fun k => (relief.getObjValAs? Bool k).toOption == some true) &&
+    (if nhiShinjukuUnemploymentPresent p then
+       (relief.getObjValAs? Bool "nonMaternityPremiumReliefsAbsentConfirmed").toOption == some false &&
+       nhiShinjukuUnemploymentValid p
+     else (relief.getObjValAs? Bool "nonMaternityPremiumReliefsAbsentConfirmed").toOption == some true) &&
+    !records.isEmpty && records.all (fun r =>
+      nhiShinjukuBool r "multiplePregnancy" &&
+      ["qualifyingChildbirthConfirmed", "statutoryNoticeOrMunicipalConfirmationComplete",
+       "referenceDateBasisLegallyEffectiveConfirmed", "singleAnnualPeriodAndNoOverlapConfirmed"].all
+        (fun k => (r.getObjValAs? Bool k).toOption == some true) &&
+      ["expectedBeforeBirthNotification", "actualAfterBirthNotification",
+       "actualAfterBirthMunicipalConfirmation"].contains (strField r "dateBasis") &&
+      nhiShinjukuMaternityDateValid r &&
+      people.any (fun m => boolField m "insured" &&
+        strField m "memberId" == strField r "memberId")) &&
+    (records.map (strField · "memberId")).eraseDups.length == records.length
+
+/-- Ordinance19-5(1): 「前月(多胎妊娠の場合には、3月前)…翌々月」;
+「当該年度に属する月数」. Fiscal year is April through following March. -/
+def nhiShinjukuMaternityMonths (yr : Nat) (r : Json) : Int :=
+  let xs := (nhiShinjukuMaternityDate r).splitOn "-"
+  let y := ((xs[0]?).getD "").toInt?.getD 0
+  let m := ((xs[1]?).getD "").toInt?.getD 0
+  let first := y * 12 + m - (if boolField r "multiplePregnancy" then 3 else 1)
+  let last := y * 12 + m + 2
+  let fiscalFirst := (yr : Int) * 12 + 4
+  let fiscalLast := (yr : Int) * 12 + 15
+  pos (min last fiscalLast - max first fiscalFirst + 1)
+
+def nhiShinjukuFacts (yr : Nat) (g : CanonGlobal) : Bool :=
+  let p := nhiShinjukuRaw g
+  let people := JpGlobal.Cover.jArr p "members"
+  !g.companyOnly && g.year == yr && (yr == 2025 || yr == 2026) && nhiShinjukuInt p "fiscalYear" &&
+    intField p "fiscalYear" == (yr : Int) &&
+    strField p "prefecture" == "東京都" && strField p "municipality" == "新宿区" &&
+    strField p "levyType" == "premium" &&
+    (nhiShinjukuFlags.filter (· != "otherPremiumReliefsAbsentConfirmed")).all
+      (fun k => (p.getObjValAs? Bool k).toOption == some true) &&
+    (((p.getObjValAs? Bool "otherPremiumReliefsAbsentConfirmed").toOption == some true &&
+       !nhiShinjukuMaternityPresent p && !nhiShinjukuUnemploymentPresent p) ||
+     (nhiShinjukuMaternityValid p &&
+       (!nhiShinjukuUnemploymentPresent p || nhiShinjukuUnemploymentValid p)) ||
+     (nhiShinjukuUnemploymentValid p && !nhiShinjukuMaternityPresent p)) &&
+    !people.isEmpty && people.all nhiShinjukuMemberValid &&
+    (people.filter (boolField · "head")).length == 1 &&
+    people.any (boolField · "insured") &&
+    (people.map (strField · "memberId")).eraseDups.length == people.length
+
+/-- 地方税法314条の2(2), both years: 「二千四百万円以下…四十三万円」;
+「二千四百五十万円以下…二十九万円」「二千五百万円以下…十五万円」.
+The separate 合計所得 record selects the allowance; the NHI total selects the base. -/
+def nhiShinjukuAllowance (p : Json) : Int :=
+  let income := intField p "aggregateIncomeForBasicAllowance"
+  if income ≤ 24000000 then 430000 else if income ≤ 24500000 then 290000
+  else if income ≤ 25000000 then 150000 else 0
+
+def nhiShinjukuBaseTenths (p : Json) (m : Json) : Int :=
+  pos ((intField m "incomeForAssessment" - nhiShinjukuAllowance m) * 10 -
+    nhiShinjukuSalaryReductionTenths p m)
+
+/-- Ordinance19-2: FY2025「30万5,000円」「56万円」; FY2026「31万円」「57万円」.
+Both: 「43万円」「給与所得者等の数から1…10万円」.
+Only head/insured/continuous former members are in the supplied statutory census.
+Dedicated lowincome records include Supplement3 and19-2 income adjustments. -/
+def nhiShinjukuReliefBand (yr : Nat) (p : Json) : Nat :=
+  let people := JpGlobal.Cover.jArr p "members"
+  let income := sumI people fun m => intField m "incomeForLowIncomeAssessment" * 10 -
+    nhiShinjukuSalaryReductionTenths p m
+  let count := ((people.filter (fun m => boolField m "insured" || boolField m "continuousFormerMember")).length : Int)
+  let earners := ((people.filter (boolField · "qualifyingSalaryOrPensionIncome")).length : Int)
+  let first := 430000 + pos (earners - 1) * 100000
+  if income ≤ first * 10 then 1
+  else if income ≤ (first + count * (if yr == 2025 then 305000 else 310000)) * 10 then 2
+  else if income ≤ (first + count * (if yr == 2025 then 560000 else 570000)) * 10 then 3
+  else 0
+
+/-- (所得割bp, 均等割yen, household capyen); ordinance15-4/15-8/15-12/15-16/16-4/16-5/16-9/16-10. -/
+def nhiShinjukuRates (yr : Nat) : List (Int × Int × Int) :=
+  if yr == 2025 then
+    -- FY2025医療「7.71」「4万7,300円」「66万円」.
+    [(771, 47300, 660000),
+     -- FY2025後期支援「2.69」「1万6,800円」「26万円」.
+     (269, 16800, 260000),
+     -- FY2025介護「2.25」「1万6,600円」「17万円」; no child component.
+     (225, 16600, 170000)]
+  else
+    -- FY2026医療「7.51」「4万7,600円」「67万円」.
+    [(751, 47600, 670000),
+     -- FY2026後期支援「2.80」「1万7,600円」「26万円」.
+     (280, 17600, 260000),
+     -- FY2026介護「2.43」「1万7,800円」「17万円」.
+     (243, 17800, 170000),
+     -- FY2026子ども支援「0.27」「1,800円」「3万円」; adult addition below.
+     (27, 1800, 30000)]
+
+/-- Published「7割」「5割」「2割」relief, matching both-year ordinance19-2 exact fee reductions. -/
+def nhiShinjukuReducedFee (fee : Int) (band : Nat) : Int :=
+  if band == 1 then fee * 3 / 10 else if band == 2 then fee / 2
+  else if band == 3 then fee * 4 / 5 else fee
+
+def nhiShinjukuMemberFee (yr : Nat) (p : Json) (component : Nat) (m : Json) : Int :=
+  let (_, fee, _) := (nhiShinjukuRates yr).getD component (0, 0, 0)
+  let band := nhiShinjukuReliefBand yr p
+  let category := strField m "fiscalCategory"
+  if component == 3 then
+    if category == "preschool" || category == "under18" then 0 else
+    -- FY2026 16-9(3)「73円」; 19-2adult reductions「52円」「37円」「15円」.
+    nhiShinjukuReducedFee fee band + 73 - (if band == 1 then 52 else if band == 2 then 37 else if band == 3 then 15 else 0)
+  else
+    let reduced := nhiShinjukuReducedFee fee band
+    -- Both-year19-4 preschool: remaining medical/elder fee half, after19-2 relief.
+    if component < 2 && category == "preschool" then reduced / 2 else reduced
+
+/-- Ordinance19-5(2)「1円未満の端数…切り上げ」, separately for each listed
+income/fee reduction, before household component caps. FY2026 item8 combines
+ordinary and adult child-support fees; under18 final perhead fee stays zero. -/
+def nhiShinjukuMaternityReduction (yr : Nat) (p : Json) (component : Nat) : Int :=
+  let (rate, _, _) := (nhiShinjukuRates yr).getD component (0, 0, 0)
+  let records := JpGlobal.Cover.jArr (nhiShinjukuMaternityRaw p) "records"
+  sumI records fun r =>
+    let m := ((JpGlobal.Cover.jArr p "members").find? fun m =>
+      strField m "memberId" == strField r "memberId").getD Json.null
+    if component == 2 && strField m "fiscalCategory" != "care40to64" then 0 else
+    let months := nhiShinjukuMaternityMonths yr r
+    let incomeReduction := (nhiShinjukuBaseTenths p m * rate * months + 1199999) / 1200000
+    let feeReduction := (nhiShinjukuMemberFee yr p component m * months + 11) / 12
+    (incomeReduction + feeReduction) * 100000
+
+def nhiShinjukuComponentNumerator (yr : Nat) (p : Json) (component : Nat) : Int :=
+  let (rate, _, cap) := (nhiShinjukuRates yr).getD component (0, 0, 0)
+  let people := (JpGlobal.Cover.jArr p "members").filter fun m =>
+    boolField m "insured" && (component != 2 || strField m "fiscalCategory" == "care40to64")
+  let fees := sumI people (nhiShinjukuMemberFee yr p component)
+  let income := sumI people (nhiShinjukuBaseTenths p)
+  let reduction := if nhiShinjukuMaternityValid p then nhiShinjukuMaternityReduction yr p component else 0
+  -- Reduce uncapped household assessment; an already-capped household can stay capped.
+  min (cap * 100000) (pos (fees * 100000 + income * rate - reduction))
+
+def nhiShinjukuDue (yr : Nat) (p : Json) : Int :=
+  let numerators := (List.range (if yr == 2025 then 3 else 4)).map (nhiShinjukuComponentNumerator yr p)
+  -- 国等の債権債務等…法1/2:「確定金額に一円未満…切り捨て」; premium, not NHI tax.
+  (numerators.foldl (· + ·) 0) / 100000
+
+def nhiShinjukuCharge (yr : Nat) (g : CanonGlobal) : Charge :=
+  flatCharge .sscSelf s!"国民健康保険料 (新宿区・令和{yr - 2018}年度・世帯)"
+    (nhiShinjukuDue yr (nhiShinjukuRaw g)) (level := .local)
+    (statute := if nhiShinjukuUnemploymentValid (nhiShinjukuRaw g) then
+      "新宿区国民健康保険条例14-19-5/24-5/24-6・付則3; 国民健康保険法76/81/110-2; 同施行令29-7/29-7-2; 雇用保険法4(2)/13(3)/14(2)(1)/23(2); 所得税法28; 地方税法314-2(2); 国等の債権債務等の金額の端数計算法1/2 (full fiscalyear with final separation and salary records; maternity when stated)"
+    else if nhiShinjukuMaternityValid (nhiShinjukuRaw g) then
+      "新宿区国民健康保険条例14-19-5/24-6・付則3; 国民健康保険法76/81/110-2; 同施行令29-7(2025:5(8)/(9),2026:6(8)/(9)); 同施行規則(2025:32-10-2,2026:32-10-3); 地方税法314-2(2); 国等の債権債務等の金額の端数計算法1/2 (annual fiscal assessment with final maternity records)"
+    else "新宿区国民健康保険条例14-19-4・付則3; 国民健康保険法76/81; 地方税法314-2(2); 国等の債権債務等の金額の端数計算法1/2 (full fiscalyear ordinary assessment)")
+
+def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
+  if !nhiShinjukuPresent g then [] else
+  if nhiShinjukuUnemploymentPresent (nhiShinjukuRaw g) then
+    if nhiShinjukuFacts yr g then
+      ["Shinjuku national health insurance uses confirmed statutory separation and unadjusted prior-year salary records. Salary income is 30 percent during a whole active fiscal year; inactive years retain ordinary premiums. Stated maternity periods are included. Other income, the original aggregate-income allowance selector and original earner census remain unchanged. Salary adjustments, loss interactions, partial-year qualification and calendar payment deductions require separate treatment."]
+    else ["Shinjuku national health insurance with separation records requires ordinary benefit entitlement, statutory reason and age qualification at separation, effective municipal notice and evidence, timely assessment, final unadjusted prior-year salary and additive income records, and a whole active or inactive fiscal year. Incomplete records or conflicting relief flags do not compute the annual premium."]
+  else if nhiShinjukuFacts yr g && nhiShinjukuMaternityValid (nhiShinjukuRaw g) then
+    ["Shinjuku national health insurance includes the stated final maternity periods in the full fiscal-year assessment. Qualification, evidence, effective notice or municipal confirmation, timely assessment changes and one annual period per insured must be confirmed. Calendar payments and deductible payments require separate records."]
+  else if nhiShinjukuMaternityPresent (nhiShinjukuRaw g) then
+    ["Shinjuku national health insurance with maternity relief requires complete full-year statutory records, qualifying birth and evidence, an effective expected or actual date basis, timely notice or municipal confirmation, and one annual period per insured. Conflicting ordinary-relief flags or incomplete maternity records do not compute an annual premium."]
+  else if nhiShinjukuFacts yr g then
+    ["Shinjuku national health insurance is assessed for the full stated fiscal year from complete statutory census, income and stable category records. Calendar payments and deductible payments require separate records."]
+  else
+    ["Shinjuku national health insurance requires complete full-year membership, prior-year statutory income, household census and unchanged category records for the stated municipality and fiscal year, with other premium reliefs absent. The annual assessment is not computed from an incomplete profile."]
+
+
+def legacyNiCharges (yr : Nat) (g : CanonGlobal) (nhiProvided : Bool) : List Charge :=
   if !(boolField (hhRaw g) "nationalInsurance") then [] else
   (adults g).zipIdx.flatMap fun (a, i) =>
     if insuredEmployee a || dependentSpouse g i a then [] else
@@ -155,8 +486,13 @@ def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
     let np := if 20 ≤ age && age ≤ 59 then npPremium yr else 0
     let nhi := if has a "nhiIncomeRateBp" then
         min 1090000 (mulBp (pos (incomeOf a - 430000)) (intField a "nhiIncomeRateBp") + pos (intField a "nhiPerCapita")) else 0
-    [flatCharge .sscSelf s!"国民年金保険料 (adult {i + 1})" np (statute := "国民年金法 7条 1項 1号, 87条 (FY premium by month)") (level := .social),
-     flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (109万)")]
+    [flatCharge .sscSelf s!"国民年金保険料 (adult {i + 1})" np (statute := "国民年金法 7条 1項 1号, 87条 (FY premium by month)") (level := .social)] ++
+    (if nhiProvided then [] else
+     [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (109万)")])
+
+def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
+  let provided := nhiShinjukuFacts yr g
+  legacyNiCharges yr g provided ++ (if provided then [nhiShinjukuCharge yr g] else [])
 
 /-! ## Income-tax family -/
 
@@ -264,11 +600,318 @@ def inhTax (j : Json) (t : Transfer) : Int :=
       min my2 (total * min myAcq (max 160000000 (estNet / 2)) / estNet) else 0
   down (pos (my2 - spouseCredit)) 100
 
+/-- Initial monetary acquisition under SpecialMeasuresAct70-2-2/70-2-3, on2025/2026.
+Eligibility facts are explicit; a generic education/wedding selector is not a valid claim.
+Act70-2-3(1),(3)-(8), Order40-4-4(1)-(5),(8)-(12), Rules23-5-4(1),(3)-(6);
+original sources, quotations, versions and flags: owners/JP/LAW_MANAGED_GIFT.md. -/
+def managedGiftFlags : List String :=
+  ["managedGiftInitialReceiptFactsComplete", "managedGiftJapaneseGiftTaxScopeConfirmed",
+   "managedGiftNoOtherTaxBaseGiftsConfirmed", "managedGiftCalendarTaxAndNoOtherReliefsConfirmed",
+   "managedGiftRecipientJanuary1AgeConfirmed", "managedGiftReceiptValuationConfirmed"]
+
+def managedGiftQualificationFlags : List String :=
+  ["managedGiftLinealDonorConfirmed", "managedGiftContractAndInstitutionConfirmed",
+   "managedGiftTimelyDeclarationAndDocumentsConfirmed"]
+
+def managedGiftDate (year : Nat) (j : Json) : Bool :=
+  let d := strField j "date"
+  let xs := d.splitOn "-"
+  let ys := (xs[0]?).getD ""
+  let ms := (xs[1]?).getD ""
+  let ds := (xs[2]?).getD ""
+  let y := ys.toNat?.getD 0
+  let m := ms.toNat?.getD 0
+  let day := ds.toNat?.getD 0
+  let days := if m == 2 then (if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) then 29 else 28)
+    else if [4,6,9,11].contains m then 30 else 31
+  xs.length == 3 && ys.length == 4 && ms.length == 2 && ds.length == 2 &&
+    y == year && decide (1 <= m && m <= 12 && 1 <= day && day <= days)
+
+/-- Complete statutory final records for education-fund termination, both year keys.
+Act70-2-2(17)/(18),Order40-4-3(26),2023Act3Suppl51(2)/Order145Suppl14,
+oldAct70-2-2(15)/(16)/Order40-4-3(26)(4); source ledger LAW_EDUCATION_LIFECYCLE.md.
+Earlier inheritance assessment and raw expense eligibility are separate inputs/rules. -/
+def educationLifePresent (j : Json) : Bool :=
+  let p := (j.getObjVal? "educationFundLifecycle").toOption.getD Json.null
+  ![Json.null, Json.mkObj [], toJson ([] : List Json), toJson false,
+    toJson (0 : Int), toJson ""].contains p
+
+def educationLifeRaw (j : Json) : Json :=
+  (j.getObjVal? "educationFundLifecycle").toOption.getD Json.null
+
+def educationLifeFlags : List String :=
+  ["educationFundTerminationFactsComplete", "educationFundApprovedContractAndExemptFundingConfirmed",
+   "educationFundFinalInstitutionRecordsConfirmed", "educationFundPriorInheritanceRecordsConfirmed",
+   "educationFundGiftTaxScopeAndDonorFactsConfirmed", "educationFundCalendarTaxAndNoOtherReliefsConfirmed",
+   "educationFundAnnualGiftAndJanuary1AgeFactsConfirmed", "educationFundSpecialRateClaimsConfirmed"]
+
+def educationLifeNonnegative (j : Json) (k : String) : Bool :=
+  match j.getObjValAs? Int k with | .ok x => decide (0 <= x) | _ => false
+
+def educationLifeArray (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok (.arr xs) => !xs.isEmpty | _ => false
+
+def educationLifeFunding (f : Json) : Int :=
+  sumI (jArr f "donors") fun d => sumI (jArr d "fundings") fun x => intField x "exemptAmount"
+
+def educationLifeInherited (f : Json) : Int :=
+  sumI (jArr f "donors") fun d => intField d "priorInheritedManagementAmount"
+
+def educationLifeBalance (f : Json) : Int :=
+  if boolField f "recipientDeceased" then 0 else
+  pos (educationLifeFunding f - intField f "schoolExpenditure" -
+    min 5000000 (intField f "otherExpenditure") - educationLifeInherited f)
+
+def educationLifeWeights (f : Json) (janAge : Int) : Int × Int :=
+  (jArr f "donors").foldl (fun acc d =>
+    let oldSpecial := 18 <= janAge &&
+      (!boolField d "donorAliveAtTermination" || boolField d "linealAtTermination")
+    let amount := sumI (jArr d "fundings") fun x =>
+      intField x "exemptAmount" - intField x "priorInheritanceBasisExcludedAmount"
+    let general := sumI (jArr d "fundings") fun x =>
+      if "2023-04-01" <= strField x "date" || !oldSpecial then
+        intField x "exemptAmount" - intField x "priorInheritanceBasisExcludedAmount" else 0
+    (acc.1 + general, acc.2 + amount)) (0, 0)
+
+def educationLifeFraction (n d : Int) : Int × Int :=
+  let k := max 1 (Int.ofNat (Nat.gcd n.natAbs d.natAbs))
+  (n / k, d / k)
+
+def educationLifeGeneral (p : Json) (janAge : Int) : Int × Int :=
+  (jArr p "funds").foldl (fun acc f =>
+    let r := educationLifeBalance f
+    let w := educationLifeWeights f janAge
+    if r == 0 || w.2 == 0 then acc else
+    educationLifeFraction (acc.1 * w.2 + r * w.1 * acc.2) (acc.2 * w.2))
+    (intField p "otherAnnualGeneralGifts", 1)
+
+def educationLifeAnnualValue (p : Json) : Int :=
+  sumI (jArr p "funds") educationLifeBalance +
+    intField p "otherAnnualGeneralGifts" + intField p "otherAnnualSpecialGifts"
+
+def educationLifeFacts (g : CanonGlobal) (j : Json) (t : Transfer) : Bool :=
+  let p := educationLifeRaw j
+  if !(g.year == 2025 || g.year == 2026) || g.entity != .household ||
+    t.kind != .gift || t.person != 0 || !boolField j "educationTrust" || boolField j "weddingTrust" ||
+    boolField j "foreignAsset" || boolField j "managedGiftInitialReceiptFactsComplete" ||
+    !t.prior.isEmpty || t.homeValue != 0 || t.businessValue != 0 ||
+    (g.transfers.filter (fun x => x.kind == .gift)).length != 1 || !managedGiftDate g.year j ||
+    ![Json.null, Json.mkObj [], toJson ([] : List Json), toJson false, toJson (0 : Int), toJson ""].contains
+      ((j.getObjVal? "weddingFundLifecycle").toOption.getD Json.null) ||
+    !educationLifePresent j || !educationLifeFlags.all (boolField p) ||
+    !educationLifeArray p "funds" ||
+    !["otherAnnualGeneralGifts", "otherAnnualSpecialGifts", "otherLifetimeExemptAmount"].all (educationLifeNonnegative p) ||
+    !educationLifeNonnegative j "recipientAge" then false else
+  let janAge := intField j "recipientAge"
+  let fs := jArr p "funds"
+  let valid := fs.all fun f =>
+    (f.getObjValAs? Bool "recipientDeceased").isOk &&
+    ["schoolExpenditure", "otherExpenditure"].all (educationLifeNonnegative f) &&
+    managedGiftDate g.year f && strField f "date" <= strField j "date" &&
+    educationLifeArray f "donors" &&
+    (jArr f "donors").all (fun d =>
+      (d.getObjValAs? Bool "donorAliveAtTermination").isOk &&
+      (d.getObjValAs? Bool "linealAtTermination").isOk &&
+      educationLifeNonnegative d "priorInheritedManagementAmount" &&
+      educationLifeArray d "fundings" &&
+      (jArr d "fundings").all (fun x =>
+        ["exemptAmount", "priorInheritanceBasisExcludedAmount"].all (educationLifeNonnegative x) &&
+        intField x "priorInheritanceBasisExcludedAmount" <= intField x "exemptAmount" &&
+        (if boolField d "donorAliveAtTermination" then intField x "priorInheritanceBasisExcludedAmount" == 0 else true) &&
+        managedGiftDate ((((strField x "date").splitOn "-")[0]?.getD "").toNat?.getD 0) x &&
+        "2013-04-01" <= strField x "date" && strField x "date" <= "2026-03-31" &&
+        strField x "date" <= strField f "date") &&
+      intField d "priorInheritedManagementAmount" <=
+        sumI (jArr d "fundings") (fun x => intField x "priorInheritanceBasisExcludedAmount")) &&
+    (educationLifeBalance f == 0 || (educationLifeWeights f janAge).2 > 0)
+  valid && sumI fs educationLifeFunding + intField p "otherLifetimeExemptAmount" <= 15000000 &&
+    (janAge >= 18 || intField p "otherAnnualSpecialGifts" == 0) &&
+    t.value == educationLifeAnnualValue p && (t.assessed < 0 || t.assessed == t.value)
+
+def educationLifeCharge (g : CanonGlobal) (j : Json) (t : Transfer) : Charge :=
+  let p := educationLifeRaw j
+  let total := educationLifeAnnualValue p
+  let general := educationLifeGeneral p t.recipientAge
+  let base := down (pos (total - 1100000)) 1000
+  let generalTicks := (JpGlobal.Transfers.gift.classFor t).ticks base
+  let specialTicks := (JpGlobal.Transfers.giftSp.classFor t).ticks base
+  let tax := if total == 0 then 0 else
+    (generalTicks * general.1 + specialTicks * (total * general.2 - general.1)) /
+      (BP * total * general.2 * 100) * 100
+  charge .estate "贈与税 (教育資金契約終了・暦年合算)" t.value (fun _ => base) (fun _ => tax)
+    (event := s!"gift annual{g.year}, education fund termination")
+    (statute := s!"租税特別措置法70-2-2(17)/(18),70-2-4,70-2-5;施行令40-4-3(26);令5法3附則51(2),令5令145附則14(1)/(5);旧70-2-2(15)/(16),旧40-4-3(26)(4);国税通則法118/119;{g.year}general={general.1}/{general.2};special={total * general.2 - general.1}/{general.2};final statutory records and annual facts supplied")
+
+def educationLifeDiagnostics (g : CanonGlobal) : List String :=
+  if !(jArr g.raw "transfers").any educationLifePresent then [] else
+    ["Education-fund termination uses complete final statutory funding, expenditure, prior-inheritance and donor/cohort records, valid termination dates, recipient status and complete annual gift facts. Missing or contradictory records leave this stage uncomputed with a conditional ordinary assessment. Earlier donor-death inheritance assessment, raw receipt/category eligibility, settlement elections and decedent-estate tax require separate facts and rules."]
+
+/-- Wedding/childcare final statutory records, both year keys.
+Act70-2-3(12)-(15),Order40-4-4(25),2023Act3Suppl51(3)/Order145Suppl14(6),
+legacyAct70-2-3(14)/Order40-4-4(25); source ledger LAW_WEDDING_LIFECYCLE.md. -/
+def weddingLifeRaw (j : Json) : Json :=
+  (j.getObjVal? "weddingFundLifecycle").toOption.getD Json.null
+
+def weddingLifePresent (j : Json) : Bool :=
+  ![Json.null, Json.mkObj [], toJson ([] : List Json), toJson false,
+    toJson (0 : Int), toJson ""].contains (weddingLifeRaw j)
+
+def weddingLifeFlags : List String :=
+  ["weddingFundTerminationFactsComplete", "weddingFundApprovedContractAndExemptFundingConfirmed",
+   "weddingFundFinalInstitutionRecordsConfirmed", "weddingFundPriorInheritanceRecordsConfirmed",
+   "weddingFundGiftTaxScopeAndDonorFactsConfirmed", "weddingFundCalendarTaxAndNoOtherReliefsConfirmed",
+   "weddingFundAnnualGiftAndJanuary1AgeFactsConfirmed", "weddingFundSpecialRateClaimsConfirmed"]
+
+def weddingLifeBalance (f : Json) : Int :=
+  if boolField f "recipientDeceased" then 0 else
+  pos (educationLifeFunding f - intField f "childcareExpenditure" -
+    min 3000000 (intField f "marriageExpenditure") - educationLifeInherited f)
+
+def weddingLifeWeights (f : Json) (janAge : Int) : Int × Int :=
+  (jArr f "donors").foldl (fun acc d =>
+    if !boolField d "donorAliveAtTermination" then acc else
+    let oldSpecial := 18 <= janAge && boolField d "linealAtTermination"
+    let amount := sumI (jArr d "fundings") fun x => intField x "exemptAmount"
+    let general := sumI (jArr d "fundings") fun x =>
+      if "2023-04-01" <= strField x "date" || !oldSpecial then intField x "exemptAmount" else 0
+    (acc.1 + general, acc.2 + amount)) (0, 0)
+
+def weddingLifeGeneral (p : Json) (janAge : Int) : Int × Int :=
+  (jArr p "funds").foldl (fun acc f =>
+    let r := weddingLifeBalance f
+    let w := weddingLifeWeights f janAge
+    if r == 0 || w.2 == 0 then acc else
+    educationLifeFraction (acc.1 * w.2 + r * w.1 * acc.2) (acc.2 * w.2))
+    (intField p "otherAnnualGeneralGifts", 1)
+
+def weddingLifeAnnualValue (p : Json) : Int :=
+  sumI (jArr p "funds") weddingLifeBalance +
+    intField p "otherAnnualGeneralGifts" + intField p "otherAnnualSpecialGifts"
+
+def weddingLifeFacts (g : CanonGlobal) (j : Json) (t : Transfer) : Bool :=
+  let p := weddingLifeRaw j
+  if !(g.year == 2025 || g.year == 2026) || g.entity != .household ||
+    t.kind != .gift || t.person != 0 || !boolField j "weddingTrust" || boolField j "educationTrust" ||
+    educationLifePresent j || boolField j "foreignAsset" || boolField j "managedGiftInitialReceiptFactsComplete" ||
+    !t.prior.isEmpty || t.homeValue != 0 || t.businessValue != 0 ||
+    (g.transfers.filter (fun x => x.kind == .gift)).length != 1 || !managedGiftDate g.year j ||
+    !weddingLifePresent j || !weddingLifeFlags.all (boolField p) ||
+    !educationLifeArray p "funds" ||
+    !["otherAnnualGeneralGifts", "otherAnnualSpecialGifts", "otherLifetimeExemptAmount"].all (educationLifeNonnegative p) ||
+    !educationLifeNonnegative j "recipientAge" then false else
+  let janAge := intField j "recipientAge"
+  let fs := jArr p "funds"
+  let valid := fs.all fun f =>
+    (f.getObjValAs? Bool "recipientDeceased").isOk &&
+    ["childcareExpenditure", "marriageExpenditure", "terminationAge"].all (educationLifeNonnegative f) &&
+    janAge <= intField f "terminationAge" && intField f "terminationAge" <= janAge + 1 &&
+    (match strField f "terminationReason" with
+     | "age50" => !boolField f "recipientDeceased" && intField f "terminationAge" == 50
+     | "zeroAssetsAgreement" => !boolField f "recipientDeceased" && 18 <= intField f "terminationAge" && intField f "terminationAge" <= 50
+     | "recipientDeath" => boolField f "recipientDeceased" && 18 <= intField f "terminationAge" && intField f "terminationAge" <= 50
+     | _ => false) &&
+    managedGiftDate g.year f && strField f "date" <= strField j "date" &&
+    educationLifeArray f "donors" &&
+    (jArr f "donors").all (fun d =>
+      (d.getObjValAs? Bool "donorAliveAtTermination").isOk &&
+      (d.getObjValAs? Bool "linealAtTermination").isOk &&
+      educationLifeNonnegative d "priorInheritedManagementAmount" &&
+      (if boolField d "donorAliveAtTermination" then intField d "priorInheritedManagementAmount" == 0 else true) &&
+      educationLifeArray d "fundings" &&
+      (jArr d "fundings").all (fun x =>
+        educationLifeNonnegative x "exemptAmount" &&
+        managedGiftDate ((((strField x "date").splitOn "-")[0]?.getD "").toNat?.getD 0) x &&
+        "2015-04-01" <= strField x "date" && strField x "date" <= "2027-03-31" &&
+        strField x "date" <= strField f "date") &&
+      intField d "priorInheritedManagementAmount" <=
+        sumI (jArr d "fundings") (fun x => intField x "exemptAmount")) &&
+    (weddingLifeBalance f == 0 || (weddingLifeWeights f janAge).2 > 0)
+  valid && sumI fs educationLifeFunding + intField p "otherLifetimeExemptAmount" <= 10000000 &&
+    (janAge >= 18 || intField p "otherAnnualSpecialGifts" == 0) &&
+    t.value == weddingLifeAnnualValue p && (t.assessed < 0 || t.assessed == t.value)
+
+def weddingLifeCharge (g : CanonGlobal) (j : Json) (t : Transfer) : Charge :=
+  let p := weddingLifeRaw j
+  let total := weddingLifeAnnualValue p
+  let general := weddingLifeGeneral p t.recipientAge
+  let base := down (pos (total - 1100000)) 1000
+  let generalTicks := (JpGlobal.Transfers.gift.classFor t).ticks base
+  let specialTicks := (JpGlobal.Transfers.giftSp.classFor t).ticks base
+  let tax := if total == 0 then 0 else
+    (generalTicks * general.1 + specialTicks * (total * general.2 - general.1)) /
+      (BP * total * general.2 * 100) * 100
+  charge .estate "贈与税 (結婚・子育て資金契約終了・暦年合算)" t.value (fun _ => base) (fun _ => tax)
+    (event := s!"gift annual{g.year}, wedding and childcare fund termination")
+    (statute := s!"租税特別措置法70-2-3(12)-(15),70-2-4,70-2-5;施行令40-4-4(25);令5法3附則51(3),令5令145附則14(6);旧70-2-3(14),旧40-4-4(25);国税通則法118/119;{g.year}general={general.1}/{general.2};special={total * general.2 - general.1}/{general.2};final statutory records and annual facts supplied")
+
+def weddingLifeDiagnostics (g : CanonGlobal) : List String :=
+  if !(jArr g.raw "transfers").any weddingLifePresent then [] else
+    ["Wedding/childcare-fund termination uses complete final statutory funding, expenditure, prior-inheritance and surviving-donor/cohort records, valid termination reason/date/age and complete annual gift facts. Missing or contradictory records leave this stage uncomputed with a conditional ordinary assessment. Earlier donor-death inheritance assessment, raw receipt/category eligibility, settlement elections, combined education/wedding fund fractions and decedent-estate tax require separate facts and rules."]
+
+def managedGiftFacts (g : CanonGlobal) (j : Json) (t : Transfer) : Bool :=
+  if !(g.year == 2025 || g.year == 2026) || g.entity != .household ||
+      t.kind != .gift || educationLifePresent j || weddingLifePresent j || boolField j "weddingTrust" == boolField j "educationTrust" ||
+      boolField j "foreignAsset" || t.person != 0 || !t.prior.isEmpty ||
+      t.homeValue != 0 || t.businessValue != 0 ||
+      (g.transfers.filter (fun x => x.kind == .gift)).length != 1 ||
+      !managedGiftDate g.year j || !managedGiftFlags.all (boolField j) ||
+      !managedGiftQualificationFlags.all (fun k => (j.getObjValAs? Bool k).isOk) then false else
+  match j.getObjValAs? Int "managedGiftContractAge",
+        j.getObjValAs? Int "managedGiftPriorYearTotalIncome",
+        j.getObjValAs? Int "managedGiftPreviouslyExemptAmount",
+        j.getObjValAs? Int "managedGiftDeclaredExemptAmount",
+        j.getObjValAs? Int "recipientAge" with
+  | .ok age, .ok _, .ok used, .ok declared, .ok janAge =>
+      decide (0 <= age && 0 <= janAge && 0 <= used && 0 <= declared && declared <= t.value) &&
+        (t.assessed < 0 || t.assessed == t.value) &&
+        (if boolField j "educationTrust" then
+          (j.getObjValAs? Bool "managedGiftAdditionalReceiptConfirmed").isOk &&
+          (match j.getObjValAs? Int "managedGiftReceiptAge" with
+           | .ok receiptAge => decide (0 <= receiptAge)
+           | _ => false)
+         else true)
+  | _, _, _, _, _ => false
+
+/-- Act70-2-2(1),(4),(6): JPY15m less prior amounts, contract age<30;
+additional receipt age<30, receipt through2026-03-31. Act70-2-3(1),(6): JPY10m,
+18<=contract age<50, receipt through2027-03-31. Both prior-year total income<=JPY10m.
+Rules23-5-3(5)(3),(6)(3)/23-5-4(4)(3),(5)(3): actual declared amount.
+Qualified contract/documents are input facts; lifecycle treatment is separate. -/
+def managedGiftExempt (j : Json) : Int :=
+  let age := intField j "managedGiftContractAge"
+  let income := intField j "managedGiftPriorYearTotalIncome"
+  let used := intField j "managedGiftPreviouslyExemptAmount"
+  let declared := intField j "managedGiftDeclaredExemptAmount"
+  let date := strField j "date"
+  let education := boolField j "educationTrust"
+  let cap := if education then 15000000 else 10000000
+  let ageOk := if education then
+      age < 30 && (!boolField j "managedGiftAdditionalReceiptConfirmed" ||
+        intField j "managedGiftReceiptAge" < 30)
+    else 18 <= age && age < 50
+  let dateOk := if education then "2013-04-01" <= date && date <= "2026-03-31"
+    else "2015-04-01" <= date && date <= "2027-03-31"
+  if managedGiftQualificationFlags.all (boolField j) && ageOk &&
+      income <= 10000000 && dateOk && declared <= pos (cap - used) then declared else 0
+
+/-- One complete annual tax-base receipt: Act70-2-4 annualJPY1.1m,70-2-5/21-7tables;
+GeneralNationalTaxAct118/119: base1000/tax100 truncation. January1age is separate from contractage. -/
+def managedGiftCharge (g : CanonGlobal) (j : Json) (t : Transfer) (i : Nat) : Charge :=
+  let base := down (pos (t.value - managedGiftExempt j - 1100000)) 1000
+  let cls := if boolField j "managedGiftLinealDonorConfirmed" && 18 <= t.recipientAge then
+    JpGlobal.Transfers.giftSp.classFor t else JpGlobal.Transfers.gift.classFor t
+  let due := divR .down (cls.ticks base) (BP * 100) * 100
+  let education := boolField j "educationTrust"
+  let name := if education then "贈与税 (教育資金の取得)" else "贈与税 (結婚・子育て資金の取得)"
+  let statute := if education then
+    s!"租税特別措置法70-2-2(1),(3)-(8),70-2-4,70-2-5;施行令40-4-3;施行規則23-5-3;相続税法21-7;国税通則法118/119;{g.year}complete monetary receipt, explicit contract/receipt-age/claim/prior-pool facts"
+    else s!"租税特別措置法70-2-3(1),(3)-(8),70-2-4,70-2-5;施行令40-4-4;施行規則23-5-4;相続税法21-7;国税通則法118/119;{g.year}complete monetary receipt, explicit contract/claim/prior-pool facts"
+  charge .estate name t.value (fun _ => base) (fun _ => due)
+    (event := s!"gift annual{g.year}, receipt {i + 1}") (statute := statute)
+
 def giftExempt (j : Json) (t : Transfer) : Int :=
-  let d := strField j "date" "2025-06-30"
-  let ed := if boolField j "educationTrust" && t.recipientAge < 30 && d ≤ "2026-03-31" then 15000000 else 0
-  let wd := if boolField j "weddingTrust" && t.recipientAge < 50 && d ≤ "2025-03-31" then 10000000 else 0
-  if outsideScope j then t.value else min t.value (ed + wd)
+  -- Managed education and wedding receipts use the complete-fact calculation below.
+  if outsideScope j then t.value else 0
 
 def inhKeys : List String := ["statutoryHeirs", "homeLandValue", "condominium", "foreignAsset", "lifeInsurance"]
 def giftKeys : List String := ["educationTrust", "weddingTrust", "foreignAsset"]
@@ -282,7 +925,8 @@ def wrapTransfers (f : Family) : Family :=
       if !(g.transfers.zipIdx.any fun (t, i) => keyed (rs.getD i Json.null) t) then f.run a g p else
       let ts := g.transfers.zipIdx.map fun (t, i) =>
         let j := rs.getD i Json.null
-        if !(keyed j t) then t
+        if educationLifeFacts g j t || weddingLifeFacts g j t || managedGiftFacts g j t then { t with value := 0, assessed := 0 }
+        else if !(keyed j t) then t
         else if t.kind == .inheritance then { t with value := 0, assessed := 0 }
         else { t with value := t.value - giftExempt j t, assessed := if t.assessed ≥ 0 then pos (t.assessed - giftExempt j t) else t.assessed }
       let own := g.transfers.zipIdx.filterMap fun (t, i) =>
@@ -291,7 +935,12 @@ def wrapTransfers (f : Family) : Family :=
           some (flatCharge .estate s!"相続税 (transfer {i + 1}, statutory-share method)" (inhTax j t) (base := statValue j t)
             (statute := "相続税法 1条の3, 12条 1項 5号, 15条, 16条, 18条, 19条の2; 租税特別措置法 69条の4; 財産評価基本通達 (区分所有補正)" ++ (if ResidentialUnitValuation.present j "residentialUnitValuation" then "; NTA4667; 令5課評2-74 (explicit unit valuation facts)" else "")))
         else none
-      f.run a { g with transfers := ts } p ++ own }
+      let managed := g.transfers.zipIdx.filterMap fun (t, i) =>
+        let j := rs.getD i Json.null
+        if educationLifeFacts g j t then some (educationLifeCharge g j t)
+        else if weddingLifeFacts g j t then some (weddingLifeCharge g j t)
+        else if managedGiftFacts g j t then some (managedGiftCharge g j t i) else none
+      f.run a { g with transfers := ts } p ++ own ++ managed }
 
 /-! ## Companies -/
 
@@ -348,8 +997,16 @@ def wrap (f : Family) : Family :=
   if f.name == "1200 corporate income tax and withholding" then wrapCit f
   else if f.name == "4300 相続税・贈与税" then wrapTransfers f else f
 
+def managedGiftDiagnostics (g : CanonGlobal) : List String :=
+  let rs := jArr g.raw "transfers"
+  let wedding := if !(rs.any (fun j => boolField j "weddingTrust" && !weddingLifePresent j)) then [] else
+    ["Managed wedding/childcare gift relief requires explicit initial-receipt facts, contract age, previous-year total income, prior tax-free pool, declared amount, qualified contract/institution and timely documents. January1 age determines the excess-gift table. A generic selector or incomplete profile does not decide relief: the existing ordinary assessment is conditional and relief is not computed. Payouts, donor death, termination balances, other annual tax-base gifts and settlement elections require separate facts."]
+  let education := if !(rs.any (fun j => boolField j "educationTrust" && !educationLifePresent j)) then [] else
+    ["Managed education gift relief requires explicit receipt facts, original contract age, additional-receipt status and receipt age, previous-year total income, prior tax-free pool, declared amount, qualified contract/institution and timely documents. January1 age determines the excess-gift table. A generic selector, ambiguous selectors or incomplete profile does not decide relief: the existing ordinary assessment is conditional and relief is not computed. Payouts, donor death, termination balances, other annual tax-base gifts and settlement elections require separate facts."]
+  wedding ++ education
+
 def withCover (m : GlobalModel) (yr : Nat) (pit : List String → Json → Json) : GlobalModel :=
-  { m with families := m.families.map wrap ++ [pitFamily yr pit, coFamily], unsupported := fun args g => m.unsupported args g ++ ResidentialUnitValuation.diagnostics g }
+  { m with families := m.families.map wrap ++ [pitFamily yr pit, coFamily], unsupported := fun args g => m.unsupported args g ++ ResidentialUnitValuation.diagnostics g ++ managedGiftDiagnostics g ++ educationLifeDiagnostics g ++ weddingLifeDiagnostics g ++ nhiShinjukuDiagnostics yr g }
 
 def dated : DatedModel :=
   { base := withCover JpGlobal.model 2025 JpGlobal.pitLine,

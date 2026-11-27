@@ -21,32 +21,32 @@ def person26 (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : Person
   let lim := exemptLimit a.age female (flagB (if i = 0 then "bdDisabled1" else "bdDisabled2"))
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
-  let sal := a.wages + a.pension
-  let ti := pos (sal - salaryExempt sal) + a.selfEmployment + other
+  let sal := a.wages + taxablePension c i a
+  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other
   let t := (schedFor lim).tax r331 ti
   let reb := min t (rebate26 ti investment)
   let afterReb := t - reb
   let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
   let nw := if i = 0 then (c.int? "bdNetWealth").getD 0 else (c.int? "bdNetWealth2").getD 0
-  let cars := if i = 0 then ((c.int? "bdCars").getD 0).toNat else 0
-  let sur := divR .halfUp (surchargeRate nw cars false * t) BP
+  let cars := surchargeCars c i
+  let sur := divR .halfUp (surchargeRate nw cars (surchargeBigHouse c i) * t) BP
   { ti, taxRates := t, reb, tax, surcharge := sur, limit := lim }
 
 def compute26 (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person26 c i a (share (c.interest + c.dividends + c.rentalIncome + c.capitalGains) i)
+    person26 c i a (share (c.interest + c.dividends + c.rentalIncome + pos c.capitalGains) i)
       (if i = 0 then c.pensionContributions else 0)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "BD" "BDT" (s (·.tax))
     (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
-    (unsupported := ["interest, dividends, rent and gains taxed at the regular rates as total income; withholding as minimum tax (s. 163 (2)), house-property allowances and the capital-gains rates of the Sixth Schedule not modelled",
+    (unsupported := ["interest, dividends, rent and gains use regular rates; separate capital-gain rates (Seventh Schedule), rental-income adjustments and source-tax refunds or final liability under FA2026 s. 91 / ITA s. 163 are not modelled",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
-      "environmental surcharge (Schedule 2 Part 3, per extra car) not modelled"])
+      "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)
 
 def k26 : Country :=
   { BdTax.country with

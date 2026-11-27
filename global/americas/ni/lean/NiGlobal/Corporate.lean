@@ -30,10 +30,21 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def personalBusinessUnsupported (g : CanonGlobal) : List String :=
+  when (!g.companyOnly && (g.household.adults.any (·.selfEmployment != 0) ||
+    g.incomes.any fun item => item.kind == .selfEmployment && item.amount != 0))
+    "Personal business income (selfEmployment): IR de actividades económicas not computed (Ley 822 arts. 52, 55 and 245–251)."
+
+def coverageNotes (g : CanonGlobal) : List String :=
+  personalBusinessUnsupported g ++
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company) "pago mínimo definitivo (Ley 822 art. 61, % of gross income) not modelled: the regular tax only"
-  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "Ley 822 art. 87 num. 1 (10 % on financing from investment-grade international banks), art. 87 num. 3 and art. 49 (30 % for tax havens), and the 1.5 %/3 % rates of art. 53 num. 1-2 not modelled; Ley 1212 (La Gaceta 155, 22 Aug 2024) not checked"
+  ++ when (g.entity == .company && g.company.paymentsAbroad.any (fun payment => payment.kind == .interest && payment.amount > 0))
+    "Foreign interest: the ordinary withholding calculation does not distinguish financing granted by an institution on the applicable SIBOIF list (Ley 822 art. 87(1)); recipient state alone does not establish eligibility."
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  coverageNotes g
+  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "Ley 822 art. 87 num. 3 and art. 49 (30 % for tax havens), and the 1.5 %/3 % rates of art. 53 num. 1-2 not modelled; Ley 1212 (La Gaceta 155, 22 Aug 2024) not checked"
 
 #guard regime.citTax { profit := 1000000 } == 300000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000

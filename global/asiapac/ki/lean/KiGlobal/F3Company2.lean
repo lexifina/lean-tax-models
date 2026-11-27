@@ -1,17 +1,31 @@
 import TaxKernel.Global2
 
 /-!
-# KI 2: Income tax on companies (Income Tax Act 1990) (1200), generated (2026-11-23)
+# Kiribati resident-company rates, tax years 2025 and 2026
 
-Kind `brackets_on_base`, input `company`.
-2025: Income Tax Act 1990 s. 7 (1) with Schedule 2 (PacLII consolidation captured 28.6.2023): chargeable income of a resident company: 25 % on $1-$50,000 and 35 % on the excess over $50,000; s. 7 (2): a non-resident company at the standard rate, s. 9: 30 %. The MFED fact sheet of June 2025 applies the same s. 9 standard rate of 30 %, so the edition is the one in force in 2025. For 2026: the 2026 Budget Speech names one tax measure (VAT (Amendment) Act) and no income tax measure (complete list of the speech's measures), so the 2025 rule continues.
-2026: Income Tax Act 1990 s. 7 (1) with Schedule 2 (PacLII consolidation captured 28.6.2023): chargeable income of a resident company: 25 % on $1-$50,000 and 35 % on the excess over $50,000; s. 7 (2): a non-resident company at the standard rate, s. 9: 30 %. The MFED fact sheet of June 2025 applies the same s. 9 standard rate of 30 %, so the edition is the one in force in 2025. For 2026: the 2026 Budget Speech names one tax measure (VAT (Amendment) Act) and no income tax measure (complete list of the speech's measures), so the 2025 rule continues.
-Parameters:
-* resident company tax scale (AUD of chargeable income): [[50000, 25], [-1, 35]] (2025) -> [[50000, 25], [-1, 35]] (2026); Income Tax Act 1990 s. 7 (1), Schedule 2
-* non-resident company (and branch repatriated profits): standard rate: 30 (2025) -> 30 (2026); Income Tax Act 1990 ss. 7 (2)-(3), 9
+Generated,
+using for tariff declarations. The family identifier below is
+retained for compatibility with the dated-model dispatcher; it is a historical identifier.
 
-An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
-The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
+Income Tax Act 2023 Schedule 1 Part II, quoted by Kiribati Tax Division:
+January 2026 Tax Obligation pamphlet, page 2,
+https://tax.gov.ki/wp-content/uploads/2026/01/JAN-2026-Tax-Obligation-pamphlet.pdf
+SHA256 3a6e3b86782839eb99c0ae565b192613a7fd97cf6275b2784956f88407b5ece3.
+"Resident Company tax rate commencing 1/01/2001 to date":
+"$0 - $25,000 20% on the excess over $0.00 @$5,000";
+"$25,001 - $50,000 30% on the excess over $25,000, @7,500";
+"$50,001 above 35% on the excess over $50,000".
+The current authority publication explicitly covers both model years; these are national rules.
+
+Conditions: company entity and residence are modelled by entity/company.flags.nonResident;
+chargeable income is supplied as profit + addBacks - exemptIncome; losses carried forward
+and associated-company average-rate allocation are not modelled and are listed in notes.
+The associated-company condition and state-controlled-company exception are described in
+Tax Division Company Tax Return and Instructions 2023, pages 20-21 (May 2025 publication).
+Non-resident rates and branch-profit treatment are unchanged in this correction.
+
+The inherited guards are consistency checks, not independent legal validation.
+Independent published table examples and boundaries are checked
 -/
 
 namespace KiGlobal.F3Company2
@@ -48,11 +62,11 @@ def holds (l : CLevy) (g : CanonGlobal) : Option Bool :=
     | some ss => some (ss.any l.sectors.contains)
 
 def levies25 : List CLevy :=
-  [{ name := "Income tax: resident company (Schedule 2)", oecd := .cit, base := 0, rate := { bands := [{ upTo := 50000, rateNum := 5 }, { rateNum := 7 }], rateDen := 20 }, notFlags := ["nonResident"], statute := "Income Tax Act 1990 s. 7 (1), Schedule 2: 25 % of the first $50,000 of chargeable income, 35 % of the excess" },
+  [{ name := "Income tax: resident company (Schedule 1 Part II)", oecd := .cit, base := 0, rate := { bands := [{ upTo := 25000, rateNum := 4 }, { upTo := 50000, rateNum := 6 }, { rateNum := 7 }], rateDen := 20 }, notFlags := ["nonResident"], statute := "Income Tax Act 2023, Schedule 1 Part II: 20% of the first AUD 25,000, 30% of the next AUD 25,000, 35% of the excess over AUD 50,000; Tax Division January 2026 pamphlet, effective 2001 to date" },
    { name := "Income tax: non-resident company (standard rate)", oecd := .cit, base := 0, rate := { bands := [{ rateNum := 3 }], rateDen := 10 }, flags := ["nonResident"], statute := "Income Tax Act 1990 ss. 7 (2)-(3), 9: standard rate 30 %" }]
 
 def levies26 : List CLevy :=
-  [{ name := "Income tax: resident company (Schedule 2)", oecd := .cit, base := 0, rate := { bands := [{ upTo := 50000, rateNum := 5 }, { rateNum := 7 }], rateDen := 20 }, notFlags := ["nonResident"], statute := "Income Tax Act 1990 s. 7 (1), Schedule 2: 25 % of the first $50,000 of chargeable income, 35 % of the excess" },
+  [{ name := "Income tax: resident company (Schedule 1 Part II)", oecd := .cit, base := 0, rate := { bands := [{ upTo := 25000, rateNum := 4 }, { upTo := 50000, rateNum := 6 }, { rateNum := 7 }], rateDen := 20 }, notFlags := ["nonResident"], statute := "Income Tax Act 2023, Schedule 1 Part II: 20% of the first AUD 25,000, 30% of the next AUD 25,000, 35% of the excess over AUD 50,000; Tax Division January 2026 pamphlet, effective 2001 to date" },
    { name := "Income tax: non-resident company (standard rate)", oecd := .cit, base := 0, rate := { bands := [{ rateNum := 3 }], rateDen := 10 }, flags := ["nonResident"], statute := "Income Tax Act 1990 ss. 7 (2)-(3), 9: standard rate 30 %" }]
 
 def wht25 : Wht := { name := "", rules := [] }
@@ -75,10 +89,11 @@ def charges (ls : List CLevy) (w : Wht) (g : CanonGlobal) : List Charge := levie
 /-- A sector test that cannot be decided, and a turnover test without turnover, are listed, never charged 0. -/
 def notesOf (ls : List CLevy) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  (if !g.company.flags.contains "nonResident" then ["1200 resident company: standalone-company scale computed; associated-company average-rate allocation under Income Tax Act 2023 Schedule 1 Part II is not modelled (incomplete)"] else []) ++
   ls.flatMap fun l =>
     (if holds l g == none then [l.oecd.code ++ " " ++ l.name ++ ": the sector decides the levy and \"company.sector\" is not given (not computed, incomplete)"] else [])
     ++ (if 0 ≤ l.minTurnover && g.company.turnover == 0 && 0 < baseOf l g.company then [l.oecd.code ++ " " ++ l.name ++ ": a turnover test applies and turnover is not given (not charged, incomplete)"] else [])
-    ++ (if l.base == 0 && 0 < g.company.lossesForward then [l.oecd.code ++ " " ++ l.name ++ ": losses brought forward are not applied to the base (not modelled)"] else [])
+    ++ (if l.base == 0 && 0 < g.company.lossesForward && holds l g == some true then [l.oecd.code ++ " " ++ l.name ++ ": losses brought forward are not applied to the base (not modelled; incomplete)"] else [])
 
 def family25 : Family := { name := name, covers := [.cit], run := fun _ g _ => charges levies25 wht25 g }
 def family26 : Family := { name := name, covers := [.cit], run := fun _ g _ => charges levies26 wht26 g }

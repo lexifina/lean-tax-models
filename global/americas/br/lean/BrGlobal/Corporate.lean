@@ -30,7 +30,31 @@ def whtFor (co : Company) : Wht :=
     { wht with rules := wht.rules.map (fun r => if r.kind == .services then { r with rateBp := 1500, statute := "MP 2.159-70/2001 art. 3: technical services or technical assistance IRRF 15 %; qualification supplied" } else r) }
   else wht
 
-def citFamilyFor (selected : Wht) : Family := corpFamily "1200 IRPJ" (fun _ => regime) (fun _ => citStatute) selected (fun g => [charge .cit "CSLL" g.company.profit pos (fun b => divR .down (900 * b) BP) (statute := "Lei 7.689/1988 art. 3 III (9 %)")])
+/-- An explicit company flag asserts the legal class in LC 105 art. 1 § 1 I.
+Lei 7.689 art. 3 II-A: 20 % from 1 Jan 2022 (Lei 14.183/2021);
+LC 224/2025 arts. 7 and 14 preserves 20 % from 1 Apr 2026. -/
+def csllLc105I (co : Company) : Bool := co.flags.contains "csllLc105I"
+
+/-- Explicitly asserted art. 3 I class, excluding a local reinsurer under art. 3 V.
+The private-insurance and listed LC 105 classes had 15 % from 1 Jan 2022
+(Lei 14.183/2021); LC 224/2025 art. 7 keeps 15 % from 1 Apr 2026. -/
+def csllArt3I (co : Company) : Bool := co.flags.contains "csllArt3I"
+
+def csllBp (co : Company) : Int :=
+  if csllLc105I co then 2000 else if csllArt3I co then 1500 else 900
+
+def csllStatute (co : Company) : String :=
+  if csllLc105I co then
+    "Lei 7.689/1988 art. 3 II-A (Lei 14.183/2021): 20 % from 1 Jan 2022 for an entity expressly in LC 105 art. 1 § 1 I"
+  else if csllArt3I co then
+    "Lei 7.689/1988 art. 3 I (Lei 14.183/2021): 15 % from 1 Jan 2022 for an expressly qualified art. 3 I entity"
+  else "Lei 7.689/1988 art. 3 III (9 %)"
+
+def citFamilyFor (selected : Wht) : Family :=
+  corpFamily "1200 IRPJ" (fun _ => regime) (fun _ => citStatute) selected
+    (fun g => [charge .cit "CSLL" g.company.profit pos
+      (fun b => divR .down (csllBp g.company * b) BP)
+      (statute := csllStatute g.company)])
 
 def citF : Family :=
   let standard := citFamilyFor wht
@@ -44,8 +68,8 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
-  ++ when (g.entity == .company && strField g.raw "regime" != "") "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
+  when (g.entity == .company && strField g.raw "regime" != "lucroPresumido" && !g.company.flags.contains "lucroPresumido") "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  ++ when (g.entity == .company && strField g.raw "regime" != "" && strField g.raw "regime" != "lucroPresumido") "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "qualifiedTechnicalServices asserts all foreign services payments meet MP 2.159-70 art. 3 (technical services or technical assistance) and have no low-tax recipient under Lei 9.779 art. 8: IRRF 15 %; otherwise general services 25 %. CIDE and the low-tax recipient classification are not computed"
 
 #guard regime.citTax { profit := 1000000 } == 36000 + 190000

@@ -1,11 +1,15 @@
 import FmGlobal.Pit
 
 /-!
-# Micronesia (FSM) 2025: no national tax on individuals' capital income or gains (1100, cited)
-
-FSM Code Title 54 ch. 1 (2014 codification)
-charges "a tax of six percent upon the first $11,000 and ten percent upon the amount over ... of all wages and salaries"
-(§ 112) and the tax on gross revenues of businesses (§ 141): interest, dividends and gains of individuals are not charged.
+# Micronesia: unresolved capital-income classification, 2025 and 2026
+54 F.S.M.C. 112(1),(5), replaced by PL21-250 effective 1 January 2021, defines business and includes
+"all receipts, actual or accrued by reason of the capital of the business engaged in, including interest,
+rentals, royalties" in gross revenue. Section 141 taxes business gross revenues. Generic investment and
+disposal fields do not establish business character or the specific exclusions in section 112(5).
+The former general absence claim is withdrawn; this family still computes no monetary charge.
+Official enacted source, version, SHA256 and conditions
+Country generator input
+Standard household interest, dividends, rentalIncome and capitalGains also trigger the global warning. The legacy PIT warning and all monetary outputs are unchanged. Both-year contract
 -/
 
 namespace FmGlobal.Capital
@@ -18,8 +22,9 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  (if g.entity != .company && (g.household.interest ≠ 0 || g.household.dividends ≠ 0 || g.household.rentalIncome ≠ 0 || g.household.capitalGains ≠ 0 || g.incomes.any (fun i => [.interest, .dividend, .rent, .royalty].contains i.kind && i.amount ≠ 0) || g.disposals.any (fun d => d.proceeds ≠ 0 || d.gain ≠ 0)) then ["capital income and disposals: business classification and relevant receipt exclusions under 54 F.S.M.C. 112(1),(5) (PL21-250) are unresolved; no tax is computed from these fields, and no general exemption is established; state taxes not modelled"] else [])
 
-#guard absent.length == 0
+#guard absent.isEmpty
 
 end FmGlobal.Capital

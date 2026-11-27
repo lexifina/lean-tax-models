@@ -17,7 +17,7 @@ to each parent with income (last sentence of 174 2.).
 
 Investment income: dividends 10 % and bank interest 8 % are final withholdings (arts. 203 2. a), 209); rents are
 net revenus fonciers (gross less 30 %, art. 68 c)) added to the global income (art. 54 II), or, as an election, the CGF
-of arts. 74-78. Employee social contributions (IPRES, IPM) are not modelled: no accessible text (`unsupported`).
+of arts. 74-78. Employee social contributions (IPRES, IPM) are not included in take-home pay (`unsupported`).
 -/
 
 namespace SnTax
@@ -117,10 +117,17 @@ def out (c : Canon) : Out :=
     if p.wages > 0 || p.pension > 0 then trimf (p.wages + p.pension) * (if sole then 2 else 1) else 0
   let trimfT := sumInts trimfs
   let unsup :=
-    ["employeeSocial: IPRES pension and IPM health contributions not modelled (no accessible text of their rates)"] ++
+    [if c.adults.any (·.wages > 0) then
+       "employeeSocial: employee IPRES and IPM contributions are not computed; amounts due are not deducted from net pay"
+     else "employeeSocial: employee IPRES and IPM contributions are not computed"] ++
     (if c.capitalGains != 0 then ["capitalGains: plus-values on securities (art. 173 2., 25 % or declared) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net BNC/BIC income at the barème; CGU, réel simplifié (art. 172) and patente not modelled"] else []) ++
-    (if c.children.any (fun ch => ch.age ≥ childAgeLimit && ch.age < 25) then ["children 18-24: dependants only if students (art. 177 1.), not expressible; not counted"] else [])
+    (if kids > 0 then ["children: counted minors are assumed to have no distinct income (CGI art. 177)"] else []) ++
+    (if kids > 0 && earners.length == 2 then ["children: each counted minor is treated as dependent on both earners; individual parent links are not supplied (CGI arts. 174 and 177)"] else []) ++
+    (if c.children.any (fun child => child.age ≥ childAgeLimit && child.age < 25) then
+       ["children aged 18-24: not counted; eligibility through studies or infirmity is not recorded (CGI art. 177)"] else []) ++
+    (if c.children.any (fun child => child.age ≥ 25) then
+       ["children aged 25 or over: not counted; eligibility through infirmity is not recorded (CGI art. 177)"] else [])
   Out.make c "SN" "XOF" (ir + divT + intT + cgfT) (localIncomeTax := trimfT)
     (detail := [Out.d "irBareme" ir, Out.d "taxableIncome" taxable, Out.d "dividendTax" divT,
                 Out.d "interestTax" intT, Out.d "cgf" cgfT, Out.d "trimf" trimfT,

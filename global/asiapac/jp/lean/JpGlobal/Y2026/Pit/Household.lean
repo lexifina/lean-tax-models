@@ -38,6 +38,12 @@ structure Adult where
   wages : Int
   selfEmployment : Int
   pension : Int
+  /-- Final employment-insurance business class; independent of health membership. -/
+  employmentBusinessClass : String := ""
+  /-- Final ordinary employment-insurance membership throughout the calendar year.
+      insured/excluded; all wages are ordinary employment wages under the existing
+      twelve-instalment payment convention. Eligibility is not inferred from wages. -/
+  employmentInsuranceStatus : String := ""
   deriving Repr, Inhabited
 
 structure Child where
@@ -66,6 +72,10 @@ structure Household where
   /-- `jptax --oecd` (convention mode, never the default): the OECD's flat social-insurance rates (`socialOecd`) and its
   第28条第3項 formula for the 給与所得 at every wage. -/
   oecd : Bool := false
+  healthPrefecture : String := ""
+  fullTimeOfficer : Bool := false
+  /-- Actual deductible pension payments supplied through the explicit Global profile. -/
+  socialPaid : List Int := []
   deriving Repr, Inhabited
 
 structure Result where
@@ -95,6 +105,9 @@ def splitAmount (x : Int) (k : Nat) : List Int :=
   let q := x / k
   (List.range k).map fun i => if i = 0 then x - q * ((k : Int) - 1) else q
 
+def insuredAdult (h : Household) (a : Adult) : Bool :=
+  if h.year == 2026 && h.fullTimeOfficer then decide (a.wages > 0) else insuredEmployee a.wages
+
 def idecoCap (a : Adult) (spouseInsured : Bool) (married : Bool) : Int :=
   if a.age ≥ 65 then 0
   else if insuredEmployee a.wages then 276000
@@ -107,7 +120,7 @@ is a 第3号被保険者 for the pension (国民年金法第7条第1項第3号).
 def dependantCovered (h : Household) (i : Nat) : Bool :=
   let a := h.adults.getD i default
   let o := h.adults.getD (1 - i) default
-  h.married && decide (h.adults.length = 2) && insuredEmployee o.wages && !insuredEmployee a.wages &&
+  h.married && decide (h.adults.length = 2) && insuredAdult h o && !insuredAdult h a &&
     decide (a.wages + a.selfEmployment + a.pension < (if a.age ≥ 60 then 1800000 else 1300000))
 
 def argmaxIdx (xs : List Int) : Nat :=
@@ -128,7 +141,7 @@ adult (`flip = true`), and the children claimed as 扶養親族 by the larger in
 adult; gifts and the 児童手当 claimant stay with the larger income. -/
 def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Result :=
   let n := h.adults.length
-  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else social a.wages a.age h.year
+  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass a.employmentInsuranceStatus
   let rentals := splitAmount h.rentalIncome n
   let divs := if h.aggregateDividends then splitAmount h.dividends n else List.replicate n 0
   let declare := !h.aggregateDividends && h.declaredDividends
@@ -143,7 +156,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     let a := h.adults.getD i default
     { age := a.age, wages := a.wages, business := a.selfEmployment, pension := a.pension,
       rental := rentals.getD i 0, dividends := divs.getD i 0, ideco := 0, donations := 0,
-      socialIns := (socials.getD i default).total, childUnder23, singleParent := false,
+      socialIns := (socials.getD i default).total + pos (h.socialPaid.getD i 0), childUnder23, singleParent := false,
       singleParentMother := h.singleParentMother, spouse := none, dependants := [],
       sepInterest := sepInts.getD i 0, sepDividends := sepDivs.getD i 0, sepGains := sepGains.getD i 0,
       declDividends := declDivs.getD i 0, declGains := declGains.getD i 0, oecdKyuyo := h.oecd, year := h.year }
@@ -156,6 +169,10 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let (idecos, left) := caps.foldl (fun (acc : List Int × Int) c =>
     let take := min c (pos acc.2); (acc.1 ++ [take], acc.2 - take)) ([], pos h.pensionContributions)
   let single := n = 1 && !h.married && rels.any (·.fuyo)
+  -- The welfare assessment proxy has not been re-read for this tax-law patch.
+  -- Retain its prior relative comparator separately from annual2026 tax criteria.
+  let benefitRels := if h.year = 2026 then rels.map (fun d => { d with lim := douitsuLimit }) else rels
+  let benefitSingle := n = 1 && !h.married && benefitRels.any (·.fuyo)
   let persons : List PersonIn := (List.range n).map fun i =>
     let p := base.getD i default
     let other := 1 - i
@@ -178,11 +195,11 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let sepLocal := sumO (·.sepLocal)
   -- 児童扶養手当 (Benefit.lean): the single parent; 監護等児童 aged 18 or less; 加算対象扶養親族等 = the 扶養親族 children
   let fuyo : Int :=
-    if single then
+    if benefitSingle then
       let o := outs.getD 0 default
       let s := fuyoShotoku o.sogo (pos (o.kyuyo - o.adjust) + o.nenkin) (o.kyuyo + o.nenkin)
       fuyoYearY h.year (h.children.filter (fun c => decide (0 ≤ c.age ∧ c.age ≤ 18))).length s
-        ((rels.filter (·.fuyo)).map (·.age))
+        ((benefitRels.filter (·.fuyo)).map (·.age))
     else 0
   { persons := triples,
     incomeTax := sumO (·.kijun) + sumO (·.minTax) + sepN,
@@ -194,13 +211,17 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     sepNational := sepN, sepFukko := sepF, sepLocal := sepLocal,
     idecoIgnored := left,
     unsupported :=
+      (if h.year == 2026 && (h.fullTimeOfficer || h.healthPrefecture == "Osaka") then
+        ["JP2026 employee profile: Osaka means insured establishment prefecture; full-time officer attests ordinarily insured remunerated status without concurrent employee capacity. Twelve constant months, no bonuses or leave exemptions; health/care and support follow R7 Jan-Feb/R8 Mar-Dec, support from April. Payroll deduction rounding note1; actual payment timing remains the accrual convention. Employer components retain their separate existing profile. iDeCo limits for low-paid officers and eligibility changes are not resolved by this contribution profile."] else []) ++
       -- Y2026
-      (if h.year = 2026 then ["2026 (令和8年分): 基礎控除 620,000 + 措置法 41の16の2 加算, 給与所得控除 minimum 690,000 (別表第五 2026), 協会けんぽ 東京 令和8年度 rates, 子ども・子育て支援金 and 雇用保険 5/1000 applied; the 合計所得 limits for spouses and dependants (58万), 児童手当, 厚生年金 標準報酬 caps and 住民税 non-rate items kept from 2025 (not re-read)"] else []) ++
+      (if h.year = 2026 then ["2026 (令和8年分): 基礎控除 620,000 + 措置法 41の16の2 加算, 給与所得控除 annual minimum740,000 (措置法29の4①②; NTA1410/May2026Q&A; statutory salary-income bands below2.2million), 協会けんぽ 東京 令和8年度 rates, 子ども・子育て支援金 and 雇用保険 5/1000 applied; spouse/dependant and single-parent-child income limits62万 (IncomeTaxAct2/Order11-2; FY2027 LocalTaxAct23/292 and Order7-2-2/46-2-2, on2026income), with special-relative deductions excluding ordinary dependency; shared livelihood, resident status, excluded family workers and outside competing claims remain caller eligibility facts. Welfare assessment timing and eligibility, 児童手当 and 厚生年金 標準報酬 caps remain unrefreshed; the welfare relative comparator retains its prior calculation; computes final annual income after December1 reform, not earlier withholding or interim filing balances"] else []) ++
       (if (List.range n).any (fun i =>
             let a := h.adults.getD i default
-            !insuredEmployee a.wages && decide (a.wages + a.selfEmployment > 0) && decide (a.age < 60) &&
+            !insuredAdult h a && decide (a.wages + a.selfEmployment > 0) && decide (a.age < 60) &&
             !dependantCovered h i)
-        then ["国民年金・国民健康保険 for adults who are not insured employees (not modelled; their 社会保険料控除 is 0)"]
+        then [if h.socialPaid.any (· > 0) then "Actual supplied national-pension payments enter the social-insurance deduction; other non-employee contributions and payments require further facts" else if (h.year == 2025 || h.year == 2026) && !h.oecd && !h.fullTimeOfficer &&
+          h.adults.any (fun a => a.employmentInsuranceStatus == "insured" && a.wages > 0 && !insuredAdult h a)
+          then "Employment-insurance membership is separate from health and pension membership. Reported employment premiums enter the social-insurance deduction; national health and pension contributions require their own membership and payment facts." else "国民年金・国民健康保険 for adults who are not insured employees (not modelled; their 社会保険料控除 is 0)"]
         else []) ++
       (if h.adults.any (fun a => decide (a.age ≥ 65) && decide (a.pension > 0))
         then ["後期高齢者医療 / 国民健康保険 / 介護保険第1号 premiums of pensioners (not modelled)"] else []) ++

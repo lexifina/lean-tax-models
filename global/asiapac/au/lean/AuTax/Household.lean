@@ -17,6 +17,7 @@ structure Household where
   id : String
   year : Nat := 2025
   persons : List Person
+  /-- MLA s. 8(1)(a): married-person status is treated as status on the last day of the income year. -/
   married : Bool := false
   children : List Nat := []
   /-- Grandfathered energy supplement (FA Act Sch 1 cll 6A, 25C, 29AA: only for recipients before 20 Sept 2016).
@@ -33,6 +34,10 @@ structure Household where
 def sumBy {α : Type} (l : List α) (f : α → Int) : Int := l.foldl (fun a x => a + f x) 0
 
 def ftbChildren (h : Household) : List Nat := h.children.filter (· ≤ 19)
+
+/-- Dependent children for the levy (ITAA 1997 s. 961-5(1)(c): a child under 21, or a student under 25; here
+under 21). -/
+def levyChildren (h : Household) : Int := (h.children.filter (· < 21)).length
 
 /-- Members of a couple: married, or cohabiting as a couple. Australian law treats a de facto partner exactly as a
 spouse: ITAA 1997 s. 995-1 "spouse" includes "another individual (whether of the same sex or a different sex) who
@@ -119,10 +124,6 @@ def ftbCalc (p : Params) (h : Household) (atis : List Int) (onIncomeSupport : Bo
   { partA := a, partB := b, ati := fam, method := meth }
 
 /-! ## Medicare levy (s. 8 family reduction) and surcharge (ss. 8B-8D) -/
-
-/-- Dependent children for the levy (ITAA 1997 s. 961-5(1)(c): a child under 21, or a student under 25; here
-under 21). -/
-def levyChildren (h : Household) : Int := (h.children.filter (· < 21)).length
 
 /-- The levy of every person after MLA ss. 7 and 8 (in cents), given taxable incomes `tis` and whether FTB is
 payable (s. 8(6): a single person's threshold rises for a child only if FTB was payable for that child). -/

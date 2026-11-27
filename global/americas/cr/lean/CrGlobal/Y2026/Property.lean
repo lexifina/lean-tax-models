@@ -42,20 +42,68 @@ def crMoto26 (a : Nat) : VehicleTax :=
     fuels := crFuels, regTo := 2025, «when» := crAgeWhen a 10, fixed := 3000, parts := [(.value, crTable crMotoTr26 r)],
     statute := crSt26 ++ s!" (motorcycles): depreciation {10000 - r} bp" }
 
+def crCarEv26 (a : Nat) (kinds : List String) (isAuto : Bool) : VehicleTax :=
+  let r := 10000 - crDepCar.getD a 8710
+  let d := (if isAuto then crDed.getD a 0 + 10 else 0)
+  { name := s!"Impuesto a la propiedad de vehículos (período 2026, {kinds.headD "car"} electric, age {a})", kinds := kinds,
+    fuels := [.electric], regTo := 2025, «when» := crAgeWhen a 15, fixed := 23100, parts := [(.value, crTable crCarTr26 r)],
+    ageFactors := evAgeFactors, multiplierBp := 10000 - d,
+    statute := crSt26 ++ evSt ++ s!": depreciation {10000 - r} bp, deduction {d} bp" }
+
+def crMotoEv26 (a : Nat) : VehicleTax :=
+  let r := 10000 - crDepMoto.getD a 8031
+  { name := s!"Impuesto a la propiedad de vehículos (período 2026, motorcycle electric, age {a})", kinds := ["motorcycle"],
+    fuels := [.electric], regTo := 2025, «when» := crAgeWhen a 10, fixed := 3000, parts := [(.value, crTable crMotoTr26 r)],
+    ageFactors := evAgeFactors,
+    statute := crSt26 ++ evSt ++ s!" (motorcycles): depreciation {10000 - r} bp" }
+
 def crBus26 : VehicleTax :=
-  { name := "Impuesto a la propiedad de vehículos (período 2026, bus)", kinds := ["bus"], regTo := 2025, fixed := 9200,
+  { name := "Impuesto a la propiedad de vehículos (período 2026, bus)", kinds := ["bus", "taxi"], fuels := crFuels, regTo := 2025, fixed := 9200,
     statute := crSt26 ++ "; taxis, buses, heavy goods: 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
 
+def crBusEv26 : VehicleTax :=
+  { name := "Impuesto a la propiedad de vehículos (período 2026, bus electric)", kinds := ["bus", "taxi"], fuels := [.electric], regTo := 2025, fixed := 9200,
+    ageFactors := evAgeFactors,
+    statute := crSt26 ++ evSt ++ "; taxis, buses: 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
+
+def crHeavyTruck26 : VehicleTax :=
+  { name := "Impuesto a la propiedad de vehículos (período 2026, truck heavy)", kinds := ["truck"], fuels := crFuels,
+    regTo := 2025, «when» := [(.massKg, 7999, VehicleTax.noBound)], fixed := 9200,
+    statute := crSt26 ++ "; Ley 9078 art. 2 inc. 127 (carga pesada >= 8 t): 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
+
+def crHeavyTruckEv26 : VehicleTax :=
+  { name := "Impuesto a la propiedad de vehículos (período 2026, truck heavy electric)", kinds := ["truck"], fuels := [.electric],
+    regTo := 2025, «when» := [(.massKg, 7999, VehicleTax.noBound)], fixed := 9200, ageFactors := evAgeFactors,
+    statute := crSt26 ++ evSt ++ "; Ley 9078 art. 2 inc. 127 (carga pesada >= 8 t): 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
+
+def crLightTruck26 (a : Nat) : VehicleTax :=
+  { crCar26 a ["truck"] false with
+    name := s!"Impuesto a la propiedad de vehículos (período 2026, truck light, age {a})",
+    «when» := crAgeWhen a 15 ++ [(.massKg, -1, 7999)],
+    statute := crSt26 ++ s!"; Ley 9078 art. 2 inc. 126 (carga liviana < 8 t): depreciation {crDepCar.getD a 8710} bp" }
+
+def crLightTruckEv26 (a : Nat) : VehicleTax :=
+  { crCarEv26 a ["truck"] false with
+    name := s!"Impuesto a la propiedad de vehículos (período 2026, truck light electric, age {a})",
+    «when» := crAgeWhen a 15 ++ [(.massKg, -1, 7999)],
+    statute := crSt26 ++ evSt ++ s!"; Ley 9078 art. 2 inc. 126 (carga liviana < 8 t): depreciation {crDepCar.getD a 8710} bp" }
+
 def crTs26 : List VehicleTax :=
-  (List.range 16).flatMap (fun a => [crCar26 a ["car"] (decide (a ≤ 9)), crCar26 a ["stationWagon", "suv", "van", "pickup", "pickupSingleCab"] false])
-  ++ (List.range 11).map crMoto26 ++ [crBus26]
+  (List.range 16).flatMap (fun a => [
+    crCar26 a ["car"] (decide (a ≤ 9)),
+    crCar26 a ["stationWagon", "suv", "van", "pickup", "pickupSingleCab"] false,
+    crCarEv26 a ["car"] true,
+    crCarEv26 a ["stationWagon", "suv", "van", "pickup", "pickupSingleCab"] false,
+    crLightTruck26 a, crLightTruckEv26 a])
+  ++ (List.range 11).flatMap (fun a => [crMoto26 a, crMotoEv26 a])
+  ++ [crBus26, crBusEv26, crHeavyTruck26, crHeavyTruckEv26]
 
 def vehF26 : Family := vehicleTaxFamily "impuesto a la propiedad de vehículos" crTs26
 
 def families : List Family := [vehF26]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if !g.vehicles.isEmpty then ["impuesto a la propiedad de vehículos (CR) 2026: the vehicle's value is read as its value before depreciation (customs or purchase value, art. 9 b)); age = 2026 - first registration year, standing for the age by model year; vehicles first registered in 2026 (devengo at inscription) not computed; electric vehicles not computed (Ley 9518 exemption scale not read; incomplete); the weight-and-emission deduction given to kind car only (automóvil, Ley 9078 art. 2 (8) not read); taxis and heavy goods vehicles (₡9.200) not identified: trucks not computed; used first imports' one-year depreciation pause not applied"] else [])
+  (if !g.vehicles.isEmpty then ["impuesto a la propiedad de vehículos (CR) 2026: the vehicle's value is read as its value before depreciation (customs or purchase value, art. 9 b)); age = 2026 - first registration year, standing for the age by model year; vehicles first registered in 2026 (devengo at inscription) not computed; electric vehicles use Ley 9518 art. 13 5-year declining exemption (100/80/60/40/20 % by age) plus Ley 7088 art. 9 f) permanent 0,1 % car deduction; the weight-and-emission deduction given to kind car only (automóvil, Ley 9078 art. 2 (8) not read); trucks split by Ley 9078 art. 2 inc. 126/127 at 8 000 kg (carga pesada >= 8 t pays ₡9.200; carga liviana < 8 t uses value scale; massKg required); used first imports' one-year depreciation pause not applied"] else [])
   ++ vehicleTaxUnknown "impuesto a la propiedad de vehículos" crTs26 g ++ vehicleTaxUnmatched "impuesto a la propiedad de vehículos" crTs26 g
 
 -- the family keeps the 2025 family's name
@@ -78,5 +126,17 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (crMoto26 1).amount 2026 { value := 2064706, firstRegYear := 2025 } == 3012
 #guard (crMoto 1).amount 2025 { value := 2064706, firstRegYear := 2024 } == 3000
 #guard crBus26.fixed == 9200 && crBus26.regTo == 2025
+
+-- EV 2026 guards (Ley 9518 art. 13 + Ley 7088 art. 9 f) 0,1 % electric car deduction):
+#guard (crCarEv26 5 ["car"] true).amount 2026 { value := 10000000, firstRegYear := 2021, fuel := .electric } == 85220
+#guard crBusEv26.amount 2026 { firstRegYear := 2025, fuel := .electric } == 1840
+#guard crBusEv26.amount 2026 { firstRegYear := 2021, fuel := .electric } == 9200
+#guard (crMotoEv26 2).amount 2026 { value := 3000000, firstRegYear := 2024, fuel := .electric } == 1617
+
+-- Ley 9078 art. 2 inc. 126/127 & Ley 7088 art. 9 f) truck guards (2026)
+#guard crHeavyTruck26.amount 2026 { firstRegYear := 2021, massKg := 8000 } == 9200
+#guard crHeavyTruckEv26.amount 2026 { firstRegYear := 2025, massKg := 12000, fuel := .electric } == 1840
+#guard (crLightTruck26 5).amount 2026 { value := 10000000, firstRegYear := 2021, massKg := 7999 } == 87370
+#guard crBus26.amount 2026 { kind := "taxi", firstRegYear := 2021 } == 9200
 
 end CrGlobal.Y2026.Property

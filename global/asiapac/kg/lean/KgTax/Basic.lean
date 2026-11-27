@@ -18,6 +18,10 @@ have the same words in both (and in Global law's current text `kyrgyzstan/nation
 * Law No. 136 of 23.07.2024 art. 7 (Global law `kyrgyzstan/national/acts/zakon/2024/07-23-n136`, in force 1 August
   2024 by its art. 10(1)(2)), restating art. 2-2 of the Law on social insurance tariffs: employees "в размере 10
   процентов" (Pension Fund 8 % + State accumulative pension fund 2 %); working pensioners 8 %.
+* 2026 Tariffs Law art. 2-2(2)(b), Law 243 art. 11(1), effective 1 January 2026 by art. 17:
+  "для работников-пенсионеров товариществ собственников жилья ... в размере 2 процентов".
+  Both year keys use stated pensioner status, not age. Official tax-authority text, versions and hashes:
+  full conditions.
 Not reached (access B): the value of the расчетный показатель (set outside the Code) and the 2025 district average
 wages (National Statistical Committee). Without them the personal
 and dependant deductions and the art. 187(2) minimum base cannot be applied: the model reports the tax without them
@@ -37,21 +41,47 @@ def socPensionerRate : Int := 800  -- art. 2-2(2)(b)
 /-- Personal deduction in tenths of an RP a month (art. 194(1): 6.5). -/
 def personalTenths : Int := 65
 
+/-- Tariffs Law art. 2-2(2)(a)-(b): pensioner status is a fact, not an age proxy.
+The homeowners-association pensioner tariff starts in 2026 (Law 243 art. 11(1), art. 17).
+Both flags are stated on the adult; missing flags mean the ordinary employee category. -/
+def employeeRate (c : Canon) (i : Nat) : Int :=
+  let adult := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  if boolField adult "statePensioner" then
+    if c.year ≥ 2026 && boolField adult "homeownersAssociationEmployee" then 200 else socPensionerRate
+  else socRate
+
+/-- Adult indices whose positive under-16 wages lack the art. 11(3) hiring qualification.
+This records an uncomputed class; it is not an additional input or a zero-rate exemption. -/
+def uncomputedEmployeeAdults (c : Canon) : List Nat :=
+  (c.adults.zipIdx.filter fun (a, i) => a.age < 16 && a.wages > 0 &&
+    !(boolField ((arrField c.raw "adults")[i]?.getD Lean.Json.null) "employmentUnderLabourCode")).map (·.2)
+
 def out (c : Canon) : Out :=
+  let uncomputed := uncomputedEmployeeAdults c
   let rp? := c.int? "rp"
   let avg? := c.int? "avgMonthlyWage"
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let w := pos a.wages
-    -- art. 187(2): monthly salary below the district average is taxed on the average
-    let wBase := match avg? with
+    -- Art. 191(2)(4), effective 2024-01-01 by Law 78 art. 18(1)(7): employment income before age 16.
+    -- Art. 187(4)(4): homeowners-association wages are outside the district minimum-base rule.
+    -- Both provisions remain in the 2026 text. Official sources and year review: owners/KG/FIXES.md.
+    let adult := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+    let exemptWages := a.age < 16
+    let wBase := if exemptWages then 0 else if boolField adult "homeownersAssociationEmployee" then w else
+      match avg? with
       | some avgW => if w > 0 then max w (12 * avgW) else 0
       | none => w
-    let soc := pct (if a.age ≥ 63 then socPensionerRate else socRate) w
+    -- Tariffs Law art. 11(3), unchanged in 2025/2026: lawful under-16 employment is exempt.
+    -- If that hiring qualification is missing, this class is uncomputed and identified below.
+    -- The ordinary employee tariff remains applicable from age 16.
+    let soc := if exemptWages then 0 else pct (employeeRate c i) w
+    -- Art. 194(3) excludes contributions on income exempt from PIT from the deduction.
+    let deductibleSoc := if exemptWages then 0 else soc
     let deps := if i = 0 then (c.childrenUnder 18 : Int) else 0
     let ded := match rp? with
       | some rp => divR .halfUp (12 * personalTenths * rp) 10 + 12 * deps * rp
       | none => 0
-    let base := pos (wBase + pos a.selfEmployment - soc - ded)
+    let base := pos (wBase + pos a.selfEmployment - deductibleSoc - ded)
     (sched.tax Rule.unitHalfUp base, soc, base)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
@@ -60,11 +90,18 @@ def out (c : Canon) : Out :=
   Out.make c "KG" "KGS" (earnTax + rentTax + cgTax) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "socialContribution" soc, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
-      Out.dStr "note" "10 % (TC art. 197(1)); social contributions deducted (art. 194(3)); dividends, deposit interest, pensions exempt (art. 191)"])
-    (unsupported := (if rp?.isNone then ["personal deduction 6.5 RP a month and dependant deduction 1 RP (art. 194(1)-(2)) not applied: the value of the расчетный показатель was not reached"] else []) ++
+      Out.dStr "note" "10 % (TC art. 197(1)); social contributions deducted (art. 194(3)); dividends, deposit interest, pensions exempt (art. 191)"] ++
+      (if uncomputed.isEmpty then [] else
+        [Out.dBool "employeeSocialIncomplete" true,
+         ("employeeSocialComputedAdults", Lean.Json.arr
+           ((c.adults.zipIdx.filter fun (a, i) => a.wages > 0 && !(uncomputed.contains i)).map
+             fun (_, i) => Lean.Json.str s!"adult {i + 1}").toArray)]))
+    (unsupported := (if !uncomputed.isEmpty then
+        ["employee contributions on under-16 wages not computed: Tariffs Law art. 11(3) requires hiring under the Labour Code; adult employmentUnderLabourCode was not stated"] else []) ++
+      (if rp?.isNone then ["personal deduction 6.5 RP a month and dependant deduction 1 RP (art. 194(1)-(2)) not applied: the value of the расчетный показатель was not reached"] else []) ++
       (if avg?.isNone then ["art. 187(2) minimum base (district average monthly wage, National Statistical Committee) not applied: 2025 values not reached"] else []) ++
       ["dependants: children under 18 given to the first adult",
-       "working pensioners assumed from age 63 (pension age not read) for the 8 % rate",
+       "ordinary employee category unless adult statePensioner is true; pensioners at homeowners associations use the adult homeownersAssociationEmployee fact (2 % from 2026); disability and other special contribution categories not modelled",
        "self-employment and rent at 10 % on the given amounts; patent and other special regimes not modelled",
        "capital gains at 10 %; listed securities exempt (art. 191) not modelled"])
 

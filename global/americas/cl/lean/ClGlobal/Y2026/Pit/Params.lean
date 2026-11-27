@@ -31,11 +31,13 @@ and 52 use the December unit): 834.504. -/
 -- Y2026: UTA diciembre 2026 873.624
 def utaDec : Int := 72802 * 12
 
-/-- UF on the last day of the month before each month of 2025 (centavos): 31-12-2024 … 30-11-2025 (SII uf2024/uf2025).
-Ley 19.728 art. 6: "unidades de fomento consideradas al último día del mes anterior al pago"; DL 3.500 art. 84: "valor
-de la unidad de fomento al último día del mes anterior al pago de la cotización". -/
-def ufPrev : List Int := [3841669, 3838441, 3864794, 3889411, 3907541, 3918945, 3926707, 3917901, 3938307, 3948565,
-  3959767, 3964359]
+/-- UF on the last day of the month before each 2026 contribution-payment month (centavos), 31-12-2025 … 30-11-2026.
+Ley 19.728 art. 6: "unidades de fomento consideradas al último día del mes anterior al pago"; DL 3.500 art. 84:
+"valor de la unidad de fomento al último día del mes anterior al pago de la cotización". Official SII daily tables:
+uf2025.htm and uf2026.htm. -/
+-- Y2026 (dates Jan-Dec 2026, in order)
+def ufPrev : List Int := [3972796, 3970607, 3979063, 3984172, 4012020, 4061069,
+  4082031, 4084479, 4087377, 4105720, 4124763, 4143989]
 
 /-- IPC points (base 2023 = 100, hundredths) at the end of the month before each month of 2025 (Dec 2024 … Nov 2025),
 SII utm2024.htm / utm2025.htm, and November 2025 (109,47). -/
@@ -68,16 +70,20 @@ sesenta Unidades de Fomento". -/
 def ratePensionHealth : Int := 700
 def pensionCapUFTenths : Int := 600
 
-/-- Res. ex. SP N° 48 de 2025: "desde el 1 de enero de 2025, el límite máximo imponible ... será de 87,8 Unidades de
-Fomento" (tenths of a UF). Check: Res. N° 224/2024 84,3 UF × (1 + 4,1 %) = 87,76 → 87,8 (`tope_check`). -/
-def topeUFTenths : Int := 878
-/-- Res. ex. SP N° 47 de 2025: seguro de cesantía "131,8 Unidades de Fomento" from 1 January 2025 (126,6 × 1,041 =
-131,79, provisional INE index); Res. ex. SP N° 253 de 2025 (Diario Oficial N° 44.078, 18-02-2025, CVE 2610237):
-"desde el 1 de febrero de 2025, el límite máximo imponible reajustado ... será de 131,9 Unidades de Fomento" (INE
-oficio N° 161: 4,2 %, definitive; 126,6 × 1,042 = 131,92). Res. ex. N° 254 de 2025 (CVE 2610238) keeps the AFP/health
-tope at 87,8 UF from 1 February (84,3 × 1,042 = 87,84). -/
-def topeAFCUFTenths : Int := 1318
-def topeAFCUFTenthsFeb : Int := 1319
+/-- Definitive 2026 pension, health and work-accident ceiling from February: DL 3.500 art. 16 says "La remuneración y
+renta mensual tendrán un límite máximo imponible de sesenta unidades de fomento reajustadas"; SP notice 16921
+(2026-02-10) reports "será de 90,0 Unidades de Fomento (UF)" for February remunerations, in force for all 2026. -/
+-- Y2026: definitive February-December ceiling, tenths of a UF.
+def topeUFTenths : Int := 900
+/-- SP notice 16885 (2026-01-09): "Desde el 1 de enero de 2026 ... será de 89,9 Unidades de Fomento (UF)"; applies
+to contributions for January remuneration. Superseded by the definitive February value for February onward. -/
+def topeUFTenthsJan : Int := 899
+def topeUFTenthsOfMonth (i : Nat) : Int := if i == 0 then topeUFTenthsJan else topeUFTenths
+/-- Ley 19.728 art. 6; SP notice 16885 (2026-01-09): "el del seguro de cesantía ... llega a 135,1 UF" for January
+remunerations. SP notice 16921 (2026-02-10): "el ... seguro de cesantía, quedará en 135,2 UF" from February
+remunerations, in force for the rest of 2026. -/
+def topeAFCUFTenths : Int := 1351
+def topeAFCUFTenthsFeb : Int := 1352
 def topeAFCOfMonth (i : Nat) : Int := if i == 0 then topeAFCUFTenths else topeAFCUFTenthsFeb
 
 /-! ## Annual items -/

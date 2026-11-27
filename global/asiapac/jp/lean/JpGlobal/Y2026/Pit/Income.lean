@@ -164,15 +164,24 @@ def kyuyoShotoku2024 (w : Int) : Int :=
   else if w < 3600000 then w / 4000 * 2800 - 80000
   else kyuyoShotoku w
 
--- Y2026: 所得税法 28③一 (令和8年分): 30 % + 80,000, minimum 690,000; 別表第五 2026 (e-Gov 2026-12-31 version,
--- research/src/jp/beppyo5_2026.tsv): < 691,000: 0; to 2,026,000: pay - 690,000; rows 2,026,000-2,036,000 at their lower
--- end - 690,000; from 2,036,000 the 2025 rows (all 1,145 rows checked against this form)
+-- Y2026: Annual salary income, SpecialTaxMeasuresAct29-4(1),(2), effective
+-- 2026-12-01 for income2026/2027. NTA1410 and NTA May2026 Q&A1-1,3-1.
+-- "七十四万円"; "七十四万千円以上二百十九万千円未満 ... 七十四万円を控除";
+-- 29-4(2)(3)-(5): "百四十五万千円", "百四十五万三千円", "百四十五万六千円".
+-- This overlays IncomeTaxAct28(3)'s permanent690,000 minimum and App5.
+-- Before-Dec1 withholding/interim filings are not this annual computation.
 def kyuyoShotoku2026 (w : Int) : Int :=
-  if w < 691000 then 0
-  else if w < 2026000 then w - 690000
-  else if w < 2028000 then 1336000
-  else if w < 2036000 then w / 4000 * 4000 - 690000
+  if w < 741000 then 0
+  else if w < 2191000 then w - 740000
+  else if w < 2193000 then 1451000
+  else if w < 2196000 then 1453000
+  else if w < 2200000 then 1456000
   else kyuyoShotoku w
+
+/-- Formula convention retains its continuous base, with29-4(1)'s minimum:
+"収入金額が二百二十万円以下 ... 七十四万円". The default uses29-4(2). -/
+def kyuyoFormula2026 (w : Int) : Int :=
+  if w ≤ 2200000 then pos (w - 740000) else kyuyoFormula w
 
 def kyuyoShotokuY (y w : Int) : Int :=
   -- Y2026

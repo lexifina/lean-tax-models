@@ -7,7 +7,10 @@ import GmGlobal.Model
 
 | 2025 family | 2026 |
 |---|---|
-| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C270) read --year 2026 (cache customs/ |
+| 2025 family | 2026 |
+|---|---|
+| 4400 Stamp duty on assignments and conveyances | same rate: 2019 Order 2% row; base and exemptions remain open (incomplete overall) |
+| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026; existing evidence retained |
 -/
 
 namespace GmGlobal.Y2026
@@ -23,14 +26,29 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5123 customs import duties" => .replace ((GmGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Stamp duty on assignments and conveyances on sale (2 % of the amount, charged on the transferee)", "Value Added Tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Withholding tax on payments to non-residents", "Corporation income tax", "SSHFC National Provident Fund, employer contribution (10 %)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C270) read --year 2026 (cache customs/cache/idb/C270_2026, 73 requests) for the 22 HS6 of customs/packs/gm.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C270): 50 ...") } })
-  | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "5111 Value Added Tax" =>
+    .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "1200 Corporation income tax" =>
+    .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "2200 SSHFC National Provident Fund, employer contribution (10 %)" =>
+    .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "4400 Stamp duty on assignments and conveyances on sale (2 % of the amount, charged on the transferee)" =>
+    .same "2019 Order Schedule p. 20: “Assignment/Conveyance | 2% of amount | The assignment or transferee”; original Cap. 82:01 Schedule item 14: “The transferee”. Official GRA downloads page snapshot fetched 2026-11-26 (SHA256 03ce48dd2376915651195d589be9e13a8808df455ad1ba8f1874832d86f0c3b3) lists the official PDF at https://www.gra.gm/download-file/5da4b7e9-ec4d-11ee-9a34-029254d29bb1; (SHA256 d9ac10df9d8a9125c42881b24d6d8729762e16af0a7af4f439a6728f809d9ae3). The PDF is Stamp Act Cap. 82:01 [Issue 1/2009] with Legal Notice No. 18 of 2019, Stamp Act (Amendment of Schedule) Order 2019, Schedule, published in The Gambia Gazette No. 34, 4 October 2019. Order clause 2 amends rates and duties under s. 3. The schedule rows are visually verified on PDF p. 20. For the current 2025 and 2026 model years, the official GRA download index still lists this same version; no later stamp-specific amendment was located in the held official material. Continuation. 2026 applies the same 2% rate listed by GRA. The 2026 family remains incomplete: the model base max(price, assessed), instrument conditions, and s. 3 / Schedule exemptions remain unverified; no computation was changed. See"
+  | "5123 customs import duties" => .replace (
+  (GmGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
+    { f with run := fun a g p =>
+        ((f.run a g p).filter fun ch =>
+          !(["Stamp duty on assignments and conveyances on sale (2 % of the amount, charged on the transferee)", "Value Added Tax"].any fun t => ch.tax.startsWith t)).map fun ch =>
+          { ch with statute := ch.statute ++
+              (if (["Withholding tax on payments to non-residents", "Corporation income tax", "SSHFC National Provident Fund, employer contribution (10 %)"].any fun t => ch.tax.startsWith t)
+               then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C270): the 50 model lines match the 2025 notification; source and method are recorded") } }
+)
+  | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 income tax and employee contributions are applied on the 2026 key; no 2026 source was read",
+    pit := .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 PIT stub is applied on the 2026 key; no PIT amount is computed and no 2026 PIT statute was read",
     families := familyYear,
     absent := [],
     notes := ["GM 2026: kernel 2.10.0 dated model; family statuses in GmGlobal/Y2026/Model.lean"],

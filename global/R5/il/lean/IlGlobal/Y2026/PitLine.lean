@@ -3,10 +3,16 @@ import IlGlobal.Y2026.Pit.Basic
 
 /-! # Israel 2026: income tax and employee national / health insurance; employer national insurance (2200)
 
+NI Law s. 334(a), 2026 reduced band: "מדרגת גבייה מופחתת" is indexed to the CPI in 2026-2028;
+NII employee rates page (effective 2026-01-01): "7,703 ש"ח". The 2025 band is 7,522.
+Source: https://www.btl.gov.il/Insurance/Rates/Pages/%d7%9c%d7%a2%d7%95%d7%91%d7%93%d7%99%d7%9d%20%d7%a9%d7%9b%d7%99%d7%a8%d7%99%d7%9d.aspx
+Fetched 2026-11-26, SHA-256 db60958b1d712c6cbed053f6995d1591204a8845cfaf47559419ecd2a6c0fe1f.
+
 The 1.x parameters carry no year: the 1.x model is copied to `Y2026/Pit` (namespace `IlTax26`, `pit_copy.py`) and the
-2026 amounts patched there (each marked `-- Y2026`; pit and entry 2):
-* NII tables from 1 January 2026: the s. 2 average wage for contributions 13,769 (2025: 12,536), so the reduced-rate
-  band (60 %) is 8,261 a month (7,522); basic amount 3 = 10,382 (10,139), ceiling 5 x 10,382 = 51,910 a month;
+2026 amounts patched there (then the IL owner's `apply_band26.py` for the reduced band; pit and entry 2):
+* NII tables from 1 January 2026: the s. 2 average wage for contributions is 13,769 (2025: 12,536); the
+  reduced band is independently CPI-indexed under s. 334(a): 7,703 a month (7,522 in 2025). Basic amount 3 is
+  10,382 (10,139), and the ceiling is 5 x 10,382 = 51,910 a month;
   child allowance 173 / 219 (169 / 214).
 * National Health Insurance Law s. 14 (b) (1): 5.17 % above the band (5.16 % was January 2025 only).
 * Tax schedule (sixth session, `il_patch26b.py`, correction): the Economic Efficiency Law 2026 (ס״ח 3511)
@@ -21,28 +27,27 @@ open TaxKernel TaxKernel.Global R5Common
 def k26 : Country := { IlTax26.country with year := "2026" }
 
 def evidence : String :=
-  "ITO s. 121 bands from 1.1.2026 by the Economic Efficiency Law 2026 s. 5 (ס״ח 3511; 20 % to 228,000, 31 % to 301,200; A); credit point and surtax threshold frozen (s. 120ב (ה); B); NII 2026: reduced band 8,261, ceiling 5 x 10,382, child allowance 173 / 219, health 5.17 % all year (A); 1.x copy IlTax26 +"
+  "ITO s. 121 bands from 1.1.2026 by the Economic Efficiency Law 2026 s. 5 (ס״ח 3511; 20 % to 228,000, 31 % to 301,200; A); credit point and surtax threshold frozen (s. 120ב (ה); B); NII 2026: reduced band 7,703, ceiling 5 x 10,382, child allowance 173 / 219, health 5.17 % all year (A); 1.x copy IlTax26 + +"
 
-def ilBand26 : Int := 8261 * 12
+def ilBand26 : Int := 7703 * 12
 def ilCeil26 : Int := 5 * 10382 * 12
 
 def social26 : Family :=
   { IlGlobal.social with
     run := fun _ g _ =>
       bandOn "דמי ביטוח לאומי – מעסיק (עד מדרגת הגבייה המופחתת)"
-        "NI Law s. 337, 340, לוח י׳ (temporary 2025-2026): 5.55 − 1.04 = 4.51 % up to 8,261 a month from 2026-01-01 (s. 334(a); NII table: 60 % of 13,769)" 451 0 ilBand26 g
+        "NI Law s. 337, 340, לוח י׳ (temporary 2025-2026): 5.55 − 1.04 = 4.51 % up to 7,703 a month from 2026-01-01 (s. 334(a); NII 2026 employee rates table)" 451 0 ilBand26 g
       ++ bandOn "דמי ביטוח לאומי – מעסיק (מעל מדרגת הגבייה המופחתת)"
-        "NI Law לוח י׳ (temporary 2025-2026): 14.60 − 7.00 = 7.60 % above 8,261 a month, to 5 × 10,382 a month from 2026-01-01 (לוח י״א; NII table)" 760 ilBand26 ilCeil26 g }
+        "NI Law לוח י׳ (temporary 2025-2026): 14.60 − 7.00 = 7.60 % above 7,703 a month, to 5 × 10,382 a month from 2026-01-01 (לוח י״א; NII table)" 760 ilBand26 ilCeil26 g }
 
 def socialFamilies26 : List Family := [social26]
 
-/- Employer, wages 120,000: 4.51 % x 99,132 = 4,470 and 7.60 % x 20,868 = 1,585 in 2026; 2025: 4,070 + 2,259. -/
-#guard ilBand26 == 99132 && ilCeil26 == 622920
-#guard (social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 120000 }] } } []).map (·.due) == [4470, 1585]
+/- Employer, wages 120,000: 4.51 % x 92,436 = 4,168 and 7.60 % x 27,564 = 2,094 in 2026; 2025: 4,070 + 2,259. -/
+#guard ilBand26 == 92436 && ilCeil26 == 622920
+#guard (social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 120000 }] } } []).map (·.due) == [4168, 2094]
 #guard (IlGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 120000 }] } } []).map (·.due) == [4070, 2259]
 
-/- Employee: below the 2025 band (5,000 a month) nothing moves; between the bands (8,000 a month) the 2026 band takes
-more at the low rates; above the 2025 ceiling (60,000 a month) the higher 2026 ceiling takes more. -/
+/- Employee: below the 2025 band (5,000 a month) nothing moves; at 8,000 a month the 2026 band still takes more at the low rates than 2025; above the 2025 ceiling (60,000 a month) the higher 2026 ceiling takes more. -/
 def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 60000 }] }
 def hMid : Canon := { id := "a", adults := [{ age := 40, wages := 96000 }] }
 def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 720000 }] }

@@ -1,11 +1,22 @@
 import GdGlobal.Pit
+import TaxKernel.Global2
 
 /-!
-# GD 2025: Property family — no dated statute text reached (incomplete)
+# GD property family, 2025
 
-* Inheritance, gift and wealth taxes (registry: none levied (not cited from a text)): tried no statute read; would unlock: a text showing the abolition or absence.
-
-**4300 (2026-11-22)**: not levied: Not levied (2026-11-22): the OECD Revenue Statistics detailed table for Grenada (DSD_REV_LAC@DF_REVGRD v2.1, sdmx.oecd.org, fetched 2026-11-21, copy): general government heading 4300 (estate, inheritance and gift taxes) = 0.0 in 2021, 2022, 2023 and 2024, no 4310 or 4320 line; Interpretative Guide §52 (4300 = taxes on estates, inheritances and gifts). No estate, inheritance or gift tax is known in the national law. 2025 revenue statistics not yet published.
+Cap. 257B s. 3(1), s. 4(1), s. 17 and s. 7 govern recurrent property tax;
+the 2025 rate order and separate values/classes remain unread. The official
+IRD tax-menu copy of 17 January 2025 (https://ird.gd/, held
+SHA-256
+248905b8cc919051c707b23acc76e6b37aad447ba8eed6964ccf605918a2d29c)
+lists taxes administered but is not an exhaustive enactment index. The OECD
+Revenue Statistics Grenada table (DSD_REV_LAC@DF_REVGRD v2.1, held
+SHA-256
+a72d570251491da550487c510bd8dc26e1e850fa53e1b363402bebb570a1c051)
+reports 4300 revenue as zero only through 2024. Zero receipts in those years
+do not establish legal absence in 2025. Neither source proves that
+estate/gift or net-wealth taxes are absent under the 2025 law. Those headings
+remain uncomputed until an operative, dated official provision is read.
 -/
 
 namespace GdGlobal.Property
@@ -13,13 +24,27 @@ open TaxKernel TaxKernel.Global AmerCommon GdGlobal
 
 def families : List Family := []
 
-def absent : List Absent :=
-  [{ oecd := .wealth, why := "Not levied (convention R2-P13-CARIB (no tax-legality clause in the constitution: revenue authority's list of the taxes it administers + consolidated index of revenue Acts)): the Inland Revenue Division (ird.gd) list of the taxes it administers, (copy of 2025-01-17), names: Income Tax, Property Tax, Property Transfer Tax, Excise Tax, Withholding Tax, Value Added Tax, Annual Stamp Tax, Gaming Tax, Motor Vehicle Licence, licences; consolidated index of revenue Acts not held; none of them is a recurrent tax on net wealth." },
-   { oecd := .estate, why := "Not levied (2026-11-22): the OECD Revenue Statistics detailed table for Grenada (DSD_REV_LAC@DF_REVGRD v2.1, sdmx.oecd.org, fetched 2026-11-21, copy): general government heading 4300 (estate, inheritance and gift taxes) = 0.0 in 2021, 2022, 2023 and 2024, no 4310 or 4320 line; Interpretative Guide §52 (4300 = taxes on estates, inheritances and gifts). No estate, inheritance or gift tax is known in the national law. 2025 revenue statistics not yet published." }]
+def absent : List Absent := []
 
-def notes : List String := []
+def notes : List String := ["GD 2025: OECD 4200 net-wealth and 4300 estate/gift tax status has not been established from the held law; treatment not computed"]
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+/-- A property fact describes a held property; a transfer-only record is handled by transfer tax. -/
+def hasRecurrentProperty (g : CanonGlobal) : Bool :=
+  match propObj? g.raw with
+  | none => false
+  | some p =>
+      (p.getObjVal? "marketValue").isOk ||
+      (p.getObjVal? "assessedValue").isOk ||
+      (p.getObjVal? "cadastralValue").isOk ||
+      (p.getObjVal? "rentalValue").isOk ||
+      (p.getObjVal? "landArea").isOk ||
+      (p.getObjVal? "builtArea").isOk ||
+      (p.getObjVal? "rooms").isOk ||
+      (p.getObjVal? "use").isOk ||
+      (p.getObjVal? "ownerOccupied").isOk
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  when (hasRecurrentProperty g) "4100 property tax not computed: Cap. 257B ss. 3-5, 7, 11, 13-14, 17 and S.R.O. 31/2013 require current-year rate by class, separate site and building taxable values, owner on 1 January and exemption/deduction facts; the generic property record does not establish them"
 
 
 end GdGlobal.Property

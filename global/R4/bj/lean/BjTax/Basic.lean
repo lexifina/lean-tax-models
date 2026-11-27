@@ -6,7 +6,8 @@ import BjTax.Params
 The ITS (arts. 119-129) is withheld monthly on gross pay with no family allowance of any kind: the 2021 code has no
 charges-de-famille reduction (a feature: the household's size never changes the ITS). The year is twelve equal months;
 the ORTB levy is added in March (1 000 F) and June (3 000 F, waived when the month's pay is within the first band).
-Pensions are not listed among the incomes subject to the ITS (art. 119): reading, not taxed. W5 pattern A (2026-11-20): the
+Pension tax treatment is not modelled; CGI art. 472(2) requires declarations for specified foreign or diplomatic/international payers.
+W5 pattern A (2026-11-20): the
 employee CNSS pension contribution, 3,6 % of all remuneration, is reported (`employeeSocial`) and not deducted: the
 ITS base is the gross pay (art. 122 1): "Le salaire mensuel imposable inclut les montants bruts ..."; arts. 120 and
 124 exclude no employee contribution). Source: the CNSS page "Procédure de recouvrement des cotisations" (cnss.bj,
@@ -47,7 +48,7 @@ def out (c : Canon) : Out :=
   let unsup :=
     ["lois de finances 2024 and 2025 not reached: amounts are the CGI 2023 edition's",
      (if w5 then "employeeSocial: CNSS salarié 3,6 % (CNSS page, official secondary), not deducted from the ITS (art. 122)" else "employeeSocial: CNSS employee contribution not modelled (rate not read)")] ++
-    (if c.adults.any (·.pension != 0) then ["pension: not among the incomes subject to ITS (art. 119); not taxed (reading)"] else []) ++
+    (if c.adults.any (·.pension != 0) then ["pension: tax treatment not modelled; CGI art. 472(2) requires declarations by Benin-domiciled recipients for specified foreign or diplomatic/international payers"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: 5 % on share disposals (art. 86 1)) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: IBA not modelled"] else [])
   Out.make c "BJ" "XOF" (its + ircm + irf) (surtaxes := [("ORTB", levy)]) (employeeSocial := es)

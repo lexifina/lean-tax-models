@@ -16,7 +16,19 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+/-- Gift records describe recipients, while GiftTaxAct1990 s3 addresses
+"কোন ব্যক্তি কর্তৃক কোন আর্থিক বৎসরে কৃত সকল দানের উপর".
+The official historical copy's ss3-5 require donor-year, exemption and valuation
+facts; the current2025/2026 schedule is not established. Disclose this gap,
+without inferring a recipient liability or a zero tax rate.
+IRD official copy/version/hash and limits: owners/BD/GIFT_READING.md. -/
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  -- Compact company inputs retain transfer records in raw, but not in g.transfers.
+  let ts := if g.entity == .company && g.transfers.isEmpty then
+      (arrField g.raw "transfers").toList.map parseTransfer else g.transfers
+  if ts.any (fun t => t.kind == .gift && (t.value != 0 || t.assessed > 0)) then
+    ["gift tax is not assessed: transfer records describe recipients; donor-year aggregation, current exemptions, valuation and the applicable Gift Tax Act schedule are not established; no gift-tax liability is included"]
+  else []
 
 #guard absent.length == 1
 

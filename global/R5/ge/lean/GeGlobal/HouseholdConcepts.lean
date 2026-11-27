@@ -315,9 +315,20 @@ end GeGlobal.HouseholdConcepts
 namespace GeGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-/-! ## Georgia (Tax Code of Georgia 2010; matsne.gov.ge) -/
+/-! ## Georgia (Tax Code of Georgia 2010; matsne.gov.ge 1043717, consolidated 28/10/2026 SHA256 bdefcf11..., 2025-12-21 consolidation; all rules verified identical for 2025 and 2026) -/
 
 def geSmall (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 500000
+
+/-- Tax Code art. 101(2¹), (2²), (2³): annual PIT (12 × monthly fixed tax) on personal use of employer car
+by fuel type and engine capacity: electric = 0 (art. 101(2³)); hybrid (any engine cc) = 60 × 12 = 720 GEL
+(art. 101(2¹) row 4); otherwise <2500 cc = 100 × 12, 2500-3500 cc = 200 × 12, >3500 cc = 300 × 12 (rows 1-3). -/
+def geCompanyCarAnnualTax (cc : Int) (fuel : String := "") : Int :=
+  if fuel == "electric" then 0
+  else if fuel == "hybrid" then 720
+  else if cc ≤ 0 then 0
+  else if cc < 2500 then 1200
+  else if cc ≤ 3500 then 2400
+  else 3600
 
 def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Income tax on business income of an individual entrepreneur",
@@ -326,13 +337,73 @@ def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Small business status: 1 % of gross income",
     statute := "Tax Code arts. 88-90 (small business status for gross income up to GEL 500,000; income tax 1 % of gross income)",
     taxable := fun a _ => if geSmall a then num a "businessRevenue" else 0, acts := [.flat "Income tax (small business, 1 %)" 100] },
+  { key := "farmIncome", who := .adult, name := "Income tax on agricultural production income above GEL 200,000",
+    statute := "Tax Code art. 82(1)(ლ) (primary agricultural production exempt until 1 Jan 2028 if annual gross income ≤ GEL 200,000; 2025 text until 1 Jan 2026, extended to 2028), art. 81(1) (20 %)",
+    taxable := fun a _ => let x := pos (num a "farmIncome"); if x ≤ 200000 then 0 else x,
+    acts := [.add "selfEmployment" .pit] },
+  { key := "terminationPayment", who := .adult, name := "Income tax and funded pension on employment termination payment",
+    statute := "Tax Code art. 101(1) (all employment compensation/benefits are salary income, no severance exemption in art. 82), art. 81(1) (20 %); Law 3303 art. 3(6)",
+    taxable := fun a _ => pos (num a "terminationPayment"),
+    acts := [.add "wages" .income] },
+  { key := "employerHousingValue", who := .adult, name := "Income tax and funded pension on employer-provided housing",
+    statute := "Tax Code art. 101(2)(დ) (annual market rental value of accommodation provided by employer is salary income), art. 81(1) (20 %); Law 3303 art. 3(6)",
+    taxable := fun a _ => pos (num a "employerHousingValue"),
+    acts := [.add "wages" .income] },
+  { key := "employerPensionContribution", who := .adult, name := "Income tax on employer voluntary private pension contributions above GEL 6,000",
+    statute := "Tax Code art. 101(2)(თ¹) (employer voluntary private pension contributions are salary benefit), art. 82(1)(ბ⁴.ა) (exempt up to GEL 6,000/yr combined with employee contributions, from 1 Jan 2025), art. 81(1) (20 %)",
+    taxable := fun a h => pos (num a "employerPensionContribution" - pos (6000 - pos (num h "pensionContributions"))),
+    acts := [.flat "Income tax on excess employer voluntary pension contribution (20 %)" 2000] },
+  { key := "companyCarEngineCc", who := .adult, name := "Income tax on personal use of employer motor car",
+    statute := "Tax Code art. 101(2¹)-(2³) (monthly fixed PIT × 12: electric 0, hybrid 60×12=720 GEL, <2500 cc 1,200 GEL, 2500-3500 cc 2,400 GEL, >3500 cc 3,600 GEL)",
+    taxable := fun a _ =>
+      let cc := num a "companyCarEngineCc"
+      if cc ≤ 0 then 0 else geCompanyCarAnnualTax cc (str a "carFuelType"),
+    acts := [.flat "Income tax on employer car benefit (art. 101(2¹))" 10000] },
+  { key := "companyCarListPrice", who := .adult, name := "Income tax on personal use of employer hybrid motor car",
+    statute := "Tax Code art. 101(2¹) row 4 (hybrid car, any engine capacity: 60 GEL/mo × 12 = 720 GEL/yr), art. 101(2³) (electric: 0)",
+    taxable := fun a _ =>
+      if num a "companyCarEngineCc" > 0 || num a "companyCarListPrice" ≤ 0 then 0
+      else if str a "carFuelType" == "hybrid" then 720 else 0,
+    acts := [.flat "Income tax on employer hybrid car benefit (art. 101(2¹) row 4)" 10000] },
+  { key := "employeeShareBenefit", who := .adult, name := "Income tax and funded pension on employer share benefit",
+    statute := "Tax Code art. 101(1), (2)(გ), (2)(ი) (employer-provided shares/benefits valued at market price less employee payment; no share-scheme exemption in art. 82), art. 81(1) (20 %); Law 3303 art. 3(6)",
+    taxable := fun a _ => pos (num a "employeeShareBenefit"),
+    acts := [.add "wages" .income] },
+  { key := "wagesForWorkAbroad", who := .adult, name := "Foreign-source employment income (exempt: territorial PIT)",
+    statute := "Tax Code art. 82(1)(ფ) (non-Georgian-source income of resident natural person exempt), art. 104(1)(ა); 2025 and 2026",
+    taxable := fun a _ => pos (num a "wagesForWorkAbroad"),
+    acts := [.flat "Income tax on foreign-source wages (exempt)" 0] },
+  { key := "retirementLumpSum", who := .adult, name := "Income tax on voluntary private pension lump-sum withdrawal",
+    statute := "Tax Code art. 82(1)(ბ⁴.გ) (one-time lump-sum withdrawal from voluntary private pension scheme subject to PIT on exempt-contribution base, unlike exempt annuity/programmed payout), art. 81(1) (20 %); 2025 and 2026",
+    taxable := fun a _ => pos (num a "retirementLumpSum"),
+    acts := [.flat "Income tax on voluntary pension lump sum (20 %)" 2000] },
+  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+    statute := "Tax Code arts. 79(a), 80(1), 81(1), 130(1), 131(1), (5) (individual natural-person taxation; no parental attribution of minor's investment income; licensed bank interest exempt); 2025 and 2026",
+    taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
   { key := "childEarnings", who := .child, name := "The child's own income tax",
     statute := "Tax Code arts. 79(a), 80(1), 81(1), 101 (resident natural person and salary income)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+  { key := "childEmployedByParent", who := .child, name := "Business deduction for wages paid to child",
+    statute := "Tax Code art. 105(1) (documented wages paid by individual entrepreneur to employed child deductible from business income); 2025 and 2026",
+    taxable := fun c _ => if flag c "childEmployedByParent" then pos (num c "childEarnings") else 0,
+    acts := [.sub "selfEmployment" .pit] } ]
 
 def rules26 : List Rule := rules25
-def disp25 : List DispRule := []
-def disp26 : List DispRule := []
+
+#guard geCompanyCarAnnualTax 0 == 0
+#guard geCompanyCarAnnualTax 1600 == 1200
+#guard geCompanyCarAnnualTax 2500 == 2400
+#guard geCompanyCarAnnualTax 3500 == 2400
+#guard geCompanyCarAnnualTax 4000 == 3600
+#guard geCompanyCarAnnualTax 2000 "hybrid" == 720
+#guard geCompanyCarAnnualTax 4000 "hybrid" == 720
+#guard geCompanyCarAnnualTax 3000 "electric" == 0
+
+def disp25 : List DispRule := [
+  { key := "acquiredBy", name := "Cost basis of gratuitously acquired asset (gift or inheritance)",
+    statute := "Tax Code art. 82(4)(ბ.ბ) (gain = proceeds less market value at gratuitous receipt); 2025 and 2026",
+    rw := basisRw true true true } ]
+def disp26 : List DispRule := disp25
 
 end GeGlobal.HouseholdConcepts
 

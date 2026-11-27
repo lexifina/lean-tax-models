@@ -86,7 +86,12 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 /-- Headings whose tax this model does not compute from a statute (incomplete), listed in `unsupported` so that no reader takes the year's 0 for the law. -/
-def gradeC (m : GlobalModel) : List String := (if (m.year == "2025") then ["1100 incomeTax: 2025 not modelled (incomplete: no accessible statute; the income tax is not computed and books 0)"] else [])
+def gradeC (m : GlobalModel) : List String :=
+  if m.year == "2025" then
+    ["1100 incomeTax: 2025 not modelled (incomplete: no accessible statute; the income tax is not computed and books 0)"]
+  else if m.year == "2026" then
+    ["1100 incomeTax: 2026 not modelled (incomplete: the 2025 PIT stub carries forward; no personal income tax amount is computed and no 2026 statute was read)"]
+  else []
 
 def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m], unsupported := fun args g => m.unsupported args g ++ gradeC m }
 

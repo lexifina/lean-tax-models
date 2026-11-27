@@ -50,7 +50,39 @@ def wrap (f : Family) : Family :=
 def family (m : GlobalModel) : Family :=
   { name := "optional statutory inputs (IL)", covers := [], run := fun args g _ => extra m.pit args g }
 
-def withCover (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrap ++ [family m] }
+/-- NI Law s. 345(b)(1)(a): assessment income is reduced by the amount
+    deductible under ITO s. 47A. NII states "52% מסכום דמי הביטוח הלאומי"
+    (excluding health) and publishes the solved base formula effective 2026.
+    Annual equal-month input uses the same formula with that year's band. -/
+def seAssessedBase (income band minimum : Int) : Int :=
+  let s := pos income
+  let scale := BP * BP
+  let low := divR .halfUp (s * scale) (scale + 5200 * 447)
+  let high := divR .halfUp (s * scale + band * 5200 * (1283 - 447)) (scale + 5200 * 1283)
+  max minimum (if low ≤ band then low else high)
+
+-- NII 2026 example: ILS 12,000 monthly income gives ILS 34,690 quarterly base.
+#guard divR .halfUp (seAssessedBase 144000 92436 41304) 4 == 34690
+
+/-- Rebook the existing dated PIT employee components as cited charges. The
+    fallback keeps an unexpected PIT line's original aggregate unchanged. -/
+def citedPitCharges (year : String) (j : Json) : List Charge :=
+  let detail := match j.getObjVal? "detail" with
+    | .ok d => d
+    | .error _ => Json.null
+  let ni := jInt detail "nationalInsurance"
+  let health := jInt detail "healthInsurance"
+  let aggregate := jInt j "employeeSocial"
+  if ni < 0 || health < 0 || ni + health != aggregate then legacyCharges j else
+    (legacyCharges j).filter (fun c => c.oecd != .sscEmployee) ++
+    [flatCharge .sscEmployee "דמי ביטוח לאומי – חלק העובד" ni (level := .social)
+      (statute := "National Insurance Law ss. 337(a)(1), 342(c)(1), Schedule 10 temporary 2025-2026; NII employee rate table, tax year " ++ year),
+     flatCharge .sscEmployee "דמי ביטוח בריאות – חלק העובד" health (level := .social)
+      (statute := "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
+
+def withCover (m : GlobalModel) : GlobalModel :=
+  { m with pitCharges := citedPitCharges m.year,
+           families := m.families.map wrap ++ [family m] }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }
 

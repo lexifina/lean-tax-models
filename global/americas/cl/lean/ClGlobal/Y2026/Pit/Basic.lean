@@ -41,7 +41,7 @@ fixed by each AFP) is part of the deductible compulsory contributions (LIR art. 
 its rate is the AFP's, not the statute's: input `clAfpCommission` (basis points), default 0 (round D2). -/
 def wageContrib (cm : Int) (g : Int) (i : Nat) : Int × Int × Int :=
   let uf := at! ufPrev i
-  let b := min g (ufCap topeUFTenths uf)
+  let b := min g (ufCap (topeUFTenthsOfMonth i) uf)
   let bc := min g (ufCap (topeAFCOfMonth i) uf)
   (divR .halfUp (b * (rateAFP + cm)) BP, divR .halfUp (b * rateHealth) BP, divR .halfUp (bc * rateAFC) BP)
 

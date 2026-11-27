@@ -49,10 +49,10 @@ def holds (l : CLevy) (g : CanonGlobal) : Option Bool :=
     | some ss => some (ss.any l.sectors.contains)
 
 def levies25 : List CLevy :=
-  [{ name := "Impuesto municipal sobre ingresos (IMI, 1 % of sales)", oecd := .salesTax, base := 1, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Plan de Arbitrios Municipal (Decreto 455/1989) art. 11: monthly 1 % on all sales of goods and services within the municipality (PwC WWTS Nicaragua, reviewed 4.8.2026)" }]
+  [{ name := "Impuesto municipal sobre ingresos (IMI, 1 % of sales)", oecd := .salesTax, base := 1, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Municipal IMI on estimated local receipts. Ley 822 art. 296(6)-(7): local turnover taxes on export and financial-service receipts are distinct from the municipal registration tax. Existing municipal rate not independently verified for this year." }]
 
 def levies26 : List CLevy :=
-  [{ name := "Impuesto municipal sobre ingresos (IMI, 1 % of sales)", oecd := .salesTax, base := 1, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Plan de Arbitrios Municipal (Decreto 455/1989) art. 11: monthly 1 % on all sales of goods and services within the municipality (PwC WWTS Nicaragua, reviewed 4.8.2026)" }]
+  [{ name := "Impuesto municipal sobre ingresos (IMI, 1 % of sales)", oecd := .salesTax, base := 1, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Municipal IMI on estimated local receipts. Ley 822 art. 296(6)-(7): local turnover taxes on export and financial-service receipts are distinct from the municipal registration tax. Existing municipal rate not independently verified for this year." }]
 
 def wht25 : Wht := { name := "", rules := [] }
 def wht26 : Wht := { name := "", rules := [] }

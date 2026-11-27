@@ -40,7 +40,7 @@ def families : List Family := [sscF]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  CaGlobal.Social.wsibNote "2026" g
+  CaGlobal.Social.wsibNote "2026" args g
 
 /-- 2026 (entry 18): WSIB 2026 premium rates (secondary): average "$1.23
 per $100 of insurable payroll"; maximum insurable earnings "$121,700" (2025: $117,000). -/

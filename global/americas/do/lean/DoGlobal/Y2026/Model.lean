@@ -53,7 +53,7 @@ def familyYear (n : String) : FamilyYear :=
   | _ => .unknown
 
 /-- do pit (A): the art. 296 scale for fiscal 2026 is the 2025 one. -/
-def pitEvidence : String := "Código Tributario art. 296 scale for fiscal 2026 = the 2025 amounts (DGII ISR page, Escala retención asalariados 2026, IA capture 16.11.2026: exempt to RD$416,220.00, 15 % to 624,329.00, 20 % to 867,123.00, 25 % above); Ley 30-26 (18.6.2026) art. 10 replaces the scale from fiscal 2027 only (do pit); employee SDSS 3.04 % + 2.87 % as in the 1.x model: TSS FAQ no. 13 read 20.11.2026 (B, as in 2025), caps 10 and 20 SMN by the input doSmn"
+def pitEvidence : String := "Código Tributario art. 296 scale for fiscal 2026 = the 2025 amounts (DGII ISR page, Escala retención asalariados 2026, IA capture 16.11.2026: exempt to RD$416,220.00, 15 % to 624,329.00, 20 % to 867,123.00, 25 % above); Ley 30-26 (18.6.2026) art. 10 replaces the scale from fiscal 2027 only (do pit); employee SDSS 3.04 % + 2.87 % as in the 1.x model: TSS FAQ no. 13 read 20.11.2026 (B, as in 2025), caps 10 and 20 SMN at TSS Res. 01-2025 (annual 2026 sums RD$2,771,278 and RD$5,542,556; input doSmn overrides)"
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=

@@ -1,3 +1,7 @@
+import KrGlobal.CorporateLossInputs
+import KrGlobal.ReturnCreditInputs
+import KrGlobal.RefundDetail
+import KrGlobal.PropertyInputs
 import KrGlobal.Model
 import KrGlobal.CxxConcepts
 import KrGlobal.Y2026.Model
@@ -23,4 +27,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (KrGlobal.AssetTreatmentConcepts.dated (KrGlobal.ThresholdAssessmentConcepts.dated (datedBusinessDisposalCoverage (KrGlobal.HouseholdConcepts.dated (KrGlobal.CxxConcepts.wrap (KrGlobal.CxeConcepts.wrapD KrGlobal.MF.dated)))))) args
+  TaxKernel.Global.datedMain legacyMain (KrGlobal.CorporateLossInputs.dated (KrGlobal.ReturnCreditInputs.dated (KrGlobal.RefundDetail.dated (KrGlobal.PropertyInputs.dated (KrGlobal.AssetTreatmentConcepts.dated (KrGlobal.ThresholdAssessmentConcepts.dated (datedBusinessDisposalCoverage (KrGlobal.HouseholdConcepts.dated (KrGlobal.CxxConcepts.wrap (KrGlobal.CxeConcepts.wrapD KrGlobal.MF.dated)))))))))) args

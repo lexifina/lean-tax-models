@@ -8,8 +8,11 @@ Source: Goods and Services Tax Act 1993 (2020 Revised Edition), Singapore Statut
 from 1/7/2025 to 8/12/2025" (
 text by pdftotext).
 * **s. 16**: "Tax is charged at the rate of — … (cb) 9% from and including 1 January 2024".
-* **Second Schedule para. 1 (1) (a) (ii)**: liable to register when taxable supplies in a calendar year "exceeded
-  $1 million".
+* **First Schedule para. 1(1)(a)(ii)**: liable to register when taxable supplies in a calendar year "exceeded
+  $1 million". The turnover proxy does not establish when registration takes effect.
+* **First Schedule para. 8(1)**: for a qualifying person who requests registration, the Comptroller may
+  "register the person with effect from such date as may be agreed between the Comptroller and the person".
+  The top-level `company.consumptionTaxRegistered` input states that registration is already effective.
 * **Fourth Schedule Part 1** exempt supplies: para. 1 financial services (accounts, loans, (l) life insurance); para. 2
   interests in or licences to occupy residential land and buildings (residential letting).
 
@@ -21,6 +24,12 @@ the 2026 list shows a later cigarette rate of 58.9 c a gram, not dated):
   above (line `"sub": "ron97"`): $7.90 per dal; **2710 19 71** automotive diesel: $2.00 per dal.
 * **HS 2203** beer and stout: excise $60.00 per litre of alcohol (customs duty $16.00 per l al on imports: not modelled);
   **2204** wine and **2208** spirits: excise $88.00 per litre of alcohol.
+* **HS 2401 10 50** unmanufactured tobacco: $446.00 per kgm in the 2025 Customs list; S 67/2026 para. 2(a) later replaces "$446.00 per kgm" with "$535.00 per kgm" for this HS code.
+* The other H.S. codes named in S 67/2026 para. 2(a), listed in `sgTobacco446MoreCodes`,
+  also show "$446.00 per kgm" in the 2025 Customs list and "$535.00 per kgm" after the amendment.
+* H.S. 2402 20 10 (beedies), 2403 19 11/91 (ang hoon) and 2403 99 50 (chewing tobacco)
+  show "$378.00 per kgm" in the 2025 Customs list; S 67/2026 para. 2(c) replaces it
+  with "$454.00 per kgm" from 12 February 2026 at 5 p.m.
 * **HS 2402 20 90** cigarettes: 49.1 c for every gram or part thereof of each stick (a stick of up to 1 g: 49.1 c);
   **2402 10 00** cigars and other tobacco by weight $491.00 per kg (needs the line's `"massG"`).
 
@@ -46,9 +55,30 @@ def vat : Vat :=
       | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
-def vatStatute : String := "GST Act 1993 s. 16 (cb) (9 %), Second Schedule para. 1 ($1 million), Fourth Schedule Part 1 paras. 1-2"
+def vatStatute : String := "GST Act 1993 s. 16 (cb) (9 %), First Schedule para. 1(1)(a)(ii) ($1 million retrospective threshold), para. 8(1) (registration on request; effective date established by caller), Fourth Schedule Part 1 paras. 1-2"
 
 def sgSt (hs r : String) : String := s!"Customs Act 1960; Customs (Duties) Order; List of Dutiable Goods (Singapore Customs, 15 Jan and 4 Jul 2025), HS {hs}: {r}"
+
+/-- Additional exact H.S. classes in S 67/2026 para. 2(a), apart from 24011050. -/
+def sgTobacco446MoreCodes : List String :=
+  ["24011010", "24011020", "24011040", "24011090", "24012010", "24012020",
+   "24012030", "24012040", "24012050", "24012090", "24013010", "24013090", "24031920"]
+
+/-- Additional exact H.S. classes in S 67/2026 para. 2(c), apart from beedies. -/
+def sgTobacco378MoreCodes : List String := ["24031911", "24031991", "24039950"]
+
+/-- Exact H.S. weight classes before the broader tobacco proxies. -/
+def sgTobaccoMore : List ExciseRule :=
+  [{ good := .cigarettes, sub := "24022010", name := "Excise duty (beedies HS 24022010)",
+     perKgNum := 378, statute := sgSt "2402 20 10" "$378.00 per kgm (2025 Customs list; S 67/2026 para. 2(c) old rate)" }]
+  ++ (sgTobacco446MoreCodes.map fun hs =>
+    { good := .tobaccoOther, sub := hs, name := "Excise duty (tobacco H.S. weight class)",
+      perKgNum := 446, statute := sgSt hs "$446.00 per kgm (2025 Customs list; S 67/2026 para. 2(a) old rate)" })
+  ++ (sgTobacco378MoreCodes.map fun hs =>
+    { good := .tobaccoOther, sub := hs, name := "Excise duty (tobacco H.S. weight class)",
+      perKgNum := 378, statute := sgSt hs "$378.00 per kgm (2025 Customs list; S 67/2026 para. 2(c) old rate)" })
+
+#guard sgTobaccoMore.length == 17
 
 def sgExcise : List ExciseRule :=
   [{ good := .petrol, sub := "ron97", name := "Excise duty (motor spirit RON 97+)", perUnitNum := 79, perUnitDen := 100,
@@ -65,6 +95,8 @@ def sgExcise : List ExciseRule :=
      statute := sgSt "2208" "$88.00 per litre of alcohol" },
    { good := .cigarettes, name := "Excise duty (cigarettes)", perUnitNum := 491, perUnitDen := 1000,
      statute := sgSt "2402 20 90" "49.1 cents for every gram or part thereof of each stick (sticks of up to 1 g)" },
+   { good := .tobaccoOther, sub := "24011050", name := "Excise duty (unmanufactured tobacco HS 24011050)",
+     perKgNum := 446, statute := sgSt "2401 10 50" "$446.00 per kgm (2025 Customs list; S 67/2026 para. 2(a) old rate)" },
    { good := .tobaccoOther, name := "Excise duty (cigars and tobacco by weight)", perKgNum := 491,
      statute := sgSt "2402 10 00" "$491.00 per kg" }]
 
@@ -90,7 +122,7 @@ def families : List Family :=
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
-       ++ exciseRuleCharges sgExcise g (firstOnly := true)
+       ++ exciseRuleCharges (sgTobaccoMore ++ sgExcise) g (firstOnly := true)
        ++ vehicleTaxCharges sgVehicleTaxes g }]
 
 def absent : List Absent :=
@@ -111,7 +143,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .food, amount := 10900 } == 900
 #guard vat.embedded { good := .rent, amount := 10900 } == 0
 #guard vat.net { turnover := 1000000, sales := [{ good := .other, net := 1000000 }] } == 0
-#guard sgExcise.length == 8
+#guard sgExcise.length == 9
 #guard (sgExcise.find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.dutyOn { good := .petrol, amount := 280, quantity := 100000 } {}) == some 66
 #guard (sgExcise.find? (fun e => e.good == .cigarettes)).map (fun e => e.dutyOn { good := .cigarettes, amount := 15, quantity := 20000 } {}) == some 9
 #guard (sgExcise.find? (fun e => e.good == .beer)).map (fun e => e.dutyOn { good := .beer, amount := 40, quantity := 6000, abvBp := 500 } {}) == some 18

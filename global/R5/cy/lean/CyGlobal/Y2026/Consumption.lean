@@ -29,13 +29,28 @@ def efk26 (pet dsl : Int) (fuelSt : String) : Excise :=
 
 def vatSt : String := "VAT Law 95(Ι)/2000 art. 17 (19 %), 18 (5 %), 18Α (9 %), 18Β (3 %); Seventh Schedule; 2026: CyLaw consolidation of 1.10.2026"
 
+/-- Excise Duties Law 91(I)/2004 art. 82 and Third Schedule item 1 (Cyprus
+Customs consolidation, October 2026): "€1,10 τα 20 τσιγάρα και 34% επί της
+ανώτερης τιμής λιανικής πώλησης"; minimum "€2,43 τα 20 τσιγάρα". Apply the
+minimum to the combined specific and ad-valorem amount, before whole-euro
+output rounding. `amount` is the total declared maximum retail price; `quantity`
+is in thousandths of a cigarette. The 2025 family has the same calculation. -/
+def cigaretteCharges26 (g : CanonGlobal) : List Charge :=
+  (g.consumption.filter (fun s => s.good == .cigarettes)).map fun s =>
+    let ordinary := divR .down (pos s.quantity * 110 * 10000 + pos s.amount * 3400 * 2000 * 1000) (2000 * 1000 * 10000)
+    let minimum := divR .down (pos s.quantity * 243) (2000 * 1000)
+    charge .excise "Ειδικός φόρος κατανάλωσης" s.quantity id
+      (fun _ => max ordinary minimum) (event := "cigarettes") (bearer := .consumer)
+      (statute := "Law 91(I)/2004 art. 82, Third Schedule item 1 (2026): €1.10/20 plus 34% maximum retail price, minimum €2.43/20; Cyprus Customs consolidation October 2026")
+
 def fam (ec : RateClass) (ecSt : String) (pet dsl : Int) (fuelSt : String) : Family :=
   { CyGlobal.consumption with
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else [(fpa26 ec).basketCharge g.consumption (vatSt ++ "; " ++ ecSt)])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-            [(fpa26 ec).businessCharge g.company "VAT Law 95(Ι)/2000 art. 17, First Schedule (€15.600); 2026: unchanged (CyLaw consolidation of 1.10.2026)"] else [])
-      ++ (efk26 pet dsl fuelSt).charges g.consumption }
+            [CyGlobal.businessVat (fpa26 ec) g.company "VAT Law 95(Ι)/2000 art. 17, First Schedule (€15.600); 2026: unchanged (CyLaw consolidation of 1.10.2026)"] else [])
+      ++ (efk26 pet dsl fuelSt).charges (g.consumption.filter (fun s => s.good != .cigarettes))
+      ++ cigaretteCharges26 g }
 
 def el19 : String := "household electricity 19 % (metering to 31.3.2026)"
 def el9 : String := "household electricity 9 % (Twelfth Schedule para 6, ΚΔΠ 82/2026; metering 1.-30.4.2026)"

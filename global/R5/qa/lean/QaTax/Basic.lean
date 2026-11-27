@@ -31,22 +31,69 @@ open TaxKernel
 
 def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 
+/-- Law1/2022 art2 applies per Qatari insured person. The existing registered
+adult nationality is ISO 3166 alpha-2; missing/empty retains the household convention.
+Both rule years: original source, conditions and hashes in owners/QA/NATIONALITY_REVIEW.md. -/
+def adultNationality (c : Canon) (k : Nat) (fallback : String) : String :=
+  let a := ((arrField c.raw "adults")[k]?).getD Lean.Json.null
+  let iso := (a.getObjValAs? String "nationality").toOption.getD ""
+  if iso == "" then fallback else if iso == "QA" then "national" else "nonQatari"
+
 def ceiling : Int := 100000 * 12
 def pension : Contribution := Contribution.flatCapped "socialInsurance" 700 ceiling   -- art. 11
 
 def personSI (a : Adult) : Int := if a.age < 18 then 0 else pension.amount a.wages
 
+/-- Law1/2022 art13: «مبلغ (100,000) مائة ألف ريال ... الاستمرار بالاشتراك عنه على أن يُثبت الراتب»;
+ER3/2025 art16(2): the salary above100000 monthly fixed at19April2022,
+provided it has not fallen below the limit. Existing protectedSalary profile
+supplies that historical qualification. Fixed salary, twelve covered months;
+2025 and2026. Original sources/conditions: owners/QA/PROTECTED_EMPLOYEE_REVIEW.md. -/
+def protectedMonthlyFrom (j : Lean.Json) : Option Int :=
+  let salary := intField j "qaSocialProtectedMonthlySalary"
+  if ((j.getObjValAs? String "qaSocialProfile").toOption.getD "") == "protectedSalary" && salary > 100000 then
+    some salary else none
+
+def protectedMonthly (c : Canon) : Option Int :=
+  if c.year == 2025 || c.year == 2026 then protectedMonthlyFrom c.raw else none
+
+/-- Law1/2022 art2(II)(2): «عدا أفراد أسرة صاحب العمل» in the specified
+private employer class; art3(2): «علاقة العمل منتظمة بوظيفة دائمة، لا تقل مدتها عن سنة».
+The existing exclusion profiles supply those complete facts, not merely kinship
+or fewer paid months. Both2025/2026; owners/QA/CIVIL_EXCLUSION_REVIEW.md. -/
+def excludedCivilProfile (c : Canon) : Bool :=
+  (c.year == 2025 || c.year == 2026) &&
+    ["notRegularYear", "excludedEmployerFamily"].contains ((c.str? "qaSocialProfile").getD "")
+
+def personSIWith (c : Canon) (a : Adult) : Int :=
+  if excludedCivilProfile c then 0 else
+  match protectedMonthly c with
+  | none => personSI a
+  | some monthly =>
+    if a.age < 18 then 0 else
+      -- Art11(1): «(7%) سبعة في المائة»; art13 preserves the fixed salary ceiling.
+      (Contribution.flatCapped "socialInsurance" 700 (monthly * 12)).amount a.wages
+
 def out (c : Canon) : Out :=
   let nat := nationality c
-  let si := if nat = "national" then sumInts (c.adults.map personSI) else 0
-  let se := c.adults.any (fun a => a.selfEmployment > 0)
+  let persons := c.adults.zipIdx
+  let si := sumInts (persons.map (fun (a,k) => if adultNationality c k nat == "national" then personSIWith c a else 0))
+  let nonQa := persons.any (fun (_,k) => adultNationality c k nat != "national")
+  let se := persons.any (fun (a,k) => adultNationality c k nat != "national" && a.selfEmployment > 0)
   let uns :=
-    (if nat ≠ "national" ∧ (se ∨ c.rentalIncome > 0) then
+    (if se ∨ (nonQa ∧ c.rentalIncome > 0) then
       ["non-Qatari business or real-estate income is within the Income Tax Law (Law 24/2018 art. 3; art. 4(12) exempts Qataris only): not modelled"] else [])
-    ++ (if nat = "gcc" then ["GCC national: social insurance follows the home state's law (Law 4/2007), not modelled"] else [])
+    ++ (if persons.any (fun (_,k) => adultNationality c k nat == "gcc") then
+      ["GCC national: social insurance follows the home state's law (Law 4/2007), not modelled"] else [])
+    ++ (if persons.any (fun (_,k) => adultNationality c k nat == "nonQatari") then
+      ["Explicit non-Qatari adult nationality: Law1/2022 insured-person contributions do not apply; any home-state social-security coordination is not modelled."] else [])
   Out.make c "QA" "QAR" 0 (employeeSocial := si)
     (detail := [Out.d "socialInsurance" si, Out.dStr "nationality" nat,
-      Out.dStr "note" "wages outside the Income Tax Law (Law 24/2018 issuing art. 2(3)); Law 1/2022 art. 11: 7 % up to 100,000 a month (Qataris)"])
+      Out.dStr "note" (if excludedCivilProfile c then
+        "Law1/2022arts2(II)(2),3(2): supplied qualifying employer-family exclusion or failure of regular permanent employment lasting at least one year, continuous or intermittent; no civil contribution. Profile supplies the complete exception, not merely family status or part-year wages."
+        else if (protectedMonthly c).isSome then
+        "Wages outside Income Tax Law24/2018 issuing art2(3); Law1/2022 arts11(1),13 and ER3/2025 art16(2):7% of qualified wages up to declared historically fixed protected salary, twelve covered months; qualification/history supplied."
+        else "wages outside the Income Tax Law (Law 24/2018 issuing art. 2(3)); Law 1/2022 art. 11: 7 % up to 100,000 a month (Qataris)")])
     (unsupported := uns)
 
 def country : Country :=

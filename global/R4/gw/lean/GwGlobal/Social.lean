@@ -9,6 +9,6 @@ open TaxKernel TaxKernel.Global
 
 
 def socialNotes (g : CanonGlobal) : List String :=
-  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["2200 INSS employer contributions: not modelled (the INSS contribution decree is not held; the INSS site (inss.gw) home page gives no rates)"] else [])
+  (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["2200 INSS employer contributions: not modelled (Decreto-Lei n.º 5/86 regulation arts. 1-5 and 81-84 and the official INSS 2025 remuneration return are held and read; current remuneration and exception handling, monthly rounding and allocation, the separate occupational-risk tariff, and the 2026 amendment chain remain unresolved)"] else [])
 
 end GwGlobal

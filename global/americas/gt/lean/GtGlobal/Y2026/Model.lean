@@ -30,7 +30,7 @@ def familyYear (n : String) : FamilyYear :=
   | "Impuesto al Valor Agregado" => .replace ((GtGlobal.model.families.filter (·.name == "Impuesto al Valor Agregado")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto sobre ganancias de capital (10 %)", "INTECAP tasa patronal", "IRTRA (1 %)", "Impuesto a la distribución de bebidas alcohólicas destiladas", "Impuesto a la distribución de cervezas", "Impuesto a la distribución de combustibles (diésel)", "Impuesto a la distribución de combustibles (gasolina regular)", "Impuesto a la distribución de vinos"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)" } })
   | "1200 Impuesto sobre la renta (régimen sobre las utilidades)" => .replace ((GtGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (régimen sobre las utilidades)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto sobre ganancias de capital (10 %)", "INTECAP tasa patronal", "IRTRA (1 %)", "Impuesto a la distribución de bebidas alcohólicas destiladas", "Impuesto a la distribución de cervezas", "Impuesto a la distribución de combustibles (diésel)", "Impuesto a la distribución de combustibles (gasolina regular)", "Impuesto a la distribución de vinos"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Guatemala (all pages last reviewed 9.6.2026; corporate and individual significant developments: none during the past year). WHT on non-residents: dividends 5 %, interest 10 %, royalties and services 15 %, other 25 %, as modelled (Decreto 10-2012 art. 104)." else "; 2026: 1200 Impuesto sobre la renta (régimen sobre las utilidades): rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto sobre ganancias de capital (10 %)", "INTECAP tasa patronal", "IRTRA (1 %)", "Impuesto a la distribución de bebidas alcohólicas destiladas", "Impuesto a la distribución de cervezas", "Impuesto a la distribución de combustibles (diésel)", "Impuesto a la distribución de combustibles (gasolina regular)", "Impuesto a la distribución de vinos"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Guatemala (all pages last reviewed 9.6.2026; corporate and individual significant developments: none during the past year). WHT on non-residents: dividends 5 %, interest 10 %, royalties and services 15 %, other 25 %, as modelled (Decreto 10-2012 art. 104)." else "; 2026: Decreto 10-2012 arts. 14, 36, 43-45, 50 unchanged in SAT consolidated text captured 2026-04-17 (SHA-256 e2de77e5e36d616bc8a856e4fc931df952734c04ea0783479026020c8f2768d8)") } })
   | "2200 IGSS employer contributions" =>
     .same "the IGSS list of Junta Directiva acuerdos (read 23.11.2026) gives for 2025-2026 only acuerdos 1554 and 1558 (2025 budget), 1556 (waiver of surcharges on late contributions), 1560, 1561 (inventory, neonatology), 1564 (2026 budget), 1571 (Q1,000 pension bonus) and 1572 (27.10.2026: suppresses art. ..."
   | "5121 excises" =>
@@ -49,12 +49,12 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "ISR rentas del trabajo (Decreto 10-2012 arts. 72-73) unchanged for 2026 (pit, CIAT tax-rate database, no 2025-26 measure: secondary)",
+    pit := .same "Decreto 10-2012 Libro I (arts. 10, 14, 36, 43-45, 50, 70, 72-73, 88, 92-93) unchanged for 2026 in SAT consolidated text captured 2026-04-17",
     families := familyYear,
     absent := [{ oecd := .salesTax, why := "PwC WWTS Guatemala (all pages last reviewed 9.6.2026; corporate and individual significant developments: none during the past year)." }],
     notes := ["Guatemala 2026: kernel 2.10.0 dated model; family statuses in GtGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => GtGlobal.G2Company15.notes26 g ++ GtGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
+    unsupported := fun args g => GtGlobal.Corporate.unsupported args g ++ GtGlobal.G2Company15.notes26 g ++ GtGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
 
 def model : GlobalModel := GtGlobal.model.forYear plan
 

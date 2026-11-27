@@ -112,8 +112,10 @@ def step10 (x : Int) : Int := 100000 * ((x + 80000) / 100000) - 80000
 未満" who is not a 控除対象扶養親族 and has "合計所得金額が百二十三万円以下": 一 to 850,000 yen "六十三万円"; 二 to
 1,150,000 "六十三万円からその特定親族の合計所得金額のうち八十四万一円を超える部分の金額に二を乗じた金額（...）を控除した
 金額"; 三 to 1,200,000 "六万円"; 四 above "三万円". -/
+-- Article84-2 excludes a "控除対象扶養親族": use this relative's year limit
+-- so ordinary dependency and special-relative deductions cannot both apply.
 def tokuteiShinzokuKojo (d : Relative) : Int :=
-  if 19 ≤ d.age ∧ d.age < 23 ∧ 580000 < d.income ∧ d.income ≤ 1230000 then
+  if 19 ≤ d.age ∧ d.age < 23 ∧ d.lim < d.income ∧ d.income ≤ 1230000 then
     if d.income ≤ 850000 then 630000
     else if d.income ≤ 1150000 then 630000 - step10 (2 * (d.income - 840001))
     else if d.income ≤ 1200000 then 60000
@@ -198,6 +200,13 @@ def kisoKojoY (y g : Int) : Int :=
   -- Y2026
   if y = 2026 then kisoKojo2026 g else
   if 2020 ≤ y ∧ y ≤ 2024 then kisoKojo2024 g else kisoKojo g
-def douitsuLimitY (y : Int) : Int := if 2020 ≤ y ∧ y ≤ 2024 then 480000 else douitsuLimit
+/-- Annual2026 IncomeTaxAct2(1)(33),(34), effective2026-12-01:
+"合計所得金額が六十二万円以下". LocalTaxAct23(1)(7),(9)/292(1)(7),(9)
+uses the same limit for FY2027 on2026income. Annual2025 remains
+"五十八万円以下"; NTA May2026 Q&A confirms58-to62 for these relatives.
+Other eligibility is supplied by the resident household contract. -/
+def douitsuLimitY (y : Int) : Int :=
+  if y = 2026 then 620000
+  else if 2020 ≤ y ∧ y ≤ 2024 then 480000 else douitsuLimit
 
 end JpTax26

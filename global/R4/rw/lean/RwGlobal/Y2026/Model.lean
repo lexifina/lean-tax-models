@@ -18,10 +18,13 @@ open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
 /-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
-def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+def droppedFamilyNotes (args : List String) (g : CanonGlobal) : List String :=
   (((RwGlobal.model.families.filter fun f => ["5111 Value Added Tax", "1200 Corporate income tax", "1100 Withholding tax on dividends (15 %)", "1100 Withholding tax on interest (15 %)", "2200 Mandatory pension scheme, employer share (6 % = half of 12 %)", "2200 Maternity leave benefits scheme, employer share (0,3 % of gross salary)", "2200 Occupational hazards scheme, employer contribution (2 % of salary)", "5121 Excise duty"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  RwGlobal.CapitalPeriod.notes g ++ droppedFamilyNotes args g
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -49,12 +52,12 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Law 027/2022 art. 56 schedule (as amended by Law 014/2025) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read (January 2026 has no folder); employee pension 6 % (P.O. 086/01: 12 % in 2026), maternity 0,3 %, CBHI 0,5 % of net salary restated by MO 002/26/10/TC of 16/02/2026 art. 5 (1)",
+    pit := .same "Law 027/2022 art. 56 schedule (as amended by Law 014/2025) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read (January 2026 has no folder); employee pension 6 % (P.O. 086/01: 12 % in 2026), maternity 0,3 %, CBHI 0,5 % of net salary: Prime Minister’s Order 105/03 of 30/09/2020 art. 5 until 22/02/2026; Prime Minister’s Order 001/03 of 16/02/2026 arts. 5(1), 17 and 19 from publication on 23/02/2026",
     families := familyYear,
     absent := [],
     notes := ["Rwanda 2026: kernel 2.10.0 dated model; family statuses in RwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => RwGlobal.DeclaredExcise.notes g ++ droppedNotes args g }
 
 def model : GlobalModel := RwGlobal.model.forYear plan
 

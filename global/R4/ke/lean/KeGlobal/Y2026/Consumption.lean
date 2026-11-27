@@ -78,7 +78,66 @@ def vatDated26 : DatedVat :=
                 { start := "2026-04-15", vat := vatFuel26, statute := vatFuelStatute }],
     undatedSupplies := .split }
 
-def vatFamilies26 : List Family := [vatDated26.family "Value Added Tax"]
+/-- VAT Act Cap.476, published2026-07-01, ss2/5/11–13/34/36.
+5(2)(b): "sixteen per cent";34(1)(a): "five million shillings or more
+in any period of twelve months". Ordinary non-exempt domestic goods only.
+Registration labels state effective legal status on every supply date; a
+threshold crossing is not itself an effective-registration determination.
+Sales net is the final s13 taxable value and date is the s12 legal event.
+Exact whole-KES results only; no new settlement rounding rule. -/
+def keOrdinaryDate26 (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2026" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def keOrdinarySmall26 (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let net := isum (g.company.sales.map (·.net))
+  let previous := intField co "vatPrevious12MonthTaxableSupplies" (-1)
+  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
+  KeGlobal.keRegime g == "keUnregistered2026"
+  && previous >= net && previous >= 0 && previous < 5000000
+  && expected >= net && expected >= 0 && expected < 5000000
+  && boolField co "vatNoPriorRegistrationLiability" false
+  && boolField co "vatNoVoluntaryRegistration" false
+
+def keOrdinaryReady26 (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2026 && keOrdinaryDate26 (strField g.raw "date")
+  && (KeGlobal.keRegime g == "keRegistered2026" || keOrdinarySmall26 g)
+  && boolField co "vatDomesticResident" false
+  && boolField co "vatOrdinaryCorporation" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (g.company.sales.zipIdx).all (fun (s,i) =>
+    let line := ((arrField co "sales")[i]?).getD Lean.Json.null
+    s.good == .other && strField line "sub" == "keOrdinaryDomestic"
+    && s.net >= 0 && !s.exported && !boolField line "imported" false
+    && keOrdinaryDate26 (KeGlobal.keLineDate line g)
+    && (keOrdinarySmall26 g || (s.net * 16) % 100 == 0))
+
+def keOrdinaryStatute26 : String :=
+  "Kenya VAT Act Cap.476 ss2,5(1)(a),5(2)(b),11-13,34,36;2026 published consolidation2026-07-01;ordinary domestic goods16percent,effective registration and actual/expected12month5000000 threshold; https://www.kra.go.ke/images/publications/Value-Added-Tax-Act-2026.pdf"
+
+def keOrdinaryBusiness26 (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty || !keOrdinaryReady26 g then [] else
+  [charge .vat KeGlobal.vatK.name (isum (g.company.sales.map (·.net))) id
+    (fun _ => if keOrdinarySmall26 g then 0 else isum (g.company.sales.map (fun s => s.net * 16 / 100)))
+    (event := "supplies") (bearer := .consumer) (statute := keOrdinaryStatute26)]
+
+def keOrdinaryNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company && !g.company.sales.isEmpty && !keOrdinaryReady26 g then
+    ["5111 incomplete: Kenya2026 business VAT requires explicit effective registration or proven unregistered actual/expected12month supplies below5000000, ordinary domestic goods and final taxable values; crossing dates, missing status, other classifications, credits and fractional settlement are unpriced. An unpriced component does not establish exemption."]
+  else []
+
+
+def vatFamilies26 : List Family :=
+  [{ (vatDated26.family "Value Added Tax") with
+     run := fun _ g _ => vatDated26.basketCharges g ++ keOrdinaryBusiness26 g }]
 
 /-- The 2026 key's value of the monitored parameter ke.vat_petroleum_rate (read by the tax monitor). -/
 def vatFuelModelled : String := "8 % (from 15.4.2026; 16 % to 14.4.2026)"

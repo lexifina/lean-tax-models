@@ -7,10 +7,13 @@ Research: (legalinfo.mn consolidations with amendment notes to 2026).
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | unchanged (insurance ceilings not re-read) |
-| VAT + excise, property tax, stamp duty | unchanged |
-| 1200 | CIT kept, withholding C |
-| capital income, property sales, employer, customs | unknown |
+| PIT (1.x) | unchanged rates/brackets; 2026 full-year min wage 792,000 confirmed `ndaatgal.mn` (Jan-Mar 2025 note removed on 2026); HI 2 % confirmed Gov. Res. 01/2026 |
+| VAT + excise + fuel tax (Law 28), property tax, stamp duty | unchanged |
+| imported ICE car excise (Law 434 art. 6.3) & annual vehicle tax (Law 333 art. 5.1) | unchanged (A / C without localRates) |
+| 1200 | CIT & WHT unchanged (copy of 2026-05-18 `lawId=14407` art. 20.1 & 20.2.4) |
+| capital income (+ foreign FTC), property/securities/movable/intangible disposals | unchanged |
+| employer SI/HI & 7.4.10 work/service contracts | updated for 2026 full-year 792,000 min wage & Gov. Res. 01/2026 |
+| customs | carried forward (C) |
 -/
 
 namespace MnGlobal.Y2026
@@ -32,6 +35,22 @@ def y26StaticRaw (j : Lean.Json) : Lean.Json :=
 def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
   { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
 
+/-- 2026 1.x PIT/SI/HI output: same statutory schedule, credits, 792,000 MNT/mo min-wage SI cap and 2 % HI
+as 2025, without the stale 2025 "Jan-Mar 2025 social-insurance ceiling" unsupported notice (in 2026 the
+792,000 MNT/mo minimum wage is verified for the full year by `ndaatgal.mn` posts 18455 & 18538 of Jan 2026). -/
+def pit26 (args : List String) (c : Canon) : Lean.Json :=
+  let j := MnGlobal.base.pit args c
+  match j with
+  | .obj _ =>
+      match j.getObjVal? "unsupported" with
+      | .ok (.arr xs) =>
+          let xs' := xs.filter fun item => match item with
+            | .str s => !s.startsWith "Jan-Mar 2025 social-insurance ceiling"
+            | _ => true
+          j.setObjVal! "unsupported" (.arr xs')
+      | _ => j
+  | _ => j
+
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "4400 transfer duties on property" =>
@@ -41,15 +60,27 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 Үл хөдлөх эд хөрөнгийн албан татвар (Khural rate)" =>
     .same "Immovable property tax law (law 39) current text (legalinfo.mn, 2026-11-21): no 2025-26 amendment note"
   | "5111 Value added tax; 5121 excise tax" =>
-    .same "VAT law: the 2026-06-26 amendments apply from 2027-01-01, nothing in force in 2026 changes art. 11-12 (10 %); excise law art. 6.1.1 column 2025-2026 untouched (sugary drinks clause from 2027)"
+    .same "VAT law: 2026-06-26 amendments apply from 2027-01-01, art. 11-12 (10 %) and 50m threshold untouched in 2026; excise law art. 6.1 items 3-7, 6.1.1 (2025-2026 column), arts. 7.1.1-7.1.4 untouched for 2026 (sugary drinks from 2027; 2026-07-02 import tobacco ad valorem art. 6.11 flagged); Law on Petrol and Diesel Fuel Tax (lawId=28) art. 6 untouched in 2026 (mongolia-law.git commit fde23fa30661; ownmn)"
+  | "5121 imported passenger vehicle excise tax (Law 434 art. 6.3)" =>
+    .same "Law on Excise Tax (2006, lawId=434) art. 6.3 (20-cell table for imported ICE passenger cars) untouched in 2026 (mongolia-law.git commit fde23fa30661; 2026-06-26 art. 6.10 luxury >360m surcharge flagged in unsupported; ownmn)"
+  | "5200 annual motor vehicle tax (Law 333 art. 5.1, Khural rate)" =>
+    .same "Law on Auto Transport and Self-Propelled Vehicles Tax (1992, lawId=333) arts. 4, 5.1, 5.3 statutory ranges untouched in 2026 (mongolia-law.git commit fde23fa30661; Khural rate read from localRates.vehicleTax; ownmn)"
   | "1100 capital income (final/schedular)" =>
-    .same "PIT law art. 21.2.4 (10 % on rent, royalties, dividends, interest) last amended 10.11.2023; arts. 15.1, 16, 17.1.2-17.1.3 no 2025-26 note; the 26.6.2026 and 3.7.2026 acts apply from 1.1.2027 (mongolia-law current texts (legalinfo.mn, 2026-10-28) with per-provision amendment notes)"
+    .same "PIT law arts. 6.1, 16.1.1-16.1.4, 21.2.4 (10 % worldwide rent, royalties, dividends, interest) and arts. 24.1-24.3 / CIT art. 23 (ordinary FTC) carry no 2025-2026 amendment note; the 26.6.2026 and 3.7.2026 acts apply from 1.1.2027 (mongolia-law.git commit fde23fa30661, 2026-10-28; ownmn)"
   | "1100 PIT on immovable property sales" =>
     .same "PIT law art. 21.2.1 (2 % of the sale price of immovable property) and art. 17 carry no amendment note; the 2026 acts apply from 1.1.2027 (mongolia-law current texts (legalinfo.mn, 2026-10-28) with per-provision amendment notes)"
+  | "1100 PIT on securities and share disposals" =>
+    .same "PIT law arts. 10.1.4, 17.1.3, 21.2.4 (10 % of net gain on shares, securities and financial instruments) carry no 2025-2026 amendment note (mongolia-law.git commit fde23fa30661, 2026-10-28, legalinfo.mn lawId=14410; ownmn)"
+  | "1100 PIT on movable property and intangibles disposals" =>
+    .same "PIT law arts. 10.1.2, 10.1.3, 17.1.2, 21.2.4 (10 % of net gain on land-use rights, intangibles and movable property) carry no 2025-2026 amendment note (mongolia-law.git commit fde23fa30661, 2026-10-28, legalinfo.mn lawId=14410; ownmn)"
+  | "1100 PIT on lottery winnings (40 %)" =>
+    .same "PIT law arts. 12.1.2, 19.1.2, 21.2.3 (40 % of gross lottery winnings, as amended 2025-05-30) unchanged in 2026 (mongolia-law.git commit fde23fa30661, 2026-10-28, legalinfo.mn lawId=14410; ownmn)"
   | "1200 corporate income tax and withholding" =>
-    .same "CIT law art. 20 rates untouched in 2026: 20.1 rewritten by the law of 26.6.2026 from 1.1.2027 only; 20.2.4 (20 % on non-residents' income, the rate applied) last amended 10.11.2023; 20.2.6 (5 % on interest on Mongolian banks' borrowings, amended 3.7.2026) not applied (mongolia-law current texts (legalinfo.mn, 2026-10-28) with per-provision amendment notes)"
+    .same "CIT law art. 20 rates untouched in 2026: 20.1 (10 % up to 6 bn, 25 % above) verified on copy of 2026-05-18 legalinfo.mn/mn/detail/14407 (SHA-256 961c73e31e84...; 26.6.2026 rewrite applies from 1.1.2027 only); 20.2.4 (20 % on non-residents' income) last amended 10.11.2023 (mongolia-law.git commit fde23fa30661; ownmn)"
   | "2200 employer social contributions" =>
-    .same "Social insurance law (SIGL) art. 18.1 employer rates 10.5 / 11.5 / 12.5 % to 31.12.2026 (the law of 2.7.2026 sets 10.4-12.3 % and a ceiling from 1.1.2027 only); employer health insurance 2 % (Government resolution No. 02 of 2.1.2025) not re-read for 2026 (mongolia-law current texts (legalinfo.mn, 2026-10-28) with per-provision amendment notes)"
+    .same "Social insurance law (SIGL) art. 18.1 employer rates 10.5 / 11.5 / 12.5 % to 31.12.2026 (the law of 2.7.2026 sets 10.4-12.3 % and a ceiling from 1.1.2027 only); employer health insurance 2 % confirmed for 2026 by Government Resolution No. 01 of 2026-01-07 (emd.gov.mn/legals/886, PDF SHA-256 8914fc0540f4b5a5e89833beafe8d65e4c48fa5965dac27ecf5a1e5f2da8cd1d; ownmn)"
+  | "1100/2100/2200 work and hired-service contracts (SIGL 7.4.10, PIT 7.1.6)" =>
+    .replace [MnGlobal.Social.workServiceFam 2026]
   | "5123 customs import duty (WTO IDB 2025)" => .replace ((MnGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
@@ -58,19 +89,20 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "PIT law art. 21.1 keeps the 2022 wording (10 / 15 / 20 %) for 2026 (the 2026-06-26 rewrite applies from 2027); social and health insurance ceilings (minimum-wage based, Government resolution of 2025) not re-read for 2026",
+    pit := .line pit26 "PIT law art. 21.1 keeps the 2022 wording (10 / 15 / 20 %) and art. 23.1 credit table for 2026 (2026-06-26 rewrite applies from 2027); 2026 monthly minimum wage 792,000 MNT (10x SI cap 7,920,000/mo) confirmed for the full year by official General Authority for Social Insurance notices (ndaatgal.mn posts 18455 of 2026-01-06 and 18538 of 2026-01-12); 2026 employee/employer health insurance 2 % each confirmed by Government Resolution No. 01 of 2026-01-07 (emd.gov.mn/legals/886, PDF SHA-256 8914fc0540f4b5a5e89833beafe8d65e4c48fa5965dac27ecf5a1e5f2da8cd1d; ownmn)",
     families := familyYear,
-    absent := [{ oecd := .payroll, why := "Not levied in 2026: not levied in 2026: General Taxation Law (Татварын ерөнхий хууль) art. 7.2, current text in mongolia-law (commit ee3e995c2c78, 2026-10-28, legalinfo consolidation) lists all 29 Mongolian taxes and charges: no payroll tax among them (social insurance is outside" },
-               { oecd := .wealth, why := "Not levied in 2026: not levied in 2026: General Taxation Law (Татварын ерөнхий хууль) art. 7.2, current text in mongolia-law (commit ee3e995c2c78, 2026-10-28, legalinfo consolidation) lists all 29 Mongolian taxes and charges: no net wealth tax among them (7.2.14 is the immovable " },
-               { oecd := .estate, why := "Not levied in 2026: not levied in 2026: General Taxation Law (Татварын ерөнхий хууль) art. 7.2, current text in mongolia-law (commit ee3e995c2c78, 2026-10-28, legalinfo consolidation) lists all 29 Mongolian taxes and charges: 7.2.22 names an inheritance and gift tax, but no law l" }],
+    absent := [{ oecd := .payroll, why := "Not levied in 2026: General Taxation Law (Татварын ерөнхий хууль) art. 7.2, current text in mongolia-law (commit fde23fa30661, 2026-10-28, legalinfo consolidation) lists all Mongolian taxes and charges: no payroll tax among them" },
+               { oecd := .wealth, why := "Not levied in 2026: General Taxation Law (Татварын ерөнхий хууль) art. 7.2, current text in mongolia-law (commit fde23fa30661, 2026-10-28, legalinfo consolidation) lists all Mongolian taxes and charges: no net wealth tax among them" },
+               { oecd := .estate, why := "Not levied in 2026: General Taxation Law (Татварын ерөнхий хууль) art. 7.2.22 names an inheritance and gift tax, but no law levies it" }],
     notes := ["Mongolia 2026: kernel 2.10.0 dated model; family statuses in MnGlobal/Y2026/Model.lean"],
-    keepUnsupported := false,
-    unsupported := fun args g => [] }
+    keepUnsupported := true,
+    unsupported := fun _ _ => [] }
 
 def model : GlobalModel := MnGlobal.model.forYear plan
 
 #guard (MnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
+#guard ((pit26 [] { id := "t26", year := 2026, adults := [{ wages := 100000000 }] }).getObjValD "unsupported") == Lean.Json.arr #[]
 
 end MnGlobal.Y2026
 

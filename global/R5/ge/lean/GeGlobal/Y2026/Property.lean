@@ -24,11 +24,12 @@ def st26 : String := "Tax Code art. 201(1)(c.a), 202(5) 2026 text (0.8-1 %, maxi
 def property : Family :=
   { name := "4100 ქონების გადასახადი (property tax)", covers := [.propertyRecurrent],
     run := fun _ g _ =>
-      if g.entity == .company then [] else
+      if g.entity == .company then GeGlobal.enterprisePropertyCharges g ++ GeGlobal.landCharges g else
       let y := GeGlobal.familyIncome g
-      ((g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate).map fun (a, i) =>
-        charge .propertyRecurrent "ქონების გადასახადი" a.value pos (propTax26 y) (event := s!"property {i + 1}")
-          (statute := st26))
+      ((g.assets.zipIdx.filter fun (a, i) => !GeGlobal.isForeignAsset g i && (a.kind == .home || a.kind == .realEstate || a.kind == .business)).map fun (a, i) =>
+        let m := GeGlobal.assetMonthsOf g i
+        charge .propertyRecurrent "ქონების გადასახადი" a.value pos (fun v => GeGlobal.prorateMonths (propTax26 y v) m) (event := s!"property {i + 1}")
+          (statute := st26 ++ s!"; 202(9) ({m}/12)"))
       ++ GeGlobal.landCharges g }
 
 def vehicles : Family :=
@@ -36,10 +37,11 @@ def vehicles : Family :=
     run := fun _ g _ =>
       if g.entity == .company then [] else
       let y := GeGlobal.familyIncome g
-      (g.vehicles.zipIdx.filter fun (v, _) => v.kind == "car" && v.value ≥ 0).map fun (v, k) =>
-        charge .useOfGoods "ქონების გადასახადი (motor car, Code 8703)" v.value pos (carPropTax26 y v.months)
+      (g.vehicles.zipIdx.filter fun (v, _) => !GeGlobal.isForeignVehicle g v && GeGlobal.taxableVehicleKind v.kind && v.value ≥ 0).map fun (v, k) =>
+        let m := GeGlobal.vehicleMonthsFor g.year v
+        charge .useOfGoods (GeGlobal.vehicleLabel v.kind) v.value pos (carPropTax26 y m)
           (event := s!"vehicle {k + 1} ({v.source})")
-          (statute := st26 ++ s!"; 202(9) ({v.months}/12)") }
+          (statute := st26 ++ s!"; 202(9) ({m}/12)") }
 
 def unsupported (g : CanonGlobal) : List String :=
   ((GeGlobal.propertyUnsupported g) ++ (GeGlobal.vehiclesUnsupported g)).map fun t =>

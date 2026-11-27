@@ -15,8 +15,9 @@ Sources (official):
   sections and s 20A only; read, `IncomeTaxAmendmentAct2020.pdf`).
 * Income Tax (Amendment) Order 2017 (`IncomeTaxAmendmentOrder2017_English.pdf`, sha256 988387ec...): "This Order
   shall come into effect on 1 July 2017"; replaces paragraph 2 of the Principal Order (Order in Council No. 5 of 21
-  January 2008): "$0-$10,000 0% | $10,001-$30,000 10% | $30,001-$60,000 20% | $60,001 and over 25%". It is the latest
-  income tax Order the Ministry lists; the AGO revised edition does not carry Orders. Access for this reason.
+  January 2008): "$0-$10,000 0% | $10,001-$30,000 10% | $30,001-$60,000 20% | $60,001 and over 25%". Gazette
+  Supplement Extraordinary No. 12 of 27 September 2022, p. 29 item (4), lists an Income Tax (Amendment) Order 2021.
+  The notice does not give its operative terms. The general schedule for 2025/26 and 2026/27 is unverified.
 * National Retirement Benefits Fund Act (Cap. 8.08, 2020 Revised Edition, `NationalRetirementBenefitsFundAct_3.pdf`),
   Second Schedule: "Contribution rates payable by employers and employees shall not be less than the following
   percentages of each complete pa'anga of insurable earnings: ... After the first five years of this Act | 7.5 per
@@ -27,7 +28,7 @@ Sources (official):
 namespace ToTax
 open TaxKernel
 
-/-- Income Tax (Amendment) Order 2017 para 2 (in force 1 July 2017; the latest Order on record). -/
+/-- Income Tax (Amendment) Order 2017 para 2 (effective 1 July 2017). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (10000, 1000), (30000, 2000), (60000, 2500)]
 /-- NRBF Act Second Schedule, employees: 5 per cent of each complete pa'anga of insurable earnings. -/
 def nrbfRate : Int := 500
@@ -63,8 +64,8 @@ def out (c : Canon) : Out :=
   Out.make c "TO" "TOP" (sumInts (ps.map (·.tax)))
     (employeeSocial := sumInts (ps.map (·.nrbf)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "nrbfEmployee" (sumInts (ps.map (·.nrbf))),
-      Out.dStr "note" "individual assessment; Income Tax (Amendment) Order 2017 rates 0/10/20/25 % (10,000/30,000/60,000); NRBF 5 % not deductible; fiscal year 2025/26"])
-    (unsupported := unsup ++ ["rates Order: the 2017 Order is the latest the Ministry of Revenue and Customs lists; later Orders, if any, not reached (access B)"])
+      Out.dStr "note" "individual assessment using the historical Income Tax (Amendment) Order 2017, para 2; NRBF 5 % not deductible; individual fiscal year ends 30 June"])
+    (unsupported := unsup ++ ["Income Tax Act s 5: annual rates unverified for 2025/26 and 2026/27. Gazette Supplement Extraordinary No. 12 (27 September 2022), p 29 item (4), lists the Income Tax (Amendment) Order 2021 without its operative schedule. The 2017 calculation is not a verified current assessment."])
 
 def country : Country := { code := "TO", name := "Tonga (Income Tax Act Cap. 11.05)", currency := "TOP", year := "2025/26", compute := out }
 

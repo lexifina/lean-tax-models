@@ -14,7 +14,8 @@ import TaxKernel.World
 * art. 97: "barème unique progressif : 5 % sur la fraction du revenu compris entre 150.001 et 500.000 FC ; 10 % ...
   entre 500.001 et 1.000.000 FC ; 15 % ... entre 1.000.001 et 1.500.000 FC ; 20 % ... entre 1.500.001 et 2.500.000 FC ;
   25 % ... entre 2.500.001 et 3.500.000 FC ; 30 % sur la fraction du revenu compris entre 3.500.000 FC et plus."
-The finance laws for 2023 and 2025 were not reached; the 2024 finance law (Loi n° 23-019/AU, promulgated by décret
+The official CGI 2023 edition and initial 2025 Finance Act were later reviewed; any separate
+2025 amending Act and its operative provisions remain unverified. The 2024 finance law (Loi n° 23-019/AU, promulgated by décret
 n° 23-134/PR; archived finances.gouv.km copy, scanned) is OCR-checked for art. 59/97 changes (PROGRESS.md). Access B.
 Employee social contributions: rate not reached; optional input `socialEmployee` (annual household total; deducted
 within the 6 % cap).
@@ -58,7 +59,7 @@ def out (c : Canon) : Out :=
   Out.make c "KM" "KMF" tax (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.1))), Out.d "irppWages" tax,
       Out.dStr "note" "IRPP on wages: gross less pension/social deductions (cap 6 %) less 30 % frais (art. 59), art. 97 bands 0/5/10/15/20/25/30 %; individual"])
-    (unsupported := unsup ++ ["the 2023 and 2025 finance laws were not reached", "wages and pensions summed per person (art. 57)"])
+    (unsupported := unsup ++ ["separate 2025 amending law: enactment and operative text unverified", "wages and pensions summed per person (art. 57)"])
 
 def country : Country := { code := "KM", name := "Comoros (IRPP)", currency := "KMF", year := "2025", compute := out }
 

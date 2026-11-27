@@ -93,6 +93,45 @@ def family : Family :=
         (statute := "Property Transfer Tax Act ss2/3/3.01/2.02/2.03/4-6/12.01-12.03/14-15; Reg74/88 ss16/17/17.02; complete supplied2025 facts, wholeCADpresentation")]
       else [] }
 
+
+/-- 2026 ordinary registered freehold transaction with complete supplied facts.
+PTTA2/3/3.01/2.01-2.03 and Reg74/88 17.02, official current consolidations
+and 4th-edition legislative-change table read by ownca.
+Source identities/conditions
+This route prices only a full interest, no exemption or subdivision assessment.
+Pre16April2026 classification wording and relief profiles remain unpriced.
+The date boundary marks read coverage, not a statutory tax exemption. -/
+def enabled26 (g : CanonGlobal) : Bool :=
+  let p := (arrField g.raw "purchases").getD 0 Json.null
+  enabled { g with year := 2025 } && g.year == 2026
+    && intField p "bcInterestTransferredBp" 0 == BP
+    && ["bcRelatedPrincipalEligibleShareBp", "bcFirstHomeEligibleShareBp", "bcNewHomeEligibleShareBp"].all
+      (fun k => intField p k (-1) == 0)
+    && intField p "bcSubdivisionAssessedTaxableValue" (-1) < 0
+    && !boolField g.raw "bcCorrectingTransaction"
+    && !boolField g.raw "bcLeaseTransaction"
+    && !boolField g.raw "bcProposedStrataLot"
+
+def family26 : Family :=
+  { family with run := fun args g previous =>
+      if !enabled26 g then [] else
+      (family.run args { g with year := 2025 } previous).map (fun ch =>
+        { ch with statute := "Property Transfer Tax Act2(1),3(1),3.01,2.01-2.03;Reg74/88 17.02;2026 ordinary full-interest freehold, no relief/subdivision; current classification from16April2026; supplied registration facts; wholeCAD presentation" }) }
+
+def select26 (dm : DatedModel) (g : CanonGlobal) (readDate : Bool) : DatedModel :=
+  let priced := readDate && enabled26 { g with year := 2026 }
+  let notice := if priced then
+      "4400 British Columbia: complete supplied2026 ordinary full-interest/no-relief registration facts; current classification; other valuation, relief, aggregation and recovery decisions outside this interface"
+    else "4400 British Columbia: declared2026 transfer outside read ordinary full-interest/no-relief profile or pre16April classification; unpriced (incomplete)"
+  { dm with years := dm.years.map (fun m =>
+      if m.year != "2026" then m else
+      let fs := if priced then (m.families.filter (fun f =>
+          f.name != "4400 Ontario land transfer tax" && f.name != "4400 Toronto Municipal Land Transfer Tax")) ++ [family26]
+        else m.families
+      { m with
+        families := fs
+        unsupported := fun args entity => (m.unsupported args entity) ++ [notice] }) }
+
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with
   | .error _ => dm
@@ -105,5 +144,7 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
           unsupported := fun args entity =>
             (dm.base.unsupported args entity).filter (fun n => !("Ontario LTT:".isPrefixOf n)) ++
               ["4400 British Columbia: explicit stated2025 property/classification/eligibility facts; valuation, six-month aggregation, leases and other relief/recovery decisions outside this interface"] } }
+    else if w.year == 2026 && w.eventYear == 2026 && boolField g.raw "bcTransferCompleteFacts" then
+      select26 dm g (decide (dateKey "2026-04-16" <= dateKey w.date))
     else dm
 end CaGlobal.BcTransfer

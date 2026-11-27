@@ -66,6 +66,8 @@ structure Params where
   /-- ACC earners' levy (bp, incl. GST) and maximum liable earnings (dollars). -/
   accRate : Int
   accMaxEarnings : Int
+  /-- Prescribed maximum annual levy, in cents, when separately specified. -/
+  accMaxLevy : Option Int := none
   /-- Student loan repayment threshold (dollars) and rate (bp). -/
   slThreshold : Int
   slRate : Int
@@ -185,8 +187,38 @@ def p2022 : Params :=
     accRate := 146
     accMaxEarnings := 136544 }
 
+/-- 2026-27: Accident Compensation Act 2001 ss. 219-221; IRD Payroll Calculations & Business Rules
+Specification, 24 March 2026 v1.0, ss. 2.1 and 5.2 step 4: "at $1.75" per $100 including GST;
+maximum liable earnings "$156,641", "Maximum ACC Earner Levy" "$2,741.22".
+Working for Families: Income Tax Act 2007 MD3(4)(a),(b), ME1(3)(a), MF7; Income Tax (Tax Credit)
+Order 2025 (SL2025/260), made 17 November 2025, IRD TIB38/1 p2: 2026-27 "Eldest child" "7,921",
+"Subsequent children" "6,454", "Minimum Family Tax Credit threshold" "36,604".
+ITA2007 MD13 and schedule31, Budget Measures Act2025 commentary p24: "to $44,900", "27.5%",
+"take effect on 1 April 2026, applying for the 2026-27 and later tax years".
+Source URLs, versions, SHA256 and remaining conditions: and sources/.
+Best Start: ITA2007 MG2(2)(a), MF7(1)(db); Income Tax (Tax Credit) Order2025 (SL2025/260),
+made17November2025, IRD TIB38/1 February2026 p2: "Best Start Tax Credit rate" current "3,838", new "4,041";
+"a higher rate of payment from 1 April 2026", "for the 2026–27 tax year and later tax years".
+Official index https://www.taxtechnical.ird.govt.nz/tib/volume-38---2026/tib-vol-38-no-1
+Linked PDF SHA256 b1af68b786ed07f987a125fbd78620794b9d94f811aa22321a1976e1677c0c53.
+The annual maximum applies independently of the child's birth-date class. Actual eligibility days,
+paid parental leave, and the 2026 birth-date income-test distinction remain unimplemented.
+IWTC remains carried from p2025; its temporary 2026 period is not implemented. -/
+def p2026 : Params :=
+  { p2025 with
+    year := "2026-27"
+    accRate := 175
+    accMaxEarnings := 156641
+    accMaxLevy := some 274122
+    ftcEldest := 7921
+    ftcOther := 6454
+    mftcThreshold := 36604
+    wffAbateStart := 44900
+    wffAbateRate := 2750
+    bestStart := 4041 }
+
 /-- `year` is the year the income year starts (2025 = 2025-26, as the OECD's 2025); 2024 is the composite year. -/
 def paramsFor (year : Nat) : Params :=
-  if year == 2024 then p2024 else if year == 2023 then p2023 else if year ≤ 2022 then p2022 else p2025
+  if year == 2026 then p2026 else if year == 2024 then p2024 else if year == 2023 then p2023 else if year ≤ 2022 then p2022 else p2025
 
 end NzTax

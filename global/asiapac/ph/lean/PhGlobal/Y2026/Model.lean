@@ -63,7 +63,7 @@ def plan : YearPlan :=
                { oecd := .payroll, why := "No payroll tax: no 2025-26 Republic Act creates one; 2025-26 Republic Acts read in full (lawphil ra2025/ra2026 to RA 12325, 4 Sep 2026; philippines-law laws.csv): NIRC amended only by RA 12214 (in the 2025 model), RA 12235, RA 12253, RA 12316" }],
     notes := ["Philippines 2026: kernel 2.10.0 dated model; family statuses in PhGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => (if g.household.adults.any (fun a => a.selfEmployment > 0) then ["PH2026selfhealth: generatedhouseholdlayer prices onePhilHealthpremium using represented2025 monthlyincome floor/cap; carried forward,2026unverified. Newincomeproof/indirectmembership facts are not honoured by that layer; eligibility and mixedemployment require review"] else []) }
+    unsupported := fun args g => (if (PhGlobal.Consumption.phBasketActive g && !g.consumption.isEmpty) || (PhGlobal.Consumption.phBusinessActive g && g.entity == .company && !g.company.sales.isEmpty) then ["5111 incomplete;5112 incomplete: explicit Philippine supply profiles are implemented for2025 only; the2026 statutory classification, registration and percentage-tax conditions are not established for this input. The explicit profile computes no amount; this is not a tax exemption."] else []) ++ (if g.household.adults.any (fun a => a.selfEmployment > 0) then ["PH2026selfhealth: generatedhouseholdlayer prices onePhilHealthpremium using represented2025 monthlyincome floor/cap; carried forward,2026unverified. Newincomeproof/indirectmembership facts are not honoured by that layer; eligibility and mixedemployment require review"] else []) }
 
 def model : GlobalModel := PhGlobal.model.forYear plan
 

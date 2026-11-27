@@ -21,9 +21,9 @@ def consumption26 : Family :=
   { name := "5111 დღგ, 5121 აქციზი", covers := [.vat, .excise],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
-        [dgg.basketCharge g.consumption "Tax Code art. 166 (18 %), art. 171(1) ა), ვ), ლ); 2026: unchanged (versions of 2025-07-01 and 2026-11-22)"])
+        [dgg.basketCharge g.consumption "Tax Code art. 166 (18 %), art. 15(2)(თ), art. 170(1)(ა),(ბ),(ე),(ვ), art. 171(1)(ა),(ვ),(ლ),(ღ), art. 173(ბ); 2026: unchanged (matsne 28/10/2026)"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-            [dgg.businessCharge g.company "Tax Code art. 165(1) (100 000 ლარი), art. 166, art. 177; 2026: unchanged"] else []) }
+            [GeGlobal.dggBusinessCharge g "Tax Code art. 165(1) (100 000 ლარი), art. 166, art. 177; 2026: unchanged"] else []) }
 
 
 def ev26 : String := "; 2026: unchanged (georgia-law code/2010/3591)"
@@ -42,7 +42,7 @@ def aqcizi26b : Excise :=
 def fuel26 : List ExciseRule := fuel.map fun r => { r with statute := r.statute ++ ev26 }
 
 def excise26 (e : Excise) : Family :=
-  { consumption26 with run := fun a g p => consumption26.run a g p ++ e.charges g.consumption ++ exciseRuleCharges fuel26 g }
+  { consumption26 with run := fun a g p => consumption26.run a g p ++ GeGlobal.aqciziChargesFor e g ev26 ++ GeGlobal.wineAndFermentedCharges ev26 g ++ GeGlobal.cigarCharges ev26 g ++ GeGlobal.massExciseCharges fuel26 g }
 
 def consumptionDated : Family :=
   Family.dated "5111 დღგ, 5121 აქციზი" [.vat, .excise] (versions [("2026-01-01", excise26 aqcizi26a), ("2026-03-02", excise26 aqcizi26b)])
@@ -54,6 +54,10 @@ def exciseNote (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["5121 აქციზი on cigarettes from 2.3.2026: the 1.3 ლარი + 15 % rate of domestic producers up to 35 million packs (art. 188(11) ა¹)) not applied"] else [])
 
 #guard dgg.embedded { good := .clothing, amount := 118 } == 18
+#guard dgg.embedded { good := .health, amount := 118 } == 0
+#guard dgg.embedded { good := .education, amount := 118 } == 0
+#guard dgg.embedded { good := .medicines, amount := 118 } == 0
+#guard dgg.embedded { good := .insurance, amount := 118 } == 0
 -- 400 cigarettes for 100 ლარი: from 2.3.2026 20 x 2.75 + 20 % = 75; to 1.3.2026 and in 2025 20 x 1.9 + 30 % = 68
 #guard aqcizi26b.duty { good := .cigarettes, amount := 100, quantity := 400000 } == 75
 #guard aqcizi26a.duty { good := .cigarettes, amount := 100, quantity := 400000 } == 68
@@ -61,5 +65,7 @@ def exciseNote (g : CanonGlobal) : List String :=
 -- beer and spirits unchanged in both versions
 #guard aqcizi26b.duty { good := .spirits, amount := 60, quantity := 2000, abvBp := 4000 } == 18
 #guard aqcizi26b.duty { good := .beer, amount := 30, quantity := 10000, abvBp := 500 } == 6
+#guard (fuel26.getD 2 default).dutyOn { good := .heatingOil, amount := 3000, quantity := 1190000 } { massG := 1000000 } == 400
+#guard (fuel26.getD 3 default).dutyOn { good := .tobaccoOther, amount := 200, quantity := 0 } { massG := 1000 } == 30
 
 end GeGlobal.Y2026

@@ -27,6 +27,8 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "5121 Excise tax" => .replace ((WsGlobal.model.families.filter (·.name == "5121 Excise tax")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Final withholding on interest (15 %)", "Withholding tax on payments to non-residents", "Income tax on companies", "Stamp duty on conveyances (Schedule item 10)", "Value added goods and services tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: no later Excise Tax Rates amendment in the 2025 re-upload set of samoa acts (ws 3): cigarettes $296.96 per 1000" } })
+  | "1100 rental income allocation" => .same "Income Tax Act 2012 ss 9, 16, 41; Schedule 1(1), Revenue IS01 republished October 2026"
+  | "1100 dated wage receipts" => .same "Income Tax Act 2012 ss 59-61 and Schedule 1(7); Revenue IS02 republished October 2026"
   | "1200 corporate income tax and withholding" =>
     .same "Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Inc ...; Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Inc ..."
   | "1100 capital income (final/schedular)" =>
@@ -45,7 +47,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .payroll, why := "Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Income Tax rates mainta ..." }, { oecd := .propertyRecurrent, why := "Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Income Tax rates mainta ..." }, { oecd := .wealth, why := "Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Income Tax rates mainta ..." }, { oecd := .estate, why := "Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Income Tax rates mainta ..." }, { oecd := .sscEmployer, why := "Budget screen: the Revenue Measures sections of the Budget Addresses FY2025/26 and FY2026/27 are the complete lists of tax measures for 2026: existing VAGST and Income Tax rates mainta ..." }],
     notes := ["Samoa 2026: kernel 2.10.0 dated model; family statuses in WsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => [] ++ droppedNotes args g ++ (WsGlobal.Consumption.unsupportedExcise g) ++ (WsGlobal.Capital.unsupported args g) ++ (WsGlobal.Corporate.unsupported args g) ++ (WsGlobal.Social.unsupported args g) ++ (WsGlobal.Property.shareTransferNotes g) }
 
 def model : GlobalModel := WsGlobal.model.forYear plan
 

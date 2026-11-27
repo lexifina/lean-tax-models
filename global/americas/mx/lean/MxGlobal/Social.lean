@@ -32,7 +32,7 @@ the 1.x model (`MxTax.umaDaily` = 113.14 pesos, INEGI DOF 10-01-2025).
 * **art. 157**: exclusions (SAR, INFONAVIT and IMSS contributions, pensions, profit sharing, workers with a disability,
   household workers ...): the canon's wages carry none of them except household workers (not an input).
 Households: the adult's employer is taken as located in the Ciudad de México (the model's reference location) and bears
-4 % of the wage; companies: 4 % of the payroll. OECD heading 3000 (Guide §47; OECD MX table: "Payroll tax").
+4 % of the wage; companies: 4 % of the payroll in CDMX, assumed when company.region is unstated. OECD heading 3000 (Guide §47; OECD MX table: "Payroll tax").
 -/
 
 namespace MxGlobal.Social
@@ -93,8 +93,25 @@ def sscF : Family :=
 /-- Código Fiscal CDMX art. 158 (G.O. 27-12-2024): "la tasa del 4% sobre el monto total de las erogaciones". -/
 def isn : PayrollTax := { name := "Impuesto sobre Nóminas (Ciudad de México)", rateBp := 400 }
 
-def isnF : Family := payrollFamily "3000 Impuesto sobre Nóminas (Ciudad de México)" isn
-  "Código Fiscal de la Ciudad de México arts. 156, 158 (G.O. 27-12-2024): 4 % of the remuneration for subordinated work" (level := .state)
+/-- Código Fiscal CDMX art. 156, SCJN consolidations from 01-01-2025 and 09-10-2026:
+"las personas físicas y morales que, en la Ciudad de México, realicen erogaciones".
+The existing company.region states the single local-tax jurisdiction. A stated
+different place cannot receive the CDMX tariff. See owners/MX/PAYROLL_LAW_READ.md. -/
+def isnOutside (g : CanonGlobal) : Bool :=
+  g.entity == .company && !g.company.region.isEmpty && g.company.region != "CDMX"
+
+def isnF : Family :=
+  let f := payrollFamily "3000 Impuesto sobre Nóminas (Ciudad de México)" isn
+    "Código Fiscal de la Ciudad de México arts. 156, 158 (G.O. 27-12-2024): 4 % of the remuneration for subordinated work" (level := .state)
+  { f with run := fun a g p => if isnOutside g then [] else f.run a g p }
+
+def isnScopeNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  if isnOutside g then
+    ["ISN (CDMX), company region " ++ g.company.region ++ ": no CDMX charge (Código Fiscal art. 156); other states' payroll taxes not modelled"]
+  else
+    ["ISN (CDMX): " ++ (if g.company.region.isEmpty then "company payroll assumed located in CDMX because company.region is unstated; " else "company.region CDMX interpreted as payroll jurisdiction; ") ++
+      "multiple work locations and art. 157 exclusions not inputs; payroll treated as taxable remuneration"]
 
 def families : List Family := [sscF, isnF]
 

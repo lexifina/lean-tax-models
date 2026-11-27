@@ -3,8 +3,13 @@ import MmGlobal.Pit
 /-!
 # Myanmar 2025-26: income tax on companies (1200)
 
-Union Tax Law 2025 and the Income Tax Law 1974: not(B from the IRD tables).
-* Companies 22 %. Withholding on non-residents: `wht` below (22.11.2026).
+Union Taxation Laws 2025 and 2026, ss.23(a),23(c),24(a): ordinary companies 22%,
+YSX-listed public companies 17%, Myanmar oil/gas exploration and production 25%.
+Official original-language sources, dates, hashes and conditions
+`company.mmIncomeTaxClass` certifies the ordinary business class and eligible net-profit base;
+`ysxPublicOrdinary` excludes s.24(a) and other special regimes. Missing/unknown classifications
+retain the existing ordinary default; unidentified special taxpayers remain an audit limitation.
+Withholding on non-residents: `wht` below (22.11.2026).
 -/
 
 namespace MmGlobal.Corporate
@@ -12,9 +17,27 @@ open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
   { name := "Income tax on companies",
-    sched := Schedule.flat 2200 }
+    sched := Schedule.flat 2200 } -- both years: “၂၂ ရာခိုင်နှုန်းဖြင့်” (s.23(a))
 
-def citStatute : String := "Income Tax Law 1974 s. 14; Union Tax Law 2025"
+def citStatute : String := "Union Taxation Law 2025 s.23(a); total net profit, no Income Tax Law s.6 relief"
+
+/-- One certified class; generic listed/petroleum flags do not establish these statutory conditions. -/
+def incomeTaxClass (g : CanonGlobal) : String :=
+  match g.raw.getObjVal? "company" with
+  | .ok co => strField co "mmIncomeTaxClass"
+  | .error _ => ""
+
+def citChargeFor (g : CanonGlobal) : Charge :=
+  match incomeTaxClass g with
+  | "ysxPublicOrdinary" =>
+    ({ cit with sched := Schedule.flat 1700 } : CorpRegime).citCharge g.company
+      -- both years: “၁၇ ရာခိုင်နှုန်းဖြင့်” (s.23(c)); YSX public-company condition required
+      "Union Taxation Law 2025 s.23(c); Yangon Stock Exchange listed public company, ordinary net profit, no s.6 relief"
+  | "oilGasExplorationProduction" =>
+    ({ cit with sched := Schedule.flat 2500 } : CorpRegime).citCharge g.company
+      -- both years: “၂၅ ရာခိုင်နှုန်းဖြင့်” (s.24(a)); Myanmar exploration/production condition required
+      "Union Taxation Law 2025 s.24(a); Myanmar oil and gas exploration and production net profit, no s.6 relief"
+  | _ => cit.citCharge g.company citStatute
 
 /-! ## Withholding on payments to non-residents (OECD 1200/1100; 2025 fix, mm 3)
 IRD pamphlet "Withholding Tax - WHT" (ird.gov.mm, dated 20.6.2024; the
@@ -35,7 +58,7 @@ def wht : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit.citCharge g.company citStatute] },
+       [citChargeFor g] },
    wht.family]
 
 def absent : List Absent :=

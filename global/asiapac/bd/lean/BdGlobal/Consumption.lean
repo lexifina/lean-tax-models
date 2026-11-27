@@ -69,7 +69,7 @@ def registration (g : CanonGlobal) : Int := if dateKey (businessDate g) < 202501
 def outputVat (g : CanonGlobal) : Int := isum (g.company.sales.map fun s => divR .down (s.net * 1500) BP)
 def inputVat (g : CanonGlobal) : Int := isum (g.company.inputs.map fun s => divR .down (s.net * 1500) BP)
 
-def businessReady (g : CanonGlobal) : Bool :=
+def businessReadyWithLimits (g : CanonGlobal) (lower upper : Int) : Bool :=
   g.year == 2025 && in2025 (businessDate g)
   && g.company.sales.all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
   && g.company.inputs.all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
@@ -77,12 +77,15 @@ def businessReady (g : CanonGlobal) : Bool :=
       let prior := fact g "vatPrevious12MonthsTurnover"
       let projected := fact g "vatNext12MonthsTurnover"
       prior >= 0 && projected >= 0 &&
-      (if regime g == "belowThreshold" then prior <= enlistment g && projected <= enlistment g else
-       regime g == "turnover" && prior > enlistment g && prior <= registration g
-       && projected <= registration g && fact g "vatTurnoverTaxBase" >= 0))
+      (if regime g == "belowThreshold" then prior <= lower && projected <= lower else
+       regime g == "turnover" && prior > lower && prior <= upper
+       && projected <= upper && fact g "vatTurnoverTaxBase" >= 0))
 
-def businessCharges (g : CanonGlobal) : List Charge :=
-  if g.entity != .company || g.company.sales.isEmpty || !businessReady g then [] else
+def businessReady (g : CanonGlobal) : Bool :=
+  businessReadyWithLimits g (enlistment g) (registration g)
+
+def businessChargesWithLimits (g : CanonGlobal) (lower upper : Int) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty || !businessReadyWithLimits g lower upper then [] else
   let due := if regime g == "registered" then outputVat g - inputVat g else 0
   [charge .vat "Value added tax" (isum (g.company.sales.map (·.net))) id (fun _ => due)
     (event := "supplies") (bearer := .consumer) (statute := source)] ++
@@ -91,6 +94,9 @@ def businessCharges (g : CanonGlobal) : List Charge :=
       (event := "supplies") (bearer := .consumer)
       (statute := "VATAct2012 s63(1),(4), authenticNov2025text:4%of statutory turnover, no input credit; kernel5112 groups general sales/turnover5113; http://bdlaws.minlaw.gov.bd/act-print-1106.html")]
    else [])
+
+def businessCharges (g : CanonGlobal) : List Charge :=
+  businessChargesWithLimits g (enlistment g) (registration g)
 
 /-- VAT and Supplementary Duty Act2012 ss55-58 and SecondScheduleTable1,
 authentic English gazette13November2025 (SRO440-Law/2025/326-Mushak).
@@ -114,18 +120,43 @@ def supplementaryCharges (g : CanonGlobal) : List Charge :=
       (fun b => divR .down (b * rate) BP) (event := "import") (bearer := .consumer)
       (statute := "VATandSDAct2012 ss55(1),(2),(4),56(a),57/58 andSecondScheduleTable1; authenticEnglishgazette13Nov2025:beer250%,wine/spirits/tobaccocigarettes350%; importsforexport exempt; http://bdlaws.minlaw.gov.bd/act-print-1106.html")
 
+/-- The 2026 wrapper retains a 2025-shaped calendar input for its unverified rates.
+Thresholds nevertheless remain those effective since 9 January 2025: VATandSDAct2012
+s2(48) "৩০ (ত্রিশ) লক্ষ" and s2(57) "৫০ (পঞ্চাশ) লক্ষ". Current official Bengali
+footnotes27/28 confirm the retrospective effective date; the authentic13Nov2025
+text independently gives the same limits. This prevents the old first-eight-day
+threshold interval from restarting in 2026. Other carried rules remain unverified.
+http://bdlaws.minlaw.gov.bd/act-print-1106.html, held26Nov2026, SHA256
+6710a61bc6f2bdd0f72cd9e809fa7be0a3d35c258233be75230a1e805f257993.
+Full sources, years and conditions: owners/BD/VAT_2026_THRESHOLDS.md. -/
+def carriedCharges2026 (g : CanonGlobal) : List Charge :=
+  basketCharges g ++ businessChargesWithLimits g 3000000 5000000 ++ supplementaryCharges g
+
 def families : List Family :=
   [{ name := "5111 VAT and 5112 turnover tax", covers := [.vat,.salesTax,.excise],
      run := fun _ g _ => basketCharges g ++ businessCharges g ++ supplementaryCharges g }]
 def absent : List Absent := []
 def notes : List String := ["BD2025: headline VAT and turnover tax under VATAct2012; qualified domestic supplies and valid company status; import supplementary duty priced only for explicitly declared section57 values and November-December2025; domestic SD remains unpriced"]
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupportedWithBusinessReady (g : CanonGlobal) (businessIsReady : Bool) : List String :=
   (if (consumptionX g).any (fun (s,x) =>
     (x.sub == "sdImportHomeValue" || x.sub == "sdImportForExportValue") && !supplementaryReady g s x) then
       ["5121 incomplete: declared statutory SDvalue needs importedgoods inNovember-December2025; spirits must have knownstrength below80percent (SecondScheduleTable1HS2208); otherethanol categories unpriced"] else []) ++
   (if !g.consumption.isEmpty && !basketReady g then
     ["5111 incomplete: domestic registered-supplier ordinary goods or explicitly qualified July-December2025 headline category needed; imports and unresolved basket categories unpriced"] else []) ++
-  (if g.entity == .company && !g.company.sales.isEmpty && !businessReady g then
+  (if g.entity == .company && !g.company.sales.isEmpty && !businessIsReady then
     ["5111 incomplete: dated2025 ordinary domestic supplies, valid vatRegime and eligible inputs required; lower regimes need prior/projected12month turnover; input-credit refund balances unpriced",
      "5112 incomplete: valid turnover enlistment, statutory vatTurnoverTaxBase and threshold facts required; registration exceptions and transitions unpriced"] else [])
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  unsupportedWithBusinessReady g (businessReady g)
+
+/-- The carried year must disclose the same unsupported supply/input classes.
+Use its already established s2(48)/(57) thresholds in the readiness check;
+do not restart the earlier January2025 interval in the notice path.
+No charge, rate or eligibility is added. Held official sources and conditions:
+and VAT_NOTICE_SCOPE.md. -/
+def carriedUnsupported2026 (g : CanonGlobal) : List String :=
+  (unsupportedWithBusinessReady g (businessReadyWithLimits g 3000000 5000000)).map
+    (fun s => s.replace "2025" "2026" ++ "; 2026 carried category rules remain unverified")
+
 end BdGlobal.Consumption

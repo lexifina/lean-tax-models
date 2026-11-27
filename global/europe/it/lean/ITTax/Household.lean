@@ -101,7 +101,10 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let iseeAdults := people.map fun (p, t, _, _, _) => (t.redditoRif, t.rld, p.pension)
   let i := isee iseeAdults c.children.length magB y
   let bothWork := n = 2 ∧ allWork
-  let a := auuYear ages i bothWork y oecd
+  -- EUROMOD Italy 2022-2025, section 2.5.18.2 (February 2026):
+  -- "assuming 12 months per year rather than 10" for AUU in 2022.
+  -- Statutory mode retains March commencement (D.Lgs. 230/2021, art. 1).
+  let a := auuYear ages i bothWork y (oecd || em)
   { people, cedolareTax := if mode = .cedolare then ced else 0, capitalTax := cap, auu := a, isee := i,
     rent := mode }
 
@@ -154,7 +157,7 @@ def out (args : List String) (c : Canon) : Out :=
           "2022 Lazio: the 50.000 thresholds for three or more children, disabled children and disabled over-70s (L.R. 7/2022) not modelled"] else [])
        else []) ++
       (if args.contains "--oecd" then ["--oecd: OECD Taxing Wages conventions (2022: 0,8 points all year, assegno unico 12 months, no January-February child detrazioni; 2024-2025: no Lazio reliefs)"] else []) ++
-      (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025, s. 2.2.1 and the employee SIC table notes): the IVS decontribution as EUROMOD's yearly average (2022: 1,4 points; 2023: 5 / 4 points) on the whole year's pay; FYA is on in the IT baseline (CR s. 2.4: 'The default for the baselines is on'), so no 30-June re-timing of other within-year changes"] else []) ++
+      (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025, s. 2.2.1 and the employee SIC table notes): the IVS decontribution as EUROMOD's yearly average (2022: 1,4 points; 2023: 5 / 4 points) on the whole year's pay; AUU in 2022 uses twelve months under CR s. 2.5.18.2, which explicitly assumes 12 rather than 10 months; this AUU convention does not change the timing of other policies"] else []) ++
       (if args.contains "--eurostat" then ["--eurostat (Eurostat earn_net ESMS 3.4, sha256 89ab2734...): no IRPEF, addizionale or INPS parameter changes within 2025, and the assegno unico is the same for every age 6-11, so the flag changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 the within-year changes (DL 115/2022 art. 20, DL 48/2023 art. 39, the March 2022 art. 12 change) are not re-timed to 1 January" else "")] else []))
 
 /-- An `Out` whose money fields are cents, as a JSON line in euros with two decimals. -/

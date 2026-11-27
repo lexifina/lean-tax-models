@@ -139,7 +139,7 @@ def keBusinessReady (g : CanonGlobal) : Bool :=
 
 def keBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if !keBusinessActive g then [vatK.businessCharge g.company "VAT Act 2013 s. 5 (2) (16 %); First Schedule (exempt), Second Schedule para 27 (LPG zero-rated)"] else
+  if !keBusinessActive g then [] else
   if !keBusinessReady g then [] else
   [charge .vat vatK.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if keSmallReady g then 0 else isum ((keBusinessAmounts g).map (·.getD 0)))
@@ -168,6 +168,8 @@ def excises : List R4.Exc :=
 def excise : Family := R4.exciseFamily "excise duty (Excise Duty Act 2015, First Schedule)" excises
 
 def consumptionNotes (g : CanonGlobal) : List String :=
+  (if g.entity == .company && !g.company.sales.isEmpty && !keBusinessActive g then
+    ["5111 incomplete: Kenya2025 business VAT registration status is absent or unknown; effective registration under VAT Act34/36 must be established before calculating a domestic supply. An unpriced component does not establish exemption."] else []) ++
   (if (keBasketActive g && !keBasketReady g) || (keBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !keBusinessReady g) then
     ["5111 incomplete: qualified2025domesticregisteredstatus or actual/expected12monthturnoverbelow5m required; inputcredits,exports,unknownqualificationsandcrossingdates unpriced"] else []) ++
   (if g.consumption.any (·.good == .food) then

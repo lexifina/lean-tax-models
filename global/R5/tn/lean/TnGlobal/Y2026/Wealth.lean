@@ -33,13 +33,13 @@ def wealth26 : Family :=
       if g.entity == .company then [] else
       ((g.assets.map (·.person)).eraseDups.filter fun p => tax26 (base26 (g.assets.filter (·.person == p))) ≠ 0).map fun p =>
         charge .wealth "Impôt sur la fortune" (base26 (g.assets.filter (·.person == p))) id tax26
-          (event := s!"person {p}") (statute := "DL 2022-79 art. 23 as replaced by LF 2026 (loi 2025-17) art. 88: real and movable property, 0,5 % from TND 3 million, 1 % above 5 million (rate on the whole net value)") }
+          (event := s!"person {p}") (statute := "DL 2022-79 art. 23 as replaced by LF 2026 (Loi 2025-17) art. 88 & DGI NC 13/2026 s. 1.1: real and movable property, 0,5 % on total net value 3-5 million TND, 1 % above 5 million TND") }
 
 def wealthFamilies26 : List Family := [wealth26]
 
 def wealthUnsupported26 (g : CanonGlobal) : List String :=
   if g.assets.isEmpty then [] else
-    ["wealth tax 2026: minor children's property not added; main home = the person's first home asset; vehicle assets not counted (cars above 12 CV are taxable, horsepower not on assets); furniture of the main home excluded; the rate read as applying to the whole net value"]
+    ["wealth tax 2026: minor children's property not added; main home = the person's first home asset; vehicle assets not counted (cars above 12 CV are taxable, horsepower not on assets); furniture of the main home excluded; professional shareholdings >= 50 % (DGI NC 13/2026 s. 3.2.b) not distinguished"]
 
 /- Guards: thresholds both sides; shares now counted (2025: real estate only). -/
 #guard tax26 2999999 == 0 ∧ tax26 3000000 == 15000 ∧ tax26 5000000 == 25000 ∧ tax26 5000001 == 50000

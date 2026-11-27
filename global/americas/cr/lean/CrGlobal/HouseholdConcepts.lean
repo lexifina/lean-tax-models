@@ -323,11 +323,80 @@ def rules25 : List Rule := [
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
   { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
     statute := "Ley 7092 del Impuesto sobre la Renta (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+  { key := "employerPensionContribution", who := .adult, name := "Excess employer voluntary pension contribution (> 10 % of gross wages)",
+    statute := "Ley 7983 art. 71 (SINALEVI v145867): employer contributions to the voluntary complementary pension regime are exempt from ISR and social charges up to 10 % of gross salary; the excess is taxable employment income",
+    taxable := fun a _ => pos (pos (num a "employerPensionContribution") - bp (pos (num a "wages")) 1000),
+    acts := [.add "wages" .income] },
+  { key := "employerHousingValue", who := .adult, name := "Employer-provided housing (salario en especie)",
+    statute := "Ley 7092 art. 32 c) (SINALEVI v148972): 'Otros ingresos o beneficios similares ... incluyendo el salario en especie'",
+    taxable := fun a _ => pos (num a "employerHousingValue"),
+    acts := [.add "wages" .income] },
+  { key := "terminationPayment", who := .adult, name := "Statutory termination indemnity (Código de Trabajo, exempt)",
+    statute := "Ley 7092 art. 35 c) (SINALEVI v148972): 'No serán gravados con este impuesto ... otras indemnizaciones que se perciban de acuerdo con las disposiciones del Código de Trabajo'",
+    taxable := fun _ _ => 0,
+    acts := [] },
+  { key := "employeeShareBenefit", who := .adult, name := "Employee share / option benefit (salario en especie)",
+    statute := "Ley 7092 art. 32 a), b), c) (SINALEVI v148972): 'Sueldos, sobresueldos, salarios, premios, bonificaciones, gratificaciones... Otros ingresos o beneficios similares ... incluyendo el salario en especie' (no tax-favoured share-option scheme)",
+    taxable := fun a _ => pos (num a "employeeShareBenefit"),
+    acts := [.add "wages" .income] },
+  { key := "farmIncome", who := .adult, name := "Individual agricultural income (Title I lucrative activity)",
+    statute := "Ley 7092 arts. 1, 2, 15 c) (SINALEVI v148972): individual farming profits are taxed under Title I lucrative activities (no general individual agricultural exemption in art. 3)",
+    taxable := fun a _ => pos (num a "farmIncome"),
+    acts := [.add "selfEmployment" .income] },
+  { key := "retirementLumpSum", who := .adult, name := "Complementary pension regime benefit / lump sum (exempt)",
+    statute := "Ley 7983 art. 71 bis (Ley 9324, SINALEVI v145867): 'Las prestaciones o los beneficios derivados del Régimen Obligatorio y Voluntario de Pensiones Complementarias, previstos en esta ley, estarán exentos de toda clase de tributos'; Ley 7092 art. 28 bis inc. 1 (early-withdrawal clawback under art. 73 not modelled)",
+    taxable := fun _ _ => 0,
+    acts := [] },
+  { key := "businessRevenue", who := .adult, name := "Individual business net profit (ordinary Title I regime)",
+    statute := "Ley 7092 arts. 7 y 15 c) (SINALEVI v83/148972): 'La renta neta es el resultado de deducir de la renta bruta los costos y gastos útiles, necesarios y pertinentes para producir la utilidad o beneficio' (Régimen de Tributación Simplificada arts. 71-76 taxes purchases by activity decree, not modelled when simplifiedRegime=true)",
+    taxable := fun a _ => if flag a "simplifiedRegime" then 0 else pos (pos (num a "businessRevenue") - pos (num a "businessCosts")),
+    acts := [.add "selfEmployment" .income] },
+  { key := "homeLoanInterest", who := .household, name := "Personal home mortgage interest (non-deductible)",
+    statute := "Ley 7092 arts. 9 b), 32 y 33 (SINALEVI v83/148972): 'No son deducibles de la renta bruta: ... b) Los costos o gastos que no hayan tenido su origen en el negocio, actividad u operación que dé lugar a rentas gravadas'; salary tax applies on total monthly remuneration with only art. 34 credits",
+    taxable := fun _ _ => 0,
+    acts := [] },
+  { key := "investmentLoanInterest", who := .household, name := "Investment loan interest (non-deductible)",
+    statute := "Ley 7092 arts. 29 (3), 29 bis y 30 bis (1)(b) (SINALEVI v83/148972): movable capital income taxed gross ('sin posibilidad de deducción'); immovable capital income flat 15 % ('sin posibilidad de ninguna otra deducción'); capital-gains basis excludes financing interest ('excluidos los intereses de la financiación ajena')",
+    taxable := fun _ _ => 0,
+    acts := [] },
+  { key := "tuitionPaid", who := .household, name := "Personal education tuition (non-deductible)",
+    statute := "Ley 7092 arts. 9 b), 32 y 33 (SINALEVI v83/148972): personal educational expenses are not deductible from salary or lucrative-activity income",
+    taxable := fun _ _ => 0,
+    acts := [] } ]
 
 def rules26 : List Rule := rules25
-def disp25 : List DispRule := []
-def disp26 : List DispRule := []
+
+/-- Ley 7092 art. 27 ter (3)(b)(ii) & DE 43198-H art. 36 c)(ii),(iv): spousal property division (bienes gananciales)
+carries over the prior owner's acquisition value without step-up ('En ningún caso ... podrán dar lugar a la
+actualización de los valores de los bienes o derechos recibidos'). Gift/inheritance left unchanged (statute silent). -/
+def spouseCarryRw (d : Json) : Option Json × Int :=
+  if str d "acquiredBy" == "spouseGift" && has d "priorOwnerCost" then
+    (some (setI d "cost" (num d "priorOwnerCost")), 0)
+  else (some d, 0)
+
+def disp25 : List DispRule := [
+  { key := "donatedToCharity",
+    name := "Donation of asset to charity (exempt from capital gains)",
+    statute := "Ley 7092 art. 28 bis inc. 10 & art. 27 ter (3)(d)(iii) (SINALEVI v148972): 'Las herencias, los legados y las donaciones respecto de sus perceptores y del donante'; 'No se computarán como pérdidas de capital ... iii. Las debidas a donaciones u obsequios'; art. 8 q) 10 % charitable deduction on Title I lucrative activities",
+    rw := charityRw2 true 2 },
+  { key := "buyerConnected",
+    name := "Disposal to connected party at arm's-length market value",
+    statute := "Ley 7092 art. 81 bis (SINALEVI v148972): 'Los contribuyentes que celebren operaciones con partes vinculadas ... están obligadas ... a determinar sus ingresos, costos y deducciones considerando ... los precios ... que pactarían entre personas o entidades independientes ... Esta valoración solo procederá cuando la acordada entre partes resulte en una menor tributación en el país'",
+    rw := connectedRw 10000 false },
+  { key := "acquiredBy",
+    name := "Carryover cost basis on spousal property division (bienes gananciales)",
+    statute := "Ley 7092 art. 27 ter (3)(b)(ii) (SINALEVI v83/148972) & DE 43198-H art. 36 c)(ii),(iv) (SINALEVI v139872): 'En la distribución de bienes gananciales, a consecuencia de la extinción del vínculo entre los cónyuges ... En ningún caso, los supuestos a que se refieren este inciso podrán dar lugar a la actualización de los valores de los bienes o derechos recibidos'",
+    rw := spouseCarryRw } ]
+def disp26 : List DispRule := disp25
+
+-- Ley 7092 art. 27 ter (3)(b)(ii) guard: spouseGift carries over priorOwnerCost; other acquiredBy values unchanged
+#guard (match (spouseCarryRw (Json.mkObj [("proceeds", (100000000 : Int)), ("cost", (80000000 : Int)), ("acquiredBy", "spouseGift"), ("priorOwnerCost", (40000000 : Int))])).1 with | some j2 => num j2 "cost" == 40000000 | none => false)
+#guard (match (spouseCarryRw (Json.mkObj [("proceeds", (100000000 : Int)), ("cost", (80000000 : Int)), ("acquiredBy", "inheritance"), ("priorOwnerCost", (40000000 : Int))])).1 with | some j2 => num j2 "cost" == 80000000 | none => false)
+
+-- Ley 7092 art. 81 bis guards: connected-party sale below MV raised to MV; at or above MV unchanged
+#guard (match (connectedRw 10000 false (Json.mkObj [("proceeds", (60000000 : Int)), ("cost", (50000000 : Int)), ("buyerConnected", true), ("marketValueAtDisposal", (100000000 : Int))])).1 with | some j2 => num j2 "proceeds" == 100000000 | none => false)
+#guard (match (connectedRw 10000 false (Json.mkObj [("proceeds", (120000000 : Int)), ("cost", (50000000 : Int)), ("buyerConnected", true), ("marketValueAtDisposal", (100000000 : Int))])).1 with | some j2 => num j2 "proceeds" == 120000000 | none => false)
 
 end CrGlobal.HouseholdConcepts
 

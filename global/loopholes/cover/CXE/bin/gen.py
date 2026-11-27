@@ -102,6 +102,15 @@ def pos(x):
     return max(0, x)
 
 
+def source_rate_ok(r, co):
+    if not has(co, "dividendSourceTaxRateBp"):
+        return True
+    if num(co, "dividendSourceTaxRateBp") >= r.get("minSourceRateBp", 0):
+        return True
+    overrides = r.get("sourceRateOverrideValues", [])
+    return bool(overrides) and all((co.get(key) if has(co, key) else "") in values for key, values in overrides)
+
+
 def tiers_for(r, co):
     if has(co, "participationListed"):
         if co.get("participationListed") is True:
@@ -183,7 +192,7 @@ def deltas(p, line):
             e_div = bpof(tot - fo, part_bp(p["div"], co))
             if f.get("onlyFlag") and co.get(f["onlyFlag"]) is not True:
                 e_div += fo
-            elif num(co, "dividendSourceTaxRateBp") == 0 or f.get("minSourceRateBp", 0) <= num(co, "dividendSourceTaxRateBp"):
+            elif source_rate_ok(f, co):
                 e_div += bpof(hyb_of(f, fo), part_bp(f, co))
         else:
             e_div = bpof(hyb_of(p["div"], tot), part_bp(p["div"], co))

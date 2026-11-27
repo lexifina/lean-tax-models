@@ -70,6 +70,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["Third Schedule by company.sector: 'manufacturing' 10 % on all its income (the model does not split manufacturing from other income); manufacturing exports outside SACU (item 2) not applied; another sector or none given: 25 % (declared); advance corporation tax on distributions (33,33 %, creditable) not modelled", "management charges are at 25 % under s. 107 (s. 108 (2) excludes them from the 10 % services rate): the services line is taken as an ordinary services contract", "dividends out of concessionary manufacturing income are exempt and related interest/royalties/fees are at 15 % (s. 107 (2)-(3)): not separable"] ++ citSec.notes "Company income tax" g ++ citSec.unknown "Company income tax" g
+  ["Third Schedule by company.sector: 'manufacturing' 10 % on all its income (the model does not split manufacturing from other income); manufacturing exports outside SACU (item 2) not applied; another sector or none given: 25 % (declared)", "management charges are at 25 % under s. 107 (s. 108 (2) excludes them from the 10 % services rate): the services line is taken as an ordinary services contract", "dividends out of concessionary manufacturing income are exempt and related interest/royalties/fees are at 15 % (s. 107 (2)-(3)): not separable"] ++ citSec.notes "Company income tax" g ++ citSec.unknown "Company income tax" g
 
 end LsGlobal

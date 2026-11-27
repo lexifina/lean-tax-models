@@ -72,14 +72,17 @@ def thirdBracketTop : Int := 43200000
 -- Y2026
 /-- IRPP of one person's yearly global net income `r` (Loi 23/053 arts. 118, 123): rounded down to the thousand FC; the
 art. 118 barème capped at 30 % of the income; less 2 % per dependant (max 9) of the tax on the income up to the third
-bracket; no minimum (art. 122 concerns business income only). -/
+bracket; no minimum (art. 122 concerns business income only). Article 150 rounds the final tax
+first to a whole franc and then to the nearest hundred francs, half upwards. -/
 def irpp (r : Int) (deps : Nat) : Int :=
   if r ≤ 0 then 0 else
   let r := 1000 * divR .down r 1000
   let t := min (sched.tax Rule.unitHalfUp r) (pct capRate r)
   let d : Int := min deps maxDependants
   let tLow := min t (sched.tax Rule.unitHalfUp (min r thirdBracketTop))
-  t - pct (perDependant * d) tLow
+  -- Art. 150: « tranche supérieure ou égale à 50 Francs congolais ... centaine ... supérieure ».
+  -- Official DGI Law 23/053, JO 29.12.2023 p. 83; effective 2026 (art. 153).
+  100 * divR .halfUp (t - pct (perDependant * d) tLow) 100
 
 def out (c : Canon) : Out :=
   let socIn := (c.int? "cnssEmployee").getD 0
@@ -110,14 +113,14 @@ def out (c : Canon) : Out :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (impôt professionnel sur les bénéfices) not modelled"] else []) ++
     (if c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["revenus fonciers (rent) and plus-values (Loi 23/053 arts. 82, 120) not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 then ["dividends and interest (Loi 23/053 arts. 72, 81) in the IRPP global income, split equally between two adults; the 20 % withheld at source (art. 120) is credited against the IRPP (art. 121), an excess is set against other tax obligations (not refunded); Government Eurobond interest (exempt by LFR 26/032 art. 19) is not separated"] else []) ++
-    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: statutory old-age pensions are immune (art. 48 2°); not added"] else []) ++
+    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension income is not computed; exemption depends on the pension category (Loi 23/053 arts. 68–69)"] else []) ++
     (if useStat then ["CNSS worker 5 % (Décret 18/041 art. 3) on wages: the SMIG floor of the base (Loi 16/009 art. 13) not applied"]
      else if soc = 0 then ["employee CNSS contribution not modelled (rate not reached): give cnssEmployee to deduct it (art. 50)"] else [])
   Out.make c "CD" "CDF" tax (employeeSocial := soc)
     (detail := [Out.d "ipr" tax,
-      Out.dStr "note" "IRPP 2026 (Loi 23/053; detail key ipr kept): net wages (pension contributions deducted, art. 71) plus dividends and interest, rounded down to 1 000 FC, art. 118 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9) on the tax up to the third bracket (art. 123); no minimum"])
+      Out.dStr "note" "IRPP 2026 (Loi 23/053; detail key ipr kept): net wages (pension contributions deducted, art. 71) plus dividends and interest, rounded down to 1 000 FC, art. 118 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9) on the tax up to the third bracket (art. 123); final tax rounded to 100 FC (art. 150); no minimum"])
     (unsupported := unsup ++ ["dependants (the wife and all children) are given to the first adult", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
-      "IRPP (Loi 23/053, in force for 2026 by its art. 6): arts. 68-72, 81, 116-125 read in the JO scan (OCR); LF 2026 (n. 25/060) and LFR 26/032 read by article"])
+      "IRPP (Loi 23/053, in force for 2026 by its art. 153): arts. 68-72, 81, 116-125, 150 read in the JO scan (OCR); LF 2026 (n. 25/060) and LFR 26/032 read by article"])
 
 def country : Country := { code := "CD", name := "DR Congo (IRPP)", currency := "CDF", year := "2026", compute := out }
 
@@ -130,11 +133,11 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- The monthly minimum: 1 000 000 a year would give 30 000, the minimum is 24 000; 600 000 gives 18 000 -> 24 000. -/
 #guard ipr 600000 0 = 24000
 
--- Y2026 guards: 11 400 000 the same; 57 000 000 with 3 dependants (reduction on 9 486 720 only);
+-- Y2026 guards: 11 400 000 rounded to the hundred; 57 000 000 with 3 dependants (reduction on 9 486 720 only);
 -- 570 000 without the 2 000 FC monthly minimum; 5 000 901 rounded down to the thousand
-#guard irpp 11400000 0 = 1476720 ∧ ipr 11400000 0 = 1476720
-#guard irpp 57000000 3 = 14437517 ∧ ipr 57000000 3 = 14106317
+#guard irpp 11400000 0 = 1476700 ∧ ipr 11400000 0 = 1476720
+#guard irpp 57000000 3 = 14437500 ∧ ipr 57000000 3 = 14106317
 #guard irpp 570000 0 = 17100 ∧ ipr 570000 0 = 24000
-#guard irpp 5000901 0 = 516720 ∧ ipr 5000901 0 = 516855
+#guard irpp 5000901 0 = 516700 ∧ ipr 5000901 0 = 516855
 
 end CdTax26

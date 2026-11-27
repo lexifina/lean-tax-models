@@ -22,7 +22,7 @@ def ula26 (lo hi p : Int) : Int := if p ≥ hi then divR .down (550 * p) BP else
 def dttWith (lo hi : Int) (ulaStatute : String) : Family :=
   { name := "4400 documentary transfer taxes (LA County, City of LA, Measure ULA)", covers := [.transactions],
     run := fun _ g _ =>
-      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && p.region != "WA").flatMap fun (p, i) =>
+      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && (p.region == "" || p.region == "CA-LA")).flatMap fun (p, i) =>
         [charge .transactions "Documentary transfer tax (LA County)" p.price id countyDtt (event := s!"purchase {i + 1}") (level := .local)
            (statute := "Cal. R&TC § 11911 (a): $0.55 per $500 or fractional part; 2026: not amended (united-states-california-law to Stats. 2026 ch. 1036)"),
          charge .transactions "Real property transfer tax (City of LA, base)" p.price id cityBase (event := s!"purchase {i + 1}") (level := .local)
@@ -38,7 +38,7 @@ def dttF : Family :=
 def families : List Family := [dttF]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (fun p => p.kind.isRealEstate && p.region != "WA") then
+  (if g.purchases.any (fun p => p.kind.isRealEstate && (p.region == "" || p.region == "CA-LA")) then
     ["transfer taxes: ULA thresholds by the event date ($5,300,000 / $10,600,000 to 30 June 2026, $5,400,000 / $10,900,000 from 1 July 2026); ULA exemptions (affordable-housing and nonprofit buyers) not modelled"]
    else [])
   ++ UsGlobal.Transfers.waUnsupported g

@@ -42,9 +42,9 @@ def consumption26 : Family :=
   { EgGlobal.consumption with
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
-        [EgGlobal.vat.basketCharge g.consumption "Law 67/2016 art. 2-3 (14 %; art. 3 restated by Law 149/2026), art. 12 + Table (table-tax-only goods), exempt list (Law 3/2022, 157/2025)"])
+        [EgGlobal.vat.basketCharge (EgGlobal.vatBasketLines g) "Law 67/2016 art. 2-3 (14 %; art. 3 restated by Law 149/2026), art. 12 + Table (table-tax-only goods), exempt list (Law 3/2022, 157/2025)"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-        [EgGlobal.vat.businessCharge g.company "Law 67/2016 art. 3 (14 %; restated by Law 149/2026); input tax deduction"] else [])
+        [EgGlobal.vatCompanyCharge g "Law 67/2016 art. 3 (14 %; restated by Law 149/2026); input tax deduction"] else [])
       ++ cigCharges26 g
       ++ exciseRuleCharges [EgGlobal.softDrinks] g }
 

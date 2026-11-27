@@ -26,7 +26,9 @@ def carriedAccises26 : List R4.Exc :=
   (SnGlobal.accises.filter (fun e => !(e.good == .beer || e.good == .wine || e.good == .spirits || e.good == .cigarettes || e.good == .tobaccoOther))).map fun e => { e with statute := e.statute ++ "; carried forward, 2026 unverified" }
 
 def exciseFamilies26 : List Family :=
-  [exciseRuleFamily "taxes spécifiques (CGI livre II titre II)" ((accises26 ++ carriedAccises26).map R4.Exc.toRule)]
+  let rules := (accises26 ++ carriedAccises26).map R4.Exc.toRule
+  [{ exciseRuleFamily "taxes spécifiques (CGI livre II titre II)" rules with
+     run := fun _ g _ => (consumptionX g).flatMap fun (spend, facts) => SnGlobal.exciseOnLine rules g.year spend facts }]
 
 def exciseNotes26 (g : CanonGlobal) : List String :=
   if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .petrol || s.good == .diesel) then

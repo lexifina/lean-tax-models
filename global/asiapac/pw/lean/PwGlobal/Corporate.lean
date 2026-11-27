@@ -10,10 +10,13 @@ Source: RPPL 11-11 (Senate Bill 11-15, SD1; tax reform, commencement date 1 Janu
 * **§ 1422**: non-resident tax on "the gross amount of interest, a royalty, technical fee, or insurance premium derived
   from sources in the Republic": (b) (1) insurance premium 5 %, (2) any other amount 10 %; withheld by the payer (§ 1465).
   Dividends are not in § 1422: explicit 0 % rule (cited).
+* **§§ 1298–1299**: an ordinary "non-PGST-registered person engaging in any business with an annual gross
+  income exceeding fifty thousand dollars ($50,000)" pays "four percent (4%)" of revenue after the applicable
+  deductions. The registered status and statutory revenue bases are supplied as facts. See the PW owner's FIXES.md.
 -/
 
 namespace PwGlobal.Corporate
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 def cit : CorpRegime :=
   { name := "Business profits tax",
@@ -21,25 +24,96 @@ def cit : CorpRegime :=
 
 def citStatute : String := "RPPL 11-11 § 1421 (rate of § 1101 top band, 12 %)"
 
+def companyFact (g : CanonGlobal) (key : String) : Except String Json := do
+  (← g.raw.getObjVal? "company").getObjVal? key
+
+def pgstRegistered (g : CanonGlobal) : Option Bool :=
+  match companyFact g "pwPgstRegistered" with
+  | .ok (.bool registered) => some registered
+  | _ => none
+
+def grtAnnualGross (g : CanonGlobal) : Option Int := do
+  let annualGross ← ((companyFact g "pwGrtAnnualGrossRevenue").bind Json.getInt?).toOption
+  if annualGross < 0 then none else some annualGross
+
+def grtBase (g : CanonGlobal) : Option (Int × Int) := do
+  let annualGross ← grtAnnualGross g
+  if annualGross ≤ 50000 then some (annualGross, 0)
+  else do
+    let taxable ← ((companyFact g "pwGrtTaxableRevenue").bind Json.getInt?).toOption
+    if 0 ≤ taxable && taxable ≤ annualGross then some (annualGross, taxable) else none
+
+def bptCharge (g : CanonGlobal) : Charge :=
+  let company := g.company
+  let foreignDividends :=
+    match companyFact g "foreignDividendsReceived" with
+    | .ok value => value.getInt?.toOption.getD company.dividendsReceived
+    | .error _ => 0
+  let residentDistributions := if foreignDividends < 0 then 0 else pos (company.dividendsReceived - foreignDividends)
+  if residentDistributions == 0 then cit.citCharge company citStatute
+  else cit.citCharge { company with exemptIncome := company.exemptIncome + residentDistributions }
+    (citStatute ++ "; 40 PNC §§ 1432(c)(1), 1433(a)(1) (resident-entity distribution excluded)")
+
+def profitTaxes (g : CanonGlobal) : List Charge :=
+  if pgstRegistered g == some false then
+    match grtBase g with
+    | some (annualGross, taxable) =>
+      [charge .cit "Gross revenue tax" annualGross (fun _ => taxable)
+        (fun base => divR .down (400 * base) BP) (statute := "40 PNC §§ 1298–1299")]
+    | none => []
+  else [bptCharge g]
+
+def businessLicenseTaxes (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || pgstRegistered g != some false then []
+  else match grtAnnualGross g with
+    | some annualGross =>
+      if annualGross ≤ 50000 then
+        [flatCharge .useOfGoods "Additional business license fee" 100
+          (statute := "40 PNC § 1506(a)") (base := annualGross)]
+      else []
+    | none => []
+
 def wht : Wht :=
   { name := "Non-resident tax (RPPL 11-11 § 1422)", rules := [
       { kind := .interest, rateBp := 1000, statute := "RPPL 11-11 § 1422 (a), (b) (2) (10 %)" },
       { kind := .royalty, rateBp := 1000, statute := "RPPL 11-11 § 1422 (a), (b) (2) (10 %)" },
-      { kind := .services, rateBp := 1000, statute := "RPPL 11-11 § 1422 (a), (b) (2): technical fees 10 %" },
+      { kind := .services, rateBp := 1000, statute := "RPPL 11-11 §§ 1412(25), 1422 (a), (b)(2): technical fees 10 %" },
       { kind := .dividend, rateBp := 0, statute := "RPPL 11-11 § 1422 (a): interest, royalties, technical fees and insurance premiums only" }] }
+
+def technicalFee (g : CanonGlobal) (index : Nat) : Bool :=
+  let company := (g.raw.getObjVal? "company").toOption.getD Json.null
+  let payment := (arrField company "paymentsAbroad")[index]?.getD Json.null
+  ["management", "administrative", "technical", "professional", "consulting"].contains
+    (strField payment "serviceCategory")
+
+def whtCharges (g : CanonGlobal) : List Charge :=
+  g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
+    if payment.kind == .services && !technicalFee g index then none
+    else some (wht.chargeOf payment index)
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit.citCharge g.company citStatute]
-       ++ wht.charges g.company }]
+       profitTaxes g ++ whtCharges g },
+   { name := "5200 additional business license fee", covers := [.useOfGoods],
+     run := fun _ g _ => businessLicenseTaxes g }]
 
 def absent : List Absent :=
   []
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+    (if pgstRegistered g == some false && (grtBase g).isNone then
+      ["Gross revenue tax (§§ 1298–1299): supply the annual gross revenue and, above the threshold, the taxable revenue after statutory deductions"]
+    else []) ++
+    (if pgstRegistered g == some false && (grtAnnualGross g).isNone then
+      ["Additional business license fee (§ 1506(a)): supply the annual gross revenue"]
+    else []) ++
+    (if g.company.paymentsAbroad.zipIdx.any (fun (payment, index) => payment.kind == .services && !technicalFee g index) then
+      ["Non-resident technical fees (§§ 1412(25), 1422): serviceCategory missing or not classified as a technical fee; no charge computed"]
+    else [])
 
 #guard cit.citTax { profit := 1000000 } == 120000
 #guard wht.amount { kind := .interest, amount := 1000 } == 100

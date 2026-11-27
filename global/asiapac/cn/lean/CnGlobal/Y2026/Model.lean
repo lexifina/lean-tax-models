@@ -6,6 +6,8 @@ import CnGlobal.Y2026.Customs
 # China: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+Generated and `inputs.json` by `render.py`.
+The owner template preserves the current year plan; older builder configurations omit later family changes.
 
 | 2025 family | 2026 |
 |---|---|
@@ -28,9 +30,9 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 corporate income tax and withholding" =>
     .same "企业所得税法 arts. 3-4 (25 %), 27 (5), 28 and 实施条例 (2024-12-06 version) arts. 7, 91 unchanged; 公告2023年第12号 runs to 2027-12-31 by its own terms; flk.npc.gov.cn current versions searched 2026-11-22"
   | "1100 capital income (final/schedular)" =>
-    .same "个人所得税法 (2018) art. 3 (5) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
+    .same "个人所得税法 (2018) art. 3 (3) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
   | "1100 capital gains" =>
-    .same "个人所得税法 (2018) art. 3 (5) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
+    .same "个人所得税法 (2018) art. 3 (3) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
   | "4100 Shanghai personal housing property tax pilot" =>
     .same "Shanghai 2011 measure (沪府发〔2011〕3号, numbered clauses II and IV-VI), continued by 2024 notice (沪府〔2024〕72号); applies in 2025 and 2026; annual-price classification and taxpayer eligibility remain explicit inputs."
   | "4100 Chongqing personal housing property tax pilot" =>

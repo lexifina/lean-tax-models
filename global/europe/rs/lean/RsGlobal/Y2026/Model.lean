@@ -54,7 +54,7 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Serbia Highlights 2025 and 2026 (both updated January), Other taxes, same wording; consistent with R19 (Zakon o porezima na imovinu, Paragraf text to 94/2024: property, inheritance/gift and transfer taxes only)." }],
     notes := ["Serbia 2026: kernel 2.10.0 dated model; family statuses in RsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => RsGlobal.F1Gains0.notes26 g ++ socialNotes26 args g ++ RsGlobal.Other.unsupported26 args g ++ RsGlobal.Consumption.unsupported args g ++ RsGlobal.Property.unsupported args g }
+    unsupported := fun args g => RsGlobal.F1Gains0.notes26 g ++ socialNotes26 args g ++ RsGlobal.Other.unsupported26 args g ++ RsGlobal.Consumption.unsupported args g ++ RsGlobal.Property.unsupported args g ++ RsGlobal.Corporate.unsupported args g ++ RsGlobal.Wealth.unsupported args g ++ RsGlobal.Capital.unsupported args g }
 
 def model : GlobalModel := RsGlobal.model.forYear plan
 

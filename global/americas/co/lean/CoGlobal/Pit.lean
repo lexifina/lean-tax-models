@@ -1,4 +1,5 @@
 import CoTax.Legacy
+import CoGlobal.EmployeeContributions
 import TaxKernel.Global
 import AmerCommon
 
@@ -9,6 +10,6 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry CoTax.country
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : Canon) : Int := (CoGlobal.EmployeeContributions.out args c).incomeTax
 
 end CoGlobal

@@ -4,9 +4,9 @@ import R4Common
 
 Contribution forfaitaire à la charge de l'employeur (CGI art. 267 (3 %)): art. 267: the employer contribution (CFCE) at 3 % of salaries paid.
 
-CSS family benefits 7 % and work accidents 1 % (employer, up to 63 000 F a month) (CLEISS 'Les cotisations au Sénégal' (1 Jan 2026); Code de la sécurité sociale not read; dating for 2025: the CLEISS page 'Cotisations au 1er janvier 2023' (copy of 2023-11-19) shows the same rates and ceilings as the 2026 page, so they held through 2025): CLEISS Senegal page (facts restated): family benefits 7 % on pay up to 63 000 F a month; work injury 1, 3 or 5 % by risk class, same ceiling (employer only).
+CSS family benefits 7 % and work accidents 1 % (employer, up to 63 000 F a month) (Code de la sécurité sociale, arts. 137, 142–143; APIX, Guide de l’investisseur, oct. 2025, p. 64: « Prestations familiales » 7 %, « Accidents du travail et maladies professionnelles » 1 %, 3 % ou 5 %, plafond de 63 000 FCFA/mois. The model uses the low-risk rate. The June 2025 decision has not been verified.): The October guide reports monthly ceilings per employee; the risk class, pay-period distribution and minimum base are not determined by annual wages alone.
 
-IPRES general pension scheme, employer share (8,4 % up to 432 000 F a month) (CLEISS 'Les cotisations au Sénégal' (2026); dating for 2025: the CLEISS page 'Cotisations au 1er janvier 2023' (copy of 2023-11-19) shows the same rates and ceilings as the 2026 page, so they held through 2025): CLEISS Senegal page (facts restated): IPRES old age and death, 8,4 % employer and 5,6 % employee (14 % in all), on pay up to 432 000 F a month; supplementary scheme for managers 3,6 % / 2,4 % on 432 000 - 1 296 000. -/
+IPRES general pension scheme, employer share (8,4 % up to 432 000 F a month) (IPRES, règlement intérieur n° 1, arts. 6, 7 et 9; APIX, Guide de l’investisseur, oct. 2025, p. 64: « Retraite (Régime Général) » 8,40 % employeur, « Plafond de 432 000 FCFA/mois ». The June 2025 board decision has not been verified.): This line is the employer contribution to the general pension scheme. It does not establish supplementary pension eligibility or a health-fund rate. -/
 
 namespace SnGlobal
 open TaxKernel TaxKernel.Global
@@ -18,13 +18,13 @@ def cfceT : CanonGlobal := { id := "c", entity := .company, household := { id :=
 #guard ((cfce.run [] cfceT []).map (·.due)) == [30000]
 
 def css : Family :=
-  R4.payrollCapFamily .sscEmployer "CSS family benefits 7 % and work accidents 1 % (employer, up to 63 000 F a month)" 800 (756000) "CLEISS 'Les cotisations au Sénégal' (1 Jan 2026); Code de la sécurité sociale not read; dating for 2025: the CLEISS page 'Cotisations au 1er janvier 2023' (copy of 2023-11-19) shows the same rates and ceilings as the 2026 page, so they held through 2025" (level := .social)
+  R4.payrollCapFamily .sscEmployer "CSS family benefits 7 % and work accidents 1 % (employer, up to 63 000 F a month)" 800 (756000) "Code de la sécurité sociale, arts. 137, 142–143; APIX, Guide de l’investisseur, oct. 2025, p. 64: « Prestations familiales » 7 %, « Accidents du travail et maladies professionnelles » 1 %, 3 % ou 5 %, plafond de 63 000 FCFA/mois. The model uses the low-risk rate. The June 2025 decision has not been verified." (level := .social)
 
 def cssT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1512000, employees := 1 } }
 #guard ((css.run [] cssT []).map (·.due)) == [60480]
 
 def ipres : Family :=
-  R4.payrollCapFamily .sscEmployer "IPRES general pension scheme, employer share (8,4 % up to 432 000 F a month)" 840 (5184000) "CLEISS 'Les cotisations au Sénégal' (2026); dating for 2025: the CLEISS page 'Cotisations au 1er janvier 2023' (copy of 2023-11-19) shows the same rates and ceilings as the 2026 page, so they held through 2025" (level := .social)
+  R4.payrollCapFamily .sscEmployer "IPRES general pension scheme, employer share (8,4 % up to 432 000 F a month)" 840 (5184000) "IPRES, règlement intérieur n° 1, arts. 6, 7 et 9; APIX, Guide de l’investisseur, oct. 2025, p. 64: « Retraite (Régime Général) » 8,40 % employeur, « Plafond de 432 000 FCFA/mois ». The June 2025 board decision has not been verified." (level := .social)
 
 def ipresT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 10368000, employees := 1 } }
 #guard ((ipres.run [] ipresT []).map (·.due)) == [435456]

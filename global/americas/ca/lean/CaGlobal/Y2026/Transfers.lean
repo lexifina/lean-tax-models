@@ -26,12 +26,12 @@ def mlttRes26 : TransferDuty :=
 
 def mltt26 (p : Purchase) : Int :=
   let t := mlttRes26.amount p + mlttOther.amount p
-  t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4475 t else 0)
+  mlttMinimum (t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4475 t else 0))
 
 def mlttF26 : Family :=
   { name := "4400 Toronto Municipal Land Transfer Tax", covers := [.transactions],
-    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate).map fun (p, i) =>
-      charge .transactions "Municipal Land Transfer Tax (Toronto)" p.price id (fun _ => mltt26 p) (event := s!"purchase {i + 1}")
+    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && torontoLocation p.region).map fun (p, i) =>
+      charge .transactions "Municipal Land Transfer Tax (Toronto)" p.price id (fun _ => mltt26 (firstHomeFacts g i "caTorontoFullFirstHomeRebate" p)) (event := s!"purchase {i + 1}")
         (level := .local) (statute := "Toronto Municipal Code ch. 760 § 760-9.2 A as amended by Council 17.12.2025, from 1.4.2026: single-family residences over $3 m 4.40 %, $4 m 5.45 %, $5 m 6.50 %, $10 m 7.55 %, $20 m 8.60 %; lower bands and § 760-9.2 B unchanged (City MLTT page, copy of 8.11.2026; B); first-time purchaser rebate max $4,475 (not re-read)") }
 
 /-- before 1.4.2026: the 2025 family, citing the amendment's start -/
@@ -42,7 +42,23 @@ def mlttEarly26 : Family :=
 
 def mlttVersions : Dated Family := versions [("2026-01-01", mlttEarly26), ("2026-04-01", mlttF26)]
 
-def mlttDated : Family := Family.dated "4400 Toronto Municipal Land Transfer Tax" [.transactions] mlttVersions
+def mlttDated : Family :=
+  let base := Family.dated "4400 Toronto Municipal Land Transfer Tax" [.transactions] mlttVersions
+  { base with run := fun args g prev =>
+      let raw := (arrField g.raw "purchases").toList
+      if !(raw.any mlttConveyanceDeclared) then
+        base.run args g prev
+      else
+        (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && torontoLocation p.region).flatMap fun (p, i) =>
+          match mlttConveyanceDate? g i with
+          | none => []
+          | some date =>
+            match mlttVersions.at date with
+            | none => []
+            | some f =>
+              let j := raw.getD i Lean.Json.null
+              let single : CanonGlobal := { g with purchases := [p], raw := (g.raw.setObjVal! "purchases" (Lean.Json.arr #[j])) }
+              (f.run args single prev).map fun ch => { ch with event := s!"purchase {i + 1}" } }
 
 def mlttFamilies : List Family := [mlttDated]
 
@@ -51,7 +67,7 @@ def cityTax26 (v : Int) : Int := divR .down (pos v * 614311) 100000000
 
 def propF26 : Family :=
   { name := "4100 Toronto property tax (residential)", covers := [.propertyRecurrent],
-    run := fun _ g _ => (g.assets.zipIdx.filter fun (a, _) => a.kind.isRealEstate).flatMap fun (a, i) =>
+    run := fun _ g _ => (g.assets.zipIdx.filter fun (a, _) => a.kind.isRealEstate && torontoLocation a.region).flatMap fun (a, i) =>
       [charge .propertyRecurrent "Property tax, municipal (Toronto)" a.statutoryValue id cityTax26 (event := s!"asset {i + 1}") (level := .local)
          (statute := "City of Toronto 2026 residential rate 0.605295 % + City Building Fund 0.009016 % (toronto.ca rate table, copy of 12.8.2026; B)"),
        charge .propertyRecurrent "Property tax, education (Ontario)" a.statutoryValue id eduTax (event := s!"asset {i + 1}") (level := .state)

@@ -4,12 +4,14 @@ import UzGlobal.HouseholdConcepts
 import TaxKernel.Global2
 
 /-!
-# UZ: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
+# UZ: statutory corrections to the household and company lines (cover/MF, cover/MF6, ownuz), 2025 and the 2026 key
 
-UZ: `incomes[]` records of the kinds no family of this model reads (rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. No other correction.
-
-Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
-with it. Lines without the heads named below compute exactly as before.
+1. `incomes[]` records of `.rent` are folded into the household's aggregates for the income tax (MF6).
+2. Ordinary loan interest paid by a company (`incomePayers.interest.payer == "company"`, not a bank deposit or
+   savings certificate under art. 378(13) or Uzbek state security under art. 378(12), and not already taxed via
+   legacy `interestSource == "other"`) to a resident individual is taxed at 5 % under Tax Code arts. 368(1)(1),
+   375(1), 378(12)-(13), 381(2) ("Доходы, в виде дивидендов и процентов облагаются налогом по налоговой ставке
+   5 процентов"), 387(1)(3) and 393(1), in both 2025 and 2026.
 -/
 
 namespace UzGlobal.MF
@@ -71,11 +73,32 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+def isResidentHh (g : CanonGlobal) : Bool :=
+  let as := arrField g.household.raw "adults"
+  as.isEmpty || as.any (fun a => boolField a "taxResident" true)
+
+/-- Ordinary loan interest paid by a company to a resident individual: Tax Code arts. 368(1)(1), 375(1),
+378(12)-(13), 381(2) (5 %), 387(1)(3), 393(1), in force in both 2025 and 2026. Bank deposits, savings
+certificates and sovereign bonds remain exempt under art. 378(12)-(13). -/
+def companyInterest (g : CanonGlobal) : List Charge :=
+  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let instrument := strField p "instrument"
+  let gross := pos g.household.interest
+  if g.entity == .company || gross == 0 || !isResidentHh g ||
+      strField g.household.raw "interestSource" == "other" ||
+      strField p "payer" != "company" ||
+      !(instrument == "" || instrument == "loan") ||
+      boolField p "deposit" false || boolField p "sovereignBond" false then [] else
+    [charge .pit "Налог на доходы с процентов по займу компании (5 %)" gross id
+      (fun b => divR .halfUp (500 * b) BP) (event := "interest") (level := .central)
+      (statute := if g.year == 2026 then
+        "Налоговый кодекс ст. 368 ч. 1 п. 1, ст. 375 п. 1, ст. 378 п. 12-13, ст. 381 ч. 2 (5 %), ст. 387, ст. 393 (2026)"
+       else
+        "Налоговый кодекс ст. 368 ч. 1 п. 1, ст. 375 п. 1, ст. 378 п. 12-13, ст. 381 ч. 2 (5 %), ст. 387, ст. 393 (2025)")]
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
-  let h := g.household
-  []
+  if g.companyOnly then [] else companyInterest g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

@@ -52,25 +52,85 @@ def crMoto (a : Nat) : VehicleTax :=
     fuels := crFuels, regTo := 2024, «when» := crAgeWhen a 10, fixed := 3000, parts := [(.value, crTable crMotoTr r)],
     statute := crSt ++ s!" (motorcycles): depreciation {10000 - r} bp" }
 
-/-- Taxis, buses and heavy goods vehicles: 2 % of a salario base (₡9.200, Decreto 44658 art. 3); buses only here. -/
+/-- Ley 9518 art. 13 (SINALEVI v151327): 5-year declining exemption for electric vehicles (100 % year 1, 80 % year 2,
+60 % year 3, 40 % year 4, 20 % year 5, 0 % year 6+), written as payable share (bp) by age. -/
+def evAgeFactors : List (Int × Int) := [(0, 0), (1, 2000), (2, 4000), (3, 6000), (4, 8000), (5, 10000)]
+
+def evSt : String := "; Ley 9518 art. 13 (SINALEVI v151327): exoneración vehículos eléctricos 100/80/60/40/20 % años 1-5"
+
+/-- Electric cars and light trucks (Ley 7088 art. 9 f) + Ley 9518 art. 13); electric automóviles also get the permanent
+0,1 % (10 bp) additional deduction regardless of age ("independientemente de la antigüedad o el modelo"). -/
+def crCarEv (a : Nat) (kinds : List String) (isAuto : Bool) : VehicleTax :=
+  let r := 10000 - crDepCar.getD a 8710
+  let d := (if isAuto then crDed.getD a 0 + 10 else 0)
+  { name := s!"Impuesto a la propiedad de vehículos (período 2025, {kinds.headD "car"} electric, age {a})", kinds := kinds,
+    fuels := [.electric], regTo := 2024, «when» := crAgeWhen a 15, fixed := 23100, parts := [(.value, crTable crCarTr r)],
+    ageFactors := evAgeFactors, multiplierBp := 10000 - d,
+    statute := crSt ++ evSt ++ s!": depreciation {10000 - r} bp, deduction {d} bp" }
+
+def crMotoEv (a : Nat) : VehicleTax :=
+  let r := 10000 - crDepMoto.getD a 8031
+  { name := s!"Impuesto a la propiedad de vehículos (período 2025, motorcycle electric, age {a})", kinds := ["motorcycle"],
+    fuels := [.electric], regTo := 2024, «when» := crAgeWhen a 10, fixed := 3000, parts := [(.value, crTable crMotoTr r)],
+    ageFactors := evAgeFactors,
+    statute := crSt ++ evSt ++ s!" (motorcycles): depreciation {10000 - r} bp" }
+
+/-- Taxis and buses: 2 % of a salario base (₡9.200, Ley 7088 art. 9 f, Decreto 44658 art. 3). -/
 def crBus : VehicleTax :=
-  { name := "Impuesto a la propiedad de vehículos (período 2025, bus)", kinds := ["bus"], regTo := 2024, fixed := 9200,
+  { name := "Impuesto a la propiedad de vehículos (período 2025, bus)", kinds := ["bus", "taxi"], fuels := crFuels, regTo := 2024, fixed := 9200,
     statute := crSt ++ "; taxis, buses, heavy goods: 2 % of a salario base, ₡9.200" }
 
+def crBusEv : VehicleTax :=
+  { name := "Impuesto a la propiedad de vehículos (período 2025, bus electric)", kinds := ["bus", "taxi"], fuels := [.electric], regTo := 2024, fixed := 9200,
+    ageFactors := evAgeFactors,
+    statute := crSt ++ evSt ++ "; taxis, buses: 2 % of a salario base, ₡9.200" }
+
+/-- Heavy goods vehicles (Ley 9078 art. 2 inc. 127: carga pesada >= 8 000 kg): 2 % of a salario base (₡9.200). -/
+def crHeavyTruck : VehicleTax :=
+  { name := "Impuesto a la propiedad de vehículos (período 2025, truck heavy)", kinds := ["truck"], fuels := crFuels,
+    regTo := 2024, «when» := [(.massKg, 7999, VehicleTax.noBound)], fixed := 9200,
+    statute := crSt ++ "; Ley 9078 art. 2 inc. 127 (carga pesada >= 8 t): 2 % of a salario base, ₡9.200" }
+
+def crHeavyTruckEv : VehicleTax :=
+  { name := "Impuesto a la propiedad de vehículos (período 2025, truck heavy electric)", kinds := ["truck"], fuels := [.electric],
+    regTo := 2024, «when» := [(.massKg, 7999, VehicleTax.noBound)], fixed := 9200, ageFactors := evAgeFactors,
+    statute := crSt ++ evSt ++ "; Ley 9078 art. 2 inc. 127 (carga pesada >= 8 t): 2 % of a salario base, ₡9.200" }
+
+/-- Light goods trucks (Ley 9078 art. 2 inc. 126: carga liviana < 8 000 kg): standard Ley 7088 progressive value scale. -/
+def crLightTruck (a : Nat) : VehicleTax :=
+  { crCar a ["truck"] false with
+    name := s!"Impuesto a la propiedad de vehículos (período 2025, truck light, age {a})",
+    «when» := crAgeWhen a 15 ++ [(.massKg, -1, 7999)],
+    statute := crSt ++ s!"; Ley 9078 art. 2 inc. 126 (carga liviana < 8 t): depreciation {crDepCar.getD a 8710} bp" }
+
+def crLightTruckEv (a : Nat) : VehicleTax :=
+  { crCarEv a ["truck"] false with
+    name := s!"Impuesto a la propiedad de vehículos (período 2025, truck light electric, age {a})",
+    «when» := crAgeWhen a 15 ++ [(.massKg, -1, 7999)],
+    statute := crSt ++ evSt ++ s!"; Ley 9078 art. 2 inc. 126 (carga liviana < 8 t): depreciation {crDepCar.getD a 8710} bp" }
+
 def crTs : List VehicleTax :=
-  (List.range 16).flatMap (fun a => [crCar a ["car"] (decide (a ≤ 9)), crCar a ["stationWagon", "suv", "van", "pickup", "pickupSingleCab"] false])
-  ++ (List.range 11).map crMoto ++ [crBus]
+  (List.range 16).flatMap (fun a => [
+    crCar a ["car"] (decide (a ≤ 9)),
+    crCar a ["stationWagon", "suv", "van", "pickup", "pickupSingleCab"] false,
+    crCarEv a ["car"] true,
+    crCarEv a ["stationWagon", "suv", "van", "pickup", "pickupSingleCab"] false,
+    crLightTruck a, crLightTruckEv a])
+  ++ (List.range 11).flatMap (fun a => [crMoto a, crMotoEv a])
+  ++ [crBus, crBusEv, crHeavyTruck, crHeavyTruckEv]
 
 def vehF : Family := vehicleTaxFamily "impuesto a la propiedad de vehículos" crTs
 
 def families : List Family := [vehF]
 
 def absent : List Absent :=
-  [{ oecd := .estate, why := "Not levied (2026-11-22): the OECD Revenue Statistics detailed table for Costa Rica (DSD_REV_LAC@DF_REVCRI v2.1, sdmx.oecd.org, fetched 2026-11-21, copy): general government heading 4300 (estate, inheritance and gift taxes) = 0.0 in 2021, 2022, 2023 and 2024, no 4310 or 4320 line; Interpretative Guide §52 (4300 = taxes on estates, inheritances and gifts). No estate, inheritance or gift tax is known in the national law. 2025 revenue statistics not yet published." }]
+  [{ oecd := .estate, why := "Not levied in 2025 (owncr): Ley 7092 (SINALEVI v83/148972, Vigente) art. 6 e) (\"no se considerarán ingresos afectos a este impuesto, las herencias, los legados y los bienes gananciales\") and art. 28 bis inc. 10 (\"Las herencias, los legados y las donaciones respecto de sus perceptores y del donante\"), with no separate estate, inheritance or gift tax statute; corroborated by OECD Revenue Statistics CRI.csv (heading 4300 = 0.0, 2021–2024)." },
+   { oecd := .wealth, why := "Not levied in 2025 (owncr): Constitución Política de Costa Rica art. 121 inc. 13 (SINALEVI v147492: exclusive legislative power to establish national taxes); no statute levies a recurrent tax on net wealth (Ley 8683 Impuesto Solidario applies only to residential real-estate construction > CRC 145M and is classified under 4100); corroborated by OECD Revenue Statistics CRI.csv (heading 4200 = 0.0, 2021–2024)." },
+   { oecd := .propertyOther, why := "Not levied in 2025 (owncr): OECD Revenue Statistics CRI.csv (DSD_REV_LAC@DF_REVCRI v2.1, general government S13, heading 4500 = 0.0 in 2021–2024); no non-recurrent property tax statute identified." }]
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (if !g.vehicles.isEmpty then ["impuesto a la propiedad de vehículos (CR): the vehicle's value is read as its value before depreciation (customs or purchase value, art. 9 b)); age = 2025 - first registration year, standing for the age by model year; vehicles first registered in 2025 (devengo at inscription) not computed; electric vehicles not computed (Ley 9518 exemption scale not read; incomplete); the weight-and-emission deduction given to kind car only (automóvil, Ley 9078 art. 2 (8) not read); taxis and heavy goods vehicles (₡9.200) not identified: trucks not computed; used first imports' one-year depreciation pause not applied"] else []) ++ vehicleTaxUnknown "impuesto a la propiedad de vehículos" crTs g ++ vehicleTaxUnmatched "impuesto a la propiedad de vehículos" crTs g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (if !g.vehicles.isEmpty then ["impuesto a la propiedad de vehículos (CR): the vehicle's value is read as its value before depreciation (customs or purchase value, art. 9 b)); age = 2025 - first registration year, standing for the age by model year; vehicles first registered in 2025 (devengo at inscription) not computed; electric vehicles use Ley 9518 art. 13 5-year declining exemption (100/80/60/40/20 % by age) plus Ley 7088 art. 9 f) permanent 0,1 % car deduction; the weight-and-emission deduction given to kind car only (automóvil, Ley 9078 art. 2 (8) not read); trucks split by Ley 9078 art. 2 inc. 126/127 at 8 000 kg (carga pesada >= 8 t pays ₡9.200; carga liviana < 8 t uses value scale; massKg required); used first imports' one-year depreciation pause not applied"] else []) ++ vehicleTaxUnknown "impuesto a la propiedad de vehículos" crTs g ++ vehicleTaxUnmatched "impuesto a la propiedad de vehículos" crTs g
 
 -- car first registered 2020 (age 5, depreciation 46,5 %), value 10.000.000: VM 5.350.000; 23.100 + 16.800 + 18.000 + 21.210 + 8.000 = 87.110; less 2,36 % = 85.054
 #guard (crCar 5 ["car"] true).amount 2025 { value := 10000000, firstRegYear := 2020 } == 85054
@@ -78,5 +138,20 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if !g.vehi
 #guard (crCar 5 ["pickup"] false).amount 2025 { value := 10000000, firstRegYear := 2020 } == 87110
 -- motorcycle first registered 2023 (age 2, 27,75 %), 3.000.000: VM 2.167.500; 3.000 + 0,25 % x 407.500 = 1.018 -> 4.018
 #guard (crMoto 2).amount 2025 { value := 3000000, firstRegYear := 2023 } == 4018
+
+-- EV 2025 guards (Ley 9518 art. 13 + Ley 7088 art. 9 f) 0,1 % electric car deduction):
+-- EV car age 5 (0 % EV exemption, 236+10=246 bp deduction): 87.110 * (10000 - 246) / 10000 = 84.967
+#guard (crCarEv 5 ["car"] true).amount 2025 { value := 10000000, firstRegYear := 2020, fuel := .electric } == 84967
+-- EV bus age 1 (80 % exempt -> 20 % of 9.200 = 1.840), age 5 (0 % exempt -> 9.200)
+#guard crBusEv.amount 2025 { firstRegYear := 2024, fuel := .electric } == 1840
+#guard crBusEv.amount 2025 { firstRegYear := 2020, fuel := .electric } == 9200
+-- EV motorcycle age 2 (60 % exempt -> 40 % of 4.018 = 1.607)
+#guard (crMotoEv 2).amount 2025 { value := 3000000, firstRegYear := 2023, fuel := .electric } == 1607
+
+-- Ley 9078 art. 2 inc. 126/127 & Ley 7088 art. 9 f) truck guards (2025): heavy >= 8000 kg -> 9200; light < 8000 kg -> value scale
+#guard crHeavyTruck.amount 2025 { firstRegYear := 2020, massKg := 8000 } == 9200
+#guard crHeavyTruckEv.amount 2025 { firstRegYear := 2024, massKg := 12000, fuel := .electric } == 1840
+#guard (crLightTruck 5).amount 2025 { value := 10000000, firstRegYear := 2020, massKg := 7999 } == 87110
+#guard crBus.amount 2025 { kind := "taxi", firstRegYear := 2020 } == 9200
 
 end CrGlobal.Property

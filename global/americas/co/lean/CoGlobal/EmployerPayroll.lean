@@ -1,0 +1,78 @@
+import CoGlobal.Y2026.Social
+import CoGlobal.EmployeeContributions
+
+/-! # Declared ordinary employer payroll, 2025 and 2026
+ET114-1: eligible declaring employers, each worker earning "menos de diez (10)
+salarios mínimos mensuales legales vigentes"; par1 "diez ... o más" remains liable.
+Law21/1982 art12(2): SENA "dos por ciento (2%)"; Law89/1988 art1:
+ICBF "tres por ciento (3%) ... nómina mensual de salarios"; Law21 art17 base.
+Both current-year minimum wages and official original URLs/version/hashes/words
+are read candidate10 and SOURCES.json. No indexed figure
+is carried from 2025 to 2026. This replaces the 2026 .same family's old wage
+threshold only within an explicitly confirmed ordinary eligible employer profile.
+
+coEmployerOrdinaryExoneratedScopeConfirmed affirms ordinary private declaring
+income-tax employer, fully eligible under ET114-1, complete ordinary nonintegral
+salary base in twelve equal full-month periods. Company workers have uniform
+annual remuneration; payroll divided by employees must be exact. Household
+worker employer facts apply to every represented wage earner. Special employers,
+noneligible employers, payroll components, nonuniform periods/workforces and
+payment rounding need other facts. Missing/false retains the legacy profile.
+Caja, pension, health and ARL remain untouched; above the current-year limit
+ordinary SENA/ICBF stay ON. No employer eligibility is inferred from entity kind.
+Registry record access: household flag or company flag takes precedence
+over legacy root when present, including false; legal scope is unchanged.
+See candidate11.
+-/
+namespace CoGlobal.EmployerPayroll
+open TaxKernel TaxKernel.Global Lean
+
+/-- Present record flag, including false, precedes legacy root; absence is compatible. -/
+def confirmed (g : CanonGlobal) : Bool :=
+  let recordJ := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
+  if (recordJ.getObjVal? "coEmployerOrdinaryExoneratedScopeConfirmed").toOption.isSome then
+    boolField recordJ "coEmployerOrdinaryExoneratedScopeConfirmed"
+  else boolField g.raw "coEmployerOrdinaryExoneratedScopeConfirmed"
+
+def selected (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) &&
+    confirmed g
+
+def known (g : CanonGlobal) : Bool :=
+  if g.entity == .company then
+    g.company.payroll >= 0 && (g.company.payroll == 0 ||
+      (g.company.employees > 0 && g.company.payroll % (g.company.employees : Int) == 0))
+  else g.household.adults.all (fun a => a.wages >= 0)
+
+def workerDue (year : Nat) (w : Int) : Int :=
+  if w < 12 * 10 * EmployeeContributions.minimumWage year then 0
+  else divR .down (500 * w) BP
+
+def family (f : Family) : Family :=
+  { f with run := fun args g ts =>
+      let old := f.run args g ts
+      if !selected g then old else
+      if !known g then old.filter (fun c => c.tax != "SENA 2 % and ICBF 3 %") else
+      old.map fun c =>
+        if c.tax != "SENA 2 % and ICBF 3 %" then c else
+        let amount := if g.entity == .company then
+          if g.company.employees == 0 then 0 else
+            (g.company.employees : Int) * workerDue g.year
+              (g.company.payroll / (g.company.employees : Int))
+          else workerDue g.year c.base
+        let statute := "ET114-1/par1; Law21/1982 arts12(2)/17; Law89/1988 art1/par1; confirmed ordinary eligible employer with twelve equal salary periods, SENA2%+ICBF3% only at/above10current-yearSMMLV; no base floor/cap; official sources/conditions owners/CO/FIXES.md"
+        { c with gross := amount, credit := 0, due := amount, statute } }
+
+def notes (g : CanonGlobal) : List String :=
+  if !selected g then [] else
+  if !known g then
+    ["3000 SENA/ICBF uncomputed: confirmed ordinary eligible employer requires nonnegative annual salary bases; company payroll must have a positive employee count and exact uniform per-worker division unless zero. Caja and other employer burdens retain prior behaviour."]
+  else
+    ["Employer payroll: declared ordinary private ET114-1 eligible income-tax employer, complete ordinary salary base in twelve equal full months, uniform company workers; ten-current-year-SMMLV threshold applies per worker. Special/noneligible employers and actual qualification/payment rounding are not inferred."]
+
+def wrap (m : GlobalModel) : GlobalModel :=
+  let families := m.families.map (fun f => if f.name == CoGlobal.Social.paraF.name then family f else f)
+  let unsupported := fun args g => m.unsupported args g ++ notes g
+  { m with families, unsupported }
+
+end CoGlobal.EmployerPayroll

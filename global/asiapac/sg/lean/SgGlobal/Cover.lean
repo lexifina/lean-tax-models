@@ -10,7 +10,7 @@ family books nothing.
 * **Supplementary Retirement Scheme** (Income Tax Act 1947 s. 39 (2) (o): contributions deductible up to 15,300 for
   citizens and permanent residents, 35,700 for foreigners (adult `srsContribution`, `foreigner`); s. 10L: 50 % of
   withdrawals after the statutory retirement age taxable (`srsWithdrawal`)), stacked on the 1.x income tax.
-* **Additional buyer's stamp duty** (Stamp Duties Act 1929 First Schedule Art. 3 (bf), rates from 27 April 2023):
+* **Additional buyer's stamp duty** (Stamp Duties Act 1929 First Schedule Art. 3 (bi), rates from 27 April 2023):
   residential purchases with `buyerProfile`: citizen first 0, second 20 %, third 30 %; permanent resident 5 / 30 / 35 %;
   foreigner 60 %; entity 65 %; trustee 65 % (from 9 May 2022; `lawDate` before: the beneficial owner's profile,
   `beneficiaryProfile`).
@@ -55,11 +55,11 @@ def absdCharges (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "purchases"
   g.purchases.zipIdx.filterMap fun (p, i) =>
     let j := rs.getD i Json.null
-    if !(has j "buyerProfile") then none else
+    if p.kind != .home || !(has j "buyerProfile") then none else
     let prof0 := strField j "buyerProfile"
     let prof := if prof0 == "trust" && lawDate g < "2022-05-09" then strField j "beneficiaryProfile" "citizen1" else prof0
     some (flatCharge .transactions s!"Additional buyer's stamp duty (purchase {i + 1}, {prof})" (mulBp (max p.price p.assessed) (absdRate prof))
-      (base := max p.price p.assessed) (statute := "Stamp Duties Act 1929 First Schedule Art. 3 (bf) (rates from 27 April 2023; trustees 65 % from 9 May 2022)"))
+      (base := max p.price p.assessed) (statute := "Stamp Duties Act 1929 First Schedule Art. 3 (bi) (rates from 27 April 2023; trustees 65 % from 9 May 2022)"))
 def srsAdds (g : CanonGlobal) : List (Nat × Int) :=
   (adultsJ g).zipIdx.map fun (a, i) =>
     let cap := if boolField a "foreigner" then 35700 else 15300
@@ -71,8 +71,24 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
         [flatCharge .cit "Productivity and Innovation Credit cash payout" (-(mulBp (min (pos (ci g "picQualifyingSpend")) 100000) 4000))
           (statute := "Income Tax Act s. 37I (YA 2013-2018: 40 % of up to 100,000)")] else [])
 
+/-- A stated legal buyer profile takes precedence over the two coarse purchase flags.
+The ordinary buyer duty remains in the base family; the profile duty is added once below. -/
+def knownBuyerProfile (s : String) : Bool :=
+  ["citizen1", "citizen2", "citizen3", "pr1", "pr2", "pr3", "foreigner", "entity", "trust"].contains s
+
+def buyerDutyInput (g : CanonGlobal) : CanonGlobal :=
+  let raws := jArr g.raw "purchases"
+  { g with purchases := g.purchases.zipIdx.map fun (p, i) =>
+      let profile := strField (raws.getD i Json.null) "buyerProfile"
+      if p.kind == .home && knownBuyerProfile profile then
+        { p with additionalHome := false, nonResident := false }
+      else p }
+
 def wrap (f : Family) : Family :=
-  if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
+  if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p }
+  else if f.name == "4400 buyer's stamp duty" then
+    { f with run := fun a g p => f.run a (buyerDutyInput g) p }
+  else f
 
 def family (m : GlobalModel) : Family :=
   { name := "optional statutory inputs (SG)", covers := [], run := fun args g _ => extra m.pit args g }

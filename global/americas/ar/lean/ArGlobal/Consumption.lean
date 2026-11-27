@@ -52,13 +52,26 @@ Explicit sub values establish the statutory product, provider, purchaser and pri
 qualification. Ordinary registered suppliers only; no inference of simplified status,
 registration, input credits or provincial gross-receipts liability. The latter remains
 a separate existing charge. Integral currency arithmetic follows the existing interface. -/
-def arDate (date : String) : Bool :=
+/- National IVA qualifications apply in both 2025 and 2026. Official held
+consolidated text read 2026-11-26,
+https://servicios.infoleg.gob.ar/infolegInternet/anexos/40000-44999/42701/texact.htm
+SHA256 180b1380c820cbabc572b707b540e9299e074423fcad4f69b920b06167eb3244.
+Art.28: "La alícuota del impuesto será del veintiuno por ciento (21%)";
+reduced provisions: "cincuenta por ciento (50%) de la establecida en el primer párrafo";
+metered utility provision: "veintisiete por ciento (27%)" subject to place/buyer facts.
+The existing product/payer sub keys establish arts.7(a),(f),(h)7/12 and28(a)3/7,(h),(i)
+conditions. The legacy `arRegistered2025` spelling identifies the ordinary registered
+supplier profile; the line/event date supplies the year. No new confirmation flag.
+Ley27802 art.189 adds only agroindustrial irrigation electricity to art.28(m)
+from 2026-04-01; that distinct use is not established by these product keys.
+Both supported years are non-leap years; reject a date from another rule year. -/
+def arDate (year : Nat) (date : String) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    (year == 2025 || year == 2026) && ys == toString year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
 
@@ -75,15 +88,15 @@ def arRate (gd : Good) (sub : String) : Option Int :=
   | .health, "arPrivateDirectCare" => some 2100
   | _, _ => none
 
-def arStatute : String := "LeyIVA7(a)/(f)/(h)7/12;28(a)3/5/7,(h)/(i),secondparagraph: explicit2025qualifications; https://servicios.infoleg.gob.ar/infolegInternet/anexos/40000-44999/42701/texact.htm"
+def arStatute : String := "LeyIVA7(a)/(f)/(h)7/12;28(a)3/5/7,(h)/(i),secondparagraph: explicit2025/2026qualifications; https://servicios.infoleg.gob.ar/infolegInternet/anexos/40000-44999/42701/texact.htm"
 
 def arBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "ar"
 
 def arBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && arDate (strField g.raw "date")
+  arDate g.year (strField g.raw "date")
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
-    && (x.date == "" || arDate x.date) && (arRate s.good x.sub).isSome)
+    && (x.date == "" || arDate g.year x.date) && (arRate s.good x.sub).isSome)
 
 def arBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -98,8 +111,22 @@ def arBasket (g : CanonGlobal) : List Charge :=
 def arBusinessActive (g : CanonGlobal) : Bool :=
   (strField (g.raw.getObjValD "company") "vatRegime").startsWith "ar"
 
-def arSupplyRate (s : Supply) (j co : Lean.Json) : Option Int :=
-  if strField j "sub" == "arMeteredUtility" then
+/- Ley27802 art189, BO2026-03-06, effective2026-04-01:
+"La provisión de energía eléctrica utilizada en sistemas y/o equipos de riego
+con destino al sector agroindustrial" enters IVA art28(m)'s half-standard-rate list
+(10.5% = half of art28's21%). National rule, not a provincial tariff.
+Official, SHA256
+0757bbc5a2900d8f2d70492cda595c735c55a510aff0e36fca42add93296091e,
+https://servicios.infoleg.gob.ar/infolegInternet/anexos/420000-424999/423680/norma.htm.
+The sub describes this electricity use; it is not a confirmation of tax treatment.
+Earlier dates retain ordinary metered-utility buyer/premises conditions.
+The qualified company path already requires a valid common supply date. -/
+def arSupplyRate (g : CanonGlobal) (s : Supply) (j co : Lean.Json) : Option Int :=
+  let sub := strField j "sub"
+  if sub == "arAgroindustrialIrrigationElectricity" && s.good != .electricity then none else
+  if sub == "arAgroindustrialIrrigationElectricity" && g.year == 2026
+    && decide ("2026-04-01" ≤ strField g.raw "date") then some 1050 else
+  if sub == "arMeteredUtility" || sub == "arAgroindustrialIrrigationElectricity" then
     let status := strField co "vatUtilityBuyerStatus"
     if ![Good.electricity, .gas, .water].contains s.good
       || !["registered", "simplified", "consumer", "other"].contains status
@@ -111,11 +138,11 @@ def arSupplyRate (s : Supply) (j co : Lean.Json) : Option Int :=
 def arRates (g : CanonGlobal) : List (Option Int) :=
   let co := g.raw.getObjValD "company"
   let raw := arrField co "sales"
-  g.company.sales.zipIdx.map fun (s,i) => arSupplyRate s ((raw[i]?).getD Lean.Json.null) co
+  g.company.sales.zipIdx.map fun (s,i) => arSupplyRate g s ((raw[i]?).getD Lean.Json.null) co
 
 def arBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
-  g.year == 2025 && arDate (strField g.raw "date")
+  arDate g.year (strField g.raw "date")
   && strField co "vatRegime" == "arRegistered2025"
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
@@ -149,10 +176,18 @@ def iibb (co : Company) : Int :=
   let bigC := decide (co.turnover > 303200000)
   isum ((co.sales.filter (fun s => !s.exported)).map fun s => divR .down (iibbRate big bigC s.good * pos s.net) BP)
 
+/- CABA gross receipts: Ley6806/6927 art1 City scope, official act URL/version/hashes
+The company's stated region wins;
+the top-level region is used when the company gives none. Empty retains the
+existing CABA reference-place convention. A different stated place is unpriced. -/
+def cabaCompany (g : CanonGlobal) : Bool :=
+  let region := if g.company.region == "" then strField g.raw "region" else g.company.region
+  region == "" || region == "CABA"
+
 def iibbF : Family :=
   { name := "5112 impuesto sobre los ingresos brutos (CABA)", covers := [.salesTax],
     run := fun _ g _ =>
-      if g.entity != .company || g.company.sales.isEmpty then [] else
+      if g.entity != .company || g.company.sales.isEmpty || !cabaCompany g then [] else
       [charge .salesTax "Impuesto sobre los Ingresos Brutos (CABA)" (isum (g.company.sales.map (·.net))) id (fun _ => iibb g.company)
         (event := "sales") (level := .state)
         (statute := "Ley 6806 (Ley Tarifaria CABA 2025) Anexo arts. 3, 5-11: 3 % / 2 % transport / higher rates above $303.200.000 (commerce) or $1.670.000.000")] }
@@ -201,10 +236,11 @@ def absent : List Absent :=
 def notes : List String := ["Wine pays no impuestos internos: art. 23 classifies drinks of 10° GL or more as alcoholic drinks 'excluidos los vinos', art. 26 excludes wines (Ley 24.674, InfoLEG texto actualizado)."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  when (g.entity == .company && !g.company.sales.isEmpty && !cabaCompany g) "CABA gross receipts tariff not applied to a different stated company region; that region remains unpriced" ++
   (if arBasketActive g && !g.consumption.isEmpty && !arBasketReady g then
-    ["5111 incomplete: explicit2025domestic product/provider qualification and valid date required; unknown, imported or mixed unqualified basket unpriced"] else []) ++
+    ["5111 incomplete: explicit2025/2026domestic product/provider qualification and valid date required; unknown, imported or mixed unqualified basket unpriced"] else []) ++
   (if arBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !arBusinessReady g then
-    ["5111 incomplete: explicit2025registered supplier and product/buyer qualification required; unknown status, input adjustment, exports and invalid date unpriced"] else []) ++
+    ["5111 incomplete: explicit2025/2026registered supplier and product/buyer qualification required; unknown status, input adjustment, exports and invalid date unpriced"] else []) ++
   when (!arBasketActive g && (g.consumption.any fun s => s.good == .medicines || s.good == .transport || s.good == .insurance)) "medicines, passenger transport and insurance: the exemptions / 10,5 % cases for them were not read item by item: taxed at 21 %"
   ++ when (!g.consumption.isEmpty && !arBasketActive g) "food read as the fresh foods, flour and bread of art. 28 a) (10,5 %); other food is at 21 %; IIBB (provincial gross receipts tax) inside prices is not modelled here"
   ++ when (g.entity == .company && !g.company.sales.isEmpty) "ingresos brutos (CABA): activity read from each supply's good (financial 5.5-9 % and manufacturing 1 % not distinguished); band by the year's turnover (the law uses the previous year's); other provinces not modelled"

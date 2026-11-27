@@ -56,10 +56,35 @@ nearest hundred francs, with each half rounded upwards. -/
 def passiveTax (x : Int) : Int :=
   divR .halfUp (divR .halfUp (2000 * pos x) BP) 100 * 100
 
+/-- A positive flag asserts that the whole entity or its entire supplied base is
+outside IS or exempt under Law23/053 articles 3-7. Partial exemptions and
+territorial allocation require the caller to supply the taxable amounts. -/
+def isNotSubject26 (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "company" with
+  | .ok co => boolField co "cdISNotSubject"
+  | _ => false
+
+/-- Article 150 applies to IS and its minimum. Article 57: « un impôt minimum
+fixé à 1% du chiffre d'affaires déclaré » when ordinary IS is lower. The ordinary
+company case applies by default; company.cdISNotSubject asserts full exclusion.
+Article 56: « Le taux de l'Impôt sur les Sociétés est fixé à 30 % du bénéfice net
+imposable. » Effective 2026 by article 153. See owners/CD/CORPORATE_ROUNDING_SOURCE.md. -/
+def roundCorporate26 (g : CanonGlobal) (ch : Charge) : Charge :=
+  if ch.bearer != .entity then ch else
+  charge ch.oecd ch.tax ch.base (fun _ => ch.relieved)
+    (fun b =>
+      let ordinary := 3000 * pos b
+      let minimum := 100 * pos g.company.turnover
+      let amount := if isNotSubject26 g then 0 else max ordinary minimum
+      100 * divR .halfUp (divR .halfUp amount BP) 100)
+    ch.credit (event := ch.event) (level := ch.level) (bearer := ch.bearer)
+    (statute := ch.statute ++ "; Law23/053 arts56,57,150: IS30%, minimum1% of declared turnover, whole-franc half-up then nearest100CDF half-up" ++
+      (if isNotSubject26 g then "; full IS exclusion supplied under arts3-7" else ""))
+
 def corporate26Base : List Family :=
   (CdGlobal.model.families.filter (·.name == "1200 Impôt professionnel sur les bénéfices")).map fun f =>
     { f with run := fun a g p => ((f.run a g p).filter fun ch => !(ch.statute.startsWith "Code des impôts 2023, Livre I IIe partie art. 13 8°")).map fun ch =>
-        { ch with statute := ch.statute ++ "; 2026: Loi 23/053 du 30.11.2023 (IS-IRPP; in force 1.1.2026 by its art.153) replaces the impôt professionnel sur les bénéfices by the impôt sur les sociétés (30 % kept) and the impôt professionnel on non-resident services by the prélèvement sur les prestations des non-résidents (PSPPNR, 14 % kept); non-resident dividends and interest 20 % (arts. 149 bis-quater; LF 2026 arts. 40-44 as reworded by LFR 26/032 arts. 14-18); IS base rules not compared ('s reading)" } }
+        { ch with statute := ch.statute ++ "; 2026: Loi 23/053 du 30.11.2023 (IS-IRPP; in force 1.1.2026 by its art.153) replaces the impôt professionnel sur les bénéfices by the impôt sur les sociétés (30 % kept) and the impôt professionnel on non-resident services by the prélèvement sur les prestations des non-résidents (PSPPNR, 14 % kept); non-resident dividends and interest 20 % (arts. 149 bis-quater; LF 2026 arts. 40-44 as reworded by LFR 26/032 arts. 14-18); IS base rules not compared ('s reading)" } |> roundCorporate26 g }
 
 /-- Dated passive payments use the later20% levy instead of the active-service
 levy, preserving all other charges. Sources: official Ministry of Budget enacted LF25/060
@@ -95,18 +120,20 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC DR Congo corporate other taxes (Last reviewed 21.4.2026) INPP paid only by the employer: 3 % for State-owned companies and private companies with up to 50 employees, 2 % for 51 to 300 employees, 1 % over 300 (as in the 2025 entry)."
   | "5121 Droits d'accises" =>
     .replace ((CdGlobal.model.families.filter (·.name == "5121 Droits d'accises")).map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Droits d'accises cigarettes" then "; carried forward, 2026 unverified" else "") } })
-  | "3000 Contribution patronale à l'ONEM (0,5 %)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "3000 Contribution patronale à l'ONEM (0,5 %)" => .same "Order 028/2025 art. 1 sets 0.5% of monthly remuneration; later changes, exemptions and 2026 payment timing remain unverified"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => CdGlobal.Y2026.pitLine26 args c.raw) "Loi 23/053 (IS-IRPP, JO n. special 29.12.2023; in force for income 2026 by its art. 6, 24 months after 31.12.2023): the IRPP replaces the IPR; art. 118 barème 3/15/30/40 % at 1 944 000 / 21 600 000 / 43 200 000 FC, cap 30 %, on the global net income rounded down to the thousand FC; arts. 70-71 pension contributions deducted; arts. 72, 81 dividends and interest in the global income; art. 122 minimum for business income only (no 2 000 FC monthly minimum); art. 123 2 % per dependant (max 9), none on the tax above the third bracket; LF 2026 (n. 25/060) and LFR 26/032 do not touch arts. 118-125 (cd pit); 1.x copy CdGlobal/Y2026/Pit",
+    pit := .line (fun args c => CdGlobal.Y2026.pitLine26 args c.raw) "Loi 23/053 (IS-IRPP, JO n. special 29.12.2023; in force for income 2026 by its art. 153, 24 months after 31.12.2023): the IRPP replaces the IPR; art. 118 barème 3/15/30/40 % at 1 944 000 / 21 600 000 / 43 200 000 FC, cap 30 %, on the global net income rounded down to the thousand FC; arts. 70-71 pension contributions deducted; arts. 72, 81 dividends and interest in the global income; art. 122 minimum for business income only (no 2 000 FC monthly minimum); art. 123 2 % per dependant (max 9), none on the tax above the third bracket; art. 150 rounds final IRPP to the nearest 100 FC, half upwards; LF 2026 (n. 25/060) and LFR 26/032 do not touch arts. 118-125 (cd pit); 1.x copy CdGlobal/Y2026/Pit",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "not levied in both years: the 2026 finance laws (LF n 25/060 du 29.12.2025, tax chapter arts. 16-60, and LFR n 26/032 du 7.8.2026, arts. 11-13 and annexes" }],
     notes := ["DR Congo 2026: kernel 2.10.0 dated model; family statuses in CdGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CdGlobal.Y2026.Capital.unsupported26 args g ++ droppedNotes args g ++
+    unsupported := fun args g => CdGlobal.Y2026.Capital.unsupported26 args g ++ CdGlobal.inppLevy.unknown g ++ droppedNotes args g ++
+      (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["ONEM: the model applies 0.5% to annual payroll under Order 028/2025 art. 1; later changes, exemptions and payment timing for 2026 are not independently determined (incomplete)."] else []) ++
+      (if g.entity == .company then ["IS: company profit and turnover are treated as the taxable CD amounts; legal form, partial exemptions and territorial allocation are not independently determined. company.cdISNotSubject=true asserts that the entire supplied entity or base is excluded or exempt under Law23/053 arts3-7."] else []) ++
       (if g.entity == .company && g.company.paymentsAbroad.zipIdx.any (fun (p, i) => p.kind == .royalty && !(passivePayment g i p)) then ["Royalties paid abroad: Law23/053 art72 and LF25/060 arts40-44 cover capital income; LFR26/032 arts14-18 adds passive royalties20% from7Aug2026 by art51. The later levy requires a dated eligible payment; no later-period allocation is inferred for an undated annual amount."] else []) ++ (if g.consumption.any (·.good == .cigarettes) then ["5121 Droits d'accises cigarettes: 2026 not read (2402.20 is not listed in Annexe XVIII of the LFR 2026 n 26/032; incomplete): carried forward, 2026 unverified"] else []) }
 
 def model : GlobalModel := CdGlobal.model.forYear plan

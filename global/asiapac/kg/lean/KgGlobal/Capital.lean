@@ -6,45 +6,42 @@ import TaxKernel.Global2.Lease
 
 (B.) Tax Code 2022: dividends 10 %.
 
-2025 fix (FINDINGS KG 2025-FIX-2): art. 191 ч. 7 п. 4 in every 2025 edition read (cbd 34825, 36891 to
-Law 185 of 31.07.2025) does not tax "дивиденд, полученный
-физическим лицом - резидентом, гражданином Кыргызской Республики, за исключением дивиденда, полученного от участия в
-иностранной организации". Law No. 243 of 29.10.2025 replaced it by п. 4-1 (citizens whatever their residence and
-resident non-citizens). So a domestic dividend is a cited zero for a resident citizen (an adult with no nationality
-or residence given is taken as a resident KG citizen); a non-citizen or non-resident recipient pays 10 % unless the
-line is dated from 29.10.2025 and п. 4-1 covers the recipient.
+2025 correction (ownkg, 2026-11-26): Law 243 of 29 October 2025 art. 6(60)(г), third paragraph,
+adds art. 191(7)(4-1). Its commencement is 1 January 2025 by Law 243 art. 17, not the enactment date:
+"абзаца третьего подпункта \"г\" пункта 60 статьи 6, который вступает в силу с 1 января 2025 года".
+Thus a domestic dividend is exempt for a KG citizen (any residence) or resident non-citizen throughout 2025.
+The old item 4 separately exempts a non-resident's dividend from profit taxed under art. 240(5): stated by
+`profitTaxedUnderArticle240_5` on the income record. The payer's qualification is not calculated here.
+Official tax-authority Law 243 version 471 and held Tax Code edition 36891: and
+sources/cycle2_sources.json. Missing nationality/residence retains the resident-citizen convention.
 -/
 
 namespace KgGlobal.Capital
 open TaxKernel TaxKernel.Global
 
-/-- art. 191 ч. 7 п. 4 (to 28.10.2025) and п. 4-1 (from 29.10.2025): is adult `p`'s domestic dividend exempt? -/
+/-- Art. 191(7)(4-1), effective throughout 2025 by Law 243 art. 17. -/
 def exempt25 (g : CanonGlobal) (p : Nat) : Bool :=
   let f := adultNationality g p
   let cit := (f.national? "KG").getD true
   let res := f.resident.getD true
-  let late := match lineDate? g with
-    | some d => if d < "2025-10-29" then false else true
-    | none => false
-  if late then cit || res else cit && res
+  cit || res
 
-def stat25 (g : CanonGlobal) : String :=
-  match lineDate? g with
-  | some d => if d < "2025-10-29" then statItem4 else statItem41
-  | none => statItem4
-where
-  statItem4 : String := "Tax Code 2022 art. 191 ч. 7 п. 4 (2025 text): dividends of a resident KG citizen, other than from a foreign organisation, not taxed"
-  statItem41 : String := "Tax Code 2022 art. 191 ч. 7 п. 4-1 (Law No. 243 of 29.10.2025): domestic dividends of KG citizens and resident non-citizens not taxed"
+def stat25 (_ : CanonGlobal) : String :=
+  "Tax Code 2022 art. 191(7)(4-1); Law 243 art. 6(60)(г), paragraph 3, and art. 17: domestic dividends of KG citizens and resident non-citizens exempt from 2025-01-01"
 
 def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
-        if exempt25 g i.person then
-          charge .pit "Подоходный налог с дивидендов (освобождены)" i.amount pos (fun _ => 0) (event := s!"income {k + 1}") (level := .central) (statute := stat25 g)
+        let record := (arrField g.raw "incomes")[k]?.getD Lean.Json.null
+        let specialProfit := !((adultNationality g i.person).resident.getD true) && boolField record "profitTaxedUnderArticle240_5"
+        if exempt25 g i.person || specialProfit then
+          charge .pit "Подоходный налог с дивидендов (освобождены)" i.amount pos (fun _ => 0) (event := s!"income {k + 1}") (level := .central) (statute := if specialProfit && !(exempt25 g i.person) then
+            "Tax Code 2022 art. 191(7)(4): non-resident dividend from profit taxed under art. 240(5) (2025)"
+          else stat25 g)
         else
           charge .pit "Подоходный налог с дивидендов (10 %)" i.amount pos (fun b => divR .down (1000 * b) BP) (event := s!"income {k + 1}") (level := .central)
-            (statute := "Tax Code 2022 (10 %); art. 191 ч. 7 п. 4 / 4-1 do not cover this recipient (not a KG citizen, or not resident before 29.10.2025)")) }
+            (statute := "Tax Code 2022 arts. 197(1), 191(7)(4), (4-1): ordinary domestic dividend of a non-resident non-citizen (2025)")) }
 
 def families : List Family := [fam0]
 
@@ -65,12 +62,12 @@ private def hh (adult extra : String) : CanonGlobal :=
 -- citizen (given or by default): exempt; the foreign dividend is not in this family
 #guard (fam0.run [] (hh ", \"nationality\": \"KG\"" "") []).map (·.due) == [0]
 #guard (fam0.run [] (hh "" "") []).map (·.due) == [0]
--- resident non-citizen: 10 % before 29.10.2025, exempt from that day (п. 4-1)
-#guard (fam0.run [] (hh ", \"nationality\": \"KZ\"" "") []).map (·.due) == [10000]
-#guard (fam0.run [] (hh ", \"nationality\": \"KZ\"" ", \"date\": \"2025-10-28\"") []).map (·.due) == [10000]
+-- Resident non-citizen: item 4-1 applies from 1 January 2025, including dates before enactment.
+#guard (fam0.run [] (hh ", \"nationality\": \"KZ\"" "") []).map (·.due) == [0]
+#guard (fam0.run [] (hh ", \"nationality\": \"KZ\"" ", \"date\": \"2025-10-28\"") []).map (·.due) == [0]
 #guard (fam0.run [] (hh ", \"nationality\": \"KZ\"" ", \"date\": \"2025-10-29\"") []).map (·.due) == [0]
--- non-resident citizen: 10 % before 29.10.2025, exempt from that day; non-resident non-citizen: 10 % throughout
-#guard (fam0.run [] (hh ", \"nationality\": \"KG\", \"resident\": false" "") []).map (·.due) == [10000]
+-- Non-resident citizen exempt throughout 2025; non-resident non-citizen remains taxable unless special profit.
+#guard (fam0.run [] (hh ", \"nationality\": \"KG\", \"resident\": false" "") []).map (·.due) == [0]
 #guard (fam0.run [] (hh ", \"nationality\": \"KG\", \"resident\": false" ", \"date\": \"2025-11-01\"") []).map (·.due) == [0]
 #guard (fam0.run [] (hh ", \"nationality\": \"KZ\", \"resident\": false" ", \"date\": \"2025-11-01\"") []).map (·.due) == [10000]
 

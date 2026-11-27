@@ -15,9 +15,11 @@ Sources (ARCHIVE_INDEX.tsv):
   dental services, (14) prescription medicines, (27) bakery products, (30) printed matter (books, per the Regulations).
 the rates come from the official page, not from the amending Act; the VAT (Amendment) Acts No. 4 of 2019 and
 No. 8 of 2022 (and the zero-rating changes announced in December 2025, after the 2025 year) were not read.
-Mapping: food 16 % (only the listed staples are zero-rated and bakery exempt: upper bound), electricity zero (above 200
-kWh a month taxable: lower bound), gas/petrol/diesel/water/newspapers zero, books, medicines, health, education,
+Mapping: food 16 % (only the listed staples are zero-rated and bakery exempt: upper bound), electricity left unassessed (an uncertain zero, not an exemption), gas/petrol/diesel/water/newspapers zero, books, medicines, health, education,
 transport, rent, financial, insurance exempt, hotels 11 %.
+Electricity: Third Schedule para. 2(2) of the 2009 edition also covered the fuel-surcharge portion of additional units. VC Customs, SRO 5/2018, Schedule para. 3(a), substituted "150 kilowatt" for "200 kilowatt" from 1 May 2018. Neither historical figure is verified as the current allowance on either model year. See for the gazetted source, scope and later-law gaps.
+
+Cap. 445 ss. 2, 8(1),(4), 11(2),(5), 27: an already registered supplier accounts for VAT on taxable supplies. Lower turnover does not itself cancel registration. The effective registration input does not determine when a person must apply or the date of cancellation.
 -/
 
 namespace VcGlobal.Consumption
@@ -35,16 +37,37 @@ def vatStatute : String := "VAT Act Cap. 445 s. 8 as amended (IRD page 2025: 16 
 
 def vatF : Family := vatFamily "Value Added Tax" vat vatStatute .vat .central
 
-def families : List Family := [vatF]
+def electricityVatNotes (g : CanonGlobal) : List String :=
+  let domesticLine := fun (supply : Supply) => supply.good == .electricity && supply.net > 0 && !supply.exported
+  when ((g.consumption.any fun spend => spend.good == .electricity && spend.amount > 0) ||
+    (g.entity == .company && (g.company.sales.any domesticLine || g.company.inputs.any domesticLine)))
+    "5111 Electricity VAT: the model assigns no VAT to this electricity line. It does not assess supplier eligibility, domestic use, the monthly quantity limit or the fuel surcharge. Zero is not a determination of the tax due. VAT Act Cap. 445, Third Schedule, para. 2(2)."
+
+def registeredVat : Family :=
+  { vatF with run := fun args g previous =>
+      let entries := vatF.run args g previous
+      let status : Except String Bool := do
+        let company ← g.raw.getObjVal? "company"
+        let field ← company.getObjVal? "vatRegistered"
+        field.getBool?
+      if g.entity == .company && g.company.turnover ≤ vat.threshold && status.toOption == some true then
+        let net := vat.outputTax g.company.sales - divR .down (vat.inputTax g.company.inputs * vat.proRataBp g.company.sales) BP
+        entries.map fun entry =>
+          if entry.event == "supplies" then
+            { entry with gross := net, due := net, statute := vatStatute ++ "; Cap. 445 ss. 2, 8(4), 11(2), 27: effective VAT registration; net of modelled input credits, not a cash refund determination" }
+          else entry
+      else entries }
+
+def families : List Family := [registeredVat]
 
 def absent : List Absent :=
   [{ oecd := .salesTax, why := "Not levied (convention R2-P13-CARIB (no tax-legality clause in the constitution: revenue authority's list of the taxes it administers + consolidated index of revenue Acts)): the Inland Revenue Department (ird.gov.vc) list of the taxes it administers, ('List of Taxes: The following taxes are administered by the Inland Revenue Department', copy of 2025-04-25), names: Corporate Income Tax, Value Added Tax, Personal Income Tax, Withholding Taxes, Excise Tax, Climate Resiliency Levy, PAYE, Travel Tax, Insurance Business Tax, Property Tax; consolidated index of revenue Acts not held; none of them is a general sales or turnover tax beside the VAT of the 5111 row." }]
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupported (_ : List String) (g : CanonGlobal) : List String := 
   when (g.consumption.any fun s => s.good == .food) "food taxed at 16 % (only the listed staples are zero-rated and bakery products exempt): upper bound"
-  ++ when (g.consumption.any fun s => s.good == .electricity) "electricity zero-rated (only the first 200 kWh a month of a residence are): lower bound"
+  ++ electricityVatNotes g
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "excise tax on alcohol and tobacco not modelled"
 
 #guard vat.embedded { good := .clothing, amount := 1160 } == 160

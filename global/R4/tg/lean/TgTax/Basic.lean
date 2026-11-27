@@ -42,11 +42,9 @@ products (unlisted shares). Reading: each category is taxed by its own applicati
 it category by category and the family reduction exists only for employment income). Children under 21 are
 dependants; a spouse with no earnings and no pension is "sans ressource".
 W5 pattern A (2026-11-20; served by cnss.tg):
-* CNSS (Code de sécurité sociale 2011 art. 13: rates by decree; the rate decree itself was not reached). The CNSS's
-  page "Cotisations sociales" (official secondary): "Le taux de cotisation sociale est de 21,5% ... Les 4% à la charge
-  du travailleur salarié appelés cotisations ouvrières participent au financement de la branche des pensions de
-  vieillesse"; "calculées sur l'ensemble des rémunérations du travailleur salarié" (no ceiling stated). Arrêté
-  d'application art. 36: the split is the rate decree's.
+* CNSS: Décret n° 2012-038/PR, 27 June 2012, art. 3: "Le taux de cotisation ouvrière à la branche des
+  pensions reste fixé à 4 % de l'ensemble des rémunérations du salarié." The rate on the 2026 key is carried
+  forward, not independently verified for 2026. Loi n° 2011-006 art. 12 governs the contribution base.
 * AMU: Décret n° 2023-096/PR fixant les taux ... des cotisations ... au titre de l'assurance maladie universelle (loi
   2021-022), page images OCR'd: art. 12 "fixé à 10 % des rémunérations mensuelles soumises à cotisation"; art. 29
   "réparties à raison de 5 % ... à la charge de l'employeur et 5 % à la charge du travailleur salarié"; art. 10 the base
@@ -156,8 +154,8 @@ def out (c : Canon) : Out :=
     (employeeSocial := cn + am)
     (detail := [Out.d "irppEmploi" r.wage, Out.d "irppPensions" r.pension, Out.d "irppRevenusAffaires" r.business,
       Out.d "retenueLiberatoireRCM" rcm, Out.d "cnssEmployee" cn, Out.d "amuEmployee" am, Out.d "dependantsAdult1" r.dependantsA, Out.d "dependantsAdult2" r.dependantsB,
-      Out.dStr "note" "CGI 2025 (OTR/DLFC consolidation) arts. 5-6, 23, 26-27, 72-80; barème per category; CNSS 4 % + AMU 5 % deducted (art. 26)"])
-    (unsupported := ["CNSS rate from the CNSS page (rate decree not reached); AMU base floor at the SMIG (Décret 2023-096 art. 10) not applied"] ++
+      Out.dStr "note" "CGI 2025 (OTR/DLFC consolidation) arts. 5-6, 23, 26-27, 72-80; barème per category; CNSS 4 % (Décret n° 2012-038/PR art. 3) + AMU 5 % deducted (CGI art. 26)"])
+    (unsupported := ["CNSS remuneration floor and exclusions (Loi n° 2011-006 art. 12) and AMU base floor (Décret n° 2023-096/PR art. 10) not applied"] ++
       (if c.rentalIncome ≠ 0 then ["rental income (revenus fonciers, arts. 14-16, 77): not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains (taxe sur les plus-values, CGI ch. II): not modelled"] else []) ++
       (if c.children.any (fun k => k.age ≥ 21) then ["children aged 21-24 count as dependants only while studying (art. 72): not counted"] else []))

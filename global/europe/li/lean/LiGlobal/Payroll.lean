@@ -3,7 +3,105 @@ import LiGlobal.Municipal
 namespace LiGlobal.Payroll
 open TaxKernel TaxKernel.Global Lean
 
-def employmentReason (adult : Adult) (raw : Json) : Option String := Id.run do
+def fullYearOrUnspecified (raw : Json) : Bool :=
+  [Json.null, toJson (0 : Nat), toJson (365 : Nat)].contains (raw.getObjValD "employmentDays")
+
+def hasJobDates (raw : Json) : Bool :=
+  ["employmentStartDate", "employmentEndDate"].any (fun key => raw.getObjValD key != .null)
+
+def periodCeiling (year : String) (raw : Json) : Option Int := do
+  if !hasJobDates raw then
+    if fullYearOrUnspecified raw then return LiTax.alvCeiling else none
+  let first := strField raw "employmentStartDate"
+  let last := strField raw "employmentEndDate"
+  guard (validDate first && validDate last && first <= last)
+  let start ← dateKey? first
+  let finish ← dateKey? last
+  let annual ← year.toNat?
+  guard (start / 10000 == annual && finish / 10000 == annual)
+  let mut elapsed := 0
+  let mut insured := 0
+  for month in [1:13] do
+    if start / 100 % 100 <= month && month <= finish / 100 % 100 then
+      let length := monthDays annual month
+      let lower := if month == start / 100 % 100 then start % 100 else 1
+      let upper := if month == finish / 100 % 100 then finish % 100 else length
+      let days := upper + 1 - lower
+      elapsed := elapsed + days
+      insured := insured + (if lower == 1 && upper == length then 30 else days)
+  guard ([Json.null, toJson (0 : Nat), toJson elapsed].contains (raw.getObjValD "employmentDays"))
+  return min LiTax.alvCeiling (Int.ofNat insured * 350)
+
+def hasJobList (raw : Json) : Bool := ![Json.null, .arr #[]].contains (raw.getObjValD "employments")
+
+def statedPeriod (raw : Json) : Bool := hasJobList raw || hasJobDates raw || !fullYearOrUnspecified raw
+
+private def payForDuration (year days : Nat) (wages : Int) : Option Int := Id.run do
+  let mut boundaries := #[]
+  let mut yearDays := 0
+  for month in [1:13] do
+    let endDay := yearDays + monthDays year month
+    boundaries := boundaries.push (yearDays, endDay)
+    yearDays := endDay
+  if days == 0 || days > yearDays then return none
+  let mut known := none
+  for start in [0:yearDays - days + 1] do
+    let mut normalized := Int.ofNat days
+    for (first, last) in boundaries do
+      if start <= first && last <= start + days then normalized := normalized + 30 - Int.ofNat (last - first)
+    let insured := min wages (min LiTax.alvCeiling (normalized * 350))
+    if let some previous := known then
+      if previous != insured then return none
+    known := some insured
+  return known
+
+structure AllocatedJob where
+  wages : Int
+  insured : Int
+
+def allocatedJobs (year : String) (raw : Json) (total : Int) : Option (List AllocatedJob) := do
+  guard (!hasJobDates raw && [Json.null, toJson (0 : Nat)].contains (raw.getObjValD "employmentDays"))
+  let records ← (raw.getObjValD "employments").getArr?.toOption
+  guard (!records.isEmpty)
+  let mut payers := #[]
+  let mut jobs := #[]
+  let mut reported := 0
+  for record in records do
+    let fields ← record.getObj?.toOption
+    guard (fields.toList.all fun field => ["from", "fromCountry", "workCountry", "wages", "employmentStartDate", "employmentEndDate", "employmentDays"].contains field.1)
+    let payer := strField record "from"
+    guard (!payer.isEmpty && payer.trimAscii.toString == payer && !payers.contains payer)
+    guard (strField record "fromCountry" == "LI" && strField record "workCountry" == "LI" && hasJobDates record)
+    let wage ← (record.getObjValD "wages").getNat?.toOption
+    guard (wage > 0)
+    let ceiling ← periodCeiling year record
+    let wage := Int.ofNat wage
+    jobs := jobs.push { wages := wage, insured := min wage ceiling : AllocatedJob }
+    payers := payers.push payer
+    reported := reported + wage
+  guard (reported == total)
+  return jobs.toList
+
+def coveredPay (year : String) (raw : Json) (wages : Int) : Option Int := do
+  if hasJobList raw then
+    let jobs ← allocatedJobs year raw wages
+    return sumInts (jobs.map fun job => job.insured)
+  if let some ceiling := periodCeiling year raw then return min wages ceiling
+  guard (!hasJobDates raw)
+  let days ← (raw.getObjValD "employmentDays").getNat?.toOption
+  let annual ← year.toNat?
+  payForDuration annual days wages
+
+def localPeriod (raw : Json) : Bool :=
+  ["foreign", "nonResident", "partYear", "_liMunicipalLimited", "_liUnresolvedJobPay"].all (fun key => [Json.null, .bool false].contains (raw.getObjValD key)) &&
+  ["resident", "taxResident"].all (fun key => [Json.null, .bool true].contains (raw.getObjValD key)) &&
+  ["country", "residence", "residenceCountry", "taxResidence", "sourceCountry", "workCountry"].all (fun key => [Json.null, .str "LI"].contains (raw.getObjValD key)) &&
+  ["residenceStart", "residenceEnd", "residentDays", "residenceDays"].all (fun key => raw.getObjValD key == .null) &&
+  [Json.null, .str "ordinary"].contains (raw.getObjValD "municipalAssessment")
+
+def employmentReason (year : String) (context : Json) (adult : Adult) (raw : Json) : Option String := Id.run do
+  if hasJobList raw && adult.wages <= 0 then
+    return some "reported employment details require reconciliation with annual covered wages (ALVG Art. 4, 30)"
   if adult.wages > 0 then
     let kind := strField raw "liEmploymentInsuranceClass"
     if (kind != "" && kind != "ordinary") || (raw.getObjValD "liEmploymentInsuranceClass" != .null && (raw.getObjValD "liEmploymentInsuranceClass").getStr?.isOk == false) then
@@ -15,31 +113,46 @@ def employmentReason (adult : Adult) (raw : Json) : Option String := Id.run do
       return some "one adjusted contribution base does not identify both AHV wages and the per-employment ALV base (AHVG Art. 38; ALVG Art. 4)"
     if adult.age == 65 then
       return some "pay through the end of the retirement month and the per-employment ALV ceiling are not established (AHVG Art. 36; ALVG Art. 3-4)"
-    if !(arrField raw "employments").isEmpty || (intField raw "employmentDays" 360 < 360 && intField raw "employmentDays" > 0) then
+    if statedPeriod raw && (!(localPeriod context && localPeriod raw) ||
+        (raw.getObjValD "age").getNat?.toOption != some adult.age || adult.age < 18 || adult.age > 64 ||
+        (raw.getObjValD "wages").getInt?.toOption != some adult.wages ||
+        ![Json.null, toJson (0 : Nat), toJson adult.wages].contains (raw.getObjValD "socialContributionAssessmentBase") ||
+        ["foreignWorkdays", "wagesForWorkAbroad"].any (fun key => ![Json.null, toJson (0 : Nat)].contains (raw.getObjValD key))) then
+      return some "ordinary domestic covered pay of one employee and full-year resident assessment required for this employment period"
+    if (coveredPay year raw adult.wages).isNone then
       return some "per-employment pay and proportional ceiling required (ALVG Art. 4, 30)"
   return none
 
-private def reason (household : Canon) : Option String :=
-  household.adults.zipIdx.findSome? fun (adult, index) =>
-    employmentReason adult (((arrField household.raw "adults")[index]?).getD .null)
+private def person (household : Canon) (index : Nat) : Json :=
+  ((arrField household.raw "adults")[index]?).getD .null
+
+private def reason (year : String) (household : Canon) : Option String :=
+  household.adults.zipIdx.findSome? fun (adult, index) => employmentReason year household.raw adult (person household index)
 
 private def changed (year : String) (household : Canon) : Bool :=
   household.adults.any fun adult => adult.wages > 0 && (year == "2026" || adult.age < 18 || adult.age > 64)
 
-private def dueRp (year : String) (adult : Adult) : Int :=
+private def dueRp (year : String) (adult : Adult) (raw : Json) : Int :=
   if adult.wages ≤ 0 || adult.age < 18 || adult.age > 65 then 0 else
     let base := adult.wages
     let common := LiTax.ahv + LiTax.iv + (if year == "2026" then 200 else 0)
-    divR .halfUp ((base * common + min base LiTax.alvCeiling * LiTax.alv) * 100) LiTax.TBP
+    divR .halfUp ((base * common + (coveredPay year raw base).getD 0 * LiTax.alv) * 100) LiTax.TBP
+
+private def partialJob (year : String) (raw : Json) : Bool :=
+  statedPeriod raw && !(strField raw "employmentStartDate" == year ++ "-01-01" && strField raw "employmentEndDate" == year ++ "-12-31")
+
+def periodSource := "; ALVG Art. 4 Abs. 4 und Art. 30 Abs. 2; AHV-IV-FAK Merkblatt 1.1: unterjährige Höchstgrenze CHF 350 je Tag, ganze Monate zu 30 Tagen"
 
 private def cite (year : String) : String :=
   "AHVG Art. 34, 36, 38; IVG Art. 27; ALVG Art. 3, 4, 30; " ++
     (if year == "2026" then "FZEG Art. 44, 46 Bst. c (0.2 %); " else "FZG Art. 44-46; ") ++ "SteG Art. 16 Abs. 3 Bst. c"
 
-def nonPensionRp (year : String) (household : Canon) (adult : Adult) : Int :=
-  if changed year household then
-    pos ((adult.wages - LiTax.employmentExpenses) * 100 - dueRp year adult) + adult.selfEmployment * 100
-  else LiTax.erwerbOf adult.wages adult.selfEmployment 0 * 100
+private def employeeRp (year : String) (household : Canon) (adult : Adult) (index : Nat) : Int :=
+  let raw := person household index
+  if changed year household || partialJob year raw then dueRp year adult raw else LiTax.contrib adult.wages * 100
+
+def nonPensionRp (year : String) (household : Canon) (adult : Adult) (index : Nat := 0) : Int :=
+  pos ((adult.wages - LiTax.employmentExpenses) * 100 - employeeRp year household adult index) + adult.selfEmployment * 100
 
 def assessment (household : Canon) (earnings : List Int) : Int × Int :=
   let joint := household.married && household.adults.length == 2
@@ -51,12 +164,13 @@ def assessment (household : Canon) (earnings : List Int) : Int × Int :=
   (sumInts bases, sumInts (bases.map (LiTax.tariffRp tariff)))
 
 private def rated (year : String) (household : Canon) (result : Json) : Json := Id.run do
-  let earnings := household.adults.map fun adult => nonPensionRp year household adult + LiTax.erwerbOf 0 0 adult.pension * 100
+  let earnings := household.adults.zipIdx.map fun (adult, index) => nonPensionRp year household adult index + LiTax.erwerbOf 0 0 adult.pension * 100
   let (taxBase, state) := assessment household earnings
   let localAmount := divR .halfUp (divR .halfUp (state * LiTax.gemeindeZuschlagMin) BP) 100
-  let social := divR .halfUp (sumInts (household.adults.map (dueRp year))) 100
+  let social := divR .halfUp (sumInts (household.adults.zipIdx.map fun (adult, index) => employeeRp year household adult index)) 100
   let detail := ((result.getObjValD "detail").setObjVal! "taxableIncome" (toJson taxBase)).setObjVal! "payrollStateRappen" (toJson state)
-  let detail := (detail.setObjVal! "payrollSource" (.str (cite year))).setObjVal! "note" (.str ("SteG Art. 16, 18-19: annual own contributions deducted before the ten-franc income floor (" ++ year ++ "); Gemeindezuschlag: default municipality convention"))
+  let source := cite year ++ (if household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 && partialJob year (person household index)) then periodSource else "")
+  let detail := (detail.setObjVal! "payrollSource" (.str source)).setObjVal! "note" (.str ("SteG Art. 16, 18-19: annual own contributions deducted before the ten-franc income floor (" ++ year ++ "); Gemeindezuschlag: default municipality convention"))
   return (((result.setObjVal! "incomeTax" (toJson (divR .halfUp state 100))).setObjVal! "localIncomeTax" (toJson localAmount)).setObjVal! "employeeSocial" (toJson social)).setObjVal! "detail" detail
 
 private def unpriced (result : Json) (why : String) : Json :=
@@ -65,13 +179,24 @@ private def unpriced (result : Json) (why : String) : Json :=
   let result := result.setObjVal! "unsupported" (.arr ((arrField result "unsupported").push (.str reasonText)))
   (((result.setObjVal! "employeeSocial" .null).setObjVal! "incomeTax" .null).setObjVal! "localIncomeTax" .null).setObjVal! "detail" detail
 
+private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+  let household := model.route entity
+  let conflict := household.adults.zipIdx.any fun (adult, index) =>
+    adult.wages > 0 && statedPeriod (person household index) &&
+      (!localPeriod entity.raw || Municipal.limitedResidence entity household || entity.company.payroll > 0 ||
+       entity.incomes.any (fun item => item.person == index && item.kind == .wages && item.amount != 0))
+  if !conflict && household.raw.getObjValD "_liUnresolvedJobPay" == .null then household else
+    { household with raw := household.raw.setObjVal! "_liUnresolvedJobPay" (.bool conflict) }
+
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
+    route := route model
     pit := fun args household =>
       let result := model.pit args household
-      match reason household with
+      match reason model.year household with
       | some why => unpriced result why
-      | none => if changed model.year household then rated model.year household result else result
+      | none => if changed model.year household || household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 && partialJob model.year (person household index)) then
+          rated model.year household result else result
     pitCharges := fun result =>
       let detail := result.getObjValD "detail"
       (model.pitCharges result).filterMap fun item =>
@@ -80,7 +205,7 @@ def wrap (model : GlobalModel) : GlobalModel :=
         else if item.tax == "localIncomeTax" then some item
         else some { item with statute := if item.tax == "employeeSocial" then strField detail "payrollSource" else "SteG Art. 16, 18-19; " ++ strField detail "payrollSource" }
     unsupported := fun args entity => model.unsupported args entity ++ (if entity.companyOnly then [] else
-      match reason (model.route entity) with
+      match reason model.year (route model entity) with
       | some why => ["Employee contributions and dependent income taxes: " ++ why]
       | none => []) }
 

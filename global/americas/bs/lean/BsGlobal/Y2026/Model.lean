@@ -44,7 +44,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .estate, why := "Complete list of 2026 measures: Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (B; resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)" }, { oecd := .wealth, why := "Complete list of 2026 measures: Budget Communication FY2026/27 \"Key Revenue Measures\" and its revenue review: VAT removed from unprepared and uncooked grocery food from 1.4.2026 (VAT Act amended); FY2026/27: zero-rating for first-time homeowners extended to multi-unit buildings; duty cuts (B; resolved by hand: the Budget Communication FY2026/27 list of measures names no income tax, payroll tax, excise, stamp duty or inheritance measure)" }],
     notes := ["BS 2026: kernel 2.10.0 dated model; family statuses in BsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => BsGlobal.G3Wages6.notes26 g ++ [] ++ (BsGlobal.Y2026.Consumption.unsupported26 g) ++ (BsGlobal.Y2026.notes26 g) }
+    unsupported := fun args g => BsGlobal.G3Wages6.notes26 g ++ [] ++ (BsGlobal.Y2026.Consumption.unsupported26 g) ++ (BsGlobal.Y2026.notes26 g ++ BsGlobal.Corporate.unsupported args g ++ BsGlobal.Capital.unsupported args g ++ BsGlobal.Transfers.unsupported args g) }
 
 def model : GlobalModel := BsGlobal.model.forYear plan
 

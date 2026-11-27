@@ -1,37 +1,63 @@
 import TaxKernel.World
 
 /-!
-# Ethiopia: employment income tax (Schedule "A"), Federal Income Tax Proclamation No. 979/2016 as amended by the Income
-Tax (Amendment) Proclamation No. 1395/2025, Ethiopian fiscal year 2018 E.C. (8 July 2025 - 7 July 2026)
+# Ethiopia: employment income tax (Schedule "A"), business income tax of individuals (Schedule "C"), and private-sector
+employee pension contribution, Federal Income Tax Proclamation No. 979/2016 as amended by Income Tax (Amendment)
+Proclamation No. 1395/2025, Ethiopian fiscal year 2018 E.C. (8 July 2025 - 7 July 2026)
 
 Year: the federal tax year runs from 8 July (Proclamation 1395/2025 art. 4: "all other provisions of this amendment
 shall be applicable on income derived as of July 8, 2025"); the year beginning in 2025 is modelled (CONTRACTWORLD).
-Federal law: the model is federal employment income tax (Addis Ababa / federal employers); the regions' own
-proclamations are not modelled.
+Federal law: the model is federal income tax (Addis Ababa / federal taxpayers); the regions' own proclamations are not
+modelled.
 
-Sources:
-* Proclamation No. 1395/2025, Federal Negarit Gazette No. 64, "1st september, 2025" (Ministry of Revenue,
-  mor.gov.et/website-api/domestic-proclamations, item 31; English
-  text layer): art. 1(6) "Article 11 of the Proclamation is hereby deleted and replaced by the following new Article
-  11: 11. Employment Income Tax Rates. The monthly rate of employment income tax is: Monthly Income from Employment (in
-  Birr) | 0 -2,000 0% | 2,001-4,000 15% | 4,001-7,000 20% | 7,001-10,000 25% | 10,001 -14,000 30% | Over 14,000 35%".
-* Proclamation No. 979/2016 (Global law `ethiopia/national/acts/income-tax`, as enacted): art. 12(2) "Employment
-  income shall not include exempt income"; art. 65(1)(c) exempts employer contributions to a retirement fund up to 15 %
-  of monthly employment income; no article deducts the employee's own pension contribution. The replaced art. 11 (0-600
-  0 % ... over 10,900 35 %) applied to income derived before 8 July 2025.
-* Private Organization Employees' Pension Proclamation No. 1268/2022 (Global law
-  `ethiopia/national/acts/private-employees-pension/art-010.md`) art. 10: contributions "based on the salary of the
-  employee ... 1/ by the employer, 11%; 2/ by the employee, 7%."
-Reading: art. 11 prints brackets and rates without saying "on the portion"; the model applies each rate to the part of
-monthly income within its bracket (graduated). Brackets in whole birr (0-2,000; 2,001-4,000; ...).
+Sources (official copies):
+* Income Tax (Amendment) Proclamation No. 1395/2025, Federal Negarit Gazette 31st Year No. 64, "1st SEPTEMBER, 2025"
+  (sha256 `aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5`,
+  archived from mor.gov.et 2026-10-22):
+  - art. 2(6) (new art. 11): "11. Employment Income Tax Rates. The monthly rate of employment income tax is: Monthly
+    Income from Employment (in Birr) | 0 -2,000 0% | 2,001-4,000 15% | 4,001-7,000 20% | 7,001-10,000 25% | 10,001
+    -14,000 30% | Over 14,000 35%".
+  - art. 2(10) (new art. 19(2)): "2/ The rate of business income tax applicable on individuals with the exception of
+    Category 'B' taxpayers shall be the following: Taxable Business Income (per year) Birr | 0-24,000 0% | 24,001-48,000
+    15% | 48,001-84,000 20% | 84,001-120,000 25% | 120,001-168,000 30% | Over 168,000 35%".
+  - art. 4(3): "Subject to the provisions of Sub-Articles (1) and (2) of this Article all other provisions of this
+    amendment shall be applicable on income derived as of July 8, 2025."
+* Federal Income Tax Proclamation No. 979/2016, Federal Negarit Gazette 22nd Year No. 104, 18 August 2016
+  (sha256
+  `29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981`; `mor_proc_979.txt`):
+  - art. 8(1)-(2): schedular taxation; sources within the same Schedule are aggregated, separate Schedules are taxed
+    separately ("በአንድ ሠንጠረዥ ውስጥ ከሚወድቁ ከተለያዩ የገቢ ምንጮች ገቢ ያገኘ እንደሆነ ሁሉም ገቢዎች ተጣምረው በዚያው ሠንጠረዥ ሥር የዓመቱን ግብር ይከፍላል").
+  - art. 10(2)-(3): employment income tax is computed on gross monthly employment income ("በተቀበለው ጠቅላላ ወርሃዊ ገቢ ላይ"); no
+    deduction is allowed for employee expenditure ("ማንኛውም ወጪ በተቀናሽ ሊያዝለት አይችልም").
+  - art. 12(2) and art. 65(1)(c): employment income excludes exempt income; art. 65(1)(c) ("በየወሩ በቀጣሪው የሚዋጣ የጡረታ መዋጮ
+    ወይም የፕሮቪደንት ፈንድ") exempts employer retirement contributions up to 15 % of monthly salary, not the employee's own 7 %
+    contribution.
+  - art. 18, 19(2), 20(1): annual Schedule C business income tax on an individual's taxable business income (gross
+    business income less allowable deductions; Category A individuals with turnover >= 2,000,000 Birr, professional
+    services, VAT-registered businesses, and Category B net-income filers under art. 3(1), art. 50(4) and art. 86(3) as
+    amended by Proclamation 1395/2025).
+* Private Organization Employees' Pension Proclamation No. 1268/2022, Federal Negarit Gazette 28th Year No. 16, 18 March
+  2022 (sha256 `ef3cbe6c9f39dccbc03960b1fbd9e5360832024afc17378202738be666765794`;
+  `pr1268.txt`) art. 2(7) ("without the deduction of any amounts in respect of income tax and any other matter", no
+  salary cap) and art. 10: "1/ by the employer, 11%; 2/ by the employee, 7%." Self-employed coverage is voluntary (art.
+  4(3)).
+
+Reading: neither Proclamation 979/2016, 1395/2025, nor 1268/2022 truncates monthly salary or monthly Santim (cents) to
+whole Birr each month. For an annual wage `w` paid evenly over 12 months (`m = w / 12`), 12 × monthly art. 11 in exact
+rationals equals `schedAnnual` (12 × each monthly bracket bound, matching the annual art. 19(2) table), and 12 × 7 % of
+`w / 12` equals 7 % of `w`, rounded down once to whole Birr on the annual contract output.
 -/
 
 namespace EtTax
 open TaxKernel
 
-/-- Proclamation 1395/2025 art. 1(6) (new art. 11), monthly. -/
+/-- Proclamation 1395/2025 art. 2(6) (new art. 11), monthly. -/
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (2000, 1500), (4000, 2000), (7000, 2500), (10000, 3000), (14000, 3500)]
+/-- 12 × monthly Schedule A (for an annual wage paid evenly over 12 months without monthly Birr truncation) and annual
+Schedule C individual business income tax rates (Proclamation 1395/2025 art. 2(10), new art. 19(2)). -/
+def schedAnnual : Schedule :=
+  Schedule.ofList [(0, 0), (24000, 1500), (48000, 2000), (84000, 2500), (120000, 3000), (168000, 3500)]
 /-- The replaced art. 11 of Proclamation 979/2016 (income derived before 8 July 2025; kept for comparison). -/
 def sched979 : Schedule :=
   Schedule.ofList [(0, 0), (600, 1000), (1650, 1500), (3200, 2000), (5250, 2500), (7800, 3000), (10900, 3500)]
@@ -40,28 +66,40 @@ def pensionEmployee : Int := 700
 
 def taxMonth (m : Int) : Int := sched.tax Rule.unitDown (pos m)
 def pensionMonth (m : Int) : Int := divR .down (pensionEmployee * pos m) BP
+def taxAnnual (w : Int) : Int := schedAnnual.tax Rule.unitDown (pos w)
+def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
 
 def out (c : Canon) : Out :=
-  let tax := sumInts (c.adults.map fun a => perPeriod 12 taxMonth (pos a.wages))
-  let pen := sumInts (c.adults.map fun a => perPeriod 12 pensionMonth (pos a.wages))
+  let empTax := sumInts (c.adults.map fun a => taxAnnual (pos a.wages))
+  let busTax := sumInts (c.adults.map fun a => taxAnnual (pos a.selfEmployment))
+  let tax := empTax + busTax
+  let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (Schedule C) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["Schedule B (rental) and D (other income) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["Category B gross-sales regime (Proclamation 1395/2025 art. 50, turnover below 2,000,000 ETB without books/profession/VAT registration) and 2.5 % minimum alternative tax on turnover (art. 23) not modelled (adult gross turnover not an input; Schedule C art. 19(2) net rates applied)"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["Schedule B (rental) and D (other income) not modelled in 1.x PIT"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
+  let det :=
+    [Out.d "employmentIncomeTax" empTax] ++
+    (if busTax ≠ 0 then [Out.d "businessIncomeTax" busTax] else []) ++
+    [Out.d "pensionEmployee" pen,
+     Out.dStr "year" "Ethiopian fiscal year 2018 E.C. (8 July 2025 - 7 July 2026)",
+     Out.dStr "note" "monthly art. 11 (Proclamation 1395/2025) on gross salary; Schedule C art. 19(2) on net self-employment; private-sector pension 7 % (Proclamation 1268/2022), not deductible"]
   Out.make c "ET" "ETB" tax (employeeSocial := pen)
-    (detail := [Out.d "employmentIncomeTax" tax, Out.d "pensionEmployee" pen,
-      Out.dStr "year" "Ethiopian fiscal year 2018 E.C. (8 July 2025 - 7 July 2026)",
-      Out.dStr "note" "monthly art. 11 (Proclamation 1395/2025) on gross salary; private-sector pension 7 % (Proclamation 1268/2022), not deductible"])
+    (detail := det)
     (unsupported := unsup ++ ["public servants' pension scheme not modelled (private-sector default)", "regional employment income tax not modelled (federal)",
       "wages paid evenly over 12 months (the tax is monthly and final)"])
 
 def country : Country := { code := "ET", name := "Ethiopia (Federal Income Tax Proclamation 979/2016 as amended)", currency := "ETB", year := "2025/26 (EFY 2018)", compute := out }
 
 theorem sched_progressive : sched.progressive = true := by decide
+theorem schedAnnual_progressive : schedAnnual.progressive = true := by decide
 
-/- Hand-computed: 20,000 birr a month: 300 + 600 + 750 + 1,200 + 2,100 = 4,950. -/
-#guard taxMonth 20000 = 4950
+/- Hand-computed: 20,000 birr a month: 300 + 600 + 750 + 1,200 + 2,100 = 4,950 (59,400 a year). -/
+#guard taxMonth 20000 = 4950 ∧ taxAnnual 240000 = 59400
 #guard taxMonth 2000 = 0 ∧ taxMonth 4000 = 300 ∧ taxMonth 14000 = 2850
+#guard taxAnnual 24000 = 0 ∧ taxAnnual 48000 = 3600 ∧ taxAnnual 168000 = 34200
+/- Fractional monthly Birr (no perPeriod 12 truncation): 25,220/yr = 2,101.67/mo -> 15 % of 1,220 = 183; pension on 10,260 = 718. -/
+#guard taxAnnual 25220 = 183 ∧ pensionAnnual 10260 = 718
 /- The 2025 reform: 10,000 birr a month cost 2,045 under the old table and 1,650 under the new one. -/
 #guard sched979.tax Rule.unitDown 10000 = 2045 ∧ taxMonth 10000 = 1650
 

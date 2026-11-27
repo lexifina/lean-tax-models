@@ -29,13 +29,13 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Porez na dobit pravnih lica" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez na dobit pravnih lica")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "withholding tax on payments abroad" then "; 2026: Zakon o porezu na dobit pravnih lica čl. 29(1), (4); individual loan payments and extensions are separate under čl. 28a (152/22 and 28/23)" else "; 2026: Zakon o porezu na dobit pravnih lica čl. 28, profit scale; 104/26 čl. 19 applies from 1 January 2027") } })
   | "1200 Porez po odbitku (usluge) (9)" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Akontacija poreza na prihode od sportske djelatnosti" then "; 2026: ZPDFL čl. 37i–37k, 50b; Sl. list CG 67/19 i 146/21; 2026 izmjena čl. 10 tač. 4 i 50f ne mijenja ovaj prihod." else if ch.statute.startsWith "Zakon o porezu na dohodak fizičkih lica: services of a non-resident individual" then "; 2026: " ++ "PIT act (Zakon o porezu na dohodak fizičkih lica) amendments of 19.11.2025, 30.12.2025 and 21.5.2026 in montenegro-law read in full (arts. 5, 5a, 10, 12, 16, 20, 23, 37, 43, 48-50f, 53a, 60k): none touches the taxation of non-residents; services of a non-resident individual without a fixed base stay untaxed, as in 2025 (A)" else "; 2026: Zakon o porezu na dobit pravnih lica čl. 29 i 29b; Sl. list CG 125/23 čl. 19, 28 (od 1.1.2024); 104/26 čl. 19 primjenjuje se od 1.1.2027.") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Akontacija poreza na prihode od sportske djelatnosti" then "; 2026: ZPDFL čl. 37i–37k, 50b; Sl. list CG 67/19 i 146/21; 2026 izmjena čl. 10 tač. 4 i 50f ne mijenja ovaj prihod." else if ch.tax == "Porez po odbitku na povremenu samostalnu djelatnost" then "; 2026: ZPDFL čl. 16(5), 20(2), 48a(1); Sl. list CG 160/25 od 1.1.2026." else "; 2026: Zakon o porezu na dobit pravnih lica čl. 29 i 29b; Sl. list CG 125/23 čl. 19, 28 (od 1.1.2024); 104/26 čl. 19 primjenjuje se od 1.1.2027.") } })
   | "2200 employer contributions (gap)" =>
     .same "employer contributions: Zakon o doprinosima za obavezno socijalno osiguranje čl. 13, 18 left unchanged by 160/2025 (montenegro-law acts as enacted, preambles list prior amendments)"
   | "4400 Porez na promet nepokretnosti" =>
     .same "Zakon o porezu na promet nepokretnosti: the 2026 amendment 33/2026 changes čl. 6 only; čl. 11 rates unchanged (montenegro-law)"
   | "5111 Porez na dodatu vrijednost" =>
-    .same "montenegro-law ACTS.md (Sluzbeni list laws to 27.10.2026; 237 laws in 2026) lists, for VAT, only the 2023 amending law (zakon/2023/336484, from 18.1.2023), the new Zakon o porezu na dodatu vrijednost (zakon/2026/396189) and the VAT administrative-cooperation law (396196): the new ZPDV applies on ..."
+    .same "ZPDV čl. 24, 24a, 25: Sl. list CG 50/17 čl. 3, 5; 94/24 čl. 1, 6. Sl. list CG 12/26 amends place-of-supply and other provisions; the new ZPDV, 104/26 čl. 213, applies from EU accession."
   | "1100 Gains of individuals on shares and property (G1)" => .same "Zakon o porezu na dohodak fizičkih lica as amended 19.11.2025, 30.12.2025 (art. 10 restates 15 % for art. 12 (2) income from 1.1.2026) and 21.5.2026; PwC Montenegro 7.8.2026: 15 % (R19, B)"
   | "5200 Porez na upotrebu putnickih motornih vozila (G3)" => .same "unchanged in 2026: no amendment of clan 4 in 2024-26"
   | "6000 Porez na kafu (coffee tax) (W1)" => .same "unchanged in 2026: not amended 2024-26 (R19 screen of all laws to Sluzbeni list 27.10.2026; PwC 7.8.2026 states the same rates)"
@@ -57,12 +57,11 @@ def model : GlobalModel := MeGlobal.model.forYear plan
 #guard (MeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
-/--: the cited-0 charge of services of a non-resident individual carries the 2026 evidence. -/
 def svcInd26 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"b9-me-6\", \"entity\": \"company\", \"year\": 2026, \"company\": {\"profit\": 100000, \"turnover\": 500000, \"paymentsAbroad\": [{\"kind\": \"services\", \"amount\": 10000, \"toCompany\": false}]}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
-#guard ((model.families.flatMap fun f => f.run [] svcInd26 []).filter fun ch => ch.statute.startsWith "Zakon o porezu na dohodak fizičkih lica: services of a non-resident individual").map (fun ch => (ch.due, (ch.statute.splitOn "; 2026: PIT act").length)) == [(0, 2)]
+#guard ((model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).flatMap fun family => family.run [] svcInd26 []).isEmpty
 
 end MeGlobal.Y2026
 

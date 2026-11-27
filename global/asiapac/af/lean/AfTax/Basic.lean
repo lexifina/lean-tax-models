@@ -38,7 +38,7 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))),
                 Out.dStr "authority" "Income Tax Law 2009 (Islamic Republic), consolidated to OG 1209 (2016); application by the de facto authorities in 2025 unverified"])
     (unsupported := ["statute status in 2025 under the de facto authorities not verified (no accessible text from them)",
-      "rent (Art. 16, 59), interest and dividends (withholding Arts. 13, 72) and pensions (Art. 17 (2): government pensions exempt) not modelled",
+      "rent (Art. 16, 59), interest and dividends (Income Tax Law 2009 Arts. 13, 46) and pensions (Art. 17 (2): government pensions exempt) not modelled",
       "no employee social contribution modelled (pension law not reached)"])
 
 def country : Country :=

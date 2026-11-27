@@ -24,6 +24,21 @@ open TaxKernel TaxKernel.Global
 
 def is : CorpRegime := { name := "Impôt sur les sociétés", sched := Schedule.flat 3000 }
 
+/-- Article 17 bis: the 25 % principal rate applies when the annual turnover
+is at most XAF 3 billion, from the fiscal year closed on 31 December 2022.
+The numeric turnover must be supplied; an omitted parser default of zero does
+not establish this fact. Above the limit the Article 17 principal remains 30 %.
+Official CGI 2026, pp21-22 (updated 1 January 2026), Article 17 bis:
+"chiffre d’affaires égal ou inférieur à FCFA trois (3) milliards ... 25%".
+Source URL and hashes: owners/CM/FIXES.md. Both dated years use this family. -/
+def isFor (g : CanonGlobal) : CorpRegime :=
+  match (g.raw.getObjValD "company").getObjVal? "turnover" with
+  | .ok (.num _) =>
+    if 0 ≤ g.company.turnover then
+      { is with smallTurnover := 3000000000, smallSched := Schedule.flat 2500 }
+    else is
+  | _ => is
+
 def minimum : R4.MinTax := { bp := 220 }
 
 /-- CGI art.71 adds 10% of capital-income tax to payer collection. The actual
@@ -78,10 +93,18 @@ def corporate : Family :=
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company
-      let isDue := R4.corpTax is minimum co 1000
-      [R4.citCharge is minimum co "CGI art. 17 (30 %, fraction below 1 000 F dropped), art. 21-22 (minimum 2 % + 10 % CAC of turnover)" (step := 1000),
+      let regime := isFor g
+      let regular := R4.regularStep regime 1000 co
+      let regularCac := divR .down (1000 * regular) BP
+      -- Article 22(2): the turnover minimum already contains its CAC. Compare
+      -- it with the ordinary tax including CAC, keeping the two bases consistent.
+      let minimumBinds := R4.MinTax.amount minimum co > regular + regularCac
+      let isDue := if minimumBinds then R4.MinTax.amount minimum co else regular
+      [charge .cit regime.name (regime.beforeLosses co) (fun _ => R4.taxableStep regime 1000 co)
+         (fun _ => isDue)
+         (statute := "CGI arts. 17(1),(3),17 bis(1)-(2): principal 30 %, or 25 % when supplied annual turnover is at most XAF3billion; taxable profit rounded down to XAF1000; arts.21-23: ordinary turnover minimum 2 % plus CAC10 %"),
        charge .cit "Centimes additionnels communaux (IS)" isDue id
-         (fun x => if x == R4.MinTax.amount minimum co && x > R4.regularStep is 1000 co then 0 else divR .down (1000 * x) BP)
+         (fun _ => if minimumBinds then 0 else regularCac)
          (level := .local) (statute := "Law2024/020 art.C82,C83(1): 10 % of IS principal; joint local-tax circular paras298-304, effective1Jan2025; existing turnover minimum already includes CAC")]
       ++ (ircmFor co).charges co ++ tsr.charges co ++ tsrCacCharges co }
 

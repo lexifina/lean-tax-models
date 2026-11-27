@@ -13,11 +13,12 @@ import NpGlobal.Y2026.Consumption
 | PIT (1.x) | unchanged (FY 2082/83 = consolidation to FA 2082) | was unknown (FY 2082/83 bands not settled in np.json) |
 | 1200 corporate + withholding, 1100 capital income | unchanged (FY 2082/83) |
 | 5111 VAT, 1100 share gains | unchanged to 2026-07-16, C after (dated) | `Y2026.Dated` |
-| employer, customs | unknown |
+| 2200 employer social contributions | 2025: prior s.25 unread; 2026: explicit participant/basic remuneration, 20% under s.25 |
+| 5123 customs import duty | unknown |
 -/
 
 namespace NpGlobal.Y2026
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 
 set_option linter.unusedVariables false in
@@ -42,6 +43,82 @@ def exciseFamily26 : Family :=
   { exciseRuleFamily "Excise duty" exciseRules26 with
     run := fun _ g _ => (exciseRuleCharges exciseRules26 g).filter (0 < ·.base) ++ NpGlobal.Excise.grapeWineCharges g }
 
+
+/-! FY 2082/83 (2026 key): Contribution Based Social Security Act 2074 ss. 4 and 7 and Social Security Scheme
+Operation Procedure 2075 s. 25. Official SSF procedure, fifth-amendment consolidation approved 2081/09/10;
+its cover says amendments four and five take effect on 2082 Baisakh 1, and p. 17 marks s. 25 as amended by
+amendment four. Official PDF fetched 2026-11-26:
+https://ssf.gov.np/images/news/17406520344566_Social%20Security%20Operation%20Procedure%202075%20with%205th%20ammendment.pdf
+SHA256 861063f57916d1c614d78cc83374e74546610d641caa40a533a71cef2511fda1. Operative words, p. 17:
+“रोजगारदाताले श्रमिकको आधारभूत पारिश्रमिकबाट ११ प्रतिशत रकम कट्टी गरी सो रकममा श्रमिकको आधारभूत पारिश्रमिकको
+२० प्रतिशत रकम थप गरी कुल ३१ प्रतिशत रकम कोषमा जम्मा गर्नेछन्”. Act s. 4(1) begins “प्रत्येक सूचीकृत रोजगारदाताले”
+and applies to each contributory income; s. 2(छ) defines that base as basic remuneration before tax.
+The flag npSSF supplies actual enrollment/participation; npBasicSalary1/2 supply each adult's annual basic pay.
+No gross-pay default. 2025 key 2081/82 spans the pre-amendment text; that prior s. 25 has not been recovered,
+so this correction is deliberately only for FY 2082/83. Partial-month proration, dated employment, and multiple
+employers are not represented by these annual inputs.
+-/
+def basicSalary26 (c : Canon) (i : Nat) : Option Int :=
+  match i with
+  | 0 => c.int? "npBasicSalary1"
+  | 1 => c.int? "npBasicSalary2"
+  | _ => none
+
+def employerFamily26 : Family :=
+  { name := "2200 employer social contributions", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company || !(g.household.bool? "npSSF").getD false then [] else
+      (g.household.adults.zipIdx.filterMap fun (a, k) =>
+        if a.wages <= 0 then none else
+        match basicSalary26 g.household k with
+        | some basic =>
+          if basic <= 0 then none else
+          some (charge .sscEmployer "Social security fund employer contribution (20 % of basic remuneration)" basic pos
+            (fun b => divR .down (2000 * b) BP) (event := s!"adult {k + 1}") (level := .social)
+            (bearer := .employer) (statute := "Social Security Scheme Operation Procedure 2075 s. 25; FY 2082/83"))
+        | none => none) }
+
+def employerCompanyProbe26 : CanonGlobal :=
+  match parseGlobal (Lean.Json.mkObj
+    [("id", toJson "NP employer company probe"), ("entity", toJson "company"),
+     ("company", Lean.Json.mkObj [("employees", toJson (2 : Nat)), ("payroll", toJson (200000 : Int))])]) with
+  | .ok g => g
+  | .error _ => default
+
+/-- The company input has aggregate payroll and headcount only, not per-worker SSF participation or basic pay. -/
+def employerNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company then
+    if g.company.payroll > 0 || g.company.employees > 0 then
+      ["Nepal employer social contributions are not computed for company payroll: per-worker SSF participation and basic remuneration are unavailable."]
+    else []
+  else if !(g.household.adults.any fun a => a.wages > 0) then [] else
+  match g.household.bool? "npSSF" with
+  | some false => []
+  | none => ["Nepal employer social contributions are not computed: actual SSF participation is unknown; supply household.npSSF and annual basic remuneration for each participating wage earner."]
+  | some true =>
+    if g.household.adults.zipIdx.any (fun (a, k) => a.wages > 0 && (basicSalary26 g.household k).isNone) then
+      ["Nepal employer social contributions are not computed for wage earners without explicit annual basic remuneration; basic pay is not inferred from gross wages."]
+    else []
+
+def employerProbeFrom26 (id : String) (fields : List (String × Json)) : CanonGlobal :=
+  let household := Lean.Json.mkObj
+    ([("id", toJson id),
+      ("adults", Lean.Json.arr #[Lean.Json.mkObj [("wages", toJson (100000 : Int))]])] ++ fields)
+  match parseGlobal (Lean.Json.mkObj [("id", toJson id), ("household", household)]) with
+  | .ok g => g
+  | .error _ => default
+
+def employerProbe26 (participating : Bool) (basic : Int) : CanonGlobal :=
+  employerProbeFrom26 "NP employer contribution probe"
+    [("npSSF", toJson participating), ("npBasicSalary1", toJson basic)]
+
+def employerMissingBasicProbe26 : CanonGlobal :=
+  employerProbeFrom26 "NP employer missing-basic probe" [("npSSF", toJson true)]
+
+def employerMissingFlagProbe26 : CanonGlobal :=
+  employerProbeFrom26 "NP employer missing-flag probe"
+    [("npBasicSalary1", toJson (60000 : Int))]
+
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" =>
@@ -51,7 +128,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 Value added tax" => .replace [ConsumptionRead.family]
   | "1100 capital gains" => .replace [CapitalRead.family]
   | "5121 Excise duty" => .replace [exciseFamily26]
-  | "2200 employer social contributions" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "2200 employer social contributions" => .replace [employerFamily26]
   | "5123 customs import duty (WTO IDB 2025)" => .replace ((NpGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
@@ -65,12 +142,21 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Nepal 2026: kernel 2.10.0 dated model; family statuses in NpGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => NpGlobal.Y2026.notes26 g ++ NpGlobal.Excise.unsupported g ++ CapitalRead.notes g ++ ConsumptionRead.notes g }
+    unsupported := fun args g => NpGlobal.Y2026.notes26 g ++ employerNotes26 g ++ NpGlobal.Excise.unsupported g ++ CapitalRead.notes g ++ ConsumptionRead.notes g }
 
 def model : GlobalModel := NpGlobal.model.forYear plan
 
 #guard (NpGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
+#guard employerFamily26.name == "2200 employer social contributions"
+#guard (employerFamily26.run [] (employerProbe26 true 60000) []).map (·.due) == [12000]
+#guard (employerFamily26.run [] (employerProbe26 false 60000) []).isEmpty
+#guard (employerFamily26.run [] (employerProbe26 true 0) []).isEmpty
+#guard (employerFamily26.run [] employerMissingBasicProbe26 []).isEmpty
+#guard !(employerNotes26 employerMissingBasicProbe26).isEmpty
+#guard (employerFamily26.run [] employerMissingFlagProbe26 []).isEmpty
+#guard !(employerNotes26 employerMissingFlagProbe26).isEmpty
+#guard !(employerNotes26 employerCompanyProbe26).isEmpty
 
 end NpGlobal.Y2026
 

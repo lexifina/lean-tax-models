@@ -15,8 +15,8 @@ Statute texts used:
 * GESY = Ο περί Γενικού Συστήματος Υγείας Νόμος 89(I)/2001 (`2001_1_89.txt`).
 * SIL = Ο περί Κοινωνικών Ασφαλίσεων Νόμος 59(I)/2010 (`si_59_2010_as_of_2025-09-12.txt`).
 * CBL = Ο περί Παροχής Επιδόματος Τέκνου Νόμος 167(I)/2002 (`child_benefit_167_2002.txt`).
-* EUROMOD Country Report Cyprus 2022-2025 (JRC 2026, `euromod_Y16_CR_CY.txt`) where the applied 2025 figure is not
-  printed in the statute (SI rates set under the actuarial-study proviso, indexed child benefit, SI ceiling).
+* EUROMOD Country Report Cyprus 2022-2025 (JRC 2026, `euromod_Y16_CR_CY.txt`) for applied SI rates
+  under the actuarial-study proviso and indexed child benefit; the 2025 SI ceiling is in the official SID notice below.
 -/
 
 namespace CYTax26
@@ -42,8 +42,13 @@ def siEmployeeRate : Int := 880
 def siEmployeeRateStatute : Int := 890
 /-- Self-employed: SIL art. 12(ζ) prints 16,8 % from 2024; applied 16,6 % (EUROMOD CR §1.4). -/
 def siSelfRate : Int := 1660
-/-- Maximum insurable earnings 2025: €5.551 a month, €66.612 a year (EUROMOD CR §2.7.1.2; OEB circular
-Αρ.α.257/2024 of 2 Dec 2024 quoting the Social Insurance Services). Annual cap for earnings paid evenly by month. -/
+/-- Social Insurance Department employer notice, December 2024, under Contributions Regulations 8(1)-(2)
+and Social Insurance Law art. 20: "Ανώτατο όριο για μηνιαίους εργοδοτούμενους: €5.551 από 1/1/2025";
+"Ανώτατο όριο για εβδομαδιαίους εργοδοτούμενους: €1.281 από 6/1/2025". For evenly paid monthly
+earnings the annual proxy is 12 × €5.551 = €66.612; the notice prints period limits, not an annual limit.
+Official URL: https://www.mlsi.gov.cy/mlsi/sid/sidv2.nsf/All/80FD891DE94092A0C2258C06002AB7BD?OpenDocument
+Held body SHA256 efe8b296471ef53f29c7867ce20aa5addd03c8d442ccf770abdc1200b83b0d63.
+Pay frequency and irregular payment weeks are not inputs. -/
 def siCeiling : Int := 6661200
 
 /-- GESY art. 19(1)(α) "Κάθε μισθωτός σε ποσοστό 2,65% επί των αποδοχών του". -/

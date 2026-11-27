@@ -56,7 +56,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Kenya 2026: kernel 2.10.0 dated model; family statuses in KeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ KeGlobal.Y2026.exciseNotes26 g }
+    unsupported := fun args g => KeGlobal.Y2026.keOrdinaryNotes26 g ++ [] ++ KeGlobal.Y2026.exciseNotes26 g }
 
 def model : GlobalModel := KeGlobal.model.forYear plan
 

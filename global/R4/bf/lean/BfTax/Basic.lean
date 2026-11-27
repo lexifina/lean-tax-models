@@ -20,7 +20,7 @@ open TaxKernel
 def months : List Int := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1) / 12
 
-def cnssMonth (g : Int) : Int := if g ≤ 0 then 0 else divR .down (g * cnssEmployee) BP
+def cnssMonth (g : Int) : Int := if g ≤ 0 then 0 else divR .down (min g cnssMonthlyCeiling * cnssEmployee) BP
 
 /-- Art. 111: net taxable monthly pay. -/
 def netMonth (abat g : Int) : Int :=
@@ -37,6 +37,7 @@ def iutsYear (abat n w : Int) : Int := sumInts (months.map fun m => iutsMonth ab
 def irfYear (rent : Int) : Int :=
   sumInts (months.map fun m =>
     let r := monthOf (pos rent) m
+    if r ≤ rentMonthlyExemption then 0 else
     divR .down (irfMonthly.ticks (r - r * rentAbat / BP)) BP)
 
 def out (c : Canon) : Out :=
@@ -53,15 +54,15 @@ def out (c : Canon) : Out :=
   let ircm := divR .down (pos c.interest * bankInterestRate + pos c.dividends * dividendRate) BP
   let soc := sumInts (ws.map fun w => sumInts (months.map fun m => cnssMonth (monthOf w m)))
   let unsup :=
-    ["loi de finances 2025 not reached: amounts are the CGI 2023 edition's (LF 2024 and LFR 2024 checked: no change)",
-     "employeeSocial: CNSS 5,5 % (décret 2003-252) without the contribution ceiling (not read)"] ++
+    ["IUTS/IRF: CGI 2024/2026 arts. 111-113, 122(4), 125-126 read; LF 2025/LFR 2025 tax-amendment sections reviewed; other regimes and exceptions remain incomplete",
+     "employeeSocial: CNSS 5,5 % (décret 2023-0129 art. 3), ceiling 800 000 F per insured per month (arrêté 2022-067 art. 2); later revisions for 2025/2026 not verified"] ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: BIC/BNC and the CME not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: civil and military pensions exempt (art. 106 3)); other pensions treated the same (reading)"] else [])
   Out.make c "BF" "XOF" (iuts + irf + ircm) (employeeSocial := soc)
     (detail := [Out.d "iuts" iuts, Out.d "irf" irf, Out.d "ircm" ircm,
                 Out.d "taxableIncome" (sumInts (ws.map fun w => sumInts (months.map fun m => netMonth abat (monthOf w m)))),
-                Out.dStr "note" "CGI 2023 (LF 2023) arts. 111-113 monthly IUTS with 8-14 % family reduction; IRF 50 % abattement 18/25 %; IRCM 12,5 %; CNSS 5,5 %"])
+                Out.dStr "note" "CGI 2024/2026 arts. 111-113 IUTS, 122(4)/125-126 IRF; art. 140 IRCM (bank-deposit reading); CNSS decree 2023-0129/order 2022-067, later target-year revisions unverified"])
     (unsupported := unsup)
 
 def country : Country :=

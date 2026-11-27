@@ -17,7 +17,7 @@ def duty26 : List ExciseRule :=
    { good := .wine, name := "Federal excise duty on wine", perUnitNum := 745, perUnitDen := 1000, minAbvBp := 700, validFrom := "2026-04-01", statute := "Excise Act, 2001 s. 135, Sched. 6 (b) (indexed; CRA EDN104): $0.745 a litre from 1.4.2026" },
    { good := .beer, name := "Federal excise duty on beer", perUnitNum := 3769, perUnitDen := 10000, minAbvBp := 250, validFrom := "2026-04-01", statute := "Excise Act (R.S.C. 1985, c. E-14) Schedule Part II (indexed; CRA EDBN36): $37.69 per hectolitre from 1.4.2026" }]
 
-def dutyF26 : Family := { CaGlobal.Consumption.dutyF with run := fun _ g _ => exciseRuleCharges duty26 g }
+def dutyF26 : Family := { CaGlobal.Consumption.dutyF with run := fun _ g _ => CaGlobal.CigaretteDuty.charges duty26 g }
 
 open CaGlobal.Consumption in
 -- 200 cigarettes: 38 to 31.3.2026 (0.95391 / 5), 38.92 from 1.4.2026; 100 l of spirits at 40 %: 553 / 564.68

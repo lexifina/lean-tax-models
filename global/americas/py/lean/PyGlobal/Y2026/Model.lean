@@ -5,12 +5,15 @@ import TaxKernel.Global2
 # Paraguay: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+(original configuration no longer present).
+Owner citation/coverage updates:,
+input; all other generated content preserved.
 
 | 2025 family | 2026 |
 |---|---|
 | VAT | unchanged (CIAT) | same |
 | CIT | unchanged (CIAT) | same |
-| PIT | unknown | |
+| PIT | same fixed IRP core; primary entry/band provisions reviewed; stated coverage gaps retained | same |
 | others | unknown | |
 -/
 
@@ -38,28 +41,35 @@ def familyYear (n : String) : FamilyYear :=
   | "Impuesto al Valor Agregado" => .replace ((PyGlobal.model.families.filter (·.name == "Impuesto al Valor Agregado")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IRP: rentas y ganancias del capital (8 %)", "IPS aporte patronal"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)" } })
   | "1200 Impuesto a la Renta Empresarial (IRE)" => .replace ((PyGlobal.model.families.filter (·.name == "1200 Impuesto a la Renta Empresarial (IRE)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IRP: rentas y ganancias del capital (8 %)", "IPS aporte patronal"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Paraguay (all pages last reviewed 19.10.2026; significant developments: e-invoicing only; individuals none). Non-resident tax (INR, Ley 6380/19 art. 76): withholding at 15 % on the presumed base fixed by type of service, definitive, as modelled (15 %; presumed bases not applied, as in 2025). (charges no longer dropped)" else "; 2026: 1200 Impuesto a la Renta Empresarial (IRE): rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IRP: rentas y ganancias del capital (8 %)", "IPS aporte patronal"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Ley6380/2019 arts43,75,76; fixed provisions reviewed in the official DNIT text, Decreto3181/2019 and Decreto6515/2021, and current INR library on2026-11-26. IDU and INR follow the category-specific rule cited above; no annual indexed amount." else "; 2026: 1200 Impuesto a la Renta Empresarial (IRE): rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)") } })
   | "5121 Impuesto Selectivo al Consumo" =>
-    .same "Decreto 3109/2019 Anexo arts. 8-9 (Decreto 8878/2023): the DNIT decree list read 2026-11-22 (decrees of 2025 and 2026) holds no change to the tobacco and drink rates (research entry 3)"
+    .replace [{ PyGlobal.Consumption.iscF with run := fun a g p =>
+      ((PyGlobal.Consumption.iscF.run a g p).map (fun ch =>
+        if ch.tax == PyGlobal.Consumption.dieselName || ch.tax == PyGlobal.Consumption.marineDieselName || ch.tax == PyGlobal.Consumption.zeroBeerName then ch else
+          ch.citeYear 2026 "Decreto 3109/2019 Anexo arts. 8-9 (Decreto 8878/2023): the DNIT decree list read 2026-11-22 (decrees of 2025 and 2026) holds no change to the tobacco and drink rates (research entry 3)")) }]
   | "2200 IPS employer contribution" =>
-    .same "IPS Tabla N° 1 under Res. MTESS 670/2026 (2026 minimum-wage update, 7.8.2026): empleador 16,5 % as in 2025; Ley 98/1992 not read, the table restates it (B)"
+    .same "Ordinary employer total16.5% in2025/2026: Ley98/1992 art2/replacedDL1860art17(b),14%; Ley7446/2024 arts7,9,12/new17(bis),additional2.5%. OfficialGazette269,30December2024, effective31December2024; primary provisions read. No minimum wage amount or budget-allocation rate is substituted for the total contribution."
   | "4100 impuesto inmobiliario (Ley 125/91, Ley 6380/19)" => .same "PwC WWTS Paraguay (reviewed 19.10.2026, developments: e-invoicing only): impuesto inmobiliario 1 % / 0,5 % unchanged (kernel maintainer K2b)"
   | "1100 capital income and gains stacked on the 1.x model" =>
     .replace ([PyGlobal.Capital.capF].map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: Deloitte Paraguay Highlights 2026 (updated January 2026): IRP 8 % to PYG 50 m, 9 % to 150 m, 10 % above; dividends to residents 8 % (IDU), occasional capital gains of individuals 8 %; the PIT is unchanged for 2026 (R-earlier). Capital-income rules of Ley 6380/2019 as modelled. Built by withStack: replace with the 2026 PIT, never .same. (withStack family rebuilt on the 2026 PIT, which is .same)" } })
   | "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)" => .replace ((PyGlobal.model.families.filter (·.name == "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
-          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+          { ch with statute := ch.statute ++ (if ch.statute.startsWith "Decreto7047/2022" then "; 2026: Decreto7047/2022 art1/Annex31 and Ley6380 arts51,56(3),60,64; fixed prior-deduction rule read in official sources on2026-11-26" else "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input") } })
+  | "2200 Employer contributions on additional domestic wages" => .same "Ley98/1992 art2/replacedDL1860art17(b),14%; Ley7446/2024 arts7,9,12/newart17(bis), additional2.5%; total16.5% in2025/2026. OfficialGazette269,30December2024, effective31December2024. Budget transition does not reduce total employer levy."
+  | "2100 IPS additional domestic wages" => .same "Ley98/1992 art2 replacing Decreto-Ley1860/1950 art17(a), worker9%; Ley4169/2010 art1. Ordinary insured-employment convention, fixed2025/2026 provisions, held official acts read2026-11-26. Employer contribution is computed separately from employee contributions."
+  | "1100 IRP domestic additional personal services" => .same "Ley6380/2019 arts48,49,51,53,62,63,64,69: fixed domestic dependent and independent personal-service income rule, worker-contribution exclusion and individual attribution; current official act read2026-11-26 for2025/2026. Existing income kind/person/source, no new confirmation input."
+  | "1100 IRP domestic royalties" => .same "Ley6380/2019 arts48,49,53,57(4),59(3),60,61; Decreto3184/2019 Annex19,46. Fixed8% domestic royalty rule, reviewed against official DNIT law and current IRP library on2026-11-26; foreign and mixed-use rights require separate source facts."
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "no 2025 IRP measure in CIAT; the minimum wage (Decreto, July of each year) moves the IRP bands and IPS base; the July-2026 minimum wage was not read. Unlock: DNIT/MTESS 2026 minimum-wage decree.",
+    pit := .same "Ley6380/2019 arts62,63,69,139: fixed IRP entry amount and progressive bands, reviewed in current official DNIT law for2025/2026; no automatic minimum-wage indexation. Mandatory worker contributions are excluded before the entry test. Official CNV IRP-RSP Deducibilidad de aportes voluntarios, January-June2021, explicitly interprets this threshold; source SHA25606421980f421fe60ade9d540fe4c137dc76e682a45304cd6016499e78663d0b8. Shared PyTax.person applies bothyears; first-year timing, special contributions and other stated coverage gaps remain.",
     families := familyYear,
     absent := [{ oecd := .estate, why := "Not levied in 2026: Deloitte Paraguay Highlights 2026 (updated January 2026, a 2026-reviewed guide): \"There is no inheritance tax or estate tax.\" As in the 2025 model." }, { oecd := .salesTax, why := "Absence heading: the cited provisions stand unchanged; that no new levy was enacted is not shown by this check" }, { oecd := .wealth, why := "Absence heading: the cited provisions stand unchanged; that no new levy was enacted is not shown by this check" }] ++ [{ oecd := .transactions, why := "4400: no stamp tax and no real-estate transfer tax in 2026: PwC WWTS Paraguay (reviewed 19.10.2026; developments: e-invoicing only): 'There are no stamp taxes in Paraguay'" }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, PRY, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The special paving contribution yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["Paraguay 2026: kernel 2.10.0 dated model; family statuses in PyGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => PyGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g ++ PyGlobal.Social.unsupported args g }
+    unsupported := fun args g => PyGlobal.Personal.unsupported args g ++ PyGlobal.RealProperty.notes g ++ PyGlobal.Corporate.serviceNotes g ++ PyGlobal.Corporate.creditNotes g ++ PyGlobal.Capital.territorialNotes g ++ PyGlobal.Capital.royaltyNotes g ++ droppedNotes args g ++ PyGlobal.Social.unsupported args g ++ PyGlobal.Consumption.energyNotes g ++ PyGlobal.Consumption.dieselNotes g ++ PyGlobal.Consumption.beverageNotes g ++ PyGlobal.Consumption.zeroBeerNotes g ++ PyGlobal.Consumption.iscImportNotes g }
 
 def model : GlobalModel := PyGlobal.model.forYear plan
 

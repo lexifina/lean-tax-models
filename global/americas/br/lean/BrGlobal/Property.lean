@@ -27,7 +27,16 @@ need further facts/read rules. Neither these nor exemptions are inferred from an
 -/
 def ufesp2025Cents : Int := 3702
 
+/-- STF Tema 1214, RE 1.363.013, thesis fixed 2024-12-13: “É inconstitucional a incidência
+do ... ITCMD sobre o repasse aos beneficiários de valores e direitos relativos ao plano vida gerador
+de benefício livre (VGBL) ou ao plano gerador de benefício livre (PGBL) na hipótese de morte do titular”.
+Official STF page, fetched 2026-11-26:
+https://portal.stf.jus.br/jurisprudenciaRepercussao/verAndamentoProcesso.asp?incidente=6318604&numeroProcesso=1363013&classeProcesso=RE&numeroTema=1214
+SHA-256 bf7bc87ad7c5e8d8b442dd06f5942dff7ee24b65e26ff86e87d12494c668f035.
+The input registry defines pensionPlan as VGBL/PGBL paid to a beneficiary on the holder's death;
+the inheritance-kind check excludes lifetime gifts. -/
 def itcmdEligible25 (t : Transfer) (raw : Lean.Json) : Bool :=
+  if t.kind == .inheritance && boolField raw "pensionPlan" then true else
   (t.relation != .charity || boolField raw "itcmdQualifiedExempt" || boolField raw "itcmdOrganizationTaxable") &&
   (t.kind != .inheritance || strField raw "assetKind" != "deposits" ||
     -- Lei10705Art6I(d): estatefinancialaggregate >= actualtransmittedbankshare.
@@ -38,6 +47,7 @@ def itcmdEligible25 (t : Transfer) (raw : Lean.Json) : Bool :=
     (decide (0 ≤ intField raw "itcmdSameYearPriorValue" (-1)) && decide (0 ≤ intField raw "itcmdPriorTaxPaid" (-1))))
 
 def itcmdExempt25 (t : Transfer) (raw : Lean.Json) (base : Int) : Bool :=
+  (t.kind == .inheritance && boolField raw "pensionPlan") ||
   boolField raw "itcmdQualifiedExempt" || boolField raw "itcmdOwnCommunityShare" ||
   (if t.kind == .gift then decide (base * 100 ≤ 2500 * ufesp2025Cents) else
     let k := strField raw "assetKind"
@@ -49,28 +59,32 @@ def itcmdExempt25 (t : Transfer) (raw : Lean.Json) (base : Int) : Bool :=
     (k == "householdGoods" && decide (pos t.statutoryValue ≤ intField raw "itcmdEstateGoodsValue" (-1)) && decide (intField raw "itcmdEstateGoodsValue" * 100 ≤ 1500 * ufesp2025Cents)) ||
     (k == "employmentEntitlement"))
 
-/-- Decree46655Art31§1item2 (5%inheritance discount forpaymentwithin90days),
-Art33 (principalbelowoneUFESPnotcollected). Lei10705Art17§2 authorizesdiscount.
+/-- Lei SP 10.705/2000 art. 34: “Fica dispensado o recolhimento de imposto que,
+relativamente a cada contribuinte, resultar inferior a 1 (uma) UFESP”; this collection
+floor does not depend on payment-date facts. Official ALESP compiled text read 2026-11-26:
+https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html
+Decreto 46.655/2002 art. 31 §1 item 2 grants “desconto de 5% (cinco por cento) ...
+recolhido no prazo de 90 (noventa) dias”; only that discount needs complete payment facts.
 https://legislacao.fazenda.sp.gov.br/Paginas/dec46655.aspx
-OfficialITCMDFAQ134/161: retificationafter90days cancelsdiscount. Completepaymentfacts
-are required; output is finalprincipal, not unpaidbalance/interest/penalties. Compare
-unroundedprincipalwithUFESP37.02, then retain whole-R$ output precision. -/
-def itcmdPayment25 (t : Transfer) (raw : Lean.Json) (base : Int) : Int :=
+Comunicado DICAR 88/2024, DOE 18-12-2024: “para o período de 1º de janeiro a 31 de dezembro
+de 2025, será de R$ 37,02 (trinta e sete reais e dois centavos)”. Official copy
+Y26C/sources/BR_UFESP_2025_ORIGIN.html, SHA-256 f5b036855e006789cced97ca206bc5d4693354550010bf9f5302452f5f26f23e.
+Compare the unrounded principal with the year's UFESP before whole-R$ output precision;
+multiple taxable events of one contributor are not aggregated here. -/
+def itcmdPayment25 (t : Transfer) (raw : Lean.Json) (base : Int) (singleRecipientRecord : Bool := true) : Int :=
   if itcmdExempt25 t raw base then 0 else
-  if !boolField raw "itcmdCompletePaymentFacts" || intField raw "itcmdPaymentDaysAfterOpening" (-1) < 0 then
-    divR .down (base * 400) BP
-  else
-    let timely := t.kind == .inheritance &&
-      decide (intField raw "itcmdPaymentDaysAfterOpening" ≤ 90) &&
-      !boolField raw "itcmdRetificationAfter90Days"
-    let ticks := base * 400 * (if timely then 9500 else 10000)
-    if ticks * 100 < ufesp2025Cents * BP * BP then 0
-    else divR .down ticks (BP * BP)
+  let timely := t.kind == .inheritance && boolField raw "itcmdCompletePaymentFacts" &&
+    decide (0 ≤ intField raw "itcmdPaymentDaysAfterOpening" (-1)) &&
+    decide (intField raw "itcmdPaymentDaysAfterOpening" ≤ 90) &&
+    !boolField raw "itcmdRetificationAfter90Days"
+  let ticks := base * 400 * (if timely then 9500 else 10000)
+  if singleRecipientRecord && ticks * 100 < ufesp2025Cents * BP * BP then 0
+  else divR .down ticks (BP * BP)
 
-def itcmdDue25 (t : Transfer) (raw : Lean.Json) : Int :=
+def itcmdDue25 (t : Transfer) (raw : Lean.Json) (singleRecipientRecord : Bool := true) : Int :=
   let prior := if t.kind == .gift then pos (intField raw "itcmdSameYearPriorValue") else 0
   let base := pos t.statutoryValue + prior
-  let gross := itcmdPayment25 t raw base
+  let gross := itcmdPayment25 t raw base singleRecipientRecord
   pos (gross - if t.kind == .gift then pos (intField raw "itcmdPriorTaxPaid") else 0)
 
 /- Minas Gerais domestic inheritance/gifts in 2025. Lei14941/2003 arts1-4,
@@ -133,14 +147,40 @@ def mgCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
       (statute := "Lei MG14941/2003 arts1-4,10,11; Decreto43981/2005 arts6,22-24; Res5850/2024 art1; qualified2025 market values/history/payment")
 
+/-! Lei SP 10.705/2000, current ALESP compiled text, arts. 3 §§ 1-2, 9 § 1, 13 I,
+14 § 3, 16; https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html
+Held official text read 2026-11-26, SHA-256 of Y26C/sources/BR_ALESP_ITCMD_CURRENT.txt:
+3746016fed2fc978f305c3fc5db67f2a9a7914038bd55556e4bf7fe540f4f523.
+Art. 3 § 1: “bem imóvel ... situado no Estado”; § 2: movable where the proceeding occurs here
+or the donor is domiciled here. The registry donorState identifies the applicable state by these
+facts. Art. 9 § 1: “valor de mercado ... na data”; art. 13 I: urban property at least IPTU value;
+art. 14 § 3: untraded shares/quotas may use “respectivo valor patrimonial”;
+art. 16: “O imposto é calculado aplicando-se a alíquota de 4% (quatro por cento)”.
+The optional Cover family formerly booked a second charge on donorState=SP; the main family now
+handles this valuation and is the sole 2025 São Paulo ITCMD charge. Without a transfer's
+donorState, only an unstated or São Paulo top-level region uses the São Paulo convention:
+an explicitly stated other State has no São Paulo charge under art. 3 §§ 1-2. -/
 def itcmdCharges25 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
-  if strField g.raw "region" == "MG" then mgCharges25 g else
-  (g.transfers.zipIdx.filter fun (t, i) => itcmdEligible25 t ((arrField g.raw "transfers").getD i Lean.Json.null)).map fun (t, i) =>
+  let place := strField g.raw "region"
+  let mg := place == "MG"
+  let spCharges : List Charge := (g.transfers.zipIdx).flatMap fun (t, i) =>
     let raw := (arrField g.raw "transfers").getD i Lean.Json.null
-    charge .estate "ITCMD (São Paulo)" (pos t.statutoryValue) id (fun _ => itcmdDue25 t raw)
-      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
-      (statute := "Lei SP10.705/2000 arts2,5,6,9,12,16 (4% whole base); ComunicadoDICAR88/2024 (UFESP2025R$37.02)")
+    let k := strField raw "assetKind"
+    let valuation := if k == "unlistedShares" && intField raw "bookValue" (-1) >= 0 then
+      intField raw "bookValue"
+    else if k == "home" || k == "realEstate" || k == "land" then
+      max (pos t.value) (pos t.statutoryValue)
+    else t.statutoryValue
+    let valued : Transfer := { t with assessed := valuation }
+    let state := strField raw "donorState"
+    if (if state == "" then place != "" && place != "SP" else state != "SP") ||
+       !itcmdEligible25 valued raw then [] else
+    [charge .estate "ITCMD (São Paulo)" (pos valued.statutoryValue) id
+      (fun _ => itcmdDue25 valued raw ((g.transfers.filter (·.person == valued.person)).length == 1))
+      (event := s!"{if valued.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
+      (statute := "Lei SP10.705/2000 arts2,5,6,9,12,16 (4% whole base); ComunicadoDICAR88/2024 (UFESP2025R$37.02)")]
+  (if mg then mgCharges25 g else []) ++ spCharges
 
 def itcmdF : Family :=
   { name := "4300 ITCMD (São Paulo2025)", covers := [.estate], run := fun _ g _ => itcmdCharges25 g }

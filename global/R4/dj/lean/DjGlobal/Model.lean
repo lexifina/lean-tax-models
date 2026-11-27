@@ -16,7 +16,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def model : GlobalModel :=
   { (GlobalModel.ofCountry DjTax.country) with
     families := [vat, corporate, cnss, cfpb, mutImm], unsupported, absent := absentList,
-    notes := ["Djibouti 2025 (R4): Finance laws 2017-2025 (Loi n°203/AN/25 for 2025); the CGI itself not held"] }
+    notes := ["Djibouti 2025: LF2025 and CGI2008 are held; intervening tax amendments remain incompletely consolidated"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

@@ -1,12 +1,12 @@
 import TaxKernel.World
 
 /-!
-# Georgia: personal income tax (Tax Code of Georgia 2010, Part V) and the funded-pension contribution, tax year 2025
+# Georgia: personal income tax (Tax Code of Georgia 2010, Part V) and the funded-pension contribution, tax years 2025–2026
 
-Statutes read (Global law `georgia/national/acts`, official text matsne.gov.ge), as in force on
-2025-07-01:
+Statutes read (Global law `georgia/national/acts`, official text matsne.gov.ge; held extracts and
+), verified in force for 2025-07-01 (`adffe0193d6a`) and 2026 (`04466700`):
 * Tax Code art. 81 (last changed by Law №134-Iმს-XIმპ of 13.12.2024, in force 2025-01-01;
-  official https://matsne.gov.ge/ka/document/view/4595604): (1) "ფიზიკური პირის დასაბეგრი შემოსავალი იბეგრება
+  official https://matsne.gov.ge/ka/document/view/1043717): (1) "ფიზიკური პირის დასაბეგრი შემოსავალი იბეგრება
   20 პროცენტით"; (2) residential letting by a person who claims no deductions "5 პროცენტით იბეგრება"; (3) gains on a
   dwelling or a car 5 %.
 * art. 80(1): the taxable income is gross income of the calendar year less the deductions of the Code.
@@ -16,9 +16,11 @@ Statutes read (Global law `georgia/national/acts`, official text matsne.gov.ge),
   განაკვეთით"; (3) not included in gross income afterwards (final).
 * art. 131(1): interest 5 % at source, (3) final; (5) interest from a licensed financial institution "გადახდის წყაროსთან
   არ იბეგრება" and is not included in gross income.
-* Law on Funded Pensions (№3303-რს, 2018) art. 3 (last changed by Law №4313 of 27.06.2024, in force 2024-07-12): (2)
-  participation compulsory for every employee except one who was 60 (man) / 55 (woman) before the law took effect
-  (2019-01-01); (6)(ბ) employee contribution "დასაბეგრი ხელფასის 2 პროცენტის ოდენობით"; (6)(გ) self-employed 4 %.
+* Law on Funded Pensions (№3303-რს, 2018) art. 3 (last changed by Law №4313 of 27.06.2024, in force 2024-07-12;
+  unchanged in 2025 and 2026): (2) participation compulsory for every employee except one who was 60 (man) / 55 (woman)
+  before the law took effect (2019-01-01); (3) participation is **voluntary** ("ნებაყოფლობითია") for self-employed
+  persons ("თვითდასაქმებულისთვის, თვითდასაქმებულის შემოსავლის ნაწილში"); (6)(ბ) employee contribution "დასაბეგრი
+  ხელფასის 2 პროცენტის ოდენობით"; (6)(გ) voluntary self-employed contribution 4 %.
 Unit: individual (art. 80). No personal allowance and no child relief in the Code.
 -/
 
@@ -39,41 +41,59 @@ def divRate : Int := 500
 def intRate : Int := 500
 /-- Law №3303 art. 3(6)(ბ): employee contribution 2 % of taxable salary. -/
 def penEmployee : Int := 200
-/-- art. 3(6)(გ): self-employed 4 % of income. -/
+/-- art. 3(6)(გ): voluntary self-employed contribution 4 % of income (art. 3(3): voluntary). -/
 def penSelf : Int := 400
+/-- Tax Code art. 82(1)(ბ⁴.ა) (in force from 2025-01-01, unchanged in 2026): voluntary private pension contribution exempt up to GEL 6,000/year per participant. -/
+def privPenCap : Int := 6000
 
-/-- art. 3(2): a participant unless 60 (men) / 55 (women) before 2019-01-01. A person aged `age` at the end of 2025
-was at least `age - 7` on 2018-12-31; the canonical household has no sex, so ages 62-66 are ambiguous (a woman is
-excluded, a man is not): the model treats them as participants and says so. -/
-def participant (age : Nat) : Bool := age ≤ 66
+/-- Law №3303 art. 3(2): an employee is a compulsory participant unless 60 (men) / 55 (women) before 2019-01-01.
+At the end of `year` (≥ 2019), a man who turned 60 before 2019-01-01 is at least `60 + (year - 2019) + 1`, so ages
+`≤ 60 + (year - 2019)` (≤ 66 in 2025, ≤ 67 in 2026) are treated as participants; the 5-year band where women are
+excluded and men are not (62–66 in 2025, 63–67 in 2026) is flagged because the canonical household has no sex. -/
+def participantFor (year age : Nat) : Bool :=
+  let y := if year ≥ 2019 then year else 2025
+  age ≤ 60 + (y - 2019)
+
+def participant (age : Nat) : Bool := participantFor 2025 age
 
 def taxOn (x : Int) : Int := sched.tax Rule.unitHalfUp (pos x)
 
 def out (c : Canon) : Out :=
+  let y := if c.year ≥ 2019 then c.year else 2025
   let rows := c.adults.map fun a =>
-    let part := participant a.age
+    let part := participantFor y a.age
     let penW := if part then pct penEmployee (pos a.wages) else 0
-    let penS := if part then pct penSelf (pos a.selfEmployment) else 0
-    -- art. 82(1)(ბ³): the contribution is exempt, so it leaves the taxable salary
+    -- Law №3303 art. 3(3): funded-pension participation is voluntary ("ნებაყოფლობითია") for self-employed persons
+    let penS : Int := 0
+    -- art. 82(1)(ბ³): the funded-pension contribution is exempt, so it leaves the taxable salary
     let base := pos (a.wages - penW) + pos (a.selfEmployment - penS)
     (taxOn base, penW + penS, base)
-  let earnTax := sumInts (rows.map (·.1))
+  let grossEarnBase := sumInts (rows.map (·.2.2))
+  -- Tax Code art. 82(1)(ბ⁴.ა): voluntary private pension contribution up to GEL 6,000/year exempt from PIT
+  let privPenEx := min (min (pos c.pensionContributions) privPenCap) grossEarnBase
+  let netEarnBase := grossEarnBase - privPenEx
+  let earnTax := if privPenEx == 0 then sumInts (rows.map (·.1)) else taxOn netEarnBase
   let pension := sumInts (rows.map (·.2.1))
   let otherInterest := (c.str? "interestSource") == some "other"
   let intTax := if otherInterest then pct intRate (pos c.interest) else 0
   let divTax := pct divRate (pos c.dividends)
   let rentTax := pct rentRate (pos c.rentalIncome)
   let cgTax := taxOn c.capitalGains
-  let ambiguous := c.adults.any fun a => 62 ≤ a.age && a.age ≤ 66
+  let ambLo := 55 + (y - 2019) + 1
+  let ambHi := 60 + (y - 2019)
+  let ambiguous := c.adults.any fun a => ambLo ≤ a.age && a.age ≤ ambHi
+  let hasSe := c.adults.any fun a => a.selfEmployment ≠ 0
   Out.make c "GE" "GEL" (earnTax + intTax + divTax + rentTax + cgTax)
     (employeeSocial := pension)
-    (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
+    (detail := [Out.d "taxableIncome" netEarnBase, Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.d "fundedPension" pension,
       Out.dStr "note" "20 % flat (TC art. 81(1)); 2 % funded-pension contribution exempt (art. 82(1)(b3)); dividends 5 % final (art. 130); bank interest exempt (art. 131(5)); residential rent 5 % (art. 81(2))"])
-    (unsupported := (if ambiguous then ["funded pension: participation at ages 62-66 depends on sex (Law 3303 art. 3(2)); treated as participant"] else []) ++
+    (unsupported := (if ambiguous then [s!"funded pension: participation at ages {ambLo}-{ambHi} depends on sex (Law 3303 art. 3(2)); treated as participant"] else []) ++
+      (if hasSe then ["funded pension: self-employed participation (4 %, Law 3303 art. 3(3), 3(6)(g)) is voluntary; default non-participant"] else []) ++
+      (if c.pensionContributions > 0 then ["voluntary private pension exemption (TC art. 82(1)(b4.a), cap GEL 6,000/participant): qualifying scheme under Law on Voluntary Private Pensions assumed" ++ (if c.adults.length > 1 && c.pensionContributions > privPenCap then "; single-participant GEL 6,000 cap applied (household total not split per adult)" else "")] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains taxed at 20 %; dwellings and cars 5 % (art. 81(3)) and the art. 82 exemptions (holding periods) not modelled"] else []) ++
-      (if c.interest ≠ 0 && !otherInterest then ["interest assumed paid by a licensed financial institution: not taxed (art. 131(5)); pass interestSource=other for 5 %"] else []) ++
+      (if c.interest ≠ 0 && !otherInterest then ["interest source not identified to the legacy PIT; the global capital family uses resident-company payer facts where given (art. 131(1), (5), (8), (9))"] else []) ++
       (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions assumed state pensions: exempt (art. 82(1)(b)); private pensions not modelled"] else []) ++
       ["employees aged 40+ in 2019 could leave the funded scheme (Law 3303 art. 3(5), 22): not modelled (default participant)",
        "rounding to whole lari half up (TC rounding rule not read)"])
@@ -82,8 +102,19 @@ def country : Country := { code := "GE", name := "Georgia (PIT + funded pension)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-/- Worked check: 1 000 lari of salary: contribution 20, tax 20 % of 980 = 196. -/
+/- Worked checks:
+   1. 1 000 lari of salary (age 35, 2025): contribution 20, tax 20 % of 980 = 196.
+   2. 1 000 lari of self-employment (age 35): voluntary pension 0 (Law 3303 art. 3(3)), tax 20 % of 1 000 = 200.
+   3. Age-cohort boundary (Law 3303 art. 3(2)): age 67 excluded in 2025, participant in 2026; age 68 excluded in 2026. -/
 #guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).incomeTax = 196
 #guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).employeeSocial = 20
+#guard (out { id := "g", adults := [{ age := 35, selfEmployment := 1000 }] }).incomeTax = 200
+#guard (out { id := "g", adults := [{ age := 35, selfEmployment := 1000 }] }).employeeSocial = 0
+#guard (out { id := "g", year := 2025, adults := [{ age := 67, wages := 1000 }] }).employeeSocial = 0
+#guard (out { id := "g", year := 2026, adults := [{ age := 67, wages := 1000 }] }).employeeSocial = 20
+#guard (out { id := "g", year := 2026, adults := [{ age := 68, wages := 1000 }] }).employeeSocial = 0
+#guard (out { id := "g", year := 2025, adults := [{ age := 35, wages := 50000 }], pensionContributions := 4000 }).incomeTax = 9000
+#guard (out { id := "g", year := 2025, adults := [{ age := 35, wages := 50000 }], pensionContributions := 10000 }).incomeTax = 8600
+#guard (out { id := "g", year := 2026, adults := [{ age := 35, wages := 50000 }], pensionContributions := 10000 }).incomeTax = 8600
 
 end GeTax

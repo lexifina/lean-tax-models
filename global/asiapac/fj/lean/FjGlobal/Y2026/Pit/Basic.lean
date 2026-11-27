@@ -62,19 +62,22 @@ def fnpfMonthCents (mCents : Int) : Int :=
   let total := divR .up (fnpfTotal * mCents) BP
   divR .up (total * fnpfEmployeeNum) fnpfEmployeeDen
 -- Y2026
-/-- FNPF Act 2011 s 37(4) total for 1.8.2026-31.7.2027: 16 % (employer 10 % -> 8 %, employee 8 % unchanged;
-    Budget Supplement 2026-27 para 1.20, the FNPF (Budget Amendment) Act 2026 not read); s 39(1) share 8/16. -/
+/-- FNPF Act 2011 s 37(4A), inserted by Act 21 of 2026 s 2 (from 1 August 2026):
+    "16% of the total wages ... rounded off to the nearest cent" until 31 July 2027.
+    Section 39(1) retains "eight-eighteenths or 44.4% (whichever is the greater)"
+    of mandated contributions, rounded up to the cent (official text updated 10 August 2026).
+    Sources and conditions: global/owners/FJ/FIXES.md, FJ-2026-1. -/
 def fnpfTotal26 : Int := 1600
 -- Y2026
-def fnpfEmployeeDen26 : Int := 16
+def fnpfEmployeeDen26 : Int := 18
 -- Y2026
-/-- Employee FNPF for one month from August 2026 in cents (total rounded up to the cent, then the share rounded up). -/
+/-- Employee recovery from August 2026: total rounded to nearest cent, then 8/18 rounded up. -/
 def fnpfMonthCents26 (mCents : Int) : Int :=
-  let total := divR .up (fnpfTotal26 * mCents) BP
+  let total := divR .halfUp (fnpfTotal26 * mCents) BP
   divR .up (total * fnpfEmployeeNum) fnpfEmployeeDen26
 -- Y2026
 /-- Employee FNPF for 2026 in dollars (wages paid evenly over 12 months): January-July at 18 % (share 8/18),
-    August-December at 16 % (share 8/16). -/
+    August-December at 16 % (share 8/18 under s 39(1)). -/
 def fnpfYear (w : Int) : Int :=
   if w ≤ 0 then 0 else divR .up (perPeriodIdx 12 (fun i m => if i < 7 then fnpfMonthCents m else fnpfMonthCents26 m) (w * 100)) 100
 
@@ -127,7 +130,7 @@ def out (c : Canon) : Out :=
       Out.d "incomeTaxOnChargeableIncome" (sumInts (ps.map (·.tax))),
       Out.d "interestWithholdingTax" (sumInts (ps.map (·.interestTax))),
       Out.d "fnpfEmployee" (sumInts (ps.map (·.fnpf))),
-      Out.dStr "note" (if resident then "individual assessment; resident scale (Rates Regs Schedule para (1)); FNPF 8 % employee share not deductible; dividends exempt"
+      Out.dStr "note" (if resident then "individual assessment; resident scale (Rates Regs Schedule para (1)); FNPF recovery under s 39(1) not deductible; dividends exempt"
         else "non-resident scale (20 % from the first dollar; Schedule para (1)); FNPF computed (non-citizens join only by election, FNPF Act s 36(2))")])
     (unsupported := unsup ++ ["wages paid evenly over 12 months (FNPF rounded per month)"])
 
@@ -157,7 +160,7 @@ theorem schedNonRes_progressive : schedNonRes.progressive = true := by decide
 #guard schedNonRes.tax Rule.unitDown 777777 - sched.tax Rule.unitDown 777777 = 6400
 /- FNPF s 39(1): "eight-eighteenths or 44.4% (whichever is the greater)": 8/18 = 44.44 % always wins. -/
 #guard fnpfEmployeeNum * 1000 > 444 * fnpfEmployeeDen
-#guard fnpfYear 12000 = 960
+#guard fnpfYear 12000 = 916
 /- Exempt Income Part 4(9)(c): bank interest of 1,000 exempt at gross income 30,000, taxed 100 at 30,001. -/
 #guard (person true { age := 40, wages := 29000, selfEmployment := 0, pension := 0 } 1000 0 0).interestTax = 0
 #guard (person true { age := 40, wages := 29001, selfEmployment := 0, pension := 0 } 1000 0 0).interestTax = 100

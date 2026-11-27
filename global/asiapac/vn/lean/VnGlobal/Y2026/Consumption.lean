@@ -56,7 +56,205 @@ def eptRules26 : List ExciseRule :=
   VnGlobal.Consumption.eptRules.map fun e =>
     { e with validTo := "2026-04-16", statute := e.statute.replace VnGlobal.Consumption.eptStatute eptSt26 }
 
-def vatFamily26 : Family := vnVat26.family "Thuế giá trị gia tăng (two periods)"
+/-- Law 48/2024/QH15 art. 9(2)(n) gives social-housing rent 5%.
+Art. 9(4) requires supplies with different VAT rates to be stated by rate.
+The existing dated VAT table supplies each ordinary line's 2026 rate. -/
+def socialHousingActive26 (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .rent && x.sub == "vnSocialHousing"
+
+def vatDate26 (d : String) : Bool :=
+  d.startsWith "2026-" && (dayOfYear? 2026 d).isSome
+
+def socialHousingReady26 (g : CanonGlobal) : Bool :=
+  let rows := consumptionX g
+  let globalDate := strField g.raw "date"
+  g.year == 2026 && !rows.isEmpty && socialHousingActive26 g &&
+    rows.all (fun (s, x) =>
+      let d := if x.date == "" then globalDate else x.date
+      s.amount >= 0 && !x.imported &&
+      (x.sub == "" || (s.good == .rent &&
+        (x.sub == "vnSocialHousing" || x.sub == "vnOrdinaryRealEstate"))) &&
+      (if d == "" then s.good != .petrol && s.good != .diesel else vatDate26 d))
+
+def socialHousingBasket26 (g : CanonGlobal) : List Charge :=
+  if !socialHousingReady26 g then [] else
+    let globalDate := strField g.raw "date"
+    let due := isum ((consumptionX g).map fun (s, x) =>
+      let d := if x.date == "" then globalDate else x.date
+      let v := if d == "" then VnGlobal.Consumption.vat else
+        (vnVat26.vatOn 2026 d).getD VnGlobal.Consumption.vat
+      let bp := if s.good == .rent && x.sub == "vnSocialHousing" then 500 else v.rateOf s.good
+      divR .down (s.amount * bp) (BP + bp))
+    [charge .vat "Thuế giá trị gia tăng (nhà ở xã hội và hàng hóa, dịch vụ khác)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => due)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 9 khoản 2 điểm n, khoản 3-4; Nghị quyết 204/2025/QH15")]
+
+/-- Law 48/2024 art. 9(3) keeps the 10% ordinary rate for products excluded
+from the temporary reduction; Decree 174/2025 art. 1(1)(a) lists metal products.
+This route prices one declared domestic metal-product basket line in 2026. -/
+def metalProductActive26 (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) => s.good == .other && x.sub == "vnMetalProduct"
+
+def metalProductReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .other && x.sub == "vnMetalProduct" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def metalProductBasket26 (g : CanonGlobal) : List Charge :=
+  if !metalProductReady26 g then [] else
+    let due := isum ((consumptionX g).map fun (s, _) => divR .down (s.amount * 1000) 11000)
+    [charge .vat "Thuế giá trị gia tăng (sản phẩm kim loại)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => due)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 9 khoản 3; Nghị định 174/2025/NĐ-CP Điều 1 khoản 1 điểm a: sản phẩm kim loại không thuộc nhóm giảm 8%")]
+
+/-- Law 48/2024 art. 5(8), art. 9(3) and Decree 174/2025 art. 1(1)(a):
+one declared ordinary nonlife insurance premium outside the exempt classes is 10%. -/
+def nonlifeOrdinaryActive26 (g : CanonGlobal) : Bool :=
+  VnGlobal.Consumption.vnNonlifeOrdinaryActive g
+
+def nonlifeOrdinaryReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .insurance && x.sub == "vnNonlifeOrdinary" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def nonlifeOrdinaryBasket26 (g : CanonGlobal) : List Charge :=
+  if !nonlifeOrdinaryReady26 g then [] else
+    let due := isum ((consumptionX g).map fun (s, _) => divR .down (s.amount * 1000) 11000)
+    [charge .vat "Thuế giá trị gia tăng (bảo hiểm phi nhân thọ thông thường)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => due)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 8, Điều 9 khoản 3; Nghị định 174/2025/NĐ-CP Điều 1 khoản 1 điểm a: bảo hiểm không thuộc nhóm giảm 8%")]
+
+/-- Law 48/2024 art. 5(15) excludes declared domestic textbook distribution
+from VAT on the 2026 key, alongside the existing 2025 H2 scoped route. -/
+def textbookActive26 (g : CanonGlobal) : Bool :=
+  VnGlobal.Consumption.vnTextbookActive g
+
+def textbookReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .books && x.sub == "vnTextbook" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def textbookBasket26 (g : CanonGlobal) : List Charge :=
+  if !textbookReady26 g then [] else
+    [charge .vat "Thuế giá trị gia tăng (sách giáo khoa)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => 0)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 15: phát hành sách giáo khoa không thuộc đối tượng chịu thuế")]
+
+/-- Law 48/2024 art. 9(2)(a), (3) excludes bottled drinking water from the
+clean-water 5% class; Decree 174/2025 art. 1 gives eligible supplies 8% in 2026. -/
+def bottledWaterActive26 (g : CanonGlobal) : Bool :=
+  VnGlobal.Consumption.vnBottledWaterActive g
+
+def bottledWaterReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .water && x.sub == "vnBottledWaterEligible" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def bottledWaterBasket26 (g : CanonGlobal) : List Charge :=
+  if !bottledWaterReady26 g then [] else
+    let due := isum ((consumptionX g).map fun (s, _) => divR .down (s.amount * 800) 10800)
+    [charge .vat "Thuế giá trị gia tăng (nước uống đóng chai đủ điều kiện)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => due)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 9 khoản 2 điểm a, khoản 3; Nghị định 174/2025/NĐ-CP Điều 1 khoản 2 điểm a: nhóm đủ điều kiện áp dụng 8%")]
+
+/-- Law 48/2024 art. 5(16) excludes declared domestic public passenger
+bus, tram and inland-waterway services from VAT on the 2026 key. -/
+def publicTransitActive26 (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (s, x) =>
+    s.good == .transport && x.sub == "vnPublicBusTramInlandWaterway"
+
+def publicTransitReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .transport && x.sub == "vnPublicBusTramInlandWaterway" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def publicTransitBasket26 (g : CanonGlobal) : List Charge :=
+  if !publicTransitReady26 g then [] else
+    [charge .vat "Thuế giá trị gia tăng (vận chuyển hành khách công cộng)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => 0)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 16: vận chuyển hành khách công cộng bằng xe buýt, tàu điện, phương tiện thủy nội địa không thuộc đối tượng chịu thuế")]
+
+/-- Law 149/2025 art. 1(1)(a), effective 2026, preserves the exclusion for
+the original producer's own unprocessed crop/livestock/fish supply. -/
+def farmerOwnProductionActive26 (g : CanonGlobal) : Bool :=
+  VnGlobal.Consumption.vnFarmerOwnProductionActive g
+
+def farmerOwnProductionReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .food && x.sub == "vnFarmerUnprocessed" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def farmerOwnProductionBasket26 (g : CanonGlobal) : List Charge :=
+  if !farmerOwnProductionReady26 g then [] else
+    [charge .vat "Thuế giá trị gia tăng (sản phẩm chưa chế biến do người sản xuất bán ra)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => 0)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 1; Luật 149/2025/QH15 Điều 1 khoản 1 điểm a: sản phẩm chưa chế biến do tổ chức, cá nhân tự sản xuất bán ra không thuộc đối tượng chịu thuế")]
+
+/-- Law 48/2024 art. 5(15) excludes publishing and distribution of a
+declared newspaper in 2026. -/
+def newspaperActive26 (g : CanonGlobal) : Bool :=
+  VnGlobal.Consumption.vnNewspaperActive g
+
+def newspaperReady26 (g : CanonGlobal) : Bool :=
+  let d := strField g.raw "date"
+  g.year == 2026 && (d == "" || vatDate26 d) &&
+    (consumptionX g).length == 1 &&
+    (consumptionX g).all (fun (s, x) =>
+      s.good == .newspapers && x.sub == "vnNewspaper" &&
+      s.amount >= 0 && !x.imported && (x.date == "" || vatDate26 x.date))
+
+def newspaperBasket26 (g : CanonGlobal) : List Charge :=
+  if !newspaperReady26 g then [] else
+    [charge .vat "Thuế giá trị gia tăng (báo)"
+      (isum (g.consumption.map (·.amount))) id (fun _ => 0)
+      (event := "basket") (bearer := .consumer)
+      (statute := "Luật Thuế giá trị gia tăng 48/2024/QH15 Điều 5 khoản 15: xuất bản, phát hành báo không thuộc đối tượng chịu thuế")]
+
+def vatFamily26 : Family :=
+  { name := "5111 Thuế giá trị gia tăng (two periods)", covers := [.vat], run := fun opts g ctx =>
+    let legacy := (vnVat26.family "Thuế giá trị gia tăng (two periods)").run opts g ctx
+    if socialHousingActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ socialHousingBasket26 g
+    else if metalProductActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ metalProductBasket26 g
+    else if nonlifeOrdinaryActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ nonlifeOrdinaryBasket26 g
+    else if textbookActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ textbookBasket26 g
+    else if bottledWaterActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ bottledWaterBasket26 g
+    else if publicTransitActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ publicTransitBasket26 g
+    else if farmerOwnProductionActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ farmerOwnProductionBasket26 g
+    else if newspaperActive26 g then
+      (legacy.filter fun ch => ch.event != "basket") ++ newspaperBasket26 g
+    else legacy }
 def exciseFamily26 : Family :=
   { name := "5121 Thuế tiêu thụ đặc biệt; thuế bảo vệ môi trường", covers := [.excise],
     run := fun _ g _ => sctCharges26 g ++ exciseRuleCharges eptRules26 g (firstOnly := true) }

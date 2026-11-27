@@ -23,7 +23,7 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "4200 impôt sur la fortune immobilière" => .replace TnGlobal.Y2026.wealthFamilies26
   | "5111 TVA" =>
-    .same "TVA art. 7 rates (19/13/7 %) not touched by LF 2026 (Loi 2025-17 du 12.12.2025, JORT 148), which amends TVA arts. 13 bis, 13 ter, 18 II ter, tableau A I (exemptions added) and tableau B n° 18 quinquies (7 % extended to plug-in hybrid cars, not a basket good): the modelled basket rates are unchanged"
+    .same "TVA art. 7 rates (19/13/7 %) and Law 88-62 basket excise rates not touched by LF 2026 (Loi 2025-17 du 12.12.2025, JORT 148), which amends TVA arts. 13 bis, 13 ter, 18 II ter, tableau A I, tableau B n° 18 quinquies and excise only on vehicles/project equipment (arts. 33, 36, 47, 55): modelled basket VAT and excise rates are unchanged"
   | "1200 impôt sur les sociétés" =>
     .same "Code IRPP-IS art. 49 (IS rates, minimum 0,2 %) and art. 52 (retenues à la source) not touched by LF 2026 (Loi 2025-17 du 12.12.2025, JORT 148) (IRPP-IS arts. 12 (5), 26 II, 38 (25), 39 I, 44 ter only); no LFC 2026 known"
   | "1100 IRPP: plus-values" =>
@@ -42,7 +42,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "LF 2026 does not amend Code IRPP/IS art. 44 (barème of LF 2025); art. 56 keeps the 25 % pension deduction for 2026 (30 % from 2027); employee CNSS9.18% plus0.5% fee under LF2025 arts.17(2),84(1), carried forward; CSS not re-read",
+    pit := .same "LF 2026 (Loi 2025-17, JORT 148) does not amend Code IRPP/IS art. 44 (barème of LF 2025), art. 26 I, art. 28 II, art. 40, or art. 52; art. 56 keeps the 25 % pension deduction for 2026 (30 % from 2027); art. 87(2) & DGI NC 1/2026 extend the 0.5 % individual CSS (5,000 TND wage/pension exemption) through 2026; employee CNSS 9.18 % + 0.5 % fee (Loi 2024-48 arts. 17(2), 84(1)) untouched by LF 2026",
     families := familyYear,
     absent := [],
     notes := ["Tunisia 2026: kernel 2.10.0 dated model; family statuses in TnGlobal/Y2026/Model.lean"],

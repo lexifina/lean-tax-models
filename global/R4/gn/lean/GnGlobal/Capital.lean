@@ -1,8 +1,10 @@
 import R4Common
 
+/- 2025 finance-law number checked against the promulgation decree. -/
+
 /-! # GN 2025: Capital (P3-P7; generated from specs/pkgs/gn.json)
 
-Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %) (CGI 2021 (loi L/2021/0032) art. 170, 189 (LF 2025 L/2024/0235/CNT checked: art. 170-195 not amended; LF 2022-2024 not held)): art. 189: income distributed to individuals domiciled in Guinea is withheld at 15 % of the amount distributed.
+Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %) (CGI 2021 (loi L/2021/0032) art. 170, 189 (LF 2025 L/2024/023/CNT checked: art. 170-195 not amended; LF 2022-2024 not held)): art. 189: income distributed to individuals domiciled in Guinea is withheld at 15 % of the amount distributed.
 
 Impôt sur les revenus de capitaux mobiliers, interest (15 %) (CGI 2021 art. 190 (LF 2025 checked; LF 2022-2024 not held)): art. 190: interest from fixed-income investments paid to resident individuals is withheld at 15 %, bond lots included; interest on savings accounts and term deposits of more than three months with banks is outside the withholding (art. 190 II).
 
@@ -12,7 +14,7 @@ namespace GnGlobal
 open TaxKernel TaxKernel.Global
 
 def ircmDiv : Family :=
-  R4.finalWhtFamily .dividend "Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %)" 1500 "CGI 2021 (loi L/2021/0032) art. 170, 189 (LF 2025 L/2024/0235/CNT checked: art. 170-195 not amended; LF 2022-2024 not held)"
+  R4.finalWhtFamily .dividend "Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %)" 1500 "CGI 2021 (loi L/2021/0032) art. 170, 189 (LF 2025 L/2024/023/CNT checked: art. 170-195 not amended; LF 2022-2024 not held)"
 
 def ircmDivT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 #guard ((ircmDiv.run [] ircmDivT []).map (·.due)) == [150000]
@@ -29,7 +31,21 @@ def ipvi : Family :=
 def ipviT : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .home, proceeds := 5000000, cost := 3000000 }] }
 #guard ((ipvi.run [] ipviT []).map (·.due)) == [300000]
 
+def unhandledDisposalNotes (g : CanonGlobal) : List String :=
+  g.disposals.zipIdx.filterMap fun (disposal, i) =>
+    if disposal.kind != .home && disposal.kind != .realEstate && disposal.kind != .land &&
+       (disposal.proceeds != 0 || disposal.cost != 0 || disposal.costs != 0) then
+      some s!"Disposal {i + 1}: asset class not computed; tax treatment and conditions require review"
+    else none
+
 def capitalNotes (g : CanonGlobal) : List String :=
-  []
+  unhandledDisposalNotes g ++
+  (g.incomes.zipIdx.filterMap fun (income, i) =>
+    if income.amount != 0 && income.kind != .interest && income.kind != .dividend then
+      some s!"Detailed income {i + 1} ({income.kind.name}): not computed; classification and tax conditions require review"
+    else none) ++
+  (if g.entity == .company && g.incomes.isEmpty &&
+      (arrField g.raw "incomes").any (fun j => intField j "amount" != 0)
+   then ["Detailed income inputs: company-only income list not parsed; not computed"] else [])
 
 end GnGlobal

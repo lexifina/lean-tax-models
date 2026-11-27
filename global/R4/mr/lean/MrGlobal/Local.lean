@@ -1,24 +1,24 @@
 import R4Common
 import TaxKernel.Global2
 
-/-! # MR 2025: contribution foncière sur les propriétés bâties (local, OECD 4100), the commune's rate a declared input
+/-! # MR 2025–2026: contribution foncière sur les propriétés bâties (local, OECD 4100), the commune's rate a declared input
 (kernel 2.8.0 `LocalTax`)
 
-CGI (version officielle janvier 2023; the LF 2025 is held in Arabic only and was not read: as the other MR entries),
+CGI (version officielle mars 2023),
 Titre 8 'Impôts locaux', chapitre 1:
 * art. 159 (1): "Les propriétés bâties sont soumises à une contribution annuelle"; art. 161: due for the whole year by the
   owner;
 * art. 162: "imposables à raison de leur valeur locative au 1er janvier de l'année d'imposition après déduction d'un
   abattement forfaitaire de 20 %";
 * art. 163: the rental value is the rent obtained, or for an owner-occupier what the property would let for;
-* art. 164: the base is rounded down to the ten ouguiya;
+* art. 164: « la base d’imposition est arrondie à la dizaine d’Ouguiya inférieure »;
 * art. 165: "calculée par application à la base d'imposition d'un taux voté par le Conseil Municipal qui doit être compris
   entre 3 % et 10 %".
 The rate is the commune's: read from `localRates.contributionFonciere` (kernel 2.8.0), checked against 3 %-10 %; no
 Nouakchott deliberation was reached, so the model declares no default rate (no rate given: incomplete, never guessed).
 Not modelled: art. 160 exemptions (state, worship, schools, straw huts…), art. 163 (1) fallback of 14 % of cost or price
 when no rent is known (an asset without `annualValue` is incomplete), art. 137 (2) withholding of 8 % of rent by corporate
-tenants (a collection mechanism of the same tax), the art. 164 rounding of the base (the tax is rounded down).
+tenants (a collection mechanism of the same tax).
 -/
 
 namespace MrGlobal
@@ -30,6 +30,36 @@ def mrFonciere : LocalTax :=
     ratioNum := 80, ratioDen := 100,
     minNum := 3, maxNum := 10,
     statute := "CGI art. 159, 161, 162 (rental value less 20 %), 165 (rate voted by the Conseil Municipal, 3 %-10 %) [text version: CGI version officielle janvier 2023]" }
+
+def roundFonciere (g : CanonGlobal) (items : List LocalItem) (ch : Charge) : Charge :=
+  if ch.tax != mrFonciere.name then ch else
+  match items.find? (fun item => item.event == ch.event) with
+  | none => ch
+  | some item =>
+    match mrFonciere.resolve g item with
+    | .rate rate _ =>
+      let relieved := divR .down item.relieved 10 * 10
+      let gross := mrFonciere.amountAt { item with relieved } rate
+      { ch with relieved, gross, due := gross - ch.credit,
+                statute := ch.statute ++ "; CGI art. 164 : « la base d’imposition est arrondie à la dizaine d’Ouguiya inférieure »" }
+    | _ => ch
+
+def withFonciereRounding (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map fun family =>
+      if family.name == "local taxes at the municipality's rate" then
+        { family with run := fun args g prior =>
+            let items := mrFonciere.items g
+            (family.run args g prior).map (roundFonciere g items) }
+      else family }
+
+def withDatedFonciereRounding (m : DatedModel) : DatedModel :=
+  { m with base := withFonciereRounding m.base, years := m.years.map fun model =>
+      let rounded := withFonciereRounding model
+      if model.families.any (·.name == "local taxes at the municipality's rate") then
+        { rounded with unsupported := fun args g =>
+            let prior := model.unsupported args g
+            prior ++ (mrFonciere.unknown g).filter (fun note => !prior.contains note) }
+      else rounded }
 
 def mrT (s : String) : CanonGlobal :=
   match Json.parse s with

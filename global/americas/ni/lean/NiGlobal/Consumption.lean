@@ -37,7 +37,6 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.consumption.any fun s => s.good == .education || s.good == .health || s.good == .transport || s.good == .rent || s.good == .financial || s.good == .insurance || s.good == .electricity || s.good == .water) "IVA services exemptions (Ley 822 Título III Cap. V, as amended by Ley 987) not read: services taxed at 15 %"
-  ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic || s.good == .petrol || s.good == .diesel) "ISC (Ley 822 art. 151, Anexos I-III as amended by Ley 987) not read: not charged"
   ++ when (!g.consumption.isEmpty) "food read as the basic foods of art. 127 num. 4-7 (exempt); other food is taxed at 15 %"
 
 #guard vat.embedded { good := .clothing, amount := 1150 } == 150

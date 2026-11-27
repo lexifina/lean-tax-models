@@ -13,7 +13,7 @@ namespace GnGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 def cfuHome26 : Family :=
-  { (R4.propertyAnnualFamily "Contribution foncière unique, owner-occupied housing (2 % of annual rental value)" 200 [.home]
+  GnGlobal.supportedPropertyFamily { (R4.propertyAnnualFamily "Contribution foncière unique, owner-occupied housing (2 % of annual rental value)" 200 [.home]
       "CGI art. 265 as stated by the DGI Précis fiscal 2026 (10.4.2026) s. 4.1.3: owner-occupied housing 2 % of the real annual rental value (amending act not identified)") with
     name := "4100 Contribution foncière unique, owner-occupied housing (5 % of annual rental value)" }
 
@@ -23,6 +23,13 @@ def cfuHome26 : Family :=
 /-- 2026 notes: the IS and IMF notes of the 2025 family (`GnGlobal.corporateNotes`) and the VAT exemption not modelled. -/
 def notes26 (g : CanonGlobal) : List String :=
   GnGlobal.corporateNotes g ++
+  GnGlobal.otherNotes g ++
+  GnGlobal.capitalNotes g ++
+  GnGlobal.companyConsumptionNotes g ++
+  GnGlobal.socialNotes g ++
+  GnGlobal.propertyNotes g ++
+  (if (consumptionX g).any (fun (s,x) => GnGlobal.unpricedDeclaredExcise2026 g s x)
+   then ["Excise: declared domestic factory value outside the sourced 2026 period or invalid; not computed"] else []) ++
   (if g.consumption.isEmpty then [] else
     ["VAT: the LFR 2025 exempts the import and sale of new vehicles, new parts and accessories and some electrical equipment (approved importers, certificates of origin): not modelled (no new-vehicle purchase kind)"])
 

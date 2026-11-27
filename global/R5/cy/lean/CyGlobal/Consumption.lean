@@ -73,19 +73,28 @@ def cigaretteCharges2025 (g : CanonGlobal) : List Charge :=
       (fun _ => max ordinary minimum) (event := "cigarettes") (bearer := .consumer)
       (statute := "Law91(I)/2004article82,ThirdSchedule1:1.10EURper20+34percentmaximumretail,minimum2.43EURper20; https://www.mof.gov.cy/mof/customs/customs.nsf/5AE2EEE62C78131FC2257D030039E23F/$file/Nomos%20F%20K%2091(I).2004%20enopoiimeno%2020260810.pdf")
 
+/-- VAT Law 95(I)/2000, First Schedule Part I para. 9: "ο Έφορος, αν το
+ζητήσει γραπτώς ... προβαίνει στην εγγραφή". The flag states actual VAT
+registration; the input does not specify its effective date within the year. -/
+def businessVat (v : Vat) (co : Company) (statute : String) : Charge :=
+  let applied := if co.flags.contains "vatRegistered" then { v with threshold := -1 } else v
+  applied.businessCharge co statute
+
 def consumption : Family :=
   { name := "5111 ΦΠΑ, 5121 ειδικοί φόροι κατανάλωσης", covers := [.vat, .excise],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
         [fpa.basketCharge g.consumption "VAT Law 95(Ι)/2000 art. 17 (19 %), 18 (5 %), 18Α (9 %), 18Β (3 %); Seventh Schedule"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-            [fpa.businessCharge g.company "VAT Law 95(Ι)/2000 art. 17, First Schedule (€15.600)"] else [])
+            [businessVat fpa g.company "VAT Law 95(Ι)/2000 art. 17, First Schedule (€15.600)"] else [])
       ++ efk.charges (g.consumption.filter (fun s => s.good != .cigarettes)) ++ cigaretteCharges2025 g }
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if g.consumption.any (·.good == .medicines) then ["medicines: no schedule entry found in the text read; taxed at 19 %"] else [])
   ++ (if g.consumption.any (·.good == .transport) then ["transport taken at 5 % (urban and rural buses); taxis are 9 %, other transport 19 %"] else [])
   ++ (if g.consumption.any (·.good == .tobaccoOther) then ["excise on cigars, fine-cut and heated tobacco (Third Schedule 2-5) is per kilogram: not computed"] else [])
+  ++ (if g.entity == .company && g.company.flags.contains "vatRegistered" then
+    ["VAT Law First Schedule Part I para. 9: registration effective date is not an input; vatRegistered applies for the tax year"] else [])
 
 #guard fpa.embedded { good := .other, amount := 11900 } == 1900
 #guard fpa.embedded { good := .food, amount := 10500 } == 500

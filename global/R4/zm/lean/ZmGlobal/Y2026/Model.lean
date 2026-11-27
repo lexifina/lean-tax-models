@@ -32,39 +32,54 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Value Added Tax" =>
-    .same "VAT Act Cap. 331 standard rate 16 %: VAT (Amendment) Act No. 19 of 2025 (in operation 1.1.2026) amends only s. 19 (remission of irrecoverable tax); Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813; 2025 caps: B)"
+  | "5111 Value Added Tax" => .replace [ZmGlobal.Y2026.vat26]
+  | "5126 Insurance Premium Levy (5 % of insurance premiums)" =>
+    .same "Insurance Premium Levy Act No. 21 of 2015 s. 4 (1)-(2) as amended by Act No. 15 of 2017 s. 2 (reinsurance excluded), Act No. 47 of 2021 s. 2 (5 % levy from 1.1.2022) and Act No. 28 of 2024 (electronic invoicing only); no 2025-2026 amendment on Parliament of Zambia Acts index (A)"
+  | "5126 Insurance Premium Levy on insurance policy documents (5 %)" =>
+    .same "Insurance Premium Levy Act No. 21 of 2015 s. 4 (1)-(2) as amended by Acts 15/2017, 47/2021 (5 %) & 28/2024; unchanged in 2026"
+  | "5126 Tourism Levy (1.5 % on accommodation services)" =>
+    .same "Tourism and Hospitality Act No. 13 of 2015 s. 64 (3) & Tourism and Hospitality (Tourism Levy) Regulations, 2016 (SI 56 of 2016), verified in ZRA Tourism Levy Guide (2026-06-25); Act No. 63 of 2026 amends Board composition only; 1.5 % unchanged in 2026 (A/B)"
   | "1200 Corporate income tax" =>
-    .same "ITA Cap. 323 Charging Schedule para 3 (30 %) and para 6-7 non-resident rates (20 %) not amended by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 (in operation 1.1.2026; it changes para 5 (e) rental turnover rates, adds 5 (m), deletes s. 82A (1) (g), whose text is not held); Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813: B)"
-  | "4400 Property Transfer Tax on land and buildings (5 % of the realised value, charged on the transferor)" =>
-    .same "Property Transfer Tax Act Cap. 340 rate 5 %: Property Transfer Tax (Amendment) Act No. 21 of 2025 (in operation 1.1.2026) amends only s. 5 (2B) and s. 6 (1) (h); Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813: B)"
+    .replace [ZmGlobal.corporate26] -- 30 % CIT, 30 % EBITDA ILR, 50 % loss cap & 20 % non-resident WHT unchanged in 2026; Turnover Tax (Ninth Schedule Part II, company.turnoverRegime = true) exempt threshold raised from K12 000 to K30 000 by Act No. 17 of 2025 s. 16 (b)
+  | "4400 Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)" =>
+    .same "Property Transfer Tax Act Cap. 340 s. 4 (2) (d) rate 8 % (as amended by Act No. 27 of 2024 s. 3, in operation 1.1.2025): unchanged by Property Transfer Tax (Amendment) Act No. 21 of 2025 (in operation 1.1.2026, amends only s. 5 (2B) and s. 6 (1) (h)); Acts of 2026 Nos. 1-74 list no PTT amendment (A)"
+  | "4400 Property Transfer Tax on unlisted Zambian shares (8 % of realised value, transferor)" =>
+    .same "Property Transfer Tax Act Cap. 340 s. 4 (2) (e) rate 8 % on unlisted domestic shares (Act No. 27 of 2024 s. 3; LuSE-listed shares exempt per ZRA Tax Info 2026): unchanged for 2026 by Act No. 21 of 2025 (amends s. 5 (2B) 3-year group reorganisation & s. 6 (1) (h) share surrender/forfeiture only) (A)"
+  | "1100 Withholding tax on winnings from gaming, lotteries and betting (15 %, 2025)" =>
+    .replace [] -- Abolished effective 1 Jan 2026 by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 12 ("Section 82A (1) of the principal Act is amended by the deletion of paragraph (g).")
+  | "5126 Gambling and betting operator tax (Ninth Schedule Part III, 15 %)" =>
+    .same "Income Tax Act Cap. 323 Ninth Schedule Part III as substituted by Act No. 17 of 2025 s. 16 (c) (in operation 1 Jan 2026): brick-and-mortar lottery (15 % of net proceeds) and betting (15 % of gross takings) unchanged in 2026 (online gaming removed from Ninth Schedule Part III) (A)"
+  | "5121 Betting services excise duty (10 % on stakes, from 19 Aug 2025)" =>
+    .replace [ZmGlobal.bettingExcise26]
   | "1100 Withholding tax on dividends received by resident individuals (15 %, final)" =>
     .same "ITA Cap. 323 Charging Schedule dividend rate 15 % not amended by Act No. 17 of 2025 (in operation 1.1.2026); Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813: B)"
   | "5121 Excise duty (Customs and Excise Act, Second Schedule)" => .replace ZmGlobal.Y2026.exciseFamilies26
+  | "5121 Airtime / electronic communications excise (flows)" =>
+    .same "Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1 (0000.11-19: 17.5 %; Act 47/2016; confirmed verbatim in ZRA 2026 Customs Tariff Book p. 542; unchanged by Act No. 18 of 2025) (A)"
   | "5200 Carbon emission surtax on motor vehicles (annual, by engine capacity)" =>
-    .same "Customs and Excise (Amendment) Act No. 25 of 2022 schedule (fee units by engine capacity) not touched by Acts No. 11 of 2025 (19.8.2025) and No. 18 of 2025 (30.12.2025, for 2026: import surtax and duty rows only); fee unit K0.40 (SI 25 of 2024), no later fee-unit SI held (zm 12)"
+    .same "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part II (A) (Act No. 25 of 2022 s. 13 & App. III: Motor Cycles 616, 0-1500cc 616, 1501-2000cc 1232, 2001-3000cc 1760, >3000cc 2420 fee units; verified unchanged by Acts 25/2023, 24/2024, 11/2025, 18/2025 and confirmed verbatim in ZRA 2026 Customs Tariff Book p. 540); fee unit K0.40 (SI 25 of 2024), no subsequent fee-unit SI on ZambiaLII (A)"
   | "3000 Skills Development Levy (0,5 % of gross emoluments)" =>
     .same "Skills Development Levy Act: no amendment among the 2025-26 Acts screened"
   | "2200 NAPSA employer contribution (5 % up to the 2025 ceiling K34 164 a month)" => .replace [ZmGlobal.Y2026.napsa26]
   | "2200 National Health Insurance contribution, employer share (1 % of basic salary)" =>
-    .same "ZambiaLII (Laws.Africa point-in-time database) lists the National Health Insurance Act No. 2 of 2018 and the General Regulations SI 63 of 2019 each with only their original expression (2018-04-11, 2019-09-20) and no amending Act or SI under \"health insurance\" (read 23.11.2026; the act pages them ..."
-  | "5200 Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
-  | "5123 customs import duties" => .replace ((ZmGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
-          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+    .same "National Health Insurance Act No. 2 of 2018 s. 15 & SI 63 of 2019 reg. 9 / Third Schedule (1 % employer): National Health Insurance (Amendment) Act No. 25 of 2026 (sha256 515459cd...) amends Board composition (ss. 2, 6) only; 1 % rate unchanged in 2026 (A/B)"
+  | "5200 Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" =>
+    .same "Road Traffic Act 2002 s. 42 & Second Schedule as substituted by Road Traffic (Amendment) Act No. 49 of 2021 s. 2 (sha256 3a0cd37a...); Road Traffic (Amendment) Act No. 8 of 2022 (held zm_node10311) did not amend the Second Schedule; no 2023-2026 Road Traffic amendment Act on Parliament of Zambia Acts index or ZambiaLII (checked 2026-11-27); fee unit K0.40 per SI 25 of 2024, no later fee-unit SI (A)"
+  | "5123 customs import duties" =>
+    .same "Customs and Excise Act Cap. 322 First Schedule (37 WTO IDB 2025 HS lines in ZmGlobal.tariff): verified against Customs and Excise (Amendment) (No. 2) Act No. 18 of 2025 Appendix I (in operation 1.1.2026): none of the 37 modelled HS lines were amended for 2026 (8703 amendments affect only 8703.40/50/60/70 hybrid ambulances/prison vans/hearses, not 8703.23); Acts of 2026 list no Customs and Excise amendment (A/B)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (ZmGlobal.Y2026.Pit.k26.computeWith args c).toJson)
-      ("ITA Cap. 323 Charging Schedule para 2 (1) individual bands (0 % to 61,200; 20 % to 85,200; 30 % to 110,400; 37 % above) not amended by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 (assent 23.12.2025, in operation 1.1.2026) or Act No. 10 of 2025; Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813: A); NAPSA employee 5 % kept with the 2025 ceiling K34,164 a month (2026 ceiling notice not read, flagged: B); charge year = calendar 2026" ++ "; 2026 employee NAPSA ceiling K37 236 a month (B: PaySpace, Sage, PwC, secondary; Y2026/Pit.lean)"),
+      ("ITA Cap. 323 Charging Schedule para 2 (1) individual bands (0 % to 61,200; 20 % to 85,200; 30 % to 110,400; 37 % above) not amended by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 (assent 23.12.2025, in operation 1.1.2026) or Act No. 10 of 2025; Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813: A); charge year = calendar 2026; 2026 employee NAPSA ceiling K37 236 a month = 4 x NAE K9 309.00 per Zambia Government Gazette No. 7861 of 31 Dec 2025, SI Supplement p. 916 (held verbatim excerpt); Act 72 of 2026 verified Uncommenced on ZambiaLII 2026-11-27"),
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "PwC Zambia individual other taxes (Last reviewed 24.7.2026): Zambia does not have a net wealth/net worth tax (not levied in 2026, as in 2025); the only property tax is the property transfer tax." }],
+    absent := [{ oecd := .wealth, why := "ZRA Tax Information (2026-10-23) & PwC Zambia (24.7.2026): Zambia does not levy a net wealth tax in 2026 (as in 2025)." },
+               { oecd := .estate, why := "ZM: no estate, inheritance or gift tax in 2026 (Estate Duty (Repeal) Act, 1996 Cap. 334, verified current on ZambiaLII 2026-11-27; no estate/inheritance/gift tax Act in 2025-2026 Acts; ZRA Tax Information 2026 lists none)." }],
     notes := ["Zambia 2026: kernel 2.10.0 dated model; family statuses in ZmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => ZmGlobal.Y2026.exciseNotes26 g ++ ZmGlobal.corporateNotes g
-      ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" ZmGlobal.carbonTaxes g }
+    unsupported := fun args g => ZmGlobal.Y2026.exciseNotes26 g ++ flowNotes ZmGlobal.telecomFlowLevies g ++ recordLevyNotes ZmGlobal.insuranceDocLevies g ++ ZmGlobal.corporateNotes g ++ ZmGlobal.otherNotes g ++ ZmGlobal.socialNotes g ++ ZmGlobal.propertyNotes g ++ ZmGlobal.capitalNotes g }
 
 def model : GlobalModel := ZmGlobal.model.forYear plan
 

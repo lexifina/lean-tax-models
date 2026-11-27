@@ -37,14 +37,55 @@ def accisesUsd (r : FxRate) : List R4.Exc :=
     { good := .spirits, name := "Excise tax (spirits, imported)", perUnitNum := 150 * r.num, perUnitDen := 100 * r.den, imported := some true, statute := "Schedule (Dec 2024): spirits US$1.50 a litre, imported" ++ "; " ++ r.note },
     { good := .spirits, name := "Excise tax (spirits, local)", perUnitNum := 50 * r.num, perUnitDen := 100 * r.den, imported := some false, statute := "Schedule (Dec 2024): spirits US$0.50 a litre, local" ++ "; " ++ r.note } ]
 def exciseUsdGoods : List Good := [.beer, .spirits, .wine]
-def exciseUsd : Family :=
+def cigaretteLines (facts : CanonGlobal) : List Lean.Json :=
+  (arrField facts.raw "consumption").toList.filter fun line =>
+    let classified := strField line "exciseGood"
+    (if classified.isEmpty then strField line "good" else classified) == "cigarettes"
+
+def cigaretteQuantity (line : Lean.Json) : Except String Int :=
+  let quantity := intField line "quantity" (-1)
+  if boolField line "exciseExempt" then .ok 0
+  else if quantity < 0 then .error "cigarette quantity missing or unreadable"
+  else if boolField line "exciseTravellerPersonalUse" then
+    .error "traveller allowance requires an assessment for the whole personal import"
+  else .ok quantity
+
+def cigaretteStatute25 : String :=
+  "Liberia Revenue Code ss. 1105, 1107(f), 1108(a), 1110(a), Schedule 1 HS 2402.20: 'USD 0.40/stick of 20 cigarettes' (US$0.40 per pack of 20, confirmed by the current-rate column in the December 2025 Act)"
+
+def cigaretteCharges (cents : Int) (statute : String) (rate : FxRate) (facts : CanonGlobal) : List Charge :=
+  let basket := (cigaretteLines facts).filterMap fun line =>
+    match cigaretteQuantity line with
+    | .ok quantity => if quantity > 0 then
+        some ({ good := .cigarettes, amount := intField line "amount", quantity := quantity } : Spend)
+      else none
+    | .error _ => none
+  let cigaretteRate : R4.Exc := {
+    good := .cigarettes
+    name := "Excise tax (cigarettes)"
+    perUnitNum := cents * rate.num
+    perUnitDen := 100 * 20 * rate.den
+    statute := statute ++ "; " ++ rate.note }
+  R4.exciseCharges [cigaretteRate] basket
+
+def exciseUsdFamily (alcohol : FxRate → List R4.Exc) (cents : Int) (statute : String) : Family :=
   { name := "5121 Excise tax (US$ duties)", covers := [.excise],
-    run := fun a g p => match fxFor g "USD" none with
-      | some r => (R4.exciseFamily "Excise tax (US$ duties)" (accisesUsd r)).run a g p
+    run := fun _ facts _ => match fxFor facts "USD" none with
+      | some rate => R4.exciseCharges (alcohol rate) facts.consumption (strList facts.raw "importedGoods")
+          ++ cigaretteCharges cents statute rate facts
       | none => [] }
+
+def exciseUsd : Family := exciseUsdFamily accisesUsd 40 cigaretteStatute25
+
 def exciseUsdNotes (g : CanonGlobal) : List String :=
-  if (fxFor g "USD" none).isNone && g.consumption.any (fun s => exciseUsdGoods.contains s.good)
-  then [fxUnknownLine "5121" "Excise tax" "USD"] else []
+  let lines := (cigaretteLines g).map cigaretteQuantity
+  let usesUsd := g.consumption.any (fun spend => exciseUsdGoods.contains spend.good) ||
+    lines.any (fun result => match result with | .ok quantity => decide (quantity > 0) | .error _ => false)
+  let missingFx := if (fxFor g "USD" none).isNone && usesUsd
+    then [fxUnknownLine "5121" "Excise tax" "USD"] else []
+  missingFx ++ lines.filterMap (fun result => match result with
+    | .error reason => some ("5121 Excise tax (cigarettes): not computed: " ++ reason)
+    | .ok _ => none)
 def usdTestRate0 : FxRate := { currency := "USD", num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
 #guard (R4.exciseCharges (accisesUsd usdTestRate0) [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [55]
 def usdTestRate1 : FxRate := { currency := "USD", num := 18500, den := 100, source := "test rate", date := "2025-07-01" }

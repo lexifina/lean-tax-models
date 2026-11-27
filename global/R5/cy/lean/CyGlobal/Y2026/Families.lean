@@ -7,7 +7,7 @@ import TaxKernel.Global2.MultiYear
   entry 2). Withholding on royalties paid to non-residents: not read.
 * SDC Law 117(I)/2002 art. 3 (1) (α) as replaced by Law 245(I)/2025 from 1 January 2026: dividends 5 % (17 % stays for
   six years on distributions of profits of years before 2026: an income line carries no profit year, so 5 % is
-  applied and the case noted). SDC on interest and rents and the capital gains tax: not read for 2026.
+  applied and the case noted). SDC interest is charged under art. 3Β; the current 2026 consolidation has no rent SDC charge. Extra interest income remains uncomputed.
 -/
 
 namespace CyGlobal.Y2026
@@ -23,16 +23,21 @@ def whtNonResident26 : Wht :=
     rules := (CyGlobal.whtNonResident.rules.filter (fun r => r.kind == .royalty || r.kind == .services)).map fun r =>
       { r with statute := r.statute ++ (if r.kind == .services then "; carried forward, 2026 unverified" else "; 2026: unchanged in the ITL consolidation of 30.10.2026") } }
 
-/-- Employer contributions 2026 (secondary only: B): SI 8,8 % up to €68.904 a year (KPMG Cyprus
-1.2026: €5.742 a month = 13/3 × €1.325 a week; the Council of Ministers decree was not read; 2025: €66.612); GHS 2,90 % up
-to €180.000 as in 2025 (same secondary sources). -/
+/-- Employer contributions 2026: the applied SI rate is 8,8 % as in the existing model; this edit only
+corrects the ceiling source. The Social Insurance Department employer notice of December 2025, under Contributions
+Regulations 8(1)-(2) and Social Insurance Law art. 20, says "Ανώτατο όριο για μηνιαίους εργοδοτούμενους: €5.742
+από 1/1/2026" and "Ανώτατο όριο για εβδομαδιαίους εργοδοτούμενους: €1.325 από 5/1/2026". The annual proxy
+for evenly paid monthly wages is 12 × €5.742 = €68.904; 52 weekly ceilings total €68.900. Pay frequency and
+irregular payment weeks are not inputs. GHS employer 2,90 % applies to each employee wage without the personal €180.000 cap (GHS Law art. 19(1)(β), (4)(α); held CyLaw text and SHA256 in CyGlobal/Social.lean).
+Official URL: https://www.mlsi.gov.cy/mlsi/sid/sidv2.nsf/All/8477F2B7998AD8F1C2258D6800300FC5?OpenDocument
+Held body SHA256 6c2322d943ac8f058d3b02cb06ffe6e50086dbba8bacacb5f694efce308954ba. -/
 def siCeiling26 : Int := 68904
 
 def social26 : Family :=
   { CyGlobal.social with
     run := fun _ g _ =>
-      employerOn "Κοινωνικές Ασφαλίσεις (εργοδότης)" "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed); 2026: maximum insurable earnings €68.904 a year (€5.742 a month, KPMG 1.2026; decree not read)" 880 siCeiling26 g
-      ++ employerOn "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %); 2026: rate and €180.000 cap unchanged (secondary)" 290 (CYTax.gesyCap / 100) g }
+      CyGlobal.employerSocialInsurance "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed); Contributions Regulations 8(1)-(2), SIL art. 20; SID December 2025 notice: €5.742 monthly from 1.1.2026, €1.325 weekly from 5.1.2026; €68.904 is the evenly monthly annual proxy" 880 siCeiling26 g
+      ++ employerOn "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer); 2026" 290 (-1) g }
 
 def corporate26 : Family :=
   corpFamily "1200 εταιρικός φόρος" (fun _ => eft26) (fun _ => "ITL 118(Ι)/2002 s. 29(2) and Second Schedule para (2) as amended by Law 244(I)/2025 (15 % from tax year 2026), s. 8(20) (dividends exempt)") whtNonResident26
@@ -65,7 +70,10 @@ def capital26 : Family :=
       -- NVG (2026-11-25): dividends of a Cypriot company paid to 31.12.2031 out of profits of tax years up to 2025 keep
       -- 17 % (transitional rule of the 2026 reform; EY Global Tax Alert 2026-0140); the household says how much of its
       -- dividends that is (`dividendsFromPre2026Profits`, absent = none)
-      let pre := min (pos div) (pos ((g.household.int? "dividendsFromPre2026Profits").getD 0))
+      -- SDC Law art. 3(1)(α)(ii): "από εταιρεία κάτοικο της Δημοκρατίας".
+      -- Bound the transitional amount by domestic-source dividends.
+      let domesticDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (·.amount))
+      let pre := min (pos domesticDiv) (pos ((g.household.int? "dividendsFromPre2026Profits").getD 0))
       if dom && div ≠ 0 then
         (if div - pre ≠ 0 then
         [charge .pit "Έκτακτη εισφορά για την άμυνα (μερίσματα)" (div - pre) pos (fun x => divR .down (500 * x) BP) (event := "dividends")
@@ -80,13 +88,18 @@ def capitalFamilies26 : List Family := [capital26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.entity == .company then ["Φόρος παρακράτησης (μη κάτοικοι) on dividends and interest (SDC s. 3(2) (a1), (b1)): 2026 not modelled (incomplete)"] else [])
-  ++ (if g.entity != .company && (CyGlobal.incomesOf g .interest ≠ 0 || CyGlobal.incomesOf g .rent ≠ 0) then
-    ["Έκτακτη εισφορά για την άμυνα (τόκοι, ενοίκια): 2026 not modelled (incomplete)"] else [])
+  ++ (if g.entity == .company && (g.company.dividendsReceived ≠ 0 || CyGlobal.incomesOf g .dividend ≠ 0) then
+    ["SDC on company dividends: conditional domestic and foreign receipts are uncomputed (Law 117(I)/2002 art. 3(1)(β),(γ))"] else [])
+  ++ (if g.entity != .company && (g.household.adults.any (fun x => x.selfEmployment > 0) ||
+      g.incomes.any (fun x => x.kind == .selfEmployment && x.amount > 0)) then
+    ["HRDA fee for self-employed from 6 April 2026: insurable-earnings ceiling and earning period not computed (Κ.Δ.Π. 128/2026 regs. 5(3), 11)"] else [])
+  ++ (if g.entity != .company && CyGlobal.incomesOf g .interest ≠ 0 then
+    ["SDC on extra interest income: 2026 not modelled (art. 3Β)"] else [])
   ++ (if g.entity != .company && CyGlobal.incomesOf g .dividend ≠ 0 then
     ["SDC on dividends: 5 %; distributions of pre-2026 profits stay at 17 % for six years: only the amount given in dividendsFromPre2026Profits is charged at 17 %"] else [])
   ++ (if g.entity != .company && g.disposals.any (·.kind.isRealEstate) then ["CGT 2026: the lifetime exemption taken as unused; cost indexation (s. 6) not applied; the €50.000 for a farmer's agricultural land (s. 5(1)) not applied (occupation not an input); a main home taken as meeting s. 5(2) (five years' own use, up to 1,5 dekar)"] else [])
   ++ (if g.entity != .company && g.disposals.any (·.kind.isShares) then ["gains on shares are outside CGT unless the company holds Cypriot immovable property (s. 2): not computed; s. 5(3A) (2026: listed on a non-regulated market, €50.000 a year) not computed"] else [])
-  ++ ["PIT 2026 (1.x copy): dependant and child reliefs of the 2026 reform and the SDC on interest / rent inside the 1.x line not re-read"]
+  ++ ["PIT 2026 (1.x copy): dependant and child reliefs of the 2026 reform not re-read"]
 
 /- Guards: CIT 15 % on 1 000 000 (12,5 % in 2025); SDC on 10 000 of dividends 500 (1 700). The PIT: 60 000 of wages
 taxed on the 2026 scale gives less tax than the 2025 line (the bands are wider). -/

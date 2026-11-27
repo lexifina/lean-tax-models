@@ -29,7 +29,10 @@ def gift : InheritanceTax :=
     classOf := fun r => match r with | .spouse => 0 | .child | .grandchild | .parent => 1 | .unrelated => 3 | _ => 2,
     classes := [{ allowance := 600000000, sched := rates }, { allowance := 50000000, sched := rates },
                 { allowance := 10000000, sched := rates }, { allowance := 0, sched := rates }] }
-/-- Dated Act20777, effective2025-03-14, arts53/55/56/26/57/68/69.
+/-- Dated Act20777, effective2025-03-14, and Act21065, effective2026-01-02, arts53/55/56/26/57/68/69.
+Both official texts and hashes: owners/KR/sources/gift_law6.json.
+The legacy function/key spelling is retained; neutral giftFacts and giftFacts2026
+accept the same complete factual profile on the appropriate year, without changing figures.
 https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=269799&efYd=20250314&chrClsCd=010202
 One ordinary resident cash gift, no earlier gifts, used deductions, fees or
 other reliefs. Legal minority and return status are supplied explicitly.
@@ -37,11 +40,14 @@ The nearest descendant's death qualifies the art57 exception as stated.
 Whole-KRW presentation uses down rounding; statutory fractional rounding
 is not established here. The registered integer-value grid does not test it. -/
 def statedCashGift25 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity == .household && g.transfers.length == 1 &&
+  (g.year == 2025 || g.year == 2026) && g.entity == .household && g.transfers.length == 1 &&
     g.transfers.all (fun t => t.kind == .gift && t.prior.isEmpty && 0 <= t.statutoryValue &&
       [.child, .grandchild, .parent, .spouse, .sibling, .unrelated].contains t.relation) &&
     let raw := (arrField g.raw "transfers").getD 0 Lean.Json.null
-    strField raw "giftFacts2025" == "ordinary_resident_cash" &&
+    let neutral := strField raw "giftFacts"
+    let yearly := strField raw (if g.year == 2026 then "giftFacts2026" else "giftFacts2025")
+    let facts := if !neutral.isEmpty then neutral else if !yearly.isEmpty then yearly else strField raw "giftFacts2025"
+    facts == "ordinary_resident_cash" &&
       ["minor", "adult"].contains (strField raw "giftRecipientMinorStatus") &&
       ["timely", "credit_not_claimed"].contains (strField raw "giftReturnStatus") &&
       intField raw "giftDeductionsPreviouslyUsed" (-1) == 0 &&
@@ -74,13 +80,58 @@ def cashGiftCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.map fun t => charge .estate gift.name t.statutoryValue
     (fun v => pos (v - cashGiftAllowance25 t raw))
     (fun _ => cashGiftTax25 t raw) (event := "gift 1")
-    (statute := "상증법 dated2025 arts53/55/56/26/57/68/69; stated complete resident cash-gift facts")
+    (statute := s!"상증법 dated{g.year} arts53/55/56/26/57/68/69; stated complete resident cash-gift facts")
+
+/-- Ordinary gifts: Act20777 (2025) and Act21065 (2026), arts53(2),55(2).
+"미성년자가 직계존속으로부터 증여를 받은 경우에는 2천만원";
+"과세표준이 50만원 미만이면 증여세를 부과하지 아니한다".
+Civil Act4 (both dated texts): "사람은 19세로 성년에 이르게 된다";
+art826-2: "미성년자가 혼인을 한 때에는 성년자로 본다".
+Source URLs, original extracts, versions and hashes: owners/KR/GIFT_LAW.md.
+Age is the recipient's supplied completed age at transfer. Marriage/deemed adulthood
+can be stated by giftRecipientMarried or giftRecipientMinorStatus=adult.
+No earlier gifts: apply the ordinary age-dependent deduction without a confirmation
+flag. Earlier gifts retain the existing calculation; historical assessed tax and
+deduction use are not reconstructed from the recipient's current age. -/
+def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
+  let ts := g.transfers.filter (·.kind == .gift)
+  let rs := ((arrField g.raw "transfers").toList).filter fun j => strField j "kind" == "gift"
+  ts.zipIdx.flatMap fun (t, i) =>
+    let raw := rs[i]?.getD Lean.Json.null
+    let marriedAdult := boolField g.household.raw "married" &&
+      (match g.household.adults[t.person]? with
+        | some a => a.age == t.recipientAge
+        | none => false)
+    let minor := t.prior.isEmpty && (t.relation == .child || t.relation == .grandchild) &&
+      t.recipientAge < 19 && !marriedAdult && !boolField raw "giftRecipientMarried" &&
+      strField raw "giftRecipientMinorStatus" != "adult"
+    let it := if minor then { gift with extraAllowance := fun _ => -30000000 } else gift
+    (it.charges [t] "상증법 arts. 53, 56").map fun c =>
+      let c := { c with event := s!"gift {i + 1}" }
+      let c := if minor then { c with statute := c.statute ++ "; 제53조 제2호: minor ascendant-gift deduction 2천만원; 민법 제4조ㆍ제826조의2" } else c
+      let c := if c.relieved < 500000 && c.gross > 0 then
+        { c with
+          gross := 0,
+          credit := 0,
+          due := 0,
+          statute := c.statute ++ "; 제55조 제2항: 과세표준이 50만원 미만" }
+        else c
+      -- Act57(1), BOTH2025/2026: "100분의30 ... 미성년자 ... 20억원을 초과 ... 100분의40".
+      -- Decree46-3: with no prior gifts, the numerator is the whole gift and prior surcharge is zero.
+      if t.prior.isEmpty && t.relation == .grandchild && !boolField raw "giftParentDeceased" && c.gross > 0 then
+        let rate := if minor && t.statutoryValue > 2000000000 then 40 else 30
+        let addition := divR .down (c.gross * rate) 100
+        { c with
+          gross := c.gross + addition,
+          due := c.due + addition,
+          statute := c.statute ++ "; 제57조 제1항, 시행령 제46조의3: ordinary non-child descendant gift; nearest-child death exception not stated; no prior gifts" }
+      else c
 
 def inhF : Family :=
   { name := "4300 상속세·증여세", covers := [.estate],
     run := fun _ g _ => inh.charges (g.transfers.filter (·.kind == .inheritance)) "상증법 arts. 19, 21, 26"
       ++ (if statedCashGift25 g then cashGiftCharges25 g else
-        gift.charges (g.transfers.filter (·.kind == .gift)) "상증법 arts. 53, 56") }
+        ordinaryGiftCharges g) }
 
 def families : List Family := [inhF]
 
@@ -94,7 +145,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["resident cash gift: stated legal minority, parent-deceased exception and return status; arts53/55/56/26/57/69 applied; prior gifts, used deductions, other reliefs/credits require further facts; whole-KRW presentation rounding not independently validated"]
   else
   (if g.transfers.any (fun t => t.kind == .inheritance) then [if (arrField g.raw "transfers").toList.any (fun j => intField j "qualifyingHomeValue" > 0) then "inheritance tax per acquirer on the acquirer's value (the estate-based total and shares and financial-asset deduction not modelled)" else "inheritance tax per acquirer on the acquirer's value (the estate-based total and shares, financial-asset and cohabiting-home deductions not modelled)"] else [])
-  ++ (if g.transfers.any (fun t => t.relation == .grandchild) then ["generation-skipping surcharge (art. 27, 57: 30 %/40 %) and minors' 2천만 deduction not modelled"] else [])
+  ++ (if g.transfers.any (fun t => t.relation == .grandchild && (t.kind == .inheritance || !t.prior.isEmpty)) then ["generation-skipping surcharge on inheritance/prior gifts (art. 27, 57: 30 %/40 %) needs estate shares/historical surcharge; minor deduction on prior gifts needs historical deduction and tax facts"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .inheritance && t.relation == .spouse) then ["spouse deduction (art. 19 (1)): the amount received, 5억 to 30억; the legal-share limit (co-heirs not in the entity) and the art. 19 (2) division deadline taken as met"] else [])
   ++ (if !g.transfers.isEmpty then ["신고세액공제 3 % (art. 69) not applied: it needs a return filed by the art. 67 / 68 deadline"] else [])
 

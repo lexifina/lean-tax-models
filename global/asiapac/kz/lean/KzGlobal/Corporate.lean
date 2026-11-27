@@ -43,7 +43,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if g.company.dividendsReceived ≠ 0 then ["dividends received: art. 288 exemption not modelled (they stay in the profit)"] else [])
+  (if g.company.dividendsReceived ≠ 0 then ["dividend exclusion modelled for the ordinary KZ-resident-company case under 2025 Tax Code art. 241(1)(1) and 2026 Tax Code art. 255(1)(1); the exception for dividends received by a nonresident permanent establishment (2025 art. 241(2)(3), 645(9)(3); 2026 art. 255(1)(1), 681(7)) is not modelled because recipient residency, permanent-establishment, listing and trading inputs are absent"] else [])
   ++ (if g.company.debt ≠ 0 then ["thin capitalisation (art. 246) not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["art. 646 (2) tax-haven rate 20 % and (4) the three-year dividend exemption not modelled"] else [])
 

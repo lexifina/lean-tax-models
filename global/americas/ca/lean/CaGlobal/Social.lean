@@ -77,20 +77,30 @@ def ehtF : Family :=
 1997 s. 81: the Board sets the premium rates). wsib.ca 2025 premium rates (secondary): the average premium
 rate "$1.25 per $100 of insurable payroll", on each insurable earnings up to the maximum insurable earnings
 "$117,000"; for a household's wages the employer's class (A to P, 0.18 to 3.52 per $100) is not an input, so the
-average rate is charged, without experience adjustment. Rounded down to whole dollars. -/
+average rate is available only when --ca-wsib-average-reference is selected, without experience adjustment. The default leaves the actual assessment unpriced. Rounded down to whole dollars. -/
 def wsib (rateBp cap w : Int) : Int := divR .down (rateBp * min (pos w) cap) BP
 
 def wsibFor (rateBp cap : Int) (st : String) : Family :=
   { name := "2200 WSIB premiums", covers := [.sscEmployer],
-    run := fun _ g _ => if g.entity == .company then [] else
+    run := fun args g _ => if g.entity == .company || !(args.contains "--ca-wsib-average-reference") then [] else
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
         flatCharge .sscEmployer "WSIB premium (Ontario)" (wsib rateBp cap a.wages) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st) (base := min (pos a.wages) cap) }
 
 def wsibF : Family := wsibFor 125 117000 "WSIA 1997 s. 81; WSIB 2025 premium rates: average $1.25 per $100 of insurable earnings to $117,000 (secondary)"
 
-def wsibNote (y : String) (g : CanonGlobal) : List String :=
-  when (g.entity != .company && g.household.adults.any (·.wages > 0)) s!"2200 WSIB premiums {y}: the average rate is charged (the employer's class and experience adjustment are not inputs; employers outside Schedule 1 or 2 pay none)"
+/-- Ontario WSIA81(3)-(5),82-83,87(1),88(1): annual employer-specific rate/method.
+Official e-Laws consolidation2026-11-23, unchanged provisions in2025/2026:
+https://www.ontario.ca/laws/statute/97w16; rawSHA256
+ ea89269828bd94cf1796843107e37a600ced8ca94ad31ef3cb6ae0501046ffb5.
+"The rates may vary for each individual industry or plant"; "in accordance with the notice".
+WSIB2025/2026 annual pages call their rates "average" and state that the individual
+rate reflects experience. URLs/hashes/conditions: owners/CA/wsib_scope.json. -/
+def wsibNote (y : String) (args : List String) (g : CanonGlobal) : List String :=
+  when (g.entity != .company && g.household.adults.any (·.wages > 0))
+    (if args.contains "--ca-wsib-average-reference" then
+      s!"2200 WSIB premiums {y}: explicitly selected average-premium reference; employer coverage, class and experience assessment are not inputs, so this is not the employer's statutory liability"
+     else s!"2200 WSIB premiums {y}: actual assessment unpriced; WSIA81,82-83,87-88 require employer coverage and annual rate/method facts. The average-premium reference requires --ca-wsib-average-reference (incomplete)")
 
 def families : List Family := [sscF, ehtF, wsibF]
 
@@ -99,11 +109,11 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.payroll > 0 && (g.year != 2025 || g.company.employees == 0)) "company: employer CPP/EI on its payroll need per-employee earnings: not computed (household lines carry them)"
   ++ when (g.year == 2025 && g.entity == .company && g.company.payroll > 0 && g.company.employees > 0) "company CPP/EI: equal annual earnings per employee; all full-year ordinarily insured adults aged 18-64 in Ontario. Unequal pay, pension elections, partial years, exempt employment and reduced EI premium plans are not represented; WSIB is not computed for companies."
   ++ when (g.entity != .company && g.household.adults.any (·.wages > 0)) "Ontario EHT on a household's wages: the employer's total payroll is not known: not charged"
-  ++ wsibNote "2025" g
+  ++ wsibNote "2025" args g
 
 #guard eht 900000 == 0
 #guard eht 3000000 == 39000

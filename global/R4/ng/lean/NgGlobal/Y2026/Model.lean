@@ -58,8 +58,6 @@ def familyYear (n : String) : FamilyYear :=
     .same "ITF Act (1 % of payroll) neither repealed (NTA 2025 s. 195) nor amended (s. 196); other 2025-26 acts not checked"
   | "2200 Employees' Compensation Fund (NSITF), employer contribution (1 % of monthly payroll)" =>
     .same "Employees' Compensation Act not in the NTA 2025 s. 195 / 196 lists; other 2025-26 acts not checked"
-  | "2200 National Health Insurance Authority contribution (employer)" =>
-    .same "NHIA FAQ (nhia.gov.ng/faq, fetched 2026-11-22): employer 10 % of basic salary / 3.25 % consolidated, as in 2025; NHIA Act 2022 not in the NTA 2025 s. 195 / 196 lists (research entry 10)"
   | "5111 Value Added Tax" =>
     .same "Nigeria Tax Act 2025 s. 147: VAT 'at the rate of 7.5%' on all taxable supplies from 2026-01-01 (VAT Act Cap. V1 repealed, s. 195 (j)); the 2025 family applies the standard rate only, as before (read s. 147 in the gazette print)"
   | "1100 Withholding tax on dividends received by individuals (10 %, final)" =>
@@ -80,7 +78,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Police Trust Fund duration: Act5/2025 section2 extends PrincipalAct section2(2) from six to twelve years, commencement16July2025, officialNASSgazette read. Companyrate/base and subsequent2026 changes: carried forward, 2026 unverified", "Nigeria 2026: kernel 2.10.0 dated model; family statuses in NgGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => NgGlobal.F3Company5.notes26 g ++ [] ++ Corporate.unsupported g }
+    unsupported := fun args g => NgGlobal.F3Company5.notes26 g ++ NgGlobal.nhiaNotes g ++ Corporate.unsupported g }
 
 def model : GlobalModel := NgGlobal.model.forYear plan
 

@@ -7,7 +7,21 @@ The existing model cites Property Tax Act 1960 s. 9 (1). Singapore Statutes Onli
 
 Owner-occupied residential annual-value rates are 0% on the first S$12,000; 4% on the next S$28,000; then 6%, 10%, 14%, 20%, 26%, and 32% across the published bands. Non-owner residential rates are 12% on the first S$30,000; 20% on the next S$15,000; 28% on the next S$15,000; then 36%. IRAS owner-occupied rebates are 2025: HDB 20%, private 15% capped at S$1,000; 2026: HDB 15%, private 10% capped at S$500. Non-residential property remains 10% of annual value. Residential profiles are supplied in raw asset field `sgPropertyTaxProfile` as `ownerOccupiedHdb`, `ownerOccupiedPrivate`, or `nonOwnerResidential`.
 
-Stamp Duties Act 1929 First Schedule art. 3 (a): BSD residential 1% first S$180,000, 2% next S$180,000, 3% next S$640,000, 4% next S$500,000, 5% next S$1.5m, 6% above S$3m; ABSD (art. 3 (bf)): citizens' second home 20%, foreigners 60% (`additionalHome`, `nonResident`).
+Stamp Duties Act 1929 First Schedule art. 3(a)(iv), S 68/2023 effective 15 Feb 2023,
+"for the amount of the consideration": BSD residential 1% first S$180,000, 2% next
+S$180,000, 3% next S$640,000, 4% next S$500,000, 5% next S$1.5m, 6% above S$3m.
+First Schedule art. 3(bi)(iii), (xviii), S 243/2023 effective 27 Apr 2023:
+"Singapore citizen owning one property" 20%; "foreigner" 60%. The existing
+`additionalHome` and `nonResident` inputs approximate only these two profiles;
+other buyer classes, joint buyers and remissions are not represented here.
+Official Gazette S 68/2023:
+https://assets.egazette.gov.sg/2023/Legislative%20Supplements/Subsidiary%20Legislation%20Supplement/068.pdf
+SHA-256 5034769cef6eb354ac5f3821c82a8c20697782681546d20ebdd8f22bee52d018;
+S 243/2023:
+https://assets.egazette.gov.sg/2023/Legislative%20Supplements/Subsidiary%20Legislation%20Supplement/243.pdf
+SHA-256 d840630175ec9de8d6790837dc10aeb01c2eb56d628c78a23568ae7386e8b664.
+Both notifications precede the 2025 and 2026 model keys; conditions and the
+open valuation question are detailed
 -/
 
 namespace SgGlobal.Property
@@ -84,7 +98,9 @@ def bsd : TransferDuty :=
     additionalBp := 2000, nonResidentBp := 6000, kinds := [.home] }
 def bsdF : Family :=
   { name := "4400 buyer's stamp duty", covers := [.transactions],
-    run := fun _ g _ => bsd.charges g.purchases "Stamp Duties Act 1929 First Schedule art. 3 (a), (bf)" }
+    run := fun _ g _ =>
+      let ps := g.purchases.map fun p => if p.nonResident then { p with additionalHome := false } else p
+      bsd.charges ps "Stamp Duties Act 1929 First Schedule art. 3(a)(iv), 3(bi)(iii), (xviii)" }
 
 def families : List Family := [fam0, bsdF]
 

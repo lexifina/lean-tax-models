@@ -16,14 +16,18 @@ def essalud (w : Int) : Int := divR .down (900 * pos w) BP
 def sscF : Family := employerFamily "2200 ESSALUD (employer)" [{ name := "ESSALUD", sched := Schedule.flat 900 }] "Ley 26790 art. 6 a): 9 % of the remuneration, de cargo de la entidad empleadora"
 
 /-- Final coverage facts: regular private-sector insured employees throughout
-2025, constant finally assessable monthly remuneration, no EPS credit, subsidised
+2025 or 2026, constant finally assessable monthly remuneration, no EPS credit, subsidised
 absence or special regime. Companies declare equally paid workers. -/
 def regularFullYear2025 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (g.raw.getObjValAs? Bool "peEssaludRegularFullYear").toOption.getD false
+  (g.year == 2025 || g.year == 2026) && (g.raw.getObjValAs? Bool "peEssaludRegularFullYear").toOption.getD false
 
 /-- Law 28791 art.1 replaces Law26790 art.6(a): 9%, monthly base at least RMV.
 https://www.leyes.congreso.gob.pe/Documentos/Leyes/28791.pdf
-DS006-2024-TR art.1: RMV1130 effective1January2025.
+DS006-2024-TR art.1: "la Remuneración Mínima Vital asciende a S/ 1,130.00";
+"El incremento tiene eficacia a partir del 1 de enero de 2025." No annual expiry.
+Current MTPE RMV publication, read26November2026, still supplies1130.
+Both years and source URL/version/hash/conditions
+https://www.gob.pe/476-valor-remuneracion-minima-vital
 https://www.gob.pe/institucion/mtpe/normas-legales/6335262-006-2024-tr
 This is the annual assessed liability in whole PEN, before payment settlement
 rounding; sub-sol precision and monthly declaration rounding are unresolved. -/

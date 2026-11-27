@@ -1,3 +1,4 @@
+import ThGlobal.SsoScope
 import ThGlobal.Model
 import ThGlobal.CxxConcepts
 import ThGlobal.Y2026.Model
@@ -21,5 +22,15 @@ def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glob
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
+/- The generated2026 year plan drops base unsupported notes. Preserve the authored
+property receipt and gift assumptions in the final2026 output without changing that plan. -/
+def propertyTransferCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
+  if m.year != "2026" then m else
+  { m with unsupported := fun args g => m.unsupported args g ++
+      ThGlobal.Property.transferStampUnsupported g ++ ThGlobal.Transfers.unsupported args g }
+
+def datedPropertyTransferCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
+  { d with base := propertyTransferCoverage d.base, years := d.years.map propertyTransferCoverage }
+
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (ThGlobal.EntityPitConcepts.wrapD (datedBusinessDisposalCoverage (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.MF.dated))))) args
+  TaxKernel.Global.datedMain legacyMain (ThGlobal.SsoScope.dated (datedPropertyTransferCoverage (ThGlobal.EntityPitConcepts.wrapD (datedBusinessDisposalCoverage (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.SsoScope.beforeConcepts))))))) args

@@ -54,11 +54,14 @@ structure Person where
 
 def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let w := pos a.wages
-  let ssnit := perPeriod 12 (fun m => pct ssnitRate (pos m)) w
+  let ssnit := pct ssnitRate w
   let assessable := pos (w + a.selfEmployment - ssnit)
   let ci := pos (assessable - relief)
   let s := if chain then schedChain else schedExplicit
   { tax := s.tax Rule.unitDown ci, chargeable := ci, ssnit := ssnit, relief := min relief assessable }
+
+/- Act 766 s. 3(1) (2025): “contribution of an amount equal to five and half per centum of salary for the period.” For the DEV input GHS5,166 (annual wages), summing the linear 5.5% across twelve assumed equal periods gives GHS284.13; the whole-GHS output is GHS284. These are test input/output values, not statutory figures. -/
+#guard (person false { age := 34, wages := 5166 } 0).ssnit = 284
 
 def out (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"

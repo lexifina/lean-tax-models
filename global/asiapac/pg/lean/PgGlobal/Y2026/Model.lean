@@ -5,11 +5,11 @@ import TaxKernel.Global2
 /-!
 # Papua New Guinea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: (PG s.25(8), identified goods zero-rated).
 
 | 2025 family | 2026 |
 |---|---|
-| 5111 Goods and Services Tax | same (research changed): 10 % unchanged; 13 essential goods zero-rated all of 2026 not separable: listed |
+| 5111 Goods and Services Tax | 10 % ordinary rate; s.25(8) zero-rates identified goods throughout 2026 |
 -/
 
 namespace PgGlobal.Y2026
@@ -26,7 +26,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Goods and Services Tax" => .replace ((PgGlobal.model.families.filter (·.name == "5111 Goods and Services Tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: 2026 Budget Vol. 1 s. 7.4: GST stays 10 % (GST Act 2003 s. 8); the GST (2026 Budget)(Amendment) Bill 2025 only widens the GST Monitoring System; 13 key household goods categories zero-rated since 1.6.2025, extended to 31.12.2026 (s. 1.3, s. 7.4 fn. 6): categories not listed, food line not separable: listed (zeroRatingNote), food charged 10 % (an upper bound)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Goods and Services Tax Act 2003 s.8; s.25(8), 2025 Budget Act s.2 and 2026 Budget Act s.2: listed goods zero-rated 1 June 2025 through 31 December 2026; unclassified food not separated." } })
   | "1200 corporate income tax and withholding" =>
     .replace PgGlobal.Y2026.Corporate.families
   | "5121 Excise duty (petroleum) (F1)" => .replace [PgGlobal.F1Excise1.family26]

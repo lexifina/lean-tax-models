@@ -52,6 +52,13 @@ def unemployment (w : Int) : Int := pct 50 (min w basicCeiling + suppSalary w)  
 def person (w : Int) : Int := basic w + increaseFund w + reward w + supplementary w + unemployment w
 #guard person 69312 = 3090
 
+/-- Law 61/1976 arts. 53-56, PIFSS guide book 1 (16 September 2021):
+    the elected self-employed insurance base and eligibility are not represented;
+    later amendments for 2025 and 2026 are unread. -/
+def selfEmploymentUnsupported (c : Canon) : List String :=
+  if c.adults.any (fun a => a.selfEmployment != 0) then
+    ["self-employment: social insurance is not modelled; eligibility and elected contribution bracket are not established"] else []
+
 def out (c : Canon) : Out :=
   let nat := nationality c
   let ws := if nat = "national" then c.adults.map (·.wages) else []
@@ -61,6 +68,7 @@ def out (c : Canon) : Out :=
     (if nat = "national" ∧ c.adults.any (fun a => a.wages > 0) then
       ["ceilings and rates from the PIFSS consolidation of September 2021: later ministerial decisions not checked"] else [])
     ++ (if nat = "gcc" then ["GCC national: contributions follow the home state's law, not modelled"] else [])
+    ++ selfEmploymentUnsupported c
   Out.make c "KW" "KWD" 0 (employeeSocial := b + i + r + s + u)
     (detail := [Out.d "basicInsurance" b, Out.d "pensionIncreaseFund" i, Out.d "endOfContributionReward" r,
       Out.d "supplementaryInsurance" s, Out.d "unemploymentInsurance" u, Out.dStr "nationality" nat,

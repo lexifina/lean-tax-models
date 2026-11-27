@@ -32,51 +32,81 @@ def vat : Vat :=
 
 def vatStatute : String := "VAGST Act 2015 s. 8 (3) (15 %), s. 9 (2) ($130,000), Schedule 2 cl. 1, Schedule 3 Part 1 cl. 1"
 
-/-! ## Excise tax on cigarettes (5121; 2025 fix, ws 3)
-Excise Tax Rate Amendment Act 2023 (No. 5) s. 1 (2) and Schedule, columns 5 (from 1 July 2024) and 6 (from 1 July 2025):
-2402.2000 cigarettes containing tobacco $282.82 per 1000 sticks, substituted by $296.96 from 1 July 2025 (scan, OCR via the
-archive). Cigars, other tobacco (per kg), alcohol and fuel: listed, not computed. -/
-def exciseRules : List ExciseRule :=
+/-! ## Tobacco excise (5121)
+Excise Tax Rate Amendment Act 2023 (No. 5) ss. 1(2), 2 and Schedule, columns 5 and 6:
+from 1 July 2024 and 1 July 2025 respectively, $282.82 / $296.96 per 1000 sticks and $301.12 / $316.18 per kg. -/
+private def tobaccoSelectors (sub item : String) (periods : List ExciseRule) : List ExciseRule :=
+  let labels := if sub == item then [item] else [sub, item]
+  [Good.other, .tobaccoOther].flatMap fun good =>
+    labels.flatMap fun label => periods.map fun period => { period with good, sub := label }
+
+private def tobaccoMassRates (sub description item : String) : List ExciseRule :=
+  let product : ExciseRule := { good := .other, name := s!"Excise tax ({description})", perKgDen := 100 }
+  tobaccoSelectors sub item [{ product with
+       perKgNum := 30112, validFrom := "2024-07-01", validTo := "2025-07-01",
+       statute := s!"Excise Tax Rate Amendment Act 2023 Schedule, {item}, column 5: $301.12 per kg from 1 July 2024" },
+   { product with
+       perKgNum := 31618, validFrom := "2025-07-01",
+       statute := s!"Excise Tax Rate Amendment Act 2023 Schedule, {item}, column 6: $316.18 per kg from 1 July 2025" }]
+
+private def cigaretteRules : List ExciseRule :=
   [{ good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 28282, perUnitDen := 100000, validTo := "2025-07-01",
      statute := "Excise Tax Rates Act 1984 Schedule, 2402.2000, as amended by the Excise Tax Rate Amendment Act 2023 (No. 5), column 5 (1 July 2024): $282.82 per 1000" },
    { good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 29696, perUnitDen := 100000, validFrom := "2025-07-01",
-     statute := "Excise Tax Rates Act 1984 Schedule, 2402.2000, as amended by the Excise Tax Rate Amendment Act 2023 (No. 5), column 6 (1 July 2025): $296.96 per 1000" },
-   { good := .other, sub := "cigar", name := "Excise tax (cigars, cheroots and cigarillos)",
+     statute := "Excise Tax Rates Act 1984 Schedule, 2402.2000, as amended by the Excise Tax Rate Amendment Act 2023 (No. 5), column 6 (1 July 2025): $296.96 per 1000" }]
+
+private def cigarRules : List ExciseRule :=
+  [{ good := .other, name := "Excise tax (cigars, cheroots and cigarillos)",
+     perUnitNum := 28282, perUnitDen := 100000, validFrom := "2024-07-01", validTo := "2025-07-01",
+     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2402.1000, column 5: $282.82 per 1000 sticks from 1 July 2024" },
+   { good := .other, name := "Excise tax (cigars, cheroots and cigarillos)",
      perUnitNum := 29696, perUnitDen := 100000, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2402.1000, column 6: $296.96 per 1000 sticks from 1 July 2025" },
-   { good := .other, sub := "twistOrStickTobacco", name := "Excise tax (twist or stick tobacco)",
-     perKgNum := 31618, perKgDen := 100, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2403.1010, column 6: $316.18 per kg from 1 July 2025" },
-   { good := .other, sub := "chewingTobacco", name := "Excise tax (chewing tobacco)",
-     perKgNum := 31618, perKgDen := 100, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2403.1910, column 6: $316.18 per kg from 1 July 2025" },
-   { good := .other, sub := "twistTobacco", name := "Excise tax (twist tobacco)",
-     perKgNum := 31618, perKgDen := 100, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2403.1920, column 6: $316.18 per kg from 1 July 2025" },
-   { good := .other, sub := "rollYourOwnTobacco", name := "Excise tax (coarse shredded tobacco)",
-     perKgNum := 31618, perKgDen := 100, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2403.1930, column 6: $316.18 per kg from 1 July 2025" },
-   { good := .other, sub := "stickTobacco", name := "Excise tax (stick tobacco)",
-     perKgNum := 31618, perKgDen := 100, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2403.1940, column 6: $316.18 per kg from 1 July 2025" },
-   { good := .other, sub := "otherSmokingTobacco", name := "Excise tax (other smoking tobacco)",
-     perKgNum := 31618, perKgDen := 100, validFrom := "2025-07-01",
-     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2403.1990, column 6: $316.18 per kg from 1 July 2025" }]
+     statute := "Excise Tax Rate Amendment Act 2023 Schedule, 2402.1000, column 6: $296.96 per 1000 sticks from 1 July 2025" }]
+
+def exciseRules : List ExciseRule :=
+  cigaretteRules ++ cigaretteRules.map (fun period => { period with good := .other, sub := "2402.2000" })
+  ++ tobaccoSelectors "cigar" "2402.1000" cigarRules
+  ++ tobaccoMassRates "twistOrStickTobacco" "twist or stick tobacco" "2403.1010"
+  ++ tobaccoMassRates "2403.1090" "other tobacco (2403.1090)" "2403.1090"
+  ++ tobaccoMassRates "chewingTobacco" "chewing tobacco" "2403.1910"
+  ++ tobaccoMassRates "twistTobacco" "twist tobacco" "2403.1920"
+  ++ tobaccoMassRates "rollYourOwnTobacco" "coarse shredded tobacco" "2403.1930"
+  ++ tobaccoMassRates "stickTobacco" "stick tobacco" "2403.1940"
+  ++ tobaccoMassRates "otherSmokingTobacco" "other smoking tobacco" "2403.1990"
+
+private def otherCigaretteItem := "2402.9000"
+
+private def exciseCharges (g : CanonGlobal) : List Charge :=
+  let basket := (consumptionX g).map fun (spend, detail) =>
+    if spend.good == .cigarettes && detail.sub == otherCigaretteItem then { spend with good := .other } else spend
+  (exciseRuleCharges exciseRules { g with consumption := basket }).filter (0 < ·.due)
 
 def families : List Family :=
   [{ name := "5111 Value Added Goods and Services Tax", covers := [.vat],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else []) },
-   { exciseRuleFamily "Excise tax" exciseRules with run := fun _ g _ => (exciseRuleCharges exciseRules g).filter (0 < ·.due) }]
+   { exciseRuleFamily "Excise tax" exciseRules with run := fun _ g _ => exciseCharges g }]
 
 def absent : List Absent :=
   []
 
 def notes : List String := ["WS 5111: VAGST Act 2015 (official version as at 31 December 2018)"]
 
+def unsupportedExcise (g : CanonGlobal) : List String :=
+  let classes := (arrField g.raw "consumption").toList.filterMap fun line => Id.run do
+    if boolField line "exciseExempt" then return none
+    let override := strField line "exciseGood"
+    let good := Good.ofString (if override.isEmpty then strField line "good" else override)
+    let sub := if !override.isEmpty && good == .other && override != "other" then override else strField line "sub"
+    return some (good, sub)
+  (if classes.any (fun (good, sub) => sub == otherCigaretteItem && [Good.cigarettes, .other, .tobaccoOther].contains good)
+    then ["5121 Excise Tax Rate Act 1984 Schedule item 51 (2402.9000): excise amount not computed for this year (incomplete)"] else [])
+  ++ (if classes.any (fun entry => [Good.spirits, .wine, .beer, .petrol, .diesel, .nonAlcoholic].contains entry.1)
+    then ["5121 excise (Excise Tax Rates Act 1984 Schedule, as amended to 2019 and later) on alcohol, fuel and soft drinks not modelled (incomplete)"] else [])
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer || s.good == .petrol || s.good == .diesel || s.good == .nonAlcoholic) then ["excise (Excise Tax Rates Act 1984 Schedule, as amended to 2019 and later) on alcohol, fuel and soft drinks not modelled"] else [])
+  unsupportedExcise g
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .transport) then ["zero-rating of medical supplies covers hospitals only (Schedule 3 cl. 1 (k)); transport exemption covers buses, taxis and domestic ships only; applied to the whole class"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 1150 } == 150

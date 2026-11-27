@@ -40,7 +40,7 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .realEstate && a.annualValue < 0) then
     ["4100 real estate tax: a let property without `annualValue` (annual rent) is not computed (incomplete)"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then
-    ["4100 vacant land (العرصات) tax: separate law, not read (incomplete)"] else [])
+    ["4100 vacant land (العرصات) tax (Law 26/1962 arts. 1, 3(1)-(2), 4(1)(a), RCC decision 869/1984: 2 % of assessed value on urban vacant plots above the single-plot 800 m² exemption for up to 15 years of ownership): plot area in m², urban municipal status and years held not in Asset (incomplete)"] else [])
   ++ (if g.assets.any (fun a => a.kind == .home) then
     ["4100 real estate tax: `home` taken as the owner's dwelling, exempt (Law 162/1959 art. 4(1))"] else [])
 

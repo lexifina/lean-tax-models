@@ -6,10 +6,20 @@ The 2025 model is tax year 2026 (July 2025 - June 2026, the year holding most of
 2027. Finance Act, 2026 substitutes the salaried table of the Income Tax Ordinance 2001, First Schedule Part I Division I
 (pakistan-law ordinances/2001/income-tax-ordinance/schedule-8.md at HEAD, fn. 2477; pit): 0 % to
 600 000; 1 %; 11 % above 1 200 000; "Rs. 116,000 + 20%" above 2 200 000; 316 000 + 25 % above 3 200 000; 541 000 + 29 %
-above 4 100 000; 976 000 + 32 % above 5 600 000; 1 424 000 + 35 % above 7 000 000. The general table (clause (1)) and
-the pension table read in the same file are those of the 2025 model. Not read for tax year 2027 and kept, flagged: the
-s. 4AB surcharge (substituted by the Finance Act 2026, new wording not read), s. 4C super tax, s. 5, s. 7B, credits,
-EOBI. -/
+above 4 100 000; 976 000 + 32 % above 5 600 000; 1 424 000 + 35 % above 7 000 000. The general table (clause (1)) remains carried from the 2025 model. The 2026 FBR consolidation confirms the pension
+table is unchanged: "Where the amount of pension received does not exceed rupees ten million: 0% of the amount"
+and "Where the amount of pension received exceeds rupees ten million: 5% of the amount exceeding rupees ten million". ITO s. 12(2A)(i) says "the individual
+who has attained the age of seventy years shall not be charged to tax on pension income"; s. 12(2A)(ii) sends a person
+who "continues to work for former employer or its associate" to ordinary Division I rates. The model applies the age
+relief but lacks a continued-employment input and assumes the former-employer pension table. FBR, Income Tax Ordinance
+amended through 30.06.2026, tax year 2027, s. 12(2A), First Schedule Part I Division I,
+https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256
+1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. ITO s. 4AB was read in the official FBR
+consolidation amended through 30 June 2026: the general rule is “at the rate of ten percent of the income tax imposed
+under Division I of Part I of the First Schedule where the taxable income exceeds rupees ten million”; the proviso for
+an individual deriving Salary now says “no surcharge shall be payable.” FBR PDF SHA-256
+1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. s. 4C super tax, s. 5, s. 7B, credits, and EOBI
+remain carried forward from tax year 2026 and flagged. -/
 
 namespace PkGlobal.Y2026.Pit
 open TaxKernel PkTax
@@ -31,10 +41,10 @@ def person26 (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- Division I (2): salary income (incl. pension) "exceeds seventy-five per cent of his taxable income"
   let salariedT := 4 * (p.salary + p.pension) > 3 * ti && ti > 0
   let main := (if salariedT then salaried26 else general).tax r219 tiRest
-  let pen := pensionSched.tax r219 p.pension
+  let pen := pensionTax p.age p.pension
   let divI := main + pen
   let derivesSalary := p.salary + p.pension > 0
-  let sur := if ti > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
+  let sur := if ti > surchargeThreshold && !derivesSalary then divR .halfUp (surchargeRate false * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
   let cVps := if p.salary + p.business > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
@@ -68,7 +78,8 @@ def compute26 (c : Canon) : Out :=
     (unsupported := (if c.capitalGains ≠ 0 then ["capital gains (s. 37/37A rates by holding period and acquisition date) not modelled; capitalGains ignored"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
-      ["2026 (tax year 2027): only the salaried table was read (Finance Act 2026); s. 4AB surcharge (substituted, new wording not read), s. 4C super tax, Division I (1) general table and pension table as read at HEAD, s. 5, s. 7B and EOBI kept from tax year 2026", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
+      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++
+      ["2026 (tax year 2027): salaried table and s. 4AB were read (Finance Act 2026); s. 4C super tax, Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def k26 : Country :=
   { PkTax.country with
@@ -76,7 +87,7 @@ def k26 : Country :=
     computeWith := fun _ c => compute26 c }
 
 def evidence : String :=
-  "Finance Act 2026: Income Tax Ordinance 2001 First Schedule Part I Division I salaried table substituted for tax year 2027 (pakistan-law schedule-8.md at HEAD, fn. 2477; pit); general and pension tables as read at HEAD; s. 4AB surcharge (new wording not read), s. 4C, s. 5, s. 7B, EOBI kept from tax year 2026"
+  "Finance Act 2026: ITO 2001 s. 4AB for tax year 2027: general surcharge is ten percent where taxable income exceeds rupees ten million, but for an individual deriving income chargeable under Salary 'no surcharge shall be payable'; s. 12(2)(f) includes 'any pension or annuity' in Salary. FBR Income Tax Ordinance amended to 30.06.2026, s. 4AB p. 34 and s. 12 p. 48, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b (A); salaried table as substituted by Finance Act 2026; general table carried from tax year 2026; pension schedule and age-70 rule cross-checked against the current FBR consolidation, s. 4C, s. 5, s. 7B and EOBI carried from tax year 2026 and not re-read"
 
 /- Salary 3 600 000: tax year 2027 316 000 + 25 % x 400 000 = 416 000 (tax year 2026: 346 000 + 30 % x 400 000 = 466 000). -/
 def h1 : Canon := { id := "p", adults := [{ age := 40, wages := 3600000 }] }
@@ -84,5 +95,9 @@ def h1 : Canon := { id := "p", adults := [{ age := 40, wages := 3600000 }] }
 /- Salary 1 000 000: 4 000 in both years. -/
 def h0 : Canon := { id := "p", adults := [{ age := 40, wages := 1000000 }] }
 #guard (k26.computeWith [] h0).incomeTax = 4000 ∧ (PkTax.country.computeWith [] h0).incomeTax = 4000
+/- ITO s. 12(2A)(i), tax year 2027: age 69 uses the table; age 70 is not charged on pension income. -/
+def pension69 : PersonIn := { age := 69, salary := 0, pension := 11000000, business := 0, rent := 0, pod := 0, div := 0, zakat := 0, donation := 0, vps := 0 }
+def pension70 : PersonIn := { pension69 with age := 70 }
+#guard (person26 none pension69).divI = 50000 ∧ (person26 none pension70).divI = 0
 
 end PkGlobal.Y2026.Pit

@@ -10,8 +10,8 @@ Research: (NII tables from 1.1.2026; ITO freeze notes).
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | changed: NII band 8,261, ceiling 51,910, child allowance 173 / 219, health 5.17 % (copy IlTax26) | `Y2026.PitLine` |
-| 2200 employer NI | changed: band 8,261, ceiling 51,910 | `Y2026.social26` |
+| PIT (1.x) | changed: NII band 7,703, ceiling 51,910, child allowance 173 / 219, health 5.17 % (copy IlTax26) | `Y2026.PitLine` |
+| 2200 employer NI | changed: band 7,703, ceiling 51,910 | `Y2026.social26` |
 | other families | unknown |
 -/
 

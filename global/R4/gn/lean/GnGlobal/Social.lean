@@ -22,6 +22,6 @@ def cnssT : CanonGlobal := { id := "c", entity := .company, household := { id :=
 #guard ((cnss.run [] cnssT []).map (·.due)) == [5400000]
 
 def socialNotes (g : CanonGlobal) : List String :=
-  []
+  if g.company.payroll > 0 then ["CNSS employer contributions: estimated from aggregate payroll; individual wages and months of service are not represented"] else []
 
 end GnGlobal

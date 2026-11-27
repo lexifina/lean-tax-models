@@ -18,10 +18,21 @@ Income Tax Act of Bhutan 2025, in force
 namespace BtGlobal.Y2026.Corporate
 open TaxKernel TaxKernel.Global
 
-def cit26 : CorpRegime := { BtGlobal.Corporate.cit with sched := Schedule.flat 2200 }
+/-- ITA 2025 s.36 and Schedule 3 para.12: "Dividends received or paid by a resident
+company in respect of shareholding in another company." Full exemption, no positive
+holding threshold; amounts are already included in company.profit. Source, URL/hash,
+year and conditions: owners/BT/CORPORATE_DIVIDENDS.md. -/
+def cit26 : CorpRegime :=
+  { BtGlobal.Corporate.cit with
+    sched := Schedule.flat 2200
+    participationBp := 10000
+    participationMinBp := 0 }
+
+def explicitNonresident (co : Company) : Bool :=
+  co.flags.any fun f => f.toLower == "nonresident"
 
 def citStatute26 : String :=
-  "Income Tax Act of Bhutan 2025 (in force 1.1.2026); DRC public notification 16.12.2025 para 1.2: company 22 %"
+  "Income Tax Act of Bhutan 2025 ss.28(1),36,193-194,229; Schedule 1 para.4: company 22%; Schedule 3 para.12: resident-company dividends from shareholdings exempt (2026)"
 
 def notif : String := "Income Tax Act of Bhutan 2025 ch. 11; DRC public notification 16.12.2025 para 2, TDS table"
 
@@ -37,11 +48,13 @@ def wht26 : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit26.citCharge g.company citStatute26]
+       (if explicitNonresident g.company then [] else [cit26.citCharge g.company citStatute26])
        ++ wht26.charges g.company }]
 
 def notes26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  if explicitNonresident g.company then
+    ["1200 annual corporate income tax: explicit nonresident company needs source/PE/SEP treatment; not computed; resident participation exemption not applied"] else
     ["1200 ITA 2025: trusts (30 %) and the significant-economic-presence option (5 % of turnover) not modelled; the company rate 22 % applied"]
 
 -- every changed value, 2026 and 2025 (the 2025 definitions in BtGlobal.Corporate)

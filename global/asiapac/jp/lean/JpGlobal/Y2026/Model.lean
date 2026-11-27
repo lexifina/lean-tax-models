@@ -40,6 +40,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "租税特別措置法 37の10, 37の11 compared as of 2025-07-01 and 2026-07-01 (e-Gov): only scope edits, 15 % untouched"
   | "3000 事業所税 従業者割" =>
     .same "地方税法 701の42 (従業者割 0.25 %) identical as of 2025-07-01 and 2026-07-01 (e-Gov)"
+  /- Property.fam1 now reads dated acquisition facts on both keys, including the2026-04-01 exemption changes (LAW_ACQUISITION.md). The following inherited citation concerns the unchanged rates and registration lines; retain their output metadata. -/
   | "4400 transfer duties on property" =>
     .same "地方税法 73の15 (4 %) and 租税特別措置法 73 identical; 措置法 72 reduced registration rate extended to 2029-03-31 with the same text (e-Gov)"
   | "4400 印紙税 (不動産譲渡契約書)" =>
@@ -49,7 +50,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 recurrent taxes on immovable property" => .replace [TokyoProperty.fam0]
   | "1200 corporate income tax and withholding" => .replace Corporate.families
   | "5111 消費税・地方消費税, 5121 揮発油税・地方揮発油税・軽油引取税・たばこ税・酒税" => .replace Consumption.families
-  | "2300 National pension CategoryI self-employed" => .replace []
+  | "2300 National pension CategoryI self-employed" => .replace [JpGlobal.Social.nationalFamily2025]
   | "2200 employer social contributions" => .replace [Social.fam0]
   | _ => .unknown
 
@@ -61,7 +62,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "PwC Worldwide Tax Summaries japan, last reviewed 7 August 2026 (research/src/jp/r14/pwc_*.html), individual other taxes: \"There are currently no net wealth/worth taxes in Japan.\"." }],
     notes := ["Japan 2026: kernel 2.10.0 dated model; family statuses in JpGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g }
+    unsupported := fun args g => JpGlobal.Property.acquisitionUnsupported g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g ++ JpGlobal.Social.nationalUnsupported g }
 
 def model : GlobalModel := JpGlobal.model.forYear plan
 

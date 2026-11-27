@@ -30,7 +30,7 @@ Total Solidario over Bs 13.000, 5 % over 25.000, 10 % over 35.000, each on the d
 (Reglamento de contribuciones, 2011) annex table: Riesgo Común 1,71 % (under 65 only), Comisión 0,50 %, and art.
 (II-III) the ANS on the Total Ganado without the 60-SMN cap. So 12,71 % (11 % from 65) of the monthly wage up to
 60 x 2.750 = Bs 165.000, plus the ANS; deducted under Ley 843 art. 25 as before. A given `boEmployeeContrib` still wins;
-`"w5Contrib": false` restores the earlier default (0). Updates of the ANS thresholds after 2019 were not checked.
+`"w5Contrib": false` restores the earlier default (0). The owner update below applies Ley 1582 art. 2 II from 2024; no indexed annual threshold is introduced.
 -/
 
 namespace BoTax26
@@ -73,13 +73,25 @@ def person (wage se rent contrib invoices : Int) : Person :=
   { baseYear, taxBeforeCredits := taxBefore, creditSMN, creditInvoices := creditInv, wageTax, indepTax }
 
 /-- W5 pattern A: monthly employee SIP contributions on a monthly Total Ganado `m` (Bs), by age. -/
+
+/- Owner parameter update (generated from owners/BO/PENSION_INPUTS.json).
+Ley 1582 (1 October 2024), art. 2 II, Ley 065 art. 87(f):
+"uno coma quince por ciento (1,15%)" above "Bs13.000.-";
+"cinco coma setenta y cuatro por ciento (5,74%)" above "Bs25.000.-";
+"once coma cuarenta y ocho por ciento (11,48%)" above "Bs35.000.-";
+each on the positive difference. Final second: "a partir de la gestión 2024".
+Official APS PDF: https://www.aps.gob.bo/documentos/webdocs/DJ/normativa/pensiones/Ley_1582.pdf
+SHA256 2bc897fb178ccc394ab8f0dc21c16bd4e3b7bf8c349453cdae0005a4c52d51fc.
+Same national rule in 2025 and 2026. DS778 art6III: ANS on uncapped Total Ganado;
+the existing dependent-wage scope is retained; other Total Solidario income not computed.
+The old 2019 paragraphs below/above describe the earlier source, superseded here. -/
 def sipMonthly (m : Int) (age : Nat) : Int :=
   let tg := min (pos m) (60 * smn)
   let rate : Int := if age ≥ 65 then 1100 else 1271
-  let ans := divR .halfUp (100 * pos (m - 13000) + 500 * pos (m - 25000) + 1000 * pos (m - 35000)) BP
+  let ans := divR .halfUp (115 * pos (m - 13000) + 574 * pos (m - 25000) + 1148 * pos (m - 35000)) BP
   divR .halfUp (rate * tg) BP + ans
 
-#guard sipMonthly 10000 40 = 1271 ∧ sipMonthly 30000 40 = 3813 + 170 + 250 ∧ sipMonthly 200000 40 = 25166 + 1870 + 8750 + 16500
+#guard sipMonthly 10000 40 = 1271 ∧ sipMonthly 30000 40 = 3813 + 483 ∧ sipMonthly 200000 40 = 25166 + 31138
 #guard sipMonthly 10000 70 = 1100
 
 def out (c : Canon) : Out :=
@@ -107,7 +119,7 @@ def out (c : Canon) : Out :=
   let rows := (((c.adults.zip (sh c.rentalIncome)).zip contribBy).zip (sh inv))
   let ps := rows.map fun (((a, r), k), i) => person a.wages a.selfEmployment r k i
   let unsup :=
-    (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS thresholds as printed in 2019"] else
+    (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
      ["employee contributions to the Sistema Integral de Pensiones (Ley 065) not reached: pass boEmployeeContrib (annual household total) or the base is overstated; employeeSocial = that input"]) ++ [
      "invoice credit (D.S. 21531 art. 8 c) 1, plus the 20 % extra for Bolivian-made goods of D.S. 5503 from December 2025) needs boInvoices; taken as 0",
      "credit D.S. 21531 art. 8 c) 2: 13 % of 1 SMN (Bs 3 300) a month in 2026 (D.S. 5383 disposicion adicional unica; SMN D.S. 5516 of 13.1.2026); detail credit13pct2SMN holds this credit",

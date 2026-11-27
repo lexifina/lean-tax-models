@@ -7,7 +7,7 @@ import TaxKernel.Global2
 Source: Value Added Tax Act, Cap. 18.47, Revised Laws (revision date 31 Dec 2017), lawcommission.gov.kn, archived copy
 2024-08-07. Later amendments not checked (the Special VAT Reduction Orders of 2018 and
 2019 were temporary).
-* **s. 17 (1)**: "(a) 17 percent of the value of every taxable supply ...; (d) to the extent provided in regulations, 10
+* **s. 27 (1)**: "(a) 17 percent of the value of every taxable supply ...; (d) to the extent provided in regulations, 10
   percent of the value of a taxable supply ... of (i) accommodation services by a hotel, guest house, inn".
 * **Second Schedule (zero rated)** 3 (2) listed basic foods, (4) locally produced bread, (5) fuel.
 * **Third Schedule (exempt)**: 2 financial services incl. "long term insurance, general insurance and reinsurance";
@@ -31,7 +31,7 @@ def vat : Vat :=
       | .water | .education | .transport | .financial | .insurance | .health | .rent => .exempt
       | _ => .standard }
 
-def vatStatute : String := "VAT Act Cap. 18.47 s. 17 (1) (a) 17 %, (d) 10 % (hotel accommodation); Sched. 2 para 3 (2), (4), (5) (zero); Sched. 3 paras 2, 4, 6, 9, 11, 17 (exempt)"
+def vatStatute : String := "VAT Act Cap. 18.47 s. 27 (1) (a) 17 %, (d) 10 % (hotel accommodation); Sched. 2 para 3 (2), (4), (5) (zero); Sched. 3 paras 2, 4, 6, 9, 11, 17 (exempt)"
 
 /-- The 17 % regime on its own (key 2026 and the second half of 2025). -/
 def vatF17 : Family := vatFamily "Value Added Tax" vat vatStatute .vat .central
@@ -41,7 +41,7 @@ def vatF17 : Family := vatFamily "Value Added Tax" vat vatStatute .vat .central
 def vatH1 : Vat := { vat with standard := 1300 }
 
 def vatDated : DatedVat :=
-  { periods := [{ vat := vatH1, statute := "VAT Act Cap. 18.47 s. 17 (1) (a) with the temporary reduction to 13 % for 1 January - 30 June 2025 (Budget Address 2026 para. 127); Sched. 2 para 3 (2), (4), (5) (zero); Sched. 3 (exempt)" },
+  { periods := [{ vat := vatH1, statute := "VAT Act Cap. 18.47 s. 27 (1) (a) with the temporary reduction to 13 % for 1 January - 30 June 2025 (Budget Address 2026 para. 127); Sched. 2 para 3 (2), (4), (5) (zero); Sched. 3 (exempt)" },
                 { start := "2025-07-01", vat := vat, statute := vatStatute }],
     undatedSupplies := .split }
 

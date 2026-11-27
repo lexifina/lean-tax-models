@@ -19,7 +19,20 @@ salaries are not split from the wage (the 1.x model does not split them either).
 INFOP, not held: C row); RAP employer 1.5 % (Ley Marco struck down; the RAP is a privately managed individual-account
 scheme, not a tax in the OECD sense).
 
-**Revision of 2026-11-21:** INFOP 1 % modelled (3000) from the Ley del INFOP y sus reformas (IAIP portal PDF, copy of 2025-12-02; archived): art. 23 "Las empresas que ocupen cinco (5) o más trabajadores aportarán mensualmente ... el uno por ciento (1%) del monto de los sueldos y salarios devengados" (reworded by Decreto 194-2002 art. 11 to make it deductible), art. 24 the same for firms with capital above L. 20,000. Employer size is not an input: the employer is taken as within them.
+**Owner review (2026-11-26):** Held official IAIP copy, copy of 2025-12-02,
+SHA256
+e66bbdd13ea558f06858a492857728a96593d21fe3c1fd61b977085c3a241d46.
+Original art. 23 said "Las empresas que ocupen cinco (5) o más trabajadores ... el uno por
+ciento (1%)". Decreto 194-2002 art. 11 replaces art. 23 with "Las empresas que aporten
+mensualmente ... el uno por ciento (1%) ... podrán deducir dicho aporte de la renta
+bruta". Art. 24 still says "Las empresas con un capital en giro mayor de veinte mil
+lempiras (L.20,000.00) aportarán ... el uno por ciento (1%) ... aunque empleen menos de
+cinco (5) trabajadores". `Company` has employees, equity and assets, but not capital
+in operation; a household line has no employer class. No unconditional 2025 employer
+charge is established from these inputs. The 2026 amendment chain is unread. INFOP
+therefore stays uncomputed on both year keys until that fact and the current law are read.
+Official held-copy URL: https://portalunico.iaip.gob.hn/ver_archivo/MTQwNDYzNg==
+
 -/
 
 namespace HnGlobal.Social
@@ -36,7 +49,7 @@ def sscF : Family := employerFamily "2200 IHSS employer contributions" [em, ivm]
 def infop : Contribution := { name := "INFOP (patrono, 1 %)", sched := Schedule.flat 100 }
 def infopF : Family := employerFamily "3000 INFOP" [infop] "Ley del INFOP (Decreto 10 de 1972) art. 23 as reformed by Decreto 194-2002 art. 11, art. 24: 1 % of wages earned" (inBp := 10000) (oecd := .payroll) (level := .central)
 
-def families : List Family := [sscF, infopF]
+def families : List Family := [sscF]
 
 def absent : List Absent :=
   []
@@ -44,7 +57,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "IHSS employer EM 5 % and IVM 3.5 % on the wage up to 12 monthly ceilings (13th/14th month not split); INFOP 1 % on the whole wage (employer taken as having 5+ workers or capital above L. 20,000); RAP 1.5 % treated as non-tax"
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "IHSS employer EM 5 % and IVM 3.5 % on the wage up to 12 monthly ceilings (13th/14th month not split); INFOP employer contribution uncomputed: capital in operation is not an input; RAP 1.5 % treated as non-tax"
 
 #guard em.amount 100000 == 5000
 #guard ivm.amount 100000 == 3500

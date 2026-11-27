@@ -1,4 +1,6 @@
 import MhGlobal.Pit
+import TaxKernel.Global2.Customs
+import MhGlobal.FoodEntry
 
 /-!
 # Marshall Islands 2025: import duties (5120); consumption tax and excise tax not yet applicable
@@ -12,9 +14,9 @@ Sources (rmiparliament.org consolidations, archived copies):
   $2.75 per gallon; spirits $15.00 per gallon; mixed drinks 26 %; carbonated soft drinks 0.01666 per oz; non-carbonated
   flavoured beverages 10 %. **(2) (b)**: milk, soy milk, rice, flour, vegetables, fruit, baby food, poultry and canned fish
   exempt.
-  Modelled: the specific duties on cigarettes, beer, wine, spirits, petrol and diesel (per unit, as if every taxed good were
-  imported, FM pattern). The fuel rates are read as printed (US$ 0.0025 and 0.0008 per gallon). Not modelled: the 8 % and
-  5 % ad valorem duties (C.I.F. value, not in the basket) and the per-ounce soft-drink duty (the basket's non-alcoholic
+  Modelled: ordinary specific duties on imported cigarettes, beer, wine, spirits, petrol and diesel (per unit).
+  The fuel rates are read as printed (US$ 0.0025 and 0.0008 per gallon). Not modelled: the 8 % and
+  residual foodstuffs ad valorem duties outside the separately identified sugar customs entry and the per-ounce soft-drink duty (the basket's non-alcoholic
   class mixes carbonated and other drinks).
 * **Consumption Tax Act 2025** (P.L. 2025-47, 48 MIRC Ch. 9, commenced 7 October 2025) **§ 959 (2)**: "This Chapter
   applies to supplies and imports made on or after October 1, 2026" (12 %, threshold $300,000: not 2025).
@@ -42,14 +44,31 @@ def dutyIn (s : Spend) : Int :=
   let (n, d) := dutySpecific s.good
   divR .down (s.quantity * n) (d * 1000)
 
-def basketCharges (xs : List Spend) : List Charge :=
-  (xs.filter fun s => (dutySpecific s.good).1 > 0).map fun s =>
+def importStatus (line : Lean.Json) (declaredGoods : List String) (good : Good) : Option Bool :=
+  match line.getObjVal? "imported" with
+  | .ok (.bool imported) => some imported
+  | .ok _ => none
+  | .error _ =>
+    if declaredGoods.contains good.name then some true else
+    let origin := (CustomsX.ofJson line).origin
+    if ["domestic", "MH", "MHL"].contains origin then some false
+    else if [2, 3].contains origin.length && origin.toList.all (fun c => 'A' ≤ c && c ≤ 'Z') then some true
+    else none
+
+def specificLines (g : CanonGlobal) : List (Spend × Option Bool) :=
+  let raw := (arrField g.raw "consumption").toList
+  let declared := strList g.raw "importedGoods"
+  (g.consumption.zip raw).filterMap fun (spend, line) =>
+    if (dutySpecific spend.good).1 > 0 then some (spend, importStatus line declared spend.good) else none
+
+def basketCharges (g : CanonGlobal) : List Charge :=
+  ((specificLines g).filterMap fun (spend, status) => if status == some true then some spend else none).map fun s =>
     charge .goodsOther "RMI import duty (specific)" s.amount id (fun _ => dutyIn s) (event := s.good.name) (bearer := .consumer)
       (statute := "Import Duties Act 1989 (48 MIRC Ch. 2) § 204, Schedule 1 (5) items 2, 4, 8, 11-13")
 
 def families : List Family :=
   [{ name := "5120 import duties (specific)", covers := [.goodsOther],
-     run := fun _ g _ => basketCharges g.consumption }]
+     run := fun _ g _ => basketCharges g ++ FoodEntry.charges g }]
 
 def absent : List Absent :=
   [{ oecd := .vat, why := "no VAT or general consumption tax in 2025: Consumption Tax Act 2025 (P.L. 2025-47, 48 MIRC Ch. 9) § 959 (2) applies it to supplies and imports made on or after 1 October 2026" },
@@ -57,8 +76,16 @@ def absent : List Absent :=
 
 def notes : List String := ["MH 5120: Import Duties Act 1989 Schedule 1 (consolidations 1989-0049_9 and _10, same schedule); 5111/5121 cited absent for 2025 (P.L. 2025-47 \u00a7 959 (2), P.L. 2025-46 \u00a7 2043)"]
 
+def importNotes (g : CanonGlobal) : List String :=
+  let lines := specificLines g
+  FoodEntry.notes g ++ (if lines.any (fun (_, status) => status.isNone) then ["Import duty (§204): import status missing or unreadable; specific duty not computed for those lines"] else []) ++
+  (if lines.any (fun (spend, status) => status == some true && dutyIn spend ≤ 20) then ["Import duty (§206(1)(c)): ordinary tariff shown; the $20 exemption depends on total duties or taxes for one consignment, not on a basket line"] else [])
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if !g.consumption.isEmpty then ["import duty: the uniform 8 % and the 5 % on foodstuffs are levied on the C.I.F. value (Schedule 1 (4)-(5)): not in the basket, not modelled; specific duties applied as if every taxed good were imported"] else [])
+  importNotes g ++ (if !g.consumption.isEmpty then
+    (if !(FoodEntry.entryList g).isEmpty || (arrField g.raw "consumption").any (fun line => (line.getObjVal? "customsValue").isOk) then
+      ["Import duty: a retail price is not the declared CIF value (air: FOB). Ordinary sugar consignments are assessed separately; the general duty and remaining food classifications are not computed from retail purchases."]
+    else ["import duty: the uniform 8 % and the 5 % on foodstuffs are levied on the C.I.F. value (Schedule 1 (4)-(5)): not in the basket, not modelled"]) else [])
   ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .tobaccoOther) then ["carbonated soft drinks 0.01666 per oz and other tobacco $2.75 per 34.2 g (Schedule 1 items 10, 15): the basket's classes mix taxed and other goods: not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["fuel duties read as printed (gasoline 0.25 and diesel 0.08 cents per gallon)"] else [])
 

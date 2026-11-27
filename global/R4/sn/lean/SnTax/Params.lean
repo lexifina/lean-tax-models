@@ -82,8 +82,8 @@ def redTable : List (Int × Int × Int × Int) :=
 def maxHalfParts : Int := 10
 
 /-- Art. 177 1.: children count if "mineurs ou infirmes ou âgés de moins de 25 ans lorsque ceux-ci poursuivent leurs
-études". Reading: "mineurs" taken as under 18 (the age of majority was not read from the Code de la famille); students
-aged 18-24 cannot be expressed in the household contract and are not counted. -/
+études". Code de la famille, art. 276 (ANEC, 2025 edition): "n’a pas encore l’âge de 18 ans accomplis".
+The age-only input does not establish distinct income, study, infirmity or the child's relationship to each earner. -/
 def childAgeLimit : Nat := 18
 
 /-! ## Revenus de capitaux mobiliers (art. 173 2., arts. 203, 208-209) -/

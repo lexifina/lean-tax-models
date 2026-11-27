@@ -51,13 +51,11 @@ def out (c : Canon) : Out :=
   let it := sumInts (tis.map personTax)
   Out.make c "LS" "LSL" it (employeeSocial := 0)
     (detail := [Out.d "taxableIncome" (sumInts tis), Out.d "taxBeforeCredits" (sumInts (tis.map fun t => sched.tax Rule.unitDown t)),
-      -- Y2026: the 2026/27 guide
-      Out.dStr "note" "ITA 1993 s. 4, 9, 73; 2026/27 amounts from the RSL employment-income guide 26-27 (official secondary)"])
+      -- Y2026: 2026/27 annual amounts
+      Out.dStr "note" "ITA 1993 s. 4, 9, 73; 2026/27 annual band and personal credit: Legal Notice 24 of 2026, regs. 1, 3 and 4, effective 1 April 2026; rates: RSL employment-income guide 26-27"])
     (unsupported := (if c.dividends ≠ 0 then ["dividends: withholding / final tax rules not read"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: not modelled"] else []) ++
-      (if c.pensionContributions ≠ 0 then ["approved pension contributions deducted in full: the statutory cap was not read"] else []) ++
-      -- Y2026: the 2026/27 guide
-      ["2026/27 band and credit from the RSL guide 26-27 (official secondary): the regulation or Finance Act setting them was not reached"])
+      (if c.pensionContributions ≠ 0 then ["approved pension contributions deducted in full: the statutory cap was not read"] else [])) -- Y2026: annual amounts verified in Legal Notice 24 of 2026.
 
 def country : Country := { code := "LS", name := "Lesotho (year of assessment 2025/26)", currency := "LSL", year := "2025", compute := out }
 

@@ -41,24 +41,31 @@ def sumOf (ts : List Transfer) : Int := (ts.map fun t => pos t.statutoryValue).f
 def wealth : Family :=
   { name := "4300 საშემოსავლო გადასახადი (ჩუქება, მემკვიდრეობა)", covers := [.estate],
     run := fun _ g _ =>
-      let ts := g.transfers
+      if g.entity == .company then [] else
+      let rawTs := (arrField g.raw "transfers").toList
+      let ts := (g.transfers.zipIdx.filter fun (_, i) =>
+        let tJ := rawTs.getD i Lean.Json.null
+        !boolField tJ "estateTaxExempt" false && !boolField tJ "foreign" false).map (·.1)
       let o34 := ts.filter fun t => heirOrder34 t.relation
-      let og := ts.filter fun t => !heirOrder12 t.relation && !heirOrder34 t.relation && t.kind == .gift
-      let oi := ts.filter fun t => !heirOrder12 t.relation && !heirOrder34 t.relation && t.kind == .inheritance
+      let og := ts.filter fun t => !heirOrder12 t.relation && !heirOrder34 t.relation && t.relation != .charity && t.kind == .gift
+      let oi := ts.filter fun t => !heirOrder12 t.relation && !heirOrder34 t.relation && t.relation != .charity && t.kind == .inheritance
       let mk (nm : String) (xs : List Transfer) (free : Int) (st : String) : List Charge :=
         if xs.isEmpty then [] else
           [charge .estate nm (sumOf xs) (fun v => max 0 (v - free)) (fun b => b * giftRateBp / 10000)
-            (event := "2025") (statute := st)]
+            (event := toString g.year) (statute := st)]
       mk "income tax: gifts and inheritances from third- and fourth-order heirs" o34 order34Free
           "Tax Code art. 82(1)(ი) (GEL 150 000 a year exempt), art. 81(1) (20 %)" ++
       mk "income tax: gifts from others" og giftFree "Tax Code art. 82(1)(თ) (GEL 1 000 a year exempt), art. 81(1) (20 %)" ++
       mk "income tax: inheritances from others" oi 0 "Tax Code art. 82(1), art. 81(1) (20 %)" }
 
 def wealthUnsupported (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
   (if g.transfers.any (fun t => t.relation == .otherRelative) then
     ["income tax on gifts: 'otherRelative' read as a third- or fourth-order heir (grandparent, uncle, aunt: GEL 150 000 exempt); a cousin is outside the heir orders"] else []) ++
   (if g.transfers.any (fun t => t.kind == .gift && t.relation == .unrelated) then
-    ["income tax on gifts: a gift from the employer gets no GEL 1 000 exemption (art. 82(1)(თ)); the record does not say who gave"] else [])
+    ["income tax on gifts: a gift from the employer gets no GEL 1 000 exemption (art. 82(1)(თ)); the record does not say who gave"] else []) ++
+  (if g.transfers.any (fun t => t.relation == .charity) then
+    ["income tax on gifts: transfer involving a charity not taxed as natural-person PIT (art. 81(1), art. 82(1)(ბ¹)-(ბ²))"] else [])
 
 #guard giftRateBp * (250000 - order34Free) / 10000 == 20000
 #guard heirOrder12 .nieceNephew && !heirOrder12 .otherRelative

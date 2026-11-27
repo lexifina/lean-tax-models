@@ -29,7 +29,7 @@ The leaflet's named non-seasonal exceptions use the general rate. A supplied sec
 the statutory business classification; absent facts preserve the general-business default. -/
 def employmentNumerator2025 (f : EmployerFacts) : Int :=
   let sectors := f.sectors.getD []
-  if sectors.any (["horticultural_services", "cattle_horse_breeding", "dairy", "poultry", "pig_farming", "inland_aquaculture"].contains) then 1095
+  if sectors.any (["horticultural_services", "cattle_horse_breeding", "dairy", "poultry", "pig_farming", "inland_aquaculture", "general_rate_seafarers"].contains) then 1095
   else if sectors.contains "construction" then 1335
   else if sectors.any (["agriculture", "forestry", "fishery", "sake_manufacturing"].contains) then 1215
   else 1095
@@ -90,14 +90,24 @@ def companyPension2025 (g : CanonGlobal) : List Charge :=
     (event := "payroll") (level := .social) (bearer := .employer)
     (statute := "厚生年金保険法 arts.20-22,81,82;令和2年政令246号 art.1; ordinary insured company workforce,32 remuneration grades,12constantmonths,no bonuses;employer half of18.3percent" ++ (if g.year == 2026 then "; 2026: official JapanPensionService R08ryougaku.pdf, FY2026 edition read26November2026; 全額18.300％ 折半額9.150％; standard remuneration grades88000..650000; PensionAct20/81/82 and Order246/2020art1" else ""))]
 
+/-- EmploymentInsuranceAct4-6 and CollectionAct11/31: final ordinary status
+by adult index, separate from health/pension membership. Owner source/conditions:
+Missing facts retain the existing convention;
+full-time officers attest no concurrent worker capacity and are outside this input profile. -/
+def ordinaryEmploymentExcluded (g : CanonGlobal) (i : Nat) : Bool :=
+  let officer := (g.household.raw.getObjValAs? Bool "jpFullTimeOfficer").toOption.getD false
+  let a := adultJson g i
+  let status := (a.getObjValAs? String "jpEmploymentInsuranceStatus").toOption.getD ""
+  (g.year == 2025 || g.year == 2026) && !officer && status == "excluded"
+
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
-    run := fun _ g _ => if g.entity == .company then employmentPayroll2025 g else
+    run := fun args g _ => if g.entity == .company then employmentPayroll2025 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 art. 160; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+      ++ ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && !(ordinaryEmploymentExcluded g k && !args.contains "--oecd")).map fun (a, k) =>
         let numerator := if g.year == 2025 then employmentNumerator2025 (employerOf g k) else 1095
         charge .sscEmployer
           (if numerator == 1095 then "雇用保険料 (employer 0.95 % Jan-Mar, 0.9 % from Apr 2025)"
@@ -140,25 +150,50 @@ def nationalMonthly2025 (oldPeriod : Bool) (cls : String) : Int :=
   | "threeQuarters" => if oldPeriod then 12740 else 13130
   | _ => if oldPeriod then 16980 else 17510
 
+/-- Final CategoryI status is supplied; the wage/income proxy does not determine it. -/
+def nationalPeriodEnabled (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+    (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false
+
+def nationalParticipant (a : Adult) : Bool :=
+  decide (a.age >= 20 && a.age < 60 && a.selfEmployment > 0 && a.wages <= 0)
+
+/-- JPS hensen, updated2026-04-01: "令和8年4月～令和9年3月"
+"定額￥17,920 半額納付￥8,960 4分の1納付￥4,480 4分の3納付￥13,440".
+January-March2026 use the expressly overlapping FY2025 published amounts. -/
+def nationalMonthly (year : Int) (oldPeriod : Bool) (cls : String) : Int :=
+  if year != 2026 then nationalMonthly2025 oldPeriod cls else
+  if oldPeriod then nationalMonthly2025 false cls else
+  match cls with
+  | "exempt" => 0
+  | "half" => 8960
+  | "quarter" => 4480
+  | "threeQuarters" => 13440
+  | _ => 17920
+
 def nationalPension2025 (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 || g.entity == .company ||
-      !((g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false) then [] else
+  if !nationalPeriodEnabled g then [] else
   let hj := (g.raw.getObjVal? "household").toOption.getD g.raw
   if (hj.getObjVal? "nationalInsurance").isOk then [] else
   let m := (g.raw.getObjValAs? Int "jpNationalPensionCalendarMonth").toOption.getD 0
   let cls := (g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.getD "normal"
   if m < 0 || m > 12 then [] else
-  let due := if m == 0 then 3 * nationalMonthly2025 true cls + 9 * nationalMonthly2025 false cls
-    else nationalMonthly2025 (m <= 3) cls
+  let due := if m == 0 then 3 * nationalMonthly g.year true cls + 9 * nationalMonthly g.year false cls
+    else nationalMonthly g.year (m <= 3) cls
   (g.household.adults.zipIdx.filter (fun (a, _) =>
-    a.age >= 20 && a.age < 60 && a.selfEmployment > 0 && a.wages <= 0)).map fun (a, i) =>
+    nationalParticipant a)).map fun (a, i) =>
       charge .sscSelf "国民年金保険料 (第1号自営業者)" a.selfEmployment id (fun _ => due)
         (event := s!"adult {i + 1}, calendarMonth {m}") (level := .social) (bearer := .entity)
-        (statute := "国民年金法7/87-90-2;JPSmonthlyamountsFY2024/FY2025;finaleligibleCategoryIandpaymentclass;month0full2025")
+        (statute := "国民年金法7/87-90-2;JPS hensen updated2026-04-01,FY2024/FY2025/FY2026;finaleligibleCategoryIandpaymentclass;month0fullcalendar year;assessment separate from paid amounts")
 
 def nationalFamily2025 : Family :=
   { name := "2300 National pension CategoryI self-employed", covers := [.sscSelf],
     run := fun _ g _ => nationalPension2025 g }
+
+
+def nationalUnsupported (g : CanonGlobal) : List String :=
+  if !nationalPeriodEnabled g then [] else
+  ["NationalPension CategoryI: final Japan-resident eligibility throughout the period,age20-59,positive business income,no employee wages,not CategoryII/III or an excluded old-age beneficiary. Month0=full calendar year,1-12=one full month. PaymentClass is final payable fraction after all exemption decisions,including maternity/childcare; changing status,student deferment,voluntary/additional pension,advance-payment discounts and exemption eligibility are not inferred. Assessment is separate from payments. jpNationalPensionPaidAmounts is an optional array by adult index: positive actual deductible national-pension payments made by that adult during this income year; no payment is inferred when absent. Payments for relatives or a payer outside the participant profile require further facts. Existing nationalInsurance takes precedence. National health remains uncomputed; no monthly income-tax withholding calculation."]
 
 def families : List Family := [fam0, jigyoshoF, nationalFamily2025]
 
@@ -182,8 +217,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["Employer pension uses32standard remuneration grades with88000monthly floor and650000ceiling. Constant regular monthly pay, no bonus, and ordinary insured status are assumed; short-time eligibility, age70exceptions, changes in assessed pay and pension-fund membership require further facts. Employee PIT contributions retain their existing calculation."] else [])
 
 
-  ++ (if g.year == 2025 && (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false then
-    ["NationalPension CategoryI self-employed: finalresidenteligibility,age20-59,positivebusinessincome,nowages. CalendarMonth0=full2025constantstatus;1-12=onefullmonth. PaymentClassnormal/half/quarter/threeQuarters/exempt is finalfractionpayable afterlegaldecision; noautomaticincome-basedeligibility. Already-paidamounts,studentdeferment,exemptionwaiver,birth/birthdaymonths,voluntary/additionalinsurance andadvance-paymentdiscounts remain unrepresented. ExistingnationalInsurance householdprofile takes precedence. MF annualpension is replaced only for this explicitprofile; its annualincome-taxdeduction and employeePIT retain existingcalculation. This is acontribution-period assessment, not anewmonthlyincome-taxcalculation."] else []))
+  ++ nationalUnsupported g)
 
 
 #guard employmentNumerator2025 { sectors := some ["construction"] } == 1335

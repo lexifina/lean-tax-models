@@ -64,6 +64,49 @@ def vat : Vat :=
       | .petrol | .diesel | .heatingOil | .cigarettes | .tobaccoOther => .exempt
       | _ => .standard }
 
+/-! Law 67/2016 art. 16 and Law 3/2022 art. 3, exempt-list item 17:
+“مبلغ خمسمائة ألف جنيه” is the ordinary registration boundary; a below-boundary
+person can register voluntarily (art. 18). Water treatment/distribution is exempt
+“عدا المياه المعبأة”; an explicit bottled-water line takes the ordinary rate.
+These clauses remain in force in 2026: Law 149/2026 amends arts. 3(1), 5(4),
+28 bis, 30(1)(3) and Table items 8/10, not arts. 16/18 or exempt-list item 17.
+The current model applies the small-business result only with complete facts. -/
+
+def vatBasketLines (g : CanonGlobal) : List Spend :=
+  (consumptionX g).map fun (s, x) =>
+    if s.good == .water && x.sub == "egBottledStillWater" then { s with good := .other } else s
+
+def vatCompanyRaw (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok j => j
+  | .error _ => Lean.Json.null
+
+def vatTaggedSupplies (ss : List Supply) (raws : List Lean.Json) : List Supply :=
+  ss.zipIdx.map fun (s, i) =>
+    if s.good == .water && strField (raws.getD i Lean.Json.null) "sub" == "egBottledStillWater"
+    then { s with good := .other } else s
+
+def vatBusinessCompany (g : CanonGlobal) : Company :=
+  let j := vatCompanyRaw g
+  { g.company with
+    sales := vatTaggedSupplies g.company.sales (arrField j "sales").toList,
+    inputs := vatTaggedSupplies g.company.inputs (arrField j "inputs").toList }
+
+def vatBelowRegistration (g : CanonGlobal) : Bool :=
+  let j := vatCompanyRaw g
+  let sales := intField j "vatFiscalYearSalesEnd" (-1)
+  boolField j "vatOrdinaryDomesticEligible" &&
+    boolField j "vatNoPriorRegistrationLiability" &&
+    !(boolField j "vatPriorOrVoluntaryRegistration") &&
+    decide (0 ≤ sales ∧ sales < 500000)
+
+def vatCompanyCharge (g : CanonGlobal) (statute : String) : Charge :=
+  let co := vatBusinessCompany g
+  if vatBelowRegistration g then
+    vat.businessCharge { co with turnover := 0 }
+      (statute ++ "; art. 16 below registration boundary, no prior or voluntary liability")
+  else vat.businessCharge co statute
+
 /-! ### Table tax on cigarettes -/
 
 /-- Period of the 2025 year by days before the date: 0 = Law 177/2023 (to 17/7), 1 = Law 157/2025 (18/7-4/11),
@@ -113,9 +156,9 @@ def consumption : Family :=
   { name := "5111 الضريبة على القيمة المضافة, 5121 ضريبة الجدول", covers := [.vat, .excise],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
-        [vat.basketCharge g.consumption "Law 67/2016 art. 2-3 (14 %), art. 12 + Table (table-tax-only goods), exempt list (Law 3/2022, 157/2025)"])
+        [vat.basketCharge (vatBasketLines g) "Law 67/2016 art. 2-3 (14 %), art. 12 + Table (table-tax-only goods), exempt list (Law 3/2022, 157/2025)"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-        [vat.businessCharge g.company "Law 67/2016 art. 3 (14 %); input tax deduction"] else [])
+        [vatCompanyCharge g "Law 67/2016 art. 3 (14 %); input tax deduction"] else [])
       ++ cigCharges g
       ++ exciseRuleCharges [softDrinks] g }
 

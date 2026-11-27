@@ -69,8 +69,18 @@ def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option Charge 
       (event := (if t.kind == .gift then "gift " else "inheritance ") ++ toString (i + 1)) (statute := c.statute))
   | _, _, _ => none
 
+/-- Do not silently price an unrecognized transfer class as another class. -/
+def inputIssue (g : CanonGlobal) (i : Nat) : Option String :=
+  let j := (arrField g.raw "transfers").toList.getD i Lean.Json.null
+  let k := strField j "kind"
+  let r := strField j "relation"
+  if !(["gift", "inheritance"]).contains k then some "transfer kind missing or unrecognized"
+  else if !(["spouse", "child", "grandchild", "parent", "sibling", "nieceNephew", "otherRelative", "unrelated", "charity"]).contains r then some "recipient relationship missing or unrecognized"
+  else none
+
 def charges (cs : List Cls) (g : CanonGlobal) : List Charge :=
-  (transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => chargeOf c t x i
+  (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+    if (inputIssue g i).isSome then none else (classOf cs t).bind fun c => chargeOf c t x i
 
 def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option String :=
   match c.unpriced with
@@ -80,7 +90,12 @@ def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option String :=
     else none
 
 def notesOf (cs : List Cls) (g : CanonGlobal) : List String :=
-  ((transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => noteOf c t x i).eraseDups
+  ((transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+    match inputIssue g i with
+    | some why => some ("4300 Droits de mutation à titre gratuit (donations, successions): transfer " ++ toString (i + 1) ++ ": not computed: " ++ why)
+    | none => (classOf cs t).bind fun c => noteOf c t x i).eraseDups ++
+  (if g.entity == .company && g.transfers.isEmpty && !(arrField g.raw "transfers").isEmpty
+   then ["4300 Droits de mutation à titre gratuit: company transfer input not parsed; not computed"] else [])
 
 def family25 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges classes25 g }
 def family26 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges classes26 g }

@@ -1,4 +1,5 @@
 import R4Common
+import TaxKernel.Global2.Sector
 
 /-!
 # Benin 2025: impôt sur les sociétés (1200) and withholding — (2023 edition)
@@ -34,7 +35,10 @@ def corporate : Family :=
   { name := "1200 impôt sur les sociétés", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      [R4.citCharge (isOf g.company) (minOf g.company) g.company
+      let co := if companySectors g == some ["manufacturing"] then
+        { g.company with flags := "industrial" :: g.company.flags }
+      else g.company
+      [R4.citCharge (isOf co) (minOf co) co
         "CGI 2023 art. 46 (30 %; 25 % industry), art. 47 (minimum 1 % of produits encaissables, at least 250 000 F)"]
       ++ wht.charges g.company }
 

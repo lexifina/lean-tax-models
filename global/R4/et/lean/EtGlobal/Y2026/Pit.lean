@@ -1,13 +1,17 @@
 import EtTax.Basic
 
 /-! # Ethiopia, key 2026 = Ethiopian fiscal year 2019 E.C. (8 July 2026 - 7 July 2027): employment income tax
-(Schedule A) and the employee pension contribution
+(Schedule A), individual business income tax (Schedule C), and employee pension contribution
 
-Research F (pit): the Schedule A table of Proclamation 1395/2025 (income from 8 July 2025,
-the 1.x `sched`) is untouched by any later income tax proclamation among the Ministry of Revenue's proclamation uploads
-archived 22.10.2026 (archive); Proclamation 1434/2026 (30.7.2026) amends the Tax Administration Proclamation
-only (read). The employee pension rate 7 % (Proclamation 1268/2022) was not re-read
-(kept, flagged). `k26` is the 1.x model with the fiscal-year label of key 2026. (seventh session). -/
+Research F (pit) and `ownet` statutory check: the Schedule A (art. 11) and Schedule C (art.
+19(2)) tables of Proclamation 1395/2025 (sha256 `aab1118b602dc387...`, income from 8
+July 2025) are untouched by any later income tax proclamation among the Ministry of Revenue's proclamation uploads
+archived 22.10.2026 (archive); Proclamation 1434/2026 (30.7.2026, sha256
+`64ccf96be3c6ce61...`) amends the Tax Administration Proclamation only (read). The employee pension rate 7 % without
+salary cap in Private Organization Employees' Pension Proclamation No. 1268/2022 art. 2(7), 10(2)
+(sha256 `ef3cbe6c9f39dccb...`) is confirmed unamended on POESSA's laws page archived
+22.7.2026 (`poessa_laws_20260722.html`, sha256 `8aa253df08ddf08e...`). `k26` is the 1.x model with the fiscal-year label
+of key 2026. -/
 
 namespace EtGlobal.Y2026.Pit
 open TaxKernel
@@ -25,7 +29,7 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "EFY 2019 (8.7.2026-7.7.2027): Schedule A table of Proclamation 1395/2025 (from 8.7.2025) unchanged: no later income tax proclamation among the MoR uploads archived 22.10.2026; Proclamation 1434/2026 amends tax administration only (read); employee pension 7 % (Proclamation 1268/2022) not re-read, kept; Y2026/Pit.lean"
+  "EFY 2019 (8.7.2026-7.7.2027): Schedule A (art. 11) and Schedule C (art. 19(2)) tables of Proclamation 1395/2025 (from 8.7.2025) unchanged: no later income tax proclamation among the MoR uploads archived 22.10.2026; Proclamation 1434/2026 amends tax administration only (read); employee pension 7 % without cap in Proclamation 1268/2022 art. 2(7), 10(2) read and unamended on POESSA laws page archived 22.7.2026"
 
 /- 50,000 ETB a month: 0 + 300 + 600 + 750 + 1,200 + 35 % x 36,000 = 15,450 a month; pension 7 % = 3,500. -/
 def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 600000 }] }
@@ -39,6 +43,11 @@ def h0 : Canon := { id := "z", adults := [{ age := 40, wages := 24000 }] }
 #guard (k26.computeWith [] h0).incomeTax == 0 && (EtTax.country.computeWith [] h0).incomeTax == 0
 def h2 : Canon := { id := "y", adults := [{ age := 40, wages := 25200 }] }
 #guard (k26.computeWith [] h2).incomeTax == 12 * 15
+-- fractional monthly wages and Schedule C self-employment in 2026 key
+def hFrac : Canon := { id := "f", adults := [{ age := 40, wages := 25220 }] }
+#guard (k26.computeWith [] hFrac).incomeTax == 183 && (EtTax.country.computeWith [] hFrac).incomeTax == 183
+def hSe : Canon := { id := "s", adults := [{ age := 40, selfEmployment := 240000 }] }
+#guard (k26.computeWith [] hSe).incomeTax == 59400 && (k26.computeWith [] hSe).employeeSocial == 0
 #guard ((k26.computeWith [] h1).detail.lookup "year") == some (Lean.Json.str yearLabel)
 
 end EtGlobal.Y2026.Pit

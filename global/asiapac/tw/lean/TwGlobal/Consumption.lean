@@ -49,9 +49,26 @@ def twDate (date : String) : Bool :=
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 6 && month <= 12
+    ((ys == "2025" && month >= 6) || ys == "2026") && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
+
+/-- Qualified domestic invoices for the matching rule year: June-December 2025,
+all of 2026. Business Tax Act arts. 8, 10, 13-16, 23-27 remain unchanged.
+Official history: EY75台財1279 (1986-01-20), 「稅率訂為百分之五」;
+the 2025 amendment effective 2026 changes only art. 58 (invoice-lottery funding).
+https://law.moj.gov.tw/LawClass/LawHistory.aspx?pcode=G0340080
+SHA256 cc5316f378e634ea56f846e259ea6d89f79fe8ce63e6050d31ccf98de5faeb60.
+Art13 「百分之一」 / 「百分之零點一」; art25 「進項稅額百分之十」.
+Art14 「尾數不滿通用貨幣一元者，按四捨五入計算」.
+Original qualification facts above remain required; no turnover-based inference.
+Generated -/
+def twDateFor (g : CanonGlobal) (date : String) : Bool :=
+  (g.year == 2025 || g.year == 2026) && date.startsWith s!"{g.year}-" && twDate date
+
+def twVatEvidence (g : CanonGlobal) (s : String) : String :=
+  if g.year == 2026 then s ++ "; 2026: same operative arts8/10/13-16/23-27; official MOJ history read2026-11-26, EY75台財1279 fixes5%; explicit2026 invoice/eligibility facts required. Assessed credit excess carried forward, current due only."
+  else s
 
 def twRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -72,8 +89,8 @@ def twBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any (fun (_,x) => x.sub.startsWith "tw")
 
 def twBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (consumptionC g).all (fun (s,x,c) =>
-    s.amount >= 0 && !x.imported && c.origin == "" && twDate x.date && (twRate s.good x.sub).isSome)
+  (g.year == 2025 || g.year == 2026) && (consumptionC g).all (fun (s,x,c) =>
+    s.amount >= 0 && !x.imported && c.origin == "" && twDateFor g x.date && (twRate s.good x.sub).isSome)
 
 def twBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -84,9 +101,10 @@ def twBasket (g : CanonGlobal) : List Charge :=
     twRound (s.amount*rate) (BP+rate))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
     (event := "basket") (bearer := .consumer)
-    (statute := "BusinessTaxAct8(1)(3)/(6)/(9)/(19)/(21),10/14; explicit domestic product/supplier qualification and nearestNTD; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
+    (statute := twVatEvidence g "BusinessTaxAct8(1)(3)/(6)/(9)/(19)/(21),10/14; explicit domestic product/supplier qualification and nearestNTD; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
 
 def twRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def twGeneral (g : CanonGlobal) : Bool := twRegime g == s!"twGeneral{g.year}"
 def twBusinessActive (g : CanonGlobal) : Bool := (twRegime g).startsWith "tw"
 def twFact (g : CanonGlobal) (key : String) : Int := intField (g.raw.getObjValD "company") key (-1)
 def twSalesRates (g : CanonGlobal) : List (Option Int) :=
@@ -95,17 +113,16 @@ def twSalesRates (g : CanonGlobal) : List (Option Int) :=
     twRate s.good (strField ((raw[i]?).getD Lean.Json.null) "sub")
 
 def twAssessedBp (g : CanonGlobal) : Option Int :=
-  match twRegime g with
-  | "twAssessedSmall2025" => some 100
-  | "twAssessedAgricultural2025" => some 10
-  | _ => none
+  if twRegime g == s!"twAssessedSmall{g.year}" then some 100
+  else if twRegime g == s!"twAssessedAgricultural{g.year}" then some 10
+  else none
 
 def twBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
-  g.year == 2025 && twDate (strField g.raw "date") && g.company.inputs.isEmpty
+  twDateFor g (strField g.raw "date") && g.company.inputs.isEmpty
   && intField co "inputVat" 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
-  && (if twRegime g == "twGeneral2025" then (twSalesRates g).all (·.isSome)
+  && (if twGeneral g then (twSalesRates g).all (·.isSome)
       else (twAssessedBp g).isSome && boolField co "vatAssessmentAboveMinimum" false
         && twFact g "vatAssessedSales" >= 0 && twFact g "vatAssessedEligibleInputTax" >= 0
         && g.company.sales.all (fun s => s.good == .other)
@@ -117,18 +134,18 @@ def twBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
   if !twBusinessActive g then [vat.businessCharge g.company vatStatute] else
   if !twBusinessReady g then [] else
-  if twRegime g == "twGeneral2025" then
+  if twGeneral g then
     let due := isum ((g.company.sales.zip (twSalesRates g)).map fun (s,r) => twRound (s.net*r.getD 0) BP)
     [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
       (event := "supplies") (bearer := .consumer)
-      (statute := "BusinessTaxAct8/10/14/16: qualified domestic single-line invoices, nearestNTD; no input claim; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
+      (statute := twVatEvidence g "BusinessTaxAct8/10/14/16: qualified domestic single-line invoices, nearestNTD; no input claim; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
   else
     let assessed := twFact g "vatAssessedSales"
     let due := max 0 (divR .down (assessed*(twAssessedBp g).getD 0) BP
       - divR .down (twFact g "vatAssessedEligibleInputTax") 10)
     [charge .vat "營業稅 (查定課徵)" assessed id (fun _ => due)
       (event := "supplies") (bearer := .consumer)
-      (statute := "BusinessTaxAct13/23/25/26: authority-assessed eligible small business1% or agricultural0.1%,10%documented input tax deduction capped at current due; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
+      (statute := twVatEvidence g "BusinessTaxAct13/23/25/26: authority-assessed eligible small business1% or agricultural0.1%,10%documented input tax deduction capped at current due; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
 
 def excise : Excise :=
   { rates := [
@@ -164,9 +181,16 @@ def absent : List Absent :=
 
 def notes : List String := ["TW 5111/5121: law.moj.gov.tw current texts (amended 2025)"]
 
+def vatUnsupported (g : CanonGlobal) : List String :=
+  if g.year == 2026 then
+    (if twBasketActive g && !twBasketReady g then ["5111: qualified domestic VAT needs valid matching2026 invoice dates and product/supplier facts; imports and unknown classes require separate assessment."] else []) ++
+    (if g.entity == .company && twBusinessActive g && !g.company.sales.isEmpty && !twBusinessReady g then ["5111: explicit2026 general invoices or established assessed eligibility/sales/documented input tax required; unknown qualification, imports, exports, general input claims and fractional assessments require separate assessment."] else [])
+  else
+    (if twBasketActive g && !twBasketReady g then ["5111 incomplete: explicit June-December2025 domestic product/supplier facts and valid invoice date required; unknown sub/imports unpriced"] else []) ++
+    (if g.entity == .company && twBusinessActive g && !g.company.sales.isEmpty && !twBusinessReady g then ["5111 incomplete: valid June-December2025 general invoices or established assessed status, assessed sales and eligible documented input tax required; threshold eligibility, fractional assessments, exports and ordinary input claims unpriced"] else [])
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if twBasketActive g && !twBasketReady g then ["5111 incomplete: explicit June-December2025 domestic product/supplier facts and valid invoice date required; unknown sub/imports unpriced"] else []) ++
-  (if g.entity == .company && twBusinessActive g && !g.company.sales.isEmpty && !twBusinessReady g then ["5111 incomplete: valid June-December2025 general invoices or established assessed status, assessed sales and eligible documented input tax required; threshold eligibility, fractional assessments, exports and ordinary input claims unpriced"] else []) ++
+  vatUnsupported g ++
   (if g.consumption.any (fun s => s.good == .cigarettes) then ["菸品健康福利捐 (Tobacco Hazards Prevention Act) is a surcharge, not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["other brewed alcohol (菸酒稅法 第8條 一（二）, 7元 per degree per litre) needs the line's strength: wine is not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .rent) then ["house rent from individual landlords bears no business tax (not a business): the basket's rent is taken at 5 % only if the landlord is a business"] else [])

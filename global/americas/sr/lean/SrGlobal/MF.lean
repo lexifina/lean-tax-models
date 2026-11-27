@@ -5,9 +5,7 @@ import TaxKernel.Global2
 /-!
 # SR: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Suriname, Wet Dividendbelasting 1973.
-
-* Household `dividends`: dividend tax of 25 % withheld on dividends from Surinamese companies (art. 5), the final tax on them for resident individuals.
+Suriname, Wet Dividendbelasting 1973 arts. 1, 5 and 6: 25% source withholding on eligible distributions of companies established in Suriname; incorporation under Surinamese law deems establishment. This is not the resident annual income-tax assessment (Inkomstenbelasting 1922 arts. 4, 6, 52d–52g). Source and year checks: owners/SR/FIXES.md.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -76,7 +74,7 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "Dividendbelasting (25 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 2500 y) (event := "household dividends") (statute := "Wet Dividendbelasting 1973 art. 5 (25 %)")] else []) else [])
+  (if true then (let x := SrGlobal.DividendSource.domesticAmount g; if 0 < x then [charge .pit "Dividendbelasting (25 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 2500 y) (event := "household dividends") (statute := "Wet Dividendbelasting 1973 art. 5 (25 %)")] else []) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -88,8 +86,8 @@ def family (m : GlobalModel) : Family :=
 
 def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
 
--- base: SrGlobal.dated
-def before : DatedModel := SrGlobal.dated
+-- base: (SrGlobal.Property.dated (SrGlobal.DeedDuty.dated (SrGlobal.Assessment.dated (SrGlobal.DividendSource.dated SrGlobal.dated))))
+def before : DatedModel := (SrGlobal.Property.dated (SrGlobal.DeedDuty.dated (SrGlobal.Assessment.dated (SrGlobal.DividendSource.dated SrGlobal.dated))))
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
 

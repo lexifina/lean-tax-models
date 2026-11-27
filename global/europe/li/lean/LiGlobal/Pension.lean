@@ -76,7 +76,7 @@ private def applyIncome (year : String) (household : Canon) (result : Json) : Js
     let changed := ((result.setObjVal! "incomeTax" .null).setObjVal! "localIncomeTax" .null).setObjVal! "detail" detail
     return changed.setObjVal! "unsupported" (.arr ((arrField result "unsupported").push (.str (message reason))))
   | .ok pensions =>
-    let earnings := (household.adults.zip pensions).map fun (adult, pension) => Payroll.nonPensionRp year household adult + pension
+    let earnings := (household.adults.zip pensions).zipIdx.map fun ((adult, pension), index) => Payroll.nonPensionRp year household adult index + pension
     let (base, state) := Payroll.assessment household earnings
     let localTax := divR .halfUp (divR .halfUp (state * LiTax.gemeindeZuschlagMin) BP) 100
     let detail := (((detail.setObjVal! "taxableIncome" (toJson base)).setObjVal! "pensionStateRappen" (toJson state)).setObjVal! "pensionSource" (.str source)).setObjVal! "taxablePeriodicPensionRappen" (toJson (sumInts pensions))

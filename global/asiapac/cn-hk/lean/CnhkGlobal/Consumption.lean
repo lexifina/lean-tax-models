@@ -53,7 +53,11 @@ def basketCharges (xs : List Spend) : List Charge :=
 /-- Cap109 Schedule1 PartI1A-1D, permanent LN193of2024, effective16October2024.
 https://www.legco.gov.hk/yr2024/english/subleg/negative/2024ln193-e.pdf
 The caller declares the section26A value of one bottle/container, or one multipack
-legally treated as one bottle under1D. The country does not derive customs value. -/
+legally treated as one bottle under1D. The country does not derive customs value. The same fixed statutory figures apply in
+2025 and 2026: the official Customs Types and Duty Rates page (last modified 25 February
+2026, fetched 26 November 2026) retains the first $200 at 100 % and remainder at 10 %,
+per bottle up to 1 litre and per litre above 1 litre.
+https://www.customs.gov.hk/en/service-enforcement-information/trade-facilitation/dutiable-commodities/types-and-duty-rates/index.html -/
 def singleBottleDuty (v q : Int) : Int :=
   if q <= 1000 then
     if v <= 200 then v else divR .down (v + 1800) 10
@@ -61,7 +65,7 @@ def singleBottleDuty (v q : Int) : Int :=
   else divR .down (v * 1000 + 1800 * q) 10000
 
 def singleBottleCharges (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 then [] else
+  if g.year != 2025 && g.year != 2026 then [] else
   (consumptionX g).filterMap fun (s,x) =>
     if x.sub != "dutiableSingleBottleValue" || s.good != .spirits || s.quantity <= 0
        || s.amount < 0 || s.abvBp <= 0 || s.abvBp > 10000 then none else
@@ -83,8 +87,8 @@ def notes : List String := ["CN-HK 5121: Cap. 109 Schedule 1 read in lexifina/ho
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) => x.sub == "dutiableSingleBottleValue" &&
-    (g.year != 2025 || s.good != .spirits || s.quantity <= 0 || s.amount < 0 || s.abvBp <= 0 || s.abvBp > 10000)) then
-      ["5121 incomplete: explicit singlebottle legalvalue requires2025, spirits, positivecontainerquantity andknownvalidstrength; invalid declaredfacts unpriced"] else []) ++
+    ((g.year != 2025 && g.year != 2026) || s.good != .spirits || s.quantity <= 0 || s.amount < 0 || s.abvBp <= 0 || s.abvBp > 10000)) then
+      ["5121 incomplete: explicit singlebottle legalvalue requires2025or2026, spirits, positivecontainerquantity andknownvalidstrength; invalid declaredfacts unpriced"] else []) ++
   (if g.consumption.any (fun s => dutiable s.good && (dutyOn s).isNone) then ["5121 Cap. 109 duty: a cigarette, petrol or spirits line without its quantity (or the spirits' strength): not booked (incomplete)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 Cap. 109 Part II (b)-(d): cigars $4,258/kg, Chinese prepared tobacco $811/kg, other manufactured tobacco $4,005/kg: the basket's other-tobacco line has no mass: not booked (incomplete)"] else [])
   ++ (if (consumptionX g).any (fun (s,x) => s.good == .spirits && s.abvBp > 3000 && x.sub != "dutiableSingleBottleValue") then ["5121 liquor above 30 %: the per-litre rule (Sch. 1 Part I para. 1B-1C) on the retail value net of the duty; bottles under 1 litre pay more (para. 1A); the s. 26A value excludes the retail margin"] else [])

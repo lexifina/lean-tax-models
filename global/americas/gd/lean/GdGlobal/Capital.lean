@@ -1,20 +1,27 @@
 import GdGlobal.Pit
 
 /-!
-# GD 2025: capital income and gains of households (1100), stacked on the 1.x model
+# GD capital and rental receipts: explicit non-computation, 2025 and 2026
 
-The 1.x model (vendored unchanged; its statute sources and grades are in its own `results/summary.json`) taxes the
-household's `interest`, `dividends`, `rentalIncome` and `capitalGains` (the contract: gains on long-held listed
-shares). A global line's **additional** items of exactly those kinds (income items `interest`, `dividend`, `rent`;
-disposals of listed shares held over 12 months) are routed into those fields and charged as the 1.x income tax with
-them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
-short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
+Held official Income Tax Act Cap. 149 (2010 Continuous Revised Edition, published 2016),
+https://laws.gov.gd/index.php/chapters/i-144-155/1240-cap149-income-tax-act/download,
+SHA-256 6c0ddb7be452ece394912123d37858d80cc9049036779f1aaef9f1ad7abd80d5:
+s. 8 charges a resident's Part V amounts "accrued directly or indirectly from all sources in Grenada"
+unless exempt under Part IV; s. 29(1)(c),(d) includes "rentals and royalties" and
+"interest other than interest exempted in section 25(1)(aa)". Section 25(1)(aa) exempts
+interest on deposits to a resident or ordinarily resident individual. Asset/source and
+exemption facts are needed for other receipts and disposal gains.
+
+The legacy PIT reads wages and self-employment; its capital aggregate fields are unused.
+The former stacked family therefore emitted a zero-valued charge and an inaccurate note.
+This family now emits no charge and reports uncomputed classifications on both year keys.
+The 2026 plan has a separate unsupported hook because it does not retain 2025 notes.
 -/
 
 namespace GdGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon GdGlobal
 
-def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
+def capF : Family := { name := "1100 capital and other receipts (uncomputed)", covers := [], run := fun _ _ _ => [] }
 
 def families : List Family := [capF]
 
@@ -23,9 +30,20 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  when (g.entity != .company &&
+    (g.household.interest != 0 || g.household.dividends != 0 || g.household.rentalIncome != 0 ||
+     g.incomes.any (fun i => i.amount != 0 && (i.kind == .interest || i.kind == .dividend || i.kind == .rent))))
+    "interest, dividend and rental receipts not computed for income tax: Income Tax Act Cap. 149 ss. 8, 25 and 29 require Grenada source and receipt-specific exemptions; the present aggregate does not establish every condition"
+  ++ when (g.entity != .company &&
+    (g.household.capitalGains != 0 || g.disposals.any (fun d => d.proceeds != 0 || d.cost != 0)))
+    "disposal gains not computed for income tax: Income Tax Act Cap. 149 ss. 8, 25 and 29 require source, asset and exemption classification that the present disposal facts do not establish"
+  ++ when (g.entity != .company &&
+    g.incomes.any (fun i => i.amount != 0 &&
+      (i.kind == .pension || i.kind == .royalty || i.kind == .services || i.kind == .other)))
+    "additional pension, royalty, service or other income item not computed by the capital-income family: Income Tax Act Cap. 149 ss. 8 and 29 require receipt and source classification"
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := by rfl
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
 end GdGlobal.Capital

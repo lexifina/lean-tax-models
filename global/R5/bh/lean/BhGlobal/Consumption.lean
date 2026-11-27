@@ -4,9 +4,9 @@ import R5Common
 /-!
 # Bahrain 2025: VAT (5111); excise tax (5121)
 
-Source: VAT Law promulgated by Decree-Law No. 48 of 2018, LLOC consolidated text with Law No. 33 of 2021
-(https://www.lloc.gov.bh/FullAr/L4818.docx; current consolidation, no later amending act appended).
-* art. 3 as replaced by Law 33/2021 art. 3: "تُفرَض الضريبة بنسبة أساسية مقدارها (10%) من قيمة التوريد أو الاستيراد".
+Source: official LLOC Arabic consolidation of VAT Law DL 48/2018 as amended by Law 33/2021, fetched 2026-11-26; https://www.lloc.gov.bh/FullAr/L4818.docx, SHA-256 9848a74ecd7b45aee0ebfb745c9c9f98505d704574eda4f94ebd07de8e00bd81; extracted text, SHA-256 d039df94ff03bfa760be119137823b827efce25333653457424378ab51a2f155.
+* 2025 basic rate: art. 3 as replaced by Law 33/2021 art. 3: "تُفرَض الضريبة بنسبة أساسية مقدارها (10%) من قيمة التوريد أو الاستيراد ما لم يرد نص خاص في هذا القانون بالإعفاء من الضريبة أو فرْضِها بنسبة الصفر بالمائة".
+* Commencement: Law 33/2021 art. 5: "يُعمل بأحكام المادة الثالثة من هذا القانون اعتباراً من أول يناير 2022"; effective 2022-01-01, so the 10% standard rate applies in 2025.
 * art. 53 zero rate: 4 preventive and basic health care; 5 medicines and medical equipment; 12 nursery, pre-basic,
   basic, secondary and higher education; 13 the local transport sector; 14 oil, oil derivatives and gas; 15 the basic
   foods listed in item (first) of art. 31 of the GCC Agreement (the list is not in the Law: all food zero-rated here

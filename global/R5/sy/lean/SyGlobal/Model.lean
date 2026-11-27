@@ -1,6 +1,8 @@
 import SyTax.Legacy
 import TaxKernel.Global
+import SyGlobal.Consumption
 import SyGlobal.Corporate
+import SyGlobal.Capital
 import SyGlobal.Social
 import SyGlobal.Payroll
 import SyGlobal.Other
@@ -10,7 +12,7 @@ import SyGlobal.Other
 namespace SyGlobal
 open TaxKernel TaxKernel.Global
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := corporateUnsupported g ++ socialUnsupported g ++ payrollUnsupported g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ capitalUnsupported g ++ socialUnsupported g ++ payrollUnsupported g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry SyTax.country) with

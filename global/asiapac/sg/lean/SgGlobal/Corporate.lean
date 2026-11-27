@@ -1,7 +1,7 @@
 import SgGlobal.Pit
 
 /-!
-# Singapore YA 2025: corporate income tax and withholding (1200)
+# Singapore income year 2025 (YA 2026): corporate income tax and withholding (1200)
 
 Income Tax Act 1947: the SSO historical text was not fetched for this package (deferred to the upgrade
 pass); rates from IRAS tables (B).
@@ -38,9 +38,16 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+/-! YA 2026 is assessed on 2025 income. IRAS, Corporate Income Tax Rate, Rebates & Tax
+Exemption Schemes, last updated 7 August 2026, says "the enhanced CIT Rebate will be
+50% of the corporate tax payable" and "The total maximum benefits ... for YA 2026
+is $40,000". Eligibility for the separate cash grant and tax set-offs is not read
+from the company input; the rebate itself is not computed here. The 2026 model key
+is YA 2027, for which this source gives no rebate figure. -/
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if true then ["YA 2025 50 % CIT rebate (cap $40,000), start-up exemption (s. 43 (6A)) and the MNE minimum tax not modelled"] else [])
+  (if true then ["YA 2026 50 % CIT rebate (cap $40,000), start-up exemption (s. 43 (6A)) and the MNE minimum tax not modelled"] else [])
 
 #guard cit.citTax { profit := 1000000 } == 152575
 #guard wht.amount { kind := .interest, amount := 1000 } == 150

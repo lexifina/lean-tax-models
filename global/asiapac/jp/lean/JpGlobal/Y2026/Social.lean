@@ -27,8 +27,16 @@ def fam0 : Family :=
         charge .sscEmployer "介護保険料 (employer 0.795 % Jan-Feb, 0.81 % from Mar 2026)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (9690 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 art. 160 (介護保険料率); 協会けんぽ 令和8年度 1.62 % from March 2026 dues (errata 2026-11-22)"))
       ++ ((adults g).map fun (a, k) =>
         charge .sscEmployer "子ども・子育て支援金 (employer 0.115 % from Apr 2026)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (1035 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "子ども・子育て支援法; 協会けんぽ 支援金率 0.23 % from April 2026 dues"))
-      ++ ((adults g).map fun (a, k) =>
-        charge .sscEmployer "雇用保険料 (employer 0.9 % Jan-Mar, 0.85 % from Apr 2026)" a.wages pos (fun b => divR .down (1035 * b) 120000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "労働保険徴収法 art. 12; FY2026 一般の事業 employer 8.5/1000 (MHLW notice)"))) }
+      ++ (((adults g).filter fun (_, k) => !(JpGlobal.Social.ordinaryEmploymentExcluded g k && !a0.contains "--oecd")).map fun (a, k) =>
+        -- Both-year source words, versions and conditions: owners/JP/LAW_EMPLOYMENT_SECTORS.md.
+        let numerator := RetainedSocial.employmentNumerator (employerOf g k)
+        charge .sscEmployer
+          (if numerator == 1035 then "雇用保険料 (employer 0.9 % Jan-Mar, 0.85 % from Apr 2026)"
+            else "雇用保険料 (employer, 2026 statutory business category)")
+          a.wages pos (fun b => divR .down (numerator * b) 120000)
+          (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+          (statute := if numerator == 1035 then "労働保険徴収法 art. 12; FY2026 一般の事業 employer 8.5/1000 (MHLW notice)"
+            else "労働保険徴収法12/31; MHLW FY2025 LL070207保01 and FY2026 LL080312保01: Jan-Mar2026 employer10/11 and Apr-Dec2026 employer9.5/10.5 per1000 by statutory agriculture/forestry/fishery/sake or construction category; regular insured payroll evenly paid"))) }
 
 def unsupported (g : CanonGlobal) : List String := RetainedSocial.unsupported g
 

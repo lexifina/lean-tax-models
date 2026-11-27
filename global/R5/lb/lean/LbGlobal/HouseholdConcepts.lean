@@ -318,16 +318,34 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## LB: Income Tax Law (Decree-Law 144/1959) -/
 
 def rules25 : List Rule := [
+  { key := "employerHousingValue", who := .adult, name := "Employer-provided housing (benefit in kind, Title II & NSSF)",
+    statute := "DL 144/1959 art. 49 (المنافع النقدية والعينية: cash and non-cash employment benefits) & SSC arts. 68(1), 69 (المنافع المقدمة عيناً ولا سيما المسكن)",
+    taxable := fun a _ => pos (num a "employerHousingValue"), acts := [.add "wages" .every] },
+  { key := "employeeShareBenefit", who := .adult, name := "Employee share/equity award benefit (Title II & NSSF)",
+    statute := "DL 144/1959 art. 49 (المنافع النقدية والعينية: cash and non-cash employment benefits) & SSC art. 68(1)",
+    taxable := fun a _ => pos (num a "employeeShareBenefit"), acts := [.add "wages" .every] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
     statute := "Income Tax Law (Decree-Law 144/1959) (each individual is taxed on its own income; no rule attributes a minor's income to the parents)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
+  { key := "businessRevenue", who := .adult, name := "Title I real-profit business income (revenue less deductible costs)",
+    statute := "DL 144/1959 art. 7 (إن الربح الصافي هو مجموع واردات المكلف الخاضعة للضريبة بعد تنزيل جميع النفقات والأعباء) & art. 32 (4-25 %)",
+    taxable := fun a _ => pos (num a "businessRevenue" - num a "businessCosts"), acts := [.add "selfEmployment" .pit] },
   { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Law (Decree-Law 144/1959) (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+  { key := "childEmployedByParent", who := .child, name := "Child wages deductible from parent's Title I business profit",
+    statute := "DL 144/1959 art. 7(4) (الرواتب والأجور وكل ما يدفع للمستخدمين والعملة بدلاً عن خدماتهم; subject to arm's-length limit art. 7 disallowance 6)",
+    taxable := fun c _ => if flag c "childEmployedByParent" then pos (num c "childEarnings") else 0, acts := [.sub "selfEmployment" .pit] } ]
 
 def rules26 : List Rule := rules25
-def disp25 : List DispRule := []
-def disp26 : List DispRule := []
+def disp25 : List DispRule := [
+  { key := "acquiredBy", name := "Cost basis of real estate acquired by inheritance or gift (appraised value at acquisition)",
+    statute := "DL 144/1959 art. 45(3)(c) & MoF Decision 517/2018 art. 19(3)(ب) (Decision 990/2019, legiliban_dec517_2018_art45.html: إذا كان التملك ناتجاً عن طريق الإنتقال إرث/وصية/هبة تعتمد كقيمة تملك القيمة التي تم تخمينها)",
+    rw := basisRw true true true },
+  { key := "donatedToCharity", name := "Charitable donation of asset (no disposal gain; Title I 10 % cap)",
+    statute := "DL 144/1959 art. 45(3)(c) (gratuitous transfer not a taxable real-estate sale) & art. 7(9) / Decree 14913/1970 (Decree 1785/1979: deductible up to 10 % of Title I net profit)",
+    rw := charityRw2 true 2 } ]
+def disp26 : List DispRule := disp25
 
 end LbGlobal.HouseholdConcepts
 

@@ -41,12 +41,12 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Tax Code arts. 81 (20 %), 130, 131 unchanged in substance between the 2025-07-01 and 2026-11-22 versions (georgia-law); Law on Funded Pensions art. 3 (employee 2 %, self-employed 4 %) untouched by its only 2025-26 version of 2026-09-17 (pit; errata 2026-11-22)",
+    pit := .line (fun args c => (GeTax.country.computeWith args { c with year := 2026 }).toJson) "Tax Code arts. 81 (20 %), 82, 130, 131 unchanged in substance between 2025-07-01 and 2026-11-22 (georgia-law); Law on Funded Pensions art. 3 unchanged, age cohort advances by 1 year (age <= 67 in 2026)",
     families := familyYear,
-    absent := [],
+    absent := GeGlobal.otherAbsent.map fun a => { a with why := a.why ++ "; 2026: unchanged (georgia-law.git confirms zero 2025-2026 amendments to Tax Code arts. 2 and 6)" },
     notes := ["Georgia 2026: kernel 2.10.0 dated model; family statuses in GeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => exciseNote g ++ Property.unsupported g ++ GeGlobal.capitalUnsupported g }
+    unsupported := fun args g => exciseNote g ++ GeGlobal.corporateUnsupported g ++ GeGlobal.capitalUnsupported g ++ Property.unsupported g ++ GeGlobal.wealthUnsupported g ++ GeGlobal.customsUnsupported g }
 
 def model : GlobalModel := GeGlobal.model.forYear plan
 

@@ -37,9 +37,9 @@ open TaxKernel
 /-- Financial Act 2024/2025 s. 4(2), monthly, graduated reading. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (20000, 500), (40000, 1000), (57000, 1500), (90000, 2000)]
 
-/-- The slab reading: the rate of the bracket the whole monthly income falls in, on the whole income. -/
+/-- The FY 2024/25 slab reading: Schedule 1 exempts monthly income that does not exceed SSP 20,000. -/
 def slabRate (m : Int) : Int :=
-  if m < 20000 then 0 else if m ≤ 40000 then 500 else if m ≤ 57000 then 1000 else if m ≤ 90000 then 1500 else 2000
+  if m < 20001 then 0 else if m ≤ 40000 then 500 else if m ≤ 57000 then 1000 else if m ≤ 90000 then 1500 else 2000
 
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 

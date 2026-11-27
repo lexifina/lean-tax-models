@@ -101,7 +101,7 @@ def income (p : Person) (y : YP := y2025) : Income :=
   let tg := divR .down (cgInclusionNum * pos p.capitalGains) cgInclusionDen
   let total := pos p.wages + p.se + pos p.pension + pos p.interest + pos p.dividends + gu + tg + p.rent
   let earned := pos p.wages + p.se + p.rent
-  let rrspLim := min rrspDollarLimit (pct rrspPct (pos earned))
+  let rrspLim := min (rrspDollarLimitFor y.year) (pct rrspPct (pos earned))
   let rr := min (pos p.rrsp) rrspLim
   let net := pos (total - s.deduction - rr - p.netIncomeDeduction)
   { social := s, grossUp := gu, taxableGains := tg, total, rrspDeducted := rr, net, taxable := pos (net - p.divisionCDeduction) }

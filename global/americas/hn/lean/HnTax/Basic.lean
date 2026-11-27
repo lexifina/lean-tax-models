@@ -51,9 +51,10 @@ Decreto 47-2024 art. 16 (RAP art. 43): "uno punto cinco por ciento (1.5%) del sa
 mensual ordinario"; "La retención se hará sobre el monto que exceda el techo" (IVM).
 https://www.tsc.gob.hn/web/leyes/Decreto-47-2024.pdf
 SHA256 ca771eac5452548420b1d2fbca6427119cc6da0ec34e0a71415da272c3a25ffc.
-Conditions: geographic/occupational IHSS coverage and Reglamento arts. 4-8 exclusions
-are declared by hnIHSSMember1/2; RAP membership and public-scheme exclusions are
-declared separately by hnRAPMember1/2. Default false does not impute membership.
+Conditions: Reglamento arts. 4-5 generally cover wage workers, so an unmarked wage
+defaults to IHSS coverage. Reglamento arts. 6-8 exclusions or another uncovered class
+are declared by hnIHSSMember1/2 = false. RAP membership and public-scheme exclusions
+are declared separately by hnRAPMember1/2; RAP does not default from wages alone.
 Wages mean ordinary salary paid evenly over twelve months; extra-month salary is not
 represented. Pension income and self-employment are outside this employee base.
 2026: art. 2 requires a separately published board ceiling; that announcement is unread,
@@ -88,20 +89,35 @@ def out (c : Canon) : Out :=
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let pensionPaid := (c.adults.zip (List.range n)).map fun (a, i) =>
     if c.year = 2025 then employeePension2025
-      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD false) a.wages else 0
-  let ps := ((c.adults.zip (sh c.rentalIncome)).zip pensionPaid).map fun ((a, r), p) =>
-    person a.wages a.selfEmployment r a.age p
+      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true) a.wages else 0
+  /- Decreto 59-2020 arts. 1-2, La Gaceta 35,273 (4 June 2020): "renta bruta
+     hasta de TRESCIENTOS CINCUENTA MIL LEMPIRAS (L. 350,000.00)" for a
+     taxpayer in the tax year turning 65; separately taxed interest and
+     capital gains excluded. Above the limit, art. 13(a)'s "OCHENTA MIL
+     LEMPIRAS (L 80,000.00)" deduction applies at 65. Official SAR URL
+     and held SHA256 are National 2025 rule. -/
+  let ps := (((c.adults.zip (sh c.rentalIncome)).zip (sh c.dividends)).zip pensionPaid).map fun (((a, r), d), p) =>
+    let prior := person a.wages a.selfEmployment r a.age p
+    /- SAR LISR, consolidated through Acuerdo SAR 07-2025, art. 10(h):
+       “No forman parte de la Renta Bruta ... jubilaciones, pensiones y montepíos.”
+       Pension receipts therefore do not enter the L350,000 gross-income test.
+       Official SAR consolidated PDF dated 5 Feb 2025, SHA256
+       168f06c14e9cbeb4c7c27149667b56f28a76cc1eb11cc65986e081478180db2d. -/
+    let gross := pos a.wages + pos a.selfEmployment + pos r + pos d
+    if c.year == 2025 && a.age >= 65 && gross <= 350000 then { prior with tax := 0 }
+    else if c.year == 2025 && a.age == 65 then person a.wages a.selfEmployment r 66 p
+    else prior
   let contributions := if c.year = 2025 then sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
     employeeContribution2025
-      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD false)
+      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true)
       ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
   let unsup :=
-    ["employee contributions: 2025 covered-worker amounts require hnIHSSMember1/2 and hnRAPMember1/2; 2026 board ceilings and current rates unread; IVM pension deduction included for covered workers in 2025; RAP savings PIT deductibility unread",
+    [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; IVM pension deduction included for covered workers; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
-    (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
+    (if c.year != 2025 && c.adults.any (·.pension != 0) then ["pensions: 2026 amendment chain unread"] else [])
   Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
     (employeeSocial := contributions)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ihssRapEmployee" contributions, Out.d "ivmPensionDeduction" (sumInts pensionPaid)])

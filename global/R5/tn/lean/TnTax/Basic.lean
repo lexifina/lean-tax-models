@@ -76,9 +76,10 @@ def netPension (p : Int) : Int := pos p - pos p / 4
 /-- Art. 28 II: rents less 25 %. -/
 def netRent (r : Int) : Int := pos r - pos r / 4
 
-/-- Art. 40: chef de famille 300 + 100 for each of the first four children under 20. -/
-def familyDeduction (married : Bool) (kidsUnder20 : Nat) : Int :=
-  (if married then 300 else 0) + 100 * (min kidsUnder20 4 : Nat)
+/-- Art. 40 I-II: chef de famille 300 + supplementary 100 for each of the first four children under 20.
+Art. 40 II grants the child deduction exclusively to a chef de famille (art. 5). -/
+def familyDeduction (isChef : Bool) (kidsUnder20 : Nat) : Int :=
+  if isChef then 300 + 100 * (min kidsUnder20 4 : Nat) else 0
 
 structure PersonResult where
   net : Int
@@ -86,46 +87,54 @@ structure PersonResult where
   css : Int
   cssNumerator : Int
 
-def person (a : Adult) (rent : Int) (fam : Int) (cn : Int := 0) : PersonResult :=
-  let gross := netSalary (pos a.wages - cn) + netPension a.pension + a.selfEmployment + netRent rent
+/-- Code IRPP-IS arts. 26, 28 II, 34, 35, 39 I, 44 I, 52-I-c, 52-II-1, 54 I:
+resident individuals' interest (revenus de capitaux mobiliers) is part of global taxable income on the art. 44 I
+barème (+ 0.5 % CSS, not wage/pension-only); the 20 % art. 52-I-c withholding is creditable/refundable (art. 54 I)
+and final only for non-residents (art. 52-II-1). -/
+def person (a : Adult) (rent : Int) (fam : Int) (cn : Int := 0) (interest : Int := 0) : PersonResult :=
+  let gross := netSalary (pos a.wages - cn) + netPension a.pension + a.selfEmployment + netRent rent + pos interest
   let ni := pos (gross - fam)
-  let wageOnly := a.selfEmployment == 0 && rent == 0
+  let wageOnly := a.selfEmployment == 0 && rent == 0 && interest == 0
   { net := ni, tax := taxOn ni, css := css ni wageOnly, cssNumerator := cssTicks ni wageOnly }
 
 def out (c : Canon) : Out :=
   let kids := c.childrenUnder 20
   let a1 := c.adult1
   let rent := c.rentalIncome
-  -- Code IRPP arts. 5, 40 (official DGI July2025): a divorced parent with custody
+  let intr := c.interest
+  -- Code IRPP arts. 5, 40 (official DGI July 2025; unchanged by LF 2026 Loi 2025-17): a divorced parent with custody
   -- is a family head. This declared fact retains the deduction on the first adult,
   -- including when another unmarried adult has income and the parent has none.
-  let declaredCustody := c.year == 2025 && !c.married && kids > 0 &&
+  let declaredCustody := (c.year == 2025 || c.year == 2026) && !c.married && kids > 0 &&
     (c.bool? "tnFirstAdultDivorcedWithCustody").getD false
   -- art. 5: the husband (first adult) is chef de famille unless he has no income
   let a1Chef := if declaredCustody then true else match c.adult2? with
     | some a2 => !(a1.wages + a1.pension + a1.selfEmployment == 0 && a2.wages + a2.pension + a2.selfEmployment > 0)
     | none => true
-  -- a single parent (divorced with custody, widowed) is chef de famille too (art. 5); a single without children not
-  let chefDed := familyDeduction (declaredCustody || c.married || (c.adult2?.isNone && kids > 0)) kids
+  -- Code IRPP arts. 5, 40 I-II: a spouse (art. 5) or an unmarried parent with dependent children under 20
+  -- (divorced with custody, widowed, adopter) is chef de famille (300 + 100 x up to 4 children), regardless of
+  -- whether another unmarried adult shares the dwelling; a single/unmarried person without children is not.
+  let chefDed := familyDeduction (c.married || kids > 0) kids
   let w5 := (c.bool? "w5Contrib").getD true
   let cnOf (a : Adult) : Int := if w5 then cnssEmp a.wages else 0
-  let r1 := person a1 (half1 rent) (if a1Chef then chefDed else 0) (cnOf a1)
+  -- Single adult takes full household rental and interest income; two-adult households split half1/half2.
   let rs := match c.adult2? with
-    | some a2 => [r1, person a2 (half2 rent) (if a1Chef then 0 else chefDed) (cnOf a2)]
-    | none => [r1]
+    | some a2 =>
+      [person a1 (half1 rent) (if a1Chef then chefDed else 0) (cnOf a1) (half1 intr),
+       person a2 (half2 rent) (if a1Chef then 0 else chefDed) (cnOf a2) (half2 intr)]
+    | none =>
+      [person a1 rent (if a1Chef then chefDed else 0) (cnOf a1) intr]
   let it := sumInts (rs.map (·.tax))
-  -- DGI Note commune1/2018, example8, retains annual CSS176.850TND and
-  -- monthly withholding14.730TND. The household output is whole dinars:
-  -- retain each person's fractional annual charge until that output conversion.
-  -- This conversion is a contract precision limit, not a collection-rounding rule.
-  let cs := if c.year == 2025 then sumInts (rs.map (·.cssNumerator)) / BP
+  -- LF 2018 art. 53, DL 2022-79 art. 22, LF 2026 (Loi 2025-17) art. 87(2), DGI NC 1/2018 ex. 8 & NC 1/2026:
+  -- 0.5 % CSS extended through 2026; retain each person's fractional annual charge until whole-dinar output conversion.
+  let cs := if c.year == 2025 || c.year == 2026 then sumInts (rs.map (·.cssNumerator)) / BP
     else sumInts (rs.map (·.css))
   let es := sumInts (c.adults.map cnOf)
   Out.make c "TN" "TND" it (surtaxes := [("contributionSocialeSolidarite", cs)]) (employeeSocial := es)
-    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.net))), Out.dStr "cssSource" "official secondary (DGI NC 1/2026)"])
+    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.net))), Out.dStr "cssSource" "LF 2026 art. 87(2), DGI NC 1/2026"])
     (unsupported := [if w5 then "CNSS employee9.18% from the fund page plus employee unemployment-fund fee0.5% (Loi2024-48 arts.17(2),84(1)), total9.68%, deducted under IRPP art.26I; base social-rate decrees not read" else "CNSS employee contributions not modelled and not deducted (art. 26 I)",
-      "interest and dividends not modelled (withholding regimes not read)",
-      "art. 39 deductions (life insurance, housing-loan interest, savings) not claimed",
+      "art. 38(7)-(9),(12),(15) and art. 39 II-II bis interest exemptions/deductions (housing/study savings, FX deposits, special savings 6,000 / bonds 10,000) not distinguished",
+      "art. 39 deductions (life insurance, housing-loan interest, savings, LF 2026 art. 38 qualifying cash donations) not claimed",
       "children's own income, students (1,000) and disabled children (2,000) deductions not modelled"])
 
 def country : Country :=
@@ -139,5 +148,14 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard taxOn 50000 = 13150 ∧ taxOn 70000 = 20750
 /- CSS: half a point on every band = 0.5 % of the income; exempt at 5,000 for a wage earner, 25 dinars just above. -/
 #guard css 5000 true = 0 ∧ css 5001 true = 25 ∧ css 5000 false = 25
+-- Single adult gets 100 % of rental income (art. 28 II: 25 % abatement -> 30,000 taxable on 40,000 gross rent)
+#guard (out { id := "t", year := 2025, adults := [{}], rentalIncome := 40000 }).incomeTax = 6250
+-- Resident interest taxed on art. 44 I barème + 0.5 % CSS (not wageOnly); 2025 & 2026 match
+#guard (out { id := "t", year := 2025, adults := [{}], interest := 20000 }).incomeTax = 3250
+#guard (out { id := "t", year := 2026, adults := [{}], interest := 3000 }).incomeTax = 0
+#guard ((out { id := "t", year := 2026, adults := [{}], interest := 3000 }).surtaxes.lookup "contributionSocialeSolidarite") = some 15
+-- Art. 5 & art. 40 I-II: unmarried two-adult household with a child under 20 -> chef de famille (300 + 100 = 400) on 2025 & 2026
+#guard (out { id := "t", year := 2025, adults := [{ wages := 20000 }, { wages := 15000 }], married := false, children := [{ age := 10 }] }).incomeTax = 3512
+#guard (out { id := "t", year := 2026, adults := [{ wages := 20000 }, { wages := 15000 }], married := false, children := [{ age := 10 }] }).incomeTax = 3512
 
 end TnTax
