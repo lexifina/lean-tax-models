@@ -116,7 +116,9 @@ def unreadEmployerBenefits (g : CanonGlobal) : List String :=
     (if intField a "employerPensionContribution" != 0 then
       [s!"adult {i + 1}: employer pension contribution tax treatment not modelled"] else []) ++
     (if intField a "benefitsInKind" != 0 then
-      [s!"adult {i + 1}: ordinary employer benefits tax treatment not modelled"] else [])
+      [s!"adult {i + 1}: ordinary employer benefits tax treatment not modelled"] else []) ++
+    (if intField a "employeeShareBenefit" != 0 then
+      [s!"adult {i + 1}: employee share benefit tax treatment not modelled"] else [])
 
 def model : GlobalModel :=
   { base with
