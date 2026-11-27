@@ -70,10 +70,54 @@ def rentalUnsupported (g : CanonGlobal) : List String :=
   | some why => [s!"1100 household rental: {why}; not computed"]
   | none => ["1100 household rental: separate global charge assumes omitted deductible costs, other taxes paid, withholding, advance payments and early-payment relief are zero; legacy PIT line excludes this income"]
 
-/-- Compatibility family identity; scoped sales/prizes, bank savings and ordinary rental income. -/
+/-- Ley181/2025 art49.1: progressive scale explicitly for 2025 income. -/
+def selfSchedule25 : Schedule := Schedule.ofList
+  [(0,500), (25000,1000), (50000,1500), (100000,2000), (200000,2500),
+   (350000,3000), (500000,3500), (650000,4000), (800000,4500), (1000000,5000)]
+
+def selfIncome (g : CanonGlobal) : Int := (g.household.adults.headD {}).selfEmployment
+
+/-- Ley113 arts20,22,51–52: zero-deduction and zero-paid-quota input convention;
+2026 settlement scale and all mixed or special cases remain uncomputed. -/
+def selfIssue (g : CanonGlobal) : Option String :=
+  let c := g.household
+  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  if g.entity != .household || c.adults.length != 1 then some "self-employment recipient outside one-person scope"
+  else if g.year != 2025 then some "self-employment settlement scale for this income year not established"
+  else if c.adults.any (fun a => a.wages != 0 || a.pension != 0) ||
+      c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
+      c.charitable != 0 || c.pensionContributions != 0 || !g.incomes.isEmpty || !g.disposals.isEmpty then
+    some "self-employment combined with other income or deductions"
+  else if selfIncome g < 0 then some "negative self-employment income"
+  else if !([g.raw, c.raw, adult].all fun j =>
+      absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
+      absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+      absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
+      absentOrAllowed j "currency" ["", "CUP"] &&
+      ["cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
+       "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j)) then
+    some "self-employment residence, regime, currency, deductions or paid quotas outside zero-deduction scope"
+  else none
+
+def selfCharges (g : CanonGlobal) : List Charge :=
+  let income := selfIncome g
+  if income == 0 || (selfIssue g).isSome then [] else
+  [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" income
+    (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+    (event := "year self-employment")
+    (statute := "Ley113 arts17(a),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
+      "one resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
+
+def selfUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .household || !(g.household.adults.any fun a => a.selfEmployment != 0) then [] else
+  match selfIssue g with
+  | some why => [s!"1100 household self-employment: {why}; not computed"]
+  | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"]
+
+/-- Compatibility family identity; scoped sales/prizes, bank savings and personal income. -/
 def capF : Family :=
   { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
-    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g }
+    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g }
 
 def families : List Family := [capF]
 def absent : List Absent := []
@@ -91,7 +135,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     else if d.proceeds == 0 && d.cost == 0 && d.costs == 0 then []
     else [s!"1100 disposal {n + 1}: personal-income treatment of proceeds/gain/loss not modelled; no tax amount computed"])
   ++ rentalUnsupported g
+  ++ selfUnsupported g
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) := rfl
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital

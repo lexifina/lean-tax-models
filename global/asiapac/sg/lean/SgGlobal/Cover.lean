@@ -143,7 +143,8 @@ def srsWarnings (g : CanonGlobal) : List String :=
         "pawnshopSingapore"].contains interestClass then share g.household.interest i else 0
     -- A loss also needs the mixed-source calculation; a positive-income-only check misses it.
     let otherSources := [intField a "wages", intField a "selfEmployment", pension - exempt,
-      share g.household.rentalIncome i, loanInterest,
+      -- s.37(3)(a): an excluded passive rental deficit is not a mixed taxable source.
+      share (pos g.household.rentalIncome) i, loanInterest,
       pos (intField a "housingTaxableBenefit" (intField a "employerHousingValue")),
       pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit"))]
     let hasOther := otherSources.any fun amount => decide (amount != 0)

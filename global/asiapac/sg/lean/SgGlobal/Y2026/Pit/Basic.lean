@@ -224,9 +224,16 @@ def out (c : Canon) : Out :=
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
   let cpfMember (i : Nat) : Bool :=
     !boolField ((arrField c.raw "adults").getD i Lean.Json.null) "foreigner"
-  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share c.rentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  -- ITA s.10(1)(f), s.37(3)(a): passive letting income is separate from trade income.
+  -- Loss relief is for "loss incurred by that person in any trade,
+  -- business, profession or vocation"; a passive rental deficit cannot reduce other income.
+  -- Held official https://sso.agc.gov.sg/Act/ITA1947, 1-14 Nov 2024,
+  -- SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  -- rentalIncome is aggregate net passive rent; any letting-trade loss needs separate facts.
+  let passiveRentalIncome := pos c.rentalIncome
+  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share passiveRentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
-  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share passiveRentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
   -- the adult who claims QCR: the higher assessable income (first on a tie)
   let top : Nat := match rows with
