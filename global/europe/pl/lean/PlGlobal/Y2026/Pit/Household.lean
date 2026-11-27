@@ -46,6 +46,8 @@ structure PersonIn where
   pension : Int := 0
   regime : Regime := .skala
   zus : ZusKind := .standard
+  /-- SUS art. 11 ust. 2: a sole trader elects sickness insurance by application. -/
+  seSickness : Bool := false
   ryczaltBp : Int := ryczaltDefaultBp
   female : Bool := false
   commuter : Bool := false
@@ -121,7 +123,7 @@ def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let g := (p.wages + p.pitOnlyEmploymentBenefit) * 100
   let emp := empSocial p.wages (ceilingY3 p.year)
   let hasSe := p.se ≠ 0 || p.seRevenue ≠ 0
-  let (sSoc0, sFPz) := if hasSe then seZus p.zus p.year else (0, 0)
+  let (sSoc0, sFPz) := if hasSe then seZus p.zus p.year p.seSickness else (0, 0)
   let unc : Int := 12 - (zusEmploymentMonths p : Int)
   let sSoc := if unc = 12 then sSoc0 else sSoc0 * unc / 12
   let sFP0 := if unc = 12 then sFPz else sFPz * unc / 12

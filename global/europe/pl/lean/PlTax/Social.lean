@@ -43,14 +43,15 @@ inductive ZusKind | standard | preferential | none
 /-- Self-employed social contributions for the year: (social insurance, Fundusz Pracy), in grosze. Each month's
 contribution is rounded to the grosz, as ZUS publishes them (standard: 1015,78 + 416,30 + 86,90 + 127,49 = 1646,47 zł,
 FP 127,49 zł). -/
-def seZus (k : ZusKind) (y : Int := 2025) : Int × Int :=
+-- SUS art. 11 ust. 2 (Dz.U. 2025 poz. 350; Dz.U. 2026 poz. 199): sickness insurance requires an application.
+def seZus (k : ZusKind) (y : Int := 2025) (sicknessElection : Bool := false) : Int × Int :=
   match k with
   | .standard =>
     let b := seBaseStandardY y
-    (12 * (pctGr b seEmerytalne + pctGr b seRentowe + pctGr b seWypadkowe + pctGr b seChorobowe),
+    (12 * (pctGr b seEmerytalne + pctGr b seRentowe + pctGr b seWypadkowe + (if sicknessElection then pctGr b seChorobowe else 0)),
      12 * pctGr b funduszPracy)
   | .preferential =>
-    let one (b : Int) : Int := pctGr b seEmerytalne + pctGr b seRentowe + pctGr b seWypadkowe + pctGr b seChorobowe
+    let one (b : Int) : Int := pctGr b seEmerytalne + pctGr b seRentowe + pctGr b seWypadkowe + (if sicknessElection then pctGr b seChorobowe else 0)
     let b := seBasePreferential
     (if y ≥ 2025 then 12 * one b else ((List.range 12).map (fun i => one (seBasePreferentialM y (i + 1)))).foldl (· + ·) 0, 0)
   | .none => (0, 0)

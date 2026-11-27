@@ -133,7 +133,45 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- `bgSelfPaidHealthMonths` lists the 1-based months in which this adult is liable under ЗЗО чл. 40, ал. 5
+and elects the minimum. Neither Bulgarian coverage nor the absence of another basis follows from zero wages. -/
+def selfPaidHealth (c : Canon) : Int × Int :=
+  if c.year != 2025 && c.year != 2026 then (0, 0) else
+  (arrField c.raw "adults").toList.foldl (fun totals adult =>
+    let declared := arrField adult "bgSelfPaidHealthMonths"
+    (List.range 12).foldl (fun (base, due) month =>
+      if declared.contains (toJson (month + 1)) then
+        let monthlyBase := BgTax26.minSelfInsuredY c.year month / 2 -- ЗЗО чл. 40, ал. 5, т. 1: „половината от минималния размер“; ЗБДОО чл. 9.
+        (base + monthlyBase, due + (monthlyBase * 8 + 50) / 100) -- ЗБНЗОК 2025 и 2026 чл. 2: „е 8 на сто“.
+      else (base, due)) totals) (0, 0)
+
+def withSelfPaidHealth (c : Canon) (out : Json) : Json :=
+  let (base, due) := selfPaidHealth c
+  if due == 0 then out else
+  match out.getObjValD "detail" with
+  | .obj _ =>
+    let detail := (out.getObjValD "detail")
+      |>.setObjVal! "selfPaidHealthContributionBase" (.num ⟨base, 2⟩)
+      |>.setObjVal! "selfPaidHealthContributions" (.num ⟨due, 2⟩)
+    let unsupported := (arrField out "unsupported").filter (· != .str
+      "health contributions of residents with no insured activity (ZZO art. 40(1) item 4?)")
+    (out.setObjVal! "detail" detail).setObjVal! "unsupported" (.arr (unsupported.push (.str
+      "ZZO art. 40(5): minimum monthly health contributions for declared months only; higher elected bases and annual reconciliation not modelled")))
+  | _ => out
+
+def selfPaidHealthCharges (out : Json) : List Charge :=
+  let detail := out.getObjValD "detail"
+  let due := jInt detail "selfPaidHealthContributions"
+  if due <= 0 then [] else
+    [flatCharge .sscSelf "Здравноосигурителни вноски за собствена сметка" due
+      (base := jInt detail "selfPaidHealthContributionBase") (statute := "ЗЗО чл. 40, ал. 5, т. 1; ЗБДОО чл. 9; ЗБНЗОК чл. 2")]
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => foldRecords [.dividend, .rent] g (m.route g)
+    pit := fun args c => withSelfPaidHealth c (m.pit args c)
+    pitCharges := fun out => m.pitCharges out ++ selfPaidHealthCharges out
+    families := m.families.map (wrapCit m) ++ [family m] }
 
 -- base: BgGlobal.dated
 def before : DatedModel := BgGlobal.dated

@@ -15,9 +15,8 @@ Statutes (InfoLEG consolidated texts served by argentina.gob.ar/normativa):
 * ARCA, "Deducciones del artículo 30 … período anual 2025" (official secondary, sha256 da74f460…): "Ganancias no
   imponibles 4.507.505,52; Cónyuge 4.245.166,13; Hijo 2.140.852,77; Deducción Especial [inciso c) apartado 2]
   21.636.026,50" ("Actualización por IPC INDEC, según el artículo 73 de la Ley N° 27.743").
-* The 2025 annual art. 94 scale: ARCA's table was not reached. Both articles are adjusted "por el coeficiente" of the
-  same IPC rule, so the scale is derived as base × (4.507.505,52 / 3.091.035); `#guard` checks that this single
-  coefficient reproduces every other ARCA art. 30 amount to within one peso (derived, flagged).
+* ARCA's annual 2025 art. 94 withholding table supplies the published bracket limits, fixed amounts and rates
+  for annual 2025 remuneration; the table's centavo rounding is used below.
 * Employee contributions: Ley 24.241 art. 11 "aporte personal … once por ciento (11 %)"; Ley 19.032 art. 8 (d) "tres
   por ciento (3%)"; Ley 23.660 art. 16 (b) "tres por ciento (3%)". The maximum contribution base (Ley 24.241 art. 9,
   updated by ANSES) was not reached: no ceiling is applied (flagged; overstated above it).
@@ -58,8 +57,23 @@ def adj (pesos : Int) : Int := divR .halfUp (pesos * mni) baseMNI
 /-- art. 94 scale, base amounts (Ley 27.743): limits in pesos and rates. -/
 def baseLimits : List Int := [0, 1200000, 2400000, 3600000, 5400000, 10800000, 16200000, 24300000, 36450000]
 def rates : List Int := [500, 900, 1200, 1500, 1900, 2300, 2700, 3100, 3500]
-/-- Derived 2025 annual scale in centavos. -/
-def sched : Schedule := Schedule.ofList ((baseLimits.map adj).zip rates)
+/- LIG art. 94; ARCA, "ESCALA DEL ARTÍCULO 94 ... RÉGIMEN DE RETENCIÓN PARA EL PERÍODO ANUAL 2025",
+"Ganancia neta imponible acumulada / Pagarán / Más el % / Sobre el excedente de $":
+0,00 / 0,00 / 5; 1.749.901,45 / 87.495,07 / 9; 3.499.802,89 / 244.986,20 / 12;
+5.249.704,34 / 454.974,38 / 15; 7.874.556,52 / 848.702,20 / 19;
+15.749.113,04 / 2.344.867,94 / 23; 23.623.669,56 / 4.156.015,94 / 27;
+35.435.504,34 / 7.345.211,33 / 31; 53.153.256,52 / 12.837.714,51 / 35.
+https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/declaracion-jurada/documentos/Tabla-Art-94-LIG-liquidacion-anual-y-final-2025.pdf
+SHA256 d350da569c36f0eaf149306c60dafac061678a9a562933054c8b7fcbe42e0bee. -/
+def publishedScale25 : List (Int × Int × Int) :=
+  [(0, 0, 500), (174990145, 8749507, 900), (349980289, 24498620, 1200),
+   (524970434, 45497438, 1500), (787455652, 84870220, 1900),
+   (1574911304, 234486794, 2300), (2362366956, 415601594, 2700),
+   (3543550434, 734521133, 3100), (5315325652, 1283771451, 3500)]
+def sched : Schedule := Schedule.ofList ((publishedScale25.map (fun row => row.1)).zip rates)
+def annualTax25 (ti : Int) : Int :=
+  publishedScale25.foldl (fun tax row => if ti ≥ row.1 then
+    row.2.1 + divR .halfUp (row.2.2 * (ti - row.1)) BP else tax) 0
 
 /- The printed fixed sums of the base scale ("60.000,00", "168.000,00", …, "8.803.500,00") are the band sums: -/
 def baseSched : Schedule := Schedule.ofList (baseLimits.zip rates)
@@ -99,7 +113,7 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
   let twelfth := if wages > 0 then divR .down (mni + famB + esp) 12 else 0
   let ded := mni + famB + esp + twelfth
   let ti := pos (net - ded)
-  (sched.tax (Rule.mk .halfUp 1) ti, ti, contrib)
+  (annualTax25 ti, ti, contrib)
 
 def out (c : Canon) : Out :=
   let n := c.adults.length
@@ -114,8 +128,7 @@ def out (c : Canon) : Out :=
   let toP (x : Int) := divR .halfUp x 100
   Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP (sumInts (rs.map (·.2.2))))
     (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))])
-    (unsupported := ["2025 art. 94 scale derived from ARCA's art. 30 amounts with the single IPC coefficient the law prescribes (ARCA's own scale table not reached)",
-      (if w5 then "maximum base (Ley 24.241 art. 9, ANSES 2025 monthly values) applied to SIPA 11 %, INSSJP 3 % and obra social 3 % (Decreto 1448/2008 art. 1); SAC cap and minimum base not applied" else "maximum contribution base (Ley 24.241 art. 9) not applied: contributions overstated above it"),
+    (unsupported := [(if w5 then "maximum base (Ley 24.241 art. 9, ANSES 2025 monthly values) applied to SIPA 11 %, INSSJP 3 % and obra social 3 % (Decreto 1448/2008 art. 1); SAC cap and minimum base not applied" else "maximum contribution base (Ley 24.241 art. 9) not applied: contributions overstated above it"),
       "interest, dividends and capital gains (impuesto cedular, arts. 95-99) not modelled; excluded",
       "pensions (art. 82 (c), specific deduction of 8 haberes mínimos) not modelled",
       "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"])
