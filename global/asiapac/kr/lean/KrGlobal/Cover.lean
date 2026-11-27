@@ -424,7 +424,7 @@ def bpAgeFloor (g : CanonGlobal) : CanonGlobal :=
   let hraw0 := g.household.raw
   let hraw1 := if isSingleExemptHomeRent g then hraw0.setObjVal! "krRentExempt" (Json.bool true) else hraw0
   let hraw2 := if incRent > 0 then hraw1.setObjVal! "krIncomeRent" (toJson incRent) else hraw1
-  let hraw3 := ["national", "nationality", "visa", "sojournStatus", "foreign"].foldl (fun acc k => copyIfMissing g.raw acc k) hraw2
+  let hraw3 := ["national", "nationality", "visa", "visaType", "sojournStatus", "foreign", "nhiPriorYear", "nhiTwoYearsAgo"].foldl (fun acc k => copyIfMissing g.raw acc k) hraw2
   { g with household := { g.household with adults := adults', raw := hraw3 } }
 
 def withCover (m : GlobalModel) : GlobalModel :=

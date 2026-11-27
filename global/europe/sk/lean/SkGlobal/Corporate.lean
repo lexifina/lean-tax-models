@@ -95,12 +95,12 @@ structure LossPeriod where
 remaining balances under§30(1). `skMicrotaxpayer` supplies actual current-year qualification
 unless taxable revenue already rules it out; `skLossDeductionTerminated` states liquidation
 or bankruptcy (§30(2)). The ordinary profile is a continuing company, with no successor transfer.
-Incomplete records leave the existing aggregate-balance route and its disclosed limitations. -/
+Empty or incomplete records leave the existing aggregate-balance route and its disclosed limitations. -/
 def lossPeriodsOf (j : Lean.Json) : Option (List LossPeriod) := do
   let ps ← match j.getObjVal? "skLossPeriods" with
     | .ok (.arr a) => some a.toList
     | _ => none
-  ps.mapM fun p => do
+  if ps.isEmpty then none else ps.mapM fun p => do
     let amount ← match p.getObjVal? "amount" with
       | .ok (.num n) => some (numToInt n)
       | _ => none

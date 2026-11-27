@@ -17,7 +17,7 @@ namespace VnGlobal.Social
 open TaxKernel TaxKernel.Global
 
 /-- A region from 1 to 4 declares ordinary Vietnamese employees insured for
-all twelve months of 2025, with the supplied salary being the assessable salary.
+all twelve months of 2025 under employer-set salaries (Employment Law38/2013 art58(2)), with the supplied salary being the assessable salary.
 The regional classification and any approved reduced accident rate are final
 facts, uniform across the workforce. Partial periods and salary floors are not
 resolved by this profile. -/

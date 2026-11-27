@@ -147,6 +147,29 @@ private def shippingFinanceLeaseWht : StateWht :=
     { kind := .interest, toCompany := some true, minStakeBp := 5000, rateBp := 0,
       statute := "skatteloven § 10-80 (2) d, jf. §§ 8-10 til 8-20: rentebetaling ved leasing av fysiske eiendeler" }] }
 
+private def otherNorwegianTaxWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
+  let raw := (outboundPayments g).getD index .null
+  let recipient := PaymentX.ofJson raw
+  let facts := raw.getObjValD "noPaymentTaxedInNorway"
+  let basis := strField facts "recipientTaxProvision"
+  if !(g.year == 2025 || g.year == 2026) || (payment.kind != .interest && payment.kind != .royalty) ||
+      payment.amount <= 0 || optBoolField raw "toCompany" != some true || recipient.lowTax != some true ||
+      payment.stakeBp < 5000 || recipient.recipientState == "" || recipient.recipientState == "NO" ||
+      optBoolField facts "samePaymentFullyTaxed" != some true then none else
+  let provision : Option String := match basis with
+    | "sktl2-3-1-b" => some "skatteloven § 2-3 (1) b"
+    | "sktl2-3-1-k" => some "skatteloven § 2-3 (1) k"
+    | "sktl2-3-1-l" => some "skatteloven § 2-3 (1) l"
+    | "sktl2-3-1-m" => some "skatteloven § 2-3 (1) m"
+    | "sktl2-3-1-n" => some "skatteloven § 2-3 (1) n"
+    | "petroleum1-2" => some "petroleumsskatteloven § 1, jf. § 2"
+    | _ => none
+  let basisStatute ← provision
+  let withholdingStatute := if payment.kind == .interest then "10-80" else "10-81"
+  pure { p10noSw with rules := [StateRule.plain
+    { kind := payment.kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
+      statute := s!"skatteloven § {withholdingStatute} (2) c: betalingen skattlegges etter {basisStatute}" }] }
+
 private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
@@ -175,7 +198,7 @@ private def withholdingCharges (g : CanonGlobal) : List Charge :=
     let schedule := if documentedEeaDividend g payment index then eeaDividendWht
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
       else if shippingFinanceLeaseInterest g payment index then shippingFinanceLeaseWht
-      else (physicalLeaseWht g payment index).getD p10noSw
+      else (otherNorwegianTaxWht g payment index <|> physicalLeaseWht g payment index).getD p10noSw
     schedule.chargeOf payment (paymentXOf g index) index
 
 set_option linter.unusedVariables false in

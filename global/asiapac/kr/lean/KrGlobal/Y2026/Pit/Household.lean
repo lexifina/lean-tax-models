@@ -109,13 +109,30 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       | none => fBool.getD false
   let visaOf (idx : Nat) : String :=
     let aj := rawAdults.getD idx Lean.Json.null
-    let s := (((optStr aj "visa").orElse (fun _ => optStr aj "sojournStatus")).orElse
-      (fun _ => optStr c.raw "visa")).orElse (fun _ => optStr c.raw "sojournStatus")
+    let s := (((((optStr aj "visa").orElse (fun _ => optStr aj "visaType")).orElse
+      (fun _ => optStr aj "sojournStatus")).orElse
+      (fun _ => optStr c.raw "visa")).orElse (fun _ => optStr c.raw "visaType")).orElse
+      (fun _ => optStr c.raw "sojournStatus")
     (s.getD "").toUpper
   -- 보건복지부고시 제2025-69호 제6조 제1항 별표 2 제1호·제3호: 영주(F-5)·결혼이민(F-6)·난민(F-2-4/F-1-16)·미성년자(19세 미만) 제외
   let foreignLocalMinOf (idx : Nat) (a : Adult) : Bool :=
     let v := visaOf idx
     !isOecd && isForeign idx && a.age ≥ 19 && v != "F-5" && v != "F-6" && v != "F-1-16" && v != "F-2-4"
+  -- 국민건강보험법 시행령 §41③1-2: optional prior-year NHIS assessment snapshots (`nhiPriorYear`, `nhiTwoYearsAgo`)
+  let optObj (j : Lean.Json) (k : String) : Option Lean.Json :=
+    match j.getObjVal? k with | .ok v@(.obj _) => some v | _ => none
+  let parseSnap (j : Lean.Json) : Int × Int × Int × Int × Int :=
+    (pos (intField j "wages"),
+     pos (intField j "selfEmployment") + pos (intField j "biz") + pos (intField j "rentalIncome"),
+     pos (intField j "pension"), pos (intField j "interest"), pos (intField j "dividends"))
+  let nhiHistOf (idx : Nat) : Option ((Int × Int × Int × Int × Int) × (Int × Int × Int × Int × Int)) :=
+    if isOecd then none else
+    let aj := rawAdults.getD idx Lean.Json.null
+    let o1 := (optObj aj "nhiPriorYear").orElse (fun _ => optObj c.raw "nhiPriorYear")
+    let o2 := (optObj aj "nhiTwoYearsAgo").orElse (fun _ => optObj c.raw "nhiTwoYearsAgo")
+    match o2, o1 with
+    | none, none => none
+    | _, _ => some (parseSnap (o2.getD Lean.Json.null), parseSnap (o1.getD Lean.Json.null))
   -- 국민건강보험법 §5②1·시행령 §9①·시행규칙 별표 1의2: 직장가입자의 배우자로서 사업소득이 없고 연간 합산소득이 2,000만원 이하이면 피부양자
   let nhiDepOf (m : Bool) (spWp : Bool) (self : Adult) (selfInv : Int) (selfRent : Int) : Bool :=
     m && spWp && self.wages ≤ 0 && self.selfEmployment ≤ 0 && selfRent ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
@@ -131,6 +148,7 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       noSelfPension := (c.bool? "krNoSelfPension").getD false,
       partTimeUnder60 := ptOf idx a, hiredBefore65 := hb65Of idx,
       nhiRent := r, foreignLocalMin := foreignLocalMinOf idx a,
+      nhiHistory := nhiHistOf idx,
       year := (c.year : Int) }
   match c.adult2? with
   | none =>

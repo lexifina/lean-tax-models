@@ -297,7 +297,33 @@ def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) (months : Int := 12) (d
   let extra := if y ≥ 2026 then bp above (pct / 10) else 0
   bp rev pct + (if y == 2026 && csll then divR .down (extra * 9) 12 else extra)
 
-def presumidoF (y : Nat) : Family :=
+/-- Lei 7.689/1988 art. 3º I, II-B "a", III (held Planalto copy,
+capture 2026-10-03, SHA-256 7b4212b81f9cbf652707da4f7b163519e1480112aca39697f8829143d1b27822) &
+LC 224/2025 arts. 7º, 14 I "b" (DOU 26.12.2025 Edição extra, held Planalto copy,
+capture 2026-10-19, SHA-256 9089eb699ad44380aad9c0e69a442409d8a3f5643b589ab96286189f903a3bc5):
+CSLL statutory rates by legal class also apply on the lucro presumido base (Lei 9.249/1995 art. 20)
+for classes not barred by Lei 9.718/1998 art. 14 II:
+- `csllArt3I` (e.g. LC 105 art. 1 § 1 VI credit-card administrators): 15 % in 2025 & 2026 (art. 3º I);
+- `csllArt3IIB` (payment institutions Lei 12.865/2013 & LC 105 art. 1 § 1 VIII, XI–XIII): 9 % in 2025 &
+  Jan–Mar 2026 (art. 3º III), 12 % from 1 Apr 2026 through 31 Dec 2027 (art. 3º II-B "a", LC 224/2025 arts. 7º, 14 I "b");
+- general companies: 9 % (art. 3º III). -/
+def presumidoCsllBp (y : Nat) (apr : Bool) (co : Company) : Int :=
+  if BrGlobal.Corporate.csllArt3I co then 1500
+  else if y ≥ 2026 && apr && BrGlobal.Corporate.csllArt3IIB co then 1200
+  else 900
+
+def presumidoCsllStatute (y : Nat) (apr : Bool) (co : Company) : String :=
+  let base :=
+    if BrGlobal.Corporate.csllArt3I co then
+      "Lei 7.689/1988 art. 3 I (15 % for expressly qualified art. 3 I entity not barred by Lei 9.718/1998 art. 14 II), Lei 9.249/1995 art. 20"
+    else if y ≥ 2026 && apr && BrGlobal.Corporate.csllArt3IIB co then
+      "Lei 7.689/1988 art. 3 II-B a (LC 224/2025 arts. 7, 14 I b: 12 % from 1 Apr 2026 through 31 Dec 2027 for payment institution / LC 105 art. 1 § 1 VIII, XI-XIII), Lei 9.249/1995 art. 20"
+    else if y ≥ 2026 && !apr && BrGlobal.Corporate.csllArt3IIB co then
+      "Lei 7.689/1988 art. 3 III (9 % in Jan-Mar 2026 prior to LC 224/2025 art. 7 effect on 1 Apr 2026 per art. 14 I b), Lei 9.249/1995 art. 20"
+    else "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20"
+  base ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (from April 2026, prorated by assessment period)" else "")
+
+def presumidoFVersion (y : Nat) (apr : Bool) : Family :=
   { name := "1200 IRPJ and CSLL, lucro presumido (optional input)", covers := [],
     run := fun _ g0 _ =>
       let g := aggregateDivisions g0
@@ -321,11 +347,18 @@ def presumidoF (y : Nat) : Family :=
       let bI := presumedBase y rev pI false months div + other
       let bC := presumedBase y rev pC true months div + other
       let thr := BrGlobal.Corporate.adicionalThreshold g
+      let csllRate := presumidoCsllBp y apr g.company
       [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - thr)) 1000)
          (statute := "Lei 9.249/1995 arts. 3 §§ 1-2, 15 § 1 (presumed profit; adicional above R$ 20.000/month), Lei 9.430/1996 arts. 1, 25-26 (quarterly/period assessment; other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year, prorated by assessment period)" else "")),
-       charge .cit "CSLL" bC id (fun b => bp b 900) (statute := "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (from April 2026, prorated by assessment period)" else "")),
+       charge .cit "CSLL" bC id (fun b => bp b csllRate) (statute := presumidoCsllStatute y apr g.company),
        charge .vat "PIS/COFINS (cumulativo)" rev id (fun b => bp b 365)
          (statute := "Lei 9.718/1998 arts. 2-3, 8 (0,65 % + 3 %); Lei 10.637/2002 art. 8 II, Lei 10.833/2003 art. 10 II (presumed-profit companies stay cumulative)")] }
+
+def presumidoF (y : Nat) : Family :=
+  if y ≥ 2026 then
+    Family.dated "1200 IRPJ and CSLL, lucro presumido (optional input)" []
+      (versions [("2026-01-01", presumidoFVersion y false), ("2026-04-01", presumidoFVersion y true)])
+  else presumidoFVersion y false
 
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
 def lawAsOf (g : CanonGlobal) : String :=
@@ -808,11 +841,17 @@ def families (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int →
     (if y ≥ 2026 then [dividendMonthF, irpfmF pitOf] else [])
 
 def unsupported (g : CanonGlobal) : List String :=
-  if !keyed g then [] else
+  let presRejected :=
+    if g.entity == .company && presumidoSelected g && !presumido g then
+      if presumidoBarredArt14II g.company then
+        ["lucroPresumido: barred by Lei 9.718/1998 art. 14 II (obligatory lucro real for asserted financial/capitalização class): lucro real applies"]
+      else
+        [s!"lucroPresumido: prior-year revenue or current-turnover proxy exceeds Lei 9.718/1998 art. 13 / art. 14 I limit (R$ {presumidoLimit (co g)} for asserted prior-year months): lucro real applies"]
+    else []
+  presRejected ++ (if !keyed g then [] else
   icmsUnsupported g ++ itcmdUnsupported g
-  ++ when (presumido g) "lucro presumido: assessment-period months read from periodMonths/assessmentMonths (default 12, clamped 0..12), scaling the IRPJ adicional band (R$ 20,000/month, Lei 9.249/1995 art. 3 § 1) and the 2026 LC 224/2025 art. 4 § 5 I excess-revenue threshold (R$ 5,000,000/year prorated); revenue by activity read from presumidoActivity or businessActivity (default 8 % IRPJ / 12 % CSLL for regime election). Prior-year receipts are approximated by current turnover when priorYearRevenue is absent; prior-year months active and Lei 9.718 art. 14 exclusions need separate facts"
-  ++ when (g.entity == .company && presumidoSelected g && !presumido g) "lucroPresumido: supplied prior-year revenue or current-turnover proxy above R$ 78 million (Lei 9.718 art. 13): lucro real applies; prior-year months active need separate facts"
-  ++ when ((arr (g.raw.getObjValD "incomes")).any fun i => kindOf i == "fundIncome") "funds: come-cotas at 15 % (20 % short-term) on the year's income; the regressive complement at redemption (Lei 11.033 art. 1) not applied"
+  ++ when (presumido g) "lucro presumido: assessment-period months read from periodMonths/assessmentMonths (default 12, clamped 0..12), scaling the IRPJ adicional band (R$ 20,000/month, Lei 9.249/1995 art. 3 § 1) and the 2026 LC 224/2025 art. 4 § 5 I excess-revenue threshold (R$ 5,000,000/year prorated); revenue by activity read from presumidoActivity or businessActivity (default 8 % IRPJ / 12 % CSLL for regime election). Prior-year receipts are approximated by current turnover when priorYearRevenue is absent; prior-year months active (priorYearMonths) and Lei 9.718 art. 14 III-VII exclusions need separate facts"
+  ++ when ((arr (g.raw.getObjValD "incomes")).any fun i => kindOf i == "fundIncome") "funds: come-cotas at 15 % (20 % short-term) on the year's income; the regressive complement at redemption (Lei 11.033 art. 1) not applied")
 
 /-- A dividend income record does not by itself establish the payer-month and result-year
 conditions for the 2026 withholding or the base and credits for the annual minimum tax. -/
@@ -902,5 +941,13 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard presumidoBarredArt14II ({ flags := ["csllLc105I"] } : Company) == true
 #guard presumidoBarredArt14II ({ flags := ["csllArt3IIC"] } : Company) == true
 #guard presumidoBarredArt14II ({ flags := [] } : Company) == false
+-- Lei 7.689/1988 art. 3º I, II-B "a", III & LC 224/2025 arts. 7º, 14 I "b" (2025 & 2026 lucro presumido CSLL rates)
+#guard presumidoCsllBp 2025 false ({ flags := [] } : Company) == 900
+#guard presumidoCsllBp 2025 false ({ flags := ["csllArt3I"] } : Company) == 1500
+#guard presumidoCsllBp 2025 false ({ flags := ["csllArt3IIB"] } : Company) == 900
+#guard presumidoCsllBp 2026 false ({ flags := ["csllArt3IIB"] } : Company) == 900
+#guard presumidoCsllBp 2026 true ({ flags := ["csllArt3IIB"] } : Company) == 1200
+#guard presumidoCsllBp 2026 true ({ flags := ["csllArt3I"] } : Company) == 1500
+#guard presumidoCsllBp 2026 true ({ flags := [] } : Company) == 900
 
 end BrGlobal.Cover

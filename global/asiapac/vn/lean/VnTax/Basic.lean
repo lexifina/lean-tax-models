@@ -121,7 +121,7 @@ def out (c : Canon) : Out :=
       Out.d "healthInsurance" (sumInts (c.adults.map fun a => hiWith p a.wages)),
       Out.d "unemploymentInsurance" (sumInts (c.adults.map fun a => uiWith p a.wages)),
       Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10))"])
-    (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months"] else []) ++
+    (unsupported := (if c.adults.any (fun a => a.wages > 0) then [(if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance uses the declared monthly base ceiling; wages assumed fully insurable and spread over 12 months" else "unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months")] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent: turnover-based tax not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: 0.1 % of proceeds (securities) / 2 % (real estate) need the price"] else []))

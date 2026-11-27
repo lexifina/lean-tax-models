@@ -61,6 +61,9 @@ structure PersonIn where
   nhiRent : Int := 0
   /-- 보건복지부고시 제2025-69호 제6조 제1항 별표 2 제1호–제3호: 외국인 지역가입자 평균보험료 하한 적용 대상 (F-5/F-6/난민/미성년자 제외) -/
   foreignLocalMin : Bool := false
+  /-- 국민건강보험법 시행령 제41조 제3항 제1호·제2호 (held `nhis_decree_2026_body.html.gz`, sha256 `28937f350331e061`, 2025 & 2026):
+      optional `(T-2, T-1)` assessed income snapshots `(wages, biz+rent, pension, interest, dividends)` for Jan-Oct (T-2, T-1 pension) and Nov-Dec (T-1). -/
+  nhiHistory : Option ((Int × Int × Int × Int × Int) × (Int × Int × Int × Int × Int)) := none
   /-- tax year (2024 or 2025; tests round 2) -/
   year : Int := 2025
   deriving Repr, Inhabited
@@ -99,17 +102,32 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   -- 소득세법 §17③, STAD-style ordering (ITAD §116의2: interest first): Gross-up on dividends above the threshold
   let gu := if comp then mulDiv (min (pos p.dividends) (fin - finThreshold)) grossUpBp 10000 else 0
   -- 국민건강보험법 시행규칙 §44①2: 배당소득은 「소득세법」 제17조제3항에 따라 산정한 배당소득금액(배당가산액 포함)
+  let finNhiOf (i d : Int) : Int :=
+    let f := pos i + pos d
+    let g := if (p.year = 2025 || p.year = 2026) && f > finThreshold then mulDiv (min (pos d) (f - finThreshold)) grossUpBp 10000 else 0
+    f + g
   let finNhi := fin + (if p.year = 2025 || p.year = 2026 then gu else 0)
   let workplace := p.wages > 0 && (!p.partTimeUnder60 || p.oecdSocial)
   let emp0 := if !p.oecdSocial && eiExempt65 p.year p.age p.hiredBefore65 then 0 else soc0.employment
   let nhiBiz := pos p.biz + (if p.year = 2025 || p.year = 2026 then pos p.nhiRent else 0)
-  let regBase := nhiRegionalIncome p.wages nhiBiz p.pension finNhi
-  let empBase := nhiEmployeeOtherBase nhiBiz p.pension finNhi
-  -- 직장가입자: 국민건강보험법 §71①·시행령 §41①3·④·시행규칙 §44①-②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·시행규칙 §44①-③; 보건복지부고시 제2025-69호 별표 2; 고용보험법 §10②
+  let regFn (b : Int) : Int := if p.year = 2026 then healthSelfRegional2026 b p.foreignLocalMin else if p.year = 2025 then healthSelfRegional2025 b else healthSelf b
+  let otherFn (b : Int) : Int := if p.year = 2026 then healthOnOther26Assessed b else healthOnOtherAssessed b
+  -- 국민건강보험법 시행령 제41조 제3항 제1호(1-10월: 전전년도, 단 연금은 전년도)·제2호(11-12월: 전년도)
+  let (regHealth, empOther) := match p.nhiHistory with
+    | none => (regFn (nhiRegionalIncome p.wages nhiBiz p.pension finNhi), otherFn (nhiEmployeeOtherBase nhiBiz p.pension finNhi))
+    | some ((w2, b2, _p2, i2, d2), (w1, b1, p1, i1, d1)) =>
+      let f2 := finNhiOf i2 d2
+      let f1 := finNhiOf i1 d1
+      let h10 := regFn (nhiRegionalIncome w2 b2 p1 f2)
+      let h2 := regFn (nhiRegionalIncome w1 b1 p1 f1)
+      let o10 := otherFn (nhiEmployeeOtherBase b2 p1 f2)
+      let o2 := otherFn (nhiEmployeeOtherBase b1 p1 f1)
+      ((10 * h10 + 2 * h2) / 12, (10 * o10 + 2 * o2) / 12)
+  -- 직장가입자: 국민건강보험법 §71①·시행령 §41①3·③·④·시행규칙 §44①-②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·③·시행규칙 §44①-③; 보건복지부고시 제2025-69호 별표 2; 고용보험법 §10②
   -- Y2026: the 2026 rates on other income (healthOnOther26Assessed, healthSelfRegional2026)
-  let soc := if workplace then { soc0 with employment := emp0, healthOther := (if p.year = 2026 then healthOnOther26Assessed empBase else healthOnOtherAssessed empBase) }
+  let soc := if workplace then { soc0 with employment := emp0, healthOther := empOther }
     else if p.nhiDependent then { soc0 with health := 0, ltc := 0, employment := emp0 }
-    else { soc0 with health := (if p.year = 2026 then healthSelfRegional2026 regBase p.foreignLocalMin else if p.year = 2025 then healthSelfRegional2025 regBase else healthSelf regBase), ltc := 0, employment := emp0 }
+    else { soc0 with health := regHealth, ltc := 0, employment := emp0 }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages
   let ei := pos p.wages - ed

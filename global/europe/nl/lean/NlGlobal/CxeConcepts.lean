@@ -486,6 +486,9 @@ def params : P :=
     -- remain the declared input classification; this repairs only the fraction.
     -- Dated official URLs, originals and full SHA256: ownnl/X74_innovation_law.json.
     ip := some { tiers := [], exactExempt := some (2580 - 900, 2580), statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
+    -- Art3.23(1), 2025/2026: "€ 1,77 per dag per 1000 nettoton voor het
+    -- meerdere boven 50 000 nettoton"; exception words and dated hashes:
+    -- ownnl/Xtonnage_law.json. The existing table amounts remain unchanged.
     ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, supplementFrom := 50000, supplementRate := 177, statute := "Wet IB3.23(1), 2025/2026: ordinary supplement EUR1.77 per day per1000 net tons above50000 unless declared statutory flag-history exception; Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
     grp := some { minStakeBp := 9500, statute := "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)" },
     reit := some { minDistBp := 10000, statute := "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)", noDomesticProperty := true },
@@ -503,6 +506,9 @@ def params26 : P :=
     -- remain the declared input classification; this repairs only the fraction.
     -- Dated official URLs, originals and full SHA256: ownnl/X74_innovation_law.json.
     ip := some { tiers := [], exactExempt := some (2580 - 900, 2580), statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
+    -- Art3.23(1), 2025/2026: "€ 1,77 per dag per 1000 nettoton voor het
+    -- meerdere boven 50 000 nettoton"; exception words and dated hashes:
+    -- ownnl/Xtonnage_law.json. The existing table amounts remain unchanged.
     ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, supplementFrom := 50000, supplementRate := 177, statute := "Wet IB3.23(1), 2025/2026: ordinary supplement EUR1.77 per day per1000 net tons above50000 unless declared statutory flag-history exception; Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
     grp := some { minStakeBp := 9500, statute := "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)" },
     reit := some { minDistBp := 10000, statute := "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)", noDomesticProperty := true },

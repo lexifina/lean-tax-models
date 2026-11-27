@@ -85,6 +85,21 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
   -- 국민건강보험법 시행령 §41①3 (held `nhis_decree_2026_body.html.gz`, 2025 & 2026): 과세대상 부동산임대 사업소득(소득세법 §19①12)은 건강보험료 부과소득 포함; 1주택 ≤ 12억 비과세(`krRentExempt`) 제외
   let rentExempt := (c.bool? "krRentExempt").getD false
   let rawRent := if rentExempt || isOecd then 0 else pos c.rentalIncome + pos (intField c.raw "krIncomeRent")
+  -- 국민건강보험법 시행령 §41③1-2: optional prior-year NHIS assessment snapshots (`nhiPriorYear`, `nhiTwoYearsAgo`)
+  let optObj (j : Lean.Json) (k : String) : Option Lean.Json :=
+    match j.getObjVal? k with | .ok v@(.obj _) => some v | _ => none
+  let parseSnap (j : Lean.Json) : Int × Int × Int × Int × Int :=
+    (pos (intField j "wages"),
+     pos (intField j "selfEmployment") + pos (intField j "biz") + pos (intField j "rentalIncome"),
+     pos (intField j "pension"), pos (intField j "interest"), pos (intField j "dividends"))
+  let nhiHistOf (idx : Nat) : Option ((Int × Int × Int × Int × Int) × (Int × Int × Int × Int × Int)) :=
+    if isOecd then none else
+    let aj := rawAdults.getD idx Lean.Json.null
+    let o1 := (optObj aj "nhiPriorYear").orElse (fun _ => optObj c.raw "nhiPriorYear")
+    let o2 := (optObj aj "nhiTwoYearsAgo").orElse (fun _ => optObj c.raw "nhiTwoYearsAgo")
+    match o2, o1 with
+    | none, none => none
+    | _, _ => some (parseSnap (o2.getD Lean.Json.null), parseSnap (o1.getD Lean.Json.null))
   -- 국민건강보험법 §5②1·시행령 §9①·시행규칙 별표 1의2: 직장가입자의 배우자로서 사업소득이 없고 연간 합산소득이 2,000만원 이하이면 피부양자
   let nhiDepOf (m : Bool) (spWp : Bool) (self : Adult) (selfInv : Int) (selfRent : Int) : Bool :=
     m && spWp && self.wages ≤ 0 && self.selfEmployment ≤ 0 && selfRent ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
@@ -99,7 +114,7 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       oecdSocial := isOecd, nhiDependent := nhiDep,
       noSelfPension := (c.bool? "krNoSelfPension").getD false,
       partTimeUnder60 := ptOf idx a, hiredBefore65 := hb65Of idx,
-      nhiRent := r,
+      nhiRent := r, nhiHistory := nhiHistOf idx,
       year := (c.year : Int) }
   match c.adult2? with
   | none =>

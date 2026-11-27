@@ -40,7 +40,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 GST; 5121 excise" => .replace ((AuGlobal.model.families.filter (·.name == "5111 GST; 5121 excise")).map fun f =>
       { f with run := fun a g p => (((f.run a g p).filter fun ch => !(["Excise"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Motor vehicle" then "; 2026: NSW motor vehicle registration duty unchanged (Revenue NSW page; B)" else "; 2026: GST Act s 9-70 (10 %) untouched: the 2025-11-01 and 2026-01-01 versions change only ss 29, 38, 93, 133, 177, 195 (australia-law)") }) ++ AuGlobal.Y2026.excise26 g })
   | "3000 payroll taxes" =>
-    .same "Payroll Tax Act 2007 (NSW): 5.45 %, threshold $1.2M for 2025-26 and 2026-27 (A)"
+    .same "Payroll Tax Act 2007 (NSW): 5.45%, threshold $1.2M unchanged; Victoria flag routes year-aware Social.fam0: Sch1cl1 authorised041, key2026 FY2025-26 TA $1000000 and PR50%, ordinary4.85%/regional1.2125%; FY2024-25 key2025 TA900000/PR45% retained"
   | "4100 land tax (NSW)" =>
     .same "Land Tax Act 1956 (NSW) s. 9 / Land Tax Management Act 1956: thresholds frozen at $1,075,000 / $6,571,000, rates 1.6 % / 2 % (A)"
   | "4400 transfer duty (NSW)" => .replace [Duty.dutyF26]

@@ -213,29 +213,32 @@ def unsupportedFlafBirthday (args : List String) (g : CanonGlobal) : List String
     ["FLAG § 41 Abs. 4 lit. f: supplied birthday or special-payment months outside the dated equal-payment, unmixed, non-conflicting scope are not computed"]
   else []
 
-/-- ASVG § 51 Abs. 7 applies only for confirmed qualifying deferral months. This narrow
-full-year branch covers 12 equal regular payments within the ordinary monthly ceiling. -/
+/-- ASVG § 51 Abs. 7 and § 54 Abs. 3: confirmed qualifying deferral months,
+with 12 equal regular payments and at most two expressly confirmed equal special
+payments, each within the ordinary and special ceilings. -/
 def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) (monthCap : Int) : Bool :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
   let pay := (AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14)
   let pay := clamp 12 14 pay
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
     boolField raw "atPensionDeferralFullYear" && AtTax.deferralUnmixed raw &&
-    (g.household.int? "atPayments").getD 14 == 12 && pay == 12 &&
-    !(marginalEmployment args g a.wages) && a.wages ≤ 12 * monthCap
+    (g.household.int? "atPayments").isSome && (g.household.int? "atPayments").getD 14 == pay &&
+    (pay == 12 || boolField raw "atPensionDeferralSpecialPaymentsConfirmed") &&
+    !(marginalEmployment args g a.wages) && a.wages ≤ pay * monthCap
 
-/-- Employer PV for 12 equal payments, half funded by pension insurance; cents rounded monthly. -/
-def pensionDeferralEmployer (wages : Int) : Int :=
-  let monthCents := divR .halfUp (100 * wages) 12
+/-- ASVG § 51 Abs. 7, § 54 Abs. 3: employer PV for each confirmed equal payment;
+half is funded by pension insurance. The model rounds the result to whole euros. -/
+def pensionDeferralEmployer (wages pay : Int) : Int :=
+  let monthCents := divR .halfUp (100 * wages) pay
   let monthPart := divR .halfUp (1255 * monthCents) (2 * BP)
-  divR .halfUp (12 * monthPart) 100
+  divR .halfUp (pay * monthPart) 100
 
 /-- A requested deferral outside the narrow supported input is not silently treated as ordinary. -/
 def unsupportedDeferral (args : List String) (g : CanonGlobal) (monthCap : Int) : List String :=
   if (g.household.adults.zipIdx).any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
       !(pensionDeferralEligible args g a i monthCap)) then
-    ["ASVG § 51 Abs. 7: requested pension deferral outside the 12 equal regular-payment, full-insurance, below-ceiling scope or combined with separate wage-affecting inputs is not computed"]
+    ["ASVG § 51 Abs. 7: requested pension deferral outside the explicit 12 regular and up to 2 qualifying equal special-payment, full-insurance, below-ceiling scope or combined with separate wage-affecting inputs is not computed"]
   else []
 
 def contribs : List (Contribution × Oecd × String) :=
@@ -268,7 +271,7 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || a.age <= 63 || c.name != c4.name) && (g.year != 2025 || a.age <= 63 || c.name != c3.name))).map fun (c, o, st) =>
       let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
-      charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then smallPayrollBase args g a i x else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then smallPayrollBase args g a i x else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer x (equalPayments args g) else c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => cappedEqualBase args g raw x 6450) (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung")] else [])
