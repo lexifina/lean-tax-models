@@ -79,6 +79,19 @@ def transitionalBasesCents (w : Int) : Int × Int :=
   let employee := divR .halfUp (2000 * excess) 1444
   (total, employee)
 
+/-- BVV §1(2): "Das Gesamtergebnis wird auf zwei Dezimalstellen berechnet";
+"die zweite Dezimalstelle wird um 1 erhöht" at a third digit of 5 to 9.
+Keep contribution ticks, floors, ceilings and the existing annual equal-pay
+Minijob approximation. Round each equal-pay month in cents, add twelve months,
+then project once to the nearest whole ledger unit. This projection is not
+statutory euro collection.
+BVV amendments2025I63 Art6b and2025I355 Art23 affect only §8 records, not §1;
+both2025/2026 source/version/condition proof
+Actual monthly payroll and contribution-day facts remain outside this approximation. -/
+def minijobAmount (c : Contribution) (w : Int) : Int :=
+  let monthlyCents := divR .halfUp (c.ticks w) (12 * (BP / 100))
+  divR .halfUp (12 * monthlyCents) 100
+
 def employerAmount2025 (c : Contribution) (w : Int) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
     let (totalBase, employeeBase) := transitionalBasesCents w
@@ -97,7 +110,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if a.wages ≤ minijobAnnual then
       minijob.map fun (c, st) =>
-        charge .sscEmployer c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st)
     else
     -- SGB V §5(5), SGB XI §20: the side employment carries RV/AV, not compulsory KV/PV.
@@ -115,7 +128,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     minijob.map (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
-      (fun _ => n * (if avg ≤ minijobAnnual then c.amount avg else employerAmount2025 c avg))
+      (fun _ => n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2025 c avg))
       (event := "payroll") (level := .social) (statute := st)
 
 set_option linter.unusedVariables false in
