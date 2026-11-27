@@ -83,10 +83,12 @@ def tfrDue (component : Contribution) (earnings : Int) (fraction : Option Int) :
 def tfrStatute (ordinary : String) (fraction : Option Int) : String :=
   if fraction.getD 0 > 0 then ordinary ++ "; D.Lgs. 252/2005 art. 10 c. 2: esonero nella stessa percentuale di TFR maturando conferito" else ordinary
 
-def wageComponent (g : CanonGlobal) (index : Nat) (wages : Int) (component : Contribution) (heading : Oecd) (statute : String) : Charge :=
+def adultTfrFraction (g : CanonGlobal) (index : Nat) : Option Int :=
   let adults := arrField g.household.raw "adults"
-  let fraction := if (g.year == 2025 || g.year == 2026) && component.name == c8.name then
-    tfrTransferBp? ((adults[index]?).getD .null) "itQualifyingTfrTransferBp" else none
+  tfrTransferBp? ((adults[index]?).getD .null) "itQualifyingTfrTransferBp"
+
+def wageComponent (g : CanonGlobal) (index : Nat) (wages : Int) (component : Contribution) (heading : Oecd) (statute : String) : Charge :=
+  let fraction := if (g.year == 2025 || g.year == 2026) && component.name == c8.name then adultTfrFraction g index else none
   charge heading component.name wages id (fun earnings => tfrDue component earnings fraction)
     (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := tfrStatute statute fraction)
 
@@ -129,8 +131,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     else payrollComponent g n (g.company.payroll / n) c o st
 
 def useEmployerComparison (args : List String) (g : CanonGlobal) : Bool :=
-  args.contains "--euromod" && g.year == 2025 && g.entity == .household && !explicitSchemeFacts2025 g &&
-    !(arrField g.household.raw "adults").any (fun adult => (tfrTransferBp? adult "itQualifyingTfrTransferBp").getD 0 > 0)
+  args.contains "--euromod" && g.year == 2025 && g.entity == .household && !explicitSchemeFacts2025 g
 
 /-- EUROMOD CR Italy 2022–25 §2.6, Tables 2.17–18: 2025 monthly «Min 1047.55», «Max 10050.58»;
 industrial blue-collar «IVS 23.81», «Unemployment 1.91», «T.F.R. 0.2», «Family allowances 0.68»,
@@ -142,10 +143,12 @@ def comparisonEmployerDue (wages : Int) : Int :=
     divR .halfUp (assessableCents * (2381 + 191 + 20 + 68 + 280 + 268)) (100 * BP)
 
 def comparisonEmployerCharges (g : CanonGlobal) : List Charge :=
-  (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).map fun (adult, idx) =>
-    charge .sscEmployer "INPS datore: profilo industriale EUROMOD" adult.wages id comparisonEmployerDue
+  (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).flatMap fun (adult, idx) =>
+    if (adultTfrFraction g idx).getD 0 > 0 then -- D.Lgs. 252/2005 art. 10(2): only this qualifying accrual.
+      contribs.map fun (component, heading, statute) => wageComponent g idx adult.wages component heading statute
+    else [charge .sscEmployer "INPS datore: profilo industriale EUROMOD" adult.wages id comparisonEmployerDue
       (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
-      (statute := "EUROMOD CR Italy 2022–25 section 2.6, Tables 2.17–18; 2025 blue-collar comparison, not statutory payroll")
+      (statute := "EUROMOD CR Italy 2022–25 section 2.6, Tables 2.17–18; 2025 blue-collar comparison, not statutory payroll")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -162,6 +165,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   if useEmployerComparison args g then
     ["EUROMOD IT_2025 employer comparison: industrial blue-collar rates and annualized common contribution base; no employer hiring incentives. Company payroll and explicitly declared scheme facts retain statutory treatment."]
+    ++ (if g.household.adults.zipIdx.any (fun (adult, index) => 0 < adult.wages && (adultTfrFraction g index).getD 0 > 0) then
+      ["A wage earner with a declared positive qualifying TFR transfer uses statutory employer components; other wage earners retain the requested comparison."] ++ tfrTransferNotes g else [])
   else
   tfrTransferNotes g ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 INPS employer profile convention: industrial employer > 50 employees, permanent blue-collar worker (operaio), total 31,58 % (IVS 23,81 % capped at massimale + CIGS 0,60 % + CIGO 2,00 % + NASpI 1,31 % + 0,30 % + maternità 0,46 % + malattia 2,22 % + ex CUAF 0,68 % + Fondo garanzia TFR 0,20 %). Not modelled: white-collar impiegati exemption from 2,22 % malattia, fixed-term +1,40 % NASpI surcharge (L. 92/2012 art. 2 c. 28), further TFR compensation (D.Lgs. 252/2005 art. 10 c. 3), INAIL occupational-injury premium, employer hiring incentives/exemptions, and pre-1996 workers without massimale"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])

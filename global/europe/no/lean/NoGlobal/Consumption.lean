@@ -513,7 +513,21 @@ private def nearWatersResearchVesselNoxCharge (year : Nat) (company : Lean.Json)
     | .error _ | .ok .null => true
     | .ok _ => false
   if !norwegian || !researchVoyage || !outsideTerritorial || distance == 0 || distance >= 250000 ||
-      propulsion <= 750000 || !absent "noNoxDomesticVessel" || !absent "noNoxMainlandTerritorialVessel" then none else
+      propulsion <= 750000 || !absent "noNoxDomesticVessel" || !absent "noNoxMainlandTerritorialVessel" then none
+  else if actualNoxUnavailable source then
+    let fuelKg ← (source.getObjValAs? Nat "nearWatersResearchVesselFuelKg").toOption
+    match source.getObjVal? "documentedVesselNoxSourceFactor" with
+    | .error _ | .ok .null =>
+      vesselEngineFallbackNoxCharge year source fuelKg "Norwegian near-waters research vessel"
+        "§ 3-19-2 (1) c, § 3-19-3 e, g og k"
+    | .ok factor => do
+      let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+      if coversAll then
+        documentedMassNoxFactorCharge year source factor fuelKg "a"
+          "documented Norwegian near-waters research vessel source-factor NOx (mg NO2-equivalent)"
+          "§ 3-19-2 (1) c, § 3-19-3 e og g, § 3-19-11" "sjofartsdirektoratet"
+      else none
+  else
     documentedNoxCharge year source "a" "documented Norwegian near-waters research vessel NOx (g NO2-equivalent)"
       "; § 3-19-2 (1) c, § 3-19-3 e og g, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
 

@@ -1087,6 +1087,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
       else routed
     unsupported := fun args g =>
       TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++
+        (if m.year == "2026" then TrGlobal.ktDividendScopeNotes g else []) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
         standaloneDomesticCashDividendNotes m g ++
         domesticDividendRentalLossNotes m (standaloneDividendRecipient (domesticRentalDividendScenario g) true) ++

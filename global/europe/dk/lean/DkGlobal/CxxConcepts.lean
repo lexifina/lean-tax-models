@@ -269,7 +269,10 @@ private def soleResidentForeignPay (g : CanonGlobal) (status : String) : Option 
   let [adult] := adultsJ g | none
   guard (optStr adult ["section33AStatus"] == some status && confirmedDanishResident adult)
   guard (g.isLegacy && !g.household.married && g.household.children.isEmpty)
-  guard (onlyFields g.raw ["id", "country", "currency", "year", "schema", "entity", "household"])
+  -- LL § 33 A, stk. 1 og 3: apply the same personal-income conditions to both parseGlobal household formats.
+  let wrapped := (g.raw.getObjVal? "household").isOk
+  if wrapped then
+    guard (onlyFields g.raw ["id", "country", "currency", "year", "schema", "entity", "household"])
   let defaultAtp := (DKTax.paramsFor g.household.year).atpOwn
   let matchesDefault (key : String) (amount : Int) : Bool :=
     (adult.getObjVal? key).toOption.getD (toJson amount) == toJson amount
@@ -277,8 +280,9 @@ private def soleResidentForeignPay (g : CanonGlobal) (status : String) : Option 
   -- LL § 33 A, stk. 1: spelling out the sole salary's ordinary ATP shares adds no other income.
   let ordinaryAtp := matchesDefault "atpOwn" defaultAtp && matchesDefault "atpEmployer" (2 * defaultAtp)
   guard (onlyFields adult (if ordinaryAtp then wageFields ++ ["atpOwn", "atpEmployer"] else wageFields))
-  guard (onlyFields g.household.raw ["adults", "children", "married", "year", "id", "country", "currency",
-    "church", "churchRate7", "municipalRate7"])
+  let householdFields := ["adults", "children", "married", "year", "id", "country", "currency",
+    "church", "churchRate7", "municipalRate7"]
+  guard (onlyFields g.household.raw (if wrapped then householdFields else householdFields ++ ["schema", "entity"]))
   let pay ← optInt adult ["wagesForWorkAbroad"]
   guard (pay > 0)
   return pay

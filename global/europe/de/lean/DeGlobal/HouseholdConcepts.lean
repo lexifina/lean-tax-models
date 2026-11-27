@@ -258,7 +258,9 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
   let h := hhJ g
   (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
     (arr h "children").isEmpty && !(flag h "married") && num person "age" < 65 &&
-    num person "wages" >= 0 && num person "pension" == 0 && num person "selfEmployment" <= 0 &&
+    num person "wages" >= 0 && num person "pension" == 0 &&
+    -- EStG §§9a,24 Nr.1(a),34(1): ordinary business profit does not consume the employee allowance.
+    (num person "selfEmployment" <= 0 || flag person "terminationPaymentQualifiesForRelief") &&
     num person "progressionIncome" == 0 && num person "deProgressionIncome" == 0 &&
     num person "tariffInterest" == 0 && !(flag person "voluntaryGkvNoSickPay") &&
     !(has person "businessRevenue") &&
@@ -321,7 +323,7 @@ no other capital receipts, losses, elections or overlapping representations. -/
 def separateGainWithCompensation (g : CanonGlobal) (person : Json) : Option Int := do
   let h := hhJ g
   if !(flag person "terminationPaymentQualifiesForRelief") || flag person "terminationPaymentNoRelief" ||
-      num person "wages" != 0 || num person "selfEmployment" != 0 || num h "interest" != 0 || num h "dividends" != 0 then none else
+      num person "wages" != 0 || num person "selfEmployment" < 0 || num h "interest" != 0 || num h "dividends" != 0 then none else
   if g.disposals.isEmpty then
     let amount := num h "capitalGains"
     if amount > 0 && h.getObjValD "capitalGains" == toJson amount then some amount else none

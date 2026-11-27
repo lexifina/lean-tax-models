@@ -18,7 +18,16 @@ open TaxKernel TaxKernel.Global
 conflicting global and household years. A 1.x household keeps its route. -/
 def avBirthdayRoute (g : CanonGlobal) : Canon :=
   if g.raw.compress == g.household.raw.compress then g.household else
-  if Social.avAge63YearOk g then g.household else
+  if Social.avAge63YearOk g then
+    if g.entity == .household && HouseholdConcepts.pensionSplitYearOk g then g.household else
+    let household := g.household
+    let adults := arrField household.raw "adults"
+    let hasFund := fun adult => boolField adult "atCombinedSocialCeilingConfirmed" &&
+      boolField adult "atPensionAdditionalDomesticFundConfirmed"
+    if !adults.any hasFund then household else
+      { household with raw := household.raw.setObjVal! "adults" (Lean.Json.arr (adults.map fun adult =>
+        if hasFund adult then adult.setObjVal! "atPensionAdditionalDomesticFundConfirmed" (Lean.Json.bool false) else adult)) }
+  else
   let h := g.household
   let adults := (arrField h.raw "adults").map fun a =>
     let a := if boolField a "atAvAge63BirthdayConfirmed" then a.setObjVal! "atAvAge63BirthdayConfirmed" (Lean.Json.bool false) else a
