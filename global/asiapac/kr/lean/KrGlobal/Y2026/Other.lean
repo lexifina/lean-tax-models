@@ -34,6 +34,7 @@ def consumption : Family :=
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
+      ++ krSimplified g  -- 부가가치세법 제61조·제63조·제69조, 시행령 제109조·제111조 (2026 unchanged)
       ++ (tobacco g.consumption).map (fun ch => { ch with statute := ch.statute ++ tobaccoEvidence26 })
       ++ vehicleTaxCharges krVehicleTaxes g }
 

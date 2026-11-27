@@ -66,7 +66,89 @@ def pttShareT (s : String) : CanonGlobal :=
 #guard ((pttShares.run [] (pttShareT "{\"id\":\"s4\",\"household\":{\"id\":\"s4\",\"adults\":[{\"age\":40}]},\"securitiesTrades\":[{\"kind\":\"share\",\"value\":1000000,\"domestic\":true,\"listed\":false,\"side\":\"buy\"}]}") []).map (·.due)) == []
 #guard ((pttShares.run [] pttT []).map (·.due)) == []
 
+/-- Property Transfer Tax (8 %) on transfers of land and buildings via kernel 2.15.0 `property.transfers`
+(`role = "seller"`, OECD 4400 `transactions`):
+* Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (d), 5 (1) as amended by Act No. 27 of 2024 s. 3 (in operation
+  1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value on land (incl. buildings/improvements),
+  charged on the transferor (seller). Buyer side (`role = "buyer"` or omitted) bears 0.
+* Absent by default (`property` absent => no charges; `propertyLevyFamily_noProperty`). -/
+def pttPropertyTransfers : List TransferLevy := [
+  { oecd := .transactions
+    tax := "Property Transfer Tax on land and buildings (8 %, seller)"
+    base := .price
+    side := .seller
+    rate := { bands := [{ rateNum := 800 }], rateDen := 10000 }
+    bearer := .entity
+    statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (d), 5 (1) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value on land (incl. buildings/improvements), charged on the transferor (seller)" }
+]
+
+def pttPropTransfer : Family :=
+  propertyLevyFamily "4400 Property Transfer Tax on property transfers (8 %, seller)" [] pttPropertyTransfers
+
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"pt1\",\"household\":{\"id\":\"pt1\",\"adults\":[{\"age\":40}]},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == [80000]
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"pt2\",\"household\":{\"id\":\"pt2\",\"adults\":[{\"age\":40}]},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"buyer\"}]}}") []).map (·.due)) == []
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"pt3\",\"household\":{\"id\":\"pt3\",\"adults\":[{\"age\":40}]},\"property\":{\"transfers\":[{\"price\":1000000}]}}") []).map (·.due)) == []
+#guard ((pttPropTransfer.run [] pttT []).map (·.due)) == []
+
+/-- Property Transfer Tax (8 %, OECD 4400 `transactions`) on gratuitous transfers (gifts and inheritances in `g.transfers`
+with `TransferX` `assetKind` / `realPropertyValue`) of Zambian land/buildings or unlisted domestic shares outside immediate family:
+* Cap. 340 s. 2 (1) (sha256 `d7c79e57...`): `"immediate family" means a spouse, child,
+  duly adopted child or step-child;` (confirmed unchanged in ZRA PTT Guide 2022 p. 2).
+* Cap. 340 s. 5 (4): `"Where a person transfers his property to a member of his immediate family, the realised value of such
+  property shall be the actual price, if any, received therefor by such person."` => gift (`actual price = 0`) to `.spouse` or
+  `.child` has realised value 0 (0 PTT).
+* Cap. 340 s. 6 (4): `"Where property devolves upon death, the resulting transfer of such property shall not be liable to tax
+  if the transferee is a member of the immediate family of the deceased"` => inheritance to `.spouse` or `.child` exempt (0 PTT).
+* Transfers of land (`.home`, `.realEstate`, `.land`, or explicit `realPropertyValue`) or unlisted domestic shares
+  (`.unlistedShares`) to non-immediate-family transferees (`.parent`, `.sibling`, `.grandchild`, `.nieceNephew`, `.otherRelative`,
+  `.unrelated`, `.charity`) bear 8 % PTT under Cap. 340 ss. 4 (1)-(2) (d)-(e) & 5 (1)-(2) (Act No. 27 of 2024 s. 3; unchanged 2026
+  per Act No. 21 of 2025). Movables and LuSE-listed shares (`.listedShares`) bear 0. Transfers without `assetKind` or
+  `realPropertyValue` are not assumed to be taxable property: 0 charged and noted in `unsupported`. -/
+def pttIsImmediateFamily (r : Relation) : Bool :=
+  r == .spouse || r == .child
+
+def pttTransferPart (t : Transfer) (x : TransferX) : Option Int :=
+  if 0 ≤ x.realPropertyValue then some (min x.realPropertyValue (pos t.statutoryValue))
+  else match x.assetKind with
+    | some k => some (if k.isRealEstate || k == .unlistedShares then pos t.statutoryValue else 0)
+    | none => none
+
+def pttGratuitousCharges (g : CanonGlobal) : List Charge :=
+  (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+    if pttIsImmediateFamily t.relation then none
+    else match pttTransferPart t x with
+      | some v =>
+        if v ≤ 0 then none else
+        let due := divR .down (800 * v) 10000
+        if due ≤ 0 then none else
+        let kindLabel := if t.kind == .gift then "gift" else "inheritance"
+        some (flatCharge .transactions "Property Transfer Tax on gratuitous transfer of land or unlisted shares (8 %, outside immediate family)" due
+          (base := v) (event := s!"{kindLabel} {i + 1}") (bearer := .entity)
+          (statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (d)-(e), 5 (1)-(2), 5 (4), 6 (4) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % on land or unlisted domestic shares transferred outside immediate family (spouse/child exempt under ss. 5 (4), 6 (4))"))
+      | none => none
+
+def pttGratuitousUnknown (g : CanonGlobal) : List String :=
+  (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+    if !pttIsImmediateFamily t.relation && (pttTransferPart t x).isNone then
+      some s!"4400 Property Transfer Tax (Cap. 340 ss. 4, 5 (4), 6 (4)): transfer {i + 1} does not state whether it consists of Zambian land or unlisted shares (give \"assetKind\" or \"realPropertyValue\"): not charged"
+    else none
+
+def pttGratuitous : Family :=
+  { name := "4400 Property Transfer Tax on gratuitous transfers of land and unlisted shares (8 %, outside immediate family)",
+    covers := [.transactions],
+    run := fun _ g _ => pttGratuitousCharges g }
+
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt1\",\"household\":{\"id\":\"gt1\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"sibling\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == [80000]
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt2\",\"household\":{\"id\":\"gt2\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"spouse\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == []
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt3\",\"household\":{\"id\":\"gt3\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"child\",\"assetKind\":\"home\"}]}") []).map (·.due)) == []
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt4\",\"household\":{\"id\":\"gt4\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"unrelated\",\"assetKind\":\"unlistedShares\"}]}") []).map (·.due)) == [80000]
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt5\",\"household\":{\"id\":\"gt5\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\",\"assetKind\":\"listedShares\"}]}") []).map (·.due)) == []
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt6\",\"household\":{\"id\":\"gt6\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\",\"realPropertyValue\":400000}]}") []).map (·.due)) == [32000]
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt7\",\"household\":{\"id\":\"gt7\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\"}]}") []).map (·.due)) == []
+#guard (pttGratuitousUnknown (pttShareT "{\"id\":\"gt7\",\"household\":{\"id\":\"gt7\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\"}]}")).length == 1
+#guard ((pttGratuitous.run [] pttT []).map (·.due)) == []
+
 def propertyNotes (g : CanonGlobal) : List String :=
-  recordLevyNotes pttShareLevies g
+  recordLevyNotes pttShareLevies g ++ propertyLevyNotes [] pttPropertyTransfers g ++ pttGratuitousUnknown g
 
 end ZmGlobal
