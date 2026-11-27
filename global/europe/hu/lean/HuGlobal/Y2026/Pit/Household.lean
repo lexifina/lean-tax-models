@@ -56,7 +56,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
   -- Kata tv. § 7 (4)-(5): when the household KATA regime is selected, read the optional receipt field for the excess-tax base.
   let rev := intField j "huSelfRevenue" (if regime == "kata" then intField j "kataRevenue" (-1) else -1)
   -- Szja tv. § 53 (1)-(2), NAV 100 (2026-02-20) § 3: general activities have a 45% expense ratio.
-  let cost := intField j "huCostRatio" atalanyCostDefault
+  -- Szja tv. § 53 (2), NAV 100 (2026-02-20) § 3: “Kizárólag kiskereskedelmi tevékenység ... 90%”.
+  let cost := if c.year == 2026 && boolField j "huRetailPostOnly" then 9000 else intField j "huCostRatio" atalanyCostDefault
   -- Szja tv. §§ 16 (4), 49/B: ordinary business income uses booked withdrawal, never flat-rate revenue.
   let selfInc := if regime == "ordinary" then a.selfEmployment
     -- Szja tv. §§ 50–53, NAV 100 § 2: ineligible receipts cannot use the flat-rate exemption; only a separately booked withdrawal can enter ordinary PIT.

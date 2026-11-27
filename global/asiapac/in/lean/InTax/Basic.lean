@@ -124,12 +124,12 @@ def personBest (literal : Bool) (p : PersonIn) : Bool × Int × Int × Int × In
 Income-tax Act 2025 s.516 (Gazette21August2025, https://egazette.gov.in/WriteReadData/2025/265620.pdf,
 SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c): "rounded off to the nearest
 multiple of ₹10 ignoring any part of a rupee consisting of paise"; last figure five or more rounds up.
-Amounts below are in BP units per rupee. Component display rounding is booked on incomeTax after rounding
+Amounts below carry a stated number of units per rupee. Component display rounding is booked on incomeTax after rounding
 only the combined payable. Finance Act2026s3(15): "4% of such income-tax and surcharge". -/
-def taxAmounts2026 (t : Int × Int × Int) : Int × Int × Int :=
-  let payable := round10 ((t.1 + t.2.1 + t.2.2) / BP)
-  let sc := t.2.1 / BP
-  let ce := t.2.2 / BP
+def taxAmounts2026 (t : Int × Int × Int) (amountUnit : Int := BP) : Int × Int × Int :=
+  let payable := round10 ((t.1 + t.2.1 + t.2.2) / amountUnit)
+  let sc := t.2.1 / amountUnit
+  let ce := t.2.2 / amountUnit
   (payable - sc - ce, sc, ce)
 
 def regimeTax2026 (newRegime : Bool) (age : Nat) (ti : Int) : Int × Int × Int :=
@@ -155,22 +155,39 @@ Income-tax Act 2025 ss.198(1)-(3),(6)-(7),156(2)-(3),202(1),516; Gazette 21 Augu
 https://egazette.gov.in/WriteReadData/2025/265620.pdf (SHA256 7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c).
 s198(2)(a): "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%";
 s198(3): reduce gains by the unused basic exemption; s156(3) caps rebate at ordinary-band tax.
-Supported total income is at most ₹5000000: Finance Act 2026 s3(4)(b), Table10 requires surcharge
-only where total income "exceeds ₹ 5000000"; s3(15) cess is "4% of such income-tax and surcharge".
-Higher totals require the special-rate surcharge/marginal-relief calculation and remain unsupported. -/
-def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int × Int × Int) :=
+Finance Act2026s3(4)(b),Table10(i): "exceeds ₹ 5000000 but does not exceed ₹ 10000000, at the rate of 10%";
+Table10(ii): "exceeds ₹ 10000000 but does not exceed ₹ 20000000, at the rate of 15%";
+s3(15) cess is "4% of such income-tax and surcharge". Source https://egazette.gov.in/WriteReadData/2026/271439.pdf,
+Act4,30March2026,SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
+Supported total income is at most ₹20000000 and, above ₹5000000, requires the sufficient nonbinding-relief
+bound of s3(5),Tn=Rn+Sn. General mixed-income marginal relief and higher totals remain unsupported. -/
+def listedTaxParts2026 (p : PersonIn) (gain : Int) : Int × Int × Int :=
   let gain := pos gain
   let ordinary := pos (pos (p.salary - min (pos p.salary) sdNew) + p.business + p.other)
   let ti := round10 (ordinary + gain)
-  if ti > 5000000 then none else
   let ordinary := ti - gain
-  let ordinaryTax := sched.ticks (pos ordinary)
-  let gainTax := 1250 * pos (gain - pos (400000 - ordinary) - 125000)
-  let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax) BP)
+  (ti, sched.ticks (pos ordinary) * BP,
+    1250 * pos (gain - pos (400000 - ordinary) - 125000) * BP)
+
+def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int × Int × Int) :=
+  let (ti, ordinaryTax, gainTax) := listedTaxParts2026 p gain
+  if ti > 20000000 then none else
+  let amountUnit := BP * BP
+  let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax) amountUnit)
   let tax := pos (ordinaryTax - rebate) + gainTax
-  let cess := divR .down (cessRate * tax) BP
-  let (it, sc, ce) := taxAmounts2026 (tax, 0, cess)
+  -- Finance Act2026s3(4)(b),Table10(i)-(ii):10% above5000000 through10000000;15% through20000000.
+  let rate := if ti > 10000000 then 1500 else if ti > 5000000 then 1000 else 0
+  let sc := divR .down (rate * tax) BP
+  let threshold := if ti > 10000000 then 10000000 else 5000000
+  -- s3(5):Tn=Rn+Sn, Rn is nonnegative threshold tax+surcharge. This sufficient test proves relief cannot bind.
+  if ti > 5000000 && tax + sc > (ti - threshold) * amountUnit then none else
+  let cess := divR .down (cessRate * (tax + sc)) BP
+  let (it, sc, ce) := taxAmounts2026 (tax, sc, cess) amountUnit
   some (true, ti, it, sc, ce)
+
+/- X-9217bcf9's independently supplied gain-tax figure, before surcharge/cess, under s198(2)(a). -/
+#guard (listedTaxParts2026 { age := 40, salary := 0, business := 0, other := 600000, c80 := 0 }
+  12000000).2.2 = 1484375 * (BP * BP)
 
 def compute (literal : Bool) (c : Canon) : Out :=
   let n := c.adults.length
@@ -196,7 +213,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
     (unsupported := (if c.rentalIncome ≠ 0 then ["house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !listedHandled then
-        [if listedConfirmed then "Income-tax Act 2025 s.198: total income above INR5000000 requires special-rate surcharge and marginal relief; capitalGains not reached"
+        [if listedConfirmed then "Income-tax Act 2025 s.198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++
       ["employee provident fund (EPF Act 1952 / scheme para. 29) not reached: employeeSocial 0",
        "s. 80TTA/80TTB interest deductions not applied",

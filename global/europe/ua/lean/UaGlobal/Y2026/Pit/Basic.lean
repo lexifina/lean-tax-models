@@ -104,6 +104,17 @@ def out (c : Canon) : Out :=
     let revenue := ac.int? "businessRevenue"
     let single := (ac.bool? "simplifiedRegime").getD false && revenue.isSome &&
       0 <= revenue.getD 0 && revenue.getD 0 <= 1167 * (esvMonthlyMax / 20) && a.selfEmployment <= 0
+    -- Law 2464-VI art. 4(6): eligible own activity and actual employer payments
+    -- below the minimum in all twelve months; an own-payment base is elective.
+    -- 2025: primary employer; 2026: Act 4536-IX II(2)(3) includes other employers.
+    let ownActivity := a.selfEmployment != 0 || (revenue.isSome && 0 <= revenue.getD 0)
+    let belowMinimum := (ac.bool? "uaEmployerPaidBelowMinimum").getD false ||
+      (ac.bool? "uaPrimaryEmployerPaidBelowMinimum").getD false
+    if ownActivity && belowMinimum then
+      match ac.int? "uaSelfSocialMonthlyBase" with
+      | none => 0
+      | some base => 12 * min esvMonthlyMax (max (esvMonthlyMax / 20) base)
+    else
     -- Art. 7(1)(3): registered simplified payer chooses the base, at least the minimum.
     if single then 12 * min esvMonthlyMax
       (max (esvMonthlyMax / 20) ((ac.int? "uaSelfSocialMonthlyBase").getD (esvMonthlyMax / 20)))
@@ -117,7 +128,7 @@ def out (c : Canon) : Out :=
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
        "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
-       s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; uaEmployerPaidMinimum (or the narrower uaPrimaryEmployerPaidMinimum) declares actual employer payments at least the 2026 minimum for every month under art4(6), as amended by Act4536-IX II(2)(3); mixed general/simplified income, partial-year or unequal months, elective own payments when employer payments are below minimum, pension/disability and other exemptions not modelled",
+       s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; uaEmployerPaidMinimum (or the narrower uaPrimaryEmployerPaidMinimum) declares actual employer payments at least the 2026 minimum for every month under art4(6), as amended by Act4536-IX II(2)(3); uaEmployerPaidBelowMinimum or uaPrimaryEmployerPaidBelowMinimum declares an eligible art4(1)(4)/(5) payer with actual positive employer payments below minimum in every month; when own activity is represented by nonzero selfEmployment or nonnegative declared businessRevenue, absent uaSelfSocialMonthlyBase elects no own payment and a present base elects payment bounded by the statutory minimum and maximum; mixed general/simplified income, partial-year or unequal months, pension/disability and other exemptions not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
 

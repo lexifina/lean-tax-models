@@ -206,7 +206,8 @@ def household (c : Canon) (o : Options := {}) : HouseholdOut :=
     else sumInts ((List.range ps.length).map fun i =>
       let k := if i = 0 then nk else 0
       ostc (1 + k) (k = 0) (nets.getD i 0) yb)
-  let wis := ps.map fun p => pos p.wages + p.se
+  -- ITA s. 122.7(1): working income includes "income ... from an office or employment", including s. 6 and s. 7 benefits.
+  let wis := ps.map fun p => pos (p.wages + p.employmentBenefit) + p.se
   -- ITA122.7(1)(c): "parent of a child with whom the individual resides"; age19 is an alternative.
   -- Existing convention assigns resident children to first unpartnered adult; both dated keys.
   -- Official URL/version/hash and remaining conditions in owners/CA/cwb_parent_age.json.
