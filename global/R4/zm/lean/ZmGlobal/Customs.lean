@@ -14,16 +14,27 @@ customs tariff of Zambia as notified to the WTO IDB for 2025; WTO Integrated Dat
 namespace ZmGlobal
 open Lean TaxKernel TaxKernel.Global
 
-/-- Statutory First Schedule (s. 72) & Fourth Schedule Part I Import Surtax (s. 77) HS groups verified verbatim from
-Customs and Excise (Amendment) (No. 2) Act No. 18 of 2025 ss. 11 & 14, Appendices I & IV (assent 23 Dec 2025, in operation
-1 Jan 2026; sha256 `8509ebfa38764005fabc8074d287096e4ec809166829222f1a343cb939c4970a`)
-and Customs and Excise (Amendment) Act No. 24 of 2024 s. 19 & Appendix IV (c) (in operation 1 Jan 2025; held
-). Each group pairs its exact pre-2026 (2025) and 2026 MFN duty and import surtax rates
-directly from the statutory `"by the deletion of ... and the substitution therefor of ..."` text. -/
+/-- Statutory First Schedule (s. 72) & Fourth Schedule Part I Import Surtax (s. 77) HS groups verified verbatim from:
+- Customs and Excise (Amendment) (No. 2) Act No. 18 of 2025 ss. 11 & 14, App. I & IV (assent 23 Dec 2025, in operation
+  1 Jan 2026; sha256 `8509ebfa38764005fabc8074d287096e4ec809166829222f1a343cb939c4970a`);
+- Customs and Excise (Amendment) Act No. 11 of 2025 s. 6 & App. II (assent 8 Aug 2025, in operation 19 Aug 2025; held
+  sha256 `327ebf4018bfff017aa7e90fe1f4052ba4d2f0b5d6337ccf9dda57ba8fac051a`);
+- Customs and Excise (Amendment) Act No. 24 of 2024 s. 19 & App. IV (c);
+- Customs and Excise (Amendment) Act No. 25 of 2023 s. 16 & App. III (b), (f);
+- Customs and Excise (Amendment) Act No. 25 of 2022 s. 13 & App. III (a) (i);
+- Customs and Excise (Amendment) Act No. 45 of 2021 Fourth Schedule consolidation.
+Each group pairs its exact 2025 (end-of-year, incorporating Act No. 11 of 2025 w.e.f. 19 Aug 2025) and 2026 MFN duty
+and import surtax rates directly from the enacted statutory text. -/
 private def hsMeatSurtaxA : List String :=
   ["02041000", "02042100", "02042200", "02043000", "02044100", "02045000", "02050000",
    "02068010", "02068090", "02069010", "02069090", "02081000", "02083000", "02089000",
    "02091000", "02099000", "02109100", "02109300", "02109900"]
+
+-- Act No. 18 of 2025 App. I (a) (25 % -> 40 % MFN); Fourth Schedule 10 % surtax in both 2025 & 2026 (Act No. 25 of 2022 s. 13 & App. III (a) (i))
+private def hsSheepBoneless : List String := ["02042300", "02044300"]
+
+-- Act No. 18 of 2025 App. I (a) (25 % -> 40 % MFN); not in Fourth Schedule Part I (0 % surtax in 2025 & 2026; verified Act No. 45 of 2021 & 2022–2025 Acts)
+private def hsMeatNoSurtax : List String := ["02084000", "02085000", "02086000", "02109200"]
 
 private def hsPoultrySurtaxB : List String :=
   ["02072400", "02072500", "02072600", "02074100", "02074200", "02074300", "02074400",
@@ -35,12 +46,27 @@ private def hsMilk25to40 : List String :=
   ["04011011", "04011012", "04011020", "04012011", "04012012", "04012020",
    "04014011", "04014012", "04014020", "04015011", "04015012", "04015020"]
 
+-- Act No. 18 of 2025 App. I (b) (i) (25 % -> 40 % MFN); Fourth Schedule 5 % surtax unchanged 2025 & 2026 (Act No. 45 of 2021)
+private def hsDairySurtax5 : List String := ["04032000", "04062000", "04064000"]
+
+-- Act No. 18 of 2025 App. I (b) (i) (25 % -> 40 % MFN); Fourth Schedule 10 % surtax from 19 Aug 2025 & 2026 (Act No. 11 of 2025 s. 6 & App. II)
+private def hsCheeseSurtax10 : List String := ["04061000", "04063000", "04069000"]
+
 private def hsMilkPowder15to40 : List String :=
-  ["04021090", "04022120", "04022190", "04022910", "04022930", "04029120", "04029190", "04029900"]
+  ["04022120", "04022190", "04022910", "04022930", "04029120", "04029190", "04029900"]
+
+-- Act No. 18 of 2025 App. I (b) (ii) (15 % -> 40 % MFN); Fourth Schedule 10 % surtax from 19 Aug 2025 (Act No. 11 of 2025 s. 6 & App. II) & 2026
+private def hsMilkPowderSurtax10 : List String := ["04021090"]
 
 private def hsMilkPowderNewSur : List String := ["04022940"]
 
 private def hsPolyester : List String := ["55032000"]
+
+-- Float glass (Act No. 18 of 2025 s. 11 & App. I (e) (i)-(ii); s. 14 & App. IV (b) deletes 7005.10.00 & 7005.29.00 from Fourth Schedule in 2026;
+-- 2025 surtax: 7005.10.00 & 7005.29.00 at 10 % from 19 Aug 2025 per Act No. 11 of 2025 App. II; 7005.21.00 & 7005.30.00 deleted by Act No. 25 of 2023 App. III (b))
+private def hsGlass5to25DelSur : List String := ["70051000"]
+private def hsGlass15to25DelSur : List String := ["70052900"]
+private def hsGlass15to25NoSur : List String := ["70052100", "70053000"]
 
 private def hsSteel15to25 : List String := ["72141000", "72142010", "72143000"]
 private def hsSteel15to25Sur30 : List String := ["72142090"]
@@ -49,22 +75,29 @@ private def hsSteel0to25Sur10to20 : List String := ["72159000"]
 private def hsMachinery10to0 : List String := ["84198900"]
 
 private def statAllHs : List String :=
-  hsMeatSurtaxA ++ hsPoultrySurtaxB ++ hsTurkeyCuts ++ hsMilk25to40 ++ hsMilkPowder15to40 ++
-  hsMilkPowderNewSur ++ hsPolyester ++ hsSteel15to25 ++ hsSteel15to25Sur30 ++
+  hsMeatSurtaxA ++ hsSheepBoneless ++ hsMeatNoSurtax ++ hsPoultrySurtaxB ++ hsTurkeyCuts ++
+  hsMilk25to40 ++ hsDairySurtax5 ++ hsCheeseSurtax10 ++
+  hsMilkPowder15to40 ++ hsMilkPowderSurtax10 ++ hsMilkPowderNewSur ++
+  hsPolyester ++ hsGlass5to25DelSur ++ hsGlass15to25DelSur ++ hsGlass15to25NoSur ++
+  hsSteel15to25 ++ hsSteel15to25Sur30 ++
   hsSteel0to25Sur5to20 ++ hsSteel0to25Sur10to20 ++ hsMachinery10to0
 
 private def mkLines (hsList : List String) (bp : Int) (st : String) : List TariffLine :=
   hsList.map fun h => { hs := h, adValoremBp := bp, statute := s!"{h}: {st}" }
 
 def statFirstSchedLines (is2026 : Bool) : List TariffLine :=
-  mkLines (hsMeatSurtaxA ++ hsPoultrySurtaxB ++ hsTurkeyCuts) (if is2026 then 4000 else 2500)
+  mkLines (hsMeatSurtaxA ++ hsSheepBoneless ++ hsMeatNoSurtax ++ hsPoultrySurtaxB ++ hsTurkeyCuts) (if is2026 then 4000 else 2500)
     (if is2026 then "40 % (First Schedule Ch. 2, Act No. 18 of 2025 s. 11 & App. I (a))" else "25 % (First Schedule Ch. 2, pre-2026 per Act No. 18 of 2025 App. I (a))")
-  ++ mkLines hsMilk25to40 (if is2026 then 4000 else 2500)
+  ++ mkLines (hsMilk25to40 ++ hsDairySurtax5 ++ hsCheeseSurtax10) (if is2026 then 4000 else 2500)
     (if is2026 then "40 % (First Schedule Ch. 4, Act No. 18 of 2025 s. 11 & App. I (b) (i))" else "25 % (First Schedule Ch. 4, pre-2026 per Act No. 18 of 2025 App. I (b) (i))")
-  ++ mkLines (hsMilkPowder15to40 ++ hsMilkPowderNewSur) (if is2026 then 4000 else 1500)
+  ++ mkLines (hsMilkPowder15to40 ++ hsMilkPowderSurtax10 ++ hsMilkPowderNewSur) (if is2026 then 4000 else 1500)
     (if is2026 then "40 % (First Schedule Ch. 4, Act No. 18 of 2025 s. 11 & App. I (b) (ii))" else "15 % (First Schedule Ch. 4, pre-2026 per Act No. 18 of 2025 App. I (b) (ii))")
   ++ mkLines hsPolyester (if is2026 then 2500 else 500)
     (if is2026 then "25 % (First Schedule Ch. 55, Act No. 18 of 2025 s. 11 & App. I (d))" else "5 % (First Schedule Ch. 55, pre-2026 per Act No. 18 of 2025 App. I (d))")
+  ++ mkLines hsGlass5to25DelSur (if is2026 then 2500 else 500)
+    (if is2026 then "25 % (First Schedule Ch. 70, Act No. 18 of 2025 s. 11 & App. I (e) (i))" else "5 % (First Schedule Ch. 70, pre-2026 per Act No. 18 of 2025 App. I (e) (i))")
+  ++ mkLines (hsGlass15to25DelSur ++ hsGlass15to25NoSur) (if is2026 then 2500 else 1500)
+    (if is2026 then "25 % (First Schedule Ch. 70, Act No. 18 of 2025 s. 11 & App. I (e) (ii))" else "15 % (First Schedule Ch. 70, pre-2026 per Act No. 18 of 2025 App. I (e) (ii))")
   ++ mkLines (hsSteel15to25 ++ hsSteel15to25Sur30) (if is2026 then 2500 else 1500)
     (if is2026 then "25 % (First Schedule Ch. 72, Act No. 18 of 2025 s. 11 & App. I (f) (i))" else "15 % (First Schedule Ch. 72, pre-2026 per Act No. 18 of 2025 App. I (f) (i))")
   ++ mkLines (hsSteel0to25Sur5to20 ++ hsSteel0to25Sur10to20) (if is2026 then 2500 else 0)
@@ -78,6 +111,14 @@ def statSurcharges (is2026 : Bool) : List TariffSurcharge :=
       adValoremBp := if is2026 then 1000 else 500,
       statute := if is2026 then "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (Act No. 18 of 2025 s. 14 & App. IV (a) (i)): 10 %"
                  else "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (pre-2026 per Act No. 18 of 2025 App. IV (a) (i)): 5 %" },
+    { name := "Import surtax (Fourth Schedule Part I: yoghurt & grated/blue cheese)",
+      hsOnly := hsDairySurtax5,
+      adValoremBp := 500,
+      statute := "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (Act No. 45 of 2021, unchanged in 2025 & 2026): 5 %" },
+    { name := "Import surtax (Fourth Schedule Part I: boneless sheep meat, cheese & milk powder 0402.10.90)",
+      hsOnly := hsSheepBoneless ++ hsCheeseSurtax10 ++ hsMilkPowderSurtax10,
+      adValoremBp := 1000,
+      statute := "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (0204.23/43 per Act No. 25 of 2022 App. III (a) (i); 0402.10.90, 0406.10/30/90 per Act No. 11 of 2025 s. 6 & App. II w.e.f. 19 Aug 2025, unchanged in 2026): 10 %" },
     { name := "Import surtax (Fourth Schedule Part I: poultry & steel)",
       hsOnly := hsPoultrySurtaxB ++ hsSteel15to25 ++ hsSteel0to25Sur5to20,
       adValoremBp := if is2026 then 2000 else 500,
@@ -87,7 +128,7 @@ def statSurcharges (is2026 : Bool) : List TariffSurcharge :=
       hsOnly := hsTurkeyCuts ++ hsSteel0to25Sur10to20,
       adValoremBp := if is2026 then 2000 else 1000,
       statute := if is2026 then "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (Act No. 18 of 2025 s. 14 & App. IV (a) (iii)): 20 %"
-                 else "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (pre-2026 per Act No. 18 of 2025 App. IV (a) (iii)): 10 %" },
+                 else "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (Act No. 11 of 2025 s. 6 & App. II w.e.f. 19 Aug 2025; pre-2026 per Act No. 18 of 2025 App. IV (a) (iii)): 10 %" },
     { name := "Import surtax (Fourth Schedule Part I: hot-rolled steel bars 7214.20.90)",
       hsOnly := hsSteel15to25Sur30,
       adValoremBp := 3000,
@@ -97,7 +138,11 @@ def statSurcharges (is2026 : Bool) : List TariffSurcharge :=
         hsOnly := hsMilkPowderNewSur ++ hsPolyester,
         adValoremBp := 1000,
         statute := "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (Act No. 18 of 2025 s. 14 & App. IV (c), from 1 Jan 2026): 10 %" } ]
-  else []
+  else
+    [ { name := "Import surtax (Fourth Schedule Part I: float glass 7005.10.00 & 7005.29.00, deleted in 2026)",
+        hsOnly := hsGlass5to25DelSur ++ hsGlass15to25DelSur,
+        adValoremBp := 1000,
+        statute := "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part I (Act No. 25 of 2023 App. III (f) 5 % -> Act No. 11 of 2025 s. 6 & App. II 10 % w.e.f. 19 Aug 2025; deleted from 1 Jan 2026 by Act No. 18 of 2025 s. 14 & App. IV (b)): 10 %" } ]
 
 private def basePrefHs : List String :=
   ["0901219999999999", "1006309999999999", "1701999999999999", "2203001099999999", "2204219999999999",
@@ -210,5 +255,31 @@ def custT (s : String) : CanonGlobal :=
 #guard (tariff26.charges (custT "{\"id\":\"s16\",\"year\":2026,\"household\":{\"id\":\"s16\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"84198900\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [0]
 -- 9. SADC origin (ZA) on new statutory line 02041000 stays incomplete unread (no charge)
 #guard (tariff26.charges (custT "{\"id\":\"s17\",\"year\":2026,\"household\":{\"id\":\"s17\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"02041000\",\"origin\":\"ZA\",\"customsValue\":10000}]}")).map (·.due) == []
+-- 10. Boneless sheep meat 02042300 (CN, customsValue 10000): 2025 = 25 % MFN + 10 % surtax (Act 25/2022) = 3500; 2026 = 40 % MFN + 10 % surtax = 5000
+#guard (tariff.charges (custT "{\"id\":\"s18\",\"household\":{\"id\":\"s18\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"02042300\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [3500]
+#guard (tariff26.charges (custT "{\"id\":\"s19\",\"year\":2026,\"household\":{\"id\":\"s19\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"02042300\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [5000]
+-- 11. Meat of reptiles 02085000 (CN, customsValue 10000): no Fourth Schedule surtax; 2025 = 25 % MFN = 2500; 2026 = 40 % MFN = 4000
+#guard (tariff.charges (custT "{\"id\":\"s20\",\"household\":{\"id\":\"s20\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"02085000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [2500]
+#guard (tariff26.charges (custT "{\"id\":\"s21\",\"year\":2026,\"household\":{\"id\":\"s21\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"02085000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [4000]
+-- 12. Yoghurt 04032000 (CN, customsValue 10000): 2025 = 25 % MFN + 5 % surtax = 3000; 2026 = 40 % MFN + 5 % surtax = 4500
+#guard (tariff.charges (custT "{\"id\":\"s22\",\"household\":{\"id\":\"s22\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"04032000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [3000]
+#guard (tariff26.charges (custT "{\"id\":\"s23\",\"year\":2026,\"household\":{\"id\":\"s23\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"04032000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [4500]
+-- 13. Fresh cheese 04061000 (CN, customsValue 10000): 2025 = 25 % MFN + 10 % surtax (Act 11/2025) = 3500; 2026 = 40 % MFN + 10 % surtax = 5000
+#guard (tariff.charges (custT "{\"id\":\"s24\",\"household\":{\"id\":\"s24\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"04061000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [3500]
+#guard (tariff26.charges (custT "{\"id\":\"s25\",\"year\":2026,\"household\":{\"id\":\"s25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"04061000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [5000]
+-- 14. Milk powder 04021090 (CN, customsValue 10000): 2025 = 15 % MFN + 10 % surtax (Act 11/2025 w.e.f. 19 Aug 2025) = 2500; 2026 = 40 % MFN + 10 % surtax = 5000
+#guard (tariff.charges (custT "{\"id\":\"s26\",\"household\":{\"id\":\"s26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"04021090\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [2500]
+#guard (tariff26.charges (custT "{\"id\":\"s27\",\"year\":2026,\"household\":{\"id\":\"s27\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":20000,\"hs\":\"04021090\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [5000]
+-- 15. Float glass 70051000 (CN, customsValue 10000): 2025 = 5 % MFN + 10 % surtax (Act 11/2025) = 1500; 2026 = 25 % MFN + 0 % surtax (deleted Act 18/2025 App. IV (b)) = 2500
+#guard (tariff.charges (custT "{\"id\":\"s28\",\"household\":{\"id\":\"s28\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70051000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [1500]
+#guard (tariff26.charges (custT "{\"id\":\"s29\",\"year\":2026,\"household\":{\"id\":\"s29\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70051000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [2500]
+-- 16. Other float glass 70052900 (CN, customsValue 10000): 2025 = 15 % MFN + 10 % surtax = 2500; 2026 = 25 % MFN + 0 % surtax = 2500
+#guard (tariff.charges (custT "{\"id\":\"s30\",\"household\":{\"id\":\"s30\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70052900\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [2500]
+#guard (tariff26.charges (custT "{\"id\":\"s31\",\"year\":2026,\"household\":{\"id\":\"s31\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70052900\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [2500]
+-- 17. Wired float glass 70053000 (CN, customsValue 10000): no Fourth Schedule surtax (deleted Act 25/2023 App. III (b)); 2025 = 15 % MFN = 1500; 2026 = 25 % MFN = 2500
+#guard (tariff.charges (custT "{\"id\":\"s32\",\"household\":{\"id\":\"s32\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70053000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [1500]
+#guard (tariff26.charges (custT "{\"id\":\"s33\",\"year\":2026,\"household\":{\"id\":\"s33\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70053000\",\"origin\":\"CN\",\"customsValue\":10000}]}")).map (·.due) == [2500]
+-- 18. COMESA origin (KE) on new statutory line 70051000 stays incomplete unread (no charge)
+#guard (tariff26.charges (custT "{\"id\":\"s34\",\"year\":2026,\"household\":{\"id\":\"s34\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":20000,\"hs\":\"70051000\",\"origin\":\"KE\",\"customsValue\":10000}]}")).map (·.due) == []
 
 end ZmGlobal

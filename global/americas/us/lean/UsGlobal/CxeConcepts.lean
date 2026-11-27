@@ -386,9 +386,9 @@ def adjCo (p : P) (g : CanonGlobal) : Json :=
   let d := deltas p g
   let e := d.1
   let a := d.2.1
-  let full := deltas { p with federalDivLimit := false } g
-  let co := if p.federalDivLimit && full.1 > e then
-    setI co "federalDividendStateTax" (DividendDeduction.stateTax g.company full.1) else co
+  let caD := deltas { p with federalDivLimit := false, div := none, fdiv := none, don := p.don.map fun r => { r with floorProfitBp := -1 } } g
+  let co := if p.federalDivLimit && Corporate.inCalifornia g.company then
+    setI co "federalDividendStateTax" (DividendDeduction.stateTax { g.company with exemptIncome := g.company.exemptIncome + caD.1, addBacks := g.company.addBacks + caD.2.1 } 0) else co
   let co1 := if d.2.2 then setI co "dividendsReceived" 0 else co
   if p.byProfit then (if e == 0 && a == 0 then co1 else setI co1 "profit" (num co "profit" - e + a))
   else

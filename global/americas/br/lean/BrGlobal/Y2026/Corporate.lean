@@ -83,8 +83,30 @@ def companyDocumentationHeld (g : CanonGlobal) : Bool :=
     | .ok (.bool b) => b
     | _ => true
 
+/-- Per-payment typed fact `documentationHeld` on `paymentsAbroad[i]` (Lei nº 9.249/1995
+art. 10 § 5º I "a"–"b", inserted by Lei nº 15.270/2025 art. 3º, effective 1 Jan 2026 per art. 8º):
+checks `paymentsAbroad[i].documentationHeld` first, then falls back to `companyDocumentationHeld`.
+Explicit `false` on a payment removes that payment from the § 5º I prior-results exemption and
+leaves the ordinary 10 % IRRF (art. 10 § 4º) ON. -/
+def paymentDocumentationHeld (g : CanonGlobal) (idx : Nat) : Bool :=
+  let rawArr :=
+    match (g.raw.getObjValD "company").getObjVal? "paymentsAbroad" with
+    | .ok (.arr arr) => arr
+    | _ =>
+      match g.raw.getObjVal? "paymentsAbroad" with
+      | .ok (.arr arr) => arr
+      | _ => #[]
+  match rawArr[idx]? with
+  | some obj =>
+    match obj.getObjVal? "documentationHeld" with
+    | .ok (.bool b) => b
+    | _ => companyDocumentationHeld g
+  | none => companyDocumentationHeld g
+
 def allForeignDividendsPriorApprovedFor (g : CanonGlobal) : Bool :=
-  allForeignDividendsPriorApproved g.company && companyDocumentationHeld g
+  allForeignDividendsPriorApproved g.company &&
+  (g.company.paymentsAbroad.zipIdx.all fun (p, i) =>
+    p.kind != .dividend || paymentDocumentationHeld g i)
 
 def whtRule26For (co : Company) (r : WhtRule) (docHeld : Bool := true) : WhtRule :=
   let selectedRule := whtRule26 r
@@ -94,14 +116,28 @@ def whtRule26For (co : Company) (r : WhtRule) (docHeld : Bool := true) : WhtRule
 
 def wht26 : Wht := { wht with rules := wht.rules.map whtRule26 }
 
+/-- Per-payment 2026 WHT charges supporting `paymentsAbroad[i].documentationHeld`
+(Lei nº 9.249/1995 art. 10 §§ 4º–5º I, Lei nº 15.270/2025 arts. 3º, 8º). -/
+def wht26Charges (g : CanonGlobal) : List Charge :=
+  let base := whtFor g.company
+  let wDoc := { base with rules := base.rules.map (fun r => whtRule26For g.company r true) }
+  let wNoDoc := { base with rules := base.rules.map (fun r => whtRule26For g.company r false) }
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    (if paymentDocumentationHeld g i then wDoc else wNoDoc).chargeOf p i
+
 def citF26Version (apr : Bool) : Family :=
   let f := citFamilyFor wht26
   { f with run := fun a g p =>
-      let docHeld := companyDocumentationHeld g
-      let selected := { (whtFor g.company) with rules := (whtFor g.company).rules.map (fun r => whtRule26For g.company r docHeld) }
       let bpOf := if apr then csllBp26Apr else csllBp
       let stOf := if apr then csllStatute26Apr else csllStatute
-      ((citFamilyFor selected bpOf stOf).run a g p).map fun ch =>
+      let irpjAndCsll := (citFamilyFor wht26 bpOf stOf).run a { g with company := { g.company with paymentsAbroad := [] } } p
+      let rawCharges :=
+        if g.entity == .company then
+          match irpjAndCsll with
+          | irpj :: rest => irpj :: (wht26Charges g ++ rest)
+          | [] => wht26Charges g
+        else irpjAndCsll
+      rawCharges.map fun ch =>
       if apr then
         if ch.tax == "IRPJ" then { ch with statute := ch.statute ++ irpjEv26 } else ch
       else
@@ -141,5 +177,10 @@ def unsupported26 (g : CanonGlobal) : List String :=
 -- documentationHeld: explicit false blocks Lei 9.249/1995 art. 10 § 5º I exemption (10 % IRRF stays ON)
 #guard (whtRule26For { flags := ["brAllForeignDividendsPriorApproved"] } { kind := .dividend, rateBp := 0, statute := "" } true).rateBp == 0
 #guard (whtRule26For { flags := ["brAllForeignDividendsPriorApproved"] } { kind := .dividend, rateBp := 0, statute := "" } false).rateBp == 1000
+#guard (wht26Charges { entity := .company,
+  company := { flags := ["brAllForeignDividendsPriorApproved"],
+               paymentsAbroad := [{ kind := .dividend, amount := 1000000 }, { kind := .dividend, amount := 500000 }] },
+  raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad",
+    Lean.Json.arr #[Lean.Json.mkObj [("documentationHeld", true)], Lean.Json.mkObj [("documentationHeld", false)]])])] }).map (·.amount) == [0, 50000]
 
 end BrGlobal.Y2026.Corporate

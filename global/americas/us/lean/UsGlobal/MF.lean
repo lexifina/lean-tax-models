@@ -105,7 +105,7 @@ def adjust (m : GlobalModel) (g : CanonGlobal) (isCa : Bool := false) : CanonGlo
   let co := g.company
   let co' : Company := { co with profit := co.profit - ex + ga, dividendsReceived := co.dividendsReceived - ex }
   let full := if isCa then 0 else exemptDivs m g false
-  let raw := if !isCa && full > ex then
+  let raw := if !isCa && ex > 0 then
     let j := g.raw.getObjValD "company"
     g.raw.setObjVal! "company" (j.setObjVal! "federalDividendStateTax" (toJson (DividendDeduction.stateTax { co with profit := co.profit + ga } 0)))
     else g.raw
