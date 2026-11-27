@@ -570,7 +570,9 @@ def compute (o : Opts) (c : Canon) : Out :=
   let pairThirtyEightHalf26 := c.year == 2026 &&
     (c.bool? "bePayrollServicePairNineteenFiftiethsHalfConfirmed").getD false &&
     ads.length == 2 &&
-    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+    -- Loi 29 June 1981 art. 23 «sur base de la rémunération du travailleur»:
+    -- a separate business result does not change certified wage service.
+    ads.all (fun a => a.wages > 0 && a.pension == 0)
   -- RD 16.05.2003 art. 2(2°)(i): a certified five-sixths occupation
   -- has full-time reference S = W/(5/6); ONSS 2026/3 work-bonus service
   -- fraction P = (H/U) x R, with each year's dated monthly tables.

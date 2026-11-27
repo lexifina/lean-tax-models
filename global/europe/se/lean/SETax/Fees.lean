@@ -14,7 +14,7 @@ import SETax.Reductions
 * Socialavgiftslagen (2000:980) 3 kap.: egenavgifter on income from self-employment (28,97 % in 2025). Modelled in
   the steady state: the deduction for egenavgifter (IL 16 kap. 29 §) equals the year's egenavgifter, so with profit
   `P` before the deduction, `A = r·(P − A)`, i.e. `A = r·P/(1 + r)`. The 7,5 % nedsättning (3 kap. 15-16 §§) and
-  the schablonavdrag/återföring timing are not modelled.
+  the schablonavdrag/återföring timing and other reliefs remain approximate or unmodelled.
 
 Rounding of the fees in kronor: öretal dropped (SKV 433 avsnitt 7.6 "Öretal bortfaller efter uträkningen").
 -/
@@ -37,12 +37,22 @@ def begravningsavgift (p : Params) (b : Int) : Int :=
   | none => p.begravning * pos b / BP
 
 /-- Egenavgifter in the steady state, `r·P/(1+r)`, öretal dropped. -/
-def egenavgifter (age : Nat) (profit : Int) (pensionOnlyContribution : Bool := false) : Int :=
+def egenavgifter (age : Nat) (profit : Int) (pensionOnlyContribution : Bool := false)
+    (reductionEligible : Bool := false) : Int :=
   -- SAL 3:16: full general pension throughout the year, or
   -- "hel sjukersättning eller hel aktivitetsersättning ... någon del av beskattningsåret".
   -- Both-year condition inventory: owners/SE/sources/SICKNESS_STATUS.md.
   -- SKV 2025/2026: "ålderspensionsavgift med 10,21 procent"; sources/FULL_YEAR_PENSION.md.
   let r := if pensionOnlyContribution then 1021 else egenavgiftRate age
-  r * pos profit / (BP + r)
+  let p := pos profit
+  let ordinary := r * p / (BP + r)
+  -- Lag (2023:748) 3 §: 7,5 % of qualifying base above 40 000, at most 15 000;
+  -- the full-rate branch remains above the 10,21 % pension floor. IL 16:29 timing is approximated.
+  if !reductionEligible || r != 2897 then ordinary else
+  let reduced := (r - 750) * p / (BP + r - 750)
+  let reducedBase := p - reduced
+  if reducedBase ≤ 40000 then ordinary
+  else if reducedBase ≤ 200000 then reduced
+  else (r * p - 15000 * BP) / (BP + r)
 
 end SETax

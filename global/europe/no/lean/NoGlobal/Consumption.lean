@@ -322,15 +322,23 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
     if !actualNoxUnavailable source then
       documentedNoxCharge year source "c" "documented flare NOx (g NO2-equivalent)" registration
     else if location == "norwegianOnshore" then
-      let factor ← (source.getObjVal? "documentedOnshoreFlareNoxSourceFactor").toOption
-      let documentation ← (factor.getObjValAs? String "documentation").toOption
       let standardLitres ← (source.getObjValAs? Nat "onshoreFlareGasStandardLitres").toOption
-      let microgramsPerLitre ← (factor.getObjValAs? Nat "noxMicrogramsPerGasStandardLitre").toOption
-      if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
-        noxChargeOnMass year source (standardLitres * microgramsPerLitre) 1000000000 "c"
-          "documented onshore flare source-factor NOx (ug NO2-equivalent)"
-          ("; § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4)" ++ registration)
-      else none
+      match source.getObjVal? "documentedOnshoreFlareNoxSourceFactor" with
+      | .error _ | .ok .null => do
+        let flareClass ← (source.getObjValAs? String "verifiedOnshoreFlareFallbackClass").toOption
+        if flareClass == "refinery" then
+          noxChargeOnMass year source (standardLitres * 4) 1000000 "c"
+            "onshore refinery flare NOx factor (mg NO2-equivalent)"
+            ("; § 3-19-6 (3), § 3-19-9 (4) a: 4 g NOx pr. Sm³ gass" ++ registration)
+        else none
+      | .ok factor => do
+        let documentation ← (factor.getObjValAs? String "documentation").toOption
+        let microgramsPerLitre ← (factor.getObjValAs? Nat "noxMicrogramsPerGasStandardLitre").toOption
+        if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
+          noxChargeOnMass year source (standardLitres * microgramsPerLitre) 1000000000 "c"
+            "documented onshore flare source-factor NOx (ug NO2-equivalent)"
+            ("; § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4)" ++ registration)
+        else none
     else none
 
 private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do

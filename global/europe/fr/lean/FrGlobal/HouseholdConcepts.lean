@@ -528,8 +528,29 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+/-- BOI-RSA-BASE-20-20 II-C-1-b §240 (16 April 2024, current held version):
+« forfait annuel ... ajusté au prorata du nombre de mois ... disposition effective ».
+The existing purchased non-electric post-1-February-2025 route has at most
+11 calendar months in 2025. The caller supplies actual availability months. -/
+def frCarMonths? (year : Int) (a : Json) : Option Int :=
+  if has a "companyCarAvailableMonths" then
+    match (a.getObjValAs? Int "companyCarAvailableMonths").toOption with
+    | some months => if 0 ≤ months && months ≤ (if year == 2025 then 11 else 12) then some months else none
+    | none => none
+  else if year == 2025 then none else some 12
+
+def frCarPeriodIssues (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  if (arr (hhJ g) "adults").any (fun a => 0 < num a "companyCarListPrice" &&
+      str a "carFuelType" != "electric" && (frCarMonths? g.year a).isNone) then
+    ["FR company-car benefit unassessed: the purchased non-electric post-1-February-2025 route needs actual companyCarAvailableMonths (0 to 11 in 2025, 0 to 12 in 2026); a missing or inconsistent period does not establish a tax exemption. The 2026 route without this field retains its full-year convention."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+  { m with
+    families := m.families ++ [family m rs ds],
+    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g).eraseDups }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -816,22 +837,32 @@ def frPensionSocialRule (year rateBp : Int) : Rule :=
 def frPensionSocialRules (year : Int) : List Rule :=
   [frPensionSocialRule year 430, frPensionSocialRule year 740, frPensionSocialRule year 910]
 
-/-- company car made available from 1 February 2025 (purchased, five years old or less) -/
-def frCar (evCap : Int) : Rule :=
+/-- Company car made available from 1 February 2025 (purchased, five years old or less).
+BOI-RSA-BASE-20-20 II-C-1-b §240 prorates the annual forfait by actual availability
+months. This period correction covers ordinary non-electric cars; existing electric
+valuation and annual cap are retained outside this period-specific calculation. -/
+def frCar (year evCap : Int) : Rule :=
   { key := "companyCarListPrice", who := .adult, name := "Avantage en nature véhicule (évaluation forfaitaire)",
-    statute := "CGI art. 82; CSS art. L242-1; arrêté du 10 décembre 2002 art. 3 as amended by the arrêté du 25 février 2025 (véhicule acheté mis à disposition depuis le 1er février 2025: 15 % du coût d'achat par an, 20 % lorsque l'employeur prend en charge le carburant; véhicule électrique respectant l'éco-score: abattement de 70 % dans la limite de 4 582 EUR en 2025 et 4 641,60 EUR en 2026); vehicles over five years (10 %), leased vehicles (50 % of the annual cost) and vehicles made available before 1 February 2025 not modelled",
+    statute := "CGI art. 82; CSS art. L242-1; arrêté du 10 décembre 2002 art. 3 as amended by the arrêté du 25 février 2025 (véhicule acheté mis à disposition depuis le 1er février 2025: 15 % du coût d'achat par an, 20 % lorsque l'employeur prend en charge le carburant; véhicule électrique respectant l'éco-score: abattement de 70 % dans la limite de 4 582 EUR en 2025 et 4 641,60 EUR en 2026); vehicles over five years (10 %), leased vehicles (50 % of the annual cost) and vehicles made available before 1 February 2025 not modelled; BOI-RSA-BASE-20-20 II-C-1-b §240: non-electric annual forfait prorated by actual availability months; missing 2025 period remains unassessed",
     taxable := fun a _ =>
-      let v := bp (num a "companyCarListPrice") (if flag a "carFuelProvided" then 2000 else 1500)
-      if str a "carFuelType" == "electric" then v - min (bp v 7000) evCap else v,
+      let rate := if flag a "carFuelProvided" then 2000 else 1500
+      let v := bp (num a "companyCarListPrice") rate
+      if str a "carFuelType" == "electric" then v - min (bp v 7000) evCap else
+      match frCarMonths? year a with
+      | none => 0
+      | some months =>
+        -- BOI-RSA-BASE-20-20 §240: annual amount * actual months / 12.
+        -- Retain tariff fractions through proration; whole-EUR wage input at the boundary.
+        divR .halfUp (pos (num a "companyCarListPrice") * rate * months) (BP * 12),
     acts := [.add "wages" .income] }
 
 -- January2025 SMIC: décret2024-951 art.1 « 11,88 euros » (1188 cents); D.633-2 « 450 fois ».
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
 -- CLEISS2026 publishes pension minimum base « 5 409 € » = D.633-2 450 * January SMIC1202 cents.
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",

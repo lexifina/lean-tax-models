@@ -23,13 +23,42 @@ private def supplementalAdult (g : CanonGlobal) (i : Nat) : Bool :=
       boolField a "huPensioner" (boolField a "retired" && intField a "age" 0 ≥ 65 && intField a "pension" 0 > 0)
   | _ => false
 
-/-- On the household's wages: each adult, each contribution (borne by the employer). -/
+/-- Szocho tv. §§ 3 (9) a), 5 (1a) a), (1b): an asserted 2026 four-child
+mother's own-right pensioner wages have a same-payer excess charge only when the
+allowance is claimed, the payer would withhold an advance, all included income is
+stated, and no connected payer has to be aggregated. The 2026 indexed fourfold
+annual-average threshold is HUF 34,356,720 (HE 2025/52; NAV 100, 2026 § 6.3). -/
+private def motherPayerBase (g : CanonGlobal) (i : Nat) (wages : Int) : Option Int :=
+  if g.household.year != 2026 then none else
+  match g.household.raw.getObjValD "adults" with
+  | .arr xs =>
+      let a := xs.getD i Lean.Json.null
+      let base := intField a "huMotherPayerBase" (-1)
+      -- Tbj. § 4 points 11,17; Szocho tv. § 5 (1a): require asserted own-right pensioner status.
+      if boolField a "huPensioner" false && boolField a "huMother4" &&
+         boolField a "huMotherAllowanceClaimed" && boolField a "huMotherPayerWithholds" &&
+         boolField a "huMotherNoConnectedPayer" &&
+         boolField a "huMotherPayerOnlyWages" && 0 ≤ base && base ≤ wages then
+        some base
+      else none
+  | _ => none
+
+/-- On household wages: ordinary payer charge, or the explicit 2026 pensioner-mother excess. -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages && !supplementalAdult g i)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+  (g.household.adults.zipIdx).flatMap fun (a, i) =>
+    if a.wages ≤ 0 then []
+    else if supplementalAdult g i then
+      match motherPayerBase g i a.wages with
+      | some base =>
+          [charge .sscEmployer c0.name base id (fun x => c0.amount (max 0 (x - 34356720)))
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+            (statute := "2018. évi LII. törvény 3. § (9) a), 5. § (1a) a), (1b), 2. § (1): 2026 same-payer qualifying-mother excess")]
+      | none => []
+    else
+      contribs.map fun (c, o, st) =>
+        charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -49,11 +78,16 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["HU 2200/3000: consolidated text (jogtar), current at fetch (2026-11); the 2025 wording not separately dated"]
+def notes : List String := ["HU 2200/3000: Szocho tv. 2025 and 2026 NJT dated texts; 2026 § 5 (1a) a) pensioner-mother payer exception uses the published annual-average threshold"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["the employer's allowances (szocho kedvezmények) not modelled"] else [])
+  ++ (if g.household.year == 2026 &&
+         (g.household.adults.zipIdx).any (fun (a, i) =>
+           0 < a.wages && supplementalAdult g i && (motherPayerBase g i a.wages).isNone) then
+        ["2026 own-right pensioner mother payer charge needs an asserted four-child allowance claim, qualifying same-payer wage base, withholding duty and absence of connected payers or other included income"]
+      else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 6500

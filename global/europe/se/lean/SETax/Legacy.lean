@@ -53,11 +53,11 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
   let munNet := sumBy ps PersonResult.municipalNet
   let stNet := sumBy ps PersonResult.stateNet
   let psFee := sumBy ps (·.publicServiceFee)
-  let uns : List String := localityNotes c ++ rentalNotes c ++
+  let uns : List String := localityNotes c ++ rentalNotes c ++ selfEmploymentNotes c ++
     (if c.pensionContributions ≠ 0 then ["pensionContributions: not deductible for employees with pension rights "
       ++ "(IL 59 kap. 3 §); ignored"] else [])
-    ++ (if ps.any (fun r => r.naring > 0) then ["self-employment: egenavgifter in the steady state; nedsättning "
-      ++ "(SAL 3 kap. 15-16 §§), periodiseringsfond, expansionsfond, räntefördelning not modelled"] else [])
+    ++ (if ps.any (fun r => r.naring > 0) then ["self-employment: egenavgifter use a steady-state deduction; periodiseringsfond, expansionsfond, "
+      ++ "räntefördelning and other reliefs are not modelled"] else [])
     ++ (if c.children.any (fun k => k.age ≥ 16) then ["children 16+: förlängt barnbidrag and studiebidrag "
       ++ "(CSN) not modelled"] else [])
     ++ (if c.year < 2025 then ["2022-2024: the 65/66+ "

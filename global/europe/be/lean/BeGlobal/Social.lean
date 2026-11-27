@@ -208,7 +208,12 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
   let valid := g.entity != .company && (g.year == 2025 || g.year == 2026) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
-    g.household.adults.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+    -- Loi 29 June 1981 art. 23: «Les cotisations de sécurité sociale sont
+    -- calculées sur base de la rémunération du travailleur.» A separately
+    -- certified 38%/50% wage-service pair remains such despite side business.
+    -- Official held SHA256 5267a2cdf8e69b42c4db76207ca75aaa0ef972ba42698c5184e6c7a0e1a5eabb.
+    g.household.adults.all (fun a => a.wages > 0 && a.pension == 0 &&
+      (pairThirtyEightFifty || a.selfEmployment == 0))
   if !valid then return (0, 1, 0)
   if one && !pair && !fiveSixths && !pairThirtyEightFifty &&
       g.household.adults.length == 1 then

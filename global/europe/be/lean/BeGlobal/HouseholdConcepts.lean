@@ -335,7 +335,15 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
             annualWhole (level := .social) (bearer := .employer)
             (statute := "L29June1981art38§3quater;ONSS2025/1:minimumEUR37.33/month;ONSS2026/1:minimumEUR42.34/month;certifiedprivateuse12months,postJune2023acquisition,notransitionalcontract,petrol90g/km_or_electric0g/km")]
           else [])
-      else if r.key == "terminationPayment" && hd == .ssc && flag person "terminationPaymentTimeBasedNotice" then
+      -- ONSS 2025/3 La notion de rémunération: «Constituent de la
+      -- rémunération ... les indemnités dues par l'employeur pour rupture
+      -- de contrat ... sans préavis soit moyennant un préavis insuffisant».
+      -- Ordinary notice indemnity is a separate code-3 occupation; a caller
+      -- asserting another legal payment class must use the explicit exception.
+      -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/salary/particularcases/end_of_contract.html
+      -- Held SHA256 d52469145de6347a191dabaac935ba8a5f7fbe5067a56bf6889f478108db2cd9.
+      else if r.key == "terminationPayment" && hd == .ssc &&
+          !flag person "terminationPaymentNonTimeBasedConfirmed" then
         -- AR 16.05.2003 art. 2: «Les périodes couvertes par une indemnité de rupture constituent des
         -- occupations distinctes»; «Les jours couverts ... ne sont pas pris en compte dans le calcul de J»;
         -- W excludes «indemnités payées en raison de la rupture ... exprimées en temps de travail».
