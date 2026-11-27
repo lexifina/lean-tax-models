@@ -102,11 +102,10 @@ def liquidate (r : Ret) : Liq :=
   let ms := r.members
   -- Trabajo (arts. 17-20). The art. 20 reducción is one amount per declaración, on the sum of the members'
   -- rendimientos (art. 84.2: "Los importes y límites cuantitativos ... se aplicarán en idéntica cuantía").
-  -- LIRPF art. 20: "rendimiento neto del trabajo" = after art. 19.2 a)-e) (ss + otrosGastos = rntPre).
   let rnt20 := sumL (ms.map Member.rnt20)
   let otras := sumL (ms.map Member.otras)
   let rntPre := sumL (ms.map Member.rntPre)
-  let red := min (red20Y yp rntPre otras) (pos rntPre)
+  let red := min (red20Y yp rnt20 otras) (pos rntPre)
   -- Bases imponibles (arts. 45-49).
   let big0 := rntPre - red + sumL (ms.map (·.selfEmp)) + sumL (ms.map (·.rental))
   let bia0 := pos (sumL (ms.map (·.savings)))

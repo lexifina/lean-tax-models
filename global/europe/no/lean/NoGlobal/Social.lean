@@ -109,6 +109,13 @@ private def qualifyingPostingWagesExempt (year : Nat) (adult : Lean.Json) : Bool
   (year == 2025 || year == 2026) &&
     decide (2 <= (adult.getObjValAs? Int "noQualifiedForeignPostingYears").toOption.getD 0)
 
+def inboundPostingApplies (year : Nat) (adult : Lean.Json) : Bool :=
+  (year == 2025 || year == 2026) &&
+    ["US", "CA", "KR"].contains (strField adult "noInboundPostingAgreement")
+
+private def inboundPostingStatute (year : Nat) : String :=
+  if year == 2025 then "FOR-2024-12-20-3471 §§ 1, 3" else "FOR-2025-12-19-2786 §§ 1, 3"
+
 /-- Both years' § 3(1): «Sone Ia: 14,1 pst., men likevel 10,6 pst. så lenge
 differansen … ikke overstiger grensene». On a single employer's declared base,
 subtract the rate difference up to the aid left, then round once to whole NOK. -/
@@ -128,30 +135,39 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   let adults := arrField g.household.raw "adults"
   let homePayExempt := privateHomePayExempt g adults
   let charitableEmployer := charitableEmployerEligible g adults
-  let bases := g.household.adults.zipIdx.map fun (adult, idx) =>
+  let entries := g.household.adults.zipIdx.map fun (adult, idx) =>
     let rawAdult := adults[idx]?.getD Lean.Json.null
+    let inbound := inboundPostingApplies g.year rawAdult
     let wages := pos adult.wages
     let refund := qualifyingPayRefund g.year rawAdult wages
     let childcare := privateChildcarePay g.year rawAdult wages
-    let pension := if declared then
+    let pension := if declared || inbound then
       pos (intField rawAdult "employerPensionContribution") else 0
     let annual := charitableEmployeeAnnualPay rawAdult
     let cashExempt : Bool := homePayExempt || nonmemberForeignWagesExempt g.year rawAdult ||
       qualifyingPostingWagesExempt g.year rawAdult ||
       (charitableEmployer && decide (0 < annual && wages <= annual && annual <= 80000))
     let cashBase := if cashExempt then 0 else wages - refund - childcare
-    (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt))
-  if let some remaining := zoneIaAid g then
-    let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0
-    if base > 0 then
-      [zoneIaCharge g.year base remaining (bases.any fun (_, _, pension, _) => pension)
-        (bases.any fun (_, _, _, refund) => refund)]
-    else []
-  else
-    (bases.filter fun (base, _, _, _) => base > 0).flatMap fun (base, idx, pension, refund) =>
-      (contribsFor g).map fun (contrib, heading, statute) =>
-        charge heading contrib.name base id contrib.amount (event := s!"adult {idx + 1}") (level := .social)
-          (bearer := .employer) (statute := baseStatute pension refund ++ statute)
+    (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt), inbound)
+  let (inbound, ordinary) := entries.partition fun (_, _, _, _, applies) => applies
+  let inboundCharges := (inbound.filter fun (base, _, _, _, _) => base > 0).map fun (base, idx, pension, refund, _) =>
+    charge .sscEmployer "Arbeidsgiveravgift (særskilt sats)" base id (fun amount => divR .down (700 * amount) BP)
+      (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
+      (statute := baseStatute pension refund ++ inboundPostingStatute g.year)
+  let bases := ordinary.map fun (base, idx, pension, refund, _) => (base, idx, pension, refund)
+  let ordinaryCharges :=
+    if let some remaining := zoneIaAid g then
+      let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0
+      if base > 0 then
+        [zoneIaCharge g.year base remaining (bases.any fun (_, _, pension, _) => pension)
+          (bases.any fun (_, _, _, refund) => refund)]
+      else []
+    else
+      (bases.filter fun (base, _, _, _) => base > 0).flatMap fun (base, idx, pension, refund) =>
+        (contribsFor g).map fun (contrib, heading, statute) =>
+          charge heading contrib.name base id contrib.amount (event := s!"adult {idx + 1}") (level := .social)
+            (bearer := .employer) (statute := baseStatute pension refund ++ statute)
+  inboundCharges ++ ordinaryCharges
 
 /-- Charge an explicitly scoped company's reportable payroll at its declared flat rate.
 Preserve the previous per-employee approximation when no supported zone is declared. -/
