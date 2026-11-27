@@ -5,15 +5,17 @@ import ItGlobal.Social
 * IVS FPLD employer share 23,81 % (IVS 33 %, employee 9,19 %: INPS page, no amending act; RESEARCH_ERRATA 2026-11-22,
 ) on pay up to the massimale 122.295 € for 2026 (L. 335/1995 art. 2 c. 18; INPS circolare n. 6 del 30.1.2026
   § 6; errata). 2025: 120.607 €.
-* CIGS 0,60 % and CIGO 1,70 % (D.Lgs. 148/2015 artt. 13, 23): unchanged (entries 16-17, B: L. 199/2025
-  read in full by keyword, no amendment). -/
+* CIGS 0,60 %, CIGO 2,00 % (> 50; 1,70 % <= 50), NASpI 1,31 % + 0,30 %, maternità 0,46 %, malattia 2,22 %,
+  ex CUAF 0,68 %, Fondo di garanzia TFR 0,20 % (total industrial operaio > 50 = 31,58 %): all underlying statutory
+  texts read in force 2026 (Normattiva vig=2026-07-01 / 2026-11-26) and total 31,58 % confirmed by Ministero del Lavoro
+  DD 94 del 26.10.2026 (L. 199/2025 read, no rate amendment). -/
 
 namespace ItGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { ItGlobal.Social.c0 with ceiling := 122295 }
 
-def ev26 : String := "; 2026: massimale 122.295 (INPS circ. 6/2026 § 6), rates unchanged (L. 199/2025 read; B)"
+def ev26 : String := "; 2026: massimale 122.295 (INPS circ. 6/2026 § 6), rates unchanged (Normattiva vig 2026; Ministero del Lavoro DD 94/2026)"
 
 def contribs : List (Contribution × Oecd × String) :=
   ItGlobal.Social.contribs.map fun (c, o, st) =>
@@ -87,7 +89,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
         (fun x => divR .down (rate * x) BP) (event := "payroll") (level := .social)
         (statute := declaredSchemeStatute c)
     | none => if c.name == ItGlobal.Social.c2.name then
-        charge o (if n > 50 then "Contributo ordinario CIGO (imprese industriali oltre 50 dipendenti)" else c.name)
+        charge o (if n > 50 then "Contributo ordinario CIGO (imprese industriali oltre 50 dipendenti)" else "Contributo ordinario CIGO (imprese industriali fino a 50 dipendenti)")
           g.company.payroll pos (fun bill => divR .down (bill * (if n > 50 then 200 else 170)) BP)
           (event := "payroll") (level := .social)
           (statute := "D.Lgs148/2015 art13(1)(a),(b), current2026 text: 1,70% fino a50 dipendenti; 2,00% oltre50; art13(2): company.employees supplies declared prior-year mean. Official Normattiva vig2026-11-26 fetched26Nov2026")
