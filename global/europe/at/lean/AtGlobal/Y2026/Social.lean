@@ -167,7 +167,7 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
       let fullYearAgeExempt := a.age > 60 ||
         (a.age >= 60 && (g.household.bool? "atFlafAgeExemptFullYear").getD false)
       let flaf := if fullYearAgeExempt then [] else
-        [charge .payroll c2.name a.wages (fun x => if birthday > 0 then x * birthday / 12 else x) (fun x => c2.amount x) (event := ev_)
+        [charge .payroll c2.name a.wages (fun x => if birthday > 0 then AtGlobal.Social.flafPayableBase args g raw x birthday else x) (fun x => c2.amount x) (event := ev_)
           (level := .social) (bearer := .employer) (statute := st2)]
       if AtGlobal.Social.marginalEmployment args g a.wages then
         flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
