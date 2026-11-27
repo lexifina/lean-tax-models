@@ -78,10 +78,26 @@ def devLevyG (g : CanonGlobal) : List Charge :=
   [charge .cit "Development levy (4 % of assessable profits)" (devAssessable g.company) id (fun x => divR .down (400 * pos x) BP)
     (event := "year") (statute := "Nigeria Tax Act2025 s59(1),(4), s20-22 and27(1): 2026 development levy4%on assessable profits; small/non-resident companies excluded; HCT assessable profits excluded. Declared ordinary base is accounts profit+non-deductible addBacks-exemptIncome before losses/capital allowances. company.flags ngDevLevyNonResident establishes statutory non-residence; ngDevLevyHydrocarbonBase asserts entire represented base is HCT-assessable; mixed-profit allocation not computed. Both official LIRS/NASS2026versions read; URLs/version/hashes/conditions in owners/NG/DEVELOPMENT_BASE.md. Existing small-company version/proxy and specialised/dividend/other-claim limitations retained.")]
 
+/-- NTA 2025 s. 27(1), NASS s. 27(6)(a)-(d) / LIRS s. 27(5)(a)-(d), and NASS s. 198 / LIRS s. 199 (savings): eligible unrelieved loss of a continuing trade or business is deducted from that trade or business's assessable profits in subsequent assessment years until recouped (while s. 59(1) development levy remains on assessable profits before loss deductions). -/
+def coLoss26 (g : CanonGlobal) : Company :=
+  let cj := coJson g
+  let byYr := match cj.getObjVal? "lossBroughtForwardByYear" with
+    | .ok o => ["2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"].foldl (fun acc y => acc + pos (intField o y 0)) 0
+    | _ => 0
+  let bfRaw :=
+    let x := pos (intField cj "lossBroughtForward" (intField g.raw "lossBroughtForward" 0))
+    if 0 < x then x else if 0 < byYr then byYr else pos (intField cj "priorLoss" (intField g.raw "priorLoss" 0))
+  let lf0 := if 0 < g.company.lossesForward then g.company.lossesForward else bfRaw
+  let hasLsa := match cj.getObjVal? "lossSetAgainst" with
+    | .ok Lean.Json.null => false | .ok _ => true
+    | _ => match g.raw.getObjVal? "lossSetAgainst" with | .ok Lean.Json.null => false | .ok _ => true | _ => false
+  let lf := if hasLsa then min lf0 (pos (intField cj "lossSetAgainst" (intField g.raw "lossSetAgainst" 0))) else lf0
+  { g.company with lossesForward := lf }
+
 def corporate : Family :=
   { name := "1200 Companies income tax", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
-      [R4.citCharge (pick26G g).1 (pick26G g).2 g.company citStatute] ++ devLevyG g }
+      [R4.citCharge (pick26G g).1 (pick26G g).2 (coLoss26 g) citStatute] ++ devLevyG g }
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -107,5 +123,9 @@ def cit (co : Company) : Int := R4.corpTax (pick26 co).1 (pick26 co).2 co 1
 -- NTA 2025 s. 201 / s. 202 professional-services proviso & s. 59(1) non-resident exclusion:
 #guard ((corporate.run [] { id := "ps", entity := .company, household := { id := "ps" }, company := { profit := 10000000, turnover := 50000000, assets := 50000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("activityKind", Lean.Json.str "professionalServices")])] } []).map (·.due)) == [3000000, 400000]
 #guard ((corporate.run [] { id := "nr", entity := .company, household := { id := "nr" }, company := { profit := 20000000, turnover := 200000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("resident", Lean.Json.bool false)])] } []).map (·.due)) == [6000000]
+
+-- X-81f99f41: NTA 2025 ss. 27(1), 27(6)(b)-(c), 56(b), 198 same-business prior-year loss of N63,999,924 against N64,000,000 assessable profit -> N76 total profit -> N22 CIT (4 % dev levy stays on N64,000,000 assessable profit = N2,560,000):
+#guard ((corporate.run [] { id := "x81", year := 2026, entity := .company, household := { id := "x81", year := 2026 }, company := { profit := 64000000, turnover := 320000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossBroughtForward", Lean.toJson (63999924 : Int))])] } []).map (·.due)) == [22, 2560000]
+#guard ((corporate.run [] { id := "x81cap", year := 2026, entity := .company, household := { id := "x81cap", year := 2026 }, company := { profit := 64000000, turnover := 320000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossBroughtForward", Lean.toJson (63999924 : Int)), ("lossSetAgainst", Lean.toJson (14000000 : Int))])] } []).map (·.due)) == [15000000, 2560000]
 
 end NgGlobal.Y2026.Corporate
