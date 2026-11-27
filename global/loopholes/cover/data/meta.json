@@ -327,7 +327,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795780025,
+"mtime": 1795780224,
 "years": [
 2025,
 2026
@@ -1523,7 +1523,7 @@
 "currency": "RON",
 "exe": "global/europe/ro/lean/.lake/build/bin/roglobal",
 "fx": 4.45,
-"mtime": 1795779770,
+"mtime": 1795780203,
 "years": [
 2025,
 2026
