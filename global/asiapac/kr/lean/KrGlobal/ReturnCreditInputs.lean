@@ -17,11 +17,24 @@ The existing complete cash-gift profile already includes art.69, and is never cr
 namespace KrGlobal.ReturnCreditInputs
 open TaxKernel TaxKernel.Global Lean
 
+def optOut (j : Json) : Bool :=
+  (match j.getObjVal? "krTimelyReturnCredit" >>= Json.getBool? with
+    | .ok false => true
+    | _ => false) || strField j "giftReturnStatus" == "credit_not_claimed"
+
+-- 상속세 및 증여세법 제69조 제1항ㆍ제2항 (2025 법률 제20777호 / 2026 법률 제21065호):
+-- 제67조(상속세)ㆍ제68조(증여세) 기한 내 신고 시 산출세액에서 공제ㆍ감면액(제2호)을 뺀 금액의 100분의 3 공제.
+-- 이전 증여가 있는 증여세는 제58조 기납부세액공제(당시 산출세액) 사실이 필요하므로 krTimelyReturnCredit 명시 시 적용.
+def eligible (kind : String) (j : Json) : Bool :=
+  if optOut j then false
+  else if kind == "gift" then (arrField j "prior").isEmpty || boolField j "krTimelyReturnCredit"
+  else true
+
 def claim (g : CanonGlobal) (c : Charge) : Bool :=
   let kind := if c.tax == Transfers.gift.name then "gift" else if c.tax == Transfers.inh.name then "inheritance" else ""
   if kind.isEmpty || (kind == "gift" && Transfers.statedCashGift25 g) then false else
   let rs := ((arrField g.raw "transfers").toList).filter fun j => strField j "kind" == kind
-  rs.zipIdx.any fun (j, i) => c.event == s!"{kind} {i + 1}" && boolField j "krTimelyReturnCredit"
+  rs.zipIdx.any fun (j, i) => c.event == s!"{kind} {i + 1}" && eligible kind j
 
 def applyCredit (g : CanonGlobal) (c : Charge) : Charge :=
   if (g.year == 2025 || g.year == 2026) && 0 < c.due && claim g c then
@@ -30,7 +43,7 @@ def applyCredit (g : CanonGlobal) (c : Charge) : Charge :=
     { c with
       credit := c.credit + credit,
       due := c.due - credit,
-      statute := c.statute ++ "; 상속세 및 증여세법 제69조 제1항ㆍ제2항: 3 % return credit; supplied filing, complete reliefs and no deferred amount" }
+      statute := c.statute ++ "; 상속세 및 증여세법 제69조 제1항ㆍ제2항: 기한 내 신고세액공제 3 %" }
   else c
 
 def wrapFamily (f : Family) : Family :=
@@ -41,7 +54,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFamily, unsupported := fun args g =>
       let original := m.unsupported args g
       if (g.year == 2025 || g.year == 2026) && !g.transfers.isEmpty &&
-          ((arrField g.raw "transfers").toList).all (fun j => boolField j "krTimelyReturnCredit") then
+          ((arrField g.raw "transfers").toList).all (fun j => eligible (strField j "kind") j) then
         original.filter fun s => !s.startsWith "신고세액공제 3 %"
       else original }
 def dated (d : DatedModel) : DatedModel := { base := wrap d.base, years := d.years.map wrap }

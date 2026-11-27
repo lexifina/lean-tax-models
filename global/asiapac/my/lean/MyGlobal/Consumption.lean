@@ -118,13 +118,15 @@ def salesTaxBusinessReady (g : CanonGlobal) : Bool :=
   && salesTaxDate dt && salesTaxDate inv && dateKey inv <= dateKey dt
   && (salesTaxSupplies g).all (fun j => (salesTaxRate j).isSome && nonnegField j "net" >= 0 && !boolField j "export")
   && (salesTaxStatus g == "registeredManufacturer" ||
+      -- Sales Tax Act 2018 (Act 806) ss. 8, 12(1)-(2), 13(1)-(3); P.U. (A) 209/2018 para. 2 ("lima ratus ribu ringgit", RM500,000):
+      -- unregistered manufacturer is not liable to register while both rolling 12-month tests (and current supply) do not exceed RM500,000;
+      -- prior or succeeding 12-month value may be 0 (new or ceasing manufacturer) without invalidating unregisteredBelowThreshold.
       (salesTaxStatus g == "unregisteredBelowThreshold"
        && nonnegField co "salesTaxPrevious12MonthsValue" >= 0
        && nonnegField co "salesTaxPrevious12MonthsValue" <= 500000
        && nonnegField co "salesTaxNext12MonthsValue" >= 0
        && nonnegField co "salesTaxNext12MonthsValue" <= 500000
-       && isum ((salesTaxSupplies g).map (fun j => nonnegField j "net")) <= nonnegField co "salesTaxPrevious12MonthsValue"
-       && isum ((salesTaxSupplies g).map (fun j => nonnegField j "net")) <= nonnegField co "salesTaxNext12MonthsValue"))
+       && isum ((salesTaxSupplies g).map (fun j => nonnegField j "net")) <= 500000))
 
 def salesTaxBusinessCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty || !salesTaxBusinessReady g then [] else
