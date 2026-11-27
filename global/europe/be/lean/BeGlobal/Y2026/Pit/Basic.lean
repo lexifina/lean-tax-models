@@ -425,7 +425,10 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- physique qui ne les affecte ni totalement ni partiellement à l'exercice
     -- de son activité professionnelle»; a separate dividend does not alter
     -- the dwelling's cadastral-income basis. MB 25.02.2021 p.17194, art. 2.
-    c.interest == 0 && c.capitalGains == 0 &&
+    -- CIR 92 art. 7 §1, 2° a) taxes the built property's indexed
+    -- cadastral income for a certified wholly private natural-person tenant;
+    -- a separately assessed or exempt share gain is not a property condition.
+    c.interest == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- CIR 92 art. 7 §1, 2° a): a separately certified amount is already

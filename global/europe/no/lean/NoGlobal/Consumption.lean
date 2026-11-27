@@ -343,7 +343,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["5111 incomplete: explicit2025registered/nonregistered domesticstatus and qualifiedsupplies required; inputs,exports,unknownstatus,crossingperiods and invaliddates unpriced"] else []) ++
   (if !noBasketActive g && g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if !noBasketActive g && g.consumption.any (fun s => s.good == .water) then ["water from waterworks at 25 % (the 15 % in vedtak II applies from a date the ministry sets)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil || s.good == .gas) then ["5121 CO2-avgift: explicit fossilRoadFuel datedJanuary2025 petrol/diesel at ordinary rates; other dates, undated lines, blendedfuel and special-use reductions/exemptions unpriced. Sulfur levy requires sulfur facts and is not modelled (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil || s.good == .gas) then
+        if g.year == 2026 then
+          ["5121 CO2-avgift: standard taxable fossil petrol and road diesel require a verified excise date and standard volume. Blends, special uses, exemptions and sulfur duty are not calculated."]
+        else ["5121 CO2-avgift: explicit fossilRoadFuel datedJanuary2025 petrol/diesel at ordinary rates; other dates, undated lines, blendedfuel and special-use reductions/exemptions unpriced. Sulfur levy requires sulfur facts and is not modelled (incomplete)"]
+      else [])
   ++ (if (tobaccoLines g).any (fun (line, raw) =>
         !(["noTaxableSnus", "noTaxableSmokingTobacco", "noTaxableCigar", "noTaxableHeatedTobacco",
           "noTaxableChewingTobacco"].contains line.2.sub) ||

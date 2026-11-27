@@ -169,7 +169,8 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   -- Held official copy SHA256 eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0.
   let q3Only := g.entity != .company && g.household.adults.length == 1 &&
     (match g.raw.getObjVal? "household" with
-     | .ok h => (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false
+     | .ok h => ((h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeConfirmed").toOption.getD false ||
+       (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false)
      | .error _ => false) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
@@ -322,7 +323,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         | .error _ => false
       let q3Only := g.household.adults.length == 1 &&
         (match g.raw.getObjVal? "household" with
-         | .ok h => (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false
+         | .ok h => ((h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeConfirmed").toOption.getD false ||
+       (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false)
          | .error _ => false) &&
         !(highBaseCeilingQ3 g) &&
         !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)

@@ -368,9 +368,13 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
   -- Held official copy SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
   let q3Only := c.year == 2025 &&
-    (c.bool? "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").getD false &&
+    ((c.bool? "bePayroll2025Q3OnlyFullTimeConfirmed").getD false ||
+     (c.bool? "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").getD false) &&
     ads.length == 1 &&
-    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+    -- Loi 29.06.1981 art. 38 §2: «travailleurs ... redevables d'une
+    -- cotisation personnelle de 13,07 %» on ordinary employment wages;
+    -- a separate pension or private capital gain does not remove that wage.
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0)
   -- ONSS 2025/1-4 category1 S0 never exceeds EUR11,233.89/Q; ONSS
   -- 2025/4 bonus table says «> 3.271,48 0,00». A certified full-time
   -- monthly reference above both ceilings has neither low-wage relief.
@@ -407,7 +411,10 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- physique qui ne les affecte ni totalement ni partiellement à l'exercice
     -- de son activité professionnelle»; a separate dividend does not alter
     -- the dwelling's cadastral-income basis. MB 25.02.2021 p.17194, art. 2.
-    c.interest == 0 && c.capitalGains == 0 &&
+    -- CIR 92 art. 7 §1, 2° a) taxes the built property's indexed
+    -- cadastral income for a certified wholly private natural-person tenant;
+    -- a separately assessed or exempt share gain is not a property condition.
+    c.interest == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- CIR 92 art. 7 §1, 2° a): a separately certified amount is already

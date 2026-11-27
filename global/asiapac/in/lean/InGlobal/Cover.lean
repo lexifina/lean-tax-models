@@ -196,7 +196,8 @@ def family (pit : List String → Canon → Json) : Family :=
             (statute := "Income-tax Act s. 10 (34), s. 115BBDA (law before 1 April 2020)")]) }
 
 def withCover (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrap ++ [family m.pit],
+  { m with
+    families := m.families.map wrap ++ [family m.pit]
     unsupported := fun args g => m.unsupported args g ++
       (if cashGiftNeedsFacts2026 g then
         ["Income-tax Act2025s92 cash-gift income requires confirmed cash, receipt, exclusion and sole-recipient facts; unclassified gift amounts not reached"]

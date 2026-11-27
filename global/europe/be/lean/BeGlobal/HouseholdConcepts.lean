@@ -320,14 +320,17 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         -- notice is assessed as its own occupation under RD 16.05.2003 art. 2.
         -- There are no worked hours in the notice occupation for a work bonus;
         -- keep the ordinary Q3 wage bonus on the original occupation only.
-        let q3Only := g.year == 2025 &&
-          (match g.raw.getObjVal? "household" with
-           | .ok j => flag j "bePayroll2025Q3OnlyFullTimeNoticeConfirmed"
-           | .error _ => false) && g.household.adults.length == 1
-        let employee := if q3Only then
+        -- ONSS 2026/3 Bonus à l'emploi excludes «des indemnités payées au
+        -- travailleur suite à la rupture irrégulière du contrat de travail
+        -- (code rémunération 3 Dmfa) ainsi que des journées qui y sont liées»
+        -- from W; the time-based notice remains subject to ordinary 13,07 %.
+        -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
+        -- Held official copy SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+        let separateNotice := g.year == 2025 || g.year == 2026
+        let employee := if separateNotice then
             [flatCharge .sscEmployee r.name (x * 1307 / 10000)
               (level := .social) (bearer := .withheld)
-              (statute := "L29June1981art38§2;RD16May2003art2;ONSS2025/3:13.07% ordinary time-based notice occupation") (base := x)]
+              (statute := "L29June1981art38§2;RD16May2003art2;ONSS2025/3,2026/3:13.07% ordinary code3 time-based notice occupation,excludedfromworkbonus") (base := x)]
           else (delta m args g g' hd r.name r.statute x).filter (fun c => c.oecd != .sscEmployer)
         let employerDue := x * 1988 / 10000 + x * 11988 * 427 / 100000000
         employee ++ (if employerDue == 0 then [] else
