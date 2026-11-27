@@ -117,17 +117,39 @@ def empDeduction (w : Int) : Int := min (divR .down (1500 * pos w) BP) 150000
 def childCredit (k : Nat) : Int := if k == 0 then 1000 else if k == 1 then 1250 else if k == 2 then 5000 else 10000
 
 def finalWHRate : Int := 1000
+-- Schedule 3 para8 (2026): "fixed deposit up to Nu. 400,000 ... by an individual not being a business".
 def interestExempt : Int := 400000
+
+/-- National Bhutan, official bilingual Income Tax Act 2025, in force 1 January 2026.
+https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf
+SHA256 d264ef946ff736fdacf46b9779851c9f1993a5f31237145b6bbbb29a5be4baa8.
+Schedule3 para5: "interest earned from Government bond"; para7: deposits made
+"incrementally according to a predetermined Schedule" or "withdrawal of principal at will".
+Aggregate fields: btInterestKind1/2 and btInterestBusiness1/2 (boolean).
+Record fields: btInterestKind and btInterestBusiness. Generic interest is ordinary;
+fixedDeposit, scheduledDeposit, withdrawableDeposit and governmentBond are explicit facts. -/
+def interestKind2026 (raw : Lean.Json) (suffix : String) : String :=
+  (raw.getObjValAs? String ("btInterestKind" ++ suffix)).toOption.getD "ordinary"
+
+def fixedInterest2026 (raw : Lean.Json) (suffix : String) : Bool :=
+  interestKind2026 raw suffix == "fixedDeposit" &&
+  !((raw.getObjValAs? Bool ("btInterestBusiness" ++ suffix)).toOption.getD false)
+
+def interestTaxable2026 (raw : Lean.Json) (suffix : String) (amount : Int) : Int :=
+  let kind := interestKind2026 raw suffix
+  if kind == "governmentBond" || kind == "scheduledDeposit" || kind == "withdrawableDeposit" then 0
+  else if fixedInterest2026 raw suffix then pos (amount - interestExempt)
+  else pos amount
 def dividendExempt2026 : Int := 300000
 
-/-- One person in 2026: (taxable income, tax before credits, final withholding on interest and dividends). -/
+/-- One person in 2026: interest is the already-classified taxable interest base; s.280(1) finality retained. -/
 def person2026 (wages se rent interest div health donation education : Int) : Int × Int × Int :=
   let emp := pos (pos wages - empDeduction wages)
   let adj := emp + pos se + pos rent
   let don := min (pos donation) (divR .down (500 * adj) BP)
   let edu := min (pos education) 350000
   let ti := pos (adj - pos health - don - edu)
-  let fw := divR .halfUp (finalWHRate * (pos (interest - interestExempt) + pos (div - dividendExempt2026))) BP
+  let fw := divR .halfUp (finalWHRate * (pos interest + pos (div - dividendExempt2026))) BP
   (ti, sched2026.tax roundR ti, fw)
 
 /-- Child credits assigned child by child (largest first) to the parent with the most tax left (Rules 148-150). -/
@@ -166,7 +188,8 @@ def compute2026 (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let edu := (c.int? "btEducation").getD 0
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person2026 a.wages a.selfEmployment (share c.rentalIncome i) (share c.interest i) (share c.dividends i)
+    person2026 a.wages a.selfEmployment (share c.rentalIncome i)
+      (interestTaxable2026 c.raw (toString (i + 1)) (share c.interest i)) (share c.dividends i)
       ((c.int? (if i = 0 then "btHealth1" else "btHealth2")).getD 0)
       (if i = 0 then c.charitable else 0) (if i = 0 then edu else 0)
   let kids := (c.children.filter (·.age < 18)).length
@@ -184,7 +207,7 @@ def compute2026 (c : Canon) : Out :=
       "health contribution (Schedule 6 para 9) deducted only when btHealth1/btHealth2 are given (its rate is not in the tax law)",
       "child credit assumes citizen parents and children below 18; education relief (btEducation) replaces the credits (s. 161, reading)",
       "rent: gross rent taken as property income; rental expenses (Rules) not modelled",
-      "interest read as fixed-deposit interest (Schedule 3 para 8 exemption); savings-account interest is exempt (para 7)",
+      "2026 interest: generic amounts are ordinary final-payment income (s.280(1)). btInterestKind1/2=fixedDeposit selects Schedule3 para8 only for nonbusiness receipts; btInterestBusiness1/2=true removes that exclusion. scheduledDeposit/withdrawableDeposit (para7) and governmentBond (para5) select their statutory exemptions. These classification fields assert the statutory facts; withholding cash/prepayment mechanics under ss.281-282 are not calculated",
       "presumptive taxation of small businesses (Schedule 2) not modelled"] ++
       (if c.adults.any (fun a => a.pension > 0) then
         ["pension amounts supplied: tax not computed; Schedule 3 para 13 covers sums in NPPF or Ministry-designated approved pension/provident fund accounts; deferred annuities have a separate exemption (para 10); other annuities require the interest/capital split (s. 112). The omitted pension component is not a finding of tax exemption"]

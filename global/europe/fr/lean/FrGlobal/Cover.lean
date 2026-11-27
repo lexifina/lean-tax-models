@@ -103,7 +103,18 @@ def incCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   if !anyKey h incKeys then [] else
   let m := if has h "meubleTourismeReceipts" then meubleTaxable Y h else 0
-  let n := if has h "locationNueReceipts" then (let r := pos (num h "locationNueReceipts"); if r ≤ 15000 then r - bp r 3000 else r - pos (num h "locationNueRealExpenses")) else 0
+  -- CGI art. 32(1): « n'excède pas 15 000 € », « diminué d'un abattement de 30 % »;
+  -- (2): « s'appliquent à l'ensemble des revenus fonciers perçus par le foyer fiscal ».
+  -- An expressly distinct ordinary gross rent joins the household ceiling.
+  let n := if has h "locationNueReceipts" then
+    let distinctGross := flag h "frRentalIncomeDistinctGross" && 0 ≤ num h "rentalIncome" &&
+      num h "locationNueRealExpenses" == 0
+    let alreadyIncluded := if distinctGross then pos (num h "rentalIncome") else 0
+    let gross := pos (num h "locationNueReceipts") + alreadyIncluded
+    let net := if gross ≤ 15000 then gross - bp gross 3000 else gross - pos (num h "locationNueRealExpenses")
+    -- The baseline PIT already contains `rentalIncome`; charge only the net adjustment.
+    net - alreadyIncluded
+    else 0
   let u := pos (num h "temporaryUsufructSaleProceeds")
   let uRent := if flag h "pre2012UsufructRule" then 0 else (if str h "temporaryUsufructOf" == "shares" then 0 else u)
   let uDiv := if flag h "pre2012UsufructRule" then 0 else (if str h "temporaryUsufructOf" == "shares" then u else 0)

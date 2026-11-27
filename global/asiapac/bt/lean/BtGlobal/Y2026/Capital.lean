@@ -10,7 +10,7 @@ Nu 300,000 (the 1.x model's 2026 branch, `BtTax.compute2026`, reads them so for 
 dividends). DRC public notification 16.12.2025 TDS table item 4: interest 10 % (ITA 2001: 5 %), item 5: dividends 10 %
 for individuals. MoF notification 29.7.2026: the withholding on interest is "a provisional deduction" and applies only to
 interest earned from 1 January 2026. Here: per person, 10 % of the domestic dividends above Nu 300,000 and of the domestic
-interest above Nu 400,000 across the household totals and the line's `incomes` (one annual exemption per individual) (interest read as fixed-deposit interest, as in the 1.x model).
+ordinary domestic interest in full, with Schedule3 para8 limited to classified nonbusiness fixed deposits (one annual exemption shared by household and records). Schedule3 paras5/7 are applied only to their classified receipts. Section280(1) finality is retained; ss.281-282 withholding/prepayment mechanics are not computed.
 -/
 
 namespace BtGlobal.Y2026.Capital
@@ -42,6 +42,19 @@ household totals and itemized records. The aggregate's taxable amount is already
 def recordBase (aggregate exemption amount : Int) : Int :=
   pos (pos aggregate + pos amount - exemption) - pos (pos aggregate - exemption)
 
+-- Schedule3 para8: "fixed deposit up to Nu. 400,000 ... by an individual not being a business".
+def interestRecordBase26 (g : CanonGlobal) (p : Nat) : Int :=
+  let records := (g.raw.getObjValAs? (Array Lean.Json) "incomes").toOption.getD #[]
+  let split := (g.incomes.zipIdx.filter fun (i, _) =>
+    i.kind == .interest && !i.foreign && i.person == p).foldl
+    (fun (totals : Int × Int) (i, k) =>
+      let raw := (records[k]?).getD (Lean.Json.mkObj [])
+      if BtTax.fixedInterest2026 raw "" then (totals.1, totals.2 + pos i.amount)
+      else (totals.1 + BtTax.interestTaxable2026 raw "" i.amount, totals.2)) (0, 0)
+  let aggregateFixed := if BtTax.fixedInterest2026 g.household.raw (toString (p + 1)) then
+    aggregateOf g .interest p else 0
+  split.1 + recordBase aggregateFixed interestExempt split.2
+
 def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
@@ -49,26 +62,26 @@ def fam0 : Family :=
         charge .pit "TDS on dividends (10 %)" (sumOf g .dividend p) (recordBase (aggregateOf g .dividend p) dividendExempt)
           (fun b => divR .down (1000 * b) BP) (event := s!"person {p + 1}") (level := .central) (statute := statute26))
       ++ ((people g .interest).map fun p =>
-        charge .pit "TDS on interest (10 %)" (sumOf g .interest p) (recordBase (aggregateOf g .interest p) interestExempt)
+        charge .pit "TDS on interest (10 %)" (sumOf g .interest p) (fun _ => interestRecordBase26 g p)
           (fun b => divR .down (1000 * b) BP) (event := s!"person {p + 1}") (level := .central) (statute := statute26)) }
 
 def families : List Family := [fam0]
 
 def notes26 (g : CanonGlobal) : List String :=
   if g.incomes.any (fun i => (i.kind == .interest || i.kind == .dividend) && !i.foreign) then
-    ["1100 BT 2026: interest read as fixed-deposit interest (Schedule 3 para 8, exempt to Nu 400,000; savings-account interest, exempt under para 7, not separated); the MoF notification of 29.7.2026 calls the interest withholding provisional"]
+    ["1100 BT 2026: ordinary individual interest is a final withholding payment (s.280(1)); Schedule3 para8 applies only to explicit nonbusiness fixedDeposit receipts, sharing one Nu400000 allowance per person with the household aggregate. btInterestKind/btInterestBusiness on records classify receipts; scheduledDeposit/withdrawableDeposit (para7) and governmentBond (para5) are exempt. ss.281-282 payment, withholding and prepayment exceptions are not additional annual charges"]
   else []
 
 def g1 (xs : List Income) : CanonGlobal := { id := "t", household := { id := "t" }, incomes := xs }
--- interest 600,000: 10 % of 200,000 in 2026; ordinary personal interest outside PIT in 2025
-#guard (fam0.run [] (g1 [{ kind := .interest, amount := 600000 }]) []).map (·.due) == [20000]
+-- ordinary interest 600,000: Schedule1 para7(2)(b) 10% of gross in 2026; 2025 PIT source unchanged.
+#guard (fam0.run [] (g1 [{ kind := .interest, amount := 600000 }]) []).map (·.due) == [60000]
 #guard (BtGlobal.Capital.fam0.run [] (g1 [{ kind := .interest, amount := 600000 }]) []).isEmpty
 -- dividends 500,000: 10 % of 200,000 in 2026; progressive PIT on 470,000 in 2025
 #guard (fam0.run [] (g1 [{ kind := .dividend, amount := 500000 }]) []).map (·.due) == [20000]
 #guard (BtGlobal.Capital.fam0.run [] (g1 [{ kind := .dividend, amount := 500000 }]) []).map (·.due) == [20500]
 -- the exemptions on both sides: 400,000 / 400,010 of interest, 300,000 / 300,010 of dividends
-#guard (fam0.run [] (g1 [{ kind := .interest, amount := 400000 }]) []).map (·.due) == [0]
-#guard (fam0.run [] (g1 [{ kind := .interest, amount := 400010 }]) []).map (·.due) == [1]
+#guard (fam0.run [] (g1 [{ kind := .interest, amount := 400000 }]) []).map (·.due) == [40000]
+#guard (fam0.run [] (g1 [{ kind := .interest, amount := 400010 }]) []).map (·.due) == [40001]
 #guard (fam0.run [] (g1 [{ kind := .dividend, amount := 300000 }]) []).map (·.due) == [0]
 #guard (fam0.run [] (g1 [{ kind := .dividend, amount := 300010 }]) []).map (·.due) == [1]
 -- per person: two adults with 300,000 of dividends each owe nothing
@@ -95,8 +108,8 @@ def sur (o : Out) (k : String) : Int := (o.surtaxes.lookup k).getD 0
 #guard sur (BtTax.country.computeWith [] { hh 2026 with adults := [{}], dividends := 400000 }) "finalWithholdingInterestDividends" == 10000
 #guard (BtTax.country.computeWith [] { hh 2026 with adults := [{}], dividends := 400000 }).incomeTax == 0
 #guard (BtTax.country.computeWith [] { hh 2025 with adults := [{}], dividends := 400000 }).incomeTax == 7000
--- fixed-deposit interest 500,000: 2026 10 % above 400,000 = 10,000; 2025 not taxable
-#guard sur (BtTax.country.computeWith [] { hh 2026 with adults := [{}], interest := 500000 }) "finalWithholdingInterestDividends" == 10000
+-- ordinary interest 500,000: 2026 10% of gross = 50,000 (Schedule1 para7(2)(b)); 2025 PIT unchanged.
+#guard sur (BtTax.country.computeWith [] { hh 2026 with adults := [{}], interest := 500000 }) "finalWithholdingInterestDividends" == 50000
 #guard (BtTax.country.computeWith [] { hh 2025 with adults := [{}], interest := 500000 }).incomeTax == 0
 -- nothing changed below the threshold: wages 300,000 owe nothing in either year
 #guard (BtTax.country.computeWith [] { hh 2026 with adults := [{ wages := 300000 }] }).incomeTax == 0

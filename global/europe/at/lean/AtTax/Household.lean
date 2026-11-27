@@ -144,6 +144,12 @@ def combinedSocialCeilingEligible (year : Nat) (pay : Int) (h a : Lean.Json) : B
     boolField a "atCombinedSocialCeilingConfirmed" && !(boolField a "atPensionDeferralFullYear") &&
     intField a "pension" == 0 && intField a "farmIncome" == 0 && deferralUnmixed a
 
+/-- EStG §§ 2, 28; ABGB § 1237: the caller confirms all net rent is received by one of two adults. -/
+def rentalSoleRecipientValid (h : Lean.Json) : Bool :=
+  let recipient := intField h "atRentalRecipient"
+  ((arrField h "adults").toList).length == 2 && boolField h "atRentalSoleRecipientConfirmed" &&
+    wholeNumberOrAbsent h "atRentalRecipient" && (recipient == 1 || recipient == 2)
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -176,7 +182,11 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
-      rental := 100 * sel c.rentalIncome, interest := 100 * sel c.interest,
+      -- EStG §§ 2, 28: net rent belongs to its confirmed recipient.
+      rental := 100 * (if AtTax.rentalSoleRecipientValid c.raw then
+        if (i == 0 && intField c.raw "atRentalRecipient" == 1) ||
+           (i == 1 && intField c.raw "atRentalRecipient" == 2) then c.rentalIncome else 0
+        else sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
       -- EStG § 27a Abs. 5: a person must apply; otherwise use § 27a Abs. 1 rates.
