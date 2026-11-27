@@ -19,9 +19,10 @@ Sources read 2026-11-20, except the Federal Law 7/1999 source limitation recorde
   employer"; art. 3(1) age not less than 18; art. 4(1)(a) "Monthly contributions born by the insured, in the value
   of (11%)"; art. 5(2) private sector: "not less than Dh3,000 ... with a maximum of Dh70,000".
 * Federal Law No. 7 of 1999: the previously cited GPSSA English scan/OCR (`fl7-1999_en_2022_ocr.txt`) is absent
-  from the current held source tree; the contribution rate (5 %) is retained as a legacy parameter. The private-sector
-  salary ceiling for contribution calculation is taken from FDL 57/2023 art. 5(2) (Dh70,000/month), which applies
-  to all insured including those remaining under FL 7/1999.
+  from the current held source tree, and its historical alternative is not revalidated. The operative original-language
+  text and any amendment establishing the contribution rate and private-sector salary bounds in force for 2025/2026
+  are unread. The pre-existing legacy parameters below are retained; no change is inferred from the GPSSA FAQ or
+  referee values.
 * Federal Decree-Law No. 13 of 2022 on the Unemployment Insurance Scheme (ILOE pool copy, `fdl13-2022_iloe.pdf`,
   "not an official translation"): art. 3(1) all workers except investors, domestic workers, temporary contract
   workers, juveniles under 18 and pension-receiving retirees; art. 4 the Cabinet sets "the value of the monthly
@@ -53,8 +54,8 @@ def ceiling2023 : Int := 70000 * 12
 def rate1999 : Int := 500
 /-- Retained legacy lower-bound parameter; primary text and 2025/2026 applicability remain unread. -/
 def floor1999 : Int := 1000 * 12
-/-- FDL 57/2023 art. 5(2): private-sector ceiling Dh70,000/month applies to all insured including FL 7/1999; «بحد أقصى (70,000) سبعون ألف درهم». -/
-def ceiling1999 : Int := 70000 * 12
+/-- Retained legacy upper-bound parameter; primary text and 2025/2026 applicability remain unread. -/
+def ceiling1999 : Int := 50000 * 12
 
 /-- Contribution on a salary clamped to [floor, ceiling] (nothing without wages). -/
 def clampedContribution (rate floor ceiling w : Int) : Int :=

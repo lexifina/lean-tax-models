@@ -49,7 +49,14 @@ def employerSocialInsurance (statute : String) (rateBp cap : Int) (g : CanonGlob
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 && a.age < 65).map fun (a, i) =>
     charge .sscEmployer "Κοινωνικές Ασφαλίσεις (εργοδότης)" a.wages
-      (fun w => min (pos w) cap) (fun b => divR .down (rateBp * b) BP)
+      (fun w => min (pos w) cap) (fun b => divR .halfUp (rateBp * b) BP)  -- SIL art. 5: round to nearest
+      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := statute)
+
+/-- Like `employerOn` but with half-up rounding (Contributions Regulations standard). -/
+def employerOnHU (name statute : String) (rateBp cap : Int) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+    charge .sscEmployer name a.wages (fun w => if cap < 0 then pos w else min (pos w) cap) (fun b => divR .halfUp (rateBp * b) BP)
       (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := statute)
 
 def social : Family :=
@@ -57,15 +64,15 @@ def social : Family :=
     run := fun _ g _ =>
       let cap := CYTax.siCeiling / 100
       employerSocialInsurance "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed)" 880 cap g
-      ++ employerOn "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer)" 290 (-1) g
-      ++ employerOn "Ταμείο Πλεονάζοντος Προσωπικού (εργοδότης)" "Termination of Employment Law 24/1967 art. 24, 25(2)(α) and Regulations (1,2 %); SID Dec 2024 notice (€5.551/mo = €66.612 annual proxy)" 120 cap g
-      ++ employerOn "Τέλος Ανάπτυξης Ανθρώπινου Δυναμικού (εργοδότης)" "HRDA Law 125(Ι)/1999 art. 20(1)-(2) and Κ.Δ.Π. 128/2026 reg. 5(1) / predecessor regs (0,5 %); SID Dec 2024 notice (€66.612 annual proxy)" 50 cap g
-      ++ employerOn "Ταμείο Κοινωνικής Συνοχής (εργοδότης)" "Social Cohesion Fund Laws of 2002-2003 (2,0 %, uncapped; businessincyprus.gov.cy & SID notices)" 200 (-1) g }
+      ++ employerOnHU "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer)" 290 (-1) g
+      ++ employerOnHU "Ταμείο Πλεονάζοντος Προσωπικού (εργοδότης)" "Termination of Employment Law 24/1967 art. 24, 25(2)(α) and Regulations (1,2 %); SID Dec 2024 notice (€5.551/mo = €66.612 annual proxy)" 120 cap g
+      ++ employerOnHU "Τέλος Ανάπτυξης Ανθρώπινου Δυναμικού (εργοδότης)" "HRDA Law 125(Ι)/1999 art. 20(1)-(2) and Κ.Δ.Π. 128/2026 reg. 5(1) / predecessor regs (0,5 %); SID Dec 2024 notice (€66.612 annual proxy)" 50 cap g
+      ++ employerOnHU "Ταμείο Κοινωνικής Συνοχής (εργοδότης)" "Social Cohesion Fund Laws of 2002-2003 (2,0 %, uncapped; businessincyprus.gov.cy & SID notices)" 200 (-1) g }
 
 def socialUnsupported (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => a.wages > 0 && a.age >= 65) then
     ["Social Insurance Law art. 16: contribution after ordinary pensionable age not computed; eligibility extension to at most age 68 and exact birthday are not inputs"] else [])
 
-#guard (employerOn "x" "y" 880 66612 { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } }).map (·.due) == [5861]
+#guard (employerOnHU "x" "y" 880 66612 { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } }).map (·.due) == [5862]
 
 end CyGlobal

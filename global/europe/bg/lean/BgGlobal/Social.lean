@@ -11,10 +11,10 @@ Source: the dated statute quotes carried by the 1.x model's parameters (`lean/Bg
 namespace BgGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Осигурителни вноски (работодател)", sched := Schedule.flat 1892, ceiling := 48420 }
+def c0 : Contribution := { name := "Осигурителни вноски (работодател)", sched := Schedule.flat 1922, ceiling := 49560 }
 
 def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "КСО чл. 6, ал. 3; ЗБДОО 2025 чл. 9, 14, 15: 18,92 % (lowest work-accident group); max 3 750 / 4 130 лв. a month")]
+  [(c0, .sscEmployer, "КСО чл. 6, ал. 3; ЗБДОО 2025 чл. 9, 14, 15: 19,22 % (pension 8,22 + GIM 2,1 + unemployment 0,6 + universal 2,8 + work-accident 0,7 (EUROMOD default group) + health 4,8); ceiling 4 130 лв./month × 12 (EUROMOD 30-June convention)")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=

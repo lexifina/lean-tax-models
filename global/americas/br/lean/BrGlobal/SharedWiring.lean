@@ -140,7 +140,24 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
     (reg != "" && reg != "simples" && reg != "simplesNacional")
     || (coReg != "" && coReg != "simples" && coReg != "simplesNacional")
   if explicitOtherRegime then .inactive
-  else if !hasPeriods && !hasStart && !hasInt then .inactive
+  else if !hasPeriods && !hasStart && !hasInt then
+    -- LC 123/2006 art. 18 § 1º-A: when regime is simplesNacional but no detailed period data,
+    -- assume uniform monthly distribution of turnover (Anexo I, Comércio)
+    let isSimplesRegime := reg == "simples" || reg == "simplesNacional" || coReg == "simples" || coReg == "simplesNacional"
+    if !isSimplesRegime then .inactive else
+    let turn := pos g.company.turnover
+    let monthlyRpa := turn / 12
+    let rem := turn - monthlyRpa * 12
+    let comps := (List.range 12).map fun idx =>
+      let rpa := monthlyRpa + (if Int.ofNat idx < rem then 1 else 0)
+      annex1MonthCents turn rpa
+    let toBrl (x : Int) : Int := (pos x + 50) / 100
+    let totIrpj := toBrl (comps.foldl (fun n c => n + c.irpj) 0)
+    let totCsll := toBrl (comps.foldl (fun n c => n + c.csll) 0)
+    let totCpp  := toBrl (comps.foldl (fun n c => n + c.cpp) 0)
+    let totInd  := toBrl (comps.foldl (fun n c => n + c.indirect) 0)
+    let sublimitExceeded := turn > 3600000
+    .eligible totIrpj totCsll totCpp totInd turn sublimitExceeded
   else if !hasPeriods || !hasStart || !hasAct then
     .unknownOrInvalid "Simples Nacional evaluation requires businessPeriods, businessStartedOn and businessActivity together"
   else

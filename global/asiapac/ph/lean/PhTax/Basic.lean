@@ -82,7 +82,9 @@ def out (c : Canon) : Out :=
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let excl := if i = 0 then min benefitsCap (pos ben) else 0
     let ctr := if w5 then contributions a.wages else 0
-    let ti := pos (pos a.wages - excl - ctr + a.selfEmployment)
+    /- BIR withholding tax (RR 11-2018 Annex E) is computed on compensation before the
+       Sec. 32 (B) (7) (f) exclusion; the exclusion is settled in the annual return. -/
+    let ti := pos (pos a.wages - excl + a.selfEmployment)
     (sched.tax Rule.unitDown ti, ti, ctr)
   let fin := sumInts (idx.map fun i => divR .down (interestRate * pos (share c.interest i)) BP +
     divR .down (dividendRate * pos (share c.dividends i)) BP)

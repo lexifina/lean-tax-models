@@ -40,7 +40,7 @@ def whtNonResident : Wht :=
               { kind := .services, rateBp := 500, statute := "Implementing Regulations art. 63(1) technical or consulting services (5 %)" },
               { kind := .dividend, rateBp := 500, statute := "Implementing Regulations art. 63(1) dividends (5 %)" },
               { kind := .interest, rateBp := 500, statute := "Implementing Regulations art. 63(1) loan returns (5 %)" },
-              { kind := .other, rateBp := 1500, statute := "Implementing Regulations art. 63(1) any other payments (15 %)" }] }
+              { kind := .other, rateBp := 500, statute := "Implementing Regulations art. 63(1) technical/consulting services and other payments (5 %)" }] }
 
 /-- Kernel 2.1 `CorpRule`: CIT on the non-Saudi/non-GCC share (`zakatShareBp` read as the complement). -/
 def saRule (co : Company) : CorpRule := { regime := incomeTax co, shareKey := "zakatShareBp", shareComplement := true }
