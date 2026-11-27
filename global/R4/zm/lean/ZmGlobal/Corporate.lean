@@ -110,6 +110,31 @@ def citRailwayPpp26 (rateBp : Int) (lbl : String) : CorpRegime :=
   { citR with name := s!"Corporate income tax (railway PPP SPV, {lbl})", sched := Schedule.flat rateBp,
               lossExcessBp := 7000, interestCapBp := 7000 }
 
+def citGemstone : CorpRegime :=
+  { citR with name := "Corporate income tax (value addition to gemstones — lapidary & jewellery, 25 %)", sched := Schedule.flat 2500 }
+
+def citCornStarchMfez : CorpRegime :=
+  { citR with name := "Corporate income tax (ZDA-approved corn starch agro-processing in MFEZ/industrial park, 0 %, 2023-2032)", sched := Schedule.flat 0 }
+
+def isCornStarchMfez (g : CanonGlobal) : Bool :=
+  let tags := companySectorList g ++ g.company.flags
+  tags.contains "cornStarchMfez" || tags.contains "cornStarchIndustrialPark"
+
+/-- Non-resident WHT adjusted for ZDA-approved corn starch agro-processing in MFEZ/industrial park
+(ITA Cap. 323 Charging Schedule para 6 (1) (f), inserted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (e),
+sha256 `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 539;
+unchanged in 2025 & 2026):
+`"(f) the rate of zero percent per annum for dividends paid by agro processing business approved by the Zambia
+Development Agency and carrying on manufacturing of corn starch in a multi facility economic zone or an industrial
+park for the 2023 to 2032 charge years."` Other non-resident WHT (interest/royalties/services) remains 20 %. -/
+def whtCornStarchMfez : Wht :=
+  { whtR with
+    rules := whtR.rules.map fun r =>
+      if r.kind == .dividend then
+        { r with rateBp := 0,
+                 statute := "ITA Cap. 323 Charging Schedule para 6 (1) (f) (Act No. 24 of 2022 s. 13 (e), 2023-2032): 0 % WHT on dividends paid by ZDA-approved corn starch MFEZ/industrial-park agro-processing business" }
+      else r }
+
 def citTelecom : CorpRegime :=
   { citR with name := "Corporate income tax (electronic communications licensee, 35 %)", sched := Schedule.flat 3500 }
 
@@ -135,6 +160,9 @@ def pickCorpRegime (is2026 : Bool) (g : CanonGlobal) : CorpRegime × String :=
         else (3000, "30 %, year 26+ / standard", "para 5 (m) (iv) / para 3 (1) (b): 30 %")
       (citRailwayPpp26 bp lbl,
        s!"Income Tax Act Cap. 323 s. 29 (1C) (70 % EBITDA ILR), s. 30 (1A) (70 % loss cap) & Charging Schedule {sub} (Act No. 17 of 2025 ss. 3 (a), 4 (a), 17 (b), in operation 1 Jan 2026): railway-sector PPP SPV")
+    else if isCornStarchMfez g then
+      -- Act No. 24 of 2022 s. 13 (d) (ii) (Charging Schedule para 5 (j) (i)): 0 % for 2023-2032 charge years (both 2025 & 2026)
+      (citCornStarchMfez, "Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule para 5 (j) (i) (Act No. 24 of 2022 s. 13 (d) (ii); unchanged 2025 & 2026): ZDA-approved corn starch agro-processing in MFEZ/industrial park, 0 % (2023-2032)")
     else if (tags.contains "pppSpv" || (!is2026 && tags.contains "railwayPppSpv")) && 1 ≤ profYr && profYr ≤ 5 then
       -- Act No. 22 of 2024 s. 15 (a) (iv) (Charging Schedule para 5 (l)); unchanged in 2026 per Act No. 17 of 2025 s. 17
       (citPppSpv, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (l) (Act No. 22 of 2024 s. 15 (a) (iv); unchanged 2026): PPP SPV under PPP Act 2023, 15 % for first 5 profitable years")
@@ -146,6 +174,9 @@ def pickCorpRegime (is2026 : Bool) (g : CanonGlobal) : CorpRegime × String :=
     else if tags.contains "nonTraditionalExports" then
       -- Act No. 22 of 2024 s. 15 (a) (i) (Charging Schedule para 5 (c)); unchanged in 2026 per Act No. 17 of 2025 s. 17
       (citNonTradExport, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (c) (Act No. 22 of 2024 s. 15 (a) (i); unchanged 2026): Commissioner-General-determined non-traditional product exports 20 %")
+    else if tags.contains "gemstoneValueAddition" || tags.contains "lapidary" || tags.contains "jewellery" then
+      -- Act No. 24 of 2022 s. 13 (d) (ii) (Charging Schedule para 5 (k)); unchanged 2025 & 2026
+      (citGemstone, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (k) (Act No. 24 of 2022 s. 13 (d) (ii); unchanged 2025 & 2026): value addition to gemstones through lapidary and jewellery facilities 25 %")
     else if secs.contains "telecom" then
       (citTelecom, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 3 (1) (c) (Act No. 24 of 2022 s. 13 (c) (i); unchanged 2025 & 2026): electronic communications licensee 35 %")
     else
@@ -537,6 +568,42 @@ def disallowedInterestCfDed (is2026 : Bool) (g : CanonGlobal) (reg : CorpRegime)
       s!"; ITA Cap. 323 s. 29 (4) & (4A) (Act No. 43 of 2021 s. 5 (a)-(b)): disallowed interest carried forward ({maxYrs}-year limit) within 30 % EBITDA cap"
   (ded, ebitdaBase, st)
 
+/-- Loss carry-forward time-limit under ITA Cap. 323 s. 30 (2) proviso (i)-(ii) & 2026 s. 30 (3A):
+* General businesses: **5 subsequent charge years** (ITA Cap. 323 s. 30 (2) proviso (i), held
+  sha256 `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`:
+  `"the loss shall not be carried forward beyond five subsequent years after the charge year in which the loss is incurred"`).
+* Hydro & thermal power generation: **10 subsequent charge years** (ITA Cap. 323 s. 30 (2) proviso (ii), inserted by
+  Income Tax (Amendment) Act No. 1 of 2009 s. 4 (b), sha256
+  `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`, p. 3: `"in the case of a loss incurred by a person
+  carrying on hydro and thermo power generation, the loss shall not be carried forward beyond ten subsequent charge years
+  after the charge year in which the loss was incurred"`).
+* Railway-sector PPP SPV (2026 ONLY): **12 subsequent charge years** (ITA Cap. 323 s. 30 (3A), inserted by Income Tax
+  (Amendment) (No. 2) Act No. 17 of 2025 s. 4 (c), in operation 1 Jan 2026, sha256
+  `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 270: `"(3A) Despite subsections (1A), (2A) and
+  (3)(b), a loss incurred by a special purpose vehicle in the railway sector shall not be carried forward beyond twelve
+  subsequent charge years after the charge year in which the loss was incurred."`).
+* Reads optional `company.lossAgeYears` (default 0 = within statutory window); expired losses are disallowed (`0`). -/
+def isPowerGenLossSector (g : CanonGlobal) : Bool :=
+  let tags := companySectorList g ++ g.company.flags ++ [companyActivity g]
+  let pTags := ["hydro", "hydroPower", "thermal", "thermalPower", "power", "powerGeneration", "electricityGeneration"]
+  tags.any (fun t => pTags.contains t)
+
+def effectiveLossesForward (is2026 : Bool) (g : CanonGlobal) : Int × String :=
+  let lf := g.company.lossesForward
+  if lf ≤ 0 then (lf, "") else
+  let age := pos (intField (g.raw.getObjValD "company") "lossAgeYears" 0)
+  if age ≤ 0 then (lf, "") else
+  let tags := companySectorList g ++ g.company.flags
+  let (maxYrs, basis) :=
+    if is2026 && tags.contains "railwayPppSpv" then
+      (12, "ITA Cap. 323 s. 30 (3A) (Act No. 17 of 2025 s. 4 (c), 2026): 12-year railway PPP SPV loss carry-forward limit")
+    else if isPowerGenLossSector g then
+      (10, "ITA Cap. 323 s. 30 (2) proviso (ii) (Act No. 1 of 2009 s. 4 (b)): 10-year hydro/thermal power generation loss carry-forward limit")
+    else
+      (5, "ITA Cap. 323 s. 30 (2) proviso (i): 5-year general loss carry-forward limit")
+  if age > maxYrs then (0, s!"; {basis} exceeded (age {age} > {maxYrs} yrs, loss expired)")
+  else (lf, "")
+
 def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
@@ -562,13 +629,16 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             let (cfDed, ebitdaFix, cfSt) := disallowedInterestCfDed is2026 g reg coPreCf
             let p4 := p3 - cfDed
             let cd := charitableDed g p4
+            let (effLoss, lossSt) := effectiveLossesForward is2026 g
             let co' :=
-              if fsp > 0 || fundEx > 0 || disDed > 0 || cfDed > 0 || cd > 0 then
-                { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda }
+              if fsp > 0 || fundEx > 0 || disDed > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
+                { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda,
+                                 lossesForward := effLoss }
               else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ cfSt ++ ftcSt) (credit := ftc) (step := 1), false)
-      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtR.charges g.company }
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
+      let whtActive := if isCornStarchMfez g then whtCornStarchMfez else whtR
+      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtActive.charges g.company }
 
 def corporate : Family :=
   corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)" false
@@ -665,10 +735,10 @@ def corporate26 : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["sector & special CIT rates (2025 & 2026): agriculture / non-traditional agro-exports 10 % (Charging Schedule para 5 (b)-(c)), copper-cathode product manufacture 20 % (para 5 (f)), non-traditional exports 20 % (para 5 (c)), general PPP SPV 15 % for first 5 profitable years (para 5 (l), company.pppProfitYear 1-5), 2026 railway PPP SPV 0 %/10 %/12 %/30 % by company.pppOperationYear (para 5 (m), Act 17/2025 s. 17 (b)), and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector / company.flags; ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity); Artisanal and Small-Scale Mining Presumptive Tax (ITA s. 64A (2A) (b) & Ninth Schedule Part IV, Act 24/2022 & Act 17/2025 s. 7 (c): 4 % of gross turnover less mineralRoyaltyPaid up to K800 000 in 2025 / K5 000 000 in 2026) modelled for artisanalMining / smallScaleMining",
+  ["sector & special CIT rates (2025 & 2026): ZDA-approved corn starch MFEZ/industrial-park agro-processing 0 % CIT & 0 % dividend WHT for 2023-2032 (Charging Schedule para 5 (j) (i) & para 6 (1) (f), Act 24/2022 s. 13 (d)-(e), via cornStarchMfez), agriculture / non-traditional agro-exports 10 % (para 5 (b)-(c)), copper-cathode product manufacture 20 % (para 5 (f)), non-traditional exports 20 % (para 5 (c)), gemstone value addition through lapidary/jewellery 25 % (para 5 (k), Act 24/2022 s. 13 (d) (ii)), general PPP SPV 15 % for first 5 profitable years (para 5 (l), company.pppProfitYear 1-5), 2026 railway PPP SPV 0 %/10 %/12 %/30 % by company.pppOperationYear (para 5 (m), Act 17/2025 s. 17 (b)), and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector / company.flags; other ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity); Artisanal and Small-Scale Mining Presumptive Tax (ITA s. 64A (2A) (b) & Ninth Schedule Part IV, Act 24/2022 & Act 17/2025 s. 7 (c): 4 % of gross turnover less mineralRoyaltyPaid up to K800 000 in 2025 / K5 000 000 in 2026) modelled for artisanalMining / smallScaleMining",
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026), 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv, and disallowed-interest carry-forward (s. 29 (4) & (4A): 2025 5-yr general / 10-yr mining & electricity vs 2026 unlimited within EBITDA headroom) modelled via company.disallowedInterestForward; non-bank BFSA institutions not modelled",
-   "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv): same-source restriction and 5/10/12-year carry-forward horizon not modelled",
+   "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv) & carry-forward time-limits (s. 30 (2) proviso (i) 5-yr general, proviso (ii) Act 1/2009 s. 4 (b) 10-yr hydro/thermal power generation, 2026 s. 30 (3A) Act 17/2025 s. 4 (c) 12-yr railway PPP SPV) modelled via company.lossAgeYears; same-source restriction and mining 10-yr carry-forward not separately modelled",
    "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; co-operative society (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
    "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ITA s. 43D deduction for employing persons with disabilities (2025: K2 000, 2026: K2 500 per full-time employee, Act 17/2025 s. 5) modelled via company.disabledEmployees",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
@@ -689,5 +759,19 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate26.run [] { id := "cf26_nocap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 2)])], company := { profit := 900000, interestExpense := 400000, ebitda := 1000000 } } []).map (·.due)) == [300000]
 -- 2026 company with implicit EBITDA (ebitda = 0 -> profit 900,000 + interest 100,000 = 1,000,000): preserves ebitdaBase = 1,000,000 -> ded = 200,000 -> CIT 210,000
 #guard ((corporate26.run [] { id := "cf26_impebitda", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("interestCarryForward", Lean.Json.num 200000)])], company := { profit := 900000, interestExpense := 100000, ebitda := 0 } } []).map (·.due)) == [210000]
+
+-- ITA Cap. 323 Charging Schedule para 5 (j)-(k) & para 6 (1) (f) (Act No. 24 of 2022 s. 13 (d)-(e), 2025 & 2026)
+#guard ((corporate.run [] { id := "gem25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "gemstoneValueAddition")])], company := { profit := 1000000 } } []).map (·.due)) == [250000]
+#guard ((corporate26.run [] { id := "gem26", entity := .company, household := default, company := { profit := 1000000, flags := ["lapidary"] } } []).map (·.due)) == [250000]
+#guard ((corporate.run [] { id := "cs25", entity := .company, household := default, company := { profit := 1000000, flags := ["cornStarchMfez"], paymentsAbroad := [{ kind := .dividend, amount := 500000 }, { kind := .interest, amount := 100000 }] } } []).map (·.due)) == [0, 0, 20000]
+#guard ((corporate26.run [] { id := "cs26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "cornStarchIndustrialPark")])], company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 500000 }] } } []).map (·.due)) == [0, 0]
+-- ITA Cap. 323 s. 30 (2) proviso (i)-(ii) (Cap. 323 & Act 1/2009 s. 4 (b)) & 2026 s. 30 (3A) (Act 17/2025 s. 4 (c)): loss carry-forward time-limits
+#guard ((corporate.run [] { id := "loss25_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossAgeYears", Lean.Json.num 5)])], company := { profit := 1000000, lossesForward := 1000000 } } []).map (·.due)) == [150000]
+#guard ((corporate.run [] { id := "loss25_exp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossAgeYears", Lean.Json.num 6)])], company := { profit := 1000000, lossesForward := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "loss26_pwr10", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "hydroPower"), ("lossAgeYears", Lean.Json.num 10)])], company := { profit := 1000000, lossesForward := 1000000 } } []).map (·.due)) == [150000]
+#guard ((corporate26.run [] { id := "loss26_pwr11", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "hydroPower"), ("lossAgeYears", Lean.Json.num 11)])], company := { profit := 1000000, lossesForward := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "loss26_rail12", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10), ("lossAgeYears", Lean.Json.num 12)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [30000]
+#guard ((corporate26.run [] { id := "loss26_rail13", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10), ("lossAgeYears", Lean.Json.num 13)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [100000]
+#guard ((corporate.run [] { id := "loss25_rail10_exp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossAgeYears", Lean.Json.num 10)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [300000]
 
 end ZmGlobal

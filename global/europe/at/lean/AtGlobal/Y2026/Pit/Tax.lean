@@ -18,7 +18,7 @@ Order of the computation (EStG 1988):
 5. Familienbonus Plus, at most the tariff tax (§ 33 Abs. 2 Z 1); then the Absetzbeträge of Abs. 4-6 (§ 33 Abs. 2
    Z 2); a negative result is refunded only up to AVAB/AEAB + SV-Rückerstattung (§ 33 Abs. 8).
 6. Kindermehrbetrag (§ 33 Abs. 7); tax on the sonstige Bezüge (§ 67 Abs. 1, § 41 Abs. 4); special-rate capital
-   income (§ 27a), with the Regelbesteuerungsoption (§ 27a Abs. 5) when it is cheaper.
+   income (§ 27a), with the Regelbesteuerungsoption (§ 27a Abs. 5) only on application.
 -/
 
 namespace AtTax26
@@ -31,6 +31,8 @@ structure PersonIn where
   age : Nat := 0
   wagePay : Int := 0
   payments : Int := 14
+  /-- ASVG § 51 Abs. 7: each of the 12 regular months qualifies for deferred pension increase. -/
+  deferredPensionYear : Bool := false
   pensionPay : Int := 0
   self : Int := 0
   /-- Net agricultural profit; BSVG contributions are not inferred (BSVG § 2). -/
@@ -89,7 +91,16 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let wageSZ := k * p.wagePay
   -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 10 Abs. 46 and § 2 Abs. 8: full-year age 64+.
   let avExempt := p.year >= 2022 && p.year <= 2026 && p.age >= 64
-  let sv := (svMonth p.wagePay y avExempt).scale 12
+  -- ASVG § 51 Abs. 3 Z 2, Abs. 7: half the employee PV part is funded by pension insurance.
+  -- Only 12 equal regular full-insurance payments below the monthly ceiling are covered here.
+  let sv0 := svMonth p.wagePay y avExempt
+  let defer := p.deferredPensionYear && p.payments == 12 && p.year >= 2025 && p.year <= 2026 &&
+    14 * y.geringfuegig < 12 * p.wagePay && p.wagePay ≤ y.hbglMonth
+  let svMonth1 := if defer then
+      let cut := divR .halfUp (pvRate * p.wagePay) (2 * BP)
+      { sv0 with pv := sv0.pv - cut, tot := sv0.tot - cut }
+    else sv0
+  let sv := svMonth1.scale 12
   let svSZ := svSonder p.wagePay k y avExempt
   let penL := 12 * p.pensionPay
   let penSZ := 2 * p.pensionPay

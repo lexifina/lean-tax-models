@@ -84,8 +84,15 @@ private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (raw : 
   let shoreDays := (shoreWork.getObjValAs? Nat "qualifyingDays").toOption.getD 0
   let totalShoreDays := (shoreWork.getObjValAs? Nat "totalCrewDaysAshore").toOption.getD 0
   let mayCountShoreWork := operationalPeriod && shoreDays ≤ totalShoreDays && totalShoreDays < days
-  let participationDays := if mayCountShoreWork && daysAfterTravel + shoreDays ≤ 365 then
+  let daysAfterShoreWork := if mayCountShoreWork && daysAfterTravel + shoreDays ≤ 365 then
     daysAfterTravel + shoreDays else daysAfterTravel
+  let interruptions := (fishing.getObjVal? "operationalInterruptions").toOption.getD Json.null
+  let weatherDays := (interruptions.getObjValAs? Nat "qualifyingWeatherPortDays").toOption.getD 0
+  let repairDays := (interruptions.getObjValAs? Nat "qualifyingEmergencyRepairDays").toOption.getD 0
+  let incidentalDays := (fishing.getObjValAs? Nat "shortIncidentalFreightOrTowingDays").toOption.getD 0
+  let addFishingDays (count extra : Nat) := if count + extra ≤ 365 then count + extra else count
+  let daysAfterInterruptions := addFishingDays (addFishingDays daysAfterShoreWork weatherDays) repairDays
+  let participationDays := addFishingDays daysAfterInterruptions incidentalDays
   let agreement := (fishing.getObjVal? "employmentAgreement").toOption.getD Json.null
   let agreementApplies := (agreement.getObjValAs? Bool "verified").toOption.getD false
   let averageDays := (agreement.getObjValAs? Nat "requiredAverageDays").toOption.getD 0
