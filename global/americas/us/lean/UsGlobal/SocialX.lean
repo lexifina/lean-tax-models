@@ -28,7 +28,9 @@ def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
   if x.minister then 0 else
   let se := a.selfEmployment + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare)
-  let comp := a.wages + x.tips + x.overtimePremium + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law + se
+  -- 26 CFR § 1.415(c)-2(c)(2): unpaid nonqualified deferred compensation (§ 457A) is excluded from § 415(c)(3) compensation
+  let s83 := Compare.Extra.section83Income x law - (if Compare.Extra.preLaw law 2009 then 0 else Compare.Extra.pos x.deferredCompNonqualifiedEntity)
+  let comp := a.wages + x.tips + x.overtimePremium + Compare.Extra.pos x.ministerHousingAllowance + s83 + se
   let nonex := if x.employerPlanContributions > 0 && comp ≤ 0 then Compare.Extra.pos x.employerPlanContributions else 0
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
     + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law + nonex

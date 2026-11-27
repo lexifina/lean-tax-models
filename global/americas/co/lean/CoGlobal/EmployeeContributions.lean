@@ -233,12 +233,71 @@ def out (args : List String) (original : Canon) : Out :=
         ["Pensioner contributions: declared ordinary resident contributory pension, twelve equal monthly mesadas; health under Law100 art204 par5 and MinSalud1271/2023 art1 item5, solidarity under Law100 art27(2)(d). Special/foreign regimes, additional or variable mesadas and below-minimum pension fractions require separate facts; existing annual rounding retained. Pension-income exclusion and payment proof require separate review."] else []) ++
       (if !paidSelected then [] else PaidPensionHealth.notes c minimumAnnual healthAssessment) }
 
+private def landKey := "coTaxableFixedLandGain"
+
+private def noItems (record : Json) (key : String) : Bool :=
+  match (record.getObjVal? key).toOption with
+  | none | some .null => true
+  | some (.arr items) => items.isEmpty
+  | _ => false
+
+private def residentProfile (record : Json) : Bool :=
+  match (record.getObjVal? "resident").toOption with
+  | none | some .null => true
+  | some (.bool resident) => resident
+  | _ => false
+
+private def declaredYearMatches (record : Json) (year : Nat) : Bool :=
+  match record.getObjVal? "year" with
+  | .error _ => true
+  | .ok declared => declared.getNat?.toOption == some year
+
+/-- ET arts. 300 and 314: the supplied portion of capitalGains is the final
+taxable fiscal gain of one full-year resident on non-home land held as a fixed
+asset for at least two actual years. It excludes inventory, other exemptions,
+loss offsets still to be applied and any amount in an itemized record. -/
+private def confirmedLandGain (c : Canon) : Int :=
+  let amount := (PaidPensionHealth.integerField c.raw landKey).getD 0
+  if (c.year == 2025 || c.year == 2026) && c.adults.length == 1 && residentProfile c.raw &&
+      (arrField c.raw "adults").size == 1 && (arrField c.raw "adults").all residentProfile &&
+      noItems c.raw "disposals" && noItems c.raw "incomes" &&
+      PaidPensionHealth.integerField c.raw "capitalGains" == some c.capitalGains && amount <= c.capitalGains then
+    amount else 0
+
+private def landNote := "capitalGains: unclassified aggregate gains have no determined tax here. Report itemized disposals or the final taxable portion from qualifying non-home fixed land under ET arts. 300 and 314; a bare amount does not establish an exemption."
+
+private def assessedOut (args : List String) (c : Canon) : Out :=
+  let ordinary := out args c
+  if c.capitalGains == 0 then ordinary else
+  let gain := confirmedLandGain c
+  let retained := ordinary.unsupported.filter (fun note => !note.startsWith "capitalGains:")
+  let notes := if gain > 0 && gain == c.capitalGains then retained else retained ++ [landNote]
+  if gain == 0 then { ordinary with unsupported := notes } else
+  let tax := divR .down (gain * 1500) BP -- ET art. 314: «es quince por ciento (15%)».
+  { ordinary with
+    incomeTax := ordinary.incomeTax + tax
+    unsupported := notes
+    detail := ordinary.detail ++ [Out.d "taxableFixedLandGain" gain, Out.d "fixedLandOccasionalTax" tax] }
+
+private def landRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
+  let routed := m.route g
+  if (routed.raw.getObjVal? landKey).isOk && (g.entity != .household || !residentProfile g.raw ||
+      !noItems g.raw "disposals" || !noItems g.raw "incomes" || !g.disposals.isEmpty || !g.incomes.isEmpty ||
+      !declaredYearMatches (g.raw.getObjValD "household") g.year) then
+    { routed with raw := routed.raw.setObjVal! landKey Json.null }
+  else routed
+
 def country : Country :=
-  { CoTax.country with year := "2025,2026", compute := out [], computeWith := out }
+  { CoTax.country with year := "2025,2026", compute := assessedOut [], computeWith := assessedOut }
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c =>
+  { m with
+    route := landRoute m
+    pit := fun args c =>
       if c.raw == Json.null then m.pit args c else
-      (out args (if m.year == "2026" then { c with year := 2026 } else c)).toJson }
+      (assessedOut args (if m.year == "2026" then { c with year := 2026 } else c)).toJson
+    unsupported := fun args g => m.unsupported args g ++
+      (if g.household.capitalGains > 0 && confirmedLandGain (landRoute m g) < g.household.capitalGains then
+        [landNote] else []) }
 
 end CoGlobal.EmployeeContributions

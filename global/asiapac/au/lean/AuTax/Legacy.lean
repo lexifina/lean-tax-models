@@ -128,6 +128,10 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       -- FY2024-25/FY2025-26; qualified amount excludes private/capital/exempt-income portions.
       investmentLoanDeduction := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
         share (pos (getI j "investmentLoanInterest")) n k + pos (getI a "investmentLoanInterest") else 0,
+      -- ITAA1997s995-1(a): declared complete annual financial deduction excess.
+      -- Household amount follows the same equal-owner convention as other investment amounts.
+      financialInvestmentLoss := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        share (pos (getI j "financialInvestmentLoss")) n k + pos (getI a "financialInvestmentLoss") else 0,
       gifts := share (getI j "charitable") n k + getI a "charitable",
       superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
       -- ITAA1997s295-160 item1: declared ordinary employer amount additional to cash wages.

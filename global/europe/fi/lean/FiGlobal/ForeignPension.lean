@@ -1,0 +1,68 @@
+import FiGlobal.Pit
+import FiGlobal.Model
+import FiGlobal.Y2026.Model
+
+/-! National Finland,2025/2026. TyEL395/2006 sections5,72,153:
+"sitä palkkaa, jota vastaavasta työstä Suomessa olisi maksettava";
+applicable Finnish insurance and other coverage conditions are input facts.
+Official https://www.finlex.fi/fi/lainsaadanto/2006/395,
+version2026-06-16, fetched2026-11-27, SHA256
+7a49871af7e9aaa7304c46ec7cbe7be34918231c2df39a28b79380f1dc69d443.
+TVL1535/1992 section96(1), wording22December2005/1115,2025/2026:
+"Verovelvollisella on oikeus vähentää puhtaasta ansiotulostaan lakisääteinen
+ työntekijän eläkemaksu". Official
+https://www.finlex.fi/fi/lainsaadanto/1992/1535, fetched2026-11-27,
+SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257;
+held2025-07-03 text SHA256
+2e5d61fc5b0780dabb846bfaf2113eb03ee3b5ff2f78bb5a69b8e66d28d0b591,
+same operative96(1) words checked.
+
+For a household adult, fiForeignPensionInsuranceWages supplies a confirmed
+annual EUR foreign-only TyEL insurance salary not already in wages. Existing
+ordinary wages remain subject to their existing insurance assumptions.
+A supplied positive socialContributionAssessmentBase is the aggregate
+assessment and takes precedence. Otherwise set that existing assessment to
+ordinary wages plus the confirmed foreign-only base. Existing employee TyEL
+cash, statutory deduction, rates and age/YEL gates use this one assessment.
+The assessment is fixed before routed PIT and each family; taxable-income
+stacking changes wages but retains the original pension assessment.
+This extends employee pension only. Employee unemployment/daily/medical
+foreign bases and applicable-legislation determination are not added here.
+-/
+namespace FiGlobal.ForeignPension
+open TaxKernel TaxKernel.Global Lean
+
+def eligibleAdult (j : Json) : Bool :=
+  FiTax.centsField j "fiForeignPensionInsuranceWages" 0 > 0 &&
+  FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0
+
+def markCanon (c : Canon) : Canon :=
+  if c.year != 2025 && c.year != 2026 then c else
+  let js := (arrField c.raw "adults").toList
+  if !js.any eligibleAdult then c else
+  let marked := js.zipIdx.map fun (j, i) =>
+    if !eligibleAdult j then j else
+    let fallback := 100 * ((c.adults[i]?).map (fun a => a.wages)).getD 0
+    let wages := pos (FiTax.centsField j "wages" fallback)
+    let foreign := pos (FiTax.centsField j "fiForeignPensionInsuranceWages" 0)
+    j.setObjVal! "socialContributionAssessmentBase"
+      (.num { mantissa := wages + foreign, exponent := 2 }) -- TyEL72;TVL96(1).
+  { c with raw := c.raw.setObjVal! "adults" (.arr marked.toArray) }
+
+def markGlobal (g : CanonGlobal) : CanonGlobal :=
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) then g else
+  let c := markCanon g.household
+  let raw := match g.raw.getObjVal? "household" with
+    | .ok (.obj _) => g.raw.setObjVal! "household" c.raw
+    | _ => g.raw
+  { g with household := c, raw := raw }
+
+def wrapFamily (f : Family) : Family :=
+  { f with run := fun args g previous => f.run args (markGlobal g) previous }
+
+def wrap (m : GlobalModel) : GlobalModel :=
+  { m with route := fun g => m.route (markGlobal g), families := m.families.map wrapFamily }
+
+def dated (d : DatedModel) : DatedModel :=
+  { base := wrap d.base, years := d.years.map wrap }
+end FiGlobal.ForeignPension

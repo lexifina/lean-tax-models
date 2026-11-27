@@ -469,6 +469,14 @@ def compute (o : Opts) (c : Canon) : Out :=
     (c.bool? "bePayrollServicePairNineTwentiethsThreeFifthsConfirmed").getD false &&
     ads.length == 2 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- ONSS 2025/3: «S = (W/H) x U» and «P = (H/U) x R» for
+  -- certified 38% and 50% service in twelve equal-pay months.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+  -- Held SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+  let pairThirtyEightHalf := c.year == 2025 && !q3Only &&
+    (c.bool? "bePayrollServicePairNineteenFiftiethsHalfConfirmed").getD false &&
+    ads.length == 2 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- RD 16.05.2003 art. 2(2°)(i): a certified five-sixths occupation
   -- has full-time reference S = W/(5/6); ONSS 2025/3 work-bonus service
   -- fraction P = (H/U) x R, with each year's dated monthly tables.
@@ -488,6 +496,9 @@ def compute (o : Opts) (c : Canon) : Out :=
       else if pairNineTwentyThreeFifths then
         (if i == 0 then onssYearDeclaredService w P 9 20
          else onssYearDeclaredService w P 3 5)
+      else if pairThirtyEightHalf then
+        (if i == 0 then onssYearDeclaredService w P 19 50
+         else onssYearDeclaredService w P 1 2)
       else if halfTimeAll then onssYearHalfTime w P
       else onssYear w P
     let ba := if oneThird || highReference then 0 else ba0

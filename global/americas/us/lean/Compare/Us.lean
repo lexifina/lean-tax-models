@@ -62,7 +62,9 @@ above the § 107 exclusion. Without the optional inputs: `wages`. -/
 -- 26 U.S.C. §§ 415(a)(1)(B), 415(c)(1)(B), 402(b)(1), 83(a), 3121(a)(5)(A); 26 CFR § 1.415(c)-2(c)(1): employer DC allocations with zero participant compensation exceed the 100%-of-compensation limit and are includible under § 402(b)(1) and FICA wages under § 3121(a)
 def nonexemptPlanPay (a : Adult) (law : Nat := 0) : Int :=
   let se := a.selfEmployment + a.x.guaranteedPayments + (if a.x.limitedPartner then 0 else a.x.partnershipShare)
-  let comp := a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law + se
+  -- 26 CFR § 1.415(c)-2(c)(2): unpaid nonqualified deferred compensation (§ 457A) is excluded from § 415(c)(3) compensation
+  let s83 := Compare.Extra.section83Income a.x law - (if Compare.Extra.preLaw law 2009 then 0 else Compare.Extra.pos a.x.deferredCompNonqualifiedEntity)
+  let comp := a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance + s83 + se
   if a.x.employerPlanContributions > 0 && comp ≤ 0 then Compare.Extra.pos a.x.employerPlanContributions else 0
 
 def boxWages (a : Adult) (law : Nat := 0) : Int :=
@@ -234,7 +236,9 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
         + (if q.x.nondeductibleIraContribution > 0 then Compare.Extra.pos (trad - lim) else 0)
         + Compare.Extra.hsaExcess p q.age q.x) 0
   let excise := roundDollar (6 * excess) 100
+  -- 26 U.S.C. §§ 72(t)(1), (2)(A)(i), 408(d)(1): 10% additional tax on taxable traditional IRA distributions before age 59 1/2
   let hsaAdd := x.people.foldl (fun a q => a + Compare.Extra.hsaAdditionalTax q.age q.x
+    + roundDollar (10 * (if q.age < 60 then Compare.Extra.pos q.x.iraDistributions else 0)) 100
     + roundDollar (25 * Compare.Extra.rmdShortfall q.x x.x.law) 100) 0
   let u := min (Compare.Extra.pos x.x.unrecaptured1250Gain) (Compare.Extra.pos x.h.longTermGains)
   let ncg := B.netCapitalGain x.h

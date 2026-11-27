@@ -203,16 +203,23 @@ def withLaw (g : CanonGlobal) (r : Json) : Json :=
 def recBefore (r : Json) (x : String) : Bool := decide (strField r "lawAsOf" "9999-12-31" < x)
 def disposalsJ (g : CanonGlobal) : List Json := (arr (g.raw.getObjValD "disposals")).map (withLaw g)
 
-/-- ITA s. 7 (1) benefit and the s. 110 (1) (d) / (d.1) deduction (one half): the exercise price not below the share's
-value at grant (d) (ii), or CCPC shares held two years (d.1); s. 110.11: no deduction on the benefit from securities
-above the $200,000 vesting limit of a large non-CCPC employer (`stockOptionNonQualified`); s. 7 (1.1): CCPC options taxed
-when the shares are sold. Returns (inclusion, deduction) in dollars. -/
+/-- ITA ss. 7(1), 110(1)(d)(i.1),(ii),(d.1), 110.11, held official I-3.3.txt
+current 2026-10-29, SHA256 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e:
+"an amount equal to 1/2 of the amount of the benefit" applies only when the
+security and grant-price or CCPC holding conditions hold. The ordinary branch
+checks the explicit fair-market-value grant-price flag; the CCPC branch checks
+sale and at least 24 months ("within two years" is excluded in (d.1)(ii)).
+`stockOptionDeductionConditionsMet` declares the other applicable prescribed-share,
+arm's-length, agreement, and employer facts. Missing declarations give no deduction.
+The non-qualified portion has no deduction; s.7(1.1) defers the CCPC inclusion
+until sale. These conditions apply to both 2025 and 2026. -/
 def stockOption (a : Json) : Int × Int :=
   let b := pos (intField a "stockOptionBenefit")
   let ccpc := boolField a "stockOptionCcpc"
   let incl := if ccpc && !boolField a "stockOptionSharesSold" then 0 else b
   let nq := min incl (pos (intField a "stockOptionNonQualified"))
-  let ok := boolField a "stockOptionPriceAtFmv" true || (ccpc && intField a "stockOptionHeldMonths" 0 ≥ 24)
+  let ok := boolField a "stockOptionDeductionConditionsMet" &&
+    (boolField a "stockOptionPriceAtFmv" || (ccpc && intField a "stockOptionHeldMonths" 0 ≥ 24))
   (incl, if ok then divR .down (incl - nq) 2 else 0)
 
 /-- ITA s. 146.6: FHSA contributions deductible up to the participation room ($8,000 a year plus up to $8,000 carried
@@ -625,6 +632,11 @@ def wrapFam (f : Family) : Family :=
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   []
+  -- ITA s.110(1)(d)(i.1),(ii),(d.1): missing qualifying facts cannot establish the half deduction.
+  ++ when ((adultsOf g.household).any (fun a => intField a "stockOptionBenefit" > 0 &&
+      (!has a "stockOptionDeductionConditionsMet" ||
+       (!has a "stockOptionPriceAtFmv" && !(boolField a "stockOptionCcpc" && has a "stockOptionHeldMonths")))) )
+    "Stock option deduction unpriced without explicit s. 110(1)(d)/(d.1) conditions and grant-price or CCPC holding facts; taxable benefit included, deduction not inferred (incomplete)"
   ++ when (g.household.adults.length != 1 && (adultsOf g.household).any (fun a => boolField a "gisEligible")) "GIS for couples not modelled (incomplete)"
   ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
       (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isNone))

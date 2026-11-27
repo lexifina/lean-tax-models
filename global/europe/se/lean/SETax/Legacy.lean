@@ -59,7 +59,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       ++ "(SAL 3 kap. 15-16 §§), periodiseringsfond, expansionsfond, räntefördelning not modelled"] else [])
     ++ (if c.children.any (fun k => k.age ≥ 16) then ["children 16+: förlängt barnbidrag and studiebidrag "
       ++ "(CSN) not modelled"] else [])
-    ++ (if c.year < 2025 then ["2022-2024: begravningsavgift at the 2025 Stockholm rate (not sourced); the 65/66+ "
+    ++ (if c.year < 2025 then ["2022-2024: the 65/66+ "
       ++ "jobbskatteavdrag and förhöjt grundavdrag use the 2025 formulas; egenavgift rates as 2025"] else [])
     ++ ["kyrkoavgift (church members only) not included", "ISK/KF schablon, fastighetsavgift, RUT/ROT, "
       ++ "sjukersättning, sjöinkomst not modelled"]
@@ -77,7 +77,8 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       Out.d "creditsPensionJobbForvarv" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv)),
       Out.d "creditsAll" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv + r.used.underskott
         + r.used.gava + r.used.temporary)),
-      Out.d "kommunBp" p.kommun, Out.d "begravningBp" p.begravning,
+      Out.d "kommunBp" p.kommun,
+      ("begravningBp", match p.begravning100k with | some r => Json.num ⟨r, 1⟩ | none => toJson p.begravning),
       Out.dStr "region" (if p.kommun = 3060 then "Stockholm (0180)" else "custom municipal rate"),
       Out.dStr "creditOrder" (if stateFirst then "state first" else "municipal first"),
       Out.d "publicServiceAvgiftNotCounted" (if oecd then psFee else 0),

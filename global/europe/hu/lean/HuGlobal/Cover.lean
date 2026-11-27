@@ -75,8 +75,8 @@ def kataFullTimeUnsupported (g : CanonGlobal) : List String :=
 /-- Kata tv. § 5 (1) g): a company-paid non-taxi receipt ends KATA;
 ordinary replacement liabilities need booked income and payment timing. -/
 def kataCompanyUnsupported (g : CanonGlobal) : List String :=
-  if (adultsOf g).any (fun a => has a "kataRevenue" &&
-      strField a "huRegime" "" == "" && boolField a "kataBusinessClients" &&
+  if (adultsOf g).any (fun a => (has a "kataRevenue" || strField a "huRegime" "" == "kata") &&
+      strField a "huRegime" "" != "ordinary" && boolField a "kataBusinessClients" &&
       !(boolField a "huKataTaxi493211") &&
       !(boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01")) then
     ["KATA ended before an asserted non-taxi company-payer receipt; ordinary business income, contributions and earlier KATA months need separate facts"]

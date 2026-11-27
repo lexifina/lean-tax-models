@@ -89,16 +89,16 @@ the parameters of IL as amended for each year. Municipal rates: SCB OE0101 Kommu
 * Grundavdrag (63 kap.), allmän pensionsavgift and skattereduktion för förvärvsinkomst: same rules as 2025 in all
   three descriptions (pbb-based amounts).
 * Stockholm (0180): 29,82 % (2022, 2023), 30,36 % (2024); whole country (00): 32,24 % (2022, 2023), 32,37 % (2024).
-* Begravningsavgift Stockholm 2022-2024: not sourced; the 2025 rate 0,07 % is used (stated in `unsupported`).
+* Begravningslagen 9 kap. 3–4 §§: Stockholms stad, Kommunalskatten (updated 2026-04-08), 2022–2024 0,065 kr per 100 kr; 2025–2026 0,07 kr.
 * Barnbidrag (SFB 15 kap. 3, 8 §§): 1 250 kr and the flerbarnstillägg amounts as 2025 (unchanged text). -/
 def p2022 : Params :=
-  { year := 2022, pbb := 48300, ibb := 71000, skiktgrans := 540700, kommun := 2982, psCapIbbMilli := 1870,
+  { year := 2022, begravning100k := some 65, pbb := 48300, ibb := 71000, skiktgrans := 540700, kommun := 2982, psCapIbbMilli := 1870,
     jsaMidK := 1812, jsaRate := 1280, jsaTopK := 2432, oldAge := 66, jsaPhaseOut := true }
 def p2023 : Params :=
-  { year := 2023, pbb := 52500, ibb := 74300, skiktgrans := 598500, kommun := 2982, psCapIbbMilli := 1750,
+  { year := 2023, begravning100k := some 65, pbb := 52500, ibb := 74300, skiktgrans := 598500, kommun := 2982, psCapIbbMilli := 1750,
     jsaMidK := 1812, jsaRate := 1280, jsaTopK := 2432, oldAge := 66, jsaPhaseOut := true }
 def p2024 : Params :=
-  { year := 2024, pbb := 57300, ibb := 76200, skiktgrans := 598500, kommun := 3036, psCapIbbMilli := 1600,
+  { year := 2024, begravning100k := some 65, pbb := 57300, ibb := 76200, skiktgrans := 598500, kommun := 3036, psCapIbbMilli := 1600,
     jsaMidK := 1813, jsaRate := 1643, jsaTopK := 2608, oldAge := 67, jsaPhaseOut := true }
 
 /-- The year's parameters; with the OECD convention the national average rate and no begravningsavgift. -/
@@ -112,7 +112,7 @@ def yearParams (base : Params) (y : Nat) : Params :=
   -- 2025; public service-avgift Lag 2025:986 5 kap.: 1 %, cap 1,42 x ibb (RESEARCH_ERRATA se).
   if y = 2026 then { base with year := 2026, pbb := 59200, ibb := 83400, skiktgrans := 643000, kommun := (if base.oecdConv then 3238 else 3055), psCapIbbMilli := 1420 }
   else if y ≥ 2025 then base
-  else if base.oecdConv then { q with kommun := (if y = 2024 then 3237 else 3224), begravning := 0, oecdConv := true }
+  else if base.oecdConv then { q with kommun := (if y = 2024 then 3237 else 3224), begravning := 0, begravning100k := none, oecdConv := true }
   else q
 
 /-! ## Allmän pensionsavgift: lag (1994:1744) -/

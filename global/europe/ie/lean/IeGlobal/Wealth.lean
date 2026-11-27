@@ -93,17 +93,63 @@ def catCharges2026 (g : CanonGlobal) : List Charge :=
           (if parentA then "CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii), paras. 3-4 (on/after 7 Oct 2026, Revenue.ie cat-thresholds.aspx 7 Oct 2026: parent absolute inheritance Group A EUR 420,000, 33 %); ss. 69-71"
            else "CATCA 2003 Sch. 2 Part 1 paras. 1, 3, 4 (on/after 7 Oct 2026, Revenue.ie cat-thresholds.aspx 7 Oct 2026: A 420 000, B 44 000, C 22 000; 33 %); ss. 69-71"))
 
+/-- CATCA2003 Sch.2 Part1 para.5: same-day acquisitions in one threshold group
+by one donee "shall count as one", with tax apportioned by taxable value.
+This route covers complete same-day records with no earlier group history. The
+existing prior-record route remains for other cases. CATCA69: "the first EUR3,000"
+per disponer per calendar year (Revenue small-gift-exemption, published12June2025).
+Absent disponerId, each record declares a distinct disponer, as in the existing input.
+An explicit shared disponerId shares the small-gift exemption in this same-day batch. -/
+def aggregateSameDay (g : CanonGlobal) (cs : List Charge) : List Charge :=
+  let raws := arrField g.raw "transfers"
+  let rawAt (i : Nat) := raws.getD i Lean.Json.null
+  let day (i : Nat) := strField (rawAt i) "date" (strField g.raw "date")
+  let group (t : Transfer) (i : Nat) :=
+    if t.kind == .inheritance && t.relation == .parent && !boolField (rawAt i) "limitedInterest"
+    then 0 else groupOf t.relation
+  cs.zipIdx.map fun (c, i) =>
+    match g.transfers[i]? with
+    | none => c
+    | some t =>
+      if (day i).length < 10 || cat.exemptRelations.contains t.relation then c else
+      let members := g.transfers.zipIdx.filter fun (u, j) =>
+        u.person == t.person && day j == day i && group u j == group t i &&
+        !cat.exemptRelations.contains u.relation
+      if members.length < 2 || !(members.all (fun (u, _) => u.prior.isEmpty)) then c else
+      let netOf (p : Transfer × Nat) : Int :=
+        let (u, j) := p
+        let value := pos u.statutoryValue
+        if u.kind != .gift then value else
+        let donor := strField (rawAt j) "disponerId"
+        let used := if donor == "" then 0 else isum ((members.filter (fun (v, k) =>
+          k < j && v.kind == .gift && strField (rawAt k) "disponerId" == donor)).map
+          (fun (v, _) => pos v.statutoryValue))
+        pos (value - pos (3000 - used))
+      let totalValue := isum (members.map netOf)
+      let base := if g.year >= 2026 then
+        (if isPreOct72026 g (rawAt i) then cat2026PreOct else cat2026) else cat
+      let cls := (base.classes[group t i]?).getD default
+      let totalTax := cls.tax (pos (totalValue - cls.allowance))
+      let before := isum ((members.filter (fun (_, j) => j < i)).map netOf)
+      let value := netOf (t, i)
+      -- Cumulative proportional allocation preserves the aggregate whole-euro tax.
+      let due := if totalValue <= 0 then 0 else
+        totalTax * (before + value) / totalValue - totalTax * before / totalValue
+      charge .estate c.tax t.statutoryValue (fun _ => value) (fun _ => due)
+        (event := c.event)
+        (statute := c.statute ++ "; Sch.2 Part1 para.5: same-day same-group acquisitions aggregated per donee; s.69 small-gift exemption per disponer")
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 capital acquisitions tax", covers := [.estate],
      run := fun args g prev =>
-       catCharges g }]
+       aggregateSameDay g (catCharges g) }]
 
 set_option linter.unusedVariables false in
 def families2026 : List Family :=
   [{ name := "4300 capital acquisitions tax", covers := [.estate],
      run := fun args g prev =>
-       catCharges2026 g }]
+       aggregateSameDay g (catCharges2026 g) }]
 
 def absent : List Absent :=
   [{ oecd := .wealth, why := "net wealth tax on individuals: none" }]
@@ -112,7 +158,7 @@ def notes : List String := ["IE 4300: CAT from Revenue Notes for Guidance (FA 20
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.transfers.isEmpty then [(if (arrField g.raw "transfers").toList.any (fun j => intField j "qualifyingHomeValue" > 0) then
+  (if !g.transfers.isEmpty then ["4300 CAT: dated same-day same-group acquisitions with no earlier group history aggregate per person. Absent disponerId declares distinct donors; a shared disponerId shares the EUR3000 exemption within that same-day batch. Earlier dates and nonempty prior histories retain the separate-record route; a complete annual/group history remains required.", (if (arrField g.raw "transfers").toList.any (fun j => intField j "qualifyingHomeValue" > 0) then
     "4300 CAT: aggregation covers prior benefits from the same disponer only (the Act aggregates all benefits within the group since 5.12.1991); parent inheritance treated as absolute and taken on the child's death (Group A) unless limitedInterest=true; reliefs (agricultural, business; dwelling-house s. 86 requires qualifyingHomeValue), charities (s. 76), the s. 69 exemption applied once per gift"
     else "4300 CAT: aggregation covers prior benefits from the same disponer only (the Act aggregates all benefits within the group since 5.12.1991); parent inheritance treated as absolute and taken on the child's death (Group A) unless limitedInterest=true; reliefs (agricultural, business, dwelling-house s. 86), charities (s. 76), the s. 69 exemption applied once per gift") ] else [])
 

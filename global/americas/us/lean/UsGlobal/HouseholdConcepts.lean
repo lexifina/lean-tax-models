@@ -556,12 +556,12 @@ def rules25 : List Rule := [
   { key := "employerHousingValue", who := .adult, name := "Lodging provided by the employer",
     statute := "26 U.S.C. § 61 (a) (1), Treas. Reg. § 1.61-21 (b) (fair market value is wages), § 3121 (a); § 119 (lodging on the business premises as a condition of employment excluded, not applied); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (interest)",
-    statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "interest")), acts := [.add "interest" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (dividends)",
-    statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome" - pos (num h "interest"))) (pos (num h "dividends")), acts := [.add "dividends" .income] },
+  -- IRC 61(a)(4),(7), 408A(a), 408(e)(1): separate income retained inside an exempt IRA
+  -- does not reduce the household's ordinary bank interest or dividends (2025 and 2026).
+  -- IRC 408A(d)(1) excludes a qualified distribution itself, not unrelated outside income.
+  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising inside an exempt individual retirement account",
+    statute := "26 U.S.C. §§ 408A(a), 408(e)(1) (account exempt from taxation), 408A(d)(1) (qualified distribution not includible); §§ 61(a)(4),(7) (separate interest and dividends remain gross income)",
+    taxable := fun _ _ => 0, acts := [] },
   { key := "taxFavouredAccountContribution", who := .adult, name := "Individual contribution to a health savings account",
     statute := "26 U.S.C. § 223(a), (b) (own cash contribution of an eligible individual deductible within monthly limits); IRS Publication 969 (2025)",
     taxable := fun a _ => pos (num a "taxFavouredAccountContribution"), acts := [.copy "hsaContributions"] } ]
