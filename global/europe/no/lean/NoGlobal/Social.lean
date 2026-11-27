@@ -81,6 +81,17 @@ private def privateHomePayExempt (g : CanonGlobal) : Bool :=
     let represented := (g.household.adults.map fun adult => pos adult.wages).foldl (· + ·) 0
     0 < annual && represented <= annual && annual <= 60000
 
+private def charitableEmployeeAnnualPay (adult : Lean.Json) : Int :=
+  intField adult "noCharitableEmployeeAnnualPay"
+
+private def charitableEmployerEligible (g : CanonGlobal) (adults : Array Lean.Json) : Bool :=
+  if (g.year != 2025 && g.year != 2026) ||
+      (g.raw.getObjValAs? Int "noPrivateHomeEmployerAnnualPay").toOption.isSome then false else
+  let annual := intField g.raw "noCharitableEmployerAnnualPayroll"
+  let represented := (g.household.adults.zipIdx.map fun (adult, idx) =>
+    max (pos adult.wages) (charitableEmployeeAnnualPay (adults[idx]?.getD Lean.Json.null))).foldl (· + ·) 0
+  0 < annual && represented <= annual && annual <= 800000
+
 /-- Both years' § 3(1): «Sone Ia: 14,1 pst., men likevel 10,6 pst. så lenge
 differansen … ikke overstiger grensene». On a single employer's declared base,
 subtract the rate difference up to the aid left, then round once to whole NOK. -/
@@ -99,14 +110,18 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   let declared := hasDeclaredEmployerScope g
   let homePayExempt := privateHomePayExempt g
   let adults := arrField g.household.raw "adults"
+  let charitableEmployer := charitableEmployerEligible g adults
   let bases := g.household.adults.zipIdx.map fun (adult, idx) =>
     let rawAdult := adults[idx]?.getD Lean.Json.null
     let wages := pos adult.wages
     let refund := qualifyingPayRefund g.year rawAdult wages
     let pension := if declared then
       pos (intField rawAdult "employerPensionContribution") else 0
-    let cashBase := if homePayExempt then 0 else wages - refund
-    (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !homePayExempt))
+    let annual := charitableEmployeeAnnualPay rawAdult
+    let cashExempt : Bool := homePayExempt ||
+      (charitableEmployer && decide (0 < annual && wages <= annual && annual <= 80000))
+    let cashBase := if cashExempt then 0 else wages - refund
+    (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt))
   if let some remaining := zoneIaAid g then
     let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0
     if base > 0 then
