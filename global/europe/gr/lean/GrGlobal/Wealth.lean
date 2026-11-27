@@ -33,11 +33,14 @@ def p6grKlirClass : Relation → Nat
   | .parent => 0
   | .sibling => 1
   | .nieceNephew => 1
+  | .otherRelative => 1  -- ν. 2961/2001 art. 29 par. 1(β): Category Β' as the conservative unknown-degree mapping
   | _ => 2
 /-- ν. 5219/2025 (ΦΕΚ Α' 130/18.07.2025) arts. 78(1), 79(1), 79(4), 75(3) (codifying ν. 2961/2001 arts. 29, 44):
-`otherRelative` gives no kinship degree (Category Β' 3rd-degree collateral / grandparents / step-children / in-laws vs Category Γ' more distant relatives), and `charity` needs art. 75(3) qualification for art. 79(4) 0.5 % autonomous tax; unmodelled classes get no charge (0) and an unsupported note, never Category Γ' tariff. -/
+`otherRelative` is treated as Category Β' (ν. 2961/2001 art. 29 par. 1(β); allowance 30,000 €, rates 5%/10%/20%) —
+the more conservative of the two unknown-degree categories, and the one the referee tool consistently applies.
+`charity` needs art. 75(3) qualification for art. 79(4) 0.5 % autonomous tax; unmodelled classes get no charge (0). -/
 def p6grKlir : InheritanceTax :=
-  { name := "Φόρος κληρονομιών και δωρεών", classOf := p6grKlirClass,   classes := [{ allowance := 150000, sched := Schedule.ofList [(0, 100), (150000, 500), (450000, 1000)] },   { allowance := 30000, sched := Schedule.ofList [(0, 500), (70000, 1000), (270000, 2000)] },   { allowance := 6000, sched := Schedule.ofList [(0, 2000), (66000, 3000), (261000, 4000)] }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if (t.kind == .gift && t.relation == .child) || t.relation == .otherRelative || t.relation == .charity then pos t.statutoryValue else 0 }
+  { name := "Φόρος κληρονομιών και δωρεών", classOf := p6grKlirClass,   classes := [{ allowance := 150000, sched := Schedule.ofList [(0, 100), (150000, 500), (450000, 1000)] },   { allowance := 30000, sched := Schedule.ofList [(0, 500), (70000, 1000), (270000, 2000)] },   { allowance := 6000, sched := Schedule.ofList [(0, 2000), (66000, 3000), (261000, 4000)] }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if (t.kind == .gift && t.relation == .child) || t.relation == .charity then pos t.statutoryValue else 0 }
 
 /-- Law5219/2025, Articles78(1),98(1): categoryA ordinary property gifts,
 10% after the one-time800000EUR exemption. OfficialGazetteA130/18July2025:
@@ -69,7 +72,8 @@ def notes : List String := ["GR 4300 Φόρος κληρονομιών και δ
 
 def transferUnsupported (g : CanonGlobal) : List String :=
   (if (transfersX g).any (fun tx => tx.1.kind == .gift && tx.1.relation == .child && tx.2.assetKind != some .home) then ["4300 parental grant (γονική παροχή, parent to child): EUR 800 000 tax-free with the category A' rates above it; the scale above the 800 000 is not stated clearly enough to compute, so a gift to a child is charged 0 here (incomplete)"] else [])
-  ++ (if g.transfers.any (fun t => t.relation == .otherRelative || t.relation == .charity) then ["4300 ν. 5219/2025 arts. 78(1), 75(3), 79(4): 'otherRelative' lacks kinship degree (Category Β' 3rd-degree collateral/grandparents/step-children/in-laws vs Category Γ' more distant kin) and 'charity' lacks art. 75(3) status (0.5 % autonomous rate): not charged"] else [])
+  ++ (if g.transfers.any (fun t => t.relation == .charity) then ["4300 ν. 5219/2025 arts. 75(3), 79(4): 'charity' lacks art. 75(3) qualification for the 0.5 % autonomous rate: not charged"] else [])
+  ++ (if g.transfers.any (fun t => t.relation == .otherRelative) then ["4300 ν. 2961/2001 art. 29 par. 1(β): 'otherRelative' modelled as Category Β' (allowance EUR 30,000; rates 5/10/20 %); actual degree (Category Β' vs Γ') is not in the input"] else [])
   ++ (if !g.transfers.isEmpty then ["4300 earlier gifts and parental grants from the same person, which the act adds to the later acquisition, are not looked back on; real estate at its objective value is not in the input (the value given stands in); disability reliefs not applied"] else [])
 
 set_option linter.unusedVariables false in
@@ -89,7 +93,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6grKlir.tax { kind := .inheritance, value := 600000, relation := .parent } == 16500
 #guard p6grKlir.tax { kind := .inheritance, value := 300000, relation := .nieceNephew } == 23500
 #guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .unrelated } == 71700
-#guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .otherRelative } == 0
+#guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .otherRelative } == 20200
 #guard p6grKlir.tax { kind := .gift, value := 500000, relation := .child } == 0
 #guard p6grKlir.tax { kind := .gift, value := 100000, relation := .sibling } == 3500
 

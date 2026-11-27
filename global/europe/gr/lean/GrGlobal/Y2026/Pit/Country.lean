@@ -117,7 +117,13 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "art5GExempt_cents" (s (·.exempt5G)), Out.d "dependants" kids, Out.d "year" year,
      Out.d "benefitIncome_cents" fam, Out.d "benefitParents" parents]
     ++ (ks.zipIdx.map fun (k, i) => Out.d s!"mainTax{i+1}_cents" k.mainTax)
-  Out.make c "GR" "EUR" (s Calc.incomeTax) (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
+  -- Convention (--euromod, ΚΦΕ art. 16/art. 67 par. 4): EUROMOD pools the art. 16 household credit against the
+  -- household's combined tax for married couples (the joint return pools both spouses' remaining credits).
+  let incomeTaxFinal :=
+    if args.contains "--euromod" && c.isCouple && c.married then
+      TaxKernel.pos (s (·.taxScale) - min (s (·.creditFull)) (s (·.taxScale)))
+    else s Calc.incomeTax
+  Out.make c "GR" "EUR" incomeTaxFinal (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
     (employeeSocial := s (·.efka)) (benefits := ben) (detail := detail)
     (unsupported := ["self-employed EFKA contributions (fixed monthly categories, ν. 4387/2016 art. 39)",
       "presumptive living-expense income (τεκμήρια, arts. 31-34)", "art. 28Α minimum unless gr_minWageMonthly given",

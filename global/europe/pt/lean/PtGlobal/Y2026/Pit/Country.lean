@@ -35,7 +35,9 @@ def units (c : Canon) (args : List String) : List String :=
 def englobFrom (args : List String) (c : Canon) : List Englob :=
   if args.contains "--no-englobamento" then [{}] else
     let capital := boolField c.raw "pt_englobCapital"  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
-    englobOptions.filter fun election => election.capital == capital
+    let rent := boolField c.raw "pt_englobRent"  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção dos respetivos titulares”.
+    let useRentElection := c.year == 2025 || c.year == 2026
+    englobOptions.filter fun election => election.capital == capital && (!useRentElection || election.rent == rent)
 
 def out (args : List String) (c : Canon) : Out :=
   -- `--start-of-year` (Eurostat earn_net ESMS 3.4): the tax parameters in force on 1 January; for 2025 the art. 68

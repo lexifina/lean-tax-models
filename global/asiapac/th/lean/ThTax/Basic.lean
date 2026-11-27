@@ -229,7 +229,8 @@ def out (c : Canon) : Out :=
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c) intr
       (c.bool? "thInterestSeparateElection")
-    (t, pos net)
+    -- Code48(1): explicit inclusion also reports the interest in net assessable income.
+    (t, pos (if (c.bool? "thInterestSeparateElection") == some false then net + intr else net))
   let rs := (c.adults.zip idx).map fun (a, i) => person a i
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),

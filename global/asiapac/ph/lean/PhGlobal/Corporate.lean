@@ -66,7 +66,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 250
 #guard (whtFor { flags := ["qualifiedDividendCredit"] }).amount { kind := .dividend, amount := 1000, toCompany := true } == 150
-#guard wht.amount { kind := .interest, amount := 1000, toCompany := true } == 200
+#guard wht.amount { kind := .interest, amount := 1000, toCompany := true } == 250 -- NIRC s. 28 (B) (1) 25 %
 #guard wht.amount { kind := .royalty, amount := 1000, toCompany := true } == 250
 #guard wht.amount { kind := .services, amount := 1000, toCompany := true } == 250
 #guard wht.amount { kind := .interest, amount := 1000, toCompany := false } == 250
