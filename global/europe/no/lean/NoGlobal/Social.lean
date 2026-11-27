@@ -46,10 +46,11 @@ is no declared financial activity. Excluded payroll is the clearly separated
 non-economic portion under§2(4), with applicable23-2exemptions already removed.
 Additional base is reportable non-wage remuneration/pension contributions.
 All household wages are attributed to one employer with the declared profile. -/
-def financial2025 (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 then [] else
+def financialCharges (year rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
+  if g.year != year then [] else
   let share := (g.raw.getObjValAs? Int "noFinancialPayrollShareBp").toOption.getD 0
-  let vatShare := (g.raw.getObjValAs? Int "noFinancialVatPayrollShareBp").toOption.getD 0
+  let vatShare := (g.raw.getObjValAs? Int "noFinancialVatPayrollShareBp").toOption.getD
+    (if year == 2025 then 0 else -1)
   if share < 3000 || share > 10000 || vatShare < 0 || vatShare > 7000 then [] else
   let wages := if g.entity == .company then pos g.company.payroll
     else (g.household.adults.map (fun a => pos a.wages)).foldl (· + ·) 0
@@ -58,13 +59,21 @@ def financial2025 (g : CanonGlobal) : List Charge :=
   let base := pos (wages + additional - excluded)
   if base <= 0 then [] else
   [charge .payroll "Finansskatt på lønn" base id
-    (fun b => divR .down (500 * b) BP) (event := "payroll")
+    (fun amount => divR .down (rateBp * amount) BP) (event := "payroll")
     (bearer := if g.entity == .company then .entity else .employer)
-    (statute := "Folketrygdloven23-2a; FOR2024-12-13-3205§§1-3:5%; sectionK share>=30%, VAT-financial share<=70%; declared separated non-economic base")]
+    (statute := statute)]
+
+def financialFamily (year rateBp : Int) (statute : String) : Family :=
+  { name := "3000 Finansskatt på lønn", covers := [.payroll],
+    run := fun _ g _ => financialCharges year rateBp statute g }
 
 def financialFamily2025 : Family :=
-  { name := "3000 Finansskatt på lønn", covers := [.payroll],
-    run := fun _ g _ => financial2025 g }
+  financialFamily 2025 500
+    "Folketrygdloven23-2a; FOR2024-12-13-3205§§1-3:5%; sectionK share>=30%, VAT-financial share<=70%; declared separated non-economic base"
+
+def financialFamily2026 : Family :=
+  financialFamily 2026 500
+    "Folketrygdloven § 23-2 a; FOR-2025-12-18-2749 §§ 1–3, § 1 amended by FOR-2026-06-19-1245 from 19 June 2026: 5%; declared financial share ≥30%, VAT-liable financial share ≤70%"
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -83,6 +92,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household then ["zone I (Oslo) taken; other zones lower"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 then ["Financial payroll5% uses declared noFinancialPayrollShareBp (sectionK/total wages) and noFinancialVatPayrollShareBp (VAT-liable financial/all financial wages). Ratios refer to the elected prior-year/January/first-full-month period under2025decree2, not current annual wages. Defaults represent no declared financial activity. noFinancialAdditionalBase supplies positive reportable base beyond wages; noFinancialExcludedPayroll supplies the legally excluded amount, including clearly separated non-economic payroll. Ordinary insured employment only; special23-2exemptions need final base facts. Household wages share one employer/profile. Whole-NOK annual down-rounding is an interface approximation. Financial-sector25%CIT remains outside this payroll family."] else [])
+  ++ (if g.year == 2026 && 0 < (g.raw.getObjValAs? Int "noFinancialPayrollShareBp").toOption.getD 0 then
+    ["Financial payroll requires both declared statutory shares for the employer's § 2 reference period (preceding year, January 2026 or the first full reportable month). Classify the activity under section K before 19 June 2026 and section L from that date; the model does not classify or split activities by date. noFinancialAdditionalBase and noFinancialExcludedPayroll declare the reportable addition and lawful exclusions, including separately accounted non-economic payroll. Household wages use one employer profile; whole-NOK annual down-rounding is approximate."] else [])
 
 #guard c0.amount 50000 == 7050
 #guard c0.amount 200000 == 28200

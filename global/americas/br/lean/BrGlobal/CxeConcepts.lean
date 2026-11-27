@@ -122,6 +122,8 @@ structure Don where
   withPayroll : Bool := false
   capAbs : Int := -1
   either : Bool := false
+  /-- Share of the statutory base reduction retained (bp; 10000 = 100 %, 9000 = 90 % per LC 224/2025 art. 4º § 4º III). -/
+  deductShareBp : Int := 10000
   extraBp : Int := 0
   creditBp : Int := 0
   creditBaseCapProfitBp : Int := -1
@@ -256,7 +258,8 @@ def donParts (r : Don) (co : Json) (base0 : Int) : Int × Int × Int :=
   let cs := [if r.capProfitBp < 0 then -1 else bpOf inc r.capProfitBp,
              if r.capTurnoverBp < 0 then -1 else bpOf turn r.capTurnoverBp, r.capAbs]
   let allowed0 := match capOf r.either cs with | some c => min d c | none => d
-  let allowed := if r.floorProfitBp < 0 then allowed0 else pos (allowed0 - bpOf inc r.floorProfitBp)
+  let allowed1 := if r.floorProfitBp < 0 then allowed0 else pos (allowed0 - bpOf inc r.floorProfitBp)
+  let allowed := if r.deductShareBp == 10000 then allowed1 else bpOf allowed1 r.deductShareBp
   (allowed, d - allowed, bpOf allowed r.extraBp)
 
 /-- (exempt, added back, dividends taken out of the model's own participation rule) -/
@@ -383,7 +386,20 @@ def wrapF (p : P) (f : Family) : Family :=
   { f with run := fun args g prev =>
       if actsOn p g then
         if (turnOn p g).isSome then (f.run args g prev).filter (fun c => !isCit c)
-        else f.run args (adj p g) prev
+        else
+          -- LC 224/2025 art. 14 I "a" & III (DOU 26.12.2025 Edição extra): art. 4º § 4º III 90 % limit
+          -- applies to IRPJ from 1 Jan 2026 (art. 14 III) and to CSLL from 1 Apr 2026 (art. 14 I "a",
+          -- CF art. 150 III "c" / art. 195 § 6º anterioridade nonagesimal).
+          let d := strField g.raw "date"
+          let q1CsllFull := g.year == 2026 && d != "" && decide (d < "2026-04-01") && f.name == "1200 IRPJ"
+            && has (coJ g) "charitableDonations"
+            && (match p.don with | some r => r.deductShareBp != 10000 | none => false)
+          if q1CsllFull then
+            let pFull := { p with don := p.don.map (fun r => { r with deductShareBp := 10000 }) }
+            let csIrpj := (f.run args (adj p g) prev).filter (fun c => c.tax != "CSLL")
+            let csCsll := (f.run args (adj pFull g) prev).filter (fun c => c.tax == "CSLL")
+            csIrpj ++ csCsll
+          else f.run args (adj p g) prev
       else f.run args g prev }
 
 def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
@@ -459,17 +475,23 @@ def params : P :=
     reit := some { minDistBp := 9500, statute := "Lei 8.668/1993 art. 10 (FII: at least 95 % of profits distributed every six months; exempt)" },
     don := some { capProfitBp := 200, statute := "Lei 9.249/1995 art. 13 § 2 III (donations up to 2 % of the operating profit)" } }
 
-/-- the 2026 key -/
+/-- the 2026 key: LC 224/2025 art. 4º §§ 1º III, 2º I, 4º III & art. 14 I "a", III
+(held Planalto copy wb20261019021555_lcp224.htm, DOU 26.12.2025 Edição extra, SHA-256 9089eb69...):
+"redução de base de cálculo: aplicação de 90% (noventa por cento) da redução da base de cálculo
+prevista na legislação específica do benefício" (IRPJ from 1 Jan 2026; CSLL from 1 Apr 2026). -/
 def params26 : P :=
   { flagAlias := [("turnoverRegime", "lucroPresumido")],
     rd := some { extra := [((-1), 6000)], statute := "Lei 11.196/2005 art. 19 (60 % of R&D expenditure excluded from the IRPJ and CSLL bases)" },
     reit := some { minDistBp := 9500, statute := "Lei 8.668/1993 art. 10 (FII: at least 95 % of profits distributed every six months; exempt)" },
-    don := some { capProfitBp := 200, statute := "Lei 9.249/1995 art. 13 § 2 III (donations up to 2 % of the operating profit)" } }
+    don := some { capProfitBp := 200, deductShareBp := 9000, statute := "Lei 9.249/1995 art. 13 § 2º III (donations up to 2 % of operating profit) and LC 224/2025 art. 4º §§ 1º III, 2º I, 4º III & art. 14 I a, III (90 % of the base reduction in 2026; IRPJ from 1 Jan 2026, CSLL from 1 Apr 2026)" } }
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
 
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"rdSpend\":2240000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 1344000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 5600000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"charitableDonations\":840000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 711200 | .error _ => false) | .error _ => false)
+-- LC 224/2025 art. 4º § 4º III (2026): 90 % of Lei 9.249/1995 art. 13 § 2º III base reduction (both above and below 2 % cap)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"charitableDonations\":840000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 724080 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"charitableDonations\":100000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 10000 | .error _ => false) | .error _ => false)
 
 end BrGlobal.CxeConcepts

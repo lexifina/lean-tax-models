@@ -87,21 +87,25 @@ receipt basis and are net of documented costs. Do not infer months from the annu
 dividend total, or assess this isolated profile on mixed contributions. -/
 def dividendRentierCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   let h := g.household
-  let some year := m.year.toNat? | []
-  if year != 2025 && year != 2026 then [] else
-  let [adult] := h.adults | []
-  if adult.wages != 0 || adult.selfEmployment != 0 || adult.pension != 0 || h.interest != 0 ||
-      h.rentalIncome != 0 || h.capitalGains != 0 || !g.incomes.isEmpty then [] else
-  let .ok values := (g.raw.getObjVal? "coDividendRentierMonthlyNet").bind Json.getArr? | []
-  let .ok months := values.toList.mapM Json.getInt? | []
-  if months.length != 12 || months.any (fun net => net < 0) || months.sum > h.dividends then [] else
-  let minimum := EmployeeContributions.minimumWage year
-  months.zipIdx.filterMap fun (net, month) =>
-    if net < minimum then none else
-    some (charge .sscSelf "Aportes ordinarios a pensión y salud sobre dividendos" net
-      (dividendRentierBase minimum) dividendRentierAmount
-      (event := s!"adult 1, month {month + 1}") (level := .social)
-      (statute := "Ley 2277 de 2022 art. 89; Ley 100 de 1993 arts. 18–20 y 204"))
+  if m.year != "2025" && m.year != "2026" then [] else
+  match h.adults with
+  | [adult] =>
+    if adult.wages != 0 || adult.selfEmployment != 0 || adult.pension != 0 || h.interest != 0 ||
+        h.rentalIncome != 0 || h.capitalGains != 0 || !g.incomes.isEmpty then [] else
+    let netMonths := (g.raw.getObjVal? "coDividendRentierMonthlyNet").bind
+      (fun value => value.getArr?.bind (fun values => values.toList.mapM Json.getInt?))
+    match netMonths with
+    | .error _ => []
+    | .ok months =>
+      if months.length != 12 || months.any (fun net => net < 0) || months.sum > h.dividends then [] else
+      let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
+      months.zipIdx.filterMap fun (net, month) =>
+        if net < minimum then none else
+        some (charge .sscSelf "Aportes ordinarios a pensión y salud sobre dividendos" net
+          (dividendRentierBase minimum) dividendRentierAmount
+          (event := s!"adult 1, month {month + 1}") (level := .social)
+          (statute := "Ley 2277 de 2022 art. 89; Ley 100 de 1993 arts. 18–20 y 204"))
+  | _ => []
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

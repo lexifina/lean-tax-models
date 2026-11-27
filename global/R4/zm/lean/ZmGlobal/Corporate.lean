@@ -259,16 +259,20 @@ def coForeignTaxCredit (g : CanonGlobal) (reg : CorpRegime) (co' : Company) : In
   let fInt := pos (intField coRaw "foreignInterestReceived" 0)
   let coFTax := pos (intField coRaw "foreignTaxPaid" 0)
   let rawIncs := arrField g.raw "incomes"
-  let recForeign (i : Nat) (x : Income) : Bool :=
-    if x.foreign then true else
-    let rj := if h : i < rawIncs.size then rawIncs[i] else Lean.Json.null
-    match rj.getObjVal? "payerResident" with
-    | .ok (.bool false) => true
-    | _ => false
-  let recQual := g.incomes.zipIdx.filter fun (x, i) =>
-    recForeign i x && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
-  let recFInc := isum (recQual.map fun (x, _) => pos x.amount)
-  let recFTax := isum (recQual.map fun (x, _) => pos x.withheld)
+  -- Note: kernel parseGlobal omits `g.incomes` on company-only JSON lines without `household`, so parse from `g.raw` when present
+  let (recFInc, recFTax) :=
+    if !rawIncs.isEmpty then
+      let qual := rawIncs.toList.filter fun rj =>
+        let k := strField rj "kind" ""
+        let isF := boolField rj "foreign" false ||
+          match rj.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false
+        isF && (k == "dividend" || k == "interest") && intField rj "amount" 0 > 0 && intField rj "withheld" 0 > 0
+      (isum (qual.map fun rj => pos (intField rj "amount" 0)),
+       isum (qual.map fun rj => pos (intField rj "withheld" 0)))
+    else
+      let qual := g.incomes.filter fun x =>
+        x.foreign && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
+      (isum (qual.map fun x => pos x.amount), isum (qual.map fun x => pos x.withheld))
   let (fIncRaw, fTax) :=
     if coFTax > 0 then (if fDiv + fInt > 0 then fDiv + fInt else recFInc, coFTax)
     else if recFTax > 0 then (recFInc, recFTax)
