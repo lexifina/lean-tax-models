@@ -52,13 +52,13 @@ def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 def se (x : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("selfEmployment", x)]])]
 /-! Guards. Employee aged 40, SIP contributions computed (12,71 % + ANS). -/
 -- 20 000 a month (SIP 2 623): base 20 000 - 2 612 - 2 SMN; 2026: 13 % of 10 777 x 12 = 16 812 less 12 x 429 = 11 664;
--- 2025 global: 13 % of 11 877 x 12 = 18 528 less 4 x 715 + 8 x 358 = 12 804; 1.x (2 SMN credit all year): 9 948
+-- 2025 global: D.S. 21531 art. 8 c) 2 credit summed before rounding = 5 720; 18 528 - 5 720 = 12 808.
 #guard jsonIncomeTax (pitLine26 [] (hh 240000)) == 11664
-#guard jsonIncomeTax (pit25 [] (hh 240000)) == 12804
+#guard jsonIncomeTax (pit25 [] (hh 240000)) == 12808
 #guard jsonIncomeTax (origLine [] (hh 240000)) == 9948
--- the credit: 12 x 13 % of 1 SMN = 5 148 in 2026 (2025 global 5 724, 1.x 8 580)
+-- the credit: 12 x 13 % of 1 SMN = 5 148 in 2026 (2025 global 5 720, 1.x 8 580)
 #guard ((pitLine26 [] (hh 240000)).getObjValD "detail").getObjValD "credit13pct2SMN" == toJson (5148 : Int)
-#guard ((pit25 [] (hh 240000)).getObjValD "detail").getObjValD "credit13pct2SMN" == toJson (5724 : Int)
+#guard ((pit25 [] (hh 240000)).getObjValD "detail").getObjValD "credit13pct2SMN" == toJson (5720 : Int)
 -- the 60-SMN cap of the SIP base: 200 000 a month: 2026 cap 198 000 (56 304 a month), 2025 cap 165 000 (52 110)
 #guard (pitLine26 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (675648 : Int)
 #guard (pit25 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (625320 : Int)

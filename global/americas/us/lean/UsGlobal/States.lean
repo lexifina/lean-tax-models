@@ -40,6 +40,45 @@ def caTax (married : Bool) (x : Int) : Int :=
     (371479 * m, 1030), (445771 * m, 1130), (742953 * m, 1230)]
   s.tax {} (pos x) + bp (pos (x - 1000000)) 100
 
+/-- R&TC § 17041 (a), (c), (h) Schedules X/Y/Z (2025 Form 540 Booklet; 2026 FTB Oct 2026 Tax News), § 17043 1 % above $1,000,000. -/
+def caTaxYear (y : Nat) (married hoh : Bool) (x : Int) : Int :=
+  let s : Schedule :=
+    if y ≥ 2026 then
+      if hoh && !married then
+        Schedule.ofList [(0, 100), (22927, 200), (54316, 400), (70018, 600), (86654, 800), (102356, 930),
+          (522385, 1030), (626864, 1130), (1044771, 1230)]
+      else
+        let m : Int := if married then 2 else 1
+        Schedule.ofList [(0, 100), (11456 * m, 200), (27157 * m, 400), (42861 * m, 600), (59498 * m, 800), (75197 * m, 930),
+          (384109 * m, 1030), (460927 * m, 1130), (768213 * m, 1230)]
+    else
+      if hoh && !married then
+        Schedule.ofList [(0, 100), (22173, 200), (52530, 400), (67716, 600), (83805, 800), (98990, 930),
+          (505208, 1030), (606251, 1130), (1010417, 1230)]
+      else
+        let m : Int := if married then 2 else 1
+        Schedule.ofList [(0, 100), (11079 * m, 200), (26264 * m, 400), (41452 * m, 600), (57542 * m, 800), (72724 * m, 930),
+          (371479 * m, 1030), (445771 * m, 1130), (742953 * m, 1230)]
+  s.tax {} (pos x) + bp (pos (x - 1000000)) 100
+
+/-- R&TC § 17052 (a)(2) (0.85 factor), (b)(1)-(2), (f), (o)(1)-(4): refundable CalEITC (2025 Form FTB 3514 Booklet). -/
+def caCalEitc2025 (nKids : Nat) (earned : Int) : Int :=
+  if earned ≤ 0 || earned > 32900 then 0 else
+  let (inB, eB, inO, outO, eO) : Int × Int × Int × Int × Int := match nKids with
+    | 0 => (765, 4661, 543, 108, 5448)
+    | 1 => (3400, 6998, 633, 354, 11798)
+    | 2 => (4000, 9823, 420, 494, 17779)
+    | _ => (4500, 9823, 415, 501, 17987)
+  let rawB := pos (inB * min earned eB - inB * pos (earned - eB))
+  let rawO := if earned ≥ eO then pos (inO * min earned eO - outO * pos (earned - eO)) else 0
+  divR .halfUp (85 * max rawB rawO) 1000000
+
+/-- R&TC § 17052.1 (a)-(c): refundable Young Child Tax Credit ($1,189 max, reduced $21.71 per $100 or fraction over $27,425, 2025 Form FTB 3514 Step 8). -/
+def caYctc2025 (hasUnder6 : Bool) (earned : Int) : Int :=
+  if !hasUnder6 || earned < 0 || earned > 32900 then 0 else
+  let steps := (pos (earned - 27425) + 99) / 100
+  divR .halfUp (pos (118900 - 2171 * steps)) 100
+
 def noWageTax : List String := ["TX", "FL", "NV", "WA", "SD", "WY", "AK", "TN", "NH"]
 
 /-- Household income (the 1.x gross plus extra income items); `ingTrustIncome` is the part of it earned in an
@@ -81,14 +120,31 @@ def statePit (g : CanonGlobal) : List Charge :=
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
   if st == "CA" then
-    -- R&TC § 17073.5 (standard deduction, 2025), § 17054 (exemption credit, 2025)
-    let stdDed : Int := if married then 11412 else 5706
+    -- R&TC §§ 17041(a),(c),(h), 17042, 17043, 17052, 17052.1, 17054(a)-(d), 17054.1, 17073.5 (2025 Form 540 & 3514 Booklets; FTB Oct 2026 Tax News)
+    let hh := g.household
+    let hoh : Bool := !married && !hh.children.isEmpty
+    let stdDed : Int := if y ≥ 2026 then (if married || hoh then 11800 else 5900) else (if married || hoh then 11412 else 5706)
     let taxable := pos (caBase - stdDed)
-    let grossTax := caTax married taxable
-    let exemptCr : Int := if married then 306 else 153
-    let netTax := pos (grossTax - exemptCr)
-    [charge .pit "California personal income tax" caBase (fun _ => taxable) (fun _ => netTax) (level := .state)
-      (statute := "R&TC §§ 17041 (a) (1-12.3 %, 2025 brackets), 17043 (1 % above $1 million), 17073.5 (standard deduction: $5,706 single / $11,412 joint, 2025), 17054 (exemption credit: $153 single / $306 joint, 2025), 17014 (resident), 17082 (incomplete-gift trusts taxed as grantor trusts from 2023)")]
+    let grossTax := caTaxYear y married hoh taxable
+    let filers := if married then hh.adults.take 2 else hh.adults.take 1
+    let nPers : Int := if married then 2 else 1
+    let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
+    let nDep : Int := hh.children.length
+    let unitCr : Int := if y ≥ 2026 then 158 else 153
+    let depUnitCr : Int := if y ≥ 2026 then 491 else 475
+    let agiLim : Int := if married then 504411 else if hoh then 378310 else 252203
+    let steps : Int := (pos (caBase - agiLim) + 2499) / 2500
+    let exemptCr : Int := pos ((nPers + nSen) * unitCr - (nPers + nSen) * 6 * steps) + pos (nDep * depUnitCr - nDep * 6 * steps)
+    let earned : Int := isum (hh.adults.map (fun a => a.wages + a.selfEmployment))
+    let invInc : Int := pos hh.interest + pos hh.dividends + pos hh.capitalGains + pos hh.rentalIncome + pos (isum (g.incomes.map (·.amount)))
+    let ageOk : Bool := !hh.children.isEmpty || filers.any (fun a => a.age ≥ 18)
+    let eitcElig : Bool := invInc ≤ 4814 && caBase ≤ 32900 && earned ≤ 32900
+    let calEitc : Int := if eitcElig && ageOk && earned > 0 then caCalEitc2025 hh.children.length earned else 0
+    let yctc : Int := if eitcElig && caBase ≥ -35640 then caYctc2025 (hh.children.any (fun c => c.age < 6)) earned else 0
+    let calRef : Int := calEitc + yctc
+    [charge .pit "California personal income tax" caBase (fun _ => taxable) (fun _ => grossTax)
+      (credit := min grossTax exemptCr + calRef) (refundable := true) (level := .state)
+      (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %, 2025 Form 540 & 2026 FTB Oct 2026 Tax News Schedules X/Y/Z), 17042 (HOH), 17043 (1 % above $1M), 17052 (refundable CalEITC, 2025 Form 3514), 17052.1 (refundable YCTC), 17054(a)-(d) (personal, senior age 65+, dependent exemption credits), 17054.1 (AGI exemption phaseout), 17073.5 (standard deduction), 17014, 17082")]
   else if st == "GA" then
     let r : Int := if y ≥ 2026 then 499 else 519
     let stdDed : Int := if married then 24000 else 12000
@@ -388,7 +444,7 @@ def wrapConsumption (fs : List Family) : List Family :=
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
-  ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California brackets of 2025 used in 2026; Georgia, Illinois, New York and Texas parameters as cited"] ++
+  ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
   when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025 && g.year != 2026) "NYC class rates are modelled only for fiscal years 2025-26 (2025 key) and 2026-27 (2026 key)" ++
   when ((arr (g.raw.getObjValD "assets")).any nycRegion && (g.year == 2025 || g.year == 2026)) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" 
 

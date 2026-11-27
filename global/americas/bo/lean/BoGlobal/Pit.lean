@@ -17,7 +17,14 @@ def creditMonth (n : Int) : Int := divR .halfUp (n * smn * rcivaRate) BP
 /-- BoTax.person with the 2025 credit: 4 months of 2 SMN and 8 months of 1 SMN. -/
 def person25 (wage se rent contrib invoices : Int) : Person :=
   let p := BoTax.person wage se rent contrib invoices
-  let cr := if wage > 0 then 4 * creditMonth 2 + 8 * creditMonth 1 else 0
+  -- D.S. 21531 art. 8 c) 2, amended by D.S. 5383 (1 May 2025), sole additional provision:
+  -- "IVA aplicada sobre el monto de un (1) Salario Mínimo Nacional"; final first I
+  -- makes only wages/SMN retroactive. In 2025, retain 2 SMN for four months and 1 for eight.
+  -- Sum the percentage before whole-BOB output rounding: 357.50 monthly must stay fractional.
+  -- Official: https://www.impuestos.gob.bo/wp-content/uploads/2025/09/DS-5383.pdf
+  -- SHA256 c4ccdc354a0c1626967e4e2b90f68df3f32a70d84abf6f2b74f1988f86bd653a.
+  -- Scope: dependent wage (modelled); invoice credit separate input; monthly carry/UFV not changed.
+  let cr := if wage > 0 then divR .halfUp ((4 * 2 + 8 * 1) * smn * rcivaRate) BP else 0
   { p with creditSMN := cr, wageTax := pos (p.taxBeforeCredits - cr - p.creditInvoices) }
 
 def noteSMN : String :=
@@ -70,10 +77,10 @@ def out25 (c : Canon) : Out :=
 /-- The 1.x country with the 2025 SMN credit (2025 fix). -/
 def country25 : Country := { BoTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
--- 2025 fix guards: 4 SMN a month (Bs 11 000) paid nothing at 2 SMN; now 12 x 715 - (4 x 715 + 8 x 358) = 2 856
+-- D.S. 21531 art. 8 c) 2: aggregate the 2025 percentage without rounding each monthly credit.
 #guard (BoTax.person (12 * 11000) 0 0 0 0).wageTax == 0
-#guard (person25 (12 * 11000) 0 0 0 0).wageTax == 2856
-#guard (person25 (12 * 11000) 0 0 0 0).creditSMN == 5724
+#guard (person25 (12 * 11000) 0 0 0 0).wageTax == 2860
+#guard (person25 (12 * 11000) 0 0 0 0).creditSMN == 5720
 -- no wage: unchanged
 #guard ((person25 0 1000 0 0 0).wageTax, (person25 0 1000 0 0 0).indepTax) == ((BoTax.person 0 1000 0 0 0).wageTax, (BoTax.person 0 1000 0 0 0).indepTax)
 end BoGlobal
