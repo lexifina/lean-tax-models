@@ -443,10 +443,239 @@ def usedVehicleSurtax : Family :=
 #guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv6\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000,\"vehicles\":[{\"kind\":\"tractor\",\"imported\":true,\"manufactureYear\":2019}]}}") []).map (·.due)) == [2000]
 #guard ((usedVehicleSurtax.run [] carbonT0 []).map (·.due)) == []
 #guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv7\",\"year\":2025,\"household\":{\"id\":\"uv7\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"bicycle\",\"imported\":true,\"ageYears\":10}]}") []).map (·.due)) == []
+/-! ### Export duty (Customs and Excise Act Cap. 322 s. 72A & Ninth Schedule, OECD 5124; 2025 & 2026)
+
+* Primary statutory sources (verified identical across 2025 & 2026; last amended by Act No. 25 of 2022 s. 15 & App. IV;
+  no Ninth Schedule amendment in Acts No. 25/2023, No. 24/2024, No. 11/2025, or No. 18/2025):
+  - **ZRA 2026 Customs Tariff Book**, Ninth Schedule (Section 72A) Export Tariff, pp. 542-550
+    (`https://www.zra.org.zm/wp-content/uploads/2026/08/Customs-Tariff-Book.pdf`, PDF sha256
+    `4e625caf4b9ce399cf4b61cfa6d8cc92350648a24ec1801b1e88da2304c71101`; excerpt held
+    sha256 `141ec148...`, lines 1604-2033);
+  - **Customs and Excise (Amendment) Act No. 18 of 2015** s. 15 & App. IV:
+    Chapter 44 wood export duty headings (40 % / 20 %);
+  - **Customs and Excise (Amendment) Act No. 47 of 2016** s. 14 (`zm_node6198_cea47_2016.pdf`): deletes heading 44.10
+    (particle board); note ZRA 2026 Customs Tariff Book pp. 546-547 publishes pure ad valorem 40 % / 20 % on headings
+    44.01-44.07 / 44.08-44.13;
+  - **Customs and Excise (Amendment) Act No. 19 of 2018** s. 17 (a) (`zm_node7848_cea19_2018.pdf`): raises manganese ores
+    `2602.00.00` from 10 % to 15 %;
+  - **Customs and Excise (Amendment) Act No. 16 of 2019** ss. 4 & 13, App. IV (`zm_node8270_cea16_2019.pdf`):
+    - s. 72A (2): `"Despite subsection (1), where the goods set out in the Ninth Schedule are imported and bonded in the
+      Republic, and are re-exported in bond, the export duty applicable on those goods shall not be paid."`
+    - Headings `7106-7112` precious metals & waste/scrap: 15 %;
+  - **Customs and Excise (Amendment) Act No. 21 of 2020** s. 20 (`zm_node8672_cea21_2020.pdf`): deletes `4103.20.00`
+    (raw hides/skins of reptiles);
+  - **Customs and Excise (Amendment) Act No. 45 of 2021** s. 10 & App. V: deletes
+    `1005.90.00` (maize) and `81.07`, updates `71.12` (excluding heading 85.49), `8106.10/90` bismuth scrap (`**`), and
+    `81.12` base-metal scrap (`**`);
+  - **Customs and Excise (Amendment) Act No. 25 of 2022** s. 15 & App. IV: splits
+    heading `26.08` into zinc ores `2608.00.11/.19` (10 %) and zinc concentrates `2608.00.21/.29` (`free`).
+* Mixed duties footnotes (Tariff Book p. 550):
+  - `*`: `"25% or KR 80 (eighty kwacha) per tonne whichever is greater"` (`7204.41/.49/.50`);
+  - `**`: `"25% or KR 1,000 (one thousand kwacha) per tonne whichever is greater"` (`7204.10/.21/.29/.30`, `74.04`,
+    `75.03`, `78.02`, `79.02`, `80.02`, `8101.97`, `Ex8103.30`, `8104.20`, `8105.30`, `8106.10/.90`, `8108.30`, `8109.30`,
+    `8110.20`, `Ex8111.00`, `8112.13/.22/Ex31/Ex39/Ex41/Ex49/.52/.61/Ex92`, `81.13`).
+* Input records read: `company.sales[]` entries with `"export": true` (or `"exported": true`) and optional top-level
+  `"exports"[]` array; fields `"hs"` (HS code), `"net"` (or `"customsValue"` / `"value"`), `"tonnes"` / `"massKg"` /
+  `"massG"` (required for mixed `*`/`**` lines; absent -> Incomplete note, never guessed), and `"reExportedInBond"` (or
+  `"bondedReExport"`: s. 72A (2) exemption). Exported sales without `"hs"` are left untouched. -/
+
+/-- One Ninth Schedule export tariff rate: ad valorem bp, plus optional specific minimum per tonne (ZMW, higher-of). -/
+structure ExportRate where
+  advBp : Int
+  minPerTonne : Int := 0
+  statute : String
+  deriving Repr, DecidableEq, Inhabited
+
+private def exportStatBase : String :=
+  "Customs and Excise Act Cap. 322 s. 72A & Ninth Schedule (ZRA 2026 Customs Tariff Book pp. 542-550, unchanged 2025 & 2026)"
+
+private def expFree : ExportRate :=
+  { advBp := 0, minPerTonne := 0,
+    statute := s!"{exportStatBase}; Act No. 25 of 2022 s. 15 & App. IV: zinc concentrates 2608.00.21/.29 free (0 %)" }
+
+private def exp10 : ExportRate :=
+  { advBp := 1000, minPerTonne := 0,
+    statute := s!"{exportStatBase}: 10 % ad valorem (ores/concentrates/slag Ch. 26, raw hides 41.01/41.02/4103.30/.90, pig iron/powders 7201.10/.20/72.05, copper/nickel mattes 74.01/75.01)" }
+
+private def exp15 : ExportRate :=
+  { advBp := 1500, minPerTonne := 0,
+    statute := s!"{exportStatBase}; Act No. 19 of 2018 s. 17 (a) (2602.00.00) & Act No. 16 of 2019 s. 13 App. IV (71.06-71.12): 15 % ad valorem" }
+
+private def exp20 : ExportRate :=
+  { advBp := 2000, minPerTonne := 0,
+    statute := s!"{exportStatBase} pp. 546-547 (Act No. 18 of 2015 s. 15 App. IV; Act No. 47 of 2016 s. 14 (c) deleting 44.10): 20 % ad valorem on semi-processed wood (44.08, 44.09, 44.11-44.13)" }
+
+private def exp40 : ExportRate :=
+  { advBp := 4000, minPerTonne := 0,
+    statute := s!"{exportStatBase} p. 546 (Act No. 18 of 2015 s. 15 App. IV): 40 % ad valorem on raw/sawn wood & charcoal (44.01-44.05, 44.07)" }
+
+private def expScrap80 : ExportRate :=
+  { advBp := 2500, minPerTonne := 80,
+    statute := s!"{exportStatBase} pp. 548, 550 (*): 25 % or K80 per tonne, whichever is greater (ferrous scrap 7204.41/.49/.50)" }
+
+private def expScrap1000 : ExportRate :=
+  { advBp := 2500, minPerTonne := 1000,
+    statute := s!"{exportStatBase} pp. 548-550 (**; Act No. 45 of 2021 s. 10 App. V): 25 % or K1,000 per tonne, whichever is greater (metal waste & scrap)" }
+
+/-- Complete Ninth Schedule Export Tariff lookup table (HS prefix -> rate). -/
+def exportTariffLines : List (String × ExportRate) :=
+  -- 0 % free (Act No. 25 of 2022 s. 15 & App. IV)
+  (["26080021", "26080029"].map (·, expFree))
+  -- 10 % ad valorem (Ch. 26 uniform headings + 2608 ores + Ch. 41 hides + Ch. 72/74/75)
+  ++ (["2601", "2603", "2604", "2605", "2606", "2607", "26080011", "26080019",
+       "2609", "2610", "2611", "2612", "2613", "2614", "2615", "2616", "2617",
+       "2618", "2619", "2620", "2621",
+       "4101", "4102", "410330", "410390",
+       "720110", "720120", "7205", "7401", "7501"].map (·, exp10))
+  -- 15 % ad valorem (26.02 manganese & 71.01-71.12 precious stones/metals)
+  ++ (["2602", "7101", "7102", "7103", "7104", "7105", "7106", "7107", "7108", "7109", "7110", "7111", "7112"].map (·, exp15))
+  -- 40 % ad valorem (44.01-44.05, 44.07)
+  ++ (["4401", "4402", "4403", "4404", "4405", "4407"].map (·, exp40))
+  -- 20 % ad valorem (44.08, 44.09, 44.11-44.13; 44.10 deleted by Act 47/2016)
+  ++ (["4408", "4409", "4411", "4412", "4413"].map (·, exp20))
+  -- * 25 % or K80/tonne whichever is greater (7204.41/.49/.50)
+  ++ (["720441", "720449", "720450"].map (·, expScrap80))
+  -- ** 25 % or K1,000/tonne whichever is greater (cast iron/alloy/tinned scrap & non-ferrous/base-metal scrap)
+  ++ (["720410", "720421", "720429", "720430",
+       "7404", "7503", "7802", "7902", "8002",
+       "810197", "810330", "810420", "810530", "810610", "810690",
+       "810830", "810930", "811020", "811100",
+       "811213", "811222", "811231", "811239", "811241", "811249", "811252", "811261", "811292",
+       "8113"].map (·, expScrap1000))
+
+private def exportRecords (g : CanonGlobal) : List (Lean.Json × String) :=
+  let fromSales :=
+    let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
+    (arrField cj "sales").toList.zipIdx.filterMap fun (j, i) =>
+      if boolField j "export" false || boolField j "exported" false then
+        some (j, s!"company sale {i + 1}")
+      else none
+  let fromExports :=
+    (arrField g.raw "exports").toList.zipIdx.map fun (j, i) =>
+      (j, s!"export {i + 1}")
+  fromSales ++ fromExports
+
+private def exportValue (j : Lean.Json) : Int :=
+  let n := intField j "net" 0
+  if 0 < n then n
+  else
+    let cv := intField j "customsValue" 0
+    if 0 < cv then cv else pos (intField j "value" 0)
+
+/-- Specific duty (ZMW) on a mixed-rate scrap-metal export from `tonnes`, `massKg`, or `massG`; `none` when no mass given. -/
+private def exportSpecificDue? (j : Lean.Json) (perTonne : Int) : Option Int :=
+  let t := intField j "tonnes" 0
+  if 0 < t then some (perTonne * t)
+  else
+    let kg := intField j "massKg" 0
+    if 0 < kg then some (divR .down (perTonne * kg) 1000)
+    else
+      let g := intField j "massG" 0
+      if 0 < g then some (divR .down (perTonne * g) 1000000)
+      else none
+
+def exportDutyCharges (g : CanonGlobal) : List Charge :=
+  (exportRecords g).filterMap fun (j, src) =>
+    if boolField j "reExportedInBond" false || boolField j "bondedReExport" false then none
+    else
+      let hsRaw := strField j "hs"
+      if hsRaw == "" then none
+      else
+        match hsNormalize hsRaw with
+        | none => none
+        | some hs =>
+          match hsBest exportTariffLines hs with
+          | none => none
+          | some (matchedPrefix, r) =>
+            if r.advBp == 0 && r.minPerTonne == 0 then none
+            else
+              let val := exportValue j
+              if r.minPerTonne == 0 then
+                if val ≤ 0 then none
+                else
+                  let due := divR .down (r.advBp * val) 10000
+                  some (flatCharge .goodsOther
+                    s!"Export duty (Ninth Schedule, HS {matchedPrefix})" due (base := val)
+                    (event := s!"{src} (HS {hs})") (bearer := .entity) (statute := r.statute))
+              else
+                match exportSpecificDue? j r.minPerTonne with
+                | none => none
+                | some specDue =>
+                  let advDue := divR .down (r.advBp * val) 10000
+                  let due := max advDue specDue
+                  if due ≤ 0 then none
+                  else
+                    some (flatCharge .goodsOther
+                      s!"Export duty (Ninth Schedule, HS {matchedPrefix})" due (base := val)
+                      (event := s!"{src} (HS {hs})") (bearer := .entity) (statute := r.statute))
+
+def exportDutyNotes (g : CanonGlobal) : List String :=
+  (exportRecords g).filterMap fun (j, src) =>
+    if boolField j "reExportedInBond" false || boolField j "bondedReExport" false then none
+    else
+      let hsRaw := strField j "hs"
+      if hsRaw == "" then none
+      else
+        match hsNormalize hsRaw with
+        | none =>
+          some s!"5120 Export duty (Ninth Schedule, s. 72A): {src}: HS '{hsRaw}' is not a valid 2-10 digit HS code (incomplete)"
+        | some hs =>
+          match hsBest exportTariffLines hs with
+          | some (matchedPrefix, r) =>
+            if 0 < r.minPerTonne then
+              match exportSpecificDue? j r.minPerTonne with
+              | some _ => none
+              | none =>
+                some s!"5120 Export duty (Ninth Schedule, s. 72A): {src} (HS {hs}, matched {matchedPrefix}): mass (tonnes / massKg / massG) required for mixed duty (25 % or K{r.minPerTonne}/tonne, whichever is greater) — not computed (incomplete)"
+            else none
+          | none =>
+            let finer := exportTariffLines.filter fun (p, _) => hsFiner p hs
+            if finer.isEmpty then none
+            else
+              some s!"5120 Export duty (Ninth Schedule, s. 72A): {src} (HS {hs}): HS code is coarser than Ninth Schedule subheadings with differing rates or scope — not computed (incomplete)"
+
+def exportDuty : Family :=
+  { name := "5120 Export duty (Customs and Excise Act Ninth Schedule, s. 72A)",
+    covers := [],
+    run := fun _ g _ => exportDutyCharges g }
+
+-- Fix 75 guards: Ninth Schedule (s. 72A) Export Tariff (2025 & 2026)
+-- 1. Copper concentrate 2603.00.21 (10 %): net 1,000,000 -> 100,000; non-exported sale -> []
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex1\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000,\"sales\":[{\"good\":\"other\",\"net\":1000000,\"export\":true,\"hs\":\"2603.00.21\"}]}}") []).map (·.due)) == [100000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex1b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000,\"sales\":[{\"good\":\"other\",\"net\":1000000,\"export\":false,\"hs\":\"2603.00.21\"}]}}") []).map (·.due)) == []
+-- 2. Zinc ores 2608.00.11 (10 %) vs Zinc concentrates 2608.00.21 (free, Act 25/2022 s. 15 & App. IV) vs coarse "2608" (Incomplete)
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex2a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":500000,\"export\":true,\"hs\":\"2608.00.11\"}]}}") []).map (·.due)) == [50000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex2b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":500000,\"export\":true,\"hs\":\"2608.00.21\"}]}}") []).map (·.due)) == []
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex2c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":500000,\"export\":true,\"hs\":\"2608\"}]}}") []).map (·.due)) == []
+#guard (exportDutyNotes (vehExcT "{\"id\":\"ex2c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":500000,\"export\":true,\"hs\":\"2608\"}]}}")).length == 1
+-- 3. Manganese ore 2602.00.00 (15 %, Act 19/2018) & Gold 7108.12.00 (15 %, Act 16/2019)
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex3a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":200000,\"export\":true,\"hs\":\"2602.00.00\"}]}}") []).map (·.due)) == [30000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex3b\",\"year\":2026,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":400000,\"export\":true,\"hs\":\"7108.12.00\"}]}}") []).map (·.due)) == [60000]
+-- 4. Wood: raw logs 4403.49.00 (40 %), plywood 4412.31.00 (20 %), deleted particle board 4410.11.00 (0 %)
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex4a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":100000,\"export\":true,\"hs\":\"4403.49.00\"}]}}") []).map (·.due)) == [40000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex4b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":100000,\"export\":true,\"hs\":\"4412.31.00\"}]}}") []).map (·.due)) == [20000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex4c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":100000,\"export\":true,\"hs\":\"4410.11.00\"}]}}") []).map (·.due)) == []
+-- 5. Raw hides: bovine 4101.20.00 (10 %), swine 4103.30.00 (10 %), deleted reptile 4103.20.00 (0 %, Act 21/2020 s. 20)
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex5a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":50000,\"export\":true,\"hs\":\"4101.20.00\"}]}}") []).map (·.due)) == [5000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex5b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":50000,\"export\":true,\"hs\":\"4103.20.00\"}]}}") []).map (·.due)) == []
+-- 6. Mixed duty * (7204.41.00: 25 % or K80/tonne): 10t @ K2,000 -> max(500, 800) = 800; 10t @ K10,000 -> max(2500, 800) = 2500
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex6a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":2000,\"export\":true,\"hs\":\"7204.41.00\",\"tonnes\":10}]}}") []).map (·.due)) == [800]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex6b\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":10000,\"export\":true,\"hs\":\"7204.41.00\",\"tonnes\":10}]}}") []).map (·.due)) == [2500]
+-- 7. Mixed duty ** (7404.00.00 copper scrap: 25 % or K1,000/tonne): 5,000 kg @ K10,000 -> max(2500, 5000) = 5000; 5t @ K40,000 -> 10000; missing mass -> [] + Incomplete note
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex7a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":10000,\"export\":true,\"hs\":\"7404.00.00\",\"massKg\":5000}]}}") []).map (·.due)) == [5000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex7b\",\"year\":2026,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":40000,\"export\":true,\"hs\":\"7404.00.00\",\"tonnes\":5}]}}") []).map (·.due)) == [10000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex7c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":40000,\"export\":true,\"hs\":\"7404.00.00\"}]}}") []).map (·.due)) == []
+#guard (exportDutyNotes (vehExcT "{\"id\":\"ex7c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":40000,\"export\":true,\"hs\":\"7404.00.00\"}]}}")).length == 1
+-- 8. s. 72A (2) re-export in bond exemption (Act 16/2019 s. 4) & top-level exports on household & non-Ninth-Schedule HS (coffee 0901.11.00)
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex8a\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"other\",\"net\":1000000,\"export\":true,\"hs\":\"2603.00.21\",\"reExportedInBond\":true}]}}") []).map (·.due)) == []
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex8b\",\"year\":2025,\"household\":{\"id\":\"ex8b\",\"adults\":[{\"age\":40}]},\"exports\":[{\"hs\":\"7102.31.00\",\"value\":200000}]}") []).map (·.due)) == [30000]
+#guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex8c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"food\",\"net\":1000000,\"export\":true,\"hs\":\"0901.11.00\"}]}}") []).map (·.due)) == []
+
 def otherNotes (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g
   ++ vehicleTaxUnknown "Excise duty on motor vehicles (Second Schedule heading 14)" vehicleExciseTaxes25 g
   ++ usedVehicleSurtaxNotes g
+  ++ exportDutyNotes g
 
 end ZmGlobal

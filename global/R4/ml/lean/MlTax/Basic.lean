@@ -40,6 +40,37 @@ def amoSal (w : Int) : Int := divR .down (pos w * amoSalBp) BP
 /- Art. 7 a): the pension retention is deductible up to 4 % of gross pay; 3,6 % is within it. -/
 #guard inpsVieillesseBp ≤ 400 ∧ inpsPension 1000000 = 36000 ∧ amoSal 1000000 = 30600
 
+/-- National CGI, DGI 2017 consolidation, arts. 70–74 (carried to 2025 and 2026).
+Art. 70: « moins de 50.000.000 FCFA de chiffre d’affaires annuel hors taxe, y compris celles disposant de
+plusieurs établissements »; art. 71: « exonérées, pour la première année civile d’activité »; art. 74:
+« le taux de l’impôt synthétique est fixé à 3 % ». Art. 73 keeps other income under its own rules.
+Per adult, ordinary continuing sole trade is the baseline. `businessTurnover` is the annual declared total
+excluding tax for all establishments when different from `selfEmployment`. A net income without turnover
+does not establish the base. `realProfitRequired` also covers mandatory real status during art. 72 re-entry. -/
+private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String Int := do
+  let field := fun (key : String) => (facts.getObjVal? key).toOption
+  let text := fun (key fallback : String) => ((field key).bind fun value => value.getStr?.toOption).getD fallback
+  let declared := field "businessTurnover"
+  if selfIncome == 0 && declared.isNone then return 0
+  if text "businessActivity" "ordinaryTrade" != "ordinaryTrade" then
+    throw "business income: non-ordinary trade or professional activity requires its own assessment"
+  let turnover ← match declared with
+    | some value => match value.getNat?.toOption with
+      | some amount => pure (Int.ofNat amount)
+      | none => throw "businessTurnover: annual turnover excluding tax must be a nonnegative whole XOF amount"
+    | none =>
+      if selfIncome < 0 || text "selfEmploymentBasis" "grossReceipts" != "grossReceipts" then
+        throw "business income: net income or a loss does not establish annual turnover excluding tax"
+      else pure selfIncome
+  if turnover >= 50000000 || boolField facts "realProfitElection" || boolField facts "realProfitRequired" ||
+      boolField facts "investmentCodeApproved" then
+    throw "CGI arts. 70-72: real-profit regime; no turnover assessment; business profit tax not computed"
+  if boolField facts "firstCalendarYearOfActivity" then return 0
+  return divR .down (turnover * 3) 100
+
+#guard (soleTradeTax 1000000 .null).toOption == some 30000
+#guard (soleTradeTax 50000000 .null).toOption == none
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let kids : Int := c.childrenUnder childAgeLimit
@@ -51,15 +82,25 @@ def out (c : Canon) : Out :=
   let itsT := sumInts ((inc.zipIdx).map fun (x, i) => its married (if i == idxTop then kids else 0) x)
   let irf := divR .down (toMultiple .down 1000 (pos c.rentalIncome) * irfRate) BP
   let irvm := divR .down (pos c.dividends * dividendRate + pos c.interest * depositInterestRate) BP
+  let adultFacts := arrField c.raw "adults"
+  let trades := c.adults.zipIdx.map fun (adult, idx) =>
+    let facts := adultFacts[idx]?.getD .null
+    soleTradeTax (if facts == .null then adult.selfEmployment else intField facts "selfEmployment") facts
+  let businessTax := sumInts (trades.filterMap fun result => result.toOption)
+  let businessNotes := trades.filterMap fun | .error message => some message | .ok _ => none
+  let hasBusiness := c.adults.any (·.selfEmployment != 0) ||
+    adultFacts.any (fun facts => (facts.getObjVal? "businessTurnover").toOption.isSome)
+  let businessDetail := if hasBusiness then
+    [Out.d "syntheticTax" businessTax, Out.dStr "businessTaxNote" "CGI arts. 70-74 (DGI 2017 consolidation): per ordinary continuing sole trade, annual declared turnover excluding tax across all establishments; other income assessed separately. selfEmployment denotes receipts unless businessTurnover is separately supplied or selfEmploymentBasis identifies net income."] else []
   let unsup :=
     ["CGI consolidation of 2017 (DGI online code): lois de finances 2018-2025 not reached; amounts may be stale",
      (if w5 then "employeeSocial: INPS 3,6 % + AMO 3,06 % from the INPS guide (2013, official secondary); 3,6 % deducted (art. 7 a))" else "employeeSocial: INPS and AMO employee contributions not modelled (rates not read); the art. 7 a) pension deduction not taken"),
      "art. 12-A two-point reduction read as 2 % of taxable income (wording ambiguous)"] ++
     (if c.capitalGains != 0 then ["capitalGains: taxe sur les plus-values not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: IBIC/IBNC and the synthetic tax not modelled"] else [])
-  Out.make c "ML" "XOF" (itsT + irf + irvm) (employeeSocial := es)
+    businessNotes
+  Out.make c "ML" "XOF" (itsT + irf + irvm + businessTax) (employeeSocial := es)
     (detail := [Out.d "its" itsT, Out.d "irf" irf, Out.d "irvm" irvm, Out.d "taxableIncome" (sumInts inc),
-                Out.dStr "note" "CGI Mali (DGI online code, 2017 consolidation): ITS art. 10 barème, art. 11 family reduction 10 % + 2,5 % per child, art. 12-A two points; IRF 12 %; IRVM 10 % / 9 %"])
+                Out.dStr "note" "CGI Mali (DGI online code, 2017 consolidation): ITS art. 10 barème, art. 11 family reduction 10 % + 2,5 % per child, art. 12-A two points; IRF 12 %; IRVM 10 % / 9 %"] ++ businessDetail)
     (unsupported := unsup)
 
 def country : Country :=
