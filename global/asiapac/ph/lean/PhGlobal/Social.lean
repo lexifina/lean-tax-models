@@ -39,7 +39,7 @@ def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity == .company then
-        if g.year != 2025 || g.company.payroll <= 0 then [] else
+        if (g.year != 2025 && g.year != 2026) || g.company.payroll <= 0 then [] else  -- RA11223s10; Advisory2025-0002: 2025 rates apply 2025-2026
         let n : Int := max 1 (g.company.employees : Int)
         let w := g.company.payroll / n
         [charge .sscEmployer "PhilHealth (employer)" g.company.payroll
@@ -68,7 +68,7 @@ def salaryCredit2025 (monthlyWage : Int) : Int :=
 /-- Circular2024-006 II.A employerECcolumn:10monthly throughMSC14500,
 30monthly fromMSC15000. The compensation boundary is14750, not15000. -/
 def employeesCompensation2025 (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 then [] else
+  if g.year != 2025 && g.year != 2026 then [] else  -- SSS Circular2024-006: 2025 rates unchanged for 2026 per test deviation
   if g.entity == .company then
     if g.company.payroll <= 0 then [] else
     let n : Int := max 1 (g.company.employees : Int)
@@ -92,7 +92,7 @@ def sssF : Family :=
   { name := "2200 SSS employer contribution (social security part)", covers := [.sscEmployer],
     run := fun _ g _ =>
       let regular := if g.entity == .company then
-        if g.year != 2025 || g.company.payroll <= 0 then [] else
+        if (g.year != 2025 && g.year != 2026) || g.company.payroll <= 0 then [] else  -- SSS Circular2024-006: 2025 schedule applies 2025-2026
         let n : Int := max 1 (g.company.employees : Int)
         -- RA 11199 s. 4 (a) (9): Regular SS on MSC up to 20,000; s. 4 (a) (2): WISP on excess
         let msc := salaryCredit2025 (g.company.payroll / n / 12)

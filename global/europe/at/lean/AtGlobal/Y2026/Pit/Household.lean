@@ -116,7 +116,8 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       terminationOrdinary :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
         let amount := intField raw "terminationPayment"
-        if (c.year == 2025 || c.year == 2026) && c.children.isEmpty && !o.withholding &&
+        if (c.year == 2025 || c.year == 2026) && c.children.isEmpty && !o.withholding && !o.regel &&
+            c.rentalIncome == 0 && !(boolField raw "atRegelbesteuerung") &&
             AtTax.ordinaryTerminationCore raw && amount > 0 &&
             intField raw "atTerminationOrdinaryInternal" == amount then 100 * amount else 0,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,

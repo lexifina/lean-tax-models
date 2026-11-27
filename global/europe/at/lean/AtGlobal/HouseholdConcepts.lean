@@ -391,10 +391,11 @@ for 6% and that no contribution deduction is required. -/
 def terminationSixEligible (a : Json) : Bool :=
   flag a "atTerminationSixPercentAllConfirmed" && !(flag a "atTerminationOrdinaryAssessmentConfirmed")
 
-/-- EStG § 67 Abs. 10: narrow annual-assessment case, no children or other
-wage-affecting inputs, and no caller-supplied internal amount. -/
+/-- EStG §§ 39 Abs. 5, 67 Abs. 10: narrow annual-assessment case;
+combinations with rental income or a capital-rate election are not computed. -/
 def terminationOrdinaryEligible (a h : Json) : Bool :=
-  AtTax.ordinaryTerminationCore a && (arr h "children").isEmpty && num a "atTerminationOrdinaryInternal" == 0
+  AtTax.ordinaryTerminationCore a && (arr h "children").isEmpty &&
+    num h "rentalIncome" == 0 && !(flag a "atRegelbesteuerung") && num a "atTerminationOrdinaryInternal" == 0
 
 def terminationYearOk (g : CanonGlobal) : Bool :=
   let rawH := match g.raw.getObjVal? "household" with | .ok h => h | .error _ => g.raw
@@ -409,7 +410,7 @@ def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
       let terms := rs.filter fun r => r.key != "terminationPayment" ||
-        (terminationYearOk g && (!(AtTax.parseOpts args).withholding || r.name != "Bestätigter regulär veranlagter Beendigungsbezug"))
+        (terminationYearOk g && ((!(AtTax.parseOpts args).withholding && !(AtTax.parseOpts args).regel) || r.name != "Bestätigter regulär veranlagter Beendigungsbezug"))
       runAll m terms ds args g }
 
 /-- A line without the concept keys: the family books nothing. -/
@@ -423,7 +424,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     unsupported := fun args g => m.unsupported args g ++
       (if (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
           !(terminationYearOk g && (terminationSixEligible a ||
-            (terminationOrdinaryEligible a (hhJ g) && !(AtTax.parseOpts args).withholding)))) then
+            (terminationOrdinaryEligible a (hhJ g) && !(AtTax.parseOpts args).withholding && !(AtTax.parseOpts args).regel)))) then
         ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++

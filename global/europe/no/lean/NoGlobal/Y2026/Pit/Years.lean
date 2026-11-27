@@ -1,4 +1,5 @@
 import NoGlobal.Y2026.Pit.Person
+import NoGlobal.OwnerIncome
 
 -- Copied from the vendored 1.x `NOTax/Years.lean` (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -160,6 +161,15 @@ def alminneligBeforeOppY (q : YP) (p : PersonIn) : Int :=
 
 def grunnlagY (q : YP) (p : PersonIn) : Int := taxableAfter q.pf (alminneligBeforeOppY q p + oppTillegg p)
 
+def ordinaryBaseY (q : YP) (p : PersonIn) : Int :=
+  let total := grunnlagY q p
+  if q.year == 2026 then
+    NoGlobal.OwnerIncome.ordinaryBase total (oppjuster (dividendNet p) + oppjuster p.gains)
+  else total
+
+def fellesskattTicksY (q : YP) (p : PersonIn) : Int :=
+  NoGlobal.OwnerIncome.stateTicks q.felles (grunnlagY q p) (ordinaryBaseY q p)
+
 def taRateTicksY (q : YP) (p : PersonIn) : Int :=
   taRateFor q.taLow q.taMid q.taHigh p
 
@@ -169,15 +179,15 @@ def taTicksY (q : YP) (p : PersonIn) : Int :=
 
 /-- (central, local, social) before credits, in ticks. -/
 def ticksY (q : YP) (p : PersonIn) : Int × Int × Int :=
-  let g := grunnlagY q p
-  ((Schedule.flat q.felles).ticks g + q.trinn.ticks (personinntekt p),
+  let g := ordinaryBaseY q p
+  (fellesskattTicksY q p + q.trinn.ticks (personinntekt p),
    (Schedule.flat q.kommune).ticks g + (Schedule.flat q.fylke).ticks g, taTicksY q p)
 
 /-- Statute rounding (skattebetalingsforskriften § 10-4-4: each tax rounded down to the krone). -/
 def ordinaryPartsY (q : YP) (p : PersonIn) : Int × Int × Int :=
-  let g := grunnlagY q p
+  let g := ordinaryBaseY q p
   let rd (t : Int) := Rule.unitDown.ofTicks t
-  (rd ((Schedule.flat q.felles).ticks g) + rd (q.trinn.ticks (personinntekt p)),
+  (rd (fellesskattTicksY q p) + rd (q.trinn.ticks (personinntekt p)),
    rd ((Schedule.flat q.kommune).ticks g) + rd ((Schedule.flat q.fylke).ticks g), rd (taTicksY q p))
 
 def ordinaryTaxY (q : YP) (p : PersonIn) : Int :=
@@ -193,9 +203,9 @@ def sbIncomeY (q : YP) (p : PersonIn) : Int :=
     + sbWealthRate * pos (p.netWealth - (if p.spouse then sbWealthFreeSpouse else sbWealthFreeSingle)) / BP
 
 def sbListedY (q : YP) (p : PersonIn) : Int :=
-  let g := grunnlagY q p
+  let g := ordinaryBaseY q p
   let rd (t : Int) := Rule.unitDown.ofTicks t
-  rd ((Schedule.flat q.kommune).ticks g) + rd ((Schedule.flat q.fylke).ticks g) + rd ((Schedule.flat q.felles).ticks g)
+  rd ((Schedule.flat q.kommune).ticks g) + rd ((Schedule.flat q.fylke).ticks g) + rd (fellesskattTicksY q p)
     + q.trinnLow2.tax Rule.unitDown (personinntekt p) + rd (taTicksY q p)
 
 def sbTaxY (q : YP) (p : PersonIn) : Int :=
