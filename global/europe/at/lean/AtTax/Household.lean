@@ -176,13 +176,35 @@ def rentalEqualSharesValid (h : Lean.Json) : Bool :=
     !(boolField h "atRentalSoleRecipientConfirmed") && wholeNumberOrAbsent h "atRentalRecipient" &&
     intField h "atRentalRecipient" == 0
 
+/-- EStG §§ 2, 16, 28: confirmed paid interest producing an unrestricted current-year rental loss. -/
+def rentalLossInterest (year : Nat) (household : Lean.Json) : Int :=
+  if !boolField household "atRentalCurrentLossOffsetConfirmed" then 0 else
+  let rent := intField household "rentalIncome"
+  let interest := intField household "investmentLoanInterest"
+  let validFlag := fun key => match household.getObjVal? key with
+    | .error _ | .ok (.bool _) => true
+    | _ => false
+  let ownerKnown := if (arrField household "adults").size == 1 then
+    !boolField household "atRentalEqualSharesConfirmed" &&
+    (if boolField household "atRentalSoleRecipientConfirmed" then intField household "atRentalRecipient" == 1
+     else intField household "atRentalRecipient" == 0)
+    else rentalSoleRecipientValid household || rentalEqualSharesValid household
+  -- EStG §§ 2 Abs. 2, 2a; 16 Abs. 1 Z 1; 28 Abs. 1 Z 1: unrestricted current loss of the identified owner(s).
+  if (year == 2025 || year == 2026) &&
+      boolField household "atRentalLoanInterestConfirmed" && ownerKnown &&
+      ["atRentalSoleRecipientConfirmed", "atRentalEqualSharesConfirmed"].all validFlag &&
+      ["rentalIncome", "investmentLoanInterest", "atRentalRecipient"].all (wholeNumberOrAbsent household) &&
+      0 < rent && rent < interest then interest else 0
+
 /-- EStG §§ 2, 28; ABGB § 839: allocate confirmed shares in cents before assessing each recipient. -/
 def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
+  let expense := rentalLossInterest c.year c.raw
+  let rent := c.rentalIncome - expense
   if rentalSoleRecipientValid c.raw then
-    if intField c.raw "atRentalRecipient" == Int.ofNat (index + 1) then 100 * c.rentalIncome else 0
+    if intField c.raw "atRentalRecipient" == Int.ofNat (index + 1) then 100 * rent else 0
   else if (c.year == 2025 || c.year == 2026) && rentalEqualSharesValid c.raw &&
-      wholeNumberOrAbsent c.raw "rentalIncome" then 50 * c.rentalIncome
-  else 100 * defaultShare
+      wholeNumberOrAbsent c.raw "rentalIncome" then 50 * rent
+  else 100 * (defaultShare - expense)
 
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))

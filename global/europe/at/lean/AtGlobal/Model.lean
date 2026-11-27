@@ -34,9 +34,15 @@ def avBirthdayRoute (g : CanonGlobal) : Canon :=
     if boolField a "atCombinedSocialCeilingConfirmed" then a.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool false) else a
   { h with raw := h.raw.setObjVal! "adults" (Lean.Json.arr adults) }
 
+def rentalLossRoute (g : CanonGlobal) : Canon :=
+  let household := avBirthdayRoute g
+  if g.raw.compress == g.household.raw.compress || !boolField household.raw "atRentalCurrentLossOffsetConfirmed" ||
+      HouseholdConcepts.rentalLossRouteOk g then household else
+    { household with raw := household.raw.setObjVal! "atRentalCurrentLossOffsetConfirmed" (Lean.Json.bool false) }
+
 def model0 : GlobalModel :=
   { base with
-    route := avBirthdayRoute,
+    route := rentalLossRoute,
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families,
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent,
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -49,6 +55,6 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 theorem model_pit (args : List String) (c : Canon) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (AtTax.country.computeWith args c).toJson :=
   conservative_pit model0 AtTax.country (fun _ _ => rfl)
-    (fun c => by simp [model0, avBirthdayRoute, CanonGlobal.ofCanon]) args c
+    (fun c => by simp [model0, rentalLossRoute, avBirthdayRoute, CanonGlobal.ofCanon]) args c
 
 end AtGlobal

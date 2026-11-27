@@ -38,8 +38,21 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
   let recipientCompany := (raw.getObjValAs? Bool "toCompany").toOption
   let state := strField raw "recipientState"
   if (raw.getObjValAs? Bool "treaty").toOption != some true || recipientCompany.isNone ||
-      stated "jpReliefAtSourceConfirmed" != some true ||
-      stated "sourceEstablishmentConnected" == some true then none
+      stated "jpReliefAtSourceConfirmed" != some true then none
+  else if state == "BR" && payment.kind == .interest then
+    -- Japan–Brazil art. 10(2),(3),(5),(7), 1976 Protocol art. 2: the PE exclusion names paragraphs (1) and (2), not (3).
+    if stated "specialRelationshipExcess" != some false then none else
+    match strField facts "treatyClass" with
+    | "brazilWhollyOwnedPublicAgency" =>
+      if recipientCompany == some true then
+        some (WhtRule.zero .interest "Japan–Brazil art. 10(3): interest paid to a qualifying wholly owned incorporated public agency or instrumentality")
+      else none
+    | "ordinaryInterest" =>
+      if stated "sourceEstablishmentConnected" == some false then
+        some { kind := .interest, rateBp := 1250, statute := "Japan–Brazil art. 10(2), 1976 Protocol art. 2: other eligible interest, 12.5% source ceiling" }
+      else none
+    | _ => none
+  else if stated "sourceEstablishmentConnected" == some true then none
   else if state == "SK" && payment.kind == .royalty then
     -- Japan–Czechoslovakia art. 12(1)-(6): resident recipient, arm's-length royalties not attributable to a Japanese PE.
     if stated "sourceEstablishmentConnected" != some false || stated "specialRelationshipExcess" != some false ||
@@ -50,6 +63,18 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
     | _ => none
   else if stated "beneficialOwner" != some true then none
   else match state, payment.kind with
+  | "CL", .interest =>
+    -- Japan–Chile art. 11(2)–(4),(6),(8), Protocol 6: the temporary ordinary rate ended in 2018.
+    if stated "sourceEstablishmentConnected" != some false || stated "sourceFixedBaseConnected" != some false ||
+        stated "specialRelationshipExcess" != some false || stated "principalPurpose" != some false then none else
+    match strField facts "chileArticle11LenderClass" with
+    | "other" => some { kind := .interest, rateBp := 1000, statute := "Japan–Chile art. 11(2)(b): ordinary eligible interest, 10% source ceiling" }
+    | "bank" | "insurer" | "qualifyingIndependentFinance" | "equipmentSellerCredit" | "qualifyingFundedEnterprise" =>
+      match stated "chileArticle11EquivalentLoanArrangement" with
+      | some false => some { kind := .interest, rateBp := 400, statute := "Japan–Chile art. 11(2)(a)(i)–(v): qualifying lender or seller credit, 4% source ceiling" }
+      | some true => some { kind := .interest, rateBp := 1000, statute := "Japan–Chile art. 11(4), Protocol 6: qualifying interest under the specified loan arrangement, 10% source ceiling" }
+      | none => none
+    | _ => none
   | "AM", .interest =>
     -- Japan–USSR art. 8 through 2025; Japan–Armenia arts. 11, 29(2),(5) from 1 January 2026.
     if stated "sourceEstablishmentConnected" != some false || stated "specialRelationshipExcess" != some false then none else
@@ -384,6 +409,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
   ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "BR" && strField raw "kind" == "interest") then
+    ["For BR interest, jpReliefAtSourceConfirmed attests an eligible Brazilian resident payee, a Japan-source art. 10 debt payment, full entitlement at withholding and no lower domestic rate. ordinaryInterest confirms a non-exempt payee and requires no connected Japanese PE. brazilWhollyOwnedPublicAgency identifies an incorporated art. 10(3) agency or instrumentality wholly owned by the Brazilian government, a political subdivision or a local authority, not simply a government-backed loan. State that the payment has no unseparated related-party excess. Other public payees and incomplete claims are not assessed for relief here."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "CL" && strField raw "kind" == "interest") then
+    ["For CL interest, jpReliefAtSourceConfirmed attests a documented Japan-source art. 11 payment to a qualifying Chilean resident, entitlement on the entire payment and no lower domestic rate. Confirm beneficial ownership, no connected Japanese PE or fixed base, no unseparated excess and no principal-purpose issue. chileArticle11LenderClass is the legal finding, not an industry label: bank or insurer; qualifyingIndependentFinance meets the active, regular, unrelated lending and payer requirements; equipmentSellerCredit is debt from that enterprise's qualifying sale on credit; qualifyingFundedEnterprise meets both three-year funding and asset tests. other excludes all five categories. chileArticle11EquivalentLoanArrangement is the art. 11(4)/Protocol 6 determination, including linked loans and arrangements economically equivalent and intended to have a similar effect. Incomplete claims retain domestic withholding pending documentation."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "AM" && strField raw "kind" == "interest") then
     ["For AM interest, jpReliefAtSourceConfirmed certifies Armenian residence, a documented Japan-source treaty debt payment and entitlement at withholding on the entire amount, with no lower domestic rate. State beneficial ownership, no connected Japanese PE and no unseparated special-relationship excess. For 2025, armenianArticle8PublicInterest is the final art. 8(3),(4) determination for the recipient or publicly supported debt under the predecessor convention, including any necessary institutional agreement. For 2026, armenianArticle11PublicInterest is the separate art. 11(3) determination and no principal-purpose issue must be confirmed. False means neither public exemption applies under that year's provision. The other year's finding is not a substitute; missing facts retain domestic withholding pending documentation."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["CH", "DK", "ES"].contains (strField raw "recipientState") && strField raw "kind" == "interest") then

@@ -279,7 +279,12 @@ private def soleResidentForeignPay (g : CanonGlobal) (status : String) : Option 
   let wageFields := ["age", "taxResident", "residenceCountry", "section33AStatus", "wagesForWorkAbroad", "daysOutsideCountry"]
   -- LL § 33 A, stk. 1: spelling out the sole salary's ordinary ATP shares adds no other income.
   let ordinaryAtp := matchesDefault "atpOwn" defaultAtp && matchesDefault "atpEmployer" (2 * defaultAtp)
-  guard (onlyFields adult (if ordinaryAtp then wageFields ++ ["atpOwn", "atpEmployer"] else wageFields))
+  -- LL § 33 A, stk. 1 og 3; BEK 1621/2023 § 3, bilag 1, ATP 2026: monthly part-time shares “33 66” and “66 132”.
+  let partTimeAtp := (g.household.year == 2025 || g.household.year == 2026) &&
+    ([(33, 66), (66, 132)] : List (Int × Int)).any fun (employee, employer) =>
+      (adult.getObjVal? "atpOwn").toOption == some (toJson (12 * employee)) &&
+      (adult.getObjVal? "atpEmployer").toOption == some (toJson (12 * employer))
+  guard (onlyFields adult (if ordinaryAtp || partTimeAtp then wageFields ++ ["atpOwn", "atpEmployer"] else wageFields))
   let householdFields := ["adults", "children", "married", "year", "id", "country", "currency",
     "church", "churchRate7", "municipalRate7"]
   guard (onlyFields g.household.raw (if wrapped then householdFields else householdFields ++ ["schema", "entity"]))
