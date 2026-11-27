@@ -161,13 +161,11 @@ def alminneligBeforeOppY (q : YP) (p : PersonIn) : Int :=
 def grunnlagY (q : YP) (p : PersonIn) : Int := taxableAfter q.pf (alminneligBeforeOppY q p + oppTillegg p)
 
 def taRateTicksY (q : YP) (p : PersonIn) : Int :=
-  let wageRate := p.taWageRateOverride.getD (if lowRateAge p.age then q.taLow else q.taMid)
-  wageRate * pos p.wages + q.taLow * pos p.pension +
-    (if lowRateAge p.age then q.taLow else q.taHigh) * pos p.business
+  taRateFor q.taLow q.taMid q.taHigh p
 
 def taTicksY (q : YP) (p : PersonIn) : Int :=
-  if personinntekt p ≤ q.taFloor then 0
-  else min (taRateTicksY q p) (taCapRate * pos (personinntekt p - q.taFloor))
+  if taBase p ≤ q.taFloor then 0
+  else min (taRateTicksY q p) (taCapRate * pos (taBase p - q.taFloor))
 
 /-- (central, local, social) before credits, in ticks. -/
 def ticksY (q : YP) (p : PersonIn) : Int × Int × Int :=

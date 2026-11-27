@@ -36,8 +36,16 @@ def wageCharge (pit : List String → Canon → Json) (args : List String) (g : 
 def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
 def isCit (f : Family) : Bool := f.covers.any (· == .cit)
 
-def keyed (g : CanonGlobal) : Bool := flag g "pioneer" && 1 ≤ ci g "pioneerYear" 1 && ci g "pioneerYear" 1 ≤ 5
-def adjust (g : CanonGlobal) : CanonGlobal := setProfit g 0
+-- IDITRA Cap. I7 LFN 2004 ss. 10(1)-(2), 16(1) (pioneer profits excluded from assessable and total profits and exempt from income tax for 3+2 years); saved for unexpired pre-2026 periods by Nigeria Tax Act 2025 (Act No. 7) NASS s. 182(2) / LIRS s. 183(2); NTA 2025 s. 59(1) development levy and TETFund Act 2011 s. 1(2) use assessable profits.
+def pioneerBool (g : CanonGlobal) : Bool := flag g "pioneer" || cb g "pioneer" || boolField g.raw "pioneer"
+def pioneerYr (g : CanonGlobal) : Int :=
+  let y := ci g "pioneerYear" (intField g.raw "pioneerYear" 0)
+  if y == 0 then ci g "incentiveYear" (intField g.raw "incentiveYear" 1) else y
+def keyed (g : CanonGlobal) : Bool := pioneerBool g && 1 ≤ pioneerYr g && pioneerYr g ≤ 5
+def adjust (g : CanonGlobal) : CanonGlobal :=
+  let co := g.company
+  let ex := pos (co.profit + co.addBacks - co.exemptIncome)
+  { g with company := { co with exemptIncome := co.exemptIncome + ex } }
 def extra (_ : List String → Canon → Json) (_ : List String) (_ : CanonGlobal) : List Charge := []
 
 def wrap (f : Family) : Family :=

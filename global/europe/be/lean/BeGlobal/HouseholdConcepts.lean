@@ -281,6 +281,23 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     let charges := if r.key == "companyCarListPrice" && hd == .pit then
         companyCarPitDelta m args g g' r.name r.statute x
+      else if r.key == "terminationPayment" && hd == .ssc && flag person "terminationPaymentTimeBasedNotice" then
+        -- AR 16.05.2003 art. 2: «Les périodes couvertes par une indemnité de rupture constituent des
+        -- occupations distinctes»; «Les jours couverts ... ne sont pas pris en compte dans le calcul de J»;
+        -- W excludes «indemnités payées en raison de la rupture ... exprimées en temps de travail».
+        -- Official Justel copy updated 07-07-2026: https://www.ejustice.just.fgov.be/eli/arrete/2003/05/16/2003012302/justel
+        -- SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
+        -- ONSS 2025/3 and 2026/3: «19,88 %» employer base, «4,27 %» wage moderation
+        -- on remuneration plus employer base; separate notice-period pay has no structural reduction.
+        -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
+        -- SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848;
+        -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
+        -- SHA256 218844e6fbe62c2fe84e1c1ca4288c312d5758af68dc57dd44263824dc5573cd.
+        let employee := (delta m args g g' hd r.name r.statute x).filter (fun c => c.oecd != .sscEmployer)
+        let employerDue := x * 1988 / 10000 + x * 11988 * 427 / 100000000
+        employee ++ (if employerDue == 0 then [] else
+          [flatCharge .sscEmployer r.name employerDue (level := .social) (bearer := .employer)
+            (statute := "AR 16.05.2003 art. 2; ONSS 2025/3 and 2026/3 ordinary employer contributions; time-based notice-period pay declared") (base := x)])
       else delta m args g g' hd r.name r.statute x
     { st with g := g', out := st.out ++ charges }
   | .deduct =>
