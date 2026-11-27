@@ -508,11 +508,19 @@ def compute (o : Opts) (c : Canon) : Out :=
     (c.bool? "bePayrollServicePairNineTwentiethsThreeFifthsConfirmed").getD false &&
     ads.length == 2 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- RD 16.05.2003 art. 2(2°)(i): a certified five-sixths occupation
+  -- has full-time reference S = W/(5/6); ONSS 2026/3 work-bonus service
+  -- fraction P = (H/U) x R, with each year's dated monthly tables.
+  let pairFiveSixths26 := c.year == 2026 &&
+    (c.bool? "bePayrollServicePairFiveSixthsConfirmed").getD false &&
+    ads.length == 2 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- social security and professional income per adult
   let per := ads.zipIdx.map fun (a, i) =>
     let w := cents a.wages
     let (onss, ba, bb) := if halfTimeSingle26 || halfTimeAll26 then
         onssYearWithService w P 1 2
+      else if pairFiveSixths26 then onssYearWithService w P 5 6
       else if pairNineTwentyThreeFifths26 then
         (if i == 0 then onssYearWithService w P 9 20
          else onssYearWithService w P 3 5)

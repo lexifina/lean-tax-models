@@ -153,11 +153,58 @@ def declaredHighReference2025 (g : CanonGlobal) : Bool := Id.run do
     g.household.adults.all (fun a => a.wages > 0 && a.pension == 0 &&
       a.wages < 12 * (reference : Int))
 
-def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int × String) :=
+/-- RD 16.05.2003 arts. 2(2°)(g,i), 3(2°c): «S = W x (13 x U/H)»;
+«Lorsque mu(glob) est supérieur ou égal à 0,80, alors beta est égal à
+1/mu(glob)»; for 0.55<=mu<0.80, «beta est égal à 1,18 +
+((mu(glob) - 0,55)* 0,28)»; below 0.55 «beta est égal à 1,18».
+At service 3/5, 9/20 or 5/6, mu*beta is respectively 0.7164, 0.5310 or 1.
+Official https://www.ejustice.just.fgov.be/eli/arrete/2003/05/16/2003012302/justel
+held SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
+The sole selected household flag certifies ordinary category1 equal-pay work
+in all four quarters, exact hours, and absence of targeted/additional relief. -/
+def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := Id.run do
+  let h := match g.raw.getObjVal? "household" with
+    | .ok j => j
+    | .error _ => Lean.Json.null
+  let one := (h.getObjValAs? Bool "bePayrollServiceSingleThreeFifthsConfirmed").toOption.getD false
+  let pair := (h.getObjValAs? Bool "bePayrollServicePairNineTwentiethsThreeFifthsConfirmed").toOption.getD false
+  let fiveSixths := (h.getObjValAs? Bool "bePayrollServicePairFiveSixthsConfirmed").toOption.getD false
+  let valid := g.entity != .company && (g.year == 2025 || g.year == 2026) &&
+    !(highBaseCeilingQ3 g) &&
+    !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
+    g.household.adults.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  if !valid then return (0, 1, 0)
+  if one && !pair && !fiveSixths && g.household.adults.length == 1 then
+    return (3, 5, 7164)
+  if pair && !one && !fiveSixths && g.household.adults.length == 2 then
+    return if i == 0 then (9, 20, 5310) else (3, 5, 7164)
+  if fiveSixths && !one && !pair && g.household.adults.length == 2 then
+    return (5, 6, 10000)
+  return (0, 1, 0)
+
+/-- 2025 dated category1 quarter schedules, each complement rounded to cents.
+ONSS2025/1 «11.013,62», «6.943,32»; 2025/2 «11.233,89», «8.400,00»;
+2025/3-4 «11.233,89», «9.360,00». Held official quarter hashes above. -/
+def structuralReductionCents2025DatedService (w num den factor : Int) : Int :=
+  let qPay := pos w * 25
+  let s := divR .halfUp (qPay * den) num
+  let q1 := divR .halfUp (14 * pos (1101362 - s)) 100 +
+    divR .halfUp (40 * pos (694332 - s)) 100
+  let q2 := divR .halfUp (14 * pos (1123389 - s)) 100 +
+    divR .halfUp (21 * pos (840000 - s)) 100
+  let q3q4 := divR .halfUp (14 * pos (1123389 - s)) 100 +
+    divR .halfUp (15 * pos (936000 - s)) 100
+  divR .halfUp (factor * q1) 10000 +
+    divR .halfUp (factor * q2) 10000 +
+    2 * divR .halfUp (factor * q3q4) 10000
+
+def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (String × Int × String) :=
   -- Income 2025 Q3: ONSS 2025/3 «85.000,00 EUR/trimestre» for CR1/CR61.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/otheremployersreductions/partial_exemption_very_high_salaries.html
   -- SHA256 1723e3b09f03eb6af159c2a51a24acabe13d9dd1789437483f5f35cdf196bb74.
   let highReference := declaredHighReference2025 g
+  let (serviceNum, serviceDen, serviceFactor) := declaredFractionService g i
+  let fractionalService := serviceNum > 0
   let coreWage := if highBaseCeilingQ3 g then min w 340000 else w
   let coreGross := onssBase coreWage + onssModeration coreWage
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
@@ -209,13 +256,15 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   let grossCents := if q3Only then
       divR .halfUp (1988 * pos w * 100) 10000 +
       divR .halfUp (512 * pos w * 100) 10000
-    else if halfTime || oneThird || highReference then
+    else if fractionalService || halfTime || oneThird || highReference then
       4 * (divR .halfUp (1988 * qPay) 10000 +
            divR .halfUp (512 * qPay) 10000)
     else 100 * coreGross
   let reduction := if q3Only then
       divR .halfUp (14 * pos (1123389 - pos w * 100)) 100 +
       divR .halfUp (15 * pos (936000 - pos w * 100)) 100
+    else if fractionalService then
+      structuralReductionCents2025DatedService w serviceNum serviceDen serviceFactor
     else if oneThird || highReference then 0
     else if halfTime then
       (if nestedHalfTimeAll || halfTimeSingleDated then structuralReductionCents2025DatedHalfTime w
@@ -225,6 +274,8 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
     else 0
   let source := if q3Only then
       "RD16May2003art2;ONSS2025/3:certifiedfullQ3only,category1S=W,S011233.89/S29360,ordinary19.88%+5.12%,quartercentrounding"
+    else if fractionalService then
+      "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/1-4:certifiedequalquarterfractionalservice,referenceS=W/mu,beta-by-mu,datedS0/S2,ordinary19.88%+5.12%,quartercentrounding"
     else if oneThird then
       "RD16May2003art3(2c);ONSS2025/3:certifiedone-thirdQ3,referenceS=3W>S011233.89,no structural credit;ordinary19.88%+5.12%,quartercentrounding"
     else if highReference then
@@ -294,7 +345,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if g.year == 2025 then
-      let amounts := contributionAmounts2025 g a.wages
+      let amounts := contributionAmounts2025 g a.wages i
       let coreDue := match amounts with
         | (_, due, _) :: _ => due
         | [] => 0
@@ -329,7 +380,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         !(highBaseCeilingQ3 g) &&
         !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
       let q3Pay := if q3Only then pos a.wages * 100 else pos a.wages * 25
-      let q3Special := q3Only || declaredHighReference2025 g ||
+      let (serviceNum, _, _) := declaredFractionService g i
+      let q3Special := q3Only || serviceNum > 0 || declaredHighReference2025 g ||
         (!(highBaseCeilingQ3 g) &&
          !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
          (q3SingleHalf || (g.household.adults.length == 2 && q3NestedHalf) ||

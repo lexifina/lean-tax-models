@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import IlTax.Params
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -38,12 +39,14 @@ def sharePayrollEligible (a : Json) (is2026 : Bool) : Bool :=
   age >= 18 && (age < 60 || (is2026 && age < 62 && num a "terminationPayment" == 0)) &&
     num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
 
-/-- ITO s. 102(c), NI Law s. 344(a): the 2026 ordinary assessed-share
-insurance is included in the PIT and employer paths when no fund,
-termination payment or self-employment is present. Other combinations retain
-the income-delta path and may have incomplete nested insurance output. -/
-def shareSocialViaPit (a : Json) (is2026 : Bool) : Bool :=
-  is2026 && sharePayrollEligible a is2026 && num a "terminationPayment" == 0 && num a "selfEmployment" == 0
+/-- ITO s. 102(c), NI Law s. 344(a): the ordinary assessed-share
+insurance is included in the PIT and employer paths in 2026 and, within
+the dated reduced band, in 2025. Fund, termination and self-employment
+combinations retain their existing incomplete path. -/
+def shareSocialViaPit (a : Json) (year : String) : Bool :=
+  let is2026 := year == "2026"
+  let low2025 := year == "2025" && pos (num a "wages") + pos (num a "employeeShareBenefit") <= 12 * IlTax.reducedBandMonth
+  (is2026 || low2025) && sharePayrollEligible a is2026 && num a "terminationPayment" == 0 && num a "selfEmployment" == 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -289,9 +292,8 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
                (if g.entity == .company then [] else
                 if (arr (hhJ g) "adults").any (fun a =>
                      num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
-                     (!(sharePayrollEligible a (m.year == "2026")) ||
-                      (m.year == "2026" && num a "selfEmployment" != 0)))
-                then ["Insurance on employee shares with other insured ages, self-employment or study-fund payments may be incomplete"] else []) }
+                     !(shareSocialViaPit a m.year))
+                then ["Insurance on employee shares outside the supported age, income band or payment combinations may be incomplete"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -347,10 +349,10 @@ def rules (is2026 : Bool) : List Rule := [
     taxable := fun a _ => pos (num a "terminationPayment" - 13750 * num a "serviceYears"), acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2); National Insurance Law s. 344(a): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if flag a "employeeShareScheme" || !(sharePayrollEligible a is2026) || shareSocialViaPit a is2026 then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
+    taxable := fun a _ => if flag a "employeeShareScheme" || !(sharePayrollEligible a is2026) || shareSocialViaPit a (if is2026 then "2026" else "2025") then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if flag a "employeeShareScheme" || (sharePayrollEligible a is2026 && !shareSocialViaPit a is2026) then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+    taxable := fun a _ => if flag a "employeeShareScheme" || (sharePayrollEligible a is2026 && !shareSocialViaPit a (if is2026 then "2026" else "2025")) then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Tax on the capital gains track of section 102",
     statute := "Income Tax Ordinance s. 102 (b) (2) (25 % on the gain from shares held by a trustee for 24 months)",
     taxable := fun a _ => if flag a "employeeShareScheme" then num a "employeeShareBenefit" else 0, acts := [.flat "Tax on section 102 capital gains track" 2500] },

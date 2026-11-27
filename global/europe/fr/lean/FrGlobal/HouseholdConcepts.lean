@@ -606,6 +606,18 @@ def frMicroSocial (pass bnc : Int) : Rule :=
     taxable := fun a _ => if frMicro a (frLim pass a) then bp (num a "businessRevenue") (frSocial bnc a) else 0,
     acts := [.levy .sscSelf .entity .social "Cotisations micro-sociales" 10000] }
 
+/-- CSS L. 136-3 I(1°): « des produits tirés de ces mêmes activités, diminué
+ du montant des charges que l'acquisition de ces produits nécessitent ».
+`selfEmployment` is included only when the adult expressly declares it is
+additional ordinary net service profit, distinct from `businessRevenue` and
+before own social contributions; otherwise the two input fields may overlap. -/
+def frRealServiceProfit (a : Json) : Int :=
+  if has a "businessCosts" && has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
+      str a "businessActivity" == "services" then
+    let additional := if flag a "frServiceSelfEmploymentDistinct" then pos (num a "selfEmployment") else 0
+    pos (num a "businessRevenue" - num a "businessCosts" + additional)
+  else 0
+
 /-- CSS L. 136-3 I(1°) covers ordinary BIC products less necessary costs, excluding
 long-term gains and specified exceptional deductions; III: « abattement de 26 % ».
 CSS D. 136-5 I-II sets « 1,76 % » and « 130 % » of PASS as the abatement bounds.
@@ -615,11 +627,7 @@ unknown regime or missing costs are not assessed by this rule. -/
 def frRealServiceCsg (pass : Int) : Rule :=
   { key := "businessRevenue", who := .adult, name := "CSG sur revenu d'activité indépendante",
     statute := "CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
-    taxable := fun a _ =>
-      if has a "businessCosts" && has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
-          str a "businessActivity" == "services" then
-        pos (num a "businessRevenue" - num a "businessCosts")
-      else 0,
+    taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 920] }
 
 /-- Ordonnance n° 96-50 art. 14 I places the activity contribution under CSS
@@ -628,11 +636,7 @@ base and explicit real-service input conditions match the CSG activity rule. -/
 def frRealServiceCrds (pass : Int) : Rule :=
   { key := "businessRevenue", who := .adult, name := "CRDS sur revenu d’activité indépendante",
     statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
-    taxable := fun a _ =>
-      if has a "businessCosts" && has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
-          str a "businessActivity" == "services" then
-        pos (num a "businessRevenue" - num a "businessCosts")
-      else 0,
+    taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 50] }
 
 /-- CSS L. 136-8 II 2° « 8,3 % », III « 3,8 % », III bis « 6,6 % »;

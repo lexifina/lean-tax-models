@@ -263,8 +263,25 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
       let ex := pos (intField c "exceptedTrustIncome")
       let one := Json.mkObj [("id", "child"), ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)), ("selfEmployment", toJson ex)]]), ("children", Json.arr #[])]
       let ord := if ex == 0 then 0 else pitTax pit args one
-      flatCharge .pit s!"Income tax of a minor (child {i + 1})" (ord + div6aa (pos (intField c "unearnedIncome")))
-        (statute := "ITAA 1936 Div 6AA (s. 102AC, s. 102AG (2) (c) (i): income of a trust created by will is excepted); ITRA 1986 s. 13, Sch 11 (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); excepted income at ordinary rates (1.x model)")
+      -- ITAA1936s102AC/AD/AG; ITRA1986s13(2): "whichever is the greater";
+      -- ITAA1997s61-115(2) caps LITO to non-eligible liability, both2025/2026.
+      -- Qualified annual ordinary resident case; exceptedTrustIncome and unearnedIncome
+      -- are net statutory components. Employment income has a separate owner path.
+      let qualified := (g.year == 2025 || g.year == 2026) &&
+        boolField c "prescribedMinor" && boolField c "minorOrdinaryAssessment" &&
+        intField c "age" 10 < 18 && c.getObjValD "taxResident" != Json.bool false &&
+        intField c "childEarnings" == 0 && intField c "wages" == 0
+      let u := pos (intField c "unearnedIncome")
+      let annual := Json.mkObj [("id", "child"), ("year", toJson g.year),
+        ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)),
+          ("selfEmployment", toJson ex), ("interest", toJson u),
+          ("prescribedMinor", Json.bool true), ("minorOrdinaryAssessment", Json.bool true),
+          ("eligibleTaxableIncome", toJson u)]]), ("children", Json.arr #[])]
+      flatCharge .pit s!"Income tax of a minor (child {i + 1})"
+        (if qualified then pitTax pit args annual else ord + div6aa u)
+        (statute := if qualified then
+          "ITAA1936ss102AC/102AD/102AG: qualified net components; ITRA1986s13/Sch11PartI annual ordinary/eligible assessment; ITAA1997s61-115(2) LITOcap; MedicareLevyAct1986ss6/7 combined annual taxable income"
+          else "ITAA 1936 Div 6AA (s. 102AC, s. 102AG (2) (c) (i): income of a trust created by will is excepted); ITRA 1986 s. 13, Sch 11 (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); excepted income at ordinary rates (1.x model)")
 
 /-! ## Early stage investors -/
 
