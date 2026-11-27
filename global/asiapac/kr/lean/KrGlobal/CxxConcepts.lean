@@ -254,6 +254,22 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
         | .bands bs => bandsTax bs w
       some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := w) (statute := n.statute))
 
+-- 소득세법 제118조의9 제1항, 시행령 제178조의8·제167조의8 제1항·제157조 제1항 (2025/2026 동일):
+-- 국외전출자 국내주식등 대주주 판정 (상장주식: 지분율 1% 이상 또는 시가총액 50억원 이상; 비상장주식: 지분율 4% 이상 또는 시가총액 10억원 이상; 국외주식 제외)
+def krExitHoldingQualifies (x : Asset) (rj : Json) : Bool :=
+  if (optBool rj ["foreign"]).getD false then false
+  else
+    let akStr := (optStr rj ["kind", "assetKind"]).getD ""
+    let isShare := x.kind == .listedShares || x.kind == .unlistedShares || akStr == "shares"
+    if !isShare then false
+    else
+      let listed := if x.kind == .unlistedShares then false
+        else if x.kind == .listedShares then true
+        else (optBool rj ["listed"]).getD true
+      let stake := (optInt rj ["stakeBp", "participationBp"]).getD 0
+      if listed then decide (stake ≥ 100) || decide (x.value ≥ 5000000000)
+      else decide (stake ≥ 400) || decide (x.value ≥ 1000000000)
+
 def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.exit with
   | none => []
@@ -266,19 +282,20 @@ def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List
       | none => none
       | some d =>
         if ((d.take 4).toString.toInt?) != some year then none else
-        let yrs := (optInt a ["yearsResident"]).getD 1000
-        let hs := (g.assets.zipIdx.filter fun (x, k) => x.person == i && e.kinds.contains x.kind
-            && (decide (e.minStakeBp < 0) || decide ((optInt (ra.getD k Json.null) ["stakeBp"]).getD 0 ≥ e.minStakeBp))).map
-          fun (x, k) => (x.value, (optInt (ra.getD k Json.null) ["cost"]).getD x.value, (optInt (ra.getD k Json.null) ["stakeBp"]).getD 0)
-        let total := hs.foldl (fun s (v, _, _) => s + v) 0
+        let yrs := (optInt a ["yearsResident", "residenceYears"]).getD 1000
+        let hs := (g.assets.zipIdx.filter fun (x, k) =>
+            let rj := ra.getD k Json.null
+            x.person == i && krExitHoldingQualifies x rj).map
+          fun (x, k) =>
+            let rj := ra.getD k Json.null
+            (x.value, (optInt rj ["cost"]).getD x.value, (optInt rj ["stakeBp", "participationBp"]).getD 0)
         let gain := hs.foldl (fun s (v, co, _) => s + max 0 (v - co)) 0
-        let big := (decide (e.minTotalValue < 0) && decide (e.orStakeBp < 0)) || (decide (e.minTotalValue ≥ 0) && decide (total > e.minTotalValue))
-          || (decide (e.orStakeBp ≥ 0) && hs.any (fun (v, _, s) => decide (s ≥ e.orStakeBp) && decide (v > e.orValue)))
-        if !(decide (yrs ≥ e.minYears)) || !big || !(decide (gain > e.minTotalGain)) || gain == 0 then none else
+        if !(decide (yrs ≥ e.minYears)) || hs.isEmpty || !(decide (gain > e.minTotalGain)) || gain == 0 then none else
         let t := match e.kind with
           | .flat bp => mulBp gain bp
           | .bands bs => bandsTax bs gain
           | .ordinary incl => jsonIncomeTax (pit args (withWages c i (mulBp gain incl))) - jsonIncomeTax (pit args c)
+        if t == 0 then none else
         some (flatCharge .pit s!"{e.name} (adult {i + 1})" t (event := s!"departure {d}") (base := gain) (statute := e.statute))
 
 /-- whole months from date `a` to date `b` (YYYY-MM-DD), 0 when unreadable or negative -/
@@ -348,7 +365,19 @@ def rules (_yr : String) : Rules :=
       { name := "외국인근로자 단일세율 과세특례 (조특법 18조의2)",
         statute := "조세특례제한법 제18조의2 제2항·제3항·제5항: 19 % of the wage income separately (no deductions or credits), for 20 years from the start of work in Korea (arrival by 2026-12-31), on election; 지방세특례제한법 제106조의2: local income tax 10 % of the national rate (1.9 %)",
         years := 20, arrivalTo := 2026, election := true, foreignersOnly := true, kind := .flat, flatBp := 2090,
-        part := fun w _ => w }] }
+        part := fun w _ => w }],
+    -- 소득세법 제118조의9·제118조의10·제118조의11 (2024.12.31 신설, 2025/2026 동일, lsiSeq=280405),
+    -- 소득세법 시행령 제178조의8·제167조의8 제1항·제157조 제1항 (lsiSeq=290841),
+    -- 지방세법 제103조 제4항·제103조의3 제8항 (2025 lsiSeq=268065 & 2026 지방세법_20260701):
+    -- 출국 전 10년 중 국내 주소·거소 5년 이상 거주 대주주(상장 1%/50억, 비상장 4%/10억)의 국내주식등 평가이익에서 연 250만원 공제 후
+    -- 3억원 이하 20% + 지방소득세 2% = 22%, 3억원 초과 25% + 지방소득세 2.5% = 27.5%
+    exit := some
+      { name := "국외전출세 (거주자 출국 시 국내주식등 양도소득세·지방소득세)",
+        statute := "소득세법 제118조의9 제1항·제118조의10 제4항(연 250만원 공제)·제118조의11(3억원 이하 20%, 초과 25%), 시행령 제178조의8·제167조의8·제157조(대주주 상장 1%/50억·비상장 4%/10억), 지방세법 제103조 제4항·제103조의3 제8항(지방소득세 2%/2.5%, 합계 22%/27.5%)",
+        kinds := [.listedShares, .unlistedShares],
+        minYears := 5,
+        minTotalGain := 2500000,
+        kind := .bands [(0, 0), (2500000, 2200), (302500000, 2750)] } }
 
 def family (yr : String) (pit : List String → Canon → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
@@ -365,5 +394,17 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
   { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
+
+-- 소득세법 제118조의9~제118조의11, 지방세법 제103조의3 제8항 guards (2025/2026)
+#guard bandsTax [(0, 0), (2500000, 2200), (302500000, 2750)] 2500000 == 0
+#guard bandsTax [(0, 0), (2500000, 2200), (302500000, 2750)] 302500000 == 66000000
+#guard bandsTax [(0, 0), (2500000, 2200), (302500000, 2750)] 402500000 == 93500000
+#guard krExitHoldingQualifies { kind := .listedShares, value := 100000000 } (Json.mkObj [("stakeBp", toJson (100 : Int))]) == true
+#guard krExitHoldingQualifies { kind := .listedShares, value := 4999999999 } (Json.mkObj [("stakeBp", toJson (99 : Int))]) == false
+#guard krExitHoldingQualifies { kind := .listedShares, value := 5000000000 } (Json.mkObj [("stakeBp", toJson (50 : Int))]) == true
+#guard krExitHoldingQualifies { kind := .unlistedShares, value := 999999999 } (Json.mkObj [("stakeBp", toJson (399 : Int))]) == false
+#guard krExitHoldingQualifies { kind := .unlistedShares, value := 1000000000 } (Json.mkObj [("stakeBp", toJson (100 : Int))]) == true
+#guard krExitHoldingQualifies { kind := .unlistedShares, value := 500000000 } (Json.mkObj [("stakeBp", toJson (400 : Int))]) == true
+#guard krExitHoldingQualifies { kind := .listedShares, value := 5000000000 } (Json.mkObj [("stakeBp", toJson (500 : Int)), ("foreign", toJson true)]) == false
 
 end KrGlobal.CxxConcepts

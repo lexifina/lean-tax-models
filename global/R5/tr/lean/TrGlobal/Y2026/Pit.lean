@@ -84,9 +84,9 @@ def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int 
   { wage := wy, rent := rn, se, wagesDeclared := decl, declTax := dt }
 
 /-- `TrTax.out` with the 2026 person; one more unsupported line names the values kept from 2025. -/
-def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := []) : Out :=
-  let n := c.adults.length
-  let rentShares : List Int := if n == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
+def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := [])
+    (rentOwner : Option Nat := none) : Out :=
+  let rentShares := TrTax.homeRentalShares c rentOwner
   let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
     person26 a.wages a.selfEmployment r (housingValues.getD idx 0) (employeeRates.getD idx rateEmployee)
   let wageTax := sumInts (ps.map (·.wage.tax))

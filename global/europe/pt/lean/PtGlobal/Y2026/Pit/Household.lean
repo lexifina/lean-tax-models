@@ -1,4 +1,5 @@
 import PtGlobal.Y2026.Pit.Years
+import PtGlobal.NonresidentIncome
 
 -- Copied from the vendored 1.x `PTTax/Household.lean` (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -38,6 +39,9 @@ structure Person where
   accountingAssessmentPriorProfit : Option Int := none
   independentFullYearDue : Bool := false
   pension : Int := 0
+  finalWageTax : Option Int := none
+  finalPensionGross : Int := 0
+  monthlyWageApplied : Bool := false
   age : Nat := 40
   jovemYear : Int := 0
   interest : Int := 0
@@ -102,10 +106,11 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
   -- CIRS art. 12-B(5): "com o limite de 55 vezes o valor do IAS", for the assessment year.
   -- Annual IAS orders and operative text: owners/PT/FIXES.md (2025 and 2026, read 2026-11-26).
-  let exTotal := min (pctOf pct (pos p.wages + bTax)) (55 * y.ias)
-  let exA := min exTotal (pos p.wages)
+  let ordinaryWages := if p.finalWageTax.isSome then 0 else pos p.wages
+  let exTotal := min (pctOf pct (ordinaryWages + bTax)) (55 * y.ias)
+  let exA := min exTotal ordinaryWages
   let exB := exTotal - exA
-  let wA := pos p.wages - exA
+  let wA := ordinaryWages - exA
   -- art. 25 n.º 1 a) and n.º 2: the greater of 8,54 × IAS and the contributions, "até à sua concorrência"
   let deA := min wA (max y.dedEsp ssA)
   let deH := min (pos p.pension) y.dedEsp                    -- art. 53 n.º 1-2
@@ -114,9 +119,10 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let eG := if e.gains then p.gains else 0
   let eF := if e.rent then p.rent else 0
   let lib := if e.capital then 0 else p.interest + p.dividends
-  let auto := (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
+  let auto := p.finalWageTax.getD 0 + PtGlobal.NonresidentIncome.pensionTax p.finalPensionGross y.dedEsp
+    + (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf p.rentRateBp (pos p.rent))
-  let workGross := pos p.wages + bReceipts + bProfit + pos p.pension
+  let workGross := ordinaryWages + bReceipts + bProfit + pos p.pension
   let rb := workGross + otherServiceReceipts + p.interest + p.dividends + pos p.gains + pos p.rent
   { ss, exempt := exTotal, dedEsp := deA + (bReceipts + otherServiceReceipts + bProfit - bTax) + deH,
     netWork, englobed := eCap + eG + eF,

@@ -98,16 +98,6 @@ def pitTax (pit : List String → Json → Json) (args : List String) (h : Json)
 
 /-! ## 退職所得 -/
 
-def retireDeduction (y : Int) : Int :=
-  let y := max 1 y
-  max 800000 (if y ≤ 20 then 400000 * y else 8000000 + 700000 * (y - 20))
-
-def retireIncome (a : Json) : Int :=
-  let amt := pos (intField a "retirementAllowance")
-  let y := intField a "serviceYears" 1
-  let x := pos (amt - retireDeduction y)
-  if y ≤ 5 then (if boolField a "officer" then x else min x 3000000 / 2 + pos (x - 3000000)) else x / 2
-
 def retireTaxable (a : Json) : Int := down (retireIncome a) 1000
 
 /-- 所得税法 89条 (quick-deduction form of the table) -/

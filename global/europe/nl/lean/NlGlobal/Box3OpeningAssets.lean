@@ -14,7 +14,10 @@ facts. The existing canonical stake default is zero. National nlOtherAssets is
 an authoritative complete balance, including explicit zero, so it takes priority.
 This bridge covers one resident or the existing married two-adult household
 profile; unrelated adults, companies, other asset classes and debt qualification
-remain outside it. Existing nlDebts and actual-return proof retain their meaning.
+remain outside it. If any asset has an attached debt, an explicit complete nlDebts
+is required before bridging; its legal qualification remains caller-supplied.
+The asset flag nlBox3Excluded declares an item outside the taxable Box3 balance.
+Existing nlDebts and actual-return proof retain their meaning.
 Netherlands national; both2025/2026 official held dated text, original words,
 full hashes and conditions: ownnl/X83_law.json, source URLs
 https://wetten.overheid.nl/BWBR0011353/2025-07-19 and /2026-02-21.
@@ -23,8 +26,9 @@ def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
   let atOpening := match (j.getObjValAs? String "valuationDate").toOption with
     | none => true
     | some d => d == toString g.year ++ "-01-01"
+  -- WetIB5.3: declared assets outside Box3 must not enter this balance.
   a.kind == .listedShares && intField j "stakeBp" < 500 && a.value >= 0 &&
-    a.person < g.household.adults.length && atOpening
+    a.person < g.household.adults.length && atOpening && !boolField j "nlBox3Excluded"
 
 /-- Translate the declared annual portfolio values before the household model
 and all its marginal charge layers run. WetIB5.2/5.3,2025/2026. -/
@@ -39,7 +43,12 @@ def normalizeLine (line : String) : String :=
       if g.entity != .household || !(g.year == 2025 || g.year == 2026) ||
           !(g.household.adults.length == 1 ||
             (g.household.adults.length == 2 && g.household.married)) ||
-          (h.getObjVal? "nlOtherAssets").toOption.isSome then line else
+          (h.getObjVal? "nlOtherAssets").toOption.isSome ||
+          -- WetIB5.3(1),(3): debt qualification and thresholds cannot be inferred
+          -- from an attached asset debt. Require the explicit complete national
+          -- debt balance (including declaredzero) before bridging such holdings.
+          -- Original2025/2026 articles/hash: ownnlb/X83cf66ce_law.json.
+          (g.assets.any (fun a => a.debt != 0) && (g.household.int? "nlDebts").isNone) then line else
       let rawAssets := (arrField j "assets").toList
       let selected := g.assets.zipIdx.filter fun p =>
         eligible g p.1 (rawAssets.getD p.2 Json.null)

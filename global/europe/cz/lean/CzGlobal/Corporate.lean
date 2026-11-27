@@ -126,8 +126,8 @@ private def consultingCharge (payment : Payment) (index : Nat) (raw declared : L
 
 private def serviceAssessment? (payment : Payment) (index : Nat) (raw : Lean.Json) : Option (Except String Charge) := do
   guard (payment.kind == .services)
-  -- ZDP §36(1): “s výjimkou stálé provozovny”; income attributed to the Czech PE remains within §22(1)(a).
-  if optBoolField raw "toCompany" == some true && optBoolField raw "serviceConnectedToSourcePE" == some true then
+  -- ZDP §36(1): “v § 2 odst. 3 a § 17 odst. 4, s výjimkou stálé provozovny”; §22(1)(a) still applies to PE income.
+  if optBoolField raw "serviceConnectedToSourcePE" == some true then
     let label := if strField raw "serviceCategory" == "consulting" then "consulting source" else "service source"
     return .error s!"{label}: §36(1) final withholding does not apply to this Czech permanent establishment; its ordinary tax and any payment security are not calculated here"
   let declared ← (raw.getObjVal? "czConsultingAmountProvidedInCZ").toOption

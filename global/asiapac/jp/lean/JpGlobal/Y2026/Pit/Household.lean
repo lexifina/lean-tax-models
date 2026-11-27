@@ -77,6 +77,7 @@ structure Household where
   fullTimeOfficer : Bool := false
   /-- Actual deductible pension payments supplied through the explicit Global profile. -/
   socialPaid : List Int := []
+  retirementForBasic : Int := 0
   deriving Repr, Inhabited
 
 structure Result where
@@ -156,6 +157,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let base : List PersonIn := (List.range n).map fun i =>
     let a := h.adults.getD i default
     { age := a.age, wages := a.wages, business := a.selfEmployment, pension := a.pension,
+      retirementForBasic := if n == 1 then h.retirementForBasic else 0,
       rental := rentals.getD i 0, dividends := divs.getD i 0, ideco := 0, donations := 0,
       socialIns := (socials.getD i default).total + pos (h.socialPaid.getD i 0), childUnder23, singleParent := false,
       singleParentMother := h.singleParentMother, spouse := none, dependants := [],

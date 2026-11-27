@@ -35,7 +35,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Ritenuta (lavoro autonomo) (8)" =>
     .same "DPR 600/1973 art. 25 (20 %) not amended by L. 199/2025 (italy-law)"
   | "1200 Ritenuta (dividendi, interessi, canoni) (8)" =>
-    .same "DPR 600/1973 artt. 26, 27, 25 rates not amended by L. 199/2025 (italy-law)"
+    .same "DPR 600/1973 artt. 25-27; D.L. 38/2026 art. 11 cc. 2, 5, conv. L. 88/2026: art. 27 c. 3-ter (1,20 per cento), from 1 January 2026"
   | "4400 Imposta di registro (trasferimenti immobiliari)" =>
     .same "DPR 131/1986 Tariffa parte I art. 1 (9 %, 2 % prima casa) not amended by L. 199/2025 (italy-law)"
   | "4300 Imposta sulle successioni e donazioni" =>

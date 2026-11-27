@@ -63,8 +63,32 @@ def mealReportableC (h a : Json) : Option Int :=
     | .ok (.num _) => true
     | _ => false
   if (year == 2025 || year == 2026) && !declared && ordinary && meal > 2000 &&
-      getI a "packagedBenefits" == 0 && getI a "carBaseValue" == 0 && getI a "lafhaAllowance" == 0 then
+      getI a "packagedBenefits" == 0 && getI a "carBaseValue" == 0 &&
+      getI a "companyCarListPrice" == 0 && getI a "employerHousingValue" == 0 &&
+      getI a "lafhaAllowance" == 0 then
     some (meal * 10000 / 53)
+  else none
+
+/-- FBTAA1986 s.135P(1)-(2): individual amount "more than $2,000" for the
+FBT year ending 31 March in the income year, divided by "1 - Rate of tax".
+FBTAct s.6: "47%"; MLS-Fringe Benefits Act1999 s.12(2),(5): "1% of that total",
+plus "0.5 of a percentage point" for tier3, in FY2024-25 and FY2025-26.
+Infer only a resident employee's sole ordinary employer non-excluded housing
+benefit: employerHousingValue is the final annual non-remote taxable value.
+Mixed/special-employer benefits require the declared total, including zero.
+Official versions, hashes and conditions: ownaub/report.md X-e49713ee. -/
+def housingReportableC (h a : Json) : Option Int :=
+  let year := getI h "year" 2025
+  let housing := pos (getI a "employerHousingValue")
+  let ordinary := getS a "employerKind" == "" || getS a "employerKind" == "other"
+  let resident := getB a "taxResident" true || getB a "residentDuringIncomeYear"
+  let declared := match a.getObjVal? "reportableFringeBenefitsTotal" with
+    | .ok (.num _) => true
+    | _ => false
+  let mixed := ["packagedBenefits", "mealEntertainment", "companyCarListPrice", "carBaseValue", "lafhaAllowance"].any
+    (fun k => getI a k != 0)
+  if (year == 2025 || year == 2026) && !declared && ordinary && resident &&
+      !mixed && housing > 2000 then some (housing * 10000 / 53)
   else none
 
 /-- Equal split of a household total over `n` adults: the first gets the remainder. -/
@@ -143,7 +167,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
         | _ => false,
       medicarePrescribedPerson := getB a "medicarePrescribedPerson",
       reportableFringeBenefitsTotal := getI a "reportableFringeBenefitsTotal",
-      reportableFringeBenefitsC := mealReportableC j a,
+      reportableFringeBenefitsC := match housingReportableC j a with
+        | some total => some total
+        | none => mealReportableC j a,
       helpDebt := getB a "helpDebt", frankingRate := getI a "frankingRate" (getI j "frankingRate" 3000) : Person }
   { id := getS j "id", year := (getI j "year" 2025).toNat, persons := persons, married := getB j "married",
     children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat,

@@ -59,7 +59,8 @@ def known (j : Json) (base numerator : Int) (status : String) : Option Int × Js
     ("statute", toJson ("Act No.20 of2024 ss.47,57-59,61(1)(a); SI439/2025 art.2(b)" : String))]))
 
 def validDate (year : Nat) (j : Json) : Bool :=
-  (str j "date").length == 10 && (dayOfYear? year (str j "date")).isSome
+  -- Act20/2024 s.2: financial year is "co-extensive with a calendar year".
+  (str j "date").length == 10 && (str j "date").startsWith (toString year ++ "-") && (dayOfYear? year (str j "date")).isSome
 
 /-- A supplied cap history cannot omit earlier nonexempt payments in these
 same records. History can also include payments outside this input list. -/

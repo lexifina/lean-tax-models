@@ -17,7 +17,7 @@ Source: DPR 29 settembre 1973 n. 600, normattiva, vigente al 2025-07-01.
 ## 1200 Ritenuta (dividendi, interessi, canoni): dividend, interest, royalty
 Source: PwC Worldwide Tax Summaries, Italy, Corporate - Withholding taxes, accessed 2025-08-03 (archived copy); DPR 600/1973 art. 25-27 (... `art27.txt`).
 * non-treaty rates: dividends 26 %, interest 26 %, royalties 30 % on 75 % of the amount
-* art. 27 c. 3-ter: 1,20 % on dividends to EU/EEA companies (not applied); the text of art. 26-27 still shows the pre-2014 rates, the 26 % comes from a general provision
+* art. 27 c. 3-ter: «1,20 per cento» on qualifying EU/listed-EEA corporate share profits, not connected to an Italian PE; the general 26 % comes from D.L. 66/2014 art. 3.
 -/
 
 namespace ItGlobal.Corporate
@@ -42,6 +42,28 @@ def p8wht2 : Wht :=
   { name := "Ritenuta (dividendi, interessi, canoni)", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 2600, statute := "DPR 600/1973 art. 27 c. 3: ritenuta a titolo d'imposta on profits paid to non-residents, 26 %" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 2600, statute := "DPR 600/1973 art. 26 c. 5: ritenuta on interest paid to non-residents, 26 %" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2250, statute := "DPR 600/1973 art. 25 c. 4: 30 % on the taxable part (75 %) of royalties" }] }
 
+def reducedCorporateDividend (year : Int) (payment : Payment) (raw : Lean.Json) : Bool :=
+  let facts := raw.getObjValD "itDividend27ter"
+  let state := strField raw "recipientState"
+  let eu : List String := ["AT", "BE", "BG", "HR", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR",
+    "HU", "IE", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"]
+  let listedEea := ["IS", "LI", "NO"].contains state && facts.getObjValD "listedEeaResidence" == .bool true
+  let region := raw.getObjValD "euEea"
+  (year == 2025 || year == 2026) && payment.kind == .dividend && raw.getObjValD "toCompany" == .bool true &&
+    (eu.contains state || listedEea) && (region == .null || region == .bool true) &&
+    facts.getObjValD "ordinaryCompanyShareholding" == .bool true &&
+    facts.getObjValD "subjectToCorporateTaxInResidence" == .bool true &&
+    facts.getObjValD "connectedItalianPE" == .bool false && facts.getObjValD "profitFromPost2016Period" == .bool true
+
+def capitalPaymentCharges (g : CanonGlobal) : List Charge :=
+  let raw := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    if reducedCorporateDividend g.year payment ((raw[index]?).getD .null) then
+      let reduced : WhtRule := { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 120, -- DPR 600/1973 art. 27(3-ter): «1,20 per cento».
+        statute := "DPR 600/1973 art. 27 c. 3-ter; L. 208/2015 art. 1 c. 62; 1,20 per cento on qualifying EU/listed-EEA corporate dividends not connected to an Italian PE" }
+      ({ p8wht2 with rules := [reduced] } : Wht).chargeOf payment index
+    else p8wht2.chargeOf payment index
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Imposta sul reddito delle società (IRES)", covers := [.cit],
@@ -52,7 +74,7 @@ def families : List Family :=
        (if g.entity == .company then p8wht.charges g.company else []) },
    { name := "1200 Ritenuta (dividendi, interessi, canoni) (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p8wht2.charges g.company else []) }]
+       (if g.entity == .company then capitalPaymentCharges g else []) }]
 
 def absent : List Absent :=
   []
