@@ -63,6 +63,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
   let kata := regime == "kata"
   { age := a.age, wages := a.wages,
     atalany := if kata then 0 else selfInc, ordinary,
+    -- Tbj. § 40 (1), Szocho tv. § 8 (3): full-year positive receipts preserve the main-occupation minimum bases when booked withdrawal is absent.
+    fullYearTrader := overLimit && intField j "huActiveDays" 365 ≥ 365,
     skilled := boolField j "huSkilled",
     rental, disabled := boolField j "huDisabled",
     birthMonth := natField j "huBirthMonth" 7,

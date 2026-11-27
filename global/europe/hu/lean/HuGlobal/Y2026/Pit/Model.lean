@@ -90,6 +90,8 @@ structure Person where
   atalany : Int := 0
   /-- Szja tv. §§ 16 (4), 49/B: the supplied business amount is booked withdrawal. -/
   ordinary : Bool := false
+  /-- Tbj. § 40 (1), Szocho tv. § 8 (3): explicit over-limit receipts establish full-year active sole-trader status even without a booked withdrawal. -/
+  fullYearTrader : Bool := false
   skilled : Bool := false
   rental : Int := 0
   disabled : Bool := false
@@ -189,13 +191,15 @@ main-occupation sole trader), and the part the family contribution allowance may
 def tbBase (p : Person) (s : Stage1) : Int × Int :=
   if p.pensioner then (0, 0)
   else
-    let main := p.atalany > 0 && !p.kata
+    -- Tbj. § 40 (1), NAV 03: “A társadalombiztosítási járulék alapja havonta legalább a minimálbér”.
+    let main := (p.atalany > 0 || p.fullYearTrader) && !p.kata
     let floor := if main then notFullTimeShare p (tbMinYearFor p.year p.skilled) else 0
     (p.wages + max s.atTaxable floor, p.wages + s.atTaxable)
 
 /-- Szocho on the taxable flat-rate income or booked withdrawal of a sole trader, subject to the year-specific minimum. -/
 def szochoSelf (p : Person) (s : Stage1) : Int :=
-  if p.pensioner || p.kata || p.atalany ≤ 0 then 0
+  -- Szocho tv. § 8 (3), NAV 03: “Az egyéni vállalkozót saját maga után havonta terhelő adó alapja legalább a minimálbér”.
+  if p.pensioner || p.kata || (p.atalany ≤ 0 && !p.fullYearTrader) then 0
   else
     let floor := notFullTimeShare p (szochoMinYearFor p.year p.skilled)
     pct szochoRate (max s.atTaxable floor)

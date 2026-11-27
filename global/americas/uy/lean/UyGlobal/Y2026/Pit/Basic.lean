@@ -33,7 +33,7 @@ def fonasaRate (monthlyWage : Int) (children : Bool) (depSpouse : Bool := false)
 
 def person (wage se : Int) (nKids : Nat) (childShareTenths : Int) (useFrl : Bool := true)
     (depSpouse : Bool := false) (mandatoryBonus : Int := 0) : UyTax.Person :=
-  UyTax.personFor bpc montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
+  UyTax.personFor bpc UyTax.montepioMonthlyCap montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
 
 def out (c : Canon) : Out :=
   UyTax.out { c with year := 2026 }
@@ -46,8 +46,9 @@ def country : Country :=
 #guard scaleA.tax { mode := .halfUp, step := 1 } (84 * bpc) == 0
 #guard scaleA.tax { mode := .halfUp, step := 1 } (120 * bpc) == 24710
 
-/- BPS jubilatorio cap 2026: 12 * 288.836 = 3.466.032 -> max montepio = 519.905; below cap unchanged. -/
-#guard (person 4000000 0 0 10).montepio == 519905
+/- BPS 2026: January 272.564 + February-December 11 × 288.836 = 3.449.760;
+Ley 16.713 art. 181 gives 15 %, or UYU 517.464; below the cap unchanged. -/
+#guard (person 4000000 0 0 10).montepio == 517464
 #guard (person 1000000 0 0 10).montepio == 150000
 
 /- Mandatory bonus proportional rate (T.O. 2023 Título 7 arts. 47-49): 780.000 regular + 65.000 bonus -> 3.655 in 2026. -/

@@ -142,10 +142,13 @@ def noRate (good : Good) (sub : String) : Option Int :=
   | .newspapers, "noQualifyingNewspaper" => some 0
   | _, _ => none
 
+private def noWaterSewageClass (good : Good) (sub : String) : Bool :=
+  (good == .water && sub == "noWaterworksActualPeriod") ||
+  (good == .other && sub == "noSanitarySewageActualPeriod")
+
 def noDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !noDate date || value < 0 then none else
-  if (good == .water && strField raw "sub" == "noWaterworksActualPeriod")
-      || (good == .other && strField raw "sub" == "noSanitarySewageActualPeriod") then
+  if noWaterSewageClass good (strField raw "sub") then
     let start := strField raw "periodStart"
     let finish := strField raw "periodEnd"
     if !noDate start || !noDate finish || decide (start > finish)
@@ -204,6 +207,16 @@ private def electricPassengerLeaseDue (g : CanonGlobal) (spend : Spend) (line : 
   let weightedRate := pos (cost - allowance) * vat.standard
   some (divR .down (spend.amount * weightedRate) (cost * BP + weightedRate))
 
+private def noWaterSewageDue26 (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
+  if g.entity != .household || spend.amount < 0 ||
+      (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
+  let (lineYear, _, _) ← isoYmd? (noLineDate line g)
+  let (startYear, startMonth, startDay) ← isoYmd? (strField line "periodStart")
+  let (endYear, endMonth, endDay) ← isoYmd? (strField line "periodEnd")
+  if lineYear != 2026 || startYear != 2026 || endYear != 2026 ||
+      dayOrd startYear startMonth startDay > dayOrd endYear endMonth endDay then none else
+  some (divR .down (spend.amount * vat.reduced) (BP + vat.reduced))
+
 def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField g.raw "consumption"
   g.consumption.zipIdx.map fun (s,i) =>
@@ -211,7 +224,8 @@ def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
     let sub := strField line "sub"
     if sub == batteryElectricSaleClass then electricPassengerSaleDue g s line
     else if isBatteryElectricLeaseClass sub then electricPassengerLeaseDue g s line
-    else if g.year == 2025 then noDue s.good line (noLineDate line g) s.amount true else none
+    else if g.year == 2025 then noDue s.good line (noLineDate line g) s.amount true
+    else if g.year == 2026 && noWaterSewageClass s.good sub then noWaterSewageDue26 g s line else none
 
 def noBasketReady (g : CanonGlobal) : Bool :=
   let basketDate := strField g.raw "date"
@@ -221,7 +235,7 @@ def noBasketReady (g : CanonGlobal) : Bool :=
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (noBasketAmounts g).all (·.isSome)
 
-private def noBasketStatute (g : CanonGlobal) : String :=
+private def noExistingBasketStatute (g : CanonGlobal) : String :=
   let items := consumptionX g
   let hasSale := items.any fun (_, extras) => extras.sub == batteryElectricSaleClass
   let hasLease := items.any fun (_, extras) => isBatteryElectricLeaseClass extras.sub
@@ -240,6 +254,13 @@ private def noBasketStatute (g : CanonGlobal) : String :=
     if g.year == 2025 then noScopedStatute ++ "; " ++ scope ++ " LOV-2022-12-20-108 and LOV-2023-12-20-100."
     else scope ++ " LOV-2025-12-22-121; FOR-2025-12-18-2752 § 2."
   else noScopedStatute
+
+private def noBasketStatute (g : CanonGlobal) : String :=
+  let existing := noExistingBasketStatute g
+  if g.year == 2026 && (consumptionX g).any (fun (spend, extras) => noWaterSewageClass spend.good extras.sub) then
+    let utility := "Merverdiavgiftsloven §§ 4-1 and 5-12; merverdiavgiftsforskriften § 5-12-1; FOR-2025-12-18-2752 § 3."
+    if existing == noScopedStatute then utility else existing ++ " " ++ utility
+  else existing
 
 def noBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
