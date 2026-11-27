@@ -59,15 +59,18 @@ def earnsMinWageOrLess (nmw : Option Int) (a : Adult) : Bool :=
   | some w => a.wages > 0 && a.wages ≤ 12 * w
   | none => false
 
-/-- (tax, taxable income, gross income, pension) of one person. -/
-def person (nmw : Option Int) (a : Adult) (rental : Int) (praArmedForcesMember : Bool := false) : Int × Int × Int × Int :=
+/-- (tax, taxable income, gross income, pension) of one person.
+PITA Cap. P8 s. 20(1)(b) ("interest on loans for developing an owner-occupied residential house"): deducted in
+ascertaining income under Part II s. 20 before s. 33(1)-(2) consolidated relief allowance, leaving PRA 2014 s. 4(1)
+pension and s. 37 / Third Schedule para. 33 minimum-wage checks on employment wages unchanged. -/
+def person (nmw : Option Int) (a : Adult) (rental : Int) (praArmedForcesMember : Bool := false) (homeLoanInt : Int := 0) : Int × Int × Int × Int :=
   -- PRA2014 s5(1)(a), assented official enrolled copy: "including members of the Armed Forces".
   -- Per-adult Nigerian membership fact; voluntary s4(7) payments are not inferred.
   -- Official URL, hash, year qualifications and all conditions: owners/NG/PRA_HELD_REVIEW.md.
   let pen := if praArmedForcesMember then 0 else pension.amount a.wages
   let exempt := earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
-  let gi := pos (empIncome + a.selfEmployment + rental)
+  let gi := pos (empIncome + a.selfEmployment + rental - pos homeLoanInt)
   -- PITA s. 33 (2) (Finance Act 2020 s. 29): "gross income" is income from all sources less the tax-exempt items of
   -- Sixth Schedule para. (2), which lists (d) National Pension Scheme: the relief base is AFTER pension (Q36).
   let cra := max craFixed (pct craMinPct gi) + pct craPct gi
@@ -75,13 +78,35 @@ def person (nmw : Option Int) (a : Adult) (rental : Int) (praArmedForcesMember :
   let t := sched.tax Rule.unitDown ti
   (if exempt then t else max t (pct minTaxPct gi), ti, gi, pen)
 
+/-- Allocate a household-level deduction across adults (50/50 when 2 earners, shifting any unused excess over a low/zero-income spouse's pre-deduction income to the other spouse). -/
+def allocHhDed (incomes : List Int) (ded : Int) : Nat → Int :=
+  let d := pos ded
+  if d == 0 then fun _ => 0 else
+  match incomes with
+  | [_] => fun i => if i == 0 then d else 0
+  | i0 :: i1 :: _ =>
+    let b0 := pos i0
+    let b1 := pos i1
+    let u0 := min b0 (half1 d)
+    let u1 := min b1 (half2 d)
+    let s0 := min b0 (u0 + (half2 d - u1))
+    let s1 := min b1 (u1 + (d - s0 - u1))
+    fun i => if i == 0 then s0 else if i == 1 then s1 else 0
+  | [] => fun _ => 0
+
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let nmw := some minimumWageMonthly2025
   let members := (arrField c.raw "adults").toList.map (fun j => boolField j "ngPraArmedForcesMember")
+  let hli := pos ((c.int? "homeLoanInterest").getD ((c.int? "ngHomeLoanInterest").getD 0))
+  let preGis := (c.adults.zip (List.range n)).map fun (a, i) =>
+    let pen := if (members[i]?).getD false then 0 else pension.amount a.wages
+    let emp := if earnsMinWageOrLess nmw a then 0 else a.wages - pen
+    pos (emp + a.selfEmployment + share c.rentalIncome i)
+  let hliFor := allocHhDed preGis hli
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person nmw a (share c.rentalIncome i) ((members[i]?).getD false)
+    person nmw a (share c.rentalIncome i) ((members[i]?).getD false) (hliFor i)
   Out.make c "NG" "NGN" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "grossIncome" (sumInts (rs.map (·.2.2.1))),
       Out.dStr "region" "Lagos State (PITA is uniform; administered by the State of residence)"])
@@ -109,5 +134,7 @@ def adultW (w : Int) : Adult := { age := 40, wages := w, selfEmployment := 0, pe
 
 #guard (out { id := "statutory-minimum-2025", adults := [adultW 840000] }).incomeTax = 0
 #guard (out { id := "ordinary-above-minimum-2025", adults := [adultW 840001] }).incomeTax = 34006
+-- PITA Cap. P8 s. 20(1)(b): wages N5,000,000 (pension N400,000), homeLoanInterest N600,000 -> gi N4,000,000, CRA N1,000,000, ti N3,000,000 -> tax N518,000 (vs N627,200 without loan interest).
+#guard (out { id := "hli-2025", adults := [adultW 5000000], raw := Lean.Json.mkObj [("homeLoanInterest", Lean.Json.num 600000)] }).incomeTax = 518000
 
 end NgTax

@@ -105,6 +105,7 @@ structure Rule where
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
+  itemizeEmployer : Bool := false
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -138,15 +139,33 @@ def sumOf (cs : List Charge) (o : Oecd) (b : Bearer) (l : Level) : Int :=
 
 def pitOf (cs : List Charge) : Int := isum ((cs.filter (fun c => c.oecd == .pit)).map (·.due))
 
+private def employerComponentChanges (before after : List Charge) (reason : String) : List Charge :=
+  let key := fun (row : Charge) => (row.tax, row.event, row.bearer, row.level, row.statute)
+  let employers := fun (rows : List Charge) => rows.filter (fun row => row.oecd == .sscEmployer)
+  let oldRows := employers before
+  let newRows := employers after
+  ((newRows ++ oldRows).eraseDupsBy (fun left right => key left == key right)).filterMap fun row =>
+    let matching := fun (rows : List Charge) => rows.filter (fun entry => key entry == key row)
+    let oldGroup := matching oldRows
+    let newGroup := matching newRows
+    let diff := fun (field : Charge → Int) => isum (newGroup.map field) - isum (oldGroup.map field)
+    let base := diff (·.base)
+    let relieved := diff (·.relieved)
+    let gross := diff (·.gross)
+    let credit := diff (·.credit)
+    if base == 0 && relieved == 0 && gross == 0 && credit == 0 then none else
+      some { row with base, relieved, gross, credit, due := gross - credit, statute := row.statute ++ "; " ++ reason }
+
 /-- The charges the model computes on `g'` less those on `g`, heading by heading. -/
 def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Heads) (name statute : String)
-    (base : Int) : List Charge :=
+    (base : Int) (itemizeEmployer : Bool := false) : List Charge :=
   let a := (chargesOf m args g').filter hd.sel
   let b := (chargesOf m args g).filter hd.sel
   let keys := ((a ++ b).map (fun c => (c.oecd, c.bearer, c.level))).eraseDups
-  keys.filterMap fun (o, br, lv) =>
+  let grouped := (keys.filter (fun key => !itemizeEmployer || key.1 != .sscEmployer)).filterMap fun (o, br, lv) =>
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
+  grouped ++ (if itemizeEmployer then employerComponentChanges b a statute else [])
 
 /-- Deduct `x` from an adult's wages, then self-employment, then pension. -/
 def deductFrom (a : Json) (x : Int) : Json :=
@@ -255,7 +274,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x r.itemizeEmployer }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -610,12 +629,14 @@ def atRules (hbgl : Int) : List Rule := [
     taxable := fun a _ => if terminationSixEligible a then pos (num a "terminationPayment") else 0,
     acts := [.flat "Lohnsteuer 6 % (§ 67 (6))" 600] },
   { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
+    itemizeEmployer := true, -- ASVG § 51 Abs. 3: distinguish each employer contribution on the restored wage.
     statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
     -- Attests prior entitlement, no § 68 exception, and exclusion from the wages input.
     taxable := fun a _ => if flag a "atPensionWageConversionTaxable" && !(a.getObjVal? "atPensionConvertedWages").isOk
       then pos (num a "employerPensionContribution") else 0,
     acts := [.add "wages" .income] },
   { key := "atPensionConvertedWages", who := .adult, name := "Gesondert bezifferter Arbeitslohn für Pensionskassenbeiträge",
+    itemizeEmployer := true,
     statute := "EStG 1988 § 26 Z 7 lit. a; ASVG § 49 Abs. 1 und Abs. 3 Z 18 lit. b",
     taxable := fun a _ => if pensionSplitValid a then num a "atPensionConvertedWages" else 0,
     acts := [.add "wages" .income] },

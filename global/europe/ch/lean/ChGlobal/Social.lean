@@ -22,6 +22,46 @@ def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "AHVG Art. 13; IVG Art. 3; EOG Art. 27: Arbeitgeber AHV 4,35 %, IV 0,7 %, EO 0,25 % (BSV Beitragssatzentwicklung 2021-2026)"),
    (c1, .sscEmployer, "AVIG Art. 3 (2), Art. 6: 2,2 Prozent je zur Hälfte bis zum Höchstbetrag des versicherten Verdienstes (148 200 Fr.)")]
 
+/-- AHVV Art.6quater(1)-(3), federal Switzerland, official20250101/20260101:
+"je Arbeitgeber den Freibetrag von 16 800 Franken im Jahr";
+"verhältnismässig reduziert"; "jedem Arbeitgeber einzeln";
+"Die gewählte Beitragserhebung wird automatisch ... weitergeführt".
+https://www.fedlex.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/63/1185_1183_1185/20250101/de/html/fedlex-data-admin-ch-eli-cc-63-1185_1183_1185-20250101-de-html.html
+2025 SHA2561e221d63fa0569d6444ea93737e4519370242c2af7b1f894da5b516cf7e9cd52;
+2026 SHA2560326786b15dff8816fc340b23d4f4f6a1ff92eb53fb452184e5d782da1c593ae.
+Both yearkeys: complete declared ordinary insured wages per distinct employer,
+reference month beforeJanuary1, wholecalendar activity months and effective
+full-wage election (including a continued earlier election). These are input
+facts; incomplete facts retain the ordinary assessment, with a scope warning.
+Ages64/65, within-year reference transitions and fractionalmonths are outside
+this profile. No contribution rate is changed: BSV official history Ab2021
+employed AHV/IV/EO total10.6 through2025/2026, employerhalf5.3;
+https://www.bsv.admin.ch/dam/de/sd-web/p1k1Z4DTI902/Entwicklung_Beitragss%C3%A4tze_2026.pdf
+SHA2566bcbe06cc3eafbeae5aff6213b2dbd978162861e5b1c0f48ac2bb924ea0cdf6c. -/
+def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
+  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let raw := (xs[i]?).getD Lean.Json.null
+  let employers := (raw.getObjValD "chAhvEmployers").getArr?.toOption.getD #[]
+  let valid := a.age >= 66 &&
+    (raw.getObjValAs? Bool "chAhvEmployerFactsComplete").toOption == some true &&
+    !employers.isEmpty && employers.all (fun e =>
+      let w := (e.getObjValAs? Int "wages").toOption.getD (-1)
+      let m := (e.getObjValAs? Int "activityMonths").toOption.getD 0
+      w >= 0 && m > 0 && m <= 12 &&
+      (e.getObjValAs? Bool "ahvInsured").toOption == some true &&
+      (e.getObjValAs? Bool "ordinaryWages").toOption == some true &&
+      (e.getObjValAs? Bool "referenceBeforeYear").toOption == some true &&
+      (e.getObjValAs? Bool "fullCalendarMonths").toOption == some true &&
+      (e.getObjValAs? Bool "fullWageElection").toOption.isSome) &&
+    employers.foldl (fun total e => total +
+      (e.getObjValAs? Int "wages").toOption.getD 0) 0 == a.wages
+  if !valid then a.wages else
+    employers.foldl (fun total e =>
+      let w := (e.getObjValAs? Int "wages").toOption.getD 0
+      let m := (e.getObjValAs? Int "activityMonths").toOption.getD 0
+      let elected := (e.getObjValAs? Bool "fullWageElection").toOption.getD true
+      total + (if elected then w else max 0 (w - 16800 * m / 12))) 0
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -33,10 +73,16 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- age66+ puts the reference-age month before this calendar year.
       -- Ages64/65 need the birthday/transition date; their existing treatment is retained.
       let alvExempt := a.age >= 66 && c.name == c1.name
-      charge o c.name a.wages id (fun x => if alvExempt then 0 else c.amount x)
+      -- AHVV6quater: apply each employer's declared activity/election allowance.
+      let ahvProfile := c.name == c0.name && a.age >= 66
+      charge o c.name a.wages
+        (fun x => if ahvProfile then employerAhvBasis g i a else x)
+        (fun x => if alvExempt then 0 else c.amount x)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
         (statute := if alvExempt then
           "AVIG Art.2(2)(c),(d); AHVG Art.21(1): employer exemption after reference-age month, age66+; official 2025/2026 texts"
+          else if ahvProfile then
+            st ++ "; AHVV Art.6quater(1)-(3),2025/2026: complete per-employer reference/activity/effective-election facts; incomplete facts retain ordinary wages"
           else st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
@@ -182,6 +228,8 @@ def notes : List String := ["CH 2200/3000: fedlex 2025"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled", "Non-employed AHV/IV/EO: ordinary insured full-year ages21..63; explicit exemptions and working-spouse payment proof required. Supply chAhvNetWealth or netWealth.net for net assessment wealth; absent wealth defaults to0, so the contribution is a lower bound when wealth is unknown. Pension includes declared ordinary pensions, excluding investment returns; other pension-equivalent receipts and IV exclusions need classified inputs. Ages64+, partial years and mixed-employment comparisons remain unrepresented. Personal contribution income-tax deduction is not added by this family."] else [])
+  ++ (if g.entity == .household && g.household.adults.any (fun a => a.age >= 66 && a.wages > 0) then
+    ["Employer AHV/IV/EO after reference age: the allowance requires chAhvEmployerFactsComplete and chAhvEmployers entries for every distinct ordinary insured employer; wages must sum to adult wages. Each entry supplies activityMonths(1..12), fullCalendarMonths, referenceBeforeYear, ahvInsured, ordinaryWages and effective fullWageElection including continued elections. Incomplete facts retain full wage assessment. Reference transitions within the year, fractional months, special wages and company payroll remain unrepresented by this allowance profile."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 && g.household.adults.any (·.selfEmployment > 0) then
     ["Self-employed AHV/IV/EO: ordinary full-year insured adults18..63, no investment-interest deduction. Ages64+ need reference-date facts and are not charged by this family. Positive chSelfReportedNetIncome applies only to a single adult, with zero invested equity; otherwise selfEmployment is contribution income before personal contributions. chSelfAncillaryExempt declares ancillary activity with no request for contributions up toCHF2500; chSelfMinimumPaidEmployment declares proof and request under AHVG8(2). Negative business results and explicit chSelfActive zero results owe the ordinary minimum unless a proved exception applies. Partial insurance years, FAK and administrative fees remain unrepresented. Legacy PIT contribution-deduction convention remains separate."] else [])

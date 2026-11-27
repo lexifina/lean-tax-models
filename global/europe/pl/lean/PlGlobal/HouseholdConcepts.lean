@@ -536,10 +536,12 @@ def plRules (ryczLim : Int) : List Rule := [
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Income from saving on an individual retirement account (interest)",
     statute := "ustawa o PIT art. 21 ust. 1 pkt 58a (wolne od podatku dochody z tytułu oszczędzania na indywidualnym koncie emerytalnym, uzyskane w związku z gromadzeniem i wypłatą środków przez oszczędzającego)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "interest")), acts := [.add "interest" .income] },
+    -- PIT art. 21 ust. 1 pkt 58a and art. 30a ust. 1 pkt 3, ust. 7 (Dz.U. 2025 poz. 163; 2026 poz. 592): separately supplied qualifying IKE income leaves ordinary interest taxable.
+    taxable := fun _ _ => 0, acts := [.add "interest" .income] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Income from saving on an individual retirement account (dividends)",
     statute := "ustawa o PIT art. 21 ust. 1 pkt 58a (wolne od podatku dochody z tytułu oszczędzania na indywidualnym koncie emerytalnym, uzyskane w związku z gromadzeniem i wypłatą środków przez oszczędzającego)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome" - pos (num h "interest"))) (pos (num h "dividends")), acts := [.add "dividends" .income] } ]
+    -- PIT art. 21 ust. 1 pkt 58a and art. 30a ust. 1 pkt 4, ust. 7 (Dz.U. 2025 poz. 163; 2026 poz. 592): separately supplied qualifying IKE income leaves ordinary dividends taxable.
+    taxable := fun _ _ => 0, acts := [.add "dividends" .income] } ]
 
 /-- 2 000 000 EUR × 4,2846 PLN (tabela 191/A/NBP/2024 z 1.10.2024) = 8 569 200 PLN; × 4,2586 PLN (190/A/NBP/2025 z 1.10.2025) = 8 517 200 PLN. -/
 def rules25 : List Rule := plRules 8569200

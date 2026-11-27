@@ -67,6 +67,7 @@ structure Adult where
   pensionPayrollOnly : Int := 0 -- SvEV §1(1) Nr.9: contributory but not taxable current funding
   selfEmployment : Int := 0
   pension : Int := 0
+  occupationalCapital : Int := 0
   pensionStartYear : Int := 0
   pensionAnnualTaxFreeCents : Option Int := none
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
@@ -398,8 +399,11 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
     let wk19C := min (ct P.arbeitnehmerPausch) weC
     let rentGrossC := taxablePensionC a u.yr
     let ordinaryCapital := ct a.tariffInterest
-    let sum := e19 + e18 + e22 + rentShareC + capShareC + ordinaryCapital
-    let alte := altersentlastungC a.age wageC (e18 + rentShareC + capShareC + ordinaryCapital) (o.g || o.gAlte) (u.capital / n) u.yr
+    -- EStG §22 Nr.5 Satz 1, §9a Satz 1 Nr.3: one allowance on the recipient's taxable receipts.
+    let payout := if u.yr == 2025 || u.yr == 2026 then
+      pos (ct a.occupationalCapital - pos (ct P.wkPausch22 - rentGrossC)) else 0
+    let sum := e19 + e18 + e22 + payout + rentShareC + capShareC + ordinaryCapital
+    let alte := altersentlastungC a.age wageC (e18 + payout + rentShareC + capShareC + ordinaryCapital) (o.g || o.gAlte) (u.capital / n) u.yr
     let behC := ct (behindertenPauschbetrag33b a.disabilityDegree a.helplessOrBlind)
     let mGdE := sum - alte - (if n = 1 then eab else 0)
     { wk19 := wk19C, e19, steuerpflichtigeRente22 := rentGrossC, e22, summe := sum, alte, gdE := mGdE, behinderung33b := behC }
