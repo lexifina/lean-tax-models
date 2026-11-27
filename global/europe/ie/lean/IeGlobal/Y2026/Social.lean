@@ -15,12 +15,23 @@ open TaxKernel TaxKernel.Global
 
 def prsiThresholdYear : Int := 52 * 552
 
-def prsiEmployer (w : Int) : Int :=
+def prsiEmployerRaw (w : Int) : Int :=
   if w ≤ 0 then 0 else
   let low := decide (w ≤ prsiThresholdYear)
   let w1 := w * 39 / 52
   let w2 := w - w1
-  (w1 * (if low then 800 else 1025) + w2 * (if low then 815 else 1040)) / 10000
+  w1 * (if low then 800 else 1025) + w2 * (if low then 815 else 1040)
+
+def prsiEmployer (w : Int) : Int :=
+  prsiEmployerRaw w / 10000
+
+/-- SWCA 2005 s. 13(2)(d), SW(MP)A 2024 s. 3 Table items 2-3, DSP 2026 threshold EUR 552/week. -/
+def prsiEmployerCompany (payroll n : Int) : Int :=
+  if payroll ≤ 0 then 0 else
+  let cnt := max 1 n
+  let avg := payroll / cnt
+  let rem := payroll % cnt
+  ((cnt - rem) * prsiEmployerRaw avg + rem * prsiEmployerRaw (avg + 1)) / 10000
 
 def statute : String :=
   "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii) as amended for 2026 (DSP PRSI advance notice Oct 2025: threshold EUR 552 a week from 1.1.2026; rates +0,15 points from 1.10.2026): 8 % / 10.25 % to 30.9.2026, 8.15 % / 10.40 % from 1.10.2026 (DSP totals 9.00 / 11.25 and 9.15 / 11.40 % include the 1 % NTF levy, charged separately on explicitly declared liable employment), the whole week's pay at one rate"
@@ -41,15 +52,17 @@ def householdCharges (g : CanonGlobal) : List Charge :=
 
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
-  let n : Int := max 1 (g.company.employees : Int)
+  let n : Int := IeGlobal.Social.companyEmployees g
   let avg := g.company.payroll / n
+  let rem := g.company.payroll % n
   if IeGlobal.Social.companyClassJ g then
     [charge .sscEmployer "Employer PRSI (Class J)" g.company.payroll id
-      (fun _ => n * IeGlobal.Social.prsiEmployerJ g.year avg) (event := "payroll")
+      (fun _ => (n - rem) * IeGlobal.Social.prsiEmployerJ g.year avg + rem * IeGlobal.Social.prsiEmployerJ g.year (avg + 1)) (event := "payroll")
       (level := .social) (statute := IeGlobal.Social.classJStatute)]
-  else contribs.map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
-      (statute := st)
+  else
+    [charge .sscEmployer "Employer PRSI (Class A)" g.company.payroll id
+      (fun _ => prsiEmployerCompany g.company.payroll n) (event := "payroll") (level := .social)
+      (statute := statute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -70,5 +83,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard prsiEmployer 28704 == 2307 && prsiEmployer 28705 == 2953
 -- 60 000: 45 000 x 10,25 % + 15 000 x 10,40 % = 4 612,50 + 1 560 -> 6 172 (2025: 6 105)
 #guard prsiEmployer 60000 == 6172 && IeGlobal.Social.prsiEmployer 60000 == 6105
+#guard prsiEmployerCompany 54808 2 == 4405 && prsiEmployerCompany 54808 1 == 5638
 
 end IeGlobal.Y2026.Social

@@ -47,13 +47,16 @@ private def qualifyingSeafarerBoundary (year : Nat) (raw : Json) : Bool :=
 
 private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : Int :=
   let cap := if year == 2025 then 83000 else if year == 2026 then 86300 else 0
-  let days := (raw.getObjValAs? Nat "noQualifyingSeafarerDays").toOption.getD 0
+  let actualDays := (raw.getObjValAs? Nat "noQualifyingSeafarerDays").toOption
+  let days := actualDays.getD 0
+  let sicknessDays := (raw.getObjValAs? Nat "noQualifyingSeafarerSicknessDays").toOption.getD 0
+  let countableDays := if days + sicknessDays ≤ 365 then days + sicknessDays else days
   let wages := (raw.getObjValAs? Int "noQualifyingSeafarerWages").toOption.getD 0
   let fullYearAgreement := (raw.getObjValAs? Bool "noFullYearSeafarerCollectiveAgreement").toOption.getD false
   let agreementDays := (raw.getObjValAs? Nat "noSeafarerCollectiveAverageDays").toOption.getD 0
   let agreementApplies := fullYearAgreement || qualifyingSeafarerBoundary year raw
-  let meetsDays := 130 ≤ days || (agreementApplies && 130 ≤ agreementDays && agreementDays ≤ 366)
-  if 0 < days && days ≤ 365 && meetsDays && 0 < wages && wages ≤ taxableWages then
+  let meetsDays := 130 ≤ countableDays || (0 < days && agreementApplies && 130 ≤ agreementDays && agreementDays ≤ 366)
+  if actualDays.isSome && days ≤ 365 && meetsDays && 0 < wages && wages ≤ taxableWages then
     min cap (wages * 30 / 100) else 0
 
 def persons (c : Canon) : List PersonIn :=

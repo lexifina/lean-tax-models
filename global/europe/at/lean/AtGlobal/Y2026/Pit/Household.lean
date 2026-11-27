@@ -98,12 +98,14 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
+      -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
+      farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
       rental := 100 * sel c.rentalIncome, interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb, noRegel := o.noRegel, year := c.year }
 
 /-- Has income from § 2 Abs. 3 Z 1-4 (the 30-day condition of § 33 Abs. 7; assumed met when there is any). -/
-def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0
+def active (p : PersonIn) : Bool := p.wagePay > 0 ∨ p.pensionPay > 0 ∨ p.self ≠ 0 ∨ p.farm ≠ 0
 
 /-- § 33 Abs. 7: who receives the Kindermehrbetrag (at most one taxpayer). Eligibility threshold: "unter 700 Euro"
 (`literal`) or 700 € per child (BMF: "Einkommensteuer unter 1.400 Euro" for two children). Lit. a: the taxpayer with

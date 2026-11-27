@@ -333,7 +333,7 @@ def outOf (args : List String) (c : Canon) : Out :=
     { r0 with wfpWeekly := 0, wfp := 0 }
   let uns := (if c.charitable > 0 then ["charitable: no donor relief (TCA s. 848A relief goes to the charity)"] else [])
     ++ [(if c.year == 2025 || c.year == 2026 then "Rent tax credit (TCA473B): valid claim and actual annual qualifying payments are required; no credit inferred from missing facts." else "medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract"),
-        "PRSI on unearned income read as Class S with the EUR 650 minimum (SWCA s. 20-21)",
+        "PRSI on unearned income: Class S with EUR 650 minimum (SWCA ss. 20-21), or Ch. 5B percentage rate without EUR 650 minimum for employed/pensioner contributors without Case I/II income (SWCA ss. 30E-30F)",
         (if c.year < 2025 || !wfpDeclared then "WFP: 38 hours a fortnight and >= 3 months non-excluded employee work assumed when wages > 0 and employmentMinutesPerFortnight/employmentExpectedMonths/employmentProgramme are omitted; assessed on this year's income (in law: at claim, fixed 52 weeks)" else "WFP: declared employmentMinutesPerFortnight (at least 2280 combined), employmentExpectedMonths (at least 3) and employmentProgramme enforced per SWCA 2005 s. 227 and S.I. 142/2007 art. 175. Income is assessed for this year (in law: at claim, fixed 52 weeks)."),
         "DIRT refund to over-65s (s. 267) not modelled"]
     ++ (if c.year == 2023 || c.year == 2024 then

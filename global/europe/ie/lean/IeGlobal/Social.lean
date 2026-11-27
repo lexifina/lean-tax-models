@@ -20,12 +20,46 @@ Social Welfare (Miscellaneous Provisions) Act 2024 s. 3 and Table: 7.9 % / 10.15
 "€527" for "€496"). Year convention of the 1.x model (IeTax.Params `payWeeksAt41 = 39`): 52 equal weekly payments, the
 first 39 at the January-September rate. Annual pay `w` (euros): weekly pay w / 52 exceeds €527 iff w > 52 × 527. -/
 def prsiThresholdYear : Int := 52 * 527
-def prsiEmployer (w : Int) : Int :=
+def prsiEmployerRaw (w : Int) : Int :=
   if w ≤ 0 then 0 else
   let low := decide (w ≤ prsiThresholdYear)
   let w1 := w * 39 / 52
   let w2 := w - w1
-  (w1 * (if low then 790 else 1015) + w2 * (if low then 800 else 1025)) / 10000
+  w1 * (if low then 790 else 1015) + w2 * (if low then 800 else 1025)
+
+def prsiEmployer (w : Int) : Int :=
+  prsiEmployerRaw w / 10000
+
+/-- SWCA 2005 s. 13(2)(d), SW(MP)A 2024 s. 3 Table items 2-3, Social Welfare Act 2024 s. 2:
+employer PRSI applies per employed contributor's weekly reckonable earnings (<= EUR 527/week
+lower rate; > EUR 527/week higher rate). Spread payroll across `n` employees preserving `payroll % n`. -/
+def prsiEmployerCompany (payroll n : Int) : Int :=
+  if payroll ≤ 0 then 0 else
+  let cnt := max 1 n
+  let avg := payroll / cnt
+  let rem := payroll % cnt
+  ((cnt - rem) * prsiEmployerRaw avg + rem * prsiEmployerRaw (avg + 1)) / 10000
+
+/-- Extract company headcount from `company.employees` with fallbacks to `company.substance.employees`,
+`substance.employees`, root `employees`, and common count aliases (SWCA 2005 s. 13(2)(d)). -/
+def companyEmployees (g : CanonGlobal) : Int :=
+  let posJson (j : Lean.Json) (k : String) : Option Int :=
+    match (j.getObjValAs? Int k).toOption with
+    | some v => if v > 0 then some v else none
+    | none =>
+      match (j.getObjValAs? (Array Lean.Json) k).toOption with
+      | some arr => if arr.size > 0 then some (arr.size : Int) else none
+      | none => none
+  if g.company.employees > 0 then (g.company.employees : Int) else
+  let co := g.raw.getObjValD "company"
+  let cands : List (Option Int) := [
+    posJson (co.getObjValD "substance") "employees",
+    posJson (g.raw.getObjValD "substance") "employees",
+    posJson g.raw "employees",
+    posJson co "employeeCount", posJson co "headcount", posJson co "staff", posJson co "workers",
+    posJson g.raw "employeeCount", posJson g.raw "headcount"
+  ]
+  (cands.findSome? id).getD 1
 
 /-- SWCA 2005 Sch. 1 Pt. 2 para. 5 & S.I. No. 312/1996 arts. 88(1), 90 (DSP PRSI Classes,
 gov.ie, updated 5 June 2025): reckonable pay of less than €38 a week is employment of
@@ -72,18 +106,20 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
-/-- On a company's payroll, spread evenly over its employees. -/
+/-- On a company's payroll, spread evenly over its employees (SWCA 2005 s. 13(2)(d)). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
-  let n : Int := max 1 (g.company.employees : Int)
+  let n : Int := companyEmployees g
   let avg := g.company.payroll / n
+  let rem := g.company.payroll % n
   if companyClassJ g then
     [charge .sscEmployer "Employer PRSI (Class J)" g.company.payroll id
-      (fun _ => n * prsiEmployerJ g.year avg) (event := "payroll")
+      (fun _ => (n - rem) * prsiEmployerJ g.year avg + rem * prsiEmployerJ g.year (avg + 1)) (event := "payroll")
       (level := .social) (statute := classJStatute)]
-  else contribs.map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
-      (statute := st)
+  else
+    [charge .sscEmployer "Employer PRSI (Class A)" g.company.payroll id
+      (fun _ => prsiEmployerCompany g.company.payroll n) (event := "payroll") (level := .social)
+      (statute := "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii), as amended by SW(MP)A 2024 s. 3 and Table cols. (4)-(5): 7.9 % / 10.15 % to 30.9.2025, 8 % / 10.25 % from 1.10.2025, the whole week's pay at one rate; weekly threshold €527 (Social Welfare Act 2024)")]
 
 /-- National Training Fund Act2000 ss.1,3,4(1),(4), as amended by
 Social Welfare (No.2) Act2019 s.29 from1January2020: uncapped employer1%.
@@ -168,6 +204,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard prsiEmployer 27404 == 2171
 #guard prsiEmployer 27405 == 2788
 #guard prsiEmployer 60000 == 6105
+#guard prsiEmployerCompany 54808 2 == 4343
+#guard prsiEmployerCompany 54808 1 == 5576
 #guard prsiClassJThresholdYear == 1976
 #guard prsiEmployerJ 2025 869 == 5
 #guard prsiEmployerJ 2025 1931 == 12
