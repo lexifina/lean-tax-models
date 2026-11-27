@@ -1,6 +1,7 @@
 import UsGlobal.Pit
 import UsGlobal.DelawareTransfer
 import UsGlobal.IndianaVehicle
+import UsGlobal.OregonVehicle
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -352,7 +353,7 @@ def paTruckCharges (g : CanonGlobal) : List Charge :=
 def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
-  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice")
+  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
   || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi"].any (has (co g) ·))
 
 def stateF : Family :=
@@ -365,7 +366,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate")
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
 
 def families : List Family := [stateF] ++ DelawareTransfer.families
 

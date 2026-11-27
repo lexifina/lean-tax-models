@@ -25,6 +25,7 @@ Research: (law.go.kr versions in force 2026; amendment tags per article).
 | 2200 국민연금 (employer) | changed: 4.75 %, caps 6.37 m / 6.59 m | `Y2026.Social` |
 | 4400 securities transaction tax | changed: listed 0.20 %; unlisted C | `Y2026.Capital` |
 | 2200 employer social contributions | changed (health/LTC + 실업급여 0.9 %; 고용안정 C) | `Y2026.Social` |
+| 2100 건강보험·장기요양보험 (employee) | new family: 직장가입자 employee health/LTC using krMonthlyPay + min 280,500 (§76①, §69⑤) | `Y2026.Other` |
 -/
 
 namespace KrGlobal.Y2026
@@ -73,6 +74,7 @@ def plan : YearPlan :=
     pit := .line (fun args c => KrGlobal.Y2026.pitLine26 args c) KrGlobal.Y2026.evidence,
     families := familyYear,
     absent := [],
+    extra := [Other.nhisEmployee],
     notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => Corporate.unsupported args g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }

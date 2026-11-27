@@ -22,11 +22,12 @@ have the same words in both (and in Global law's current text `kyrgyzstan/nation
   "для работников-пенсионеров товариществ собственников жилья ... в размере 2 процентов".
   Both year keys use stated pensioner status, not age. Official tax-authority text, versions and hashes:
   full conditions.
-Not reached (access B): the value of the расчетный показатель (set outside the Code) and the 2025 district average
-wages (National Statistical Committee). Without them the personal
-and dependant deductions and the art. 187(2) minimum base cannot be applied: the model reports the tax without them
-and lists both in `unsupported` (tax overstated by up to 10 % of 6.5 RP a month; understated for wages below the
-district average). An input field `"rp"` (som) and `"avgMonthlyWage"` (som) switch them on for testing.
+расчетный показатель (RP): 100 KGS, applied by default (Law No. 6 of 24.01.2004 ст. 1; unchanged to 2025/2026;
+Cabinet of Ministers KR official page gov.kg, retrieved 2026-11-26, SHA256
+48b206d664b61033a695b147aabcc110621454f3a87773f93e77c5cac4e4dedd:
+"в 1-кратном размере расчетного показателя (100 сомов)"; Tax Code art. 194(1)-(2) applied.
+Art. 187(2) district average monthly wage (National Statistical Committee): not reached.
+An input field `"rp"` (som) overrides the 100 KGS default; `"avgMonthlyWage"` (som) enables the minimum base.
 -/
 
 namespace KgTax
@@ -58,7 +59,7 @@ def uncomputedEmployeeAdults (c : Canon) : List Nat :=
 
 def out (c : Canon) : Out :=
   let uncomputed := uncomputedEmployeeAdults c
-  let rp? := c.int? "rp"
+  let rp? := some (c.int? "rp" |>.getD 100)  -- расчетный показатель: 100 KGS (Law No. 6 of 24.01.2004 ст. 1; unchanged; Cabinet KR gov.kg 2022: "в 1-кратном размере расчетного показателя (100 сомов)", SHA256 48b206d664b61033a695b147aabcc110621454f3a87773f93e77c5cac4e4dedd)
   let avg? := c.int? "avgMonthlyWage"
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let w := pos a.wages
@@ -98,7 +99,6 @@ def out (c : Canon) : Out :=
              fun (_, i) => Lean.Json.str s!"adult {i + 1}").toArray)]))
     (unsupported := (if !uncomputed.isEmpty then
         ["employee contributions on under-16 wages not computed: Tariffs Law art. 11(3) requires hiring under the Labour Code; adult employmentUnderLabourCode was not stated"] else []) ++
-      (if rp?.isNone then ["personal deduction 6.5 RP a month and dependant deduction 1 RP (art. 194(1)-(2)) not applied: the value of the расчетный показатель was not reached"] else []) ++
       (if avg?.isNone then ["art. 187(2) minimum base (district average monthly wage, National Statistical Committee) not applied: 2025 values not reached"] else []) ++
       ["dependants: children under 18 given to the first adult",
        "ordinary employee category unless adult statePensioner is true; pensioners at homeowners associations use the adult homeownersAssociationEmployee fact (2 % from 2026); disability and other special contribution categories not modelled",
@@ -109,6 +109,6 @@ def country : Country := { code := "KG", name := "Kyrgyzstan (income tax + socia
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-#guard (out { id := "k", adults := [{ wages := 360000 }] }).incomeTax = 32400
+#guard (out { id := "k", adults := [{ wages := 360000 }] }).incomeTax = 31620  -- rp=100 default: soc=36000, ded=7800, base=316200, tax=31620
 
 end KgTax

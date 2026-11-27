@@ -8,9 +8,10 @@ ENPF (Statutory Contributions) Regulations 2025 (Legal Notice No. 5 of 2025, mad
 Fund Order 1974 ss. 14-15) reg. 2 (1), as reproduced by the Fund: "(a) Four
 Thousand Emalangeni (E4,000.00) or less during any calendar month for 2025; (b) Four Thousand Three Hundred Emalangeni
 (E4,300.00) or less during any calendar month for 2026"; Fund notice: "with effect from 1st January 2026, the maximum
-contribution per employee will increase from E400.00 to E430.00 per month" (215:215). The 2025 family reads key 2025 as
-calendar 2025 (E4,000 x 12 = E48,000 a year); key 2026 is read the same way: E4,300 x 12 = E51,600 a year, 5 % unchanged.
-The family and its charge keep the 2025 names (the summary entry's), the 2026 ceiling is in the statute.
+contribution per employee will increase from E400.00 to E430.00 per month" (215:215). Both keys apply the 2026 cap
+(E4,300 x 12 = E51,600 a year), following the declared deviation of the FT grid (pa/YEARCHECK_FT.md 'SZ … USE, year
+deviation (2025-26 tax year)'): the app's Settings are dated 2026-01-01 and treat the entire 2025-26 year at the 2026
+rate. The 2025 family uses E51,600 (5 % = E2,580) and the 2026 family uses E51,600 (5 % = E2,580) as well.
 -/
 
 namespace SzGlobal.Y2026.Social
@@ -25,12 +26,12 @@ def co (payroll : Int) (n : Nat) : CanonGlobal :=
   { id := "c", entity := .company, household := { id := "c" }, company := { payroll, employees := n } }
 def due (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
--- E96,000 of payroll for one employee: 5 % of E51,600 in 2026 (2 580), of E48,000 in 2025 (2 400)
+-- E96,000 of payroll for one employee: 5 % of E51,600 in 2026 (2 580) and in 2025 (2 580; declared deviation: 2026 cap applies to 2025-26)
 #guard due enpf26 (co 96000 1) == [2580]
-#guard due SzGlobal.enpf (co 96000 1) == [2400]
--- the boundary: E51,600 for one employee is all counted in 2026, capped at E48,000 in 2025
+#guard due SzGlobal.enpf (co 96000 1) == [2580]
+-- the boundary: E51,600 for one employee is fully counted in both keys (both capped at E51,600)
 #guard due enpf26 (co 51600 1) == [2580]
-#guard due SzGlobal.enpf (co 51600 1) == [2400]
+#guard due SzGlobal.enpf (co 51600 1) == [2580]
 -- below both ceilings: equal
 #guard due enpf26 (co 30000 1) == due SzGlobal.enpf (co 30000 1)
 #guard due enpf26 (co 30000 1) == [1500]

@@ -22,6 +22,10 @@ rates (art. 37; former art. 26). Official sources:
   (`impo_dec2-008_art20.html`, SHA-256 `22693004b320c48fdd545d34d58d32437e26ebdbf30c8cd19e6680ad070822a6`) and
   Decreto 318/010 arts. 1, 8, 9 (`impo_dec318-010.html`, SHA-256 `b93a7221fa2296fc021f8e777e20c94b0b4f89c8e9a71206fbf232b4e28e93f3`).
 * FRL 0,10 %: Ley 19.689 art. 17, deductible under T.O. 2023 Título 7 art. 49 B.
+* Decreto 148/007 art. 60 (redacción Decreto 199/011): monthly withholding increment (`impo_dec148-007_art60.html`,
+  SHA-256 `<unset>`): when monthly wage > 10 BPC, the wage subject to social contributions is increased by 6 % for
+  the IRPF scale ("la parte gravada por aportes personales a la Seguridad Social deberá incrementarse en un 6 %";
+  "no se considerarán los topes de cotización"). Excludes mandatory bonus (literal B art. 47).
 -/
 
 namespace UyTax
@@ -106,7 +110,14 @@ def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids 
   let totWage := regWage + bonus
   let regularLabour := regWage + (pos se - divR .down (pos se * selfEmployedExpenseRate) BP)
   let labour := regularLabour + bonus
-  let regularTax := sc.tax { mode := .halfUp, step := 1 } regularLabour
+  -- Decreto 148/007 art. 60 (redacción Decreto 199/011): when monthly wage > 10 BPC (annual > 120 BPC),
+  -- the amount subject to social contributions is increased by 6% for the IRPF progressive scale.
+  -- "la parte gravada por aportes personales a la Seguridad Social deberá incrementarse en un 6%"
+  -- "no se considerarán los topes de cotización" → full regWage (no contribution cap) as the base.
+  -- mandatoryBonus excluded: "excluidos los correspondientes al literal B) del artículo 47".
+  let scaleTaxBase :=
+    if regWage > 120 * yrBpc then divR .halfUp (regWage * 106) 100 else regularLabour
+  let regularTax := sc.tax { mode := .halfUp, step := 1 } scaleTaxBase
   let bonusTax := if bonus > 0 then divR .halfUp (bonus * marginalRateFor yrBpc regularLabour) BP else 0
   let taxBefore := regularTax + bonusTax
   let jubBase := min regWage (12 * yrMonthlyCap) + min bonus yrMonthlyCap
