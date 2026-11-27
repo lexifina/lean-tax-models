@@ -613,7 +613,7 @@ private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) :
   let profile ← (adult.getObjVal? "jpMonthlySharePay").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
   let value ← (profile.getObjValAs? Int "finalAnnualInKindValueYen").toOption
-  guard (value > 0 && 40 ≤ age && age < 65 && num adult "employeeShareBenefit" > 0 &&
+  guard (value > 0 && age < 70 && num adult "employeeShareBenefit" > 0 && -- 厚生年金保険法9: ordinary insured employment.
     (!(has adult "wages") || (adult.getObjValAs? Int "wages").toOption == some 0) &&
     (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false) &&
     !(has adult "jpPensionShareBonus"))
@@ -623,15 +623,18 @@ private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) :
   -- 健康保険法3(5),40,46,156,160,160条の2,161; 厚生年金保険法3(1)(3),20,25,81,82: regular assessed remuneration, not an annual bonus.
   let health := JpTax.kenpoStd value
   let pension := JpTax.kouseiStd value
-  let earlyRate := tokyoMedicalCareBp g.year 1 true
-  let lateRate := tokyoMedicalCareBp g.year 3 true
+  let care := decide (40 ≤ age ∧ age < 65) -- 介護保険法9(2); 健康保険法156(1): only category 2 includes payroll care.
+  let medicalLabel := if care then "健康・介護保険料" else "健康保険料"
+  let supportLabel := if care then "健康・介護・支援金" else "健康・支援金"
+  let earlyRate := tokyoMedicalCareBp g.year 1 care
+  let lateRate := tokyoMedicalCareBp g.year 3 care
   let supportRate := tokyoSupportBp g.year 4
   -- 健康保険法156(1): assess the combined April health rate before settlement; pension is independent under 厚生年金保険法81,82.
   let periods : List (String × Int × Int × Int) :=
-    [("厚生年金保険料", pension, 1830, 12), ("健康・介護保険料 Jan-Feb", health, earlyRate, 2)] ++
+    [("厚生年金保険料", pension, 1830, 12), (medicalLabel ++ " Jan-Feb", health, earlyRate, 2)] ++
     (if supportRate > 0 && (health * lateRate % 20000 != 0 || health * supportRate % 20000 != 0) then
-      [("健康・介護保険料 Mar", health, lateRate, 1), ("健康・介護・支援金 Apr-Dec", health, lateRate + supportRate, 9)]
-     else [("健康・介護保険料 Mar-Dec", health, lateRate, 10)] ++
+      [(medicalLabel ++ " Mar", health, lateRate, 1), (supportLabel ++ " Apr-Dec", health, lateRate + supportRate, 9)]
+     else [(medicalLabel ++ " Mar-Dec", health, lateRate, 10)] ++
        (if supportRate > 0 then [("子ども・子育て支援金 Apr-Dec", health, supportRate, 9)] else []))
   let cash := (profile.getObjValAs? String "employeeSettlement").toOption == some "cashNoSpecialAgreement"
   let standalone := (profile.getObjValAs? Bool "onlyHealthPremiumOnMonthlyInvoices").toOption == some true
@@ -664,7 +667,7 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
              ((awardAdults g).zipIdx.flatMap fun (adult, index) => (healthAwardResult g adult index).2) ++
              ((awardAdults g).zipIdx.flatMap fun (adult, index) => ((monthlyShareResult? g adult index).getD ([], [])).2) ++
              (if (awardAdults g).any (fun adult => has adult "jpMonthlySharePay") then
-               ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership, unchanged category-2 care and confirmed stable assessed grades. The sole regular pay must be the twelve direct awards at final in-kind values. Incomplete eligibility records are unassessed. A fractional health allocation does not remove an independently determined pension. Employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
+               ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership under age 70, with stable assessed grades and unchanged care status: payroll care applies from age 40 to under 65. The sole regular pay must be the twelve direct awards at final in-kind values. Incomplete eligibility records are unassessed. A fractional health allocation does not remove an independently determined pension. Municipal care, employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
 
 def model (m : GlobalModel) : GlobalModel := withShareInsurance (wrap rules25 disp25 m)
 def dated (d : DatedModel) : DatedModel :=

@@ -173,7 +173,14 @@ private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : O
   let lightOil := (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption.getD false
   let naturalGas := (source.getObjValAs? Bool "verifiedOnshoreNativeNaturalGasBoilerFallback").toOption.getD false
   let convertedGas := (source.getObjValAs? Bool "verifiedOnshoreConvertedNaturalGasBoilerFallback").toOption.getD false
-  if (lightOil && (naturalGas || convertedGas)) || (naturalGas && convertedGas) then none
+  let nativeLpg := (source.getObjValAs? Bool "verifiedOnshoreNativeLpgBoilerFallback").toOption.getD false
+  if (lightOil && (naturalGas || convertedGas)) || (naturalGas && convertedGas) ||
+      (nativeLpg && (lightOil || naturalGas || convertedGas)) then none
+  else if nativeLpg then
+    let standardLitres ← (source.getObjValAs? Nat "onshoreLpgStandardLitres").toOption
+    noxChargeOnMass year source (standardLitres * 2000) 1000000000 "b"
+      "onshore non-converted LPG boiler NOx factor (ug NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) j: 2,0 g NOx per Sm³ LPG, gasskjeler; § 5-1 f"
   else if naturalGas || convertedGas then
     let standardLitres ← (source.getObjValAs? Nat "onshoreNaturalGasStandardLitres").toOption
     if convertedGas then

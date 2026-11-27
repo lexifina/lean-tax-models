@@ -94,8 +94,11 @@ Art. 123(2°): « cessions de parts ou actions d’OPCVM et de toute autre forme
 [...] effectuées par leurs adhérents »; `approvedCollectiveUnits` denotes a qualifying member disposal. -/
 private def aggregateShareTax (c : Canon) : Except String Int := do
   if c.capitalGains == 0 then return 0
-  if !(boolField c.raw "resident" true) || boolField c.raw "capitalGainsProfessional" then
-    throw "capitalGains: nonresident or professional disposal requires separate assessment"
+  let flag := fun (key : String) (fallback : Bool) => match c.raw.getObjVal? key with
+    | .error _ => some fallback
+    | .ok value => value.getBool?.toOption
+  if flag "resident" true != some true || flag "capitalGainsProfessional" false != some false then
+    throw "capitalGains: nonresident, professional or indeterminate private-disposal status; not assessed"
   match capitalGainsKind c with
   | "listedShares" | "unlistedShares" => return divR .down (pos c.capitalGains * shareGainRate) BP
   | "approvedCollectiveUnits" => return 0

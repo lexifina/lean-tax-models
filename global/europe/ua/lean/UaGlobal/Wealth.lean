@@ -17,8 +17,14 @@ rules. Held official editions 15 June 2025 and 17 September 2026:
 ownua/LAW_CASH_GIFTS.md. Plain transfer records denote domestic private cash;
 uaTransferAsset and exception flags qualify this input scope. -/
 def cashGiftScope (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  let recipient := (arrField g.household.raw "adults").toList.getD t.person Lean.Json.null
   g.entity == .household && t.kind == .gift && t.person < g.household.adults.length
-    && t.homeValue == 0 && t.businessValue == 0
+    -- Arts.174.1,174.2.3,165.1.39: explicit noncash or nonresident facts are outside this family.
+    && t.homeValue == 0 && t.businessValue == 0 && intField j "realPropertyValue" == 0
+    && strField j "assetKind" "cash" == "cash"
+    && boolField recipient "resident" true && boolField recipient "taxResident" true
+    && boolField g.household.raw "resident" true && boolField g.household.raw "taxResident" true
+    && boolField g.raw "resident" true && boolField g.raw "taxResident" true
     && strField j "uaTransferAsset" "cash" == "cash"
     && !(boolField j "uaDonorNonResident" || boolField j "uaRecipientNonResident"
       || boolField j "uaDonorBusiness" || boolField j "uaHistoricSavings")
@@ -60,7 +66,7 @@ def notes : List String :=
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.isEmpty then [] else
-    ["UA transfer scope: plain gift records denote cash from a resident private individual to a resident household recipient; uaTransferAsset selects the asset; uaDonorBusiness, uaDonorNonResident, uaRecipientNonResident and uaHistoricSavings identify cases outside this family; status flags on the transfer declare group-I disability, orphan or deprived-of-parental-care eligibility; extraordinary targeted assistance exemptions are not modelled"])
+    ["UA transfer scope: plain gift records denote cash from a resident private individual to a resident household recipient; assetKind, realPropertyValue and uaTransferAsset select the asset; resident/taxResident false on the recipient or household/top level excludes resident treatment; uaDonorBusiness, uaDonorNonResident, uaRecipientNonResident and uaHistoricSavings identify cases outside this family; status flags on the transfer declare group-I disability, orphan or deprived-of-parental-care eligibility; extraordinary targeted assistance exemptions are not modelled"])
   ++ (if g.transfers.zipIdx.any (fun (t, i) =>
        !cashGiftScope g t ((arrField g.raw "transfers").toList.getD i Lean.Json.null))
       then ["Transfer not computed: inheritance, noncash or mixed assets, business donor, nonresident party, historical savings, charity or recipient outside household adults requires separate rules"] else [])
