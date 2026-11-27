@@ -160,13 +160,14 @@ private def actualNoxUnavailable (source : Lean.Json) : Bool :=
   | .error _ | .ok .null => true
   | _ => false
 
-private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFactor : Lean.Json)
-    (fuelKg : Nat) (provision event scopeStatute : String) : Option Charge := do
+private def documentedMassNoxFactorCharge (year : Nat) (source sourceFactor : Lean.Json)
+    (fuelKg : Nat) (provision event scopeStatute : String)
+    (authority : String := "miljodirektoratet") (registration : String := "f") : Option Charge := do
   let documentation ← (sourceFactor.getObjValAs? String "documentation").toOption
   let milligramsPerKg ← (sourceFactor.getObjValAs? Nat "noxMilligramsPerKgFuel").toOption
-  if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
+  if documentation == "norwegianOrEquivalentStandard" || documentation == authority then
     noxChargeOnMass year source (fuelKg * milligramsPerKg) 1000000 provision event
-      ("; " ++ scopeStatute ++ ", § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 f")
+      ("; " ++ scopeStatute ++ ", § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 " ++ registration)
   else none
 
 private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
@@ -306,7 +307,7 @@ private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charg
       | .error _ | .ok .null => onshoreStatutoryFallbackNoxCharge year source
       | .ok sourceFactor => do
         let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
-        documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "b"
+        documentedMassNoxFactorCharge year source sourceFactor fuelKg "b"
           "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
     else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
 
@@ -314,10 +315,16 @@ private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option
   let source ← (company.getObjVal? "noNoxShelfCombustion").toOption
   let verified ← (source.getObjValAs? Bool "verifiedNorwegianShelfCombustion").toOption
   let capacity ← (source.getObjValAs? Nat "assessedNonElectricCombustionInputW").toOption
-  if verified && capacity > 10000000 then
+  if !verified || capacity <= 10000000 then none
+  else if actualNoxUnavailable source then
+    let factor ← (source.getObjVal? "documentedShelfNoxSourceFactor").toOption
+    let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
+    documentedMassNoxFactorCharge year source factor fuelKg "b"
+      "documented Norwegian shelf combustion source-factor NOx (mg NO2-equivalent)"
+      "§ 3-19-2 (4), § 3-19-3 d" "sokkeldirektoratet" "g"
+  else
     documentedNoxCharge year source "b" "documented Norwegian shelf combustion NOx (g NO2-equivalent)"
       "; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (1), § 3-19-10 (1) og § 5-1 g"
-  else none
 
 private def documentedFlareFactorNoxCharge (year : Nat) (source factor : Lean.Json) (standardLitres : Nat)
     (authority event registration : String) : Option Charge := do
@@ -392,7 +399,7 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
             "; § 3-19-6 (3), § 3-19-9 (6): 47 kg NOx per tonn forbrukt energivare; § 3-19-3 a og § 5-1 f"
         else none
       | .ok sourceFactor =>
-        documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "a"
+        documentedMassNoxFactorCharge year source sourceFactor fuelKg "a"
           "documented rail source-factor NOx (mg NO2-equivalent)" "§ 3-19-3 a"
 
 private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do

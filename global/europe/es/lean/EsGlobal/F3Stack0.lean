@@ -38,7 +38,25 @@ def pitDiff (m : GlobalModel) (g : CanonGlobal) (f : StackField) (amt : Int) : I
   jsonIncomeTax (bookedPit m [] (f.addTo (m.route g) 0 amt)) - jsonIncomeTax (bookedPit m [] (m.route g))
 
 def famOf (m : GlobalModel) (rs : List StackRule) : Family := stackRuleFamily (bookedPit m) m.route rs name
-def family25 (m : GlobalModel) : Family := famOf m rules25
+def ordinaryProperty? (global : CanonGlobal) : Option CanonGlobal := do
+  let [sale] := global.disposals | none
+  let [record] := (arrField global.raw "disposals").toList | none
+  let [adult] := (arrField global.household.raw "adults").toList | none
+  guard (global.entity == .household && sale.kind == .realEstate && !sale.mainHome && sale.person == 0)
+  guard ((adult.getObjValAs? Bool "taxResident").toOption == some true &&
+    !boolField adult "inboundRegimeElected" && !boolField adult "impatriateRegime")
+  guard (boolField record "esArt35OrdinaryTaxableSaleConfirmed" && !boolField record "donatedToCharity" &&
+    !boolField record "fundTransfer" && sale.proceeds > 0 && sale.cost > 0 && sale.costs ≥ 0)
+  let market ← (record.getObjValAs? Int "marketValueAtDisposal").toOption
+  guard (market > 0)
+  let valued := { sale with proceeds := max sale.proceeds market } -- LIRPF art. 35.2: «siempre que no resulte inferior al normal de mercado, en cuyo caso prevalecerá éste».
+  guard (valued.gain ≥ 0)
+  return { global with disposals := [valued] }
+
+def family25 (m : GlobalModel) : Family :=
+  let family := famOf m rules25
+  { family with run := fun args global previous =>
+      family.run args ((ordinaryProperty? global).getD global) previous }
 def family26 (m : GlobalModel) : Family := famOf m rules26
 
 def reasonOf (k : AssetKind) : String :=

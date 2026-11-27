@@ -137,7 +137,11 @@ private def retirementResident (record : Json) : Bool :=
 
 private def retirementOnlyReturn (g : CanonGlobal) : Bool :=
   let household := hhRaw g
-  let people := adults g
+  -- 所得税法83の2,86,87(2): determine each spouse's annual entitlement from both declared receipts, regardless of alias evaluation order.
+  let people := (adults g).map fun person =>
+    if has person "terminationPayment" && !has person "retirementAllowance" then
+      person.setObjVal! "retirementAllowance" (person.getObjValD "terminationPayment")
+    else person
   let ordinary := fun person => retirementFields person
       ["age", "retirementAllowance", "serviceYears", "officer", "resident", "residence", "terminationPayment"]
       ["wages", "selfEmployment", "pension"] && retirementResident person &&

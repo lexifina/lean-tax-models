@@ -794,6 +794,7 @@ def recordedBankDepositCharge (gross paid : Int) : Charge :=
     (statute := "GVK art. 75(7), provisional art. 67(4), (7), (19); documented final withholding, no annual assessment")
 
 def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else -- GVK temporary art. 67(7): this branch covers private personal receipts.
   let g := bankDepositScenario g
   match documentedBankDepositWithholding g with
   | some (gross, paid) => [recordedBankDepositCharge gross paid]

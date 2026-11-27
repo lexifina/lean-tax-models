@@ -30,5 +30,39 @@ def parentAttributionCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glo
 def datedParentAttributionCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := parentAttributionCoverage d.base, years := d.years.map parentAttributionCoverage }
 
-def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.periodMain legacyMain (datedParentAttributionCoverage (datedBusinessDisposalCoverage (PkGlobal.SourceOfFundsConcepts.dated (PkGlobal.HouseholdConcepts.dated (PkGlobal.CxeConcepts.wrapD PkGlobal.MF.dated))))) PkGlobal.periods args
+/-- ITO39/85: flat global household receipts need the same typed transfer and resource contract
+as a household object. Normalization changes transport shape, not statutory receipt eligibility.
+The shared parser is unchanged; company, already wrapped and transfer-free inputs are unchanged. -/
+def normalizeFlatTransfers (line : String) : String :=
+  match Lean.Json.parse line with
+  | .error _ => line
+  | .ok input =>
+    if ((input.getObjValAs? String "entity").toOption.getD "") != "company" &&
+       (input.getObjVal? "household").toOption.isNone &&
+       !(TaxKernel.arrField input "transfers").isEmpty then
+      (input.setObjVal! "household" input).compress
+    else line
+
+partial def pkPeriodsLoop (dm : TaxKernel.Global.DatedModel) (args : List String)
+    (lawDate : Option String) (h o : IO.FS.Stream) : IO Unit := do
+  let line ← h.getLine
+  if line.isEmpty then return
+  let text := line.trimAscii.toString
+  if !text.isEmpty then
+    -- Keep the shared year/date guard before the country input normalization.
+    o.putStrLn (TaxKernel.Global.guardLine lawDate
+      (fun valid => TaxKernel.Global.periodsLine dm.base dm.forYear PkGlobal.periods args lawDate
+        (normalizeFlatTransfers valid)) text)
+  pkPeriodsLoop dm args lawDate h o
+
+def main (args : List String) : IO UInt32 := do
+  let dm := datedParentAttributionCoverage (datedBusinessDisposalCoverage (PkGlobal.SourceOfFundsConcepts.dated (PkGlobal.HouseholdConcepts.dated (PkGlobal.CxeConcepts.wrapD PkGlobal.MF.dated))))
+  if !(args.contains "--global") then
+    return ← TaxKernel.Global.periodMain legacyMain dm PkGlobal.periods args
+  let (lawDate, rest) := TaxKernel.Global.dateArg (args.filter (· != "--global"))
+  if rest.contains "--version" || rest.contains "--years" then
+    return ← TaxKernel.Global.periodsRun dm.base dm.forYear PkGlobal.periods args
+  let output ← IO.getStdout
+  pkPeriodsLoop dm rest lawDate (← IO.getStdin) output
+  output.flush
+  return 0

@@ -1,7 +1,7 @@
 import R4Common
 
 /-!
-Burkina Faso: CME forfait, fixed-place activity in zone A (Ouagadougou and Bobo-Dioulasso).
+Burkina Faso: CME forfait and declarative regimes, fixed-place activity in zone A (Ouagadougou and Bobo-Dioulasso).
 CGI 2026 edition October 2026, arts. 532-536, pp. 215-216:
 https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf
 Held
@@ -20,7 +20,10 @@ no art. 534 CSE/liberal exclusion, no art. 535 effective RSI option and no exemp
 caller-certified by bfCmeForfaitLiable. Fixed-place activity is bfCmeFixedPlace; city and
 actual gross annual turnover (bfCmeAnnualTurnover) and estimated gross annual receipts
 (bfCmeAnnualReceipts) are separate explicit inputs. Daily-to-annual estimation, ambulant
-activity, declarative regime and other zones are not modelled. Net business earnings do
+activity and other zones are not modelled. Declarative liability is separately caller-certified by
+bfCmeDeclarativeLiable; bfCmeDeclarativeBaseTurnover supplies prior closed-year turnover or
+new-business projected turnover under art. 536. Actual turnover eligibility is art. 533-1.
+2026 declarative table read; 2025 declarative fixed rule carried from 2026, independent 2025 edition unread. Net business earnings do
 not establish gross receipts. Head 6000 is a provisional composite-tax mapping; 4300 is
 estate/gift tax and is inappropriate. Local level mapping: collectivités territoriales; named cities in zone A. Precise beneficiary level unverified.
 -/
@@ -56,9 +59,44 @@ def cmeForfait : Family :=
       let people := ((hj.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
       (people.take g.household.adults.length).zipIdx.filterMap fun (a, i) => cmePerson i a }
 
+-- CGI 2026 art. 533-1: natural persons "supérieur ou égal à 5 000 000 ... inférieur à 15 000 000".
+-- CGI art. 536: prior closed-year turnover, or projected turnover for new activities.
+-- Qualification flag certifies arts. 534/535 exclusions/options; it is independent of forfait qualification.
+-- 2025 fixed rule carried from the held 2026 edition; independent 2025 edition unread.
+private def cmeDeclarativePerson (i : Nat) (a : Lean.Json) : Option Charge := do
+  let liable ← (a.getObjValAs? Bool "bfCmeDeclarativeLiable").toOption
+  let fixed ← (a.getObjValAs? Bool "bfCmeFixedPlace").toOption
+  let turnover ← (a.getObjValAs? Int "bfCmeAnnualTurnover").toOption
+  let baseTurnover ← (a.getObjValAs? Int "bfCmeDeclarativeBaseTurnover").toOption
+  let city ← (a.getObjValAs? String "bfCmeCity").toOption
+  if liable && fixed && turnover >= 5000000 && turnover < 15000000 &&
+      baseTurnover >= 0 && baseTurnover < 15000000 &&
+      (city == "Ouagadougou" || city == "Bobo-Dioulasso") then
+    let due : Int :=
+      if baseTurnover <= 1500000 then 10000 -- Art. 536 classe 8: "0 à 1 500 000", A "10 000".
+      else if baseTurnover <= 3000000 then 20000 -- Classe 7: "Supérieur à 1 500 000 et inférieur ou égal à 3 000 000", A "20 000".
+      else if baseTurnover < 5000000 then 30000 -- Classe 6: "Supérieur à 3 000 000 et inférieur 5 000 000", A "30 000".
+      else if baseTurnover <= 7000000 then 60000 -- Classe 5: "Supérieur ou égal à 5 000 000 et inférieur ou égal à 7 000 000", A "60 000".
+      else if baseTurnover <= 9000000 then 80000 -- Classe 4: "Supérieur à 7 000 000 et inférieur ou égal à 9 000 000", A "80 000".
+      else if baseTurnover <= 11000000 then 120000 -- Classe 3: "Supérieur à 9 000 000 et inférieur ou égal à 11 000 000", A "120 000".
+      else if baseTurnover <= 13000000 then 160000 -- Classe 2: "Supérieur à 11 000 000 et inférieur ou égal à 13 000 000", A "160 000".
+      else 200000 -- Classe 1: "Supérieur à 13 000 000 et inférieur à 15 000 000", A "200 000".
+    return charge .other "Contribution des micro-entreprises (déclaratif, zone A)" baseTurnover
+      (fun x => x) (fun _ => due) (event := s!"adult {i + 1}") (level := .local)
+      (statute := "CGI arts. 532, 533-1, 534, 535, 536; fixed-place declarative CME, zone A; 2026 original pp. 215-216; 2025 fixed rule carried, independent 2025 edition unread")
+  else none
+
+def cmeDeclarative : Family :=
+  { name := "6000 Contribution des micro-entreprises (déclaratif, zone A)", covers := [.other],
+    run := fun _ g _ =>
+      if g.entity != .household || !(g.year == 2025 || g.year == 2026) then [] else
+      let hj := (g.raw.getObjVal? "household").toOption.getD g.household.raw
+      let people := ((hj.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+      (people.take g.household.adults.length).zipIdx.filterMap fun (a, i) => cmeDeclarativePerson i a }
+
 def cmeForfaitNotes (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.any (·.selfEmployment != 0) then
-    ["CME forfait CGI arts. 533-2/534/535/536: zone A fixed-place activity only, requiring per-adult bfCmeForfaitLiable, bfCmeFixedPlace, bfCmeAnnualTurnover, bfCmeAnnualReceipts and bfCmeCity; other zones, ambulant/declarative regimes, daily receipt estimation and BIC/BNC not modelled; 2025 table carried from CGI 2023/2026, separate 2025 table unread"]
+    ["CME forfait CGI arts. 533-2/534/535/536: zone A fixed-place activity only, requiring per-adult bfCmeForfaitLiable, bfCmeFixedPlace, bfCmeAnnualTurnover, bfCmeAnnualReceipts and bfCmeCity; declarative CME additionally requires bfCmeDeclarativeLiable and bfCmeDeclarativeBaseTurnover (prior closed year or new-business projection); other zones, ambulant activities, legal persons, daily receipt estimation and ordinary BIC/BNC not modelled; 2025 table carried from CGI 2023/2026, separate 2025 table unread"]
   else []
 
 end BfGlobal

@@ -21,8 +21,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry BfTax.country) with
-    families := [vat, excise, corporate, patente, tvm, ircmDiv, ircmInt, irf, tpvi, tpa, cnss, cfBuilt, cfLand, mutImm, gratuit] ++ [BfGlobal.Z1Records4.family25, cmeForfait], unsupported := fun a g => unsupported a g ++ BfGlobal.Z1Records4.notes25 g, absent := absentList,
-    notes := ["Burkina Faso 2025 (R4): CGI à jour LF 2023 (DGI); LF 2024 OCR held; CME arts. 533-2/536: CGI 2026 original and CGI 2023 table held; 2025 fixed table carried, separate 2025 table unread; other regimes incomplete"] } : GlobalModel).withCustoms [tariff]
+    families := [vat, excise, corporate, patente, tvm, ircmDiv, ircmInt, irf, tpvi, tpa, cnss, cfBuilt, cfLand, mutImm, gratuit] ++ [BfGlobal.Z1Records4.family25, cmeForfait, cmeDeclarative], unsupported := fun a g => unsupported a g ++ BfGlobal.Z1Records4.notes25 g, absent := absentList,
+    notes := ["Burkina Faso 2025 (R4): CGI à jour LF 2023 (DGI); LF 2024 OCR held; CME arts. 533-1/533-2/536: CGI 2026 original and CGI 2023 forfait table held; 2025 fixed table carried, separate 2025 table unread; other regimes incomplete"] } : GlobalModel).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

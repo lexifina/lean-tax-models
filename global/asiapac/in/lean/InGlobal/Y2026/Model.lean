@@ -55,7 +55,7 @@ def plan : YearPlan :=
     notes := ["India 2026: kernel 2.10.0 dated model; family statuses in InGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     -- India-Albania Article 12(2)-(6): keep the conditional eligibility diagnostic on this year key.
-    unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) ++ InGlobal.Corporate.albaniaArticle12MissingFacts g ++ InGlobal.Corporate.chileArticle10MissingFacts g ++ InGlobal.Corporate.chileArticle11MissingFacts g }
+    unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) ++ InGlobal.Corporate.albaniaArticle12MissingFacts g ++ InGlobal.Corporate.chileArticle10MissingFacts g ++ InGlobal.Corporate.chileArticle11MissingFacts g ++ InGlobal.Corporate.chileArticle12MissingFacts g }
 
 def model : GlobalModel := InGlobal.model.forYear plan
 

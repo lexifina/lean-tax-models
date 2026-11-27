@@ -1,5 +1,6 @@
 import NlGlobal.CashReliefs
 import NlGlobal.DividendAccounting
+import NlGlobal.Box3OpeningAssets
 
 namespace NlGlobal.CashReliefsRun
 open Lean TaxKernel TaxKernel.Global
@@ -23,7 +24,8 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let line <- h.getLine
   if line.isEmpty then return
   -- Wet Vpb arts.7/13: accounting receipts also enter ledger gross and net.
-  let t := DividendAccounting.normalizeLine (line.trimAscii.toString)
+  -- WetIB5.2/5.3: route declared January1 listed portfolio values to Box3.
+  let t := DividendAccounting.normalizeLine (Box3OpeningAssets.normalizeLine (line.trimAscii.toString))
   if !t.isEmpty then
     let selected := CashReliefs.select dm lawDate t
     o.putStrLn (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t))
