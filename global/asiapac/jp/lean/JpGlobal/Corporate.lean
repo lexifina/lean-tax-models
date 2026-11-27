@@ -29,6 +29,32 @@ def wht : Wht :=
       { kind := .services, rateBp := 2042, statute := "所得税法 161 (1) 6, 213 (1) 1 + 復興 28" },
       { kind := .interest, rateBp := 2042, statute := "所得税法 161 (1) 10 (loan interest), 213 (1) 1 (20 %) + 復興財源確保法 28 (2.1 % of it)" }] }
 
+def documentedTreatyRule (raw : Lean.Json) (payment : Payment) : Option WhtRule :=
+  let facts := raw.getObjValD "treatyFacts"
+  let stated := fun (key : String) => (facts.getObjValAs? Bool key).toOption
+  let recipientCompany := (raw.getObjValAs? Bool "toCompany").toOption
+  if (raw.getObjValAs? Bool "treaty").toOption != some true || recipientCompany.isNone ||
+      stated "beneficialOwner" != some true || stated "jpReliefAtSourceConfirmed" != some true ||
+      stated "sourceEstablishmentConnected" == some true then none
+  else match strField raw "recipientState", payment.kind with
+  | "LV", .dividend =>
+    -- Japan–Latvia arts. 10(2),(3),(5),(7), 22: the corporate exemption is not a stake threshold.
+    let deductible := stated "payerDividendDeductible"
+    let exempt := stated "article22ExemptionEntitled"
+    if recipientCompany == some true && deductible == some false && exempt == some true then
+      some (WhtRule.zero .dividend "Japan–Latvia arts. 10(3),(5),(7),22: eligible non-individual beneficial owner, no dividend deduction for the payer")
+    else if recipientCompany == some false || deductible == some true || exempt == some false then
+      some { kind := .dividend, rateBp := 1000, statute := "Japan–Latvia art. 10(2),(5),(7): eligible beneficial owner's ordinary dividend, 10% source ceiling" }
+    else none
+  | "HU", .royalty =>
+    -- Japan–Hungary art. 12(2)–(6): distinguish the licensed right and leave any related-party excess unassessed.
+    if stated "specialRelationshipExcess" == some true then none else
+    match strField facts "treatyClass" with
+    | "industrial" => some { kind := .royalty, rateBp := 1000, statute := "Japan–Hungary art. 12(2)(a),(3)(a),(4)-(6): eligible industrial royalty, 10% source ceiling" }
+    | "cultural" => some (WhtRule.zero .royalty "Japan–Hungary art. 12(2)(b),(3)(b),(4)-(6): eligible cultural royalty exempt in the source state")
+    | _ => none
+  | _, _ => none
+
 def paymentWithholding (g : CanonGlobal) : List Charge :=
   let rawPayments := arrField (g.raw.getObjValD "company") "paymentsAbroad"
   g.company.paymentsAbroad.zipIdx.map fun (payment, idx) =>
@@ -46,7 +72,8 @@ def paymentWithholding (g : CanonGlobal) : List Charge :=
       | .interest, "residentBankInterest" =>
         [WhtRule.zero .interest "Japan–Ceylon Convention VII(1),(3): interest received by a resident banking institution, not attributable to a Japanese PE" (some true)]
       | _, _ => []
-    ({ wht with rules := rules ++ wht.rules } : Wht).chargeOf payment idx
+    let documented := if g.year == 2025 || g.year == 2026 then (documentedTreatyRule raw payment).toList else []
+    ({ wht with rules := documented ++ rules ++ wht.rules } : Wht).chargeOf payment idx
 
 def cit : CorpRegime := { name := "法人税 (corporation tax)", sched := Schedule.flat 2320 }
 def citSme : CorpRegime := { name := "法人税 (中小法人)", sched := Schedule.ofList [(0, 1500), (8000000, 2320)] }
@@ -221,7 +248,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
-  ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate. Other treaty claims are not assessed here."] else [])
+  ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["LV", "HU"].contains (strField raw "recipientState")) then
+    ["For LV dividends and HU royalties in 2025/26, treatyFacts.jpReliefAtSourceConfirmed attests a documented claim at payment, qualifying residence and Japan source, no connected PE/fixed base, relevant entitlement tests met and no lower domestic rate. Set beneficialOwner explicitly. LV company dividends require the payer deduction and article 22 entitlement determinations for the exemption; HU royalties require the industrial or cultural legal class and an arm's-length amount. Incomplete facts retain domestic withholding, not a determination of final treaty liability."] else [])
 
 #guard citSme.citTax { profit := 10000000, flags := ["sme"] } == 1664000
 #guard cit.citTax { profit := 1000000 } == 232000

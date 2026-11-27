@@ -179,11 +179,63 @@ def companyCharges (g : CanonGlobal) : List Charge :=
         else n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2025 c avg))
       (event := "payroll") (level := .social) (statute := st)
 
+def comparisonFlag := "--euromod-2025-employer"
+
+private def onlyComparisonKeys (record : Lean.Json) (keys : List String) : Bool :=
+  match record with
+  | .obj fields => fields.toList.all (fun field => keys.contains field.1)
+  | _ => false
+
+private def absentOr (record : Lean.Json) (key : String) (value : Lean.Json) : Bool :=
+  match record.getObjVal? key with
+  | .ok actual => actual == value
+  | .error _ => true
+
+private def comparisonWage? (g : CanonGlobal) : Option Int := do
+  let home := g.household.raw
+  guard (g.year == 2025 && g.entity == .household &&
+    onlyComparisonKeys g.raw ["id", "entity", "year", "schema", "household"] &&
+    onlyComparisonKeys home ["id", "year", "adults", "married", "children", "interest", "dividends",
+      "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
+    absentOr home "year" (Lean.toJson (2025 : Int)) && absentOr home "married" (.bool false) &&
+    absentOr home "children" (.arr #[]))
+  let [adult] := (arrField home "adults").toList | none
+  guard (onlyComparisonKeys adult ["id", "age", "wages", "selfEmployment", "pension"] &&
+    ["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all
+      (fun key => absentOr home key (Lean.toJson (0 : Int))) &&
+    ["selfEmployment", "pension"].all (fun key => absentOr adult key (Lean.toJson (0 : Int))))
+  let age := intField adult "age"
+  let wages := intField adult "wages"
+  guard (adult.getObjValD "age" == Lean.toJson age && 18 ≤ age && age < 67 &&
+    adult.getObjValD "wages" == Lean.toJson wages && 0 ≤ wages)
+  return wages
+
+/-- JRC Germany 2025 §2.7.1, tables 2.20–21: “Statutory accident insurance ... 1.120”
+is an ex-post average, not an assessment under SGB VII §153. J2.0+ DE_2025 tscer_de:
+“tscerpi_s + tscerhl_s + tscerci_s + tscerui_s + tscerac_s”; no insolvency/U1/U2.
+“556#m”, “2000#m”, “0.6683”: the transition uses two distinct bases, before rounding. -/
+private def comparisonEmployer2025 (wages : Int) : Int :=
+  let accident := 112 * wages
+  if wages ≤ minijobAnnual then divR .halfUp ((m0.sched.topRate + m1.sched.topRate) * wages) BP
+  else if wages ≤ 24000 then
+    let span := 24000 - minijobAnnual
+    let excess := wages - minijobAnnual
+    let totalBase := 6683 * minijobAnnual * span + (BP * 24000 - 6683 * minijobAnnual) * excess
+    let employeeBase := BP * 24000 * excess
+    let employerRate := c0.sched.topRate + c1_2025.sched.topRate + c2.sched.topRate + c3.sched.topRate
+    divR .halfUp (employerRate * (2 * totalBase - employeeBase) + accident * BP * span) (BP * BP * span)
+  else
+    divR .halfUp (c0.ticks wages + c1_2025.ticks wages + c2.ticks wages + c3.ticks wages + accident) BP
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       if let some wages := (if args.contains comparisonFlag then comparisonWage? g else none) then
+         [charge .sscEmployer "EUROMOD DE_2025: Arbeitgeberbeiträge (tscer_s)" wages id comparisonEmployer2025
+           (event := "adult 1") (level := .social) (bearer := .employer)
+           (statute := "JRC Germany 2025 §2.7.1, tables 2.20–2.21; comparison only, not an SGB VII §153 assessment")]
+       else householdCharges g ++ companyCharges g }]
 
 def absent : List Absent :=
   []
@@ -191,10 +243,16 @@ def absent : List Absent :=
 def notes : List String := ["DE 2200/3000: 2025 (SVBezGrV 2025, PBAV 2025; SGB texts captured 2025)"]
 
 set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
+private def statutoryUnsupported (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then (if g.year == 2025 then ["Employer KV uses the published 2025 average Zusatzbeitrag 2.5%, shared equally; individual insurer rates, regular-job U1/U2, Unfallversicherung and Sachsen PV split are not modelled. Transitional employment uses SGB IV §20(2a), annual equal pay; apprentices are outside scope."] else ["Employer KV uses the published 2026 average Zusatzbeitrag 2.9% (BMG 7.11.2025), shared equally; individual insurer rates, regular-job U1/U2 (each Krankenkasse's Satzung, AAG §§ 7, 9), Unfallversicherung (Berufsgenossenschaft) and the Sachsen PV split (§ 58 (3)) not modelled"]) else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["Insolvenzgeldumlage: the employer read as a private business (SGB III § 358 (1) exempts public bodies and private households)"] else [])
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  if !args.contains comparisonFlag then statutoryUnsupported g
+  else if (comparisonWage? g).isSome then
+    ["EUROMOD DE_2025 employer comparison: single adult, full-year equal pay, ordinary statutory insurance, average accident rate; no insolvency/U1/U2 in tscer_s. Not an employer-specific assessment."]
+  else ["EUROMOD DE_2025 employer comparison unavailable for this year or input; statutory employer treatment retained."] ++ statutoryUnsupported g
 
 #guard c1_2025.amount 50000 == 4275
 #guard c1_2025.amount 200000 == 5655

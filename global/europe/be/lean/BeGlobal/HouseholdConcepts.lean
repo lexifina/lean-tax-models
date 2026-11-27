@@ -375,6 +375,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         employee ++ (if employerDue == 0 then [] else
           [flatCharge .sscEmployer r.name employerDue (level := .social) (bearer := .employer)
             (statute := "AR 16.05.2003 art. 2; ONSS 2025/3 and 2026/3 ordinary employer contributions; time-based notice-period pay declared") (base := x)])
+      else if r.key == "terminationPayment" && hd == .ssc &&
+          flag person "terminationPaymentNonTimeBasedConfirmed" then
+        -- The caller rules out the ordinary code-3 period but supplies no
+        -- alternative remuneration class, so no social charge is computed.
+        []
       else delta m args g g' hd r.name r.statute x
     { st with g := g', out := st.out ++ charges }
   | .deduct =>
@@ -533,6 +538,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
         (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
             num a "terminationPayment" > 0 && !terminationPriorReady a) then [] else
           ["Termination-payment income tax: CIR92 art171(5)(a) requires the last earlier twelve-month professional-income year's taxable income and article-171 reference tax, plus separate-versus-global assessment; these facts are absent, amount not computed"]) ++
+        (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
+            num a "terminationPayment" > 0 && flag a "terminationPaymentNonTimeBasedConfirmed") then [] else
+          ["Termination-payment social charge: caller confirms a non-time-based payment class; its statutory remuneration code and base are not supplied, amount not computed"]) ++
         (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
             num a "employerPensionReserveIncreaseShare" > 0 && !pensionReserveReady a) then [] else
           ["Additional employer pension contribution: Loi29June1981 art38§3duodecies requires Sigedis-confirmed pension-objective excess and employer reserve-increase share; current premium alone is not the base, amount not computed"]) }

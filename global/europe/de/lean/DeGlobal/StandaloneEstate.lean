@@ -1,4 +1,5 @@
 import DeGlobal.AssessedEstate
+import DeGlobal.CorporateLossBalance
 
 /-!
 # Separately stated inheritance and gift tariff inputs
@@ -138,7 +139,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let text ← input.getLine
   if text.isEmpty then return
   let text := text.trimAscii.toString
-  if !text.isEmpty then out.putStrLn (guardLine lawDate (line dm args lawDate) text)
+  if !text.isEmpty then out.putStrLn (guardLine lawDate (CorporateLossBalance.line (line dm args lawDate)) text)
   loop dm args lawDate input out
 
 def main (legacy : List String → IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do

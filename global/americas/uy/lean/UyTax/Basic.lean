@@ -262,7 +262,13 @@ def out (c : Canon) : Out :=
   let anyBonus := bonuses.any (· > 0)
   let ownPensions := c.adults.zipIdx.map fun (_, idx) => independentPensionFor c.year c.raw idx
   let ownHealth := c.adults.zipIdx.map fun (a, idx) =>
-    if n == 1 && !c.married && kids == 0 && a.wages == 0 && a.pension == 0 &&
+    -- Ley 18.211 art. 70, current text (Ley 18.922 art. 2), 2025 and 2026:
+    -- "o que obteniendo otros ingresos estos no les generen cobertura del Seguro
+    -- Nacional de Salud" defines the minimum-supplement condition, not an exemption
+    -- from service contributions. Art. 62 coverage and the art. 70 no-refund facts
+    -- are explicit inputs here; see the official URLs and hashes above.
+    if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
+        (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw idx)) &&
         adultIrpfServicesNoFonasaRefund c.raw idx then
       independentFonasaFor yrBpc a.selfEmployment
     else 0
@@ -326,7 +332,7 @@ def out (c : Canon) : Out :=
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA requires adults[i].uyIrpfPersonalServicesNoFonasaRefund and a single childless adult without other income; IRAE option and other nondependent regimes not modelled"] else [])
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA requires adults[i].uyIrpfPersonalServicesNoFonasaRefund and one unmarried childless adult without wages; a positive pension additionally requires adults[i].uyRetireeContinuedSnis; IRAE option and other nondependent regimes not modelled"] else [])
   Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
     (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa + sumInts ownPensions + sumInts ownHealth)

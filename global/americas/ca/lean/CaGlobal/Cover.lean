@@ -542,38 +542,52 @@ def oasRecovery (y : Nat) (c : Canon) (r : Res) : List Int :=
     min (pos (intField a "oasPension")) (bp (pos (divR .down (nthD r.nets i) 100 - oasThreshold y)) 1500)
 
 /-- ITA ss.127.51,127.52(1)(h),127.531, Ontario Taxation Act s.19.2.
-For an ordinary single Ontario return with only a qualified s.7(1) employment
-security benefit, s.110(1)(d) is absent from the list of deductions retained
+For an ordinary Ontario return with only a qualified s.7(1) employment
+security benefit, with one adult or a supported zero-income spouse, s.110(1)(d)
+is absent from the list of deductions retained
 in minimum-tax adjusted income (“the only amounts deductible under sections
 110 to 110.7 ... were” the listed items). The qualifying benefit is therefore
 included before that deduction. The annual exemption, half enhanced-CPP
 adjustment, half basic credits and provincial supplement use the existing
 MinimumTax.amounts rule for 2025 and 2026. The narrow profile excludes all
 other nonzero income, deductions, credits, disposals and household members.
+ITA s.118(1)(a) supplies the ordinary credit for the supported cohabiting spouse;
+its half remains under s.127.531(a) in the minimum calculation.
 Official ITA https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
 current 2026-10-29, SHA256
 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e;
 Ontario https://www.ontario.ca/laws/statute/07t11, consolidation 2026-07-01,
 SHA256
 45e0fd05eb21d2a984c40255e8cf61245c745f1b15db915757472673edb79cb1. -/
-def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
+def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := (adultsOf g.household).headD Json.null
+  let b := (adultsOf g.household).getD 1 Json.null
   let (_, deduction) := stockOption a
   let known := CaGlobal.MinimumTax.known
   let province := strField h "provinceDec31"
-  let eligible := (y == 2025 || y == 2026) && g.entity == .household
+  let single := g.household.adults.length == 1 && !boolField h "married"
+  -- ITA s.118(1)(a): the supported spouse's zero-income ordinary credit is
+  -- included by the household PIT and one-half is retained by s.127.531(a).
+  let supportedCouple := g.household.adults.length == 2 && boolField h "married"
+    && intField b "age" >= 25 && intField b "age" <= 64
+    && intField b "wages" == 0 && known b ["age", "wages"]
+  (y == 2025 || y == 2026) && g.entity == .household
     && g.year == y && g.household.year == y
-    && g.household.adults.length == 1 && g.household.adult1.age >= 25
+    && (single || supportedCouple) && g.household.adult1.age >= 25
     && g.household.adult1.age <= 64 && (province == "" || province == "ON")
     && intField a "wages" == 0 && intField a "stockOptionBenefit" > 0
     && deduction > 0 && boolField a "stockOptionPriceAtFmv"
     && boolField a "stockOptionDeductionConditionsMet"
     && known a ["age", "wages", "stockOptionBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet"]
-    && known h ["id", "year", "adults", "provinceDec31"]
-    && known g.raw ["id", "schema", "year", "date", "entity", "household"]
+    && known h ["id", "year", "adults", "provinceDec31", "married"]
+    && known g.raw ["id", "schema", "year", "date", "entity", "household", "caOrdinaryMinimumReturn"]
     && g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty
-  if !eligible then [] else
+
+def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
+  let a := (adultsOf g.household).headD Json.null
+  let (_, deduction) := stockOption a
+  if !optionMinimumProfile y g then [] else
     let p := Json.mkObj [
       ("netIncomeCents", toJson (nthD r.taxables 0 + 100 * deduction)),
       ("taxableCapitalGainsCents", toJson (0 : Int)),
@@ -764,7 +778,12 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
         | some cents => out.setObjVal! "detail" ((out.getObjValD "detail").setObjVal! "gisCents" (toJson cents))
       | _ => j,
     families := m.families.map wrapFam ++ [coverF y],
-    unsupported := fun a g => m.unsupported a g ++ pensionAdjustmentReview g ++ unsupported g }
+    unsupported := fun a g =>
+      let baseNotes := m.unsupported a g
+      let baseNotes := if optionMinimumProfile y g then
+        baseNotes.filter (fun note => !note.startsWith "minimum tax: declared ordinary-return profile invalid")
+        else baseNotes
+      baseNotes ++ pensionAdjustmentReview g ++ unsupported g }
 
 #guard trustTax 1000000 == 330000 + 131600 + bp (131600 - 5710) 2000 + bp (131600 - 7307) 3600
 #guard gis 0 0 0 == 13667

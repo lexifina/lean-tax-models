@@ -89,9 +89,9 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   -- accommodation under ss.118(1),119. The adult input represents one employer;
   -- employerHousingValue is its taxable amount, not already included in wages.
   let excess (a : Json) : Int := if flag a "pre2025PrsaRule" then 0 else
-    -- TCA123(2),(4),983: the assessable termination amount is also emoluments.
-    pos (num a "employerPrsaContribution" - pos (num a "wages") - pos (num a "employerHousingValue")
-      - IeGlobal.EmploymentEmoluments.terminationTaxable a)
+    -- TCA123(2),(4),983: taxable termination is Schedule E income; TCA787A(1)
+    -- limits this cap to emoluments from the particular contributing employer.
+    pos (num a "employerPrsaContribution" - IeGlobal.EmploymentEmoluments.prsaEmoluments a)
   let h' := mapAdults h (fun i a => match xs.find? (fun (_, k) => k == i) with
     | some _ => addI a "wages" (excess a) | none => a)
   let before := Y.pit args h
@@ -198,7 +198,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
            families := m.families.map overrideF ++ [extraFamily Y]
            unsupported := fun args g => m.unsupported args g ++
              (if (arr (hh g) "adults").any (fun a => num a "employerPrsaContribution" > 0) then
-               ["Taxable employer PRSA excess: employee Class A uses the final weekly payroll (Revenue Pensions Manual ch.24 Example6; SWCA13). The annual interface supplies equal weekly other pay and a December final return unless employerPrsaFinalPayrollWeekCents and employerPrsaFinalPayrollMonth declare actual facts. Monthly/other pay periods and earlier cessation need their actual period calculation; employer PRSI retains the annual profile. Director/Class J/age eligibility retains the original rules. The prior-year emoluments exception requires facts outside the ordinary-year cap."] else []) }
+               ["Taxable employer PRSA excess: employee Class A uses the final weekly payroll (Revenue Pensions Manual ch.24 Example6; SWCA13). The annual interface supplies equal weekly other pay and a December final return unless employerPrsaFinalPayrollWeekCents and employerPrsaFinalPayrollMonth declare actual facts. Monthly/other pay periods and earlier cessation need their actual period calculation; employer PRSI retains the annual profile. Director/Class J/age eligibility retains the original rules. The prior-year emoluments exception requires facts outside the ordinary-year cap. terminationPaymentOtherEmployer=true identifies severance paid by another employer; it remains taxable but does not increase this contributor's limit. employerPrsaSameEmployerEmoluments can state actual taxable emoluments from the contributing employer when there are several payers; it excludes the PRSA excess itself."] else []) }
 
 def y25 : Yr := { y := 2025, pit := lineOf IeGlobal.model }
 def y26 : Yr := { y := 2026, pit := lineOf IeGlobal.Y2026.model }
