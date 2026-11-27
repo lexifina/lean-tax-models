@@ -32,6 +32,12 @@ Successions 2025/2026 : loi 276, art. 1 « pour la part nette recueillie par cha
 Voir et : textes officiels, années 2025/2026, empreintes et conditions.
 
 Loi 704 du 5 juin 1961, art. 2 : « les deuxième et troisième alinéas de l’article premier de la Loi n° 276, du 2 octobre 1939, sont et demeurent abrogés » ; alinéa « en ligne directe » ; loi 1.481, art. 56. Part successorale du petit-enfant : aucun droit proportionnel (2025 et 2026). Voir
+
+Convention franco-monégasque du 1er avril 1950, arts. 1 b–c, 5 et 6 a : « lesdits biens ne seront soumis à l’impôt sur les successions que dans cet Etat ». Titres et créances personnels, domicile conventionnel au décès ; 2025 et 2026. Voir
+
+Donations ordinaires 2025 et 2026 : loi 580, arts. 15 à 19, « pour chacune d’elles, et selon son espèce, un droit particulier » ; loi 1.247, art. 21 (8 %, 10 %, 13 %, 16 %) ; loi 1.225, art. 6, « minimum de perception » ; loi 1.548, arts. 1 et 30, « cinquante », actes présentés à compter du 1er octobre 2023 ; loi 1.211, art. 4, « égale à 0,50 est comptée pour un ». Voir
+
+Dispositions proportionnelles indépendantes, mêmes conditions : loi 580, art. 19, « pour chacune d’elles, et selon son espèce, un droit particulier » ; loi 1.211, art. 4, « également au résultat de la liquidation ». Le regroupement des biens précède l’arrondi. Voir pour 2025 et 2026.
 -/
 
 namespace McGlobal.F2Gifts10
@@ -206,20 +212,173 @@ def estateAmbiguous (part : NetShare) (parts : List NetShare) : Bool := Id.run d
   let upper := (unknown.map (max 0)).sum + bounds.foldl max 0
   return lower < -50 || upper >= 50
 
-def settlementEntry (cs : List Cls) (year : Nat) (transfer : Transfer) (extra : TransferX)
+private def estateKey (record : Json) : Option String := do
+  let .str value ← propVal record "estateId" | none
+  if value.trimAscii.isEmpty then none else some value
+
+private def estateFact (members : List Json) (key : String) : Except String PropRead := do
+  match ((members.map fun record => readKey record key readStrVal).filter (· != .absent)).eraseDups with
+  | [] => return .absent
+  | [.text value] => return .text value
+  | _ => throw "convention art. 6: inconsistent or invalid decedent facts for the estate"
+
+private def privateFinancialAllocation (year : Nat) (records : List Json) (record : Json) : Except String Bool := do
+  let kind := readKey record "assetKind" readStrVal
+  unless [PropRead.text "listedShares", .text "unlistedShares", .text "bonds", .text "deposits",
+          .text "bankDeposit", .text "unsecuredClaim"].contains kind do return false
+  let identifier := estateKey record
+  let deaths := records.filter fun item => readKey item "kind" readStrVal == .text "inheritance" &&
+    (match readKey item "date" readStrVal with
+     | .absent => true
+     | .text date => ((parseIsoDate date).map Prod.fst) == some year
+     | _ => false)
+  let members := if identifier.isSome then deaths.filter (fun item => estateKey item == identifier) else [record]
+  let nationality ← estateFact members "decedentNationality"
+  let domicile ← estateFact members "decedentTreatyDomicile"
+  if nationality == .absent && domicile == .absent then
+    if members.any (fun item => (propVal item "decedentResidence").isSome) then
+      throw "convention art. 6: residence alone does not establish nationality and treaty domicile"
+    if deaths.any (fun item => (identifier.isNone || (estateKey item).isNone) &&
+        ((propVal item "decedentTreatyDomicile").isSome ||
+         [PropRead.text "FR", .text "MC"].contains (readKey item "decedentNationality" readStrVal))) then
+      throw "convention art. 6: estate identity needed to attribute decedent facts"
+    return false
+  unless [PropRead.text "FR", .text "MC"].contains nationality do
+    let .text country := nationality | throw "convention art. 6: nationality at death not established"
+    unless country.length == 2 && country.toList.all (fun letter => 'A' ≤ letter && letter ≤ 'Z') do
+      throw "convention art. 6: nationality at death not established"
+    if domicile != .absent then throw "convention art. 6: treaty nationality not established for the stated domicile"
+    return false
+  unless [PropRead.text "FR", .text "MC"].contains domicile do
+    throw "convention art. 6: treaty domicile at death not established in France or Monaco; third-state allocation not computed"
+  let use := readKey record "assetUse" readStrVal
+  unless use == .text "personal" || (use == .absent && kind == .text "listedShares") do
+    throw "convention arts. 5–6: private ownership or business allocation of the financial asset not established"
+  unless [PropRead.absent, .text "direct"].contains (readKey record "holdingCapacity" readStrVal) &&
+      [PropRead.absent, .flag false].contains (readKey record "jointAccount" readBoolVal) do
+    throw "convention art. 6: entitlement to the financial asset not established"
+  for key in ["homeValue", "realPropertyValue", "businessValue"] do
+    if let some value := propVal record key then
+      unless value.getInt?.toOption == some 0 do throw "convention arts. 2–6: mixed or unclassified financial asset value"
+  if domicile == .text "FR" then return true
+  unless readKey record "situs" readStrVal == .text "MC" || readKey record "assetCountry" readStrVal == .text "MC" do
+    throw "convention art. 6: Monaco treaty domicile does not establish domestic asset situs"
+  return false
+
+
+private def ordinaryGiftAmount (record : Json) : Except String Int := do
+  if (propVal record "assessed").isNone && ![PropRead.text "banknotes", .text "cash"].contains (readKey record "assetKind" readStrVal) then
+    throw "noncash gift assessment not established"
+  let some value := propVal record "assessed" <|> propVal record "value" |
+    throw "gift assessment not established"
+  let .ok amount := value.getInt? | throw "gift assessment not established"
+  unless amount > 0 do throw "positive gift assessment not established"
+  return amount
+
+private def giftToken (record : Json) (key : String) : Option String := do
+  let .str value ← propVal record key | none
+  if value.trimAscii.isEmpty || value.trimAscii.toString != value then none else some value
+
+private def settleGift (records : List Json) (cls : Cls) (year : Nat) (record : Json) (index : Nat)
+    (line : Charge) : Except String (Option Charge) := do
+  let kind := readKey record "assetKind" readStrVal
+  let cash := [PropRead.text "banknotes", .text "cash"].contains kind
+  let some rate := cls.rate | return some line
+  let [band] := rate.bands | return some line
+  unless band.rateNum > 0 && band.upTo < 0 && band.fixed == 0 && rate.rateDen > 0 &&
+      100 % rate.rateDen == 0 && !rate.whole && rate.minimum == 0 && cls.exempt == 0 do return some line
+  if !cash && (propVal record "assessed").isNone then
+    if ["registration", "registrationCountry", "registrationDate", "deedId", "dispositionId"].any (fun key => (propVal record key).isSome) then
+      throw "noncash gift assessment not established"
+    return some line
+  if let some person := propVal record "person" then
+    unless person.getNat?.isOk do throw "gift recipient index not established"
+  unless [PropRead.absent, .flag false].contains (readKey record "marriageContract" readBoolVal) do
+    throw "special or mixed instrument: registration settlement not established"
+  if let some other := propVal record "otherDeedDuties" then
+    unless other.getInt?.toOption == some 0 do throw "special or mixed instrument: registration settlement not established"
+  unless [PropRead.absent, .text "direct"].contains (readKey record "holdingCapacity" readStrVal) &&
+      [PropRead.absent, .flag false].contains (readKey record "jointAccount" readBoolVal) do
+    throw "gift entitlement not established"
+  let filing := readKey record "registration" readStrVal
+  unless [PropRead.absent, .text "registered"].contains filing do throw "registration event not established"
+  if filing != .absent && readKey record "situs" readStrVal != .text "MC" && readKey record "assetCountry" readStrVal != .text "MC" then
+    throw "domestic gift situs not established by the filing"
+  let place := readKey record "registrationCountry" readStrVal
+  unless [PropRead.absent, .text "MC"].contains place do throw "Monaco registration not established"
+  let filed := readKey record "registrationDate" readStrVal
+  unless filed == .absent do
+    let .text date := filed | throw "registration date not established"
+    unless ((parseIsoDate date).map Prod.fst) == some year do throw "registration date outside the selected year or invalid"
+  let current := records.zipIdx.filter fun (item, _) => readKey item "kind" readStrVal == .text "gift" &&
+    (match readKey item "date" readStrVal with
+     | .text date => ((parseIsoDate date).map Prod.fst).getD year == year
+     | _ => true)
+  let named := giftToken record "deedId"
+  let provision := giftToken record "dispositionId"
+  if (named.isNone && (propVal record "deedId").isSome) || (provision.isNone && (propVal record "dispositionId").isSome) then
+    throw "gift instrument or disposition identifier not established"
+  let identityValid := fun (item : Json) (key : String) => (propVal item key).isNone || (giftToken item key).isSome
+  let terms := fun (item : Json) => ["value", "assessed", "deedId", "dispositionId"].foldl (fun obj key => obj.setObjVal! key Json.null) item
+  let missingDeed := current.length > 1 && current.any (fun (item, _) => (giftToken item "deedId").isNone)
+  let instrument := if missingDeed then current else current.filter fun (item, _) => giftToken item "deedId" == named
+  let missingProvision := instrument.length > 1 && instrument.any (fun (item, _) => (giftToken item "dispositionId").isNone)
+  let members ← if missingDeed || missingProvision then do
+      let invariant := instrument.all fun (item, _) =>
+        identityValid item "deedId" && identityValid item "dispositionId" && terms item == terms record &&
+        (match ordinaryGiftAmount item with
+         | .ok amount => amount * band.rateNum >= 50 * rate.rateDen && (amount * band.rateNum) % rate.rateDen == 0
+         | .error _ => false)
+      unless invariant do
+        if missingDeed then throw "gift instrument identity needed for settlement"
+        throw "unclassified provisions in one instrument: settlement not established"
+      pure [(record, index)]
+    else do
+      unless instrument.all (fun (item, _) => terms item == terms record) do
+        throw "inconsistent gift disposition terms or entitlements"
+      if instrument.any (fun (item, _) => giftToken item "dispositionId" != provision) then
+        let mut totals : Std.HashMap String Int := {}
+        for (item, _) in instrument do
+          let some key := giftToken item "dispositionId" | throw "unclassified provisions in one instrument"
+          let amount ← ordinaryGiftAmount item
+          totals := totals.insert key (totals.getD key 0 + amount)
+        unless totals.toList.all (fun (_, base) => base * band.rateNum >= 50 * rate.rateDen) do
+          throw "collection minimum on separate provisions in one instrument not established"
+      pure (instrument.filter fun (item, _) => giftToken item "dispositionId" == provision)
+  let own ← ordinaryGiftAmount record
+  unless own == line.base && own == line.relieved do throw "gift assessment does not agree with the taxable base"
+  let amounts ← members.mapM fun (item, _) => ordinaryGiftAmount item
+  let total := amounts.sum
+  let rounded := divR .halfUp (total * band.rateNum) rate.rateDen
+  if rounded < 50 && !(filing == .text "registered" && place == .text "MC" && filed != .absent) then
+    throw "Monaco registration and presentation date needed for the collection minimum"
+  if members.head?.map Prod.snd != some index then return none
+  let due := max 50 rounded
+  let source := "Loi 580, arts. 2, 15 à 19 ; loi 1.247, art. 21 ; loi 1.548, arts. 1 et 30 ; loi 1.211, art. 4."
+  return some { line with base := total, relieved := total, gross := due, due, statute := source }
+
+
+def settlementEntry (records : List Json) (cs : List Cls) (year : Nat) (transfer : Transfer) (extra : TransferX)
     (record : Json) (index : Nat) : Except String SettlementRow := do
   let actual ← classifiedTransfer year record transfer
   let some cls := classOf cs actual | throw "class not priced"
   let line := chargeOf cls actual extra index
   let ordinary := SettlementRow.ordinary (line, noteOf cls actual extra index)
+  if actual.kind == .gift then
+    let some chargeLine := line | return ordinary
+    return .ordinary (← settleGift records cls year record index chargeLine, none)
   if actual.kind != .inheritance then return ordinary
   let some chargeLine := line | return ordinary
-  return .share (← netShare record actual cls chargeLine)
+  let part ← netShare record actual cls chargeLine
+  if ← privateFinancialAllocation year records record then
+    let source := "Convention franco-monégasque du 1er avril 1950, art. 6 a : imposition exclusive au domicile en France."
+    return .ordinary (some { chargeLine with base := 0, relieved := 0, gross := 0, due := 0, statute := source }, none)
+  return .share part
 
 def classifiedRows (cs : List Cls) (person : CanonGlobal) : List (Option Charge × Option String) := Id.run do
   let raw := (arrField person.raw "transfers").toList
   let entries := ((transfersX person).zip raw).zipIdx.map fun (((transfer, extra), record), index) =>
-    match settlementEntry cs person.year transfer extra record index with
+    match settlementEntry raw cs person.year transfer extra record index with
     | .ok result => result
     | .error reason => .ordinary (none, some s!"4300 transfer {index + 1}: {reason}")
   let rows := entries.foldr addSettlementRow []
