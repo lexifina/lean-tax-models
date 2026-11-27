@@ -28,11 +28,11 @@ def bgnToEur (st : Int) : Int := divR .halfUp (st * 100000) 195583
 
 def excise26 : Excise :=
   { rates := [
-      { good := .wine, name := "Excise duty on still wine", statute := "ЗАДС: still wine 0 EUR per hl (TEDB BG 4051, 1. 7. 2026)" },
-      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 56242, perUnitDen := 10000, onPureAlcohol := true, statute := "ЗАДС: ethyl alcohol 562,42 EUR per hl of pure alcohol (1 100 BGN, ЗВЕРБ чл. 13; TEDB BG 4051, 1. 7. 2026)" },
-      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 36302, perUnitDen := 100000, statute := "ЗАДС: unleaded petrol 363,02 EUR per 1 000 l (710 BGN, ЗВЕРБ чл. 13; TEDB BG 4052, 1. 7. 2026)" },
-      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 33029, perUnitDen := 100000, statute := "ЗАДС: gas oil 330,29 EUR per 1 000 l (646 BGN, ЗВЕРБ чл. 13; TEDB BG 4052, 1. 7. 2026)" },
-      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 33029, perUnitDen := 100000, statute := "ЗАДС: gas oil for heating 330,29 EUR per 1 000 l (646 BGN, ЗВЕРБ чл. 13; TEDB BG 4052, 1. 7. 2026)" }] }
+      { good := .wine, name := "Excise duty on still wine", statute := "ЗАДС чл. 31, ал. 1, т. 2 (unamended in ЗДБРБ 2026 § 31, ДВ 69/2026): 'за вино - 0 лв. за 1 хектолитър' (0 EUR)" },
+      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 56242, perUnitDen := 10000, onPureAlcohol := true, statute := "ЗАДС чл. 31, ал. 1, т. 5 (unamended in ЗДБРБ 2026 § 31): 1 100 BGN = 562,42 EUR per hl of pure alcohol (ЗВЕРБ чл. 12-13)" },
+      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 36302, perUnitDen := 100000, statute := "ЗАДС чл. 32, ал. 1, т. 2 (unamended in ЗДБРБ 2026 § 31): 710 BGN = 363,02 EUR per 1 000 l (ЗВЕРБ чл. 12-13)" },
+      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 33029, perUnitDen := 100000, statute := "ЗАДС чл. 32, ал. 1, т. 3 (unamended in ЗДБРБ 2026 § 31): 646 BGN = 330,29 EUR per 1 000 l (ЗВЕРБ чл. 12-13)" },
+      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 33029, perUnitDen := 100000, statute := "ЗАДС чл. 33, ал. 1, т. 1 (unamended in ЗДБРБ 2026 § 31): 646 BGN = 330,29 EUR per 1 000 l (ЗВЕРБ чл. 12-13)" }] }
 
 /-- Cigarettes, ЗАДС чл. 39 by the purchase date (A): ДВ 26/2025: 141 BGN per 1 000 + 21,5 %,
 at least 222 BGN, from 1. 1. 2026 (72,09 / 113,51 EUR by ЗВЕРБ чл. 13); ДВ 69/2026: 77 EUR per 1 000 + 21 %, at least 120 EUR,
@@ -44,7 +44,7 @@ def cig26 : List ExciseRule :=
 /-- Beer: 0,77 EUR per hl and degree Plato (1,5 BGN, ЗВЕРБ чл. 13; TEDB BG 4051, 1. 7. 2026). -/
 def beer26 : ExciseRule :=
   { good := .beer, name := "Excise duty on beer", perPlatoNum := 77, perPlatoDen := 10000,
-    statute := "ЗАДС: beer 0,77 EUR per hl and degree Plato (1,5 BGN, ЗВЕРБ чл. 13; TEDB BG 4051, 1. 7. 2026)" }
+    statute := "ЗАДС чл. 31, ал. 1, т. 1 (unamended in ЗДБРБ 2026 § 31): 1,50 BGN = 0,77 EUR per hl and degree Plato (ЗВЕРБ чл. 12-13)" }
 
 def vatStatute26 : String := vatStatute ++ "; 2026: 20 % / 9 % unchanged (TEDB VAT 1. 7. 2026); amounts in EUR"
 

@@ -33,15 +33,15 @@ def vatStatute : String := "ЗДДС чл. 66 ал. 1 (20 %), чл. 66а (9 %); 
 
 def excise : Excise :=
   { rates := [
-      { good := .wine, name := "Excise duty on still wine", statute := "TEDB BG still wine (1.7.2025): 0 BGN per hl of product" },
-      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 11, onPureAlcohol := true, statute := "TEDB BG ethyl alcohol (1.7.2025): 1100 BGN per hl of pure alcohol" },
-      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 71, perUnitDen := 100, statute := "TEDB BG energy products (1.7.2025): unleaded petrol 710 BGN per 1 000 l" },
-      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 323, perUnitDen := 500, statute := "TEDB BG energy products (1.7.2025): gas oil used as propellant 646 BGN per 1 000 l" },
-      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 323, perUnitDen := 500, statute := "TEDB BG energy products (1.7.2025): gas oil used as heating fuel (non-business use) 646 BGN per 1 000 l" }] }
+      { good := .wine, name := "Excise duty on still wine", statute := "ЗАДС чл. 31, ал. 1, т. 2 (ДВ 54/2025): 'за вино - 0 лв. за 1 хектолитър'" },
+      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 11, onPureAlcohol := true, statute := "ЗАДС чл. 31, ал. 1, т. 5 (ДВ 54/2025): 'за етилов алкохол - 1100 лв. за 1 хектолитър чист алкохол'" },
+      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 71, perUnitDen := 100, statute := "ЗАДС чл. 32, ал. 1, т. 2 (ДВ 54/2025): 'за безоловен бензин ... - 710 лв. за 1000 литра'" },
+      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 323, perUnitDen := 500, statute := "ЗАДС чл. 32, ал. 1, т. 3 (ДВ 54/2025): 'за газьол ... - 646 лв. за 1000 литра'" },
+      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 323, perUnitDen := 500, statute := "ЗАДС чл. 33, ал. 1, т. 1 (ДВ 54/2025): 'за газьол ... - 646 лв. за 1000 литра'" }] }
 
-/-- TEDB BG beer (1.7.2025): 1.5 BGN per hl and degree Plato (kernel 2.1 `ExciseRule`, line field "platoBp"). -/
+/-- ЗАДС чл. 31, ал. 1, т. 1: "за бира - 1,50 лв. за 1 хектолитър за градус Плато" (kernel 2.1 `ExciseRule`, line field "platoBp"). -/
 def gxBeerRule : ExciseRule :=
-  { good := .beer, name := "Excise duty on beer", perPlatoNum := 3, perPlatoDen := 200,   statute := "TEDB BG beer (1.7.2025): 1.5 BGN per hl and degree Plato" }
+  { good := .beer, name := "Excise duty on beer", perPlatoNum := 3, perPlatoDen := 200,   statute := "ЗАДС чл. 31, ал. 1, т. 1 (ДВ 54/2025): 'за бира - 1,50 лв. за 1 хектолитър за градус Плато'" }
 
 /-! 2025 fix (research entry 3): excise on cigarettes, ЗАДС чл. 39 (Customs consolidation
 through ДВ 54/2025; the ДВ 100/2022 and ДВ 26/2025 texts in its transitional part), dated by the purchase:
@@ -90,7 +90,6 @@ def notes : List String := ["BG 5111: lex.bg current text; arts. 66, 66a unchang
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company then ["registration threshold (чл. 96) read only in its 2026 wording (EUR): not applied for 2025"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Закон за акцизите и данъчните складове) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 Excise duty on beer: charged by the line's \"platoBp\" (degree Plato x 100); a beer line without it bears no beer duty"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["5121 BG: excise on cigarettes by the purchase date (ЗАДС чл. 39: to 30.4.2025, from 1.5.2025); an undated purchase is split by days"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 BG: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])

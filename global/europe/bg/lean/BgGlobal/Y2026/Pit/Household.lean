@@ -71,9 +71,9 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false) : HhResult :
     + pos p.dividends)
   let n := reliefChildren c
   let members := c.adults.length + n
-  -- Y2026: ЗДБРБ 2026 child allowance and school grants in EUR not read: not paid (flagged)
-  let allow := if y = 2026 then 0 else if em then allowanceYearJ y n members inc else allowanceYearY y n members inc
-  let grants := if y = 2026 then 0 else schoolGrant * ((if es then schoolGrantChildrenE y (c.children.map (·.age))
+  -- Y2026 (ownbg): ЗДБРБ 2026 (ДВ бр. 69/2026, act 167157) чл. 61, ал. 2-5, 18-19 in EUR cents
+  let allow := if em then allowanceYearJ y n members inc else allowanceYearY y n members inc
+  let grants := (if y = 2026 then schoolGrant26 else schoolGrant) * ((if es then schoolGrantChildrenE y (c.children.map (·.age))
     else schoolGrantChildrenY y (c.children.map (·.age))) : Int)
   { calcs := cs, childUsed := used, pits, incomeTax := sumInts pits + divTax, dividendTax := divTax,
     employeeSocial := ss, allowance := allow, grants, testIncome := inc, members }
@@ -98,8 +98,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       dLev "allowanceIncomePerMemberMonthly" (if h.members = 0 then 0 else h.testIncome / 12 / (h.members : Int)),
       Out.dStr "units" (if c.year = 2026 then "EUR with cents (tax year 2026)" else "BGN with stotinki; the annual balance is rounded to the lev only when paid (ZDDFL art. 48(8))")])
     -- Y2026: what the 2026 copy does not model
-    (unsupported := (if c.year = 2026 then ["tax year 2026 (EUR): ЗДБРБ 2026 child allowance and school grants not read: not paid in this output (incomplete)",
-      "tax year 2026: amounts and rates from secondary sources (ДВ 113/2025, 68/2026, 69/2026 not read)"] else []) ++ ["health contributions of residents with no insured activity (ZZO art. 40(1) item 4?)",
+    (unsupported := ["health contributions of residents with no insured activity (ZZO art. 40(1) item 4?)",
       "minimum insurable income by occupation for employees (ZBDOO 2025 annexes 1/1A)",
       "optional sickness/maternity insurance of the self-insured (KSO art. 4(4)) not taken",
       "disability reliefs (ZDDFL arts. 18, 22g), young-family mortgage relief (art. 22a)",
