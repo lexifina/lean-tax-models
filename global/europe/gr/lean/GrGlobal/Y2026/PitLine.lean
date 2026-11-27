@@ -48,14 +48,14 @@ def hh (w : Nat) (r : Nat := 0) : Json := Json.mkObj [("id", "a"), ("rentalIncom
 -- first band only: equal
 #guard jsonIncomeTax (pitLine26 [] (hh 10000)) == jsonIncomeTax (GrGlobal.pitLine [] (hh 10000))
 
--- EFKA employee ceiling: 13,37 % up to 14 x 7 761,94 = 108 667,16 in 2026 (14 x 7 572,62 = 106 016,68 in
--- 2025): 120 000 pays 14 528,80 in 2026, 14 174,43 on the 2025 ceiling; 106 000 (below both) the same in both years
+-- EFKA employee ceiling (ν. 4387/2016 art. 38 par. 2): 13,37 % up to 12 x 7 761,94 = 93 143,28 in 2026 (12 x 7 572,62 =
+-- 90 871,44 in 2025): 120 000 pays 12 453,26 in 2026, 12 149,51 on the 2025 ceiling; 90 000 (below both) the same in both years
 def soc (j : Json) : String := (j.getObjValD "employeeSocial").compress
-#guard soc (pitLine26 [] (hh 120000)) == "14528.8" && soc (origLine [] (hh 120000)) == "14174.43"
-#guard soc (origLine [] (at2026 (hh 120000))) == "14174.43"
-#guard ((pitLine26 [] (hh 120000)).getObjValD "incomeTax").compress == "36707.33"
-#guard ((origLine [] (at2026 (hh 120000))).getObjValD "incomeTax").compress == "36863.25"
-#guard soc (pitLine26 [] (hh 106000)) == soc (origLine [] (hh 106000))
+#guard soc (pitLine26 [] (hh 120000)) == "12453.26" && soc (origLine [] (hh 120000)) == "12149.51"
+#guard soc (origLine [] (at2026 (hh 120000))) == "12149.51"
+#guard ((pitLine26 [] (hh 120000)).getObjValD "incomeTax").compress == "37620.57"
+#guard ((origLine [] (at2026 (hh 120000))).getObjValD "incomeTax").compress == "37754.22"
+#guard soc (pitLine26 [] (hh 90000)) == soc (origLine [] (hh 90000))
 -- the copy answers every other year as the 1.x
 #guard copyLine [] (hh 120000) == origLine [] (hh 120000)
 

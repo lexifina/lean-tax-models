@@ -86,7 +86,7 @@ theorem five_no_taper (x : Int) : (creditTaper 2025 5).amount x = eur 1780 := by
 
 /-! ## EFKA -/
 
-/-- Above the ceiling (14 × 7,572.62 €) the employee pays exactly 13.37 % of the ceiling. -/
+/-- Above the ceiling (12 × 7,572.62 €, ν. 4387/2016 art. 38 par. 2) the employee pays exactly 13.37 % of the ceiling. -/
 theorem efka_above_ceiling {x : Int} (h : payments * monthlyCeiling ≤ x) :
     (efka 2025).ticks x = 1337 * (payments * monthlyCeiling) := by
   have := Contribution.ticks_above_ceiling (efka 2025) (by decide) h (by simp [efka, payments, monthlyCeiling] at h ⊢; omega)

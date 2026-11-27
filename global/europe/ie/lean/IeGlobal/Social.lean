@@ -27,10 +27,20 @@ def prsiEmployer (w : Int) : Int :=
   let w2 := w - w1
   (w1 * (if low then 790 else 1015) + w2 * (if low then 800 else 1025)) / 10000
 
+/-- SWCA 2005 Sch. 1 Pt. 2 para. 5 & S.I. No. 312/1996 arts. 88(1), 90 (DSP PRSI Classes,
+gov.ie, updated 5 June 2025): reckonable pay of less than €38 a week is employment of
+inconsiderable extent (Class J, occupational injuries only). On the 52-equal-weeks
+convention, weekly pay < €38 iff annual wages < 52 * 38 (€1,976). -/
+def prsiClassJThresholdYear : Int := 52 * 38
+
+def isHouseholdClassJ (year : Int) (h : Canon) (i : Nat) (w : Int) : Bool :=
+  IeTax.prsiClassJEmployment h i ||
+    ((year == 2025 || year == 2026) && 0 < w && w < prsiClassJThresholdYear)
+
 /-- SI312/1996 art.88(2)(a)(ii), amended by SI534/2024 art.4, Table19:
 "0.6 percent" from 1Oct2024, "0.7 percent" from 1Oct2025,
 "0.85 percent" from 1Oct2026. Existing 52-week equal-pay profile,
-39 weeks before October; whole-euro charge. Eligibility is a declared fact. -/
+39 weeks before October; whole-euro charge. -/
 def prsiEmployerJ (year w : Int) : Int :=
   if w ≤ 0 || (year != 2025 && year != 2026) then 0 else
   let w1 := w * 39 / 52
@@ -54,7 +64,7 @@ def contribs : List (String × (Int → Int) × Oecd × String) :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    if IeTax.prsiClassJEmployment g.household i then
+    if isHouseholdClassJ g.year g.household i a.wages then
       [charge .sscEmployer "Employer PRSI (Class J)" a.wages id
         (fun w => prsiEmployerJ g.year w) (event := s!"adult {i + 1}")
         (level := .social) (bearer := .employer) (statute := classJStatute)]
@@ -104,7 +114,7 @@ def ntf (g : CanonGlobal) : List Charge :=
   let wages := if g.entity == .company then
       (if companyClassJ g then 0 else pos g.company.payroll)
     else (g.household.adults.zipIdx.map (fun (a, i) =>
-      if IeTax.prsiClassJEmployment g.household i then 0 else pos a.wages)).foldl (· + ·) 0
+      if isHouseholdClassJ g.year g.household i a.wages then 0 else pos a.wages)).foldl (· + ·) 0
   if wages <= 0 then [] else
   -- OECD Revenue Statistics: Ireland NTF is classified under 2200 (employer
   -- social security contributions) for household; company retains 3000.
@@ -150,5 +160,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard prsiEmployer 27404 == 2171
 #guard prsiEmployer 27405 == 2788
 #guard prsiEmployer 60000 == 6105
+#guard prsiClassJThresholdYear == 1976
+#guard prsiEmployerJ 2025 869 == 5
+#guard prsiEmployerJ 2025 1931 == 12
+#guard prsiEmployerJ 2026 1500 == 11
 
 end IeGlobal.Social
