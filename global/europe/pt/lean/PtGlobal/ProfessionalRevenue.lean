@@ -30,24 +30,39 @@ def simplifiedService (adult : Json) : Bool :=
 
 def otherService (adult : Json) : Bool := simplifiedService adult && !professional adult
 
+def finalServiceBase (adult : Json) : Int :=
+  if (adult.getObjValAs? Bool "resident").toOption == some false &&
+      HouseholdConcepts.str adult "businessSourceCountry" == "PT" &&
+      ["services", "profession"].contains (HouseholdConcepts.str adult "businessActivity") &&
+      (adult.getObjValAs? Bool "businessHasPermanentEstablishment").toOption == some false &&
+      HouseholdConcepts.num adult "businessPayersRequiredToWithhold" > 1 &&
+      !HouseholdConcepts.flag adult "businessTreatyRelief" then
+    pos (HouseholdConcepts.num adult "businessRevenue")
+  else 0
+
 def active (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
   (HouseholdConcepts.arr g.household.raw "adults").any fun adult =>
-    (simplifiedService adult || accounting adult) && HouseholdConcepts.num adult "businessRevenue" > 0
+    (simplifiedService adult || accounting adult || finalServiceBase adult > 0) &&
+      HouseholdConcepts.num adult "businessRevenue" > 0
 
 def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rs.flatMap fun r => if r.key != "businessRevenue" then [r] else
     let simplifiedBase (a h : Json) : Int :=
-      if accounting a || otherService a then 0
+      if accounting a || otherService a || finalServiceBase a > 0 then 0
       else if professional a then pos (HouseholdConcepts.num a "businessRevenue")
       else r.taxable a h
-    let accountingBase (a h : Json) : Int := if accounting a then r.taxable a h else 0
+    let accountingBase (a h : Json) : Int := if accounting a && finalServiceBase a == 0 then r.taxable a h else 0
     let otherServiceBase (adult : Json) (_household : Json) : Int :=
-      if otherService adult then pos (HouseholdConcepts.num adult "businessRevenue") else 0
+      if otherService adult && finalServiceBase adult == 0 then pos (HouseholdConcepts.num adult "businessRevenue") else 0
     let simplifiedPart := { r with taxable := simplifiedBase }
     let accountingPart := { r with taxable := accountingBase, acts := [.add "pt_accountingProfit" .pit] }
     let otherServicePart := { r with taxable := otherServiceBase, acts := [.add "pt_otherServiceReceipts" .pit] }
-    [simplifiedPart, accountingPart, otherServicePart]
+    let finalPart := { r with
+      statute := "CIRS arts. 18.º n.º 1 f), 71.º n.os 4 a), 5, 6 e 8, 101.º n.º 1",
+      taxable := fun adult _ => finalServiceBase adult,
+      acts := [.flat "IRS: retenção definitiva sobre serviços de não residente" 2500] }  -- CIRS art. 71.º n.os 4 a) e 8.
+    [simplifiedPart, accountingPart, otherServicePart, finalPart]
 
 def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rules.map fun rule =>

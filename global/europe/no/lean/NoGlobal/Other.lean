@@ -24,6 +24,7 @@ Source: Stortingsvedtak om engangsavgift på motorvogner mv. for 2025, Lovdata L
 * § 2: for passenger cars (group a) 12,44 kr per kg of the egenvekt above 500 kg, in addition to § 3
 * § 3(a): verified ordinary factory-new petrol/diesel cars include the additional weight bands, approved NOx and WLTP CO2. The first taxable gram moves from 71 to 61 on 1 April. The January–March low-emissions deduction is computed only where § 3(a) remains nonnegative.
 * § 3(b): verified ordinary factory-new petrol/diesel class-2 vans instead use 20% of the § 3(a) weight and 75% of the § 3(a) NOₓ components, with separate CO₂ bands and the 1 April change. § 2 does not apply.
+* § 3(f): verified ordinary factory-new petrol motorcycles use the approved CO₂/displacement or fixed/power/displacement schedule, according to the documented basis. § 5 adds the group-f recycling levy.
 * § 5: vrakpantavgift 2 400 kr per car of group a (booked with the registration)
 
 * **6000 not levied (cited)**: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVNOR v2.0, fetched 2026-11-22, copy, general government S13; 2025 not yet published): heading 6000 total 0 in 2021-2024: the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000) (OECD Revenue Statistics 2021-2024 (2025 not yet published); no 6000 tax known in the national law read)
@@ -132,15 +133,44 @@ private def class2VanRegistration (year month : Nat) (mass co2 : Int) (facts : L
     some (mass, 2400 + 30 * pos (mass - 1200) + emissions,
       "FOR-2025-12-18-2755 §§ 1, 3(b), 5 and 7; FOR-2026-06-19-1246 (CO₂ schedule changes 1 September 2026); FOR-2001-03-19-268 §§ 2-3 and 3-1.")
 
-private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
-  let isVan := vehicle.kind == "van"
-  if (year != 2025 && year != 2026) || !vehicle.newReg || vehicle.firstRegYear != year ||
-      (!isVan && vehicle.kind != "car") || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
-  let facts := raw.getObjValD (if isVan then "noNewCombustionVanRegistration" else "noNewCombustionVehicleRegistration")
-  if !boolField facts (if isVan then "verifiedOrdinaryNewClass2Van" else "verifiedOrdinaryNewPassengerCar") then none else
+private def firstRegistrationMonth (year : Nat) (vehicle : Vehicle) (facts : Lean.Json) : Option Nat := do
+  if (year != 2025 && year != 2026) || !vehicle.newReg || vehicle.firstRegYear != year then none else
   let (regYear, month, day) ← isoYmd? (strField facts "registrationDate")
   if regYear != year || (vehicle.firstRegMonth != 0 && vehicle.firstRegMonth != month) ||
       (vehicle.firstRegDay != 0 && vehicle.firstRegDay != day) then none else
+  some month
+
+private def motorcycleRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
+  let facts := raw.getObjValD "noNewPetrolMotorcycleRegistration"
+  if vehicle.fuel != .petrol || !boolField facts "verifiedOrdinaryNewMotorcycle" then none else
+  let _ ← firstRegistrationMonth year vehicle facts
+  let displacement ← (facts.getObjValAs? Int "approvedDisplacementCcm").toOption
+  if displacement <= 0 then none else
+  let older := year == 2025
+  let components ← match strField facts "assessmentBasis" with
+    | "documentedRequired" => do
+      let co2 ← (facts.getObjValAs? Int "approvedCo2GKm").toOption
+      if co2 <= 0 then none else
+      let emissions := QtyTable.marginalNum (if older then [(75, 79095), (135, 106948)] else [(75, 80835), (135, 109301)]) co2
+      let displacementTax := QtyTable.marginalNum (if older then [(500, 3555), (900, 8307)] else [(500, 3633), (900, 8490)]) displacement
+      some (emissions + displacementTax)
+    | "noDutyNoAcceptedData" => do
+      if (facts.getObjVal? "approvedCo2GKm").toOption.isSome then none else
+      let power ← (facts.getObjValAs? Int "approvedPowerKw").toOption
+      if power <= 0 then none else
+      let (fixed, powerRate) : Int × Int := if older then (959547, 30385) else (980657, 31053)
+      let displacementTax := QtyTable.marginalNum (if older then [(500, 3905), (900, 8565)] else [(500, 3991), (900, 8754)]) displacement
+      some (fixed + pos (power - 11) * powerRate + displacementTax)
+    | _ => none
+  let decision := if older then "FOR-2024-12-13-3211" else "FOR-2025-12-18-2755"
+  some (displacement, (50000 + components) / 100, s!"{decision} §§ 1, 3(f), 5 and 7; FOR-2001-03-19-268 §§ 3-1 and 3-2.")
+
+private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
+  let isVan := vehicle.kind == "van"
+  if (!isVan && vehicle.kind != "car") || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
+  let facts := raw.getObjValD (if isVan then "noNewCombustionVanRegistration" else "noNewCombustionVehicleRegistration")
+  if !boolField facts (if isVan then "verifiedOrdinaryNewClass2Van" else "verifiedOrdinaryNewPassengerCar") then none else
+  let month ← firstRegistrationMonth year vehicle facts
   let mass ← (facts.getObjValAs? Int "registeredUnladenKg").toOption
   let co2 ← (facts.getObjValAs? Int "approvedWltpCo2GKm").toOption
   if mass <= 0 || co2 <= 0 then none else
@@ -161,19 +191,22 @@ private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.
     let øre := 240000 + pos (mass - 500) * 1271 + pos (mass - 1200) * 26000 + emissions
     some (mass, øre / 100, "FOR-2025-12-18-2755 §§ 1–3(a) and 5; FOR-2001-03-19-268 § 3-1.")
 
+private def verifiedRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) :=
+  if vehicle.kind == "motorcycle" then motorcycleRegistration year vehicle raw else combustionRegistration year vehicle raw
+
 def registrationCharges (legacy : List VehicleTax) (g : CanonGlobal) : List Charge :=
   (vehicleRecords g).zipIdx.filterMap fun ((vehicle, raw), index) =>
-    match combustionRegistration g.year vehicle raw with
-    | some (mass, amount, statute) => some (charge .useOfGoods "Engangsavgift på motorvogner" mass
+    match verifiedRegistration g.year vehicle raw with
+    | some (base, amount, statute) => some (charge .useOfGoods "Engangsavgift på motorvogner" base
         id (fun _ => amount) (event := s!"vehicle {index + 1} ({vehicle.source})") (statute := statute))
     | none => (legacy.find? (·.computesIn g vehicle)).map (·.toChargeIn g vehicle index)
 
 def hasLegacyRegistration (g : CanonGlobal) : Bool :=
-  (vehicleRecords g).any fun (vehicle, raw) => vehicle.newReg && (combustionRegistration g.year vehicle raw).isNone
+  (vehicleRecords g).any fun (vehicle, raw) => vehicle.newReg && (verifiedRegistration g.year vehicle raw).isNone
 
 def hasUncomputedRegistration (legacy : List VehicleTax) (g : CanonGlobal) : Bool :=
   (vehicleRecords g).any fun (vehicle, raw) =>
-    vehicle.newReg && !(legacy.any (·.selects g.year vehicle)) && (combustionRegistration g.year vehicle raw).isNone
+    vehicle.newReg && !(legacy.any (·.selects g.year vehicle)) && (verifiedRegistration g.year vehicle raw).isNone
 
 set_option linter.unusedVariables false in
 def families : List Family :=

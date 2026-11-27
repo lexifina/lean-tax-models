@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import AtTax.Household
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -397,13 +398,32 @@ def terminationYearOk (g : CanonGlobal) : Bool :=
     (!(has g.raw "year") || num g.raw "year" == (g.year : Int)) &&
     (!(has rawH "year") || num rawH "year" == (g.year : Int))
 
+/-- ASVG §§ 49 Abs. 2, 54; EStG § 3 Abs. 1 Z 15 lit. b: one confirmed
+special share benefit, unused annual ceilings and exemption, full contribution
+rates, twelve regular payments, and one Vienna workplace. -/
+def shareSpecialCap (h : Json) : Int := if num h "year" == 2025 then 12900 else 13860
+
+def shareSpecialEligible (a h : Json) : Bool :=
+  let y := num h "year"
+  let age := num a "age"
+  let pay := num a "wages"
+  flag a "atShareSpecialConfirmed" && flag a "atShareSpecialFullRatesConfirmed" &&
+    flag a "atShareSpecialViennaConfirmed" && flag a "employeeShareScheme" &&
+    (y == 2025 || y == 2026) && num h "atPayments" == 12 &&
+    AtTax.wholeNumberOrAbsent h "year" && AtTax.wholeNumberOrAbsent h "atPayments" &&
+    ["age", "wages", "employeeShareBenefit"].all (AtTax.wholeNumberOrAbsent a) &&
+    0 < age && age < 60 && pay > 17520 && pos (num a "employeeShareBenefit" - 3000) >= shareSpecialCap h &&
+    ["terminationPayment", "employerPensionContribution", "companyCarListPrice", "employerHousingValue",
+      "wagesForWorkAbroad", "socialContributionAssessmentBase", "selfEmployment", "farmIncome", "pension"].all
+        (fun k => num a k == 0) && !(flag a "inboundRegimeElected") && !(flag a "atPensionDeferralFullYear")
+
 def familyName : String := "household concepts (optional inputs)"
 
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
-      let terms := rs.filter fun r => r.key != "terminationPayment" ||
-        terminationYearOk g
+      let terms := rs.filter fun r => (r.key != "terminationPayment" || terminationYearOk g) &&
+        (r.key != "employeeShareBenefit" || r.name == "Mitarbeiterbeteiligung über dem Freibetrag" || terminationYearOk g)
       runAll m terms ds args g }
 
 /-- A line without the concept keys: the family books nothing. -/
@@ -418,6 +438,11 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
           !(terminationYearOk g && terminationSixEligible a)) then
         ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0) then
+        ["EStG § 67: income tax on a confirmed special share benefit is not computed"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0 &&
+          !(terminationYearOk g && shareSpecialEligible a (hhJ g))) then
+        ["ASVG §§ 49, 54; FLAG § 41; KommStG § 9: special share benefit outside the confirmed contribution scope is not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
@@ -538,8 +563,20 @@ def atRules (hbgl : Int) : List Rule := [
     taxable := fun a _ => atCar a, acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Mitarbeiterbeteiligung über dem Freibetrag",
     statute := "EStG 1988 § 3 (1) Z 15 lit. b (unentgeltliche oder verbilligte Abgabe von Beteiligungen an alle Arbeitnehmer: 3.000 EUR jährlich steuerfrei), § 15 (2) Z 1; ASVG § 49 (1), (3) Z 18 lit. c; FLAG 1967 § 41 (4) lit. c; KommStG 1993 § 5 (2) lit. c",
-    taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 3000) else x,
+    taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "atShareSpecialConfirmed" then 0 else if flag a "employeeShareScheme" then pos (x - 3000) else x,
     acts := [.add "wages" .income] },
+  { key := "employeeShareBenefit", who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Arbeitnehmerbeiträge",
+    statute := "ASVG §§ 49 Abs. 2 und Abs. 3 Z 18 lit. c, 51 Abs. 3, 54; AMPFG § 2 Abs. 2, 3; EStG § 3 Abs. 1 Z 15 lit. b",
+    taxable := fun a h => if shareSpecialEligible a h then shareSpecialCap h else 0,
+    acts := [.levy .sscEmployee .entity .social "SV Sonderzahlung Arbeitnehmer" 1707] },
+  { key := "employeeShareBenefit", who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Arbeitgeberbeiträge",
+    statute := "ASVG §§ 49 Abs. 2 und Abs. 3 Z 18 lit. c, 51, 54; AMPFG § 2 Abs. 2, 3; IESG § 12; EStG § 3 Abs. 1 Z 15 lit. b",
+    taxable := fun a h => if shareSpecialEligible a h then shareSpecialCap h else 0,
+    acts := [.levy .sscEmployer .employer .social "SV Sonderzahlung Arbeitgeber" 2048] },
+  { key := "employeeShareBenefit", who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Lohnsummenabgaben",
+    statute := "FLAG § 41 Abs. 3, 4 lit. c, 5; KommStG §§ 5 Abs. 2 lit. c, 9; EStG § 3 Abs. 1 Z 15 lit. b",
+    taxable := fun a h => if shareSpecialEligible a h then pos (num a "employeeShareBenefit" - 3000) else 0,
+    acts := [.levy .payroll .employer .social "DB und Kommunalsteuer Sonderzahlung" 670] },
   { key := "childInvestmentIncome", who := .child, name := "Kapitalertragsteuer des Kindes",
     statute := "EStG 1988 § 1 (jede natürliche Person ist steuerpflichtig), § 27a (27,5 %, 25 % für Geldeinlagen)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

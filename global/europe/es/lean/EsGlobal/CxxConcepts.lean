@@ -14,7 +14,9 @@ every output is byte-identical (cover/CXX/compat/es.txt). The income tax effect 
 adjusted wages less the 1.x income tax without (stacked), plus a flat-rate tax where the statute replaces the scale.
 
 **Spain.** TRLIRNR (RDLeg. 5/2004) art. 24.1 and 25.1 a): a non-resident without a permanent establishment is
-taxed on the gross employment income at 24 %, 19 % for residents of another EU or EEA state. LIRPF art. 95 bis: a
+taxed on the gross employment income at 24 %, 19 % for residents of another EU or EEA state. A declared
+`employerPensionContribution` attributable to the Spanish employment is added at its full value, before any
+employer-borne advance tax (LIRPF arts. 17.1 e) and 43.1.1.º e)). LIRPF art. 95 bis: a
 taxpayer resident for at least ten of the fifteen years before ceasing to be resident, holding shares worth more than
 EUR 4,000,000 in total, or more than EUR 1,000,000 in an entity of which more than 25 % is held, includes the gain on
 them at market value in the savings base of the last year of residence (art. 66, 76: 19 % to EUR 6,000, 21 % to
@@ -220,13 +222,14 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
     (adultsJ g).zipIdx.filterMap fun (a, i) =>
       if (optBool a ["taxResident"]) != some false then none else
       let w := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
+      let gross := w + max 0 ((optInt a ["employerPensionContribution"]).getD 0) -- TRLIRNR art. 24.1; LIRPF art. 43.1.1.º e): «Por su importe».
       let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withWages c i (-w)))
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
       let t := match n.kind with
-        | .flat bp => mulBp (max 0 (w - n.deduction)) (if alt then n.altBp else bp)
-        | .atLeast bp => max scale (mulBp w bp)
-        | .bands bs => bandsTax bs w
-      some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := w) (statute := n.statute))
+        | .flat bp => mulBp (max 0 (gross - n.deduction)) (if alt then n.altBp else bp)
+        | .atLeast bp => max scale (mulBp gross bp)
+        | .bands bs => bandsTax bs gross
+      some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := gross) (statute := n.statute))
 
 def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.exit with
@@ -318,7 +321,7 @@ def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
   ["disposals: acquisitionDate read (holding period from it; " ++ String.intercalate "; " (rs.acq.map (·.statute)) ++ ")"]
 
 def nr (_yr : String) : NonResident :=
-  { name := "IRNR: rendimientos del trabajo (TRLIRNR art. 24, 25)", statute := "TRLIRNR art. 24.1 (gross income), art. 25.1 a) (24 %; 19 % for residents of the EU or EEA)",
+  { name := "IRNR: rendimientos del trabajo (TRLIRNR art. 24, 25)", statute := "TRLIRNR arts. 13.1 c), 24.1, 25.1 a); LIRPF arts. 17.1 e), 43.1.1.º e) (gross employment income, including declared employer pension contributions)",
     kind := .flat 2400, altBp := 1900, altStates := ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "SE", "IS", "NO", "LI"] }
 def ex (_yr : String) : Exit :=
   { name := "Ganancias por cambio de residencia (LIRPF art. 95 bis)",

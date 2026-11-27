@@ -15,10 +15,12 @@ def c0 : Contribution := { name := "Szociális hozzájárulási adó", sched := 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "2018. évi LII. törvény 2. § (1): az adóalap 13 százaléka")]
 
-/-- Szocho tv. § 5 (1) g): the payer owes no contribution for a Tbj supplemental-activity worker whose own-right status is explicitly asserted. -/
+/-- Szocho tv. § 5 (1) g), Tbj. § 4 points 11,17 and Tny. § 18 (1) g): asserted supplemental status excludes the payer contribution. -/
 private def supplementalAdult (g : CanonGlobal) (i : Nat) : Bool :=
   match g.household.raw.getObjValD "adults" with
-  | .arr xs => boolField (xs.getD i Lean.Json.null) "huPensioner"
+  | .arr xs =>
+      let a := xs.getD i Lean.Json.null
+      boolField a "huPensioner" (boolField a "retired" && intField a "age" 0 ≥ 65 && intField a "pension" 0 > 0)
   | _ => false
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/

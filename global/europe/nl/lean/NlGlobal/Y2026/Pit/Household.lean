@@ -191,6 +191,21 @@ def HRes.levy (h : HRes) : Int :=
 
 def ext (c : Canon) (k : String) : Int := eur ((c.int? k).getD 0)
 
+/-- Complete statutory annual net return (cents), accepted proof declared by the taxpayer.
+Single taxpayer only; partner attribution and reconstruction of returns are not computed.
+Wet IB 2001 art.5.25(1): "aannemelijk maakt ... lager is dan het voordeel uit sparen en beleggen";
+art.5.25(2): "ten minste op nihil". The declared amount includes all relevant assets/debts
+and any minor return attributed under art.5.25(3), per the applicable year's law.
+Official2025-07-19/2026-02-21 art.5.25/2.13, original text and full SHA256:
+ownnl/actual_return_law.json; https://wetten.overheid.nl/BWBR0011353/2025-07-19
+and https://wetten.overheid.nl/BWBR0011353/2026-02-21. -/
+def provedActualBox3 (c : Canon) : Option Int :=
+  if (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
+      (c.bool? "nlBox3ActualReturnProven").getD false &&
+      ((c.int? "nlBank").isSome || (c.int? "nlOtherAssets").isSome) then
+    c.int? "nlBox3ActualReturnCents"
+  else none
+
 /-- Extension: an adult's `wagesExact` (euros with cents) replaces `wages` (so the OECD's unrounded wages can be fed
 in); returns cents. -/
 def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
@@ -238,6 +253,10 @@ def assess (o0 : Opts) (c : Canon) : HRes :=
   match ps with
   | [p] =>
     let b3 := box3 bank other debts 1 y
+    -- Wet IB5.25(1),(2),2025/2026: use lower proven actual return, floored at zero.
+    let b3 := match provedActualBox3 c with
+      | some actual => { b3 with voordeel := min b3.voordeel (p0 actual) }
+      | none => b3
     let r0 := eval o p box2Total b3.voordeel 0 iackKids true
     let gd := giftDeduction gifts r0.vi
     let r := eval o p box2Total b3.voordeel gd iackKids true
@@ -329,9 +348,10 @@ def outJson (o : Opts) (c : Canon) : Json :=
       ["box 3 taxes a deemed return on wealth at 1 January (Wet IB art. 5.2), not interest/dividends/gains/rent: "
         ++ "give nlBank, nlOtherAssets, nlDebts (euros) to tax it; the flows given are not taxed here"] else []) ++
     (if c.adults.length > 2 then ["more than 2 adults"] else []) ++
-    ["toeslagen (zorgtoeslag, huurtoeslag, kinderopvangtoeslag) not modelled",
-     "box-3 tegenbewijs (actual return lower than deemed) not modelled",
-     "starters' zelfstandigenaftrek, jonggehandicaptenkorting, groene beleggingen, lijfrente jaarruimte not modelled"]
+    ["toeslagen (zorgtoeslag, huurtoeslag, kinderopvangtoeslag) not modelled"] ++
+    (if (provedActualBox3 c).isSome then [] else
+      ["box-3 tegenbewijs (actual return lower than deemed) not modelled"]) ++
+    ["starters' zelfstandigenaftrek, jonggehandicaptenkorting, groene beleggingen, lijfrente jaarruimte not modelled"]
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "NL"), ("currency", Json.str "EUR"),
     ("incomeTax", jc it), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc 0),
     ("employeeSocial", jc soc), ("benefits", jc ben),

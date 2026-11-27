@@ -353,10 +353,23 @@ def compute (o : Opts) (c : Canon) : Out :=
     c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- CIR 92 art. 7 §1, 2° a): a separately certified amount is already
+  -- the taxable net immovable income, not gross rent or cadastral income.
+  -- Art. 147 al. 1, 2° then prorates pension relief against total net income.
+  -- Official art. 147: https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/3be0dbf1-e10f-479b-a336-078292dcbc0e
+  -- SHA256 a6ab64292cde72b4f93b357159dc768fa5e1fdc7b0de6adc8996a73ee44ba9d0.
+  -- The flag certifies one resident adult, one Belgian property and a separately
+  -- assessed taxable net immovable amount supplied in rentalIncome.
+  let assessedImmovable := (c.year == 2025 || c.year == 2026) &&
+    (c.bool? "beAssessedBelgianImmovableNetIncomeConfirmed").getD false &&
+    ads.length == 1 && c.rentalIncome > 0 && c.nChildren == 0 &&
+    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.charitable == 0 && c.pensionContributions == 0 &&
+    ads.all (fun a => a.pension > 0 && a.wages == 0 && a.selfEmployment == 0)
   let rcCoef : Int := if c.year == 2025 then 22446 else 23000
   let propertyTaxableCents : Int := if privateLetting then
       140 * divR .halfUp ((rc : Int) * rcCoef) 10000
-    else 0
+    else if assessedImmovable then cents c.rentalIncome else 0
   -- social security and professional income per adult
   let per := ads.map fun a =>
     let w := cents a.wages
@@ -375,7 +388,8 @@ def compute (o : Opts) (c : Canon) : Out :=
       cents a.selfEmployment else afterForfait (cents a.selfEmployment) P
     (w, onss, ba, bb, ssc, profW + profS + cents a.pension)
   let profs := per.map fun (_, _, _, _, _, p) => p
-  let profs := if privateLetting then profs.map (fun p => p + propertyTaxableCents) else profs
+  let profs := if privateLetting || assessedImmovable then
+      profs.map (fun p => p + propertyTaxableCents) else profs
   let nK := c.nChildren
   let u3 := c.childrenUnder 3
   -- income tax position
@@ -469,6 +483,10 @@ def compute (o : Opts) (c : Canon) : Out :=
   let pensionTaxable := sumInts pos0.taxable
   let pensionAmountCents := sumInts (ads.map (fun a => cents a.pension))
   let pensionSingleCovered := purePension && ads.length == 1 && pensionBase > 0
+  -- CIR 92 art. 147 al. 1, 2°: «une quotité des montants visés au 1°,
+  -- proportionnelle au rapport ... montant net des pensions ... revenu net».
+  -- An already assessed immovable amount enters that denominator.
+  let mixedAssessedImmovable := assessedImmovable && pensionBase > 0
   let pensionArt147Zero := purePension && pensionBase > 0 &&
     pensionTaxable <= pensionFullBaseLimit && etat <= pensionBase
   let additionAtIncome := if pensionTaxable <= pensionAdditionFullLimit then pensionAddition else
@@ -486,6 +504,9 @@ def compute (o : Opts) (c : Canon) : Out :=
     else 0
   let pensionRelief := if pensionSingleCovered || mixedLegalPension then
       min etat (baseAtIncome + additionAtIncome)
+    else if mixedAssessedImmovable then
+      min etat (hu ((baseAtIncome + additionAtIncome) * pensionAmountCents)
+        pensionTaxable)
     else if mixedPartialLegalPension then
       let activity := pos (pensionTaxable - pensionAmountCents)
       let excluded := hu (activity * (pensionFullBaseLimit - pensionAmountCents))
@@ -494,7 +515,7 @@ def compute (o : Opts) (c : Canon) : Out :=
         (pensionTaxable - excluded))
     else if pensionArt147Zero then etat else 0
   let pensionArt147Covered := pensionSingleCovered || mixedLegalPension ||
-    mixedPartialLegalPension || pensionArt147Zero
+    mixedAssessedImmovable || mixedPartialLegalPension || pensionArt147Zero
   let red := reduit (etat - pensionRelief)
   let reg := regionalTax red
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest
@@ -537,7 +558,8 @@ def compute (o : Opts) (c : Canon) : Out :=
     pos (w - ssc) + hu (pos (afterForfait (cents a.selfEmployment) P) * 100) 80 + pos (cents a.pension))
   let (fam, oldReg) := famiris famIncome (c.children.map (·.age)) mono o.frozenAge P
   let unsupported : List String :=
-    (if privateLetting then ["CIR92 art7 §1(2°a), SPF private residential letting: gross rent excluded from PIT base; indexed unindexed-cadastral income times 1.4 included for the confirmed one-property profile"]
+    (if assessedImmovable then ["CIR92 arts7 §1(2°a),147 al.1(2°): confirmed taxable net immovable income included; proportional pension relief"]
+     else if privateLetting then ["CIR92 art7 §1(2°a), SPF private residential letting: gross rent excluded from PIT base; indexed unindexed-cadastral income times 1.4 included for the confirmed one-property profile"]
      else if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
     (if ads.any (·.pension > 0) && !pensionArt147Covered then ["pension: art. 147 reduction outside the covered pure-pension profile not modelled"] else []) ++
     (if ads.any (·.selfEmployment > 0) then ["self-employed social contributions (INASTI) not modelled"] else []) ++
