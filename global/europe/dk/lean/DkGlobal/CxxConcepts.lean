@@ -194,6 +194,41 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       let note := if (optInt a ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
+def singleElectedWages (rs : Rules) (year : Int) (c : Canon) : Option (Int × Int) := do
+  match c.adults, (arrField c.raw "adults").toList with
+  | [adult], [raw] =>
+    let rule ← inboundFor "DK" rs year raw adult.wages
+    let child := c.children.any (fun person => decide (person.age < 18))
+    let share := rule.part adult.wages child
+    if rule.kind == .flat && share == adult.wages && share > 0 then some (share, rule.flatBp) else none
+  | _, _ => none
+
+/-- KSL § 48 F, stk. 1: “Vederlaget medregnes ikke ved opgørelsen af den skattepligtige
+indkomst.” For a single adult, show ordinary state and local tax on the other income and
+retain the existing combined A-skat/AM calculation on elected wages. -/
+def singleElectedPit (rs : Rules) (year : Int) (pit : List String → Canon → Json)
+    (args : List String) (c : Canon) : Json :=
+  let full := pit args c
+  match singleElectedWages rs year c with
+  | none => full
+  | some (wages, rate) =>
+    let ordinary := pit args (withWages c 0 (-wages))
+    match full, ordinary with
+    | .obj _, .obj _ =>
+      let fullAm := jInt (full.getObjValD "surtaxes") "AMbidrag"
+      let ordinaryAm := jInt (ordinary.getObjValD "surtaxes") "AMbidrag"
+      let tax := mulBp wages rate - (fullAm - ordinaryAm)
+      let ordinaryDetail : Json := match ordinary.getObjValD "detail" with
+        | .obj entries => Json.obj entries
+        | _ => Json.mkObj []
+      let fullDetail := full.getObjValD "detail"
+      let detail := ["amBidrag", "amOnPensionContributions", "atpEmployee", "boerneUngeydelse", "groenCheck", "boernetilskud"].foldl
+        (fun output key => output.setObjVal! key (toJson (jInt fullDetail key))) ordinaryDetail
+      let result := full.setObjVal! "incomeTax" (toJson (jInt ordinary "incomeTax" + tax))
+      let result := result.setObjVal! "localIncomeTax" (toJson (jInt ordinary "localIncomeTax"))
+      result.setObjVal! "detail" (detail.setObjVal! "ksl48fATax" (toJson tax))
+    | _, _ => full
+
 def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
   | none => []
@@ -333,8 +368,11 @@ def rules (_yr : String) : Rules :=
 def family (yr : String) (pit : List String → Canon → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
-      let cs := inboundCharges "DK" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
-        ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
+      let rs := rules yr
+      let inbound := if (singleElectedWages rs (yr.toInt?.getD 2025) g.household).isSome then []
+        else inboundCharges "DK" rs pit args g
+      let cs := inbound ++ foreignWorkCharges rs pit args g
+        ++ nonResidentCharges rs pit args g ++ exitCharges rs pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
       match pit args g.household with
@@ -343,7 +381,9 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  { m with
+    pit := singleElectedPit rs (m.year.toInt?.getD 2025) m.pit
+    families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end DkGlobal.CxxConcepts
