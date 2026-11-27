@@ -7,6 +7,7 @@ Canonical fields (`cmp/shared/CONTRACT.md`) and Hungary-only optional fields:
 * per adult: `huBirthMonth` (1-12, default 7: the month of the 25th birthday for an adult aged 25 in 2025),
   `huMother4` (§ 29/D), `huMother3` (2025. évi XV. tv., from October), `huQ4` (qualifying income earned after
   30 September), `huU30Months` (§ 29/G months), `huDisabled` (§ 29/E), `huPensioner` (default: a pension at the old-age pension age of 65, Tny. § 18: an own-right old-age pensioner, Tbj. § 6 (1)),
+  Explicit `huPensioner=true` asserts own-right supplemental status throughout claimed KATA months; inferred pensioner status does not assert that duration.
   `huSkilled` (guaranteed-minimum-wage bases), `huRegime` ("atalany" default, "ordinary" when `selfEmployment` is booked withdrawal, or "kata"),
   `huSelfRevenue` (flat-rate revenue; ignored under ordinary treatment; explicit ordinary `selfEmployment` is booked withdrawal),
   `huCostRatio` (40, 80 or 90 %), `huKataMonths`, `huFullTimeMonths` (months of employment of at least 36 hours a
@@ -52,6 +53,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     q4 := intField j "huQ4" (-1), u30Months := natField j "huU30Months" 0,
     youthIncome := intField j "huYouthIncome" (-1), u30Income := intField j "huU30Income" (-1),
     pensioner := boolField j "huPensioner" (a.pension > 0 && 65 ≤ a.age),
+    -- Kata tv. §§ 2 (2) b), 3, 5 (1) h): only an explicit status assertion establishes full-month ineligibility.
+    kataSupplemental := boolField j "huPensioner" false,
     kata, kataRevenue := if kata then (if rev ≥ 0 then rev else a.selfEmployment) else 0,
     kataMonths := natField j "huKataMonths" 12,
     ftMonths := intField j "huFullTimeMonths" (-1),
@@ -120,6 +123,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       "ordinary business profit and dividend beyond booked withdrawal not modelled; default selfEmployment is read as flat-rate income",
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
+      (if h.persons.any (fun p => p.kata && p.kataSupplemental) then
+        ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"] else []) ++
       (if c.year = 2022 then ["tax year 2022: KATA: the old regime (January-August 2022, 2012. évi CXLVII. tv.) is not modelled (2022. évi XIII. tv. rules used)"]
        -- NAV 73 (2023 and 2024) § 3.2 supplies each year's under-25 cap.
        else if c.year = 2023 || c.year = 2024 then ["tax year " ++ toString c.year ++ ": szocho on interest under the 2023 emergency decree not modelled; KATA as in 2025 (2022. évi XIII. tv.)"] else []))

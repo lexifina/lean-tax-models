@@ -17,7 +17,8 @@ open TaxKernel TaxKernel.Global
 /-- AlVG Art. I § 1 Abs. 2 lit. e: do not apply the dated birthday fact to
 conflicting global and household years. A 1.x household keeps its route. -/
 def avBirthdayRoute (g : CanonGlobal) : Canon :=
-  if g.raw == g.household.raw || Social.avAge63YearOk g then g.household else
+  if g.raw.compress == g.household.raw.compress then g.household else
+  if Social.avAge63YearOk g then g.household else
   let h := g.household
   let adults := (arrField h.raw "adults").map fun a =>
     if boolField a "atAvAge63BirthdayConfirmed" then a.setObjVal! "atAvAge63BirthdayConfirmed" (Lean.Json.bool false) else a

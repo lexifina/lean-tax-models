@@ -1,4 +1,3 @@
-import JpGlobal.DepartureResidenceScope
 import JpGlobal.Model
 import JpGlobal.SmallCorporations
 import JpGlobal.DepartureTaxPrecision
@@ -30,4 +29,4 @@ def modelWithStatutoryCompanyFacts : TaxKernel.Global.DatedModel :=
   (JpGlobal.SmallCorporations.dated (JpGlobal.AssetTreatmentConcepts.dated (JpGlobal.ThresholdAssessmentConcepts.dated (datedBusinessDisposalCoverage (JpGlobal.HouseholdConcepts.dated (JpGlobal.CxxConcepts.wrap (JpGlobal.CxeConcepts.wrapD JpGlobal.MF.dated)))))))
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts)) args
+  TaxKernel.Global.datedMain legacyMain (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts) args

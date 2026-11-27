@@ -4,7 +4,7 @@ import NoGlobal.Pit
 # NO property taxes
 
 * 4400 Dokumentavgift: ordinary taxable registration of title to real estate in 2025 and 2026.
-* 4100 Oslo municipal property tax: verified single nonbusiness dwelling assessments in 2025 and 2026.
+* 4100 Oslo municipal property tax: verified single nonbusiness dwellings and ordinary nonresidential assessments in 2025 and 2026.
 -/
 
 namespace NoGlobal.Property
@@ -27,38 +27,54 @@ def dokCharges (purchases : List Purchase) : List Charge :=
 private def osloPropertyInputs (g : CanonGlobal) : List (Asset × Json) :=
   g.assets.zip (arrField g.raw "assets").toList
 
-private def osloPropertyBase (asset : Asset) (raw : Json) : Option Int := do
+private inductive OsloPropertyClass where
+  | residential | ordinaryNonResidential
+
+private def osloPropertyAssessment (entity : EntityKind) (asset : Asset) (raw : Json) :
+    Option (Int × OsloPropertyClass) := do
   let assessment := raw.getObjValD "noOsloPropertyTax"
-  if asset.kind != .home || asset.region != "Oslo" ||
-      !boolField assessment "verifiedWholeNonBusinessDwelling" then none else
+  let residential := boolField assessment "verifiedWholeNonBusinessDwelling"
+  let nonResidential := boolField assessment "verifiedWholeOrdinaryNonResidentialProperty"
   let basis ← (assessment.getObjValAs? Int "baseAfterReduction").toOption
-  if basis < 0 then none else some basis
+  if asset.region != "Oslo" || basis < 0 then none
+  else if residential && !nonResidential && entity == .household && asset.kind == .home then
+    some (basis, .residential)
+  else if nonResidential && !residential && (asset.kind == .realEstate || asset.kind == .land) then
+    some (basis, .ordinaryNonResidential)
+  else none
 
 private def osloPropertyDue (rate : Int) (relieved : Int) : Int :=
   let rounded := relieved * rate / 100000
   if rounded < 300 then 0 else rounded
 
-private def osloPropertyFamily (allowance rate : Int) (statute : String) : Family :=
+private def osloPropertyFamily (allowance rate : Int) (residentialStatute generalStatute : String) : Family :=
   { name := "4100 Eiendomsskatt (Oslo)", covers := [.propertyRecurrent],
     run := fun _ g _ =>
-      if g.entity != .household then [] else
       (osloPropertyInputs g).zipIdx.filterMap fun ((asset, raw), index) => do
-        let basis ← osloPropertyBase asset raw
-        pure (charge .propertyRecurrent "Eiendomsskatt (Oslo)" basis (fun value => pos (value - allowance))
-          (osloPropertyDue rate) (event := s!"asset {index + 1}") (level := .local) (statute := statute)) }
+        let (basis, propertyClass) ← osloPropertyAssessment g.entity asset raw
+        let (deduction, propertyRate, statute) := match propertyClass with
+          | .residential => (allowance, rate, residentialStatute)
+          | .ordinaryNonResidential => (0, 370, generalStatute)
+        pure (charge .propertyRecurrent "Eiendomsskatt (Oslo)" basis (fun value => pos (value - deduction))
+          (osloPropertyDue propertyRate) (event := s!"asset {index + 1}") (level := .local) (statute := statute)) }
 
 private def osloPropertyFloor : String :=
   " Eigedomsskattelova § 14: «rundast av nedover til næraste heile krone»; «mindre enn kr. 300, skal det ikkje skrivast ut skatt»."
 
-def osloResidential25 : Family := osloPropertyFamily 4700000 235
-  ("Oslo bystyre 11.12.2024, sak 119 punkt 2, forskrift for eiendomsskatt 2025 §§ 1–4: «2,35 promille»; «et bunnfradrag på inntil kr 4 700 000»." ++ osloPropertyFloor)
+private def osloGeneralStatute (authority : String) : String :=
+  authority ++ " §§ 1–4: «Alminnelig skattesats settes til 3,7 promille»; bunnfradrag for «selvstendige boenheter … som ikke benyttes i næringsvirksomhet»." ++ osloPropertyFloor
 
-def osloResidential26 : Family := osloPropertyFamily 4900000 170
+def osloProperty25 : Family := osloPropertyFamily 4700000 235
+  ("Oslo bystyre 11.12.2024, sak 119 punkt 2, forskrift for eiendomsskatt 2025 §§ 1–4: «2,35 promille»; «et bunnfradrag på inntil kr 4 700 000»." ++ osloPropertyFloor)
+  (osloGeneralStatute "Oslo bystyre 11.12.2024, sak 119 punkt 2, forskrift for eiendomsskatt 2025")
+
+def osloProperty26 : Family := osloPropertyFamily 4900000 170
   ("Oslo kommune FOR-2025-12-11-2903 §§ 1–4: «1,7 promille»; «et bunnfradrag på inntil kr 4 900 000»." ++ osloPropertyFloor)
+  (osloGeneralStatute "Oslo kommune FOR-2025-12-11-2903")
 
 def families : List Family :=
   [{ name := "4400 Dokumentavgift", covers := [.transactions],
-     run := fun _ g _ => dokCharges g.purchases }, osloResidential25]
+     run := fun _ g _ => dokCharges g.purchases }, osloProperty25]
 
 def absent : List Absent :=
   []
@@ -68,7 +84,7 @@ def notes : List String := ["NO 4400 Dokumentavgift: annual Storting decisions �
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (osloPropertyInputs g).any (fun (asset, raw) => asset.kind.isRealEstate &&
-      (g.entity != .household || (osloPropertyBase asset raw).isNone)) then
+      (osloPropertyAssessment g.entity asset raw).isNone) then
       ["4100: no verified supported municipal assessment for one or more real estate inputs."] else [])
   ++ (if !g.purchases.isEmpty then ["4400: price represents the verified positive taxable market value of the rights acquired on an ordinary taxable title registration; exemptions and special cases are not separated."] else [])
 
