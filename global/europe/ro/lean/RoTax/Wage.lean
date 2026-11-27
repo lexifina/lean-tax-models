@@ -155,11 +155,12 @@ structure Increase2022 where
 /-- A year of wages: each month under that month's law (`lawOf` month 1..12). `baseOf` gives the contractual base
 salary for a month's gross (default: the gross itself, no bonuses). -/
 def wageYear (lawOf : Nat → MonthLaw) (annual : Int) (baseOf : Int → Int) (deps : Nat) (young : Bool)
-    (school : Nat) (depsOf : Nat → Nat := fun _ => deps) (increase2022 : Increase2022 := {}) : WageYear :=
+    (school : Nat) (depsOf : Nat → Nat := fun _ => deps) (increase2022 : Increase2022 := {})
+    (schoolOf : Nat → Nat := fun _ => school) : WageYear :=
   if annual ≤ 0 then {} else
   ((increase2022.payroll.getD (months annual)).zip (List.range 12)).foldl (fun acc (g, i) =>
     let o := wageMonthAny (lawOf (i + 1))
-      { gross := g, baseWage := baseOf g, deps := depsOf (i + 1), young, schoolKids := school,
+      { gross := g, baseWage := baseOf g, deps := depsOf (i + 1), young, schoolKids := schoolOf (i + 1),
         documentedIncrease2022 := increase2022.wholeMonths.contains (i + 1) }
     { untaxed := acc.untaxed + o.untaxed, cas := acc.cas + o.cas, cass := acc.cass + o.cass,
       ded := acc.ded + o.ded, base := acc.base + o.base, tax := acc.tax + o.tax }) {}

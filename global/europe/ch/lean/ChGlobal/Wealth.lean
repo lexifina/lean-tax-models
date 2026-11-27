@@ -1,6 +1,7 @@
 import ChGlobal.Pit
 import ChGlobal.RegionalWealth
 import ChGlobal.VaudEstate
+import ChGlobal.ZhMunicipal
 
 /-!
 # Switzerland 2025, Kanton and Stadt Zürich: Vermögenssteuer and Kapitalsteuer (4200), Erbschafts- und
@@ -70,12 +71,16 @@ https://daten.statistik.zh.ch/ogd/daten/ressourcen/KTZH_00000005_00001150.xlsx
 SHA256 3f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
 Explicit cantonZH and municipality154; ordinary household wealth only, church tax excluded.
 Each year's §47 tariff and taxable-wealth rounding remain in that year's function. -/
+-- ZH StG §188; annual municipal coefficients in ZhMunicipal (2025/2026, no church).
 def zhMunicipalPct (g : CanonGlobal) : Int :=
-  if (g.year == 2025 || g.year == 2026) && strField g.raw "municipality" == "154" then 73 else 119
+  match ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality") with
+  | some (pct, _) => pct
+  | none => 119
 
 def zhMunicipalName (g : CanonGlobal) : String :=
-  if strField g.raw "municipality" == "154" then "Vermögenssteuer Küsnacht (Gemeinde)"
-  else "Vermögenssteuer Stadt Zürich (Gemeinde)"
+  match ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality") with
+  | some (_, name) => s!"Vermögenssteuer {name} (Gemeinde)"
+  | none => "Vermögenssteuer Stadt Zürich (Gemeinde)"
 
 def wealthCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
@@ -89,7 +94,7 @@ def wealthCharges (g : CanonGlobal) : List Charge :=
     let m := if g.year == 2025 then wealthMarried25 g else g.household.married
     [charge .wealth "Vermögenssteuer Zürich (Staat)" ((vermTarif m).netWealth g.assets) (fun _ => if g.year == 2025 then vermBase25 m g.assets else (vermTarif m).base g.assets) (fun _ => if g.year == 2025 then vermSteuer25 m 98 g.assets else vermSteuer m 98 g.assets)
        (event := "31 December 2025") (level := .state) (statute := "StG ZH § 47 (1)/(2); Steuerfuss Kanton 98 % (2025)"),    charge .wealth (zhMunicipalName g) ((vermTarif m).netWealth g.assets) (fun _ => if g.year == 2025 then vermBase25 m g.assets else (vermTarif m).base g.assets) (fun _ => if g.year == 2025 then vermSteuer25 m (zhMunicipalPct g) g.assets else vermSteuer m (zhMunicipalPct g) g.assets)
-       (event := "31 December 2025") (level := .local) (statute := s!"StG ZH §§2,47,187-188; municipal coefficient {zhMunicipalPct g}% ({g.year}); Küsnacht BFS154 annual2025/2026 publication73%, no church tax")]
+       (event := "31 December 2025") (level := .local) (statute := s!"StG ZH §§2,47,187-188; municipal coefficient {zhMunicipalPct g}% ({g.year}); BFS{strField g.raw "municipality"}; Kanton Zürich STFUSS annual publication, no church tax")]
 
 def wealthUncomputedNotes (g : CanonGlobal) (computed : List Charge) : List String :=
   if (g.year != 2025 && g.year != 2026) || g.entity == .company ||
