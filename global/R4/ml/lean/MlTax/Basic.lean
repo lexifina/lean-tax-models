@@ -40,6 +40,16 @@ def amoSal (w : Int) : Int := divR .down (pos w * amoSalBp) BP
 /- Art. 7 a): the pension retention is deductible up to 4 % of gross pay; 3,6 % is within it. -/
 #guard inpsVieillesseBp ≤ 400 ∧ inpsPension 1000000 = 36000 ∧ amoSal 1000000 = 30600
 
+/-- CGI arts. 70, 74: declared turnover in whole XOF, independent of the JSON decimal spelling. -/
+private def wholeTurnover? (value : Lean.Json) : Option Int := do
+  let number ← value.getNum?.toOption
+  guard (number.mantissa >= 0)
+  if number.mantissa == 0 then return 0
+  let rec unscale (amount : Int) : Nat → Option Int
+    | 0 => some amount
+    | places + 1 => if amount % 10 == 0 then unscale (amount / 10) places else none
+  unscale number.mantissa number.exponent
+
 /-- National CGI, DGI 2017 consolidation, arts. 70–74 (carried to 2025 and 2026).
 Art. 70: « moins de 50.000.000 FCFA de chiffre d’affaires annuel hors taxe, y compris celles disposant de
 plusieurs établissements »; art. 71: « exonérées, pour la première année civile d’activité »; art. 74:
@@ -55,8 +65,8 @@ private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String 
   if text "businessActivity" "ordinaryTrade" != "ordinaryTrade" then
     throw "business income: non-ordinary trade or professional activity requires its own assessment"
   let turnover ← match declared with
-    | some value => match value.getNat?.toOption with
-      | some amount => pure (Int.ofNat amount)
+    | some value => match wholeTurnover? value with
+      | some amount => pure amount
       | none => throw "businessTurnover: annual turnover excluding tax must be a nonnegative whole XOF amount"
     | none =>
       if selfIncome < 0 || text "selfEmploymentBasis" "grossReceipts" != "grossReceipts" then
@@ -71,6 +81,26 @@ private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String 
 #guard (soleTradeTax 1000000 .null).toOption == some 30000
 #guard (soleTradeTax 50000000 .null).toOption == none
 
+/-- CGI arts. 121–124: the canonical household aggregate denotes domestic long-held listed shares unless
+further classified. Global detail events are additional disposals, not a breakdown of this amount. -/
+private def capitalGainsKind (c : Canon) : String :=
+  match c.raw.getObjVal? "capitalGainsKind" with
+  | .error _ => "listedShares"
+  | .ok (.str kind) => kind
+  | .ok _ => "unknown"
+
+/-- CGI arts. 121–124, 128–129: the household supplies the net gain on a private disposal for consideration.
+Art. 123(2°): « cessions de parts ou actions d’OPCVM et de toute autre forme de placement collectif agréée
+[...] effectuées par leurs adhérents »; `approvedCollectiveUnits` denotes a qualifying member disposal. -/
+private def aggregateShareTax (c : Canon) : Except String Int := do
+  if c.capitalGains == 0 then return 0
+  if !(boolField c.raw "resident" true) || boolField c.raw "capitalGainsProfessional" then
+    throw "capitalGains: nonresident or professional disposal requires separate assessment"
+  match capitalGainsKind c with
+  | "listedShares" | "unlistedShares" => return divR .down (pos c.capitalGains * shareGainRate) BP
+  | "approvedCollectiveUnits" => return 0
+  | _ => throw "capitalGains: asset outside the ordinary direct-share rate or unspecified; not assessed"
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let kids : Int := c.childrenUnder childAgeLimit
@@ -82,6 +112,9 @@ def out (c : Canon) : Out :=
   let itsT := sumInts ((inc.zipIdx).map fun (x, i) => its married (if i == idxTop then kids else 0) x)
   let irf := divR .down (toMultiple .down 1000 (pos c.rentalIncome) * irfRate) BP
   let irvm := divR .down (pos c.dividends * dividendRate + pos c.interest * depositInterestRate) BP
+  let shareResult := aggregateShareTax c
+  let shareTax := shareResult.toOption.getD 0
+  let shareDetail := if c.capitalGains == 0 then [] else [Out.d "shareGainTax" shareTax]
   let adultFacts := arrField c.raw "adults"
   let trades := c.adults.zipIdx.map fun (adult, idx) =>
     let facts : Lean.Json := adultFacts[idx]?.getD Lean.Json.null
@@ -96,11 +129,11 @@ def out (c : Canon) : Out :=
     ["CGI consolidation of 2017 (DGI online code): lois de finances 2018-2025 not reached; amounts may be stale",
      (if w5 then "employeeSocial: INPS 3,6 % + AMO 3,06 % from the INPS guide (2013, official secondary); 3,6 % deducted (art. 7 a))" else "employeeSocial: INPS and AMO employee contributions not modelled (rates not read); the art. 7 a) pension deduction not taken"),
      "art. 12-A two-point reduction read as 2 % of taxable income (wording ambiguous)"] ++
-    (if c.capitalGains != 0 then ["capitalGains: taxe sur les plus-values not modelled"] else []) ++
+    (match shareResult with | .error message => [message] | .ok _ => []) ++
     businessNotes
-  Out.make c "ML" "XOF" (itsT + irf + irvm + businessTax) (employeeSocial := es)
+  Out.make c "ML" "XOF" (itsT + irf + irvm + businessTax + shareTax) (employeeSocial := es)
     (detail := [Out.d "its" itsT, Out.d "irf" irf, Out.d "irvm" irvm, Out.d "taxableIncome" (sumInts inc),
-                Out.dStr "note" "CGI Mali (DGI online code, 2017 consolidation): ITS art. 10 barème, art. 11 family reduction 10 % + 2,5 % per child, art. 12-A two points; IRF 12 %; IRVM 10 % / 9 %"] ++ businessDetail)
+                Out.dStr "note" "CGI Mali (DGI online code, 2017 consolidation): ITS art. 10 barème, art. 11 family reduction 10 % + 2,5 % per child, art. 12-A two points; IRF 12 %; IRVM 10 % / 9 %"] ++ businessDetail ++ shareDetail)
     (unsupported := unsup)
 
 def country : Country :=

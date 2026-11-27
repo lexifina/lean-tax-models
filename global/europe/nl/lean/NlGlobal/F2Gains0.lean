@@ -102,4 +102,59 @@ def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 #guard (notes26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}")).length == 0
 
+/-- National Wet IB 2001 arts.2.7,4.12,8.1(1)(b),8.8,8.10,2025/2026:
+"het gezamenlijke bedrag" includes Box 2; "De algemene heffingskorting geldt
+voor iedere belastingplichtige". Art.4.6(a): "ten minste 5%"; art.4.19(1):
+"de overdrachtsprijs verminderd met de verkrijgingsprijs".
+Held official versions, original articles and hashes: ownnlb/Xa4d1133e_law.json.
+https://wetten.overheid.nl/BWBR0011353/2025-01-01
+SHA256 f7b2400ecf54cefe155b9a4d183ad9d3b420704952252babb15df9ae9f4bfa56
+https://wetten.overheid.nl/BWBR0011353/2026-02-21
+SHA256 7dfc78ef5d2156d0043c46df7c7a55d7708298fcf8096d120c0059a15004f11f
+2026 index: Stcrt2025,40487 art.I(Z), effective1January2026,
+SHA256 550808eebf3a28cb91879d5b8a34121a161574bd712f05a9419246650b19248f.
+Ordinary recognised sales of one resident adult are additional to nlBox2.
+The existing annual assessment supplies the tariff and eligible credits.
+Partner attribution, rollover/gift valuation and loss carry remain outside this
+routing; no donation-marked line is reclassified by it. -/
+def annualShare (d : Disposal) : Bool :=
+  (d.kind == .listedShares || d.kind == .unlistedShares) && decide (500 ≤ d.stakeBp)
+
+def annualScope (g : CanonGlobal) : Bool :=
+  g.entity != .company && (g.year == 2025 || g.year == 2026) &&
+  g.household.adults.length == 1 && g.disposals.any annualShare &&
+  !((arrField g.raw "disposals").toList.any (fun j => boolField j "donatedToCharity"))
+
+def annualHousehold (g : CanonGlobal) (c : Canon) : Canon :=
+  if !annualScope g then c else
+  let gain := isum ((g.disposals.filter annualShare).map (·.gain))
+  let amount := match c.raw.getObjValD "nlBox2" with
+    | .num n => Lean.Json.num ⟨max 0 (n.mantissa + gain * (10 : Int) ^ n.exponent), n.exponent⟩
+    | _ => Lean.toJson (pos gain)
+  match parseCanon (c.raw.setObjVal! "nlBox2" amount) with
+  | .ok c' => c'
+  | .error _ => c
+
+/-- Remove only the separately assessed share records from family inputs. The
+master input keeps all disposals, preserving realised gains in gross resources. -/
+def annualInput (g : CanonGlobal) : CanonGlobal :=
+  if !annualScope g then g else
+  let h := annualHousehold g g.household
+  let ds := (arrField g.raw "disposals").toList.filter (fun j => !annualShare (parseDisposal j))
+  { g with
+    household := h
+    disposals := g.disposals.filter (fun d => !annualShare d)
+    raw := (g.raw.setObjVal! "household" h.raw).setObjVal! "disposals" (Lean.Json.arr ds.toArray) }
+
+/-- Wet IB2.7/8.8: one annual assessment, including interactions with other
+household components; the separate gross disposal charge is no longer booked. -/
+def annualModel (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => annualHousehold g (m.route g)
+    families := m.families.map (fun f =>
+      { f with run := fun args g previous => f.run args (annualInput g) previous }) }
+
+def annualDated (d : DatedModel) : DatedModel :=
+  { d with base := annualModel d.base, years := d.years.map annualModel }
+
 end NlGlobal.F2Gains0

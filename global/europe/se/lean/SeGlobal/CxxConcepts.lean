@@ -46,6 +46,12 @@ def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
            raw := let as := arrField c.raw "adults"
                   if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
 
+/-- Set the internal employee-pension wage base without changing taxable employment wages. -/
+def withEmployeePensionWages (c : Canon) (i : Nat) (w : Int) : Canon :=
+  { c with raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults"
+                    (Json.arr (as.modify i fun a => a.setObjVal! "__seEmployeePensionWages" (toJson w))) else c.raw }
+
 /-- how a newcomer regime relieves the employment income -/
 inductive Kind where
   | exempt   -- `part` is left out of the taxable wages
@@ -193,6 +199,14 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       let note := if (optInt a ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
+/-- Employee coverage is separate from employer contribution relief. The explicit employee fact wins;
+a full employer-eligibility declaration or a declared short posting supplies coverage otherwise. -/
+def foreignEmployeeCovered (a : Json) : Bool :=
+  match optBool a ["seForeignEmployeePensionCovered"] with
+  | some b => b
+  | none => (optBool a ["seForeignWorkSscEligible"] == some true) ||
+      (optBool a ["sePostingBySwedishEmployerExpectedMaxOneYear"] == some true)
+
 def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
   | none => []
@@ -206,11 +220,21 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
         let eligible := optBool a ["seForeignWorkExemptionEligible"] == some true
         let ex0 := if eligible then mulBp (max 0 fw) f.exemptBp else 0
         let ex := if f.cap < 0 then ex0 else min ex0 f.cap
-        some (i, max 0 fw - ex)
+        let taxable := max 0 fw - ex
+        let domestic := (((c.adults[i]?).map (·.wages)).getD 0)
+        let oldFeeWages := min (max 0 domestic) (max 0 ((optInt a ["__seEmployeePensionWages"]).getD domestic))
+        let feeWages := oldFeeWages + (if foreignEmployeeCovered a then taxable else 0)
+        some (i, taxable, feeWages)
     if adds.isEmpty then [] else
-    let c' := adds.foldl (fun acc (i, d) => withWages acc i d) c
+    let c' := adds.foldl (fun acc (i, d, w) => withEmployeePensionWages (withWages acc i d) i w) c
+    let before := pit args c
+    let after := pit args c'
+    let feeDelta := jInt after "employeeSocial" - jInt before "employeeSocial"
     [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
-      (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
+      (jsonIncomeTax after - jsonIncomeTax before) (base := adds.foldl (fun s (_, d, _) => s + d) 0) (statute := f.statute)] ++
+    (if feeDelta == 0 then [] else [flatCharge .sscEmployee "Allmän pensionsavgift på täckt arbetsinkomst"
+      feeDelta (level := .social) (bearer := .entity)
+      (statute := "Lag (1994:1744) 2–4 §§; socialförsäkringsbalken 59 kap. 8 §; IL 67 kap. 4 §")])
 
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with
@@ -343,13 +367,29 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
 /-- IL 3 kap. 9–13 §§: partial foreign taxation, the one-year and special ship rules, and changed circumstances
 are not determined by a single wage or day count. A missing declaration leaves eligibility unread. -/
 def foreignWorkNotes (g : CanonGlobal) : List String :=
-  let hasForeign := (adultsJ g).any fun a => decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0)
-  let missing := (adultsJ g).any fun a =>
+  let adults := adultsJ g
+  let hasForeign := adults.any fun a => decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0)
+  let missing := adults.any fun a =>
     decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
       (optBool a ["seForeignWorkExemptionEligible"]).isNone
+  let coverageUnknown := adults.any fun a =>
+    decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
+      optBool a ["seForeignWorkExemptionEligible"] != some true &&
+      (optBool a ["seForeignEmployeePensionCovered"]).isNone &&
+      optBool a ["seForeignWorkSscEligible"] != some true
+  let exemptUnresolved := adults.any fun a =>
+    decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
+      optBool a ["seForeignWorkExemptionEligible"] == some true &&
+      optBool a ["seForeignEmployeePensionCovered"] != some false
+  let otherUnresolved := adults.any fun a =>
+    decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
+      (optBool a ["taxResident"] == some false || decide (((optInt a ["wages"]).getD 0) < 0))
   if !hasForeign then [] else
     ["Foreign work: partial foreign taxation, one-year and special ship rules, and changed circumstances are not modelled (IL 3 kap. 9–13 §§)."] ++
-    (if missing then ["Foreign work: exemption eligibility is not stated; foreign remuneration is treated as taxable pending confirmation (incomplete)."] else [])
+    (if missing then ["1100: foreign-work exemption eligibility is not stated; foreign remuneration is treated as taxable pending confirmation (incomplete)."] else []) ++
+    (if coverageUnknown || exemptUnresolved || otherUnresolved then [
+      "2100: foreign employee pension coverage or tax-exempt income treatment is incomplete; the contribution is provisional (incomplete).",
+      "1100: the related foreign employee pension-fee credit is incomplete; the tax total is provisional (incomplete)."] else [])
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year

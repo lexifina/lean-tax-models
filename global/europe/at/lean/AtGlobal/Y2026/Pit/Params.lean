@@ -152,6 +152,9 @@ share (1 % in total) is the rate of every Land in 2025 (assumption checked again
 reproduces to the cent; the Land laws were not read). -/
 def wbfRate : Int := 50
 
+/-- Wien, Wiener Wohnbauförderungsbeitragstarif 2018 § 1(1), 2026: „jeweils 0,75 % der Bemessungsgrundlage“. -/
+def viennaWbfRate : Int := 75
+
 /-- ASVG § 73 Abs. 1 Z 1: KV on pensions "5,1%" (Fassung vom 01.01.2025) and "6%" from 1 June 2025 (§ 809 Abs. 1
 Z 2, BGBl. I Nr. 20/2025). Sonderzahlungen in April and October (§ 105 Abs. 1). -/
 def kvPenOld : Int := 510

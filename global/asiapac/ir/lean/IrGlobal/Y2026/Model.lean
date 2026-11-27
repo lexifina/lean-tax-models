@@ -11,12 +11,12 @@ def baseline : GlobalModel := IrGlobal.Cover.model
 def plan : YearPlan :=
   { year := 2026,
     pit := .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
-    families := fun _ => .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
+    families := fun n => if n == "5111 VAT" then .unknown else .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     notes := ["IR: carried forward, 2026 unverified (Y26 y26b)"],
     keepUnsupported := true }
 def model : GlobalModel := baseline.forYear plan
 #guard model.year == "2026"
-#guard (baseline.families.filter plan.isUnknown).isEmpty
+#guard (baseline.families.filter plan.isUnknown).map (·.name) == ["5111 VAT"]
 end IrGlobal.Y2026
 
 namespace IrGlobal

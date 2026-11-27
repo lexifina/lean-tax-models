@@ -462,8 +462,23 @@ def nhiShinjukuCharge (yr : Nat) (g : CanonGlobal) : Charge :=
       "新宿区国民健康保険条例14-19-5/24-6・付則3; 国民健康保険法76/81/110-2; 同施行令29-7(2025:5(8)/(9),2026:6(8)/(9)); 同施行規則(2025:32-10-2,2026:32-10-3); 地方税法314-2(2); 国等の債権債務等の金額の端数計算法1/2 (annual fiscal assessment with final maternity records)"
     else "新宿区国民健康保険条例14-19-4・付則3; 国民健康保険法76/81; 地方税法314-2(2); 国等の債権債務等の金額の端数計算法1/2 (full fiscalyear ordinary assessment)")
 
+private def missingMunicipalAssessment (g : CanonGlobal) : Bool :=
+  let legacy := boolField (hhRaw g) "nationalInsurance"
+  !g.companyOnly && (adults g).zipIdx.any fun (adult, index) =>
+    let missingRate := !(adult.getObjValAs? Int "nhiIncomeRateBp").isOk
+    let retired := intField adult "wages" == 0 &&
+      ((adult.getObjValAs? Nat "age").toOption.any (· < 75)) &&
+      ["pension", "retirementAllowance", "retirementLumpSum", "terminationPayment"].any (fun key => intField adult key > 0)
+    (legacy && missingRate && !insuredEmployee adult && !dependentSpouse g index adult) ||
+      (retired && (!legacy || missingRate))
+
 def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
-  if !nhiShinjukuPresent g then [] else
+  if !nhiShinjukuPresent g then
+    -- 国民健康保険法5,6,76(1),81: omitted municipal facts do not establish a zero premium or a payroll liability.
+    if missingMunicipalAssessment g then
+      ["Municipal National Health Insurance unassessed: current retirement receipts or the nationalInsurance flag do not establish municipal coverage or a zero premium. Supply membership and exclusions, municipality and premium-versus-tax choice, fiscal membership period, household and prior-year assessment/relief records. A complete Shinjuku premium is a household assessment (OECD 2300), not employee payroll (2100)."]
+    else []
+  else
   if nhiShinjukuUnemploymentPresent (nhiShinjukuRaw g) then
     if nhiShinjukuFacts yr g then
       ["Shinjuku national health insurance uses confirmed statutory separation and unadjusted prior-year salary records. Salary income is 30 percent during a whole active fiscal year; inactive years retain ordinary premiums. Stated maternity periods are included. Other income, the original aggregate-income allowance selector and original earner census remain unchanged. Salary adjustments, loss interactions, partial-year qualification and calendar payment deductions require separate treatment."]
@@ -484,11 +499,13 @@ def legacyNiCharges (yr : Nat) (g : CanonGlobal) (nhiProvided : Bool) : List Cha
     if insuredEmployee a || dependentSpouse g i a then [] else
     let age := intField a "age" 40
     let np := if 20 ≤ age && age ≤ 59 then npPremium yr else 0
-    let nhi := if has a "nhiIncomeRateBp" then
-        min 1090000 (mulBp (pos (incomeOf a - 430000)) (intField a "nhiIncomeRateBp") + pos (intField a "nhiPerCapita")) else 0
     [flatCharge .sscSelf s!"国民年金保険料 (adult {i + 1})" np (statute := "国民年金法 7条 1項 1号, 87条 (FY premium by month)") (level := .social)] ++
     (if nhiProvided then [] else
-     [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (109万)")])
+     match (a.getObjValAs? Int "nhiIncomeRateBp").toOption with
+     | none => []
+     | some rate =>
+       let nhi := min 1090000 (mulBp (pos (incomeOf a - 430000)) rate + pos (intField a "nhiPerCapita"))
+       [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (109万)")])
 
 def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
   let provided := nhiShinjukuFacts yr g

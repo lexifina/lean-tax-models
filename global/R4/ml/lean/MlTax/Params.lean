@@ -49,4 +49,8 @@ autres produits des dépôts à vue ou à échéance fixe et des comptes courant
 def dividendRate : Int := 1000
 def depositInterestRate : Int := 900
 
+/-- National CGI art. 129, DGI 23 Aug 2017, standing text carried to 2025/26:
+« 7 % pour les plus-values de cession d’actions et de parts sociales ». -/
+def shareGainRate : Int := 700
+
 end MlTax

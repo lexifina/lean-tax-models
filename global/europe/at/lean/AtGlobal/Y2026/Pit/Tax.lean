@@ -29,6 +29,8 @@ rest as sonstige Bezüge); a pension in 14 instalments of `pensionPay`. -/
 structure PersonIn where
   /-- Attained age for full-year contributions; zero means not supplied. -/
   age : Nat := 0
+  /-- Wiener Wohnbauförderungsbeitragstarif 2018 § 1(1), from 1 January 2026. -/
+  viennaWbf : Bool := false
   wagePay : Int := 0
   payments : Int := 14
   /-- AlVG Art. I § 1(2)(e): confirmed full-year age-63 exemption. -/
@@ -104,7 +106,8 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   -- ASVG § 51 Abs. 3 Z 2, Abs. 7: half the employee PV part is funded by pension insurance.
   -- ASVG § 54 Abs. 1, 3: explicitly confirmed equal special payments share the PV allocation.
   -- ASVG §§ 45 and 54: regular and special-payment bases have separate ceilings.
-  let sv0 := svMonth p.wagePay y avExempt
+  let housingRate := if p.viennaWbf && p.year == 2026 then viennaWbfRate else wbfRate
+  let sv0 := svMonth p.wagePay y avExempt housingRate
   let defer := p.deferredPensionYear && 12 ≤ p.payments && p.payments ≤ 14 && p.year >= 2025 && p.year <= 2026 &&
     y.geringfuegig < p.wagePay -- ASVG § 5 Abs. 2, § 51 Abs. 7
   let svMonth1 := if defer then
@@ -115,7 +118,7 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let partialAv := (p.year == 2025 || p.year == 2026) && p.age == 63 && 12 <= p.payments && p.payments <= 14 &&
     1 <= p.avAge63BirthdayMonth && p.avAge63BirthdayMonth <= 12 && !p.avAge63FullYear && !defer
   let sv := if partialAv then
-      (svMonth1.scale p.avAge63BirthdayMonth).add ((svMonth p.wagePay y true).scale (12 - p.avAge63BirthdayMonth))
+      (svMonth1.scale p.avAge63BirthdayMonth).add ((svMonth p.wagePay y true housingRate).scale (12 - p.avAge63BirthdayMonth))
     else svMonth1.scale 12
   -- AMPFG § 2 Abs. 2; ASVG § 54 Abs. 1: special payments have their own annual ceiling.
   let svSZ0 := if partialAv && k > 0 && p.wagePay > y.geringfuegig then
