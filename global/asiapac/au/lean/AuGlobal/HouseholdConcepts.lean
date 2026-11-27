@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import AuGlobal.Stack
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -326,7 +327,17 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    let x := r.taxable p h0
+    -- AU ITAA1997 s.82-10(4)(c),(5): cap uses this taxpayer's other taxable income,
+    -- after deductions and non-assessable receipts; preserve per-adult allocation.
+    let pForTax := if r.key == "terminationPayment" && r.who == .adult &&
+        (st.g.household.year == 2025 || st.g.household.year == 2026) then
+      let c := m.route st.g
+      let c := AuGlobal.cgt.into.addAll c (AuGlobal.cgt.amounts c.adults.length st.g)
+      let line := m.pit args c
+      let person := (arr (line.getObjValD "detail") "persons").getD i Json.null
+      if has person "taxableIncome" then setI p "_auEtpOtherTaxableIncome" (num person "taxableIncome") else p
+      else p
+    let x := r.taxable pForTax h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
@@ -382,8 +393,10 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g }
-  let st := rs.foldl (runRule m args (hhJ g)) st
-  (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
+  -- Ordinary income adjustments and pooled deductions precede ETP cap valuation.
+  let st := (rs.filter (fun r => r.key != "terminationPayment")).foldl (runRule m args (hhJ g)) st
+  let st := if st.pool.isEmpty then st else runPool m args (hhJ g) st
+  ((rs.filter (fun r => r.key == "terminationPayment")).foldl (runRule m args (hhJ g)) st).out
 
 def familyName : String := "household concepts (optional inputs)"
 
@@ -467,7 +480,12 @@ its tax-free part, s. 82-10 (4)), else the smaller of the ETP cap and the whole-
 the other taxable income of the year -/
 def auEtpCap (a : Json) (etpCap : Int) : Int :=
   if flag a "genuineRedundancy" then etpCap
-  else min etpCap (pos (180000 - num a "wages" - num a "selfEmployment" - num a "pension"))
+  else
+    -- s.82-10(4)(c): "$180,000, reduced ... by your taxable income"; s.82-10(5) excludes
+    -- the current/later ETP components. The core ordinary-income return supplies the base.
+    let other := if has a "_auEtpOtherTaxableIncome" then num a "_auEtpOtherTaxableIncome"
+      else num a "wages" + num a "selfEmployment" + num a "pension"
+    min etpCap (pos (180000 - other))
 
 def auRules (lct grBase grPer etpCap : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (preservation age or over)",
