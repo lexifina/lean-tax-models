@@ -160,9 +160,17 @@ def bsReducedTicks (g : CanonGlobal) : Int :=
   let retained := if statedWealth <= 100000 then 25 else if statedWealth <= 200000 then 50 else if statedWealth <= 400000 then 75 else 100
   t * retained / 100
 
+/-- BS StG640.100 §52: "Einkommenssteuer auf dem Vermögensertrag".
+Household receipts alone do not supply assessed net yield and tax attributable
+ to it. Apply §52 only to separately stated zero assessments (2025/2026). -/
+def bsAssessedZeroYield (g : CanonGlobal) : Bool :=
+  (g.raw.getObjValAs? Int "chNetWealthYield").toOption == some 0 &&
+  (g.raw.getObjValAs? Int "chIncomeTaxOnWealthYield").toOption == some 0
+
 def bsNominalSupported (g : CanonGlobal) : Bool :=
   if strField g.raw "canton" != "BS" then true else
-    zeroStatedIncome g && bsReducedTicks g <= 5000 * nominalBase g
+    zeroStatedIncome g &&
+    (!bsAssessedZeroYield g || bsReducedTicks g <= 5000 * nominalBase g)
 
 def geNominalSupported (g : CanonGlobal) : Bool :=
   if strField g.raw "canton" != "GE" then true else
@@ -173,7 +181,9 @@ def geNominalSupported (g : CanonGlobal) : Bool :=
       (s+c)*geBaseTicks b + 10000*geAdditionalTicks b <= 60000000*b
 
 def enabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity != .company &&
+  -- BS StG640.100 §50: identical ordinary tariffs in the 2025 and 2026 editions.
+  (g.year == 2025 || (g.year == 2026 && strField g.raw "canton" == "BS")) &&
+  g.entity != .company &&
   strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
   (locationMultipliers g).isSome && geNominalSupported g && bsNominalSupported g
 
@@ -199,11 +209,11 @@ def charges (g : CanonGlobal) : List Charge :=
       else due statePct
     let cityDue := if cc == "BS" then bsCityDue else due cityPct
     [charge .wealth s!"Vermögenssteuer {cc} (Staat)" b id (fun _ => stateDue)
-      (event := "31 December 2025") (level := .state)
-      (statute := s!"{legalReference cc}; indexed bands and annual multiplier, ESTV 2025"),
+      (event := s!"31 December {g.year}") (level := .state)
+      (statute := s!"{legalReference cc}; ordinary tariff before income-dependent limitation; annual multiplier, {g.year}"),
      charge .wealth s!"Vermögenssteuer {cc} (Gemeinde)" b id (fun _ => cityDue)
-      (event := "31 December 2025") (level := .local)
-      (statute := s!"{legalReference cc}; municipal multiplier, ESTV 2025")]
+      (event := s!"31 December {g.year}") (level := .local)
+      (statute := s!"{legalReference cc}; ordinary tariff before income-dependent limitation; municipal multiplier, {g.year}")]
 
 /- Schwyz StG SRSZ172.200 §48(1): "Die Vermögenssteuer beträgt 0.6 Promille
  des steuerbaren Vermögens." §48(2): "auf die nächsten tausend Franken abgerundet."
@@ -480,6 +490,8 @@ def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
   intField g.raw "chTaxableFortune" > 400000 && !g.assets.isEmpty &&
   g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "BS" && a.statutoryValue >= 0) &&
   g.assets.foldl (fun s a => s+a.statutoryValue) 0 == intField g.raw "chTaxableFortune" &&
+  -- BS StG640.100 §52 requires the assessed yield and the income tax on that yield.
+  bsAssessedZeroYield g &&
   g.incomes.isEmpty && bsExplicitZeroIncome g && zeroStatedIncome g &&
   g.household.adults.length == (if g.household.married then 2 else 1) &&
   g.household.adults.all (fun a => decide (a.age >= 18)) &&

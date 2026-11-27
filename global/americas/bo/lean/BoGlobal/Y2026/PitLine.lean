@@ -51,17 +51,20 @@ def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 def se (x : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("selfEmployment", x)]])]
 /-! Guards. Employee aged 40, SIP contributions computed (12,71 % + ANS). -/
--- 20 000 a month (SIP 2 623): base 20 000 - 2 612 - 2 SMN; 2026: 13 % of 10 777 x 12 = 16 812 less 12 x 429 = 11 664;
--- 2025 global: D.S. 21531 art. 8 c) 2 credit summed before rounding = 5 720; 18 528 - 5 720 = 12 808.
-#guard jsonIncomeTax (pitLine26 [] (hh 240000)) == 11664
-#guard jsonIncomeTax (pit25 [] (hh 240000)) == 12808
+-- D.S. 778 art. 6 II/annex, Ley 1582 art. 2 II: annual contribution 31 470
+-- on annual wages 240 000, retaining percentage precision. D.S. 21531 art. 8 a)-c):
+-- 2026 base129330, rounded tax16813 less credit5148; 2025 base142530,
+-- rounded tax18529 less credit5720. Ordinary tax remains on wages above the deduction.
+#guard jsonIncomeTax (pitLine26 [] (hh 240000)) == 11665
+#guard jsonIncomeTax (pit25 [] (hh 240000)) == 12809
 #guard jsonIncomeTax (origLine [] (hh 240000)) == 9948
 -- the credit: 12 x 13 % of 1 SMN = 5 148 in 2026 (2025 global 5 720, 1.x 8 580)
 #guard ((pitLine26 [] (hh 240000)).getObjValD "detail").getObjValD "credit13pct2SMN" == toJson (5148 : Int)
 #guard ((pit25 [] (hh 240000)).getObjValD "detail").getObjValD "credit13pct2SMN" == toJson (5720 : Int)
--- the 60-SMN cap of the SIP base: 200 000 a month: 2026 cap 198 000 (56 304 a month), 2025 cap 165 000 (52 110)
-#guard (pitLine26 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (675648 : Int)
-#guard (pit25 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (625320 : Int)
+-- Ley065 Glossary/DS778 art6III: 60-SMN cap for ordinary base, uncapped ANS.
+-- Annual wage2400000: 2026 contribution675640, 2025 contribution625308, rounded once.
+#guard (pitLine26 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (675640 : Int)
+#guard (pit25 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (625308 : Int)
 -- nothing changed: self-employment 13 % of gross (art. 19 g) in both years
 #guard jsonIncomeTax (pitLine26 [] (se 100000)) == 13000 && jsonIncomeTax (pit25 [] (se 100000)) == 13000
 -- the copy answers every other year as the 1.x

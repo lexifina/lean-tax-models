@@ -338,15 +338,11 @@ private def classifiedLine (person : CanonGlobal) (record : Json) (spend : Spend
 private def classifiedBasketResult (person : CanonGlobal) : Except String (Option Charge) := do
   if person.consumption.isEmpty then return none
   let ordinary := vat.basketCharge person.consumption vatStatute
-  unless person.consumption.any (fun spend => classifiedGood spend.good) do
-    if person.consumption.all (fun spend => spend.amount ≥ 0 && vat.rateOf spend.good == vat.standard) then
-      -- National, 2025/2026: Code des taxes, art. 51, « Le taux normal [...] est fixé à 20 % ».
-      -- Art. 41: « arrondie à l'euro le plus proche ; la fraction d'euro égale à 0,50 étant comptée pour 1 ».
-      -- Gross-price basket incidence: preserve the common-rate precision before whole-euro output rounding.
-      let gross := isum (person.consumption.map (·.amount))
-      let due := divR .halfUp (gross * vat.standard) (BP + vat.standard)
-      return some { ordinary with gross := due, due, statute := vatStatute ++ "; art. 41 : arrondi du total au taux normal, euro le plus proche." }
-    return some ordinary
+  -- National, 2025/2026, Code des taxes, art. 41:
+  -- « liquidée au vu des déclarations souscrites par les assujettis ».
+  -- A household purchase basket does not establish a taxable person's declaration period.
+  -- Art. 51: « Le taux normal de la taxe sur la valeur ajoutée est fixé à 20 % ».
+  unless person.consumption.any (fun spend => classifiedGood spend.good) do return some ordinary
   let raw := (arrField person.raw "consumption").toList
   unless raw.length == person.consumption.length do throw "5111 basket not computed: classified purchase lines do not correspond"
   let dues ← (person.consumption.zip raw).mapM fun (spend, record) => classifiedLine person record spend

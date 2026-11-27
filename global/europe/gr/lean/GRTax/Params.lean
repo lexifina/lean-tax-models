@@ -84,9 +84,9 @@ def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
 μειώνεται κατά είκοσι (20) ευρώ ανά χίλια (1.000) ευρώ ... Οι προβλέψεις του προηγούμενου εδαφίου δεν εφαρμόζονται
 για φορολογούμενους με πέντε (5) εξαρτώμενα τέκνα και άνω." 20 per 1,000 = 2 per 100, applied continuously (as
 the OECD's BTC and the εκκαθαριστικό do), rounded down to the cent. -/
-def creditTaper (year : Nat) (kids : Nat) : Taper :=
-  if kids ≥ 5 then Taper.fixed (creditFull year kids)
-  else { full := creditFull year kids, start := eur 12000, num := 2, den := 100 }
+def creditTaper (year : Nat) (kids : Nat) (em : Bool := false) : Taper :=
+  if kids ≥ 5 then Taper.fixed (creditFull year kids em)
+  else { full := creditFull year kids em, start := eur 12000, num := 2, den := 100 }
 
 /-! ## Art. 11: dependent children -/
 

@@ -58,9 +58,19 @@ def cbhiMonth (m : Int) : Int := divR .down (50 * pos (m - payeMonth m - pension
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let tax := sumInts (c.adults.map fun a => perPeriod 12 payeMonth (pos a.wages))
-  let mat := if w5 then sumInts (c.adults.map fun a => perPeriod 12 maternityMonth (pos a.wages)) else 0
-  let cbhi := if w5 then sumInts (c.adults.map fun a => perPeriod 12 cbhiMonth (pos a.wages)) else 0
-  let pen := sumInts (c.adults.map fun a => perPeriod 12 pensionMonth (pos a.wages))
+  -- Law 003/2016 arts. 6-7: « salaire brut », « zéro point trois pour cent (0,3%) »;
+  -- Law 05/2015 art. 8 / P.O. 086/01 art. 1: equal pension shares, unchanged for 2025-2026.
+  -- Preserve fractional contributions until the annual integer output; monthly remittance
+  -- does not require discarding a fractional franc twelve times.
+  let mat := if w5 then sumInts (c.adults.map fun a => divR .down (30 * pos a.wages) BP) else 0
+  -- P.M.O. 105/03 art. 5 (2025), P.M.O. 001/03 (2026): same net-salary rate.
+  -- Retain pension/maternity fractions in the existing net-salary base as well.
+  let cbhi := if w5 then sumInts (c.adults.map fun a =>
+    let gross := pos a.wages
+    let paye := perPeriod 12 payeMonth gross
+    let netScaled := BP * (gross - paye) - (pensionEmployee + 30) * gross
+    divR .down (50 * pos netScaled) (BP * BP)) else 0
+  let pen := sumInts (c.adults.map fun a => divR .down (pensionEmployee * pos a.wages) BP)
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits (art. 12 annual tables) not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["investment and rental income not modelled"] else []) ++
