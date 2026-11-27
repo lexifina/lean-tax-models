@@ -94,12 +94,20 @@ def contributions (a : Adult) : Int × Int :=
   let w := a.wages / 12
   (12 * epfMonthly w a.age, divR .halfUp (12 * (socsoSen w a.age + eisSen w a.age)) 100)
 
+/-- One resident: (exact tax in BP ticks after s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5).
+ITA 1967 Sch. 1 Part I para. 1 ("For every ringgit of the first 5,000 ... 0 per cent; For every ringgit of the next
+15,000 ... 1 per cent; ...") charges exact sen without truncating each person's tax down to whole ringgit;
+household total is rounded once (.halfUp) to whole ringgit for integer Out. -/
+def personTicks (statutory : Int) (spouseNoIncome : Bool) (nChildren : Nat) (relief : Int := 0) : Int × Int :=
+  let ci := pos (statutory - individualRelief - (if spouseNoIncome then spouseRelief else 0) - childRelief * nChildren - relief)
+  let t := sched.ticks ci
+  let rb := if ci ≤ rebateLimit then rebate + (if spouseNoIncome then rebate else 0) else 0
+  (pos (t - rb * BP), ci)
+
 /-- One resident: (tax after the s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5). -/
 def person (statutory : Int) (spouseNoIncome : Bool) (nChildren : Nat) (relief : Int := 0) : Int × Int :=
-  let ci := pos (statutory - individualRelief - (if spouseNoIncome then spouseRelief else 0) - childRelief * nChildren - relief)
-  let t := sched.tax Rule.unitDown ci
-  let rb := if ci ≤ rebateLimit then rebate + (if spouseNoIncome then rebate else 0) else 0
-  (pos (t - rb), ci)
+  let (tk, ci) := personTicks statutory spouseNoIncome nChildren relief
+  (divR .halfUp tk BP, ci)
 
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
@@ -118,10 +126,10 @@ def out (c : Canon) : Out :=
     | none => 0
   let rs := (stats.zip idx).map fun (x, i) =>
     let spNo := c.married ∧ c.isCouple ∧ (stats.zip idx).all (fun (y, j) => j = i ∨ y ≤ 0) ∧ x > 0
-    person x spNo (if i = top then kids else 0) (reliefOf i)
+    personTicks x spNo (if i = top then kids else 0) (reliefOf i)
   let epf := sumInts (ctb.map (·.1))
   let socso := sumInts (ctb.map (·.2))
-  Out.make c "MY" "MYR" (sumInts (rs.map (·.1))) (employeeSocial := epf + socso)
+  Out.make c "MY" "MYR" (divR .halfUp (sumInts (rs.map (·.1))) BP) (employeeSocial := epf + socso)
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))), Out.d "epf" epf, Out.d "socsoEis" socso,
       Out.dStr "note" "child relief claimed by the higher earner; rental income taken as statutory (net) income"])
     (unsupported := (if c.adults.any (fun a => a.wages > 0) ∧ !w5 then ["EPF, SOCSO and EIS employee contributions and their reliefs (items 17, 20): contribution schedules not reached"] else []) ++
