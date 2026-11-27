@@ -50,7 +50,23 @@ structure Person where
   taxable : Int
   tax : Int
 
-def person (a : Adult) (smn : Option Int) (y : Nat := 2025) : Person :=
+/-- Ley 87-01 arts. 15, 18: monthly pension strictly below five national minimum salaries is exempt.
+Ordinary domestic contributory pension, twelve equal payments. SMN in cents: TSS Res. 01-2024 PRIMERO
+RD$19,352.50; Res. 01-2025 PRIMERO RD$21,674.80 from April 2025 and SEGUNDO RD$23,223.00 from February 2026.
+The full payment is taxable at or above the limit; this is no deduction from a larger pension. -/
+def taxablePension (amount : Int) (smn : Option Int) (y : Nat) : Int :=
+  let p := pos amount
+  match smn with
+  | some s => if p < 12 * 5 * s then 0 else p
+  | none =>
+    let months : Int := if y ≥ 2026 then 1 else 3
+    let firstSmn : Int := if y ≥ 2026 then 2167480 else 1935250
+    let laterSmn : Int := if y ≥ 2026 then 2322300 else 2167480
+    let firstPart := divR .down (p * months) 12
+    (if p * 100 < 12 * 5 * firstSmn then 0 else firstPart) +
+      (if p * 100 < 12 * 5 * laterSmn then 0 else p - firstPart)
+
+def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) : Person :=
   let w := pos a.wages
   let capS := match smn with | some s => 12 * 10 * s | none => (if y ≥ 2026 then 2771278 else 2531307)
   let capA := match smn with | some s => 12 * 20 * s | none => (if y ≥ 2026 then 5542556 else 5062614)
@@ -62,17 +78,21 @@ def person (a : Adult) (smn : Option Int) (y : Nat := 2025) : Person :=
   -- afiliados estarán exentas de todo impuesto o carga directa o indirecta." The own cotizaciones (SFS and
   -- SVDS/AFP) are therefore outside the renta gravable of the wage; self-employment income is not reduced (these
   -- contributions are computed on the wage only).
-  let taxable := (w - sfs - afp) + pos a.selfEmployment
+  let taxable := (w - sfs - afp) + pos a.selfEmployment + taxablePension a.pension smn y + pos gain
   { sfs := sfs, afp := afp, taxable := taxable, tax := printedTax taxable }
 
 def out (c : Canon) : Out :=
   let smn := c.int? "doSmn"
-  let ps := c.adults.map (fun a => person a smn c.year)
+  -- CT arts. 283(3), 284, 289, 296: aggregate ordinary realised gains are already net of adjusted fiscal cost.
+  -- Household totals follow the canonical split: half each for a couple, otherwise all to the sole adult.
+  let gain := pos c.capitalGains
+  let ps := c.adults.zipIdx.map (fun (a, i) => person a smn c.year
+    (if c.isCouple then (if i == 0 then half1 gain else half2 gain) else gain))
   let unsup :=
     (if smn.isNone then ["SDSS caps (10 and 20 SMN): annual sums of the monthly topes of TSS Res. 01-2024 and 01-2025, even monthly pay assumed (input doSmn overrides)"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
-      ["interest, dividends (withholding arts. 308, 306 bis), rents and gains not modelled"] else []) ++
-    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then
+      ["interest, dividends (withholding arts. 308, 306 bis), rents not modelled in the base PIT line"] else []) ++
+    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["Pension: ordinary domestic contributory pension in twelve equal monthly payments; Ley 87-01 arts. 15, 18 exemption tested at each period's national minimum salary; other pension regimes and health-premium deductions not modelled"] else [])
   Out.make c "DO" "DOP" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (fun p => p.sfs + p.afp)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "sfs" (sumInts (ps.map (·.sfs))),
       Out.d "afp" (sumInts (ps.map (·.afp))),

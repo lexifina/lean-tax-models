@@ -90,7 +90,9 @@ def out (c : Canon) : Out :=
   -- etCategoryBEligible confirms the individual is Category B (total turnover below 2,000,000),
   -- no excluded profession, no VAT registration and no net-income election; sales give that
   -- person's annual gross receipts from goods and services. etCategoryBFirstBandEligible remains
-  -- accepted for the first band only. One adult only; multiple-owner allocation is not modelled.
+  -- accepted for the first band only. With two adults the confirmation also states that the gross
+  -- sales belong to the sole adult with nonzero selfEmployment, and the other adult has no trade.
+  -- Multiple-trader allocation remains unsupported.
   -- Article 2(11), new art. 23(4), excludes this gross regime from the minimum tax.
   -- The rates apply from 8 July 2025 (art. 4(3)) and in 2026. Federal Negarit Gazette
   -- 1 September 2025, sha256
@@ -101,7 +103,8 @@ def out (c : Canon) : Out :=
   let bGross := (c.int? "etCategoryBGrossSales").getD (-1)
   let bGeneral := (c.bool? "etCategoryBEligible").getD false
   let bFirst := (c.bool? "etCategoryBFirstBandEligible").getD false && decide (bGross ≤ 100000)
-  let bEligible := (bGeneral || bFirst) && c.adults.length == 1 && decide (0 ≤ bGross ∧ bGross < 2000000)
+  let bSingleTaxpayer := c.adults.length == 1 || (c.adults.length == 2 && (c.adults.filter (fun a => a.selfEmployment != 0)).length == 1)
+  let bEligible := (bGeneral || bFirst) && bSingleTaxpayer && decide (0 ≤ bGross ∧ bGross < 2000000) -- 1395/2025 arts. 2(2), 2(15): individual taxpayer.
   let bRate := if bGross ≤ 100000 then 200 else if bGross ≤ 500000 then 300 else if bGross ≤ 1000000 then 500 else if bGross ≤ 1500000 then 700 else 900
   let busTax := if bEligible then divR .down (bRate * bGross) BP else sumInts (c.adults.map fun a => taxAnnual (pos a.selfEmployment)) -- 1395/2025 art. 2(15), new art. 50(2)-(3).
   let rentAlreadyNet := (c.bool? "etRentalIncomeIsNet").getD false

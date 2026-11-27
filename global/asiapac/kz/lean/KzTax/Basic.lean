@@ -1,4 +1,5 @@
 import TaxKernel.World
+import KzTax.OwnSocial
 
 /-!
 # Kazakhstan: individual income tax (Tax Code K1700000120, in force until 2025-12-31) with the mandatory pension
@@ -52,17 +53,17 @@ Art. 342(1) gives the deductions to the individual ("Физическое лиц
 So the 14 MRP a month (art. 346(1)(1), at most 168 MRP) is set once against the person's wages and IP income together,
 in the order of art. 342(5) (OPV, VOSMS, standard, large family). Before, the first tenge of wages brought the whole
 660 576 and a person with IP income only got none. -/
-def adultRow (a : Adult) (large : Bool) : Int × Int × Int :=
+def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) : Int × Int × Int :=
   let w := pos a.wages
   let opv := pct opvRate (min w opvCapYear)
   let vosms := pct vosmsRate (min w vosmsCapYear)
   let lf := if large then largeFamilyYear else 0
-  let base := pos (w + pos a.selfEmployment - opv - vosms - stdYear - lf)
+  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - stdYear - lf)
   (sched.tax Rule.unitHalfUp base, opv + vosms, base)
 
 def out (c : Canon) : Out :=
   let large := c.childrenUnder 18 ≥ 4
-  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0)
+  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let divTax := pct rate (pos (c.dividends - divExempt))
@@ -72,9 +73,9 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "10 % (TC art. 320); base less OPV 10 % and VOSMS 2 % and 14 MRP a month (art. 342, 346); MRP 3 932, MZP 85 000 (budget law 2025 art. 9)"])
-    (unsupported := (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
+    (unsupported := OwnSocial.notes c ++ (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
       ["OPV for people of pension age and the standard deduction at a second employer not modelled (one employer, under pension age)",
-       "self-employment taxed at 10 % on the given profit; special regimes (patent, simplified declaration) and IP contributions not modelled",
+       "self-employment taxed at 10 % on the given profit; ordinary IP medical payment deducted; special regimes and chosen own pension base not modelled",
        "interest assumed bank-deposit interest: excluded (art. 341(1)(2))",
        "pensions assumed age pensions: excluded (art. 341(1)(27))",
        "texts read, archived copy copies of adilet.zan.kz (the site serves scripts only)"])
@@ -85,9 +86,9 @@ theorem sched_progressive : sched.progressive = true := by decide
 
 /- 300 000 a month: OPV 360 000, VOSMS 72 000, base 3 600 000 - 432 000 - 660 576 = 2 507 424, tax 250 742. -/
 #guard (out { id := "k", adults := [{ wages := 3600000 }] }).incomeTax = 250742
-/- IP income 1 020 000 alone: base 1 020 000 - 660 576 = 359 424, tax 35 942 (was 102 000 without the deduction);
-   with wages 10 200: OPV 1 020, VOSMS 204, base 1 030 200 - 1 224 - 660 576 = 368 400, tax 36 840 (unchanged). -/
-#guard (out { id := "k", adults := [{ selfEmployment := 1020000 }] }).incomeTax = 35942
-#guard (out { id := "k", adults := [{ wages := 10200, selfEmployment := 1020000 }] }).incomeTax = 36840
+/- IP income 1 020 000 alone: base 1 020 000 - 71 400 - 660 576 = 288 024, tax 28 802 (was 102 000 without the deduction);
+   with wages 10 200: OPV 1 020, VOSMS 204, base 1 030 200 - 1 224 - 71 400 - 660 576 = 297 000, tax 29 700. -/
+#guard (out { id := "k", adults := [{ selfEmployment := 1020000 }] }).incomeTax = 28802
+#guard (out { id := "k", adults := [{ wages := 10200, selfEmployment := 1020000 }] }).incomeTax = 29700
 
 end KzTax

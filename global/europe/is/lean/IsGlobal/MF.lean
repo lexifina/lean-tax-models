@@ -160,13 +160,25 @@ def giftNotes (g : CanonGlobal) : List String :=
   ++ (if ts.any (fun t => strField t "kind" == "gift" && boolField (t.getObjValD "isGiftFacts") "advanceInheritance") then
     ["4300 advance inheritance: no ordinary gift income under 90/2003 7. gr. A 4. tölul.; inheritance tax without estate allowance is not computed here (14/2004 2. gr.)"] else [])
 
+/-- 90/2003 61. gr. 3. tölul.: "Sé tap á atvinnurekstri ... telst tekjuskattsstofn einungis
+tekjur skv. a-lið." A net trade loss does not reduce wages, pension or other non-business income.
+The original loss is retained in the global input; only its contribution to the current PIT base is zero. -/
+def foldLosses (c : Canon) : Canon :=
+  if c.adults.all (fun a => a.selfEmployment >= 0) then c else
+  let ads := c.adults.map fun a => { a with selfEmployment := pos a.selfEmployment }
+  let rawAds := (arrField c.raw "adults").toList.map fun a =>
+    if intField a "selfEmployment" < 0 then a.setObjVal! "selfEmployment" (toJson (0 : Int)) else a
+  { c with adults := ads, raw := c.raw.setObjVal! "adults" (Json.arr rawAds.toArray) }
+
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
-    route := fun g => foldGifts g (foldRecords [.interest, .dividend, .rent] g (m.route g)),
+    route := fun g => foldGifts g (foldLosses (foldRecords [.interest, .dividend, .rent] g (m.route g))),
     families := m.families.map (wrapCit m) ++ [family m],
     notes := m.notes ++ ["IS ordinary gifts: 90/2003 7. gr. A 4. tölul., 61., 66.-67. gr.; Lagasafn 156b (2025-09-01) / 158a (2026-10-01). Beinar gjafir í peningum eða öðrum verðmætum; Undanskildar eru þó tækifærisgjafir, enda sé verðmæti þeirra ekki meira en almennt gerist um slíkar gjafir."],
     unsupported := fun args g =>
-      ((m.unsupported args g).filter (fun s => !s.startsWith "4300 ordinary gifts are taxed as income")) ++ giftNotes g }
+      ((m.unsupported args g).filter (fun s => !s.startsWith "4300 ordinary gifts are taxed as income")) ++ giftNotes g
+      ++ (if g.household.adults.any (fun a => a.selfEmployment < 0) then
+        ["1100 current trade loss excluded from non-business income (90/2003 61. gr. 3. tölul.); ten-year loss carryforward requires balances and statutory continuity facts under 31. gr. 8. tölul., not computed"] else []) }
 
 
 -- base: IsGlobal.dated
