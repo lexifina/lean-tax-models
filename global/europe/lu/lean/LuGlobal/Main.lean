@@ -22,6 +22,8 @@ def earnedRecordCoverageNotes (g : TaxKernel.Global.CanonGlobal) : List String :
 /- Business disposals require the statutory asset classification and business-sale relief rules. -/
 def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++ earnedRecordCoverageNotes g ++
+      -- The2026 YearPlan drops Wealth.unsupported; preserve transfer scope and convention notices.
+      (if g.year == 2026 && !g.transfers.isEmpty then LuGlobal.Wealth.unsupported args g else []) ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
         ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
        else []) }

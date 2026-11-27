@@ -40,12 +40,49 @@ def spouseOnlyInheritanceScope (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && !g.transfers.isEmpty &&
   g.transfers.all (fun t => t.kind == .inheritance && t.relation == .spouse)
 
+/- National succession duty, both2025/2026: Loi13juin1984 art10(2)(b),
+"entre frères et soeurs, 6%"; Loi31janvier1921 art1 (remplacant Loi7aout1920 art22), "au delà ... ab intestat 15%".
+Loi1aout2001 art25/1984art9: whole-share tenths and1250/half-excess limit.
+Source/version/hash/conditions
+Q12 ordinary-case convention: one sibling transfer is the entire resident net estate;
+absent legalShareValue means its full legal share. Supplied legalShareValue takes precedence. -/
+def siblingSuccessionDue (value legalShare : Int) : Int :=
+  let v := pos value
+  let legal := min v (pos legalShare)
+  let increment := (successionSteps25.filter (fun r => r.1 < v)).foldl (fun acc r => max acc r.2) 0
+  let full := (legal * 6 + (v - legal) * 15) * (10 + increment) / 1000
+  if v ≤ 1250 then 0 else min full ((v - 1250) / 2)
+
+def siblingLegalShare (g : CanonGlobal) (value : Int) : Int :=
+  (g.raw.getObjValAs? Int "legalShareValue").toOption.getD value
+
+def siblingSuccessionScope (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity != .company && g.transfers.length == 1 &&
+  !boolField g.raw "estateRenunciation" &&
+  (g.raw.getObjValAs? Bool "singleResidentEstate").toOption != some false &&
+  ((g.raw.getObjVal? "estateRecipientCount").toOption.isNone ||
+    (g.raw.getObjValAs? Int "estateRecipientCount").toOption == some 1) &&
+  ((g.raw.getObjVal? "eventDate").toOption.isNone ||
+    (strField g.raw "eventDate").startsWith s!"{g.year}-") &&
+  g.transfers.all (fun t => t.kind == .inheritance && t.relation == .sibling && t.prior.isEmpty &&
+    t.statutoryValue >= 0 &&
+    ((g.raw.getObjVal? "netEstateValue").toOption.isNone ||
+      (g.raw.getObjValAs? Int "netEstateValue").toOption == some t.statutoryValue) &&
+    ((g.raw.getObjVal? "legalShareValue").toOption.isNone ||
+      ((g.raw.getObjValAs? Int "legalShareValue").toOption.isSome &&
+        siblingLegalShare g t.statutoryValue >= 0 && siblingLegalShare g t.statutoryValue <= t.statutoryValue)))
+
 def successionFamily25 : Family :=
   { name := "4300 Droits de succession (2025)", covers := [.estate],
     run := fun _ g _ => if successionScope25 g then g.transfers.map (fun t =>
       charge .estate "Droits de succession" t.statutoryValue id successionDue25
         (event := "inheritance 1")
         (statute := "Loi13juin1984 arts9,10(2e); Loi1aout2001 art25 (8bis): 15% ordinary rate and whole-share surcharge; single net resident estate"))
+      else if siblingSuccessionScope g then g.transfers.map (fun t =>
+        charge .estate "Droits de succession: transmission entre frère et soeur" t.statutoryValue id
+          (fun v => siblingSuccessionDue v (siblingLegalShare g v))
+          (event := "inheritance 1")
+          (statute := "Loi13juin1984 art10(2)(b):6% legal share; Loi31janvier1921 art1 (remplacant Loi7aout1920 art22):15% excess; Loi1aout2001 art25:whole-share surcharge; Loi1817 art24(4)/1984art9:1250 exemption and half-excess ceiling; ordinary resident net estate convention"))
       else if g.year == 2025 || g.year == 2026 then
         (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .inheritance && t.relation == .spouse)).map (fun (t, i) =>
           charge .estate "Droits de succession: transmission entre époux" t.statutoryValue id (fun _ => 0)
@@ -62,7 +99,11 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g) then ["4300 Inheritance and gift tax: not modelled (incomplete: not read)"] else [])
+  (if siblingSuccessionScope g then
+    ["4300 sibling inheritance: ordinary resident net estate convention; legalShareValue when supplied, otherwise entire received amount treated as the legal share of a sole sibling; deceased family, domicile, ownership division and valuation facts not computed"]
+   else if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g) then
+    ["4300 Inheritance and gift tax: not modelled (incomplete: recipient relationship, estate scope or gift registration conditions not computed)"]
+   else [])
 
 
 #guard successionDue25 1250 == 0
