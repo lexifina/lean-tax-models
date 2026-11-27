@@ -95,10 +95,10 @@ def out (args : List String) (c : Canon) : Out :=
   -- ν. 5162/2024 art. 18(7): “ισούται με το μηνιαίως χορηγούμενο ποσό του επιδόματος”.
   -- The canonical household represents a full-year A21 beneficiary; these instalments apply only in their stated year.
   -- Convention (`--oecd`, not statute): OECD Taxing Wages / TaxBEN models ongoing regular A21 schedule only (ν. 4512/2018 art. 214), excluding ad-hoc one-off instalments.
-  let ben := if args.contains "--oecd" then regularBen
-    else if year = 2022 then regularBen + 2 * (divR .down regularBen 8)
-    else if year = 2023 then regularBen + divR .down regularBen 8
-    else if year = 2024 || year = 2025 then regularBen + divR .down regularBen 8  -- ν. 5162/2024 art. 18(7) (2024); 2025 extra instalment same formula (EUROMOD ref 1890=1680+1680/8; OPEKA Dec 2025 post 6807)
+  let ben := if args.contains "--oecd" || args.contains "--euromod" then regularBen  -- EUROMOD models ongoing regular A21 only (ν. 4512/2018 art. 214), no ad-hoc instalments
+    else if year = 2022 then regularBen + 2 * (divR .down regularBen 8)  -- ν. 4917/2022 art. 54(5), ν. 4997/2022 art. 4(5)
+    else if year = 2023 then regularBen + divR .down regularBen 8  -- ν. 5072/2023 art. 118(8)
+    else if year = 2024 || year = 2025 then regularBen + divR .down regularBen 8  -- ν. 5162/2024 art. 18(7) (2024); ν. 5219/2025 (2025)
     else regularBen
   let detail : List (String × Json) :=
     [Out.d "taxableIncome_cents" (s (·.scaleBase)), Out.d "taxBeforeCredits_cents" (s (·.taxScale)),

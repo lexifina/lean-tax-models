@@ -114,7 +114,14 @@ private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : In
   let responsible := (plan.getObjValAs? Bool "responsibleOwnerOrOperator").toOption.getD false
   let verified := (plan.getObjValAs? Bool "verified").toOption.getD false
   let annualDays := (plan.getObjValAs? Nat "annualFishingDays").toOption.getD 0
-  let meetsDays := 130 ≤ days || (0 < days && responsible && verified && 130 ≤ annualDays && annualDays ≤ 366)
+  let coveredPlan := responsible && verified && 130 ≤ annualDays && annualDays ≤ 366
+  let boundary := (fishing.getObjVal? "soleFishingBoundary").toOption.getD Json.null
+  let verifiedSoleFishing := (boundary.getObjValAs? Bool "verifiedSoleFishing").toOption.getD false
+  let event := (boundary.getObjValAs? String "event").toOption.getD ""
+  let later := (boundary.getObjValAs? Bool "reasonableExpectationOfLaterQualification").toOption.getD false
+  let earlier := (boundary.getObjValAs? Bool "qualifiedInEarlierYears").toOption.getD false
+  let coveredBoundary := verifiedSoleFishing && ((event == "start" && later) || (event == "end" && earlier))
+  let meetsDays := 130 ≤ days || (0 < days && (coveredPlan || coveredBoundary))
   let netIncome := (fishing.getObjValAs? Int "netQualifyingBusinessIncome").toOption.getD 0
   if principal && days ≤ 365 && meetsDays && 0 < netIncome && netIncome ≤ businessIncome then
     fishingAllowance year netIncome else 0
@@ -139,9 +146,12 @@ def persons (c : Canon) : List PersonIn :=
     let raw := rawAdults[idx]?.getD Json.null
     let (nonTaxable, wageRate) := NoGlobal.InboundPosting.wageAssessment c.year a raw
     let taxableWages := a.wages - nonTaxable
+    let productLevyFishingPersonIncome := if c.year == 2025 || c.year == 2026 then
+      (raw.getObjValAs? Int "noProductLevyFishingPersonIncome").toOption.getD 0 else 0
     let wageOnly := a.pension == 0 && a.selfEmployment == 0
     let seafarer := if wageOnly then seafarerDeduction c.year taxableWages raw else 0
     { age := a.age, wages := taxableWages, pension := a.pension, business := a.selfEmployment,
+      productLevyFishingPersonIncome := productLevyFishingPersonIncome,
       taWageRateOverride := wageRate,
       nonTaxablePostingWages := nonTaxable,
       wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,

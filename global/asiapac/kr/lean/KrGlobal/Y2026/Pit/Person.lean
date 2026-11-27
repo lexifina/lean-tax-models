@@ -49,6 +49,8 @@ structure PersonIn where
   standard : Option Bool := none
   /-- the OECD's social-insurance convention (validation only) -/
   oecdSocial : Bool := false
+  /-- 국민건강보험법 §5② 피부양자 (직장가입자의 배우자 등, 지역보험료 부과 제외) -/
+  nhiDependent : Bool := false
   /-- tax year (2024 or 2025; tests round 2) -/
   year : Int := 2025
   deriving Repr, Inhabited
@@ -84,10 +86,11 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let finRaw := pos p.interest + pos p.dividends
   let other := nhiOtherIncome p.biz p.pension finRaw
   let empBase := nhiEmployeeOtherBase p.biz p.pension finRaw
-  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44② (2천만원 차감 후 비율배분·연금 50% 평가); 지역가입자: §71②·시행규칙 §44③
-  -- Y2026: the 2026 rates on other income (healthOnOther26Assessed, healthSelf26)
+  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44② (2천만원 차감 후 비율배분·연금 50% 평가); 지역가입자: §71②·시행규칙 §44③ (하한액 적용, 피부양자 제외)
+  -- Y2026: the 2026 rates on other income (healthOnOther26Assessed, healthSelfRegional2026)
   let soc := if p.wages > 0 then { soc0 with healthOther := (if p.year = 2026 then healthOnOther26Assessed empBase else healthOnOtherAssessed empBase) }
-    else { soc0 with health := (if p.year = 2026 then healthSelf26 other else healthSelf other) }
+    else if p.nhiDependent then { soc0 with health := 0 }
+    else { soc0 with health := (if p.year = 2026 then healthSelfRegional2026 other else if p.year = 2025 then healthSelfRegional2025 other else healthSelf other) }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages
   let ei := pos p.wages - ed

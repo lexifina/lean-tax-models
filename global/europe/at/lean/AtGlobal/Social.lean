@@ -129,10 +129,12 @@ def regularPay (w : Int) : Int := w * 12 / 14
 
 /-- ASVG § 51 Abs. 7 applies only for confirmed qualifying deferral months. This narrow
 full-year branch covers 12 equal regular payments within the ordinary monthly ceiling. -/
-def pensionDeferralEligible (g : CanonGlobal) (a : Adult) (i : Nat) (monthCap : Int) : Bool :=
+def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) (monthCap : Int) : Bool :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  let pay := (AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14)
+  let pay := clamp 12 14 pay
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-    boolField raw "atPensionDeferralFullYear" && (g.household.int? "atPayments").getD 14 == 12 &&
+    boolField raw "atPensionDeferralFullYear" && (g.household.int? "atPayments").getD 14 == 12 && pay == 12 &&
     14 * 55110 < 100 * a.wages && a.wages ≤ 12 * monthCap
 
 /-- Employer PV for 12 equal payments, half funded by pension insurance; cents rounded monthly. -/
@@ -142,10 +144,10 @@ def pensionDeferralEmployer (wages : Int) : Int :=
   divR .halfUp (12 * monthPart) 100
 
 /-- A requested deferral outside the narrow supported input is not silently treated as ordinary. -/
-def unsupportedDeferral (g : CanonGlobal) (monthCap : Int) : List String :=
+def unsupportedDeferral (args : List String) (g : CanonGlobal) (monthCap : Int) : List String :=
   if (g.household.adults.zipIdx).any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
-      !(pensionDeferralEligible g a i monthCap)) then
+      !(pensionDeferralEligible args g a i monthCap)) then
     ["ASVG § 51 Abs. 7: requested pension deferral outside the 12 equal regular-payment, full-insurance, below-ceiling scope is not computed"]
   else []
 
@@ -165,7 +167,7 @@ holds age constant: age60orabove denotes all months after the birthdaymonth.
 A birthday during the year needs monthly facts; no within-year proration
 is inferred. Other employer contributions and company age mix are unchanged. -/
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
-def householdCharges (g : CanonGlobal) : List Charge :=
+def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if a.wages * 100 ≤ 14 * 55110 then
@@ -176,7 +178,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name) && (g.year != 2025 || a.age <= 63 || c.name != c4.name) && (g.year != 2025 || a.age <= 63 || c.name != c3.name))).map fun (c, o, st) =>
-      let reduced := c.name == c1.name && pensionDeferralEligible g a i 6450
+      let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
       charge o c.name a.wages id (fun x => if reduced then pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
@@ -197,7 +199,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges args g ++ companyCharges g }]
 
 def absent : List Absent :=
   []
@@ -211,7 +213,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.adults.any (fun a => 0 < a.wages && a.wages * 100 ≤ 14 * 55110) then ["pay up to 14 x 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): FLAF excludes workers already aged60 throughout the modelled year. The statutory exemption starts the month after the60th birthday; within-year birthdays require monthly facts. Company age mix, disability relief and employer-wide small-payroll allowances remain uncomputed."] else [])
-  ++ unsupportedDeferral g 6450
+  ++ unsupportedDeferral args g 6450
 
 
 #guard c0.amount 50000 == 1890

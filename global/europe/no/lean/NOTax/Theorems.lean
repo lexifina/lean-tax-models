@@ -86,7 +86,7 @@ theorem taBase_wageEarner {w : Int} (hw : 0 ≤ w) : taBase (wageEarner w) = w :
   simp [taBase, taCoveredWages, wageEarner, pos]; omega
 
 theorem taRate_wageEarner {w : Int} (hw : 0 ≤ w) : taRateTicks (wageEarner w) = 770 * w := by
-  simp [taRateTicks, taRateFor, taCoveredWages, wageEarner, lowRateAge, pos, taMid, taLow, taHigh]; omega
+  simp [taRateTicks, taRateFor, taBusinessRateTicks, taCoveredWages, wageEarner, lowRateAge, pos, taMid, taLow, taHigh]; omega
 
 /-- In the phase-in band (99 650, 144 002] the employee's trygdeavgift is 25 % of the excess: its marginal rate is
 25 %, not 7.7 %. -/
@@ -208,7 +208,7 @@ theorem ta_soleTrader {s : Int} (h1 : 99650 < s) (h2 : s ≤ 176684) :
     taTicks (soleTrader s) = 2500 * (s - 99650) := by
   have hpi : taBase (soleTrader s) = s := by simp [taBase, taCoveredWages, soleTrader, pos]; omega
   have hr : taRateTicks (soleTrader s) = 1090 * s := by
-    simp [taRateTicks, taRateFor, taCoveredWages, soleTrader, lowRateAge, pos, taMid, taLow, taHigh]; omega
+    simp [taRateTicks, taRateFor, taBusinessRateTicks, taCoveredWages, soleTrader, lowRateAge, pos, taMid, taLow, taHigh]; omega
   unfold taTicks; rw [hpi, hr]; unfold taCapTicks taCapRate taFloor pos
   have hn : ¬ (s ≤ 99650) := by omega
   simp only [hn, ite_false]; omega
