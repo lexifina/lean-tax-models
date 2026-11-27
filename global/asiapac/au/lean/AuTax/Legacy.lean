@@ -49,6 +49,24 @@ def getArr (j : Json) (k : String) : Array Json :=
   | .ok (.arr a) => a
   | _ => #[]
 
+/-- FBTAA1986 s.5E(3)(a): only meals "not provided under a salary packaging arrangement"
+are excluded. s.135P(1): annual individual amount "more than $2,000"; (2): divide by
+"1 - Rate of tax". FBTAct s.6: "47%", hence gross-up 100/53 in both 2025 and 2026.
+The existing mealEntertainment input is the salary-packaged annual employee share.
+Derive only an ordinary employer's sole meal component; declared totals take priority.
+Held official PDF vol.2 C2024C00607 pp.35-36; source/hash in ownaub/report.md. -/
+def mealReportableC (h a : Json) : Option Int :=
+  let year := getI h "year" 2025
+  let meal := pos (getI a "mealEntertainment")
+  let ordinary := getS a "employerKind" == "" || getS a "employerKind" == "other"
+  let declared := match a.getObjVal? "reportableFringeBenefitsTotal" with
+    | .ok (.num _) => true
+    | _ => false
+  if (year == 2025 || year == 2026) && !declared && ordinary && meal > 2000 &&
+      getI a "packagedBenefits" == 0 && getI a "carBaseValue" == 0 && getI a "lafhaAllowance" == 0 then
+    some (meal * 10000 / 53)
+  else none
+
 /-- Equal split of a household total over `n` adults: the first gets the remainder. -/
 def share (total : Int) (n : Nat) (k : Nat) : Int :=
   if n ≤ 1 then total else
@@ -105,6 +123,11 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
         else none,
       capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",
       rental := share (getI j "rentalIncome") n k + getI a "rentalIncome",
+      -- ITAA1997s8-1(1)(a)/s6-5(2): shared costs follow the same declared equal
+      -- beneficial ownership as household interest; an adult amount is that adult's separate cost.
+      -- FY2024-25/FY2025-26; qualified amount excludes private/capital/exempt-income portions.
+      investmentLoanDeduction := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        share (pos (getI j "investmentLoanInterest")) n k + pos (getI a "investmentLoanInterest") else 0,
       gifts := share (getI j "charitable") n k + getI a "charitable",
       superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
       -- ITAA1997s295-160 item1: declared ordinary employer amount additional to cash wages.
@@ -116,6 +139,7 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
         | _ => false,
       medicarePrescribedPerson := getB a "medicarePrescribedPerson",
       reportableFringeBenefitsTotal := getI a "reportableFringeBenefitsTotal",
+      reportableFringeBenefitsC := mealReportableC j a,
       helpDebt := getB a "helpDebt", frankingRate := getI a "frankingRate" (getI j "frankingRate" 3000) : Person }
   { id := getS j "id", year := (getI j "year" 2025).toNat, persons := persons, married := getB j "married",
     children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat,
@@ -154,13 +178,13 @@ def unsupportedFor (h : Household) : List String :=
     ["excess concessional contributions (Div 291) personal assessment not modelled; ordinary fund tax includes all declared qualifying contributions"] else []) ++
   (if h.persons.any (fun p => p.pension > 0 && !p.taxedAccountBasedPension) then
     ["pension assessed as ordinary income; a qualifying taxed-fund account-based pension can be declared with taxedAccountBasedPension"] else []) ++
-  (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
+  (if h.persons.any (fun p => reportableFringeC p > 0) then
     ["declared reported fringe total used for MLS/HELP; family-benefit income uses separately declared adjusted total"] else []) ++
-  (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0 && p.adjustedFringeBenefitsTotal = 0) then
+  (if h.persons.any (fun p => reportableFringeC p > 0 && p.adjustedFringeBenefitsTotal = 0) then
     ["family-benefit adjusted fringe total not supplied; family-benefit income may be incomplete"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => p.adjustedFringeBenefitsTotal > 0) then
     ["adjusted fringe-benefit family-income component for this income year not read"] else []) ++
-  (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
+  (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => reportableFringeC p > 0) then
     ["reported fringe-benefit surcharge thresholds for this income year not read"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (·.medicarePrescribedPerson) then
     ["whole-year prescribed-person exemption for this income year not read"] else []) ++

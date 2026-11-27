@@ -3,7 +3,7 @@ import TaxKernel.Global2
 
 /-! France, 2025/2026: annual fire-insurance contract assessments.
 Official DILA XML, URLs, dated versions, hashes and complete conditions are in
-owners/FR/INSURANCE_SOURCES.md. CGI991 (2024-01-01 onward): "montant des sommes
+CGI991 (2024-01-01 onward): "montant des sommes
 stipulées au profit de l'assureur et de tous accessoires". The supplied amount
 is this tax-exclusive annual contractual base. Company activity does not identify
 an insurer: the existing insurerTaxable input and issuer role supply liability.
@@ -15,8 +15,10 @@ et exclusive à une activité industrielle, commerciale, artisanale ou agricole"
 LEGIARTI000051202426: "A 12 % ... usage professionnel ... autres ... risques
 agricoles"; its NOTA (LF2025 art113II) applies to "conventions dont l'échéance
 intervient à compter du 1er juillet 2025". Both 2026 versions retain these rates.
-Thus contractDueDate, not the document issue date or the rule year, selects the
-transition. After it, riskActivity separates agricultural from nonAgricultural.
+Thus the annual premium assessment due date selects the transition. The record
+date supplies it unless contractDueDate explicitly differs; an explicit override
+is retained, including refusals for unreadable values. After the transition,
+riskActivity separates agricultural from nonAgricultural.
 CGI1001 keeps nonexempt agricultural fire at7% and halves tariffs for risks in
 Mayotte (department-region). The class supplies the nonexempt risk classification;
 CGI995 special exemptions and CGI1000 foreign formal-use charges are not inferred.
@@ -65,7 +67,10 @@ def rate (r : Lean.Json) : Except String Int := do
   let cls := strField r "class"
   let ordinary ← if cls == "fire_general" then pure 3000
     else if cls == "fire_business_property" then do
-      let due ← optionalText r "contractDueDate" ""
+      -- CGI1001; LF2025 art113II: « conventions dont l'échéance intervient ».
+      -- An annual premium assessment record's date supplies its due date;
+      -- contractDueDate overrides it when the two dates differ.
+      let due ← optionalText r "contractDueDate" (strField r "date")
       if !calendarDate due then throw "contractDueDate is required for the CGI1001 transition"
       if due < "2023-12-31" || due >= "2027-01-01" then throw "contractDueDate is outside the read period"
       if due < "2025-07-01" then pure 700

@@ -86,6 +86,10 @@ structure Person where
   capitalGains : Int := 0
   /-- Net rent (negative: a rental loss, deductible against other income). -/
   rental : Int := 0
+  /-- ITAA1997s8-1(1)(a): "incurred in gaining or producing your assessable income".
+  The actual qualified borrowing cost incurred by this recipient, after all s8-1(2) exclusions.
+  It reduces that individual's assessable income without changing income ownership or franking credits. -/
+  investmentLoanDeduction : Int := 0
   /-- Gifts to deductible gift recipients (ITAA 1997 s. 30-15). -/
   gifts : Int := 0
   /-- Personal contributions to a complying super fund for which a deduction is claimed (ITAA 1997 s. 290-150),
@@ -107,6 +111,8 @@ structure Person where
   medicarePrescribedPerson : Bool := false
   /-- FBTAA1986 statutory annual reported grossed-up total; valuation/reporting eligibility already established. -/
   reportableFringeBenefitsTotal : Int := 0
+  /-- FBTAA ss.5E(3)(a),135P: derived salary-packaged meal total, preserving cents. -/
+  reportableFringeBenefitsC : Option Int := none
   helpDebt : Bool := false
   /-- Corporate tax rate at which the dividends are franked (bp): 3000 (listed companies) or 2500 (a base rate
   entity, ITRA s. 23(2); ITAA 1997 s. 202-60 corporate tax rate for imputation purposes). -/
@@ -185,7 +191,8 @@ def assessableC (p : Params) (x : Person) : Int :=
 (s. 26-55); a rental loss reduces other income (no quarantining in Australia). A tax loss is carried forward,
 so taxable income is at least nil. -/
 def taxableIncomeC (p : Params) (x : Person) : Int :=
-  let a := assessableC p x
+  -- ITAA1997s8-1(1)(a)/s4-15: general borrowing deduction belongs to this individual.
+  let a := assessableC p x - aud (pos x.investmentLoanDeduction)
   let ded := min (aud (pos x.gifts) + superDeductionC p x) (pos a)
   wholeDollars (pos (a - ded))
 
@@ -198,6 +205,9 @@ def reportableSuperC (p : Params) (x : Person) : Int := concessionalC p x
 /-- Common component of surcharge, family-benefit and HELP income tests: taxable income,
 reportable super contributions and net investment loss. Declared fringe totals enter the separate tests
 under ITAA1997 s.995-1, FA Act Sch3 cl2 and HESA s.154-5. Foreign income and FHSS releases are separate. -/
+def reportableFringeC (x : Person) : Int :=
+  pos (x.reportableFringeBenefitsC.getD (aud (pos x.reportableFringeBenefitsTotal)))
+
 def broadIncomeC (p : Params) (x : Person) : Int :=
   taxableIncomeC p x + reportableSuperC p x + netInvestmentLossC x
 
@@ -326,7 +336,7 @@ https://www.legislation.gov.au/C2004A03348/2025-01-01/2025-01-01/text/original/e
 SHA256 d075b7cffe3b5e63fb4a7c1ff00811c06a59621a485f2fa424ac28e0a31880b4.
 2026 copies and hashes: ownau/law_fetches.md. -/
 -- ITAA1997s295-160 item1 and ITRA1986s26(1)(a), both year keys:
--- "+ contributions for someone else" enter the ordinary low-tax fund component in full.
+-- "Contribution to provide *superannuation benefits for someone else" enters the ordinary low-tax fund component in full.
 def contribTaxC (p : Params) (x : Person) : Int :=
   pct (aud (pos x.superContrib + pos x.employerSuperContrib)) p.contribTaxRate
 

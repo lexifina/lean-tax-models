@@ -288,7 +288,8 @@ def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
   let persons := arr h "adults"
   (g.year == 2025 || g.year == 2026) && persons.length == 2 &&
     (!(flag h "married") || args.contains "--separate") && (arr h "children").isEmpty &&
-    !(args.contains "--32d6") && !(args.any fun arg => arg.startsWith "--kist=") &&
+    -- EStG §32d(6): with zero capital income (required below), the application is neutral.
+    !(args.any fun arg => arg.startsWith "--kist=") &&
     num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
     num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
     g.incomes.isEmpty && g.disposals.isEmpty && persons.all (fun a =>

@@ -76,12 +76,38 @@ def alDividendWht (rate : Int) : StateWht :=
         tests := [.inStates ["AL"], .treaty true], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain, round := wht.round }
 
+/-- NL-VE treaty art.10(1)-(3),(7), Protocol I; national Netherlands.
+Authentic English art.10(2): "shall not exceed 10 per cent of the gross amount".
+Protocol I: foreign-source income "exempt from tax in Venezuela" permits
+Netherlands taxation "as if the Convention had not come into effect".
+Official https://wetten.overheid.nl/BWBV0002844/1997-12-11, read2026-11-27,
+"Geldend van11-12-1997t/mheden": applies2025 and2026 unchanged.
+SHA256 2f9d994c262d40154e967e21a0eb7926303eb4ec09fa5e8e71b79309e85b89fa;
+original article/protocol, URL/version and conditions: ownnl/ve_treaty_law.json.
+Payment flag vePortfolioDividendTreatyEntitled declares a Dutch-resident payer,
+Venezuelan treaty-resident beneficial owner, ordinary portfolio dividend outside
+art.10(3), no effective connection with a Dutch PE/fixed base under art.10(7),
+and applicable relief after Protocol I (no foreign-source exemption there).
+The existing treaty flag separately declares treaty availability. This flag
+cannot classify a direct-company holding of25% or more; those and their
+Protocol VII tests, refund timing, and other payment kinds remain outside this
+portfolio rule. Unknown/false eligibility retains the domestic computation. -/
+def vePortfolioDividendWht : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1000, statute := "NL-VE treaty art.10(1)-(3),(7), ProtocolI: declared eligible portfolio dividend,10% gross ceiling; officialBWBV0002844/1997-12-11,inforce2025/2026; direct-company and foreign-source-exempt profiles excluded" },
+        tests := [.inStates ["VE"], .treaty true], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain, round := wht.round }
+
 def dividendCharges (g : CanonGlobal) : List Charge :=
   let cj := match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Lean.Json.null
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
     let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
     let x := paymentXOf g i
-    if optBoolField pj "treatyEntitled" == some true then
+    if (g.year == 2025 || g.year == 2026) &&
+        optBoolField pj "vePortfolioDividendTreatyEntitled" == some true &&
+        !(p.toCompany && p.stakeBp >= 2500) then
+      vePortfolioDividendWht.chargeOf p x i
+    else if optBoolField pj "treatyEntitled" == some true then
       let rate := if p.stakeBp >= 5000 && intField pj "capitalInvestedUsd" > 250000 then 0 else 500
       (alDividendWht rate).chargeOf p x i
     else (StateWht.ofWht wht).chargeOf p x i

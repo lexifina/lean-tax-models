@@ -236,13 +236,13 @@ def fringeSurcharges (p : Params) (h : Household) (isps : List Int) : List Int :
     let uncovered := h.persons.any fun x => !x.privateCover && !x.medicarePrescribedPerson
     (h.persons.zip isps).map fun (x, i) =>
       if uncovered && !x.medicarePrescribedPerson && i > aud p.mlsMarriedFloor then
-        pct (aud (pos x.reportableFringeBenefitsTotal)) r else 0
+        pct (reportableFringeC x) r else 0
   else
     ((List.range h.persons.length).zip (h.persons.zip isps)).map fun (k, x, i) =>
       if x.privateCover || x.medicarePrescribedPerson then 0 else
       let r := if k = 0 && kids > 0 then mlsRate p i (fam p.mlsT1) (fam p.mlsT2) (fam p.mlsT3)
         else mlsRate p i p.mlsT1 p.mlsT2 p.mlsT3
-      pct (aud (pos x.reportableFringeBenefitsTotal)) r
+      pct (reportableFringeC x) r
 
 /-! ## Everything -/
 
@@ -322,7 +322,7 @@ def compute (h : Household) : Result :=
   let levies := (h.persons.zip ordinaryLevies).map fun (x, l) => if x.medicarePrescribedPerson && (h.year = 2025 || h.year = 2026) then 0 else l
   -- ITAA1997 s.995-1/ATO: income for MLS purposes includes reportable fringe benefits.
   let isps := if h.year = 2025 || h.year = 2026 then
-    (h.persons.zip broad).map fun (x, b) => b + aud (pos x.reportableFringeBenefitsTotal) else broad
+    (h.persons.zip broad).map fun (x, b) => b + reportableFringeC x else broad
   let mls := (surcharges p h tis isps).zipWith (· + ·) (fringeSurcharges p h isps)
   let senior := seniorOffsetsC p h
   let rs := (h.persons.zip (tis.zip (levies.zip (mls.zip (broad.zip senior))))).map fun (x, ti, lv, ms, bi, so) =>
@@ -330,7 +330,7 @@ def compute (h : Household) : Result :=
     -- enters repayment income in both FY2024-25 and FY2025-26; native total is already reported.
     -- HESA2003s.154-5(1)(d): "the person's exempt foreign income"; s.154-5(4)-(5) qualified net declaration.
     let ri := bi + (if h.year = 2025 || h.year = 2026 then
-      aud (pos x.reportableFringeBenefitsTotal + pos x.exemptForeignIncome) else 0)
+      reportableFringeC x + aud (pos x.exemptForeignIncome) else 0)
     let ati := bi + (if h.year = 2025 || h.year = 2026 then
       aud (pos x.adjustedFringeBenefitsTotal + pos x.targetForeignIncome - pos x.deductibleChildMaintenance) else 0)
     let bt := personBasicTaxC p x ti -- ITRA1986s13/Sch11PartI; qualifiedminor2025/2026.

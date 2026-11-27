@@ -1,10 +1,11 @@
 import CaGlobal.Capital
 
-/-! Federal Canada and Ontario, 2025/2026: minimum tax on a declared ordinary return.
+/-! Federal Canada, Ontario and Alberta, 2025/2026: minimum tax on a declared ordinary return.
 Owner generator input: Official URLs, version dates,
 hashes, operative English and complete profile conditions: CA34_MINIMUM_TAX_REVIEW.md.
 `caOrdinaryMinimumReturn = true` declares one living individual, resident throughout
-the year in Ontario, an ordinary annual return (none of ITA127.55(a)/(c)), annual
+the year in the declared province (Ontario by default, or Alberta), with full provincial
+allocation, an ordinary annual return (none of ITA127.55(a)/(c)), annual
 CPP/EI employment and ordinary non-exempt capital gains only. All ordinary BPA,
 CEA and CPP/EI credits are claimed. There are no other income/deductions/credits,
 foreign tax, TOSI, LCGE, ABIL, reserves, gifts, resource/partnership adjustments,
@@ -40,6 +41,7 @@ def declared (g : CanonGlobal) : Bool := !neutral 20 (field g.raw "caOrdinaryMin
 def profile (g : CanonGlobal) : Bool :=
   let h := g.household
   let hr := field g.raw "household"
+  let province := strField hr "provinceDec31"
   let ar := (arrField hr "adults").toList.getD 0 .null
   let zeroFields := ["selfEmployment", "pension"]
   let zeroHouse := ["married", "cohabiting", "children", "interest", "dividends",
@@ -54,7 +56,9 @@ def profile (g : CanonGlobal) : Bool :=
     && zeroHouse.all (fun k => neutral 20 (field hr k))
     && (neutral 20 (field hr "capitalGains") || (field hr "capitalGains").getInt?.toOption == some h.capitalGains)
     && known ar ["age", "wages", "selfEmployment", "pension"]
-    && known hr ["id", "year", "adults", "capitalGains"]
+    -- APITA48(1): full Alberta allocation; Ontario19.2 applies to full Ontario allocation.
+    && (neutral 20 (field hr "provinceDec31") || province == "ON" || province == "AB")
+    && known hr ["id", "year", "adults", "capitalGains", "provinceDec31"]
     && known g.raw ["id", "schema", "year", "date", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
     && ((field g.raw "entity").getStr?.toOption == some "household" || neutral 20 (field g.raw "entity"))
     && g.incomes.isEmpty && g.disposals.all (fun d => !d.mainHome && d.gain >= 0)
@@ -89,6 +93,15 @@ def amounts (year : Nat) (person : Json) : Int × Int :=
   let extraSurtax := pos (surtax year (oldGross + basic) - integer person "onSurtaxCents")
   (fed, basic + extraSurtax)
 
+/-- Alberta PIT Act48(1), both 2025/2026: additional minimum tax "is 35% of the
+amount ... determined under subsection 120.2(3) ... without reference to paragraph (c)".
+Official https://kings-printer.alberta.ca/documents/Acts/A30.pdf, consolidation 2025-12-11,
+SHA256 2a293bbb636247e4f52de4376357cbebb334a7da5c163c4032efa50554d9eb62.
+ITA120.2(3)/127.51: the ordinary declared profile excludes foreign tax and carryovers;
+APITA48(2)-(6) allocation adjustments do not apply to declared full Alberta income.
+Quotes/conditions and both annual federal exemptions-/
+def albertaSupplement (federal : Int) : Int := divR .halfUp (35 * pos federal) 100
+
 def family (pit : List String → Canon → Json) : Family :=
   { name := "1100 minimum tax (declared ordinary return)", covers := [],
     run := fun args g _ =>
@@ -97,16 +110,22 @@ def family (pit : List String → Canon → Json) : Family :=
       let detail := field (pit args total) "detail"
       let person := (arrField detail "persons").toList.getD 0 .null
       let (fed, ontario) := amounts g.year person
+      let alberta := strField g.household.raw "provinceDec31" == "AB"
+      let provincial := if alberta then albertaSupplement fed else ontario
       if fed == 0 then [] else
       [flatCharge .pit "Federal minimum income tax supplement" (divR .halfUp fed 100)
         (statute := "ITA127.5/127.51/127.52(1)(d),(j)/127.531/127.55; declared ordinary resident return; CRA annual exemption"),
-       flatCharge .pit "Ontario minimum income tax supplement" (divR .halfUp ontario 100)
-        (level := .state)
-        (statute := "Ontario Taxation Act19.2(3.1),(4),(5),16,23; full Ontario allocation; declared ordinary return")] }
+       flatCharge .pit (if alberta then "Alberta minimum income tax supplement" else "Ontario minimum income tax supplement")
+        (divR .halfUp provincial 100) (level := .state)
+        (statute := if alberta then "Alberta Personal Income Tax Act48(1); ITA120.2(3), excluding(c); 35%; full Alberta allocation; declared ordinary return"
+          else "Ontario Taxation Act19.2(3.1),(4),(5),16,23; full Ontario allocation; declared ordinary return")] }
 
 def unsupported (g : CanonGlobal) : List String :=
   if !declared g then [] else
-  if profile g then ["minimum tax: declared ordinary individual Ontario return priced; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
+  if profile g then
+    if strField g.household.raw "provinceDec31" == "AB" then
+      ["minimum tax: declared ordinary individual Alberta return priced; full Alberta allocation; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
+    else ["minimum tax: declared ordinary individual Ontario return priced; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
   else ["minimum tax: declared ordinary-return profile invalid or outside implemented conditions; unpriced (incomplete); ordinary tax continues"]
 
 end CaGlobal.MinimumTax

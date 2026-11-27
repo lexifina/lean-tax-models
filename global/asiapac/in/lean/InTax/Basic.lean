@@ -258,10 +258,26 @@ def compute (literal : Bool) (c : Canon) : Out :=
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension, business := a.selfEmployment,
        other := investmentIncome i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+  /- Income-tax Act2025 s198(1)(b)-(c),(2),(3),(7), effective 1 April 2026:
+  "securities transaction tax ... been paid on acquisition and transfer";
+  "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%".
+  The canonical capitalGains input denotes domestic long-held listed shares.
+  Its ordinary case is a resident's exchange transaction with STT paid; no blanket
+  confirmation election is required. Nonstandard asset, holding-period, STT or
+  residence facts must be supplied; explicit incomplete facts stay unsupported.
+  Source and SHA256 are recorded beside listedTaxParts2026 above. The 2025 key
+  remains separate pending authentication of the amended 1961 Act s112A. -/
   let listedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
-    (match c.raw.getObjVal? "inListedShareLongTermCompleteFacts" with
-     | .ok (.bool true) => true
-     | _ => false)
+    boolField c.raw "inListedShareLongTermCompleteFacts" true &&
+    (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
+     | .ok k => k == "listedShares" | .error _ => true) &&
+    -- Act2025 s2(67),(101)(b): listed securities substitute "twelve months"; long-term exceeds it.
+    -- 13 is only a representative default for the canonical long-held input.
+    intField c.raw "capitalGainsHeldMonths" 13 > 12 &&
+    boolField c.raw "capitalGainsSttAcquisition" true &&
+    boolField c.raw "capitalGainsSttTransfer" true &&
+    boolField c.raw "resident" true &&
+    boolField ((arrField c.raw "adults").getD 0 Lean.Json.null) "resident" true
   let listedHandled := listedConfirmed && ps.all (fun p => (personListedNew2026 p c.capitalGains).isSome)
   let rs := ps.zipIdx.map fun (p, i) =>
     let aj := (arrField c.raw "adults").getD i Lean.Json.null

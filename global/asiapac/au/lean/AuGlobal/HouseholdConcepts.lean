@@ -340,7 +340,7 @@ Both2025/2026. A bare taxResident=false does not establish every extra condition
 def auEtpForeignSimple (g : CanonGlobal) (person : Json) : Bool :=
   let h := hhJ g
   let zeroFields := ["selfEmployment", "pension", "interest", "dividends", "capitalGains",
-    "rentalIncome", "charitable", "superContrib", "pensionContributions", "frankingCredit",
+    "rentalIncome", "charitable", "superContrib", "pensionContributions", "frankingCredit", "investmentLoanInterest",
     "wagesForWorkAbroad"]
   let zero (p : Json) := zeroFields.all (fun k => !has p k || auWholeAmount p k == some 0)
   auEtpSimple g person && flag person "nonResidentEtpOrdinary" &&
@@ -785,7 +785,13 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     taxable := fun h _ => num h "homeLoanInterest", acts := [] },
   { key := "investmentLoanInterest", who := .household, name := "Interest on money borrowed to earn assessable income",
     statute := "ITAA 1997 s. 8-1 (1) (deductible, also against other income); deducted from assessable income of every kind (s. 4-15: taxable income is assessable income less deductions; a net capital gain enters after the 50 % discount, s. 102-5); franked dividends not used as a base here (gross-up and offset, Div 207)",
-    taxable := fun h _ => num h "investmentLoanInterest", acts := [.deduct],
+    -- ITAA1997s8-1(1)(a): the individual who incurred the qualified cost gets the deduction.
+    -- 2025/2026 core assessment reads the equal-owner household shares and separate adult costs;
+    -- do not deduct the same amount again from adult0. Earlier-key rewrite is retained.
+    -- Official vol1 2025-01-01 PDF SHA77c9c65a8cc6afa543a6b7078ff71756b17b53b832358c4129ada504583c074e;
+    -- 2026-06-27 PDF SHA5a84cfa8adfc1d9f077cba047e875bbdaefc8a0225002db5fd748bc6d65fe108.
+    taxable := fun h _ => let y := if has h "year" then num h "year" else 2025
+      if y == 2025 || y == 2026 then 0 else num h "investmentLoanInterest", acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent", "interest", "incomes:interest", "capitalGains*5000"] },
   { key := "childInvestmentIncome", who := .child, name := "Unearned income of a minor",
     statute := "ITAA 1936 Div 6AA, s. 102AC (eligible income of a person under 18); Income Tax Rates Act 1986 Sch. 11",
