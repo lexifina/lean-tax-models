@@ -97,13 +97,21 @@ def homeRateBp (p : Int) : Int := if p ≤ 600000000 then 100 else if p > 900000
 def acqTax (p : Purchase) : Int :=
   let v := max p.price p.assessed
   if p.kind == .home then divR .down (homeRateBp v * v) BP else divR .down (400 * v) BP
-/-- 지방세특례제한법 art. 36-3 (1) 2: first home ≤ 12억: 취득세 less 200만원 (nil at most). -/
-def firstHomeRelief (p : Purchase) (t : Int) : Int :=
-  if p.kind == .home && p.firstHome && !p.nonResident && max p.price p.assessed ≤ 1200000000 then max 0 (t - 2000000) else t
+/-- 지방세특례제한법 제36조의3 제1항 제2호 (2025: 법률 제20632호, lsiSeq 268023, efYd 2025-01-01;
+2026: 법률 제21738호, lsiSeq 286607, 개정 2025-12-31):
+생애최초 주택(취득당시가액 12억원 이하) 취득세 200만원 감면(산출세액 200만원 이하 면제, 초과 시 200만원 공제).
+2025년 조문은 "본인 및 배우자"로 국적·거주자 제한이 없으며, 2026년 개정에서
+"본인(대한민국 국민으로 한정한다)" 및 "본인이 거주할 목적으로"가 추가됨. -/
+def firstHomeRelief (year : Nat) (p : Purchase) (t : Int) : Int :=
+  if p.kind == .home && p.firstHome && (year < 2026 || !p.nonResident) && max p.price p.assessed ≤ 1200000000 then max 0 (t - 2000000) else t
 def acqF : Family :=
   { name := "4400 취득세", covers := [.transactions],
     run := fun _ g _ => g.purchases.zipIdx.map fun (p, i) =>
-      charge .transactions "취득세" (max p.price p.assessed) id (fun _ => firstHomeRelief p (acqTax p)) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7-8; 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
+      charge .transactions "취득세" (max p.price p.assessed) id (fun _ => firstHomeRelief g.year p (acqTax p)) (event := s!"purchase {i + 1}") (level := .local)
+        (statute := if g.year < 2026 then
+          "지방세법 제11조 제1항 제7호·제8호; 지방세특례제한법 제36조의3 제1항 제2호 (2025 lsiSeq 268023: 생애최초 200만원 감면, 2025년 비거주자·국적 제한 없음)"
+        else
+          "지방세법 제11조 제1항 제7호·제8호; 지방세특례제한법 제36조의3 제1항 제2호 (2026 lsiSeq 286607: 생애최초 200만원 감면, 본인 대한민국 국민·거주 목적 한정)") }
 
 /-- 지방세법 제151조 제1항 제6호: 지방교육세 = 20 % of the 재산세 due (제112조 제1항 제2호 도시지역분 제외);
 one charge per propF 재산세 charge, same event. -/
@@ -165,9 +173,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard prop0.amount { kind := .home, value := 500000000 } == 570000
 #guard homeRateBp 750000000 == 200
 #guard acqTax { kind := .home, price := 500000000 } == 5000000
-#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 == 3000000
-#guard firstHomeRelief { kind := .home, price := 150000000, firstHome := true } 1500000 == 0
-#guard firstHomeRelief { kind := .home, price := 1300000000, firstHome := true } 39000000 == 39000000
+#guard firstHomeRelief 2025 { kind := .home, price := 500000000, firstHome := true } 5000000 == 3000000
+#guard firstHomeRelief 2025 { kind := .home, price := 150000000, firstHome := true } 1500000 == 0
+#guard firstHomeRelief 2025 { kind := .home, price := 1300000000, firstHome := true } 39000000 == 39000000
+#guard firstHomeRelief 2025 { kind := .home, price := 150000000, firstHome := true, nonResident := true } 1500000 == 0
+#guard firstHomeRelief 2026 { kind := .home, price := 150000000, firstHome := true, nonResident := true } 1500000 == 1500000
+#guard firstHomeRelief 2026 { kind := .home, price := 500000000, firstHome := true } 5000000 == 3000000
 -- one home, 시가표준액 5억: base 44 % = 2.2억; 120,000 + 7천만 x 0.2 % = 260,000
 #guard (oneHomeTax 500000000).amount { kind := .home, value := 500000000 } == 260000
 -- one home 2억: 43 % = 8,600만; 30,000 + 2,600만 x 0.1 % = 56,000

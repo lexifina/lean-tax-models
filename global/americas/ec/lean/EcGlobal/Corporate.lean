@@ -29,7 +29,9 @@ def families : List Family := [citF]
 def absent : List Absent :=
   []
 
-def notes : List String := []
+def notes : List String := [
+  "LRTI arts. 51.1–51.4 (SRI official LRTI consolidation, PDF metadata 2025-10-31; SHA-256 850ced1bc295596c2519dfdae69363f91a19c9e728b7d663e7ca631a064b4a32; https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf): controlled foreign company (CFC) rule. Conditions: nonresident company or nondomiciled permanent establishment (not modelled); resident Ecuador ultimate beneficiary with effective participation \"igual o mayor al 25%\" and related-party interests aggregated (not modelled); effective foreign tax \"inferior a un sesenta por ciento (60%) a la que corresponda en el Ecuador\" or unknown (not modelled); passive income, or specified commissions/intermediation/technical/administrative/consulting services sourced directly or indirectly in Ecuador (not modelled); income not attributed to an Ecuadorian permanent establishment (not modelled); attribution to the Ecuador-resident beneficiary by effective interest, included in the global return and taxed in the year earned independently of distributions, using the year-end participation (not modelled). This records rule presence only; no CFC computation is implemented. SRI page fetched 2026-11-27 links this consolidation; provision is unchanged for the 2026 key."
+] -- LRTI arts. 51.1–51.4; added by RO Suplemento 461, 20 Dec 2023.
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"

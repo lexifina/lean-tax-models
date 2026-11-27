@@ -490,17 +490,43 @@ def stockMonthUnsupported (y : Nat) (g : CanonGlobal) : List String :=
     else none
   overlap ++ invalid
 
-/- Lei 9.250/1995 art. 6º-A (Lei 15.270/2025), effective from January 2026:
-“por uma mesma pessoa jurídica a uma mesma pessoa física residente no Brasil
-em montante superior a R$ 50.000,00 ... em um mesmo mês” is withheld “à
-alíquota de 10% ... sobre o total”; § 1º forbids deductions and § 2º
-recalculates multiple same-month payments on their total. This input contract
-requires a complete payer/recipient/month series and post-2025 result facts;
-prior-result art. 6º-A § 3º cases remain uncomputed. Whole-BRL amounts. -/
+/- Lei 9.250/1995 art. 6º-A (Lei 15.270/2025, DOU 27.11.2025, art. 8º effects from 1.1.2026;
+official MJ copy https://dspace.mj.gov.br/bitstream/1/16356/1/LEI_PR_2025_15270.html,
+SHA-256 ed5d15afd498bffcd68aabab88337209247858ff0fee8f81e2207ed703a60c5d):
+caput: “por uma mesma pessoa jurídica a uma mesma pessoa física residente no Brasil em montante
+superior a R$ 50.000,00 (cinquenta mil reais) em um mesmo mês fica sujeito à retenção na fonte
+do Imposto sobre a Renda das Pessoas Físicas à alíquota de 10% (dez por cento) sobre o total”;
+§ 1º: “São vedadas quaisquer deduções da base de cálculo”; § 2º recalculates multiple same-month
+payments on their total; § 3º excludes lucros e dividendos meeting all three cumulative conditions:
+I - “relativos a resultados apurados até o ano-calendário de 2025”;
+II - “cuja distribuição tenha sido aprovada até 31 de dezembro de 2025”; e
+III - “exigíveis nos termos da legislação civil ou empresarial, desde que seu pagamento, crédito,
+emprego ou entrega ocorra nos termos originalmente previstos no ato de aprovação”.
+2025 remains exempt under Lei 9.249/1995 art. 10 and Lei 15.270/2025 art. 8º. Whole-BRL amounts. -/
 def dividendMonths (g : CanonGlobal) : List Json := arr (g.raw.getObjValD "brDividendPayerMonths")
 
+/-- Lei 9.250/1995 art. 6º-A § 3º I-III: all three cumulative conditions proven on the payment. -/
+def dividendPaymentPriorExempt (p : Json) : Bool :=
+  let ry := intField p "resultYear" (-1)
+  ry > 0 && ry ≤ 2025 && boolField p "resultYearConfirmed" &&
+    boolField p "distributionApprovedBy2025" &&
+    boolField p "legallyEnforceableOriginalTerms"
+
+/-- A payment's art. 6º-A § 3º status is established if resultYear = 2026 (not pre-2026),
+or resultYear <= 2025 with all three § 3º conditions proven, or resultYear <= 2025 with
+priorProfitExceptionEvaluated confirmed (so missing § 3º conditions are known not to hold). -/
+def dividendPaymentValid (month : String) (p : Json) : Bool :=
+  let ry := intField p "resultYear" (-1)
+  let priorOk := ry > 0 && ry ≤ 2025 &&
+    (dividendPaymentPriorExempt p || boolField p "priorProfitExceptionEvaluated")
+  intField p "amount" > 0 && boolField p "resultYearConfirmed" && (ry == 2026 || priorOk) &&
+    boolField p "paymentDateConfirmed" &&
+    (strField p "date").startsWith (month ++ "-") && (strField p "date").length == 10 &&
+    (["paid", "credited", "employed", "delivered"] : List String).contains (strField p "eventKind")
+
 def dividendMonthTotal (j : Json) : Int :=
-  isum ((arr (j.getObjValD "payments")).map fun p => pos (intField p "amount"))
+  isum ((arr (j.getObjValD "payments")).map fun p =>
+    if dividendPaymentPriorExempt p then 0 else pos (intField p "amount"))
 
 def dividendMonthValid (all : List Json) (j : Json) : Bool :=
   let month := strField j "month"
@@ -516,11 +542,10 @@ def dividendMonthValid (all : List Json) (j : Json) : Bool :=
     boolField j "payerLegalEntityConfirmed" && boolField j "payerResidentInBrazil" &&
     boolField j "recipientIndividualConfirmed" && boolField j "recipientResidentInBrazil" &&
     boolField j "recipientIsHouseholdMemberConfirmed" && boolField j "allPaymentsIncluded" &&
-    ps.all (fun p =>
-      intField p "amount" > 0 && intField p "resultYear" (-1) == 2026 &&
-      boolField p "resultYearConfirmed" && boolField p "paymentDateConfirmed" &&
-      (strField p "date").startsWith (month ++ "-") && (strField p "date").length == 10 &&
-      (["paid", "credited", "employed", "delivered"] : List String).contains (strField p "eventKind"))
+    ps.all (dividendPaymentValid month)
+
+def dividendMonthTax (total : Int) : Int :=
+  if total ≤ 50000 then 0 else bp total 1000
 
 def dividendMonthF : Family :=
   { name := "1100 IRRF resident dividends, complete payer-month (2026 optional input)", covers := [],
@@ -532,7 +557,7 @@ def dividendMonthF : Family :=
         if !dividendMonthValid groups j || total ≤ 50000 then [] else
         [charge .pit "IRRF, dividendos residentes, payer-month" total id (fun x => bp x 1000)
           (event := s!"payer-month {i + 1}")
-          (statute := "Lei 9.250/1995 art. 6º-A caput, §§ 1º-2º (Lei 15.270/2025): same payer and resident individual in one 2026 month above R$ 50,000; 10 % on the full monthly sum, no deductions; stated post-2025 result facts exclude § 3º exception")] }
+          (statute := "Lei 9.250/1995 art. 6º-A caput, §§ 1º-3º (Lei 15.270/2025): same payer and resident individual in one 2026 month above R$ 50,000; 10 % on the full taxable monthly sum, no deductions; art. 6º-A § 3º I-III historical-profit exception applied only where all three conditions are proven")] }
 
 def families (pitOf : List String → Canon → Int) (y : Nat) : List Family :=
   [icmsF y, plrF pitOf y, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y, ruralInsuranceRecordF, BrGlobal.Social.contractorF, financialEmployerF, stockMonthF y] ++
@@ -575,5 +600,9 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard presumedBase 2025 1000000 3200 false == 320000
 #guard presumedBase 2026 6000000 3200 false == 1920000 + 32000
 #guard itcmdBase (Json.mkObj [("value", toJson (1000000 : Int)), ("assetKind", "unlistedShares"), ("bookValue", toJson (200000 : Int))]) == 200000
+-- Lei 9.250/1995 art. 6º-A boundaries: R$ 50,000 exempt; R$ 50,001 -> 10 % on full sum (R$ 5,000); § 3º I-III exempt only with all 3 conditions
+#guard dividendMonthTax 50000 == 0 && dividendMonthTax 50001 == 5000
+#guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("legallyEnforceableOriginalTerms", toJson true)]) == true
+#guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("legallyEnforceableOriginalTerms", toJson false)]) == false
 
 end BrGlobal.Cover

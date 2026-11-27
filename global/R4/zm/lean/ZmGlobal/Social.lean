@@ -82,10 +82,10 @@ def sdlJ (s : String) : CanonGlobal :=
 #guard ((sdl.run [] sdlT []).map (·.due)) == [5000]
 #guard ((sdl.run [] sdlTBelow []).map (·.due)) == []
 #guard ((sdl.run [] sdlTAt []).map (·.due)) == [1000]
-#guard ((sdl.run [] (sdlJ "{"id":"h1","household":{"id":"h1","adults":[{"age":40,"wages":200000,"employerTurnover":799999}]}}") []).map (·.due)) == []
-#guard ((sdl.run [] (sdlJ "{"id":"h2","household":{"id":"h2","adults":[{"age":40,"wages":200000,"employerTurnover":800000}]}}") []).map (·.due)) == [1000]
-#guard ((sdl.run [] (sdlJ "{"id":"h3","household":{"id":"h3","adults":[{"age":40,"wages":200000}]}}") []).map (·.due)) == [1000]
-#guard ((sdl.run [] (sdlJ "{"id":"h4","household":{"id":"h4","adults":[{"age":40,"wages":200000,"employerTurnover":500000},{"age":38,"wages":200000,"employerTurnover":1000000}]}}") []).map (fun c => (c.event, c.due))) == [("adult 2", 1000)]
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h1\",\"household\":{\"id\":\"h1\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":799999}]}}") []).map (·.due)) == []
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h2\",\"household\":{\"id\":\"h2\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":800000}]}}") []).map (·.due)) == [1000]
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h3\",\"household\":{\"id\":\"h3\",\"adults\":[{\"age\":40,\"wages\":200000}]}}") []).map (·.due)) == [1000]
+#guard ((sdl.run [] (sdlJ "{\"id\":\"h4\",\"household\":{\"id\":\"h4\",\"adults\":[{\"age\":40,\"wages\":200000,\"employerTurnover\":500000},{\"age\":38,\"wages\":200000,\"employerTurnover\":1000000}]}}") []).map (fun c => (c.event, c.due))) == [("adult 2", 1000)]
 
 def nhima : Family :=
   zmPayrollCapFamily .sscEmployer "National Health Insurance contribution, employer share (1 % of basic salary)" 100 (-1) "National Health Insurance Act No. 2 of 2018; National Health Insurance (General) Regulations, S.I. No. 63 of 2019, reg. 9 (read: contribution 'at the rates set out in the Third Schedule'; the Third Schedule page is missing from the only copies reached, both truncated at 1 MiB); rate from NHIMA 'Registration steps' quoting the Third Schedule (copy of 2021-09-18, 'Basic Pay 1% Employee Contribution 1% Employer Contribution'); official secondary" (level := .social)

@@ -46,7 +46,7 @@ def plan : YearPlan :=
     absent := GdGlobal.Property.absent,
     notes := ["GD 2026: kernel 2.10.0 dated model; family statuses in GdGlobal/Y2026/Model.lean", "GD 2026: OECD 4200 net-wealth and 4300 estate/gift tax status has not been established from the held law; treatment not computed"],
     keepUnsupported := false,
-    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g }
+    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g ++ GdGlobal.Corporate.swissRoyaltyStatus g }
 
 def model : GlobalModel := GdGlobal.model.forYear plan
 
