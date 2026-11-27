@@ -51,6 +51,10 @@ structure PersonIn where
   nhiDependent : Bool := false
   /-- When stacking incremental 종합소득세 on rental income (`KrGlobal/MF.lean`), suppress uncharged regional NPS deduction (소득세법 §51의3) -/
   noSelfPension : Bool := false
+  /-- 국민건강보험법 시행령 §9①: 1개월 소정근로시간 60시간 미만 단시간근로자 (직장가입자 제외, 지역가입자 적용) -/
+  partTimeUnder60 : Bool := false
+  /-- 고용보험법 §10② 괄호: 65세 전부터 피보험자격을 유지하고 계속 고용된 경우 -/
+  hiredBefore65 : Bool := false
   /-- tax year (2024 or 2025; tests round 2) -/
   year : Int := 2025
   deriving Repr, Inhabited
@@ -85,11 +89,13 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let soc0 := if p.oecdSocial ∧ p.wages > 0 then socialOecd p.age p.wages p.year
     else social p.age p.wages (if p.noSelfPension then 0 else p.biz) p.year
   let finRaw := pos p.interest + pos p.dividends
-  let other := nhiOtherIncome p.biz p.pension finRaw
-  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44② (2천만원 차감 후 비율배분·연금 50% 평가); 지역가입자: §71②·시행규칙 §44③ (하한액 적용, 피부양자 제외)
-  let soc := if p.wages > 0 then { soc0 with healthOther := healthOnOtherAssessed (nhiEmployeeOtherBase p.biz p.pension finRaw) }
-    else if p.nhiDependent then { soc0 with health := 0 }
-    else { soc0 with health := if p.year = 2025 then healthSelfRegional2025 other else healthSelf other }
+  let workplace := p.wages > 0 && (!p.partTimeUnder60 || p.oecdSocial)
+  let emp0 := if !p.oecdSocial && eiExempt65 p.year p.age p.hiredBefore65 then 0 else soc0.employment
+  let regBase := nhiRegionalIncome p.wages p.biz p.pension finRaw
+  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·시행규칙 §44②-③; 고용보험법 §10②
+  let soc := if workplace then { soc0 with employment := emp0, healthOther := healthOnOtherAssessed (nhiEmployeeOtherBase p.biz p.pension finRaw) }
+    else if p.nhiDependent then { soc0 with health := 0, ltc := 0, employment := emp0 }
+    else { soc0 with health := (if p.year = 2025 then healthSelfRegional2025 regBase else healthSelf regBase), ltc := 0, employment := emp0 }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages
   let ei := pos p.wages - ed
@@ -107,7 +113,8 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let personal := min (basicDed * nDep + extra) total
   -- §51의3 연금보험료공제 (employee or 지역 contribution), §52 특별소득공제 (employee insurance), unless standard
   let ppd := soc.pension
-  let spd := if std then 0 else min (soc.special employee) ei
+  -- 소득세법 §52①: 직장가입자 건강·장기요양 및 근로자 부담 고용보험료만 근로소득금액에서 공제 (지역가입자 건강보험료 제외)
+  let spd := if std then 0 else min (soc.special workplace + if employee && !workplace then soc.employment else 0) ei
   let ded := min (personal + ppd + spd) total
   let taxable := pos (total - ded)
   -- §55, §62

@@ -26,15 +26,38 @@ def healthEmployer2025 (b : Int) : Int := min (divR .down (3545 * pos b) 100000)
 /-- 2025 employer 장기요양보험료 (노인장기요양보험법 §9①, 시행령 §4: 건강보험료 × 0.9182 % / 7.09 %). -/
 def ltcEmployer2025 (b : Int) : Int := divR .down (9182 * healthEmployer2025 b) 70900
 
+def adultMonthlyHours (g : CanonGlobal) (k : Nat) : Option Int :=
+  let optInt (j : Lean.Json) (key : String) : Option Int :=
+    match j.getObjVal? key with | .ok (.num n) => some (numToInt n) | _ => none
+  let rawA := (arrField g.household.raw "adults").getD k Lean.Json.null
+  match optInt rawA "monthlyHours" with
+  | some h => some h
+  | none => match optInt g.household.raw "monthlyHours" with
+    | some h => some h
+    | none => optInt g.raw "monthlyHours"
+
+def adultHiredBefore65 (g : CanonGlobal) (k : Nat) : Bool :=
+  let rawA := (arrField g.household.raw "adults").getD k Lean.Json.null
+  boolField rawA "hiredBefore65" || boolField g.household.raw "hiredBefore65" || boolField g.raw "hiredBefore65"
+
+def isWorkplaceHealth (g : CanonGlobal) (a : Adult) (k : Nat) : Bool :=
+  let isOecd := g.household.str? "krConvention" == some "oecd"
+  let hasMp := intField g.raw "krMonthlyPay" > 0 || intField g.household.raw "krMonthlyPay" > 0
+  a.wages > 0 && (isOecd || !KrTax.isPartTimeUnder60 (g.year : Int) a.wages (adultMonthlyHours g k) hasMp)
+
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
-      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "건강보험 (employer 3.545 %)" a.wages pos healthEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "국민건강보험법 §§69⑥, 76①; 시행령 §§32, 44① (7.09 %); 보건복지부고시 제2024-289호 제2조 제1호 (상한 9,008,340원/월)"))
+      let isOecd := g.household.str? "krConvention" == some "oecd"
+      ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth g a k).map fun (a, k) =>
+        charge .sscEmployer "건강보험 (employer 3.545 %)" a.wages pos healthEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "국민건강보험법 §§69⑥, 76①; 시행령 §§9①, 32, 44① (7.09 %, 60시간 미만 제외); 보건복지부고시 제2024-289호 제2조 제1호 (상한 9,008,340원/월)"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth g a k).map fun (a, k) =>
+        charge .sscEmployer "장기요양보험 (employer 0.4591 %)" a.wages pos ltcEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "노인장기요양보험법 §9①, 시행령 §4 (건강보험료 × 0.9182 % / 7.09 %); 국민건강보험법 §69⑥ 상한·시행령 §9①"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "장기요양보험 (employer 0.4591 %)" a.wages pos ltcEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "노인장기요양보험법 §9①, 시행령 §4 (건강보험료 × 0.9182 % / 7.09 %); 국민건강보험법 §69⑥ 상한"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "고용보험 (employer 1.15 %)" a.wages pos (fun b => divR .down (115 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험료징수법 art. 14 (0.9 % + 0.25 %)")) }
+        if !isOecd && KrTax.eiExempt65 (g.year : Int) a.age (adultHiredBefore65 g k) then
+          charge .sscEmployer "고용보험 고용안정·직업능력개발사업 (employer 0.25 %)" a.wages pos (fun b => divR .down (25 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험법 §10② (65세 이후 고용 실업급여 면제); 고용보험료징수법 시행령 §12①1가 (0.25 %)")
+        else
+          charge .sscEmployer "고용보험 (employer 1.15 %)" a.wages pos (fun b => divR .down (115 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험료징수법 art. 14 (0.9 % + 0.25 %)")) }
 
 /-- 지방세법 art. 84-3 (1), 84-4: 0.5 % of the payroll when the monthly average exceeds 1.8억 (threshold, not allowance). -/
 def jumin (bill : Int) : Int := if bill ≤ 12 * 180000000 then 0 else divR .down (50 * bill) BP

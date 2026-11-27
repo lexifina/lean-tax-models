@@ -102,21 +102,34 @@ def nhisEmployee : Family :=
 /-- 2026 employer (2200) health and LTC charges. When `krMonthlyPay` is supplied, uses the monthly-basis
     formula clamped to [nhisMinMonthly, nhisMaxMonthly] (§69⑥, 시행령 §32, 보건복지부고시 제2025-222호).
     Falls back to annual-wages calculation otherwise. -/
+def isWorkplaceHealth26 (g : CanonGlobal) (a : Adult) (k : Nat) : Bool :=
+  let mp := intField g.raw "krMonthlyPay"
+  if mp > 0 then a.wages > 0
+  else
+    let isOecd := g.household.str? "krConvention" == some "oecd"
+    let optInt (j : Lean.Json) (key : String) : Option Int :=
+      match j.getObjVal? key with | .ok (.num n) => some (numToInt n) | _ => none
+    let rawA := (arrField g.household.raw "adults").getD k Lean.Json.null
+    let mh := match optInt rawA "monthlyHours" with
+      | some h => some h
+      | none => match optInt g.household.raw "monthlyHours" with | some h => some h | none => optInt g.raw "monthlyHours"
+    a.wages > 0 && (isOecd || !KrTax.isPartTimeUnder60 2026 a.wages mh false)
+
 def social : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
-      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+      ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth26 g a k).map fun (a, k) =>
         let mp := intField g.raw "krMonthlyPay"
         let due := if mp > 0 then nhisAnnualHealth (nhisBasis g a.wages) else health a.wages
         flatCharge .sscEmployer "건강보험 (employer 3.595 %)" due
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-          (statute := "국민건강보험법 art. 76①; 시행령 제44조 ① as amended 2025-12-23 (7.19 %, half each); §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2·3조 (보수월액 280,500–127,725,730원)"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+          (statute := "국민건강보험법 art. 76①; 시행령 제9조①·제44조① as amended 2025-12-23 (7.19 %, half each, 60시간 미만 제외); §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2·3조 (보수월액 280,500–127,725,730원)"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth26 g a k).map fun (a, k) =>
         let mp := intField g.raw "krMonthlyPay"
         let due := if mp > 0 then nhisAnnualLtc (nhisBasis g a.wages) else ltc a.wages
         flatCharge .sscEmployer "장기요양보험 (employer 0.4724 %)" due
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-          (statute := "노인장기요양보험법 art. 9①; 시행령 제4조 (건강보험료 × 0.9448 % / 7.19 %, 2026, half each); 국민건강보험법 §69⑥, 보건복지부고시 제2025-222호 보수월액 280,500–127,725,730원")) }
+          (statute := "노인장기요양보험법 art. 9①; 시행령 제4조 (건강보험료 × 0.9448 % / 7.19 %, 2026, half each); 국민건강보험법 §69⑥·시행령 §9①, 보건복지부고시 제2025-222호 보수월액 280,500–127,725,730원")) }
 
 def families : List Family := [consumption]
 def socialFamilies : List Family := [social]

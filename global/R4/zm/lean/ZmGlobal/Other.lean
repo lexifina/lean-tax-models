@@ -355,9 +355,99 @@ private def vehExcT (s : String) : CanonGlobal :=
 #guard ((vehicleExcise.run [] (vehExcT "{\"id\":\"ve7\",\"year\":2025,\"household\":{\"id\":\"ve7\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"bus\",\"seats\":30,\"value\":400000,\"registeredThisYear\":true}]}") []).map (·.due)) == [0]
 #guard ((vehicleExcise.run [] carbonT0 []).map (·.due)) == []
 
+/-! ### Surtax on imported motor vehicles older than 5 years (Customs and Excise Act Cap. 322 s. 77 (1) (a), (2) & Fourth Schedule Part II (B), 2025 & 2026)
+
+* Customs and Excise (Amendment) Act No. 18 of 2015 ss. 4 & 13 App. III (
+  sha256 `5b5ffc4951a998bbe9ff4c371a7430319a5c4115d46e92f5abc12bbb57ccc664`, pp. 429 & 441):
+  - s. 77 (1) (a): `"There shall be charged, levied, collected, and paid a surtax at the rates specified in the surtax tariff set out in the Fourth Schedule in respect of— (a) goods which are imported into, manufactured or produced in Zambia"`
+  - s. 77 (2): `"Subject to paragraph (a) of subsection (1), a surtax is payable on every motor vehicle older than five years."`
+  - Fourth Schedule Part II (B) (App. III p. 441; updated to HS 2022 subheadings and confirmed verbatim in ZRA 2026 Customs Tariff Book
+    pp. 540-541, citing `"Act No. 18 of 2015"`): flat **K2,000** per vehicle (`No.`)
+    on headings `8701.21-8701.29` (road tractors for semi-trailers, including electric propulsion `8701.24.00`), `8702` (buses >=10 persons),
+    `8703` (motor cars), `8704` (goods vehicles), `8705` (special purpose motor vehicles), and `8711` (motorcycles/mopeds).
+  - Unchanged across 2025 and 2026 (no amendment in Acts 11/2025 or 18/2025). Unlike carbon emission surtax under s. 77 (1) (b),
+    s. 77 (2) does NOT exempt electric or non-pollutant motor vehicles. -/
+
+def usedVehicleSurtaxStatute : String :=
+  "Customs and Excise Act Cap. 322 s. 77 (1) (a), (2) & Fourth Schedule Part II (B) as enacted by Act No. 18 of 2015 ss. 4 & 13 App. III (confirmed unchanged 2025 & 2026 in ZRA 2026 Customs Tariff Book pp. 540-541): K2,000 flat surtax on every imported motor vehicle older than 5 years (headings 8701.2x, 8702, 8703, 8704, 8705, 8711)"
+
+private def usedVehicleSurtaxKinds : List String :=
+  ["", "car", "van", "truck", "bus", "motorcycle", "taxi", "tractor", "special"]
+
+private def usedVehicleRecords (g : CanonGlobal) : List (Lean.Json × String × String) :=
+  let fromAssets :=
+    ((arrField g.raw "assets").toList.zipIdx.filter fun (j, _) => strField j "kind" == "vehicle").map fun (j, i) =>
+      (j, s!"asset {i + 1}", strField j "vehicleKind")
+  let fromCompany :=
+    if g.entity == .company then
+      let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
+      (arrField cj "vehicles").toList.zipIdx.map fun (j, k) =>
+        let vk := strField j "vehicleKind"
+        (j, s!"company vehicle {k + 1}", if vk == "" then strField j "kind" else vk)
+    else []
+  fromAssets ++ fromCompany
+
+private def usedVehicleAge? (g : CanonGlobal) (j : Lean.Json) : Option Int :=
+  let yr : Int := if g.year > 0 then g.year else 2025
+  let ay := intField j "ageYears" (-1)
+  if 0 ≤ ay then some ay
+  else
+    let my := intField j "manufactureYear" 0
+    if 0 < my then some (yr - my)
+    else
+      let fry := intField j "firstRegYear" 0
+      if 0 < fry then some (yr - fry)
+      else none
+
+def usedVehicleSurtaxCharges (g : CanonGlobal) : List Charge :=
+  (usedVehicleRecords g).zipIdx.filterMap fun ((j, src, vk), k) =>
+    let isImp := boolField j "imported" false || boolField j "importedThisYear" false
+    if !isImp || !(usedVehicleSurtaxKinds.contains vk) then none
+    else
+      match usedVehicleAge? g j with
+      | some age =>
+        if 5 < age then
+          some (flatCharge .goodsOther
+            "Surtax on imported motor vehicles older than 5 years (Fourth Schedule Part II (B))"
+            2000 (base := 1) (event := s!"vehicle {k + 1} ({src})") (bearer := .entity)
+            (statute := usedVehicleSurtaxStatute))
+        else none
+      | none => none
+
+def usedVehicleSurtaxNotes (g : CanonGlobal) : List String :=
+  (usedVehicleRecords g).zipIdx.filterMap fun ((j, src, vk), k) =>
+    let isImp := boolField j "imported" false || boolField j "importedThisYear" false
+    if !isImp || !(usedVehicleSurtaxKinds.contains vk) then none
+    else
+      match usedVehicleAge? g j with
+      | some _ => none
+      | none =>
+        some s!"5120 Surtax on imported motor vehicles older than 5 years (Fourth Schedule Part II (B)): vehicle {k + 1} ({src}, {if vk == "" then "car" else vk}): ageYears / manufactureYear / firstRegYear not given (incomplete)"
+
+def usedVehicleSurtax : Family :=
+  { name := "5120 Surtax on imported motor vehicles older than 5 years (Fourth Schedule Part II (B))",
+    covers := [],
+    run := fun _ g _ => usedVehicleSurtaxCharges g }
+
+-- Fix 73 guards: Fourth Schedule Part II (B) surtax on imported motor vehicles older than 5 years (Act 18/2015 ss. 4 & 13 App. III)
+-- Age boundary: age == 5 -> 0 (not older than 5 years); age == 6 -> K2,000
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv1","year":2025,"household":{"id":"uv1","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"ageYears":5}]}") []).map (·.due)) == []
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv2","year":2025,"household":{"id":"uv2","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"ageYears":6}]}") []).map (·.due)) == [2000]
+-- Year boundary (2025 vs 2026) on a 2020-manufactured car: age 5 in 2025 (0) -> age 6 in 2026 (K2,000)
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv3a","year":2025,"household":{"id":"uv3a","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"manufactureYear":2020}]}") []).map (·.due)) == []
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv3b","year":2026,"household":{"id":"uv3b","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"manufactureYear":2020}]}") []).map (·.due)) == [2000]
+-- Electric car >5 yrs (s. 77 (2) has no electric exemption, ZRA 2026 Tariff Book p. 541): K2,000; motorcycle >5 yrs (8711): K2,000
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv4","year":2025,"household":{"id":"uv4","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","fuel":"electric","importedThisYear":true,"firstRegYear":2018}]}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv5","year":2025,"household":{"id":"uv5","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"motorcycle","imported":true,"firstRegYear":2017}]}") []).map (·.due)) == [2000]
+-- Company fleet vehicle (tractor 8701.2x) >5 yrs: K2,000; existing non-imported car (carbonT0): []; bicycle: []
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv6","year":2026,"entity":"company","company":{"turnover":1000000,"profit":100000,"vehicles":[{"kind":"tractor","imported":true,"manufactureYear":2019}]}}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] carbonT0 []).map (·.due)) == []
+#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv7","year":2025,"household":{"id":"uv7","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"bicycle","imported":true,"ageYears":10}]}") []).map (·.due)) == []
+
 def otherNotes (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g
   ++ vehicleTaxUnknown "Excise duty on motor vehicles (Second Schedule heading 14)" vehicleExciseTaxes25 g
+  ++ usedVehicleSurtaxNotes g
 
 end ZmGlobal
