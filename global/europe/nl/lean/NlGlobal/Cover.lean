@@ -244,10 +244,21 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   [flatCharge .pit "Loonbelasting/inkomstenbelasting: ontslagvergoeding" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h))
      (base := isum (xs.map (fun (a, _) => pos (num a "severanceToOwnCompany"))))
      (statute := "Wet LB 1964 art. 10 (loon; the stamrecht exemption of art. 11 lid 1 g was repealed from 1 April 2014)")]
-  ++ (let g' : CanonGlobal := { g with household := match parseCanon h' with | .ok c => c | .error _ => g.household }
-      let d := isum ((soc.flatMap (fun f => f.run args g' [])).map (·.due)) - isum ((soc.flatMap (fun f => f.run args g [])).map (·.due))
+  -- Wfsv art.16(2)(a), 2025/2026: "Tot het loon behoren niet ... hetgeen uit
+  -- een vroegere dienstbetrekking ... wordt genoten", with listed exceptions
+  -- for employee-insurance benefits, wachtgeld and Toeslagenwet payments.
+  -- This input denotes genuine ordinary severance, not those benefits or a
+  -- current-employment component. Wk art.1.10(1) surcharge follows Aof.
+  -- https://wetten.overheid.nl/BWBR0017745/2025-01-01
+  -- ownnl/age_rule_wfsv_2025-01-01.html SHA25659b4fa26ce46d43ba855e8a3a14124fb1a1caf2013a4aa0fce7b7c4dd54aec6c
+  -- https://wetten.overheid.nl/BWBR0017745/2026-01-01
+  -- owners/NL/wfsv-2026.html SHA256b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99
+  -- Wk1.10 official2025/2026 copies and hashes: Social.lean age-rule comment.
+  -- Zvw remains the year's existing employer charge, marginal to ordinary wages.
+  ++ (let d := isum (xs.map fun (a, _) =>
+        Y.zvwEr.amount (num a "wages" + pos (num a "severanceToOwnCompany")) - Y.zvwEr.amount (num a "wages"))
       [flatCharge .sscEmployer "Werkgeverspremies op ontslagvergoeding" d (level := .social) (bearer := .employer)
-         (statute := "Zvw art. 42-43; Wfsv (premies werknemersverzekeringen) on the loon")])
+         (statute := "Wfsv art.16(2)(a): ordinary former-employment severance excluded from employee-insurance wages; Wet kinderopvang art.1.10(1): surcharge follows Aof; Zvw art.42-43: existing employer contribution and ceiling retained")])
 
 /-! ## Erfbelasting adjustments -/
 def trKeys : List String := ["natuurschoonwetValue", "paperGiftClaim", "maritalCommunityValue"]

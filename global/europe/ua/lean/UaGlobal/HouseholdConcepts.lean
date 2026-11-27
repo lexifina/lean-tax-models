@@ -320,9 +320,10 @@ open TaxKernel TaxKernel.Global Lean
 def uaSingle (mzp : Int) (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 1167 * mzp
 
 def uaRules (mzp : Int) : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "ПДФО з доходу фізичної особи-підприємця на загальній системі",
-    statute := "ПКУ ст. 177 (чистий оподатковуваний дохід: дохід мінус документально підтверджені витрати, 18 %)",
-    taxable := fun a _ => if uaSingle mzp a then 0 else pos (num a "businessRevenue" - num a "businessCosts"), acts := [.add "selfEmployment" .pit] },
+  -- Tax Code 177.2 and Law 2464-VI 7(1)(2): general-system net profit also enters the ESV base.
+  { key := "businessRevenue", who := .adult, name := "Податки та ЄСВ з доходу фізичної особи-підприємця на загальній системі",
+    statute := "ПКУ ст. 177.2: чистий оподатковуваний дохід; Закон 2464-VI ст. 7 ч. 1 п. 2: на суму доходу (прибутку), отриманого від їх діяльності, що підлягає обкладенню податком на доходи фізичних осіб",
+    taxable := fun a _ => if uaSingle mzp a then 0 else pos (num a "businessRevenue" - num a "businessCosts"), acts := [.add "selfEmployment" .income] },
   { key := "businessRevenue", who := .adult, name := "Єдиний податок третьої групи і військовий збір",
     statute := "ПКУ п. 291.4 (третя група: дохід до 1 167 мінімальних заробітних плат на 1 січня: 8 000 грн у 2025, 8 647 грн у 2026, Закон № 4695-IX), п. 293.3 (5 % доходу); підрозд. 10 розд. XX п. 16-1 (військовий збір 1 % доходу)",
     taxable := fun a _ => if uaSingle mzp a then num a "businessRevenue" else 0, acts := [.flat "Єдиний податок (5 %)" 500, .flat "Військовий збір (1 %)" 100] },

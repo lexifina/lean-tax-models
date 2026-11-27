@@ -8,7 +8,7 @@ import TaxKernel.Global2
 /-!
 # TR: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Self-employed contributions (MF2): a self-employed person insured under 5510 sayılı Kanun md. 4/1-b pays long-term (malullük, yaşlılık, ölüm) insurance, general health insurance and short-term insurance premiums on an earnings base he declares between the lower and the upper limit (md. 80, 81, 82); the lower limit, the monthly minimum wage, is the compulsory minimum, taken here. Rates: 20 % (21 % from 2026, 7566 sayılı Kanun md. 23) + 12.5 % + 2.25 %, less the 5 points the Treasury pays for insured persons who pay on time (md. 81 (ı)). 2025: minimum wage TRY 26,005.50, 29.75 %: TRY 7,736.64 a month; 2026: TRY 33,030.00, 30.75 %: TRY 10,156.73 a month (SGK, bağımsız çalışanların prim tutarları 2026). Charged to an adult with self-employment income and no wages (with employment the 4/1-a insurance comes first, md. 53).
+* Self-employed contributions (MF2): Law 5510 arts. 4(1)(b), 80, 81 and 82. Declared months of ordinary insured coverage at the lower base are assessed independently of business profit or loss, with relief under art. 81(j) only for declared eligible months. With neither month input the prior positive-income estimate is retained, including its full-year and Treasury relief assumptions. Art. 53 concurrent coverage and contributions above the floor need a different assessment.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -171,12 +171,50 @@ def interestUnsupported (g : CanonGlobal) : List String :=
       (standaloneOrdinaryLoanInterestNet g).isNone then
     ["1100 interest records: the ordinary loan branch needs classified domestic income of one resident recipient, without withholding or other income (GVK arts. 75(6), 86)"] else [])
 
-set_option linter.unusedVariables false in
+/-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).
+The input states insurance, basis and relief eligibility, not income. Zero month inputs retain the fallback. -/
+def independentMonths (g : CanonGlobal) (index : Nat) : Int × Int :=
+  let facts := (TrGlobal.Cover.adultsJ g).getD index Json.null
+  (intField facts "sgkIndependentFloorMonths", intField facts "sgkIndependentReliefMonths")
+
+def independentFloorValid (wages months relief : Int) : Bool :=
+  decide (wages ≤ 0 ∧ 1 ≤ months ∧ months ≤ 12 ∧ 0 ≤ relief ∧ relief ≤ months)
+
+/-- Art. 80(2)(a) sets the undeclared base at “prime esas günlük kazanç alt sınırının otuz katı”.
+Art. 81(g) sums (a) long-term “%20’sidir” (2025), “%21’idir” (2026, Law 7566 art. 23),
+(c) short-term “%2,25’idir” and (f) health “%12,5’idir”; (j) reduces the long-term premium by
+“beş puanlık kısmına isabet eden tutar” for eligible months. Art. 82 anchors the floor to the year's minimum wage. -/
+def independentWorkerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  let floor := if m.year == "2026" then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
+  let rate := (if m.year == "2026" then 2100 else 2000) + 225 + 1250
+  let monthly := fun bp => divR .halfUp (bp * floor) BP
+  g.household.adults.zipIdx.filterMap fun (adult, index) =>
+    let (months, relief) := independentMonths g index
+    let event := s!"adult {index + 1}"
+    if months == 0 && relief == 0 then
+      if 0 < adult.selfEmployment ∧ adult.wages ≤ 0 then
+        some (flatCharge .sscSelf "4/1-b sigortalı primi (Bağ-Kur, alt sınır)"
+          (if m.year == "2026" then 121881 else 92840) (event := event) (level := .social)
+          (statute := "5510 arts. 80–82: estimated full-year minimum with art. 81(j) relief")
+          (base := pos adult.selfEmployment))
+      else none
+    else if independentFloorValid adult.wages months relief then
+      let premium := (months - relief) * monthly rate + relief * monthly (rate - 500)
+      some (flatCharge .sscSelf "4/1-b sigortalı primi (Bağ-Kur, alt sınır)" (TrTax.toTL premium)
+        (event := event) (level := .social) (base := TrTax.toTL (months * floor))
+        (statute := "5510 arts. 4(1)(b), 80(2)(a), 81(a),(c),(f),(g),(j), 82; stated floor and relief months"))
+    else none
+
+def independentFloorNotes (g : CanonGlobal) : List String :=
+  if !g.companyOnly && g.household.adults.zipIdx.any (fun (adult, index) =>
+      let (months, relief) := independentMonths g index
+      (months != 0 || relief != 0) && !independentFloorValid adult.wages months relief) then
+    ["2300 ordinary independent contributions: month inputs invalid or wages stated; concurrent insurance is not assessed (Law 5510 arts. 53, 80–82)"]
+  else []
+
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let h := g.household
-  domesticDividendCharges m args g ++ ordinaryLoanInterestCharges m args g ++
-  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment ∧ a.wages ≤ 0 then some (flatCharge .sscSelf "4/1-b sigortalı primi (Bağ-Kur, alt sınır)" (if m.year == "2026" then 121881 else 92840) (event := s!"adult {i + 1}") (level := .social) (statute := "5510 sayılı Kanun md. 80, 81, 82 (alt sınır asgari ücret; %20 / 2026 %21 + %12,5 + %2,25, 5 puan Hazine): aylık 7.736,64 TL (2025), 10.156,73 TL (2026)") (base := pos a.selfEmployment)) else none) else [])
+  domesticDividendCharges m args g ++ ordinaryLoanInterestCharges m args g ++ independentWorkerCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -214,7 +252,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family assessed]
     route := fun g => foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
-      m.unsupported args g ++ interestUnsupported g ++
+      m.unsupported args g ++ interestUnsupported g ++ independentFloorNotes g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
 

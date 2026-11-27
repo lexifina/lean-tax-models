@@ -11,6 +11,9 @@ values in `detail`). Slovak-only optional input fields:
 * per adult health: `skHealthAllowanceExcludedDays` (§13a(3), actual non-eligible days) and
   `skHealthMinimumExcludedDays` (§13b(2), actual exempt/non-employment days), both default 0
   in the ordinary full-year employee profile, clamped to 0-365 (366 in2024) for2022-2026;
+* per adult duration: `skEmploymentDaysByMonth` (twelve actual monthly covered-day counts,
+  January through December, §11(3)/§13(11)(a), 2025/2026). Absent: the ordinary full-year employment profile;
+  full-year SZČO registration and no state-payer/disability status are the supported duration profile.
 * per child: `skBirthMonth` (1–12), `skFromMonth` (1–12, e.g. the month of birth), `skStudent` (bool, for the prídavok),
   `skSchoolEntry` (bool: the child first starts the first grade this year, ZPD § 8 ods. 1 písm. b): +110 €);
 * per household: `skSpouseEligible` (bool: full-year qualification under §11(4)(a); default: married with
@@ -63,7 +66,14 @@ def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
         | none => min (pctD (pos (eur rc)) pausalPct) pausalCap
       (eur rc, eur rc - ex)
     | none => (pos (eur a.selfEmployment), eur a.selfEmployment)
+  -- ZZP §11(3), §13(11)(a): actual employment days in January through December, years2025/2026.
+  let employmentDays := match r.getObjVal? "skEmploymentDaysByMonth" with
+    | .ok (.arr ds) => ds.toList.mapM fun d => match d with
+        | .num n => some (numToInt n)
+        | _ => none
+    | _ => none
   { wages := eur a.wages, receipts := rec, profit := prof, pension := eur a.pension,
+    employmentDaysByMonth := employmentDays,
     dds := eur ((jInt? r "skDds").getD 0), year := yearOf c,
     healthAllowanceExcludedDays := (jInt? r "skHealthAllowanceExcludedDays").getD 0,
     healthMinimumExcludedDays := (jInt? r "skHealthMinimumExcludedDays").getD 0 }
@@ -117,7 +127,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "taxable_cents" h.taxable, Out.d "bonus_cents" h.bonus, Out.d "contributions_cents" h.contributions,
       Out.d "pridavok_cents" h.pridavok, ("persons", Json.arr (h.persons.map personJson).toArray)])
     (unsupported := ["SZČO contributions in steady state (this year's income stands for last year's)",
-      "health 2022-2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum-base year indexing remains incomplete",
+      "health 2022-2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum bases use published2025/2026 amounts; monthly employment duration uses skEmploymentDaysByMonth; state-payer days and business interruptions require further facts; earlier-year SZČO minimum indexing remains incomplete",
       "tax losses and their carry-forward (§ 30) not modelled; a negative business base is set to 0",
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",
       "§ 33 ods. 9 (90 % domestic income) assumed met; §11(4) spouse qualification: ordinary full-year care of a child under3, or actual qualifying status via skSpouseEligible; §11(5) partial-year claims and under6 special conditions not modelled"] ++

@@ -68,6 +68,19 @@ private def qualifyingPayRefund (year : Nat) (adult : Lean.Json) (wages : Int) :
   let refund := intField adult "noEmployerQualifyingPayRefund"
   if refund < 0 || refund > wages then 0 else refund
 
+/-- Folketrygdloven § 23-2 seventh paragraph, both years: «slik lønn fra
+husholdningen ikke overstiger 60.000 kroner i inntektsåret». This input asserts
+that the cash wages are for qualifying non-deductible work in a private home
+or holiday home outside business, and gives the payer household's
+total such pay across all workers. Above the limit the ordinary base applies. -/
+private def privateHomePayExempt (g : CanonGlobal) : Bool :=
+  if g.year != 2025 && g.year != 2026 then false else
+  match (g.raw.getObjValAs? Int "noPrivateHomeEmployerAnnualPay").toOption with
+  | none => false
+  | some annual =>
+    let represented := (g.household.adults.map fun adult => pos adult.wages).foldl (· + ·) 0
+    0 < annual && represented <= annual && annual <= 60000
+
 /-- Both years' § 3(1): «Sone Ia: 14,1 pst., men likevel 10,6 pst. så lenge
 differansen … ikke overstiger grensene». On a single employer's declared base,
 subtract the rate difference up to the aid left, then round once to whole NOK. -/
@@ -84,6 +97,7 @@ reportable pension contribution; neither is allocated to a second employer. -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let declared := hasDeclaredEmployerScope g
+  let homePayExempt := privateHomePayExempt g
   let adults := arrField g.household.raw "adults"
   let bases := g.household.adults.zipIdx.map fun (adult, idx) =>
     let rawAdult := adults[idx]?.getD Lean.Json.null
@@ -91,7 +105,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let refund := qualifyingPayRefund g.year rawAdult wages
     let pension := if declared then
       pos (intField rawAdult "employerPensionContribution") else 0
-    (wages - refund + pension, idx, decide (pension > 0), decide (refund > 0))
+    let cashBase := if homePayExempt then 0 else wages - refund
+    (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !homePayExempt))
   if let some remaining := zoneIaAid g then
     let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0
     if base > 0 then
