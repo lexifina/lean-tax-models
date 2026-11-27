@@ -309,6 +309,15 @@ def maintenanceUnknown (c : Canon) : List String :=
     (if !boolField j "taxResident" true then
       [s!"IRPF39(2) adult {i+1}: nonresident income assessment outside this IRPF payment reduction"] else []))
 
+/-- IRPF12(2)(b)/13(2)(b),2025/2026: "pensions compensatories percebudes
+pels conjuges" are work income, excluded from the3% other-expense allowance.
+Only the country global route creates this internal per-recipient projection from
+actual income records; exempt legal maintenance remains in gross cash resources.
+Sources/conditions-/
+def receiptWorkNet (c : Canon) (i : Nat) : Int :=
+  if !familyCurrent c then 0 else
+  intField ((arrField c.raw "_adReceiptWork").getD i Lean.Json.null) "amount"
+
 /-- National IRPF12(2)(c)-(e),13(2), DA4/DA5: ordinary pensions enter general income;
 no 3% employment-expense allowance applies. Llei42/2014 arts1,7,8, effective2015;
 unchanged for2025/2026. Original-language provisions, source dates/hashes and scope:
@@ -427,7 +436,7 @@ def personalContribution (c : Canon) (i : Nat) : Int :=
 
 def contributionReduction (c : Canon) (i : Nat) : Int :=
   let a := c.adults.getD i {}
-  let earned := pos (workNetFor c i a.wages + a.selfEmployment + pensionNet c i a.pension)
+  let earned := pos (workNetFor c i a.wages + a.selfEmployment + pensionNet c i a.pension + receiptWorkNet c i)
   -- Integer-euro interface: truncate fractional cap, never exceed statutory thirty percent.
   min (personalContribution c i) (min 5000 (earned * 30 / 100))
 
@@ -525,7 +534,7 @@ def out (c : Canon) : Out :=
   -- IRPF31(1): "integrar i compensar entre si ... rendes ... activitats econòmiques".
   -- Canonical selfEmployment is legally determined net profit/loss; national2025/2026.
   -- Current losses stay with their taxpayer. Source/conditions: owners/AD/BUSINESS_LOSS_REVIEW.md.
-  let gens := as.zipIdx.map fun (a, i) => workNetFor c i a.wages + (if familyCurrent c then a.selfEmployment else pos a.selfEmployment) + pensionNet c i a.pension + rentalFor c i
+  let gens := as.zipIdx.map fun (a, i) => workNetFor c i a.wages + (if familyCurrent c then a.selfEmployment else pos a.selfEmployment) + pensionNet c i a.pension + receiptWorkNet c i + rentalFor c i
   let n := as.length
   let kids : Int := c.childrenUnder childAge
   let earners := (gens.filter (· > 0)).length
