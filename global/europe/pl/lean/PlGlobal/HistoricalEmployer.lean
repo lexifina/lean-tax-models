@@ -100,6 +100,485 @@ year keys are compared unchanged against the actual pre-change executable.
 Whole-unit annual rounding uses the existing kernel convention; monthly
 settlement in grosze is not claimed to have been modelled.
 -/
+/-! 27November2026: FEPeligibilitydoesnotreplaceordinaryemployeeemployercontributions.
+35 years[2022, 2023]
+https://api.sejm.gov.pl/eli/acts/DU/2022/1340/text/O/D20221340.pdf
+Version2022-06-27 SHA256831fb61651958ab9ce0b22b015717f0f3bc98ac7a457b461d1047b3e0817d9ad
+Original:Art. 35. 1. Składki na FEP opłaca się za pracownika, który spełnia łącznie następujące warunki:
+1)   urodził się po dniu 31 grudnia 1948 r.;
+2)   wykonuje prace w szczególnych warunkach lub o szczególnym charakterze, o których mowa w art. 3 ust. 1 i 3.
+    2. Obowiązek opłacania składek na FEP za pracownika, o którym mowa w ust. 1, powstaje z dniem rozpoczęcia wy-
+konywania przez niego pracy w szczególnych warunkach lub o szczególnym charakterze, a ustaje z dniem zaprzestania wy-
+konywania tych prac.
+     3. Płatnik składek jest zobowiązany do opłacenia składek na FEP za pracownika wykonującego prace górnicze, który
+uzyskał prawo do emerytury pomostowej na podstawie art. 11, za okres wykonywania prac górniczych, o których mowa
+w art. 50c ustawy o emeryturach i rentach z FUS, nie wcześniej jednak niż za okres od 1 stycznia 2010 r.
+     4. Składki na FEP od uposażenia zwolnionych ze służby żołnierzy zawodowych albo funkcjonariuszy, o których mowa
+w art. 13, wypłaconego po dniu 31 grudnia 2009 r. do dnia zwolnienia ze służby, opłaca się na zasadach i w trybie określo-
+nym w odrębnych przepisach dla składek na ubezpieczenia emerytalne i rentowe przekazywanych za żołnierzy albo funk-
+cjonariuszy zwolnionych ze służby.
+
+     
+35 years[2024, 2025, 2026]
+https://api.sejm.gov.pl/eli/acts/DU/2024/1696/text/O/D20241696.pdf
+Version2024-11-20 SHA2562fa5db45fe5cba3948010d90ac481694a80d0a547e9be08e976fd12ac6f900dd
+Original:Art. 35. 1. Składki na FEP opłaca się za pracownika, który spełnia łącznie następujące warunki:
+1)   urodził się po dniu 31 grudnia 1948 r.;
+2)   wykonuje prace w szczególnych warunkach lub o szczególnym charakterze, o których mowa w art. 3 ust. 1 i 3.
+    2. Obowiązek opłacania składek na FEP za pracownika, o którym mowa w ust. 1, powstaje z dniem rozpoczęcia wy-
+konywania przez niego pracy w szczególnych warunkach lub o szczególnym charakterze, a ustaje z dniem zaprzestania wy-
+konywania tych prac.
+Dziennik Ustaw                                             – 11 –                                                Poz. 1696
+
+     3. Płatnik składek jest zobowiązany do opłacenia składek na FEP za pracownika wykonującego prace górnicze, który
+uzyskał prawo do emerytury pomostowej na podstawie art. 11, za okres wykonywania prac górniczych, o których mowa
+w art. 50c ustawy o emeryturach i rentach z FUS, nie wcześniej jednak niż za okres od 1 stycznia 2010 r.
+      4. Składki na FEP od uposażenia zwolnionych ze służby żołnierzy zawodowych albo funkcjonariuszy, o których mowa
+w art. 13, wypłaconego po dniu 31 grudnia 2009 r. do dnia zwolnienia ze służby, opłaca się na zasadach i w trybie określonym
+w odrębnych przepisach dla składek na ubezpieczenia emerytalne i rentowe przekazywanych za żołnierzy albo funkcjonariuszy
+zwolnionych ze służby.
+     
+6(1)(1) years[2022]
+https://api.sejm.gov.pl/eli/acts/DU/2021/423/text/O/D20210423.pdf
+Version2021-03-08 SHA256d41aab1c3eb838a26971c13373f11f63a33f9ece5795198bae25815f9eed7bcb
+Original:Art. 6. 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i 9, osoby fizyczne,
+które na obszarze Rzeczypospolitej Polskiej są:
+1)   pracownikami, z wyłączeniem prokuratorów;
+2)   osobami wykonującymi pracę nakładczą;
+Dziennik Ustaw                                          – 10 –                                               Poz. 423
+
+3)   członkami rolniczych spółdzielni produkcyjnych i spółdzielni kółek rolniczych, zwanymi dalej „członkami spół-
+     dzielni”;
+4)   osobami wykonującymi pracę na podstawie umowy agencyjnej lub umowy zlecenia albo innej umowy o świadczenie
+     usług, do której zgodnie z Kodeksem cywilnym stosuje się przepisy dotyczące zlecenia, zwanymi dalej „zlecenio-
+     biorcami”, oraz osobami z nimi współpracującymi, z zastrzeżeniem ust. 4;
+5)   osobami prowadzącymi pozarolniczą działalność oraz osobami z nimi współpracującymi;
+5a) osobami współpracującymi z osobami fizycznymi, o których mowa w art. 18 ust. 1 ustawy z dnia 6 marca 2018 r. –
+    Prawo przedsiębiorców;
+6)   posłami i senatorami pobierającymi uposażenie oraz posłami do Parlamentu Europejskiego, o których mowa w art. 1
+     ust. 1 ustawy z dnia 30 lipca 2004 r. o uposażeniu posłów do Parlamentu Europejskiego wybranych w Rzeczy-
+     pospolitej Polskiej, zwanymi dalej „posłami i senatorami”;
+7)   osobami pobierającymi stypendium sportowe, zwanymi dalej „stypendystami sportowymi”;
+7a) pobierającymi stypendium słuchaczami Krajowej Szkoły Administracji Publicznej im. Prezydenta Rzeczypospolitej
+    Polskiej Lecha Kaczyńskiego;
+7b) otrzymującymi stypendium doktoranckie doktorantami;
+8)   osobami wykonującymi odpłatnie pracę, na podstawie skierowania do pracy, w czasie odbywania kary pozbawienia
+     wolności lub tymczasowego aresztowania;
+9)   osobami pobierającymi zasiłek dla bezrobotnych, świadczenie integracyjne lub stypendium w okresie odbywania
+     szkolenia, stażu lub przygotowania zawodowego dorosłych, na które zostały skierowane przez powiatowy urząd pracy,
+     zwanymi dalej „bezrobotnymi”;
+9a) osobami pobierającymi stypendium w okresie odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych,
+    na które zostały skierowane przez inne niż powiatowy urząd pracy podmioty kierujące na szkolenie, staż lub
+    przygotowanie zawodowe dorosłych, zwanymi dalej „osobami pobierającymi stypendium”;
+9b) osobami pobierającymi stypendium na podstawie przepisów o promocji zatrudnienia i instytucjach rynku pracy
+    w okresie odbywania studiów podyplomowych;
+10) duchownymi;
+11) żołnierzami niezawodowymi pełniącymi czynną służbę wojskową, z wyłączeniem żołnierzy pełniących służbę kan-
+    dydacką;
+12) osobami odbywającymi służbę zastępczą;
+13) (uchylony)
+14) (uchylony)
+15) (uchylony)
+16) (uchylony)
+17) (uchylony)
+18) (uchylony)
+18a) (uchylony)
+18b) (uchylony)
+19) osobami przebywającymi na urlopach wychowawczych lub pobierającymi zasiłek macierzyński albo zasiłek w wy-
+    sokości zasiłku macierzyńskiego;
+20) osobami pobierającymi świadczenia socjalne wypłacane w okresie urlopu oraz osobami pobierającymi zasiłek
+    socjalny wypłacany na czas przekwalifikowania zawodowego i poszukiwania nowego zatrudnienia, a także osobami
+    pobierającymi wynagrodzenie przysługujące w okresie korzystania ze świadczenia górniczego albo w okresie korzys-
+    tania ze stypendium na przekwalifikowanie, wynikające z odrębnych przepisów lub układów zbiorowych pracy;
+21) osobami pobierającymi świadczenie szkoleniowe wypłacane po ustaniu zatrudnienia;
+22) członkami rad nadzorczych wynagradzanymi z tytułu pełnienia tej funkcji.
+Dziennik Ustaw                                                   – 11 –                                                      Poz. 423
+
+     2. Zasady podlegania ubezpieczeniom emerytalnemu i rentowym osób rezygnujących z zatrudnienia w związku
+z koniecznością sprawowania bezpośredniej, osobistej opieki nad długotrwale lub ciężko chorym członkiem rodziny oraz
+wspólnie niezamieszkującymi matką, ojcem lub rodzeństwem, za które ośrodek pomocy społecznej, a w przypadku prze-
+kształcenia ośrodka pomocy społecznej w centrum usług społecznych na podstawie przepisów ustawy z dnia 19 lipca
+2019 r. o realizowaniu usług społecznych przez centrum usług społecznych – centrum usług społecznych, opłaca składkę,
+regulują przepisy o pomocy społecznej.
+     2a. Za osobę pobierającą świadczenie pielęgnacyjne, specjalny zasiłek opiekuńczy albo zasiłek dla opiekuna wójt,
+burmistrz lub prezydent miasta opłaca składkę na ubezpieczenia emerytalne i rentowe od podstawy odpowiadającej wyso-
+kości odpowiednio:
+1)    świadczenia pielęgnacyjnego albo specjalnego zasiłku opiekuńczego przysługujących na podstawie przepisów o świad-
+      czeniach rodzinnych,
+2)    zasiłku dla opiekuna przysługującego na podstawie przepisów o ustaleniu i wypłacie zasiłków dla opiekunów
+– przez okres niezbędny do uzyskania okresu ubezpieczenia (składkowego i nieskładkowego) odpowiednio 20-letniego
+przez kobietę i 25-letniego przez mężczyznę.
+     2b. Wójt, burmistrz lub prezydent miasta nie opłaca składki na ubezpieczenia emerytalne i rentowe za osobę pobiera-
+jącą świadczenie pielęgnacyjne, specjalny zasiłek opiekuńczy albo zasiłek dla opiekuna, jeżeli podlega ona obowiązkowi
+ubezpieczenia społecznego z innego tytułu na podstawie ustawy lub na podstawie odrębnych przepisów lub jest ubezpie-
+czona na podstawie art. 16 ust. 2 pkt 4 ustawy z dnia 20 grudnia 1990 r. o ubezpieczeniu społecznym rolników (Dz. U.
+z 2021 r. poz. 266).
+    2c. Wójt, burmistrz lub prezydent miasta, jeżeli wypłaca osobie świadczenie pielęgnacyjne, specjalny zasiłek opie-
+kuńczy albo zasiłek dla opiekuna, może wystąpić do Zakładu Ubezpieczeń Społecznych o udzielenie informacji o przebiegu
+ubezpieczenia oraz za jaki okres za tę osobę powinien opłacać składkę na ubezpieczenia emerytalne i rentowe.
+     2d. Sposób opłacania składek na ubezpieczenia emerytalne, rentowe, chorobowe i wypadkowe osób świadczących
+pracę na podstawie umowy uaktywniającej, reguluje ustawa z dnia 4 lutego 2011 r. o opiece nad dziećmi w wieku do lat 3
+(Dz. U. z 2021 r. poz. 75).
+      3. (uchylony)
+      3a. (uchylony)
+     4. Osoby określone w ust. 1 pkt 4 nie podlegają obowiązkowo ubezpieczeniom emerytalnemu i rentowym, jeżeli są
+uczniami szkół ponadpodstawowych lub studentami, do ukończenia 26 lat.
+     4a. Przepisu ust. 4 nie stosuje się do osób świadczących pracę na podstawie umowy uaktywniającej określonej
+w ustawie, o której mowa w ust. 2d.
+     4b. Uczniowie szkół ponadpodstawowych lub studenci do ukończenia 26 lat, którzy pobierają stypendium w okresie
+odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych, na które zostali skierowani przez inne niż powia-
+towy urząd pracy podmioty kierujące na szkolenie, staż lub przygotowanie zawodowe dorosłych, nie podlegają obowiąz-
+kowo ubezpieczeniom emerytalnemu i rentowym, pod warunkiem że stypendium pobierane jest w związku z realizacją
+takiego szkolenia, stażu lub przygotowania zawodowego dorosłych, których obowiązek odbycia wynika z programu na-
+uczania.
+      4c.1) Osoby określone w ust. 1 pkt 1 i 4, nie podlegają obowiązkowo ubezpieczeniom emerytalnemu i rentowym
+w części pobieranego dodatku, o którym mowa w art. 16j ust. 6 ustawy z dnia 5 grudnia 1996 r. o zawodach lekarza
+i lekarza dentysty (Dz. U. z 2020 r. poz. 514, z późn. zm.2)).
+      5. (uchylony)
+      6. (uchylony)
+     Art. 6a. 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i 9, osoby
+sprawujące osobistą opiekę nad dzieckiem, które na obszarze Rzeczypospolitej Polskiej są:
+1)    osobami, które prowadziły pozarolniczą działalność gospodarczą przez okres co najmniej 6 miesięcy i zaprzestały jej
+      prowadzenia albo zawiesiły wykonywanie działalności gospodarczej na podstawie art. 36aa ust. 1;
+
+
+1)
+     Dodany przez art. 4 ustawy z dnia 16 lipca 2020 r. o zmianie ustawy o zawodach lekarza i lekarza dentysty oraz niektórych innych
+     ustaw (Dz. U. poz. 1291, 1493 i 2345), która weszła w życie z dniem 8 sierpnia 2020 r.; wejdzie w życie z dniem 1 stycznia 2022 r.
+2)
+     Zmiany tekstu jednolitego wymienionej ustawy zostały ogłoszone w Dz. U. z 2020 r. poz. 567, 1291, 1493, 2112, 2345 i 2401 oraz
+     z 2021 r. poz. 159.
+Dziennik Ustaw                                            – 12 –                                                  Poz. 423
+
+2)   osobami, które prowadziły inną niż określona w przepisach ustawy z dnia 6 marca 2018 r. – Prawo przedsiębiorców
+     pozarolniczą działalność, o której mowa w art. 8 ust. 6, przez okres co najmniej 6 miesięcy i które zaprzestały jej
+     prowadzenia;
+3)   zleceniobiorcami, którzy wykonywali pracę na podstawie umowy agencyjnej lub umowy zlecenia albo innej umowy
+     o świadczenie usług, do której zgodnie z Kodeksem cywilnym stosuje się przepisy dotyczące zlecenia, przez okres
+     co najmniej 6 miesięcy i którzy zaprzestali jej wykonywania;
+4)   osobami współpracującymi, o których mowa w art. 8 ust. 11, przez okres co najmniej 6 miesięcy z osobami, o których
+     mowa w pkt 1–3 lub art. 18 ust. 1 ustawy z dnia 6 marca 2018 r. – Prawo przedsiębiorców, i które zaprzestały tej
+     współpracy;
+5)   osobami duchownymi, podlegającymi z tego tytułu ubezpieczeniom społecznym przez okres co najmniej 6 miesięcy.
+     2. Warunek prowadzenia pozarolniczej działalności, działalności zarobkowej i współpracy lub bycia osobą duchow-
+ną przez okres co najmniej 6 miesięcy uważa się za spełniony, jeżeli osoby, o których mowa w ust. 1, podlegały z tych tytu-
+łów nieprzerwanie ubezpieczeniom emerytalnemu i rentowym bezpośrednio przed dniem rozpoczęcia sprawowania osobistej
+opieki nad dzieckiem i opłacały składki na te ubezpieczenia.
+    3. Prawo do objęcia obowiązkowymi ubezpieczeniami emerytalnym i rentowymi przysługuje jednemu z rodziców,
+pod warunkiem że drugi rodzic nie jest objęty ubezpieczeniami emerytalnym i rentowymi z tego tytułu albo ubezpiecze-
+niami określonymi w art. 6 ust. 1 pkt 19 lub art. 6b.
+     4. Prawo do finansowania składek z budżetu państwa, jeżeli jedno z rodziców przebywa na urlopie wychowawczym,
+a drugie jednocześnie spełnia warunki określone w ust. 1, przysługuje osobie przebywającej na urlopie wychowawczym.
+   5. Prawo do objęcia obowiązkowymi ubezpieczeniami emerytalnym i rentowymi przysługuje przez okresy, o których
+mowa w art. 4 pkt 17, i może być wykorzystane w całości lub w nie więcej niż 4 częściach.
+    Art. 6b. 1. Obowiązkowo ubezpieczeniu emerytalnemu podlegają, z zastrzeżeniem art. 8 i 9, osoby fizyczne, które
+na obszarze Rzeczypospolitej Polskiej są osobami sprawującymi osobistą opiekę nad dzieckiem, a które nie spełniają
+warunków do podlegania obowiązkowym ubezpieczeniom emerytalnemu i rentowym, o których mowa w art. 6a.
+     2. Prawo do objęcia obowiązkowym ubezpieczeniem emerytalnym przysługuje jednemu z rodziców, pod warunkiem
+że drugi rodzic nie jest objęty ubezpieczeniem emerytalnym z tego tytułu albo ubezpieczeniami określonymi w art. 6 ust. 1
+pkt 19 lub art. 6a.
+     3. Prawo do objęcia obowiązkowym ubezpieczeniem emerytalnym przysługuje przez okresy, o których mowa w art. 4
+pkt 17, i może być wykorzystane w całości lub w nie więcej niż 4 częściach.
+     
+6(1)(1) years[2022]
+https://api.sejm.gov.pl/eli/acts/DU/2022/1009/text/O/D20221009.pdf
+Version2022-05-13 SHA25685dcd53a18fe7639e6d9ab4109e49a304d1d8756188b124d7c7afbd658b1ef08
+Original:Art. 6. 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i 9, osoby fizyczne,
+które na obszarze Rzeczypospolitej Polskiej są:
+1)    pracownikami, z wyłączeniem prokuratorów;
+2)    osobami wykonującymi pracę nakładczą;
+3)    członkami rolniczych spółdzielni produkcyjnych i spółdzielni kółek rolniczych, zwanymi dalej „członkami spół-
+      dzielni”;
+4)    osobami wykonującymi pracę na podstawie umowy agencyjnej lub umowy zlecenia albo innej umowy o świadczenie
+      usług, do której zgodnie z Kodeksem cywilnym stosuje się przepisy dotyczące zlecenia, zwanymi dalej „zleceniobior-
+      cami”, oraz osobami z nimi współpracującymi, z zastrzeżeniem ust. 4;
+5)    osobami prowadzącymi pozarolniczą działalność oraz osobami z nimi współpracującymi;
+5a) osobami współpracującymi z osobami fizycznymi, o których mowa w art. 18 ust. 1 ustawy z dnia 6 marca 2018 r. –
+    Prawo przedsiębiorców;
+6)    posłami i senatorami pobierającymi uposażenie oraz posłami do Parlamentu Europejskiego, o których mowa w art. 1
+      ust. 1 ustawy z dnia 30 lipca 2004 r. o uposażeniu posłów do Parlamentu Europejskiego wybranych w Rzeczypospolitej
+      Polskiej, zwanymi dalej „posłami i senatorami”;
+7)    osobami pobierającymi stypendium sportowe, zwanymi dalej „stypendystami sportowymi”;
+7a) pobierającymi stypendium słuchaczami Krajowej Szkoły Administracji Publicznej im. Prezydenta Rzeczypospolitej
+    Polskiej Lecha Kaczyńskiego;
+7b) otrzymującymi stypendium doktoranckie doktorantami;
+8)    osobami wykonującymi odpłatnie pracę, na podstawie skierowania do pracy, w czasie odbywania kary pozbawienia
+      wolności lub tymczasowego aresztowania;
+9)    osobami pobierającymi zasiłek dla bezrobotnych, świadczenie integracyjne lub stypendium w okresie odbywania szkole-
+      nia, stażu lub przygotowania zawodowego dorosłych, na które zostały skierowane przez powiatowy urząd pracy, zwanymi
+      dalej „bezrobotnymi”;
+9a) osobami pobierającymi stypendium w okresie odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych, na
+    które zostały skierowane przez inne niż powiatowy urząd pracy podmioty kierujące na szkolenie, staż lub przygotowanie
+    zawodowe dorosłych, zwanymi dalej „osobami pobierającymi stypendium”;
+9b) osobami pobierającymi stypendium na podstawie przepisów o promocji zatrudnienia i instytucjach rynku pracy w okresie
+    odbywania studiów podyplomowych;
+10) duchownymi;
+11)5) żołnierzami niezawodowymi pełniącymi czynną służbę wojskową;
+12) osobami odbywającymi służbę zastępczą;
+13) (uchylony)
+14) (uchylony)
+15) (uchylony)
+16) (uchylony)
+17) (uchylony)
+
+5)   W brzmieniu ustalonym przez art. 722 pkt 2 ustawy, o której mowa w odnośniku 1.
+Dziennik Ustaw                                                 – 12 –                                            Poz. 1009
+
+18) (uchylony)
+18a) (uchylony)
+18b) (uchylony)
+19) osobami przebywającymi na urlopach wychowawczych lub pobierającymi zasiłek macierzyński albo zasiłek w wyso-
+    kości zasiłku macierzyńskiego;
+20) osobami pobierającymi świadczenia socjalne wypłacane w okresie urlopu oraz osobami pobierającymi zasiłek socjalny
+    wypłacany na czas przekwalifikowania zawodowego i poszukiwania nowego zatrudnienia, a także osobami pobierają-
+    cymi wynagrodzenie przysługujące w okresie korzystania ze świadczenia górniczego albo w okresie korzystania ze sty-
+    pendium na przekwalifikowanie, wynikające z odrębnych przepisów lub układów zbiorowych pracy;
+21) osobami pobierającymi świadczenie szkoleniowe wypłacane po ustaniu zatrudnienia;
+22) członkami rad nadzorczych wynagradzanymi z tytułu pełnienia tej funkcji;
+23)6) małżonkiem Prezydenta Rzeczypospolitej Polskiej.
+     2. Zasady podlegania ubezpieczeniom emerytalnemu i rentowym osób rezygnujących z zatrudnienia w związku z koniecz-
+nością sprawowania bezpośredniej, osobistej opieki nad długotrwale lub ciężko chorym członkiem rodziny oraz wspólnie
+niezamieszkującymi matką, ojcem lub rodzeństwem, za które ośrodek pomocy społecznej, a w przypadku przekształcenia
+ośrodka pomocy społecznej w centrum usług społecznych na podstawie przepisów ustawy z dnia 19 lipca 2019 r. o realizo-
+waniu usług społecznych przez centrum usług społecznych – centrum usług społecznych, opłaca składkę, regulują przepisy
+o pomocy społecznej.
+     2a. Za osobę pobierającą świadczenie pielęgnacyjne, specjalny zasiłek opiekuńczy albo zasiłek dla opiekuna wójt, bur-
+mistrz lub prezydent miasta opłaca składkę na ubezpieczenia emerytalne i rentowe od podstawy odpowiadającej wysokości
+odpowiednio:
+1)    świadczenia pielęgnacyjnego albo specjalnego zasiłku opiekuńczego przysługujących na podstawie przepisów o świad-
+      czeniach rodzinnych,
+2)    zasiłku dla opiekuna przysługującego na podstawie przepisów o ustaleniu i wypłacie zasiłków dla opiekunów
+– przez okres niezbędny do uzyskania okresu ubezpieczenia (składkowego i nieskładkowego) odpowiednio 20-letniego
+przez kobietę i 25-letniego przez mężczyznę.
+     2b. Wójt, burmistrz lub prezydent miasta nie opłaca składki na ubezpieczenia emerytalne i rentowe za osobę pobiera-
+jącą świadczenie pielęgnacyjne, specjalny zasiłek opiekuńczy albo zasiłek dla opiekuna, jeżeli podlega ona obowiązkowi
+ubezpieczenia społecznego z innego tytułu na podstawie ustawy lub na podstawie odrębnych przepisów lub jest ubezpie-
+czona na podstawie art. 16 ust. 2 pkt 4 ustawy z dnia 20 grudnia 1990 r. o ubezpieczeniu społecznym rolników (Dz. U.
+z 2021 r. poz. 266, 1535 i 1621).
+     2c. Wójt, burmistrz lub prezydent miasta, jeżeli wypłaca osobie świadczenie pielęgnacyjne, specjalny zasiłek opiekuń-
+czy albo zasiłek dla opiekuna, może wystąpić do Zakładu Ubezpieczeń Społecznych o udzielenie informacji o przebiegu ubez-
+pieczenia oraz za jaki okres za tę osobę powinien opłacać składkę na ubezpieczenia emerytalne i rentowe.
+     2d. Sposób opłacania składek na ubezpieczenia emerytalne, rentowe, chorobowe i wypadkowe osób świadczących
+pracę na podstawie umowy uaktywniającej, reguluje ustawa z dnia 4 lutego 2011 r. o opiece nad dziećmi w wieku do lat 3
+(Dz. U. z 2021 r. poz. 75, 952, 1901 i 2270).
+      3. (uchylony)
+      3a. (uchylony)
+     4. Osoby określone w ust. 1 pkt 4 nie podlegają obowiązkowo ubezpieczeniom emerytalnemu i rentowym, jeżeli są
+uczniami szkół ponadpodstawowych lub studentami, do ukończenia 26 lat.
+     4a. Przepisu ust. 4 nie stosuje się do osób świadczących pracę na podstawie umowy uaktywniającej określonej w ustawie,
+o której mowa w ust. 2d.
+     4b. Uczniowie szkół ponadpodstawowych lub studenci do ukończenia 26 lat, którzy pobierają stypendium w okresie
+odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych, na które zostali skierowani przez inne niż powia-
+towy urząd pracy podmioty kierujące na szkolenie, staż lub przygotowanie zawodowe dorosłych, nie podlegają obowiązkowo
+ubezpieczeniom emerytalnemu i rentowym, pod warunkiem że stypendium pobierane jest w związku z realizacją takiego
+szkolenia, stażu lub przygotowania zawodowego dorosłych, których obowiązek odbycia wynika z programu nauczania.
+
+6)   Dodany przez art. 7 pkt 2 ustawy, o której mowa w odnośniku 2.
+Dziennik Ustaw                                                  – 13 –                                                    Poz. 1009
+
+      4c.7) Osoby określone w ust. 1 pkt 1 i 4, nie podlegają obowiązkowo ubezpieczeniom emerytalnemu i rentowym
+w części pobieranego dodatku, o którym mowa w art. 16j ust. 6 ustawy z dnia 5 grudnia 1996 r. o zawodach lekarza
+i lekarza dentysty (Dz. U. z 2021 r. poz. 790, 1559 i 2232 oraz z 2022 r. poz. 583, 655 i 830).
+      5. (uchylony)
+      6. (uchylony)
+    Art. 6a. 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i 9, osoby spra-
+wujące osobistą opiekę nad dzieckiem, które na obszarze Rzeczypospolitej Polskiej są:
+1)    osobami, które prowadziły pozarolniczą działalność gospodarczą przez okres co najmniej 6 miesięcy i zaprzestały jej
+      prowadzenia albo zawiesiły wykonywanie działalności gospodarczej na podstawie art. 36aa ust. 1;
+2)    osobami, które prowadziły inną niż określona w przepisach ustawy z dnia 6 marca 2018 r. – Prawo przedsiębiorców
+      pozarolniczą działalność, o której mowa w art. 8 ust. 6, przez okres co najmniej 6 miesięcy i które zaprzestały jej pro-
+      wadzenia;
+3)    zleceniobiorcami, którzy wykonywali pracę na podstawie umowy agencyjnej lub umowy zlecenia albo innej umowy
+      o świadczenie usług, do której zgodnie z Kodeksem cywilnym stosuje się przepisy dotyczące zlecenia, przez okres
+      co najmniej 6 miesięcy i którzy zaprzestali jej wykonywania;
+4)    osobami współpracującymi, o których mowa w art. 8 ust. 11, przez okres co najmniej 6 miesięcy z osobami, o których
+      mowa w pkt 1–3 lub art. 18 ust. 1 ustawy z dnia 6 marca 2018 r. – Prawo przedsiębiorców, i które zaprzestały tej
+      współpracy;
+5)    osobami duchownymi, podlegającymi z tego tytułu ubezpieczeniom społecznym przez okres co najmniej 6 miesięcy.
+     2. Warunek prowadzenia pozarolniczej działalności, działalności zarobkowej i współpracy lub bycia osobą duchowną
+przez okres co najmniej 6 miesięcy uważa się za spełniony, jeżeli osoby, o których mowa w ust. 1, podlegały z tych tytułów
+nieprzerwanie ubezpieczeniom emerytalnemu i rentowym bezpośrednio przed dniem rozpoczęcia sprawowania osobistej
+opieki nad dzieckiem i opłacały składki na te ubezpieczenia.
+     3. Prawo do objęcia obowiązkowymi ubezpieczeniami emerytalnym i rentowymi przysługuje jednemu z rodziców, pod
+warunkiem że drugi rodzic nie jest objęty ubezpieczeniami emerytalnym i rentowymi z tego tytułu albo ubezpieczeniami
+określonymi w art. 6 ust. 1 pkt 19 lub art. 6b.
+     4. Prawo do finansowania składek z budżetu państwa, jeżeli jedno z rodziców przebywa na urlopie wychowawczym,
+a drugie jednocześnie spełnia warunki określone w ust. 1, przysługuje osobie przebywającej na urlopie wychowawczym.
+   5. Prawo do objęcia obowiązkowymi ubezpieczeniami emerytalnym i rentowymi przysługuje przez okresy, o których
+mowa w art. 4 pkt 17, i może być wykorzystane w całości lub w nie więcej niż 4 częściach.
+     Art. 6b. 1. Obowiązkowo ubezpieczeniu emerytalnemu podlegają, z zastrzeżeniem art. 8 i 9, osoby fizyczne, które na
+obszarze Rzeczypospolitej Polskiej są osobami sprawującymi osobistą opiekę nad dzieckiem, a które nie spełniają warun-
+ków do podlegania obowiązkowym ubezpieczeniom emerytalnemu i rentowym, o których mowa w art. 6a.
+     2. Prawo do objęcia obowiązkowym ubezpieczeniem emerytalnym przysługuje jednemu z rodziców, pod warunkiem że
+drugi rodzic nie jest objęty ubezpieczeniem emerytalnym z tego tytułu albo ubezpieczeniami określonymi w art. 6 ust. 1
+pkt 19 lub art. 6a.
+     3. Prawo do objęcia obowiązkowym ubezpieczeniem emerytalnym przysługuje przez okresy, o których mowa w art. 4
+pkt 17, i może być wykorzystane w całości lub w nie więcej niż 4 częściach.
+     
+6(1)(1) years[2023]
+https://api.sejm.gov.pl/eli/acts/DU/2023/1230/text/O/D20231230.pdf
+Version2023-06-29 SHA25613bf769e118e8ec5c94b356559964a7429a1df4e1c773c2c088a4280810dd016
+Original:Art. 6. Do ustalania prawa do świadczeń określonych w ustawie zmienianej w art. 3 oraz w ustawie z dnia 30 paź-
+     dziernika 2002 r. o ubezpieczeniu społecznym z tytułu wypadków przy pracy i chorób zawodowych (Dz. U. z 2022 r.
+     poz. 2189), do których prawo powstało w okresie od dnia 1 stycznia 2022 r. do dnia poprzedzającego dzień wejścia
+     w życie niniejszej ustawy, stosuje się art. 29 ust. 5 ustawy zmienianej w art. 1.
+
+          
+6(1)(1) years[2024]
+https://api.sejm.gov.pl/eli/acts/DU/2024/497/text/O/D20240497.pdf
+Version2024-04-03 SHA256b598ef65d7cb5f35ef550f475cd07475fcc2ec4967beca07c75cec7dbafb6e8f
+Original:Art. 6. 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i 9, osoby fizyczne,
+które na obszarze Rzeczypospolitej Polskiej są:
+1)   pracownikami, z wyłączeniem prokuratorów;
+2)   osobami wykonującymi pracę nakładczą;
+3)   członkami rolniczych spółdzielni produkcyjnych i spółdzielni kółek rolniczych, zwanymi dalej „członkami spół-
+     dzielni”;
+4)   osobami wykonującymi pracę na podstawie umowy agencyjnej lub umowy zlecenia albo innej umowy o świadczenie
+     usług, do której zgodnie z Kodeksem cywilnym stosuje się przepisy dotyczące zlecenia, zwanymi dalej „zleceniobior-
+     cami”, oraz osobami z nimi współpracującymi, z zastrzeżeniem ust. 4;
+5)   osobami prowadzącymi pozarolniczą działalność oraz osobami z nimi współpracującymi;
+5a) osobami współpracującymi z osobami fizycznymi, o których mowa w art. 18 ust. 1 ustawy z dnia 6 marca 2018 r. –
+    Prawo przedsiębiorców;
+6)   posłami i senatorami pobierającymi uposażenie oraz posłami do Parlamentu Europejskiego, o których mowa w art. 1
+     ust. 1 ustawy z dnia 30 lipca 2004 r. o uposażeniu posłów do Parlamentu Europejskiego wybranych w Rzeczypospolitej
+     Polskiej, zwanymi dalej „posłami i senatorami”;
+7)   osobami pobierającymi stypendium sportowe, zwanymi dalej „stypendystami sportowymi”;
+7a) pobierającymi stypendium słuchaczami Krajowej Szkoły Administracji Publicznej im. Prezydenta Rzeczypospolitej
+    Polskiej Lecha Kaczyńskiego;
+7b) otrzymującymi stypendium doktoranckie doktorantami;
+8)   osobami wykonującymi odpłatnie pracę, na podstawie skierowania do pracy, w czasie odbywania kary pozbawienia
+     wolności lub tymczasowego aresztowania;
+9)   osobami pobierającymi zasiłek dla bezrobotnych, świadczenie integracyjne lub stypendium w okresie odbywania szkole-
+     nia, stażu lub przygotowania zawodowego dorosłych, na które zostały skierowane przez powiatowy urząd pracy, zwanymi
+     dalej „bezrobotnymi”;
+9a) osobami pobierającymi stypendium w okresie odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych,
+    na które zostały skierowane przez inne niż powiatowy urząd pracy podmioty kierujące na szkolenie, staż lub przygotowanie
+    zawodowe dorosłych, zwanymi dalej „osobami pobierającymi stypendium”;
+9b) osobami pobierającymi stypendium na podstawie przepisów o promocji zatrudnienia i instytucjach rynku pracy w okresie
+    odbywania studiów podyplomowych;
+10) duchownymi;
+11) żołnierzami niezawodowymi pełniącymi czynną służbę wojskową;
+12) osobami odbywającymi służbę zastępczą;
+13) (uchylony)
+14) (uchylony)
+15) (uchylony)
+16) (uchylony)
+17) (uchylony)
+Dziennik Ustaw                                                 – 10 –                                              Poz. 497
+
+18) (uchylony)
+18a) (uchylony)
+18b) (uchylony)
+19) osobami przebywającymi na urlopach wychowawczych lub pobierającymi zasiłek macierzyński albo zasiłek w wyso-
+    kości zasiłku macierzyńskiego;
+20) osobami pobierającymi świadczenia socjalne wypłacane w okresie urlopu oraz osobami pobierającymi zasiłek socjalny
+    wypłacany na czas przekwalifikowania zawodowego i poszukiwania nowego zatrudnienia, a także osobami pobierają-
+    cymi wynagrodzenie przysługujące w okresie korzystania ze świadczenia górniczego albo w okresie korzystania ze stypen-
+    dium na przekwalifikowanie, wynikające z odrębnych przepisów lub układów zbiorowych pracy;
+21) osobami pobierającymi świadczenie szkoleniowe wypłacane po ustaniu zatrudnienia;
+22) członkami rad nadzorczych wynagradzanymi z tytułu pełnienia tej funkcji;
+23) małżonkiem Prezydenta Rzeczypospolitej Polskiej.
+     2. Zasady podlegania ubezpieczeniom emerytalnemu i rentowym osób rezygnujących z zatrudnienia w związku z koniecz-
+nością sprawowania bezpośredniej, osobistej opieki nad długotrwale lub ciężko chorym członkiem rodziny oraz wspólnie
+niezamieszkującymi matką, ojcem lub rodzeństwem, za które ośrodek pomocy społecznej, a w przypadku przekształcenia
+ośrodka pomocy społecznej w centrum usług społecznych na podstawie przepisów ustawy z dnia 19 lipca 2019 r. o realizo-
+waniu usług społecznych przez centrum usług społecznych – centrum usług społecznych, opłaca składkę, regulują przepisy
+o pomocy społecznej.
+     2a.5) Za osobę pobierającą świadczenie pielęgnacyjne, specjalny zasiłek opiekuńczy albo zasiłek dla opiekuna wójt,
+burmistrz lub prezydent miasta opłaca składkę na ubezpieczenia emerytalne i rentowe od podstawy odpowiadającej wyso-
+kości odpowiednio:
+1)    pobieranego świadczenia pielęgnacyjnego albo pobieranego specjalnego zasiłku opiekuńczego przysługujących na pod-
+      stawie przepisów o świadczeniach rodzinnych,
+2)    pobieranego zasiłku dla opiekuna przysługującego na podstawie przepisów o ustaleniu i wypłacie zasiłków dla opiekunów
+– przez okres niezbędny do uzyskania okresu ubezpieczenia (składkowego i nieskładkowego) odpowiednio 20-letniego
+przez kobietę i 25-letniego przez mężczyznę.
+      2b.5) Wójt, burmistrz lub prezydent miasta nie opłaca składki na ubezpieczenia emerytalne i rentowe:
+1)    za osobę pobierającą świadczenie pielęgnacyjne, specjalny zasiłek opiekuńczy albo zasiłek dla opiekuna, jeżeli podlega
+      ona obowiązkowi ubezpieczenia społecznego z innego tytułu na podstawie ustawy lub na podstawie odrębnych prze-
+      pisów lub
+2)    za osobę pobierającą świadczenie pielęgnacyjne wyłącznie na podstawie art. 17 ust. 4a ustawy z dnia 28 listopada
+      2003 r. o świadczeniach rodzinnych (Dz. U. z 2023 r. poz. 390, 658, 852 i 1429);
+3)    od podstawy odpowiadającej wysokości podwyższenia świadczenia pielęgnacyjnego pobieranego na podstawie art. 17
+      ust. 4a ustawy z dnia 28 listopada 2003 r. o świadczeniach rodzinnych w przypadku, o którym mowa w art. 17 ust. 3e
+      ustawy z dnia 28 listopada 2003 r. o świadczeniach rodzinnych.
+     2c. Wójt, burmistrz lub prezydent miasta, jeżeli wypłaca osobie świadczenie pielęgnacyjne, specjalny zasiłek opiekuń-
+czy albo zasiłek dla opiekuna, może wystąpić do Zakładu Ubezpieczeń Społecznych o udzielenie informacji o przebiegu ubez-
+pieczenia oraz za jaki okres za tę osobę powinien opłacać składkę na ubezpieczenia emerytalne i rentowe.
+     2d. Sposób opłacania składek na ubezpieczenia emerytalne, rentowe, chorobowe i wypadkowe osób świadczących
+pracę na podstawie umowy uaktywniającej, reguluje ustawa z dnia 4 lutego 2011 r. o opiece nad dziećmi w wieku do lat 3
+(Dz. U. z 2023 r. poz. 204 i 1429).
+      3. (uchylony)
+      3a. (uchylony)
+     4. Osoby określone w ust. 1 pkt 4 nie podlegają obowiązkowo ubezpieczeniom emerytalnemu i rentowym, jeżeli są
+uczniami szkół ponadpodstawowych lub studentami, do ukończenia 26 lat.
+     4a. Przepisu ust. 4 nie stosuje się do osób świadczących pracę na podstawie umowy uaktywniającej określonej w ustawie,
+o której mowa w ust. 2d.
+
+
+5)   W brzmieniu ustalonym przez art. 40 pkt 2 ustawy, o której mowa w odnośniku 1.
+Dziennik Ustaw                                             – 11 –                                                   Poz. 497
+
+     4b. Uczniowie szkół ponadpodstawowych lub studenci do ukończenia 26 lat, którzy pobierają stypendium w okresie
+odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych, na które zostali skierowani przez inne niż powia-
+towy urząd pracy podmioty kierujące na szkolenie, staż lub przygotowanie zawodowe dorosłych, nie podlegają obowiązkowo
+ubezpieczeniom emerytalnemu i rentowym, pod warunkiem że stypendium pobierane jest w związku z realizacją takiego
+szkolenia, stażu lub przygotowania zawodowego dorosłych, których obowiązek odbycia wynika z programu nauczania.
+    4ba. Uczniowie szkół ponadpodstawowych lub studenci do ukończenia 26 lat, którzy pobierają stypendium finanso-
+wane z udziałem środków Europejskiego Funduszu Społecznego lub Europejskiego Funduszu Społecznego Plus w okresie
+odbywania szkolenia, stażu lub przygotowania zawodowego dorosłych, na które zostali skierowani przez inne niż powia-
+towy urząd pracy podmioty kierujące na szkolenie, staż lub przygotowanie zawodowe dorosłych, nie podlegają obowiąz-
+kowo ubezpieczeniom emerytalnemu i rentowym.
+     4c. Osoby określone w ust. 1 pkt 1 i 4, nie podlegają obowiązkowo ubezpieczeniom emerytalnemu i rentowym w części
+pobieranego dodatku, o którym mowa w art. 16j ust. 6 ustawy z dnia 5 grudnia 1996 r. o zawodach lekarza i lekarza dentysty
+(Dz. U. z 2023 r. poz. 1516, 1617, 1831 i 1972).
+     5. (uchylony)
+     6. (uchylony)
+    Art. 6a. 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i 9, osoby spra-
+wujące osobistą opiekę nad dzieckiem, które na obszarze Rzeczypospolitej Polskiej są:
+1)   osobami, które prowadziły pozarolniczą działalność gospodarczą przez okres co najmniej 6 miesięcy i zaprzestały jej
+     prowadzenia albo zawiesiły wykonywanie działalności gospodarczej na podstawie art. 36aa ust. 1;
+2)   osobami, które prowadziły inną niż określona w przepisach ustawy z dnia 6 marca 2018 r. – Prawo przedsiębiorców
+     pozarolniczą działalność, o której mowa w art. 8 ust. 6, przez okres co najmniej 6 miesięcy i które zaprzestały jej pro-
+     wadzenia;
+3)   zleceniobiorcami, którzy wykonywali pracę na podstawie umowy agencyjnej lub umowy zlecenia albo innej umowy
+     o świadczenie usług, do której zgodnie z Kodeksem cywilnym stosuje się przepisy dotyczące zlecenia, przez okres
+     co najmniej 6 miesięcy i którzy zaprzestali jej wykonywania;
+4)   osobami współpracującymi, o których mowa w art. 8 ust. 11, przez okres co najmniej 6 miesięcy z osobami, o których
+     mowa w pkt 1–3 lub art. 18 ust. 1 ustawy z dnia 6 marca 2018 r. – Prawo przedsiębiorców, i które zaprzestały tej
+     współpracy;
+5)   osobami duchownymi, podlegającymi z tego tytułu ubezpieczeniom społecznym przez okres co najmniej 6 miesięcy.
+     2. Warunek prowadzenia pozarolniczej działalności, działalności zarobkowej i współpracy lub bycia osobą duchowną
+przez okres co najmniej 6 miesięcy uważa się za spełniony, jeżeli osoby, o których mowa w ust. 1, podlegały z tych tytułów
+nieprzerwanie ubezpieczeniom emerytalnemu i rentowym bezpośrednio przed dniem rozpoczęcia sprawowania osobistej
+opieki nad dzieckiem i opłacały składki na te ubezpieczenia.
+     3. Prawo do objęcia obowiązkowymi ubezpieczeniami emerytalnym i rentowymi przysługuje jednemu z rodziców, pod
+warunkiem że drugi rodzic nie jest objęty ubezpieczeniami emerytalnym i rentowymi z tego tytułu albo ubezpieczeniami
+określonymi w art. 6 ust. 1 pkt 19 lub art. 6b.
+     4. Prawo do finansowania składek z budżetu państwa, jeżeli jedno z rodziców przebywa na urlopie wychowawczym,
+a drugie jednocześnie spełnia warunki określone w ust. 1, przysługuje osobie przebywającej na urlopie wychowawczym.
+   5. Prawo do objęcia obowiązkowymi ubezpieczeniami emerytalnym i rentowymi przysługuje przez okresy, o których
+mowa w art. 4 pkt 17, i może być wykorzystane w całości lub w nie więcej niż 4 częściach.
+     Art. 6b. 1. Obowiązkowo ubezpieczeniu emerytalnemu podlegają, z zastrzeżeniem art. 8 i 9, osoby fizyczne, które
+na obszarze Rzeczypospolitej Polskiej są osobami sprawującymi osobistą opiekę nad dzieckiem, a które nie spełniają warun-
+ków do podlegania obowiązkowym ubezpieczeniom emerytalnemu i rentowym, o których mowa w art. 6a.
+     2. Prawo do objęcia obowiązkowym ubezpieczeniem emerytalnym przysługuje jednemu z rodziców, pod warunkiem że
+drugi rodzic nie jest objęty ubezpieczeniem emerytalnym z tego tytułu albo ubezpieczeniami określonymi w art. 6 ust. 1
+pkt 19 lub art. 6a.
+     3. Prawo do objęcia obowiązkowym ubezpieczeniem emerytalnym przysługuje przez okresy, o których mowa w art. 4
+pkt 17, i może być wykorzystane w całości lub w nie więcej niż 4 częściach.
+Dziennik Ustaw                                                 – 12 –                                              Poz. 497
+
+     Art. 6c.6) 1. Obowiązkowo ubezpieczeniom emerytalnemu i rentowym podlegają, z zastrzeżeniem art. 8 i art. 9, osoby
+fizyczne, które na obszarze Rzeczypospolitej Polskiej są osobami niepodejmującymi zatrudnienia lub innej pracy zarobko-
+wej ze względu na potrzebę udzielenia wsparcia osobie pobierającej świadczenie wspierające, o którym mowa w ustawie
+z dnia 7 lipca 2023 r. o świadczeniu wspierającym (Dz. U. poz. 1429 i 2760), wspólnie z nią zamieszkujące i gospodarujące,
+przez okres sprawowania opieki.
+      2. Prawo do objęcia ubezpieczeniami emerytalnym i rentowymi przysługuje jednej osobie sprawującej opiekę.
+     
+OnlyexistingFEPspecial-workflagremovedfromall-componentexclusion; no newrates/bases.
+AllotherownerC5exclusions/defaults preserved. FEPadditionalamountrequiresactualworkperiodandmonthlybasis; notcomputed.
+2025/2026ordinarymodules alreadyretaincontributionswiththisflag; matchedbytecontrolsrequired.
+-/
 namespace PlGlobal.HistoricalEmployer
 open TaxKernel TaxKernel.Global
 
@@ -126,7 +605,7 @@ def fact (g : CanonGlobal) (k : String) (fallback : Bool := false) : Bool :=
 
 def excluded : List String :=
   ["plEmployerForeignInsurance", "plEmployerRelief", "plEmployerIrregularRemuneration",
-   "plEmployerFepEligible", "plEmployerOtherPensionBase", "plEmployerNonOrdinaryContract",
+   "plEmployerOtherPensionBase", "plEmployerNonOrdinaryContract",
    "plEmployerPpkPayment", "plEmployerAccidentPenalty"]
 
 def outsideProfile (g : CanonGlobal) : Bool :=
@@ -183,6 +662,7 @@ def profileNotes (g : CanonGlobal) : List String :=
     ["2200/3000 employer contributions: explicit nonordinary/foreign/multiple-base/FEP/PPK/refund profile or company payroll remains unread (incomplete)"]
   else
     ["Historical employer contributions: ordinary domestic final wage base, uniform full-year remuneration and covered employment assumed unless contrary facts are stated; male fund age if sex absent; monthly settlement and special profiles not modelled"] ++
+    (if fact g "plEmployerFepEligible" then ["FEP qualifying special work: its additional contribution and actual work periods/monthly bases are not computed (incomplete); ordinary employer pension/disability and represented accident/employment funds remain active."] else []) ++
     (if (g.raw.getObjValAs? Nat "plAccidentInsuredCount").toOption.isNone &&
         (g.raw.getObjValAs? Int "plAssessedAccidentRateBp").toOption.isNone &&
         !(fact g "plAccidentRegonExempt") then
