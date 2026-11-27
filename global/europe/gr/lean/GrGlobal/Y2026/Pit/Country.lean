@@ -98,7 +98,7 @@ def out (args : List String) (c : Canon) : Out :=
   let ben := if args.contains "--oecd" then regularBen
     else if year = 2022 then regularBen + 2 * (divR .down regularBen 8)
     else if year = 2023 then regularBen + divR .down regularBen 8
-    else if year = 2024 then regularBen + divR .down regularBen 12
+    else if year = 2024 then regularBen + divR .down regularBen 8  -- ν. 5162/2024 art. 18(7) + OPEKA Dec-2024 notice (opeka_post_5820_20261126.json): extra instalment = 2× monthly (same 1.5/12 as ν. 5072/2023 art. 118(8))
     else regularBen
   let detail : List (String × Json) :=
     [Out.d "taxableIncome_cents" (s (·.scaleBase)), Out.d "taxBeforeCredits_cents" (s (·.taxScale)),
