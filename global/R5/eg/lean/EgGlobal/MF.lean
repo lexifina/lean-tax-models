@@ -7,7 +7,7 @@ import TaxKernel.Global2
 /-!
 # EG: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Egypt, Income Tax Law 91 of 2005 art. 46 bis (as amended): household `dividends` from Egyptian companies bear 10 % withheld and final (5 % for listed companies: not an input of the aggregate).
+Egypt, Income Tax Law 91/2005 art. 46 bis 2 (Law 30/2023): Egyptian-source cash dividends of a resident individual bear 10% on gross, or 5% for securities listed on the Egyptian exchange. `incomePayers.dividends.listedOnEGX` qualifies only the household aggregate; `incomes[].listedOnEGX` qualifies only that income record.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -72,11 +72,30 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-set_option linter.unusedVariables false in
-def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
-  let h := g.household
-  (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "Tax on dividends distributed to individuals (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Income Tax Law 91/2005 art. 46 bis (10 %, final)")] else []) else [])
+private def dividendItems (g : CanonGlobal) : List IncomeItem :=
+  if g.companyOnly then [] else incomeItems { g with entity := .household } .dividend
+
+private def shareDividend (item : IncomeItem) : Bool :=
+  !item.foreign && !boolField item.facts "foreign" && strField item.facts "payer" != "fund"
+
+def charges (_model : GlobalModel) (_args : List String) (g : CanonGlobal) : List Charge :=
+  let items := (dividendItems g).filter shareDividend
+  let (listed, ordinary) := items.partition fun item => boolField item.facts "listedOnEGX"
+  let levy (group : List IncomeItem) (rate : Int) (label event : String) : List Charge :=
+    let gross := isum (group.map (·.amount))
+    if gross <= 0 then [] else
+      [charge .pit label gross pos (pct rate) (event := event)
+        (statute := "Income Tax Law 91/2005 art. 46 bis 2, first paragraph (Law 30/2023)")]
+  -- Art. 46 bis 2: «(١٠٪) وذلك دون خصم أية تكاليف»; «ويخفض هذا السعر إلى (٥٪) إذا كانت الأوراق المالية مقيدة في بورصة الأوراق المالية المصرية».
+  levy ordinary 1000 "Tax on dividends distributed to individuals (10 %)" "household dividends" ++
+    levy listed 500 "Tax on EGX-listed dividends distributed to individuals (5 %)" "EGX-listed dividends"
+
+private def dividendNotes (g : CanonGlobal) : List String :=
+  let items := dividendItems g
+  (if items.any (fun item => !shareDividend item) then
+    ["Foreign-source dividends and distributions identified as fund payments are outside the ordinary domestic share-dividend calculation."] else []) ++
+  (if items.any (fun item => shareDividend item && (item.facts.getObjVal? "listedOnEGX" >>= Json.getBool?).isOk == false) then
+    ["Domestic ordinary cash dividends: 10% applied where Egyptian exchange listing is not established."] else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -86,7 +105,8 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [family m], unsupported := fun args g => m.unsupported args g ++ dividendNotes g }
 
 -- base: EgGlobal.dated
 def before : DatedModel := EgGlobal.dated

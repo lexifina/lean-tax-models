@@ -146,8 +146,12 @@ def auWholeAmount (j : Json) (k : String) : Option Int :=
 
 /-- ITAA1997ss82-10/82-130,83-170(2)-(3),83-175: one complete income-year
 statement of qualified instalments of the same termination and payment category.
-The qualification flag supplies s82-130 timing/receipt/exclusions; the category
-flag supplies uniform ordinary ETP or one qualified genuine redundancy entitlement.
+The qualification flag supplies s82-130 timing/receipt/exclusions and the amount's
+correct component valuation: ordinary amounts are wholly taxable, with no invalidity
+or pre-July1983 segment; genuine redundancy is one qualified s83-175 entitlement.
+The category flag supplies uniform non-excluded ordinary ETP or that one genuine
+redundancy entitlement; completeness includes every life-benefit ETP in the year.
+Earlier-year genuine-redundancy cap histories require a separate calculation.
 Do not collapse separate terminations, mixed years/categories or incomplete statements.
 Official vol3 2025-01-01 SHAce2a50385c1b984d4fa4a6142615aab6201f052ccec1a3f1e3ec0c4603cfbc4d;
 2026-07-01 SHAac968423f77aa83101f390cbcc5d8303911787a2dad561429a21b56160f4ff8f.
@@ -162,6 +166,12 @@ def auAnnualTerminationTotal (year : Int) (p : Json) : Option Int :=
   if !ys.all (fun j => str j "terminationId" == tid && auWholeAmount j "year" == some year) then none else
   if has p "genuineRedundancyTaxFreeUsed" && auWholeAmount p "genuineRedundancyTaxFreeUsed" != some 0 then none else
   if flag p "genuineRedundancy" && (auWholeAmount p "wholeServiceYears").isNone then none else
+  -- s82-10(4)(b): prior-year same-termination amounts also reduce the cap.
+  -- The existing historical calculation supports non-excluded ordinary ETPs;
+  -- excluded genuine-redundancy history requires a separate cap calculation.
+  if has p "etpEarlierYearsSameTermination" &&
+      ((auWholeAmount p "etpEarlierYearsSameTermination").isNone ||
+       (flag p "genuineRedundancy" && auWholeAmount p "etpEarlierYearsSameTermination" != some 0)) then none else
   match ys.mapM (fun j => auWholeAmount j "amount") with
   | none => none
   | some amounts =>
@@ -184,7 +194,7 @@ def auAnnualTerminationUnknown (m : GlobalModel) (rs : List Rule) (g : CanonGlob
   ((arr (hhJ g) "adults").zipIdx).filterMap fun (p, i) =>
     if !has p "terminationPayments" then none else
     if (has (hhJ g) "year" && num (hhJ g) "year" != yr) || (auAnnualTerminationTotal yr p).isNone then
-      some s!"1100 annual termination payments adult {i+1}: require a complete qualified same-category statement, one terminationId and income year2025/2026, nonnegative whole amounts, consistent scalar total, service years for genuine redundancy, and no separately counted same-year tax-free instalments; declared scalar tax remains computed"
+      some s!"1100 annual termination payments adult {i+1}: require a complete qualified same-category statement, one terminationId and income year2025/2026, nonnegative whole amounts, consistent scalar total, service years for genuine redundancy, no separately counted same-year tax-free instalments, and supported prior-year cap history (genuine-redundancy history separate); declared scalar tax remains computed"
     else none
 
 def chargesOf (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge := (m.computeGlobal args g).charges
@@ -563,7 +573,8 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
-    { m with families := m.families ++ [family m rs ds],
+    { m with
+      families := m.families ++ [family m rs ds]
       unsupported := fun args g => m.unsupported args g ++ auAnnualTerminationUnknown m rs g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/

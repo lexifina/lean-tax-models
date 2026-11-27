@@ -502,8 +502,10 @@ def plRules (ryczLim : Int) : List Rule := [
     statute := "updof art. 24 ust. 11-12b (program motywacyjny: brak przychodu przy nabyciu, opodatkowanie przy zbyciu); poza programem art. 11 ust. 2a (wartość rynkowa)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then 0 else x, acts := [.add "wages" .income] },
   { key := "terminationPayment", who := .adult, name := "PIT od odprawy",
-    statute := "updof art. 12 ust. 1 (przychód ze stosunku pracy, w tym odprawy); odprawa nie stanowi podstawy wymiaru składek (rozporządzenie MPiPS z 18.12.1998 § 2 ust. 1 pkt 3)",
-    taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
+    statute := "updof art. 12 ust. 1 (niezwolniona odprawa jako przychód ze stosunku pracy); art. 21 ust. 1 pkt 3 (wyjątki od zwolnienia); art. 22 ust. 2 pkt 1 (koszty pracownicze); art. 27 ust. 1 (skala); rozporządzenie MPiPS z 18.12.1998 § 2 ust. 1 pkt 3 (poza podstawą składek)",
+    taxable := fun a _ => num a "terminationPayment",
+    -- PIT art. 12 ust. 1, art. 22 ust. 2 pkt 1 and art. 27 ust. 1 (Dz.U. 2025 poz. 163; 2026 poz. 592): employment PIT base, not a direct PIT charge.
+    acts := [.alias "plPitOnlyEmploymentBenefit"] },
   { key := "employerPensionContribution", who := .adult, name := "PIT od wpłaty pracodawcy do PPK",
     statute := "updof art. 12 ust. 1 (wpłata podstawowa i dodatkowa finansowana przez pracodawcę do PPK jest przychodem pracownika); ustawa o PPK art. 26 ust. 5; ustawa o PPE art. 24 ust. 5; updof art. 26 ust. 1 pkt 2 (odliczenie składek faktycznie potrąconych ze środków podatnika)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "plPitOnlyEmploymentBenefit"] },

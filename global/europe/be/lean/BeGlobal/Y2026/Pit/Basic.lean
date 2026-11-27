@@ -90,6 +90,26 @@ def principalIndependentDueCents26 (income : Int) : Int :=
       (divR .halfUp (2050 * min p 7502454) 10000 +
        divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
 
+/-- CIR92 art. 289ter §§1-2 (resident, principal business profit only): «Lorsqu'une
+imposition commune est établie, le crédit d'impôt, les revenus et les limites
+sont calculés par contribuable, avant application des articles 86 à 89»;
+§2, 3° tapers the credit between the indexed upper limits. Official Fisconet
+historical article effective AI2018, document 25.12.2017/lastModified10.05.2023:
+https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/f3ceb16f-b75b-41c3-9a60-e5707a2df7f9
+SHA256 3a40cd173866cdf820cc1878160e18641828e7cc4a49ef1d13acc11e2e7a0014.
+SPF AI2027 notice 03.08.2026 (income year2026) art289ter: minimum EUR6710,
+first band end EUR8960, full credit EUR910 to EUR22400, upper limit EUR29120:
+https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/042cb526-403e-4f40-9a45-dbccd0a12583
+SHA256 68e22103701c037932ade0dd9b72b0d82cc704585a3dcfe3d46166b28f1c8b23.
+Only the confirmed single-principal-income profile below uses this function;
+wages, accessory/student status, forfait assessment and mixed income are outside. -/
+def principalActivityCreditCents26 (net : Int) : Int :=
+  let n := pos net
+  if n ≤ 671000 || n > 2912000 then 0
+  else if n ≤ 896000 then divR .halfUp (91000 * (n - 671000)) (896000 - 671000)
+  else if n ≤ 2240000 then 91000
+  else divR .halfUp (91000 * (2912000 - n)) (2912000 - 2240000)
+
 /-- Art. 132: the supplements for `n` children of which `u3` under 3. -/
 def childSupp (n u3 : Nat) (P : YearP := p2025) : Int :=
   familyTotal P.childTotals P.childExtra n + P.under3Supp * (u3 : Int)
@@ -367,7 +387,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   let cohab := c.isCouple && !c.married && (c.bool? "cohabiting").getD false
   -- Certified 2026 art. 52(7°) profile: one continuing principal independent
   -- taxpayer and a spouse with no professional/pension income. The stated
-  -- selfEmployment amount is after other business costs, before social dues.
+  -- selfEmployment amount is after other business costs, before social dues;
+  -- a resulting business loss and its carryforward remain outside this profile.
   let principalBeforeSocial := c.year == 2026 && joint? &&
     (c.bool? "bePrincipalIndependentContinuingFourQuartersConfirmed").getD false &&
     (c.bool? "selfEmploymentNetBeforeSocialConfirmed").getD false &&
@@ -375,9 +396,13 @@ def compute (o : Opts) (c : Canon) : Out :=
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0 &&
     (match ads with
      | [a, b] =>
-       (a.selfEmployment > 0 && a.wages == 0 && a.pension == 0 &&
+       (a.selfEmployment > 0 &&
+        cents a.selfEmployment > principalIndependentDueCents26 a.selfEmployment &&
+        a.wages == 0 && a.pension == 0 &&
         b.selfEmployment == 0 && b.wages == 0 && b.pension == 0) ||
-       (b.selfEmployment > 0 && b.wages == 0 && b.pension == 0 &&
+       (b.selfEmployment > 0 &&
+        cents b.selfEmployment > principalIndependentDueCents26 b.selfEmployment &&
+        b.wages == 0 && b.pension == 0 &&
         a.selfEmployment == 0 && a.wages == 0 && a.pension == 0)
      | _ => false)
   -- social security and professional income per adult
@@ -518,8 +543,16 @@ def compute (o : Opts) (c : Canon) : Out :=
   let movable := pctBp movableRate (divTaxable + cents c.interest)
   -- federal credits
   let wbf := sumInts (per.map fun (_, _, ba, bb, _, _) => fiscalWorkBonus ba bb P)
+  -- CIR92 art289ter §1: on a joint return, compute the activity credit for the
+  -- principal worker before art87-89 spouse quotient; this profile has one worker.
+  let independentCredit := if principalBeforeSocial then
+    sumInts (ads.map fun a => if a.selfEmployment > 0 then
+      principalActivityCreditCents26
+        (pos (cents a.selfEmployment - principalIndependentDueCents26 a.selfEmployment))
+      else 0)
+    else 0
   -- CIR 92 art. 304 § 2, resident: «289ter et 289ter/1 ... le surplus est restitué».
-  let federal := pos (red + movable) - wbf - pos0.childCredit
+  let federal := pos (red + movable) - wbf - independentCredit - pos0.childCredit
   -- municipal tax (art. 466): on the "impôt total" (federal + regional), less the tax on movable income (al. 2)
   let commune := pctBp communeBp (red + reg)
   -- CSSS (loi 30.03.1994 art. 108): household income = Σ taxable income, joint or individual scale
@@ -554,7 +587,7 @@ def compute (o : Opts) (c : Canon) : Out :=
   let unsupported : List String :=
     (if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
     (if ads.any (·.pension > 0) && !pensionArt147Covered then ["pension: art. 147 reduction outside the covered pure-pension profile not modelled"] else []) ++
-    (if principalBeforeSocial then ["Income2026 principal independent profile: CIR92 art52(7°) deducts the certified legally due 2026 INASTI principal contribution from profit before PIT; actual provisional payments and fund fees not represented"]
+    (if principalBeforeSocial then ["Income2026 principal independent profile: CIR92 art52(7°) deducts certified legally due INASTI contributions; art289ter applies the AI2027 indexed activity credit before spouse quotient; actual provisional payments, fund fees and mixed income not represented"]
      else if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++
@@ -574,7 +607,8 @@ def compute (o : Opts) (c : Canon) : Out :=
       Out.d "taxBeforeCredits" (euros pos0.basic), Out.d "basicTaxCents" pos0.basic,
       Out.d "exemptSumTaxCents" pos0.exemptTax, Out.d "impotEtatCents" etat, Out.d "impotEtatReduitCents" red,
       Out.d "regionalCents" reg, Out.d "municipalCents" commune, Out.d "movableTaxCents" movable,
-      Out.d "fiscalWorkBonusCents" wbf, Out.d "childCreditCents" pos0.childCredit,
+      Out.d "fiscalWorkBonusCents" wbf, Out.d "principalActivityCreditCents" independentCredit,
+      Out.d "childCreditCents" pos0.childCredit,
       Out.d "quotientCents" pos0.quotient, Out.d "childrenToAdult" pos0.childrenTo,
       Out.d "onssCents" (sumInts (per.map fun (_, o, _, _, _, _) => o)),
       Out.d "workBonusACents" (sumInts (per.map fun (_, _, a, _, _, _) => a)),

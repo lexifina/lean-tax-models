@@ -73,13 +73,13 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) : Int :=
+def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rentalIncome : Int := 0) : Int :=
   let h := g.household
   let items := incomeItems g .dividend
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == tradeIncome && adult.pension == 0 &&
-        h.interest == 0 && h.rentalIncome == 0 && h.capitalGains == 0 && h.charitable == 0 &&
+        h.interest == 0 && h.rentalIncome == rentalIncome && h.capitalGains == 0 && h.charitable == 0 &&
         h.pensionContributions == 0 && g.incomes.all (·.kind == .dividend) &&
         items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
           boolField item.facts "payerResident") then
@@ -125,6 +125,37 @@ def domesticDividendRefundConfirmed (g : CanonGlobal) : Bool :=
 
 def domesticDividendSettlementRequested (g : CanonGlobal) : Bool :=
   domesticDividendFlag g "article121DividendSettlement" || domesticDividendRefundConfirmed g
+
+def domesticDividendRentalLossBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) :=
+  let loss := g.household.rentalIncome
+  match TrGlobal.Cover.adultsJ g with
+  | [facts] =>
+    if boolField facts "article88DomesticRentalExpenseLoss" && loss < 0 &&
+        g.household.dividends == 0 && g.disposals.isEmpty && intField facts "employerHousingValue" == 0 &&
+        g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
+        (incomeItems g .dividend).all (fun item =>
+          (item.amount == 0 || boolField item.facts "regularDomesticCashDividend")) then
+      let gross := domesticDividendRecordGross g 0 loss
+      let taxable := gross * TrTax.KR / 2 + loss * TrTax.KR
+      if taxable > domesticDividendLimit m * TrTax.KR then some (gross, taxable) else none
+    else none
+  | _ => none
+
+def domesticDividendRentalLossCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  match domesticDividendRentalLossBase m g with
+  | some (gross, taxable) =>
+    [charge .pit "Gelir vergisi: kâr payı ve kira zararı" gross (fun _ => TrTax.toTL taxable)
+      (fun _ => domesticDividendTax m taxable)
+      (statute := "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 103; annual assessment before Art. 121 withholding credit")]
+  | none => []
+
+def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  if g.companyOnly || !domesticDividendFlag g "article88DomesticRentalExpenseLoss" then []
+  else if (domesticDividendRentalLossBase m g).isNone then
+    ["1100 rental expense loss: mixed assessment requires an eligible net loss and resident corporate dividends remaining above the Art. 86 limit"]
+  else if domesticDividendSettlementRequested g then
+    ["1100 rental expense loss: Art. 121 settlement with a rental loss is not assessed; annual amount is before withholding credit"]
+  else []
 
 def positiveDomesticDividendWithholding (g : CanonGlobal) : Option Int :=
   if g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
@@ -423,7 +454,7 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  domesticDividendCharges m args g ++ ordinaryLoanInterestCharges m args g ++
+  domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m g ++ ordinaryLoanInterestCharges m args g ++
     bankDepositInterestCharges g ++ independentWorkerCharges m g
 
 set_option linter.unusedVariables false in
@@ -464,7 +495,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
-        standaloneDomesticCashDividendNotes m g ++
+        standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
 
