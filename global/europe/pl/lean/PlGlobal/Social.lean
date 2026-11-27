@@ -103,7 +103,7 @@ def employmentFunds2025 (g : CanonGlobal) : List Charge :=
       [charge .sscEmployer "Fundusz Pracy" (n * basis) id
         (fun _ => n * divR .down (100 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "2025MarketAct259-265; Budget2025art25: FP1%, uncapped ordinary wagebase, monthlyminimum4666, age55female/60male and statutory reliefs"),
-       charge .payroll "Fundusz Solidarnościowy" (n * basis) id
+       charge .sscEmployer "Fundusz Solidarnościowy" (n * basis) id
         (fun _ => n * divR .down (145 * basis) BP) (event := event) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "FSAct1/4, Dz.U.2024poz1848; Budget2025art26:1.45%, FP base and exemptions")]
       else []

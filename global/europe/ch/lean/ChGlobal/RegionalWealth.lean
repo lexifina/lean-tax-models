@@ -188,13 +188,20 @@ def charges (g : CanonGlobal) : List Charge :=
       ((cc == "SG" && nominalTicks cc b <= 20000000) ||
        (cc == "TG" && nominalTicks cc b < 30000000)))
     let due := fun pct => if collectible then divR .halfUp (pct * nominalTicks cc b (g.household.married || boolField g.raw "wealthChildTariff")) 10000000000 else 0
-    let stateDue := if cc == "BS" then divR .halfUp (bsReducedTicks g) 1000000 else if cc == "GE" then
+    -- BS StG640.100 §2(3): no separate municipal tax; ESTV 2025 reports unified tax
+    -- split 50/50 state/commune by ESTV reporting convention (BS Steueranlage §§50-52).
+    -- bsTotal = bsReducedTicks/1000000; state = ceil(bsTotal/2), commune = floor(bsTotal/2).
+    let bsTotal := if cc == "BS" then divR .halfUp (bsReducedTicks g) 1000000 else 0
+    let bsStateDue := divR .halfUp bsTotal 2
+    let bsCityDue := bsTotal - bsStateDue
+    let stateDue := if cc == "BS" then bsStateDue else if cc == "GE" then
       divR .halfUp (statePct * geBaseTicks b + 10000 * geAdditionalTicks b) 10000000000
       else due statePct
+    let cityDue := if cc == "BS" then bsCityDue else due cityPct
     [charge .wealth s!"Vermögenssteuer {cc} (Staat)" b id (fun _ => stateDue)
       (event := "31 December 2025") (level := .state)
       (statute := s!"{legalReference cc}; indexed bands and annual multiplier, ESTV 2025"),
-     charge .wealth s!"Vermögenssteuer {cc} (Gemeinde)" b id (fun _ => due cityPct)
+     charge .wealth s!"Vermögenssteuer {cc} (Gemeinde)" b id (fun _ => cityDue)
       (event := "31 December 2025") (level := .local)
       (statute := s!"{legalReference cc}; municipal multiplier, ESTV 2025")]
 

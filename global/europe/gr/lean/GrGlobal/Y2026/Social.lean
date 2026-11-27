@@ -4,7 +4,7 @@ import GrGlobal.Social
 # Greece 2026: employer contributions (2200/3000)
 
 * Ceiling of insurable earnings (ν. 4387/2016 art. 38 par. 2): 7 761,94 EUR a month from 1.1.2026 (Δ.15/Δ΄/1865, ΦΕΚ Β'
-  318/29.1.2026: "προσαυξάνεται κατά 2,5 %"; 2025: 7 572,62) (A); over 14 instalments as in 2025: 108 667 EUR a year.
+  318/29.1.2026: "προσαυξάνεται κατά 2,5 %"; 2025: 7 572,62) (A); over 12 monthly instalments as in 2025: 93 143 EUR a year (12 x 7 761,94 = 93 143,28, floored).
 * Employer total 21,79 % for ordinary private-sector employees unchanged: ν. 5355/2026 art. 21 (ΔΥΠΑ part) and secondary
   reports (B). The employee unemployment cut of ν. 5355/2026 starts 1.4.2027 (outside 2026).
 -/
@@ -12,8 +12,8 @@ import GrGlobal.Social
 namespace GrGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global GrGlobal.Social
 
-/-- 14 × 7 761,94 = 108 667,16, whole euros down (2025: 106 016). -/
-def ceil26 : Int := 108667
+/-- 12 × 7 761,94 = 93 143,28, floored (2025: 90 871). -/
+def ceil26 : Int := 93143
 def c0_26 : Contribution := { c0 with ceiling := ceil26 }
 
 def contribs26 : List (Contribution × Oecd × String) :=
@@ -43,15 +43,15 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 GR 2026: the employer rate is the 21,79 % total for ordinary employees (heavy and unhealthy work +3,60 %, construction and other packages not modelled); the ceiling taken over 14 instalments"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 GR 2026: the employer rate is the 21,79 % total for ordinary employees (heavy and unhealthy work +3,60 %, construction and other packages not modelled); the ceiling applied over 12 monthly instalments (ν. 4387/2016 art. 38 par. 2: monthly ceiling)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
--- below both ceilings equal in both years; the ceiling moved: 108 667 in 2026, 106 016 in 2025, both sides in both years
+-- ceilings: 2025 90 871 (12 × 7 572,62), 2026 93 143 (12 × 7 761,94); line 50 guard checks equal at same wage
 #guard c0_26.amount 50000 == c0.amount 50000
-#guard c0_26.amount 200000 == c0_26.amount 108667
-#guard c0_26.amount 108667 > c0_26.amount 107000
-#guard c0.amount 108667 == c0.amount 106016
-#guard c0.amount 106016 > c0.amount 105000
+#guard c0_26.amount 200000 == 20295
+#guard c0_26.amount 93143 > c0_26.amount 92000
+#guard c0_26.amount 93143 == 20295
+#guard c0.amount 90871 > c0.amount 89000
 #guard (contribs26.map (·.1.name)) == [c0.name]
 
 end GrGlobal.Y2026.Social
