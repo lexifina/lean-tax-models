@@ -52,7 +52,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 recurrent taxes on immovable property" =>
     .same "지방세법 제111조·제111조의2 (lsiSeq 282559, 2026-07-01) and 지방세법시행령 제109조 (lsiSeq 290815, 2026-05-29: 토지·건축물 70 %, 1세대 1주택 43/44/45 % continued for 2026)"
   | "4400 취득세" =>
-    .same "지방세법 제11조 (취득세 세율, unchanged); 지방세특례제한법 제36조의3 제1항 (2026 lsiSeq 286607, 개정 2025-12-31: 생애최초 200만원 감면 2028-12-31 연장 및 본인 대한민국 국민·거주 목적 한정, keyed on g.year in Property.acqF)"
+    .same "지방세법 제11조 (취득세 세율): last amendment 2023-03-14 in the 2026-07-01 version (law.go.kr)"
   | "4100 지방교육세 (재산세분)" =>
     .same "지방세법 제151조 제1항 제6호 (재산세분 20 %, 도시지역분 제외) unchanged in the 2026-07-01 version (lsiSeq 282559)"
   | "4100 재산세 도시지역분" =>

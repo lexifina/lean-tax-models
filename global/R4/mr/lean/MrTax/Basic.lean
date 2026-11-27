@@ -18,7 +18,12 @@ against the DGI's CGI of 10 March 2020 (`impots.gov.mr/DGI/files/Mauritanie-CGI-
   travailleur Taux de cotisation 14 % pour la sécurité sociale dont 1% est supporté par le travailleur et 13 % sont à la
   charge de l'employeur". The 1 % allocation is retained. Décret 2021-186 art. 1 supersedes the old limit:
   « quinze mille (15.000) MRU par mois »; art. 3 « à compter du 1er janvier 2021 » (both rule years).
-  The CNAM employee contribution remains outside this calculation. `"w5Contrib": false` restores the pre-W5 model.
+  `"w5Contrib": false` disables the employee contributions and retains the pre-W5 ITS calculation.
+* Décret 2012-261 art. 4 (2025 and 2026): « Employés des sociétés privées », « Assuré », « 4% », on
+  « l’ensemble des rémunérations brutes perçues par les employés y compris les indemnités et primes ».
+  Décret 2015-089 amends art. 5 (payment), not art. 4. Wages include all remuneration for a covered employment;
+  `mrCnamPrivateWages` identifies the art. 2 case (default: covered private employment). Other groups, pensions,
+  parental coverage and the effect of CNAM on the ITS deduction are not modelled.
 * Art. 114 1)-2): monthly taxable pay ≤ 9,000: 15 %; 9,000–21,000: 25 % ("I = (R.I. x 0.25) - 900"); above 21,000:
   40 % ("I = (R.I. x 0.40) - 4.050"); 3) "la base d'imposition est arrondie à la dizaine d'Ouguiya inférieure".
 * Art. 109 2): pensions taxed under the same tariff (the 6,000 exemption of art. 110 1) is for pay only).
@@ -55,13 +60,25 @@ def cnssYear (annual : Int) : Int := perPeriod 12 cnssMonth (pos annual)
 /- At the ceiling the retained 1 % allocation gives 150 MRU a month. -/
 #guard cnssWorkerBp + 1300 = 1400 ∧ cnssMonth 15000 = 150 ∧ cnssMonth 50000 = 150 ∧ cnssMonth 5000 = 50
 
+def cnamWorkerBp : Int := 400  -- Décret 2012-261 art. 4: « Employés des sociétés privées », « Assuré », « 4% ».
+
+/-- Sum the two liabilities before converting to whole MRU; wages are paid in 12 equal months. -/
+def privateEmployeeSocialYear (annual : Int) : Int :=
+  let gross := pos annual
+  divR .down (min gross (12 * cnssPlafondMonth) * cnssWorkerBp + gross * cnamWorkerBp) BP
+
+#guard privateEmployeeSocialYear 0 = 0 ∧ privateEmployeeSocialYear 179999 = 8999 ∧
+  privateEmployeeSocialYear 180000 = 9000 ∧ privateEmployeeSocialYear 180025 = 9001
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
+  let privateWages := (c.bool? "mrCnamPrivateWages").getD true
   let it := sumInts (c.adults.map fun a => (if w5 then wageTaxNet a.wages else wageTax a.wages) + pensionTax a.pension)
-  let es := if w5 then sumInts (c.adults.map fun a => cnssYear a.wages) else 0
+  let es := if w5 then sumInts (c.adults.map fun a =>
+    if privateWages then privateEmployeeSocialYear a.wages else cnssYear a.wages) else 0
   Out.make c "MR" "MRU" it (employeeSocial := es)
     (detail := [Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages - 12 * exemptMonthly) + pos a.pension))])
-    (unsupported := [if w5 then "CNAM employee contribution not modelled; remaining CNSS coverage and base exceptions not modelled" else "CNSS / CNAM employee contributions not modelled and not deducted (art. 113 2) a))",
+    (unsupported := [if w5 then "CNAM employee contribution scoped to covered private wages; CNAM ITS deduction, pension and other coverage, and remaining CNSS exceptions not modelled" else "CNSS / CNAM employee contributions not modelled and not deducted (art. 113 2) a))",
       "self-employment (IBAPP/BIC), rents (IRF) and capital income (IRCM) not modelled",
       "2024 finance laws not verified (text layer unreadable); CGI 2024 PDF truncated on the DGI server"])
 
