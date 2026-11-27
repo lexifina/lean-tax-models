@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.LaAdValorem
 
 /-!
 # United States 2025 (Los Angeles): property tax (4100) and documentary transfer taxes incl. Measure ULA (4400)
@@ -23,12 +24,29 @@ Sources:
 namespace UsGlobal.Transfers
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal
 
-/-- Prop 13 general levy: 1 % of the (base-year) assessed value. -/
+/-- Prop 13 general levy: 1 % of the (base-year) assessed value.
+    Kept for backward-compatibility checks. -/
 def prop13 : PropertyTax := { name := "Property tax, general levy 1 % (Los Angeles County)", sched := Schedule.flat 100 }
+/-- LA County ad valorem property tax (4100).
+    * Assets tagged `usLaAnnualAdValorem=true`: per-TRA composite rate from the LA County
+      Secured Tax Roll (Cal. Const. art. XIII A § 1 (a) 1 % general levy plus § 1 (b)
+      voter-approved debt-service rates; FY 2025-26 and FY 2026-27 billing data).
+    * Other CA-LA / no-region real estate: Prop 13 1 % general levy fallback
+      (Cal. Const. art. XIII A § 1 (a)). -/
 def propF : Family :=
-  let base := propertyFamily "4100 property tax (Los Angeles)" prop13 "Cal. Const. art. XIII A § 1 (a); LA County FY 2025-26 Tax Rate Resolution: Countywide General Tax Levy 1.000000 %"
-  { base with run := fun args g pit =>
-      base.run args { g with assets := g.assets.filter (fun a => a.region == "" || a.region == "CA-LA") } pit }
+  { name := "4100 property tax (Los Angeles)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      let annual := UsGlobal.LaAdValorem.laCharges g
+      -- Prop 13 1 % fallback for CA-LA real estate not on the annual secured roll
+      let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
+      let fallbackAssets := (g.assets.zip js).filterMap fun (a, j) =>
+        if a.kind.isRealEstate && (a.region == "" || a.region == "CA-LA")
+           && !boolField j "usLaAnnualAdValorem"
+        then some a else none
+      let fallback := prop13.charges fallbackAssets
+        "Cal. Const. art. XIII A § 1 (a); LA County FY 2025-26 Tax Rate Resolution: Countywide General Tax Levy 1.000000 %"
+        .local
+      annual ++ fallback }
 
 /-- `cents` per $500 or fractional part of the price (dollars, down). -/
 def per500 (cents p : Int) : Int := divR .down (cents * ((pos p + 499) / 500)) 100

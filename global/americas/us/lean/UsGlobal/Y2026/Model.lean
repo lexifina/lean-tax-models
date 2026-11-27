@@ -63,7 +63,11 @@ def familyYear (n : String) : FamilyYear :=
     .same (ev "USITC HTS 2026 Basic and the current release (read 2026-11-22): every modelled line (21 lines) has the same general and special columns as 2025HTSRev32; Chapter 99 additional duties stay unsupported")
   | "4100 King County annual real property tax" => .same "RCW84.52.010 version effective until2027-01-01; WAC458-19-005(2)(n); separately published King County Assessor2026 levy rates; KingProperty.levyRate dispatches by year"
   | "4100 property tax (Los Angeles)" =>
-    .same "Cal. Const. art. XIII A § 1 (a), 1 % general levy: california-law shows no amendment of art. XIII A from 1.1.2025 to 22.11.2026, only art. XXI § 4; voter-approved debt rates not modelled"
+    -- Cal. Const. art. XIII A § 1 (a) 1% general levy plus § 1 (b) voter-approved debt-service
+    -- rates per TRA; per-TRA rates from LA County Secured Tax Roll (Treasurer & Tax Collector,
+    -- open data FY 2025-26 and FY 2026-27, fetched 2026-11-26); modelled in UsGlobal.LaAdValorem;
+    -- applies the 2026 TRA table when g.year == 2026, 2025 table when g.year == 2025.
+    .replace [UsGlobal.Transfers.propF]
   | "1100 state income tax (as given)" => .same "input-driven: the state income tax the line states, less elective-tax credits (UsGlobal/CorpX.lean)"
   | n => if UsGlobal.States.names.contains n then .same "state and local families (UsGlobal/States.lean) read g.year" else .unknown
 

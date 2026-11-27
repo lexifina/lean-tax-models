@@ -617,7 +617,7 @@ def laTraRate (year : Int) (tra : String) : Nat :=
     (voter-approved bonds; per-TRA rates from LA Auditor-Controller Tax Rate Book,
     FY 2025-26 and FY 2026-27, as reflected in the official billing roll). -/
 def laCharges (g : CanonGlobal) : List Charge :=
-  let js := arr (g.raw.getObjValD "assets")
+  let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
   (g.assets.zip js).zipIdx.filterMap fun ((a, j), i) =>
     if !(a.kind == .realEstate && (a.region == "" || a.region == "CA-LA")) then none
     else if !boolField j "usLaAnnualAdValorem" then none

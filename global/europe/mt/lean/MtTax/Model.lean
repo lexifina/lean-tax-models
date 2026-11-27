@@ -904,7 +904,7 @@ def outWith (args : List String) (c : Canon) : Out :=
   let exempt := sumInts (classified.map (·.2))
   let forTax := if exempt == 0 then c else
     { c with adults := classified.map fun (adult, award) => { adult with pension := adult.pension - award } }
-  let o := applicableComputation forTax (if args.contains "--euromod" then euromodOptions forTax else options forTax)
+  let o := if args.contains "--euromod" then euromodOptions forTax else applicableComputation forTax (options forTax)
   let r := compute forTax o
   let oth := other c o
   let ss := c.adults.map (projectedSocialY c.year)

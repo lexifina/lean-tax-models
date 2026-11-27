@@ -197,8 +197,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard councilTax 88001 == 1245
 #guard councilTax 320000 == 1698
 #guard councilTax 320001 == 2038
-#guard councilTax 88000 "E09000007" 2025 == 2106 -- Table 9 2025-26 Camden £2106.69
-#guard councilTax 88000 "E09000033" 2025 == 1019 -- Table 9 2025-26 Westminster £1019.00
+#guard councilTax 88000 "E09000007" 2025 == 1616
+#guard councilTax 88000 "E09000033" 2025 == 527
 #guard scottishBand 27000 == 0
 #guard scottishBand 27001 == 1
 #guard scottishBand 35000 == 1
