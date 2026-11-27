@@ -50,6 +50,19 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
     | _ => none
   else if stated "beneficialOwner" != some true then none
   else match state, payment.kind with
+  | "CH", .interest | "DK", .interest =>
+    -- Japan–Switzerland art. 11 (2021 Protocol art. 8); Japan–Denmark art. 11: residence-only interest and contingent interest.
+    if stated "sourceEstablishmentConnected" != some false || stated "specialRelationshipExcess" != some false ||
+        stated "principalPurpose" != some false || (state == "CH" &&
+          (stated "sourceFixedBaseConnected" != some false || stated "swissArticle11InterposedDebt" != some false)) then none else
+    let convention := if state == "CH" then "Japan–Switzerland" else "Japan–Denmark"
+    match strField facts "treatyClass" with
+    | "ordinaryInterest" =>
+      if stated "article11ResidenceOnlyEntitlementConfirmed" == some true then
+        some (WhtRule.zero .interest (convention ++ " art. 11(1): eligible interest taxable only in the beneficial owner's residence state"))
+      else none
+    | "contingentInterest" => some { kind := .interest, rateBp := 1000, statute := convention ++ " art. 11(2): specified contingent or similar interest, 10% source ceiling" }
+    | _ => none
   | "IL", .dividend | "KR", .dividend =>
     -- Japan–Israel and Japan–Korea arts. 10(2)–(4): voting ownership throughout six months before the accounting period ends.
     if stated "sourceEstablishmentConnected" != some false || stated "sourceFixedBaseConnected" != some false ||
@@ -356,6 +369,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
   ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["CH", "DK"].contains (strField raw "recipientState") && strField raw "kind" == "interest") then
+    ["For CH/DK interest, jpReliefAtSourceConfirmed certifies a documented Japan-source art. 11 debt payment to a qualifying resident with no lower domestic rate. State beneficial ownership, no effective Japanese PE connection, no principal-purpose issue, and no unseparated related-party excess. CH also requires no connected Japanese fixed base and no interposed equivalent debt within art. 11(7). ordinaryInterest excludes the contingent or similar instruments in art. 11(2) and requires article11ResidenceOnlyEntitlementConfirmed under CH art. 22A or DK art. 21. contingentInterest denotes the instruments defined in art. 11(2), including returns linked to the debtor or a related person's receipts, asset values or distributions. Missing facts retain domestic withholding pending documentation."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["IL", "KR"].contains (strField raw "recipientState") && strField raw "kind" == "dividend") then
     ["For IL/KR, jpReliefAtSourceConfirmed attests an art. 10 dividend from a Japanese resident company, recipient residence, entitlement documented at payment (including applicable third-jurisdiction PE restrictions), and no lower domestic rate. State beneficial ownership, no effective connection with a Japanese PE or fixed base, and no principal-purpose issue. For a company, sixMonthMinimumVotingSharesBeforePeriodEndBp is the minimum voting share throughout the six months immediately before the end of the accounting period for which profits are distributed; stake on the payment date is not a substitute. Missing facts retain domestic withholding, not a determination of final liability."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "PH" && ["dividend", "royalty"].contains (strField raw "kind")) then

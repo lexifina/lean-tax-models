@@ -35,7 +35,7 @@ def copyJsonKey (src dst : Lean.Json) (k : String) : Lean.Json :=
 def route26Meta (g : CanonGlobal) (c : Canon) : Canon :=
   let ks := ["incomePayers", "ngGovBondInterest", "ngForeignApprovedChannelInterest", "ngApprovedChannelRemittance",
              "foreign", "documentationHeld", "ngShortTermOrCorpBondInterest", "interestSecurityKind", "assetKind",
-             "ngNonResident", "resident"]
+             "ngNonResident", "resident", "homeLoanInterest", "ngHomeLoanInterest"]
   { c with raw := ks.foldl (fun acc k => copyJsonKey g.raw acc k) c.raw }
 
 def interestStatuteOrd26 : String :=

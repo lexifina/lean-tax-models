@@ -78,6 +78,7 @@ def Heads.sel : Heads → Charge → Bool
 inductive Act where
   | add (field : String) (heads : Heads)
   | fundedPension (ceiling : Int)
+  | occupationalCapital
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -343,6 +344,16 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
+  | .occupationalCapital =>
+    if g.year != 2025 && g.year != 2026 then
+      let taxable := pos (x - pos (102 - pos (num person "pension")))
+      let next := withHh g (addI h "rentalIncome" taxable)
+      { st with g := next, out := st.out ++ delta m args g next .pit r.name r.statute taxable }
+    else if (has person "retirementLumpSumFullyTaxExemptFunded" && !flag person "retirementLumpSumFullyTaxExemptFunded") ||
+        flag person "retirementLumpSumSpecialTreatment" then st else
+    -- EStG §22 Nr.5 Satz 1: the ordinary payment belongs to its recipient, not to a joint rental pool.
+    let next := withHh g (mapIdx h "adults" ai (fun adult => setI adult "deOrdinaryOccupationalCapital" x))
+    { st with g := next, out := st.out ++ delta m args g next .pit r.name r.statute x }
   | .fundedPension ceiling =>
     -- EStG §3 Nr.63: “8 Prozent”; SvEV §1(1) Nr.9: “insgesamt 4 Prozent”.
     if (g.year != 2025 && g.year != 2026) || person.getObjValD "deCurrentServicePensionQualified" == Json.bool false then st else
@@ -747,6 +758,14 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
       (if (g.year == 2025 || g.year == 2026) && (arr (hhJ g) "adults").any (fun person =>
+          num person "retirementLumpSum" > 0 && !has person "retirementLumpSumFullyTaxExemptFunded" &&
+          !flag person "retirementLumpSumSpecialTreatment") then
+        ["Occupational capital: ordinary contract and entirely tax-exempt contributions assumed; confirm the provider's funding classification"] else []) ++
+      (if (g.year == 2025 || g.year == 2026) && (arr (hhJ g) "adults").any (fun person =>
+          num person "retirementLumpSum" > 0 && ((has person "retirementLumpSumFullyTaxExemptFunded" &&
+          !flag person "retirementLumpSumFullyTaxExemptFunded") || flag person "retirementLumpSumSpecialTreatment")) then
+        ["Occupational capital tax undetermined: mixed or nonqualifying funding, transferred benefits or special settlement need a separate provider classification"] else []) ++
+      (if (g.year == 2025 || g.year == 2026) && (arr (hhJ g) "adults").any (fun person =>
           num person "employerPensionContribution" > 0 && person.getObjValD "deCurrentServicePensionQualified" != Json.bool true) then
         ["Employer pension funding: assumes eligible current-service funding from first employment unless explicitly denied; nonqualifying plans, catch-up, termination and elections not determined"] else []) ++
       (if (arr (hhJ g) "adults").any (fun person => num person "terminationPayment" > 0 &&
@@ -897,8 +916,7 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
     taxable := fun a _ => num a "terminationPayment", acts := [.spread "rentalIncome" 5] },
   { key := "retirementLumpSum", who := .adult, name := "Einkommensteuer auf Kapitalauszahlung der betrieblichen Altersversorgung",
     statute := "EStG § 22 Nr. 5 S. 1 (Leistungen aus Pensionsfonds, Pensionskassen und Direktversicherungen aus steuerfreien Beiträgen sind voll steuerpflichtig), § 9a S. 1 Nr. 3 (Werbungskosten-Pauschbetrag 102 EUR)",
-    taxable := fun a _ => pos (num a "retirementLumpSum" - pos (102 - pos (num a "pension"))),
-    acts := [.add "rentalIncome" .pit] },
+    taxable := fun a _ => pos (num a "retirementLumpSum"), acts := [.occupationalCapital] },
   { key := "employerPensionContribution", who := .adult, name := "Laufender Arbeitgeberbeitrag zur kapitalgedeckten betrieblichen Altersversorgung",
     statute := "EStG §3 Nr.63 Satz 1; SvEV §1 Abs.1 Satz 1 Nr.9: laufende Beiträge aus dem ersten Dienstverhältnis",
     taxable := fun a _ => pos (num a "employerPensionContribution"), acts := [.fundedPension bbg] },

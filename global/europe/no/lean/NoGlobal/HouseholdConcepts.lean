@@ -527,23 +527,40 @@ private def privatePensionDeposit (minimumG : Int) (adult : Json) (index : Nat) 
     some (Json.mkObj [("adult", toJson (index + 1)), ("pensionableWages", toJson wages),
       ("grossDeposit", Json.num ⟨wages * 2, 2⟩)])
 
-private def withPrivatePensionDepositDetail (m : GlobalModel) : GlobalModel :=
+private def employerPensionContributionStatus (adult : Json) (index : Nat) : Option Json := do
+  let contribution ← (adult.getObjValAs? Int "employerPensionContribution").toOption
+  if contribution <= 0 || num adult "wages" != 0 then none else
+    let verified := flag adult "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
+    some (Json.mkObj [("adult", toJson (index + 1)), ("reportedContribution", toJson contribution),
+      ("ordinaryHybridPlanStatus", toJson (if verified then
+        "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished")),
+      ("statute", toJson "Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1) og (2)")])
+
+private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
   let minimumG : Int := if m.year == "2025" then 124028 else if m.year == "2026" then 130160 else 0
   { m with pit := fun args c =>
       let line := m.pit args c
-      let deposits := (arr c.raw "adults").zipIdx.filterMap fun (adult, index) =>
+      let indexedAdults := (arr c.raw "adults").zipIdx
+      let deposits := indexedAdults.filterMap fun (adult, index) =>
         privatePensionDeposit minimumG adult index
-      if deposits.isEmpty then line else
+      let statuses := indexedAdults.filterMap fun (adult, index) =>
+        employerPensionContributionStatus adult index
+      if deposits.isEmpty && statuses.isEmpty then line else
         match line.getObjVal? "detail" with
-        | .ok (.obj detail) => line.setObjVal! "detail"
-            ((Json.obj detail).setObjVal! "noPrivateEmployerPensionDeposits" (Json.arr deposits.toArray))
+        | .ok (.obj detail) =>
+          let fields := Json.obj detail
+          let fields := if deposits.isEmpty then fields else
+            fields.setObjVal! "noPrivateEmployerPensionDeposits" (Json.arr deposits.toArray)
+          let fields := if statuses.isEmpty then fields else
+            fields.setObjVal! "noEmployerPensionContributionStatus" (Json.arr statuses.toArray)
+          line.setObjVal! "detail" fields
         | _ => line }
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapDated rules25 rules26 disp25 disp26 d
-  { base := withPrivatePensionDepositDetail wrapped.base,
-    years := wrapped.years.map withPrivatePensionDepositDetail }
+  { base := withEmployerPensionDetail wrapped.base,
+    years := wrapped.years.map withEmployerPensionDetail }
 
-def model (m : GlobalModel) : GlobalModel := withPrivatePensionDepositDetail (wrap rules25 disp25 m)
+def model (m : GlobalModel) : GlobalModel := withEmployerPensionDetail (wrap rules25 disp25 m)
 
 end NoGlobal.HouseholdConcepts

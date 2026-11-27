@@ -44,7 +44,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Ethiopia 2026: kernel 2.10.0 dated model; family statuses in EtGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun _ g => EtGlobal.typedRentalNotes g }
 
 def model : GlobalModel := EtGlobal.model.forYear plan
 

@@ -325,8 +325,10 @@ open TaxKernel TaxKernel.Global Lean
 
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Indemnización por años de servicio sobre el monto legal",
-    statute := "LIR art. 17 N° 13 (un mes de remuneración por año o fracción superior a seis meses; promedio reajustado de últimos 24 meses, sin remuneraciones extraordinarias; sin topes de 11 años ni 90 UF del monto laboral)",
-    taxable := fun a _ => pos (num a "terminationPayment" - num a "serviceYears" * (num a "wages" / 12)),
+    statute := "Código del Trabajo art. 178 inc. 1 (indemnización legal); LIR art. 17 N° 13 (otras indemnizaciones)",
+    taxable := fun adult _ =>
+      if flag adult "terminationStatutory" then 0 -- Código del Trabajo art. 178 inc. 1: the entire payment is certified statutory severance.
+      else pos (num adult "terminationPayment" - num adult "serviceYears" * (num adult "wages" / 12)),
     acts := [.add "wages" .pit] },
   { key := "childInvestmentIncome", who := .child, name := "Impuesto del hijo sobre intereses",
     statute := "LIR art. 3 (personas residentes), art. 20 N° 2, art. 52 (impuesto global complementario)",

@@ -8,7 +8,18 @@ import ArGlobal.Y2026.Pit.Basic
 |---|---|
 | `judgeAppointedYear`, `judicialSalary` | Ley 27.346 (B.O. 27-12-2016) art. 5: the salaries of national and provincial judges, magistrates and judicial officials are fourth-category income when the appointment took place from 2017 (LIG T.O. 2019 art. 82 a)); those appointed earlier keep the exemption of the former art. 20 p) |
 
-A line without these keys gives the same output as before (`cover/WA/compat/AR.txt`).
+Additional adult declarations:
+* `arLaw24018`: national AnnexI judicial pension coverage (Ley24.018 arts8/31).
+* `arJudicialSalaryAdditional`: judicial pay is outside the ordinary wage field.
+* `arJudicialEmployerBaseConfirmed`: that additional amount is the Ley24.241 arts6/9
+  employer contribution base, with monthly minimum/period adjustments resolved.
+* `arAutonomosJanuaryOrdinary`, `arAutonomosJanuaryCategory`: one applicable ordinary
+  monthly obligation under the year's January ARCA table A, concurrent with wages;
+  category I-V is declared as1-5 (Ley24.241 arts2(b),5,8).
+
+Absent these optional declarations, the added families produce no charge. The model's
+coverage metadata also advertises the available January OECD2300 component; its limited
+scope does not establish a complete annual autonomous contribution calculation.
 -/
 
 namespace ArGlobal.Cover
@@ -194,6 +205,7 @@ def januaryAutonomosF : Family :=
 
 def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [judgeF pitOf, judicialPensionF, judicialEmployerPensionF, januaryAutonomosF],
+           notes := m.notes ++ ["OECD2300: the January autonomous family computes one declared monthly component; its coverage marker does not establish a complete annual contribution total."],
            unsupported := fun a g => m.unsupported a g ++
              (if keyed g then ["judicialSalary defaults to a wage subset for the appointment-date PIT rule; separately declared judicial remuneration is not added to PIT by the pension family"] else []) ++
              (if (adultsOf g.household).any (fun j => has j "judicialSalary") then

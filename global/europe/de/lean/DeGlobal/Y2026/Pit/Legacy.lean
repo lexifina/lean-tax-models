@@ -37,6 +37,7 @@ def field (j : Json) (k : String) : Int :=
 def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
     pension := field j "pension",
+    occupationalCapital := max 0 (min (field j "retirementLumpSum") (field j "deOrdinaryOccupationalCapital")),
     pensionStartYear := ((j.getObjValD "pensionStartYear").getInt?.toOption).getD 0,
     pensionAnnualTaxFreeCents := (j.getObjValD "pensionAnnualTaxFreeCents").getInt?.toOption,
     ordinaryTermination := field j "deOrdinaryTerminationIncome", -- EStG §§19,24,32a; internal assessment component

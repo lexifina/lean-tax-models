@@ -596,11 +596,17 @@ def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
   -- Input is contractual remuneration due, surrendered for employer pension funding,
   -- not already in wages; it is not the employer's ordinary contribution amount.
   -- Pension funding is not a transport-pass, approved-share or bicycle benefit under (2)(a).
+  -- SWCA 2005 ss.2,13(1),(2)(d),(db),(e): "emoluments derived from insurable employment";
+  -- contributions are payable by "employed contributors and their employers";
+  -- "payment" includes a notional payment. Applies to both 2025 and 2026.
+  -- https://revisedacts.lawreform.ie/eli/2005/act/26/revised/en/html (1 October 2026).
+  -- Revenue TDM 05-01-01k para.2.2 (November 2025): "remains taxable in full on their 'gross' income".
+  -- https://www.revenue.ie/en/tax-professionals/tdm/income-tax-capital-gains-tax-corporation-tax/part-05/05-01-01k.pdf
   { key := "employerPensionRemunerationForgone", who := .adult,
     name := "Remuneration exchanged for employer pension funding",
-    statute := "TCA 1997 s.118B(1), (2)(b); FA2008 s.21; FA2013 s.13(d): contractual remuneration forgone for employer pension funding is deemed payment of emoluments; amount supplied excludes wages already reported; income tax and USC",
+    statute := "TCA 1997 s.118B(1), (2)(b); FA2008 s.21; FA2013 s.13(d); SWCA 2005 ss.2,13(1),(2)(d),(db),(e): contractual remuneration forgone for employer pension funding is deemed payment of emoluments; amount supplied excludes wages already reported; income tax, USC and ordinary employment contributions under the supplied employment facts",
     taxable := fun a _ => pos (num a "employerPensionRemunerationForgone"),
-    acts := [.add "wages" .pit] },
+    acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Benefit in kind: company car",
     statute := "TCA 1997 s. 121 (2)-(3) (original market value less the temporary reductions, 10,000 EUR for categories A1-D and for electric cars a further 35,000 EUR to 2025 and 20,000 EUR in 2026, times the percentage of the CO2 category; category A1 15 % from 2026); Revenue TDM Part 05-01-01b paras. 4.1.3, 4.1.4, 6.3.1; USC and PRSI on the benefit",
     taxable := fun a _ => ieCar evRed a1 a, acts := [.add "wages" .income] },

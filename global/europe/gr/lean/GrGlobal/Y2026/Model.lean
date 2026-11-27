@@ -30,6 +30,8 @@ def familyYear (n : String) : FamilyYear :=
       { f with run := fun a g p => (f.run a g p).map fun ch => { ch with event := (if ch.event == "disposals 2025" then "disposals 2026" else ch.event), statute := ch.statute ++ "; 2026: ΚΦΕ art. 42 rate provisions untouched, values as read for 2025 (ΦΕΚ Α full-text search 2025-26, every issue naming the act read)" } })
   | "1200 Παρακράτηση φόρου (ΚΦΕ άρθρο 64) (8)" =>
     .same "ΚΦΕ art. 64 amended 2025-26 only by ν. 5193/2025 art. 25 (5 % on listed corporate bond interest of residents from 11.4.2025, not a separate input); other rates as read for 2025 (ΦΕΚ Α full-text search 2025-26, every issue naming the act read)"
+  | "4400 Φόρος Πώλησης μετοχών" =>
+    .same "ν.2579/1998 art.9(2), ν.4799/2021 art.112 and ν.5073/2023 arts.50,59(9): non-indexed1‰ sale-proceeds rate from January2024 settlements, retained in2025/2026; Greek listing and special-exemption facts required as modelled"
   | "4400 Φόρος μεταβίβασης ακινήτων (ΦΜΑ)" =>
     .same "ΦΜΑ now Κ.Φ.Π. art. 27 (ν. 5219/2025, ΦΕΚ Α 130/18.7.2025, codifying ν. 1587/1950) at the same rate; the 15 % rate for non-EU buyers applies only from 1.7.2027 (ΦΕΚ Α full-text search 2025-26, every issue naming the act read)"
   | "4100 ΕΝ.Φ.Ι.Α. φυσικών προσώπων (17, kernel 2.7.0 ZoneTax)" =>
