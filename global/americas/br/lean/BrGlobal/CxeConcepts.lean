@@ -35,7 +35,20 @@ def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
 def num (j : Json) (k : String) : Int := intField j k
 def bpOf (x r : Int) : Int := divR .down (x * r) 10000
-def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+/-- Lei nº 9.249/1995 art. 13 caput, VI & § 2º III (held Planalto copy wb20261020194523_l9249.htm,
+SHA-256 265cd7ba..., in force 2025 & 2026) and Lei nº 9.430/1996 art. 2º § 3º: single-entity
+operating profit, donations and R&D aggregate across internal `company.divisions[]` when top-level
+`profit = turnover = payroll = 0` (matching `Cover.aggregateDivisions`). -/
+def coJ (g : CanonGlobal) : Json :=
+  let co := g.raw.getObjValD "company"
+  let ds := (arrField co "divisions").toList
+  if g.entity != .company || ds.isEmpty || num co "profit" != 0 || num co "turnover" != 0 || num co "payroll" != 0 then co
+  else
+    let sumF (k : String) : Int := ds.foldl (fun acc d => acc + num d k) 0
+    let setSum (j : Json) (k : String) : Json :=
+      if has co k || ds.any (fun d => has d k) then j.setObjVal! k (toJson (num co k + sumF k)) else j
+    ["profit", "turnover", "payroll", "addBacks", "exemptIncome", "charitableDonations", "rdSpend"].foldl setSum co
+
 def active (g : CanonGlobal) : Bool := g.entity == .company && cKeys.any (has (coJ g))
 
 /-- participation exemption on dividends or gains on shares: tiers (min stake bp, or min cost of the holding (-1:
@@ -359,7 +372,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
 
 def adjCo (p : P) (g : CanonGlobal) : Json :=
-  let co0 := coJ g
+  let co0 := g.raw.getObjValD "company"
   let co := p.alias.foldl (fun c (q : String × String) =>
     if has c q.1 && !has c q.2 && c.getObjValD q.1 != Json.bool false && c.getObjValD q.1 != toJson (0 : Int) then c.setObjVal! q.2 (c.getObjValD q.1) else c) co0
   let co := p.flagAlias.foldl (fun c (q : String × String) =>
@@ -493,5 +506,9 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 -- LC 224/2025 art. 4º § 4º III (2026): 90 % of Lei 9.249/1995 art. 13 § 2º III base reduction (both above and below 2 % cap)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"charitableDonations\":840000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 724080 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":28000000,\"profit\":5600000,\"employees\":50,\"payroll\":5600000,\"charitableDonations\":100000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 10000 | .error _ => false) | .error _ => false)
+-- Lei 9.249/1995 art. 13 caput, VI & § 2º III (X-e91e46fa): R$ 1,119,520 profit after R$ 45,664 donation -> add-back 22,361 (2025 & Q1 2026 CSLL), 24,692 (2026 LC 224/2025 90% cap); identical across internal divisions[]
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":5597600,\"profit\":1119520,\"charitableDonations\":45664}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 22361 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":5597600,\"profit\":1119520,\"charitableDonations\":45664}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 24692 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"divisions\":[{\"turnover\":2798800,\"profit\":559760,\"charitableDonations\":25115},{\"turnover\":2798800,\"profit\":559760,\"charitableDonations\":20549}]}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 24692 | .error _ => false) | .error _ => false)
 
 end BrGlobal.CxeConcepts

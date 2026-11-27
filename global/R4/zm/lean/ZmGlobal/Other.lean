@@ -431,19 +431,18 @@ def usedVehicleSurtax : Family :=
 
 -- Fix 73 guards: Fourth Schedule Part II (B) surtax on imported motor vehicles older than 5 years (Act 18/2015 ss. 4 & 13 App. III)
 -- Age boundary: age == 5 -> 0 (not older than 5 years); age == 6 -> K2,000
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv1","year":2025,"household":{"id":"uv1","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"ageYears":5}]}") []).map (·.due)) == []
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv2","year":2025,"household":{"id":"uv2","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"ageYears":6}]}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv1\",\"year\":2025,\"household\":{\"id\":\"uv1\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"imported\":true,\"ageYears\":5}]}") []).map (·.due)) == []
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv2\",\"year\":2025,\"household\":{\"id\":\"uv2\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"imported\":true,\"ageYears\":6}]}") []).map (·.due)) == [2000]
 -- Year boundary (2025 vs 2026) on a 2020-manufactured car: age 5 in 2025 (0) -> age 6 in 2026 (K2,000)
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv3a","year":2025,"household":{"id":"uv3a","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"manufactureYear":2020}]}") []).map (·.due)) == []
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv3b","year":2026,"household":{"id":"uv3b","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","imported":true,"manufactureYear":2020}]}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv3a\",\"year\":2025,\"household\":{\"id\":\"uv3a\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"imported\":true,\"manufactureYear\":2020}]}") []).map (·.due)) == []
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv3b\",\"year\":2026,\"household\":{\"id\":\"uv3b\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"imported\":true,\"manufactureYear\":2020}]}") []).map (·.due)) == [2000]
 -- Electric car >5 yrs (s. 77 (2) has no electric exemption, ZRA 2026 Tariff Book p. 541): K2,000; motorcycle >5 yrs (8711): K2,000
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv4","year":2025,"household":{"id":"uv4","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"car","fuel":"electric","importedThisYear":true,"firstRegYear":2018}]}") []).map (·.due)) == [2000]
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv5","year":2025,"household":{"id":"uv5","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"motorcycle","imported":true,"firstRegYear":2017}]}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv4\",\"year\":2025,\"household\":{\"id\":\"uv4\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"fuel\":\"electric\",\"importedThisYear\":true,\"firstRegYear\":2018}]}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv5\",\"year\":2025,\"household\":{\"id\":\"uv5\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"motorcycle\",\"imported\":true,\"firstRegYear\":2017}]}") []).map (·.due)) == [2000]
 -- Company fleet vehicle (tractor 8701.2x) >5 yrs: K2,000; existing non-imported car (carbonT0): []; bicycle: []
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv6","year":2026,"entity":"company","company":{"turnover":1000000,"profit":100000,"vehicles":[{"kind":"tractor","imported":true,"manufactureYear":2019}]}}") []).map (·.due)) == [2000]
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv6\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000,\"vehicles\":[{\"kind\":\"tractor\",\"imported\":true,\"manufactureYear\":2019}]}}") []).map (·.due)) == [2000]
 #guard ((usedVehicleSurtax.run [] carbonT0 []).map (·.due)) == []
-#guard ((usedVehicleSurtax.run [] (vehExcT "{"id":"uv7","year":2025,"household":{"id":"uv7","adults":[{"age":40}]},"assets":[{"kind":"vehicle","vehicleKind":"bicycle","imported":true,"ageYears":10}]}") []).map (·.due)) == []
-
+#guard ((usedVehicleSurtax.run [] (vehExcT "{\"id\":\"uv7\",\"year\":2025,\"household\":{\"id\":\"uv7\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"vehicle\",\"vehicleKind\":\"bicycle\",\"imported\":true,\"ageYears\":10}]}") []).map (·.due)) == []
 def otherNotes (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g

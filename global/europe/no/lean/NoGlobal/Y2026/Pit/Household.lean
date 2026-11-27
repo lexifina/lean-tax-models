@@ -1,6 +1,7 @@
 import NoGlobal.Y2026.Pit.Years
 import NoGlobal.InboundPosting
 import NoGlobal.RepresentativeExpenses
+import NoGlobal.LabourMarketAllowance
 
 -- Copied from the vendored 1.x `NOTax/Household.lean` (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -334,13 +335,15 @@ def out (oecd : Bool) (c : Canon) : Out :=
     | some q => fun p => centralTaxBeforeCreditsY oecd q
         (if single then { p with foreldre := p.foreldre + saerfradragEnslig c.year } else p)
     | none => fun p => centralTaxBeforeCredits oecd p))
-  Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut)
+  let allowance := NoGlobal.LabourMarketAllowance.amount c
+  Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut + allowance)
     (detail := [Out.d "cgtc" taxableIncome, Out.d "taxableIncome" taxableIncome,
       Out.d "taxBeforeCredits" centralPrecredit, Out.d "standardDeduction" standardDeduction,
       Out.d "taxYear" (c.year : Int), Out.d "barnetrygd" bt, Out.d "utvidetBarnetrygd" ut,
       Out.dStr "region" (if c.year = 2026 then "Oslo (municipal/county § 3-8 maximum rates)" else "Oslo (municipal 12.75 % + county 2.65 % at the maxima)"),
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
-        else "statute")] ++ det)
+        else "statute")] ++ det
+      ++ (if 0 < allowance then [Out.d "labourMarketAllowance" allowance] else []))
     -- Y2026
     (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 uses pension as the eligibility proxy and supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; 2026 Oslo municipal and county components use the § 3-8 maximum-rate default; lower council-set rates are not a model input"] else [])
       ++ (if yq.isSome && c.year != 2026 then ["2022-2024: småbarnstillegg not modelled; "
