@@ -216,8 +216,18 @@ def fbtOf (yr : Nat) (a : Json) : Int :=
   let main := gross1 t1 + gross2 t2
   let meal := gross1 (pos (intField a "mealEntertainment"))
   match strField a "employerKind" "other" with
-  | "pbi" => pos (main - 30000) + pos (meal - 5000)
-  | "hospital" => pos (main - 17000) + pos (meal - 5000)
+  -- FBTAA1986s.5B(1E) steps1-4: combine grossed-up benefits, then step2
+  -- "subtract $17,000" for a qualifying hospital employee; step3 "$30,000"
+  -- otherwise; step4 reduce positive excess by the "lesser of ... $5,000"
+  -- and the salary-packaged meal/facility component. Meal is GST-creditable,
+  -- actual-value, annual employee share under s.5B(1M), already declared.
+  -- EmployerKind denotes established s.57A qualification (endorsed PBI or
+  -- eligible public/other hospital employment), not any private hospital.
+  -- Official FBTAA1986versions2025-01-01/2026-07-01, same rule bothyearkeys;
+  -- hashes38f56f0aba8a6ab90eddf0172ed6f303625dd3634120f821efd51c26d52d6789 /
+  -- 50e1e1340d0831c722af4282c3e9b1889a1621698456c861e3ced0afa76e0707.
+  | "pbi" => pos (main + meal - 30000 - min meal 5000)
+  | "hospital" => pos (main + meal - 17000 - min meal 5000)
   | _ => main + meal
 
 def fbtKeys : List String :=
