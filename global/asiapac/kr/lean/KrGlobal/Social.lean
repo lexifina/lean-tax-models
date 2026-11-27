@@ -18,13 +18,21 @@ it, employer 4.004 %) confirmed by the same source.
 namespace KrGlobal.Social
 open TaxKernel TaxKernel.Global
 
+/-- 2025 employer 건강보험료 상한 (국민건강보험법 §69⑥·§76①, 시행령 §32·§44①, 보건복지부고시 제2024-289호 제2조 제1호:
+    보수월액보험료 상한 9,008,340원/월, 사용자 부담 4,504,170원/월 = 연 54,050,040원;
+    sha256 `ab49085eb99c85c04e31187e2cf2206d8f243041a0fa4882982cb8f9492c0a28`). -/
+def healthEmployer2025 (b : Int) : Int := min (divR .down (3545 * pos b) 100000) KrTax.healthCapAnnual2025
+
+/-- 2025 employer 장기요양보험료 (노인장기요양보험법 §9①, 시행령 §4: 건강보험료 × 0.9182 % / 7.09 %). -/
+def ltcEmployer2025 (b : Int) : Int := divR .down (9182 * healthEmployer2025 b) 70900
+
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "건강보험 (employer 3.545 %)" a.wages pos (fun b => divR .down (3545 * b) 100000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "국민건강보험법 art. 73; 시행령 art. 44 (7.09 %)"))
+        charge .sscEmployer "건강보험 (employer 3.545 %)" a.wages pos healthEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "국민건강보험법 §§69⑥, 76①; 시행령 §§32, 44① (7.09 %); 보건복지부고시 제2024-289호 제2조 제1호 (상한 9,008,340원/월)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "장기요양보험 (employer 0.4591 %)" a.wages pos (fun b => divR .down (4591 * b) 1000000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "노인장기요양보험법 art. 9 (12.95 % of the health premium)"))
+        charge .sscEmployer "장기요양보험 (employer 0.4591 %)" a.wages pos ltcEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "노인장기요양보험법 §9①, 시행령 §4 (건강보험료 × 0.9182 % / 7.09 %); 국민건강보험법 §69⑥ 상한"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "고용보험 (employer 1.15 %)" a.wages pos (fun b => divR .down (115 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험료징수법 art. 14 (0.9 % + 0.25 %)")) }
 
@@ -85,5 +93,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard employerPension2025 60 50000000 == 0
 #guard employerPension2025 40 1200000 == 213300
 #guard employerPension2025 17 1200000 == 213300
+#guard healthEmployer2025 3000000000 == 54050040
+#guard ltcEmployer2025 3000000000 == 6999823
 
 end KrGlobal.Social
