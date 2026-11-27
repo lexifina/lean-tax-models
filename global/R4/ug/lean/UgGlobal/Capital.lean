@@ -35,7 +35,7 @@ The equal negative credit prevents counting both the collection and the assessme
 S. 127(2)(a): "interest paid by a natural person" is not subject to withholding. -/
 def interestCharges (amount : Int) (source : Lean.Json) (event : String) : List Charge :=
   let x := pos amount
-  if x == 0 || strField source "payer" == "individual" || boolField source "exemptOrganisation" then [] else
+  if x == 0 || !(UgTax.interestSupported source) || strField source "payer" == "individual" then [] else
   let rate := UgTax.interestRate source
   if rate == 0 then [] else -- maturity missing or exactly ten years: disclose instead of choosing an unresolved statutory rate.
   let w := UgTax.pct rate x
@@ -62,7 +62,11 @@ def interestNotes (g : CanonGlobal) : List String :=
   let unresolved := (g.household.interest != 0 && UgTax.interestFinal h && UgTax.interestRate h == 0) ||
     (arrField g.raw "incomes").any (fun j => strField j "kind" == "interest" &&
       intField j "amount" != 0 && UgTax.interestFinal j && UgTax.interestRate j == 0)
-  if unresolved then ["1100 Government-security interest: maturityYears missing or exactly ten years; withholding amount not computed (Schedule 4 Part IX para 3 overlap)"] else []
+  let unsupported := (pos g.household.interest != 0 && !(UgTax.interestSupported h)) ||
+    g.incomes.zipIdx.any (fun (x, i) => x.kind == .interest && pos x.amount != 0 &&
+      (x.foreign || !(UgTax.interestSupported ((arrField g.raw "incomes").getD i Lean.Json.null))))
+  (if unsupported then [UgTax.interestScopeMessage] else []) ++
+    (if unresolved then ["1100 Government-security interest: maturityYears missing or exactly ten years; withholding amount not computed (Schedule 4 Part IX para 3 overlap)"] else [])
 
 def capitalNotes (g : CanonGlobal) : List String :=
   interestNotes g ++

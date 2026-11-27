@@ -100,16 +100,21 @@ def albaniaArticle12MissingFacts (g : CanonGlobal) : List String :=
         ["India-Albania Article 12 eligibility not asserted: beneficial ownership, payment classification, source, effective connection and related-party limits require complete stated facts; domestic withholding applied"]
   else []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+/-- Article10/28: report unasserted final entitlement on both year wrappers. -/
+def chileArticle10MissingFacts (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
-  ++ albaniaArticle12MissingFacts g
-  ++ (if (g.year == 2025 || g.year == 2026) &&
+  (if (g.year == 2025 || g.year == 2026) &&
       !boolField g.raw "inChileArticle10CompleteFacts" &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "CL" && p.kind == .dividend) then
       ["India-Chile Article10/28 eligibility not asserted: residence, beneficial ownership, dividend classification, effective connection and final treaty entitlement require complete stated facts; domestic withholding applied"]
     else [])
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
+  ++ albaniaArticle12MissingFacts g
+  ++ chileArticle10MissingFacts g
 
 #guard inTax 1000000 == 251680
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 208

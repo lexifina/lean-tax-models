@@ -35,6 +35,11 @@ def grossedBase (paid : Int) : Int := divR .down (pos paid * 10) 8
 /-- 4. pants (1): 20 % of the grossed-up base. -/
 def citOnDistribution (paid : Int) : Int := divR .down (2000 * grossedBase paid) BP
 
+def ordinaryDistributionCharge (paid : Int) : Charge :=
+  charge .cit "Uzņēmumu ienākuma nodoklis (sadalītā peļņa)" paid grossedBase
+    (fun base => divR .down (2000 * base) BP)
+    (statute := "UIN likums 3. panta pirmā daļa: nodokļa likme ir 20 procenti; 4. panta devītā daļa: dala ar koeficientu 0,8")
+
 /-- likums Par uzņēmumu ienākuma nodokli 5. pants (1), (5), (6) -/
 def p8wht : Wht :=
   { name := "Uzņēmumu ienākuma nodoklis, ko ietur no nerezidentiem", rules := [
@@ -49,7 +54,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 UIN (sadalītā peļņa)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company && g.company.dividendsPaid > 0 then [charge .cit "Uzņēmumu ienākuma nodoklis (sadalītā peļņa)" g.company.dividendsPaid grossedBase (fun b => divR .down (2000 * b) BP) (statute := "UIN likums 4. pants (1) (20 %), (9) (/ 0,8)")] else []) },
+       (if g.entity == .company && g.company.dividendsPaid > 0 then [ordinaryDistributionCharge g.company.dividendsPaid] else []) },
    { name := "1200 Uzņēmumu ienākuma nodoklis, ko ietur no nerezidentiem (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) },

@@ -20,12 +20,31 @@ import LvGlobal.Y2026.Consumption
 namespace LvGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
+/-- UIN 4.² panta pirmā daļa: the elected subtotal of calculated dividends included in
+`dividendsPaid`, before personal withholding; all members must be individuals in those periods. -/
+def electedDividends (g : CanonGlobal) : Int :=
+  let amount := (do
+    let company ← g.raw.getObjVal? "company"
+    let subtotal ← company.getObjVal? "lvArt42ElectedDividends"
+    subtotal.getInt?).toOption.getD 0
+  if g.company.flags.contains "lvArt42AllMembersIndividuals" && 0 < amount && amount ≤ g.company.dividendsPaid then amount else 0
+
+def distributionFamily : Family :=
+  { name := "1200 UIN (sadalītā peļņa)", covers := [.cit], run := fun _ g _ =>
+      if g.entity != .company || g.company.dividendsPaid ≤ 0 then [] else
+      let elected := electedDividends g
+      let ordinary := g.company.dividendsPaid - elected
+      (if ordinary > 0 then [LvGlobal.Corporate.ordinaryDistributionCharge ordinary] else []) ++
+      (if elected > 0 then [charge .cit "Uzņēmumu ienākuma nodoklis (4.² pants)" elected
+        (fun paid => divR .down (paid * 100) 85) (fun base => divR .down (base * 15) 100)
+        (statute := "UIN likums 3. panta piektā daļa: alternatīvā nodokļa likme ir 15 procenti; 4.² panta otrā daļa: dala ar koeficientu 0,85")]
+       else []) }
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 UIN (sadalītā peļņa)" =>
-    .same "UIN likums 3. panta (1) 20 % and 4. panta (9) / 0,8 identical in the likumi.lv versions of 2025-07-01 and 2026-11-22; the law of 03.12.2025 adds from 1. 1. 2026 an optional 15 % rate (3. panta (5), 4.2 pants: distributed profit / 0,85) for companies whose members are only individuals, not applied (no input)"
+    .replace [distributionFamily]
   | "5111 PVN, 5121 akcīzes nodoklis" => .replace LvGlobal.Y2026.Consumption.families
   | "1200 Uzņēmumu ienākuma nodoklis, ko ietur no nerezidentiem (8)" =>
     .same "UIN likums 5. pants last amended by the law of 07.12.2023 (in force 1. 1. 2024); the law of 03.12.2025 (in force 1. 1. 2026) does not touch it (likumi.lv)"
@@ -40,10 +59,12 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 Transportlīdzekļa ekspluatācijas nodoklis (F2)" => .same "TEDB 1102 version of 1.1.2026: the same EUR amounts (text reworded only)"
   | _ => .unknown
 
-/-- UIN 4.2 (law of 03.12.2025, from 1. 1. 2026): optional 15 % CIT (3. panta (5), / 0,85) and 6 % IIN on the dividends (IIN 15. panta 5.1 daļa); the input does not say whether a company chose it. -/
+/-- UIN 4.² concerns the payer; its election does not identify an individual recipient. -/
 def opt42 (g : CanonGlobal) : List String :=
   if g.entity == .company && g.company.dividendsPaid > 0 then
-    ["1200 UIN: the optional 15 % rate of 3. panta (5), 4.2 pants (from 1. 1. 2026, companies whose members are only individuals: distributed profit / 0,85, dividends then 6 % IIN, 15. panta 5.1 daļa) is not applied: the general 20 % (/ 0,8) is charged"]
+    if electedDividends g > 0 then
+      ["UIN 4.²: payer election applied to the stated subtotal; individual dividend tax under IIN 15. panta 5.¹ daļa is not attributed to an individual by this company line"]
+    else ["UIN 4.²: no qualifying elected subtotal established; ordinary distribution tax applies. lvArt42ElectedDividends must be within dividendsPaid and lvArt42AllMembersIndividuals must cover those periods"]
   else []
 
 set_option linter.unusedVariables false in

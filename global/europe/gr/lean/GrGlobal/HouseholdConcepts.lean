@@ -327,7 +327,13 @@ open TaxKernel TaxKernel.Global Lean
 def grCar (a : Json) : Int :=
   let p := num a "companyCarListPrice"
   if (str a "carFuelType" == "electric" || (has a "carCo2" && num a "carCo2" ≤ 50)) && p ≤ 40000 then 0 else
-  bandTax [(0, 400), (14000, 2000), (17000, 3300), (20000, 3500), (25000, 3700), (30000, 2000)] p
+  let value := bandTax [(0, 400), (14000, 2000), (17000, 3300), (20000, 3500), (25000, 3700), (30000, 2000)] p
+  let age := num a "companyCarAgeYears"
+  -- ΚΦΕ art.13(2): «0-2 έτη καμία μείωση», «3-5 έτη ... (10%)», «6-9 έτη ... (25%)», «Από 10 έτη ... (50%)».
+  -- Official KFE codification 06.04.2026, ADA Ε7ΔΠΗ-Φ32, p.26; https://diavgeia.gov.gr/doc/%CE%957%CE%94%CE%A0%CE%97-%CE%A632
+  -- Held owngr/gr_kfe_codif_20260406_check.pdf SHA256 167f10cf4bf77f297d3dc9736a090c3a1c0d922cd617985478a30edc78441f39. Same non-indexed rule in2025/2026.
+  let retainedBp := if age ≥ 10 then 5000 else if age ≥ 6 then 7500 else if age ≥ 3 then 9000 else 10000
+  bp value retainedBp
 
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Φόρος αποζημίωσης απόλυσης (αυτοτελής φορολόγηση)",
@@ -353,6 +359,9 @@ def disp26 : List DispRule := []
 
 -- statutory values checked against the printed tables
 #guard grCar (Json.mkObj [("companyCarListPrice", toJson (30000 : Int))]) == 5750
+#guard grCar (Json.mkObj [("companyCarListPrice", toJson (25000 : Int)), ("companyCarAgeYears", toJson (3 : Int))]) == 3510
+#guard grCar (Json.mkObj [("companyCarListPrice", toJson (25000 : Int)), ("companyCarAgeYears", toJson (6 : Int))]) == 2925
+#guard grCar (Json.mkObj [("companyCarListPrice", toJson (25000 : Int)), ("companyCarAgeYears", toJson (10 : Int))]) == 1950
 
 end GrGlobal.HouseholdConcepts
 

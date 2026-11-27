@@ -56,11 +56,42 @@ def p10czSw2 : StateWht :=
      { rule := { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 3500, statute := "zákon 586/1992 Sb. § 36 odst. 1 písm. c): 35 % for recipients not resident in an EU/EEA state or a state with an implemented double-tax treaty or tax-information agreement" }, tests := [.euEea false, .treaty false], ifUnknown := .general }] ++ p8wht2.rules.map StateRule.plain, round := p8wht2.round }
 
 set_option linter.unusedVariables false in
+private def parentDividend (payment : Payment) (raw : Lean.Json) : Bool :=
+  let facts := raw.getObjValD "czParentDividendFacts"
+  let natural := fun (record : Lean.Json) (key : String) => ((record.getObjValD key).getNat?).toOption.getD 0
+  let stake := natural raw "stakeBp"
+  let minimum := natural facts "minimumDirectCapitalStakeBp"
+  payment.kind == .dividend && optBoolField raw "toCompany" == some true &&
+    ["CH", "NO", "IS", "LI"].contains (strField raw "recipientState") &&
+    minimum >= 1000 && minimum <= stake && stake <= 10000 && natural facts "continuousHoldingMonths" >= 12 &&
+    ["payerResidentCZ", "qualifyingCorporateForms", "recipientTreatyResidentInState",
+     "bothSubjectToNonzeroTaxWithoutExemptionOption", "holdingInBusinessAssets", "beneficialOwner"].all
+      (fun key => optBoolField facts key == some true) &&
+    optBoolField facts "payerInLiquidation" == some false && optBoolField facts "involvesSubfund" == some false
+
+private def paymentRows (input : CanonGlobal) :=
+  let records := arrField (input.raw.getObjValD "company") "paymentsAbroad"
+  input.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    (payment, index, (records[index]?).getD .null)
+
+private def sourceCharges (input : CanonGlobal) : List Charge :=
+  (paymentRows input).map fun (payment, index, raw) =>
+    if parentDividend payment raw then
+      -- ZDP § 19 odst. 1 písm. ze) bod 1, odst. 2–4, 6, 8 a 11: doložený podíl mateřské společnosti.
+      charge .cit p10czSw.name payment.amount id (fun _ => 0)
+        (event := s!"payment {index + 1} ({payment.kind.name})") (bearer := .withheld)
+        (statute := "ZDP § 19 odst. 1 písm. ze) bod 1 a odst. 8: osvobozený podíl na zisku")
+    else p10czSw.chargeOf payment (PaymentX.ofJson raw) index
+
+private def missingStateFacts (input : CanonGlobal) : Bool :=
+  input.entity == .company && (paymentRows input).any fun (payment, _, raw) =>
+    !parentDividend payment raw && !(whtPick payment (PaymentX.ofJson raw) p10czSw.rules).2.isEmpty
+
 def families : List Family :=
   [{ name := "1200 Daň z příjmů právnických osob", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
-       ++ (if g.entity == .company then p10czSw.charges g else []) },
+       ++ (if g.entity == .company then sourceCharges g else []) },
    { name := "1200 Srážková daň (služby) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10czSw2.charges g else []) }]
@@ -75,7 +106,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as provided in the Czech Republic (§ 22 (1) c))"] else [])
-  ++ (if !(p10czSw.notes g).isEmpty then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) (recipient outside the EU/EEA and without a treaty) was not tested because euEea or treaty is not given: 15 % is booked"] else [])
+  ++ (if missingStateFacts g then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) (recipient outside the EU/EEA and without a treaty) was not tested because euEea or treaty is not given: 15 % is booked"] else [])
   ++ (if !(p10czSw2.notes g).isEmpty then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) on services was not tested because euEea or treaty is not given: 15 % is booked"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 21000

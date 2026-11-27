@@ -7,9 +7,9 @@ import TaxKernel.Global2
 A line without these keys computes exactly as before: the corporate family runs on the unchanged entity and the added
 family books nothing.
 
-* **Income Tax Ordinance s. 3 (e3) and s. 9 (16a)**: an employer's deposit to a study fund (`studyFundEmployer` on an
-  adult) is not income up to 7.5 % of the salary, the salary counted up to 188,544 a year (15,712 a month); the excess
-  is salary. Gains in the fund on deposits within the ceiling are exempt after six years.
+* **Income Tax Ordinance s. 3 (e)**: an employer's study-fund contribution above the applicable limits is employment
+  income when paid. An explicitly confirmed taxable part may also enter the employment insurance calculation; the
+  salary-dependent income-tax calculation retains its separately documented limitations.
 -/
 
 namespace IlGlobal.Cover
@@ -64,15 +64,28 @@ def studySocialAgeSupported (c : Canon) (i : Nat) (a : Json) : Bool :=
     (aged && intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0 &&
       intField a "selfEmployment" == 0)
 
-/-- ITO s. 3(e), NI Law s. 344(a): where an ordinary working-age
-employee has no cash wage, the employer's entire study-fund payment is
-employment income. The salary-dependent ceiling and other insurance
-categories remain outside this additional calculation. Annual inputs are
-assumed to represent twelve equal monthly payments. -/
+/-- ITO s. 3(e), NI Law s. 344(a): a separately confirmed taxable part
+of an actual fund payment is employment income. The assertion supplies the
+amount; it does not establish the statutory salary ceiling. It must agree with
+the existing income-tax excess. Combined benefits remain outside this path. -/
+def studySocialConfirmedEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
+  let wage := intField a "wages"
+  let gross := intField a "studyFundEmployer"
+  let taxable := intField a "ilStudyFundTaxableEmployer"
+  let dated := c.year == 2026 || (c.year == 2025 && wage + taxable <= 12 * IlTax.reducedBandMonth)
+  boolField a "ilOrdinaryEmployeeBelowRetirement" && boolField a "ilStudyFundTaxableConfirmed" &&
+    studySocialAgeSupported c i a && dated && wage > 0 && gross > 0 && taxable > 0 &&
+    taxable <= gross && taxable == excess a && intField a "employeeShareBenefit" == 0 &&
+    intField a "terminationPayment" == 0 && intField a "selfEmployment" == 0
+
+/-- ITO s. 3(e), NI Law s. 344(a): with zero cash wage the entire payment
+is employment income; with cash wage only the explicitly confirmed, consistent
+excess is added. Annual inputs represent twelve equal monthly payments. -/
 def studySocialAdds (c : Canon) : List (Nat × Int) :=
   ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
     (i, if studySocialAgeSupported c i a && intField a "wages" == 0
-      then pos (intField a "studyFundEmployer") else 0)
+      then pos (intField a "studyFundEmployer")
+      else if studySocialConfirmedEligible c i a then intField a "ilStudyFundTaxableEmployer" else 0)
 
 /-- ITO s. 102(c), NI Law s. 344(a): assessed nontrustee shares are
 insured employment income. NII 2026: ordinary employees under 62 and
@@ -215,8 +228,8 @@ def withCover (m : GlobalModel) : GlobalModel :=
              (if g.companyOnly then [] else
               if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (a, i) =>
                    intField a "studyFundEmployer" > 0 &&
-                   (intField a "wages" != 0 || intField a "selfEmployment" != 0 ||
-                    !studySocialAgeSupported g.household i a))
+                   ((intField a "wages" != 0 && !studySocialConfirmedEligible g.household i a) ||
+                    intField a "selfEmployment" != 0 || !studySocialAgeSupported g.household i a))
               then ["Insurance on study-fund payments with cash wages, self-employment, other employment benefits or other insured age categories may be incomplete"] else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }

@@ -96,6 +96,21 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
       [flatCharge .sscEmployer "Employer PRSI on employer PRSA contributions above emoluments" er
         (bearer := .employer) (level := .social) (base := isum (xs.map (fun (a, _) => excess a)))
         (statute := "Social Welfare Consolidation Act 2005 ss.13-14; TCA 1997 ss.118(1), 118(5)(b), 787A(1), 787E(1A), FA2024 s.12(a)-(c): taxable benefits in kind enter Class A reckonable earnings")])
+  -- NTFAct2000 s.4(1): "1.0 per cent" of reckonable earnings, including the
+  -- taxable PRSA excess under TCA787E(1A), FA2024 s.12(c), in 2025 and 2026.
+  -- Reuse the levy calculation so s.4(4) exemptions and employment status still apply.
+  ++ (match parseCanon h' with
+      | .error _ => []
+      | .ok c =>
+        match (IeGlobal.Social.ntf { g with household := c }).head? with
+        | none => []
+        | some levy =>
+          let extra := levy.due - isum ((IeGlobal.Social.ntf g).map (·.due))
+          if extra <= 0 then [] else
+          [flatCharge levy.oecd "National Training Fund levy on taxable employer PRSA contributions" extra
+            (bearer := levy.bearer) (level := levy.level)
+            (base := isum (xs.map (fun (a, _) => excess a)))
+            (statute := levy.statute ++ "; TCA1997 s.787E(1A), FA2024 s.12(c): taxable PRSA excess is employment income")])
 
 def medicalCard (pj : Json) (h : Json) : Int :=
   if !has h "medicalCareCosts" then 0 else

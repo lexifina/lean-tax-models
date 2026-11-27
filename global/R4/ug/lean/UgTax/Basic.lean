@@ -63,6 +63,22 @@ def interestMeta (j : Lean.Json) : Lean.Json :=
   | .ok o => match o.getObjVal? "interest" with | .ok x => x | _ => Lean.Json.null
   | _ => Lean.Json.null
 
+/-- The household model covers domestic interest of resident individuals. Explicit
+foreign source or another recipient capacity requires a separate assessment; no
+individual rate is substituted for the unmodelled recipient rules (ITA ss. 17, 139). -/
+def interestSupported (j : Lean.Json) : Bool :=
+  !(boolField j "foreign" || boolField j "trustee" ||
+    boolField j "residentRetirementFund" || boolField j "exemptOrganisation")
+
+def interestScopeMessage : String :=
+  "1100 interest income: foreign source or trustee, resident retirement fund, or exempt organisation recipient requires separate assessment; amount not computed"
+
+def interestScopeNotes (c : Canon) : List String :=
+  let aggregate := pos c.interest != 0 && !(interestSupported (interestMeta c.raw))
+  let records := (arrField c.raw "incomes").any (fun j => interestString j "kind" == "interest" &&
+    pos (intField j "amount") != 0 && !(interestSupported j))
+  if aggregate || records then [interestScopeMessage] else []
+
 def interestFinal (j : Lean.Json) : Bool :=
   let payer := interestString j "payer"
   let instrument := interestString j "instrument"
@@ -81,13 +97,14 @@ def interestRate (j : Lean.Json) : Int :=
 /-- Aggregate ownership is split as in the existing household adapter; explicit income
 records retain their person's index. Foreign-source credits remain outside this rule. -/
 def interestShare (c : Canon) (i : Nat) : Int :=
-  let x := if interestFinal (interestMeta c.raw) then 0 else pos c.interest
+  let source := interestMeta c.raw
+  let x := if !(interestSupported source) || interestFinal source then 0 else pos c.interest
   let aggregate := if 2 ≤ c.adults.length then
       if i == 0 then half1 x else if i == 1 then half2 x else 0
     else if i == 0 then x else 0
   aggregate + sumInts ((arrField c.raw "incomes").toList.filterMap fun j =>
     if interestString j "kind" == "interest" && !(boolField j "foreign") &&
-        intField j "person" == Int.ofNat i && !(interestFinal j) then
+        intField j "person" == Int.ofNat i && interestSupported j && !(interestFinal j) then
       some (pos (intField j "amount")) else none)
 
 def personWithInterest (a : Adult) (interest : Int) : Int × Int × Int :=
@@ -101,6 +118,7 @@ def person (a : Adult) : Int × Int × Int := personWithInterest a 0
 def out (c : Canon) : Out :=
   let ps := c.adults.zipIdx.map fun (a, i) => personWithInterest a (interestShare c i)
   let unsup :=
+    interestScopeNotes c ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
     (if c.dividends ≠ 0 || interestFinal (interestMeta c.raw) then ["final withholding on dividends and specified interest is computed in the global interface"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income: separate rental tax (Schedule 4 Part II) not modelled"] else []) ++

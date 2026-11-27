@@ -28,7 +28,8 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages ||
     0 < householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages" ||
-    0 < householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages")).flatMap fun (a, i) =>
+    0 < householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages" ||
+    0 < householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages")).flatMap fun (a, i) =>
     (contribs26.filter (fun (c, _, _) =>
       0 < householdContributionWages g i c a.wages &&
       (c.name != c2_26.name || unemploymentHouseholdAgeEligible g.year a.age) &&
