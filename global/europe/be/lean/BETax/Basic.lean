@@ -475,6 +475,16 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- ONSS 2025/3 «S = (W/H) x U», «P = (H/U) x R». No hours are inferred
   -- from cash wages, pensions or business income. The pair flag certifies
   -- adult 1 at 45% and adult 2 at 60%, each with equal monthly wages.
+  -- ONSS 2025/3: «S = (W/H) x U», «P = (H/U) x R» for
+  -- certified one-third service over twelve equal-pay months; the employer
+  -- path uses RD 16 May 2003 arts. 2-3 on the same declared hours.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+  -- Held SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+  let oneThirdService := c.year == 2025 && !q3Only &&
+    (c.bool? "bePayrollServiceOneThirdConfirmed").getD false &&
+    ads.length > 0 && ads.length <= 2 &&
+    (ads.filter (fun a => a.wages > 0)).length == 1 &&
+    ads.all (fun a => a.selfEmployment == 0 && a.pension == 0)
   let singleThreeFifths := c.year == 2025 && !q3Only &&
     (c.bool? "bePayrollServiceSingleThreeFifthsConfirmed").getD false &&
     ads.length == 1 &&
@@ -505,6 +515,7 @@ def compute (o : Opts) (c : Canon) : Out :=
         let month := hu w 3
         let (a, b) := (P.wbMonths.getD 6 (P.wbMonths.headD (WbSpec.ab wbJan))).month month
         (3 * pctBp onssBp month, 3 * a, 3 * b)
+      else if oneThirdService then onssYearDeclaredService w P 1 3
       else if pairFiveSixths then onssYearDeclaredService w P 5 6
       else if singleThreeFifths then onssYearDeclaredService w P 3 5
       else if pairNineTwentyThreeFifths then

@@ -469,10 +469,21 @@ def zaS11FWageLimit (cap : Int) (adult : Json) : Int :=
   let remuneration := pos (num adult "wages") + pos (num adult "employerPensionContribution")
   min cap (min (bp remuneration 2750) remuneration)
 
+/-- `terminationPayment` is an employer or associated-institution lump sum in respect of the end or change of
+employment, excluding retirement lump sums and s. 23(p) amounts. `zaSeveranceAlternativeEligible` declares that the
+facts satisfy s. 1(1) definition of severance benefit para. (b) or (c), including the applicable shareholding restriction. -/
+private def zaSeveranceEligible (adult : Json) : Bool :=
+  decide (num adult "age" ≥ 55) || flag adult "zaSeveranceAlternativeEligible" -- s. 1 (1): "attained the age of 55 years"
+
 def zaRules (cap11F : Int) : List Rule := [
+  { key := "terminationPayment", who := .adult, name := "Income tax: ordinary termination remuneration",
+    statute := "Income Tax Act s. 1 (1), gross income para. (d) and definition of severance benefit",
+    taxable := fun adult _ => if zaSeveranceEligible adult then 0 else pos (num adult "terminationPayment"),
+    acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Tax on a severance benefit (lump sum table)",
     statute := "Income Tax Act s. 1 (1) severance benefit, para. (d) of gross income; Second Schedule paras. 5-6 (0 % to R550,000, 18 % to R770,000, 27 % to R1,155,000, 36 % above)",
-    taxable := fun a _ => num a "terminationPayment", acts := [.scale "Tax on severance benefit" zaLump 10000] },
+    taxable := fun adult _ => if zaSeveranceEligible adult then pos (num adult "terminationPayment") else 0,
+    acts := [.scale "Tax on severance benefit" zaLump 10000] },
   { key := "retirementLumpSum", who := .adult, name := "Tax on a retirement fund lump sum benefit",
     statute := "Income Tax Act Second Schedule paras. 2, 5; Act 3 of 2026 Schedule I para. 9(b)(i)-(ii): tax the current and qualifying prior taxable benefits together and subtract tax on the prior taxable benefits",
     taxable := fun a _ => num a "retirementLumpSum",

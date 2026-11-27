@@ -53,8 +53,7 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let enterpriseCo := enterpriseFacts g
-       let co := corporationFacts g
-       (wht.charges co).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })
+       (paymentWithholding g).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })
        -- f29 correction (2026-11-26): the 2025 enterprise tax (ot5) was not on the 2026 key. 地方税法 72条の24の7 第1項
        -- and 特別法人事業税法 7条 as returned by the e-Gov API on 2026-11-26 (the text in force in 2026) carry the same rates
        -- as the 2025 family (3.5 / 5.3 / 7 % and 37 %; size-based 1.0 % and 260 %): the 2025 charges are used.

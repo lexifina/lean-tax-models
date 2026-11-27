@@ -390,6 +390,7 @@ def bpNotes (g : CanonGlobal) : List String :=
 def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
   if g.incomes.any (fun i => i.kind == .rent && i.foreign) then false
   else if boolField g.raw "commercialRent" || boolField g.household.raw "commercialRent" then false
+  else if boolField g.raw "krRentExempt" || boolField g.household.raw "krRentExempt" then true
   else
     let ra := arrField g.raw "assets"
     let re := g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate
@@ -399,7 +400,9 @@ def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
     match re with
     | [(a, i)] =>
       let j := ra.getD i Json.null
-      let isDwelling := a.kind == .home || boolField j "residential"
+      let up := strField j "usePurpose"
+      let ak := strField j "assetKind"
+      let isDwelling := (a.kind == .home || boolField j "residential" || ak == "home" || up == "mainHome") && up != "business"
       let cty := strField j "country"
       let isForeign := boolField j "foreign" || (cty != "" && cty != "KR")
       let bench := if a.assessed > 0 then a.assessed else a.value

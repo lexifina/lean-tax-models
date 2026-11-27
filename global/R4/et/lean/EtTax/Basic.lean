@@ -69,18 +69,36 @@ def pensionMonth (m : Int) : Int := divR .down (pensionEmployee * pos m) BP
 def taxAnnual (w : Int) : Int := schedAnnual.tax Rule.unitDown (pos w)
 def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
 
+/-- Ordinary building rental of one individual with no required or elected books: Proclamation 979/2016 art. 15(5)-(7)
+    allows 50 % of gross building and furniture rent for maintenance/depreciation and qualifying government fees;
+    source: Federal Negarit Gazette 18 August 2016, SHA-256
+    29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981, https://www.mor.gov.et/domestic-proclamations.
+    Art. 15(5)(b): "ከመሳሪያ ኪራይ ከሚገኘው ጠቅላላ ገንዘብ ላይ ሃምሳ በመቶ". The annual individual rates in
+    Proclamation 1395/2025 art. 2(8), new art. 14(2), apply from 8 July 2025 per art. 4(3), and are unchanged in 2026:
+    "0-24,000 0%", "24,001-48,000 15%", "48,001-84,000 20%", "84,001-120,000 25%", "120,001-168,000 30%",
+    "Over 168,000 35%"; Federal Negarit Gazette 1 September 2025, SHA-256
+    aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
+    https://www.mor.gov.et/domestic-proclamations. `etRentalBuilding` confirms ordinary building rent rather than a
+    statutory exclusion; `etRentalNotRequiredAndNoBooks` confirms both facts; `etRentalGovernmentFees` supplies other
+    deductible government fees and defaults to zero. Multi-adult allocation and other cases remain unsupported. -/
 def out (c : Canon) : Out :=
   let empTax := sumInts (c.adults.map fun a => taxAnnual (pos a.wages))
   let busTax := sumInts (c.adults.map fun a => taxAnnual (pos a.selfEmployment))
-  let tax := empTax + busTax
+  let rentEligible := (c.bool? "etRentalBuilding").getD false && (c.bool? "etRentalNotRequiredAndNoBooks").getD false && c.adults.length == 1
+  let rentFees := pos ((c.int? "etRentalGovernmentFees").getD 0)
+  let rentBase := pos (divR .down (pos c.rentalIncome) 2 - rentFees)
+  let rentTax := if rentEligible then taxAnnual rentBase else 0 -- Proclamation 979/2016 art. 15(5); 1395/2025 art. 2(8).
+  let tax := empTax + busTax + rentTax
   let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["Category B gross-sales regime (Proclamation 1395/2025 art. 50, turnover below 2,000,000 ETB without books/profession/VAT registration) and 2.5 % minimum alternative tax on turnover (art. 23) not modelled (adult gross turnover not an input; Schedule C art. 19(2) net rates applied)"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["Schedule B (rental) and D (other income) not modelled in 1.x PIT"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["Schedule D (other income) not modelled in 1.x PIT"] else []) ++
+    (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and no-required-or-kept-books facts or single owner not established; not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   let det :=
     [Out.d "employmentIncomeTax" empTax] ++
     (if busTax ≠ 0 then [Out.d "businessIncomeTax" busTax] else []) ++
+    (if rentEligible && c.rentalIncome ≠ 0 then [Out.d "rentalIncomeTax" rentTax] else []) ++
     [Out.d "pensionEmployee" pen,
      Out.dStr "year" "Ethiopian fiscal year 2018 E.C. (8 July 2025 - 7 July 2026)",
      Out.dStr "note" "monthly art. 11 (Proclamation 1395/2025) on gross salary; Schedule C art. 19(2) on net self-employment; private-sector pension 7 % (Proclamation 1268/2022), not deductible"]

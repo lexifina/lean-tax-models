@@ -137,10 +137,10 @@ two equal special payments, and coverage for the separate accident contribution.
 def combinedSocialCeilingEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
   let monthCap : Int := if year == 2025 then 645000 else 693000
   let wages := intField a "wages"
-  let self := intField a "selfEmployment"
   (year == 2025 || year == 2026) && pay == 14 && intField h "atPayments" == 14 &&
     wholeNumberOrAbsent h "atPayments" && ["age", "wages", "selfEmployment"].all (wholeNumberOrAbsent a) &&
-    intField a "age" > 0 && 100 * wages >= 14 * monthCap && 100 * self > 12 * 55110 &&
+    -- GSVG § 2 Abs. 1 Z 1, §§ 35a, 35b: confirmed compulsory cover is not a profit test.
+    intField a "age" > 0 && 100 * wages >= 14 * monthCap &&
     boolField a "atCombinedSocialCeilingConfirmed" && !(boolField a "atPensionDeferralFullYear") &&
     intField a "pension" == 0 && intField a "farmIncome" == 0 && deferralUnmixed a
 

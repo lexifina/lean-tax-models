@@ -91,7 +91,8 @@ def studySocialAdds (c : Canon) : List (Nat × Int) :=
 insured employment income. NII 2026: ordinary employees under 62 and
 explicitly identified men under 67 are below retirement age. The 2025
 path covers ages 18–59 only within the dated reduced band. Fund,
-termination and self-employment combinations remain outside. -/
+termination and positive self-employment combinations remain outside. A loss
+does not change the employment base; separate insurance remains incomplete. -/
 def assessedShareSocialEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
   let age := ((c.adults[i]?).map (·.age)).getD 0
   let sex := (c.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
@@ -105,8 +106,9 @@ def assessedShareSocialEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
   let dated := (c.year == 2026 && age >= 18 && (age < 62 || (age < 67 && (man || beforeRetirement)))) ||
     (c.year == 2025 && age >= 18 && (age < 60 || (age < 67 && beforeRetirement)) &&
       wage + shares <= 12 * IlTax.reducedBandMonth)
+  -- NI Law s. 344(a): employment pay is sourced separately from a business loss.
   dated && shares > 0 && intField a "studyFundEmployer" == 0 && intField a "terminationPayment" == 0 &&
-    intField a "selfEmployment" == 0 && !boolField a "employeeShareScheme"
+    intField a "selfEmployment" <= 0 && !boolField a "employeeShareScheme"
 
 def assessedShareSocialAdds (c : Canon) : List (Nat × Int) :=
   ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>

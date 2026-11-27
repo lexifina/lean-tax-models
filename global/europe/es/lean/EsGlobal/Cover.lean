@@ -185,16 +185,31 @@ def irnrPensionDue (pension : Int) : Int :=
 
 def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
   if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty then none else
-  let [adult] := adultsOf g | none
-  if !impatriate adult || (irnrRentPensionSignal adult && declaredNonresident adult) then none else
+  let ([adult], others) := (adultsOf g).partition impatriate | none
+  if declaredNonresident adult then none else
   let generalKey := "art93GeneralTaxableIncome"
   let savingsKey := "art93SavingsTaxableIncome"
+  let household := g.household.raw
+  let identity := ["id", "age", "taxResident", "residenceCountry"]
+  let qualifiedReceipts := boolField adult "esArt93TaxableEntrepreneurReceiptsConfirmed"
+  if !others.isEmpty || qualifiedReceipts then
+    if others.length > 1 || (!others.isEmpty && !boolField household "married") ||
+        others.any (fun spouse => !onlyReceiptFields spouse identity) ||
+        !g.incomes.isEmpty || !g.disposals.isEmpty || !g.assets.isEmpty || !g.transfers.isEmpty ||
+        !onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married"] ||
+        !onlyReceiptFields adult (identity ++ ["inboundRegimeElected", "impatriateRegime", "art93EligibilityConfirmed",
+          generalKey, savingsKey, "wages", "selfEmployment", "pension", "esArt93TaxableEntrepreneurReceiptsConfirmed"]) then none
   if has adult generalKey || has adult savingsKey then
     let general ← ESTax.optionalCentsField adult generalKey
     let savings ← ESTax.optionalCentsField adult savingsKey
     if general >= 0 && savings >= 0 then some (general, savings) else none
+  else if qualifiedReceipts then
+    let business ← ESTax.optionalCentsField adult "selfEmployment"
+    let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
+    if business <= 0 || pension < 0 || ESTax.centsField adult "wages" != 0 then none
+    else some (business + pension, 0) -- LIRPF art. 93.2(b)–(e), TRLIRNR art. 24: declared taxable receipts, no eligible costs or other income.
+  else if !others.isEmpty then none
   else
-    let household := g.household.raw
     if !g.incomes.isEmpty || !g.disposals.isEmpty ||
         (["selfEmployment", "pension", "terminationPayment", "employerPensionContribution", "companyCarListPrice",
           "employeeShareBenefit"].any fun key => ESTax.centsField adult key != 0) ||

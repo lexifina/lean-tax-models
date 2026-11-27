@@ -29,6 +29,24 @@ def wht : Wht :=
       { kind := .services, rateBp := 2042, statute := "所得税法 161 (1) 6, 213 (1) 1 + 復興 28" },
       { kind := .interest, rateBp := 2042, statute := "所得税法 161 (1) 10 (loan interest), 213 (1) 1 (20 %) + 復興財源確保法 28 (2.1 % of it)" }] }
 
+def paymentWithholding (g : CanonGlobal) : List Charge :=
+  let rawPayments := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, idx) =>
+    let raw := rawPayments[idx]?.getD Lean.Json.null
+    let assessed := strField raw "jpSriLankaAssessedPayment"
+    let applicable := (g.year == 2025 || g.year == 2026) && strField raw "recipientState" == "LK" &&
+      optBoolField raw "treaty" == some true && optBoolField raw "toCompany" == some true
+    -- Japan–Ceylon Convention VI(2),(4), VII(1),(3): assessed treaty claim at payment, no attributable PE.
+    let rules : List WhtRule := if !applicable then [] else
+      match payment.kind, assessed with
+      | .dividend, "ordinaryTaxableCompanyDividend" =>
+        [{ kind := .dividend, toCompany := some true, rateBp := 2000,
+           statute := "Japan–Ceylon Convention VI(2),(4): Japan-resident company dividend to Sri Lankan company; ordinary domestic rate above the 20% treaty ceiling" }]
+      | .interest, "residentBankInterest" =>
+        [WhtRule.zero .interest "Japan–Ceylon Convention VII(1),(3): interest received by a resident banking institution, not attributable to a Japanese PE" (some true)]
+      | _, _ => []
+    ({ wht with rules := rules ++ wht.rules } : Wht).chargeOf payment idx
+
 def cit : CorpRegime := { name := "法人税 (corporation tax)", sched := Schedule.flat 2320 }
 def citSme : CorpRegime := { name := "法人税 (中小法人)", sched := Schedule.ofList [(0, 1500), (8000000, 2320)] }
 /-- 法人税法66(4), 租特42-3-2(3): prorate the reduced band for a short business year. -/
@@ -190,7 +208,7 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let enterpriseCo := enterpriseFacts g
-       wht.charges g.company
+       paymentWithholding g
        ++ [citChargeJ g.company, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] }]
 
 def absent : List Absent :=
@@ -202,7 +220,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
-  ++ (if !g.company.paymentsAbroad.isEmpty then ["15.315 % on bond and deposit interest (所得税法 161 (1) 8, 213 (1) 3) and listed dividends (租特 9-3) not distinguished: interest is taken as loan interest (161 (1) 10, 20.42 %); treaty rates not applied"] else [])
+  ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate. Other treaty claims are not assessed here."] else [])
 
 #guard citSme.citTax { profit := 10000000, flags := ["sme"] } == 1664000
 #guard cit.citTax { profit := 1000000 } == 232000

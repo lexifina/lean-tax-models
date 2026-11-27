@@ -493,9 +493,13 @@ def plRate (a : Json) : Int :=
 
 def plRycz (lim : Int) (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ lim
 
+/- PIT art. 12 ust. 2a pkt 1-2 (Dz.U. 2025 poz. 163; Dz.U. 2026 poz. 592):
+"250 zł miesięcznie" for a car "o mocy silnika do 60 kW" or an electric/hydrogen vehicle;
+"400 zł miesięcznie" for other cars. Full-year values are 3 000 zł and 4 800 zł. -/
 def plCar (a : Json) : Int :=
   if str a "carFuelType" == "electric" || str a "carFuelType" == "hydrogen"
-    || (has a "companyCarEngineCc" && num a "companyCarEngineCc" ≤ 1200) then 3000 else 4800
+    || (has a "companyCarEnginePowerKw" && num a "companyCarEnginePowerKw" ≤ 60)
+    || (has a "companyCarEngineKw" && num a "companyCarEngineKw" ≤ 60) then 3000 else 4800
 
 def plRules (ryczLim : Int) : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Przychód z akcji w programie motywacyjnym",

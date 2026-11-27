@@ -12,7 +12,8 @@ Canonical fields (`cmp/shared/CONTRACT.md`) and Hungary-only optional fields:
   `huSelfRevenue` (flat-rate gross receipts; ignored under explicit ordinary treatment),
   `huRetailPostOnly` (qualifying retail/postal exception), `huActiveDays` (active days, default full year),
   `huLimitGrant` (qualifying grant that raises the receipt limit), `huBookedWithdrawal` (ordinary booked withdrawal
-  after the flat-rate receipt limit is exceeded; absent means the amount cannot be assessed),
+  after the flat-rate receipt limit is exceeded with stated gross receipts; absent means that amount cannot be assessed),
+  when gross receipts are absent and `selfEmployment` itself exceeds the receipt limit, that income is treated as ordinary personal income;
   explicit ordinary `selfEmployment` is booked withdrawal,
   `huCostRatio` (40, 80 or 90 %), `huKataMonths`, `huFullTimeMonths` (months of employment of at least 36 hours a
   week, Tbj. § 42 (2) a); default: wages / the year's minimum wage, at most 12: `Model.notFullTimeShare`);
@@ -163,8 +164,9 @@ def outWith (args : List String) (c : Canon) : Out :=
       "children 18+ in education only via huStudents"] ++
       (if (List.range c.adults.length).any (fun i => kataCompanyTermination c (rawAdult c i)) then
         ["KATA ended before an asserted non-taxi company-payer receipt under Kata tv. § 5 (1) g); receipt date, earlier KATA months and ordinary business income/contributions require separate facts"] else []) ++
-      (if (List.range c.adults.length).any (fun i => flatRateOverLimit c (rawAdult c i)) then
-        ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) ++
+      (if (c.adults.zip (List.range c.adults.length)).any
+          (fun (a, i) => flatRateOverLimit c (rawAdult c i) a.selfEmployment) then
+        ["flat-rate eligibility ends at the statutory receipts limit; stated gross receipts require booked withdrawal for ordinary PIT, while income that itself exceeds the limit is treated as ordinary personal income; other business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) ++
       (if h.persons.any (fun p => p.kata && p.kataSupplemental) then
         ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"] else []) ++
       -- Kata tv. § 2 point 2(a), § 3: a declared twelve months at 36+ hours/week excludes the fixed regime.

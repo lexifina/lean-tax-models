@@ -40,10 +40,15 @@ def localIncome (co : Company) : Charge :=
   let b := cit.taxableProfit co
   charge .cit "법인지방소득세 (local income tax)" b id (fun x => (Schedule.ofList [(0, 90), (200000000, 190), (20000000000, 210), (300000000000, 240)]).tax {} x) (level := .local) (statute := "지방세법 art. 103-20 (2025 rates)")
 
-/-- 법인세법 제98조 제1항 제1호 가목 (2025 lsiSeq 267551 & 2026 lsiSeq 280349):
-    "국가ㆍ지방자치단체 및 내국법인이 발행하는 채권에서 발생하는 이자소득: 지급금액의 100분의 14".
-    Applies 14 % WHT when a foreign-interest payment carries `assetKind = "bond"` / `"governmentSecurity"` or `bond = true`;
-    all other non-resident interest stays at 20 % (제98조 제1항 제1호 나목). -/
+/-- 법인세법 제93조의3 제1항 제1호·제4항 / 소득세법 제119조의3 제1항 제1호·제4항 (2025 lsiSeq 267551 & 2026 lsiSeq 280349):
+    외국법인·비거주자의 「국채법」 제5조 제1항 국채 및 통화안정증권 이자소득은 비과세 적용 신청(`documentationHeld = true`) 시 비과세(0 %).
+    신청 미제출 국채 및 지방자치단체·내국법인 발행 채권(`assetKind = "bond"` / `bond = true`)은 법인세법 제98조 제1항 제1호 가목 14 %;
+    그 밖의 이자소득은 제98조 제1항 제1호 나목 20 %. -/
+def isExemptGovBondPayment (pj : Lean.Json) : Bool :=
+  let ak := match pj.getObjVal? "assetKind" with | .ok (.str s) => s | _ => ""
+  let doc := match pj.getObjVal? "documentationHeld" with | .ok (.bool b) => b | _ => false
+  ak == "governmentSecurity" && doc
+
 def isBondPayment (pj : Lean.Json) : Bool :=
   let ak := match pj.getObjVal? "assetKind" with | .ok (.str s) => s | _ => ""
   let bf := match pj.getObjVal? "bond" with | .ok (.bool b) => b | _ => false
@@ -58,7 +63,13 @@ def rawPayments (g : CanonGlobal) : Array Lean.Json :=
 def whtCharges (g : CanonGlobal) : List Charge :=
   let raws := rawPayments g
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
-    if p.kind == .interest && isBondPayment (raws.getD i Lean.Json.null) then
+    let pj := raws.getD i Lean.Json.null
+    if p.kind == .interest && isExemptGovBondPayment pj then
+      charge (if p.toCompany then .cit else .pit) wht.name p.amount id
+        (fun _ => 0)
+        (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld)
+        (statute := if p.toCompany then "법인세법 제93조의3 제1항 제1호·제4항 (국채등 이자소득 비과세, 신청서 제출)" else "소득세법 제119조의3 제1항 제1호·제4항 (국채등 이자소득 비과세, 신청서 제출)")
+    else if p.kind == .interest && isBondPayment pj then
       charge (if p.toCompany then .cit else .pit) wht.name p.amount id
         (fun _ => wht.round.ofTicks (1400 * pos p.amount))
         (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld)
@@ -93,5 +104,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard isBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "bond")]) == true
 #guard isBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "governmentSecurity")]) == true
 #guard isBondPayment (Lean.Json.mkObj []) == false
+#guard isExemptGovBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "governmentSecurity"), ("documentationHeld", Lean.Json.bool true)]) == true
+#guard isExemptGovBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "governmentSecurity")]) == false
+#guard isExemptGovBondPayment (Lean.Json.mkObj [("assetKind", Lean.Json.str "bond"), ("documentationHeld", Lean.Json.bool true)]) == false
 
 end KrGlobal.Corporate
