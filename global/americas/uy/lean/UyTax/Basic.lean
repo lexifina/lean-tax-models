@@ -123,8 +123,11 @@ def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids 
   -- "la parte gravada por aportes personales a la Seguridad Social deberá incrementarse en un 6%"
   -- "no se considerarán los topes de cotización" → full regWage (no contribution cap) as the base.
   -- mandatoryBonus excluded: "excluidos los correspondientes al literal B) del artículo 47".
-  let scaleTaxBase :=
-    if regWage > 120 * yrBpc then divR .halfUp (regWage * 106) 100 else regularLabour
+  -- T.O. 2023 Título 7 arts. 45-46 (2025 and 2026): "se deducirá ... un 30% ... en concepto
+  -- de gastos" for independent personal services, then "se sumarán las rentas computables"
+  -- in the taxable base. The wage increment never replaces that independent income.
+  let scaleTaxBase := regularLabour +
+    (if regWage > 120 * yrBpc then divR .halfUp (regWage * 6) 100 else 0)
   let regularTax := sc.tax { mode := .halfUp, step := 1 } scaleTaxBase
   let bonusTax := if bonus > 0 then divR .halfUp (bonus * marginalRateFor yrBpc regularLabour) BP else 0
   let taxBefore := regularTax + bonusTax

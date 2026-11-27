@@ -22,7 +22,7 @@ Source: Stortingsvedtak om avgift på trafikkforsikringer for 2025, Lovdata LTI/
 ## 5200 Engangsavgift på motorvogner (kernel 2.4.0)
 Source: Stortingsvedtak om engangsavgift på motorvogner mv. for 2025, Lovdata LTI/forskrift/2024-12-13-3211.
 * § 2: for passenger cars (group a) 12,44 kr per kg of the egenvekt above 500 kg, in addition to § 3
-* § 3(a): verified ordinary factory-new petrol/diesel cars include the additional weight bands, approved NOx and WLTP CO2. The first taxable gram moves from 71 to 61 on 1 April. The January–March low-emissions deductions remain outside scope.
+* § 3(a): verified ordinary factory-new petrol/diesel cars include the additional weight bands, approved NOx and WLTP CO2. The first taxable gram moves from 71 to 61 on 1 April. The January–March low-emissions deduction is computed only where § 3(a) remains nonnegative.
 * § 5: vrakpantavgift 2 400 kr per car of group a (booked with the registration)
 
 * **6000 not levied (cited)**: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVNOR v2.0, fetched 2026-11-22, copy, general government S13; 2025 not yet published): heading 6000 total 0 in 2021-2024: the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000) (OECD Revenue Statistics 2021-2024 (2025 not yet published); no 6000 tax known in the national law read)
@@ -122,11 +122,14 @@ private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.
   if mass <= 0 || co2 <= 0 then none else
   if year == 2025 then
     let nox ← (facts.getObjValAs? Int "approvedNoxMgKm").toOption
-    if nox < 0 || (month < 4 && co2 < 70) then none else
+    if nox < 0 then none else
     let cutoff := if month < 4 then 70 else 60
     let weight := QtyTable.marginalNum [(500, 2985), (1200, 7438), (1400, 23245), (1500, 27034)] mass
     let emissions := QtyTable.marginalNum [(cutoff, 144472), (118, 161896), (155, 314249), (225, 501288)] co2
-    let øre := 240000 + pos (mass - 500) * 1244 + weight + 8588 * nox + emissions
+    let lowCo2Deduction := if month < 4 then QtyTable.marginalNum [(0, 91374), (20, 107503)] (70 - co2) else 0
+    let combustion := weight + 8588 * nox + emissions - lowCo2Deduction
+    if combustion < 0 then none else
+    let øre := 240000 + pos (mass - 500) * 1244 + combustion
     some (mass, øre / 100, "FOR-2024-12-13-3211 §§ 1–3(a), 5 and 7 (CO₂ schedule changes 1 April 2025).")
   else
     let emissions := QtyTable.marginalNum [(0, 80000), (100, 160000), (150, 320000), (225, 500000)] co2

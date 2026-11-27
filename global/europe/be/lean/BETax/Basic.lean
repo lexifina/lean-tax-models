@@ -321,6 +321,18 @@ def compute (o : Opts) (c : Canon) : Out :=
   let ads := c.adults
   let joint? := c.isCouple && c.married
   let cohab := c.isCouple && !c.married && (c.bool? "cohabiting").getD false
+  -- Income2025 ordinary nonmanual one-third schedule, all 12 equal-pay months:
+  -- ONSS2025/3 work-bonus instructions «Travailleurs à temps partiel ...
+  -- S = (W/H) x U»; Q3 maximum reference monthly EUR3271.48 gives R=0
+  -- above it. The flag certifies that each monthly full-time
+  -- reference exceeds the applicable ceiling for all 2025 months.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+  -- SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+  let oneThird := c.year == 2025 &&
+    (c.bool? "bePayrollQ32025OneThirdAllWorkersConfirmed").getD false &&
+    ads.length > 0 && ads.length <= 2 && c.nChildren == 0 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0 &&
+      25 * a.wages > 327148 && 75 * a.wages >= 1123389)
   -- CIR92 art7 §1, 2° a), arts13/518; official SPF Finances private letting
   -- guidance, captured 27.11.2026, income2025/AI2026 and income2026/AI2027:
   -- «Le montant imposable est calculé selon la formule : revenu cadastral
@@ -348,7 +360,9 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- social security and professional income per adult
   let per := ads.map fun a =>
     let w := cents a.wages
-    let (onss, ba, bb) := onssYear w P
+    let (onss, ba0, bb0) := onssYear w P
+    let ba := if oneThird then 0 else ba0
+    let bb := if oneThird then 0 else bb0
     let ssc := onss - ba - bb
     let profW := afterForfait (w - ssc) P
     -- CIR 92 art. 51: «les frais professionnels ... sont fixés forfaitairement» for

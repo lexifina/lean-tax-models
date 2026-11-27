@@ -120,22 +120,26 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   else none
 
 /-- GKV Selbstzahler §7(3), §8: confirmed main business and pension,
-full-year even income, known rates and subsidy; no floor or ceiling allocation. -/
+full-year even income, known rates and subsidy; no minimum allocation. -/
 def voluntaryGkvPensionCase (h : Household) (a : Adult) : Bool :=
   let P := ypFor h.year
+  -- §7(3): apply the ceiling to main business first, then the statutory pension.
+  let businessC := min (ct (max 0 a.selfEmployment)) (ct P.bbgKV)
+  let pensionC := min (ct (max 0 a.pension)) (max 0 (ct P.bbgKV - businessC))
+  let extra := a.voluntaryGkvFundSupplementBp
+  let healthTotal := 12 * (rndHalf ((a.voluntaryGkvHealthBp - extra) * businessC) 120000 +
+    rndHalf ((a.voluntaryGkvPensionHealthBp - extra) * pensionC) 120000 +
+    rndHalf (extra * (businessC + pensionC)) 120000)
   (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
     a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
     a.voluntaryGkvMainSelfEmployment && a.voluntaryGkvEvenMonthlyIncome &&
     a.voluntaryGkvFundSupplementKnown && a.voluntaryGkvPensionSubsidyKnown && a.wages == 0 &&
     a.selfEmployment > 0 && a.pension > 0 &&
     ct (a.selfEmployment + a.pension) ≥ P.mindestBemessungJahrC &&
-    a.selfEmployment + a.pension ≤ P.bbgKV &&
     0 ≤ a.voluntaryGkvFundSupplementBp && a.voluntaryGkvFundSupplementBp < a.voluntaryGkvHealthBp &&
     a.voluntaryGkvHealthBp < a.voluntaryGkvPensionHealthBp && a.voluntaryGkvPensionHealthBp ≤ 10000 &&
     0 ≤ a.voluntaryGkvPensionSubsidyCents &&
-    a.voluntaryGkvPensionSubsidyCents ≤ 12 * (rndHalf ((a.voluntaryGkvPensionHealthBp - a.voluntaryGkvFundSupplementBp) * ct a.pension) 120000 +
-      rndHalf (a.voluntaryGkvFundSupplementBp * ct (a.selfEmployment + a.pension)) 120000 -
-      rndHalf (a.voluntaryGkvFundSupplementBp * ct a.selfEmployment) 120000) &&
+    a.voluntaryGkvPensionSubsidyCents ≤ healthTotal &&
     a.progressionIncome == 0 && a.tariffInterest == 0 && h.rentalIncome == 0 &&
     h.interest == 0 && h.dividends == 0 && h.capitalGains == 0
 
@@ -418,13 +422,15 @@ def units (o : Opts) (h : Household) : List VUnit :=
     let s := if voluntaryGkvPensionCase h a && !(o.g || o.gSv) then
       -- GKV Selbstzahler §9: monthly base-rate rounding; fund supplement on combined base.
       let extra := a.voluntaryGkvFundSupplementBp
-      let extraAll := rndHalf (extra * ct (a.selfEmployment + a.pension)) 120000
-      let extraBusiness := rndHalf (extra * ct a.selfEmployment) 120000
-      let kb := 12 * (rndHalf ((a.voluntaryGkvHealthBp - extra) * ct a.selfEmployment) 120000 + extraBusiness)
-      let kp := 12 * (rndHalf ((a.voluntaryGkvPensionHealthBp - extra) * ct a.pension) 120000 + extraAll - extraBusiness)
+      let businessC := min (ct a.selfEmployment) (ct P.bbgKV)
+      let pensionC := min (ct a.pension) (max 0 (ct P.bbgKV - businessC))
+      let extraAll := rndHalf (extra * (businessC + pensionC)) 120000
+      let extraBusiness := rndHalf (extra * businessC) 120000
+      let kb := 12 * (rndHalf ((a.voluntaryGkvHealthBp - extra) * businessC) 120000 + extraBusiness)
+      let kp := 12 * (rndHalf ((a.voluntaryGkvPensionHealthBp - extra) * pensionC) 120000 + extraAll - extraBusiness)
       let careRate := pvRateP P true a.age childless under25 false
-      let pb := 12 * rndHalf (careRate * ct a.selfEmployment) 12000000
-      let pp := 12 * (rndHalf (careRate * ct (a.selfEmployment + a.pension)) 12000000 - rndHalf (careRate * ct a.selfEmployment) 12000000)
+      let pb := 12 * rndHalf (careRate * businessC) 12000000
+      let pp := 12 * (rndHalf (careRate * (businessC + pensionC)) 12000000 - rndHalf (careRate * businessC) 12000000)
       { s with kv := kb + kp, pv := pb + pp, kvBasis := kb + kp - a.voluntaryGkvPensionSubsidyCents, kvTaxFreeSubsidy := a.voluntaryGkvPensionSubsidyCents, hb4 := P.hb10_4, onPension := kp + pp, onSelfEmployment := kb + pb, onVoluntaryOther := 0, kind := 4 }
       else s
     (a, s)
