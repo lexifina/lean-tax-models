@@ -16,7 +16,7 @@ Mapping (stated choices, `FAMILY_NOTES.md`):
 * municipality København and no church membership (as the OECD) unless the input says otherwise.
 
 Extension fields (optional): per adult `ownPension employerPension atpOwn ratepension interestIncome
-interestExpense aktie union akasse commute otherDeductions gifts groupLife`; per household `municipalRate7`
+interestExpense aktie union akasse commute otherDeductions gifts groupLife taxableCashGifts`; per household `municipalRate7`
 (10⁻⁷), `churchRate7`, `church` (Bool), `oecd` (Bool: OECD conventions, F3).
 
 Benefits (`benefits`): børne- og ungeydelse (lov § 1, Skatteministeriet table) split equally between two parents
@@ -129,6 +129,7 @@ def ofCanonWith (oecdFlag : Bool) (c : Canon) : HH :=
         (oecdEmployerPension oecdFlag c.year a.wages),
       atpOwn := jInt j "atpOwn" atpDefault, atpEmployer := jInt j "atpEmployer" (2 * jInt j "atpOwn" atpDefault),
       groupLife := jInt j "groupLife",
+      taxableCashGifts := jInt j "taxableCashGifts",
       ratepension := split c.pensionContributions i + jInt j "ratepension",
       interestIncome := split c.interest i + jInt j "interestIncome",
       interestExpense := jInt j "interestExpense",

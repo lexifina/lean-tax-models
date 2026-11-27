@@ -116,6 +116,7 @@ structure PersonIn where
   div : Int
   gains : Int := 0  -- ITO s. 4C(2)(i): capital gains in statutory super-tax income
   taxableGains : Int := 0  -- ITO ss.9-11: declared nonexempt gains for the s.4AB threshold
+  taxableGiftReceipts : Int := 0  -- ITO s.39(1)(la),(3): actual declared taxable gifts
   zakat : Int
   donation : Int
   vps : Int
@@ -139,11 +140,13 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- are excluded from taxable-income tests; s.12(2A)(ii) continued pensions remain chargeable.
   let taxablePension := if p.age >= 70 && !p.continuesFormerEmployer then 0 else p.pension
   let ordinaryPension := if p.continuesFormerEmployer then taxablePension else 0
-  let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension - p.zakat)
+  -- ITO s.39(1)(la): "property received without consideration or received as gift".
+  -- FBR TY2026/TY2027 consolidations; ss.39(3),85(5) conditions declared per adult.
+  let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension + p.taxableGiftReceipts - p.zakat)
   let ti := tiRest + (taxablePension - ordinaryPension)
   -- ITO ss.9-11/37A(4): declared nonexempt gains enter taxable-income tests,
   -- while their separate Division VII charge is not added to the ordinary tax base.
-  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
+  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + p.taxableGiftReceipts + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
   -- Division I (2): salary income "exceeds seventy-five per cent of his taxable income".
   let salariedT := 4 * (p.salary + taxablePension) > 3 * taxableForTests && taxableForTests > 0
   let main := (if salariedT then salaried else general).tax r219 tiRest
@@ -161,7 +164,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- The new former-pension path supports a declared pension-only profile.
   let pensionOnlyVps := p.pensionFundEligible && taxablePension > 0 &&
     p.salary == 0 && p.business == 0 && p.rent == 0 && p.pod == 0 &&
-    p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.zakat == 0
+    p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.taxableGiftReceipts == 0 && p.zakat == 0
   let cVps := if p.salary + p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
@@ -208,6 +211,15 @@ def pensionFundEligibleFor (c : Canon) (i : Nat) : Bool :=
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkPensionFundEligible").toOption.getD false
 
+/-- ITO ss.39(1)(la),(3),85(5): actual nonexempt gift receipts, attributed to this adult.
+ The amount declares completed receipt, valuation, relationship/payment conditions,
+ and no other-head duplication or exemption; those conditions are not inferred. -/
+def taxableGiftReceiptsFor (c : Canon) (i : Nat) : Int :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let a := (rawAdults[i]?).getD Lean.Json.null
+  pos ((a.getObjValAs? Int "pkTaxableGiftReceipts").toOption.getD 0)
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -220,6 +232,7 @@ def compute (c : Canon) : Out :=
        vps := if i = 0 then c.pensionContributions else 0,
        gains := share c.capitalGains i,
        taxableGains := taxableGainsFor c i (share c.capitalGains i),
+       taxableGiftReceipts := taxableGiftReceiptsFor c i,
        continuesFormerEmployer := continuesFormerEmployerFor c i,
        pensionFundEligible := pensionFundEligibleFor c i } : PersonIn)
   let rs := ps.map (person minWage)
@@ -231,7 +244,7 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
+    (unsupported := (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. The new former-pension credit also requires a complete pension-only profile, with no other separately assessed income or allowances; missing or false declaration leaves it unclaimed. Mixed former-pension profiles are not computed under the new credit path because complete section 63 A/B amounts are not available. Existing wage/business/continued-employment qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++

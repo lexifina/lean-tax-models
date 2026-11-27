@@ -60,6 +60,12 @@ structure Person where
   none, and this direct distribution is attributable to that establishment
   at payment. Qualified declaration, not simply foreign residence. -/
   frankingAustralianPermanentEstablishment : Bool := false
+  /-- Declared direct cash portion qualified under ITAA1936s128B(3)(ga)(i)/128D:
+  Australian resident company ordinary franked part, not former-exempting credit
+  special cases, no s204-30(3)(c)/177EA(5)(b) determination, no128Dexcluded(2A)/(2C)/(9C)
+  category. Payment-time non-residence and non-PE status must also be declared.
+  Amount is part of dividends already included, not an additional receipt. -/
+  nonResidentFrankedDividendCash : Int := 0
   /-- Gains on assets held at least 12 months (discount capital gains, ITAA 1997 s. 115-25). -/
   capitalGains : Int := 0
   /-- Net rent (negative: a rental loss, deductible against other income). -/
@@ -133,9 +139,20 @@ SHA256 7d46df710500b1bdf2537737381020ee858de604908e3074b34521b044e86072. -/
 def assessablePension (x : Person) : Int :=
   if x.taxedAccountBasedPension && x.age ≥ 60 then 0 else x.pension
 
+/-- ITAA1936s128D: "not assessable income and is not exempt income" for the
+qualified franked part under128B(3)(ga)(i).128B(3E) excludes attributable Australian-PE
+receipts from that treatment. No resident or PE exemption; no credit inferred.
+Official1936vol3 2025-01-01 SHA0a13856c4274cced1f0fbe91da98a5f876f40b274fce00989bfe98e620862727;
+2026-07-01 SHA132d0bdaeacbbeec3bccf32d88f1dd77d1fa6ad57a6a8d89c08643b61917c4f9.
+https://www.legislation.gov.au/C1936A00027/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_3/document_3.html
+https://www.legislation.gov.au/C1936A00027/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_3/document_3.html -/
+def assessableDividendCash (x : Person) : Int :=
+  if x.frankingResidentAtPayment || x.frankingAustralianPermanentEstablishment then x.dividends else
+    x.dividends - min (pos x.dividends) (pos x.nonResidentFrankedDividendCash)
+
 /-- Assessable income in cents (s. 6-5 ordinary income; s. 207-20 gross-up; s. 102-5 net capital gain). -/
 def assessableC (p : Params) (x : Person) : Int :=
-  aud (x.wages + x.selfEmployment + assessablePension x + x.interest + x.dividends + x.rental) - sacrificedC p x +
+  aud (x.wages + x.selfEmployment + assessablePension x + x.interest + assessableDividendCash x + x.rental) - sacrificedC p x +
     personFrankingCreditC x + netCapitalGainC x.capitalGains
 
 /-- Taxable income (s. 4-15), whole dollars (in cents). Gifts and personal super deductions cannot create a loss
