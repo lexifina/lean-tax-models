@@ -18,9 +18,10 @@ Contract mapping (state the conventions):
 * `pension`: statutory pension, exempt up to 36 × minimum wage (§ 4 odst. 1 písm. g)).
 * `charitable`, `pensionContributions` (retirement products, paid evenly by month), `czMortgageInterest`: § 15,
   claimed by adult `czDeductionsBy` (default the first adult).
-* Children: explicit `czChildClaimants` take precedence (§ 35c odst. 9). For 2025/26 an unstated claim for minor
+* Children: explicit `czChildClaimants` take precedence (§ 35c odst. 9). For 2022–2026 an unstated claim for minor
   children defaults to adult 0, or to the spouse if adult 0 can use none and the spouse can use the entire amount.
-  The input order determines first, second and subsequent children.
+  For 2022–2024 this default applies to wage-only households. An inferred annual election in a wage-only
+  household does not change the prior-quarter payroll proxy. The input order ranks the children.
 * Regimes per adult (`czRegime`): "standard" (default), "pausal" (paušální daň, § 2a/§ 7a: only if eligible,
   otherwise standard with a note), "sro" (the business is a one-person s.r.o.: `selfEmployment` = the company's profit
   before the owner's pay; `czSroSalary` paid as wage; CIT 21 % and 15 % on the dividend; employer contributions and
@@ -87,7 +88,7 @@ structure Household where
   2022–2025. -/
   june30 : Bool := false
   /-- `cztax --no-skolkovne` (convention mode for the EUROMOD grids only): switches off the `--oecd` assumption that
-  the household pays kindergarten fees (§ 35bc). Country report Y16_CR_CZ section 2.7.6.1.1 (EUROMOD modelling): "Due to
+  the household pays kindergarten fees (§ 35bb). Country report Y16_CR_CZ section 2.7.6.1.1 (EUROMOD modelling): "Due to
   lack of data about the kindergarten costs, the corresponding tax credit is not simulated." -/
   noSkolkovne : Bool := false
   deriving Repr, Inhabited
@@ -218,7 +219,7 @@ def stateInsured (h : Household) (i : Nat) : Bool :=
     (h.children.any (fun c => decide (c.age < 7)) &&
       (decide (h.adults.length = 1) || decide (ea < eo) || (decide (ea = eo) && decide (i = 1))))
 
-def person (h : Household) (i : Nat) : PersonOut :=
+private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : PersonOut :=
   let a := h.adults.getD i default
   let spouse := if i = 0 then 1 else 0
   let p := yearP h.year
@@ -260,9 +261,9 @@ def person (h : Household) (i : Nat) : PersonOut :=
       otherBase := pensionTaxable + gainsTaxable + shareOf h h.shortGains i,
       gifts := if mine then h.charitable else 0, mortgage := if mine then h.mortgageInterest else 0,
       retirement := if mine then h.pensionContributions else 0,
-      spouseCredit := spouseCredit, childCredits := childCreditsFor h i, noRound := h.oecd,
+      spouseCredit := spouseCredit, childCredits := credits, noRound := h.oecd,
       thr23 := p.threshold23, bonusIncomeMinY := p.bonusIncomeMin,
-      -- § 35bc (2022, 2023): `--oecd` only: the OECD's households pay kindergarten fees of at least the minimum wage
+      -- § 35bb (2022, 2023): `--oecd` only: the OECD's households pay kindergarten fees of at least the minimum wage
       -- for a child aged 3 to 6 (the statute mode has no fee input and claims nothing)
       extraSleva := if h.oecd && p.skolkovne && !h.noSkolkovne then
         p.minWage * ((List.range h.children.length).filter (fun k => claimant h k = i ∧
@@ -326,6 +327,9 @@ def person (h : Household) (i : Nat) : PersonOut :=
     netForBenefit := netB, workIncomeMonthly := workMonthly,
     workWageMonthly := wagesAll / 12, workOther := seRec > 0 || band > 0 || a.pension > 0 }
 
+def person (h : Household) (i : Nat) : PersonOut :=
+  personWithChildCredits h i (childCreditsFor h i)
+
 /-- ZSSP §§ 17–18 with the životní minimum of the family (NV 436/2022: the first adult, further adults, then the
 children by age). Rozhodný příjem: the family's monthly net income (the yearly figure / 12; the statute uses the
 previous calendar quarter, ZSSP § 6 písm. a)). -/
@@ -345,14 +349,23 @@ private def householdPersons (h : Household) : List PersonOut :=
   let persons := (List.range h.adults.length).map (person h)
   match persons with
   | [first, second] =>
-    if (h.year == 2025 || h.year == 2026) && h.married && h.childClaimants.isEmpty &&
+    let wagesOnly := h.adults.all (fun adult => adult.selfEmployment == 0 && adult.selfReceipts == 0 &&
+      adult.pension == 0 && adult.dppMonthly == 0 && adult.sroSalary == 0) &&
+      h.interest == 0 && h.dividends == 0 && h.capitalGains == 0 && h.shortGains == 0 && h.rentalIncome == 0
+    if (h.year == 2025 || h.year == 2026 || (2022 ≤ h.year && h.year ≤ 2024 && wagesOnly)) &&
+        h.married && h.childClaimants.isEmpty &&
         first.regime == .standard && second.regime == .standard &&
         h.children.all (fun child => decide (0 ≤ child.age ∧ child.age < 18)) &&
         first.tax.childSleva == 0 && first.tax.bonus == 0 && first.tax.bonusLost > 0 then
       let elected := { h with childClaimants := h.children.map fun _ => 1 }
-      let spouse := person elected 1
+      -- §35c(6),(9): elect the child credit only; the historical §35bb preschool-fee claimant is unchanged.
+      let spouse := personWithChildCredits h 1 (childCreditsFor elected 1)
       if spouse.tax.childSleva + spouse.tax.bonus == first.tax.bonusLost then
-        [person elected 0, spouse]
+        let filer := personWithChildCredits h 0 (childCreditsFor elected 0)
+        -- ZDP §§38k(4),38ch(4); ZSSP §§5(3)(a),6(a): an annual election is not a payroll declaration.
+        if wagesOnly then
+          [{ filer with netForBenefit := first.netForBenefit }, { spouse with netForBenefit := second.netForBenefit }]
+        else [filer, spouse]
       else persons
     else persons
   | _ => persons

@@ -1,5 +1,6 @@
 import ITTax.Local
 import ITTax.LocalScope
+import ITTax.IseeParents
 import ITTax.EmployeeScheme
 import ITTax.PensionCoord
 import ITTax.Auu
@@ -103,10 +104,8 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let cap := divR .halfUp (eur (c.interest + c.dividends + max 0 c.capitalGains) * sostitutiva) BP
   -- AUU
   let ages := c.children.map (·.age)
-  let minors := ages.any (· < 18)
-  let under3 := ages.any (· < 3)
   let allWork := c.adults.all fun a => a.wages + a.selfEmployment > 0
-  let magB : Int := if minors ∧ (allWork ∨ n = 1) then (if under3 then 30 else 20) else 0
+  let magB := ITTax.IseeParents.scaleIncrease c em
   let iseeAdults := people.map fun (p, t, _, _, _) => (t.redditoRif, t.rld, p.pension)
   let i := isee iseeAdults c.children.length magB y
   let bothWork := n = 2 ∧ allWork
@@ -152,7 +151,7 @@ def out (args : List String) (c : Canon) : Out :=
       ("rent", Json.str (if r.rent = .cedolare then "cedolare secca" else "IRPEF")),
       ("region", Json.str (ITTax.LocalScope.label c.year c.raw)), ("units", Json.str "money lines in euros with cents")] ++
       (if args.contains "--euromod" then [("impostaNetta", Json.num ⟨sumOf (·.netta), 2⟩)] else []) ++ per)
-    (unsupported :=
+    (unsupported := ITTax.IseeParents.notes c ++
       (if (c.year == 2025 || c.year == 2026) &&
           (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
         ["TUIR12(1)(c),12(2)-(3),16-ter(3)(d): itDependentDisabilityArticle3 states an Article3 L104 legally established disability, Article12(2) dependent-income eligibility and entitlement throughout the represented year. The child belongs to the domestic household profile. The ordinary parent allocation is retained; changing monthly status, separate custody and foreign-family citizenship conditions are not inferred. This fact extends the child credit beyond age29 and sets the expense-ceiling coefficient to1. Disability-related AUU amounts remain uncomputed by this correction."]

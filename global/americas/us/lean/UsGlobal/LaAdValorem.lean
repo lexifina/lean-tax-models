@@ -281,37 +281,38 @@ def laTraRate2025 (tra : String) : Nat :=
   | "17359" => 1161013
   | "17399" => 1188022
   | "17400" => 1161012
-  | "04713" => 1125121
-  | "05014" => 1231459
-  | "06560" => 1221575
-  | "06919" => 1215588
-  | "06959" => 1283724
-  | "06969" => 1221263
-  | "06996" => 1231995
-  | "07031" => 1237205
-  | "07034" => 1366004
-  | "07050" => 1184472
-  | "07080" => 1207432
-  | "07205" => 1198330
-  | "07249" => 1213302
-  | "07251" => 1242532
-  | "07297" => 1192177
-  | "07302" => 1200890
-  | "07493" => 1396758
-  | "08753" => 1219008
-  | "08935" => 1100379
-  | "09558" => 1182722
-  | "10491" => 1221484
-  | "11084" => 1315728
-  | "11507" => 1221780
-  | "11721" => 1177511
-  | "14143" => 1221005
-  | "14273" => 1209787
-  | "14652" => 1207653
-  | "14941" => 1200118
-  | "15231" => 1195773
-  | "15574" => 1287263
-  | "15579" => 1247339
+  -- Pure TYPE_2 (net assessed) rates for TRAs that also carry a TYPE_1 land-only bond rate (Cal. Const. art. XIII A § 1(a)-(b))
+  | "04713" => 1066547
+  | "05014" => 1162594
+  | "06560" => 1162595
+  | "06919" => 1162595
+  | "06959" => 1162595
+  | "06969" => 1162595
+  | "06996" => 1162596
+  | "07031" => 1162594
+  | "07034" => 1162595
+  | "07050" => 1162595
+  | "07080" => 1162593
+  | "07205" => 1162592
+  | "07249" => 1162596
+  | "07251" => 1162596
+  | "07297" => 1162591
+  | "07302" => 1162594
+  | "07493" => 1162574
+  | "08753" => 1162594
+  | "08935" => 1078062
+  | "09558" => 1117527
+  | "10491" => 1162595
+  | "11084" => 1162594
+  | "11507" => 1162594
+  | "11721" => 1162596
+  | "14143" => 1162595
+  | "14273" => 1162596
+  | "14652" => 1162593
+  | "14941" => 1162596
+  | "15231" => 1162595
+  | "15574" => 1162594
+  | "15579" => 1162595
   | _ => 1000000
 
 /-- LA County per-TRA effective rate for FY 2026-27 (from billing data, 2026-11-26). -/
@@ -635,55 +636,72 @@ def laTraRate2026 (tra : String) : Nat :=
   | "17359" => 1163126
   | "17362" => 1163125
   | "17570" => 1173217
-  | "04657" => 1127281
-  | "06560" => 1252441
-  | "06747" => 1197886
-  | "06919" => 1201250
-  | "06952" => 1396439
-  | "06959" => 1308884
-  | "06961" => 1220608
-  | "06969" => 1202802
-  | "06996" => 1201239
-  | "07050" => 1240225
-  | "07051" => 1396417
-  | "07054" => 1396465
-  | "07205" => 1201246
-  | "07251" => 1251612
-  | "07297" => 1260751
-  | "07302" => 1191913
-  | "07424" => 1213452
-  | "07493" => 1405092
-  | "07510" => 1224583
-  | "07512" => 1279274
-  | "07926" => 1260119
-  | "09558" => 1234953
-  | "10411" => 1271166
-  | "11084" => 1247864
-  | "11507" => 1201251
-  | "11627" => 1213474
-  | "12798" => 1310295
-  | "13930" => 1201252
-  | "13937" => 1227261
-  | "14415" => 1213457
-  | "14652" => 1202024
-  | "14655" => 1227767
-  | "15574" => 1264880
-  | "15579" => 1335124
-  | "16785" => 1112996
-  | "17085" => 1396453
-  | "17109" => 1396465
+  -- Pure TYPE_2 (net assessed) rates for TRAs that also carry a TYPE_1 land-only bond rate (Cal. Const. art. XIII A § 1(a)-(b))
+  | "04657" => 1066276
+  | "06560" => 1152450
+  | "06747" => 1152450
+  | "06919" => 1152451
+  | "06952" => 1152429
+  | "06959" => 1152450
+  | "06961" => 1152451
+  | "06969" => 1152448
+  | "06996" => 1152448
+  | "07050" => 1152450
+  | "07051" => 1152421
+  | "07054" => 1152439
+  | "07205" => 1152447
+  | "07251" => 1152451
+  | "07297" => 1152448
+  | "07302" => 1152451
+  | "07424" => 1152449
+  | "07493" => 1152444
+  | "07510" => 1152447
+  | "07512" => 1152450
+  | "07926" => 1152449
+  | "09558" => 1116531
+  | "10411" => 1152449
+  | "11084" => 1152451
+  | "11507" => 1152447
+  | "11627" => 1152450
+  | "12798" => 1066274
+  | "13930" => 1152451
+  | "13937" => 1152451
+  | "14415" => 1152450
+  | "14652" => 1152449
+  | "14655" => 1152450
+  | "15574" => 1152449
+  | "15579" => 1152450
+  | "16785" => 1066280
+  | "17085" => 1152440
+  | "17109" => 1152444
   | _ => 1000000
 
-/-- Per-TRA rate for the given year key. -/
+/-- Per-TRA TYPE_2 (net assessed real-estate) rate for the given year key (parts per 10^8). -/
 def laTraRate (year : Int) (tra : String) : Nat :=
   if year == 2025 then laTraRate2025 tra
   else if year == 2026 then laTraRate2026 tra
   else 1000000
 
+/-- TRAs subject to LA County TYPE_1 land-only voter-approved special-district debt service
+    (Cal. Const. art. XIII A § 1(b); Cal. Rev. & Tax. Code § 93; Antelope Valley-East Kern
+    Water Agency land-only State Water Project debt levy on LAND_VALUE without exemption deduction,
+    per LA County Secured Tax Roll FY 2025-26 rate 0.235971 % and FY 2026-27 rate 0.244030 %). -/
+def laHasLandOnlyDebt (tra : String) : Bool :=
+  match tra with
+  | "04657" | "04713" | "05014" | "06560" | "06747" | "06919" | "06952" | "06957" | "06959" | "06961" | "06969" | "06996" | "07031" | "07034" | "07050" | "07051" | "07054" | "07080" | "07205" | "07249" | "07251" | "07297" | "07302" | "07424" | "07493" | "07510" | "07512" | "07926" | "08753" | "08935" | "09558" | "10411" | "10491" | "11084" | "11507" | "11627" | "11721" | "12798" | "13930" | "13937" | "14143" | "14273" | "14415" | "14652" | "14655" | "14941" | "15231" | "15574" | "15579" | "16785" | "17085" | "17106" | "17109" => true
+  | _ => false
+
+/-- Per-TRA TYPE_1 (land-only) voter-approved debt rate in parts per 10^8. -/
+def laTraLandRate (year : Int) (tra : String) : Nat :=
+  if !laHasLandOnlyDebt tra then 0
+  else if year == 2025 then 235971
+  else if year == 2026 then 244030
+  else 0
+
 /-- LA County ad valorem charges for CA-LA real estate assets.
     Statute: Cal. Const. art. XIII A § 1 (a) (1 % general levy) and § 1 (b)
-    (voter-approved bonds; per-TRA rates from LA Auditor-Controller Tax Rate Book,
-    FY 2025-26 and FY 2026-27, as reflected in the official billing roll). -/
+    (voter-approved bonds; Cal. Rev. & Tax. Code § 93; per-TRA TYPE_2 net-assessed and
+    TYPE_1 land-only rates from LA County Secured Tax Roll FY 2025-26 and FY 2026-27). -/
 def laCharges (g : CanonGlobal) : List Charge :=
   let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
   (g.assets.zip js).zipIdx.filterMap fun ((a, j), i) =>
@@ -691,15 +709,19 @@ def laCharges (g : CanonGlobal) : List Charge :=
     else if !boolField j "usLaAnnualAdValorem" then none
     else
     let tra := strField j "usLaTaxRateArea" ""
-    let rate := laTraRate g.year tra
+    let rate : Int := laTraRate g.year tra
+    let landRate : Int := laTraLandRate g.year tra
     let assessed := pos a.assessed
+    let landVal := pos (intField j "usLaLandValue" 0)
+    let base := if assessed > 0 then assessed else if landRate > 0 then landVal else 0
+    let due := divR .down (assessed * rate + landVal * landRate) 100000000
     let statute :=
       "Cal. Const. art. XIII A § 1 (a) (1 % general levy) and § 1 (b) (voter-approved debt;"
-      ++ " per-TRA rate from LA County Secured Tax Roll (Treasurer & Tax Collector open data)"
-      ++ " grids/us_ft_wo6_la_advalorem_{2025,2026}_grid/raw/authority_output.jsonl"
+      ++ " Cal. Rev. & Tax. Code § 93; TYPE_2 net-assessed and TYPE_1 land-only rates from"
+      ++ " LA County Secured Tax Roll FY 2025-26 & FY 2026-27)"
     some (charge .propertyRecurrent "Property tax (Los Angeles County)" a.value
-      (fun _ => assessed)
-      (fun b => divR .down (b * rate) 100000000)
+      (fun _ => base)
+      (fun _ => due)
       (event := s!"asset {i + 1}") (level := .local) (statute := statute))
 
 -- Guards: TRA "00013" 2026 rate 1185824/10^8, assessed 814324 → 9656

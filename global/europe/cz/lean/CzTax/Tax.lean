@@ -70,7 +70,7 @@ structure TaxIn where
   /-- the tax year's § 16 threshold and § 35c odst. 4 income test (defaults: 2025) -/
   thr23 : Int := threshold23
   bonusIncomeMinY : Int := bonusIncomeMin
-  /-- § 35bc (2022, 2023 only): sleva za umístění dítěte, applied with the § 35ba slevy (only `--oecd` sets it) -/
+  /-- § 35bb (2022, 2023 only): sleva za umístění dítěte, applied with the § 35ba slevy (only `--oecd` sets it) -/
   extraSleva : Int := 0
   deriving Repr
 
