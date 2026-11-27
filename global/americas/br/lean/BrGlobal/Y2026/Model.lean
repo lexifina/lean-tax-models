@@ -89,7 +89,8 @@ def plan : YearPlan :=
     unsupported := fun args g => BrGlobal.K3Records12.notes26 g ++ BrGlobal.Y2026.Transfers.unsupported26 g ++ BrGlobal.Consumption.unsupported args g ++ BrGlobal.Corporate.unsupported args g ++ BrGlobal.Capital.unsupported args g ++ BrGlobal.Social.unsupported args g ++ BrGlobal.Y2026.Property.unsupported args g ++ BrGlobal.Transfers.unsupported args g ++ BrGlobal.Y2026.Excise.unsupported args g ++ (BrGlobal.Y2026.Corporate.unsupported26 g) }
 
 def model : GlobalModel :=
-  let m := BrGlobal.Cover.wrapModel pitOf26 2026 (BrGlobal.model0.forYear plan)
+  -- Lei 8.212/1991 arts. 20, 28 I, § 9º "j" + Portaria Interministerial MPS/MF 13/2026: wire 2026 INSS bands into Cover.plrF
+  let m := BrGlobal.Cover.wrapModel pitOf26 2026 (BrGlobal.model0.forYear plan) inssAnnual26
   { m with families := m.families.filter (fun f => f.name != "4300 ITCMD (São Paulo, optional input)") }
 
 #guard (BrGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
@@ -97,6 +98,12 @@ def model : GlobalModel :=
 #guard irpjKeep "IRPJ" && irpjKeep "CSLL" && !irpjKeep "Withholding tax (non-residents)"
 #guard BrGlobal.Corporate.regime.citTax { profit := 1000000 } == 36000 + 190000
 #guard model.year == "2026"
+-- Lei 8.212/1991 arts. 20, 28 I, § 9º "j" + Portaria Interministerial MPS/MF 13/2026:
+-- non-complying PLR of R$ 12,000 on R$ 96,000 wages (R$ 8,000/mo -> R$ 9,000/mo) hits the 2026 INSS ceiling (R$ 8,475.55) not 2025 (R$ 8,157.41)
+#guard BrTax.toReais (inssAnnual26 (96000 + 12000) - inssAnnual26 96000) == 799
+#guard BrTax.toReais (BrTax.inssAnnual (96000 + 12000) - BrTax.inssAnnual 96000) == 264
+#guard BrTax.toReais (inssAnnual26 (18000 + 12000) - inssAnnual26 18000) == 1058
+#guard BrTax.toReais (BrTax.inssAnnual (18000 + 12000) - BrTax.inssAnnual 18000) == 1077
 
 end BrGlobal.Y2026
 
