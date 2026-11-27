@@ -89,7 +89,8 @@ def hh25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : 
   let ocbV := if nk > 0 then CaTax.ocb nk afni yb else 0
   let gstV := if couple then CaTax.gstCredit false nk 0 afni yb
     else sumInts ((List.range ps.length).map fun i =>
-      CaTax.gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb)
+      CaTax.gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb
+        (i == 0 && boolField c.raw "gstEligibleDependant1181b"))
   let ostcV := if couple then CaTax.ostc (2 + nk) false afni yb
     else sumInts ((List.range ps.length).map fun i =>
       let k := if i = 0 then nk else 0
@@ -160,7 +161,8 @@ def hh26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseIn
   let ocbV := if nk > 0 then CaTax26.ocb nk afni yb else 0
   let gstV := if couple then CaTax26.gstCredit false nk 0 afni yb
     else sumInts ((List.range ps.length).map fun i =>
-      CaTax26.gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb)
+      CaTax26.gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb
+        (i == 0 && boolField c.raw "gstEligibleDependant1181b"))
   let ostcV := if couple then CaTax26.ostc (2 + nk) false afni yb
     else sumInts ((List.range ps.length).map fun i =>
       let k := if i = 0 then nk else 0

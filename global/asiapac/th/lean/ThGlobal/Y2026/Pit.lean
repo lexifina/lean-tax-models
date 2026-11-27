@@ -41,12 +41,12 @@ def out26 (c : Canon) : Out :=
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c) intr
       (c.bool? "thInterestSeparateElection")
-    -- Code48(1): explicit inclusion also reports the interest in net assessable income.
-    (t, pos (if (c.bool? "thInterestSeparateElection") == some false then net + intr else net))
+    -- Code48(1),48(3)(a): inclusion reports interest unless the separate tax is elected.
+    (t, pos (if (c.bool? "thInterestSeparateElection") == some true then net else net + intr))
   let rs := (c.adults.zip idx).map fun (a, i) => person a i
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
-      Out.dStr "note" "interest: explicit inclusion or section48(3) separate-tax election; otherwise the existing cheaper convention. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
+      Out.dStr "note" "interest: included under section48(1) unless an eligible section48(3)(a) separate-tax election is confirmed. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
     (unsupported := pensionContributionReliefUnsupported c ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 then ["dividends: 10 % final withholding or inclusion with the s. 47 bis credit not modelled"] else []) ++

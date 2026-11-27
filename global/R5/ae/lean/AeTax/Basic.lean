@@ -3,7 +3,7 @@ import TaxKernel.World
 /-!
 # United Arab Emirates 2025: no personal income tax on wages; employee pension (nationals) and ILOE premium (all)
 
-Sources read 2026-11-20, except the Federal Law 7/1999 source limitation recorded below:
+Sources read 2026-11-20, except the Federal Law 7/1999 scan verified 2026-11-27:
 * Federal Decree-Law No. 47 of 2022 on the Taxation of Corporations and Businesses, as amended (MoF consolidated
   English text, mof.gov.ae, `fdl47-2022_ct_en.pdf`): art. 11(3)(c) "A natural person who conducts a Business or
   Business Activity in the State" is a Resident Person; art. 11(6) the Cabinet specifies "the categories of Business
@@ -18,11 +18,11 @@ Sources read 2026-11-20, except the Federal Law 7/1999 source limitation recorde
   working for an employer as of the date of its implementation"; art. 1 "The Insured: Every Emirati working for an
   employer"; art. 3(1) age not less than 18; art. 4(1)(a) "Monthly contributions born by the insured, in the value
   of (11%)"; art. 5(2) private sector: "not less than Dh3,000 ... with a maximum of Dh70,000".
-* Federal Law No. 7 of 1999: the previously cited GPSSA English scan/OCR (`fl7-1999_en_2022_ocr.txt`) is absent
-  from the current held source tree, and its historical alternative is not revalidated. The operative original-language
-  text and any amendment establishing the contribution rate and private-sector salary bounds in force for 2025/2026
-  are unread. The pre-existing legacy parameters below are retained; no change is inferred from the GPSSA FAQ or
-  referee values.
+* Federal Law No. 7 of 1999, GPSSA Arabic scan dated 2022-03-25,
+  SHA-256 `37dfb7124f0d18a8625194504d0e9af27df7ce82afeeaf16a30e312db01b6b22`. Art. 1, p. 8: private-sector
+  contract salary («الأجر الذي يحدده عقد العمل»); the Minister may revise the limits with board approval
+  («ويجوز للوزير بعد موافقة مجلس الإدارة تعديل الحد الأدنى والحد الأقصى»). Art. 2(1), p. 10: insured share.
+  GPSSA guidance supports the private limits in 2025 and 2026; later ministerial instruments are not verified.
 * Federal Decree-Law No. 13 of 2022 on the Unemployment Insurance Scheme (ILOE pool copy, `fdl13-2022_iloe.pdf`,
   "not an official translation"): art. 3(1) all workers except investors, domestic workers, temporary contract
   workers, juveniles under 18 and pension-receiving retirees; art. 4 the Cabinet sets "the value of the monthly
@@ -50,11 +50,11 @@ def rate2023 : Int := 1100
 /-- FDL 57/2023 art. 5(2): contribution salary between Dh3,000 and Dh70,000 a month (annual: × 12). -/
 def floor2023 : Int := 3000 * 12
 def ceiling2023 : Int := 70000 * 12
-/-- Legacy Law 7/1999 rate parameter; primary text and its applicable 2025/2026 amendment are not held. -/
+/-- FL 7/1999 art. 2(1): «بواقع (5%) من راتب حساب الاشتراك». -/
 def rate1999 : Int := 500
-/-- Retained legacy lower-bound parameter; primary text and 2025/2026 applicability remain unread. -/
+/-- FL 7/1999 art. 1, private contract salary: «وإذا قل الأجر عن (1000) ألف درهم شهرياً». -/
 def floor1999 : Int := 1000 * 12
-/-- Retained legacy upper-bound parameter; primary text and 2025/2026 applicability remain unread. -/
+/-- FL 7/1999 art. 1: «فإذا زاد الأجر على (50,000) خمسين ألف درهم شهرياً فلا يُعتد إلا بهذا الحد». -/
 def ceiling1999 : Int := 50000 * 12
 
 /-- Contribution on a salary clamped to [floor, ceiling] (nothing without wages). -/
@@ -90,7 +90,7 @@ def out (c : Canon) : Out :=
     ++ (if nat = "gcc" then ["GCC national: contributions follow the home state's law (GCC unified insurance extension), not modelled"] else [])
   Out.make c "AE" "AED" 0 (employeeSocial := pen + ilo)
     (detail := [Out.d "pension" pen, Out.d "iloePremium" ilo, Out.dStr "nationality" nat,
-      Out.dStr "pensionLaw" (if lawYear = "1999" then "FL 7/1999: legacy parameters; primary text and 2025/2026 amendments unread" else "FDL 57/2023 art. 4 (11 %)"),
+      Out.dStr "pensionLaw" (if lawYear = "1999" then "FL 7/1999 arts. 1, 2(1): private contract salary and insured share; 2022 GPSSA text, later instruments unverified" else "FDL 57/2023 art. 4 (11 %)"),
       Out.dStr "note" "no personal income tax: FDL 47/2022 art. 11-12 tax a natural person only on Business income; FTA: wages are not Business"])
     (unsupported := uns)
 

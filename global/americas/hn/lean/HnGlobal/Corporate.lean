@@ -56,12 +56,16 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+/-- LISR arts. 12(e), 11(c): owner-interest input conditions, both rule years. -/
+def ownerLoanNotes (g : CanonGlobal) : List String :=
   when (g.entity == .company) "LISR art. 12(e): hnOwnerLoanInterest is interest from owners, their relatives, partners or shareholders already deducted in profit and not yet in addBacks; art. 11(c) productive-debt eligibility and other interest restrictions need separate facts"
   ++ when (g.entity == .company && g.company.interestExpense > 0 &&
       !(match (g.raw.getObjValD "company").getObjVal? "hnOwnerLoanInterest" with
         | .ok .null => false | .ok _ => true | .error _ => false))
       "LISR art. 12(e): lender identity is not provided; supply hnOwnerLoanInterest (zero for no unadded owner-class interest) or include nondeductible interest in addBacks"
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  ownerLoanNotes g
   ++ when (g.entity == .company) "gross-income minimum not modelled; solidarityExempt flag asserts a qualifying statutory special export/tourism regime; the solidarity contribution otherwise uses ISR taxable net income"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "LISR art. 5: interest paid to a related party is taxed as a dividend (also 10 %); num. 9 (10 % software and telecoms) and num. 13 (10 % other operating income) not distinguished from services"
 

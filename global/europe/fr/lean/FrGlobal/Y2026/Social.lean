@@ -70,6 +70,19 @@ def rgduCoefPartTime (tDelta w hours : Int) : Int :=
 def rgduPartTime (tDelta w hours : Int) : Int :=
   (2 * rgduCoefPartTime tDelta w hours * w + 10000) / 20000
 
+/-- CSSD241-7 IV (2026): fractional contracted duration scales the January
+benchmark exactly. The existing 4-decimal coefficient and annual rounding remain. -/
+def rgduCoefPartTimeRatio (tDelta w hours scale : Int) : Int :=
+  if w ≤ 0 || scale ≤ 0 then 0 else
+  let num := 3 * smicAn26Cents * hours - 100 * w * 35 * scale
+  if num ≤ 0 then 0 else
+  let v : Int := pow175 num.toNat (200 * w * 35 * scale).toNat
+  200 + (2 * tDelta * v + (K : Int)) / (2 * (K : Int))
+
+def rgduPartTimeRatio (tDelta w hours scale : Int) : Int :=
+  (2 * rgduCoefPartTimeRatio tDelta w hours scale * w + 10000) / 20000
+
+
 /-- AT/MP at the taux net moyen national 2026 (arrêté du 30 décembre 2025, art. 2: 2,08 %): declared convention. -/
 def frAtmp26 (w : Int) : Int := w * 208 / 10000
 
@@ -179,14 +192,16 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
       let ordinaryFnal := ordinaryServiceFnal g i && nm == "FNAL (contribution au Fonds national d'aide au logement)"
-      let contractHours := ((adultJson g i).getObjValAs? Int "hoursPerWeek").toOption.getD 35
-      let partTimeRelief := 0 < contractHours && contractHours < 35 &&
+      let (contractHours, hoursScale) := contractHoursRatio (adultJson g i)
+      let partTimeRelief := 0 < contractHours && contractHours < 35 * hoursScale &&
         nm == "Réduction générale dégressive unique des cotisations patronales (RGDU)"
       charge o nm a.wages id (fun x =>
         if ordinaryFnal then socialDeclaration26 nm 50 x (fnal26 true x)
         else
-          let fallback := if partTimeRelief then
-            -(rgduPartTime (if 50 ≤ (employerOf g i).employees then 3821 else 3781) x contractHours)
+          let fallback :=
+            if partTimeRelief then
+              if hoursScale == 1 then -(rgduPartTime (if 50 ≤ (employerOf g i).employees then 3821 else 3781) x contractHours)
+              else -(rgduPartTimeRatio (if 50 ≤ (employerOf g i).employees then 3821 else 3781) x contractHours hoursScale)
             else f x
           trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x fallback))
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)

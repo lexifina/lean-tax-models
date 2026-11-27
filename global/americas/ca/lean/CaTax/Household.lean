@@ -53,10 +53,11 @@ def ocb (n : Nat) (afni : Int) (y : YP := y2025) (annualPerChild : Option Int :=
 for the individual and the qualified relation or eligible dependant, `child` for each other dependant, `supp` for a
 single parent, and for a single person without dependants the lesser of `supp` and `suppRate` of income over
 `phaseIn`; reduced by `outRate` of adjusted income over `thr`. -/
-def gstFormula (adult child supp phaseIn suppRate thr outRate : Int) (single : Bool) (n : Nat) (ownIncome afni : Int) : Int :=
+def gstFormula (adult child supp phaseIn suppRate thr outRate : Int) (single : Bool) (n : Nat) (ownIncome afni : Int)
+    (entitled1181b : Bool := false) : Int :=
   let a := adult
-    + (if !single then adult else if n > 0 then adult else 0)
-    + child * ((if single && n > 0 then n - 1 else n : Nat) : Int)
+    + (if !single then adult else if n > 0 && entitled1181b then adult else 0)
+    + child * ((if single && n > 0 && entitled1181b then n - 1 else n : Nat) : Int)
     + (if single && n > 0 then supp else 0)
     + (if single && n = 0 then min supp (pct suppRate (pos (ownIncome - phaseIn))) else 0)
   pos (a - pct outRate (pos (afni - thr)))
@@ -65,11 +66,12 @@ def gstFormula (adult child supp phaseIn suppRate thr outRate : Int) (single : B
 supplement); plus, for base taxation year 2024 (`y.gstTopUp`), the January 2026 one-time amount of s. 122.5(3.004)
 (4.4): 0.25 × (A − B) − C with $1,047 / $552, 6 % over $11,337, 15 % over $45,521, C = the regular January payment
 (one quarter of the year's s. 122.5(3) amount); a negative result is taken as nil. -/
-def gstCredit (single : Bool) (n : Nat) (ownIncome afni : Int) (y : YP := y2025) : Int :=
+def gstCredit (single : Bool) (n : Nat) (ownIncome afni : Int) (y : YP := y2025)
+    (entitled1181b : Bool := false) : Int :=
   let reg := gstFormula y.gstAdult y.gstChild y.gstSingleSupp y.gstSuppPhaseIn gstSuppRate y.gstThreshold gstOutRate
-    single n ownIncome afni
+    single n ownIncome afni entitled1181b
   let top := if y.gstTopUp then
-      pos (divR .halfUp (gstFormula (dol 1047) (dol 552) (dol 552) (dol 11337) 600 (dol 45521) 1500 single n ownIncome afni) 4
+      pos (divR .halfUp (gstFormula (dol 1047) (dol 552) (dol 552) (dol 11337) 600 (dol 45521) 1500 single n ownIncome afni entitled1181b) 4
         - divR .halfUp reg 4)
     else 0
   reg + top
@@ -224,9 +226,17 @@ def household (c : Canon) (o : Options := {}) : HouseholdOut :=
   -- URL/version/hash/conditions: owners/CA/ocb_annual2026.json.
   let ocbAnnual := if c.year = 2025 then some 176000 else none
   let ocbV := if nk > 0 then ocb nk afni yb ocbAnnual else 0
+  -- ITA s.122.5(3)(c), 2022-2026: the adult amount for a dependant requires
+  -- entitlement to the s.118(1)(b) deduction; s.118(1)(b)(ii) requires actual
+  -- support in a shared self-contained home and wholly dependent status.
+  -- Without those facts the child amount in s.122.5(3)(d) applies.
+  -- Official https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
+  -- current 2026-10-29, SHA256
+  -- 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
+  let entitled1181b := boolField c.raw "gstEligibleDependant1181b"
   let gstV := if spouses then gstCredit false nk 0 afni yb
     else sumInts ((List.range ps.length).map fun i =>
-      gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb)
+      gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb (i == 0 && entitled1181b))
   let ostcV := if spouses then ostc (2 + nk) false afni yb
     else sumInts ((List.range ps.length).map fun i =>
       let k := if i = 0 then nk else 0
