@@ -527,7 +527,7 @@ private def privatePensionDeposit (minimumG : Int) (adult : Json) (index : Nat) 
     some (Json.mkObj [("adult", toJson (index + 1)), ("pensionableWages", toJson wages),
       ("grossDeposit", Json.num ⟨wages * 2, 2⟩)])
 
-private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (index : Nat) : Option Json := do
+private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (index : Nat) : Option (Json × Bool) := do
   let contribution ← (adult.getObjValAs? Int "employerPensionContribution").toOption
   if contribution <= 0 then none else
     let wages := num adult "wages"
@@ -538,12 +538,12 @@ private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (i
     if wages == 0 then
       let verified := verifiedOrdinary || flag adult "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
       some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson (if verified then
-        "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished"))]))
+        "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished"))]), verified)
     else if verifiedOrdinary && minimumG > 0 && wages > 0 && 10 * wages <= 71 * minimumG then
       let exceeds := 100 * contribution > 7 * wages -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
       let status := if exceeds then "exceedsOrdinaryAnnualContributionLimit" else "withinOrdinaryAnnualContributionLimit"
       some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson status),
-        ("pensionableWages", toJson wages), ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * wages, 2⟩)]))
+        ("pensionableWages", toJson wages), ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * wages, 2⟩)]), exceeds)
     else none
 
 private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
@@ -562,7 +562,11 @@ private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
           let fields := if deposits.isEmpty then fields else
             fields.setObjVal! "noPrivateEmployerPensionDeposits" (Json.arr deposits.toArray)
           let fields := if statuses.isEmpty then fields else
-            fields.setObjVal! "noEmployerPensionContributionStatus" (Json.arr statuses.toArray)
+            fields.setObjVal! "noEmployerPensionContributionStatus" (Json.arr (statuses.map Prod.fst).toArray)
+          let fields := if statuses.any Prod.snd then
+            -- Tjenestepensjonsloven § 4-7 (1) og skatteloven §§ 5-10 a, 14-3 (1): grensen fastslår ikke mottatt lønn.
+            fields.setObjVal! "noPersonalAssessmentStatus" (toJson "incompleteEmployerPensionContributionTreatment")
+            else fields
           line.setObjVal! "detail" fields
         | _ => line }
 

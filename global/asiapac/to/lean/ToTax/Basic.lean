@@ -30,6 +30,11 @@ open TaxKernel
 
 /-- Income Tax (Amendment) Order 2017 para 2 (effective 1 July 2017). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (10000, 1000), (30000, 2000), (60000, 2500)]
+/-- Income Tax Act s 76; Income Tax Regulations reg 14(2), component A: rates on annualised employment income.
+    Ministry of Revenue and Customs, https://revenue.gov.to/paye, “New Tax Rate - 1stJuly 2021” (held 2026-11-20,
+    SHA-256 06c61b975c560b895794f7b5c1a2fa18c1a74ff3d05d7d11007b3f2c874fae02): “$0 - $12,000” “0% (Tax Free)”,
+    “$12,001 - $30,000” “10%”, “$30,001 - $50,000” “15%”, “$50,001 - $70,000” “20%”, “$70,001 and over” “25%”. -/
+def wageSched : Schedule := Schedule.ofList [(0, 0), (12000, 1000), (30000, 1500), (50000, 2000), (70000, 2500)]
 /-- NRBF Act Second Schedule, employees: 5 per cent of each complete pa'anga of insurable earnings. -/
 def nrbfRate : Int := 500
 
@@ -42,7 +47,8 @@ structure Person where
     NRBF contributions are not deductible (s 35 allows only the employer's). Dividends are exempt (s 21). -/
 def person (publicSector : Bool) (a : Adult) (rent : Int) : Person :=
   let ci := pos (pos a.wages + a.selfEmployment + rent)
-  { chargeable := ci, tax := sched.tax Rule.unitDown ci,
+  let scale := if a.selfEmployment == 0 && rent == 0 then wageSched else sched
+  { chargeable := ci, tax := scale.tax Rule.unitDown ci,
     nrbf := if publicSector then 0 else divR .down (nrbfRate * pos a.wages) BP }
 
 def persons (c : Canon) : List Person :=
@@ -64,8 +70,8 @@ def out (c : Canon) : Out :=
   Out.make c "TO" "TOP" (sumInts (ps.map (·.tax)))
     (employeeSocial := sumInts (ps.map (·.nrbf)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "nrbfEmployee" (sumInts (ps.map (·.nrbf))),
-      Out.dStr "note" "individual assessment using the historical Income Tax (Amendment) Order 2017, para 2; NRBF 5 % not deductible; individual fiscal year ends 30 June"])
-    (unsupported := unsup ++ ["Income Tax Act s 5: annual rates unverified for 2025/26 and 2026/27. Gazette Supplement Extraordinary No. 12 (27 September 2022), p 29 item (4), lists the Income Tax (Amendment) Order 2021 without its operative schedule. The 2017 calculation is not a verified current assessment."])
+      Out.dStr "note" "Employment alone: annual gross wages at the Ministry PAYE rates effective 1 July 2021 (reg 14(2), component A), not a record of tax actually withheld. Business or rent: historical 2017 Order para 2 estimate. Employee NRBF is not deductible."])
+    (unsupported := unsup ++ ["Income Tax Act s 5: the operative general assessment Order for 2025/26 and 2026/27 is unverified. Gazette Supplement Extraordinary No. 12 (27 September 2022), p 29 item (4), names the 2021 Order but does not print its schedule. The PAYE notice does not establish rates for non-employment income."])
 
 def country : Country := { code := "TO", name := "Tonga (Income Tax Act Cap. 11.05)", currency := "TOP", year := "2025/26", compute := out }
 
@@ -76,6 +82,11 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard sched.tax Rule.unitDown 30000 = 2000
 #guard sched.tax Rule.unitDown 60000 = 8000
 #guard sched.tax Rule.unitDown 100000 = 18000
+#guard wageSched.tax Rule.unitDown 12000 = 0
+#guard wageSched.tax Rule.unitDown 30000 = 1800
+#guard wageSched.tax Rule.unitDown 50000 = 4800
+#guard wageSched.tax Rule.unitDown 70000 = 8800
+#guard wageSched.tax Rule.unitDown 100000 = 16300
 #guard (person false { age := 30, wages := 20000, selfEmployment := 0, pension := 0 } 0).nrbf = 1000
 
 end ToTax

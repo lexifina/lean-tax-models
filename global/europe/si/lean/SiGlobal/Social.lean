@@ -55,12 +55,15 @@ Official FURS monthly workbooks: "Povprečna mesečna bruto plača za leto 2023
 (PP): 2.220,95 EUR"; "... za leto 2024 ... 2.394,92 EUR";
 "... za leto 2025 ... 2.536,03 EUR". Values are cents below.
 URLs, periods and hashes: jobs/ownsi/employer_minimum_sources.json.
-siEmployeeMinimumAnnual asserts ordinary domestic insured employment,
-twelve evenly paid periods; siEmploymentShare supplies actual insured hours
-as percent of full time. Without these facts no minimum is inferred.
+siEmploymentShare supplies actual insured hours as percent of full time.
+For this annual ordinary-employment profile, explicit insured share uses
+twelve evenly paid periods unless siEmployeeMinimumAnnual is false;
+siEmployeeMinimumAnnual=false selects a different period/insurance profile.
+Without explicit insured share no minimum is inferred.
 -/
 def minimumProfile (r : Lean.Json) (y : Nat) : Bool :=
-  boolField r "siEmployeeMinimumAnnual" false &&
+  -- ZPIZ-2 čl. 144(4), FURS §5.2.1: minimum applies to declared insured hours.
+  boolField r "siEmployeeMinimumAnnual" true &&
     intField r "siEmploymentShare" (-1) >= 0 && (y == 2025 || y == 2026)
 
 def employeeMinimumMonth (r : Lean.Json) (y month : Nat) : Int :=
