@@ -226,7 +226,10 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
       (employeePensionWagesAt c i) (passiveRentalProfitAt c i)
       ((p.year == 2025 || p.year == 2026) && selfEmploymentReductionAt c i)
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
-    barnbidrag := barnbidragYear (c.childrenUnder 16) }
+    -- SFB 15 kap. 4 § (barnbidrag to the quarter the child turns 16); 15 kap. 8 § flerbarnstillägg counts children with barnbidrag or förlängt barnbidrag;
+    -- Studiestödslagen (1999:1395) 2 kap. 7 § "Studiebidrag lämnas med 1 250 kronor i månaden", 10 months, from age 16 (3 §) to the first half-year of age 20.
+    barnbidrag := 12 * (barnbidragMonth * (c.childrenUnder 16 : Nat) + flerbarnstillaggMonth (c.childrenUnder 20))
+      + 12500 * (c.childrenUnder 20 - c.childrenUnder 16 : Nat) }
 
 /-- IL 65 kap. 3 § and Begravningslagen 9 kap. 3–4 §§: an explicitly named place without a mapped rate
 must not receive another municipality's rate. A named Stockholm municipality is the known default. -/
