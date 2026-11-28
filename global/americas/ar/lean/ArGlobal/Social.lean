@@ -63,7 +63,7 @@ SHA256 59c6a6fa8f4e0cbd1f904cc47291178a5abe81137c905484de7aa93a4aa8afc1.
 Allocation source: official ARCA SICOSS47R9, published2026-11-02,
 https://www.arca.gob.ar/aplicativos/seguridadSocial/archivos/sicoss_v47_r9-master.zip
 SHA256 30506e37e409743aa3be62de31f18a8a9dfefe431ead36bacb6853d50a5b79e4.
-02Alicuotas_Generales: "ContribuciónSIJP" / subsystem total, Regimen1(SIPA),
+02Alicuotas_Generales: "Contribución SIJP" / subsystem total, Regimen1(SIPA),
 TipoEmpresa1(art19b):107700/180000 of18%=10.77%(1077bp);
 TipoEmpresa4(art19a):123500/204000 of20.40%=12.35%(1235bp).
 Both TipoOS1/4 rows agree; VigenciaDesde201901/Hasta999999 covers2025 and2026.
@@ -95,7 +95,7 @@ def sscF : Family :=
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
           charge .sscEmployer "Contribuciones patronales" a.wages id (employerArAt (employerPartnerRate g i)) (event := s!"adult {i + 1}") (level := .social)
             (bearer := .employer) (statute := if employerPartnerRate g i != employerRate2025 g then
-              "Ley24.241arts2(d)(1.1),3(a)(2),10;Ley27.541arts19/20/22:dependentSIPAcomponentexcludedforcompletequalifiedpartnerpay;officialSICOSSallocation1077/1235bp;otherfundsretained"
+              "Ley24.241arts2(d)(1.1),3(a)(2),10;Ley27.541arts19/20/22:dependentSIPAcomponentexcludedforcompletequalifiedpartnerpay;ARCA SICOSS Contribución SIJP allocation1077/1235bp;otherfundsretained"
               else if g.year == 2025 then "Ley27.541arts19(a)/(b),22:18%or20.40%bydeclaredclassification;7003.68monthlydeductionx13withSAC" else "Ley 27.541 art. 19 b) 18 %; art. 22 detracción $7.003,68 por mes (x 13 con el SAC)") }
 
 

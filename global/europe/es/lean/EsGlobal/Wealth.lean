@@ -301,10 +301,12 @@ def cataloniaGiftFacts25 (g : CanonGlobal) : Bool :=
        [Relation.spouse, .child, .grandchild, .parent, .sibling, .nieceNephew].contains t.relation &&
        cataloniaDonorAge25 g d >= 65)))
 
+private def cataloniaCloseKinCoef (wealth : Int) : Int :=
+  if wealth <= 500000 then BP else if wealth <= 2000000 then 11000 else if wealth <= 4000000 then 11500 else 12000
+
 def cataloniaGiftCoef25 (g : CanonGlobal) (t : Transfer) : Int :=
   if grupo t == 3 then 15882 else if grupo t == 4 then 20000 else
-    let w := intField g.raw "esGiftRecipientWealth"
-    if w <= 500000 then BP else if w <= 2000000 then 11000 else if w <= 4000000 then 11500 else 12000
+    cataloniaCloseKinCoef (intField g.raw "esGiftRecipientWealth")
 
 def cataloniaGiftBase25 (g : CanonGlobal) (value : Int) : Int :=
   if boolField g.raw "esGiftBusinessSharesReliefEligible" then
@@ -313,13 +315,15 @@ def cataloniaGiftBase25 (g : CanonGlobal) (value : Int) : Int :=
     pos (value - min 60000 (divR .down (95 * value) 100))
   else pos value
 
-def cataloniaGiftQuotaTicks25 (g : CanonGlobal) (t : Transfer) (base : Int) : Int :=
-  let reduced := grupo t <= 2 && boolField g.raw "esGiftPublicDeedWithinMonth"
+private def cataloniaQuotaTicks (base unitsPerEuro : Int) (reduced : Bool) : Int :=
   let rows : List (Int × Int × Int) := if reduced then
       [(0,0,500),(200000,10000,700),(600000,38000,900)]
     else [(0,0,700),(50000,3500,1100),(150000,14500,1700),(400000,57000,2400),(800000,153000,3200)]
-  let row := rows.foldl (fun chosen r => if r.1 <= base then r else chosen) (0,0,0)
-  row.2.1 * BP + (pos base - row.1) * row.2.2
+  let row := rows.foldl (fun chosen r => if r.1 * unitsPerEuro <= base then r else chosen) (0,0,0)
+  row.2.1 * unitsPerEuro * BP + (pos base - row.1 * unitsPerEuro) * row.2.2
+
+def cataloniaGiftQuotaTicks25 (g : CanonGlobal) (t : Transfer) (base : Int) : Int :=
+  cataloniaQuotaTicks base 1 (grupo t <= 2 && boolField g.raw "esGiftPublicDeedWithinMonth")
 
 def cataloniaGiftActualValue25 (g : CanonGlobal) (t : Transfer) (d : String) : Int :=
   if !boolField g.raw "esGiftBareOwnership" then t.statutoryValue else
@@ -340,13 +344,41 @@ def cataloniaGiftCharges25 (g : CanonGlobal) : List Charge :=
       (fun _ => cataloniaGiftDue25 g t d) (event := "gift 1") (level := .state)
       (statute := "Catalonia DLeg1/2024 arts631-2,632-5/6/7,632-20/21,633-1/2/3; RDISD49/51;2025qualifiedsinglegift,knownwealth,nohistory/debt/foreigncredit;firsthome/businesseligibilityandmaintenanceasserted")
 
+private def cataloniaSpouseInheritance? (g : CanonGlobal) : Option Charge := do
+  guard ((g.year == 2025 || g.year == 2026) && strField g.raw "region" == "Catalonia" &&
+    g.entity == .household && boolField g.raw "esCataloniaOrdinarySoleSpouseInheritance")
+  let [transfer] := g.transfers | none
+  let [record] := (arrField g.raw "transfers").toList | none
+  let date := strField record "date"
+  let (year, _, _) ← isoYmd? date
+  let net ← (record.getObjValAs? Int "assessed").toOption
+  let home ← (record.getObjValAs? Int "homeValue").toOption
+  let age ← (record.getObjValAs? Nat "recipientAge").toOption
+  let wealth ← (g.raw.getObjValAs? Int "esInheritancePreexistingWealth").toOption
+  guard (year == g.year && date == strField g.raw "eventDate" && transfer.kind == .inheritance &&
+    transfer.relation == .spouse && age >= 18 && net >= 0 && wealth >= 0 && home >= 0 && home <= net &&
+    transfer.businessValue == 0 && (record.getObjValAs? (Array Lean.Json) "prior").toOption == some #[] &&
+    (home == 0 || boolField g.raw "esDecedentHomeMaintenanceConfirmed"))
+  let kinRelief := 100000 -- Art. 631-2(b): «Cónyuge: 100.000 euros».
+  let ageRelief := if age >= 75 then 275000 else 0 -- Art. 631-4: «setenta y cinco años o más … 275.000 euros», incompatible con discapacidad.
+  let homeCents := min (500000 * 100) (95 * home) -- Arts. 631-17 a 631-19: «95 % … con un límite de 500.000 euros»; un solo adquirente.
+  let baseCents := pos ((net - kinRelief - ageRelief) * 100 - homeCents)
+  let quotaCents := divR .halfUp (cataloniaQuotaTicks baseCents 100 false) BP -- Art. 633-1: tarifa general, no tarifa de donaciones.
+  let grossCents := divR .halfUp (quotaCents * cataloniaCloseKinCoef wealth) BP -- Art. 633-3: patrimonio preexistente, grupo II.
+  let dueCents := grossCents - divR .halfUp (99 * grossCents) 100 -- Art. 633-4.1: «Los cónyuges pueden aplicar una bonificación del 99 %».
+  let gross := divR .halfUp grossCents 100
+  return charge .estate "Impuesto sobre Sucesiones (Cataluña)" net (fun _ => divR .halfUp baseCents 100)
+    (fun _ => gross) (credit := gross - divR .halfUp dueCents 100) (level := .state) (event := "inheritance 1")
+    (statute := "Cataluña DLeg 1/2024 arts. 631-2, 631-4, 631-17/18/19, 633-1/3/4.1; ordinary sole surviving spouse, full ownership, confirmed net acquisition, whole-euro output")
+
 def nonMadridIsdUnsupported (g : CanonGlobal) : Bool :=
   let r := strField g.raw "region"
-  !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g
+  !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g && (cataloniaSpouseInheritance? g).isNone
 
 -- Ley 22/2009 art. 32 & Ley 29/1987: regional ISD competence follows residence; non-Madrid regions never fall back to DLeg Madrid 1/2010
 def isdCharges (g : CanonGlobal) : List Charge :=
-  if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g
+  if let some spouse := cataloniaSpouseInheritance? g then [spouse]
+  else if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g
   else if nonMadridIsdUnsupported g then []
   else isdMadridCharges g
 
@@ -370,7 +402,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.assets.isEmpty then ["IP/ITSGF2025/2026: the income limit requires wealthIncomeTaxBase/wealthIncomeTaxQuota and all income-producing assets (listedShares or wealthCapAllIncomeProducing=true); missing facts yield uncapped amounts; joint-filing proration, non-income-producing asset exclusions, foreign credits and exempt business holdings not modelled; pensionFund represents qualifying exempt plan rights; assets must supply statutory valuations and attributable debts; other years retain prior wealth computation"] else [])
   ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if (madridCashPairDue? g).isSome then [] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); gift accumulation not applied. For two ordinary same-year Madrid cash gifts, the later transfer's prior must identify the same-donor history; common relation, value or recipient alone does not establish it (LISD art. 30). Business and home reductions (Madrid arts. 21-22) not applied; other relatives taken in Grupo IV"] else [])
   ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
-  ++ (if nonMadridIsdUnsupported g then ["4300 ISD (Ley 29/1987; Codi tributari de Catalunya DLeg 1/2024 llibre sisè): non-Madrid regional succession/gift rules outside the qualified 2025 Catalonia gift profile are not modelled (incomplete); DLeg Madrid 1/2010 is not applied"] else [])
+  ++ (if (cataloniaSpouseInheritance? g).isSome then ["4300 Catalonia: esCataloniaOrdinarySoleSpouseInheritance confirms Catalan competence, sole full ownership, complete net assessed acquisition, and no other reductions, accumulated transfers or tax credits. homeValue is the qualifying portion only; positive homeValue additionally requires esDecedentHomeMaintenanceConfirmed (arts. 631-18/19). Whole euros are reported after the spouse rebate."] else [])
+  ++ (if nonMadridIsdUnsupported g then ["4300 ISD: non-Madrid regional rules outside the qualified Catalan spouse inheritance or 2025 Catalan gift profiles are not modelled; Madrid DLeg 1/2010 is not applied"] else [])
 
 -- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36
 #guard ip.gross [{ kind := .listedShares, value := 1700000 }] == 5490
