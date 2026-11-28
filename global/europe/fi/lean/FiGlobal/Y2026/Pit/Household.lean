@@ -246,7 +246,7 @@ def toEur (x : Int) : Int := divR .halfUp x 100
 
 /-- The rates of a household: Helsinki by default; `municipalRateBp` / `churchRateBp` override. -/
 def ratesOf (c : Canon) : Rates :=
-  { municipal := (c.int? "municipalRateBp").getD (match ypFor c.year with | some q => q.helsinki | none => helsinkiRate),
+  { municipal := (c.int? "municipalRateBp").getD (match ypFor c.year with | some q => q.average | none => averageMunicipalRate), -- no municipality stated: weighted national average rate of the year (Kuntaliitto), as used by OECD Taxing Wages and Eurostat earn_nt_net
     church := (c.int? "churchRateBp").getD 0 }
 
 def personJson (x : Result) : Json :=
