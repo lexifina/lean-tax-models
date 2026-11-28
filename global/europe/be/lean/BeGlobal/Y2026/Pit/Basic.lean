@@ -72,13 +72,16 @@ The caller certifies full-year equal monthly ordinary nonmanual pay and the
 service numerator/denominator. The dated P.wbMonths tables supply 2026 R. -/
 def onssYearWithService (wage : Int) (P : YearP) (num den : Int) : Int × Int × Int :=
   if wage ≤ 0 || num ≤ 0 || den ≤ 0 then (0, 0, 0) else
+  -- ONSS2026/3 work bonus: «La fraction H/U est arrondie après la
+  -- deuxième décimale (0,005 devient 0,01)» and cannot exceed1.
+  let service := min 100 (hu (100 * num) den)
   let w := hu wage 12
   let due := pctBp onssBp w
   let s := hu (w * den) num
   let ms := P.wbMonths.map fun m =>
     let (ra, rb) := m.month s
-    let a := hu (ra * num) den
-    let b := hu (rb * num) den
+    let a := hu (ra * service) 100
+    let b := hu (rb * service) 100
     let excess := pos (a + b - due)
     (a - pos (excess - b), pos (b - excess))
   (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))

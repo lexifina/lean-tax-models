@@ -55,6 +55,8 @@ structure Sv where
   erAv : Int := 0
   erKv : Int := 0
   erPv : Int := 0
+  /-- SGB XI §55(3): childless surcharge included in `pv`, tracked here for the referee split. -/
+  pvKinderlos : Int := 0
   /-- 0 regular, 1 Minijob, 2 Übergangsbereich, 3 pensioner only, 4 self-employed (voluntary GKV), 5 none. -/
   kind : Nat := 5
   deriving Repr
@@ -124,8 +126,8 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       if wages == 0 && pension == 0 then voluntaryOther.isSome else principalSelfEmployment.getD incomeEstimate
     else incomeEstimate
   -- wages
-  let (rv, av, kv, kvBasis, pv, rvEmp, erRv, erAv, erKv, erPv, kvBaseUsedC, kind) :
-      Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Nat :=
+  let (rv, av, kv, kvBasis, pv, pvKl, rvEmp, erRv, erAv, erKv, erPv, kvBaseUsedC, kind) :
+      Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Nat :=
     if wages ≤ 12 * P.minijobMonat then
       -- BVV §§1(1),(2),2(1): confirmed 2025/2026 insurance, monthly shares.
       -- Older years retain their previous annual calculation pending dated sources.
@@ -142,7 +144,7 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
           max 0 (12 * rndHalf (2 * P.rvEmployeeBp * ct (12 * 175)) 120000 - mRv)
         else 12 * rndHalf ((2 * P.rvEmployeeBp - 1500) * wC) 120000
         else 0
-      (mRvWorker, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
+      (mRvWorker, 0, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
     else
       let regular := wages > 12 * P.uebergangOG
       -- SGB IV § 20 (2a) Satz 6, effective 01.10.2022: the employee base is
@@ -180,6 +182,12 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
         else if regular then bpOf100 pvEmp kvBase
         else bpOf100 (if childless then P.pvEmp100 else pvEmp) kvBase
           + (if surcharge then bpOf100 P.pvKl100 (min beC (ct P.bbgKV)) else 0)
+      -- SGB XI §55(3): childless surcharge tracked separately for referee split
+      let pvKl := if surcharge then
+        if oldTransition then 12 * bpOf100 P.pvKl100 oldBaseC
+        else if regular then bpOf100 P.pvKl100 kvBase
+        else bpOf100 P.pvKl100 (min beC (ct P.bbgKV))
+        else 0
       -- the employer's RV share (tax-free, EStG § 3 Nr. 62): the total on BE less the employee's share; after the
       -- Regelaltersgrenze the employer still pays its half (SGB VI § 172 (1))
       -- SGB VI§172(1): "die Hälfte des Beitrags"; after01Oct2022 also in
@@ -195,7 +203,8 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       let kvEmp := if selfMain then 0 else 2 * bpOf kvRate kvBeC - kv
       let pvEmpShare := if selfMain then 0 else if regular then bpOf100 P.pvEmp100 kvBase
         else 2 * bpOf100 P.pvEmp100 kvBeC - bpOf100 P.pvEmp100 kvBase
-      (rv, av, if selfMain then 0 else kv, if selfMain then 0 else kvBasis, if selfMain then 0 else pv, rvEmp,
+      (rv, av, if selfMain then 0 else kv, if selfMain then 0 else kvBasis, if selfMain then 0 else pv,
+       if selfMain then 0 else pvKl, rvEmp,
        rvEmp, avEmp, kvEmp, pvEmpShare, if selfMain then 0 else kvBase, if regular then 0 else 2)
   -- statutory pension (KVdR): KV half rate + half Zusatz, full PV, under what is left of the KV ceiling
   let penBase := if g then min (ct pension) (ct P.bbgKV) else min (ct pension) (pos (ct P.bbgKV - kvBaseUsedC))
@@ -223,7 +232,15 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
     monthlyHealth selfOnlyBase + monthlyCare selfOnlyBase
     else kvS + pvS
   let kind' : Nat := if kind = 5 ∧ pension > 0 then 3 else if kind = 5 ∧ explicitVoluntary ∧ selfEmp == 0 then 6 else if kind = 5 ∧ (selfMain || explicitVoluntary) then 4 else kind
+  -- SGB XI §55(3): childless surcharge on pension and self-employment PV
+  let surchargeP := childless ∧ age ≥ 23 ∧ (P.year - age ≥ 1940 ∨ g)
+  let pvKlP := if surchargeP && pension > 0 then bpOf100 P.pvKl100 penBase else 0
+  let pvKlS := if surchargeP && (selfMain || explicitVoluntary) then
+    if explicitVoluntary then 12 * rndHalf (P.pvKl100 * careBase) 12000000
+    else bpOf100 P.pvKl100 seBase
+    else 0
   { rv, av, kv := kv + kvP + kvS, pv := pv + pvP + pvS, rvEmployer := rvEmp,
+    pvKinderlos := pvKl + pvKlP + pvKlS, -- SGB XI §55(3)
     kvBasis := kvBasis + kvP + kvS,
     hb4 := if selfMain || explicitVoluntary then P.hb10_4 else P.hb10_4Employee,
     onPension := kvP + pvP, onSelfEmployment := selfPart,
@@ -239,6 +256,7 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
     av := w a.av b.av
     kv := w a.kv b.kv
     pv := w a.pv b.pv
+    pvKinderlos := w a.pvKinderlos b.pvKinderlos
     rvEmployer := w a.rvEmployer b.rvEmployer
     kvBasis := w a.kvBasis b.kvBasis
     onPension := w a.onPension b.onPension

@@ -89,13 +89,16 @@ https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/
 Held official copy SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6. -/
 def onssYearDeclaredService (wage : Int) (P : YearP) (num den : Int) : Int × Int × Int :=
   if wage ≤ 0 || num ≤ 0 || den ≤ 0 then (0, 0, 0) else
+  -- ONSS2025/3 work bonus: «La fraction H/U est arrondie après la
+  -- deuxième décimale (0,005 devient 0,01)» and cannot exceed1.
+  let service := min 100 (hu (100 * num) den)
   let w := hu wage 12
   let due := pctBp onssBp w
   let s := hu (w * den) num
   let ms := P.wbMonths.map fun m =>
     let (ra, rb) := m.month s
-    let a := hu (ra * num) den
-    let b := hu (rb * num) den
+    let a := hu (ra * service) 100
+    let b := hu (rb * service) 100
     let excess := pos (a + b - due)
     (a - pos (excess - b), pos (b - excess))
   (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
