@@ -20,14 +20,84 @@ def fam0 : Family :=
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Социальный налог (12 %)" a.wages pos (fun b => divR .down (1200 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Tax Code art. 405")) }
 
-def families : List Family := [fam0]
+/-- Art. 408(1)(1): "не менее одной базовой расчетной величины в месяц".
+UP-108 para. 2: "с 1 октября 2024 года ... базовую расчетную величину — 375 000 сумов";
+UP-91 para. 3(b)(ii): "с 1 августа 2025 года ... базовую расчетную величину — 412 000 сумов";
+UP-115 para. 3(b)(ii): "с 1 сентября 2026 года ... базовую расчетную величину — 440 000 сумов".
+Held official sources and SHA256: ownuz/X-627b951b_FIXES.md. -/
+def monthlyBase (year month : Nat) : Int :=
+  if year == 2025 then (if month < 8 then 375000 else 412000)
+  else if year == 2026 then (if month < 9 then 412000 else 440000)
+  else 0
+
+def monthListed (a : Lean.Json) (key : String) (month : Nat) (fallback : Bool) : Bool :=
+  match a.getObjVal? key with
+  | .ok (.arr xs) => xs.any fun x => match x with
+      | .num n => numToInt n == (month : Int)
+      | _ => false
+  | _ => fallback
+
+/-- A registered entrepreneur is present all year unless dated input says otherwise.
+Active months mean legal liability periods, including months with no profit; suspended months
+mean suspension notified to the tax authority (art. 408), not simply days without work. -/
+def validRegistration (a : Lean.Json) (year : Nat) : Bool :=
+  let y := natField a "entrepreneurRegistrationYear"
+  let m := natField a "entrepreneurRegistrationMonth"
+  y < year || (y == year && m >= 1 && m <= 12)
+
+def liableMonth (a : Lean.Json) (year month : Nat) : Bool :=
+  validRegistration a year &&
+    (natField a "entrepreneurRegistrationYear" != year ||
+      month > natField a "entrepreneurRegistrationMonth") && -- art. 408: next month
+    monthListed a "entrepreneurActiveMonths" month true &&
+    !monthListed a "entrepreneurSuspendedMonths" month false
+
+/-- Art. 408(4): certified pension entitlement or disability group I/II, "не менее 50 процентов".
+The status inputs denote entitlement established by the specified certificate. Relief months
+can delimit acquisition/cessation of that entitlement during the year. -/
+def reducedMinimum (a : Lean.Json) (month : Nat) : Bool :=
+  (boolField a "oldAgePensionEligible" || natField a "disabilityGroup" == 1 ||
+    natField a "disabilityGroup" == 2) && monthListed a "socialMinimumReliefMonths" month true
+
+def proprietorMinimum (a : Lean.Json) (year : Nat) : Int :=
+  if !boolField a "registeredEntrepreneur" || boolField a "hunarmandMember" then 0 else
+    sumInts ((List.range 12).map fun n =>
+      let month := n + 1
+      if liableMonth a year month then
+        monthlyBase year month / (if reducedMinimum a month then 2 else 1)
+      else 0)
+
+def proprietorFamily (year : Nat) : Family :=
+  { name := "2300 individual entrepreneur social tax", covers := [.sscSelf],
+    run := fun _ g _ => if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filterMap fun (_, i) =>
+        let a := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+        let due := proprietorMinimum a year
+        if due == 0 then none else some (
+          charge .sscSelf "Социальный налог индивидуального предпринимателя" due id id
+            (event := s!"adult {i + 1}") (level := .social)
+            (statute := if year == 2025 then
+              "Tax Code art.408(1)(1),(4),(6),(9); UP-108 para.2, UP-91 para.3(b)(ii); 2025 monthly BRV"
+            else "Tax Code art.408(1)(1),(4),(6),(9); UP-91 para.3(b)(ii), UP-115 para.3(b)(ii); 2026 monthly BRV"))) }
+
+def families : List Family := [fam0, proprietorFamily 2025]
 
 def absent : List Absent :=
   []
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+    (arrField g.household.raw "adults").toList.filterMap fun a =>
+      if !boolField a "registeredEntrepreneur" then none
+      else if boolField a "hunarmandMember" then
+        some "2300 Tax Code art.408(3)-(4): Hunarmand annual contribution not modelled"
+      else if !validRegistration a g.year && natField a "entrepreneurRegistrationYear" == g.year then
+        some "2300 Tax Code art.408(6): entrepreneurRegistrationMonth (1-12) required for current-year registration"
+      else if boolField a "socialTaxWageBasisElection" then
+        some "2300 Tax Code art.408(12): voluntary assessment above the compulsory minimum not modelled"
+      else none
 
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [12000]
 

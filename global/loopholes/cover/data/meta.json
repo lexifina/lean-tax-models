@@ -1402,7 +1402,7 @@
 "currency": "OMR",
 "exe": "global/R5/om/lean/.lake/build/bin/omglobal",
 "fx": 0.3845,
-"mtime": 1795814342,
+"mtime": 1795856214,
 "years": [
 2025,
 2026
@@ -1934,7 +1934,7 @@
 "currency": "UZS",
 "exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
 "fx": 12700.0,
-"mtime": 1795856026,
+"mtime": 1795856202,
 "years": [
 2025,
 2026

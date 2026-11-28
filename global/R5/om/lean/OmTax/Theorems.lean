@@ -7,14 +7,15 @@ open TaxKernel
 
 theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
 
-theorem oldAge_above_ceiling {x : Int} (h : 36000 ≤ x) : oldAge.ticks x = 750 * 36000 := by
-  have := Contribution.ticks_above_ceiling oldAge (by decide) h
-    (by simp [oldAge, Contribution.flatCapped, ceiling]; omega)
+theorem oldAge_above_ceiling {x : Int} (h : 36000 ≤ x) : oldAgeAnnual.ticks x = 750 * 36000 := by
+  have := Contribution.ticks_above_ceiling oldAgeAnnual (by decide) h
+    (by simp [oldAgeAnnual, Contribution.flatCapped, ceiling]; omega)
   rw [this]; decide
 
-/-- Above the 3,000 a month ceiling only the uncapped 0.5 % job-security share still rises with pay. -/
+/-- RD 52/2023 arts. 52, 70(2), 116(2): ordinary wage collection rises at 7.5 % + 0.5 %,
+including above the pension ceiling; the art. 9 annual-settlement classes use oldAgeAnnual. -/
 theorem marginal_above_ceiling :
-    (oldAge.amount 50000 + jobSecurity.amount 50000) - (oldAge.amount 40000 + jobSecurity.amount 40000) = 50 := by
+    (oldAge.amount 50000 + jobSecurity.amount 50000) - (oldAge.amount 40000 + jobSecurity.amount 40000) = 800 := by
   decide
 
 #guard oldAge.amount 12000 = 900
