@@ -74,6 +74,23 @@ def rawAdults (c : Canon) : List Json :=
   | .ok (.arr a) => a.toList
   | _ => []
 
+def largeFamilyParts (c : Canon) : Option (Int × Int) := do
+  let [adult] := rawAdults c | none
+  let children := (c.children.filter (·.age < 25)).length
+  guard (children ≥ 3 && ordinaryPlanTaxpayer adult && centsField adult "wages" > 0 &&
+    centsField adult "pension" == 0 && centsField adult "selfEmployment" == 0)
+  let claim ← (c.raw.getObjVal? "esArt81bisLargeFamily").toOption
+  guard (claim.getObjValD "soleClaimantNoAdvance" == Json.bool true)
+  let general ← (claim.getObjValAs? Nat "generalMonths").toOption
+  let special ← (claim.getObjValAs? Nat "specialMonths").toOption
+  let excess ← (claim.getObjValAs? Nat "excessChildMonths").toOption
+  let eligible := general + special
+  guard (eligible ≤ 12 && excess ≤ eligible * (children - 1))
+  return (famNum * (eligible : Int) / 12, (famNum * (special : Int) + famNumHijoExtra * (excess : Int)) / 12) -- LIRPF art. 81 bis.1(c), .2: «proporcional al número de meses»; ambos incrementos «no se tendrá[n] en cuenta a efectos del límite».
+
+def largeFamilyMonthsNote : String :=
+  "Art. 81 bis.1(c), .2: child count alone estimates a full year in one category. A sole ordinary salaried claimant with at least three listed dependants may supply esArt81bisLargeFamily: soleClaimantNoAdvance=true confirms the sole entitlement, no transfer and no advance; generalMonths and specialMonths count distinct months with title and qualifying registered work simultaneously; excessChildMonths sums the documented children above the title's applicable minimum in those months. Only the ordinary portion is contribution-limited."
+
 def familyMemberFiledIndividually (c : Canon) : Bool :=
   let filed := fun (person : Json) => person.getObjValD "esFamilyUnitMemberFilesIndividually" == Json.bool true
   (rawAdults c).any filed || (arrField c.raw "children").toList.any (fun child =>
@@ -154,6 +171,7 @@ structure HH where
   hasNonresidentAdult : Bool := false
   memberFiledIndividually : Bool := false
   singleParentMonths : Option Nat := none
+  declaredFamilyParts : Option (Int × Int) := none
   confirmedMaternityMonths : List (Nat × Nat) := []
   maternityClaimsOld : List (Nat × Option Nat × Option Int) := []
   kids : List Nat     -- ages of descendants (under 25), oldest first
@@ -188,6 +206,7 @@ def toHH (c : Canon) : HH :=
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
     workContributionsPaid := ra.map (paidWorkContributions c.year),
     familyContributions := ra.map workerFamilyContributions,
+    declaredFamilyParts := largeFamilyParts c,
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains"
       -- LIRPF art. 46 b): ganancias patrimoniales en transmisiones forman parte de la renta del ahorro
@@ -247,7 +266,8 @@ def HH.entitled81bis (h : HH) (i : Nat) : Bool := h.worker i || h.pensions.getD 
 /-- art. 81 bis.1 c): (part subject to the art. 81 bis.2 limit, part outside it) for the family. -/
 def HH.famNumParts (h : HH) : Int × Int :=
   let k := h.kids.length
-  if k ≥ 5 then (famNum, famNum + famNumHijoExtra * (k - 5))
+  if let some parts := h.declaredFamilyParts then parts -- LIRPF art. 81 bis.1(c), .2.
+  else if k ≥ 5 then (famNum, famNum + famNumHijoExtra * (k - 5))
   else if k ≥ 3 then (famNum, famNumHijoExtra * (k - 3))
   else if k == 2 && h.n == 1 && !h.married then
     (famNum * (h.singleParentMonths.getD 12 : Int) / 12, 0) -- LIRPF art. 81 bis.1(c), .2: «hasta 1.200 euros anuales», «proporcional al número de meses».

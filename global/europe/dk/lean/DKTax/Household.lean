@@ -22,9 +22,8 @@ interestExpense aktie union akasse commute otherDeductions gifts groupLife taxab
 Benefits (`benefits`): børne- og ungeydelse (lov § 1, Skatteministeriet table) split equally between two parents
 ("Fra og med 2022 deles børne- og ungeydelsen som udgangspunkt lige mellem barnets forældre", Skatteministeriet,
 satser for børne- og ungeydelsesloven), each share reduced by 2 pct. of the recipient's topskat base above the
-bundfradrag (§ 1 a); grøn check for children (LBK 1306/2022 § 1, stk. 2 and § 5: 120 kr. per child, at most 2
-children, doubled for a sole recipient) withdrawn by 7,5 pct. (§ 2, stk. 2); ordinært and ekstra børnetilskud for a
-single parent (børnetilskudsloven §§ 2-3).
+bundfradrag (§ 1 a); ordinært and ekstra børnetilskud for a single parent (børnetilskudsloven §§ 2-3).
+Grøn check is a refundable state-tax credit (LBK 1306/2022 §§ 3-4; KSL §§ 60, 62), not part of this cash benefit line.
 -/
 
 namespace DKTax
@@ -78,9 +77,10 @@ def HH.buy (h : HH) : List Int :=
   (h.results.zip (List.range h.results.length)).map fun (r, i) => (buyTaper h.P (h.buyShare i)).amount r.topBase
 def HH.gc (h : HH) : List Int := h.results.map fun r => (gcTaper h.P (h.gcFull + h.P.gcAdult)).amount r.topBase
 def HH.bt (h : HH) : Int := if h.single then h.P.ordBT * h.kids.length + h.P.ekstraBT else 0
-def HH.benefits (h : HH) : Int := sumL h.buy + sumL h.gc + h.bt
-/-- State income tax incl. aktieindkomstskat, ticks. -/
-def HH.stateT (h : HH) : Int := sumL (h.results.map fun r => r.final.bund + r.final.top + r.final.ak42 + r.ak27)
+def HH.benefits (h : HH) : Int := sumL h.buy + h.bt
+/-- State income tax in ticks after refundable compensation: LBK 1306/2022 § 4, “ydes efter kildeskattelovens § 60, jf. § 62”. -/
+def HH.stateT (h : HH) : Int :=
+  sumL (h.results.map fun r => r.final.bund + r.final.top + r.final.ak42 + r.ak27) - BP * sumL h.gc
 def HH.localT (h : HH) : Int := sumL (h.results.map fun r => r.final.mun + r.final.ch)
 def HH.am (h : HH) : Int := sumL (h.bases.map (·.am))
 def HH.atp (h : HH) : Int := sumL (h.persons.map (·.atpOwn))
@@ -166,6 +166,7 @@ def out (oecdFlag : Bool) (c : Canon) : Out :=
      Out.d "nedslagNegKapital" (kroner (sumL (rs.map (·.nedslag11)))),
      Out.d "carriedForward" (kroner (sumL (rs.map (·.carryForward)))),
      Out.d "boerneUngeydelse" (sumL h.buy), Out.d "groenCheck" (sumL h.gc), Out.d "boernetilskud" h.bt]
+    ++ h.gc.zipIdx.map (fun (credit, idx) => Out.d s!"groenCheck_{idx + 1}" credit)
     ++ per "personalIncome" (·.b.personal) ++ per "capitalIncome" (·.b.kapital) ++ per "aktieIncome" (·.b.aktie)
     ++ per "beskaeftigelsesfradrag" (·.b.bf) ++ per "jobfradrag" (·.b.job) ++ per "ekstraPensionsfradrag" (·.b.pensDed)
     ++ per "enligForsoergerFradrag" (·.b.enlig) ++ per "taxable" (·.taxable) ++ per "topBase" (·.topBase)
