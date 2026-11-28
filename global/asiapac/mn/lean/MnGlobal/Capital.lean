@@ -24,8 +24,9 @@ All provisions below apply identically in 2025 and 2026 (the 2026-06-26 amendmen
   эх үүсвэртэй, түүнчлэн гадаад улсад олсон орлогод албан татвар ногдоно").
 * **arts. 16.1.1-16.1.4 & 21.2.4**: rent (net of documented costs), royalties ("эрхийн шимтгэлийн орлогыг нийт
   дүнгээр"), dividends ("ногдол ашгийн орлогыг нийт дүнгээр") and interest ("хүүгийн орлогыг нийт дүнгээр"),
-  domestic or foreign, at 10 % ("10 хувиар"). (Art. 21.5 5 % rate on publicly traded domestic securities
-  interest/dividends not separated.)
+  domestic or foreign, at 10 % ("10 хувиар"). Art. 21.5/25.1.7: resident-issued publicly traded share
+  dividends use 5 % ("НОГДОЛ АШГИЙН ОРЛОГОД 5 ХУВИАР"), with explicit listed/issuerResident receipt facts.
+  The corresponding publicly traded debt/unit interest classification is not modelled.
 * **arts. 24.1-24.3 & CIT Law arts. 23.1, 23.3.2, 23.5**: ordinary foreign tax credit for foreign tax paid
   by a resident individual on foreign-source income, capped at Mongolian tax due on that foreign income,
   non-refundable and without carryforward (EOI partner list art. 23.8 and certification arts. 23.6-23.7 flagged).
@@ -45,10 +46,10 @@ open TaxKernel TaxKernel.Global
 
 /-- Charge 10 % PIT on domestic or foreign capital income (arts. 6.1, 16.1, 21.2.4) and, for foreign income,
 credit foreign tax paid up to the Mongolian tax on that income (PIT arts. 24.1-24.3, CIT arts. 23.1, 23.3.2, 23.5). -/
-def capItem (label flabel stat fstat : String) (i : Income) (k : Nat) : List Charge :=
-  let gross := divR .down (1000 * pos i.amount) BP
+def capItem (label flabel stat fstat : String) (i : Income) (k : Nat) (rateBp : Int := 1000) : List Charge :=
+  let gross := divR .down (rateBp * pos i.amount) BP
   let c0 := charge .pit (if i.foreign then flabel else label) i.amount pos
-    (fun b => divR .down (1000 * b) BP) (event := s!"income {k + 1}") (level := .central)
+    (fun b => divR .down (rateBp * b) BP) (event := s!"income {k + 1}") (level := .central)
     (statute := if i.foreign then fstat else stat)
   let cred := if i.foreign then min (pos i.withheld) gross else 0
   if cred > 0 then
@@ -61,7 +62,14 @@ def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend).flatMap fun (i, k) =>
-        capItem "ХХОАТ ногдол ашиг (10 %)" "ХХОАТ гадаадын ногдол ашиг (10 %)"
+        -- PIT 21.5/25.1.7: "НЭЭЛТТЭЙ АРИЛЖААЛАГДАХ ... НОГДОЛ АШГИЙН ОРЛОГОД 5 ХУВИАР".
+        let raw := (arrField g.raw "incomes").getD k Lean.Json.null
+        let qualifies := (g.year == 2025 || g.year == 2026) && MnTax.qualifyingPublicDividend raw
+        if qualifies then
+          capItem "ХХОАТ нээлттэй арилжаалах хувьцааны ногдол ашиг (5 %)" "ХХОАТ нээлттэй арилжаалах хувьцааны ногдол ашиг (5 %)"
+            "PIT law (2019) arts. 16.1.3, 21.5, 25.1.7 (5 %; resident issuer, publicly traded shares)"
+            "PIT law (2019) arts. 6.1, 16.1.3, 21.5, 25.1.7 (5 %; resident issuer, publicly traded shares)" i k 500
+        else capItem "ХХОАТ ногдол ашиг (10 %)" "ХХОАТ гадаадын ногдол ашиг (10 %)"
           "PIT law (2019) arts. 16.1.3, 21.2.4 (10 %)" "PIT law (2019) arts. 6.1, 16.1.3, 21.2.4 (10 % worldwide)" i k)
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .interest).flatMap fun (i, k) =>
         capItem "ХХОАТ хүү (10 %)" "ХХОАТ гадаадын хүү (10 %)"
@@ -179,6 +187,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
           else [])
 
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [10000]
+#guard (fam0.run [] { id := "t", year := 2025, household := { id := "t" }, incomes := [{ kind := .dividend, amount := 4752000 }], raw := (Lean.Json.parse "{\"incomes\":[{\"listed\":true,\"issuerResident\":true}]}").toOption.getD Lean.Json.null } []).map (·.due) == [237600]
+#guard (fam0.run [] { id := "t", year := 2026, household := { id := "t" }, incomes := [{ kind := .dividend, amount := 23760000 }], raw := (Lean.Json.parse "{\"incomes\":[{\"listed\":true,\"issuerResident\":true}]}").toOption.getD Lean.Json.null } []).map (·.due) == [1188000]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000, withheld := 5000 }] } []).map (·.due) == [10000]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000, foreign := true, withheld := 0 }] } []).map (·.due) == [10000]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000, foreign := true, withheld := 5000 }] } []).map (·.due) == [10000, -5000]

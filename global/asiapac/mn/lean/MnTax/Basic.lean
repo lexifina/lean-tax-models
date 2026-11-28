@@ -72,6 +72,23 @@ def ownAccountHealth (c : Canon) (a : Adult) (raw : Lean.Json) : Int :=
 
 def invRate : Int := 1000
 
+/-- PIT 21.5/25.1.7 (2025 and 2026): "НЭЭЛТТЭЙ АРИЛЖААЛАГДАХ ... НОГДОЛ АШГИЙН ОРЛОГОД 5 ХУВИАР".
+The receipt flags assert publicly traded shares (`listed`) and a Mongolian resident issuer
+(`issuerResident`); domestic or international primary/secondary markets qualify. -/
+def qualifyingPublicDividend (raw : Lean.Json) : Bool :=
+  boolField raw "listed" && boolField raw "issuerResident"
+
+/-- Unclassified/private-company dividends retain PIT 21.2.4: "10 хувиар". -/
+def dividendTax (year : Nat) (raw : Lean.Json) (amount : Int) : Int :=
+  let rate := if (year == 2025 || year == 2026) && qualifyingPublicDividend raw then 500 else invRate
+  divR .down (rate * pos amount) BP
+
+#guard dividendTax 2025 ((Lean.Json.parse "{\"listed\":true,\"issuerResident\":true}").toOption.getD Lean.Json.null) 4752000 == 237600
+#guard dividendTax 2026 ((Lean.Json.parse "{\"listed\":true,\"issuerResident\":true}").toOption.getD Lean.Json.null) 23760000 == 1188000
+#guard dividendTax 2025 ((Lean.Json.parse "{\"listed\":false,\"issuerResident\":true}").toOption.getD Lean.Json.null) 4752000 == 475200
+#guard dividendTax 2026 ((Lean.Json.parse "{\"listed\":true,\"issuerResident\":false}").toOption.getD Lean.Json.null) 23760000 == 2376000
+#guard dividendTax 2025 Lean.Json.null 4752000 == 475200 && dividendTax 2026 Lean.Json.null 4752000 == 475200
+
 /-- Shared CONTRACT.md: canonical capitalGains are domestic, long-held listed-share gains.
 PIT Law 17.1.3: gain after acquisition price and documented acquisition costs; 21.2.4: 10 %.
 Art. 23.17, official pages dated 2025-06-25 and 2026-03-15:
@@ -92,10 +109,12 @@ def out (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let ps := c.adults.map person
   let wageTax := sumInts (ps.map (·.1))
-  let invBase (i : Nat) : Int := share c.interest i + share c.dividends i + pos (share c.rentalIncome i)
+  let publicDividends := (c.year == 2025 || c.year == 2026) && qualifyingPublicDividend c.raw
+  let invBase (i : Nat) : Int := share c.interest i + (if publicDividends then 0 else share c.dividends i) + pos (share c.rentalIncome i)
   let gainTax := if c.year == 2025 || c.year == 2026 then
     sumInts ((List.range c.adults.length).map fun i => listedCapitalGainsTax (share c.capitalGains i)) else 0
-  let invTax := sumInts ((List.range c.adults.length).map fun i => divR .down (invRate * invBase i) BP) + gainTax
+  let divTax := if publicDividends then sumInts ((List.range c.adults.length).map fun i => dividendTax c.year c.raw (share c.dividends i)) else 0
+  let invTax := sumInts ((List.range c.adults.length).map fun i => divR .down (invRate * invBase i) BP) + gainTax + divTax
   let seTax := sumInts (c.adults.map fun a => divR .down (invRate * pos a.selfEmployment) BP)
   let ownHealth := sumInts (c.adults.zipIdx.map fun (a, i) =>
     ownAccountHealth c a ((arrField c.raw "adults").getD i Lean.Json.null))
