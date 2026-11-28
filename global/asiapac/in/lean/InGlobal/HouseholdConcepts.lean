@@ -326,10 +326,14 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    -- Act2025ss16(e),17(1)(a): "value ... computed in such manner as may be prescribed".
-    -- FY2026: core salary includes a valid final assessment unless facts are explicitly incomplete.
+    -- FY2025 r12/AppendixII, FormITR-3 AY2026-27 S1b: "Value of perquisites as per section 17(2)"
+    -- is included in Gross Salary; G.S.R.228(E), CBDT30March2026, PDFp18.
+    -- https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf
+    -- SHA25625ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48.
+    -- FY2026 Act2025ss16(e),17(1)(a): "value ... computed in such manner as may be prescribed".
+    -- Core salary includes a valid final assessment unless facts are explicitly incomplete.
     -- The same assessed accommodation is salary once; annual lease cost is not another benefit.
-    let assessedHousing := st.g.year == 2026 && r.key == "employerHousingValue" &&
+    let assessedHousing := (st.g.year == 2025 || st.g.year == 2026) && r.key == "employerHousingValue" &&
       boolField p "inAssessedHousingPerquisiteConfirmed" true &&
       (match p.getObjVal? "inAssessedHousingPerquisite" with
        | .ok (.num _) => num p "inAssessedHousingPerquisite" >= 0 | _ => false)
