@@ -45,9 +45,7 @@ def onemStatute : String :=
 def onem : Family :=
   let f := R4.payrollFamily .payroll "Contribution patronale à l'ONEM (0,5 %)" 50 onemStatute (level := .central)
   { f with run := fun args g prior => (f.run args g prior).map fun ch =>
-      { ch with due := onemDue g ch.base,
-        statute := ch.statute ++ (if g.year == 2025 && (dayOfYear? 2025 (strField g.raw "date")).isNone then
-          "; undated annual pay uniformly allocated by calendar days; actual monthly payment and settlement facts not established" else "") } }
+      { ch with due := onemDue g ch.base, statute := ch.statute ++ (if g.year == 2025 && (dayOfYear? 2025 (strField g.raw "date")).isNone && !((g.raw.getObjVal? "onemUnpaidAtCommencement").toOption == some (.bool true)) then "; undated annual pay uniformly allocated by calendar days; actual monthly payment and settlement facts not established" else "") } }
 
 def onemT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 #guard ((onem.run [] onemT []).map (·.due)) == [2805]
