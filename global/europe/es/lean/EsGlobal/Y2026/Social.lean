@@ -1,4 +1,5 @@
 import EsGlobal.Social
+import EsGlobal.Y2026.Pit.Work
 
 /-!
 # ES 2026: employer social contributions (2200) (y2026 S3)
@@ -32,18 +33,19 @@ def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
     (adultIndex : Option Nat := none) : List Charge :=
   let professionalMinimum := 1709280 -- PJC/297/2026 art. 2.2: «sin que pueda ser inferior a 1.424,40 euros, salvo disposición expresa en contrario», for twelve months.
   let floor := employerFloorCents g adultIndex commonFloorCents26 professionalMinimum
+  let hourly := employerHourlyBases g adultIndex w (ESTax26.ssMinimumHourlyY ESTax26.yp2026)
   let ceiling := 6121440 * n
-  let common := min ceiling (max (pos w * 100) (floor * n))
-  let professional := min ceiling (max (pos w * 100) (if floor > 0 then professionalMinimum * n else 0))
+  let common := min ceiling (max (pos w * 100) (max (floor * n) (hourly.elim 0 (·.common))))
+  let professional := min ceiling (max (pos w * 100) (max (if floor > 0 then professionalMinimum * n else 0) (hourly.elim 0 (·.professional))))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6733584 * n) - 6121440 * n)
   let band2 := pos (min (pos w * 100) (9182160 * n) - 6733584 * n)
   let band3 := pos (pos w * 100 - 9182160 * n)
-  let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
+  let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st ++ employerHoursNote hourly)
   let office := officeEmployerEligible g w common professional 80 70 -- LGSS DA 61, cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
   let finalOffice := office && (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
   let cappedWorker := adultIndex.isSome && common == ceiling && professional == ceiling -- PJC/297/2026 arts. 2, 4, 16–17, 33: both bases at «5.101,20 euros mensuales» independently of group.
-  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice || cappedWorker) w ev payer [
+  let (ordinary, remainder) := ordinaryPortions (floor > 0 || hourly.isSome || finalOffice || cappedWorker) w ev payer [
    mk "Contingencias comunes (empresa)" common 2360 "PJC/297/2026 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/297/2026 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
