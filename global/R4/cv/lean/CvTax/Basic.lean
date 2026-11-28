@@ -34,6 +34,18 @@ def inps (w : Int) : Int := divR .down (850 * pos w) BP
 
 #guard inps 1000000 = 85000
 
+/-- CIRPS art. 71(4), (7), (8): monthly ordinary employee withholding in hundredths of CVE. -/
+def wageWithholding100 (m : Int) : Int :=
+  if m < 36607 then 0 else
+    max 10000 (if m ≤ 80000 then 14 * m - 512500
+      else if m ≤ 150000 then 21 * m - 1072500
+      else 25 * m - 1672500)
+
+/-- An annual aggregate is distributed across twelve ordinary payments; payment details may differ. -/
+def annualWageWithholding (w : Int) : Int := perPeriod 12 wageWithholding100 (pos w) / 100
+
+#guard annualWageWithholding 1963200 = 290100
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let w5 := (c.bool? "w5Contrib").getD true
@@ -41,14 +53,20 @@ def out (c : Canon) : Out :=
   let incs := c.adults.map fun a => pos a.wages - q a + pos a.pension
   -- CIRPS art. 45(2): splitting requires two married holders of aggregated income.
   let married := c.married && c.adults.length == 2 && incs.all (fun x => 0 < x)
+  -- CIRPS arts. 28(1), 71(3): aggregation is optional; flag defaults to false.
+  -- Preserve the prior annual assessment for pensions and category B, which need separate facts.
+  let annual := (c.bool? "englobamento").getD false ||
+    c.adults.any (fun a => a.pension != 0 || a.selfEmployment != 0)
   let catA :=
-    if married then irps 2 (sumInts incs) kids
+    if !annual then sumInts (c.adults.map fun a => annualWageWithholding a.wages)
+    else if married then irps 2 (sumInts incs) kids
     else sumInts ((incs.zipIdx).map fun (x, i) => if x ≤ 0 then 0 else irps 1 x (if i == 0 then kids else 0))
   let capT := divR .down ((pos c.interest + pos c.dividends) * capitalRate) BP
   let rentT := divR .down (pos c.rentalIncome * rentalRate) BP
   let unsup :=
-    ["category A: annual englobamento is computed; ordinary final withholding depends on payment-period facts and is not computed",
-     "IRPS: standalone amendment continuity and payment-specific conditions remain to be checked for the applicable year",
+    (if annual then ["category A: annual englobamento is computed; pension and category B treatment requires further facts"]
+     else ["category A: ordinary wage withholding assumes twelve equal monthly payments; special payments and actual payment dates are not modelled"]) ++
+    ["IRPS: standalone amendment continuity and payment-specific conditions remain to be checked for the applicable year",
      "art. 46.º rates read as band rates (reading A); see FINDINGS for the whole-income reading"] ++
     (if c.capitalGains != 0 then ["capitalGains: category E (1 % / 20 %) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: category B not modelled"] else [])
@@ -57,7 +75,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "inpsEmployee" es, Out.d "irpsCategoryA" catA, Out.d "capitalTax" capT, Out.d "rentalTax" rentT,
                 Out.d "taxableIncome" (if married then pos (sumInts incs - 2 * minimoExistencia)
                   else sumInts (incs.map fun x => pos (x - minimoExistencia))), -- CIRPS arts. 45(2), 46(2)
-                Out.dStr "note" "Código do IRPS (Lei 78/VIII/2014, republished by Lei 116/IX/2021): englobamento art. 45-46 (16,5/23,1/27,5 %, mínimo 220 000, married splitting), dependants 5 000 each (max 25 000); cat. D 20 %, cat. C 10 % liberatory"])
+                Out.dStr "note" "Código do IRPS (Lei 78/VIII/2014, republished by Lei 116/IX/2021): ordinary wage withholding art. 71 or elected englobamento arts. 45-46; cat. D 20 %, cat. C 10 %"])
     (unsupported := unsup)
 
 def country : Country :=
