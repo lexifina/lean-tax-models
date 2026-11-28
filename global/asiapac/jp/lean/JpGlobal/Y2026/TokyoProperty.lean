@@ -18,6 +18,8 @@ residential asserts qualifying residential use under art. 349-3-2. Prior bases
 are the effective preceding-year bases, including any deemed base carried under
 the ordinance's annual cap. smallNonResidentialRelief asserts granted relief
 and its owner/application/non-overlap conditions; it is not inferred from area.
+That flag controls remission only; ordinary base adjustment uses the supplied
+assessment facts independently of a remission grant.
 
 Scope: whole parcels <=200 m2 with positive prior bases. Commercial burdens
 are evaluated independently for fixed and city tax. Annual adjustments and the 110% cap precede the applicable
@@ -35,14 +37,13 @@ def priorEvidence : String :=
 
 /-- FY2026 supplementary18(4)/25(4): "〇・六以上〇・七以下" retains each
 prior base;18(5)/25(5): "〇・七を超える", "十分の七" caps it at 70%.
-Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_commercial_band.json. -/
+Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_ordinary_base.json. -/
 def eligible (a : Asset) (j : Json) : Bool :=
   let area := intField j "landAreaM2"
   let fp := intField j "priorFixedAssetTaxBase"
   let cp := intField j "priorCityPlanningTaxBase"
   a.kind == .land && strField j "region" == "Tokyo" && a.statutoryValue > 0 &&
-    area > 0 && area <= 200 && fp > 0 && cp > 0 &&
-    (boolField j "residential" || boolField j "smallNonResidentialRelief")
+    area > 0 && area <= 200 && fp > 0 && cp > 0
 
 def annualBase (price prior : Int) (residential city : Bool) : Int :=
   let standard := if residential then price / (if city then 3 else 6) else price
@@ -59,7 +60,7 @@ def parcelCharge (a : Asset) (j : Json) (i : Nat) (city : Bool) : Charge :=
   let base := annualBase a.statutoryValue prior residential city
   let initial := base * (if city then 30 else 140) / 10000
   let relief := if residential then (if city then (initial + 1) / 2 else 0)
-    else (initial + 4) / 5
+    else if boolField j "smallNonResidentialRelief" then (initial + 4) / 5 else 0
   charge .propertyRecurrent (if city then Property.prop1.name else Property.prop0.name)
     a.statutoryValue (fun _ => base) (fun _ => initial - relief)
     (event := s!"asset {i + 1}") (level := .local)
