@@ -21,8 +21,7 @@ IRS base, under CRC arts. 162(1)(a) and 168(1).
 namespace PtGlobal.ProfessionalRevenue
 open Lean TaxKernel TaxKernel.Global
 
-def professional (a : Json) : Bool :=
-  HouseholdConcepts.ptSimpl a && HouseholdConcepts.str a "businessActivity" == "profession"
+abbrev professional := HouseholdConcepts.ptListedProfession
 
 def accounting (a : Json) : Bool :=
   !HouseholdConcepts.ptSimpl a && HouseholdConcepts.has a "businessCosts"

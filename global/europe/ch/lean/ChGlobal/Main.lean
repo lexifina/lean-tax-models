@@ -2,6 +2,7 @@ import ChGlobal.Model
 import ChGlobal.Y2026.Model
 import ChGlobal.CxeConcepts
 import ChGlobal.HouseholdConcepts
+import ChGlobal.Social
 import ChGlobal.MF
 -- statutory corrections (cover/MF): ChGlobal.MF.dated wraps ChGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (ChGlobal.HouseholdConcepts.dated (ChGlobal.CxeConcepts.wrapD ChGlobal.MF.dated)); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
@@ -28,18 +29,42 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
     match parseGlobal input with
     | .ok g =>
       let notes := HouseholdConcepts.employerPensionFundingNotes g
-      if notes.isEmpty || (output.getObjVal? "total").toOption.isNone ||
+      let pensionIssues := notes.map fun note => Json.mkObj [
+        ("code", Json.str "employer_pension_funding_unresolved"),
+        ("inputField", Json.str "employerPensionContribution"),
+        ("reason", Json.str note),
+        ("taxHeads", toJson (["1100", "2100", "2200", "2300"] : List String))]
+      let ahvIssues := Social.employerAhvAllowanceIssues g
+      let issues := pensionIssues ++ ahvIssues
+      if issues.isEmpty || (output.getObjVal? "total").toOption.isNone ||
           (dm.forYear (lineWhen lawDate g).year).isNone then answer else
-        let issues := notes.map fun note => Json.mkObj [
-          ("code", Json.str "employer_pension_funding_unresolved"),
-          ("inputField", Json.str "employerPensionContribution"),
-          ("reason", Json.str note),
-          ("taxHeads", toJson (["1100", "2100", "2200", "2300"] : List String))]
+        -- AHVV6quater(1)-(3), bothyears: "je Arbeitgeber", partial-year
+        -- reduction and continuing elections. Keep conditional values separate
+        -- from the subtotal of established components; no rate is changed.
+        let taxes := (output.getObjValD "taxes").getArr?.toOption.getD #[]
+        let matches := fun (issue tax : Json) =>
+          (tax.getObjValAs? String "tax").toOption == some "AHV/IV/EO-Beitrag Arbeitgeber" &&
+          tax.getObjValD "event" == issue.getObjValD "event"
+        let estimates := ahvIssues.map fun issue =>
+          let amount := taxes.foldl (fun acc tax =>
+            if matches issue tax then acc + jInt tax "due" else acc) (0 : Int)
+          Json.mkObj [("event", issue.getObjValD "event"),
+            ("taxHeads", issue.getObjValD "taxHeads"), ("amount", toJson amount)]
+        let conditional := estimates.foldl (fun acc e => acc + jInt e "amount") (0 : Int)
         let assessment := Json.mkObj [
           ("status", Json.str "incomplete"),
-          ("totalIsSubtotal", Json.bool true),
-          ("computedSubtotal", output.getObjValD "total"),
+          ("totalIsSubtotal", Json.bool ahvIssues.isEmpty),
+          ("computedSubtotal", toJson (jInt output "total" - conditional)),
           ("uncomputed", Json.arr issues.toArray)]
+        let assessment := if ahvIssues.isEmpty then assessment else
+          (assessment.setObjVal! "totalIsConditionalEstimate" (Json.bool true)).setObjVal!
+            "conditionalEstimates" (Json.arr estimates.toArray)
+        let taxes := taxes.map fun tax =>
+          if ahvIssues.any (fun issue => matches issue tax) then
+            (tax.setObjVal! "assessmentStatus" (Json.str "uncomputed")).setObjVal!
+              "dueIsConditionalEstimate" (Json.bool true)
+          else tax
+        let output := output.setObjVal! "taxes" (Json.arr taxes)
         Json.compress (output.setObjVal! "assessment" assessment)
     | .error _ => answer
   | _, _ => answer

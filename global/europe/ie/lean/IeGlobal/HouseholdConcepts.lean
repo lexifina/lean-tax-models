@@ -266,17 +266,19 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
-    -- TCA787A(1),983 and123(4): each same-employer Schedule E amount enters
-    -- the cap once. After moving its taxable part to wages, clear the separate input.
+    -- TCA787A(1),983 and123(4): preserve the same-employer PRSA limit
+    -- before Schedule E amounts enter wages. Share issuer identity is not inferred.
     let h' := if r.who == .adult && field == "wages" &&
-        (r.key == "employerHousingValue" || r.key == "terminationPayment") then
-      -- TCA787A(1): preserve the actual same-employer amount before stacking
-      -- Schedule E income. In particular, another employer's severance does not
-      -- increase the PRSA contributor's cap when its taxable part enters wages.
+        (r.key == "employerHousingValue" || r.key == "terminationPayment" ||
+          r.key == "employeeShareBenefit") then
+      -- FA2024 s.12 / TCA787A(1): "100 per cent ... from that employer".
+      -- An explicit limit includes actual same-employer shares; otherwise retain
+      -- the original limit for both income tax and employer payroll, in both years.
       let original := (arr h "adults")[ai]?.getD Json.null
       let capIncome := IeGlobal.EmploymentEmoluments.prsaEmoluments original
       mapIdx h' "adults" ai (fun a =>
-        setI (setI a "employerPrsaSameEmployerEmoluments" capIncome) r.key 0) else h'
+        let a := setI a "employerPrsaSameEmployerEmoluments" capIncome
+        if r.key == "employeeShareBenefit" then a else setI a r.key 0) else h'
     let g' := withHh g h'
     -- SWCA2005 s.2 includes share remuneration in employee reckonable earnings;
     -- s.13(2)(da)(iii) removes it for employer contributions only. Without dated

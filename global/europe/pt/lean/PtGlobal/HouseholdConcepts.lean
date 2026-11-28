@@ -468,6 +468,9 @@ def ptSimpl (a : Json) : Bool :=
   if str a "priorYearBusinessRegime" == "entry" then prior ≤ 200000
   else !(prior > 250000 || (prior > 200000 && earlier > 200000))
 
+def ptListedProfession (adult : Json) : Bool :=
+  ptSimpl adult && str adult "businessActivity" == "profession"
+
 def ptCoeff (a : Json) : Int :=
   if str a "businessActivity" == "goods" then 1500 else if str a "businessActivity" == "profession" then 7500 else 3500
 

@@ -16,6 +16,7 @@ open TaxKernel
 structure Person where
   wages : Int := 0          -- cents, gross cash remuneration
   wageBenefit : Int := 0    -- cents, art.13 benefit value; no payroll contribution inferred
+  employeeContributionsPaid : Option Int := none -- ΚΦΕ art.14(1)(δ): documented compulsory wage-related employee premiums, cents
   pension : Int := 0
   pensionResourceExempt : Bool := false -- ν.4387/2016 art.20(1),(5)-(6): non-covered pension or statutory exception
   pensionNoSupplementary : Bool := false -- art.20(3)(a): no supplementary insurance
@@ -35,6 +36,7 @@ structure Person where
 
 structure Calc where
   efka : Int := 0
+  employeeContributionsDeducted : Int := 0 -- art.14(1)(δ): actual supplied deduction, separate from assessed SSC
   pensionResource : Int := 0 -- ν.4387/2016 art.20: separately identified employee resource
   pensionTaxable : Int := 0 -- ΚΦΕ art. 14(1)(δ): pension after statutory insurance deductions
   wageTaxable : Int := 0     -- wages − EFKA (− the art. 5Γ half)
@@ -71,6 +73,10 @@ def wageShare (tax base wp : Int) : Int := if base ≤ 0 then 0 else divR .down 
 
 def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Calc :=
   let e := efkaAmount year p.wages oecd es em
+  -- ΚΦΕ art.14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο».
+  -- Held official codification06.04.2026, SHA256167f10cf4bf77f297d3dc9736a090c3a1c0d922cd617985478a30edc78441f39;
+  -- documented actual compulsory deductions take precedence over the ordinary-payroll estimate in both2025/2026.
+  let eDeduct := pos (p.employeeContributionsPaid.getD e)
   -- ν.4387/2016 art.20(3)(a),(4), ν.5078/2023 art.114: charge separately from ordinary contributions.
   let resource := pensionResource year p.wages p.pension p.pensionResourceExempt p.pensionNoSupplementary
   -- ν. 4387/2016 art. 44(a): «συνταξιούχων καθορίζεται σε ποσοστό 6%, και υπολογίζεται επί του καταβαλλόμενου ποσού κύριας σύνταξης»; no pensioner solidarity amount is supplied.
@@ -78,7 +84,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   -- ΚΦΕ art. 14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο» are excluded from wage and pension income.
   let pensionNet := pos (p.pension - pensionHealth)
   -- ΚΦΕ arts.13(2),14(1)(δ): include the car value; deduct only legally imposed contributions, not EFKA on synthetic cash wages.
-  let wt0 := pos (p.wages - e) + pos p.wageBenefit
+  let wt0 := pos (p.wages + pos p.wageBenefit - eDeduct) -- arts.13(2),14(1)(δ): deduction against total wage income, including benefit
   let ex := if p.art5G then divR .down wt0 2 else 0
   let wt := wt0 - ex
   -- ΚΦΕ art. 28Β, ν. 5073/2023 arts. 16, 59(3), tax years 2023+: «μειώνεται κατά ποσό που αντιστοιχεί στο εισόδημα ... από τη μισθωτή εργασία, τη σύνταξη».
@@ -107,7 +113,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let pen := match p.cardSpent with
     | none => 0
     | some s => divR .halfUp (cardPenaltyRate * pos (min cardCap (divR .down (real * cardShare) BP) - s)) BP
-  { efka := e + pensionHealth + resource, pensionResource := resource, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
+  { efka := e + pensionHealth + resource, employeeContributionsDeducted := eDeduct, pensionResource := resource, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
     wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
     divTax := divR .halfUp (p.dividends * dividendRate) BP,

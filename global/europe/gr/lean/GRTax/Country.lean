@@ -80,6 +80,8 @@ def toPersons (c : Canon) : List Person :=
     let rawAdult := (rawAdults[i]?).getD Json.null
     let benefit := (rawAdult.getObjValAs? Int "_gr_wageBenefitCents").toOption.getD 0
     { wages := eur a.wages, wageBenefit := pos benefit, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
+      -- ΚΦΕ art.14(1)(δ): actual compulsory wage-related employee deductions; no pension-health/resource amounts here.
+      employeeContributionsPaid := (c.int? ("gr_paidEmployeeContributionsCents" ++ sfx)).map pos,
       kids := if n = 2 && !c.married && i ≠ childrenWith c then 0 else kids,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
       rent := share (eur (c.rentalIncome - assignedRent)) i + eur ((recordRents[i]?).getD 0),
@@ -135,7 +137,7 @@ def out (args : List String) (c : Canon) : Out :=
   let detail : List (String × Json) :=
     [Out.d "taxableIncome_cents" (s (·.scaleBase)), Out.d "taxBeforeCredits_cents" (s (·.taxScale)),
      Out.d "art16Reduction_cents" (s (·.creditUsed)), Out.d "art16Full_cents" (s (·.creditFull)),
-     Out.d "pensionResource_cents" (s (·.pensionResource)), Out.d "efka_cents" (s (·.efka)), Out.d "rentTax_cents" (s (·.rentTax)), Out.d "dividendTax_cents" (s (·.divTax)),
+     Out.d "employeeContributionsDeducted_cents" (s (·.employeeContributionsDeducted)), Out.d "pensionResource_cents" (s (·.pensionResource)), Out.d "efka_cents" (s (·.efka)), Out.d "rentTax_cents" (s (·.rentTax)), Out.d "dividendTax_cents" (s (·.divTax)),
      Out.d "interestTax_cents" (s (·.intTax)), Out.d "gainTax_cents" (s (·.gainTax)),
      Out.d "art5GExempt_cents" (s (·.exempt5G)), Out.d "dependants" kids, Out.d "year" year,
      Out.d "benefitIncome_cents" fam, Out.d "benefitParents" parents]

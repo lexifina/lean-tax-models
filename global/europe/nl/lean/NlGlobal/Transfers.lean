@@ -60,8 +60,9 @@ Art26(1): "Partners ... als één en dezelfde persoon"; art28 combines parental
 annual gifts. A per-transfer nlGiftDonorGroup declares the statutory donor unit
 AFTER those rules, not merely a person's identity. Same values mean one unit.
 Initial scope: all taxable gifts have unrelated recipient class and a nonempty
-statutory group. The caller supplies residence, identity, and article26 grouping;
-recipient-partner grouping and nonordinary reliefs remain outside this extension.
+statutory group. The caller supplies residence, identity, and article26 grouping.
+Declared married recipient partners are handled below; other partner profiles,
+nearer mixed kinship and nonordinary reliefs remain outside this extension.
 Unknown/partial groups retain the existing combined calculation; no distinction
 is inferred from array positions. Netherlands national, official dated2025/2026
 articles21/24/26-29/33, annual publication and full hashes: ownnlb/X7aecb009_law.json. -/
@@ -74,21 +75,37 @@ def donorGroup (g : CanonGlobal) (i : Nat) : String :=
 def donorGroupsKnown (g : CanonGlobal) : Bool :=
   (giftInputs g).all (fun p => p.1.relation == .unrelated && !(donorGroup g p.2).isEmpty)
 
+/-- Successiewet26(1), both2025/2026: "Partners worden voor de berekening
+van de schenkbelasting als één en dezelfde persoon aangemerkt".
+For the existing declared married two-adult partner household, unrelated gifts
+from a known statutory donor unit share one recipient unit. The unrelated class
+excludes gifts between partners,26(3), and mixed nearer-family tariffs,26(1).
+Other partner profiles, pre-marriage gifts, and personal liability allocation
+remain outside this path; person0 represents the unit in the charge ledger.
+Netherlands national; official dated articles1a/24/26/27/33, annual publication,
+URLs, original words, hashes and conditions: ownnlb/X5b76e87d_law.json. -/
+def giftRecipientUnit (g : CanonGlobal) (t : Transfer) : Transfer :=
+  if g.entity == .household && g.household.married &&
+      g.household.adults.length == 2 && t.relation == .unrelated && t.person < 2 then
+    { t with person := 0 }
+  else t
+
 def perDonorRecipient (g : CanonGlobal) : List Transfer :=
   let gifts := giftInputs g
   if !donorGroupsKnown g then perRecipient (gifts.map (·.1)) else
   let grouped := gifts.foldl (fun acc p =>
     let key := donorGroup g p.2
-    let same := fun q : String × Transfer => q.1 == key && sameRecipient q.2 p.1
+    let recipient := giftRecipientUnit g p.1
+    let same := fun q : String × Transfer => q.1 == key && sameRecipient q.2 recipient
     if acc.any same then
       acc.map (fun q => if same q then
-        (q.1, { q.2 with value := q.2.statutoryValue + p.1.statutoryValue, assessed := -1 })
+        (q.1, { q.2 with value := q.2.statutoryValue + recipient.statutoryValue, assessed := -1 })
         else q)
-    else acc ++ [(key, p.1)]) ([] : List (String × Transfer))
+    else acc ++ [(key, recipient)]) ([] : List (String × Transfer))
   grouped.map (·.2)
 
 def giftCharges (it : InheritanceTax) (g : CanonGlobal) (st : String) : List Charge :=
-  it.charges (perDonorRecipient g) (st ++ "; Successiewet art.27 annual statutory donor/recipient grouping")
+  it.charges (perDonorRecipient g) (st ++ "; Successiewet arts.26(1),27 annual statutory donor/recipient-unit grouping")
 
 set_option linter.unusedVariables false in
 def families : List Family :=

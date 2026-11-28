@@ -12,7 +12,8 @@ Source: CGI 2025:
 * art. 247-XXXVII-C: dividends ("produits des actions") distributed from 1 January 2025: 12,50 %.
 * art. 73-II-F-6°: 20 % on net real-estate profits (art. 61-II), subject to the minimum of art. 144-II-1° (not read:
   not applied).
-Not modelled (flagged): gains on shares (art. 73-II-C, F), other fixed-income products and unallocated
+* arts. 66-II-A, 67-II, 68-II, 70 and 73-II-C-1°(a): ordinary resident individual sales of domestic listed shares.
+Not modelled (flagged): special securities regimes, other fixed-income products and unallocated
 professional household deposits (art. 73-II-F-1°, G-3°), main-home exemptions
 (art. 63-II).
 -/
@@ -91,6 +92,41 @@ def fixedIncomeInterest (assess : Canon → Out) (g : CanonGlobal) : List Charge
        else
         "CGI 2025 arts. 14-III, 66-I-B, 69, 73-II-G-3° and finality paragraph: 30% on taxable ordinary company-loan interest")]
 
+private def securitiesSales (g : CanonGlobal) : List (Disposal × Lean.Json) :=
+  let records := arrField g.raw "disposals"
+  g.disposals.zipIdx.filterMap fun (sale, index) =>
+    let facts := records[index]?.getD Lean.Json.null
+    let date := strField facts "date"
+    if (sale.kind.isShares || sale.kind == .bonds) && (date.isEmpty || date.startsWith (toString g.year ++ "-")) then
+      some (sale, facts)
+    else none
+
+private def ordinarySecuritiesSale (g : CanonGlobal) (sale : Disposal) (facts : Lean.Json) : Bool :=
+  let holder := (arrField g.household.raw "adults")[sale.person]?.getD Lean.Json.null
+  g.entity == .household && sale.person < g.household.adults.length && boolField holder "resident" true &&
+    strField facts "sourceCountry" "MA" == "MA" && boolField facts "issuerResident" true &&
+    !boolField facts "exempt" && ["", "taxable", "ordinary"].contains (strField facts "accountType")
+
+private def listedShareTax (g : CanonGlobal) : List Charge :=
+  if !g.disposals.any (fun sale => sale.kind == .listedShares) then [] else
+  let ordinary := ((securitiesSales g).filter fun (sale, facts) => ordinarySecuritiesSale g sale facts).map Prod.fst
+  (List.range g.household.adults.length).filterMap fun person =>
+    let sales := ordinary.filter (fun sale => sale.person == person)
+    let listed := sales.filter (fun sale => sale.kind == .listedShares)
+    let holder := (arrField g.household.raw "adults")[person]?.getD Lean.Json.null
+    let gain := (listed.map Disposal.gain).sum - pos (intField holder "maEligibleListedShareLossCarryforward")
+    if (sales.map (·.proceeds)).sum > 30000 && gain > 0 then -- CGI art. 68-II: « n’excèdent pas le seuil de trente mille (30 000) dirhams ».
+      some (charge .pit "IR sur cessions d’actions cotées" gain id (fun base => divR .down (1500 * base) BP)
+        (event := s!"listed-share sales, adult {person + 1}")
+        (statute := "CGI arts. 66-II-A, 67-II, 68-II, 70, 73-II-C-1°(a) : C.- 15% pour les profits nets résultant des cessions d’actions cotées en bourse (2025 et 2026)"))
+    else none
+
+def listedShareUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .company && (securitiesSales g).any (fun (sale, facts) =>
+      sale.kind == .listedShares && !ordinarySecuritiesSale g sale facts) then
+    ["listed-share sale outside the resident individual domestic taxable-account rule; special account, source or holder treatment not computed"]
+  else []
+
 def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (assess : Canon → Out := MaTax.out) : Family :=
   { name := "1100 IR revenus fonciers, dividendes, profits fonciers", covers := [],
     run := fun _ g _ =>
@@ -103,6 +139,7 @@ def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (ass
       ++ (if div ≠ 0 then [charge .pit "IR produits des actions" div pos (fun x => divR .down (dividendRateBp * x) BP) (event := "dividends")
           (statute := dividendStatute)] else [])
       ++ fixedIncomeInterest assess g
+      ++ listedShareTax g
       ++ (props.zipIdx.map fun (d, i) =>
           charge .pit "IR profits fonciers" (d.proceeds - d.cost - d.costs) pos (fun x => divR .down (2000 * x) BP)
             (event := s!"disposal {i + 1}") (statute := "CGI art. 73-II-F-6° (20 %); art. 144-II-1° minimum not applied")) }
@@ -118,7 +155,8 @@ def interestUnsupported (g : CanonGlobal) : List String :=
   else []
 
 def capitalUnsupported (g : CanonGlobal) : List String :=
-  (if g.disposals.any (·.kind.isShares) then ["gains on shares (art. 73-II-C, F) not modelled"] else [])
+  (if g.disposals.any (fun sale => sale.kind == .unlistedShares) then ["unlisted-share special regimes (art. 73-II-F) not modelled"] else [])
+  ++ listedShareUnsupported g
   ++ interestUnsupported g
   ++ (if g.disposals.any (fun d => d.kind.isRealEstate && d.mainHome) then ["main-home exemption (art. 63-II) not applied"] else [])
 

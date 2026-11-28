@@ -74,6 +74,7 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  | wagesCents
   | pensionPayroll
   | deduct
   | flat (name : String) (rateBp : Int)
@@ -275,6 +276,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     rewriteIncome m args r x st .ssc fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
       let gross := ESTax.centsField adult "wages" + ESTax.centsField adult r.key
       (adult.setObjVal! r.key (toJson 0)).setObjVal! "wages" (.num ⟨gross, 2⟩)) -- LGSS art. 147.1: the same remuneration enters the contribution base once.
+  | .wagesCents =>
+    rewriteIncome m args r (divR .halfUp x 100) st .income fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
+      adult.setObjVal! "wages" (.num ⟨ESTax.centsField adult "wages" + x, 2⟩)) -- LIRPF art. 43.1.1.º(b): retain the assessed private-use value in the recipient's pay.
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -596,9 +600,9 @@ def rules25 : List Rule := [
     acts := [.pensionPayroll] },
   { key := "companyCarListPrice", who := .adult, name := "Retribución en especie: uso de vehículo",
     statute := "LIRPF art. 43.1.1º b) (20 % anual del coste de adquisición); RIRPF art. 48 bis (reducción 30 % para vehículos eléctricos); LGSS art. 147",
-    taxable := fun a _ => let v := bp (num a "companyCarListPrice") 2000;
-      if str a "carFuelType" == "electric" then bp v 7000 else v,
-    acts := [.add "wages" .income] },
+    taxable := fun adult _ => ESTax.bpOf (if str adult "carFuelType" == "electric" then 1400 else 2000)
+      (ESTax.centsField adult "companyCarListPrice"), -- LIRPF art. 43.1.1.º(b): «el 20 por ciento anual del coste».
+    acts := [.wagesCents] },
   { key := "employeeShareBenefit", who := .adult, name := "IRPF: entrega de acciones a trabajadores",
     statute := "LIRPF art. 42.3 f) (exenta hasta 12.000 EUR anuales en oferta en iguales condiciones a toda la plantilla; 50.000 EUR en empresas emergentes), art. 17",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 12000) else x,

@@ -1,5 +1,6 @@
 import TaxKernel.Canon
 import TaxKernel.Rounding
+import PtGlobal.HouseholdConcepts
 
 namespace PtGlobal.ParallelEmployment
 open Lean TaxKernel
@@ -10,7 +11,9 @@ def serviceDue? (adult : Json) (year : Nat) (cashWages grossServices servicePct 
     (fun key => (facts.getObjValAs? Bool key).toOption == some true)) -- CRC art. 157.º(1)(a)(i)–(iii), (2).
   guard ((facts.getObjVal? "electedToContribute").isOk == false ||
     (facts.getObjValAs? Bool "electedToContribute").toOption == some false)
-  guard (grossServices ≥ 0 && ["businessRevenue", "pt_otherServiceReceipts", "pt_accountingProfit"].all
+  let ledger := intField adult "businessRevenue"
+  guard (ledger == 0 || (ledger > 0 && HouseholdConcepts.ptListedProfession adult)) -- CRC arts. 162.º(1)(a), 163.º(4): the adapter already includes these services in grossServices.
+  guard (grossServices ≥ 0 && ["pt_otherServiceReceipts", "pt_accountingProfit"].all
     (fun key => intField adult key == 0) && !(adult.getObjVal? "pt_accountingAssessmentPriorProfit").isOk)
   let ias ← match year with
     | 2025 => some (52250 : Int) -- Portaria 6-B/2025/1 art. 2.º: “para o ano de 2025 é de € 522,50”.
