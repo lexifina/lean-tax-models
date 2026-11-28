@@ -73,16 +73,20 @@ def adultRecord (g : CanonGlobal) (i : Nat) : Lean.Json :=
   | none => .null
 
 def adultMentioned (g : CanonGlobal) (i : Nat) : Bool :=
-  let a := adultRecord g i
-  (a.getObjVal? "employerRiskClass").toOption.isSome &&
-    a.getObjValD "employerRiskClass" != Lean.Json.null &&
-    a.getObjValD "employerRiskClass" != Lean.toJson (0 : Int)
+  match (adultRecord g i).getObjValD "employerRiskClass" with
+  | .null => false
+  | .num n => n.mantissa != 0
+  | _ => true
 
 def rateForAdult (g : CanonGlobal) (i : Nat) : Option Int :=
   if !adultMentioned g i then rate g else
   let a := adultRecord g i
   let cls := intField a "employerRiskClass" 0
-  if a.getObjValD "employerRiskClass" != Lean.toJson cls || cls < 1 || 32 < cls then none
+  -- Require an integral class value, independent of JSON number formatting.
+  let exact := match a.getObjValD "employerRiskClass" with
+    | .num n => n.mantissa == cls * ((10 : Int) ^ n.exponent)
+    | _ => false
+  if !exact || cls < 1 || 32 < cls then none
   else
     match rates[(cls - 1).toNat]? with
     | none => none

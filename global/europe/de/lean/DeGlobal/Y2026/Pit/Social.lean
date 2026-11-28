@@ -83,9 +83,26 @@ def pvRateP (P : YP) (full : Bool) (age : Int) (childless : Bool) (under25 : Int
 def pvRateBp (full : Bool) (age : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
     (yr : Int := 2025) : Int := pvRateP (ypFor yr) full age childless under25 g
 
+/-- January–September 2022 reduced base (SGB IV §20(2a) pre-01Oct2022, DRV GRA§163). -/
+def transitionBaseC (lower upper factor wageC : Int) : Int :=
+  let gap := upper - lower
+  rndHalf
+    (factor * ct lower * gap + (upper * 10000 - lower * factor) * (wageC - ct lower))
+    (gap * 10000)
+
+def transitionMonthlyBaseC (P : YP) (wageC : Int) : Int :=
+  transitionBaseC P.minijobMonat P.uebergangOG P.faktorF wageC
+
+def transition2022Monthly (P : YP) (wages : Int) : Int × Int :=
+  let wageC := rndHalf (ct wages) 12
+  (wageC, transitionMonthlyBaseC P wageC)
+
+def transition2022Share (halfRate100 wageC baseC : Int) : Int :=
+  12 * (2 * bpOf100 halfRate100 baseC - bpOf100 halfRate100 wageC)
+
 /-- Contributions of one adult. `childless`: no child ever (we take: none in the household); `under25`: the
 household's children under 25. Amounts in euros. -/
-def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false) (miniPensionInsured : Bool := false)
+def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false) (beforeOctober2022 : Bool := false) (miniPensionInsured : Bool := false)
     (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) (voluntaryFundRate : Int := 0)
     (principalSelfEmployment : Option Bool := none) : Sv :=
   let wC := ct wages
@@ -128,15 +145,23 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       (mRvWorker, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
     else
       let regular := wages > 12 * P.uebergangOG
-      -- employee's base: full wage, or the Übergangsbereich formula 2000/1444 × (AE − 556) per month
+      -- SGB IV § 20 (2a) Satz 6, effective 01.10.2022: the employee base is
+      -- OG/(OG-G) * (AE-G); before that date the old allocation (2×BE−AE) applies.
+      -- The separate beforeOctober2022 branch retains the earlier contribution allocation.
       let baseAN : Int := if regular then wC
         else rndHalf (P.uebergangOG * (wC - ct (12 * P.minijobMonat))) (P.uebergangOG - P.minijobMonat)
       let rvBase := min baseAN (ct P.bbgRV)
       let kvBase := min baseAN (ct P.bbgKV)
-      let rv := if rvFree then 0 else bpOf P.rvEmployeeBp rvBase
-      let av := if avFree then 0 else bpOf P.avEmployeeBp rvBase
+      let oldTransition := beforeOctober2022 && !regular -- SGB IV §20(2a) pre-01Oct2022
+      let (oldWageC, oldBaseC) := transition2022Monthly P wages
+      let rv := if rvFree then 0 else if oldTransition then
+        transition2022Share (P.rvEmployeeBp * 100) oldWageC oldBaseC else bpOf P.rvEmployeeBp rvBase
+      let av := if avFree then 0 else if oldTransition then
+        transition2022Share (P.avEmployeeBp * 100) oldWageC oldBaseC else bpOf P.avEmployeeBp rvBase
       let kvRate := P.kvEmployeeBp + P.kvZusatzBp / 2
-      let kv := bpOf kvRate kvBase
+      let kv := if oldTransition then
+        transition2022Share (P.kvEmployeeBp * 100) oldWageC oldBaseC +
+        transition2022Share (P.kvZusatzBp * 50) oldWageC oldBaseC else bpOf kvRate kvBase
       -- § 10 (1) Nr. 3 a Satz 4: 4 % less when Krankengeld can be due (employees)
       let kvBasis := kv - bpOf P.kvKrankengeldCutBp kv
       -- the contribution base `BE` of SGB IV § 20 (2a) Satz 1 (in the Übergangsbereich
@@ -149,7 +174,10 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       -- (SGB XI § 58 (5) with SGB V § 249 (3)); the childless surcharge, a raise of the member's rate that "tragen
       -- die Beschäftigten" (SGB XI § 58 (1) Satz 3, § 55 (3)), on the contribution base BE itself
       let surcharge := childless ∧ age ≥ 23 ∧ (P.year - age ≥ 1940 ∨ g)
-      let pv := if regular then bpOf100 pvEmp kvBase
+      let pv := if oldTransition then -- SGB XI §58(5) pre-01Oct2022 monthly allocation
+        transition2022Share P.pvEmp100 oldWageC oldBaseC +
+          (if surcharge then 12 * bpOf100 P.pvKl100 oldBaseC else 0)
+        else if regular then bpOf100 pvEmp kvBase
         else bpOf100 (if childless then P.pvEmp100 else pvEmp) kvBase
           + (if surcharge then bpOf100 P.pvKl100 (min beC (ct P.bbgKV)) else 0)
       -- the employer's RV share (tax-free, EStG § 3 Nr. 62): the total on BE less the employee's share; after the
@@ -231,8 +259,15 @@ def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int
     (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) (voluntaryFundRate : Int := 0)
     (principalSelfEmployment : Option Bool := none) : Sv :=
   if yr = 2022 then
-    Sv.mix (svPersonP y2022a age wages selfEmp pension childless under25 g miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment)
-      (svPersonP y2022b age wages selfEmp pension childless under25 g miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment) 9
-  else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+    -- SGB IV §20(2a): Jan–Sep uses pre-01Oct2022 allocation (beforeOctober2022=true);
+    -- Oct–Dec uses the new formula. SGB III §454(2),(3) AV continuation retained.
+    let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+    let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+    -- SGB III §454(2),(3), with historical SGB IV §134 (01Oct2022):
+    -- AV insurance continues for the same employment after September.
+    let last := if wages > 12 * y2022a.minijobMonat &&
+      wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av, erAv := first.erAv } else last
+    Sv.mix first last 9
+  else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
 
 end DeTax26

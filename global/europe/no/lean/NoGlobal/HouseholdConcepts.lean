@@ -546,15 +546,24 @@ private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (i
         ("pensionableWages", toJson wages), ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * wages, 2⟩)]), exceeds)
     else none
 
+private def employerPensionStatuses (minimumG : Int) (c : Canon) : List (Json × Bool) :=
+  (arr c.raw "adults").zipIdx.filterMap fun (adult, index) =>
+    employerPensionContributionStatus minimumG adult index
+
 private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
   let minimumG : Int := if m.year == "2025" then 124028 else if m.year == "2026" then 130160 else 0
-  { m with pit := fun args c =>
+  { m with
+    unsupported := fun args g =>
+      m.unsupported args g ++
+        (if !g.companyOnly && (employerPensionStatuses minimumG (m.route g)).any Prod.snd then
+          ["Personal tax and employee contributions are partial: treatment of reported employer pension funding is unresolved (Tjenestepensjonsloven § 4-7 (1); skatteloven §§ 5-10 a, 14-3 (1))."]
+         else []),
+    pit := fun args c =>
       let line := m.pit args c
       let indexedAdults := (arr c.raw "adults").zipIdx
       let deposits := indexedAdults.filterMap fun (adult, index) =>
         privatePensionDeposit minimumG adult index
-      let statuses := indexedAdults.filterMap fun (adult, index) =>
-        employerPensionContributionStatus minimumG adult index
+      let statuses := employerPensionStatuses minimumG c
       if deposits.isEmpty && statuses.isEmpty then line else
         match line.getObjVal? "detail" with
         | .ok (.obj detail) =>
