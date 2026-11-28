@@ -133,43 +133,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-/-- ЗЗО чл. 33, ал. 1, т. 1 и 2: Bulgarian nationals permanently living in Bulgaria.
-An annual coverage history only determines the residual months for an inactive adult in this scope. -/
-private def inactiveHealthResident (adult : Json) : Bool :=
-  strField adult "nationality" == "BG" && strField adult "permanentResidence" == "BG" &&
-    (adult.getObjVal? "resident").toOption == some (.bool true) &&
-    ((adult.getObjVal? "national").toOption.all (· == .bool true)) &&
-    (((adult.getObjVal? "age").toOption.bind (fun age => age.getNat?.toOption)).any (· ≥ 18)) &&
-    ["wages", "pension", "selfEmployment"].all (fun key => match adult.getObjVal? key with
-      | .error _ => true
-      | .ok (.num amount) => amount.mantissa == 0
-      | _ => false)
-
-/-- ЗЗО чл. 33, ал. 2 и чл. 40, ал. 5, т. 1: `bgOtherHealthCoverageMonths` records all months
-with coverage abroad or another domestic basis under ал. 1–3. An absent list is not an empty history.
-Explicit `bgSelfPaidHealthMonths` still selects individual months; no covered month is charged twice. -/
-private def selfPaidMonths? (adult : Json) : Option (List Nat) := do
-  let months := (List.range 12).map (· + 1)
-  let other := (adult.getObjVal? "bgOtherHealthCoverageMonths").toOption
-  let covered ← match other with
-    | none => some #[]
-    | some raw => do
-      let values ← raw.getArr?.toOption
-      guard (values.all fun value => months.any fun month => value == toJson month)
-      pure values
-  let remaining := months.filter fun month => !covered.contains (toJson month)
-  if let some raw := (adult.getObjVal? "bgSelfPaidHealthMonths").toOption then
-    let declared ← raw.getArr?.toOption
-    return remaining.filter fun month => declared.contains (toJson month)
-  guard (other.isSome && inactiveHealthResident adult)
-  return remaining
-
-def selfPaidHealth (c : Canon) : Int × Int :=
-  if c.year != 2025 && c.year != 2026 then (0, 0) else
-  (arrField c.raw "adults").toList.foldl (fun totals adult =>
-    ((selfPaidMonths? adult).getD []).foldl (fun (base, due) month =>
-      let monthlyBase := BgTax26.minSelfInsuredY c.year (month - 1) / 2 -- ЗЗО чл. 40, ал. 5, т. 1: „половината от минималния размер“; ЗБДОО чл. 9.
-      (base + monthlyBase, due + (monthlyBase * 8 + 50) / 100)) totals) (0, 0) -- ЗБНЗОК 2025 и 2026 чл. 2: „е 8 на сто“.
+open BgRentHealth
 
 def withSelfPaidHealth (c : Canon) (out : Json) : Json :=
   if c.year != 2025 && c.year != 2026 then out else
@@ -183,7 +147,9 @@ def withSelfPaidHealth (c : Canon) (out : Json) : Json :=
       "health contributions of residents with no insured activity (ZZO art. 40(1) item 4?)")
     let unsupported := if (arrField c.raw "adults").any (fun adult => (selfPaidMonths? adult).isNone) then
       unsupported.push (.str "ZZO art. 40(5): residual health contributions not assessed for adults without established liable months or an applicable coverage history") else unsupported
-    let unsupported := if due > 0 then unsupported.push (.str
+    let unsupported := if (rentAssessment? c).isSome then unsupported.push (.str
+      "ZZO art. 40(5),(7): ordinary rent reconciled for the sole full-year declarant; assumes minimum advances")
+      else if due > 0 then unsupported.push (.str
       "ZZO art. 40(5): minimum monthly instalments; higher elected bases and annual reconciliation not modelled") else unsupported
     (out.setObjVal! "detail" detail).setObjVal! "unsupported" (.arr unsupported)
   | _ => out

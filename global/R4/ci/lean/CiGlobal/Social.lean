@@ -30,7 +30,7 @@ def cnpsPfAtT : CanonGlobal := { id := "c", entity := .company, household := { i
 #guard ((cnpsPfAt.run [] cnpsPfAtT []).map (·.due)) == [69750]
 
 /-- Arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020, art. 4:
-« Commerçants 30 000 3 600 » (monthly declared income floor and corresponding contribution);
+« Artisans 45 000 5 400 » and « Commerçants 30 000 3 600 » (monthly declared floors and corresponding contributions);
 art. 5: « cent quatre-vingt mille (180.000) francs CFA » monthly ceiling;
 arts. 6-7: « Le travailleur indépendant affilié déclare ... un revenu d’activité qui ne peut être
 inférieur au revenu plancher de sa catégorie socioprofessionnelle. »
@@ -38,21 +38,21 @@ Décret n° 2020-308 du 4 mars 2020, art. 6:
 « fixé à 12% du revenu forfaitaire mensuel déclaré par l’affilié »;
 complementary retirement « fixé à 9% de l’assiette constituée par l’écart entre le revenu
 du travailleur et le revenu plafond ». These provisions apply to the 2025 and 2026 keys.
-The supplied declaration, merchant
-category, and affiliation months must all be explicit; annual business income is distinct. -/
+The supplied declaration, listed occupational category, and affiliation months must all be explicit; annual business income is distinct. -/
 private def rstiAdultFacts (g : CanonGlobal) : List Lean.Json :=
   match g.household.raw.getObjVal? "adults" with
   | .ok (.arr xs) => xs.toList
   | _ => []
 
-private def rstiMerchantDue (a : Lean.Json) : Int :=
+private def rstiDeclaredDue (a : Lean.Json) : Int :=
   let category : String :=
     match a.getObjVal? "rstiCategory" with
     | .ok (.str s) => s
     | _ => ""
+  let floor := if category == "merchant" then 30000 else if category == "artisan" then 45000 else 0
   let monthly := jInt a "rstiDeclaredMonthlyIncome"
   let months := jInt a "rstiAffiliationMonths"
-  if category == "merchant" && monthly >= 30000 &&
+  if floor > 0 && monthly >= floor &&
       months >= 1 && months <= 12 then
     let capped := min monthly 180000
     let excess := pos (monthly - 180000)
@@ -61,21 +61,21 @@ private def rstiMerchantDue (a : Lean.Json) : Int :=
 
 def rstiNeedsFacts (g : CanonGlobal) : Bool :=
   let paired := g.household.adults.zip (rstiAdultFacts g)
-  paired.any (fun (adult, facts) => adult.selfEmployment != 0 && rstiMerchantDue facts <= 0) ||
+  paired.any (fun (adult, facts) => adult.selfEmployment != 0 && rstiDeclaredDue facts <= 0) ||
     (g.household.adults.filter (·.selfEmployment != 0)).length > paired.length
 
-def rstiMerchant : Family :=
-  { name := "2300 Independent worker social contributions (merchant declared base)"
+def rstiDeclared : Family :=
+  { name := "2300 Independent worker social contributions (declared category base)"
     covers := [.sscSelf]
     run := fun _ g _ =>
       if g.entity == .company then [] else
       (rstiAdultFacts g).filterMap fun a =>
-        let due := rstiMerchantDue a
+        let due := rstiDeclaredDue a
         if due <= 0 then none else
           some (flatCharge .sscSelf "Independent worker social contributions" due
             (event := "merchant affiliation months") (level := .social)
             (base := jInt a "rstiDeclaredMonthlyIncome" * jInt a "rstiAffiliationMonths")
-            (statute := "Ordonnance 2019-636 art. 16; décret 2020-308 art. 6; arrêté 2020-065 arts. 4-7; merchant declared monthly base, 2025/2026")) }
+            (statute := "Ordonnance 2019-636 art. 16; décret 2020-308 art. 6; arrêté 2020-065 arts. 4-7; merchant or artisan declared monthly base, 2025/2026")) }
 
 def socialNotes (g : CanonGlobal) : List String :=
   []

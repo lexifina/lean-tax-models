@@ -84,6 +84,16 @@ def Result.json (r : Result) : Json :=
       [("path", toJson i.path), ("kind", toJson i.kind), ("message", toJson i.message)])),
     ("statute", toJson statute)]
 
+/-- Health Act art. 83 ust. 1, 2b: month-specific cap facts are complete when
+there is no other employment pay and each of the twelve months has the same
+whole-month car benefit with no employee payment. -/
+def fullYearCarOnly (a : Json) : Bool :=
+  let periods := (arrField (a.getObjValD "companyCar") "privateUseMonths").toList
+  intField a "wages" == 0 && intField a "employerHousingValue" == 0 &&
+    intField a "employeeShareBenefit" == 0 && intField a "companyCarListPrice" == 0 &&
+    intField a "terminationPayment" == 0 && intField a "employerPensionContribution" == 0 &&
+    periods.length == 12 && periods.all (fun p => boolField p "wholeMonth" && intField p "employeePayment" == 0)
+
 /-- Employment view adding the statutory annual value (in whole PLN) to each adult's wages
 when `adult.companyCar` is present and valid. -/
 def carView (year : Int) (g : CanonGlobal) : Except String (Option CanonGlobal) := do
@@ -99,6 +109,7 @@ def carView (year : Int) (g : CanonGlobal) : Except String (Option CanonGlobal) 
     | .valued =>
       let vZl := roundZl r.numerator
       let next := a.setObjVal! "wages" (toJson (intField a "wages" + vZl))
+      let next := if fullYearCarOnly a then next.setObjVal! "plHealth83MonthlyCarOnly" (.bool true) else next
       revised := revised ++ [next]
   let hh := g.household.raw.setObjVal! "adults" (.arr revised.toArray)
   match parseCanon hh with

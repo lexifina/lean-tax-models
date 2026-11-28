@@ -1,4 +1,5 @@
 import BgTax.Benefit
+import BgTax.RentHealth
 
 /-!
 # The canonical household (`cmp/shared/CONTRACT.md`) under Bulgarian law
@@ -55,7 +56,8 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false)
     (compareAllowance : Bool := false) : HhResult :=
   let ps := persons c
   let y := c.year
-  let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em
+  let rentHealth := ((BgRentHealth.rentAssessment? c).map Prod.snd).getD 0
+  let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em rentHealth
   let r := if em then childReliefJ y (reliefChildren c) else childRelief (reliefChildren c)
   let used := match cs with
     | [a] => [min (pos r) a.room]

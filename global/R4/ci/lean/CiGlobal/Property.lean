@@ -13,8 +13,46 @@ Droit de mutation à titre onéreux d'immeubles (4 %) (CGI (cgici.com V2025) art
 namespace CiGlobal
 open TaxKernel TaxKernel.Global
 
+/-- CGI 2025 art. 158 as amended by loi n° 2024-1109, annexe art. 29(4):
+« Le taux de l'impôt sur le patrimoine foncier des immeubles bâtis et non bâtis
+productifs de revenus fonciers est fixé à 9 % de la valeur locative. »
+The 2026 individual rule is confirmed by loi n° 2025-987, annexe art. 18.
+A single top-level property record with rental value is assessed when the household
+has rent, states residential or rented use and is explicitly not owner-occupied.
+An asset record takes priority so the same property is not assessed twice. -/
+private def aggregateLetValue (g : CanonGlobal) : Int :=
+  let prop : Lean.Json :=
+    match g.raw.getObjVal? "property" with
+    | .ok p => p
+    | _ => .null
+  let use : String :=
+    match prop.getObjVal? "use" with
+    | .ok (.str u) => u
+    | _ => ""
+  let notOccupied : Bool :=
+    match prop.getObjVal? "ownerOccupied" with
+    | .ok (.bool false) => true
+    | _ => false
+  let rentalValue := jInt prop "rentalValue"
+  if g.entity == .household && g.household.rentalIncome > 0 &&
+      (use == "residential" || use == "rented") && notOccupied &&
+      rentalValue > 0 && !(g.assets.any (·.kind == .realEstate)) then
+    rentalValue
+  else 0
+
 def ipfLet : Family :=
-  R4.propertyAnnualFamily "Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)" 900 [.realEstate] "CGI (cgici.com V2025) art. 157-158 as amended by loi n° 2024-1109 (annexe fiscale 2025) art. 29-4"
+  let assetFamily :=
+    R4.propertyAnnualFamily "Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)" 900 [.realEstate] "CGI (cgici.com V2025) art. 157-158 as amended by loi n° 2024-1109 (annexe fiscale 2025) art. 29-4"
+  { assetFamily with
+    run := fun args g prior =>
+      let existing := assetFamily.run args g prior
+      let value := aggregateLetValue g
+      if value <= 0 then existing else
+        existing ++
+          [charge .propertyRecurrent "Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)"
+            value id (fun y => divR .down (900 * pos y) BP)
+            (event := "property rental value") (level := .central)
+            (statute := "CGI 2025 art. 158; loi 2024-1109 annexe fiscale art. 29(4): individual rented property, 9 % of rental value")] }
 
 def ipfLetT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1000000 }, { kind := .realEstate, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 #guard ((ipfLet.run [] ipfLetT []).map (·.due)) == [90000, 900]

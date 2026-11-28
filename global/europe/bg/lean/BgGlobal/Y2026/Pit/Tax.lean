@@ -66,7 +66,7 @@ structure PersonCalc where
   deriving Repr, Inhabited
 
 def calcPerson (p : PersonIn) (seRate : Int := freelanceExpenseRate) (y : Nat := 2025) (es : Bool := false)
-    (em : Bool := false) : PersonCalc :=
+    (em : Bool := false) (rentHealth : Int := 0) : PersonCalc :=
   let ee := if em then eeContribJ y p.pre1960 p.wages else if es then eeContribE y p.pre1960 p.wages else
     -- Y2026: 2026 takes the year's (EUR) ceilings
     if y ≥ 2025 ∧ y ≠ 2026 then eeContrib p.pre1960 p.wages else eeContribY y p.pre1960 p.wages
@@ -79,7 +79,8 @@ def calcPerson (p : PersonIn) (seRate : Int := freelanceExpenseRate) (y : Nat :=
     if y ≥ 2025 ∧ y ≠ 2026 then seBase seTaxable (insurableYear p.wages) else seBaseY y seTaxable (insurableYearY y p.wages)
   let se := seContrib p.pre1960 base
   let freelanceBase := pos (seTaxable - se)
-  let rentBase := pos p.rent - pctOf rentExpenseRate (pos p.rent)
+  -- ЗДДФЛ чл. 32: „когато облагаемият доход по чл. 31 се включва при годишното изравняване“.
+  let rentBase := pos (pos p.rent - pctOf rentExpenseRate (pos p.rent) - rentHealth)
   let s := empBase + freelanceBase + rentBase
   let vol := min (pos p.volPension) (pctOf voluntaryPensionCapRate s)
   let don := min (pos p.donations) (pctOf donationCapRate s)
