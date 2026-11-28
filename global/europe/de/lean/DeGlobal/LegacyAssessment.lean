@@ -1,5 +1,6 @@
 import DeGlobal.CapitalElection
 import DeGlobal.HouseholdConcepts
+import DeGlobal.PayrollMonth
 import DeGlobal.Y2026.PitLine
 
 /-!
@@ -45,7 +46,7 @@ private def isolatedTermination (year : Int) (home : Json) : Json × Int :=
     (home.setObjVal! "adults" (.arr #[paid]), if eligible then 100 * max 0 (payment - allowance) else 0)
   | _ => unchanged
 
-def assessment (args : List String) (j : Json) : Json :=
+private def annualAssessment (args : List String) (j : Json) : Json :=
   let year := (_root_.parseHousehold j).year
   let effective := CapitalElection.argsFor year.toNat args
   -- EStG §§8(2),6(1) Nr.4; SGB IV §14(1): ordinary private-use remuneration enters wages once.
@@ -58,6 +59,11 @@ def assessment (args : List String) (j : Json) : Json :=
   let (j, net) := if opts.g || opts.gTariff then (j, 0) else isolatedTermination year j
   if year == 2026 then DeTax26R.runHousehold { Y2026.opts26 opts with soleCompensationNetC := net } j
   else _root_.runHousehold { opts with soleCompensationNetC := net } j
+
+def assessment (args : List String) (j : Json) : Json :=
+  let facts := j.getObjValD "payrollMonth"
+  if facts == Json.null then annualAssessment args j else
+    PayrollMonth.attach j facts (annualAssessment args (j.setObjVal! "payrollMonth" .null))
 
 partial def loop (args : List String) (input out : IO.FS.Stream) : IO Unit := do
   let line ← input.getLine

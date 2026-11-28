@@ -90,14 +90,16 @@ contribution, subtract rounded employer share on actual wages; childless PV
 surcharge separately on reduced base. DRV GRA§163 (24Oct2024) explicitly
 publishes2022F and formula. URLs, hashes, conditions and source inconsistency:
 owners/DE/TRANSITION22_ROUND28_LAW_READY.json. No new rate or eligibility. -/
-def transition2022Monthly (P : YP) (wages : Int) : Int × Int :=
-  let wageC := rndHalf (ct wages) 12
+def transitionMonthlyBaseC (P : YP) (wageC : Int) : Int :=
   let gap := P.uebergangOG - P.minijobMonat
-  let baseC := rndHalf
+  rndHalf
     (P.faktorF * ct P.minijobMonat * gap +
       (P.uebergangOG * 10000 - P.minijobMonat * P.faktorF) * (wageC - ct P.minijobMonat))
     (gap * 10000)
-  (wageC, baseC)
+
+def transition2022Monthly (P : YP) (wages : Int) : Int × Int :=
+  let wageC := rndHalf (ct wages) 12
+  (wageC, transitionMonthlyBaseC P wageC)
 
 def transition2022Share (halfRate100 wageC baseC : Int) : Int :=
   12 * (2 * bpOf100 halfRate100 baseC - bpOf100 halfRate100 wageC)

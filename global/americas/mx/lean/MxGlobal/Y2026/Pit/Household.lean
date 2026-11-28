@@ -61,6 +61,7 @@ def personsOf (c : Canon) : List PersonIn :=
       rental := share c.rentalIncome i,
       rentalResicoPayment := if c.year = 2026 then MxTax.rentalResicoPayment c r interest else none,
       charitable := if i = top then c.charitable else 0,
+      homeLoanInterest := if i = 0 then (c.int? "homeLoanInterest").getD 0 else 0,
       ppr := if i = top then c.pensionContributions else 0,
       rentBlind, divCredit }
 
@@ -79,6 +80,7 @@ def personJson (p : PersonIn) (o : PersonOut) : Json :=
     ("rentalAccumulated", pesos o.rentalAccumulated), ("dividendsAccumulated", pesos o.dividendsAccumulated),
     ("ingresosAcumulables", pesos o.acumulables), ("totalIncomeForCaps", pesos o.totalIncome),
     ("deduccionesPersonales", Json.mkObj [("donativos_151III", pesos o.donations),
+      ("interesesHipotecarios_151IV", pesos o.homeLoanInterest),
       ("aportacionesRetiro_151V", pesos o.ppr)]),
     ("taxableIncome_art152", pesos o.base), ("tax152", pesosT o.tax152),
     ("subsidioEmpleo", Json.mkObj [("months", j o.subsidyMonths), ("entitlement", pesos o.subsidy),

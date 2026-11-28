@@ -100,7 +100,7 @@ structure Rule where
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
-  monthlyEmployeeDue? : Json → Option Int := fun _ => none
+  monthlyEmployeeDue? : Json → Option (Int × Int) := fun _ => none
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -233,10 +233,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let due := if field == "wages" && !args.contains "--oecd" then r.monthlyEmployeeDue? h else none
     let charges := match due with
       | none => charges
-      | some premium => charges.map fun item =>
+      | some (premium, reduction) => charges.map fun item =>
         if item.oecd != .sscEmployee then item else
         let citation := item.statute ++ "; 589/1992 §§5,5d,6,7; 592/1992 §§2–4; 48/1997 §9(2): měsíční pojistné"
-        { item with due := premium, gross := premium, statute := citation }
+        let citation := if reduction > 0 then citation ++ "; 589/1992 §§7d(1),7e(1)–(3): sleva na pojistném zaměstnance" else citation
+        { item with due := premium - reduction, gross := premium, statute := citation }
     { st with g := g', out := st.out ++ charges }
   | .deduct =>
     match r.std with
@@ -434,7 +435,18 @@ def czCar (a : Json) : Int :=
   -- ZDP § 6 odst. 6: „za každý i započatý kalendářní měsíc poskytnutí vozidla“; no minimum without provision.
   max (1000 * months) (bp p (rate * months))
 
-private def ordinaryCarEmployeeDue? (household : Json) : Option Int := do
+private def carPensionFirstMonth? (adult : Json) : Option Nat := do
+  let claim ← (adult.getObjVal? "czEmployeePensionReduction").toOption
+  guard (["insuredEmployment", "fullOldAgePensionAtRetirementAgeAllYear", "provedToEmployer"].all
+    fun key => (claim.getObjVal? key).toOption == some (.bool true))
+  guard ((carMonths? adult) == some 12 &&
+    ["employeeShareBenefit", "employerHousingValue", "employerPensionContribution", "terminationPayment"].all
+      fun key => num adult key == 0)
+  let first ← (claim.getObjValD "firstClaimMonth").getNat?.toOption
+  guard (1 ≤ first && first ≤ 12)
+  return first
+
+private def ordinaryCarEmployeeDue? (household : Json) : Option (Int × Int) := do
   let [adult] := arr household "adults" | none
   let year := num household "year"
   guard (year == 2025 || year == 2026)
@@ -451,10 +463,17 @@ private def ordinaryCarEmployeeDue? (household : Json) : Option Int := do
   -- ZDP §6(6)(c): ordinary car “1 %” each supplied month; 589/1992 §§5d,6(1),7(3) round monthly, not in December.
   let monthlyHaler := max 100000 (Int.ofNat price)
   let params := CzTax26.yearP year
-  let social := (CzTax26.cappedMonthly params.eeSocialRate params.socialCeiling
-    (List.replicate months (CzTax26.cdiv monthlyHaler 100))).1
+  let monthlyBase := CzTax26.cdiv monthlyHaler 100
+  let social := (CzTax26.cappedMonthly params.eeSocialRate params.socialCeiling (List.replicate months monthlyBase)).1
   let health := CzTax26.cdiv (CzTax26.cdiv (monthlyHaler * CzTax26.healthRate) 1000000) CzTax26.healthEeDen
-  return social + Int.ofNat months * health
+  -- 589/1992 §§5d,7d(1),7e(1)–(3): „za kalendářní měsíc činí 6,5 %“, „zaokrouhluje na celé koruny směrem nahoru“.
+  let reduction := match carPensionFirstMonth? adult with
+    | none => 0
+    | some first =>
+      let elapsed := first - 1
+      let remaining := max 0 (params.socialCeiling - Int.ofNat elapsed * monthlyBase)
+      (CzTax26.cappedMonthly 650 remaining (List.replicate (12 - elapsed) monthlyBase)).1
+  return (social + Int.ofNat months * health, reduction)
 
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
@@ -505,7 +524,11 @@ open TaxKernel TaxKernel.Global Lean
 private def withCarNotice (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args input => model.unsupported args input ++
       (if input.entity == .household && (arr input.household.raw "adults").any (fun adult => (carMonths? adult).isNone) then
-        ["ZDP § 6 odst. 6: company car benefit requires a nonnegative price in CZK and 0–12 supplied months"] else []) }
+        ["ZDP § 6 odst. 6: company car benefit requires a nonnegative price in CZK and 0–12 supplied months"] else []) ++
+      (if input.entity == .household && (arr input.household.raw "adults").any (fun adult =>
+        has adult "czEmployeePensionReduction" && (args.contains "--oecd" || (carPensionFirstMonth? adult).isNone ||
+          (ordinaryCarEmployeeDue? input.household.raw).isNone)) then
+        ["589/1992 §§7d–7e: employee pension reduction requires documented full-year eligibility, insured employment, claim month 1–12 and the supported single-worker, full-year ordinary-car-only payroll"] else []) }
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapDated rules25 rules26 disp25 disp26 d

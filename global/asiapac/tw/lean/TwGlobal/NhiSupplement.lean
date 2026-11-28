@@ -85,7 +85,7 @@ def cashDividendEligible (g : CanonGlobal) : Bool :=
     (payment.getObjValAs? Bool "includedInInsuredBase").toOption == some false &&
     amount payment "grossAmount" >= 0
 
-def cashDividendBase (gross : Int) : Int :=
+def individualPaymentBase (gross : Int) : Int :=
   if gross < 20000 then 0 else min gross 10000000 -- 扣取及繳納補充保險費辦法第4條：「單次給付金額達新臺幣二萬元」；「單次給付金額逾新臺幣一千萬元之部分」。
 
 def cashDividendFamily : Family :=
@@ -93,7 +93,7 @@ def cashDividendFamily : Family :=
     run := fun _ g _ =>
       if !cashDividendEligible g then [] else
       [charge .sscEmployee "全民健康保險 (supplementary premium on cash dividend)"
-        (amount (cashDividendDeclaration g) "grossAmount") cashDividendBase
+        (amount (cashDividendDeclaration g) "grossAmount") individualPaymentBase
         (fun base => divR .halfUp (base * rate g) BP) (event := "cash dividend payment")
         (level := .social)
         (statute := "全民健康保險法第31條第1項第4款、第33條；全民健康保險扣取及繳納補充保險費辦法第4、7條；全民健康保險法施行細則第52條。2025/2026: 2.11%." )] }
@@ -102,10 +102,36 @@ def cashDividendNotes (g : CanonGlobal) : List String :=
   if cashDividendDeclaration g == .null || cashDividendEligible g then [] else
   ["Individual supplementary NHI: cash dividend payment not assessed. Supply supported year, category 6 coverage, exemption and insured-base facts, and one domestic corporate cash-only distribution for a single record date with its gross amount."]
 
+def bankInterestDeclaration (g : CanonGlobal) : Json :=
+  (g.raw.getObjVal? "twNhiBankInterestPayment").toOption.getD .null
+
+def bankInterestEligible (g : CanonGlobal) : Bool :=
+  let payment := bankInterestDeclaration g
+  g.entity == .household && (g.year == 2025 || g.year == 2026) &&
+    boolField payment "insuredInArticle31Category" && -- 全民健康保險法第31條第1項：「第一類至第四類及第六類保險對象」。
+    boolField payment "noIndividualPremiumExemption" &&
+    boolField payment "domesticBankDepositInterest" && boolField payment "singlePayment" &&
+    amount payment "grossAmount" >= 0
+
+def bankInterestFamily : Family :=
+  { name := "2100 supplementary NHI on bank deposit interest", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if !bankInterestEligible g then [] else
+      [charge .sscEmployee "全民健康保險 (supplementary premium on bank deposit interest)"
+        (amount (bankInterestDeclaration g) "grossAmount") individualPaymentBase
+        (fun base => divR .halfUp (base * rate g) BP) (event := "bank deposit interest payment")
+        (level := .social)
+        (statute := "全民健康保險法第31條第1項第5款、第33條；全民健康保險扣取及繳納補充保險費辦法第3、4條；全民健康保險法施行細則第52條。2025/2026: 2.11%.")] }
+
+def bankInterestNotes (g : CanonGlobal) : List String :=
+  if bankInterestDeclaration g == .null || bankInterestEligible g then [] else
+  ["Individual supplementary NHI: bank deposit interest payment not assessed. Declare one domestic bank interest payment, its gross amount, coverage in category 1–4 or 6 at payment and no applicable exemption."]
+
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
-    families := m.families ++ [family, cashDividendFamily]
-    unsupported := fun args g => (m.unsupported args g).map (existingNote g) ++ notes g ++ cashDividendNotes g }
+    families := m.families ++ [family, cashDividendFamily, bankInterestFamily]
+    unsupported := fun args g =>
+      (m.unsupported args g).map (existingNote g) ++ notes g ++ cashDividendNotes g ++ bankInterestNotes g }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
