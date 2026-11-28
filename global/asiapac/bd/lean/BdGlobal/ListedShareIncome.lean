@@ -1,4 +1,5 @@
 import BdGlobal.HouseholdConcepts
+import BdTax.Basic
 
 /-!
 Bangladesh, national individual income tax: ITA2023 Sixth Schedule Part1(36).
@@ -24,9 +25,9 @@ from capitalGains before existing personal-income computation. Other income
 and its tax remain. The recipient-record branch also represents one or two
 actual resident owners: annual net gains and express security/role facts are
 recorded per owner, all capital income reconciled, and the limit tested per owner.
-Above-limit, fund-unit, mixed, incomplete or special cases retain their arithmetic.
-This does not decide the excess mechanism, apply a new capital-gain rate, or
-compute a capital-loss balance.
+Above-limit ordinary listed-company recipient gains use SeventhSchedule1(b)
+in BdTax.Basic and Y2026.Pit. Fund-unit, incomplete or special cases retain
+their arithmetic; no capital-loss balance is computed here.
 -/
 namespace BdGlobal.ListedShareIncome
 open TaxKernel TaxKernel.Global Lean
@@ -87,6 +88,7 @@ def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous => f.run args (adjustGlobal g) previous }
 def diagnostics (g : CanonGlobal) : List String :=
   let c := g.household
+  if sumInts (BdTax.classifiedListedGains c) > 0 then [] else
   if BdGlobal.HouseholdConcepts.has c.raw "bdListedShareGains" then
     if recipientExcludedAmount c > 0 then [] else
     ["BD SixthScheduleI(36): recipient records require all capital income to reconcile to identified residents' annual net listed-company share gains, explicit sponsor/director/placement exclusions and each recipient within50lakh. Mixed, incomplete, inconsistent or above-limit records require separate treatment."]

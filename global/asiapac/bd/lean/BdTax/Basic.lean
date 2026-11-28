@@ -209,6 +209,51 @@ def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
       divR .halfUp (3 * gross) 4 -- s38(1)(e): gross less the fully spent25% allowance.
     else gross)
 
+/-- ITA2023 SeventhSchedule1(b), national, income years2025-26/2026-27:
+"তালিকাভুক্ত কোম্পানির সিকিউরিটিজ লেনদেন হইতে অর্জিত মূলধনি আয়ের উপর
+১৫% (পনেরো শতাংশ)". Official Bengali27Aug2026 PDFp55, raw SHA256
+76e80c2dc0b0eb08938a464df97eb3eed7ddbfde011dd53b465a7c8277f3f95a;
+English16Oct2025 PDFp279, SHA256
+c3b3dc1e2a53d864f2763b4473c2b4a4dde75de12f2ada9d538f31ddeaeb7d51.
+Source URLs, dates and conditions: ownbd/SOURCE_LISTED_RATE_20261128.md.
+Reconcile ordinary resident owners' annual fiscal gains before separating them
+from regular income. All holdings here satisfy SixthScheduleI(36) role conditions.
+Mixed, unclassified or incomplete capital income retains the existing treatment.
+The older verified single-recipient input is accepted only with one adult. -/
+def classifiedListedGains (c : Canon) : List Int :=
+  let rs := (arrField c.raw "bdListedShareGains").toList
+  let valid := fun r =>
+    let p := intField r "person" (-1)
+    p >= 0 && p < Int.ofNat c.adults.length &&
+    intField r "annualNetGain" (-1) >= 0 &&
+    boolField r "resident" false && boolField r "listedCompanyShares" false &&
+    !boolField r "sponsor" true && !boolField r "director" true &&
+    !boolField r "placement" true
+  if !([2025,2026].contains c.year) || c.capitalGains <= 0 ||
+      c.adults.isEmpty || c.adults.length > 2 then [] else
+  if (c.raw.getObjVal? "bdListedShareGains").isOk then
+    if rs.isEmpty || !(rs.all valid) ||
+        sumInts (rs.map fun r => intField r "annualNetGain" (-1)) != c.capitalGains then [] else
+    (List.range c.adults.length).map fun i =>
+      sumInts ((rs.filter fun r => intField r "person" (-1) == Int.ofNat i).map
+        fun r => intField r "annualNetGain" (-1))
+  else
+    let fs := ["bdListedGainPerson36Verified", "bdListedGainSecurities36Verified",
+      "bdListedGainRoles36Verified", "bdListedGainFiscalAmountVerified",
+      "bdListedGainAnnualAggregateVerified", "bdListedGainOnlyCapitalIncomeVerified",
+      "bdListedGainIncludedInCapitalGains", "bdListedGainNoPriorExemption",
+      "bdListedGainOrdinaryLiabilityVerified"]
+    if c.adults.length == 1 && fs.all (fun k => boolField c.raw k false) &&
+        intField c.raw "bdListedGainAnnualAmount" (-1) == c.capitalGains then
+      [c.capitalGains] else []
+
+/-- SixthScheduleI(36): "অনধিক ৫০ (পঞ্চাশ) লক্ষ টাকার কোনো মূলধনি আয়".
+Tk5000000 is the limit on each eligible recipient's annual gain, both years;
+an annual gain above that limit is taxable under SeventhSchedule1(b). -/
+def taxableListedGain (c : Canon) (i : Nat) : Int :=
+  let gain := ((classifiedListedGains c)[i]?).getD 0
+  if gain <= 5000000 then 0 else gain
+
 /-- FA2026s158(b)/ITA SeventhSchedule2(a):
 "স্বাভাবিক ব্যক্তি কর্তৃক অর্জিত লভ্যাংশের উপর ১৫% (পনেরো শতাংশ)".
 FA2026s160(1)-(2) governs annual assessment from AY2026-27 (income key2025);
@@ -227,8 +272,10 @@ def person (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) :
   let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other +
     receivedGiftIncome c i + receivedResidentialRent c i -- ITA2023 ss66(d),38(1)(e),39(1)
   let dividend := pos dividend
-  let ti := regularTi + dividend
-  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP -- SeventhSchedule2(a): ১৫%
+  let listedGain := taxableListedGain c i -- SeventhSchedule1(b), SixthScheduleI(36).
+  let ti := regularTi + dividend + listedGain
+  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP +
+    divR .halfUp (1500 * listedGain) BP -- SeventhSchedule1(b)/2(a): ১৫% each.
   let reb := min t (rebate regularTi investment) -- ITA2023s78: reduced-rate income excluded
   let afterReb := t - reb
   let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
@@ -241,14 +288,15 @@ def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person c i a (share (c.interest + c.rentalIncome + pos c.capitalGains) i)
+    person c i a (share (c.interest + c.rentalIncome + pos c.capitalGains -
+      sumInts (classifiedListedGains c)) i)
       (if i = 0 then c.pensionContributions else 0) (share c.dividends i)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "BD" "BDT" (s (·.tax))
     (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
-    (unsupported := ["interest, rent and gains use regular rates; natural-person dividends use SeventhSchedule2(a)15%; separate capital-gain rates (Seventh Schedule), rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
+    (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)
