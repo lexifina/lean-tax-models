@@ -53,10 +53,13 @@ Art. 342(1) gives the deductions to the individual ("Физическое лиц
 So the 14 MRP a month (art. 346(1)(1), at most 168 MRP) is set once against the person's wages and IP income together,
 in the order of art. 342(5) (OPV, VOSMS, standard, large family). Before, the first tenge of wages brought the whole
 660 576 and a person with IP income only got none. -/
-def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : Int := 0) : Int × Int × Int :=
+def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : Int := 0) (rawAdult : Lean.Json := .null) (retirementRules : Bool := true) : Int × Int × Int :=
   let w := pos a.wages
-  let opv := pct opvRate (min w opvCapYear)
-  let vosms := pct vosmsRate (min w vosmsCapYear)
+  -- Social Code art.248(3)(1): persons at art.207(1) retirement age are exempt.
+  let opv := if !retirementRules || OwnSocial.retirementAge? a rawAdult == some false then
+    pct opvRate (min w opvCapYear) else 0
+  -- OSMS arts.26(1)(7),28(7)(1): “получатели пенсионных выплат”.
+  let vosms := if retirementRules && a.pension > 0 then 0 else pct vosmsRate (min w vosmsCapYear)
   let lf := if large then largeFamilyYear else 0
   -- TC2025 arts.356(1),(1-1),357(1): “уменьшается на 90 процентов”,
   -- accrued employee income at most “25-кратный размер” MRP3,932/month.
@@ -73,9 +76,9 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : In
     else sched.tax Rule.unitHalfUp base
   (tax, opv + vosms, base)
 
-def out (c : Canon) : Out :=
+def out (c : Canon) (retirementRules : Bool := false) : Out :=
   let large := c.childrenUnder 18 ≥ 4
-  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i) (OwnSocial.pensionFor c a i)
+  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i) (OwnSocial.pensionFor c a i) (OwnSocial.adultRaw c i) retirementRules
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let divTax := pct rate (pos (c.dividends - divExempt))
@@ -85,14 +88,14 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "10 % (TC art. 320); base less OPV 10 % and VOSMS 2 % and 14 MRP a month (art. 342, 346); employee taxable income reduced 90 % at accrued pay <=25 MRP/month (art.356(1-1),357(1)); MRP 3 932, MZP 85 000 (budget law 2025 art. 9)"])
-    (unsupported := OwnSocial.notes c ++ (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
-      ["salary withholding uses twelve equal monthly payments; uneven payroll months, pension-age OPV and the standard deduction at a second employer not modelled",
-       "self-employment taxed at 10 % on the given profit; ordinary IP medical payment deducted; special regimes and chosen own pension base not modelled",
+    (unsupported := (if retirementRules then OwnSocial.employeeNotes c else []) ++ OwnSocial.notes c ++ (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
+      [(if retirementRules then "global/2.0: retirement-age OPV and pension-recipient medical exemptions modelled; twelve equal monthly salary payments, one employer" else "legacy salary contract: pension-age OPV and pension-recipient medical exemptions unsupported; twelve equal monthly salary payments, one employer"),
+       "self-employment taxed at 10 % on the given profit; ordinary IP medical payment deducted; special regimes not modelled; own pension requires independently declared contribution income",
        "interest assumed bank-deposit interest: excluded (art. 341(1)(2))",
        "pensions assumed age pensions: excluded (art. 341(1)(27))",
        "texts read, archived copy copies of adilet.zan.kz (the site serves scripts only)"])
 
-def country : Country := { code := "KZ", name := "Kazakhstan (IIT + OPV + VOSMS)", currency := "KZT", year := "2025", compute := out }
+def country : Country := { code := "KZ", name := "Kazakhstan (IIT + OPV + VOSMS)", currency := "KZT", year := "2025", compute := fun c => out c false }
 
 theorem sched_progressive : sched.progressive = true := by decide
 

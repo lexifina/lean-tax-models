@@ -20,10 +20,13 @@ def basicYear : Int := min (12 * 30 * mrp) (360 * mrp)
 /-- art. 363 (3): dividends 5 % to 230 000 MRP, 15 % above. -/
 def divSched : Schedule := Schedule.ofList [(0, 500), (230000 * mrp, 1500)]
 
-def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) : Int × Int × Int :=
+def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) (rawAdult : Lean.Json := .null) (retirementRules : Bool := true) : Int × Int × Int :=
   let w := pos a.wages
-  let opv := KzTax.pct KzTax.opvRate (min w KzTax.opvCapYear)
-  let vosms := KzTax.pct KzTax.vosmsRate (min w KzTax.vosmsCapYear)
+  -- Social Code art.248(3)(1): persons at art.207(1) retirement age are exempt.
+  let opv := if !retirementRules || KzTax.OwnSocial.retirementAge? a rawAdult == some false then
+    KzTax.pct KzTax.opvRate (min w KzTax.opvCapYear) else 0
+  -- OSMS arts.26(1)(7),28(7)(1): “получатели пенсионных выплат”.
+  let vosms := if retirementRules && a.pension > 0 then 0 else KzTax.pct KzTax.vosmsRate (min w KzTax.vosmsCapYear)
   -- TC2026 art.439(1): employee income minus art.400 exclusions and art.401 deductions;
   -- the former TC2017 art.356(1-1) 90 % employee-income reduction is absent.
   -- TC2025arts401(2)(2),402(1): own OPV is a self-assessed social-payment deduction.
@@ -34,7 +37,7 @@ def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) : Int �
 
 def out26 (c : Canon) : Out :=
   let large := c.childrenUnder 18 ≥ 4
-  let rows := c.adults.zipIdx.map fun (a, i) => adultRow a (KzTax.OwnSocial.medicalFor c a i) (KzTax.OwnSocial.pensionFor c a i)
+  let rows := c.adults.zipIdx.map fun (a, i) => adultRow a (KzTax.OwnSocial.medicalFor c a i) (KzTax.OwnSocial.pensionFor c a i) (KzTax.OwnSocial.adultRaw c i)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let divTax := divSched.tax Rule.unitHalfUp (pos c.dividends)
@@ -44,9 +47,9 @@ def out26 (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "2026: 10 % to 8 500 MRP, 15 % above (Tax Code 2025 art. 363); base less OPV 10 %, VOSMS 2 % and the basic deduction 30 MRP a month (art. 403); dividends 5 % / 15 %; MRP 4 325, MZP 85 000 (budget law 2026 art. 7)"])
-    (unsupported := KzTax.OwnSocial.notes c ++ (if large then ["2026: large-family deduction not found in Tax Code 2025 art. 404 as read: not applied"] else []) ++
-      ["OPV for people of pension age and the deduction at a second employer not modelled (one employer, under pension age)",
-       "self-employment taxed on the scale on the given profit; ordinary IP medical payment deducted; private practice (9 %), special regimes and chosen own pension base not modelled",
+    (unsupported := KzTax.OwnSocial.employeeNotes c ++ KzTax.OwnSocial.notes c ++ (if large then ["2026: large-family deduction not found in Tax Code 2025 art. 404 as read: not applied"] else []) ++
+      ["retirement-age OPV and pension-recipient medical exemptions modelled; deduction at a second employer not modelled",
+       "self-employment taxed on the scale on the given profit; ordinary IP medical payment deducted; private practice (9 %), special regimes not modelled; own pension requires independently declared contribution income",
        "interest assumed bank-deposit interest: excluded",
        "pensions assumed age pensions: excluded",
        "2026: OPV and VOSMS rates and caps not re-read (2025 kept); dividend exemptions not read (none applied); rent and gains taxed at 10 % (first band, not aggregated)"])

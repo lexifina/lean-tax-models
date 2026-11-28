@@ -20,9 +20,10 @@ def model : GlobalModel :=
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
     unsupported := fun args g => Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Consumption.unsupported args g ++ Customs.unsupported args g ++ Other.unsupported args g }
 
-/-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
+/-- Global PIT uses the retirement-aware household calculation (SC248(3), OSMS28(7)).
+The legacy salary contract remains separately available through KzTax.country. -/
 theorem model_pit (args : List String) (c : Canon) :
-    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (KzTax.country.computeWith args c).toJson :=
-  conservative_pit model KzTax.country (fun _ _ => rfl) (fun _ => rfl) args c
+    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (retirementCountry.computeWith args c).toJson :=
+  conservative_pit model retirementCountry (fun _ _ => rfl) (fun _ => rfl) args c
 
 end KzGlobal
