@@ -92,6 +92,35 @@ def ordinaryDebtRules : List StackRule :=
      statute := "LIRPF arts. 25.2(b), 46(a) and 49.1(a): transfer income on an unrelated issuer's debt; documented incidental costs",
      gainKinds := [.bonds], into := .interest }]
 
+private def onlyDebtFields (record : Lean.Json) (allowed : List String) : Bool :=
+  match record with
+  | .obj fields => fields.toList.all fun (key, _) => allowed.contains key
+  | _ => false
+
+def debtWithinMinimum? (global : CanonGlobal) (expense minimum : Int) : Option Charge := do
+  let hh := global.household.raw
+  let [adult] := (arrField hh "adults").toList | none
+  let [sale] := (arrField global.raw "disposals").toList | none
+  guard (global.entity == .household && onlyDebtFields global.raw ["schema", "country", "year", "entity", "household", "disposals", "id"] &&
+    onlyDebtFields hh ["id", "year", "adults", "married", "children", "interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
+    onlyDebtFields adult ["age", "wages", "pension", "selfEmployment", "taxResident"] &&
+    onlyDebtFields sale ["kind", "proceeds", "cost", "costs", "listed", "heldMonths", "acquiredYear"])
+  guard (hh.getObjValD "married" == Lean.Json.bool false && hh.getObjValD "children" == Lean.Json.arr #[] &&
+    (!(adult.getObjVal? "taxResident").isOk || adult.getObjValD "taxResident" == Lean.Json.bool true) &&
+    (adult.getObjValAs? Nat "age").toOption.any (fun age => 18 ≤ age && age < 65) &&
+    (sale.getObjValAs? String "kind").toOption == some "bonds")
+  let neutral := fun (record : Lean.Json) (key : String) => !(record.getObjVal? key).isOk || ESTax.optionalCentsField record key == some 0
+  guard (["pension", "selfEmployment"].all (neutral adult) &&
+    ["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all (neutral hh))
+  let wage ← ESTax.optionalCentsField adult "wages"
+  let proceeds ← (sale.getObjValAs? Int "proceeds").toOption
+  let cost ← (sale.getObjValAs? Int "cost").toOption
+  let fees ← (sale.getObjValAs? Int "costs").toOption
+  guard (wage ≥ 0 && cost > 0 && fees ≥ 0 && proceeds ≥ cost + fees &&
+    pos (wage - expense) + 100 * (proceeds - cost) ≤ minimum) -- Arts. 19.2(f), 25.2(b), 56.2: even the yield before incidental costs fits in the remaining minimum.
+  return flatCharge .pit "IRPF: rendimiento de la transmisión de valores de deuda" 0 (event := "disposal 1 (bonds)")
+    (statute := "LIRPF arts. 19.2(f), 25.2(b), 56.2, 57.1, 66 and 76; Madrid DLeg 1/2010 art. 2(a): even before relief for documented fees the ordinary resident's bases do not exceed either personal minimum")
+
 def ordinaryDebt? (global : CanonGlobal) : Option CanonGlobal := do
   let [sale] := global.disposals | none
   let [record] := (arrField global.raw "disposals").toList | none
@@ -115,6 +144,7 @@ def ordinaryDebt? (global : CanonGlobal) : Option CanonGlobal := do
 def family25 (m : GlobalModel) : Family :=
   let family := famOf m rules25
   { family with run := fun args global previous =>
+      if let some entry := debtWithinMinimum? global ESTax.otrosGastos (min ESTax.minContribuyente ESTax.yp2025.minContribuyenteMad) then [entry] else
       match ordinaryDebt? global with
       | some valued => (famOf m ordinaryDebtRules).run args valued previous
       | none => family.run args ((ordinaryProperty? global <|> quotedShares? global <|> unlistedShares? global).getD global) previous }

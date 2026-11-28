@@ -62,12 +62,14 @@ private def valuedRules26? (global : CanonGlobal) : Option (CanonGlobal × List 
 private def listedShareFamily26 : Family :=
   let family := EsGlobal.Cover.wrapFam 2026 (EsGlobal.F3Stack0.famOf savingsModel26 listedShareRules26)
   { family with run := fun args global previous =>
+      if let some entry := EsGlobal.F3Stack0.debtWithinMinimum? global ESTax26.otrosGastos (min ESTax26.minContribuyente ESTax26.yp2026.minContribuyenteMad) then [entry] else
       let global := (EsGlobal.F3Stack0.quotedShares? global).getD global -- LIRPF art. 37.1(a): value the lot before the gain/loss scope check.
       match valuedRules26? global with
       | some (valued, rules) => (EsGlobal.F3Stack0.famOf savingsModel26 rules).run args valued previous -- LIRPF art. 46(a),(b): capital income and gains enter distinct savings categories.
       | none => if listedShareScope26 args global then family.run args global previous else [] }
 
 private def listedShareNotes26 (args : List String) (global : CanonGlobal) : List String :=
+  if (EsGlobal.F3Stack0.debtWithinMinimum? global ESTax26.otrosGastos (min ESTax26.minContribuyente ESTax26.yp2026.minContribuyenteMad)).isSome then [] else
   let global := (EsGlobal.F3Stack0.quotedShares? global).getD global
   if let some (valued, rules) := valuedRules26? global then
     stackUnknown savingsModel26.pit savingsModel26.route rules args valued

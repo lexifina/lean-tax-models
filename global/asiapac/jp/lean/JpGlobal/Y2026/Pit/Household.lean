@@ -84,7 +84,7 @@ structure Household where
 
 structure Result where
   persons : List (PersonIn × PersonOut × SocialOut)
-  incomeTax : Int          -- 基準所得税額 + 15 % separate taxes
+  incomeTax : Int          -- declared national tax net of its reported surtax, plus separate income tax
   fukkoTotal : Int         -- 復興特別所得税
   localTax : Int           -- 住民税 所得割 + 均等割 + 森林環境税 + 利子割/配当割/株式等譲渡所得割
   employeeSocial : Int
@@ -208,9 +208,14 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
       fuyoYearY h.year (h.children.filter (fun c => decide (0 ≤ c.age ∧ c.age ≤ 18))).length s
         ((benefitRels.filter (·.fuyo)).map (·.age))
     else 0
+  -- 復興財源確保法24条2項「これらの確定金額の合計額」「百円未満…切り捨てる」: settle each person's declared taxes together.
+  -- For the contract split, retain the accrued surtax up to the payable amount; separate withholding is not settled again.
+  let settled := !h.oecd && (h.year == 2025 || h.year == 2026)
+  let declaredSurtax := sumO (fun person => if settled then min person.fukko person.national else person.fukko)
+  let declaredTotal := sumO (fun person => if settled then person.national else person.kijun + person.minTax + person.fukko)
   { persons := triples,
-    incomeTax := sumO (·.kijun) + sumO (·.minTax) + sepN,
-    fukkoTotal := sumO (·.fukko) + sepF,
+    incomeTax := declaredTotal - declaredSurtax + sepN,
+    fukkoTotal := declaredSurtax + sepF,
     localTax := sumO (fun o => if h.oecd then o.loc.oecdTotal else o.loc.total) + sepLocal,
     employeeSocial := socials.foldl (fun acc s => acc + s.total) 0,
     benefits := teateYearY h.year (h.children.map (·.age)) (teateShotoku outs top) (teateDeps h outs top) + fuyo,
