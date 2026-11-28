@@ -118,9 +118,7 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-/-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, dividend, rent) are the household's
-aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
-was taxed 0 on them). -/
+/-- Add selected `incomes[]` records to the household aggregates for the income tax. -/
 def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
@@ -131,7 +129,27 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- ITA 2007 s. 18 and ITTOIA 2005 ss. 369–370: the capital-income family charges itemized interest once.
+Later income and gains use the household including that interest, without adding that charge to baseline PIT. -/
+def itemizedInterest (g : CanonGlobal) : Bool :=
+  g.entity != .company && (g.year == 2025 || g.year == 2026) && g.incomes.any (·.kind == .interest)
+
+def interestContext (g : CanonGlobal) : CanonGlobal :=
+  if !itemizedInterest g then g else
+  let household := foldRecords [.interest] g g.household
+  let records := (arrField g.raw "incomes").filter (fun row => (parseIncome row).kind != .interest)
+  let raw := g.raw.setObjVal! "incomes" (.arr records)
+  let raw := if (raw.getObjVal? "household").isOk then raw.setObjVal! "household" household.raw else raw
+  { g with household, incomes := g.incomes.filter (·.kind != .interest), raw }
+
+def withInterestContext (f : Family) : Family :=
+  if f.name == "1100 capital income (incomes[] records, stacked on the 1.x model)" then f
+  else { f with run := fun args g prev => f.run args (interestContext g) prev }
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => foldRecords (if itemizedInterest g then [.dividend, .rent] else [.interest, .dividend, .rent]) g (m.route g),
+    families := (m.families.map (wrapCit m)).map withInterestContext ++ [family m] }
 
 -- base: UkGlobal.Cover.dated
 def before : DatedModel := UkGlobal.Cover.dated
