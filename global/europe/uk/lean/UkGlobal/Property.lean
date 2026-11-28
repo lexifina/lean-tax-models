@@ -240,7 +240,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- LGFA 1992 ss. 1(2)(a), 30(1)-(2),(10)-(11): MHCLG 2025-26 Table 9 area Band D (Common Council £1,274.07, Isles of Scilly £1,950.03)
 #guard councilTax 88000 "E09000001" 2025 == 1274
 #guard councilTax 88000 "E06000053" 2025 == 1950
-#guard councilTax 88000 "E09000007" 2025 == 1616
+#guard councilTax 88000 "E09000007" 2025 == 2106 -- Camden: CTR1 2025-26 Line 17 GBP 2106.69; LGFA 1992 s. 30(2)
 #guard councilTax 88000 "E09000033" 2025 == 1019
 #guard scottishBand 27000 == 0
 #guard scottishBand 27001 == 1
