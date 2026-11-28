@@ -18,7 +18,8 @@ open TaxKernel TaxKernel.Global
 
 private def eligible (g : CanonGlobal) : Bool :=
   if g.entity == .company then false else
-  let h := { CzTax26R.parseHousehold g.household.raw with year := 2026 }
+  let base := CzTax26R.parseHousehold g.household.raw
+  let h := { base with year := 2026 }
   match h.adults with
   | [a] =>
     let avg := (CzTax26.yearP 2026).avgWage
@@ -28,9 +29,8 @@ private def eligible (g : CanonGlobal) : Bool :=
   | _ => false
 
 private def amount (args : List String) (g : CanonGlobal) : Int :=
-  let h := { CzTax26R.parseHousehold g.household.raw with year := 2026,
-    oecd := args.contains "--oecd", june30 := args.contains "--june30",
-    noSkolkovne := args.contains "--no-skolkovne" }
+  let base := CzTax26R.parseHousehold g.household.raw
+  let h := { base with year := 2026, oecd := args.contains "--oecd", june30 := args.contains "--june30", noSkolkovne := args.contains "--no-skolkovne" }
   (((CzTax26.compute h).persons.head?).map (·.social)).getD 0
 
 private def charges (args : List String) (g : CanonGlobal) : List Charge :=

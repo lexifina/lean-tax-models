@@ -339,6 +339,7 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E06000033", 215465), -- Southend-on-Sea: CTR1 Line 17 GBP 2154.65
   ("E06000034", 214506), -- Thurrock: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2145.06 including major precepts; no local precept
   ("E06000038", 248711), -- Reading: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2487.11 including major precepts; no local precept
+  ("E06000044", 218092), -- Portsmouth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2180.92 including major precepts; no local precept
   ("E06000045", 226644), -- Southampton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2266.44 including major precepts; no local precept
   ("E06000049", 233261), -- Cheshire East: CTR1 Line 17 GBP 2332.61
   ("E06000050", 239203), -- Cheshire West and Chester: CTR1 Line 17 GBP 2392.03
@@ -360,6 +361,8 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E07000076", 217846), -- Tendring: CTR1 Line 17 GBP 2178.46
   ("E07000081", 224616), -- Gloucester: CTR1 Line 17 GBP 2246.16
   ("E07000084", 214787), -- Basingstoke and Deane: CTR1 Line 17 GBP 2147.87
+  ("E07000088", 223614), -- Gosport: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2236.14 including major precepts; no local precept
+  ("E07000090", 221289), -- Havant: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2212.89 including major precepts; no local precept
   ("E07000095", 219811), -- Broxbourne: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2198.11 including major precepts; no local precept
   ("E07000107", 228055), -- Dartford: CTR1 Line 17 GBP 2280.55
   ("E07000118", 234285), -- Chorley: CTR1 Line 17 GBP 2342.85
@@ -369,6 +372,7 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E07000133", 235068), -- Melton: CTR1 Line 17 GBP 2350.68
   ("E07000134", 233810), -- North West Leicestershire: CTR1 Line 17 GBP 2338.10
   ("E07000135", 233002), -- Oadby and Wigston: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2330.02 including major precepts; no local precept
+  ("E07000138", 226098), -- Lincoln: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2260.98 including major precepts; no local precept
   ("E07000140", 220531), -- South Holland: CTR1 Line 17 GBP 2205.31
   ("E07000141", 218695), -- South Kesteven: CTR1 Line 17 GBP 2186.95
   ("E07000142", 227977), -- West Lindsey: CTR1 Line 17 GBP 2279.77
@@ -377,11 +381,13 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E07000208", 241684), -- Epsom and Ewell: CTR1 Line 17 GBP 2416.84
   ("E07000212", 238006), -- Runnymede: CTR1 Line 17 GBP 2380.06
   ("E07000214", 246786), -- Surrey Heath: CTR1 Line 17 GBP 2467.86
+  ("E07000219", 239813), -- Nuneaton and Bedworth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2398.13 including major precepts; no local precept
   ("E07000221", 237991), -- Stratford-on-Avon: CTR1 Line 17 GBP 2379.91
   ("E07000226", 230649), -- Crawley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2306.49 including major precepts; no local precept
   ("E07000229", 234312), -- Worthing: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2343.12 including major precepts; no local precept
   ("E07000235", 228082), -- Malvern Hills: CTR1 Line 17 GBP 2280.82
   ("E07000238", 220098), -- Wychavon: CTR1 Line 17 GBP 2200.98
+  ("E08000002", 241458), -- Bury: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2414.58 including major precepts; no local precept
   ("E08000005", 245809), -- Rochdale: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2458.09 including major precepts; no local precept
   ("E08000006", 245202), -- Salford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2452.02 including major precepts; no local precept
   ("E08000007", 247531), -- Stockport: CTR1 Line 17 GBP 2475.31
@@ -390,6 +396,7 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E08000013", 228853), -- St Helens: CTR1 Line 17 GBP 2288.53
   ("E08000015", 238166), -- Wirral: CTR1 Line 17 GBP 2381.66
   ("E08000018", 228326), -- Rotherham: CTR1 Line 17 GBP 2283.26
+  ("E08000022", 233645), -- North Tyneside: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2336.45 including major precepts; no local precept
   ("E08000027", 203857), -- Dudley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2038.57 including major precepts; no local precept
   ("E08000028", 213345), -- Sandwell: CTR1 Line 17 GBP 2133.45
   ("E08000029", 208781), -- Solihull: CTR1 Line 17 GBP 2087.81
@@ -402,13 +409,19 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E09000004", 225803), -- Bexley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2258.03 including major precepts; no local precept
   ("E09000005", 213315), -- Brent: CTR1 Line 17 GBP 2133.15
   ("E09000009", 204102), -- Ealing: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2041.02 including major precepts; no local precept
+  ("E09000015", 239586), -- Harrow: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2395.86 including major precepts; no local precept
   ("E09000016", 231355), -- Havering: CTR1 Line 17 GBP 2313.55
   ("E09000017", 195238), -- Hillingdon: CTR1 Line 17 GBP 1952.38
+  ("E09000018", 208582), -- Hounslow: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2085.82 including major precepts; no local precept
+  ("E09000020", 159159), -- Kensington and Chelsea: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1591.59 including major precepts; no local precept
+  ("E09000021", 248934), -- Kingston upon Thames: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2489.34 including major precepts; no local precept
   ("E09000022", 195395), -- Lambeth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1953.95 including major precepts; no local precept
   ("E09000023", 213513), -- Lewisham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2135.13 including major precepts; no local precept
   ("E09000026", 218967), -- Redbridge: CTR1 Line 17 GBP 2189.67
+  ("E09000027", 237207), -- Richmond upon Thames: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2372.07 including major precepts; no local precept
   ("E09000029", 226972), -- Sutton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2269.72 including major precepts; no local precept
   ("E09000030", 175457), -- Tower Hamlets: CTR1 Line 17 GBP 1754.57
+  ("E09000032", 99775), -- Wandsworth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 997.75 including major precepts; no local precept
   ("E09000033", 101900) -- Westminster: CTR1 Line 17 GBP 1019.00
 ]
 
