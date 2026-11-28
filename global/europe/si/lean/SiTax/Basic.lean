@@ -39,6 +39,8 @@ structure Person where
   ozpVdDirectBudget : Bool := false
   /-- Actual full-year dependent-spouse status; absent uses the stationary profile. -/
   spouseStatus : Option Bool := none
+  /-- Actual full employment months for ZDoh-2 113(6); -1 is the stationary profile. -/
+  youngMonths : Int := -1
   /-- capital income shares (cents): interest, dividends, gains, rent -/
   interest : Int := 0
   dividends : Int := 0
@@ -227,7 +229,17 @@ def pensionBase (p : Person) : Int := pos (p.pension - pensionLTC p)
 
 def generalAllowance (p : Person) : Int := (yp p.year).generalTaper.amount (skupniDohodek p)
 def ageAllowance (p : Person) : Int := if p.age ≥ 70 then (yp p.year).age70 else 0
-def youngAllowance (p : Person) : Int := if p.age ≤ 29 ∧ p.wages > 0 then (yp p.year).young else 0
+/-- national Slovenia, 2023-2026; ZDoh-2 113. člen (6):
+"vključno z letom, v katerem dopolni 29 let starosti";
+"sorazmerno glede na število mesecev delovnega razmerja ... vsak polni mesec zaposlitve".
+An explicit siYoungWorkerFullMonths supplies actual full months, including zero for paid arrears.
+Absent/invalid months retain the stationary 12-month profile. No employment period is inferred.
+Source copies/URLs/version dates/hashes and indexed 2025/2026 amounts-/
+def youngAllowance (p : Person) : Int :=
+  if p.age ≤ 29 ∧ p.wages > 0 then
+    let months := if 0 ≤ p.youngMonths ∧ p.youngMonths ≤ 12 then p.youngMonths else 12
+    divR .halfUp ((yp p.year).young * months) 12
+  else 0
 def ownAllowances (p : Person) : Int := generalAllowance p + ageAllowance p + youngAllowance p
 
 /-- Base before dependants' allowances. -/
@@ -335,6 +347,7 @@ def persons (c : Canon) : List Person :=
       spouseStatus := (match r.getObjVal? "siSpouseDependentStatusAllYear" with
         | .ok (.bool b) => some b
         | _ => none),
+      youngMonths := jInt r "siYoungWorkerFullMonths" (-1),
       empShare := jInt r "siEmploymentShare" (-1),
       seActive := jBool r "siSelfEmploymentActive" false,
       seShare := jInt r "siSelfEmploymentShare" (-1),
