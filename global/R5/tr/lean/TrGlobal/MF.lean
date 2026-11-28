@@ -1085,11 +1085,12 @@ def independentWorkerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :
       boolField facts "sgkArticle6NContinuingOldAgePension"
     let event := s!"adult {index + 1}"
     if months == 0 && relief == 0 then
-      if 0 < adult.selfEmployment ∧ adult.wages ≤ 0 ∧ ¬continuingOldAgePension then
+      -- 5510 art. 4(1)(b), 80(2)(a): the floor applies to an active proprietor whatever the sign of the reported profit
+      if adult.selfEmployment ≠ 0 ∧ adult.wages ≤ 0 ∧ ¬continuingOldAgePension then
         some (flatCharge .sscSelf "4/1-b sigortalı primi (Bağ-Kur, alt sınır)"
           (if m.year == "2026" then 121881 else 92840) (event := event) (level := .social)
           (statute := "5510 arts. 80–82: estimated full-year minimum with art. 81(j) relief")
-          (base := pos adult.selfEmployment))
+          (base := if 0 < adult.selfEmployment then pos adult.selfEmployment else TrTax.toTL (12 * floor)))
       else none
     else if independentFloorValid adult.wages months relief then
       let premium := (months - relief) * monthly rate + relief * monthly (rate - 500)
