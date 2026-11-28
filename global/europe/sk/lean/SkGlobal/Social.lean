@@ -58,6 +58,35 @@ def employerMonthlyBases (g : CanonGlobal) (i : Nat) (wages : Int) : Option (Lis
   if bases.length == 12 && bases.all (fun b => decide (0 ≤ b)) && sumInts bases == pos wages
   then some bases else none
 
+/-- Actual monthly ordinary employer bases in integer eurocents, with legacy wholeEUR input
+converted exactly. ZSP461/2003§129(2), versions2025-01-01/2026-01-01:
+"Jednotlivé sumy poistného ... sa zaokrúhľujú na najbližší eurocent nadol."
+ZZP580/2004§16(1), both versions: "Preddavok na poistné sa zaokrúhľuje na najbližší
+eurocent nadol." Exact monthly bases are facts, not inferred from annual wages. Ordinary
+insured-class/full-month conditions of employerMonthlyBases still apply. Sources/URLs/raw
+hashes: ownsk/employer-cent-law.json; social2025 1470697a24884dabe163fa0b9ef8dbd0a2f9f373763b6cd9056abca80f1550e3,
+social2026 832f78ea2a48a62cc92cc06faec53d0d1c82c7485644e92bdfbd154e40036f8d;
+health2025 773ac81d2c59a7ec2e8596141e437945b244edecd7a67b0d5b8e3b17551f6821,
+health2026 eab1c41eac892a6cf1d0d838afdee01d3d625145558ef874d18f13fdc99ce9d0. -/
+def employerMonthlyBasesCents (g : CanonGlobal) (i : Nat) (wages : Int) : Option (List Int) := do
+  let a ← ((arrField g.household.raw "adults").toList)[i]?
+  match a.getObjVal? "skEmployerMonthlyBasesCents" with
+  | .ok (.arr ds) =>
+    let bases ← ds.toList.mapM fun v => match v with
+      | .num n => if v == Lean.toJson (numToInt n) then some (numToInt n) else none
+      | _ => none
+    if bases.length == 12 && bases.all (fun b => decide (0 ≤ b)) &&
+        sumInts bases == 100 * pos wages then some bases else none
+  | .ok _ => none
+  | .error _ => (employerMonthlyBases g i wages).map (fun ds => ds.map (fun b => 100 * b))
+
+/-- ZSP§129(2)/§138 and ZZP§16(1): each monthly premium/advance down to cents;
+use cent-valued bases directly, statutory social cap in cents, uncapped accident/health. -/
+def employerExactMonthlyCents (limit : Int) (rates : List (Contribution × Oecd × String))
+    (basesCents : List Int) : Int :=
+  sumInts (basesCents.map fun b => sumInts (rates.zipIdx.map fun ((c, _, _), i) =>
+    c.amount (if i == 3 || i == 8 then pos b else min (pos b) (100 * pos limit))))
+
 /-- ZSP461/2003§138(11)2025/§138(10)2026: employer monthly social maximum;
 "Vymeriavací základ ... na úrazové poistenie je neobmedzený". Health stays separate/uncapped.
 The established component list has accident at index3 and health at index8. §129(2): each
@@ -110,8 +139,8 @@ def employerRatesFor (g : CanonGlobal) (i : Nat)
 def employerAssessmentCents (g : CanonGlobal) (i : Nat) (wages : Int) : Int :=
   let rates := employerRatesFor g i contribs
   if g.year = 2025 then
-    match employerMonthlyBases g i wages with
-    | some ds => employerMonthlyCents employerMonthlyMaximum rates ds
+    match employerMonthlyBasesCents g i wages with
+    | some ds => employerExactMonthlyCents employerMonthlyMaximum rates ds
     | none => employerBoundCents employerMonthlyMaximum rates wages
   else employerAnnualCents wages
 
@@ -129,7 +158,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     charge .sscEmployer "Poistné zamestnávateľa (ročný súčet)" a.wages id
       (fun _ => divR .halfUp (employerAssessmentCents g i a.wages) 100)
       (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-      (statute := (if g.year = 2025 && (employerMonthlyBases g i a.wages).isSome then
+      (statute := (if g.year = 2025 && (employerMonthlyBasesCents g i a.wages).isSome then
         "ZSP461/2003§138(11),§129(2): actual ordinary monthly bases, published2025social maximum; accident/health uncapped; monthly components down to cents, annual wholeEUR display"
         else employerAnnualStatute) ++
         (if employerOldAgeAtYearStart g i then "; ZSP§128(4)2025/§128(3)2026,§19(3)(b): actual statutory old-age class, disability/unemployment not payable; support financing retained§136a" else ""))
@@ -157,9 +186,9 @@ def notes : List String := ["SK 2200/3000: Slov-Lex znenie účinné od 1.1.2025
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (g.household.adults.zipIdx).any (fun (a, i) => 0 < a.wages &&
-      (g.year != 2025 || (employerMonthlyBases g i a.wages).isNone)) ||
+      (g.year != 2025 || (employerMonthlyBasesCents g i a.wages).isNone)) ||
       (g.entity == .company && g.company.payroll > 0) then
-    ["Missing actual employer monthly bases: 2025/2026 household estimates are bounded by twelve statutory monthly amounts for each capped component; actual allocation still needs skEmployerMonthlyBases (twelve nonnegative actual bases agreeing with annual ordinary wages). Other years and company payroll retain the existing annual estimate. Supported monthly profile: one employer, ordinary non-disabled insured employee; already-awarded old-age/early-old-age category only when skStatutoryPensionAtYearStart records that actual full-year status, full covered months, no excluded days, special class or retrospective adjustments; company monthly employee allocation is not modelled. Accident and health remain uncapped."] else [])
+    ["Missing actual employer monthly bases: 2025/2026 household estimates are bounded by twelve statutory monthly amounts for each capped component; actual allocation still needs skEmployerMonthlyBases (wholeEUR) or skEmployerMonthlyBasesCents (integer eurocents), twelve nonnegative actual bases agreeing with annual ordinary wages. Other years and company payroll retain the existing annual estimate. Supported monthly profile: one employer, ordinary non-disabled insured employee; already-awarded old-age/early-old-age category only when skStatutoryPensionAtYearStart records that actual full-year status, full covered months, no excluded days, special class or retrospective adjustments; company monthly employee allocation is not modelled. Accident and health remain uncapped."] else [])
   ++ ["Employer pension class: skStatutoryPensionAtYearStart oldAge/earlyOldAge removes disability/unemployment premiums on actual already-awarded full-year statutory status; ordinary support financing remains. Annual pension amount/age alone does not establish that category. Other pension types, midyear changes, special insured classes and company pensioner payroll allocation are not modelled."]
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezg ods. 4 písm. c)) and cross-border insurance status not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees as an annual estimate; actual monthly employee bases and ceilings require further facts"] else [])
