@@ -349,7 +349,7 @@ def qbiDeduction (h : Household) (taxableBeforeQbi netCapGain : Int) (f : Facts 
     (roundDollar (20 * max 0 (taxableBeforeQbi - netCapGain)) 100))
   -- Y2026: 199A(i) (Pub. L. 119-21 70105(b); Rev. Proc. 2025-32 4.26): the greater of the deduction or $400 when the QBI of
   -- the active trades (the adapter's sole proprietorship) is at least $1,000
-  if 1000 ≤ h.qbi then max 400 d else d
+  if 1000 ≤ h.activeQbi.getD h.qbi then max 400 d else d -- IRC199A(i)(2)(A)-(B),2026: "active qualified trades or businesses"
 
 /-- §1(h)(3), (11): net capital gain (net long-term gain less net short-term loss) plus qualified dividends — the
 §199A(a)(2)(B) amount, which Form 8995 line 12 takes as qualified dividends plus net capital gain. -/

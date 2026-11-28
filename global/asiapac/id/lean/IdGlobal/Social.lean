@@ -68,7 +68,11 @@ def riskClassNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
       match IdTax.employerRiskClassInput g.household k with
-      | none => [s!"2200 BPJS JKK: adult {k + 1}: employerRiskClass is absent; PP 44/2015 sets no missing-class default; lowest-risk class I is assumed"]
+      | none =>
+          match g.household.raw.getObjVal? "idJkkRiskLevel" with
+          | .ok (.str level) => [s!"2200 BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
+          | .ok _ => [s!"2200 BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
+          | .error _ => [s!"2200 BPJS JKK: adult {k + 1}: employerRiskClass is absent; PP 44/2015 sets no missing-class default; lowest-risk class I is assumed"]
       | some cls => if (IdTax.employerJkkRateForClass cls).isSome then [] else
           [s!"2200 BPJS JKK: adult {k + 1}: class {cls} is outside I-V; JKK not computed"]
 

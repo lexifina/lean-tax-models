@@ -64,7 +64,10 @@ def ficaEmployee (h : Household) : Int :=
 /-- Schedule C profit counts as qualified business income, less the deductible part of self-employment tax
 (Reg. §1.199A-3(b)(1)(vi)). The business is assumed not to be a specified service business; `h.qbi` carries any other QBI. -/
 def withScheduleCQbi (h : Household) : Household :=
-  if h.seIncome = 0 then h else { h with qbi := h.qbi + (h.seIncome - A.halfSeTax h) }
+  if h.seIncome = 0 then h else
+    { h with
+      qbi := h.qbi + (h.seIncome - A.halfSeTax h),
+      activeQbi := h.activeQbi.map (fun q => q + (h.seIncome - A.halfSeTax h)) } -- IRC199A(i)(2)(B), active ScheduleC
 
 def form1040With (f : B.Facts) (h0 : Household) : Line :=
   let h := withScheduleCQbi h0

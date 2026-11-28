@@ -183,6 +183,8 @@ structure HouseX where
   rentalNet : Int := 0
   rentalActiveParticipation : Bool := true
   rentalMaterialParticipation : Bool := false
+  -- IRC199A(c)(1),(d)(1): explicit qualified-business status, separate from section469 passive status.
+  rentalQbiEligible : Option Bool := none
   rentalAverageStayDays : Int := -1
   insuranceContractIncome : Int := 0
   -- IRC 72(e)(5)(A)(ii), (E)(ii): net amount received above investment on complete surrender
@@ -249,7 +251,7 @@ def houseKeys : List String :=
    "mortgageDebtPre2018", "secondResidenceInterest", "secondResidenceDebt", "secondResidenceFacilities",
    "medicalExpenses", "childCareExpenses", "studentLoanInterest", "educatorExpenses", "carLoanInterest",
    "unemployment", "marketplacePremium", "benchmarkPremium", "residenceRentalIncome", "residenceRentalDays",
-   "rentalNet", "rentalActiveParticipation", "rentalMaterialParticipation", "rentalAverageStayDays",
+   "rentalNet", "rentalActiveParticipation", "rentalMaterialParticipation", "rentalQbiEligible", "rentalAverageStayDays",
    "insuranceContractIncome", "insuranceSurrenderGain", "annuityIncome", "nonqualifiedAnnuityIncome", "contractEarnings", "contractMeets7702", "investorControl", "activityGrossIncome", "activityExpenses",
    "activityProfitYears", "activityHorses", "activityProfitMotive", "oilGasGross", "oilGasCosts", "oilGasIdc",
    "oilGasCostDepletion", "oilGasWorkingInterest", "investmentInterestPaid", "conservationEasementValue",
@@ -282,6 +284,9 @@ def parseHouseX (j : Json) : HouseX :=
     residenceRentalIncome := gi j "residenceRentalIncome", residenceRentalDays := gi j "residenceRentalDays" (-1),
     rentalNet := gi j "rentalNet", rentalActiveParticipation := gb j "rentalActiveParticipation" true,
     rentalMaterialParticipation := gb j "rentalMaterialParticipation",
+    rentalQbiEligible := (match j.getObjVal? "rentalQbiEligible" with
+      | .ok (.bool b) => some b
+      | _ => none),
     rentalAverageStayDays := gi j "rentalAverageStayDays" (-1),
     insuranceContractIncome := gi j "insuranceContractIncome",
     -- IRC 72(e)(5)(A)(ii), (E)(ii): already net of investment in the contract.

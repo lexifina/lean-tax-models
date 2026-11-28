@@ -97,8 +97,18 @@ def employerJkkRateForClass (cls : String) : Option Int :=
 
 def employerJkkRateForAdult (c : Canon) (adultIndex : Nat) : Option Int :=
   match employerRiskClassInput c adultIndex with
-  | none => some 24
   | some cls => employerJkkRateForClass cls
+  | none =>
+    -- PP 44/2015 Pasal 16(1)(b): "tingkat risiko rendah: 0,54% ... dari Upah sebulan".
+    -- The household-level risk fact applies only when the adult has no stated class.
+    match c.raw.getObjVal? "idJkkRiskLevel" with
+    | .ok (.str "sangat rendah") => some 24
+    | .ok (.str "rendah") => some 54
+    | .ok (.str "sedang") => some 89
+    | .ok (.str "tinggi") => some 127
+    | .ok (.str "sangat tinggi") => some 174
+    | .ok _ => none
+    | .error _ => some 24
 
 /-- PMK 168/2023 Pasal 5 (3) d-e makes employer-paid JKK, JKM and health premiums income.
 PP 44/2015 Pasal 18 (1) says JKM is "sebesar 0,30% ... dari Upah sebulan"; the employer pays it under Pasal 18 (2).
@@ -148,7 +158,11 @@ def employerRiskClassNotes (c : Canon) : List String :=
   c.adults.zipIdx.flatMap fun (a, k) =>
     if a.wages ≤ 0 then [] else
       match employerRiskClassInput c k with
-      | none => [s!"BPJS JKK: adult {k + 1}: employerRiskClass absent; PP 44/2015 sets no absent-class default; very low risk/class I (0.24%) assumed"]
+      | none =>
+          match c.raw.getObjVal? "idJkkRiskLevel" with
+          | .ok (.str level) => [s!"BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
+          | .ok _ => [s!"BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
+          | .error _ => [s!"BPJS JKK: adult {k + 1}: employerRiskClass absent; PP 44/2015 sets no absent-class default; very low risk/class I (0.24%) assumed"]
       | some cls => if (employerJkkRateForClass cls).isSome then [] else
           [s!"BPJS JKK: adult {k + 1}: employerRiskClass {cls} is not one of I-V; JKK not computed"]
 
