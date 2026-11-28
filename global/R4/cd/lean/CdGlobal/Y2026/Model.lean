@@ -128,7 +128,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC DR Congo corporate other taxes (Last reviewed 21.4.2026) INPP paid only by the employer: 3 % for State-owned companies and private companies with up to 50 employees, 2 % for 51 to 300 employees, 1 % over 300 (as in the 2025 entry)."
   | "5121 Droits d'accises" =>
     .replace ((CdGlobal.model.families.filter (·.name == "5121 Droits d'accises")).map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Droits d'accises cigarettes" then "; carried forward, 2026 unverified" else "") } })
-  | "3000 Contribution patronale à l'ONEM (0,5 %)" => .same "Order 028/2025 art. 1 sets 0.5% of monthly remuneration; later changes, exemptions and 2026 payment timing remain unverified"
+  | "3000 Contribution patronale à l'ONEM (0,5 %)" => .same "Arrêté 028/2025 arts. 1 and 10: «0,5 % de la rémunération mensuelle payée», in force from signature stamped 25 September 2025; 2026 remains 0.5% on either side of the September anniversary (owners/CD/ONEM_Q57_SOURCE.md); employer exemptions and later amendments not established"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
