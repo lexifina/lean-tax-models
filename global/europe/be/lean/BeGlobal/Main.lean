@@ -3,6 +3,7 @@ import BeGlobal.Y2026.Model
 import BeGlobal.Cover
 import BeGlobal.CxeConcepts
 import BeGlobal.ShareLoss
+import BeGlobal.AcquisitionYearScope
 import BeGlobal.HouseholdConcepts
 import BeGlobal.MF
 import BeGlobal.OtherTaxes2025Run
@@ -28,4 +29,4 @@ def householdMain (args : List String) : IO UInt32 :=
   TaxKernel.countryMain householdCountry args
 
 def main (args : List String) : IO UInt32 :=
-  BeGlobal.OtherTaxes2025Run.main householdMain (BeGlobal.ShareLoss.dated (BeGlobal.HouseholdConcepts.dated (BeGlobal.CxeConcepts.wrapD BeGlobal.MF.dated))) args
+  BeGlobal.OtherTaxes2025Run.main householdMain (BeGlobal.AcquisitionYearScope.dated (BeGlobal.ShareLoss.dated (BeGlobal.HouseholdConcepts.dated (BeGlobal.CxeConcepts.wrapD BeGlobal.MF.dated)))) args

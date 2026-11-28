@@ -1525,6 +1525,77 @@ def mnEstateNotes (g : CanonGlobal) : List String :=
       else
         [s!"4300 incomplete transfer {i+1}: Minnesota state estate amount unresolved: supported2025/2026 ordinary resident wholly-Minnesota net-estate scenario requires one child inheritance,matchingdate,established nonnegative netvalue at most10100000 and noadditionalfacts. Higher brackets,other property,situs,gifts,deductions,elections orcredits need their rules;missingcharge does not determinezero liability"]
 
+/-- RCW83.100.020(1)(a)(vii)-(x),83.100.040(2)(a)(i)-(iii),
+Laws2025c421secs201-202 and2026c209secs1-2; official signed acts read2026-11-28.
+Exclusion beforeJuly2025 "$2,193,000";Jul-Dec2025 "$3,000,000";
+Jan-Jun2026 "$3,076,000";Jul-Dec2026 "$3,000,000".
+Washington DOR year-specific publication and hashes: WA-estate-law.md in ownus. -/
+def waEstateExclusion (year : Nat) (date : String) : Int :=
+  let firstHalf := date.take 7 |>.toString
+  if year == 2025 then
+    if firstHalf <= "2025-06" then 2193000 else 3000000
+  else if firstHalf <= "2026-06" then 3076000 else 3000000
+
+/-- RCW83.100.040(2)(a): tax on net estate AFTER the date-specific exclusion.
+Ordinary table:10/14/15/16/18/19/19.5/20percent; intermediateJul2025-Jun2026:
+10/15/17/19/23/26/30/35percent. Band ends1M,2M,3M,4M,6M,7M,9M.
+Each printed figure is quoted in the held signed2026c209sec2 table. -/
+def waEstateTaxNumerator (taxable : Int) (intermediate : Bool) : Int :=
+  let x := pos taxable
+  1000 * min x 1000000
+    + (if intermediate then 1500 else 1400) * min 1000000 (pos (x - 1000000))
+    + (if intermediate then 1700 else 1500) * min 1000000 (pos (x - 2000000))
+    + (if intermediate then 1900 else 1600) * min 1000000 (pos (x - 3000000))
+    + (if intermediate then 2300 else 1800) * min 2000000 (pos (x - 4000000))
+    + (if intermediate then 2600 else 1900) * min 1000000 (pos (x - 6000000))
+    + (if intermediate then 3000 else 1950) * min 2000000 (pos (x - 7000000))
+    + (if intermediate then 3500 else 2000) * pos (x - 9000000)
+
+/-- Supported ordinary sole-child resident whole-net-estate event;all propertyWA.
+Optional confirmations refine the stipulated scenario;contrary/extra facts unresolved. -/
+def waEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
+  let h := hr g
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField h "usState" == "WA"
+    && (arr (g.raw.getObjValD "transfers")).length == 1
+    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
+    && mdOnlyKeys h ["id","year","usState","adults","waEstateResidentDecedent",
+      "waEstateWholeNetValue","waEstateWhollyWashington","waEstateNoAdditionalRelief"]
+    && (["waEstateResidentDecedent","waEstateWholeNetValue","waEstateWhollyWashington",
+      "waEstateNoAdditionalRelief"] : List String).all (mdInheritanceFact h)
+    && (arr (h.getObjValD "adults")).length == 1
+    && (arr (h.getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && strField t "kind" == "inheritance" && strField t "relation" == "child"
+    && strField t "region" == "WA"
+    && (dateKey? (strField t "date")).isSome
+    && (strField t "date").startsWith s!"{g.year}-"
+    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && (match t.getObjValAs? Int "value" with
+      | .ok value => decide (0 <= value)
+      | .error _ => false)
+
+def waEstateCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+    if !waEstateKnown g t then [] else
+      let date := strField t "date"
+      let firstHalf := date.take 7 |>.toString
+      let intermediate := (g.year == 2025 && firstHalf >= "2025-07")
+        || (g.year == 2026 && firstHalf <= "2026-06")
+      let exclusion := waEstateExclusion g.year date
+      [charge .estate "Washington resident estate regular tax" (intField t "value")
+        (fun b => pos (b - exclusion))
+        (fun b => divR .halfUp (waEstateTaxNumerator b intermediate) BP)
+        (event := s!"transfer {i+1}") (level := .state)
+        (statute := s!"RCW83.100.020(1)(a)(vii)-(x),83.100.040(1),(2)(a)(i)-(iii),(b);Laws2025c421secs201-202,2026c209secs1-2;WashingtonSTATE;deathdate{date},exclusion{exclusion};ordinaryresidentwhole netestate,allpropertyWA,no additionaldeductions/credits,situsfraction1;date-specificTableW;estate liability bookedonrecipientevent,integerUSDhalf-updisplay")]
+
+def waEstateNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+    if strField t "kind" != "inheritance" || strField t "region" != "WA" then [] else
+      if !waEstateKnown g t then
+        [s!"4300 incomplete transfer {i+1}: Washington estate component unresolved: supported ordinary resident whole-net-estate scenario requires one child inheritance,lawful nonnegative total net estate value before state exclusion,allpropertyWashington,no additionalrelief,matching2025/2026 deathdate. Additional,contrary or malformed facts need their provisions;missingcharge doesnot establish zero liability"]
+      else
+        [s!"4300 incomplete transfer {i+1}: Washington estate tax is conditional on the stipulated totalnetestate before stateexclusion,Washingtonresidentdecedent,whollyWashingtonproperty,no additionaldeductions,elections,credits or specialrelief. Minimal recipientevent doesnot independentlyestablishthese facts;confirmwaEstateResidentDecedent,waEstateWholeNetValue,waEstateWhollyWashington,waEstateNoAdditionalRelief=true. Explicitfalse/malformed or additionalfacts suppresscomponent. Deathdate selects the statutory exclusion andTableW;netestate andfilinggrossestate are distinct. Estate liability is bookedonrecipientevent,not a determinationofrecipientpersonal liability;apportionment,farming/QFOBIdeductions,QTIPandother reliefunresolved. IntegerUSDhalf-updisplaywithoutastatutorysettlement-roundingdetermination"]
+
 /-- Md.Tax-General7-304(b)(1),7-309(b)(1),(3)(iii)6, current IN EFFECT text.
 2025/2026: cap "16%" of taxable estate over "$5,000,000"; zero DSUE here.
 Historic26USC2011(b),2000Edition: adjusted estate is "reduced by $60,000".
@@ -1782,7 +1853,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ mdInheritanceCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev else statePit g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
@@ -2069,7 +2140,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  vaPitNotes g ++ waSalesNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  vaPitNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
