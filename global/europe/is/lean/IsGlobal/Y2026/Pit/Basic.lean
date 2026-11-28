@@ -340,7 +340,12 @@ def compute (args : List String) (c : Canon) : Out :=
     | none => [singleUnit o (personOf a1 ser1 g1) capAll]
     | some a2 =>
       if joint then [jointUnit o (personOf a1 ser1 g1) (personOf a2 ser2 g2) capAll]
-      else [singleUnit o (personOf a1 ser1 g1) (half half1), singleUnit o (personOf a2 ser2 g2) (half half2)]
+      else if coupleHH then
+        [singleUnit o (personOf a1 ser1 g1) (half half1), singleUnit o (personOf a2 ser2 g2) (half half2)]
+      else
+        -- 90/2003, 66. gr. 3. mgr.: "300.000 kr. á ári hjá manni"; adding an unrelated adult does not create another owner.
+        -- Aggregate capital receipts are assigned to the first adult; other ownership allocations require separate returns.
+        [singleUnit o (personOf a1 ser1 g1) capAll, singleUnit o (personOf a2 ser2 g2) {}]
   let ps := units.flatMap (·.persons)
   let stTot := personsTotal (·.stateGross) ps
   let crState := personsTotal (·.credit.state) ps

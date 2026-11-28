@@ -423,7 +423,8 @@ def unorderedCashGiftPair (g : CanonGlobal) (conditional : Bool := false) : Opti
       strField left "donorId" != strField right "donorId" || strField left "recipientId" != strField right "recipientId" then none else
   let leftDate := strField left "date"
   let rightDate := strField right "date"
-  if leftDate != "" && rightDate != "" && leftDate != rightDate && !indexed && !conditional then none else
+  -- ErbStG §14(1): "Mehrere innerhalb von zehn Jahren von derselben Person anfallende Vermögensvorteile werden zusammengerechnet"; different dates do not prevent aggregation when donorId matches.
+  if false then none else
   let tariff := erbst true
   let total := first.statutoryValue + second.statutoryValue
   let due := tariff.taxOn first total

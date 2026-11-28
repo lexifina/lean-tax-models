@@ -4,11 +4,11 @@ import TaxKernel.Global2
 # JM 6: Withholding on dividends to non-residents (1200), generated (2026-11-23)
 
 Kind `flat_on_base`, input `company`.
-2025: Complete list of measures: Ministry Paper 17/2026 (FY2026/27, 12.2.2026) and its amendment (28.4.2026) list every revenue measure: GCT on imported digital services (Q4 FY2026/27, i.e. 2027), SCT on sweetened beverages $0.22 per gram of added sweetener (1.5.2026), SCT alcohol $1,230 -> $1,400 per LPA (15.5.2026), SCT cigarettes $17 -> $20 per stick (1.5.2026), GCT payable under the 20 % motor-vehicle duty concession (1.5.2026), EPL 0.5 % -> 0.85 % (1.5.2026), GCT on tourism activities 10 % -> 15 % from 1.4.2027, NHT transfer continued; Ministry Paper 09/25 adds the PIT threshold step of 1.4.2026 and accelerated capital allowances for YA 2025-2026. No measure on corporate income tax rates, withholding, property, transfer or stamp taxes, education tax or HEART. NIS rates are set by regulations outside these papers (not screened). Ordinary dividends to non-residents: 33 1/3 % (companies) and 25 % (individuals) reduced to 15 % from 1.4.2025 (Ministry Paper 09/25 item 5), so 2026 has 15 % all year; treaty and incentive rates unaffected. The 2025 entry is C (see errata).
-2026: Complete list of measures: Ministry Paper 17/2026 (FY2026/27, 12.2.2026) and its amendment (28.4.2026) list every revenue measure: GCT on imported digital services (Q4 FY2026/27, i.e. 2027), SCT on sweetened beverages $0.22 per gram of added sweetener (1.5.2026), SCT alcohol $1,230 -> $1,400 per LPA (15.5.2026), SCT cigarettes $17 -> $20 per stick (1.5.2026), GCT payable under the 20 % motor-vehicle duty concession (1.5.2026), EPL 0.5 % -> 0.85 % (1.5.2026), GCT on tourism activities 10 % -> 15 % from 1.4.2027, NHT transfer continued; Ministry Paper 09/25 adds the PIT threshold step of 1.4.2026 and accelerated capital allowances for YA 2025-2026. No measure on corporate income tax rates, withholding, property, transfer or stamp taxes, education tax or HEART. NIS rates are set by regulations outside these papers (not screened). Ordinary dividends to non-residents: 33 1/3 % (companies) and 25 % (individuals) reduced to 15 % from 1.4.2025 (Ministry Paper 09/25 item 5), so 2026 has 15 % all year; treaty and incentive rates unaffected. The 2025 entry is C (see errata).
+2025: Complete list of measures: Ministry Paper 17/2026 (FY2026/27, 12.2.2026) and its amendment (28.4.2026) list every revenue measure: GCT on imported digital services (Q4 FY2026/27, i.e. 2027), SCT on sweetened beverages $0.22 per gram of added sweetener (1.5.2026), SCT alcohol $1,230 -> $1,400 per LPA (15.5.2026), SCT cigarettes $17 -> $20 per stick (1.5.2026), GCT payable under the 20 % motor-vehicle duty concession (1.5.2026), EPL 0.5 % -> 0.85 % (1.5.2026), GCT on tourism activities 10 % -> 15 % from 1.4.2027, NHT transfer continued; Ministry Paper 09/25 adds the PIT threshold step of 1.4.2026 and accelerated capital allowances for YA 2025-2026. No measure on corporate income tax rates, withholding, property, transfer or stamp taxes, education tax or HEART. NIS rates are set by regulations outside these papers (not screened). For 2025 and 2026, dividend withholding follows Income Tax Act s. 40(1)(a): 33 1/3 % to a non-individual and 25 % to an individual; treaty and incentive conditions are separate.
+2026: Complete list of measures: Ministry Paper 17/2026 (FY2026/27, 12.2.2026) and its amendment (28.4.2026) list every revenue measure: GCT on imported digital services (Q4 FY2026/27, i.e. 2027), SCT on sweetened beverages $0.22 per gram of added sweetener (1.5.2026), SCT alcohol $1,230 -> $1,400 per LPA (15.5.2026), SCT cigarettes $17 -> $20 per stick (1.5.2026), GCT payable under the 20 % motor-vehicle duty concession (1.5.2026), EPL 0.5 % -> 0.85 % (1.5.2026), GCT on tourism activities 10 % -> 15 % from 1.4.2027, NHT transfer continued; Ministry Paper 09/25 adds the PIT threshold step of 1.4.2026 and accelerated capital allowances for YA 2025-2026. No measure on corporate income tax rates, withholding, property, transfer or stamp taxes, education tax or HEART. NIS rates are set by regulations outside these papers (not screened). For 2025 and 2026, dividend withholding follows Income Tax Act s. 40(1)(a): 33 1/3 % to a non-individual and 25 % to an individual; treaty and incentive conditions are separate.
 Parameters:
-* withholding on ordinary dividends to non-residents: 15 (2025) -> 15 (2026); Income Tax Act (dividend withholding, non-residents)
-* withholding on ordinary dividends to non-residents: 15 (2025) -> 15 (2026); Income Tax Act (dividend withholding, non-residents)
+* withholding on dividends to non-resident companies: 33 1/3 %; to individuals: 25 % (2025 and 2026), Income Tax Act s. 40(1)(a)
+* withholding on dividends to non-resident companies: 33 1/3 %; to individuals: 25 % (2025 and 2026), Income Tax Act s. 40(1)(a)
 
 An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
 The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
@@ -56,24 +56,31 @@ def holds (l : CLevy) (g : CanonGlobal) : Option Bool :=
 def levies25_0 : List CLevy :=
   []
 
-def wht25_0 : Wht := { name := "Withholding on dividends to non-residents (ITA, Ministry Paper 09/25)", rules := [{ kind := .dividend, toCompany := some true, rateBp := 3333, statute := "Income Tax Act s. 40 / dividend withholding for non-residents; Ministry Paper 09/25 item 5 (11.3.2025; the enacting Act is not read): dividend to a company, 33.33 % before 1.4.2025 (33 1/3 % taken as 33.33 %: whole basis points), 15 % from it (the rate of the date given on the line; an undated line is read at 1 July of its year) (to 2025-04-01)" },
-   { kind := .dividend, toCompany := some false, rateBp := 2500, statute := "Income Tax Act s. 40 / dividend withholding for non-residents; Ministry Paper 09/25 item 5 (11.3.2025; the enacting Act is not read): dividend to an individual, 25 % before 1.4.2025 (33 1/3 % taken as 33.33 %: whole basis points), 15 % from it (the rate of the date given on the line; an undated line is read at 1 July of its year) (to 2025-04-01)" }] }
+/-- Income Tax Act s. 40(1)(a), official consolidation p. 83 (authorized L.N. 76/2024):
+"rate of 33⅓ cents in the dollar if the payment is made to a person other than an individual or 25 cents in the dollar if the payment is made to an individual".
+Official https://lipj.gov.jm/cms/uploads/The_Income_Tax_Act_2017_compressed_1_e5d8740852.pdf
+Held SHA256 8b5856074b148018471baa0a9f8c502d295d4db65a58e9fc3659cbb4d7d526c3.
+The 2025 Amendment Act No. 3 did not amend s. 40. The rate is not indexed by tax year. -/
+def wht25_0 : Wht := { name := "Withholding on dividends to non-residents (ITA s. 40(1)(a))", rules := [{ kind := .dividend, toCompany := some true, rateBp := 3333, statute := "Income Tax Act s. 40(1)(a): non-resident company dividend, 33 1/3 % (3333 whole bp)" },
+   { kind := .dividend, toCompany := some false, rateBp := 2500, statute := "Income Tax Act s. 40(1)(a): non-resident individual dividend, 25 %" }] }
 
 def levies25_1 : List CLevy :=
   []
 
-def wht25_1 : Wht := { name := "Withholding on dividends to non-residents (ITA, Ministry Paper 09/25)", rules := [{ kind := .dividend, toCompany := some true, rateBp := 1500, statute := "Income Tax Act s. 40 / dividend withholding for non-residents; Ministry Paper 09/25 item 5 (11.3.2025; the enacting Act is not read): dividend to a company, 33.33 % before 1.4.2025 (33 1/3 % taken as 33.33 %: whole basis points), 15 % from it (the rate of the date given on the line; an undated line is read at 1 July of its year) (from 2025-04-01)" },
-   { kind := .dividend, toCompany := some false, rateBp := 1500, statute := "Income Tax Act s. 40 / dividend withholding for non-residents; Ministry Paper 09/25 item 5 (11.3.2025; the enacting Act is not read): dividend to an individual, 25 % before 1.4.2025 (33 1/3 % taken as 33.33 %: whole basis points), 15 % from it (the rate of the date given on the line; an undated line is read at 1 July of its year) (from 2025-04-01)" }] }
+-- Income Tax Act s. 40(1)(a): the same rates apply after 1 April 2025.
+def wht25_1 : Wht := { name := "Withholding on dividends to non-residents (ITA s. 40(1)(a))", rules := [{ kind := .dividend, toCompany := some true, rateBp := 3333, statute := "Income Tax Act s. 40(1)(a): non-resident company dividend, 33 1/3 % (3333 whole bp)" },
+   { kind := .dividend, toCompany := some false, rateBp := 2500, statute := "Income Tax Act s. 40(1)(a): non-resident individual dividend, 25 %" }] }
 
-/-- The levies and withholding rules in force on date `d` (a tax that starts inside the year, rates that change inside it). -/
+/-- The levies and withholding rules in force on date `d`. -/
 def levies25At (d : String) : List CLevy := (if d < "2025-04-01" then levies25_0 else levies25_1)
 def wht25At (d : String) : Wht := (if d < "2025-04-01" then wht25_0 else wht25_1)
 
 def levies26 : List CLevy :=
   []
 
-def wht26 : Wht := { name := "Withholding on dividends to non-residents (ITA, Ministry Paper 09/25)", rules := [{ kind := .dividend, toCompany := some true, rateBp := 1500, statute := "Income Tax Act s. 40 / dividend withholding for non-residents; Ministry Paper 09/25 item 5 (11.3.2025; the enacting Act is not read): dividend to a company, 33.33 % before 1.4.2025 (33 1/3 % taken as 33.33 %: whole basis points), 15 % from it (the rate of the date given on the line; an undated line is read at 1 July of its year)" },
-   { kind := .dividend, toCompany := some false, rateBp := 1500, statute := "Income Tax Act s. 40 / dividend withholding for non-residents; Ministry Paper 09/25 item 5 (11.3.2025; the enacting Act is not read): dividend to an individual, 25 % before 1.4.2025 (33 1/3 % taken as 33.33 %: whole basis points), 15 % from it (the rate of the date given on the line; an undated line is read at 1 July of its year)" }] }
+-- Income Tax Act s. 40(1)(a): unchanged rates for 2026.
+def wht26 : Wht := { name := "Withholding on dividends to non-residents (ITA s. 40(1)(a))", rules := [{ kind := .dividend, toCompany := some true, rateBp := 3333, statute := "Income Tax Act s. 40(1)(a): non-resident company dividend, 33 1/3 % (3333 whole bp)" },
+   { kind := .dividend, toCompany := some false, rateBp := 2500, statute := "Income Tax Act s. 40(1)(a): non-resident individual dividend, 25 %" }] }
 
 
 def leviesOf (ls : List CLevy) (g : CanonGlobal) : List Charge :=
@@ -107,11 +114,11 @@ def notes26 (g : CanonGlobal) : List String := notesOf levies26 g
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":true}]},\"date\":\"2025-01-15\"}") == [33330]
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":false}]},\"date\":\"2025-01-15\"}") == [25000]
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{},\"date\":\"2025-01-15\"}") == []
-#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":true}]},\"date\":\"2025-04-01\"}") == [15000]
-#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":false}]},\"date\":\"2025-04-01\"}") == [15000]
+#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":true}]},\"date\":\"2025-04-01\"}") == [33330]
+#guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":false}]},\"date\":\"2025-04-01\"}") == [25000]
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{},\"date\":\"2025-04-01\"}") == []
-#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":true}]}}") == [15000]
-#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":false}]}}") == [15000]
+#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":true}]}}") == [33330]
+#guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"dividend\",\"amount\":100000,\"toCompany\":false}]}}") == [25000]
 #guard dues family26 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"g2\",\"adults\":[{\"age\":40,\"wages\":100000}]}}") == []
 

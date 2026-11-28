@@ -267,7 +267,15 @@ def out (c : Canon) : Out :=
   -- SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
   -- rentalIncome is aggregate net passive rent; any letting-trade loss needs separate facts.
   let passiveRentalIncome := pos c.rentalIncome
-  let assess (i : Nat) (a : Adult) : Int := earned a + employerCpfTaxable c i a + taxablePension i a + share passiveRentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  -- ITA 1947 s.37(1),(3)(a)(ii): "the amount incurred during the basis
+  -- period for the year of assessment" is deducted from statutory income.
+  -- Negative selfEmployment represents this person's qualifying domestic trade
+  -- loss; it does not change cash wages or create a transfer to another adult.
+  -- Both 2025/2026 keys; https://sso.agc.gov.sg/Act/ITA1947, held 1-14 Nov 2024,
+  -- SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  -- s.37(6) unabsorbed carry-forward and earlier-loss priority need separate
+  -- period balances and are not modelled by this current-year income input.
+  let assess (i : Nat) (a : Adult) : Int := earned a + employerCpfTaxable c i a + taxablePension i a + share passiveRentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal") - pos (-a.selfEmployment)
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
   let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share passiveRentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
@@ -329,6 +337,7 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
+      (if c.adults.any (fun a => a.selfEmployment < 0) then ["negative selfEmployment is current qualifying domestic trade loss; prior balances, loss transfers and unabsorbed carry-forward not modelled"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions not modelled"] else []))
 
 def country : Country := { code := "SG", name := "Singapore (YA 2026)", currency := "SGD", year := "2025", compute := out }

@@ -243,12 +243,44 @@ private def concurrentRentierCharges (m : GlobalModel) (g : CanonGlobal) : Optio
       ibc id dividendRentierAmount (event := s!"adult 1, month {month + 1}") (level := .social)
       (statute := "Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 par. 1, 19, 204; Decreto 4982/2007 art. 1"))
 
+/-- DUR 780/2016 arts. 2.2.1.1.2.1 par. and 3.2.7.2(b): «los declarantes de renta ... cuya
+actividad económica principal sea rentista de capital». The timing flag declares ordinary
+domestic interest and dividends received evenly, net of eligible costs, with no other
+contribution bases beyond the reported wages. Ley 2277/2022 art. 89: «ingresos netos
+mensuales iguales o superiores a un (1) salario mínimo ... base mínima ... cuarenta por
+ciento (40%)». Ley 100/1993 art. 204: «12,5% del ingreso o salario base de cotización».
+Only the common minimum component is assessed; no additional IBC or paid amount is inferred. -/
+private def concurrentCapitalHealth (m : GlobalModel) (g : CanonGlobal) : Option Charge := do
+  let household := g.household
+  let actual := g.raw.getObjValD "household"
+  guard (g.entity == .household && (m.year == "2025" || m.year == "2026") &&
+    m.year.toNat? == some g.year && EmployeeContributions.declaredYearMatches actual g.year &&
+    boolField household.raw "coPrincipalCapitalRentierTaxDeclarant" &&
+    boolField household.raw "coEvenMonthlyNetCapitalReceipts" &&
+    EmployeeContributions.residentProfile g.raw && EmployeeContributions.residentProfile actual &&
+    g.incomes.isEmpty && EmployeeContributions.noItems actual "incomes" &&
+    EmployeeContributions.noItems g.raw "incomes" && household.rentalIncome == 0 &&
+    household.capitalGains == 0 && household.dividends >= 0 && household.interest >= 0)
+  let [adult] := household.adults | none
+  let #[record] := arrField household.raw "adults" | none
+  guard (EmployeeContributions.residentProfile record && adult.wages > 0 &&
+    adult.selfEmployment == 0 && adult.pension == 0 && intField record "employerPensionContribution" == 0)
+  let net := household.dividends + household.interest
+  let minimum := EmployeeContributions.minimumWage g.year
+  guard (net >= 12 * minimum && adult.wages + (net + 11) / 12 <= 25 * minimum)
+  return charge .sscSelf "Salud concurrente: componente sobre el 40 % del ingreso neto de capital" net id
+    (fun receipts => divR .halfUp (receipts * 4000 * 1250) (BP * BP)) (event := "adult 1, year")
+    (level := .social) (statute := "DUR 780/2016 arts. 2.2.1.1.2.1 par., 3.2.7.2(b); Ley 2277/2022 art. 89; Ley 100/1993 art. 204")
+
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscSelf],
-     run := fun args g _ => charges m args g ++ coCharges m args g ++ (concurrentRentierCharges m g).getD [] }
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ (concurrentRentierCharges m g).getD [] ++
+       (concurrentCapitalHealth m g).toList }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let unsupported := fun args g => m.unsupported args g ++
+    (if (concurrentCapitalHealth m g).isSome then
+      ["2300 includes only the independent health component on 40% of qualifying monthly net capital receipts. The full concurrent IBC, additional health or pension amounts, and PILA rounding are not determined; this is not a payment or PIT deduction."] else []) ++
     (if concurrentRentier g && (concurrentRentierCharges m g).isNone then
       ["2300 concurrent rent and interest: independent pension and health not determined. Annual amounts do not establish monthly net income or the lawful allocation of the contribution base. Supply twelve coConcurrentRentierMonths for an ordinary resident subject to both contributions, with no other concurrent bases. Subminimum allocated IBCs, solidarity tiers, and PILA rounding are not determined."] else []) ++
     (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome then

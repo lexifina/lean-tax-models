@@ -100,8 +100,7 @@ def rentalIssue (g : CanonGlobal) : Option String :=
       match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
       | .error _ => true
       | _ => owner == some 0
-    else c.adults.length == 2 && owner.isSome && c.adults.all (fun a => a.pension == 0)
-  let adult := ((arrField c.raw "adults")[owner.getD 0]?).getD Lean.Json.null
+    else c.adults.length == 2 && owner.isSome
   if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
   else if c.adults.any (fun a => a.wages != 0) ||
       (c.adults.any (fun a => a.selfEmployment != 0) && !distinctTradeRental g) ||
@@ -114,12 +113,18 @@ def rentalIssue (g : CanonGlobal) : Option String :=
       (c.adults.any (fun a => a.pension != 0) && c.str? "cuPensionSource" != some "socialSecurity") then
     some "pension amount or social-security source not established"
   else if c.rentalIncome < 0 then some "negative rental receipts"
-  else if !([g.raw, c.raw, adult].all fun j =>
+  else if !(([g.raw, c.raw] ++ (arrField c.raw "adults").toList).all fun j =>
       absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
       absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
       absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
+      absentOrAllowed j "cuPensionSource" ["", "socialSecurity"] &&
       absentOrAllowed j "currency" ["", "CUP"] &&
-      ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid", "cuSelfSocialContributionPaid"].all (absentOrZero j)) then
+      ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid", "cuSelfSocialContributionPaid"].all (absentOrZero j) &&
+      (match j.getObjVal? "cuRentalSoleOwnerAdult" with
+       | .error _ => true
+       | .ok (.num n) => n.exponent == 0 &&
+           ((n.mantissa == 1 && owner == some 0) || (n.mantissa == 2 && owner == some 1))
+       | _ => false)) then
     some "rental residence, activity, currency, deductions or payment facts outside zero-deduction scope"
   else none
 
@@ -477,16 +482,22 @@ def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
   let c := g.household
   let a := c.adults.headD {}
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let otherAdult := ((arrField c.raw "adults")[1]?).getD Lean.Json.null
   let j := ((arrField g.raw "disposals")[0]?).getD Lean.Json.null
+  -- Ley113 arts.16,19: the extra adult has no taxable income; the sale is attributed.
+  let ownerScope := c.adults.length == 1 ||
+    (c.adults.length == 2 && g.disposals.length == 1 && c.capitalGains == 0 &&
+      paidWhole j "person" == some 0 &&
+      c.adults.all (fun x => x.wages == 0 && x.selfEmployment == 0 && x.pension == 0))
   if !(g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-      c.adults.length == 1 && a.wages == 0 && a.selfEmployment == 0 && a.pension >= 0 &&
+      ownerScope && a.wages == 0 && a.selfEmployment == 0 && a.pension >= 0 &&
       (a.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity") &&
       -- Ley113 art.18(i): only classified Cuban-bank savings interest is exempt.
       (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 && c.rentalIncome == 0 && c.charitable == 0 &&
       c.pensionContributions == 0 && g.incomes.isEmpty && g.transfers.isEmpty &&
       strField c.raw "cuCapitalGainNature" == "ordinaryRights" &&
       boolField c.raw "cuCapitalGainTaxableNet" &&
-      [g.raw, c.raw, adult, j].all (fun x =>
+      ([g.raw, c.raw, adult, j] ++ (if c.adults.length == 2 then [otherAdult] else [])).all (fun x =>
         absentOrFalse x "nonResident" && absentOrFalse x "cuCapitalGainSpecialTreatment" &&
         absentOrFalse x "cuCapitalGainPromptPayment" &&
         absentOrAllowed x "cuResidence" ["", "permanentResident"] &&

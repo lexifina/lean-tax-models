@@ -5,7 +5,7 @@ import TaxKernel.Global2
 /-!
 # CM: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Business and rental income of individuals (MF2): Cameroon, Code général des impôts (éditions 2024 et 2026, `cgi2026.txt`). Industrial, commercial and craft profits, non-commercial profits and rental income (revenus fonciers) of individuals are taxed by applying the rate of article 17 (art. 69 (2)): 30 % (art. 17 (1); the 25 % of art. 17 bis is the corporate tax rate of companies with a turnover of at most XAF 3 billion), increased by 10 % of communal additional centimes (art. 71): 33 % of the profit. Rental income under ordinary assessment: gross rent less the 30 % property allowance (arts. 46, 48 (2)), taxed at 33 %. Exception, art. 89 in both years: the declared private individual tenant outside art. 87 withholding gives final tax of 10 % of gross rent plus communal centimes equal to 10 % of that tax. The household payer declaration applies to the aggregate rentalIncome only; separate income records retain ordinary assessment. The ordinary-regime minimum of 2 % of turnover (art. 69 (2)) remains outside this correction. IGS replaces ordinary business IRPP for a resident commercial sole proprietor whose per-adult input supplies turnover, one establishment, no real-regime classification or retention, and no CGA membership (Law 2024/020 arts. C38-C40; CGI 2026 arts. C38-C40, 93 quater, 93 quinquies). Turnover and eligibility are not inferred from selfEmployment profit. Same rules in the 2025 model and the 2026 key.
+* Business and rental income of individuals (MF2): Cameroon, Code général des impôts (éditions 2024 et 2026, `cgi2026.txt`). Industrial, commercial and craft profits, non-commercial profits and rental income (revenus fonciers) of individuals are taxed by applying the rate of article 17 (art. 69 (2)): 30 % (art. 17 (1); the 25 % of art. 17 bis is the corporate tax rate of companies with a turnover of at most XAF 3 billion), increased by 10 % of communal additional centimes (art. 71): 33 % of the profit. Rental income under ordinary assessment: gross rent less the 30 % property allowance (arts. 46, 48 (2)), taxed at 33 %. Exception, art. 89 in both years: the declared private individual tenant outside art. 87 withholding gives final tax of 10 % of gross rent plus communal centimes equal to 10 % of that tax. The household payer declaration applies to the aggregate rentalIncome only; separate income records retain ordinary assessment. The ordinary-regime minimum of 2 % of turnover (art. 69 (2)) remains outside this correction. IGS replaces ordinary business IRPP for a resident commercial or craft sole proprietor whose per-adult input supplies turnover, one establishment, no real-regime classification or retention, and no CGA membership (Law 2024/020 arts. C38-C40; CGI 2026 arts. C38-C40, 93 quater, 93 quinquies). Turnover and eligibility are not inferred from selfEmployment profit. Same rules in the 2025 model and the 2026 key.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -123,7 +123,7 @@ def declaredBool (j : Json) (k : String) (value : Bool) : Bool :=
   | .ok (.bool b) => b == value
   | _ => false
 
-/-- Commercial sole proprietor, one establishment, resident, outside the real regime,
+/-- Commercial or craft sole proprietor, one establishment, resident, outside the real regime,
 without CGA membership: Law 2024/020 arts. C38(1), C39, C40, C42 (2025);
 CGI 2026 arts. C38-C40, 93 quater, 93 quinquies. The realRegime fact covers
 mandatory classification and two-year retention. Turnover is distinct from profit.
@@ -136,11 +136,12 @@ def igsTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
   match adults[i]!.getObjVal? "selfEmploymentBusiness" with
   | .error _ => none
   | .ok facts =>
-    let commercial := match facts.getObjVal? "activity" with
-      | .ok (.str s) => s == "commercial"
+    -- C39 (2025/2026): "activité commerciale, industrielle, artisanale ou agropastorale".
+    let eligibleActivity := match facts.getObjVal? "activity" with
+      | .ok (.str s) => s == "commercial" || s == "craft"
       | _ => false
     let turnover := intField facts "turnover" (-1)
-    if commercial && intField facts "establishments" (-1) == 1 &&
+    if eligibleActivity && intField facts "establishments" (-1) == 1 &&
         declaredBool facts "resident" true && declaredBool facts "realRegime" false &&
         declaredBool facts "cgaMember" false && 0 <= turnover && turnover < 50000000 then
       some turnover
@@ -162,7 +163,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
     (igsTurnover? g i).map fun turnover =>
       charge .pit "Impôt général synthétique" turnover pos igsAmount
         (event := s!"business income adult {i + 1}") (level := .local)
-        (statute := "Law 2024/020 arts. C38-C40, C42 (2025); CGI 2026 arts. C38-C40, 93 quater, 93 quinquies: commercial single establishment, outside real regime, no CGA membership"))
+        (statute := "Law 2024/020 arts. C38-C40, C42 (2025); CGI 2026 arts. C38-C40, 93 quater, 93 quinquies: commercial or craft single establishment, outside real regime, no CGA membership"))
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

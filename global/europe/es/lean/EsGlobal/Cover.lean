@@ -8,7 +8,7 @@ import EsGlobal.CxxConcepts
 | Key | Provision |
 |---|---|
 | adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; a single adult supplies both `art93GeneralTaxableIncome` and `art93SavingsTaxableIncome` for a return with income other than wages |
-| adult `taxResident: false` plus `esIrnrGrossRentPensionConfirmed: true` | TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): one non-EU/EEA nonresident without a permanent establishment, treaty relief or domestic exemption; `rentalIncome` and the adult's `pension` are gross Spanish rent and the gross annual amount of one qualifying Spanish pension, with no other income |
+| adult `taxResident: false` plus `esIrnrGrossRentPensionConfirmed: true` | TRLIRNR arts. 13.1(d), (g), 15.1, 24.1, 25.1(a), (b): this non-EU/EEA nonresident is the sole recipient of all gross Spanish `rentalIncome` and one qualifying annual Spanish `pension`, without a PE, treaty relief, domestic exemption or other income. A nonrecipient nonresident spouse does not share the assessment. |
 | adult `esIrnrSpanishPensionConfirmed` with `taxResident: false` | One gross annual taxable Spanish pension without PE or treaty relief. `esIrnrOrdinarySpanishWages24Confirmed` declares ordinary gross Spanish-source wages of that non-EU/EEA recipient subject to the general rate; `esIrnrSpanishDepositTreatment` attributes all household interest to that recipient as `nonresidentAccount14f` (qualifying nonresident account paid by Banco de España or a registered entity, not to a Spanish PE) or `ordinaryTaxable` (taxable Spanish deposit with no exemption or treaty reduction). An expressly nonresident spouse with no income may be present. |
 | adult `esIrnrSpanishServiceBase24` | Net Spanish service base under TRLIRNR art. 24.2, without PE or treaty relief; must equal `selfEmployment`. Under art. 25.1(a), `esIrnrResidenceOutsideEuEea: true` can declare the residence class for this service base or for confirmed ordinary Spanish wages. It can also accompany a confirmed Spanish pension without changing its art. 25.1(b) scale; it does not establish the source of any receipt. |
 | disposals[] fundTransfer plus qualifies_under_art94_1a | LIRPF art. 94.1(a): explicit assertion that all applicable transfer conditions are met |
@@ -112,18 +112,39 @@ def declaredNonresident (adult : Json) : Bool :=
   | .ok (.bool false) => true
   | _ => false
 
+private def onlyReceiptFields (record : Json) (keys : List String) : Bool :=
+  match record with
+  | .obj fields => fields.toList.all fun (key, value) => keys.contains key ||
+      [Json.null, toJson false, toJson (0 : Int), toJson "", Json.arr #[]].contains value
+  | _ => false
+
+private def onlyHouseholdReceiptFields (g : CanonGlobal) : Bool :=
+  let householdKind := strField g.raw "kind" == "household" && strField g.raw "entity" == "household"
+  onlyReceiptFields g.raw (["schema", "year", "entity", "id", "country", "household", "region"] ++
+    (if householdKind then ["kind"] else []))
+
 def irnrRentPensionBases (g : CanonGlobal) : Option (Int × Int) := do
   if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty then none else
-  let [adult] := adultsOf g | none
-  if !declaredNonresident adult || !irnrRentPensionSignal adult || boolField adult "art93EligibilityConfirmed" then none else
+  let ([adult], others) := (adultsOf g).partition irnrRentPensionSignal | none -- TRLIRNR art. 15.1: «de forma separada por cada devengo».
+  if !declaredNonresident adult || boolField adult "art93EligibilityConfirmed" then none else
   let household := g.household.raw
+  if !others.isEmpty then
+    let [spouse] := others | none
+    let identity := ["id", "age", "taxResident", "residenceCountry", "esIrnrResidenceOutsideEuEea"]
+    let residence := (strField adult "residenceCountry").toUpper
+    guard (g.household.married && declaredNonresident spouse && onlyReceiptFields spouse identity &&
+      onlyHouseholdReceiptFields g && g.assets.isEmpty && g.transfers.isEmpty &&
+      onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married", "rentalIncome"] &&
+      onlyReceiptFields adult (identity ++ ["pension", "esIrnrGrossRentPensionConfirmed"]) &&
+      (!has adult "esIrnrResidenceOutsideEuEea" || boolField adult "esIrnrResidenceOutsideEuEea") &&
+      residence != "ES" && !(EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence)
   if !g.incomes.isEmpty || !g.disposals.isEmpty ||
       (["wages", "selfEmployment", "terminationPayment", "employerPensionContribution", "companyCarListPrice",
         "employeeShareBenefit"].any fun key => ESTax.centsField adult key != 0) ||
       (["interest", "dividends", "capitalGains"].any fun key => ESTax.centsField household key != 0)
     then none else
-  let rent := ESTax.centsField household "rentalIncome"
-  let pension := ESTax.centsField adult "pension"
+  let rent ← if has household "rentalIncome" then ESTax.optionalCentsField household "rentalIncome" else some 0
+  let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   if rent ≥ 0 && pension ≥ 0 then some (rent, pension) else none
 
 /-- TRLIRNR arts. 13.1(d), 24.1 and 25.1(b): confirmed gross Spanish-source taxable pension, without a
@@ -146,17 +167,6 @@ private def irnrPensionWithActivityBase (g : CanonGlobal) : Option Int := do
 private def irnrReceiptSignal (adult : Json) : Bool :=
   boolField adult "esIrnrOrdinarySpanishWages24Confirmed" || has adult "esIrnrSpanishDepositTreatment" ||
     has adult "esIrnrSpanishServiceBase24"
-
-private def onlyReceiptFields (record : Json) (keys : List String) : Bool :=
-  match record with
-  | .obj fields => fields.toList.all fun (key, value) => keys.contains key ||
-      [Json.null, toJson false, toJson (0 : Int), toJson "", Json.arr #[]].contains value
-  | _ => false
-
-private def onlyHouseholdReceiptFields (g : CanonGlobal) : Bool :=
-  let householdKind := strField g.raw "kind" == "household" && strField g.raw "entity" == "household"
-  onlyReceiptFields g.raw (["schema", "year", "entity", "id", "country", "household", "region"] ++
-    (if householdKind then ["kind"] else []))
 
 private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
   let household := g.household.raw
