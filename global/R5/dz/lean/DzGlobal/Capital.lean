@@ -159,6 +159,22 @@ private def dzForeignDivPerAdult (g : CanonGlobal) (n : Nat) : List Int :=
       else none)
     dzAdultShare n k aggForeign + recF
 
+/-- LF 2003 art. 63, LF 2019 art. 44, renewed by LF 2024 art. 67: « les produits des actions et
+titres assimilés cotés en bourse », « pour une durée de cinq (5) ans, à compter du 1er janvier 2024 ».
+The distribution's assetId identifies its paying security; merely owning a listed share is insufficient. -/
+private def dzListedDividend (year : String) (g : CanonGlobal) (person : Nat) (facts : Json) : Bool := Id.run do
+  if !(year == "2025" || year == "2026") || g.entity != .household || dzNonResidentHousehold g then return false
+  let some holder := (arrField g.household.raw "adults")[person]? | return false
+  if dzOptBool holder "taxResident" == some false then return false
+  let assetId := strField facts "assetId"
+  if assetId.isEmpty then return false
+  let paidDate := strField facts "date" (strField g.raw "date" (toString g.year))
+  let paidYear := ((paidDate.take 4).toString.toNat?).getD 0
+  if paidYear < 2024 || paidYear > 2028 then return false
+  let [asset] := (arrField g.raw "assets").toList.filter (fun item => strField item "id" == assetId) | return false
+  return strField asset "kind" == "listedShares" && (strField asset "listingCountry").toUpper == "DZ" &&
+    intField asset "person" == (person : Int)
+
 /-- Household dividend charges for 2025 (15 % libératoire) and 2026 (10 % libératoire, LF 2026 art. 11). -/
 def dzDividendCharges (year : String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
@@ -167,13 +183,21 @@ def dzDividendCharges (year : String) (g : CanonGlobal) : List Charge :=
   let js := (arrField g.raw "incomes").toList
   let aggFor := dzAggPayerNonRes g "dividends"
   let aggDom := if aggFor then 0 else pos h.dividends
-  let recDomPairs : List (Int × Int) := g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
+  let aggFacts := ((g.raw.getObjVal? "incomePayers").bind (·.getObjVal? "dividends")).toOption.getD Json.null
+  let aggExempt := if aggDom > 0 && h.adults.length == 1 && dzListedDividend year g 0 aggFacts then aggDom else 0
+  let recDom : List (Int × Int × Int) := g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
     if x.kind != IncomeKind.dividend || x.amount <= 0 then none else
     let j := js.getD i Json.null
     if x.foreign || dzOptBool j "payerResident" == some false then none
-    else some (pos x.amount, pos x.withheld)
-  let domBase := aggDom + isum (recDomPairs.map Prod.fst)
-  let domExtWht := isum (recDomPairs.map Prod.snd)
+    else if dzListedDividend year g x.person j then some (0, 0, pos x.amount)
+    else some (pos x.amount, pos x.withheld, 0)
+  let domBase := aggDom - aggExempt + isum (recDom.map Prod.fst)
+  let domExtWht := isum (recDom.map (·.2.1))
+  let exemptBase := aggExempt + isum (recDom.map (·.2.2))
+  let exemptCh := if exemptBase > 0 then
+    [charge .pit "Dividendes d'actions cotées en Algérie (exonérés)" exemptBase (fun _ => 0) id
+      (event := "household listed dividends") (statute := "LF 2003 art. 63, LF 2024 art. 67: produits des actions cotées en bourse")]
+    else []
   let nr := dzNonResidentHousehold g
   let rateBp : Int := if !nr && year == "2026" then 1000 else 1500
   let domTaxName :=
@@ -206,7 +230,7 @@ def dzDividendCharges (year : String) (g : CanonGlobal) : List Charge :=
         (event := "household foreign dividends")
         (statute := "CIDTA arts. 3-1, 85, 87-4, 87-7, 104-I (barème annuel IRG)")]
     else []
-  domCh ++ forCh
+  domCh ++ exemptCh ++ forCh
 
 private structure DzRecInt where
   amt : Int

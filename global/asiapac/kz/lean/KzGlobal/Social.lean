@@ -131,7 +131,7 @@ def householdSocialFundBase25 (annualWage : Int) : Int :=
 
 /-- OSMS Law art. 29(3) in 2025: employer object `не должен превышать 10-кратный минимальный размер заработной платы`; the annual cap is 10 × 85,000 × 12. -/
 def fam0 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf],
+  { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf, .sscEmployee],
     run := fun _ g _ => if g.entity == .company then companyContributions25 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase25 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1),(7)(3); TC2017art.484(3)(1); 2025 5 %, employee OPV excluded, annualized 1-7 MZP monthly base"))

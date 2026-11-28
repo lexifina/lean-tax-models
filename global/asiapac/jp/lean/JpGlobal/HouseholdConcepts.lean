@@ -609,10 +609,27 @@ private def healthAwardResult (g : CanonGlobal) (adult : Json) (index : Nat) : L
   | some (charges, note) => (charges, [note])
   | none => ([], [s!"Tokyo health bonus for adult {index + 1} unassessed: confirm the ordinary insured payable month, statutory value, category-2 care at payment and cumulative standard bonuses already used in this April–March fiscal year."])
 
-private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) : Option (List Charge × List String) := do
+private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) (oecd : Bool) : Option (List Charge × List String) := do
   let profile ← (adult.getObjVal? "jpMonthlySharePay").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
   let value ← (profile.getObjValAs? Int "finalAnnualInKindValueYen").toOption
+  if flag profile "regularCashAndDirectSharesForTwelveMonths" then
+    let wages ← (adult.getObjValAs? Int "wages").toOption
+    guard (!oecd && tokyoCalendarProfile g adult && age < 70 && wages > 0 && value > 0 &&
+      num adult "employeeShareBenefit" > 0 && !has adult "jpPensionShareBonus" &&
+      (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false) &&
+      !flag profile "soleRegularDirectSharesForTwelveMonths" && flag profile "ordinaryFullYearPensionGradesConfirmed")
+    -- 厚生年金保険法3(1)(iii),20,25,81(4),82(1): grade the total remuneration once; cash payroll already includes its own grade.
+    let cashGrade := JpTax.kouseiStd wages
+    let combinedGrade := JpTax.kouseiStd (wages + value)
+    let additionalBase := 12 * (combinedGrade - cashGrade)
+    let due := additionalBase * 183 / 2000
+    let event := s!"adult {index + 1}"
+    let statute := "厚生年金保険法3(1)(iii),20,25,81(4),82(1); ordinary full-year mixed monthly remuneration"
+    let charges := if due == 0 then [] else
+      [flatCharge .sscEmployee "厚生年金保険料 (現金・現物合算差額, employee)" due event .social .entity statute additionalBase,
+       flatCharge .sscEmployer "厚生年金保険料 (現金・現物合算差額, employer)" due event .social .employer statute additionalBase]
+    return (charges, [s!"Regular mixed remuneration for {event}: pension grade JPY {cashGrade} on cash, JPY {combinedGrade} including assessed shares. Only the pension difference is booked; the other insurance bases and actual deductible payments on the shares are not assessed here."])
   guard (value > 0 && age < 70 && num adult "employeeShareBenefit" > 0 && -- 厚生年金保険法9: ordinary insured employment.
     (!(has adult "wages") || (adult.getObjValAs? Int "wages").toOption == some 0) &&
     (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false) &&
@@ -656,8 +673,8 @@ private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) :
 private def withShareInsurance (m : GlobalModel) : GlobalModel :=
   let socialFamily : Family :=
     { name := "social insurance on in-kind remuneration", covers := [],
-      run := fun _ g _ => pensionAwardCharges g ++ (awardAdults g).zipIdx.flatMap fun (adult, index) =>
-        ((monthlyShareResult? g adult index).getD ([], [])).1 ++ (healthAwardResult g adult index).1 }
+      run := fun args g _ => pensionAwardCharges g ++ (awardAdults g).zipIdx.flatMap fun (adult, index) =>
+        ((monthlyShareResult? g adult index (args.contains "--oecd")).getD ([], [])).1 ++ (healthAwardResult g adult index).1 }
   { m with families := m.families ++ [socialFamily],
            unsupported := fun args g => m.unsupported args g ++
              -- 健康保険法3(5),(6),46,161; 厚生年金保険法3(1)(iii),(iv),25: the annual value alone does not classify noncash pay.
@@ -673,8 +690,14 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
              (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then
                ["Annual direct-share pension assessment does not establish Tokyo health coverage or the remaining fiscal health cap. Health requires the separate tokyoHealth facts. Employer pension-based childcare, employment insurance and the amount actually paid for an income-tax deduction are outside this profile."] else []) ++
              ((awardAdults g).zipIdx.flatMap fun (adult, index) => (healthAwardResult g adult index).2) ++
-             ((awardAdults g).zipIdx.flatMap fun (adult, index) => ((monthlyShareResult? g adult index).getD ([], [])).2) ++
-             (if (awardAdults g).any (fun adult => has adult "jpMonthlySharePay") then
+             ((awardAdults g).zipIdx.flatMap fun (adult, index) => ((monthlyShareResult? g adult index (args.contains "--oecd")).getD ([], [])).2) ++
+             (if (awardAdults g).any (fun adult => num adult "wages" > 0 && num adult "employeeShareBenefit" > 0 &&
+                   !has adult "jpMonthlySharePay" && !has adult "jpPensionShareBonus" && !flag adult "employeeShareScheme") then
+               ["The cash payroll subtotal is not a pension assessment on the combined cash and share remuneration. For ordinary monthly mixed pay supply jpMonthlySharePay with regularCashAndDirectSharesForTwelveMonths, ordinaryFullYearPensionGradesConfirmed and finalAnnualInKindValueYen."] else []) ++
+             (if (awardAdults g).zipIdx.any (fun (adult, index) => flag (adult.getObjValD "jpMonthlySharePay") "regularCashAndDirectSharesForTwelveMonths" &&
+                 (monthlyShareResult? g adult index (args.contains "--oecd")).isNone) then
+               ["Mixed-pay pension unassessed: confirm a single ordinary insured workplace under age 70, stable cash and combined grades for twelve months, positive cash wages and direct regular share remuneration at its final in-kind value; not a bonus or option."] else []) ++
+             (if (awardAdults g).any (fun adult => has adult "jpMonthlySharePay" && !flag (adult.getObjValD "jpMonthlySharePay") "regularCashAndDirectSharesForTwelveMonths") then
                ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership under age 70, with stable assessed grades and unchanged care status: payroll care applies from age 40 to under 65. The sole regular pay must be the twelve direct awards at final in-kind values. Incomplete eligibility records are unassessed. A fractional health allocation does not remove an independently determined pension. Municipal care, employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
 
 def model (m : GlobalModel) : GlobalModel := withShareInsurance (wrap rules25 disp25 m)

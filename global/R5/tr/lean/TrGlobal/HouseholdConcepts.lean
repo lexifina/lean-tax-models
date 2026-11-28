@@ -466,7 +466,11 @@ def trRules (tavan : Int) : List Rule := [
     taxable := fun a _ => if flag a "simplifiedRegime" then num a "businessRevenue" else 0, acts := [] },
   { key := "terminationPayment", who := .adult, name := "Kıdem tazminatının istisnayı aşan kısmı",
     statute := "GVK md. 25/7 ve 1475 sayılı İş Kanunu md. 14 (kanuni kıdem tazminatı, her hizmet yılı için devlet memurlarına ödenen en yüksek emekli ikramiyesini aşmamak üzere istisnadır; 1/1/2025 tavanı 46.655,43 TL, 1/1/2026 tavanı 64.948,77 TL; yılın ikinci yarısındaki tavan uygulanmaz)",
-    taxable := fun a _ => pos (num a "terminationPayment" - tavan * num a "serviceYears"), acts := [.add "wages" .pit] },
+    taxable := fun a _ =>
+      let serviceYears := num a "serviceYears"
+      -- GVK md. 25(7)(a), 1475 md. 14: an unreported service period does not establish a taxable excess.
+      if serviceYears > 0 then pos (num a "terminationPayment" - tavan * serviceYears) else 0,
+    acts := [.add "wages" .pit] },
   { key := "employerHousingValue", who := .adult, name := "İşverence sağlanan konut (ayni ücret)",
     statute := "GVK md. 61, 63 (konut tedariki suretiyle sağlanan menfaatler emsal kirasına göre değerlenir; md. 23/9 100 m2'ye kadar işverene ait konut istisnası uygulanmaz)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
