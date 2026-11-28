@@ -37,6 +37,8 @@ structure Person where
   pension : Int := 0
   normRev : Int := 0
   normFull : Bool := true
+  /-- A valid CSD decision recognises VD-related OZP payment right throughout the tax year. -/
+  ozpVdApproved : Bool := false
   /-- capital income shares (cents): interest, dividends, gains, rent -/
   interest : Int := 0
   dividends : Int := 0
@@ -216,7 +218,19 @@ def ypP (p : Person) : YP :=
 
 def wageSSC (p : Person) : Int := { employeeSSC with sched := Schedule.flat (ypP p).eeRate }.amount p.wages
 def pensionLTC (p : Person) : Int := pct p.pension (ypP p).pensionLtc
-def ozp (p : Person) : Int := if p.age ≥ 18 then (ypP p).ozp else 0
+/-- ZIUZDS čl. 39(2), ZZZS official OZP guide §7.1: CSD-recognised payment right for VD.
+"upravičencem, ki so brez dohodkov, od katerih bi se lahko obračunal oziroma odvedel OZP,
+bo ta prispevek plačala Republika Slovenija."
+With collection income, OZP remains withheld; any higher DSP/VD is not computed here.
+Only a valid decision for the whole tax year is supplied by the flag, not means-test eligibility.
+2025/2026 source/version/hash/conditions: jobs/ownsi/ozp_vd_sources.json;
+https://zavezanec.zzzs.si/prispevki-za-obvezno-zdravstveno-zavarovanje/obvezni-zdravstveni-prispevek/ -/
+def ozpDirectVdBudget (p : Person) : Bool :=
+  (p.year == 2025 || p.year == 2026) && p.ozpVdApproved &&
+  p.wages == 0 && p.pension == 0 && p.se == 0 && p.normRev == 0 && !p.seActive
+
+def ozp (p : Person) : Int :=
+  if ozpDirectVdBudget p then 0 else if p.age ≥ 18 then (ypP p).ozp else 0
 
 def employeeSocial (p : Person) : Int := wageSSC p + pensionLTC p + seContrib p + ozp p
 
@@ -330,6 +344,7 @@ def persons (c : Canon) : List Person :=
     let r := raws.getD i Json.null
     { age := a.age, wages := eurC a.wages, se := eurC a.selfEmployment, pension := eurC a.pension,
       normRev := eurC (jInt r "siNormRevenue"), normFull := jBool r "siNormFullTime" true,
+      ozpVdApproved := jBool r "siVarstveniOZPApprovedAllYear" false,
       empShare := jInt r "siEmploymentShare" (-1),
       seActive := jBool r "siSelfEmploymentActive" false,
       seShare := jInt r "siSelfEmploymentShare" (-1),
@@ -488,7 +503,9 @@ def outWith (args : List String) (c : Canon) : Out :=
         else "ZDoh-2 as in force on 1 January of the tax year (čl. 2; 2022-2025); child benefit Jan-Feb at the previous Sklep, Mar-Dec at the year's Sklep (ZUTPG čl. 3), tested on the same year's net income")])
     (unsupported := ["withholding (akontacija) and its settlement", "minimum contribution base for employees (60 % PP)",
       "child benefit: previous-year income (ZUPJS čl. 15(2)), the +20 % for a child under 4 not in kindergarten, assets test",
-      "student work, special-needs children, parents as dependants", "OZP paid by the state for low-income persons"] ++
+      "student work, special-needs children, parents as dependants", (if r.ps.any (fun p => p.ozpVdApproved) then
+        "OZP: CSD eligibility and compensating DSP/VD are not computed; direct-budget profile is limited to 2025-2026 without collection income or activity"
+        else "OZP paid by the state for low-income persons")] ++
       (if r.ps.any businessActive then ["actual-business insurance: full-year stationary assessment; siPriorContributionProfit reads assessed pre-contribution profit; prior assessment changes/return dates, first-registration subsidies, pension entitlement and simultaneous actual/flat-expense activity allocation are not computed", "s.p. alongside employment (ZPIZ-2 čl. 13(2)-(3), čl. 20): working hours are not an input; the employment's share of full-time insurance is siEmploymentShare or wages / (12 x minimum wage) (convention); an active actual-expense s.p. is insured at a loss; siSelfEmploymentShare states partial insured time, and siSelfEmploymentActive distinguishes zero-income active trade from absence; payable pension must be supplied after re-entry rules",
       "loss of an actual-expense s.p. (contributions above the activity income) carried forward (ZDoh-2 čl. 60): not modelled, the year only"] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": schedule, general/child/dependant/age/young allowances, employee rate, OZP, s.p. rate and child benefit are year-specific; flat-rate expenses (čl. 59) and the rent rate (čl. 135.č) follow the dated ZDoh-2 versions; pension credit, capital and flat-rate s.p. rates are unchanged from 2025 in those versions; s.p. minimum/maximum bases (60 % / 350 % of the SURS average wage) and the side-occupation lump sums use 2025 values (not cited per year)"] else []) ++

@@ -424,7 +424,7 @@ def paidSelfEligible (g : CanonGlobal) : Bool :=
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
   let servicePaid := (paidWhole c.raw "cuSelfEmploymentTaxesPaid").getD (-1)
   let socialPaid := (paidWhole c.raw "cuSelfSocialContributionPaid").getD (-1)
-  ownSocialEligible g && g.year == 2025 && a.selfEmployment > 0 &&
+  ownSocialEligible g && (g.year == 2025 || g.year == 2026) && a.selfEmployment > 0 &&
   (c.interest == 0 || householdSavingsInterest c) &&
   servicePaid >= 0 && servicePaid <= a.selfEmployment && socialPaid > 0 &&
   socialPaid == ownSocialAmount g && c.pensionContributions == socialPaid &&
@@ -443,15 +443,17 @@ def paidSelfCharges (g : CanonGlobal) : List Charge :=
   let socialPaid := (paidWhole c.raw "cuSelfSocialContributionPaid").getD 0
   [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" income
     (fun x => pos (x - CuTax.minimoExento - servicePaid - socialPaid))
-    (fun b => selfSchedule25.tax Rule.unitDown b)
+    (fun b => (if g.year == 2026 then CuTax.sched else selfSchedule25).tax Rule.unitDown b)
     (event := "year self-employment paid deductions")
-    (statute := "Ley113 arts17(a),18(i),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
+    (statute := "Ley113 arts17(a),18(i),20,22,26(1),51–52; " ++
+      (if g.year == 2026 then "Ley181 art45: 2026 general scale; " else "Ley181 art49.1: 2025 income; ") ++
       "stated paid activity tax and special contribution; other paid quotas and deductions zero; whole-CUP floor convention")]
 
 def selfUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.household.adults.any fun a => a.selfEmployment != 0) then [] else
   if paidSelfEligible g then
-    ["1100 household self-employment: stated paid activity tax and social contribution deducted; other omitted costs and paid quotas assumed zero; legacy PIT line excludes this income"]
+    ["1100 household self-employment: stated paid activity tax and social contribution deducted; other omitted costs and paid quotas assumed zero; legacy PIT line excludes this income"] ++
+    (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
   else if wageTradeEligible g then
     ["1100 household wage and self-employment: annual charge credits the explicitly retained wage tax already counted; other omitted deductible expenses and paid quotas assumed zero; service tax not separately computed here; legacy PIT line excludes trade"]
   else if distinctTradeRental g then

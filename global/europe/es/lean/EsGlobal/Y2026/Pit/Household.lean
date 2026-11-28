@@ -75,6 +75,7 @@ structure HH where
   charitable : Int
   married : Bool
   hasNonresidentAdult : Bool := false
+  memberFiledIndividually : Bool := false
   singleParentMonths : Option Nat := none
   confirmedMaternityMonths : List (Nat × Nat) := []
   kids : List Nat     -- ages of descendants (under 25), oldest first
@@ -114,6 +115,7 @@ def toHH (c : Canon) : HH :=
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
     hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
+    memberFiledIndividually := ESTax.familyMemberFiledIndividually c,
     singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
       (fun months => if months ≤ 12 then some months else none),
     confirmedMaternityMonths := ESTax.maternityCalendar c (ra.getD mother Json.null),
@@ -234,6 +236,7 @@ def HH.jointBase (h : HH) : Ret :=
 
 def HH.jointRet? (h : HH) : Option Ret :=
   if h.hasNonresidentAdult then none -- LIRPF art. 83.1: «siempre que todos sus miembros sean contribuyentes por este impuesto».
+  else if h.memberFiledIndividually then none -- LIRPF art. 83.2: «los restantes deberán utilizar el mismo régimen».
   else if h.married then some { h.jointBase with redJoint := redConjunta }
   else if h.n == 1 && h.minors > 0 then some { h.jointBase with redJoint := redMonoparental }
   else none
