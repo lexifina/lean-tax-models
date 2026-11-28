@@ -1,4 +1,5 @@
 import CnGlobal.Pit
+import CnGlobal.Property
 import TaxKernel.Global2.Attributes
 
 /-!
@@ -290,12 +291,55 @@ def listedDividendWarnings (g : CanonGlobal) : List String :=
     | some _ => [s!"1100 income {k + 1}: completed ordinary A-share lot holding period read from acquisition/record/settlement dates; FIFO attribution and allocation supplied; withholding collection/credits not computed"]
     | none => [s!"1100 incomplete: dividend income {k + 1} has incomplete or unsupported listed-share facts; ordinary20% retained, holding-period relief not computed; requires SSE/SZSE A-share central-market lot, valid ordered same-year record/settlement and corresponding calendar anniversaries"]
 
+/-- 财税〔2008〕24号 II(1): "对个人出租住房取得的所得减按10％的税率征收个人所得税".
+IITLaw arts3(3),6(1)(4) and Reg14(2) retain the monthly expense base;
+2021No24 VII repeals II(4), not II(1). National, both2025/2026.
+One individual's declared dwelling receipts must exhaust the household rent.
+Sources, original words, hashes and coverage: owners/CN/HOUSING_RENT_IIT_REVIEW.md. -/
+def housingRentRateBase (g : CanonGlobal) : Option Int :=
+  if g.entity != .household || g.household.adults.length != 1 ||
+      !(g.year == 2025 || g.year == 2026) || g.household.rentalIncome <= 0 then none else
+  let leases := g.assets.zipIdx.filter fun (_, i) =>
+    CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)
+  match leases with
+  | [(a, i)] =>
+    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let place := CnGlobal.Property.propertyPlace g a.region
+    let fullYear := match raw.getObjVal? "months" with
+      | .error _ => true
+      | .ok v => v.getInt?.toOption == some 12
+    if a.kind != .home || a.person != 0 || !fullYear ||
+        !(place == "CN" || place.startsWith "CN-") ||
+        intField raw "cnPropertyRentExVat" != g.household.rentalIncome then none
+    else some g.household.rentalIncome
+  | _ => none
+
+def housingRentRateCharges (g : CanonGlobal) : List Charge :=
+  match housingRentRateBase g with
+  | none => []
+  | some annual =>
+    let monthlyBase := CnTax.rentTaxable (divR .down annual 12)
+    let ordinary := 12 * divR .down (CnTax.flatRate * monthlyBase) BP
+    -- 财税〔2008〕24号 II(1): "减按10％的税率", on the same monthly base.
+    let reduced := 12 * divR .down (1000 * monthlyBase) BP
+    if reduced == ordinary then [] else
+    [flatCharge .pit "个人所得税 (住房租赁税率调整)" (reduced - ordinary)
+      (base := 12 * monthlyBase)
+      (statute := "财税〔2008〕24号 II(1): individual dwelling rental income10%; 公告2021年第24号 VII repeals II(4), not II(1); IITLaw arts3(3),6(1)(4), Reg14(2); full-year equal monthly receipts, same monthly expense base; actual paid rental taxes/costs not computed")]
+
+def housingRentWarnings (g : CanonGlobal) : List String :=
+  if g.entity != .household || !(g.assets.zipIdx.any fun (a, i) =>
+      a.kind == .home && CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)) then [] else
+  match housingRentRateBase g with
+  | some _ => ["1100: dwelling rent rate10% applied to the declared single-individual, single-lease full-year receipts; actual deductible tax/repair payments and uneven monthly receipts not computed"]
+  | none => ["1100 incomplete: dwelling rent rate adjustment needs one individual, one domestic dwelling lease, person0, full-year equal monthly receipts and matching household rentalIncome/asset cnPropertyRentExVat; multiple owners/leases, unlinked amounts, foreign property and part-year periods not computed"]
+
 def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         dividendCharge g i k)
-      ++ ordinaryInterestCharges companyInterest g ++ ordinaryInterestCharges individualInterest g ++ institutionalLoanCharges g ++ nationalBondCharges g ++ personalPensionDistributionCharges g ++ lotteryCharges g }
+      ++ ordinaryInterestCharges companyInterest g ++ ordinaryInterestCharges individualInterest g ++ institutionalLoanCharges g ++ nationalBondCharges g ++ personalPensionDistributionCharges g ++ lotteryCharges g ++ housingRentRateCharges g }
 
 /-- IITLaw arts2(8),3(3),6(5): “财产转让所得”, “税率为百分之二十”,
 “减除财产原值和合理费用后的余额”. National ordinary home-transfer charge, both2025/2026.

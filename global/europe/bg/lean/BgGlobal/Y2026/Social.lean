@@ -1,4 +1,5 @@
 import BgGlobal.Social
+import BgGlobal.Y2026.Pit.Social
 
 /-!
 # Bulgaria 2026: employer contributions (2200/3000), in EUR
@@ -23,6 +24,8 @@ def contribs26 : List (Contribution × Oecd × String) :=
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    (declaredCharges g i a.wages (BgTax26.insurableYearY 2026)
+      "ЗБДОО 2026 чл. 9, т. 1 и 2, б. в: месечен максимум 2 111,64 евро / 2 300 евро").getD <|
     contribs26.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)

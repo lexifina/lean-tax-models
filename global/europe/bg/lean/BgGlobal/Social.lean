@@ -26,11 +26,38 @@ def useJuneSnapshot (args : List String) (g : CanonGlobal) : Bool :=
 def contribsJune : List (Contribution × Oecd × String) :=
   [(c0June, .sscEmployer, "ЗБДОО 2025 чл. 9, т. 2, б. в; чл. 14, т. 2, прил. № 2А: EUROMOD household comparison, 30 June annualized; assumes the 0,7 % activity group (not a general statutory rate)")]
 
+def riskInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
+  guard (g.year == 2025 || g.year == 2026)
+  let adult ← (arrField g.household.raw "adults")[index]?
+  (adult.getObjVal? "bgWorkAccidentBp").toOption
+
+def declaredBp (raw : Lean.Json) : Option Int := do
+  let rate ← raw.getInt?.toOption
+  -- ЗБДОО 2025 и 2026, чл. 14, приложения № 2 и 2А: ТЗПБ „0,4“, „0,5“, „0,7“, „0,9“, „1,1“ на сто.
+  guard (([40, 50, 70, 90, 110] : List Int).contains rate)
+  return rate
+
+def declaredCharges (g : CanonGlobal) (index : Nat) (wages : Int) (insurable : Int → Int)
+    (basis : String) : Option (List Charge) := do
+  let raw ← riskInput g index
+  let some risk := declaredBp raw | return []
+  let cents := insurable (wages * 100)
+  let rate := BgTax.erTotal - 40 + risk
+  return [charge .sscEmployer c0.name wages (fun _ => cents / 100)
+    (fun _ => c0.round.ofTicks (rate * cents / 100)) (event := s!"adult {index + 1}")
+    (level := .social) (bearer := .employer)
+    (statute := s!"{basis}; ЗБДОО чл. 14, прил. № 2 и 2А: declared full-year ТЗПБ group {risk} bp, even monthly pay")]
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let schedule := if useJuneSnapshot args g then contribsJune else contribs
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    let june := args.contains "--euromod" && !args.contains "--statutory-social"
+    let base := if june then BgTax.insurableYearJ g.year else BgTax.insurableYearY g.year
+    let basis := if june then "ЗБДОО 2025 чл. 9: EUROMOD 30 June annualized" else
+      "ЗБДОО 2025 чл. 9, т. 1 и 2, б. в: месечен максимум 3 750 лв. / 4 130 лв."
+    (declaredCharges g i a.wages base basis).getD <|
     schedule.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
@@ -57,11 +84,15 @@ def notes : List String := ["BG 2200/3000: ЗБДОО 2025 (via the 1.x model)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity != .company && g.household.adults.any (fun a => 0 < a.wages) then
+  let employees := g.household.adults.zipIdx.filter fun (adult, _) => 0 < adult.wages
+  (if g.entity != .company && employees.any (fun (_, index) => (riskInput g index).isNone) then
     if useJuneSnapshot args g then
       ["2200: EUROMOD 30 June household comparison assumes the 0,7 % work-accident group; use --statutory-social for the split-year ceiling and lowest-group rate"]
     else ["monthly ceilings taken as one annual ceiling (even monthly pay); work-accident rate of the lowest group"]
   else [])
+  ++ (if g.entity != .company && employees.any (fun (_, index) =>
+    ((riskInput g index).map fun raw => (declaredBp raw).isNone).getD false) then
+    ["2200: invalid bgWorkAccidentBp; employer charge not computed for that employee (ЗБДОО чл. 14)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 9161

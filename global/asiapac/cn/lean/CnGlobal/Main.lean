@@ -42,6 +42,7 @@ def inputDiagnostics (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.Globa
       CnGlobal.Capital.lotteryWarnings g ++
       CnGlobal.Capital.personalPensionDistributionWarnings g ++
       CnGlobal.Capital.listedDividendWarnings g ++
+      CnGlobal.Capital.housingRentWarnings g ++
       (if g.year == 2026 then CnGlobal.Capital.homeSaleWarnings g else []) ++
       (if g.year == 2026 then CnGlobal.Property.cityPilotInputWarnings g else []) ++
       (if g.year == 2026 then CnGlobal.Property.propertyPlaceWarnings g else []) ++
