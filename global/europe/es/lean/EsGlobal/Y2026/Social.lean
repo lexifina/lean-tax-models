@@ -31,8 +31,9 @@ def commonFloorCents26 (group : Nat) : Int :=
 def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
     (adultIndex : Option Nat := none) : List Charge :=
   let floor := commonFloorCents26 (employerFloorGroup g adultIndex) -- PJC/297/2026 arts. 2–4: «para cada grupo de categorías profesionales».
-  let common := min (6121440 * n) (max (pos w * 100) (floor * n))
-  let professional := min (6121440 * n) (max (pos w * 100) (if floor > 0 then 1709280 * n else 0))
+  let ceiling := 6121440 * n
+  let common := min ceiling (max (pos w * 100) (floor * n))
+  let professional := min ceiling (max (pos w * 100) (if floor > 0 then 1709280 * n else 0))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6733584 * n) - 6121440 * n)
   let band2 := pos (min (pos w * 100) (9182160 * n) - 6733584 * n)
@@ -40,7 +41,8 @@ def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
   let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
   let office := officeEmployerEligible g w common professional 80 70 -- LGSS DA 61, cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
   let finalOffice := office && (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
-  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice) w ev payer [
+  let cappedWorker := adultIndex.isSome && common == ceiling && professional == ceiling -- PJC/297/2026 arts. 2, 4, 16–17, 33: both bases at «5.101,20 euros mensuales» independently of group.
+  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice || cappedWorker) w ev payer [
    mk "Contingencias comunes (empresa)" common 2360 "PJC/297/2026 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/297/2026 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
