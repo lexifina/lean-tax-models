@@ -165,7 +165,7 @@
 "currency": "BGN",
 "exe": "global/europe/bg/lean/.lake/build/bin/bgglobal",
 "fx": 1.73,
-"mtime": 1795877895,
+"mtime": 1795887040,
 "years": [
 2025,
 2026
@@ -328,7 +328,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795841064,
+"mtime": 1795887120,
 "years": [
 2025,
 2026

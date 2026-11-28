@@ -173,7 +173,7 @@ def locationMultipliers (g : CanonGlobal) : Option (Int × Int) :=
 
 def legalReference (cc : String) : String :=
   match cc with
-  | "BS" => "StG 640.100 §§2(3),50-52; https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100/versions/6558; Basel city has no separate municipal tax"
+  | "BS" => "StG 640.100 §§2(3),50-52; officialversions6558(2025)/6834(2026), https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100; Stadt Basel BFS2701: no municipal tax, wealth liability cantonal"
   | "GE" => "LIPP D3 08 Art.59,60,67; LCACant D3 07 Art.2; LGCP Art.291-294; https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_08.htm; RCEPF D3 08.05 Art.18 annual indexed limits"
   | "NE" => "LCdir 631.0 Art.53; 631.00 Art.1(6); https://rsn.ne.ch/DATA/program/books/rsne/htm/631.0.htm"
   | "JU" => "LI Art.48, Arrêté 641.111.23 Art.3 (2025); https://rsju.jura.ch/fr/viewdocument.html?idn=20113&id=39175&v=1&Download=1"
@@ -274,12 +274,13 @@ def charges (g : CanonGlobal) : List Charge :=
     let due := fun pct => if collectible then divR .halfUp
       (pct * (if cc == "GE" then geTicks else nominalTicks cc b
         (g.household.married || boolField g.raw "wealthChildTariff"))) 10000000000 else 0
-    -- BS StG640.100 §2(3): no separate municipal tax; ESTV 2025 reports unified tax
-    -- split 50/50 state/commune by ESTV reporting convention (BS Steueranlage §§50-52).
-    -- bsTotal = bsReducedTicks/1000000; state = ceil(bsTotal/2), commune = floor(bsTotal/2).
+    -- BS StG640.100 §2(3), official editions6558(2025)/6834(2026):
+    -- "In der Stadt Basel werden keine kommunalen Steuern erhoben."
+    -- BS location support is Stadt Basel BFS2701: total liability is cantonal.
+    -- Official editions and hashes: ownch/X64df8d39_law.json.
     let bsTotal := if cc == "BS" then divR .halfUp (bsReducedTicks g) 1000000 else 0
-    let bsStateDue := divR .halfUp bsTotal 2
-    let bsCityDue := bsTotal - bsStateDue
+    let bsStateDue := bsTotal
+    let bsCityDue : Int := 0
     let stateDue := if cc == "BS" then bsStateDue else if cc == "GE" then
       divR .halfUp (statePct * geTicks + 10000 * geAdditional) 10000000000
       else due statePct
@@ -575,20 +576,20 @@ def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
   nominalTicks "BS" (nominalBase g) g.household.married > 5000 * intField g.raw "chTaxableFortune"
 
 def bsZeroYieldCharges (g : CanonGlobal) : List Charge :=
-  -- BS StG640.100 §2(3): no separate municipal tax; ESTV splits 50/50 by reporting convention.
+  -- BS StG640.100 §2(3), both2025/2026: "In der Stadt Basel werden keine kommunalen Steuern erhoben."
   -- BS StG640.100 §52: "höchstens jedoch auf 5 Promille des steuerbaren Vermögens".
   -- With zero yield, the reduction stops at this floor (unchanged in 2025/2026).
   let bsTotal := divR .halfUp (5000 * intField g.raw "chTaxableFortune") 1000000
-  let stateDue := divR .halfUp bsTotal 2
-  let cityDue := bsTotal - stateDue
+  let stateDue := bsTotal
+  let cityDue : Int := 0
   let wealth := intField g.raw "chTaxableFortune"
   [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" wealth id
     (fun _ => stateDue)
     (event := s!"31 December {g.year}") (level := .state)
-    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; zero stated income and yield; §52 reduction floor5 per mille; 50/50 ESTV reporting convention; whole-CHF display"),
+    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; zero stated income and yield; §52 reduction floor5 per mille; Stadt Basel BFS2701 cantonal liability; no municipal tax; whole-CHF display"),
    charge .wealth "Vermögenssteuer Basel-Stadt (Gemeinde)" wealth id
     (fun _ => cityDue)
     (event := s!"31 December {g.year}") (level := .local)
-    (statute := s!"BS StG640.100 §2(3),50-53; no municipal tax; ESTV 50/50 reporting convention")]
+    (statute := s!"BS StG640.100 §2(3),50-53; Stadt Basel BFS2701: no municipal tax; official2025/2026 editions")]
 
 end ChGlobal.RegionalWealth

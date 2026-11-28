@@ -21,7 +21,7 @@ def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "КСО чл. 6, ал. 3; ЗБДОО 2025 чл. 9, 14: 18,92 % assuming the 0,4 % work-accident group; ceiling 48 420 лв. (3 × 3 750 + 9 × 4 130)")]
 
 def useJuneSnapshot (args : List String) (g : CanonGlobal) : Bool :=
-  g.year == 2025 && !args.contains "--statutory-social"
+  g.year == 2025 && args.contains "--euromod" && !args.contains "--statutory-social"
 
 def contribsJune : List (Contribution × Oecd × String) :=
   [(c0June, .sscEmployer, "ЗБДОО 2025 чл. 9, т. 2, б. в; чл. 14, т. 2, прил. № 2А: EUROMOD household comparison, 30 June annualized; assumes the 0,7 % activity group (not a general statutory rate)")]
@@ -95,9 +95,12 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     let cap := if june then BgTax.maxInsurableJ g.year else BgTax.maxInsurableY g.year
     (activityCharges g i a.wages BgTax.erTotal cap basis).getD <|
     (declaredCharges g i a.wages base basis).getD <|
-    if g.year == 2025 && args.contains "--statutory-social" then
-      [monthlyEmployerCharge i a.wages BgTax.erTotal base
-        (basis ++ "; ЗБДОО чл. 14, прил. № 2 и 2А: lowest work-accident group, even monthly pay")]
+    if g.year == 2025 && !june then
+      -- ЗБДОО 2025 чл. 9, т. 1 и 2, б. „в“: „3 750 лв.“ до 31 март; „4 130 лв.“ от 1 април (ДВ 25/2025, parliament.bg act 166102).
+      let lowest := args.contains "--statutory-social"
+      let rate := if lowest then BgTax.erTotal else BgTax.erTotal - 40 + 70
+      [monthlyEmployerCharge i a.wages rate base
+        (basis ++ "; ЗБДОО чл. 14, прил. № 2 и 2А: assumed ТЗПБ group " ++ (if lowest then "0,4 %" else "0,7 %") ++ ", even monthly pay")]
     else schedule.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
@@ -128,6 +131,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity != .company && employees.any (fun (_, index) => (riskInput g index).isNone && (activityInput g index).isNone) then
     if useJuneSnapshot args g then
       ["2200: EUROMOD 30 June household comparison assumes the 0,7 % work-accident group; use --statutory-social for the split-year ceiling and lowest-group rate"]
+    else if g.year == 2025 && !args.contains "--statutory-social" then
+      ["2200: assumes even monthly pay and the 0,7 % work-accident group; applies each month's ceiling separately (ЗБДОО 2025 чл. 9: 3 750 лв. до 31 март, 4 130 лв. от 1 април); --statutory-social: the lowest group"]
     else if g.year == 2025 || g.year == 2026 then
       ["2200: assumes even monthly pay and the lowest work-accident group; applies each month's ceiling separately"]
     else ["monthly ceilings taken as one annual ceiling (even monthly pay); work-accident rate of the lowest group"]
