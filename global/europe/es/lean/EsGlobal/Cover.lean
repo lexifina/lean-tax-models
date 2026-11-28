@@ -10,6 +10,7 @@ import EsGlobal.CxxConcepts
 | adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; a single adult supplies both `art93GeneralTaxableIncome` and `art93SavingsTaxableIncome` for a return with income other than wages |
 | adult `taxResident: false` plus `esIrnrGrossRentPensionConfirmed: true` | TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): one non-EU/EEA nonresident without a permanent establishment, treaty relief or domestic exemption; `rentalIncome` and the adult's `pension` are gross Spanish rent and the gross annual amount of one qualifying Spanish pension, with no other income |
 | adult `esIrnrSpanishPensionConfirmed` with `taxResident: false` | One gross annual taxable Spanish pension without PE or treaty relief. `esIrnrOrdinarySpanishWages24Confirmed` declares ordinary gross Spanish-source wages of that non-EU/EEA recipient subject to the general rate; `esIrnrSpanishDepositTreatment` attributes all household interest to that recipient as `nonresidentAccount14f` (qualifying nonresident account paid by Banco de España or a registered entity, not to a Spanish PE) or `ordinaryTaxable` (taxable Spanish deposit with no exemption or treaty reduction). An expressly nonresident spouse with no income may be present. |
+| adult `esIrnrSpanishServiceBase24` | Net Spanish service base under TRLIRNR art. 24.2, without PE or treaty relief; must equal `selfEmployment`. Under art. 25.1(a), `esIrnrResidenceOutsideEuEea: true` can confirm the ordinary-rate residence class when the specific country is not supplied. |
 | disposals[] fundTransfer plus qualifies_under_art94_1a | LIRPF art. 94.1(a): explicit assertion that all applicable transfer conditions are met |
 | company line `entityKind` "fund" (`shareholders`) / "reit" (`undistributedProfit`) | LIS art. 29.4 a) (1 % for SICAVs and funds with at least 100 shareholders); Ley 11/2009 arts. 8-9 (SOCIMI: 0 %, 15 % on undistributed profits, Ley 11/2021) |
 
@@ -152,18 +153,25 @@ private def onlyReceiptFields (record : Json) (keys : List String) : Bool :=
       [Json.null, toJson false, toJson (0 : Int), toJson "", Json.arr #[]].contains value
   | _ => false
 
+private def onlyHouseholdReceiptFields (g : CanonGlobal) : Bool :=
+  let householdKind := strField g.raw "kind" == "household" && strField g.raw "entity" == "household"
+  onlyReceiptFields g.raw (["schema", "year", "entity", "id", "country", "household", "region"] ++
+    (if householdKind then ["kind"] else []))
+
 private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
   let household := g.household.raw
   let adults := adultsOf g
   let ([adult], others) := adults.partition (fun adult => irnrSpanishPensionSignal adult || has adult "esIrnrSpanishServiceBase24") | none
   let identityKeys := ["id", "age", "residenceCountry", "taxResident"]
+  let serviceResidenceKey := "esIrnrResidenceOutsideEuEea"
   if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty ||
       !g.incomes.isEmpty || !g.disposals.isEmpty || !g.transfers.isEmpty || !g.assets.isEmpty ||
       !declaredNonresident adult || adults.length > 2 ||
       !onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married", "interest"] ||
       !onlyReceiptFields adult (identityKeys ++ ["pension", "wages", "esIrnrSpanishPensionConfirmed",
         "esIrnrOrdinarySpanishWages24Confirmed", "esIrnrSpanishDepositTreatment", "selfEmployment", "esIrnrSpanishServiceBase24",
-        "inboundRegimeElected", "impatriateRegime", "art93EligibilityConfirmed"]) || -- LIRPF art. 93.1: a claimed election cannot override established nonresidence.
+        "inboundRegimeElected", "impatriateRegime", "art93EligibilityConfirmed"] ++
+        (if has adult "esIrnrSpanishServiceBase24" then [serviceResidenceKey] else [])) || -- LIRPF art. 93.1: a claimed election cannot override established nonresidence.
       others.any (fun spouse => !declaredNonresident spouse || !onlyReceiptFields spouse identityKeys) then none else
   let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   let activity ← if has adult "selfEmployment" then ESTax.optionalCentsField adult "selfEmployment" else some 0
@@ -173,8 +181,9 @@ private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
   let treatment := strField adult "esIrnrSpanishDepositTreatment"
   let residence := (strField adult "residenceCountry").toUpper
   let alternativeRate := (EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence
+  let outsideDeclared := !has adult "residenceCountry" && boolField adult serviceResidenceKey && onlyHouseholdReceiptFields g
   if (pension == 0 && service == 0) || pension < 0 || (pension > 0 && !irnrSpanishPensionSignal adult) ||
-      activity != service || (has adult "esIrnrSpanishServiceBase24" && (service <= 0 || alternativeRate || residence == "")) ||
+      activity != service || (has adult "esIrnrSpanishServiceBase24" && (service <= 0 || alternativeRate || (residence == "" && !outsideDeclared))) || -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100»; EU/EEA alternative checked first.
       wages < 0 || interest < 0 || residence == "ES" ||
       (wages > 0 && (!boolField adult "esIrnrOrdinarySpanishWages24Confirmed" || alternativeRate)) ||
       (interest > 0 && !(treatment == "nonresidentAccount14f" || (treatment == "ordinaryTaxable" && !alternativeRate))) then none
@@ -234,9 +243,7 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
           generalKey, savingsKey, "wages", "selfEmployment", "pension", "esArt93TaxableEntrepreneurReceiptsConfirmed", "esArt93DomesticReceiptsConfirmed",
           "esRetaFullYearMinimum", "esRetaFullYearOrdinaryRegularisationConfirmed"]) then none -- LIRPF art. 93.2(c)–(e); LGSS art. 308.1: RETA coverage does not change the elected IRPF base.
   if domestic then
-    let householdKind := strField g.raw "kind" == "household" && strField g.raw "entity" == "household"
-    guard (onlyReceiptFields g.raw (["schema", "year", "entity", "id", "country", "household", "region"] ++
-      (if householdKind then ["kind"] else []))) -- LIRPF art. 93.2(c)–(e): a matching household tag is not an additional receipt.
+    guard (onlyHouseholdReceiptFields g) -- LIRPF art. 93.2(c)–(e): a matching household tag is not an additional receipt.
     if !others.isEmpty then
       guard ((adult.getObjValAs? Bool "taxResident").toOption == some true &&
         others.all (fun spouse => (spouse.getObjValAs? Bool "taxResident").toOption == some true) &&

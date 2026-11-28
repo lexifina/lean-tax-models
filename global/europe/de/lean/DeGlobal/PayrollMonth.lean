@@ -40,8 +40,11 @@ private def snapshot (home facts : Json) : Option Json := do
   let pension := share (100 * params.rvEmployeeBp)
   let unemployment := share (100 * params.avEmployeeBp)
   let health := share (100 * params.kvEmployeeBp) + share (50 * params.kvZusatzBp)
-  let care := share (params.pvEmp100 - params.pvAb100 * min 4 (max 0 (count - 1))) +
-    (if parent then 0 else bpOf100 params.pvKl100 totalBase)
+  let careRate := params.pvEmp100 - params.pvAb100 * min 4 (max 0 (count - 1))
+  let surcharge := if parent then 0 else params.pvKl100
+  -- BVV §2(1), SGB XI §§55(3),58(1): round the employee share once on ordinary wages.
+  let care := if transition then share careRate + bpOf100 surcharge totalBase
+    else bpOf100 (careRate + surcharge) gross
   return Json.mkObj [("available", .bool true), ("year", toJson year), ("month", toJson month),
     ("RV", eur pension), ("AV", eur unemployment), ("KV", eur health), ("PV", eur care),
     ("employeeSocial", eur (pension + unemployment + health + care))]
