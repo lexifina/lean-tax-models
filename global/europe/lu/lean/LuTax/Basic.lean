@@ -533,7 +533,7 @@ def units (c : Canon) (individual : Bool) : List Unit' :=
   | [p] =>
     [{ persons := [p], collective := false, klass := classOf p kids, dividends := c.dividends, rental := c.rentalIncome,
        charitable := c.charitable, pensionContrib := c.pensionContributions,
-       singleParent := kids, year := c.year }]
+       singleParent := kids && (c.bool? "luCimClaimed" != some false), year := c.year }] -- LIR art. 154ter(1): « obtiennent sur demande ».
   | [p, q] =>
     let joint := c.married || c.bool? "pacsJoint" == some true
     if joint ∧ ¬ individual then
