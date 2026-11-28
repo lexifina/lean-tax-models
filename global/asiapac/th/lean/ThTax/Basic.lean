@@ -293,6 +293,12 @@ def dividendAnnualIncomeFor (c : Canon) (i : Nat) : Int :=
 def dividendAssessmentCreditFor (c : Canon) (i : Nat) : Int :=
   if dividendAssessmentOwner c == some i then dividendAssessmentCredit c else 0
 
+/-- Code47(1)(ซ),(ฌ),48(1): assessed housing allowance after expenses;
+original wages and paid contributions are preserved. Both2025/2026;
+RD5937 version17-11-2026, source/hash/operative words in owners/TH/FIXES.md. -/
+def assessedHomeLoanInterestFor (c : Canon) (i : Nat) : Int :=
+  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thAssessedHomeLoanInterest")
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let excluded := ThTax.section4Excluded c
@@ -314,7 +320,7 @@ def out (c : Canon) : Out :=
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2025 (childDeductionExclusions c 2025) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i) intr

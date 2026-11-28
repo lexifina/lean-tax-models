@@ -147,13 +147,13 @@ def selfSchedule25 : Schedule := Schedule.ofList
 
 def selfIncome (g : CanonGlobal) : Int := (g.household.adults.headD {}).selfEmployment
 
-/-- Ley113 arts20,22,51–52: zero-deduction and zero-paid-quota input convention;
-2026 settlement scale and other mixed-income or special cases remain uncomputed. -/
+/-- Ley113 arts20,22,26(1),49–52 and Ley181 art45: zero-paid-quota scope;
+2026 uses the general scale in force, subject to any subsequent settlement law. -/
 def selfIssue (g : CanonGlobal) : Option String :=
   let c := g.household
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
   if g.entity != .household || c.adults.length != 1 then some "self-employment recipient outside one-person scope"
-  else if g.year != 2025 then some "self-employment settlement scale for this income year not established"
+  else if g.year != 2025 && g.year != 2026 then some "self-employment settlement scale for this income year not established"
   else if c.adults.any (fun a => a.wages != 0) ||
       (c.interest != 0 && !householdSavingsInterest c) || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
       c.charitable != 0 || c.pensionContributions != 0 || !g.incomes.isEmpty || !g.disposals.isEmpty then
@@ -210,9 +210,11 @@ def selfCharges (g : CanonGlobal) : List Charge :=
   let income := selfIncome g
   if income == 0 || (selfIssue g).isSome then [] else
   [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" income
-    (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+    (fun x => pos (x - CuTax.minimoExento))
+    (fun b => (if g.year == 2026 then CuTax.sched else selfSchedule25).tax Rule.unitDown b)
     (event := "year self-employment")
-    (statute := "Ley113 arts17(a),18(f),(i),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
+    (statute := "Ley113 arts17(a),18(f),(i),20,22,26(1),49–52; " ++
+      (if g.year == 2026 then "Ley181 art45: 2026 general scale; " else "Ley181 art49.1: 2025 income; ") ++
       "one resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
 
 /-- Ley113 arts.17(a),196–199: the stated private gift is separate from trade receipts.
@@ -416,7 +418,8 @@ def selfUnsupported (g : CanonGlobal) : List String :=
     (if g.transfers.isEmpty then [] else ["1100 household self-employment: stated private gift excluded from trade receipts; gift liability is separate and may be uncomputed"])
   else match selfIssue g with
   | some why => [s!"1100 household self-employment: {why}; not computed"]
-  | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"]
+  | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"] ++
+    (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
 
 /-- Ley113 arts.17(f),19,20,22,26(1),41,42,48: ordinary sale of rights.
 The explicit taxable-net fact asserts that any documented acquisition cost is allowable. -/

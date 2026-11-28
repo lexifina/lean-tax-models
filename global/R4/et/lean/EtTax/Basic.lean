@@ -102,17 +102,23 @@ def out (c : Canon) : Out :=
   -- https://www.mor.gov.et/domestic-proclamations. Art. 50(3) gross annual sales:
   -- "0 – 100,000 2%", "100,001 – 500,000 3%", "500,001 – 1,000,000 5%",
   -- "1,000,001 – 1,500,000 7%", "1,500,001 – 2,000,000 በታች 9%".
+  let bRawAdults := (arrField c.raw "adults").toList
+  -- Article 50: incomplete per-person gross or eligibility facts cannot establish
+  -- either the individual gross charge or a valid household-level allocation.
+  let bPersonFacts := bRawAdults.any (fun j =>
+    (match j.getObjVal? "etCategoryBEligible" with | .ok _ => true | _ => false) ||
+    (match j.getObjVal? "etCategoryBGrossSales" with | .ok _ => true | _ => false))
   let bGross := (c.int? "etCategoryBGrossSales").getD (-1)
   let bGeneral := (c.bool? "etCategoryBEligible").getD false
   let bFirst := (c.bool? "etCategoryBFirstBandEligible").getD false && decide (bGross ≤ 100000)
   let bSingleTaxpayer := c.adults.length == 1 || (c.adults.length == 2 && (c.adults.filter (fun a => a.selfEmployment != 0)).length == 1)
-  let bEligible := (bGeneral || bFirst) && bSingleTaxpayer && decide (0 ≤ bGross ∧ bGross < 2000000) -- 1395/2025 arts. 2(2), 2(15): individual taxpayer.
+  let bEligible := (bGeneral || bFirst) && bSingleTaxpayer &&
+    !(c.adults.length == 2 && bPersonFacts) && decide (0 ≤ bGross ∧ bGross < 2000000) -- 1395/2025 arts. 2(2), 2(15): individual taxpayer.
   let bRate := if bGross ≤ 100000 then 200 else if bGross ≤ 500000 then 300 else if bGross ≤ 1000000 then 500 else if bGross ≤ 1500000 then 700 else 900
   -- 1395/2025 art. 2(15), new art. 50(1)-(4): “የዯረጃ “ሇ” ግብር ከፋዩች ግብር
   -- የሚከፍለት በጠቅሊሊ የሽያጭ ገቢያቸው ሊይ ይሆናሌ።” Individual taxpayer sales,
   -- explicit eligible/nonprofessional/non-VAT/no net election facts, and the same
   -- rates above apply separately in each 2025 and 2026 year key. Source and hash above.
-  let bRawAdults := (arrField c.raw "adults").toList
   let bPairEligible := c.adults.length == 2 && bRawAdults.length == 2 &&
     (c.bool? "etCategoryBEligible").isNone && (c.bool? "etCategoryBFirstBandEligible").isNone &&
     (c.int? "etCategoryBGrossSales").isNone && bRawAdults.all (fun j =>
@@ -131,7 +137,7 @@ def out (c : Canon) : Out :=
   let tax := empTax + busTax + rentTax
   let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
-    (if !bEligible && !bPairEligible && ((c.adults.map (·.selfEmployment)).any (· ≠ 0) || bFirst || bGeneral || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime without valid eligible sales and single owner, and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
+    (if !bEligible && !bPairEligible && (bPersonFacts || (c.adults.map (·.selfEmployment)).any (· ≠ 0) || bFirst || bGeneral || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime without valid eligible sales and single owner, and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["Schedule D (other income) not modelled in 1.x PIT"] else []) ++
     (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and either net income or no-required-or-kept-books facts, or single owner, not established; not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
