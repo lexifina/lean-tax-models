@@ -69,20 +69,35 @@ TipoEmpresa4(art19a):123500/204000 of20.40%=12.35%(1235bp).
 Both TipoOS1/4 rows agree; VigenciaDesde201901/Hasta999999 covers2025 and2026.
 Ratios cancel Access currency storage scaling; no indexed figure is carried forward.
 Adult arPartnerEmployerRateBp declares the applicable art19 rate and ordinary private,
-noneducational status for all represented periods. It must match the selected rate;
-all wages must be from the single excluded partner payer. Partial/missing/mismatched
-facts retain ordinary treatment. Existing art22 base convention is retained; other
-employer subsystems and independent contributions are not exempted by this rule. -/
-def employerPartnerRate (g : CanonGlobal) (i : Nat) : Int :=
-  let rate := employerRate2025 g
+noneducational status for all represented periods in either 2025 or 2026. All wages
+must be declared from that single payer. An explicit global arHigherEmployerRate
+must agree; an absent global flag does not negate the adult's declared classification.
+Partial/missing/conflicting payer facts retain the legacy rate, with no employer SIPA
+exclusion. A valid classification keeps the full ordinary rate unless the partner
+conditions also hold. Existing art22 base convention is retained; other employer
+subsystems and independent contributions are not exempted by this rule. -/
+def declaredPartnerPayerRate (g : CanonGlobal) (i : Nat) : Option Int :=
   let a := g.household.adults.getD i default
   let rawAdults := (g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let rawAdult := rawAdults.getD i Lean.Json.null
   let declared := (rawAdult.getObjValAs? Int "arPartnerEmployerRateBp").toOption.getD 0
-  if (g.year != 2025 && g.year != 2026) || a.wages <= 0 ||
-      ArTax.excludedPartnerWages g.household i != a.wages || declared != rate then rate
-  else if rate == 1800 then rate - 1077
-  else if rate == 2040 then rate - 1235
+  let conflicting := match (g.raw.getObjValAs? Bool "arHigherEmployerRate").toOption with
+    | some higher => higher != (declared == 2040)
+    | none => false
+  if (g.year != 2025 && g.year != 2026) || a.age < 18 || a.wages <= 0 ||
+      (rawAdult.getObjValAs? Int "arPartnerWages").toOption.getD 0 != a.wages ||
+      (declared != 1800 && declared != 2040) || conflicting then none
+  else some declared -- Ley27.541 art19(a)/(b): declared private payer classification.
+
+def partnerEmployerSipaExcluded (g : CanonGlobal) (i : Nat) : Bool :=
+  (declaredPartnerPayerRate g i).isSome &&
+    ArTax.excludedPartnerWages g.household i == (g.household.adults.getD i default).wages
+
+def employerPartnerRate (g : CanonGlobal) (i : Nat) : Int :=
+  let rate := (declaredPartnerPayerRate g i).getD (employerRate2025 g)
+  if !partnerEmployerSipaExcluded g i then rate -- Ley24.241 art2(d)(1.1): ordinary rate otherwise.
+  else if rate == 1800 then rate - 1077 -- Ley27.541 art20; SICOSS Contribución SIJP, 2025/2026.
+  else if rate == 2040 then rate - 1235 -- Same operative allocation, art19(a) employer.
   else rate
 
 def sscF : Family :=
@@ -94,8 +109,10 @@ def sscF : Family :=
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
           charge .sscEmployer "Contribuciones patronales" a.wages id (employerArAt (employerPartnerRate g i)) (event := s!"adult {i + 1}") (level := .social)
-            (bearer := .employer) (statute := if employerPartnerRate g i != employerRate2025 g then
+            (bearer := .employer) (statute := if partnerEmployerSipaExcluded g i then
               "Ley24.241arts2(d)(1.1),3(a)(2),10;Ley27.541arts19/20/22:dependentSIPAcomponentexcludedforcompletequalifiedpartnerpay;ARCA SICOSS Contribución SIJP allocation1077/1235bp;otherfundsretained"
+              else if (declaredPartnerPayerRate g i).isSome then
+                "Ley27.541arts19(a)/(b),22:fullordinary18%or20.40%bydeclaredsinglepayerclassification;7003.68monthlydeductionx13withSAC"
               else if g.year == 2025 then "Ley27.541arts19(a)/(b),22:18%or20.40%bydeclaredclassification;7003.68monthlydeductionx13withSAC" else "Ley 27.541 art. 19 b) 18 %; art. 22 detracción $7.003,68 por mes (x 13 con el SAC)") }
 
 
@@ -113,9 +130,9 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.year == 2025 then
-    ["2025ordinarynoneducationalemployerprofile: arHigherEmployerRate declares final19(a)sector/sales/institutionclassification, otherwise18%. AnnualwagesincludeSAC;companycount/payconstant12months,art23employer-wide10000monthlybase deduction for1..25workers. Article22minimumcontributionbase underLaw24.241art9, part-timeproration, enhancedsectoral17509.20deduction andrecognisedschoolart24regime remainunrepresented. Employer-wideart23deduction is not allocated to individualhouseholdworkers without fullpayrollfacts. Obra social6%unchanged;ARTprivateinsurance excluded."]
+    ["2025ordinarynoneducationalemployerprofile: arHigherEmployerRate declares final19(a)sector/sales/institutionclassification; a complete adult single-payer declaration can also establish18%or20.40%, otherwise18%. AnnualwagesincludeSAC;companycount/payconstant12months,art23employer-wide10000monthlybase deduction for1..25workers. Article22minimumcontributionbase underLaw24.241art9, part-timeproration, enhancedsectoral17509.20deduction andrecognisedschoolart24regime remainunrepresented. Employer-wideart23deduction is not allocated to individualhouseholdworkers without fullpayrollfacts. Obra social6%unchanged;ARTprivateinsurance excluded."]
   else
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer contributions at 18 % (art. 19 b)); 20.40 % for large services/commerce employers (art. 19 a)) not applied; the annual wage read as including the SAC; obra social (ley 23.660) and ART premiums not modelled"
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "2026 employer contributions use 18 % (art. 19 b)) by default; a complete adult single-payer declaration establishes 18 % or 20.40 % (art. 19 a)) before any qualified SIPA exclusion. The global higher-rate flag alone remains unimplemented in this year. Annual wages include the SAC; other base adjustments and employer-wide deductions need full payroll facts."
   ++ when (g.household.adults.any (·.wages > 0) || g.entity == .company) "obra social employer contribution 6 % on the whole wage (no detracción, no ceiling); the ART premium (insurance price) is not modelled")
   ++ ArTax.partnerSipaNotes g.household
   ++ when (g.household.adults.any (·.selfEmployment > 0))
