@@ -78,7 +78,9 @@ def credit2020 (kids : Nat) : Int :=
   | n + 4 => eur 1340 + eur 220 * (n : Int)
 
 def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
-  -- ν. 5045/2023 art. 51(5): credit2024 from fiscal year 2024; EUROMOD convention (em=true) advances to 2023
+  -- ν. 5045/2023 art. 43, ΦΕΚ Α' 136/29.7.2023; commencement is art. 72(5):
+  -- «Η ισχύς του άρθρου 43 αρχίζει από το φορολογικό έτος 2024».
+  -- The existing em input selects credit2024 for 2023 as a dataset convention.
   if year ≥ 2024 || (em && year = 2023) then credit2024 kids else credit2020 kids
 
 /-- ΚΦΕ art. 16 par. 2 (ν. 4646/2019 art. 9, unchanged in 2024-2025): "Για φορολογητέο εισόδημα από μισθωτές

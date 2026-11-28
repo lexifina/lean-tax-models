@@ -96,7 +96,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let t := sch.tax Rule.unitHalfUp base
   let wp := wt + pensionNet
   let ws := wageShare t base wp
-  -- ν. 5045/2023 art. 43: credit2024 from fiscal year 2023 (statute); EUROMOD 30-June (em) uses credit2020 for 2023 (ν. 5045/2023 art. 51(5))
+  -- ν. 5045/2023 arts. 43, 72(5): statutory start is tax year 2024; em selects the existing 2023 convention.
   let cr := if wp > 0 then (creditTaper year p.kids em).amount wp else 0
   let allocated := min t (min cr ws)  -- ΚΦΕ art. 16(1): «η μείωση του φόρου περιορίζεται στο ποσό του αναλογούντος φόρου».
   -- ΚΦΕ arts.15,16(1)-(2): subtract the exact proportional credit before the existing final half-up cent rounding.
