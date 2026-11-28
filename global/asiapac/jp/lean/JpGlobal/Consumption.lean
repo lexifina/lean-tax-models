@@ -34,7 +34,7 @@ Sources: e-Gov 法令API v2, each act as in force on 2025-07-01 (`asof=2025-07-0
   read: such cars are listed as unmatched, incomplete). Months held: art. 177-10 (monthly for registration after 1 April).
 * **art. 463-15 (1) 2 ハ (1) (ii)** 軽自動車税種別割 (municipal), four-wheeled private passenger kei cars (up to 660 cm³):
   10,800 yen a year; applied to kei cars first registered from 2016 (earlier ones: supplementary provisions, not read).
-* Electric cars and cars without a displacement: no rule computes them (incomplete line).
+* Electric cars: Tokyo private cars more than five years past the first-registration year are computed (Tokyo table); other electric cars and cars without a displacement: no rule computes them (incomplete line).
 -/
 
 namespace JpGlobal.Consumption
@@ -221,7 +221,27 @@ def jpKeiTax : VehicleTax :=
   { name := "軽自動車税種別割", kinds := ["car"], regFrom := 2016, when := [(.engineCcm, 0, 660)], fixed := 10800,
     proRata := false, level := .local, statute := "地方税法 第463条の15 第1項第2号ハ(1)(ii) (四輪乗用自家用)" }
 
-def jpVehicleTaxes : List VehicleTax := [jpCarTaxOldPetrolHeavy, jpCarTaxOldDieselHeavy, jpCarTaxOldPetrol, jpCarTaxOldDiesel, jpCarTaxOldUnincreased, jpCarTax2019, jpCarTax, jpKeiTax]
+/-- Q79 prepared fix (28 Nov 2026): Tokyo electric private passenger cars. 地方税法 art. 177-7 (5): 「道府県は、第一項各号に
+掲げる自動車以外の自動車及び同項各号に掲げる自動車で当該各号の区分により難いものについては、同項各号の区分とは別に、用途、
+総排気量、定格出力、…により区分を設けて、種別割の税率を定めることができる」 (e-Gov, as at 2025-04-01): an electric car has
+no displacement, so its class is the prefecture's. Tokyo (主税局 「自動車税種別割」 page, section 7 税率表, row 「乗用車 電気自動車」,
+fetched 28 Nov 2026; the ordinance text itself not read): 自家用 令和元年9月30日以前 初回新規登録 29,500 円, 令和元年10月1日以後
+25,000 円 (営業用 7,500: not used here). Same page, section 9 ZEV導入促進税制 (都独自の課税免除): electric cars first registered
+in FY2009 (平成21年度) to FY2030 (令和12年度) are exempt at registration and for the following five fiscal years, so these
+charges select only a car more than five years past its first-registration year (`age` above 5); a younger electric car
+stays incomplete (the exemption window, not decided here). Region "JP-13" (Tokyo) only: other prefectures' ordinances not read.
+No 重課 for electric cars (附則12条の4第3項 excludes 電気自動車). -/
+def jpCarTaxElectricTokyoOld : VehicleTax :=
+  { name := "自動車税種別割", kinds := ["car"], fuels := [.electric], region := "JP-13", regToDate := "2019-09-30",
+    when := [(.age, 5, 1000)], fixed := 29500, level := .state,
+    statute := "地方税法第177条の7第5項; 東京都主税局 税率表 乗用車 電気自動車 自家用 令和元年9月30日以前初回新規登録 29,500円; ZEV導入促進税制の免除期間経過後" }
+
+def jpCarTaxElectricTokyo : VehicleTax :=
+  { name := "自動車税種別割", kinds := ["car"], fuels := [.electric], region := "JP-13", regFromDate := "2019-10-01",
+    when := [(.age, 5, 1000)], fixed := 25000, level := .state,
+    statute := "地方税法第177条の7第5項; 東京都主税局 税率表 乗用車 電気自動車 自家用 令和元年10月1日以後初回新規登録 25,000円; ZEV導入促進税制の免除期間経過後" }
+
+def jpVehicleTaxes : List VehicleTax := [jpCarTaxOldPetrolHeavy, jpCarTaxOldDieselHeavy, jpCarTaxOldPetrol, jpCarTaxOldDiesel, jpCarTaxOldUnincreased, jpCarTax2019, jpCarTax, jpKeiTax, jpCarTaxElectricTokyoOld, jpCarTaxElectricTokyo]
 
 def families : List Family :=
   [{ name := "5111 消費税・地方消費税, 5121 揮発油税・地方揮発油税・軽油引取税・たばこ税・酒税", covers := [.vat, .excise, .useOfGoods],
