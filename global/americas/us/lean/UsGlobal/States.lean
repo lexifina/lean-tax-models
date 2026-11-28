@@ -902,6 +902,19 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           (fun b => divR .halfUp (b * tnMetroRate j) 100000)
           (event := ev) (level := .local)
           (statute := s!"MetropolitanNashville/DavidsonCounty,{if g.year == 2025 then "BL2025-834" else "BL2026-1378"}Sections1-2,FY{fy}:GSD2.782per100lawful taxableassessedvalue;USDadds0.032per100,combined2.814per100;district and taxable assessment inputs;localordinaryratecomponent,integerUSDdisplayrounding"))
+    else if st == "MS" && strField j "region" == "MS-DeSoto"
+        && (g.year == 2025 || g.year == 2026) && strField j "kind" == "realEstate"
+        && has j "assessmentValue" && intField j "assessmentValue" >= 0
+        && mdOnlyKeys j ["id", "region", "kind", "value", "propertyState", "assessmentValue", "millage"]
+        && (!has j "millage" || (j.getObjValD "millage").compress == "80.74") then
+      let assessed := intField j "assessmentValue"
+      -- DeSoto Board of Supervisors, Sep2,2025 G.1.b and Sep8,2026 G.1, pp2-3:
+      -- "overall total at 80.74"; "approve the total county-wide millage of 80.74".
+      -- County-wide ordinary levy only; assessment is supplied, separate district/municipal levies excluded.
+      -- 80.74 mills = 8074/100000 of assessment; retain decimal precision until final dollar truncation.
+      some (charge .propertyRecurrent "Property tax (MS)" v (fun _ => assessed)
+        (fun b => divR .down (b * 8074) 100000) (event := ev) (level := .local)
+        (statute := s!"DeSoto County Mississippi Board of Supervisors, {if g.year == 2025 then "2025-09-02 G.1.b FY2025-26" else "2026-09-08 G.1 FY2026-27"}, pp2-3: adopted county-wide80.74mills; independently supplied taxable assessed value; separate municipal/fire/drainage/timber levies and valuation/relief not determined; whole-dollar interface truncation"))
     else if st == "LA" then
       some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (intField j "itepExemptBp" 0))) (fun b => divR .down (b * intField j "millage" 100) 1000)
         (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
