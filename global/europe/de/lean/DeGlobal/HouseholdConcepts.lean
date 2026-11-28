@@ -695,15 +695,19 @@ def ordinarySeparateAssessment (year : Int) (args : List String) (home : Json) :
   guard ((year == 2025 || year == 2026) && (!flag home "married" || args.contains "--separate"))
   guard (!(args.contains "--gettsim-compat" || args.contains "--g-tariff"))
   let .obj fields := home | none
-  guard (fields.toList.all fun (key, value) => ["id", "year", "married", "adults", "dividends", "interest"].contains key ||
+  guard (fields.toList.all fun (key, value) => ["id", "year", "married", "adults", "dividends", "interest", "rentalIncome"].contains key ||
+    (key == "assessmentUnit" && value == .str "separate") ||
     value == .null || value == toJson (0 : Int) || value == .bool false || value == .arr #[])
   let persons := arr home "adults"
+  let rent := num home "rentalIncome"
+  guard (rent ≥ 0)
   guard (persons.length == 2 && plainCompensationPeople persons true && num home "dividends" ≥ 0 && num home "interest" ≥ 0)
-  guard (persons.all fun person => 18 ≤ num person "age" && num person "age" < 65 && num person "selfEmployment" == 0 &&
+  guard (persons.all fun person => ((18 ≤ num person "age" && num person "age" < 65) ||
+    (rent > 0 && num person "terminationPayment" == 0 && !has person "age")) && num person "selfEmployment" == 0 &&
     num person "pension" == 0 && num person "terminationPayment" ≥ 0 && !flag person "terminationPaymentQualifiesForRelief")
   let gross := (persons.map (fun person => num person "terminationPayment")).sum
   guard (gross > 0)
-  -- EStG §§19,24 Nr.1(a),32a,32d: assess compensation on its recipient, preserving each owner's capital and election.
+  -- EStG §§19,21,24 Nr.1(a),25(1),32a: each recipient keeps their own compensation and existing share of rent.
   return (home.setObjVal! "adults" (.arr (persons.map fun person =>
     setI person "deOrdinaryTerminationIncome" (num person "terminationPayment")).toArray), gross)
 

@@ -165,7 +165,7 @@ def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
   let annual := JpGlobal.Cover.npPremium g.year
   let amounts := g.household.adults.zipIdx.map fun (a, i) =>
     if explicitPeriod then
-      if JpGlobal.Social.nationalParticipant g a then
+      if JpGlobal.Social.nationalParticipant g a i then
         pos ((fromJson? (paid[i]?.getD Json.null) : Except String Int).toOption.getD 0)
       else 0
     else if defaultPensionParticipant g.household a i then annual else 0

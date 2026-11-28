@@ -1,4 +1,5 @@
 import FiGlobal.Pit
+import TaxKernel.Global2.Basket
 
 /-!
 # FI 2025: Wealth family not reached (incomplete)
@@ -69,9 +70,64 @@ def netGiftFacts25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
 def netGiftTax25 : InheritanceTax :=
   { p6lahja with classes := p6lahja.classes.map fun c => { c with baseRound := Rule.downTo 100 } }
 
+/-- National Finland, Perintö- ja lahjaverolaki 378/1940 section20(2)-(3):
+"Jos lahjansaaja on kolmen vuoden kuluessa ... saanut samalta antajalta ...
+lahjoja, on nekin veroa määrättäessä otettava lukuun"; "Eri antajilta saadut
+lahjat on erikseen verotettava". Official2025-08-04 copy SHA256
+c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a;
+current official https://www.finlex.fi/fi/lainsaadanto/1940/378, fetched
+2026-11-28, SHA2561f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed.
+The operative20 wording is unchanged in the2025/2026 review. This annual
+profile includes each represented current-year ordinary adult gift once,
+by explicit donorId/person and valid receipt date, with compatible class
+and no prior/home/business portions. An annual total includes earlier
+receipts represented in that same total; prior-year actual paid-tax credits
+are not reconstructed. Other history/valuation profiles remain incomplete. -/
+def giftReceiptEligible (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity != .company && t.kind == .gift
+    && decide (0 < t.statutoryValue) && decide (18 <= t.recipientAge)
+    && (match g.household.adults[t.person]? with
+        | some a => decide (18 <= a.age)
+        | none => false)
+    && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
+    && !(strField j "donorId").isEmpty
+    && (strField j "date").startsWith s!"{g.year}-"
+    && (dayOfYear? g.year (strField j "date")).isSome
+
+def giftSameDonorRecipient (t u : Transfer) (j k : Lean.Json) : Bool :=
+  t.person == u.person && strField j "donorId" == strField k "donorId"
+
+def giftGroupEligible (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  let js := (arrField g.raw "transfers").toList
+  giftReceiptEligible g t j && g.transfers.zipIdx.all (fun (u, k) =>
+    let uj := js.getD k Lean.Json.null
+    !(u.kind == .gift && giftSameDonorRecipient t u j uj) ||
+      (giftReceiptEligible g u uj && t.relation == u.relation))
+
+def giftReceiptsCurrentYear (g : CanonGlobal) : List (Transfer × Nat) :=
+  let js := (arrField g.raw "transfers").toList
+  g.transfers.zipIdx.filterMap fun (t, i) =>
+    let j := js.getD i Lean.Json.null
+    if !(giftGroupEligible g t j) then some (t, i) else
+    let group := g.transfers.zipIdx.filter fun (u, k) =>
+      u.kind == .gift && giftSameDonorRecipient t u j (js.getD k Lean.Json.null)
+    if group.length <= 1 then some (t, i) else
+    if group.any (fun (_, k) => decide (k < i)) then none else
+    let total := isum (group.map fun (u, _) => u.statutoryValue)
+    some ({ t with value := total, assessed := total }, i)
+
+def giftAggregationNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) ||
+      (g.transfers.filter fun t => t.kind == .gift).length <= 1 then [] else
+  let js := (arrField g.raw "transfers").toList
+  if g.transfers.zipIdx.any (fun (t, i) => t.kind == .gift &&
+      !(giftGroupEligible g t (js.getD i Lean.Json.null))) then
+    ["PerVL20: the donor's cumulative liability is uncomputed for gift records without donorId, recipient, valid current-year dates and compatible history/valuation facts. Individual record amounts remain partial calculations; prior-year paid-tax credits need actual history."]
+  else []
+
 def giftCharges25 (g : CanonGlobal) : List Charge :=
   let js := (arrField g.raw "transfers").toList
-  g.transfers.zipIdx.map fun (t, i) =>
+  (giftReceiptsCurrentYear g).map fun (t, i) =>
     let netFacts := netGiftFacts25 g t (js.getD i Lean.Json.null)
     let it := if netFacts then netGiftTax25 else p6lahja
     charge .estate it.name t.statutoryValue
@@ -103,6 +159,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     then ["4300 PerVL 16 § earlier gifts added to inheritance: inheritance advances and prior paid tax not supplied"] else [])
   ++ (if g.transfers.any (fun t => t.businessValue > 0)
     then ["4300 PerVL 55–57 § business/farm relief: qualifying continuation and claim facts not supplied"] else [])
+
+  ++ giftAggregationNotes g
 
 #guard p6perint.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6perint.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 135300

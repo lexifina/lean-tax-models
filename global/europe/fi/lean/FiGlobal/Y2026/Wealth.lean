@@ -44,7 +44,7 @@ def netGiftTax26 : InheritanceTax :=
 
 def giftCharges26 (g : CanonGlobal) : List Charge :=
   let js := (arrField g.raw "transfers").toList
-  g.transfers.zipIdx.map fun (t, i) =>
+  (giftReceiptsCurrentYear g).map fun (t, i) =>
     let netFacts := netGiftFacts26 g t (js.getD i Lean.Json.null)
     let it := if netFacts then netGiftTax26 else p6lahja26
     charge .estate it.name t.statutoryValue
@@ -64,7 +64,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   FiGlobal.Wealth.unsupported args g
   ++ (let js := (arrField g.raw "transfers").toList
       if g.transfers.zipIdx.any (fun (t, i) => t.kind == .gift && !(netGiftFacts26 g t (js.getD i Lean.Json.null))) then
-        ["FI 2026 gift valuation, deductions, earlier gifts and acquisition scope: carried forward, 2026 unverified outside one dated fully owned net domestic movable acquisition; PerVL 31 § (4) rounding applied only in that declared scope"]
+        ["FI 2026 gift valuation, deductions, earlier-year gifts and acquisition scope: carried forward, 2026 unverified outside one dated fully owned net domestic movable acquisition; PerVL 31 § (4) rounding applied only in that declared scope"]
       else [])
 
 -- inheritance 100 000: 2 800 + 13 % x 40 000 = 8 000 (2025: 8 700); 25 000: 0 (2025: 450); threshold 30 000: 100

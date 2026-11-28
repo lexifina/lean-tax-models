@@ -408,7 +408,14 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
       { st with g := g', out := st.out ++ delta m args st.g g' .pit nm sta x }) st
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
-  let st := runDisp m args ds { g := g }
+  -- GSVG §§ 35a, 35b; ASVG § 45: adding undated shares must not retrospectively qualify the original cash wages.
+  let home := hhJ g
+  let ineligible := fun adult => flag adult "atCombinedSocialCeilingConfirmed" && num adult "employeeShareBenefit" > 0 &&
+    (AtTax.combinedEmploymentBase? g.year (AtTax.parseOpts args).payments home adult (AtTax26.ypOf g.year).hbglMonth).isNone
+  let adults := arrField home "adults"
+  let initial := if adults.any ineligible then withHh g (home.setObjVal! "adults" (.arr (adults.map fun adult =>
+    if ineligible adult then adult.setObjVal! "atCombinedSocialCeilingConfirmed" (.bool false) else adult))) else g
+  let st := runDisp m args ds { g := initial }
   let st := rs.foldl (runRule m args (hhJ g)) st
   let final := if st.pool.isEmpty then st else runPool m args (hhJ g) st
   final.out ++ TerminationAssessment.charges m.year args g final.g ++ ShareAward.charges m.year args g

@@ -1,4 +1,5 @@
 import DeGlobal.AssessedEstate
+import DeGlobal.HouseholdConcepts
 import DeGlobal.CorporateLossBalance
 import DeGlobal.RentalInterest
 import DeGlobal.Social
@@ -92,12 +93,34 @@ def output (g : CanonGlobal) : OutGlobal :=
     notes := ["Separately stated ErbStG section 19 tariff stage before credits and elections; no PIT household supplied."],
     unsupported := ["1100 PIT not computed (incomplete): this standalone assessed inheritance/gift tariff request supplies no PIT household."] }
 
+private def ordinaryRentalInput? (args : List String) (j : Json) : Option Json := do
+  guard (strField j "entity" "household" == "household")
+  let .obj fields := j | none
+  guard (fields.toList.all fun (key, value) => ["id", "schema", "year", "entity", "household", "incomes"].contains key ||
+    value == .null || value == .arr #[])
+  let home ← (j.getObjVal? "household").toOption
+  let incomeField := j.getObjValD "incomes"
+  guard (incomeField == .null || incomeField.getArr?.isOk)
+  let records := (arrField j "incomes").toList
+  guard (records.all fun record => onlyKeys record ["kind", "amount"] && strField record "kind" == "rent" &&
+    (record.getObjValD "amount").getInt?.isOk && intField record "amount" ≥ 0)
+  let rent := intField home "rentalIncome"
+  let total := rent + (records.map (fun record => intField record "amount")).sum
+  guard (rent ≥ 0 && total > 0)
+  let year := natField j "year" (natField home "year" 2025)
+  guard (year == natField home "year" year)
+  let (assessed, _) ← HouseholdConcepts.ordinarySeparateAssessment year args (home.setObjVal! "rentalIncome" (toJson total))
+  -- EStG §§19,21,24 Nr.1(a),25(1): book the payment once as its recipient's income, never as contributory pay.
+  let persons := (arrField assessed "adults").map (fun person => person.setObjVal! "terminationPayment" (toJson (0 : Int)))
+  return j.setObjVal! "household" (home.setObjVal! "adults" (.arr persons))
+
 def assessedLine (dm : DatedModel) (args : List String) (lawDate : Option String) (text : String) : String :=
   match Json.parse text with
   | .error _ => yearsLine dm.base dm.forYear args lawDate text
   | .ok j =>
     match readStage? j with
     | none =>
+      let text := if lawDate.isSome then text else ((ordinaryRentalInput? args j).map Json.compress).getD text
       let answer := yearsLine dm.base dm.forYear args lawDate text
       if lawDate.isNone then Social.withEmployerComparison j answer else answer
     | some g =>

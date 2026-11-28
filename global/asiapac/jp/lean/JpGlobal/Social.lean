@@ -222,19 +222,23 @@ def nationalPeriodEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity != .company &&
     (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false
 
-private def soleNationalAdult? (g : CanonGlobal) : Option Lean.Json := do
+private def identifiedNationalAdult? (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   let household := (g.raw.getObjVal? "household").toOption.getD g.raw
   let people ← ((household.getObjVal? "adults").bind Lean.Json.getArr?).toOption
-  guard (people.size == 1)
-  let adult ← people[0]?
+  if (g.raw.getObjVal? "jpNationalPensionPerson").isOk then
+    guard ((g.raw.getObjValAs? Nat "jpNationalPensionPerson").toOption == some index)
+  else guard (people.size == 1)
+  let adult ← people[index]?
   let age ← (adult.getObjValAs? Nat "age").toOption
-  guard (20 ≤ age && age < 60)
+  guard (20 ≤ age && age < 60 && (!(adult.getObjVal? "taxResident").isOk ||
+    (adult.getObjValAs? Bool "taxResident").toOption == some true))
   return adult
 
-def nationalParticipant (g : CanonGlobal) (a : Adult) : Bool :=
-  -- 国民年金法7(1)(i),87: a confirmed Category I resident need not have business income.
+def nationalParticipant (g : CanonGlobal) (a : Adult) (index : Nat) : Bool :=
+  -- 国民年金法7(1)(i),87(2),88: assessment belongs to the identified insured person, not also to the spouse.
   decide (a.age >= 20 && a.age < 60 && a.wages <= 0) &&
-    (a.selfEmployment > 0 || (a.wages == 0 && (soleNationalAdult? g).isSome &&
+    ((a.selfEmployment > 0 && !(g.raw.getObjVal? "jpNationalPensionPerson").isOk) ||
+      (a.wages == 0 && (identifiedNationalAdult? g index).isSome &&
       ((g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.any
         (["normal", "half", "quarter", "threeQuarters", "exempt"].contains ·)) &&
       ((g.raw.getObjValAs? Int "jpNationalPensionCalendarMonth").toOption.any (fun month => 0 ≤ month && month ≤ 12))))
@@ -261,8 +265,8 @@ def nationalPension2025 (g : CanonGlobal) : List Charge :=
   if m < 0 || m > 12 then [] else
   let due := if m == 0 then 3 * nationalMonthly g.year true cls + 9 * nationalMonthly g.year false cls
     else nationalMonthly g.year (m <= 3) cls
-  (g.household.adults.zipIdx.filter (fun (a, _) =>
-    nationalParticipant g a)).map fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, i) =>
+    nationalParticipant g a i)).map fun (a, i) =>
       if a.selfEmployment ≤ 0 then
         flatCharge .sscSelf "国民年金保険料 (第1号被保険者)" due (event := s!"adult {i + 1}, calendarMonth {m}")
           (level := .social) (statute := "国民年金法7(1)(i),87-90-2; 日本年金機構 保険料の変遷; confirmed Category I period and payable class")
@@ -278,16 +282,23 @@ def nationalFamily2025 : Family :=
 
 def nationalUnsupported (g : CanonGlobal) : List String :=
   let household := (g.raw.getObjVal? "household").toOption.getD g.raw
+  -- 国民年金法87(2)・(3); JPS 保険料の変遷: an unspecified insured period has dated monthly rates, not an annual total.
+  let monthly := s!"At the ordinary unreduced rate, each covered month costs JPY {nationalMonthly g.year true "normal"} in January-March and JPY {nationalMonthly g.year false "normal"} in April-December {g.year}. No number of insured months, premium for a spouse, or actual payment is inferred."
+  let scope := "For one resident, supply jpNationalPensionCategoryI, jpNationalPensionCalendarMonth (0 only for a confirmed full year; 1-12 for a single month) and jpNationalPensionPaymentClass. In a multi-adult household use jpNationalPensionPerson (zero-based adult index) for the identified insured person."
   if !nationalPeriodEnabled g then
     if (g.year == 2025 || g.year == 2026) && !g.companyOnly && !(household.getObjVal? "nationalInsurance").isOk &&
-        !(g.raw.getObjVal? "jpNationalPensionCategoryI").isOk && (soleNationalAdult? g).any (fun adult =>
-          ((adult.getObjValAs? Int "wages").toOption.getD 0 == 0) &&
-          ((adult.getObjValAs? Int "selfEmployment").toOption.getD 0 ≤ 0) &&
-          ["retirementAllowance", "retirementLumpSum", "terminationPayment"].any (fun key =>
-            (adult.getObjValAs? Int key).toOption.getD 0 > 0)) then
-      ["National pension unassessed: retirement and interest do not establish Category I residence, coverage, exemptions or the contribution months. Supply jpNationalPensionCategoryI, jpNationalPensionCalendarMonth and jpNationalPensionPaymentClass for a confirmed sole resident. This is not employee payroll."]
+        !(g.raw.getObjVal? "jpNationalPensionCategoryI").isOk && g.household.adults.zipIdx.any (fun (_, index) =>
+          (identifiedNationalAdult? g index).any (fun adult =>
+            ((adult.getObjValAs? Int "wages").toOption.getD 0 == 0) &&
+            ((adult.getObjValAs? Int "selfEmployment").toOption.getD 0 ≤ 0) &&
+            ["retirementAllowance", "retirementLumpSum", "terminationPayment"].any (fun key =>
+              (adult.getObjValAs? Int key).toOption.getD 0 > 0))) then
+      ["National pension unassessed: retirement receipts do not establish Category I status or insured months. " ++ monthly ++ " " ++ scope]
     else []
-  else ["NationalPension CategoryI: final Japan-resident eligibility throughout the period, age 20-59, not CategoryII/III or an excluded old-age beneficiary. For a sole adult without business income, supply age, zero wages, an explicit calendar month (0=full year,1-12=one month) and final payable class (normal, exempt, half, quarter or threeQuarters). The established positive-business/no-wage profile also supports multiple participants. Changing status, deferment, voluntary/additional pension, advance-payment discounts and exemption decisions are not inferred. Assessment is separate from actual payments in jpNationalPensionPaidAmounts by adult index. Existing nationalInsurance takes precedence. This national pension does not assess municipal health insurance."]
+  else ["NationalPension CategoryI: final Japan-resident eligibility throughout the period, age 20-59, not CategoryII/III or an excluded old-age beneficiary. " ++ scope ++ " Existing unindexed positive-business assessments remain separate. Assessment is not a payment in jpNationalPensionPaidAmounts; neither marriage nor the assessment establishes a second person's debt. Existing nationalInsurance takes precedence. Municipal health requires a separate assessment."] ++
+    (if !(g.raw.getObjVal? "jpNationalPensionCalendarMonth").isOk && !(household.getObjVal? "nationalInsurance").isOk &&
+        g.household.adults.zipIdx.any (fun (adult, index) => adult.selfEmployment ≤ 0 && adult.wages == 0 && (identifiedNationalAdult? g index).isSome) then
+       [monthly] else [])
 
 def families : List Family := [fam0, jigyoshoF, nationalFamily2025]
 

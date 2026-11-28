@@ -5,7 +5,7 @@ import BgGlobal.Y2026.Pit.Social
 # Bulgaria 2026: employer contributions (2200/3000), in EUR
 
 * ЗБДОО 2026 (ДВ бр. 68/2026) чл. 9, т. 1 в), т. 2 в): maximum monthly insurable income 2 111,64 EUR to 31.7.2026,
-  2 300 EUR from 1.8.2026: one annual ceiling 7 × 2 111,64 + 5 × 2 300 = 26 281,48, kept as 26 281 EUR (2025: 48 420 BGN).
+  2 300 EUR from 1.8.2026: household wages are capped month by month; the sum of all twelve maxima is 26 281,48 EUR.
 * чл. 14, приложения № 2 (1.1-31.7) and № 2А (1.8-31.12): lowest work-accident group 0,4 % in both halves (A).
 * The other rates for ordinary employees (18,92 % in all) unchanged per a secondary source (kik-info); the КСО amendments
   of 2025-26 were not read for чл. 6 ал. 3. Amounts of the 2026 key are in EUR (maintainer 2026-11-22).
@@ -24,11 +24,10 @@ def contribs26 : List (Contribution × Oecd × String) :=
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (declaredCharges g i a.wages (BgTax26.insurableYearY 2026)
-      "ЗБДОО 2026 чл. 9, т. 1 и 2, б. в: месечен максимум 2 111,64 евро / 2 300 евро").getD <|
-    contribs26.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+    let base := BgTax26.insurableYearY 2026
+    let basis := "ЗБДОО 2026 чл. 9, т. 1 и 2, б. в: месечен максимум 2 111,64 евро / 2 300 евро"
+    (declaredCharges g i a.wages base basis).getD <|
+    contribs26.map fun (_, _, st) => monthlyEmployerCharge i a.wages BgTax26.erTotal base st
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges26 (g : CanonGlobal) : List Charge :=
