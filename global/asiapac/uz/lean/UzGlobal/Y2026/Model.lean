@@ -17,6 +17,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" => .replace UzGlobal.Y2026.Corporate.families26
+  | "2300 individual entrepreneur social tax" => .replace [UzGlobal.Social.proprietorFamily 2026]
   | "2200 employer social contributions" =>
     .same "Tax Code art. 405 (social tax 12 %): no 2025-26 amendment note (lex.uz text in force)"
   | "5111 НДС, 5121 акцизный налог" => .replace UzGlobal.Y2026.consumptionFamilies26
@@ -38,7 +39,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" }],
     notes := ["Uzbekistan 2026: kernel 2.10.0 dated model; family statuses in UzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => UzGlobal.Y2026.unsupported26 g ++ UzGlobal.Y2026.Property.unsupported26 g }
+    unsupported := fun args g => UzGlobal.Y2026.unsupported26 g ++ UzGlobal.Y2026.Property.unsupported26 g ++ UzGlobal.Social.unsupported args g }
 
 def model : GlobalModel := UzGlobal.model.forYear plan
 
