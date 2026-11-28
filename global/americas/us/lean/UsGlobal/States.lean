@@ -170,6 +170,60 @@ def mdNotes (g : CanonGlobal) : List String :=
   when (g.year == 2026) "1100 incomplete: Maryland2026 regular state income tax is unresolved: the Comptroller's indexed standard deduction under Tax-General10-217(c) has not been read. The separately priced net-capital-gain surtax is not the complete state tax" ++
   when (g.year != 2025 && g.year != 2026) "1100 incomplete: Maryland state income tax is read only for2025 and2026" 
 
+/-- HRS235-51(c), table for taxable years beginning after December31,2024:
+"The tax shall be" uses the printed whole-dollar base amounts (not a sum of
+marginal bands). The next rate table starts after December31,2026.
+Official Department of Taxation compilation as of2025-12-31:
+https://files.hawaii.gov/tax/legal/hrs/hrs_235.pdf
+Held
+SHA256:9daa0d9a9b1d68af45670dab0514ac6d2b2270f674e0e6c36f9e4bc17edd234d. -/
+def hiSingleTax (taxable : Int) : Int :=
+  let x := pos taxable
+  -- "Not over $9,600 ... 1.40%"; remaining printed bases/rates are HRS235-51(c).
+  if x <= 9600 then bp x 140
+  else if x <= 14400 then 134 + bp (x - 9600) 320
+  else if x <= 19200 then 288 + bp (x - 14400) 550
+  else if x <= 24000 then 552 + bp (x - 19200) 640
+  else if x <= 36000 then 859 + bp (x - 24000) 680
+  else if x <= 48000 then 1675 + bp (x - 36000) 720
+  else if x <= 125000 then 2539 + bp (x - 48000) 760
+  else if x <= 175000 then 8391 + bp (x - 125000) 790
+  else if x <= 225000 then 12341 + bp (x - 175000) 825
+  else if x <= 275000 then 16466 + bp (x - 225000) 900
+  else if x <= 325000 then 20966 + bp (x - 275000) 1000
+  else 25966 + bp (x - 325000) 1100
+
+/-- HRS235-51(c),235-54(a): resident single under65, not another taxpayer's
+dependent; wage-only, no other adjustments or dependents. Extra facts are left
+unpriced. Refundable credits are separate from this regular gross assessment. -/
+def hiSimpleScope (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let adults := arr (h.getObjValD "adults")
+  adults.length == 1 && !g.household.married && g.household.children.isEmpty
+    && g.incomes.isEmpty && !boolField h "claimedAsDependent"
+    && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "claimedAsDependent"]
+    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id"]
+      && intField a "age" >= 18 && intField a "age" < 65)
+
+def hiCharges (g : CanonGlobal) : List Charge :=
+  if !hiSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+  let agi := gross g
+  -- HRS235-2.4(a)(2)(E)(iii): "$4,400" single from2024;
+  -- (F)(iii): "$8,000" single "after December31,2025" (2026 amount).
+  let deduction : Int := if g.year == 2026 then 8000 else 4400
+  -- HRS235-54(a): "multiply that number by $1,144", one eligible exemption.
+  let taxable := pos (agi - deduction - 1144)
+  [charge .pit "Hawaii resident single regular income tax" agi (fun _ => taxable)
+    (fun b => hiSingleTax b) (level := .state)
+    (statute := s!"HRS235-51(c) post2024 rate table;235-2.4(a)(2)(E)(iii)/(F)(iii):{g.year} standard deduction{deduction};235-54(a) personal exemption1144; resident single under65, wage-only, not another taxpayer's dependent; regular gross state component before refundable credits")]
+
+def hiNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "HI" then [] else
+  when (!hiSimpleScope g || (g.year != 2025 && g.year != 2026))
+    "1100 incomplete: Hawaii resident state income tax requires further modelling for the supplied facts; current regular calculation covers2025/2026 single wage-only residents under65 who are not dependents" ++
+  when (hiSimpleScope g && (g.year == 2025 || g.year == 2026))
+    "1100 incomplete: Hawaii regular gross state income tax is priced; state refundable credits and other adjustments are not modelled"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -231,6 +285,7 @@ def statePit (g : CanonGlobal) : List Charge :=
     [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
       (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
   else if st == "MD" then mdCharges g
+  else if st == "HI" then hiCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -616,7 +671,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ dcTitleNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ dcTitleNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
