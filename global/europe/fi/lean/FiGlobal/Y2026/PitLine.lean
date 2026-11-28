@@ -33,8 +33,8 @@ def at2026 (j : Json) : Json :=
 def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 
 /-! Guards (PATTERN.md section 7): one employee aged 40 by annual wages (Helsinki 5,30 %), 2026 against 2025. -/
-def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
-def pp (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (70 : Nat)), ("pension", w)]])]
+def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("municipalRateBp", (530 : Nat)), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+def pp (w : Nat) : Json := Json.mkObj [("id", "a"), ("municipalRateBp", (530 : Nat)), ("adults", Json.arr #[Json.mkObj [("age", (70 : Nat)), ("pension", w)]])]
 def det (j : Json) (k : String) : String := ((j.getObjValD "detail").getObjValD k).compress
 #guard [30000, 50000, 80000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [1714, 7983, 19371]
 #guard [30000, 50000, 80000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [2167, 8663, 20205]

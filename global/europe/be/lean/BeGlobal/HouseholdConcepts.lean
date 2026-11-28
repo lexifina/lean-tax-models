@@ -524,7 +524,16 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
            flatCharge .pit "Addition communale sur indemnité" (divR .halfUp municipal 100)
              (level := .local) (statute := citation) (base := x)] }
     else
-      let t := if terminationPriorReady a0 then divR .halfUp (x * taxCents) (100 * inc) else 0
+      -- CIR92 art. 171, 5°, a) applies the average rate to the taxable remuneration (art. 31 al. 2, 3°;
+      -- art. 51 al. 1-3: «préalablement diminués desdites cotisations», forfait 30 %), as the joint
+      -- ordinary path above does: gross less 13.07 % ONSS (L29June1981 art38 §2), then the art. 51 forfait.
+      let netBase : Int :=
+        if (g.year == 2025 || g.year == 2026) && !flag a0 "terminationPaymentNonTimeBasedConfirmed" then
+          let gross := x * 100
+          let net := gross - divR .halfUp (gross * 1307) 10000
+          if g.year == 2026 then BETax26.afterForfait net BETax26.p2026 else BETax.afterForfait net BETax.p2025
+        else x * 100
+      let t := if terminationPriorReady a0 then divR .halfUp (netBase * taxCents) (10000 * inc) else 0
       if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
     let g' := withHh g (mapIdx h "adults" ai (fun a => addI a field (-(min x (pos (num a field))))))
