@@ -198,7 +198,7 @@ def out (args : List String) (c : Canon) : Out :=
       (if (c.year == 2025 || c.year == 2026) &&
           (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
         ["TUIR12(1)(c),12(2)-(3),16-ter(3)(d): itDependentDisabilityArticle3 states an Article3 L104 legally established disability, Article12(2) dependent-income eligibility and entitlement throughout the represented year. The child belongs to the domestic household profile. The ordinary parent allocation is retained; changing monthly status, separate custody and foreign-family citizenship conditions are not inferred. This fact extends the child credit beyond age29 and sets the expense-ceiling coefficient to1. Disability-related AUU amounts remain uncomputed by this correction."]
-       else []) ++ ITTax.LocalScope.notes c.year c.raw ++ ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw (oecd || em) ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
+       else []) ++ ITTax.LocalScope.notes c.year c.raw ++ ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw (args.contains "--oecd" || args.contains "--euromod") ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
       "regime forfettario not applied by default (see ITTax.Forfettario)",
       "ISEE without assets and on current-year income (OECD convention)",
       "government-bond interest at 12.5% not distinguished",

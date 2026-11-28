@@ -6,8 +6,9 @@ import TaxKernel.World
 Sources:
 * The Income Tax Act, Ministry of Justice consolidation (archive
   copy of 2025-02-04, ``, 295 pages, an older scanned consolidation
-  whose OCR does not hold the current threshold and rate wording). The year's amounts therefore come from the tax
-  authority's own published tables (official secondary):
+  whose OCR does not hold the current threshold and rate wording). The annual threshold comes from the tax
+  authority's published tables (official secondary); the 25 % and 30 % bands are enacted by Income Tax
+  (Amendment) Act 2025 s. 4, quoted below:
 * Tax Administration Jamaica, "Payroll Taxes and Statutory Contributions (Employee / Employer)" (PDF created
   2025-04-29), pp. 1-2 only (the worked "Illustrations" that follow were not read): "The threshold was increase from
   $1,500,096 to $1,700,088 on April 1, 2024, and from $1,700,088 to $1,799,376 on April 1, 2025"; Table # 2 (YA 2025):
@@ -77,7 +78,7 @@ def out (c : Canon) : Out :=
     -- Official https://lipj.gov.jm/cms/uploads/No_3_The_Income_Tax_Amendment_Act_2025_bdbb20a1f2.pdf
     -- Held SHA256 5ae6e4262c0b01b4fd95efe50841a8ee7c76a696f6a06c52e854a6fe5de8e80c.
     -- TAJ Payroll Taxes and Statutory Contributions (April 2025), Table #2, gives the YA 2025 effective threshold.
-    (unsupported := unsup ++ ["annual threshold from TAJ Table #2; 25/30% bands from Income Tax (Amendment) Act 2025 s. 4; full consolidated Act not checked",
+    (unsupported := unsup ++ ["YA 2025 annual threshold from TAJ Payroll Table #2 (29 April 2025); 25/30% bands from Income Tax (Amendment) Act 2025 s. 4; full consolidated Act not checked",
       "age limits for NIS/NHT/Education Tax not read (applied at all ages)", "annual computation with the effective threshold (PAYE is monthly)"])
 
 /- TAJ Illustration 2 (April 2025, 480,000 a month with a 4 % pension contribution: statutory income 448,300 a month),

@@ -29,9 +29,23 @@ against the DGI's CGI of 10 March 2020 (`impots.gov.mr/DGI/files/Mauritanie-CGI-
 * Art. 109 2): pensions taxed under the same tariff (the 6,000 exemption of art. 110 1) is for pay only).
 2025 check: the finance law for 2025 (`finances.gov.mr/sites/default/files/2025-01/قانون المالية لسنة 2025.pdf`) amends
 CGI arts. 159, 160, 168, 175, 297, 309-405 and the amending finance law 2025 arts. 227-266, 370, 407-411: none of
-arts. 109-114. The 2024 finance laws' text layer is unreadable (fonts without Unicode map) and the DGI's CGI 2024 PDF
-is served truncated (no trailer, 261,908,483 bytes; the archived copy breaks at 79.5 MB): a 2024 change to the ITS
-cannot be excluded (access B). Unit: individual, monthly withholding (12 equal months).
+arts. 109-114. The held official 2024 finance laws were checked on 28 November 2026:
+* Initial law 2024-001, art. 3.1: "تعدل بعض مواد القانون رقم 2019-018". PDF pp. 5-11
+  (printed pp. 7-13) amend CGI arts. 52, 66, 67, 120, 125, 138, 139 and LPF provisions;
+  no amendment of arts. 109-114. The scanned pages were read visually.
+  http://www.finances.gov.mr/sites/default/files/2024-01/قانون المالية لسنة 2024.pdf
+  (official January 2024 version, PDF modified 17 January 2024), held as
+  
+  SHA-256 39d768c604a3b019c06ff3c9c07df6146edab3a5fd53584500496f0aedcbfcb9.
+* Amending finance law 2024, art. 3: "يتم تعديل النظام الضريبي وفق الشروط المحددة";
+  art. 3.2 modifies vehicle customs minima (PDF pp. 6-7), then art. 4 starts on p. 8.
+  It does not amend arts. 109-114.
+  http://www.finances.gov.mr/sites/default/files/2024-10/قانون المالية المعدل لسنة 2024.pdf
+  (official October 2024 version, PDF modified 29 October 2024), held as
+  
+  SHA-256 f77741d38de540c62df5305de2ae1fe76a59ec9f0ef00382dc95e5f64d3ec166.
+This source check applies to the shared ITS calculation inherited by the 2025 and 2026 keys.
+Unit: individual, monthly withholding (12 equal months).
 -/
 
 namespace MrTax
@@ -91,8 +105,7 @@ def out (c : Canon) : Out :=
   Out.make c "MR" "MRU" it (employeeSocial := es)
     (detail := [Out.d "taxableIncome" (sumInts (c.adults.map fun a => pos (a.wages - 12 * exemptMonthly) + pos a.pension))])
     (unsupported := [if w5 then "CNAM employee contribution and ITS deduction scoped to covered private wages; pension and other coverage, and remaining CNSS exceptions not modelled" else "CNSS / CNAM employee contributions not modelled and not deducted (art. 113 2) a))",
-      "self-employment (IBAPP/BIC), rents (IRF) and capital income (IRCM) not modelled",
-      "2024 finance laws not verified (text layer unreadable); CGI 2024 PDF truncated on the DGI server"])
+      "self-employment (IBAPP/BIC), rents (IRF) and capital income (IRCM) not modelled"])
 
 def country : Country :=
   { code := "MR", name := "Mauritania (CGI, ITS)", currency := "MRU", year := "2025", compute := out }
