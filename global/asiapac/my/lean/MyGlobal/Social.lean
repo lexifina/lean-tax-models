@@ -173,7 +173,7 @@ def families : List Family := [fam0, hrdF]
 def absent : List Absent :=
   []
 
-def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. The table amount remains payable, not a zero contribution."]
+def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. Where a memo payment row is present, its base gives the payable contribution."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   employerEpfUnpriced g ++

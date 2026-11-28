@@ -376,9 +376,10 @@ def ordinaryCarWages? (person : Json) : Option Json :=
   if price == 0 then some person else
   let ordinary := price > 0 &&
     (!(has person "carListPrice" && has person "companyCarListPrice") || num person "carListPrice" == num person "companyCarListPrice") &&
-    ["", "petrol", "diesel"].contains (str person "carFuelType") &&
+    -- EStG §8(2) S.2: 1 % rule applies to all combustion-engine cars (petrol, diesel, combustion).
+    ["", "petrol", "diesel", "combustion"].contains (str person "carFuelType") &&
     (match person with
-      | .obj fields => fields.toList.all (fun field => !field.1.startsWith "car" || ["carFuelType", "carListPrice", "carCommuteKm", "carEmployeeContribution"].contains field.1)
+      | .obj fields => fields.toList.all (fun field => !field.1.startsWith "car" || ["carFuelType", "carListPrice", "companyCarListPrice", "carCommuteKm", "carEmployeeContribution"].contains field.1)
       | _ => false) && num person "carCommuteKm" == 0 && num person "carEmployeeContribution" == 0
   if !ordinary then none else
     let value := DeGlobal.Cover.carBenefit (setI person "carListPrice" price)

@@ -186,9 +186,15 @@ Finance Act2026s3(4)(b),Table10(i): "exceeds ₹ 5000000 but does not exceed ₹
 Table10(ii): "exceeds ₹ 10000000 but does not exceed ₹ 20000000, at the rate of 15%";
 s3(15) cess is "4% of such income-tax and surcharge". Source https://egazette.gov.in/WriteReadData/2026/271439.pdf,
 Act4,30March2026,SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
-Table10(iii): total income excluding these capital gains above ₹20000000, "at the rate of25%";
-Table10(iv): total income including them above ₹20000000, otherwise "at the rate of15%";
-Table10(v): surcharge on their income-tax "shall not exceed15%" (same official Gazette,pp13-14).
+Table10(iii): total income "excluding dividend income or capital gains" above ₹20000000,
+"at the rate of25%"; Table10(iv): total income including them above ₹20000000,
+otherwise "at the rate of15%"; Table10(v): surcharge on income-tax in respect of
+those dividends/gains "shall not exceed15%" (same official Gazette,pp13-14).
+Use each gain owner's supplied taxable dividends for that exclusion. If non-dividend
+ordinary income itself exceeds20M and dividends are also present, apportionment of
+ordinary-band tax between those sources is not computed here; mark it unsupported.
+High-income dividends with business losses likewise require an assessed attribution. -/
+/-
 Above ₹5000000, mixed-income cases require the sufficient nonbinding-relief bound of s3(5),
 Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge. Pure-capital income
 uses the exact s3(5) threshold calculation below. Mixed cases where the certificate does not
@@ -216,17 +222,21 @@ ordinary non-salary income exists, the supported capital gain is the only availa
 Set off the loss there, leave salary intact, then apply ss198(2)-(3),202 and FinanceAct2026s3
 to the remaining income. Remaining loss carry-forward and allocation between competing
 ordinary other-source and capital-gain heads are not computed here. FY2025 is unchanged. -/
-def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 125000) : Option (Bool × Int × Int × Int × Int) :=
+def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 125000)
+    (dividends : Int := 0) : Option (Bool × Int × Int × Int × Int) :=
   let capitalLossSetoff := p.business < 0 && p.other == 0 && p.salary >= 0
   let gain := if capitalLossSetoff then pos (gain + p.business) else gain
   let p := if capitalLossSetoff then { p with business := 0 } else p
   let (ti, ordinaryTax, gainTax) := listedTaxParts2026 p gain annualExemption
+  -- FA2026s3(4)(b),Table10(iii)-(v): exclude dividends as well as these gains from the25% test.
+  let nonDividendOrdinary := pos (ti - pos gain - pos dividends)
+  if ti > 20000000 && dividends > 0 && (nonDividendOrdinary > 20000000 || p.business < 0) then none else
   let amountUnit := BP * BP
   let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax) amountUnit)
   let tax := pos (ordinaryTax - rebate) + gainTax
-  -- FA2026s3(4)(b),Table10(i)-(v): 10%/15%; ordinary income above20M:25%, capital tax capped15%.
+  -- FA2026Table10: common10%/15%; non-dividend ordinary income above20M:25%, gain tax capped15%.
   let rate := if ti > 10000000 then 1500 else if ti > 5000000 then 1000 else 0
-  let ordinaryRate := if ti - pos gain > 20000000 then 2500 else rate
+  let ordinaryRate := if nonDividendOrdinary > 20000000 then 2500 else rate
   let sc := divR .down (ordinaryRate * pos (ordinaryTax - rebate) + rate * gainTax) BP
   let threshold := if ti > 20000000 then 20000000 else if ti > 10000000 then 10000000 else 5000000
   -- FinanceAct2026s3(5): "Tn = Rn + Sn", Rn is threshold income-tax and surcharge.
@@ -463,10 +473,15 @@ def compute (literal : Bool) (c : Canon) : Out :=
     ps.all (fun p => p.salary >= 0 && p.business >= 0 && p.other >= 0 && p.c80 == 0) &&
     (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" <= 5000 && intField a "farmIncome" <= 5000)
   let annualGainExemption := if unlistedConfirmed then 0 else 125000
+  -- FA2026Table10(iii)-(v): each gain owner's dividends retain their own surcharge treatment.
+  -- Confirmed final per-adult amounts take precedence; otherwise retain the existing household split.
+  let dividendIncome (i : Nat) : Int := if allocated then
+      pos (intField (investments.getD i Lean.Json.null) "dividends")
+    else pos (share c.dividends i)
   let capitalConfirmed := listedConfirmed || unlistedConfirmed
   let capitalHandled := capitalConfirmed &&
     ps.zipIdx.all (fun (p, i) => assignedGain i == 0 ||
-      (personListedNew2026 p (assignedGain i) annualGainExemption).isSome)
+      (personListedNew2026 p (assignedGain i) annualGainExemption (dividendIncome i)).isSome)
   let rs := ps.zipIdx.map fun (p, i) =>
     let aj := (arrField c.raw "adults").getD i Lean.Json.null
     let ag := if c.year == 2026 && assignedGain i == 0 then
@@ -475,7 +490,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
         | _ => intField aj "farmIncome") else 0
     let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p
     if capitalHandled && assignedGain i > 0 then
-      (personListedNew2026 p (assignedGain i) annualGainExemption).getD ordinary
+      (personListedNew2026 p (assignedGain i) annualGainExemption (dividendIncome i)).getD ordinary
     else ordinary
   let it := sumInts (rs.map fun r => r.2.2.1)
   let sc := sumInts (rs.map fun r => r.2.2.2.1)
@@ -506,7 +521,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
       (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else if c.year == 2025 then "House-property input supplies final net annual value before Income-taxAct1961s24(a) 30% deduction; qualifying current-year s24(b) let-property borrowing interest is supported for one adult with nonnegative property income; ownership, valuation, vacancy and paid local taxes are input facts; prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !capitalHandled then
-        [if capitalConfirmed then "Income-tax Act 2025 ss197-198: potential mixed-income surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
+        [if capitalConfirmed then "Income-tax Act 2025 ss197-198: mixed-dividend surcharge attribution or potential mixed-income surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++
       ["employee provident fund (EPF Act 1952 / scheme para. 29) not reached: employeeSocial 0",
        "s. 80TTA/80TTB interest deductions not applied",

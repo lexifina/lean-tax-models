@@ -139,7 +139,72 @@ where
     ["13º salário (exclusive source taxation and separate INSS) not a contract input: wages assumed in 12 equal months",
      "medical, education, alimony, private-pension (PGBL) deductions: no contract input"]
 
-def country : Country := { code := "BR", name := "Brazil (IRPF + INSS)", currency := "BRL", year := "2025", compute := out }
+/-- Federal monthly wage withholding: Lei 11.482/2007 art. 1 XI-XII (2025) and
+Lei 9.250/1995 art. 4 III i, IV and § 2: "desconto simplificado mensal ... 25% ...
+caso seja mais benéfico". The annual art. 10 election remains a separate computation.
+RFB official tables/2025 (calendar 2025; page updated 2026-04-27), held
+
+SHA256 d52cfbdf9fdb529b67b466baa121aed8dc2d0b42d460d4a076ae8cbcabca56f5:
+Jan-Apr: "Até R$ 2.259,20"; "7,5% R$ 169,44"; "15,0% R$ 381,44";
+"22,5% R$ 662,77"; "27,5% R$ 896,00"; "desconto simplificado: R$ 564,80".
+May-Dec: "Até R$ 2.428,80"; "7,5% R$ 182,16"; "15,0% R$ 394,16";
+"22,5% R$ 675,49"; "27,5% R$ 908,73"; "desconto simplificado: R$ 607,20".
+Common thresholds "R$ 2.826,65", "R$ 3.751,05", "R$ 4.664,68".
+"Dedução mensal por dependente: R$ 189,59" (art. 4 III i); INSS (art. 4 IV).
+Official monthly and annual schedules are distinct; this function uses monthly parcelas. -/
+def monthlyWageParcela (may : Bool) (x : Int) : Int :=
+  if x ≤ (if may then 242880 else 225920) then 0
+  else if x ≤ 282665 then 750 * x - (if may then 18216 else 16944) * BP
+  else if x ≤ 375105 then 1500 * x - (if may then 39416 else 38144) * BP
+  else if x ≤ 466468 then 2250 * x - (if may then 67549 else 66277) * BP
+  else 2750 * x - (if may then 90873 else 89600) * BP
+
+/-- Lei 9.250 art. 3-A (Lei 15.270/2025), calendar 2026 monthly reduction.
+Official URL https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026;
+
+SHA256 b5131f4bd1b10dd6ae6a8aa96f80f6e319d297c2aa61d6b74b39608a02c77e96.
+"até R$ 5.000,00 ... imposto devido seja zero"; "R$ 5.000,01 até R$ 7.350,00:
+R$ 978,62 - (0,133145 x rendimentos tributáveis sujeitos à incidência mensal)".
+Above the upper limit ordinary monthly tax remains payable. -/
+def monthlyWageTax (is2026 may : Bool) (employee : Contribution) (gross : Int) (deps : Nat) : Int :=
+  let prev := (Rule.mk .halfUp 1).ofTicks (employee.ticks gross)
+  let full := prev + 18959 * Int.ofNat deps
+  let discount := max full (if may then 60720 else 56480)
+  let ticks := pos (monthlyWageParcela may (pos (gross - discount)))
+  let ticks := if !is2026 then ticks
+    else if gross ≤ 500000 then 0
+    else if gross ≤ 735000 then
+      pos (ticks - pos (97862 * BP - divR .halfUp (133145 * gross) 100))
+    else ticks
+  (Rule.mk .halfUp 1).ofTicks ticks
+
+/-- Explicit wage-only IRRF mode: twelve equal ordinary monthly salaries, each employee's
+INSS deducted, dependants assigned once to the higher wage earner. Other income sources and
+13th salary are outside this quantity. Federal Brazil; no sub-national rule.
+The normal `out` remains the annual adjustment and its art. 10 election. -/
+def wageWithholdingOut (is2026 : Bool) (employee : Contribution) (c : Canon) : Out :=
+  let wage1 := pos c.adult1.wages
+  let wage2 := match c.adult2? with | some a => pos a.wages | none => 0
+  let n1 := if wage1 ≥ wage2 then c.nChildren else 0
+  let n2 := if wage2 > wage1 then c.nChildren else 0
+  let annualTax := fun w n =>
+    let gross := divR .down (w * 100) 12
+    if is2026 then 12 * monthlyWageTax true true employee gross n
+    else 4 * monthlyWageTax false false employee gross n + 8 * monthlyWageTax false true employee gross n
+  let social := fun w => perPeriod 12 (fun m => (Rule.mk .halfUp 1).ofTicks (employee.ticks m)) (w * 100)
+  Out.make c "BR" "BRL" (toReais (annualTax wage1 n1 + annualTax wage2 n2))
+    (employeeSocial := toReais (social wage1 + social wage2))
+    (detail := [Out.dStr "incomeTaxPeriod" "monthly wage withholding summed over 12 months",
+      Out.dStr "dependentsOn" (if wage1 ≥ wage2 then "adult1" else "adult2")])
+    (unsupported := ["IRRF wage mode: ordinary wages paid in twelve equal months; other income, additional employer payments, 13th salary and other monthly deductions require separate inputs"])
+
+-- Official monthly table on saved wage-only inputs: refs 2401.695 and 29253.703 BRL,
+-- checked independently to the cent; whole-reais output is 2402 and 29254.
+#guard toReais (4 * monthlyWageTax false false inss 446591 0 + 8 * monthlyWageTax false true inss 446591 0) == 2402
+#guard monthlyWageTax true true inss 500000 0 == 0
+#guard monthlyWageTax true true inss 735001 0 > 0
+
+def country : Country := { code := "BR", name := "Brazil (IRPF + INSS)", currency := "BRL", year := "2025", compute := out, computeWith := fun args c => if args.contains "--irrf-wages" then wageWithholdingOut false inss c else out c }
 
 /-- The schedule used by the kernel theorems (annual table, centavos). -/
 def sched : Schedule := annual
