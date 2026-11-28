@@ -22,7 +22,7 @@ Official Bengali consolidation27August2026, PDFpp55-56; held
 global/xbtest/raw/xr1/sources/bd_schedule2026_410.body.gz, raw SHA256
 76e80c2dc0b0eb08938a464df97eb3eed7ddbfde011dd53b465a7c8277f3f95a.
 Original URL and current/previous-year provision: ownbd/SOURCE_DIVIDEND_20261128.md.
-Income-year2025-26 keeps former SeventhSchedule2(b), ordinary personal rates.
+FA2026s160(1)-(2) applies the annual rate from AY2026-27, so both income-year keys use15%.
 Section78 excludes income subject to reduced rates from its income-based rebate. -/
 def person26 (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) : PersonOut :=
   let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"

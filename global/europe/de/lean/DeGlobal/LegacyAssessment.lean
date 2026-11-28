@@ -1,4 +1,5 @@
 import DeGlobal.CapitalElection
+import DeGlobal.HouseholdConcepts
 import DeGlobal.Y2026.PitLine
 
 /-!
@@ -25,6 +26,12 @@ open Lean TaxKernel TaxKernel.Global
 def assessment (args : List String) (j : Json) : Json :=
   let year := (_root_.parseHousehold j).year
   let effective := CapitalElection.argsFor year.toNat args
+  -- EStG §§8(2),6(1) Nr.4; SGB IV §14(1): ordinary private-use remuneration enters wages once.
+  let j := if year == 2025 || year == 2026 then
+    match j.getObjValD "adults" with
+    | .arr persons => j.setObjVal! "adults" (.arr (persons.map fun person => (HouseholdConcepts.ordinaryCarWages? person).getD person))
+    | _ => j
+    else j
   if year == 2026 then Y2026.copyLine effective j
   else _root_.runHousehold (deOpts effective) j
 
