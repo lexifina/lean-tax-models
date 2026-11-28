@@ -1,4 +1,5 @@
 import JpGlobal.Model
+import JpGlobal.Y2026.Pit.Benefit
 import TaxKernel.Global2.Benefits
 
 /-! # Statutory threshold assessment income
@@ -20,6 +21,8 @@ def desiredFuyo (g : CanonGlobal) : Int :=
   let kids := g.household.children.filter fun c => c.age <= 18
   let deps := (g.household.children.filter fun c => c.age < 23).map (fun c => c.age)
   if g.household.married || g.household.adults.length != 1 then 0
+  -- The dated module owns the April2026 payment amounts and coefficients.
+  else if g.year = 2026 then JpTax26.fuyoYearY g.year kids.length (amount g) deps
   else JpTax.fuyoYearY g.year kids.length (amount g) deps
 def oldFuyo (m : GlobalModel) (g : CanonGlobal) : Int :=
   let d := (m.computeGlobal [] g).pit.getObjValD "detail"

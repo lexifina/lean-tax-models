@@ -1,5 +1,6 @@
 import DeGlobal.AssessedEstate
 import DeGlobal.CorporateLossBalance
+import DeGlobal.Social
 
 /-!
 # Separately stated inheritance and gift tariff inputs
@@ -95,7 +96,9 @@ def assessedLine (dm : DatedModel) (args : List String) (lawDate : Option String
   | .error _ => yearsLine dm.base dm.forYear args lawDate text
   | .ok j =>
     match readStage? j with
-    | none => yearsLine dm.base dm.forYear args lawDate text
+    | none =>
+      let answer := yearsLine dm.base dm.forYear args lawDate text
+      if lawDate.isNone then Social.withEmployerComparison j answer else answer
     | some g =>
       let w := lineWhen lawDate g
       if !([2025, 2026].contains w.year && [2025, 2026].contains w.eventYear) then

@@ -32,7 +32,7 @@ https://www.fedlex.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/63/1185_1183_1
 Both yearkeys: complete declared ordinary insured wages per distinct employer,
 reference month beforeJanuary1, wholecalendar activity months and effective
 full-wage election (including a continued earlier election). These are input
-facts; incomplete facts retain the ordinary assessment, with a scope warning.
+facts; incomplete supplied per-employer details retain full wages with a scope warning.
 Ages64/65, within-year reference transitions and fractionalmonths are outside
 this profile. No contribution rate is changed: BSV official history Ab2021
 employed AHV/IV/EO total10.6 through2025/2026, employerhalf5.3;
@@ -165,12 +165,13 @@ profile. chAhvExempt declares a proved exemption; chAhvSpouseMinimumPaid
 jointly attests an employed insured spouse and paid double minimum under
 AHVG3(3). chAhvMinimumOnly declares a category under AHVG10(2).
 AHVG3(3),10; official2025notice1.2025 and2026leaflet2.03 sections3-4:
-"Die Beiträge ... aufgrund ... Vermögen und dem20-fachen ... Renteneinkommen";
+"Vermögen und dem 20-fachen jährlichen Renteneinkommen.";
 "Bei Verheirateten ... Hälfte des ehelichen Vermögens".
 Unmarried non-working adults are assessed individually even when another adult
 works. For unrelated multiple adults, adult chAhvNetWealth and own pension
-form the basis; absent individual wealth is a minimum-only lower-bound
-estimate, not an allocation of household wealth. chAhvNonEmployed retains
+form the basis; absent individual wealth defaults its component to zero,
+so the contribution based on own pension is a lower-bound estimate,
+not an allocation of household wealth. chAhvNonEmployed retains
 explicit non-employment assessment for married/other mixed households. Partial-year and
 reference-age-transition assessment is not computed. -/
 def nonEmployedFamily : Family :=
@@ -248,7 +249,7 @@ def notes : List String := ["CH 2200/3000: fedlex 2025"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled", "Non-employed AHV/IV/EO: ordinary insured full-year ages21..63; explicit exemptions and working-spouse payment proof required. Supply chAhvNetWealth or netWealth.net for net assessment wealth; absent wealth defaults to0, so the contribution is a lower bound when wealth is unknown. Pension includes declared ordinary pensions, excluding investment returns; other pension-equivalent receipts and IV exclusions need classified inputs. Ages64+, partial years and mixed-employment comparisons remain unrepresented. For unmarried multiple adults, each adult chAhvNetWealth and own pension are assessed separately; missing individual wealth gives only the minimum lower bound, with household ownership allocation unrepresented. Personal contribution income-tax deduction is not added by this family."] else [])
+  (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled", "Non-employed AHV/IV/EO: ordinary insured full-year ages21..63; explicit exemptions and working-spouse payment proof required. Supply chAhvNetWealth or netWealth.net for net assessment wealth; absent wealth defaults to0, so the contribution is a lower bound when wealth is unknown. Pension includes declared ordinary pensions, excluding investment returns; other pension-equivalent receipts and IV exclusions need classified inputs. Ages64+, partial years and mixed-employment comparisons remain unrepresented. For unmarried multiple adults, each adult chAhvNetWealth and own pension are assessed separately; missing individual wealth defaults its component to0, so the contribution based on own pension is a lower bound; household wealth is not allocated automatically. Personal contribution income-tax deduction is not added by this family."] else [])
   ++ (if g.entity == .household && g.household.adults.any (fun a => a.age >= 66 && a.wages > 0) then
     ["Employer AHV/IV/EO after reference age: a single-adult ordinary employment input defaults to one insured full-year employer with no effective full-wage election; chAhvEmployerFullWageElection and chAhvFullYear override this profile. Explicit chAhvEmployerFactsComplete/chAhvEmployers details override defaults and cover every distinct ordinary insured employer; wages must sum to adult wages. Each entry supplies activityMonths(1..12), fullCalendarMonths, referenceBeforeYear, ahvInsured, ordinaryWages and effective fullWageElection including continued elections. Incomplete facts retain full wage assessment. Reference transitions within the year, fractional months, special wages and company payroll remain unrepresented by this allowance profile."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])

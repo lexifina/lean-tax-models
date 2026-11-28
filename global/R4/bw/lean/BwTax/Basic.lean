@@ -42,9 +42,9 @@ def whtRate : Int := 1000
 /-- s. 28 (5): deduction capped at 15 % of taxable income (read as taxable income before the deduction). -/
 def personTI (gross retire : Int) : Int := pos (gross - min (pos retire) (divR .down (1500 * pos gross) BP))
 
-/-- 2026 Act ss. 20(1), 26(4): investment deductions cannot reduce other income. -/
+/-- 2026 Act ss. 20(1), 26(3)-(4): business and investment losses cannot reduce other classes. -/
 def ordinaryGross (wages business pension rent : Int) : Int :=
-  wages + business + pos (pension + rent)
+  wages + pos business + pos (pension + rent)
 
 def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
