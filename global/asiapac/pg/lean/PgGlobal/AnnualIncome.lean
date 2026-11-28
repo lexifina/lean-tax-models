@@ -53,29 +53,31 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
       r.person == i && r.kind == .interest && !r.foreign &&
       (strField j "payer" == "company" || strField j "payer" == "bank") &&
       boolField j "payerResident" && !boolField j "exempt").map (·.1)
-  let meta := match g.raw.getObjVal? "incomePayers" with
+  let interestMeta := match g.raw.getObjVal? "incomePayers" with
     | .ok j => match j.getObjVal? "interest" with | .ok k => k | .error _ => Json.null
     | .error _ => Json.null
   let share (i : Nat) (x : Int) : Int :=
-    let owner := intField meta "person" (-1)
+    let owner := intField interestMeta "person" (-1)
     if owner >= 0 && owner < (c.adults.length : Int) then
       if owner == (i : Int) then x else 0
     else if c.adults.length == 1 then x
     else if i == 0 then half1 x else half2 x
   let aggregate (i : Nat) : Int :=
-    if m.year != "2026" || boolField meta "exempt" then 0 else share i (pos c.interest)
+    if m.year != "2026" || boolField interestMeta "exempt" then 0 else share i (pos c.interest)
   let aggregatePaid (i : Nat) : Int :=
     -- ITA 2025 s.160(2): actual credit belongs to its taxpayer; an unallocated couple's payment is not split.
-    if m.year != "2026" || boolField meta "exempt" then 0 else
-    if c.adults.length == 1 || (intField meta "person" (-1) >= 0 &&
-      intField meta "person" (-1) < (c.adults.length : Int)) then share i (pos (intField meta "withheld")) else 0
+    if m.year != "2026" || boolField interestMeta "exempt" || boolField interestMeta "foreign" ||
+      !boolField interestMeta "payerResident" then 0 else
+    if c.adults.length == 1 || (intField interestMeta "person" (-1) >= 0 &&
+      intField interestMeta "person" (-1) < (c.adults.length : Int)) then share i (pos (intField interestMeta "withheld")) else 0
   let bankAmount (i : Nat) : Int :=
     let rs := g.incomes.zipIdx.filter fun (r, n) =>
       let j := js[n]?.getD Json.null
       r.person == i && r.kind == .interest && !r.foreign && strField j "payer" == "bank" &&
       boolField j "payerResident" && !boolField j "exempt"
     (if m.year == "2026" then isum (rs.map fun (r, _) => pos r.amount) else 0) +
-      (if strField meta "payer" == "bank" then aggregate i else 0)
+      (if strField interestMeta "payer" == "bank" && boolField interestMeta "payerResident" &&
+        !boolField interestMeta "foreign" then aggregate i else 0)
   let rawAdults := c.adults.zipIdx.map fun (_, i) =>
     let a := adults[i]?.getD {}
     let j := ((((adultJson c i).setObjVal! "wages" (toJson a.wages)).setObjVal! "selfEmployment"
@@ -140,7 +142,7 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
       "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,151(4),160(2),161 and Sch.1 Part I(1); ordinary resident annual assessment; net business/rent after accepted deductions; ordinary aggregate interest and confirmed domestic resident-company/bank records included per recipient; Sch.3 Part IV(1)(d) bank exemption; actual withholding credit per person; employment tax counted once"
       else "Income Tax Act 1959 ss.4(1)(e),46C,65I,65J,66; Rates Act 1984 s.3, Sch.1 Table 5 (No.13/2022, continued by No.24/2023); ordinary resident annual assessment; existing whole-kina annual-equivalent convention"
     let uncomputed := ["superannuation employee contribution (Superannuation (General Provisions) Act): not read; employeeSocial = 0"] ++ notes ++
-      (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then
+      (if (c.interest != 0 && m.year != "2026") || c.dividends != 0 || c.capitalGains != 0 then
         ["investment annual assessment and final-tax classification remain separate from ordinary business/rent/pension assessment"] else [])
     return (Out.make c "PG" "PGK" total
       (detail := [Out.d "salaryOrWagesTax" salaryTax, Out.d "grossOrdinaryIncomeTax" grossTax,
