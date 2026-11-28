@@ -81,6 +81,22 @@ def dividendRentierBase (minimum net : Int) : Int :=
 
 def dividendRentierAmount (base : Int) : Int := pct 1600 base + pct 1250 base
 
+/-- DUR 780/2016 art. 2.1.4.1(1.4): «los rentistas»; positive property rent
+is not a condition for an independent resident receiving bank interest. -/
+private def residentRentierHealthProfile (m : GlobalModel) (g : CanonGlobal) : Bool :=
+  let household := g.household
+  let adults := arrField household.raw "adults"
+  let actual := g.raw.getObjValD "household"
+  (m.year == "2025" || m.year == "2026") && m.year.toNat? == some g.year &&
+    EmployeeContributions.declaredYearMatches actual g.year && g.entity == .household &&
+    g.incomes.isEmpty && household.rentalIncome >= 0 && household.interest >= 0 &&
+    (household.rentalIncome > 0 || household.interest > 0) && household.dividends == 0 &&
+    EmployeeContributions.residentProfile g.raw && EmployeeContributions.residentProfile actual &&
+    adults.size == 1 && adults.all EmployeeContributions.residentProfile &&
+    match household.adults with
+    | [adult] => adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0
+    | _ => false
+
 /-- DUR 780/2016 art. 2.1.4.1(1.4), Ley 2277/2022 art. 89, Ley 100/1993
 arts. 18 and 204. The twelve amounts certify one resident independent rent
 recipient's complete monthly contributory net rent and interest on the applicable
@@ -89,14 +105,10 @@ home expense are outside that base. This is the ordinary minimum health basis,
 not a pension determination, a payment, or a PIT deduction. -/
 def rentalInterestHealthCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   let household := g.household
-  if (m.year != "2025" && m.year != "2026") || g.entity != .household || !g.incomes.isEmpty ||
-      household.rentalIncome <= 0 || household.interest < 0 || household.dividends != 0 then [] else
-  match household.adults with
-  | [adult] =>
-    if adult.wages != 0 || adult.selfEmployment != 0 || adult.pension != 0 then [] else
-    let schedule := (household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").bind
+  if !residentRentierHealthProfile m g then [] else
+  let schedule := (household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").bind
       (fun value => value.getArr?.bind (fun values => values.toList.mapM Json.getInt?))
-    match schedule with
+  match schedule with
     | .error _ => []
     | .ok months =>
       if months.length != 12 || months.any (fun net => net < 0) ||
@@ -107,7 +119,6 @@ def rentalInterestHealthCharges (m : GlobalModel) (g : CanonGlobal) : List Charg
         some (charge .sscSelf "Salud sobre rentas de arrendamientos e intereses" net
           (dividendRentierBase minimum) (pct 1250) (event := s!"adult 1, month {month + 1}")
           (level := .social) (statute := "DUR 780/2016 art. 2.1.4.1; Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 y 204"))
-  | _ => []
 
 /-- `coDividendRentierMonthlyNet` supplies Jan–Dec amounts for one ordinary independent
 rentier subject to both contributions. The amounts follow the applicable accrual or
@@ -241,7 +252,9 @@ def withMF (m : GlobalModel) : GlobalModel :=
     (if concurrentRentier g && (concurrentRentierCharges m g).isNone then
       ["2300 concurrent rent and interest: independent pension and health not determined. Annual amounts do not establish monthly net income or the lawful allocation of the contribution base. Supply twelve coConcurrentRentierMonths for an ordinary resident subject to both contributions, with no other concurrent bases. Subminimum allocated IBCs, solidarity tiers, and PILA rounding are not determined."] else []) ++
     (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome then
-      ["Independent rent and interest health: requires one resident, complete eligible monthly net amounts, no concurrent contributory income; health only, before PILA rounding. Pension liability and actual payments are not determined."] else []) ++
+      ["Independent rent and interest health: requires one resident, complete eligible monthly net amounts, no concurrent contributory income; health only, before PILA rounding. Pension liability and actual payments are not determined."]
+     else if g.household.rentalIncome == 0 && residentRentierHealthProfile m g then
+      ["2300 independent health on interest is not determined by annual interest alone. Supply coResidentRentierMonthlyHealthNet with the twelve eligible net amounts on the applicable receipt or accrual basis."] else []) ++
     (if (independentServiceSolidarity m g).isEmpty then [] else
       ["Independent personal services: 1 % solidarity component only; higher subsistence tiers and PILA payment rounding not modelled for this profile."])
   { m with families := m.families ++ [family m], unsupported }

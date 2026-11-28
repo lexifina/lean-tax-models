@@ -1360,7 +1360,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1795827484,
+"mtime": 1795828266,
 "years": [
 2025,
 2026
@@ -1534,7 +1534,7 @@
 "currency": "RSD",
 "exe": "global/europe/rs/lean/.lake/build/bin/rsglobal",
 "fx": 104.0,
-"mtime": 1795824968,
+"mtime": 1795828177,
 "years": [
 2025,
 2026
@@ -1625,7 +1625,7 @@
 "currency": "EUR",
 "exe": "global/europe/si/lean/.lake/build/bin/siglobal",
 "fx": 0.885,
-"mtime": 1795826998,
+"mtime": 1795828155,
 "years": [
 2022,
 2023,
