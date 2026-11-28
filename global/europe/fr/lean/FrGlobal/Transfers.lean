@@ -37,7 +37,7 @@ def ligneDirecte : Schedule :=
 def freresSoeurs : Schedule := Schedule.ofList [(0, 3500), (24430, 4500)]
 
 /-- art. 777, 779: 0 child or parent (ligne directe, 100 000 €), 1 grandchild (ligne directe; its abatement is not in
-art. 779: 0 here), 2 sibling (15 932 €), 3 niece/nephew (7 967 €, 55 %), 4 other relative (60 %), 5 unrelated (60 %). -/
+art. 779: 0 here), 2 sibling (15 932 €), 3 niece/nephew (7 967 €, 55 %), 4 other relative (explicit collateral band before charging), 5 unrelated (60 %). -/
 def classIdx (r : Relation) : Nat :=
   match r with
   | .child | .parent => 0 | .grandchild => 1 | .sibling => 2 | .nieceNephew => 3 | .otherRelative => 4 | _ => 5
@@ -232,26 +232,48 @@ def disabilityAllowance (g : CanonGlobal) (t : Transfer) : Int :=
       [Relation.grandchild, .otherRelative, .unrelated].contains t.relation then 1594 else 0)
   else 0
 
+/-- CGI777 TableauIII, official DILA LEGIARTI000030061736, version2014-12-30 onward,
+read in the8November2026publication for both2025/2026:
+"Entre parents jusqu'au 4e degré inclusivement"55%; "Entre parents au-delà du 4e degré
+et entre personnes non-parentes"60%. The item input asserts the residual collateral
+statutory band, excluding direct-line, spouse/PACS and named sibling branches.
+An absent/invalid band is not evidence for either rate. No family-tree inference. -/
+def collateralRate? (g : CanonGlobal) (rawIndex : Nat) : Option Int :=
+  if g.year != 2025 && g.year != 2026 then some 6000 else
+  let items := (arrField g.raw "transfers").toList
+  if items.length != g.transfers.length then none else
+  match strField (items.getD rawIndex Lean.Json.null) "frCollateralKinshipBand" with
+  | "throughFourthDegree" => some 5500
+  | "beyondFourthDegree" => some 6000
+  | _ => none
+
 def charges (g : CanonGlobal) : List Charge :=
-  (g.transfers.filter (fun t => t.relation != .charity)).zipIdx.map fun (t, i) =>
-    -- CGI779II: confirmed statutory incapacity; CGI788IV default is noncumulative.
-    let ordinary := { dmtg (t.kind == .inheritance) with
-      extraAllowance := fun _ => disabilityAllowance g t }
-    let it := if housingCashFacts25 g t then
-      { ordinary with exemptValue := fun _ => housingCashExemption25 g t }
-      else if childCashFacts25 g t then
-      { ordinary with exemptValue := fun _ => childCashExemption25 g t } else ordinary
-    charge .estate it.name t.statutoryValue (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
-      (fun _ => if g.year == 2025 || g.year == 2026 then dmtgAmount it t else it.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
-      (statute := (if housingCashFacts25 g t && t.relation == .grandchild then
-          "CGI art.777 TableauI,790B,790A bis I-III (2025/2026 qualified grandchild new-housing cashgift; conditional5yearuse)"
-        else if childCashFacts25 g t && t.relation == .grandchild then
-          "CGI art.777 TableauI,790B,790G I-IV (2025/2026 qualified grandchild cashgift)"
-        else if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025/2026 qualified new-housing cashgift; conditional5yearuse)"
-        else if childCashFacts25 g t then "CGI art. 777 Tableau I, 779 I, 790 G I-IV (2025/2026 qualified child cashgift)"
-        else "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
-        ++ (if disabilityAllowance g t > 0 then "; CGI779II (2025/2026 confirmed statutory incapacity; CGI788IV not cumulated)" else "")
-        ++ (if g.year == 2025 || g.year == 2026 then "; CGI1724 (2002-03-31 onward): current principal duty rounded once to nearest EUR, 0.50 up, after CGI784 progression" else ""))
+  (g.transfers.zipIdx.filter (fun pair => pair.1.relation != .charity)).zipIdx.filterMap fun (pair, i) =>
+    let (t, rawIndex) := pair
+    let rate := if t.relation == .otherRelative then collateralRate? g rawIndex else some 0
+    rate.map fun selectedRate =>
+      -- CGI779II: confirmed statutory incapacity; CGI788IV default is noncumulative.
+      let inherited := { dmtg (t.kind == .inheritance) with
+        extraAllowance := fun _ => disabilityAllowance g t }
+      let ordinary := if t.relation == .otherRelative then
+        { inherited with classes := inherited.classes.zipIdx.map fun (c, n) =>
+            if n == 4 then { c with sched := Schedule.flat selectedRate } else c }
+        else inherited
+      let it := if housingCashFacts25 g t then
+        { ordinary with exemptValue := fun _ => housingCashExemption25 g t }
+        else if childCashFacts25 g t then
+        { ordinary with exemptValue := fun _ => childCashExemption25 g t } else ordinary
+      charge .estate it.name t.statutoryValue (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
+        (fun _ => if g.year == 2025 || g.year == 2026 then dmtgAmount it t else it.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+        (statute := (if housingCashFacts25 g t && t.relation == .grandchild then
+            "CGI art.777 TableauI,790B,790A bis I-III (2025/2026 qualified grandchild new-housing cashgift; conditional5yearuse)"
+          else if childCashFacts25 g t && t.relation == .grandchild then
+            "CGI art.777 TableauI,790B,790G I-IV (2025/2026 qualified grandchild cashgift)"
+          else if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025/2026 qualified new-housing cashgift; conditional5yearuse)"
+          else if childCashFacts25 g t then "CGI art. 777 Tableau I, 779 I, 790 G I-IV (2025/2026 qualified child cashgift)"
+          else "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
+          ++ (if disabilityAllowance g t > 0 then "; CGI779II (2025/2026 confirmed statutory incapacity; CGI788IV not cumulated)" else "")
+          ++ (if g.year == 2025 || g.year == 2026 then "; CGI1724 (2002-03-31 onward): current principal duty rounded once to nearest EUR, 0.50 up, after CGI784 progression" else ""))
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -283,6 +305,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["Dutreil (art. 787 B) and main-home (art. 764 bis) reliefs not modelled"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .inheritance && t.relation == .grandchild) then ["grandchildren inheriting by representation (art. 779 I) not modelled: 1 594 € (art. 788 IV) applied"] else [])
   ++ cashDateNotes g
+  ++ (if (g.year == 2025 || g.year == 2026) &&
+      (g.transfers.zipIdx.any fun pair => pair.1.relation == .otherRelative && (collateralRate? g pair.2).isNone)
+    then ["Other-relative transfer duty is not computed: CGI777 TableauIII requires frCollateralKinshipBand throughFourthDegree or beyondFourthDegree for the actual residual collateral relationship; a generic otherRelative label does not establish the tariff."] else [])
 
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .child } == 38194
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .spouse } == 0
