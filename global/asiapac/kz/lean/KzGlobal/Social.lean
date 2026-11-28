@@ -63,6 +63,25 @@ def companyEmployeeOpvAnnual (monthly cap : Int) (employees : Nat) : Int :=
 def companyEmployeeVosmsAnnual (monthly cap : Int) (employees : Nat) : Int :=
   divR .down (200 * min (pos monthly) cap * 12 * Int.ofNat employees) BP
 
+/-- Social Code art. 251(1)-(2): “от ежемесячного дохода работника”,
+“не менее минимального размера заработной платы” and “50-кратный”.
+Ordinary annual payroll uses twelve equal months; explicit partial-year facts remain unsupported. -/
+def companyPensionMonthlyWage? (g : CanonGlobal) : Option Int :=
+  match g.raw.getObjVal? "kzEmployerFullYear" with
+  | .ok (.bool false) => none
+  | _ => companyMonthlyWage? g
+
+def companyPensionContributions (g : CanonGlobal) (rate : Int) : List Charge :=
+  if !employerPensionEligible g then [] else
+  match companyPensionMonthlyWage? g with
+  | none => []
+  | some monthly =>
+    [charge .sscEmployer "ОПВР (employer pension)" g.company.payroll
+      (fun _ => companyAnnualBase monthly 85000 4250000 g.company.employees)
+      (fun b => divR .down (rate * b) BP) (event := "company payroll") (level := .social)
+      (bearer := .employer)
+      (statute := "Social Code arts. 248(6), 251(1)-(2); 2025 2.5%, 2026 3.5%; Budget141-VIIIart9/239-VIIIart7 MZP85000; 1-50 MZP/month, ordinary annual payroll in twelve equal months")]
+
 def companyProfileNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then
     if g.household.adults.any (fun a => a.wages > 0) && !employerPensionCategoryKnown g then
@@ -72,8 +91,12 @@ def companyProfileNotes (g : CanonGlobal) : List String :=
     match fullYearCompanyMonthlyWage? g with
     | none =>
       ["3000 incomplete: company social-tax profile requires kzEmployerFullYear and annual payroll divisible by employees × 12"] ++
-        (if employerPensionCategory g == "eligible" || !employerPensionCategoryKnown g then
-          ["2200 incomplete: employer-pension amount requires a supported full-year monthly-pay profile and a known kzPensionEmployerCategory"]
+        (if !employerPensionCategoryKnown g ||
+            (employerPensionEligible g && (companyPensionMonthlyWage? g).isNone) then
+          ["2200 incomplete: employer-pension amount requires a supported monthly-pay profile and a known kzPensionEmployerCategory"]
+         else []) ++
+        (if employerPensionEligible g && (companyPensionMonthlyWage? g).isSome then
+          ["2200 employer pension: ordinary annual company payroll uses twelve equal monthly payments per worker; unequal pay, partial-year employment and special payment regimes are not represented"]
          else [])
     | some _ =>
       if employerPensionCategoryKnown g then []
@@ -81,7 +104,7 @@ def companyProfileNotes (g : CanonGlobal) : List String :=
 
 def companyContributions25 (g : CanonGlobal) : List Charge :=
   match fullYearCompanyMonthlyWage? g with
-  | none => []
+  | none => companyPensionContributions g 250 -- art.251(1): “2,5 процента” from 1 January 2025
   | some monthly =>
     let employees := g.company.employees
     let annualPay := g.company.payroll

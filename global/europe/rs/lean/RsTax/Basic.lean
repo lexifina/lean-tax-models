@@ -20,9 +20,9 @@ Employee contributions: 19,9 % (14 % ПИО + 5,15 % здравство + 0,75 %
   shorter than a month or reduced hours by disability (чл. 39 ст. 1-3: "сразмерни износ најниже месечне основице
   доприноса... сразмерно броју дана, односно броју часова рада у месецу за који постоји обавеза обрачуна доприноса")
   or part-time with two or more employers (чл. 40 ст. 2-3); full minimum base applies to full-time or single-employer
-  part-time work for the month (чл. 36, чл. 40 ст. 1). Applied only when `"rs_fullTime": true` or `"rs_workingTimeBp"`
-  (0..10000) is stated; otherwise actual wage is charged up to `maxMonthlyBase` with an `unsupported` line when below
-  `minMonthlyBase`.
+  single-employer full-month work (чл. 36, чл. 40 ст. 1). The existing twelve-month single-employer wage
+  calculation applies this minimum by default. `"rs_workingTimeBp"` supplies a proportional exception;
+  separate employment months and employers are not represented.
 -/
 
 namespace RsTax
@@ -63,7 +63,9 @@ def workingTimeBp? (c : Canon) : Option Int :=
 def contribBaseMonth (floorBp? : Option Int) (g : Int) : Int :=
   match floorBp? with
   | some bp => min maxMonthlyBase (max (divR .halfUp (minMonthlyBase * bp) BP) g)
-  | none => min maxMonthlyBase g
+  -- ZDOSO чл. 36: "Месечна основица доприноса не може бити нижа од најниже месечне основице доприноса."
+  -- Чл. 40 ст. 1: single-employer part-time work also uses the full minimum in this twelve-month wage calculation.
+  | none => min maxMonthlyBase (max minMonthlyBase g)
 
 def contribMonth (floorBp? : Option Int) (g : Int) : Int :=
   let b := contribBaseMonth floorBp? g
@@ -122,7 +124,7 @@ def out (c : Canon) : Out :=
   let annual := annualTotal avgA floorBp? c rentT
   let unsup :=
     (if annual > 0 then ["annual citizens' income tax (ZPDG art. 87-89, 2025 A = 1 813 032 RSD): optional alternative-investment-fund credit (art. 89a, up to 50 % of investment/tax) and SSC refund add-back (art. 87(6)) not modelled"] else []) ++
-    (if floorBp?.isNone && ws.any belowFloor then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
+    (if floorBp?.isNone && ws.any belowFloor then ["monthly wage calculation uses twelve single-employer months and the minimum base (Zakon o doprinosima arts. 36, 40(1)); rs_workingTimeBp supplies the proportional base under arts. 39, 40(2)-(3); separate employment months and employers are not represented"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable profit (art. 33, 38); lump-sum regime (paušalno, art. 40) not modelled (2300 self-employed SSC computed in global/2.0 Social)"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else []) ++
@@ -141,9 +143,9 @@ def country : Country :=
   { code := "RS", name := "Serbia (porez na zarade, porez na prihode od kapitala, doprinosi; godišnji porez)",
     currency := "RSD", year := "2025", compute := out }
 
--- 2025 employee SSC guards: unstated working time charges actual wage below floor, ceiling stays general; stated working time applies/pro-rates floor
-#guard contrib none 10000 == 1992
-#guard contrib none 360000 == 71640
+-- 2025 employee SSC guards: чл. 36, 40(1) default monthly minimum; proportional exception and general ceiling retained.
+#guard contrib none 10000 == 109728
+#guard contrib none 360000 == 109728
 #guard contrib (some BP) 360000 == 109728
 #guard contrib (some 5000) 120000 == 54864
 #guard contrib none 10000000 == 1567548
