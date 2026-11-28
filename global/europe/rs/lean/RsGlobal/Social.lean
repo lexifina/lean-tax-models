@@ -15,8 +15,9 @@ amendments (`parlament_zdoso_2578_24.pdf`, `parlament_zdoso_2165_25.pdf`), and o
   ("опорезива добит ако предузетник не исплаћује личну зараду").
 * чл. 36–37, 39–40: minimum monthly base (35 % avg monthly wage):
   - 2025 (SG RS 99/2024): 45 950 RSD/mo (551 400 RSD/yr); 2026 (SG RS 112/2025): 51 297 RSD/mo (615 564 RSD/yr).
-  - Applied only when `"rs_fullTime": true` or `"rs_workingTimeBp"` (0..10000) is stated; otherwise actual income is
-    charged (up to the maximum base) with an `unsupported` line when below the floor.
+  - Household wages use the minimum in the existing twelve-month single-employer calculation (чл. 36, 40(1));
+    rs_workingTimeBp supplies proportional exceptions (чл. 39, 40(2)-(3)). Company payroll and self-employment
+    retain their existing working-period input treatment.
 * чл. 41–43, 66: maximum monthly base (5 × avg monthly wage) / highest annual base (12 × max monthly base), general:
   - 2025 (SG RS 99/2024): 656 425 RSD/mo (7 877 100 RSD/yr); 2026 (SG RS 112/2025): 732 820 RSD/mo (8 793 840 RSD/yr).
 * чл. 44(1): self-employed rates: PIO 24 %, health 10,3 %, unemployment 0,75 %.
@@ -97,7 +98,8 @@ def selfPioOnlySpecs : List (String × Int × String) :=
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def gxHouseholdCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  let floorBp? := workingTimeBpOf g
+  -- ZDOSO чл. 36, 40(1): "основица доприноса је најнижа месечна основица доприноса"; same twelve-month wage convention as employee SSC.
+  let floorBp? := some ((workingTimeBpOf g).getD BP)
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     gxSpecs.map fun (nm, rateBp, o, st) =>
       charge o nm a.wages (clampedAnnualBase minB maxB floorBp?) (fun _ => empContribYear minB maxB rateBp floorBp? a.wages)
@@ -162,7 +164,8 @@ def unsupportedFor (minB : Int) (args : List String) (g : CanonGlobal) : List St
     belowFloor minB (g.company.payroll / max 1 (g.company.employees : Int))
   let selfBelow := g.entity != .company && g.household.adults.any (fun a => a.wages ≤ 0 && 0 < a.selfEmployment && a.selfEmployment < 12 * minB)
   let hasSelf := g.entity != .company && g.household.adults.any (fun a => 0 < a.selfEmployment)
-  (if floorBp?.isNone && (hhBelow || coBelow) then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
+  (if floorBp?.isNone && hhBelow then ["monthly wage calculation uses twelve single-employer months and the minimum base (Zakon o doprinosima arts. 36, 40(1)); rs_workingTimeBp supplies the proportional base under arts. 39, 40(2)-(3); separate employment months and employers are not represented"] else []) ++
+  (if floorBp?.isNone && coBelow then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
   (if floorBp?.isNone && selfBelow then ["2300 self-employed lowest annual base not applied (default charges actual taxable profit): operating period in year not stated (Zakon o doprinosima arts. 36, 39; supply rs_fullTime or rs_workingTimeBp to apply/pro-rate)"] else []) ++
   (if hasSelf then ["2300 self-employed SSC assumes book-keeping entrepreneur taxed on actual profit without personal salary (art. 22(1)(2)); lump-sum (paušalno) regime (art. 22(3)) and personal-salary election (lična zarada, art. 22(1)(1)) not modelled"] else []) ++
   (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee monthly ceiling applied to the average wage)"] else [])
