@@ -241,6 +241,34 @@ def independentFonasaFor (yrBpc : Int) (receipts : Int) : Int :=
   let rate := if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow else fonasaNoChildren
   divR .halfUp (baseHundredths * rate) (100 * BP)
 
+-- Ley 18.211 art. 70 and Decreto 221/011 arts. 24, 25, 41: the annual personal
+-- ceiling is the beneficiary CPE "incrementados en un 25%". A percentage payment
+-- at least the full CPE each month needs no minimum supplement (including the
+-- "75% (setenta y cinco por ciento)" minimum in art. 24, Decreto 25/026 art. 1).
+-- BPS Valores Historicos, Costo Promedio Equivalente, read 2026-11-28:
+-- https://www.bps.gub.uy/bps/valoreshistoricos.jsp?idVariable=19&contentid=5479
+-- "Enero/2025 $ 4.737,00", "Julio/2025 $ 4.828,00", SHA-256
+-- 50e2a33eee7bfa7cbe72740158da6a4f867dbe541718b6e73fd484dc172e2c69;
+-- "Enero/2026 $ 6.693,00", "Julio/2026 $ 6.858,00", SHA-256
+-- 03f3ab95b5716949f16ce02f638e4db22b9b96fac1c560fa9e6360b961313cf1.
+-- The first component is the twelve-month total, the second the largest monthly CPE.
+def serviceHealthCpe (year : Nat) : Int × Int :=
+  if year == 2025 then (6 * 4737 + 6 * 4828, 4828)
+  else if year == 2026 then (6 * 6693 + 6 * 6858, 6858)
+  else (0, 0)
+
+-- A sufficient condition for the ordinary childless service percentage payment
+-- to require neither a minimum supplement nor an annual refund. Compare exact
+-- fractions before peso rounding; receipts are spread equally over twelve months.
+def serviceHealthNeedsNoAdjustment (year : Nat) (yrBpc receipts : Int) : Bool :=
+  let (annualCpe, largestCpe) := serviceHealthCpe year
+  let baseHundredths := pos receipts * 70
+  let rate := if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow else fonasaNoChildren
+  let numerator := baseHundredths * rate
+  let denominator := 100 * BP
+  annualCpe > 0 && numerator ≥ 12 * largestCpe * denominator &&
+    4 * numerator ≤ 5 * annualCpe * denominator
+
 def out (c : Canon) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
@@ -267,7 +295,14 @@ def out (c : Canon) : Out :=
     -- Nacional de Salud" defines the minimum-supplement condition, not an exemption
     -- from service contributions. Art. 62 coverage and the art. 70 no-refund facts
     -- are explicit inputs here; see the official URLs and hashes above.
-    if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
+    -- Ley 18.211 arts. 61 and 70 apply to each provider. For ordinary full-year
+    -- BPS first-category IRPF service providers, infer the absence of both annual
+    -- adjustments from the published CPE bounds; the household size is immaterial.
+    if !c.married && c.children.isEmpty && a.wages == 0 && a.pension == 0 &&
+        adultBpsFirstCategoryFullYear c.raw idx &&
+        serviceHealthNeedsNoAdjustment c.year yrBpc a.selfEmployment then
+      independentFonasaFor yrBpc a.selfEmployment
+    else if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
         (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw idx)) &&
         adultIrpfServicesNoFonasaRefund c.raw idx then
       independentFonasaFor yrBpc a.selfEmployment
@@ -332,7 +367,7 @@ def out (c : Canon) : Out :=
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA requires adults[i].uyIrpfPersonalServicesNoFonasaRefund and one unmarried childless adult without wages; a positive pension additionally requires adults[i].uyRetireeContinuedSnis; IRAE option and other nondependent regimes not modelled"] else [])
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA is computed per unmarried, childless, wage/pension-free first-category adult when twelve equal monthly receipts imply neither a minimum supplement nor an annual refund under the published CPE bounds; other cases retain the explicit single-adult uyIrpfPersonalServicesNoFonasaRefund input and, for a positive pension, uyRetireeContinuedSnis; minimum supplements, refunds, IRAE and other nondependent regimes are not modelled"] else [])
   Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
     (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa + sumInts ownPensions + sumInts ownHealth)
@@ -370,5 +405,20 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 /- D9 review: FRL 0,10 % of 1.000.000 = 1.000; deducted at the art. 49 rate; `uyFrl := false` gives the old person. -/
 #guard (person 1000000 0 0 10).frl == 1000 ∧ (person 1000000 0 0 10 false).frl == 0
 #guard (person 1000000 0 0 10).deductions == (person 1000000 0 0 10 false).deductions + 1000
+
+-- CPE boundaries for an ordinary childless provider, before integer peso rounding.
+#guard serviceHealthNeedsNoAdjustment 2026 bpc26 2959200
+#guard independentFonasaFor bpc26 2959200 == 93215
+#guard !serviceHealthNeedsNoAdjustment 2025 bpc 2959200
+#guard serviceHealthNeedsNoAdjustment 2025 bpc 2000000
+#guard independentFonasaFor bpc 2000000 == 63000
+#guard !serviceHealthNeedsNoAdjustment 2025 bpc 1839238
+#guard serviceHealthNeedsNoAdjustment 2025 bpc 1839239
+#guard serviceHealthNeedsNoAdjustment 2025 bpc 2277380
+#guard !serviceHealthNeedsNoAdjustment 2025 bpc 2277381
+#guard !serviceHealthNeedsNoAdjustment 2026 bpc26 2612571
+#guard serviceHealthNeedsNoAdjustment 2026 bpc26 2612572
+#guard serviceHealthNeedsNoAdjustment 2026 bpc26 3226428
+#guard !serviceHealthNeedsNoAdjustment 2026 bpc26 3226429
 
 end UyTax

@@ -369,9 +369,13 @@ def exemptCompanyVat26 : Family :=
 the Minister responsible for education, being" an institution in (a)-(e):
 specified schools, colleges/universities, adult/vocational/literacy/technical
 institutions, disability-education institutions or sportsperson-training
-institutions. The named subtype states approval, while separate raw facts
-state tuition or instruction for students and the listed institution kind. Both 2025 and 2026
-keys use item 12; FA2025 s. 135 and FA2026 s. 96 do not change this item.
+institutions. The named subtype denotes this exact listed/approved category:
+the development generator tz_stage10_grids.py describes its categories as
+"exact listed/approved category qualifications". Thus the category carries
+student tuition and a listed institution; separate raw fields can explicitly
+disqualify it. False tuition, malformed fields or an unlisted stated institution
+remain uncomputed. Both 2025 and 2026 keys use item 12; FA2025 s. 135 and
+FA2026 s. 96 do not change this item.
 National Mainland Tanzania. Held official VAT Act PDF SHA-256
 f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
 FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
@@ -394,8 +398,14 @@ def educationKindListed (line : Lean.Json) : Bool :=
 
 def educationLineReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
   strField line "sub" == "tzMinisterApprovedEducation"
-  && boolField line "vatStudentTuitionOrInstruction" false
-  && educationKindListed line
+  -- Schedule Part I item 12: named exact qualified category carries student tuition and listed institution.
+  && (match line.getObjVal? "vatStudentTuitionOrInstruction" with
+      | .error _ => true
+      | .ok (.bool qualified) => qualified
+      | _ => false)
+  && (match line.getObjVal? "vatEducationInstitutionKind" with
+      | .error _ => true
+      | .ok _ => educationKindListed line)
   && (match isoYmd? (TzGlobal.tzLineDate line g) with
       | some (y, _, _) => y == g.year && (y == 2025 || y == 2026)
       | none => false)
