@@ -52,7 +52,15 @@ def propF : Family :=
 def per500 (cents p : Int) : Int := divR .down (cents * ((pos p + 499) / 500)) 100
 
 def countyDtt (p : Int) : Int := if p > 100 then per500 55 p else 0
-def cityBase (p : Int) : Int := per500 225 p
+/-- LAMC21.9.2(a), City of Los Angeles municipality, both2025/2026:
+"exceeds $100.00, a tax at the rate of $2.25 for each $500.00 or fractional part thereof".
+Official November2022 voter pamphlet p44,InitiativeOrdinanceSection2:
+https://ens.lacity.org/clk/elections/clkelections3679171379_05042023.pdf
+SHA256
+2cda2c1b32d02be6db3d824428982eda165853edf18231aaf94cf40c42f8df2a.
+Nonindexed base threshold/rate; supplied ordinary taxable sale has no remaining liens.
+WholeUSD component floors follow the existing adapter display convention. -/
+def cityBase (p : Int) : Int := if p > 100 then per500 225 p else 0
 /-- Measure ULA on the whole consideration, thresholds from 1 July 2025. -/
 def ula (p : Int) : Int := if p ≥ 10600000 then divR .down (550 * p) BP else if p > 5300000 then divR .down (400 * p) BP else 0
 
@@ -63,7 +71,7 @@ def dttF : Family :=
         [charge .transactions "Documentary transfer tax (LA County)" p.price id countyDtt (event := s!"purchase {i + 1}") (level := .local)
            (statute := "Cal. R&TC § 11911 (a): $0.55 per $500 or fractional part"),
          charge .transactions "Real property transfer tax (City of LA, base)" p.price id cityBase (event := s!"purchase {i + 1}") (level := .local)
-           (statute := "LAMC Art. 1.9 (Office of Finance FAQ): $2.25 per $500 or part"),
+           (statute := "LAMC21.9.2(a): City of Los Angeles municipal base tax,$2.25 per $500 or fractional part only when value excluding remaining liens exceeds $100;ordinary no-remaining-lien sale scope,wholeUSD component floor display"),
          charge .transactions "Measure ULA (City of LA)" p.price id ula (event := s!"purchase {i + 1}") (level := .local)
            (statute := "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ): 4 % over $5,300,000, 5.5 % from $10,600,000 (after 30 June 2025)")] }
 

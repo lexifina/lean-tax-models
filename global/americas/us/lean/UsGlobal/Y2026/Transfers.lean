@@ -26,7 +26,7 @@ def dttWith (lo hi : Int) (ulaStatute : String) : Family :=
         [charge .transactions "Documentary transfer tax (LA County)" p.price id countyDtt (event := s!"purchase {i + 1}") (level := .local)
            (statute := "Cal. R&TC § 11911 (a): $0.55 per $500 or fractional part; 2026: not amended (united-states-california-law to Stats. 2026 ch. 1036)"),
          charge .transactions "Real property transfer tax (City of LA, base)" p.price id cityBase (event := s!"purchase {i + 1}") (level := .local)
-           (statute := "LAMC Art. 1.9 (Office of Finance FAQ): $2.25 per $500 or part; 2026: unchanged (Measure ULA FAQ read 2026-11-22)"),
+           (statute := "LAMC21.9.2(a): City of Los Angeles municipal base tax,$2.25 per $500 or fractional part only when value excluding remaining liens exceeds $100;ordinary no-remaining-lien sale scope,wholeUSD component floor display; 2026: unchanged (Measure ULA FAQ read 2026-11-22)"),
          charge .transactions "Measure ULA (City of LA)" p.price id (ula26 lo hi) (event := s!"purchase {i + 1}") (level := .local)
            (statute := ulaStatute)] }
 
