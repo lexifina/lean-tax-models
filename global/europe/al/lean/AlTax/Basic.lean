@@ -29,8 +29,21 @@ def contribMonth (g : Int) (year : Nat := 2025) : Int :=
   let healthBase := max (minWageFor year) g
   divR .halfUp (socialBase * ssEmployee + healthBase * healthEmployee) BP
 
+/-- VKM 77/2015 III.1: "Shuma minimale mujore e kontributeve"; III.3(a)-(b):
+"pjesa e të punësuarit 9.5%" social and "pjesa e të punësuarit 1.7%" health.
+For annual pay below twelve monthly minima, the paid-period input contract states
+that each month actually worked satisfies the monthly minimum: stated wages are
+the contribution base, without an annual minimum. Existing monthly rounding is
+retained as a proxy when individual payroll periods are unavailable. Higher pay
+retains the existing twelve-month ceiling computation. Applies 2025 and 2026.
+Official DPT consolidation through VKM 702/2024 (13.11.2024), held AL_vkm77.pdf,
+SHA256 7a861489d34dccf3e974a92e7777931c3590edb9cce1bee7022fcb0536097c7e;
+https://tatime.gov.al/wp-content/uploads/2026/09/vkm-nr.-77-date-28.1.2015-_per-kontributet-e-detyrueshme-dhe-perfitimet-nga-sistemi-i-sigurimeve-shoqerore-dhe-sigurimi-i-kujdesit-shendetesor_-ndryshuar_.pdf -/
 def contribYear (w : Int) (year : Nat := 2025) : Int :=
-  sumInts (months.map fun m => contribMonth (monthOf w m) year)
+  sumInts (months.map fun m =>
+    if w < 12 * minWageFor year then
+      divR .halfUp (pos (monthOf w m) * (ssEmployee + healthEmployee)) BP
+    else contribMonth (monthOf w m) year)
 
 /-- Employment income tax of one person with `kids` children allotted (neni 21, 22, 24). -/
 def empTax (wage kids : Int) : Int :=
@@ -80,8 +93,8 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as both gross and net business income; employment-like self-employment (neni 12 (1) (ç)) and the self-employed's contributions not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: social-insurance pensions are not subject to the tax (neni 11 (a)); private pensions (neni 20) not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: neni 20 (1) private pension deduction and education expenses (neni 22 (2)) not modelled"] else []) ++
-    (if c.adults.any (fun a => a.wages > 0 && a.wages < 12 * minWageFor c.year) then ["contributions on pay below the minimum wage use twelve months at the statutory minimum; employment duration is not supplied"] else []) ++
-    (if c.adults.any (fun a => a.wages > 0) then ["employee contributions: ordinary employment over 87 hours/month and twelve equal paid months are assumed; actual employment duration and monthly pay distribution, short contracts, partial invalidity and technology-park consent conditions are not modelled (VKM 77/2015 I.1, II.3, III.3-5; Ligj 7703 neni 10; Ligj 10383 neni 7.5). Wage limits: Administrata Tatimore notice 14.01.2026, effective 1 January 2026 and explicitly recording the limit through 31.12.2025."] else [])
+    (if c.adults.any (fun a => a.wages > 0 && a.wages < 12 * minWageFor c.year) then ["annual pay below twelve monthly minima is taken as wages earned in the periods actually worked at not less than the monthly minimum; actual payroll dates and monthly rounding reconciliation are not supplied"] else []) ++
+    (if c.adults.any (fun a => a.wages > 0) then ["employee contributions: ordinary employment over 87 hours/month is assumed; for pay at or above twelve monthly minima, twelve equal paid months are assumed. Actual payroll dates and monthly pay distribution, short contracts, partial invalidity and technology-park consent conditions are not modelled (VKM 77/2015 I.1, II.3, III.3-5; Ligj 7703 neni 10; Ligj 10383 neni 7.5). Wage limits: Administrata Tatimore notice 14.01.2026, effective 1 January 2026 and explicitly recording the limit through 31.12.2025."] else [])
   Out.make c "AL" "ALL" (empT + busT + divT + invT) (employeeSocial := soc)
     (detail := [Out.d "employmentIncomeTax" empT, Out.d "businessIncomeTax" busT, Out.d "dividendTax" divT,
                 Out.d "otherInvestmentTax" invT,
