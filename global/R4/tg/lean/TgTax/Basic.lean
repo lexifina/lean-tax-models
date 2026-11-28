@@ -51,9 +51,8 @@ W5 pattern A (2026-11-20; served by cnss.tg):
   "ne peut être inférieur ... au montant du salaire minimum interprofessionnel garanti (SMIG)" (the SMIG floor is not
   applied: its 2025 amount was not read).
 * Both are "cotisations sociales" deducted under CGI art. 26 (2) (CNSS pension also art. 26 (1), capped at 6 %: 4 % is
-  below it). Reading: the 28 % forfait applies to the income after the art. 26 (1)-(9) deductions.
-Input `"w5Contrib": false` drops both and their deduction. Rounding of the 28 % deduction and of the flat 30 % / 13 % amounts: not printed; whole francs
-down.
+  below it). The 28 % forfait applies after the art. 26 (1)-(3) withholdings. Art. 74 rounds the resulting annual net base, not the deduction.
+Input `"w5Contrib": false` drops both and their deduction. Rounding of the flat 30 % / 13 % amounts: not printed; whole francs down.
 -/
 
 namespace TgTax
@@ -67,7 +66,8 @@ def bareme : Schedule := Schedule.ofList
 /-- art. 26 last paragraph: 28 % flat deduction on the fraction not exceeding 10,000,000. -/
 def abatRate : Int := 2800
 def abatCap : Int := 10000000
-def abattement (gross : Int) : Int := (min (pos gross) abatCap) * abatRate / BP
+/-- CGI arts. 26, 74: subtract the exact allowance before rounding the annual net income down. -/
+def netAfterAbattement (net : Int) : Int := (net * BP - min (pos net) abatCap * abatRate) / BP
 
 /-- art. 73: 10,000 FCFA per dependant per month; art. 72: at most six dependants. -/
 def perDependantMonthly : Int := 10000
@@ -87,7 +87,7 @@ def contributions (on : Bool) (gross : Int) : Int := if on then cnssEmployee gro
 /-- Employment income with `n` dependants (arts. 26, 72-74); `on` = W5 contributions deducted (art. 26 (1)-(2)). -/
 def wageBaseW (on : Bool) (n gross : Int) : Int :=
   let net := pos gross - contributions on gross
-  pos (net - abattement net - familyReduction n)
+  pos (netAfterAbattement net - familyReduction n)
 def wageBase (n gross : Int) : Int := wageBaseW true n gross
 def wageTaxW (on : Bool) (n gross : Int) : Int := if gross ≤ 0 then 0 else taxOnBase (wageBaseW on n gross)
 def wageTax (n gross : Int) : Int := wageTaxW true n gross
@@ -106,7 +106,8 @@ def rcmTax (x : Int) : Int := pos x * 13 / 100
   2100000 * 3 / 100 + 3000000 * 10 / 100 + 3000000 * 15 / 100 + 3000000 * 20 / 100 + 3000000 * 25 / 100 + 5000000 * 30 / 100
 #guard taxOnBase 900000 = 0
 #guard taxOnBase 900999 = 0
-#guard abattement 10000000 = 2800000 ∧ abattement 20000000 = 2800000
+#guard netAfterAbattement 10000000 = 7200000 ∧ netAfterAbattement 20000000 = 17200000
+#guard wageTax 0 8965200 = 350300 ∧ wageTax 0 8965202 = 350400
 #guard familyReduction 6 = 720000 ∧ familyReduction 9 = 720000
 -- art. 27 notch: one franc above 3,600,000 doubles the retained pension (900,000 -> 1,800,000): 27,000 FCFA more tax.
 #guard pensionTax 3600000 = 0 ∧ pensionTax 3600001 = 27000
