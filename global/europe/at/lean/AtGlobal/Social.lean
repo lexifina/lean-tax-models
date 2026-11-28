@@ -332,6 +332,14 @@ def unsupportedCombinedSocial (args : List String) (g : CanonGlobal) : List Stri
           (AtTax26.ypOf g.year).hbglMonth).isSome) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling is not computed without full-year confirmation"] else []
 
+/-- ASVG § 51 Abs. 7: the confirmed qualifying months belong to the household's stated assessment year, not the date of a separate event. -/
+def pensionDeferralYearOk (g : CanonGlobal) : Bool :=
+  -- The event-only evaluation can have a different g.year; a date override rewrites the top-level annual key.
+  let annual := (g.raw.getObjValD "year").getInt?.toOption.getD ((lineWhen none g).year : Int)
+  match (g.raw.getObjValD "household").getObjVal? "year" with
+  | .error _ | .ok Lean.Json.null => true
+  | .ok stated => stated.getInt?.toOption == some annual
+
 /-- ASVG § 51 Abs. 7 and § 54 Abs. 3: confirmed qualifying deferral months,
 with 12 equal regular payments and at most two expressly confirmed equal special
 payments; the ordinary and special bases have separate statutory ceilings. -/
@@ -340,7 +348,7 @@ def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (
   let pay := (AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14)
   let pay := clamp 12 14 pay
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-    boolField raw "atPensionDeferralFullYear" && AtTax.deferralUnmixed raw &&
+    pensionDeferralYearOk g && boolField raw "atPensionDeferralFullYear" && AtTax.deferralUnmixed raw &&
     (g.household.int? "atPayments").isSome && (g.household.int? "atPayments").getD 14 == pay &&
     (pay == 12 || boolField raw "atPensionDeferralSpecialPaymentsConfirmed") &&
     !(marginalEmployment args g a.wages) &&
@@ -370,7 +378,9 @@ def unsupportedDeferral (args : List String) (g : CanonGlobal) (monthCap : Int) 
   if (g.household.adults.zipIdx).any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
       !(pensionDeferralEligible args g a i monthCap)) then
-    ["ASVG § 51 Abs. 7: requested pension deferral outside the explicit 12 regular and up to 2 qualifying equal special-payment, full-insurance, one-employment ceiling scope or combined with separate wage-affecting inputs is not computed"]
+    if !pensionDeferralYearOk g then
+      ["ASVG § 51 Abs. 7: the supplied household year does not match the annual assessment; pension deferral is not applied"]
+    else ["ASVG § 51 Abs. 7: requested pension deferral outside the explicit 12 regular and up to 2 qualifying equal special-payment, full-insurance, one-employment ceiling scope or combined with separate wage-affecting inputs is not computed"]
   else []
 
 def contribs : List (Contribution × Oecd × String) :=

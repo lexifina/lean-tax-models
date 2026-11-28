@@ -354,8 +354,8 @@ def rulesFor (year : Nat) : List Rule := [
     statute := "kildeskatteloven § 1, personskatteloven § 3; arbejdsmarkedsbidragsloven § 2",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employerHousingValue", who := .adult, name := "Fri bolig",
-    statute := "ligningsloven § 16 (1), (3) (fri helårsbolig: almindelig markedsværdi; stk. 9 har særregel for bestemmende indflydelse); arbejdsmarkedsbidragsloven § 2",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] } ]
+    statute := "LL § 16, stk. 1 og 3: almindelig helårsbolig, skattepligtig markedsleje efter egenbetaling. AMBL § 2, stk. 2, nr. 6 omfatter bolig efter LL § 16, stk. 9, ikke denne almindelige bolig. Særreglerne i stk. 7–9 beregnes ikke her.",
+    taxable := fun adult _ => pos (num adult "employerHousingValue"), acts := [.alias "ordinaryHousingIncome"] } ]
 
 def rules25 : List Rule := rulesFor 2025
 def rules26 : List Rule := rulesFor 2026

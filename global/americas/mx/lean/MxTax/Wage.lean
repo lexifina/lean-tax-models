@@ -15,6 +15,24 @@ prima vacacional (convention) in July; the rest is paid in 12 equal months.
 namespace MxTax
 open TaxKernel
 
+/-- Ordinary insured employment in the general minimum-wage area. LSS arts. 27–30, 36–37:
+declare chargeable days through timely deregistration and the uniform cash daily quota and
+separately integrated daily SBC, both in centavos. Do not include termination indemnities. -/
+structure EmployeeImssCoverage where
+  januaryDays : Int
+  laterDays : Int
+  dailyCash : Int
+  dailySbc : Int
+  deriving Repr
+
+def employeeImssCoverage (adult : Lean.Json) : Option EmployeeImssCoverage := do
+  let coverage ← (adult.getObjVal? "mxImssEmployeeCoverage").toOption
+  let januaryDays ← (coverage.getObjValAs? Int "januaryDays").toOption
+  let laterDays ← (coverage.getObjValAs? Int "februaryDecemberDays").toOption
+  let dailyCash ← (coverage.getObjValAs? Int "dailyCashCentavos").toOption
+  let dailySbc ← (coverage.getObjValAs? Int "dailySbcCentavos").toOption
+  some { januaryDays, laterDays, dailyCash, dailySbc }
+
 structure WageIn where
   /-- annual wages, pesos (aguinaldo and prima vacacional included) -/
   wages : Int := 0
@@ -32,6 +50,7 @@ structure WageIn where
   asimilado : Bool := false
   /-- tax year (2024 or 2025; tests round 2): `mxYear` -/
   yr : Int := 2025
+  imssCoverage : Option EmployeeImssCoverage := none
   deriving Repr, Inhabited
 
 /-- The aguinaldo, centavos: `aguinaldoDays × W / 365`. -/
@@ -122,6 +141,29 @@ def branch365 (wC n u rate : Int) (excessOnly : Bool) : Int :=
   let b := if excessOnly then pos (base - excessUma * u * 365) else base
   n * rate * b
 
+/-- LSS art. 36: «en los casos en que éstos perciban como cuota diaria el salario mínimo».
+The cash daily quota determines liability; contribution branches under LSS arts.
+25, 106–107, 147 and 168 use the separately declared integrated SBC and the UMA in each period.
+This calculates only share, with the existing annual rounding convention. -/
+def imssForCoverage (coverage : Option EmployeeImssCoverage)
+    (year minimum januaryUma laterUma : Int) : Option Imss := do
+  let actual ← coverage
+  if (year != 2025 && year != 2026) || actual.januaryDays < 0 || actual.januaryDays > 31 ||
+      actual.laterDays < 0 || actual.laterDays > 334 || actual.januaryDays + actual.laterDays ≤ 0 ||
+      actual.dailyCash < minimum || actual.dailySbc < actual.dailyCash then none
+  else if actual.dailyCash == minimum then some {}
+  else
+    let branch (rate : Int) (excessOnly : Bool) : Int :=
+      divR .halfUp
+        (branch365 (actual.dailySbc * 365) actual.januaryDays januaryUma rate excessOnly +
+         branch365 (actual.dailySbc * 365) actual.laterDays laterUma rate excessOnly) (365 * 100000)
+    return {
+      excess := branch rExcess true
+      dinero := branch rDinero false
+      pensionados := branch rPensionados false
+      invalidez := branch rInvalidez false
+      cesantia := branch rCesantia false }
+
 /-- The employee's quotas for wage `W` pesos. LSS art. 36: when daily wage is the minimum wage the
 employer pays quota ("Corresponde al patrón pagar íntegramente la cuota señalada para los trabajadores,
 en los casos en que éstos perciban como cuota diaria el salario mínimo"); we read "el salario mínimo" as a daily
@@ -130,7 +172,9 @@ centavo on the year. OECD convention: the annual 2025 UMA (3 × 41,273.52) for t
 def imssOf (w : WageIn) : Imss :=
   let wC := cts (pos w.wages)
   let Y := mxYearAll w.yr
-  if w.asimilado || wC ≤ Y.salMin * 365 then {}
+  if w.asimilado || wC == 0 then {}
+  else if let some actual := imssForCoverage w.imssCoverage w.yr Y.salMin Y.umaDailyPrev Y.umaDaily then actual
+  else if wC ≤ Y.salMin * 365 then {}
   else if w.imssOecd then
     let base := min wC (sbcCapUma * Y.umaAnnual)
     let ex := pos (base - excessUma * Y.umaAnnual)

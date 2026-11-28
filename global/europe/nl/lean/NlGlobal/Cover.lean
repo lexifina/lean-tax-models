@@ -327,8 +327,27 @@ def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
     flatCharge c.oecd (c.tax ++ " op bijtelling") (c.due - old) (base := tot)
       (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := c.statute ++ "; Wfsv16(1),WetLB13bis(1): taxable private-use car benefit in the same employer premium base")
-  [flatCharge .pit "Inkomstenbelasting en premies: bijtelling auto van de zaak" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h)) (base := tot)
-     (statute := "Wet LB 1964 art.13bis; Wet IB 2001 art.3.145: taxable company-car benefit; employer premiums follow Wfsv16(1),27,36 and Zvw42-43")]
+  -- WetLB13bis(1), WetIB3.145,8.3-8.6, Wfsv8(1),(3), both2025/2026:
+  -- "premie-inkomen ... het belastbare inkomen uit werk en woning".
+  -- The recognised car wage changes income tax and national insurance under
+  -- their own credit allocations; keep each adjustment in its statutory head.
+  -- Zvw43(5): "verminderd met het loon, bedoeld in artikel 42". Exclude the
+  -- counterfactual personal Zvw here: personalZvwCharges handles that ceiling.
+  -- Existing car valuation, insurance profile and annual figures are retained.
+  -- Netherlands national; dated official URLs, hashes, original words and
+  -- conditions: ownnlb/X87376726_headallocation_law.json and its source manifests.
+  let pj := Y.pit args h
+  let pj' := Y.pit args h'
+  let cents := fun (j : Json) (k : String) =>
+    match j.getObjValD k with
+    | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+    | _ => (0 : Int)
+  let premNet := fun j => cents j "employeeSocial" - cents (jv j "detail") "zvwBijdrage"
+  let dp := numToInt ⟨premNet pj', 2⟩ - numToInt ⟨premNet pj, 2⟩
+  [flatCharge .pit "Inkomstenbelasting: bijtelling auto van de zaak" (jsonIncomeTax pj' - jsonIncomeTax pj) (base := tot)
+     (statute := "Wet LB1964 art.13bis; WetIB2001 arts.3.145,8.3: taxable current car wage and income-tax credit allocation"),
+   flatCharge .sscEmployee "Premies volksverzekeringen: bijtelling auto van de zaak" dp (base := tot) (level := .social)
+     (statute := "Wfsv8(1),(3); WetIB8.4-8.6: national-insurance base, ceiling and credit allocation; personal Zvw adjustment computed separately under Zvw43(5)")]
     ++ employer.filter (fun c => c.due != 0)
 
 /-! ## Pensioen in eigen beheer: afkoop -/

@@ -1170,6 +1170,27 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
+/-- GVK arts. 74(7)–(8), 88 and 103: a confirmed current-year operating deficit on a domestic
+commercial letting reduces the same person's annual net professional income, not final deposit withholding. -/
+def commercialRentalOperatingLoss (g : CanonGlobal) : Option Int := do
+  let household := g.household
+  let rent := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+  match household.adults, TrGlobal.Cover.adultsJ g with
+  | [adult], [facts] =>
+    if g.entity == .household && boolField facts "resident" && adult.selfEmployment > 0 &&
+        adult.wages == 0 && adult.pension == 0 && intField facts "employerHousingValue" == 0 &&
+        intField facts "terminationPayment" == 0 && household.rentalIncome < 0 &&
+        intField rent "person" (-1) == 0 && !boolField rent "foreign" &&
+        boolField rent "article74NetActualExpensesConfirmed" &&
+        boolField rent "article88DomesticCommercialRentalOperatingLoss" &&
+        !boolField rent "article74RentalLumpSumElection" && !boolField rent "article74NoRentalExpenseDeduction" &&
+        household.dividends == 0 && household.capitalGains == 0 && household.charitable == 0 &&
+        household.pensionContributions == 0 && g.incomes.isEmpty && g.disposals.isEmpty &&
+        (household.interest == 0 || !(bankDepositInterestCharges g).isEmpty) then
+      some household.rentalIncome
+    else none
+  | _, _ => none
+
 def employerHousingValues (c : Canon) : List Int :=
   (arrField c.raw "adults").toList.map (fun adult => pos (intField adult "employerHousingValue"))
 
@@ -1210,7 +1231,10 @@ def withMF (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family assessed]
     route := fun g =>
       let routed :=
-        if (homeRentDividendAmounts m g).isSome || (homeRentBankDepositBase m g).isSome ||
+        if let some loss := commercialRentalOperatingLoss g then
+          let household := addSE (m.route g) 0 loss
+          { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
+        else if (homeRentDividendAmounts m g).isSome || (homeRentBankDepositBase m g).isSome ||
             (homeRentProfessionalLossBase g).isSome then
           let household := m.route g
           { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }

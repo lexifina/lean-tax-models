@@ -213,10 +213,15 @@ def outWith (args : List String) (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int :=
     if decide (n ≤ 1) || allToFirst then (if i == 0 then x else 0) else (if i == 0 then half1 x else half2 x)
+  -- Art. 170(2)–(4)(d): attribute named paid dividends to the recipient; share only the unassigned remainder.
+  let assigned := ((c.raw.getObjValAs? (List Nat) "roPaidDividendsByAdult").toOption.getD []).map Int.ofNat
+  let named := if n == 2 && (c.year == 2025 || c.year == 2026) && assigned.length == n &&
+      assigned.sum ≤ c.dividends then assigned else []
+  let dividendsOf (index : Nat) := (named[index]?.getD 0) + share (c.dividends - named.sum) index
   let rawAdults := arrField c.raw "adults"
   let persons : List Person := (c.adults.zip (List.range n)).map fun (a, i) =>
     { age := a.age, wages := a.wages, se := a.selfEmployment, pension := a.pension,
-      interest := share c.interest i, dividends := share c.dividends i, gains := share c.capitalGains i,
+      interest := share c.interest i, dividends := dividendsOf i, gains := share c.capitalGains i,
       rent := share c.rentalIncome i, increase2022 := if c.year == 2022 then
         declaredIncrease2022 (rawAdults[i]?.getD .null) a.wages else {} }
   let minors := c.childrenUnder minorAge

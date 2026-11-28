@@ -34,8 +34,17 @@ def avBirthdayRoute (g : CanonGlobal) : Canon :=
     if boolField a "atCombinedSocialCeilingConfirmed" then a.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool false) else a
   { h with raw := h.raw.setObjVal! "adults" (Lean.Json.arr adults) }
 
-def rentalLossRoute (g : CanonGlobal) : Canon :=
+def pensionDeferralRoute (g : CanonGlobal) : Canon :=
   let household := avBirthdayRoute g
+  if g.raw.compress == g.household.raw.compress || Social.pensionDeferralYearOk g then household else
+  -- ASVG § 51 Abs. 7: apply the same qualifying-period check to the employee's share and PIT.
+  let adults := arrField household.raw "adults"
+  if !adults.any (fun adult => boolField adult "atPensionDeferralFullYear") then household else
+    { household with raw := household.raw.setObjVal! "adults" (Lean.Json.arr (adults.map fun adult =>
+      if boolField adult "atPensionDeferralFullYear" then adult.setObjVal! "atPensionDeferralFullYear" (Lean.Json.bool false) else adult)) }
+
+def rentalLossRoute (g : CanonGlobal) : Canon :=
+  let household := pensionDeferralRoute g
   if g.raw.compress == g.household.raw.compress || !boolField household.raw "atRentalCurrentLossOffsetConfirmed" ||
       HouseholdConcepts.rentalLossRouteOk g then household else
     { household with raw := household.raw.setObjVal! "atRentalCurrentLossOffsetConfirmed" (Lean.Json.bool false) }
@@ -55,6 +64,6 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 theorem model_pit (args : List String) (c : Canon) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (AtTax.country.computeWith args c).toJson :=
   conservative_pit model0 AtTax.country (fun _ _ => rfl)
-    (fun c => by simp [model0, rentalLossRoute, avBirthdayRoute, CanonGlobal.ofCanon]) args c
+    (fun c => by simp [model0, rentalLossRoute, pensionDeferralRoute, avBirthdayRoute, CanonGlobal.ofCanon]) args c
 
 end AtGlobal

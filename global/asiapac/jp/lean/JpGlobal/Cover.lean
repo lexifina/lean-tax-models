@@ -456,6 +456,8 @@ def nhiShinjukuReducedFee (fee : Int) (band : Nat) : Int :=
   if band == 1 then fee * 3 / 10 else if band == 2 then fee / 2
   else if band == 3 then fee * 4 / 5 else fee
 
+private def nhiShinjukuAdultSupportExtra : Int := 73 -- FY2026 新宿区条例16条の9第3号「被保険者1人につき73円」.
+
 def nhiShinjukuMemberFee (yr : Nat) (p : Json) (component : Nat) (m : Json) : Int :=
   let (_, fee, _) := (nhiShinjukuRates yr).getD component (0, 0, 0)
   let band := nhiShinjukuReliefBand yr p
@@ -463,7 +465,7 @@ def nhiShinjukuMemberFee (yr : Nat) (p : Json) (component : Nat) (m : Json) : In
   if component == 3 then
     if category == "preschool" || category == "under18" then 0 else
     -- FY2026 16-9(3)「73円」; 19-2adult reductions「52円」「37円」「15円」.
-    nhiShinjukuReducedFee fee band + 73 - (if band == 1 then 52 else if band == 2 then 37 else if band == 3 then 15 else 0)
+    nhiShinjukuReducedFee fee band + nhiShinjukuAdultSupportExtra - (if band == 1 then 52 else if band == 2 then 37 else if band == 3 then 15 else 0)
   else
     let reduced := nhiShinjukuReducedFee fee band
     -- Both-year19-4 preschool: remaining medical/elder fee half, after19-2 relief.
@@ -518,12 +520,33 @@ private def missingMunicipalAssessment (g : CanonGlobal) : Bool :=
     (legacy && missingRate && !insuredEmployee adult && !dependentSpouse g index adult) ||
       (retired && (!legacy || missingRate))
 
+private def nhiShinjukuSingleAdultSchedule (yr : Nat) (g : CanonGlobal) : List String :=
+  -- 東京都新宿区条例15条の4(2), 15条の12(2), FY2026 16条の9(2),(3); schedule only, not an assessment.
+  let household := hhRaw g
+  let profile := nhiShinjukuRaw g
+  let place := fun (record : Json) => strField record "prefecture" == "東京都" && strField record "municipality" == "新宿区"
+  let localityMatches := ["prefecture", "municipality"].all fun key =>
+    !(household.getObjVal? key).isOk || strField household key == strField profile key
+  let eligibleProfile := if (household.getObjVal? "nhiShinjukuAssessment").isOk then
+    let members := JpGlobal.Cover.jArr profile "members"
+    let member := members.headD Json.null
+    localityMatches && place profile && intField profile "fiscalYear" == (yr : Int) && strField profile "levyType" == "premium" &&
+      members.length == 1 && boolField member "insured" && !boolField member "continuousFormerMember" && strField member "fiscalCategory" == "adultUnder40"
+    else place household
+  let adult := (adults g).headD Json.null
+  let age := intField adult "age"
+  if g.companyOnly || g.year != yr || !(yr == 2025 || yr == 2026) || !eligibleProfile || (adults g).length != 1 ||
+      boolField household "married" || !(arrField household "children").isEmpty || age < 18 || age >= 40 || intField adult "wages" != 0 then [] else
+  let fee := fun (component : Nat) => ((nhiShinjukuRates yr).getD component (0, 0, 0)).2.1
+  let total := fee 0 + fee 1 + (if yr == 2026 then fee 3 + nhiShinjukuAdultSupportExtra else 0)
+  [s!"Tokyo, Shinjuku ward FY{yr}: for one insured adult in the adult under-40 category throughout the fiscal year, the unreduced per-person component is JPY {total}, before the prior-income component and reliefs. This is a rate, not an amount due or a calendar-year payment; the membership period and prior-year household income are needed to assess the premium."]
+
 def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
   if !nhiShinjukuPresent g then
     -- 国民健康保険法5,6,76(1),81: omitted municipal facts do not establish a zero premium or a payroll liability.
-    if missingMunicipalAssessment g then
+    (if missingMunicipalAssessment g then
       ["Municipal National Health Insurance unassessed: current retirement receipts or the nationalInsurance flag do not establish municipal coverage or a zero premium. Supply age, membership and exclusions, municipality and premium-versus-tax choice, fiscal membership period, household and prior-year assessment/relief records. A complete Shinjuku premium is a household assessment (OECD 2300), not employee payroll (2100)."]
-    else []
+    else []) ++ nhiShinjukuSingleAdultSchedule yr g
   else
   if nhiShinjukuUnemploymentPresent (nhiShinjukuRaw g) then
     if nhiShinjukuFacts yr g then
@@ -536,7 +559,7 @@ def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
   else if nhiShinjukuFacts yr g then
     ["Shinjuku national health insurance is assessed for the full stated fiscal year from complete statutory census, income and stable category records. Calendar payments and deductible payments require separate records."]
   else
-    ["Shinjuku national health insurance requires complete full-year membership, prior-year statutory income, household census and unchanged category records for the stated municipality and fiscal year, with other premium reliefs absent. The annual assessment is not computed from an incomplete profile."]
+    ["Shinjuku national health insurance requires complete full-year membership, prior-year statutory income, household census and unchanged category records for the stated municipality and fiscal year, with other premium reliefs absent. The annual assessment is not computed from an incomplete profile."] ++ nhiShinjukuSingleAdultSchedule yr g
 
 
 def legacyNiCharges (yr : Nat) (g : CanonGlobal) (assessmentRequested : Bool) : List Charge :=

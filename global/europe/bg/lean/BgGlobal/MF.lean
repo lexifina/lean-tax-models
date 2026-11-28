@@ -81,7 +81,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly then [] else
   let h := g.household
   (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then [charge .pit "Данък върху доходите от лихви (10 %)" x id (fun y => pct 1000 y) (event := "household interest") (statute := "ЗДДФЛ чл. 35, 48 (10 %); deposit and state-bond interest exempt (чл. 13)")] else [])) else [])
-  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let mn : Int := (if m.year == "2026" then 6956 else 12492); let mx : Int := (if m.year == "2026" then 26281 else 48420); let b := min (pos (mx - pos a.wages)) (max mn (pos a.selfEmployment)); if 0 < b then some (charge .sscSelf "Осигурителни вноски на самоосигуряващо се лице (пенсии, УПФ, здравно осигуряване)" (pos a.selfEmployment) (fun _ => b) (fun y => pct 2780 y) (event := s!"adult {i + 1}") (level := .social) (statute := "КСО чл. 4, ал. 3, чл. 6 (19,8 % или 14,8 % + 5 % УПФ); ЗЗО чл. 40 (8 %); минимален и максимален осигурителен доход: ЗБДОО 2025 чл. 9, ЗБДОО 2026")) else none) else none) else [])
+  ++ (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment && (0 < a.pension || i >= 2) then (let mn : Int := (if m.year == "2026" then 6956 else 12492); let mx : Int := (if m.year == "2026" then 26281 else 48420); let b := min (pos (mx - pos a.wages)) (max mn (pos a.selfEmployment)); if 0 < b then some (charge .sscSelf "Осигурителни вноски на самоосигуряващо се лице (пенсии, УПФ, здравно осигуряване)" (pos a.selfEmployment) (fun _ => b) (fun y => pct 2780 y) (event := s!"adult {i + 1}") (level := .social) (statute := "КСО чл. 4, ал. 3, чл. 6 (19,8 % или 14,8 % + 5 % УПФ); ЗЗО чл. 40 (8 %); минимален и максимален осигурителен доход: ЗБДОО 2025 чл. 9, ЗБДОО 2026")) else none) else none)
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -166,11 +166,24 @@ def selfPaidHealthCharges (out : Json) : List Charge :=
     [flatCharge .sscSelf "Здравноосигурителни вноски за собствена сметка" due
       (base := jInt detail "selfPaidHealthContributionBase") (statute := "ЗЗО чл. 40, ал. 5, т. 1; ЗБДОО чл. 9; ЗБНЗОК чл. 2")]
 
+def bookPersonalContributions (m : GlobalModel) (out : Json) : List Charge :=
+  let detail := out.getObjValD "detail"
+  let people := (arrField detail "selfInsuredByAdult").toList
+  if people.isEmpty then m.pitCharges out else
+  -- КСО чл. 6, ал. 8–9: „са за сметка на осигурените лица“; ЗЗО чл. 40, ал. 1, т. 2.
+  let wageOnly := out.setObjVal! "employeeSocial" (detail.getObjValD "employeeContributions")
+  (m.pitCharges wageOnly).filter (fun line => line.oecd != .sscEmployee || line.due != 0) ++
+    people.zipIdx.filterMap fun (person, index) =>
+      let due := jInt person "contribution"
+      if due <= 0 then none else some (flatCharge .sscSelf "Осигурителни вноски на самоосигуряващо се лице" due
+        (event := s!"adult {index + 1}") (level := .social) (base := jInt person "base")
+        (statute := "КСО чл. 4, ал. 3, т. 1 и чл. 6, ал. 8, 9 и 11; ЗЗО чл. 40, ал. 1, т. 2; ЗБДОО чл. 9"))
+
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
     route := fun g => foldRecords [.dividend, .rent] g (m.route g)
     pit := fun args c => withSelfPaidHealth c (m.pit args c)
-    pitCharges := fun out => m.pitCharges out ++ selfPaidHealthCharges out
+    pitCharges := fun out => bookPersonalContributions m out ++ selfPaidHealthCharges out
     families := m.families.map (wrapCit m) ++ [family m] }
 
 -- base: BgGlobal.dated

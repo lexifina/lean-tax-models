@@ -1,6 +1,7 @@
 import PTTax.Household
 import PtGlobal.HomeLoan
 import PtGlobal.ActivePension
+import PtGlobal.ParallelEmployment
 
 /-! # The contract: canonical household in, one output line out -/
 
@@ -28,6 +29,7 @@ def toPersons (c : Canon) : List Person :=
       finalServiceTax := if nonresident then (PtGlobal.NonresidentIncome.serviceTax c.year c.raw rawAdult).getD 0 else 0,
       finalPensionGross := if nonresident && pensionSource then eur (pos a.pension) else 0,
       pensionEmployeeDue := pensionAssessment.map (·.worker),
+      parallelServicesDue := PtGlobal.ParallelEmployment.serviceDue? rawAdult c.year cashWages (eur a.selfEmployment) independentBasePct tsuIndependent,
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
       otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
       accountingProfit := eur (intField rawAdult "pt_accountingProfit"),

@@ -1,0 +1,24 @@
+import TaxKernel.Canon
+import TaxKernel.Rounding
+
+namespace PtGlobal.ParallelEmployment
+open Lean TaxKernel
+
+def serviceDue? (adult : Json) (year : Nat) (cashWages grossServices servicePct rate : Int) : Option Int := do
+  let facts ← (adult.getObjVal? "pt_parallelEmployment").toOption
+  guard (["steadyFullYear", "distinctNonGroupEntities", "fullEmploymentCoverage", "recognised"].all
+    (fun key => (facts.getObjValAs? Bool key).toOption == some true)) -- CRC art. 157.º(1)(a)(i)–(iii), (2).
+  guard ((facts.getObjVal? "electedToContribute").isOk == false ||
+    (facts.getObjValAs? Bool "electedToContribute").toOption == some false)
+  guard (grossServices ≥ 0 && ["businessRevenue", "pt_otherServiceReceipts", "pt_accountingProfit"].all
+    (fun key => intField adult key == 0) && !(adult.getObjVal? "pt_accountingAssessmentPriorProfit").isOk)
+  let ias ← match year with
+    | 2025 => some (52250 : Int) -- Portaria 6-B/2025/1 art. 2.º: “para o ano de 2025 é de € 522,50”.
+    | 2026 => some (53713 : Int) -- Portaria 480-A/2025/1 art. 2.º: “para o ano de 2026 é de € 537,13”.
+    | _ => none
+  guard (cashWages ≥ 12 * ias) -- CRC art. 157.º(1)(a)(iii): “remuneração mensal média ... igual ou superior a 1 vez o valor do IAS”.
+  let excess := max 0 (servicePct * grossServices - 100 * 12 * 4 * ias) -- CRC arts. 157.º(1)(a), 163.º(4): “valor que ultrapasse aquele limite”.
+  let capped := min excess (100 * 12 * 12 * ias) -- CRC art. 163.º(5): “em cada mês ... limite máximo 12 vezes o valor do IAS”.
+  return divR .halfUp (rate * capped) 1000000 -- CRC arts. 162.º(1)(a), 168.º(1): “70 % do valor total de prestação de serviços”; “21,4 %”.
+
+end PtGlobal.ParallelEmployment

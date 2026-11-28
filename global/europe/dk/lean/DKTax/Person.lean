@@ -47,6 +47,7 @@ structure PIn where
   pension : Int := 0
   /-- Cash gifts declared subject to ordinary income tax (SL § 4, stk. 1, litra c and § 5, stk. 1, litra b). -/
   taxableCashGifts : Int := 0
+  ordinaryHousingIncome : Int := 0
   /-- pension fund's group life premium taxed as pay ("[7]") -/
   groupLife : Int := 0
   /-- private ratepension contributions (PBL § 18) -/
@@ -112,6 +113,7 @@ def personBase (P : Params) (oecd : Bool) (x : PIn) : PBase :=
     else P.amRate * (x.ownPension + x.employerPension) / BP
   let ratepenDed := min x.ratepension P.ratepenCap
   let personal := (amBase - amWage) + (x.selfEmp - amSE) + x.pension + x.groupLife - ratepenDed + pos x.taxableCashGifts
+    + pos x.ordinaryHousingIncome -- LL § 16(1), (3); outside AMBL § 2(2)(6).
   let kapital := x.interestIncome - x.interestExpense
   -- LL § 9 J, stk. 1: "grundlaget for arbejdsmarkedsbidrag" + pension contributions with bortseelsesret + ATP
   let bfBase := amBase + x.selfEmp + (x.atpOwn + x.atpEmployer) + (x.ownPension + x.employerPension)

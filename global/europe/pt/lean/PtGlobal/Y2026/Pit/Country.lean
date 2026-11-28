@@ -1,6 +1,7 @@
 import PtGlobal.Y2026.Pit.Household
 import PtGlobal.HomeLoan
 import PtGlobal.ActivePension
+import PtGlobal.ParallelEmployment
 
 -- Copied from the vendored 1.x `PTTax/Country.lean` (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -42,6 +43,7 @@ def toPersons (c : Canon) : List Person :=
       finalServiceTax := if nonresident then (PtGlobal.NonresidentIncome.serviceTax c.year c.raw rawAdult).getD 0 else 0,
       finalPensionGross := if nonresident && pensionSource then eur (pos a.pension) else 0,
       pensionEmployeeDue := pensionAssessment.map (·.worker),
+      parallelServicesDue := PtGlobal.ParallelEmployment.serviceDue? rawAdult c.year cashWages (eur a.selfEmployment) independentBasePct tsuIndependent,
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
       otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
       accountingProfit := eur (intField rawAdult "pt_accountingProfit"),

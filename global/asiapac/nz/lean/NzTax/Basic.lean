@@ -114,7 +114,7 @@ def householdCalc (c : Canon) : HouseholdResult :=
   let y2024 := c.year == 2024
   let p := paramsFor c.year
   let xs := personsOf c
-  let first := xs.map fun x => person p y2024 x false
+  let first := xs.map fun x => person p c.year x false
   let fsi := sumInts (first.map (·.netIncome))
   let tax := sumInts (first.map (·.taxOnIncome))
   let n := c.childrenUnder 18
@@ -135,7 +135,7 @@ def householdCalc (c : Canon) : HouseholdResult :=
     else match personInput.ietcEligibleMonths with
       | some months => decide (months > 0)
       | none => decide (w.total = 0) && !nzSuper personInput
-  let ps := (xs.zip allowed).map fun (x, ok) => person p y2024 x ok
+  let ps := (xs.zip allowed).map fun (x, ok) => person p c.year x ok
   { persons := ps, wff := w, ietcAllowed := allowed }
 
 def personJson (x : PersonIn) (r : PersonOut) (ok : Bool) : Json := Json.mkObj (
