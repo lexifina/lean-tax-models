@@ -122,7 +122,7 @@ structure Person where
 def personFor (yrBpc yrJanuaryCap yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids : Nat) (childShareTenths : Int)
     (useFrl : Bool := true) (depSpouse : Bool := false) (mandatoryBonus : Int := 0)
     (independentPension : Int := 0) (independentFonasa : Int := 0)
-    (monthlyAdvance : Bool := true) : Person :=
+    (monthlyAdvance : Bool := true) (healthChildrenEligible : Bool := true) : Person :=
   let regWage := pos wage
   let bonus := pos mandatoryBonus
   let totWage := regWage + bonus
@@ -153,7 +153,7 @@ def personFor (yrBpc yrJanuaryCap yrMonthlyCap : Int) (sc : Schedule) (wage se :
   let jubBase := regularJubBase regWage yrJanuaryCap yrMonthlyCap + min bonus yrMonthlyCap
   let montepio := divR .halfUp (jubBase * montepioRate) BP
   let fonasa :=
-    if totWage > 0 then divR .halfUp (totWage * fonasaRateFor yrBpc (regWage / 12) (nKids > 0) depSpouse) BP else 0
+    if totWage > 0 then divR .halfUp (totWage * fonasaRateFor yrBpc (regWage / 12) (nKids > 0 && healthChildrenEligible) depSpouse) BP else 0
   let frl := if useFrl then divR .halfUp (totWage * frlRate) BP else 0
   let childDed := divR .down (childDeductionBPC * yrBpc * (nKids : Int) * childShareTenths) 10
   -- T.O. 2023 Título 7 art. 49 A: "Los aportes jubilatorios al Banco de Previsión Social (BPS)".
@@ -178,6 +178,23 @@ def adultBonus (raw : Json) (i : Nat) : Int :=
       | _ => 0
     | none => 0
   | _ => 0
+
+-- Decreto 2/008 art. 13, original 08.01.2008, applicable in 2025 and 2026:
+-- "necesariamente a cargo de sus padres biológicos o adoptivos"; both parents
+-- contribute independently. The existing input states whether this adult is a parent.
+-- Silent inputs retain the household's default parent relationship.
+-- https://www.impo.com.uy/bases/decretos/2-2008/13, fetched 28.11.2026,
+-- SHA256 49d4c13792e1b4d55fd59277535dea51efe3b1c03f812b498314e6d4137bf967.
+def adultParentOfChildren (raw : Json) (i : Nat) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr adults) =>
+    match adults[i]? with
+    | some adult =>
+      match adult.getObjVal? "uyParentOfChildren" with
+      | .ok (.bool value) => value
+      | _ => true
+    | none => true
+  | _ => true
 
 def hasOwnSnis (a : Adult) (bonus : Int) : Bool :=
   a.wages > 0 || bonus > 0 || a.selfEmployment > 0 || a.pension > 0
@@ -384,8 +401,21 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
       match childElection with
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
+    -- Decreto 2/008 art. 14, wording Decreto 518/009 art. 4 (09.11.2009),
+    -- applicable in 2025/2026: stepchildren qualify "exclusivamente en caso
+    -- de que ambos padres biológicos o adoptivos de dichos hijos carezcan de
+    -- la condición de beneficiarios - atributarios". An insured parent here
+    -- therefore excludes the child rate for an explicitly non-parent adult.
+    -- https://www.impo.com.uy/bases/decretos/2-2008/14, fetched 28.11.2026,
+    -- SHA256 05324d717a1eb484df18af9811457a8e8ad2e07981f9d64255af71558d8164b7.
+    -- Ley 18.211 art. 61 B: "4,5% ... no tienen a cargo hijos menores de 18 años";
+    -- art. 61 A retains "6%" for the covered parent above 2.5 BPC/month.
+    let otherCoveredParent := c.adults.zipIdx.any fun (other, otherIdx) =>
+      otherIdx != idx && adultParentOfChildren c.raw otherIdx &&
+        (other.wages > 0 || (bonuses[otherIdx]?.getD 0) > 0)
+    let healthChildrenEligible := adultParentOfChildren c.raw idx || !otherCoveredParent
     personFor yrBpc yrJanuaryCap yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
-      (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0) monthlyAdvance
+      (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0) monthlyAdvance healthChildrenEligible
   -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
   -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
   -- for a person without dependent children. The annual pension represents twelve equal
