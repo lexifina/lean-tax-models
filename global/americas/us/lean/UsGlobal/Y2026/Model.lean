@@ -132,6 +132,9 @@ def single80 : String := "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":80000}
 #guard TaxCode.Individual.C.amtZeroPoint .single == 978750
 -- § 199A (i): $400 minimum with QBI ≥ 1,000
 #guard TaxCode26.Individual.B.qbiDeduction { filing := .single, head := { age := 40 }, qbi := 1500 } 50000 0 == 400
+-- IRC199A(i)(2)(B): explicitly passive business QBI gets the ordinary20percent deduction without the active minimum.
+#guard TaxCode26.Individual.B.qbiDeduction { filing := .single, head := { age := 40 }, qbi := 1500, activeQbi := some 0 } 50000 0 == 300
+#guard TaxCode26.Individual.B.qbiDeduction { filing := .single, head := { age := 40 }, qbi := 1500, activeQbi := some 1500 } 50000 0 == 400
 #guard TaxCode.Individual.B.qbiDeduction { filing := .single, head := { age := 40 }, qbi := 1500 } 50000 0 == 300
 -- schedules: well-formed tables (each base is the tax at the previous end)
 #guard (TaxCode26.Individual.C.sched .single).Ok ∧ (TaxCode26.Individual.C.sched .mfj).Ok ∧

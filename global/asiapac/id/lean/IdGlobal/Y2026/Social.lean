@@ -16,20 +16,9 @@ namespace IdGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
 /-- JKK rate in basis points of the adult's employer risk class (adult `k`, 0-based): `none` = a class whose rate is not read. -/
+-- PP 44/2015 Pasal 16(1)(b): "tingkat risiko rendah: 0,54% ... dari Upah sebulan".
 def jkkRate (g : CanonGlobal) (k : Nat) : Option Int :=
-  match (employerOf g k).riskClass with
-  | "" => some 24
-  | "1" => some 24
-  | "I" => some 24
-  | "2" => some 54
-  | "II" => some 54
-  | "3" => some 89
-  | "III" => some 89
-  | "4" => some 127
-  | "IV" => some 127
-  | "5" => some 174
-  | "V" => some 174
-  | _ => none
+  IdTax.employerJkkRateForAdult g.household k
 
 def employer26 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
@@ -59,7 +48,11 @@ def notes26 (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
       match (employerOf g k).riskClass with
-      | "" => [s!"2200 BPJS JKK: adult {k + 1}: no employer risk class (\"employerRiskClass\"): the lowest class, 0.24 %, is taken as in 2025 (the rate runs to 1.74 % by class)"]
+      | "" =>
+          match g.household.raw.getObjVal? "idJkkRiskLevel" with
+          | .ok (.str level) => [s!"2200 BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
+          | .ok _ => [s!"2200 BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
+          | .error _ => [s!"2200 BPJS JKK: adult {k + 1}: no employer risk class (\"employerRiskClass\"): the lowest class, 0.24 %, is taken as in 2025 (the rate runs to 1.74 % by class)"]
       | c => if (jkkRate g k).isSome then [] else [s!"2200 BPJS JKK: adult {k + 1}: risk class {c}: the rate of this class (not one of I to V) is not read: not computed (incomplete)"]
 
 private def one (w : Int) (cls : String) : CanonGlobal :=

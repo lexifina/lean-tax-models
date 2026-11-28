@@ -220,8 +220,12 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   let rNet := Compare.Extra.rentalOnReturn rh rep mfs (A.agi magiHouse - passiveOffset) - passiveOffset
   { h0 with otherIncome := h0.otherIncome + rNet,
             netRentalIncome := h0.netRentalIncome + rNet,
-            -- IRC 199A(c)(1),(d)(1): retain the nonpassive rental business QBI result.
-            qbi := h0.qbi + (if nonpassive then rNet else 0) }
+            -- IRC199A(c)(1): "net amount ... with respect to any qualified trade or business";
+            -- (d)(1): "any trade or business other than" specified exclusions, separate from section469 passive status.
+            -- Official2024Code sec199a b571dfbfcb7e02c14f7dc74e23eeb4ad6f15569d4f5edc9198acf5bc5686e2bc;
+            -- definition unchanged in2025/2026 by Pub.L.119-21 sec70105. Explicit eligibility admits passive businesses.
+            -- With no declaration, retain the existing nonpassive rental-business scope.
+            qbi := h0.qbi + (if hx.rentalQbiEligible.getD nonpassive then rNet else 0) }
 
 /-- One return built from the canonical household. -/
 structure Ret where

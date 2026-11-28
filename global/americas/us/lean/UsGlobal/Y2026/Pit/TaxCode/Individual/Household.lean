@@ -54,6 +54,7 @@ structure Household where
   netRentalIncome : Int := 0       -- IRC 32(i)(2)(C): net rents and royalties
   netPassiveIncome : Int := 0      -- IRC 32(i)(2)(E): passive income outside the other categories
   qbi : Int := 0                   -- qualified business income (non-SSTB, below the §199A thresholds' complications)
+  activeQbi : Option Int := none   -- IRC199A(i)(2)(B): separately declared active-business QBI; none keeps legacy scope
   -- adjustments and deductions
   iraContributions : Int := 0      -- traditional IRA contributions (both spouses)
   activeParticipant : Bool := false
