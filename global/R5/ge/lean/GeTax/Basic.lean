@@ -11,7 +11,9 @@ Statutes read (Global law `georgia/national/acts`, official text matsne.gov.ge; 
   dwelling or a car 5 %.
 * art. 80(1): the taxable income is gross income of the calendar year less the deductions of the Code.
 * art. 82(1)(ბ): state pensions exempt; (ბ³) "დაგროვებითი საპენსიო სქემის მონაწილის ინდივიდუალურ საპენსიო ანგარიშზე
-  განხორციელებული საპენსიო შენატანი" (the funded-pension contribution) exempt.
+  განხორციელებული საპენსიო შენატანი" exempts the account receipt. Art. 101(1) includes employment pay in salary,
+  while art. 101(3)(დ) excludes only employer-funded ("დამსაქმებლის მიერ თავისი ხარჯით") and state-funded
+  contributions from salary; the employee-funded amount remains in taxable salary in 2025 and 2026.
 * art. 130(1): dividends paid by a resident enterprise to a natural person "იბეგრება გადახდის წყაროსთან ... 5-პროცენტიანი
   განაკვეთით"; (3) not included in gross income afterwards (final).
 * art. 131(1): interest 5 % at source, (3) final; (5) interest from a licensed financial institution "გადახდის წყაროსთან
@@ -65,8 +67,8 @@ def out (c : Canon) : Out :=
     let penW := if part then pct penEmployee (pos a.wages) else 0
     -- Law №3303 art. 3(3): funded-pension participation is voluntary ("ნებაყოფლობითია") for self-employed persons
     let penS : Int := 0
-    -- art. 82(1)(ბ³): the funded-pension contribution is exempt, so it leaves the taxable salary
-    let base := pos (a.wages - penW) + pos (a.selfEmployment - penS)
+    -- Tax Code arts. 81(1), 101(1), 101(3)(დ): employee-funded pension is part of taxable salary; only employer/state contributions are excluded (2025 and 2026).
+    let base := pos a.wages + pos (a.selfEmployment - penS)
     (taxOn base, penW + penS, base)
   let grossEarnBase := sumInts (rows.map (·.2.2))
   -- Tax Code art. 82(1)(ბ⁴.ა): voluntary private pension contribution up to GEL 6,000/year exempt from PIT
@@ -88,7 +90,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" netEarnBase, Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.d "fundedPension" pension,
-      Out.dStr "note" "20 % flat (TC art. 81(1)); 2 % funded-pension contribution exempt (art. 82(1)(b3)); dividends 5 % final (art. 130); bank interest exempt (art. 131(5)); residential rent 5 % (art. 81(2))"])
+      Out.dStr "note" "20 % flat on taxable wages (TC arts. 81(1), 101(1), 101(3)(d)); employee funded-pension contribution is not excluded from salary; pension account receipt exempt (art. 82(1)(b3)); dividends 5 % final (art. 130); bank interest exempt (art. 131(5)); residential rent 5 % (art. 81(2))"])
     (unsupported := (if ambiguous then [s!"funded pension: participation at ages {ambLo}-{ambHi} depends on sex (Law 3303 art. 3(2)); treated as participant"] else []) ++
       (if hasSe then ["funded pension: self-employed participation (4 %, Law 3303 art. 3(3), 3(6)(g)) is voluntary; default non-participant"] else []) ++
       (if c.pensionContributions > 0 then ["voluntary private pension exemption (TC art. 82(1)(b4.a), cap GEL 6,000/participant): qualifying scheme under Law on Voluntary Private Pensions assumed" ++ (if c.adults.length > 1 && c.pensionContributions > privPenCap then "; single-participant GEL 6,000 cap applied (household total not split per adult)" else "")] else []) ++
@@ -103,18 +105,19 @@ def country : Country := { code := "GE", name := "Georgia (PIT + funded pension)
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Worked checks:
-   1. 1 000 lari of salary (age 35, 2025): contribution 20, tax 20 % of 980 = 196.
+   1. 1 000 lari of salary (age 35, 2025): contribution 20, tax 20 % of taxable salary 1 000 = 200 (TC art. 101(1), 101(3)(დ)).
    2. 1 000 lari of self-employment (age 35): voluntary pension 0 (Law 3303 art. 3(3)), tax 20 % of 1 000 = 200.
    3. Age-cohort boundary (Law 3303 art. 3(2)): age 67 excluded in 2025, participant in 2026; age 68 excluded in 2026. -/
-#guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).incomeTax = 196
+#guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).incomeTax = 200
+#guard (out { id := "g", year := 2026, adults := [{ age := 35, wages := 1000 }] }).incomeTax = 200
 #guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).employeeSocial = 20
 #guard (out { id := "g", adults := [{ age := 35, selfEmployment := 1000 }] }).incomeTax = 200
 #guard (out { id := "g", adults := [{ age := 35, selfEmployment := 1000 }] }).employeeSocial = 0
 #guard (out { id := "g", year := 2025, adults := [{ age := 67, wages := 1000 }] }).employeeSocial = 0
 #guard (out { id := "g", year := 2026, adults := [{ age := 67, wages := 1000 }] }).employeeSocial = 20
 #guard (out { id := "g", year := 2026, adults := [{ age := 68, wages := 1000 }] }).employeeSocial = 0
-#guard (out { id := "g", year := 2025, adults := [{ age := 35, wages := 50000 }], pensionContributions := 4000 }).incomeTax = 9000
-#guard (out { id := "g", year := 2025, adults := [{ age := 35, wages := 50000 }], pensionContributions := 10000 }).incomeTax = 8600
-#guard (out { id := "g", year := 2026, adults := [{ age := 35, wages := 50000 }], pensionContributions := 10000 }).incomeTax = 8600
+#guard (out { id := "g", year := 2025, adults := [{ age := 35, wages := 50000 }], pensionContributions := 4000 }).incomeTax = 9200
+#guard (out { id := "g", year := 2025, adults := [{ age := 35, wages := 50000 }], pensionContributions := 10000 }).incomeTax = 8800
+#guard (out { id := "g", year := 2026, adults := [{ age := 35, wages := 50000 }], pensionContributions := 10000 }).incomeTax = 8800
 
 end GeTax
