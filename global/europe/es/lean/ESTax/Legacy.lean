@@ -13,6 +13,17 @@ open TaxKernel Lean
 
 def jc (c : Int) : Json := Json.num ⟨c, 2⟩
 
+def jointWorkExpenseFields (assessment : Option JointWorkExpense) (individual : Int) : List (String × Json) :=
+  match assessment with
+  | none => []
+  | some result => [("jointWorkExpenseArt19", Json.mkObj [
+      ("memberExpensesInEstimate", jc result.memberExpenses), ("ordinaryExpense", jc result.ordinaryExpense),
+      ("baseImponibleGeneral", jc result.generalBase), ("combinedJointTax", jc result.jointTax),
+      ("lowerOfJointAndIndividual", jc (min individual result.jointTax))])]
+
+def jointWorkExpenseNote : String :=
+  "The joint estimate in totalConjunta and the filing comparison uses member-level ordinary employment expenses. For the joint calculation using one ordinary allowance under LIRPF arts. 19.2(f) and 84.2, see detail.jointWorkExpenseArt19. Individual returns are unchanged."
+
 def mixedFilingFields (parents : List Nat) (grossState : List Int) (combined : Option Int)
     (selected : Option Nat) : List (String × Json) :=
   if parents.isEmpty then [] else [("mixedFiling", Json.mkObj [
@@ -56,6 +67,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [individualFilingNote] else []
+  let filingNotes := if r.jointWorkExpense.isSome then jointWorkExpenseNote :: filingNotes else filingNotes
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [familyContributionsNote] else []
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
   let monthNotes := if monthsUnknown then
@@ -65,7 +77,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "ES"), ("currency", Json.str "EUR"),
     ("incomeTax", jc st), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc md),
     ("employeeSocial", jc r.ss), ("benefits", jc 0),
-    ("detail", Json.mkObj (mixedFilingFields mixedParents (r.liqs.map (·.cie)) mixedTotal mixedParent ++ (if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str (if mixedParent.isSome then "mixta" else r.filing.name)),
+    ("detail", Json.mkObj (jointWorkExpenseFields r.jointWorkExpense r.sepTotal ++ mixedFilingFields mixedParents (r.liqs.map (·.cie)) mixedTotal mixedParent ++ (if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str (if mixedParent.isSome then "mixta" else r.filing.name)),
       ("totalIndividual", jc r.sepTotal),
       ("totalConjunta", match r.jointTotal with | some t => jc t | none => Json.null),
       ("returns", Json.arr (r.liqs.map liqJson).toArray),

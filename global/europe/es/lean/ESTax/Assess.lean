@@ -60,6 +60,7 @@ structure Ret where
   members : List Member
   /-- art. 84.2 3.º / 4.º reducción (0 for an individual return) -/
   redJoint : Int := 0
+  ordinaryWorkExpense : Option Int := none
   /-- mínimo personal y familiar, state and Madrid (arts. 56-61; Madrid arts. 2-2 quater) -/
   minEst : Int
   minMad : Int
@@ -108,12 +109,14 @@ structure IncomeBases where
   netWork : Int
   otherIncome : Int
 
-def incomeBases (yp : YP) (members : List Member) : IncomeBases :=
+def incomeBases (yp : YP) (members : List Member) (ordinaryWorkExpense : Option Int := none) : IncomeBases :=
   -- Trabajo (arts. 17-20). The art. 20 reducción is one amount per declaración, on the sum of the members'
   -- rendimientos (art. 84.2: "Los importes y límites cuantitativos ... se aplicarán en idéntica cuantía").
   let rnt20 := sumL (members.map Member.rnt20)
   let otras := sumL (members.map Member.otras)
-  let rntPre := sumL (members.map Member.rntPre)
+  let rntPre := match ordinaryWorkExpense with
+    | some expense => rnt20 - expense
+    | none => sumL (members.map Member.rntPre)
   let red := min (red20Y yp rnt20 otras) (pos rntPre)
   -- Bases imponibles (arts. 45-49).
   let netWork := rntPre - red
@@ -124,7 +127,7 @@ def incomeBases (yp : YP) (members : List Member) : IncomeBases :=
 def liquidate (r : Ret) : Liq :=
   let yp := ypFor r.year
   let ms := r.members
-  let basesBeforeJoint := incomeBases yp ms
+  let basesBeforeJoint := incomeBases yp ms r.ordinaryWorkExpense
   let big0 := basesBeforeJoint.general
   let bia0 := basesBeforeJoint.savings
   -- art. 84.2 3.º/4.º: "se aplicará, en primer lugar, a la base imponible general sin que pueda resultar negativa ...
