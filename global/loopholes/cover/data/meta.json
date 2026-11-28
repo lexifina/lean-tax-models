@@ -367,7 +367,7 @@
 "currency": "CNY",
 "exe": "global/asiapac/cn/lean/.lake/build/bin/cnglobal",
 "fx": 7.2,
-"mtime": 1795833075,
+"mtime": 1795840331,
 "years": [
 2025,
 2026
@@ -427,7 +427,7 @@
 "currency": "CVE",
 "exe": "global/R4/cv/lean/.lake/build/bin/cvglobal",
 "fx": 97.5,
-"mtime": 1795747830,
+"mtime": 1795840347,
 "years": [
 2025,
 2026
@@ -1625,7 +1625,7 @@
 "currency": "EUR",
 "exe": "global/europe/si/lean/.lake/build/bin/siglobal",
 "fx": 0.885,
-"mtime": 1795839879,
+"mtime": 1795840354,
 "years": [
 2022,
 2023,

@@ -30,9 +30,9 @@ Mapping of the canonical household (stated assumptions):
   between two adults;
 * children under 18, and 18–24 taken to be in education (§ 32 (4) Nr. 2 a), count for Kindergeld and Freibeträge;
   older children do not;
-* a married couple or a single adult has the full (doubled) Freibeträge per child (§ 32 (6) Satz 2, 3: for the
-  single adult the other parent is taken to be absent) and sets the full Kindergeld against them; two unmarried
-  adults are both parents: each has the single Freibeträge and half the Kindergeld (§ 31 Satz 4 Halbsatz 2);
+* joint parents have both child allowances; a separately assessed parent has one share by default (§ 32 (6)).
+  A lone parent can confirm full entitlement for all qualifying children. The § 31 add-back follows the allowance
+  share; this does not reduce the cash Kindergeld paid to the household;
 * the Günstigerprüfung runs child by child, the Freibeträge of each further child tested on the income left after
   the earlier ones (R 31 (1) EStR-reading; see FINDINGS);
 * wages of at most 6 672 € a year are a Minijob taxed at 2 % by the employer (§ 40a (2)) and stay out of the
@@ -113,6 +113,7 @@ structure Household where
   rentalIncome : Int := 0
   charitable : Int := 0
   pensionContributions : Int := 0
+  fullChildAllowancesForAllChildren : Bool := false
   childDisabilityPauschC : Int := 0 -- EStG §33b(5) transferable child Pauschbetrag (cents)
   deriving Repr
 
@@ -221,6 +222,7 @@ structure VUnit where
   yr : Int := 2025
   /-- Kindergeld of each child of the unit, oldest first (euros a year; round 4, ranks differ in 2022). -/
   kgList : List Int := []
+  kindergeldCashOnlyC : Int := 0
   childBehinderungC : Int := 0
   deriving Repr
 
@@ -461,7 +463,7 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
   { capInTariff, summeEinkuenfte := summe, altersentlastung := alte, entlastungAE := eab, gesamtbetrag := gdE,
     vorsorge := vors, sonderausgabenOther := saOther, einkommen := eink, kidsFB := kFB, zve, tarif := t,
     kindergeldAddBack := kgSum 0 kFB.toNat, abgeltung := abg, soliBase, soli, kist,
-    kindergeldKept := kgSum kFB.toNat u.kids.toNat, behinderung33b := behTotalC, memberResults := per }
+    kindergeldKept := u.kindergeldCashOnlyC + kgSum kFB.toNat u.kids.toNat, behinderung33b := behTotalC, memberResults := per }
 
 /-- **§ 32d (6)**: the tariff for capital income "wenn dies zu einer niedrigeren Einkommensteuer einschließlich
 Zuschlagsteuern führt". -/
@@ -518,10 +520,14 @@ def units (o : Opts) (h : Household) : List VUnit :=
         fbPerChild := P.kinderfreibetrag + P.bea, kgPerChild := 6 * P.kindergeldMonat, kgList := kgL.map (· / 2),
         alleinerziehend := false, yr := h.year, childBehinderungC := h.childDisabilityPauschC / n }
   else
+    -- EStG §32(6) S.1–3,6 and §31 S.4: separate assessment uses the parent's allowance share, not the cash share.
+    let divisor : Int := if h.fullChildAllowancesForAllChildren then 1 else 2
+    let assessedKg := kgL.map (· / divisor)
     svs.map fun m =>
       { members := [m], joint := false, capital := ct capital, rental := ct h.rentalIncome, charitable := ct h.charitable,
-        basisrente := ct h.pensionContributions, kids, fbPerChild := 2 * (P.kinderfreibetrag + P.bea),
-        kgPerChild := 12 * P.kindergeldMonat, alleinerziehend := h.adults.length = 1, yr := h.year, kgList := kgL,
+        basisrente := ct h.pensionContributions, kids, fbPerChild := 2 * (P.kinderfreibetrag + P.bea) / divisor,
+        kgPerChild := 12 * P.kindergeldMonat / divisor, alleinerziehend := h.adults.length = 1, yr := h.year, kgList := assessedKg,
+        kindergeldCashOnlyC := ct (kgL.sum - assessedKg.sum),
         childBehinderungC := h.childDisabilityPauschC }
 
 /-- The household's result (cents). -/

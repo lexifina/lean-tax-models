@@ -39,6 +39,8 @@ structure Person where
   normFull : Bool := true
   /-- A valid CSD decision and direct budget payment of VD-related OZP throughout the tax year. -/
   ozpVdDirectBudget : Bool := false
+  /-- Actual full-year dependent-spouse status; absent uses the stationary profile. -/
+  spouseStatus : Option Bool := none
   /-- capital income shares (cents): interest, dividends, gains, rent -/
   interest : Int := 0
   dividends : Int := 0
@@ -300,8 +302,23 @@ def ownIncome (p : Person) : Int :=
   p.wages + p.pension + pos p.se + p.normRev + p.interest + p.dividends + p.gains + p.rent
 
 /-- čl. 115(1): a dependent spouse is not employed, has no activity and own income below 2.838,30. -/
+/- Slovenia national, 2022-2026.
+ZDoh-2 čl. 115(1): "zakonec, ki ni zaposlen ter ne opravlja dejavnosti";
+"vsi dohodki po tem zakonu" count against the existing own-income limit.
+Čl. 15(5): income is recognised "ko je izplačan ... ali ... dan na razpolago".
+The optional input declares actual nonemployment and support by the spouse
+throughout the year (čl. 114(9)); paid wage income may relate to earlier work.
+An explicit false denies that full-year status. Positive declared employment
+insurance conflicts with a true status; activity and income checks still apply.
+Absent status preserves the existing stationary household profile.
+Official URL/version/hash/conditions: jobs/ownsi/spouse_status_sources.json.
+-/
 def isDependentSpouse (p : Person) : Bool :=
-  p.wages == 0 && p.se == 0 && !p.seActive && p.normRev == 0 && decide (ownIncome p < (yp p.year).otherDep)
+  let notEmployed := match p.spouseStatus with
+    | none => p.wages == 0
+    | some b => b && decide (p.empShare <= 0)
+  notEmployed && p.se == 0 && !p.seActive && p.normRev == 0 &&
+    decide (ownIncome p < (yp p.year).otherDep)
 
 /-- Tax of a couple when the first takes `dA` of the child allowances `D` and the second the rest (with the
 spouse allowances `sA`, `sB` already decided). -/
@@ -346,6 +363,9 @@ def persons (c : Canon) : List Person :=
     { age := a.age, wages := eurC a.wages, se := eurC a.selfEmployment, pension := eurC a.pension,
       normRev := eurC (jInt r "siNormRevenue"), normFull := jBool r "siNormFullTime" true,
       ozpVdDirectBudget := jBool r "siVarstveniOZPDirectBudgetAllYear" false,
+      spouseStatus := (match r.getObjVal? "siSpouseDependentStatusAllYear" with
+        | .ok (.bool b) => some b
+        | _ => none),
       empShare := jInt r "siEmploymentShare" (-1),
       seActive := jBool r "siSelfEmploymentActive" false,
       seShare := jInt r "siSelfEmploymentShare" (-1),

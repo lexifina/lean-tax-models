@@ -54,7 +54,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
 
 /-- VATCA 2010 ss. 37(1), 46(1)-(2): consolidate identical goods before
 whole-euro output. Retain fractional VAT and fractional shares of undated
-spending across the applicable 2026 periods until the cumulative basket output.
+spending across the applicable 2026 periods for each category independently.
 Dates and existing rate classes remain inputs; the existing uniform-day
 assumption applies to undated spending. -/
 def basketCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
@@ -80,18 +80,13 @@ def basketCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
         IeGlobal.Consumption.addVatFractions acc
           (pos s.amount * r * weight.1, (BP + r) * weight.2)) (0, 1)
       (good, IeGlobal.Consumption.addVatFractions previous exact)
-    -- VATCA2010 ss.37(1),46(1): retain fractional tax across all goods;
-    -- round the cumulative basket once, preserving dated rates and weights.
-    let rounded := fun (ts : List (Good × (Int × Int))) =>
-      let f := ts.foldl (fun acc (_, part) =>
-        IeGlobal.Consumption.addVatFractions acc part) (0, 1)
-      divR .down f.1 f.2
-    let due := rounded totals - rounded st.1
+    let due := isum (totals.map fun (_, f) => divR .down f.1 f.2)
+      - isum (st.1.map fun (_, f) => divR .down f.1 f.2)
     let note := if undated && d != n then dv.splitNote d n else ""
     let base := isum ((dv.linesIn g.year xs i).map (·.amount))
     let ch := charge .vat p.vat.name base id (fun _ => due)
       (event := "basket") (bearer := .consumer)
-      (statute := p.statute ++ note ++ "; VATCA 2010 s. 37(1): fractional VAT combined across goods before whole-euro output")
+      (statute := p.statute ++ note ++ "; VATCA 2010 s. 37(1): identical goods consolidated before whole-euro output")
     (totals, st.2 ++ [ch])) initial
   out
 
