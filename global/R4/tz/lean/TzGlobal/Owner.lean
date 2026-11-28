@@ -522,8 +522,13 @@ def propertyInsuranceVat : Family :=
 "A supply of double refined edible oil from locally grown seeds by a local
 manufacturer from 1st July, 2022 to 30th June, 2024." FA2024 s. 110(e),
 FA2025 s. 135(ix) and FA2026 s. 96(a)(iv) successively extend the period
-through 30 June 2027. The supply-by-local-manufacturer condition is separate
-from the oil's seed source. The raw `vatLocalManufacturer` flag must state it.
+through 30 June 2027. FA2024 s.110(e) substitutes "1st July, 2024 to
+30th June, 2025"; FA2025 s.135(ix) substitutes "1st July, 2025 to 30th June,
+2026"; FA2026 s.96(a)(iv) substitutes "1st July, 2026 to 30th June, 2027".
+The named subtype is an exact qualified category (tz_stage10_grids.py:3/16),
+carrying double refinement, locally grown seeds and local-manufacturer supply.
+An explicitly false or malformed `vatLocalManufacturer` field disqualifies it;
+absence retains the exact category facts. Both 2025 and 2026 use these periods.
 Held official PDF SHA-256: VAT Act
 f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
 FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
@@ -554,7 +559,11 @@ def oilVatReady (g : CanonGlobal) : Bool :=
       && (g.company.sales.zipIdx).all (fun (sale, i) =>
         let line := (raw[i]?).getD Lean.Json.null
         sale.good == .food && strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"
-          && boolField line "vatLocalManufacturer" false
+          -- Schedule Part I item 27: exact qualified category states local-manufacturer supply.
+          && (match line.getObjVal? "vatLocalManufacturer" with
+              | .error _ => true
+              | .ok (.bool qualified) => qualified
+              | _ => false)
           && oilLineDateReady g line && 0 <= sale.net && !sale.exported)
   else
     let raw := arrField g.raw "consumption"
@@ -562,7 +571,11 @@ def oilVatReady (g : CanonGlobal) : Bool :=
       && (g.consumption.zipIdx).all (fun (supply, i) =>
         let line := (raw[i]?).getD Lean.Json.null
         supply.good == .food && strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"
-          && boolField line "vatLocalManufacturer" false
+          -- Schedule Part I item 27: exact qualified category states local-manufacturer supply.
+          && (match line.getObjVal? "vatLocalManufacturer" with
+              | .error _ => true
+              | .ok (.bool qualified) => qualified
+              | _ => false)
           && boolField line "vatMainlandDomestic" false
           && !boolField line "imported" false
           && oilLineDateReady g line && 0 <= supply.amount)

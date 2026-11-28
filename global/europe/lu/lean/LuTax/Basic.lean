@@ -1,6 +1,7 @@
 import LuTax.Years
 import LuTax.MonthlyWageCredit
 import LuTax.PropertyDependence
+import LuTax.DividendWithholding
 
 /-!
 # Luxembourg personal income tax 2025 (residents), on the shared kernel
@@ -611,7 +612,8 @@ def outWith (args : List String) (c : Canon) : Out :=
     if euromodFamily then afYearCJB (afBaseFor (flag i) group) c.year k.age else afYearCYB (afBaseFor (flag i) group) c.year k.age)
   let rsC := if oecd then 0 else sumInts (c.children.map fun k => rentreeC k.age)
   -- incomeTax = cote − crédits (the crédits are imputed on the cote + majoration and refunded beyond it)
-  let itC := taxFEC - feC - creditsC
+  let dividendWithholdingC := LuTax.DividendWithholding.amountC c unit.collective creditsC
+  let itC := LuTax.DividendWithholding.incomeTaxC taxFEC feC creditsC dividendWithholdingC
   Out.make c "LU" "EUR" (eur itC) (surtaxes := [("fondsEmploi", eur feC), ("RELIBI", eur relibiC)])
     (employeeSocial := eur socialC) (benefits := eur (afC + rsC))
     (detail := [Out.d "taxableIncome" (sumInts (as.map (·.taxable))),
@@ -621,7 +623,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "abattementC" (sumInts (as.map (·.abattC))), Out.d "depensesSpecialesC" (sumInts (as.map (·.dsC))),
       Out.d "socialC" socialC, Out.d "allocFamC" afC, Out.d "rentreeC" rsC, Out.d "relibiC" relibiC,
       Out.dBool "oecdConventions" oecd] ++ (if eurostat then [Out.dBool "eurostatConvention" true] else []) ++ probe c ++
-      (if propertyDep.getD 0 > 0 then [Out.d "propertyDependenceC" (propertyDep.getD 0)] else []))
+      (if propertyDep.getD 0 > 0 then [Out.d "propertyDependenceC" (propertyDep.getD 0)] else []) ++
+      (if dividendWithholdingC > 0 then [Out.d "dividendWithholdingC" dividendWithholdingC] else []))
     (unsupported := ["capital gains: long-held non-substantial shares exempt (art. 99bis, 100); speculative/substantial gains not modelled",
       "RELIBI 250 EUR per-agent de minimis not applied", "bonification d'impôt pour enfant (art. 123bis) not modelled",
       "frais de déplacement (art. 105bis/107bis) not modelled", "self-employed social base simplified"] ++ LuTax.MonthlyWageCredit.notes c ++
