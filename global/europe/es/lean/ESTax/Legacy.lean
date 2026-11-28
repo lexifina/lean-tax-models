@@ -35,8 +35,7 @@ def unsupportedNotes : List String :=
 /-- Round 5: what is not year-specific for 2022-2024 (`Params.YP`). -/
 def yearNotes (y : Nat) : List String :=
   if y ≥ 2025 then [] else
-  [s!"ejercicio {y}: scales, art. 20, Madrid mínimos and deductions (arts. 1, 2, 2 bis, 4, 14, 18.1) and the SS tope máximo and MEI are those of {y}; the withholding detail uses the 2025 AEAT procedure",
-   "art. 81 (maternidad) applied with the 2023+ worker condition and without the pre-2023 limit of contributions accrued after the birth"]
+  [s!"ejercicio {y}: scales, art. 20, Madrid mínimos and deductions (arts. 1, 2, 2 bis, 4, 14, 18.1) and the SS tope máximo and MEI are those of {y}; the withholding detail uses the 2025 AEAT procedure"]
 
 def compute (force : Option Filing) (c : Canon) : Json :=
   let h := toHH c
@@ -49,6 +48,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let monthNotes := if monthsUnknown then
     ["Art. 81 bis.1(c), .2: this estimate assumes twelve qualifying months. Supply esArt81bisSingleParentMonths (integer 0 to 12): months with two children without a right to maintenance, entitlement to their entire art. 58 minimum, and qualifying activity or benefits. The zero-month alternative changes only this credit."] else []
   let monthNotes := if 2023 ≤ c.year && c.year ≤ 2026 && h.kids.any (· ≤ 3) then maternityCalendarNote :: monthNotes else monthNotes
+  let monthNotes := if c.year == 2022 && h.kids.any (· ≤ 3) then maternity2022Note :: monthNotes else monthNotes
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "ES"), ("currency", Json.str "EUR"),
     ("incomeTax", jc st), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc md),
     ("employeeSocial", jc r.ss), ("benefits", jc 0),

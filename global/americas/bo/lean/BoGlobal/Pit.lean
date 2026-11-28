@@ -125,6 +125,17 @@ def out25 (c : Canon) : Out :=
     let creditSMN := if gross > 0 then divR .halfUp (12 * 2 * smn * rcivaRate) BP else 0
     let creditInvoices := divR .halfUp ((otherShare independentInvoices).getD i 0 * rcivaRate) BP
     (before, creditSMN, pos (before - creditSMN - creditInvoices))
+  -- DS5301 art.49 (2January2025), official SIN31October2026 pp83-84:
+  -- "los Agentes de Bolsa deben proceder con la retención"; Ley843art30
+  -- "13% (trece por ciento)". Same charging provision in 2025 and 2026.
+  -- URL/hash: official SIN October2026 compilation cited above.
+  -- boListedShareBrokerRciva certifies a resident individual outside IUE,
+  -- a domestic broker/exchange sale after DS5301 entered force, an ordinary
+  -- share outside the special instrument exclusions, and the legal gain base.
+  -- Aggregate gains and typed sales are distinct receipts under the contract.
+  let listedShareBrokerGain := if (c.bool? "boListedShareBrokerRciva").getD false
+    then pos c.capitalGains else 0
+  let listedShareBrokerTax := divR .halfUp (listedShareBrokerGain * rcivaRate) BP
   let pensionHealth := BoGlobal.pensionHealthAdditional c
   let unsup :=
     (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
@@ -135,13 +146,18 @@ def out25 (c : Canon) : Out :=
     (if c.interest != 0 then ["interest: ordinary domestic income taxed under Ley 843 art. 19 c); qualified exclusions use boInterestExempt/boTaxableInterest; quarterly credits and paid contributions follow D.S. 21531 art. 9; boInterestDomesticInstitution=true with boInterestNITPresented=false certifies art.12 gross withholding, without declarer credits"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: RC-IVA under Ley 843 art. 19 g) and D.S. 21531 art. 9; qualified VAT, paid social-contribution and invoice values use boIndependentVAT, boIndependentContrib and boIndependentInvoices; equal monthly income; IT not computed"] else []) ++
     (if c.rentalIncome != 0 then ["rent: RC-IVA under Ley 843 art. 19 a) and D.S. 21531 art. 9; qualified VAT deductions and invoice credits require input amounts; equal monthly income; IT not computed"] else []) ++
-    (if c.capitalGains != 0 then ["capitalGains: not modelled"] else [])
-  Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2) + interestWithholding)
+    (if c.capitalGains != 0 then
+      if (c.bool? "boListedShareBrokerRciva").getD false then ["capitalGains: certified domestic broker RC-IVA gain, DS5301art49/Ley843art30; resident private investor outside IUE and special instrument exclusions"]
+      else ["capitalGains: not modelled; domestic broker/private-investor gain classification requires boListedShareBrokerRciva"]
+     else [])
+  Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2) + interestWithholding + listedShareBrokerTax)
     (employeeSocial := pos contrib + independentContrib + pensionHealth) -- Ley 065 arts. 60/67; D.S. 822 arts. 32/33.
     (detail := [Out.d "pensionHealthAdditional" pensionHealth,
                 Out.d "interestTaxable" taxableInterest,
                 Out.d "interestWithheld" withheldInterest,
                 Out.d "interestWithholding" interestWithholding,
+                Out.d "listedShareBrokerGain" listedShareBrokerGain,
+                Out.d "listedShareBrokerTax" listedShareBrokerTax,
                 Out.d "independentTaxBeforeCredits" (sumInts (independent.map (·.1))),
                 Out.d "independentCreditSMN" (sumInts (independent.map fun p => p.2.1)),
                 Out.d "taxableIncome" (sumInts (ps.map (·.baseYear))),

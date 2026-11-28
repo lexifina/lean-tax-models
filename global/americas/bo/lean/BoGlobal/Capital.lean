@@ -15,7 +15,36 @@ short holdings, and other income kinds, need the country's own gains rules: list
 namespace BoGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon BoGlobal
 
-def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
+-- DS5301art49 (2January2025), Ley843art30: "13% (trece por ciento)".
+-- Official SIN31October2026 pp29/79/83-84, reproduced operative DS5301 text:
+-- https://www.impuestos.gob.bo/wp-content/uploads/2026/11/1.-LEY-N%C2%B0-843-10-26.pdf
+-- SHA256 0214cc99697f77fa8b51d4531e3c6bc36dc061518da16ff745adedbf1e813c92.
+-- boListedShareBrokerRciva certifies resident private-investor/non-IUE,
+-- domestic broker/exchange, applicable sale date and ordinary share/gain base;
+-- it excludes the FERE/securitisation special instruments in Ley2196art12.
+-- Ley1834art117 as amended by Ley1356additional10 excludes exchange share
+-- gains from IVA, not this RC-IVA. No minimum holding period in DS5301art49.
+def brokerDisposal (g : CanonGlobal) (d : Disposal) : Bool :=
+  g.entity == .household &&
+  (g.household.bool? "boListedShareBrokerRciva").getD false &&
+  d.kind == .listedShares
+
+def withoutBrokerDisposals (g : CanonGlobal) : CanonGlobal :=
+  { g with disposals := g.disposals.filter fun d => !brokerDisposal g d }
+
+def brokerCapFamily (p : List String → Canon → Int) (description : String) : Family :=
+  { stackFamily p description with
+    run := fun args g paid =>
+      (stackFamily p description).run args (withoutBrokerDisposals g) paid ++
+      g.disposals.zipIdx.flatMap fun (d, i) =>
+        if brokerDisposal g d then
+          [charge .pit "RC-IVA domestic exchange share gain" (pos d.gain) id
+            (fun b => divR .halfUp (b * 13) 100)
+            (event := s!"disposal {i + 1} (listedShares)")
+            (statute := "DS5301art49/Ley843art30, 2025/2026; certified domestic broker/exchange resident private-investor ordinary share gain, outside IUE/special instrument exclusions; SIN31Oct2026 pp29/79/83-84")]
+        else [] }
+
+def capF : Family := brokerCapFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
 
 /- Owner BO: DS5196art2(I)(b), Ley843art30: "13% (trece por ciento)".
 Published14August2024; original/current official copies in COOP_RCIVA_LAW.md.
@@ -111,9 +140,11 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported (withoutCoopItems g) ++ coopNotes g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported (withoutBrokerDisposals (withoutCoopItems g)) ++ coopNotes g
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := by
+  change (stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)").run args (CanonGlobal.ofCanon c) [] ++ [] = []
+  simpa using (stackFamily_legacy pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)" args c [])
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
 end BoGlobal.Capital
