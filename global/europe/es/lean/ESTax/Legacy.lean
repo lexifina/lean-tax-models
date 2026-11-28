@@ -43,6 +43,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let st := sumL (r.liqs.map Liq.stateTax)
   let md := sumL (r.liqs.map Liq.madridTax)
   let familyCredit := sumL (r.liqs.map Liq.famNum)
+  let filingNotes := if h.memberFiledIndividually then [individualFilingNote] else []
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [familyContributionsNote] else []
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
   let monthNotes := if monthsUnknown then
@@ -60,7 +61,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
         let w := withholding (h.whIn i)
         Json.mkObj [("situacion", Json.num ⟨(h.whIn i).sit, 0⟩), ("tipo", jc w.tipoBp), ("importe", jc w.importe)]).toArray),
       ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))])),
-    ("unsupported", Json.arr ((capNotes ++ monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
+    ("unsupported", Json.arr ((filingNotes ++ capNotes ++ monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
 
 def runLine (force : Option Filing) (line : String) : String :=
   match Json.parse line with
