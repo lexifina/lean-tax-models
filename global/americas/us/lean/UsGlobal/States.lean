@@ -446,7 +446,35 @@ def stateF : Family :=
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
       ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
 
-def families : List Family := [stateF] ++ DelawareTransfer.families
+/-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
+therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
+USD output uses the adapter's whole-dollar half-up convention. -/
+def flDeedAmount (consideration : Int) : Int :=
+  divR .halfUp (70 * ((pos consideration + 99) / 100)) 100
+
+/-- Ordinary completed real-estate purchases use price as full statutory consideration.
+F.S. 201.02(1)(a) includes discharged debt and encumbrances: an explicitly supplied
+usFlDeedTaxableConsideration replaces price when that full base differs. Exemption
+eligibility under 201.02(6)-(8) is a supplied usFlDeedExempt fact. Special documents
+and Miami-Dade's separate rate are outside this family. -/
+def flDeedF : Family :=
+  { name := "4400 Florida ordinary deed documentary stamp tax", covers := [.transactions],
+    run := fun _ g _ =>
+      if g.year != 2025 && g.year != 2026 then [] else
+      (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (j, i) =>
+        let p := parsePurchase j
+        let county := (strField j "county").toLower
+        if !p.kind.isRealEstate || !(p.region == "FL" || p.region == "FL-Escambia")
+            || county == "miami-dade" || county == "miami dade"
+            || !boolField j "usFlDeedOrdinary" true then none
+        else
+          let base := pos (intField j "usFlDeedTaxableConsideration" p.price)
+          some (charge .transactions "Florida ordinary deed documentary stamp tax" base id
+            (fun b => if boolField j "usFlDeedExempt" then 0 else flDeedAmount b)
+            (event := s!"purchase {i + 1}") (level := .state)
+            (statute := "Florida Statutes 201.02(1)(a), (6)-(8), official 2025/2026 Senate editions: 70 cents per $100 or fractional part, full consideration; ordinary completed deed, supplied exemption determination; outside Miami-Dade")) }
+
+def families : List Family := [stateF, flDeedF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
