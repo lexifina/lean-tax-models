@@ -42,13 +42,20 @@ def sched : Schedule := Schedule.ofList [(0, 1500), (9000, 2500), (21000, 4000)]
 
 def exemptMonthly : Int := 6000   -- art. 110 1) c)
 
-/-- Art. 114 2)-3): tax on a monthly taxable pay rounded down to 10 ouguiya. -/
-def monthlyTax (ri : Int) : Int := sched.tax Rule.unitDown (toMultiple .down 10 (pos ri))
+/-- CGI art. 114(2): "I = R.I. x 0,15"; (3): "la base d'imposition est arrondie
+    a la dizaine d'Ouguiya inferieure". Keep the monthly liability in basis-point units. -/
+def monthlyTaxTicks (ri : Int) : Int := sched.ticks (toMultiple .down 10 (pos ri))
 
-/-- Annual ITS on wages paid in 12 equal months. -/
-def wageTax (annual : Int) : Int := perPeriod 12 (fun m => monthlyTax (m - exemptMonthly)) (pos annual)
+/-- Whole-MRU presentation of one monthly liability (CGI art. 114(2)-(3)). -/
+def monthlyTax (ri : Int) : Int := divR .down (monthlyTaxTicks ri) BP
 
-def pensionTax (annual : Int) : Int := perPeriod 12 monthlyTax (pos annual)
+/-- CGI art. 114(2)-(3): sum monthly liabilities before the annual output conversion. -/
+def wageTax (annual : Int) : Int :=
+  divR .down (perPeriod 12 (fun m => monthlyTaxTicks (m - exemptMonthly)) (pos annual)) BP
+
+/-- CGI art. 114(5): pensions use the monthly tariff; preserve its fractional amounts. -/
+def pensionTax (annual : Int) : Int :=
+  divR .down (perPeriod 12 monthlyTaxTicks (pos annual)) BP
 
 /-- Employee CNSS; monthly remuneration ceiling under Décret 2021-186 art. 1. -/
 def cnssWorkerBp : Int := 100
@@ -58,9 +65,10 @@ def cnamWorkerBp : Int := 400  -- Décret 2012-261 art. 4: « Employés des soci
 
 /-- CGI art. 113 2) a): taxable pay is net of « les cotisations de sécurité sociale ». -/
 def wageTaxNet (annual : Int) (privateWages : Bool) : Int :=
-  perPeriod 12 (fun monthly =>
+  -- CGI art. 114(2)-(3): round the monthly base, then retain the tax fractions in the sum.
+  divR .down (perPeriod 12 (fun monthly =>
     let cnam := if privateWages then divR .down (pos monthly * cnamWorkerBp) BP else 0
-    monthlyTax (monthly - cnssMonth monthly - cnam - exemptMonthly)) (pos annual)
+    monthlyTaxTicks (monthly - cnssMonth monthly - cnam - exemptMonthly)) (pos annual)) BP
 
 def cnssYear (annual : Int) : Int := perPeriod 12 cnssMonth (pos annual)
 /- At the ceiling the retained 1 % allocation gives 150 MRU a month. -/
