@@ -23,6 +23,60 @@ def cit26 : CorpRegime := { cit with sched := Schedule.flat 3000 }
 
 def citStatute26 : String := "Income Tax Act 2025 (from 1.1.2026): resident companies and PEs 30 % (" ++ ev ++ ")"
 
+/-! National PNG, ITA 2025 No.11 s.77, certified 20 October 2025, effective
+1 January 2026 (s.165(2)). Official certified text, PDF pp.64-65:
+https://pdis.parliament.gov.pg/uploads/a5cc02a3-4bcb-4629-be8e-dac3ad307457
+Held: global/loopholes/cover/XQ1/sources/pg_income2025_cert453.pdf;
+SHA256 615d12de792f570153375bc3858680f76694a232b57d8cad219e51c76d5a3d97.
+Scope: "more than 50% of the membership interests" held by non-residents;
+"other than a financial institution"; "ratio in excess of 2 to 1".
+Denial: "A x B/C", A deductible interest expenditure before s.77,
+B excess average debt, C average debt. Debt/equity averages have the same
+business-month denominator, which cancels in this formula. The input totals
+are month-end statutory debt (excluding payables outstanding under 120 days)
+and equity, for the same business months. They are not a single balance-sheet
+snapshot. Gross deductible interest is separate from net interest expense.
+Eligibility, PNG PE attribution (s.77(5)), and treaty non-discrimination
+conditions (s.77(3)-(4)) are explicit facts. Amounts below are not inferred
+from related-party debt or EBITDA. Negative equity needs separate treatment.
+The 2026 Budget Amendment No.29/2025 amends ss.128,129A,133 and Sch.1,
+not s.77. This 2026 rule is not applied to the former 1959 Act's 2025 key.
+-/
+
+def thinCapJson (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with | .ok j => j | .error _ => .null
+
+def thinCapReady (g : CanonGlobal) : Bool :=
+  let j := thinCapJson g
+  (boolField j "pgForeignControlledResident" || boolField j "pgNonResidentCompanyPngPE") &&
+  boolField j "pgNonFinancialInstitution" &&
+  decide (0 < intField j "pgBusinessMonths" && intField j "pgBusinessMonths" <= 12) &&
+  decide (0 <= intField j "pgDebtMonthEndTotal" (-1)) &&
+  decide (0 <= intField j "pgEquityMonthEndTotal" (-1)) &&
+  decide (0 <= intField j "pgDeductibleInterest" (-1)) &&
+  (!boolField j "pgTreatyNonDiscriminationEligible" ||
+    decide (0 <= intField j "pgArmLengthDebtAmount" (-1)))
+
+def thinCapDenial (g : CanonGlobal) : Int :=
+  if !thinCapReady g then 0 else
+  let j := thinCapJson g
+  let ds := intField j "pgDebtMonthEndTotal"
+  let es := intField j "pgEquityMonthEndTotal"
+  let months := intField j "pgBusinessMonths"
+  let interest := intField j "pgDeductibleInterest"
+  let relief := boolField j "pgTreatyNonDiscriminationEligible" &&
+    decide (ds <= months * intField j "pgArmLengthDebtAmount")
+  if ds <= 0 || relief then 0 else
+    divR .down (interest * pos (ds - 2 * es)) ds
+
+def companyForCit26 (g : CanonGlobal) : Company :=
+  { g.company with addBacks := g.company.addBacks + thinCapDenial g }
+
+def thinCapCitation (g : CanonGlobal) : String :=
+  if thinCapReady g then
+    "; ITA 2025 s.77(1)-(5): scoped 2:1 average debt/equity restriction, gross deductible interest and treaty arm's-length relief"
+  else ""
+
 def wht26 : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
       { kind := .dividend, rateBp := 1500, statute := "Income Tax Act 2025 s. 14, Schedule 1 Part 1: non-resident tax on dividends 15 % (" ++ ev ++ ")" },
@@ -33,11 +87,14 @@ def wht26 : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit26.citCharge g.company citStatute26]
+       [cit26.citCharge (companyForCit26 g) (citStatute26 ++ thinCapCitation g)]
        ++ wht26.charges g.company }]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  (if (g.company.interestExpense > 0 || intField (thinCapJson g) "pgDeductibleInterest" > 0) && !thinCapReady g then
+    ["ITA 2025 s.77: interest restriction needs confirmed foreign-control or PNG PE scope, non-financial-institution status, business-month debt/equity totals and gross deductible interest; net expense and related-party debt alone do not establish these facts"]
+   else []) ++
   ["ITA 2025: royalties to associates (30 %), insurance premiums (3 %), entertainment fees (10 %), annuities and natural resource amounts (15 %) paid to non-residents, the 15 % branch profits tax on PE remittances, non-resident company and resource project rates not modelled"]
 
 #guard cit26.citTax { profit := 1000000 } == 300000
