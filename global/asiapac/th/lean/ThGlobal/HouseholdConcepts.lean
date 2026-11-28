@@ -51,7 +51,7 @@ inductive Who where
   deriving BEq, Inhabited
 
 /-- The incomes a deduction is taken from unless the rule says otherwise: wages, then self-employment, then pension. -/
-def deductDefault : List String := ["wages", "selfEmployment", "pension"]
+def deductDefault : List String := ["wages", "thTaxableSeparationPay", "selfEmployment", "pension"]
 
 inductive Heads where
   /-- 1100 only -/
@@ -149,11 +149,12 @@ def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Head
 /-- Deduct `x` from an adult's wages, then self-employment, then pension. -/
 def deductFrom (a : Json) (x : Int) : Json :=
   let w := min x (pos (num a "wages"))
-  let s := min (x - w) (pos (num a "selfEmployment"))
-  let p := min (x - w - s) (pos (num a "pension"))
-  addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
+  let t := min (x - w) (pos (num a "thTaxableSeparationPay"))
+  let s := min (x - w - t) (pos (num a "selfEmployment"))
+  let p := min (x - w - t - s) (pos (num a "pension"))
+  addI (addI (addI (addI a "wages" (-w)) "thTaxableSeparationPay" (-t)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
+def adultFields : List String := ["wages", "thTaxableSeparationPay", "selfEmployment", "pension", "age"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -310,7 +311,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .average name =>
     let a0 := (arr h "adults").getD ai Json.null
-    let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")
+    let inc := pos (num a0 "wages" + num a0 "thTaxableSeparationPay" + num a0 "selfEmployment" + num a0 "pension")
     let t := if inc == 0 then 0 else x * pos (pitOf (chargesOf m args g)) / inc
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
@@ -465,7 +466,8 @@ def rules25 : List Rule := [
             min 600000 (pos (num a "thSeveranceLast400WorkdaysPay"))
           else 0
         else min 600000 (num a "wages" * 400 / 365)
-      pos (num a "terminationPayment" - exempt), acts := [.add "wages" .pit] },
+      -- Code40(1),42bis,47(1)(ฌ): "ตามจำนวนที่จ่ายจริง"; income increment preserves paid social contributions.
+      pos (num a "terminationPayment" - exempt), acts := [.add "thTaxableSeparationPay" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a registered provident fund",
     statute := "Revenue Code s. 42 (17); Ministerial Regulation No. 126 clause 2 (provident fund contributions by the employer are not income of the employee when paid)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },
@@ -483,7 +485,7 @@ def rules25 : List Rule := [
         ((arr h "adults").length == 1 || !flag h "thHomeLoanInterestQualified" ||
           has h "thHomeLoanInterestOwnerIndex") then 0
       else min (num h "homeLoanInterest") 100000, acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "rentalIncome*7000", "incomes:rent*7000"] },
+    against := ["wages", "thTaxableSeparationPay", "selfEmployment", "pension", "rentalIncome*7000", "incomes:rent*7000"] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
     statute := "Revenue Code s. 56 (every person with assessable income), s. 40 (4) (a), s. 50 (2) (15 % withholding, final at election)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

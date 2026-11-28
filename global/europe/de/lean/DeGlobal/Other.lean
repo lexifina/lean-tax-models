@@ -46,7 +46,13 @@ def p9deCo2c : QtyTable := { steps := [(95, 200), (115, 220), (135, 250), (155, 
 /-- KraftStG § 9 (1) Nr. 2 b: 2 EUR per g CO2/km above the threshold of the year of first registration -/
 def p9deCo2b (thr : Int) : QtyTable := { steps := [(thr, 200)], den := 100 }
 def p9deCar (fs : List VehicleFuel) (ccm co2 : QtyTable) (f t : Nat) (st : String) : VehicleTax :=
-  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := fs, regFrom := f, regTo := t,   parts := [(.engineCcm, ccm), (.co2GKm, co2)], statute := st }
+  -- KraftStG §11(5): „Die zu entrichtende Steuer ... auf volle Euro nach unten abzurunden.“ Sum the parts in cents first.
+  let cents (table : QtyTable) : QtyTable := { table with
+    bands := table.bands.map fun (bound, amount) => (bound, 100 * amount)
+    steps := table.steps.map fun (bound, amount) => (bound, 100 * amount) }
+  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := fs, regFrom := f, regTo := t,
+    parts := [(.engineCcm, cents ccm), (.co2GKm, cents co2)], multiplierBp := BP / 100,
+    statute := st ++ "; KraftStG §11(5): Jahressteuer in vollen Euro" }
 def p9dePetrol : List VehicleFuel := [.petrol, .lpg, .cng]
 /-- KraftStG section 9(1) no. 2(a): pre-2009 car rates per started 100 cm3, selected by Euro class. -/
 def p9deOldCar (fs : List VehicleFuel) (lo hi rate : Int) : VehicleTax :=
@@ -109,6 +115,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p9deCo2c.amount 95 == 0
 #guard (p9deVeh.head!).amount 2025 { kind := "car", engineCcm := 1598, co2GKm := 150, fuel := .petrol, firstRegYear := 2022 } == 153
 #guard (p9deVeh[1]!).amount 2025 { kind := "car", engineCcm := 1968, co2GKm := 130, fuel := .diesel, firstRegYear := 2023 } == 263
+#guard (p9deVeh[1]!).amount 2025 { kind := "car", engineCcm := 1700, co2GKm := 134, fuel := .diesel, firstRegYear := 2024 } == 243
+#guard (p9deVeh[1]!).amount 2026 { kind := "car", engineCcm := 1701, co2GKm := 134, fuel := .diesel, firstRegYear := 2024 } == 252
 #guard (p9deVeh[2]!).amount 2025 { kind := "car", engineCcm := 1395, co2GKm := 120, fuel := .petrol, firstRegYear := 2016 } == 78
 
 #guard (p9deOldCar p9dePetrol 2 6 675).amount 2025 { kind := "car", engineCcm := 1598, fuel := .petrol, firstRegYear := 2008, euroClass := 3 } == 108

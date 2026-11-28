@@ -163,7 +163,15 @@ def socialMinima (pj : Json) (h : Json) : Int :=
   let fl : Int := if flag h "housingAidOrFreeHousing" then bp 64652 (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
   let earnY := isum (as.map (fun a => num a "wages" + num a "selfEmployment"))
   let earn := pos (earnY - num pj "employeeSocial") * 100 / 12
-  let other := pos (num h "otherMonthlyResources") * 100
+  -- CSS L.842-4 2°: « Les revenus de remplacement des revenus professionnels »;
+  -- CASF L.262-3: « L'ensemble des ressources du foyer ... est pris en compte ».
+  -- Ordinary pension receipts enter resources, not earnings or their bonus.
+  -- The optional net annual amount separates benefit receipts from a gross tax pension.
+  let pensionY := isum (as.map (fun a =>
+    match a.getObjVal? "rsaPrimePensionNetAnnual" with
+    | .ok (.num v) => if v.mantissa ≥ 0 then pence a "rsaPrimePensionNetAnnual" else pos (pence a "pension")
+    | _ => pos (pence a "pension")))
+  let other := pos (num h "otherMonthlyResources") * 100 + pensionY / 12
   let rsa := pos (mfR - (earn + other + fl))
   let bonif := isum (as.map (fun a =>
     let e := pos (num a "wages" + num a "selfEmployment") * 100 / 12
@@ -197,7 +205,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
       let v := socialMinima pj c.raw
       (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
         (Json.mkObj [("rsaAndPrimeActivite", Json.num { mantissa := v, exponent := 2 }),
-                     ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 95 SMIC hours); April 2026 revaluation not read: 2025 amounts in both keys")]),
+                     ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 95 SMIC hours); April 2026 revaluation not read: 2025 amounts in both keys; CSS L842-4(2), CASF L262-3: ordinary pension receipts are household resources, not professional income. Stable monthly reference resources; pension is used as the declared receipt unless rsaPrimePensionNetAnnual supplies its net benefit-resource amount separately from gross taxable pension. otherMonthlyResources denotes additional resources, excluding the pension already counted")]),
     families := m.families.map overrideF ++ [extraFamily Y] }
 
 def y25 : Yr := { y := 2025, pit := FrGlobal.pitLine }

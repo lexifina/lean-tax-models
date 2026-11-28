@@ -179,6 +179,14 @@ def pensionExempt (c : Canon) (i : Nat) : Bool :=
 def pension40_1 (c : Canon) (a : Adult) (i : Nat) : Int :=
   if pensionExempt c i then 0 else pos a.pension
 
+/- Code40(1),42bis,47(1)(ฌ), both2025/2026; RD5937 updated17November2026:
+"เงินสมทบที่ผู้ประกันตนจ่าย ... ตามจำนวนที่จ่ายจริง".
+Internal taxable separation amount supplied by the household rule after its exemption.
+It shares employment expenses but does not change wages or paid contribution relief.
+Official source/hash and conditions: owners/TH/FIXES.md X-4bc4b78e. -/
+def separation40_1 (c : Canon) (i : Nat) : Int :=
+  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thTaxableSeparationPay")
+
 /-- Code47(1)(ช), MR1262(35),(61), DG194 require scheme-specific personal payments.
 The existing household amount alone does not compute this relief in either year.
 Source/conditions: owners/TH/TH27_SOURCE_REVIEW.md. No monetary rule is changed. -/
@@ -290,7 +298,7 @@ def out (c : Canon) : Out :=
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity a else 0
   let idx := List.range c.adults.length
-  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + dividendAnnualIncomeFor c i
+  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + separation40_1 c i + dividendAnnualIncomeFor c i
   let top : Nat := match c.adults with
     | [a0, a1] => if assess a1 1 > assess a0 0 then 1 else 0
     | _ => 0
@@ -301,7 +309,7 @@ def out (c : Canon) : Out :=
     -- Marriage is required in 2025 and 2026 (RD 5937, updated 17-11-2026; owners/TH/FIXES.md).
     let sp := if c.isCouple ∧ c.married ∧ others.all (fun (b, j) => !hasIncome b j) then spouseAllowance else 0
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2025 (childDeductionExclusions c 2025) (childHigherEducation c) (childCourtCapacity c) else 0
-    let employmentIncome := pos a.wages + pension40_1 c a i
+    let employmentIncome := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
     let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
     let intr := interestShare c i

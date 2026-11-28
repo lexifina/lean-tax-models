@@ -93,6 +93,36 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
         (-(divR .halfUp (800 * pos a.wages) BP)) (event := s!"adult {i + 1}")
         (level := .social) (statute := st) (base := a.wages)]
 
+/-- The part of aggregate investment gains on shares quoted in an official list
+of a Sri Lankan SEC-licensed exchange. The amount is an asset-class fact, not an election.
+IRA 2017 s. 9(1): "shall be exempt from the payment of tax"; Third Schedule (h):
+"gain made on realisation of an asset consisting of shares quoted in any official list
+published by any stock exchange licensed by the Securities and Exchange Commission of Sri Lanka".
+Held official IRD consolidation through 31 March 2025:
+SHA256
+1f0c6f5844a53e4f87d5e69837c51d204a3a37b0659facc92cab7ab7bf67f46c.
+Official URL: https://www.ird.gov.lk/en/publications/Acts_Income%20Tax_2017/IRA_Cons_Act_-_2025_Changes.pdf
+Act No. 11 of 2026 s. 38 changes (a), (i), (s), (x) and adds (ttt), leaving (h) intact.
+The exemption therefore applies to both 2025 and 2026. -/
+def quotedShareAmount (g : CanonGlobal) : Int :=
+  intField g.household.raw "lkQuotedInvestmentShareGains"
+
+def invalidQuotedShareAmount (g : CanonGlobal) : Bool :=
+  let q := quotedShareAmount g
+  decide (q < 0) || decide (q > pos g.household.capitalGains)
+
+def classifyQuotedShareGains (g : CanonGlobal) (c : Canon) : Canon :=
+  let q := quotedShareAmount g
+  if q <= 0 || invalidQuotedShareAmount g then c else
+  { c with capitalGains := c.capitalGains - q,
+           raw := c.raw.setObjVal! "capitalGains" (toJson (c.capitalGains - q)) }
+
+def quotedShareExemption (g : CanonGlobal) : List Charge :=
+  let q := quotedShareAmount g
+  if g.entity == .company || q <= 0 || invalidQuotedShareAmount g then [] else
+  [charge .pit "Gain on quoted investment shares" q (fun _ => 0) (fun _ => 0)
+    (event := "year") (statute := "IRA 2017 s. 9 (1), Third Schedule (h); unchanged by Act No. 11 of 2026 s. 38")]
+
 /-- Employer ETF on ordinary covered earnings, both 2025 and 2026.
 Official: https://labourdept.gov.lk/downloads/labour_code/51.pdf
 ETF Act No. 46 of 1980, as amended through Act No. 18 of 1993, ss. 2, 16, 17, 44;
@@ -119,7 +149,7 @@ def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Ch
 
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscEmployer],
-     run := fun args g _ => charges m args g ++ etfCharges g ++ coCharges m args g }
+     run := fun args g _ => charges m args g ++ etfCharges g ++ quotedShareExemption g ++ coCharges m args g }
 
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
@@ -138,11 +168,14 @@ def withMF (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families ++ [family m],
     absent := m.absent.filter (fun a => a.oecd != .sscEmployer),
-    route := fun g => foldRecords [.interest, .rent] g (m.route g),
+    route := fun g => classifyQuotedShareGains g (foldRecords [.interest, .rent] g (m.route g)),
     unsupported := fun args g => m.unsupported args g ++
       (if !g.companyOnly && g.household.adults.any (fun a => a.wages > 0) then
         ["EPF: wages are ordinary total earnings in covered employment unless adult lkEpfCovered=false or lkEpfApprovedFund=true (EPF Act ss. 8, 10, 27); higher elected rates (s. 11), separate earnings components (s. 47), monthly cent rounding (s. 13) are not computed; annual whole-LKR rounding follows the existing employee component",
          "ETF: wages are ordinary total earnings of covered employment unless adult lkEtfCovered=false (ETF Act ss. 2, 16, 44); monthly cent rounding and allocation of elected additional EPF contributions under s. 17 are not computed"]
+       else [])
+      ++ (if invalidQuotedShareAmount g then
+        ["Quoted investment share gain amount must be non-negative and no greater than aggregate capitalGains; no exemption allocated (IRA s. 9, Third Schedule (h))"]
        else []) }
 
 -- base: LkGlobal.dated
