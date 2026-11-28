@@ -412,11 +412,12 @@ def salesCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
     let st := strField p "salesTaxState"
-    if st == "IA" && !iaSalesKnown p g.year then none else
-    let r := stateRate st + intField p "localRateBp" 0
+    -- Preserve the engine's unread-year charge record/notice; no Iowa rate is applied outside2025/2026.
+    if st == "IA" && (g.year == 2025 || g.year == 2026) && !iaSalesKnown p g.year then none else
+    let r := (if st == "IA" && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + intField p "localRateBp" 0
     some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => bp b r)
       (event := s!"purchase {i + 1}") (level := .state)
-      (statute := if st == "IA" then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+      (statute := if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
 /-! ## Hotel occupancy -/
 
