@@ -1,5 +1,6 @@
 import KzTax.Legacy
 import TaxKernel.Global
+import KzGlobal.Interest
 
 namespace KzGlobal
 open TaxKernel TaxKernel.Global Lean
@@ -9,8 +10,8 @@ open TaxKernel TaxKernel.Global Lean
 -- Legacy salary contract retains its explicitly unsupported retirement profile.
 def retirementCountry : Country :=
   { KzTax.country with
-    compute := fun c => KzTax.out c true
-    computeWith := fun _ c => KzTax.out c true }
+    compute := fun c => Interest.add c (KzTax.out c true)
+    computeWith := fun _ c => Interest.add c (KzTax.out c true) }
 def base : GlobalModel := GlobalModel.ofCountry retirementCountry
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/

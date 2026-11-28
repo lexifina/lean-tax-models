@@ -1,4 +1,5 @@
 import KzTax.Basic
+import KzGlobal.Interest
 
 /-! # Kazakhstan 2026: individual income tax (Tax Code 2025, in force 1 January 2026)
 
@@ -43,6 +44,7 @@ def out26 (c : Canon) : Out :=
   let divTax := divSched.tax Rule.unitHalfUp (pos c.dividends)
   let rentTax := KzTax.pct KzTax.rate (pos c.rentalIncome)
   let cgTax := KzTax.pct KzTax.rate (pos c.capitalGains)
+  KzGlobal.Interest.add c <|
   Out.make c "KZ" "KZT" (earnTax + divTax + rentTax + cgTax) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
