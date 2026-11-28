@@ -544,20 +544,22 @@ private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
       num adult "selfEmployment" != 0 || !compatible then none
   else some (pos (max agreed minimum - paid)) -- LGSS art. 147.1 and ET art. 26.1: the cash minimum is not replaced by remuneration in kind.
 
-private def pensionCarCashScope (g : CanonGlobal) : List String :=
+private def carCashScope (g : CanonGlobal) : List String :=
   if g.entity == .company || (annualCashMinimum? g.year).isNone then [] else
   ((arr (hhJ g) "adults").zipIdx).filterMap fun (adult, index) =>
-    if (ESTax.optionalCentsField adult "pension").getD 0 ≤ 0 || num adult "companyCarListPrice" ≤ 0 ||
+    if ESTax.centsField adult "companyCarListPrice" ≤ 0 ||
         (has adult "wages" && ESTax.optionalCentsField adult "wages" != some 0) then none
     else
       let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD (flag g.raw "esFullYearFullTime")
-      some (if full then -- ET art. 26.1: «ni dar lugar a la minoración de la cuantía íntegra en dinero del salario mínimo interprofesional».
+      if (ESTax.optionalCentsField adult "pension").getD 0 ≤ 0 then
+        if full then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the occupational group and cash remuneration due (incomplete)" else none
+      else some (if full then -- ET art. 26.1: «ni dar lugar a la minoración de la cuantía íntegra en dinero del salario mínimo interprofesional».
         s!"2100/2200 ET art. 26.1, adult {index + 1}: full-year full-time employment declared with a pension and a car but no cash wage reported. The car cannot replace the statutory cash wage; confirm cash pay due and pension compatibility before treating contributions as final (incomplete)"
       else
         s!"2100/2200 ET art. 26.1, adult {index + 1}: a pension and a car without reported cash wages do not establish full-year full-time employment. Confirm whether the car remunerates current employment, the employment period, hours and contribution group before relying on the contribution estimate (incomplete)")
 
 def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
-  { model with unsupported := fun args g => model.unsupported args g ++ pensionCarCashScope g ++
+  { model with unsupported := fun args g => model.unsupported args g ++ carCashScope g ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
           num adult "terminationPayment" > 0 && (dismissalSscExcess? adult).isNone) then
         ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); provide esDismissalSscExemptAmount and, for a positive excess, confirm compatible allocation and bases with esDismissalSscAnnualWageReplay"]

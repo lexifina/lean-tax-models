@@ -47,9 +47,8 @@ def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group 
 
 def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
-  let category := group.getD 0
-  let floor := if fullYearFullTime && yp.year == 2026 && w > 0 && category >= 4 && category <= 7 then
-    12 * ssMinimumMonthlyY yp group -- Orden PJC/297/2026 arts. 2.2 y 3: «Bases mínimas – Euros/mes», 1.424,40.
+  let floor := if fullYearFullTime && yp.year == 2026 && w > 0 then
+    12 * ssMinimumMonthlyY yp none -- PJC/297/2026 arts. 2.2, 3: ordinary professional minimum «1.424,40 euros», also a lower bound if the group is unknown.
     else ssHourlyMinimumBaseY yp w hoursPerWeek group
   min yp.baseMaxima (max (pos w) floor)
 
@@ -60,7 +59,8 @@ profesional, MEI. -/
 def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
   let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
-  bpOf ssCC base + bpOf ssDesempleo base + bpOf ssFP base + bpOf yp.ssMEI base
+  let common := if fullYearFullTime && w > 0 && yp.year == 2026 then max base (12 * ssMinimumMonthlyY yp group) else base -- PJC/297/2026 arts. 3, 4, 16, 33: common contingencies and MEI use the group-specific common base.
+  bpOf ssCC common + bpOf ssDesempleo base + bpOf ssFP base + bpOf yp.ssMEI common
 
 def ssOrdinaryY (yp : YP) (w : Int) : Int := ssOrdinaryProfileY yp w none none
 

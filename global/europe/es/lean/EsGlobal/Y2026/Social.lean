@@ -30,10 +30,11 @@ def commonFloorCents26 (group : Nat) : Int :=
 
 def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
     (adultIndex : Option Nat := none) : List Charge :=
-  let floor := commonFloorCents26 (employerFloorGroup g adultIndex) -- PJC/297/2026 arts. 2–4: «para cada grupo de categorías profesionales».
+  let professionalMinimum := 1709280 -- PJC/297/2026 art. 2.2: «sin que pueda ser inferior a 1.424,40 euros mensuales», for twelve months.
+  let floor := employerFloorCents g adultIndex commonFloorCents26 professionalMinimum
   let ceiling := 6121440 * n
   let common := min ceiling (max (pos w * 100) (floor * n))
-  let professional := min ceiling (max (pos w * 100) (if floor > 0 then 1709280 * n else 0))
+  let professional := min ceiling (max (pos w * 100) (if floor > 0 then professionalMinimum * n else 0))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6733584 * n) - 6121440 * n)
   let band2 := pos (min (pos w * 100) (9182160 * n) - 6733584 * n)
