@@ -471,7 +471,7 @@ def out (c : Canon) : Out :=
       ++ (if c.adults.any (fun p => p.pension ≠ 0) then
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])
       ++ (if c.adults.any employerPlanWithoutCompensation then
-            ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: funding does not itself establish cash remuneration, an actual distribution, or taxable vested rights in a nonexempt trust under IRC402(a),(b)(1),83(a); no allocation amount is added to wages from the compensation-limit finding alone. Plan exception, correction, trust status and vested rights need further facts Pension distributions and portfolio gains are not current employer compensation."] else [])
+            ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: funding does not itself establish cash remuneration, an actual distribution, or taxable vested rights in a nonexempt trust under IRC402(a),(b)(1),83(a); no allocation amount is added to wages from the compensation-limit finding alone. Plan exception, correction, trust status and vested rights need further facts. Pension distributions and portfolio gains are not current employer compensation."] else [])
       -- IRC 107(2), 1402(a)(8): minister housing alone does not establish clergy eligibility.
       ++ (if c.adults.any (fun p => !p.x.ministerStatusKnown &&
             (p.x.ministerHousingAllowance > 0 || p.x.ministerParsonageValue > 0)) then
