@@ -470,7 +470,9 @@ def stateRate (st : String) : Int :=
   -- R.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),2025/2026:2+1+0.45+0.55+1percent.
   else if st == "LA" then 500
   -- K.S.A.79-3603 openingparagraph,(a),2025/2026:"a tax at the rate of6.5%".
-  else if st == "KS" then 650 else 0
+  else if st == "KS" then 650
+  -- Ala.Code40-23-2(1),HB479/HB386Section1,2025/2026:"four percent".
+  else if st == "AL" then 400 else 0
 
 def salesExempt (p : Json) (st : String) : Bool :=
   let ex := strField p "exemption"
@@ -593,6 +595,36 @@ def ksSalesNotes (g : CanonGlobal) : List String :=
       when (ksSalesKnown p g.year && !ksFoodQualified p && pos (intField p "price") * 650 % BP != 0)
         s!"5112 incomplete purchase {i+1}: Kansas ordinary state tax before display is {pos (intField p "price") * 650}/10000 USD; charge fields use integerUSD half-up rounding without a statutory transaction-rounding determination"
 
+/-- Ala.Code40-23-2(1): "an amount equal to four percent of the gross
+proceeds of sales of the business except where a different amount is expressly
+provided herein". Ordinary nonindexed general rate applies2025/2026.
+OfficialHB479(2023RS)Section1 andHB386(2025RS)Section1 read2026-11-28:
+https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2023RS/HB479-enr.pdf
+Held,
+SHA256345242db7e07c83c9b2cc4d7c623db237d7620a8c6092f26e64062b28e52e6ad.
+https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2025RS/HB386-enr.pdf
+Held,
+SHA256ef24d4559c098186eb0c4274c7bb6c2c925484f2544872ab458b82866f200a34.
+2026HB527Section2 changes food taxation under40-23-2(6),notthisgeneralrate:
+https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2026RS/HB527-enr.pdf
+Held,
+SHA25666f49e9885f92fe434565f6abc9693794d0a3ecc17a87341612f52605e3ac04b.
+Food,automotive,machinery and other special classes are not priced here. -/
+def alSalesKnown (p : Json) (year : Nat) : Bool :=
+  (year == 2025 || year == 2026)
+    && strField p "kind" "other" == "other" && strField p "region" "AL" == "AL"
+    && has p "price" && intField p "price" >= 0
+    && strField p "exemption" == "" && intField p "localRateBp" == 0
+    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption"]
+
+def alSalesNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
+    if strField p "salesTaxState" != "AL" then [] else
+      when (!alSalesKnown p g.year)
+        s!"5112 incomplete purchase {i+1}: Alabama sales tax is unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0. Food,vehicles,machinery,special classes,trade-ins,exemptions,local rates and other years need their applicable provisions; no zero-liability determination" ++
+      when (alSalesKnown p g.year && pos (intField p "price") * 400 % BP != 0)
+        s!"5112 incomplete purchase {i+1}: Alabama general state sales tax before display is {pos (intField p "price") * 400}/10000 USD under40-23-2(1); charge fields use integerUSD half-up display rounding without a statutory transaction-rounding determination"
+
 def salesCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
@@ -602,10 +634,11 @@ def salesCharges (g : CanonGlobal) : List Charge :=
     if st == "OK" && (g.year == 2025 || g.year == 2026) && !okSalesKnown p g.year then none else
     if st == "LA" && (g.year == 2025 || g.year == 2026) && !laSalesKnown p g.year then none else
     if st == "KS" && (g.year == 2025 || g.year == 2026) && !ksSalesKnown p g.year then none else
-    let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + intField p "localRateBp" 0
-    some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else bp b r)
+    if st == "AL" && (g.year == 2025 || g.year == 2026) && !alSalesKnown p g.year then none else
+    let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS" || st == "AL") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + intField p "localRateBp" 0
+    some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else bp b r)
       (event := s!"purchase {i + 1}") (level := .state)
-      (statute := if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+      (statute := if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
 /-! ## Hotel occupancy -/
 
@@ -1036,7 +1069,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
