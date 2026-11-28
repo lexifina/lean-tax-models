@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.IncomePaymentFacts
 import UsGlobal.FloridaHomestead
 import UsGlobal.DelawareTransfer
 import UsGlobal.IndianaVehicle
@@ -13,7 +14,7 @@ Optional and absent by default: a line without the keys below gives no charge an
 
 | Key | Provision |
 |---|---|
-| household `usState` (CA, GA, IL, or a state without a wage income tax), `caSourceIncome`, `retirementIncome`, `il529Contribution`, `gaFilmCredit`, `ingTrustIncome`, `ingRulesBefore2023` | Cal. R&TC §§ 17041 (a), (b) (nonresidents: tax on California income at the rate of total income), 17043 (1 % above $1 million), 17014, 17951, 17082 (incomplete-gift trusts as grantor trusts from 2023, SB 131); O.C.G.A. § 48-7-20 (5.19 % in 2025, 5.09 % in 2026), § 48-7-27 (a)(5) (retirement income exclusion), § 48-7-40.26 (film credit, transferable); 35 ILCS 5/201 (b) (5.4) (4.95 %), 5/203 (a) (2) (F) (retirement income subtracted), (Y) (529 contributions to $10,000 a person), 5/204 (exemption) |
+| household `usState` (CA, GA, IL, or a state without a wage income tax), `caSourceIncome`, `retirementIncome`, `il529Contribution`, `gaFilmCredit`, `ingTrustIncome`, `ingRulesBefore2023` | Cal. R&TC §§ 17041 (a), (b) (nonresidents: tax on California income at the rate of total income), 17043 (1 % above $1 million), 17014, 17951, 17082 (incomplete-gift trusts as grantor trusts from 2023, SB 131); O.C.G.A. § 48-7-20 (5.19 % in 2025, 4.99 % in 2026 under HB463§2-1), § 48-7-27 (a)(5) (retirement income exclusion), § 48-7-40.26 (film credit, transferable); 35 ILCS 5/201 (b) (5.4) (4.95 %), 5/203 (a) (2) (F) (retirement income subtracted), (Y) (529 contributions to $10,000 a person), 5/204 (exemption) |
 | transfers[] `nyTaxableEstate` | N.Y. Tax Law § 952 (b) (rates), (c) (basic exclusion amount, lost above 105 %) |
 | purchases[] `salesTaxState`, `exemption` ("dataCenter", "agriculture"), `investment`, `newJobs`, `monthsOutsideCA`, `localRateBp` | Va. Code §§ 58.1-603, 58.1-609.3 (18); Tex. Tax Code §§ 151.051, 151.359, 151.1551; O.C.G.A. §§ 48-8-30, 48-8-3 (68.1), 48-8-3.3; Cal. R&TC §§ 6051, 6201, 6247, 6248 |
 | consumption[] (hotels) `hotelCity` ("LA", "NYC"), `operatorRent` | Los Angeles Municipal Code § 21.7.3 (14 % of the rent charged by the operator); N.Y. Tax Law § 1101 (c) (9) and § 1105 (e) (room remarketers: tax on the occupant's rent), N.Y.C. Admin. Code § 11-2502 |
@@ -606,8 +607,14 @@ def statePit (g : CanonGlobal) : List Charge :=
     -- § 48-7-29.16 (nonrefundable low-income tax credit for FAGI < $20,000: $26/$20/$14/$8/$5 per exemption incl. age 65+).
     let hh := g.household
     let r : Int := if y ≥ 2026 then 499 else 519
-    let stdDed : Int := if married then 24000 else 12000
-    let depEx : Int := 4000 * hh.children.length
+    -- Georgia HB463 (2026) Sections2-2,2-3,5-1; OCGA48-7-26(b),48-7-27(a)(1)(B).
+    -- 2026: "$30,000.00" for "a married couple filing a joint return";
+    -- "$15,000.00" for single, head of household or married separate return;
+    -- "$5,000.00 for each dependent". Existing standard/joint/dependent inputs apply.
+    -- Source: gov.georgia.gov/document/2026-signed-legislation/hb-463/download
+    -- Operative from taxable2026; 2027 increments are outside these two year keys.
+    let stdDed : Int := if y == 2026 then (if married then 30000 else 15000) else (if married then 24000 else 12000)
+    let depEx : Int := (if y == 2026 then 5000 else 4000) * hh.children.length
     let retExcl := gaRetirementExclusion g
     let taxable := pos (x - stdDed - depEx - retExcl)
     let t := divR .halfUp (taxable * r) BP
@@ -623,7 +630,7 @@ def statePit (g : CanonGlobal) : List Charge :=
       else 5
     let lic : Int := licEx * licUnit
     [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
-      (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
+      (statute := if y == 2026 then s!"Georgia HB463 (2026) Sections2-1,2-2,2-3,5-1; O.C.G.A.48-7-20(a.1)(1) ({r} bp),48-7-26(b) ($5,000 per declared qualifying dependent),48-7-27(a)(1)(B) (standard-deduction election: ${stdDed}; married input denotes joint return). Existing retirement/low-income/film provisions and whole-dollar convention retain their separate source limits." else s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
   else if st == "MD" then mdCharges g
   else if st == "MS" then msPitCharges g
   else if st == "HI" then hiCharges g
@@ -931,10 +938,63 @@ def wySalesNotes (g : CanonGlobal) : List String :=
       when (wySalesKnown p g.year && (intField p "price" * 400) % BP != 0)
         s!"5112 incomplete purchase {i+1}: Wyoming state tax before integerUSD display is {intField p "price" * 400}/10000 USD underW.S.39-15-104(a)-(b); half-up dollar display is an interface convention without a statutory transaction-rounding determination"
 
-def salesCharges (g : CanonGlobal) : List Charge :=
+
+/-- RCW 82.08.020(1)(a), 2025 c418 section3 and 2026 c255 section101:
+"six and five-tenths percent" on ordinary nonexempt tangible retail in Washington.
+Official signed laws read2026-11-28, applicable to2025 and2026:
+https://lawfilesext.leg.wa.gov/biennium/2025-26/Pdf/Bills/Session%20Laws/Senate/5802-S2.SL.pdf
+SHA256 e28ef7b2cf1b043552c7634c9d2bda09e8f19b7e0c7ca85a00ffc4eb4fa520bf;
+https://lawfilesext.leg.wa.gov/biennium/2025-26/Pdf/Bills/Session%20Laws/House/2711-S.SL.pdf
+SHA256 5fe6c0d5d1e336938d828758616204fde4b37f991be7e6a59167412141c036b0.
+Explicit retail declaration supplies seller-premises sale, taxable tangible
+class and nonexemption. Other sales/use classes need their own facts. -/
+def waSalesKnown (p : Json) (year : Nat) : Bool :=
+  let date := strField p "date"
+  (year == 2025 || year == 2026)
+    && has p "kind" && strField p "kind" == "other"
+    && has p "region" && strField p "region" == "WA"
+    && has p "exemption" && strField p "exemption" == ""
+    && boolField p "usOrdinaryTaxableRetail"
+    && (SharedFacts.getInteger (p.getObjValD "price")).isSome && intField p "price" >= 0
+    && intField p "localRateBp" >= 0
+    && SharedFacts.validDate date && date.startsWith s!"{year}-"
+    && decide (date >= "2025-07-27")
+    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp",
+      "exemption","usOrdinaryTaxableRetail","date"]
+
+/-- RCW82.08.054: "rounding to a whole cent", "third decimal place is greater
+than four"; apply to aggregated state/local taxes. Allocate local cents as
+rounded aggregate less rounded state cents. Whole-dollar output is a convention.
+https://app.leg.wa.gov/RCW/default.aspx?cite=82.08.054,2003c168sec210,
+nonindexed in2025/2026,read2026-11-28 SHA256
+7d4f4ab611508f37e3c684eb04e5d5bdd3032472e000f611f2a98b9655f283a4. -/
+def waSalesCents (price rate : Int) : Int := divR .halfUp (price * rate) 100
+
+def waSalesCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p,i) =>
+    if strField p "salesTaxState" != "WA" || !waSalesKnown p g.year then none else
+      some (charge .salesTax "Washington state retail sales tax"
+        (pos (intField p "price")) id
+        (fun b => divR .halfUp (waSalesCents b 650) 100)
+        (event := s!"purchase {i+1}") (level := .state)
+        (statute := s!"RCW82.08.020(1)(a);2025c418sec3;2026c255sec101;{g.year}:six and five-tenths percent state tax on declared ordinary nonexempt tangible retail received at Washington seller premises;RCW82.08.054 cent computation;integerUSD display convention"))
+
+def waSalesNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
+    if strField p "salesTaxState" != "WA" then [] else
+      when (!waSalesKnown p g.year)
+        s!"5112 incomplete purchase {i+1}: Washington ordinary state retail tax requires kind=other,region=WA,exemption empty,usOrdinaryTaxableRetail=true,nonnegative price and valid same-year date from2025-07-27 in2025 or2026;special classes,vehicles,services,use tax,exemptions and earlier/unread years are unresolved,with no zero-liability determination" ++
+      when (waSalesKnown p g.year && waSalesCents (intField p "price") 650 % 100 != 0)
+        s!"5112 incomplete purchase {i+1}: Washington state component is {waSalesCents (intField p "price") 650} cents before integerUSD display;RCW82.08.054 requires whole cents,the interface uses half-up dollar display" ++
+      when (waSalesKnown p g.year && intField p "localRateBp" > 0)
+        s!"5112 incomplete purchase {i+1}: Washington local component uses supplied localRateBp;place-specific local ordinance and effective rate are not determined;RCW82.08.054 aggregate tax is {waSalesCents (intField p "price") (650 + intField p "localRateBp")} cents before integerUSD display"
+
+def salesOtherCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
     let st := strField p "salesTaxState"
+    if st == "WA" && (!waSalesKnown p g.year || intField p "localRateBp" == 0) then none else
+    -- RCW82.08.020(1)(a): emit the Washington state component separately.
     -- SDCL10-45-2: keep other classes and unread years unresolved.
     if st == "SD" && !sdSalesKnown p g.year then none else
     if st == "WY" && !wySalesKnown p g.year then none else
@@ -946,9 +1006,12 @@ def salesCharges (g : CanonGlobal) : List Charge :=
     if st == "KS" && (g.year == 2025 || g.year == 2026) && !ksSalesKnown p g.year then none else
     if st == "AL" && (g.year == 2025 || g.year == 2026) && !alSalesKnown p g.year then none else
     let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS" || st == "AL") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + (if st == "WY" then 0 else intField p "localRateBp" 0)
-    some (charge .salesTax (if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else bp b r)
-      (event := s!"purchase {i + 1}") (level := .state)
-      (statute := if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention" else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + intField p "localRateBp") - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else bp b r)
+      (event := s!"purchase {i + 1}") (level := if st == "WA" then .local else .state)
+      (statute := if st == "WA" then "RCW82.08.054:local input-rate component,rounded aggregate state/local cents less state cents;local ordinance/rate not determined" else if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention" else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+
+def salesCharges (g : CanonGlobal) : List Charge :=
+  waSalesCharges g ++ salesOtherCharges g
 
 /-! ## Hotel occupancy -/
 
@@ -1879,7 +1942,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  mdInheritanceNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  waSalesNotes g ++ mdInheritanceNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
