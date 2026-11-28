@@ -504,9 +504,6 @@ def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
     statute := "ZDP § 6 odst. 3 (rozdíl mezi cenou obvyklou a cenou zaplacenou je příjmem ze závislé činnosti), § 6 odst. 1",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; x, acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "Daň z odstupného",
-    statute := "ZDP § 6 odst. 1 (příjmy ze závislé činnosti, včetně odstupného); odstupné není vyměřovacím základem pojistného (zákon 589/1992 Sb. § 5 odst. 2)",
-    taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Příspěvek zaměstnavatele na penzijní spoření nad 50 000 Kč",
     statute := "ZDP § 6 odst. 9 písm. m) (osvobozeno do 50 000 Kč ročně úhrnem s pojištěním)",
     taxable := fun a _ => pos (num a "employerPensionContribution" - 50000), acts := [.add "wages" .income] },
@@ -531,7 +528,11 @@ def rules25 : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employerHousingValue", who := .adult, name := "Bezplatné ubytování od zaměstnavatele",
     statute := "ZDP § 6 odst. 3 (nepeněžní příjem v obvyklé ceně); § 6 odst. 9 písm. i) (osvobození do 3 500 Kč měsíčně jen v místě pracoviště mimo bydliště, nepoužito)",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] } ]
+    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+  -- Zákon 589/1992 Sb. § 5 odst. 2 písm. b), § 15a: zákonné odstupné nečerpá roční maximum pojistného.
+  { key := "terminationPayment", who := .adult, name := "Daň z odstupného",
+    statute := "ZDP § 6 odst. 1; zákonné odstupné není vyměřovacím základem pojistného (589/1992 Sb. § 5 odst. 2 písm. b), § 15a; 592/1992 Sb. § 3 odst. 2 písm. b))",
+    taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := [

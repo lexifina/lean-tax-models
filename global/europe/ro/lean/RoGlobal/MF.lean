@@ -125,9 +125,18 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let d := s .dividend
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
+  let raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+    (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))
+  -- Cod fiscal art. 170(2)–(4)(d): retain each identified individual's paid domestic dividends.
+  let records := (arrField g.raw "incomes").toList.zip g.incomes
+  let paidTo (person : Nat) := isum (records.filterMap fun (source, income) =>
+    if income.kind == .dividend && !income.foreign && income.amount > 0 && income.person == person &&
+        (source.getObjValAs? Nat "person").toOption == some person then some income.amount else none)
+  let allocation := [paidTo 0, paidTo 1]
+  let raw := if d > 0 && c.adults.length == 2 && (g.year == 2025 || g.year == 2026) &&
+      allocation.sum > 0 && allocation.sum ≤ d then raw.setObjVal! "roPaidDividendsByAdult" (toJson allocation) else raw
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := raw }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
 

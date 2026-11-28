@@ -97,6 +97,17 @@ def fullYearResident (facts : Json) : Bool :=
   ["taxExempt", "consularExemption", "specialAssessment", "multipleEmployers",
     "spouseBusinessEmployment"].all (fun key => boolFact facts key false)
 
+/-- IB 1922 art. 7(1)(c): 'geen veranderingen zijn aangebracht' between purchase and sale.
+The aggregate gain must be declared private and unchanged; business or altered assets
+remain outside this settlement path. The same condition applies in 2025 and 2026. -/
+def privateUnchangedGains (g : CanonGlobal) : Bool :=
+  g.household.capitalGains == 0 ||
+  ((boolField g.raw "capitalGainsPrivateUnchanged" false ||
+    boolField g.household.raw "capitalGainsPrivateUnchanged" false) &&
+   [g.raw, g.household.raw].all (fun facts =>
+     boolFact facts "capitalGainsPrivateUnchanged" true &&
+     ["capitalGainsBusiness", "capitalGainsAssetChanged"].all (fun key => boolFact facts key false)))
+
 def settlementEligible (g : CanonGlobal) : Bool :=
   let h := g.household
   let capital := h.interest != 0 || h.dividends != 0 || h.rentalIncome != 0 ||
@@ -114,7 +125,7 @@ def settlementEligible (g : CanonGlobal) : Bool :=
   (arrField h.raw "adults").toList.all (fun facts => fullYearResident facts &&
     ["taxFreeReimbursement", "mortgageInterest", "lossesForward", "deductions",
       "pensionContributions", "charitable"].all (fun key => intField facts key == 0)) &&
-  h.charitable == 0 && h.pensionContributions == 0 && h.capitalGains == 0 &&
+  h.charitable == 0 && h.pensionContributions == 0 && privateUnchangedGains g && -- IB art. 7(1)(c).
   g.disposals.isEmpty &&
   ["interest", "dividends", "rentalIncome"].all (fun key =>
     ordinary ((g.raw.getObjValD "incomePayers").getObjValD key) &&
@@ -164,7 +175,7 @@ def settlementCharges (g : CanonGlobal) : List Charge :=
 
 def settlementNotes (g : CanonGlobal) : List String :=
   if !settlementEligible g then [] else
-  ["Resident annual income tax: ordinary net capital/business amounts are attributed per taxpayer; collection lines remain and annual assessments credit them, including refunds (IB 1922 arts. 4, 6, 34, 52d-52f). At or below the combined SRD 7,500 non-wage cutoff, no assessment or credit is made. The legacy PIT field remains the payroll projection."] ++
+  ["Resident annual income tax: ordinary net capital/business amounts are attributed per taxpayer; collection lines remain and annual assessments credit them, including refunds (IB 1922 arts. 4, 6, 34, 52d-52f). At or below the combined SRD 7,500 non-wage cutoff, no assessment or credit is made. Declared private gains on assets unchanged between purchase and sale do not enter the income base (IB art. 7(1)(c)); a nonzero capitalGains amount requires capitalGainsPrivateUnchanged=true, with business/altered assets excluded. The legacy PIT field remains the payroll projection."] ++
   (if g.household.adults.length == 2 &&
     (g.household.interest != 0 || g.household.dividends != 0 || g.household.rentalIncome != 0)
    then ["Unattributed two-adult household capital aggregates use equal ownership as the canonical convention; this is not a statutory marital split. Use incomes[].person for actual recipient attribution."] else [])

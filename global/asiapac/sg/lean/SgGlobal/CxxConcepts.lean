@@ -229,7 +229,8 @@ def nonResidentCharges (yr : String) (rs : Rules) (pit : List String â†’ Canon â
         if yr == "2026" then SgTax26.employerCpfTaxable c i employee
         else SgTax.employerCpfTaxable c i employee).getD 0
       let w := cashWages + employerCpf + max 0 ((optInt a ["housingTaxableBenefit"]).getD ((optInt a ["employerHousingValue"]).getD 0))
-        + max 0 ((optInt a ["employeeShareTaxableBenefit"]).getD 0)
+        -- ITA s.10(6): the raw taxable vested share gain is also employment income.
+        + max 0 ((optInt a ["employeeShareTaxableBenefit"]).getD ((optInt a ["employeeShareBenefit"]).getD 0))
       let cashRemoved := withWages c i (-cashWages)
       let as := arrField cashRemoved.raw "adults"
       let clearedRaw := cashRemoved.raw.setObjVal! "adults" (Json.arr (as.modify i fun j =>

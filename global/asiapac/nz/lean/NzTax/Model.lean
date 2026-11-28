@@ -137,7 +137,7 @@ structure PersonOut where
 /-- `ietcAllowed`: false when the family receives Working for Families, or the person receives NZ Super (modelled:
 pension income at age 65+), the IETC exclusions as IRD lists them (ss LC 13-LC 15; Special report p. 11: "main benefit, student allowance, New Zealand
 superannuation or veteran's pension or are eligible to receive Working for Families tax credits"). -/
-def person (p : Params) (y2024 : Bool) (x : PersonIn) (ietcAllowed : Bool) : PersonOut :=
+def person (p : Params) (year : Nat) (x : PersonIn) (ietcAllowed : Bool) : PersonOut :=
   -- ITA 2007 s CD 15(1)(a): include “an imputation credit attached to the dividend”.
   let ic := (nzd (x.dividends - x.unimputedDividends) * companyRate) / (BP - companyRate)
   let ni := nzd (x.wages + x.selfEmployment + x.pension + x.interest + x.rental + x.dividends) + ic
@@ -147,13 +147,15 @@ def person (p : Params) (y2024 : Bool) (x : PersonIn) (ietcAllowed : Bool) : Per
   -- credit period months" and "($520 - 0) x (11/12)". Current IRD guidance:
   -- "IETC is worked out on whole months". Source hashes/year/conditions in owners/NZ/FIXES.md.
   -- Keep the existing cents-down arithmetic; the report's printed $477.66 is inconsistent.
-  let ieFull := if y2024 then ietc2024 ni else ietc p ni
+  let ieFull := if year == 2024 then ietc2024 ni else ietc p ni
   let ie := if ietcAllowed then ieFull * clamp 0 12 (x.ietcEligibleMonths.getD 12) / 12 else 0
   let dc := min (nzd (pos x.gifts)) (pos ni) * donationNum / donationDen
+  -- Accident Compensation Act 2001 s 9(1): employee earnings are based on “PAYE income payments”.
+  let accEarnings := x.wages + (if year == 2025 || year == 2026 then pos x.selfEmployment else x.selfEmployment)
   { imputationCredit := ic, netIncome := ni, taxOnIncome := t, imputationUsed := icUsed,
     imputationExcess := ic - icUsed, ietc := ie, donationCredit := dc,
     incomeTax := t - icUsed - ie - dc,
-    acc := accLevy p (nzd (x.wages + x.selfEmployment)),
+    acc := accLevy p (nzd accEarnings),
     studentLoan := if x.studentLoan then studentLoan p ni else 0 }
 
 end NzTax

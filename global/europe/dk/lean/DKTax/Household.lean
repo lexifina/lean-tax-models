@@ -130,6 +130,7 @@ def ofCanonWith (oecdFlag : Bool) (c : Canon) : HH :=
       atpOwn := jInt j "atpOwn" atpDefault, atpEmployer := jInt j "atpEmployer" (2 * jInt j "atpOwn" atpDefault),
       groupLife := jInt j "groupLife",
       taxableCashGifts := jInt j "taxableCashGifts",
+      ordinaryHousingIncome := jInt j "ordinaryHousingIncome",
       ratepension := split c.pensionContributions i + jInt j "ratepension",
       interestIncome := split c.interest i + jInt j "interestIncome",
       interestExpense := jInt j "interestExpense",

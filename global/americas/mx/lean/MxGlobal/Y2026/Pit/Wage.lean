@@ -1,4 +1,5 @@
 import MxGlobal.Y2026.Pit.Params
+import MxTax.Wage
 
 -- Copied from the vendored 1.x `MxTax/Wage.lean` (namespace MxTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -34,6 +35,7 @@ structure WageIn where
   asimilado : Bool := false
   /-- tax year (2024 or 2025; tests round 2): `mxYear` -/
   yr : Int := 2025
+  imssCoverage : Option MxTax.EmployeeImssCoverage := none
   deriving Repr, Inhabited
 
 /-- The aguinaldo, centavos: `aguinaldoDays × W / 365`. -/
@@ -136,7 +138,11 @@ centavo on the year. OECD convention: the annual 2025 UMA (3 × 41,273.52) for t
 def imssOf (w : WageIn) : Imss :=
   let wC := cts (pos w.wages)
   let Y := mxYearAll w.yr
-  if w.asimilado || wC ≤ Y.salMin * 365 then {}
+  if w.asimilado || wC == 0 then {}
+  else if let some actual := MxTax.imssForCoverage w.imssCoverage w.yr Y.salMin Y.umaDailyPrev Y.umaDaily then
+    { excess := actual.excess, dinero := actual.dinero, pensionados := actual.pensionados,
+      invalidez := actual.invalidez, cesantia := actual.cesantia }
+  else if wC ≤ Y.salMin * 365 then {}
   else if w.imssOecd then
     let base := min wC (sbcCapUma * Y.umaAnnual)
     let ex := pos (base - excessUma * Y.umaAnnual)

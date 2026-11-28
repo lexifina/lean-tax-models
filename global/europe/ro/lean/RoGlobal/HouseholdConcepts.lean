@@ -456,10 +456,19 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Romania (Legea 227/2015 privind Codul fiscal, Titlul IV; HG nr. 1/2016 Normele metodologice) -/
 
+/-- Cod fiscal arts. 25(3)(l), 76(4)(ț), 142(s) pct. 1, 157(2), 220⁴(2): documented 50% employer expense treatment. -/
+private def mixedVehicleExempt (adult : Json) : Bool :=
+  let facts := (adult.getObjVal? "roVehicleExpense").toOption.getD Json.null
+  flag facts "employerOwned" && flag facts "mixedBusinessPrivateUse" &&
+    flag facts "massAtMost3500kg" && flag facts "seatsAtMostNineIncludingDriver" &&
+    (facts.getObjValAs? Nat "expenseDeductionPercent").toOption == some 50 &&
+    (facts.getObjValAs? Bool "fullDeductionException").toOption == some false
+
 def rules25 : List Rule := [
   { key := "companyCarListPrice", who := .adult, name := "Avantaj din folosirea în scop personal a vehiculului pus la dispoziție de angajator",
     statute := "Codul fiscal art. 76 alin. (3) lit. a); HG nr. 1/2016 Normele metodologice Titlul IV pct. 12 alin. (5) lit. a) (1,7 % din valoarea de intrare a vehiculului pentru fiecare lună = 20,4 % anual); Codul fiscal art. 139 alin. (1), art. 157 alin. (1), art. 220^4 alin. (1)",
-    taxable := fun a _ => bp (num a "companyCarListPrice") 2040, acts := [.add "wages" .income] },
+    taxable := fun adult _ => if mixedVehicleExempt adult then 0 else bp (num adult "companyCarListPrice") 2040,
+    acts := [.add "wages" .income] },
   { key := "childInvestmentIncome", who := .child, name := "Impozitul copilului pe dobânzi",
     statute := "Codul fiscal art. 59 alin. (1) lit. a) (contribuabili), art. 91 lit. b), art. 97 alin. (1) (impozit final de 10 % prin reținere la sursă pe veniturile din dobânzi)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

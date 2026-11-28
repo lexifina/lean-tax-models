@@ -89,7 +89,10 @@ def outWith (args : List String) (c : Canon) : Out :=
   let h := household c es em
   let taxable := sumInts (h.calcs.zip h.childUsed |>.map fun (k, u) => pos (k.room - min u k.room))
   Out.make c "BG" (if c.year = 2026 then "EUR" else "BGN") h.incomeTax (employeeSocial := h.employeeSocial) (benefits := h.allowance + h.grants)
-    (detail := [dLev "taxableIncome" taxable, dLev "sumOfAnnualBases" (sumInts (h.calcs.map (·.sumBases))),
+    (detail := (if h.calcs.any (fun person => person.seSocial > 0) then
+      [("selfInsuredByAdult", toJson (h.calcs.map fun person => Json.mkObj
+        [dLev "base" person.seBaseV, dLev "contribution" person.seSocial]))] else []) ++
+      [dLev "taxableIncome" taxable, dLev "sumOfAnnualBases" (sumInts (h.calcs.map (·.sumBases))),
       dLev "childRelief" (sumInts h.childUsed), dLev "pitAnnual" (sumInts h.pits),
       dLev "dividendFinalTax" h.dividendTax,
       dLev "employeeContributions" (sumInts (h.calcs.map (·.eeSocial))),

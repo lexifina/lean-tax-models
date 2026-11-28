@@ -189,7 +189,16 @@ def out (c : Canon) : Out :=
   -- "remuneration in money"; "Benefit in kind" is not a wage payment.
   -- Held official CPF page SHA256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db,
   --; held ITA SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
-  let shareBenefit (i : Nat) : Int := pos (srsField i "employeeShareTaxableBenefit")
+  -- ITA 1947 s.10(6): employment-share gains "deemed to be income chargeable to
+  -- tax under subsection (1)(b)". Held SSO 1-14 Nov 2024, applies to 2025/2026;
+  -- https://sso.agc.gov.sg/Act/ITA1947, SHA256
+  -- 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  -- employeeShareBenefit supplies the already-valued taxable vested noncash gain;
+  -- valuation, grant date and restriction expiry are input facts, not inferred here.
+  -- CPF wages remain cash remuneration; an explicit derived amount takes precedence.
+  let shareBenefit (i : Nat) : Int := pos (intField
+    ((arrField c.raw "adults").getD i Lean.Json.null) "employeeShareTaxableBenefit"
+    (srsField i "employeeShareBenefit"))
   -- ITA 1947 s. 10(1)(e): "any pension, charge or annuity" is income.
   -- s. 13(1)(j),(ja),(x) exempts CPF sums, qualifying approved-fund pre-1993
   -- portions, and resident government pensions; the exception facts are inputs.

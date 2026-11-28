@@ -49,13 +49,23 @@ private def isolatedTermination (year : Int) (args : List String) (home : Json) 
     (home.setObjVal! "adults" (.arr #[paid]), if eligible then 100 * max 0 (payment - allowance) else 0)
   | _ => unchanged
 
+private def ordinaryEmploymentPerson (person : Json) : Json :=
+  let adjusted := (HouseholdConcepts.ordinaryCarWages? person).getD person
+  let benefit := Cover.num person "employeeShareBenefit"
+  -- EStG §19(1) Nr.1; SGB IV §14(1): regularly earned, currently taxable shares are remuneration.
+  if benefit > 0 && (!Cover.has person "employeeShareRegular" || Cover.flag person "employeeShareRegular") &&
+      neutralOutside person ["id", "age", "wages", "employeeShareBenefit", "employeeShareRegular",
+        "carListPrice", "companyCarListPrice", "carFuelType", "carCommuteKm", "carEmployeeContribution"] then
+    Cover.addI (Cover.setI adjusted "employeeShareBenefit" 0) "wages" benefit
+  else adjusted
+
 private def annualAssessment (args : List String) (j : Json) : Json :=
   let year := (_root_.parseHousehold j).year
   let effective := CapitalElection.argsFor year.toNat args
   -- EStG §§8(2),6(1) Nr.4; SGB IV §14(1): ordinary private-use remuneration enters wages once.
   let j := if year == 2025 || year == 2026 then
     match j.getObjValD "adults" with
-    | .arr persons => j.setObjVal! "adults" (.arr (persons.map fun person => (HouseholdConcepts.ordinaryCarWages? person).getD person))
+    | .arr persons => j.setObjVal! "adults" (.arr (persons.map ordinaryEmploymentPerson))
     | _ => j
     else j
   let opts := deOpts effective

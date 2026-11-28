@@ -101,7 +101,10 @@ def outWithJune (args : List String) (c : Canon) (implicitJune : Bool) : Out :=
   let h := household c es em compareAllowance
   let taxable := sumInts (h.calcs.zip h.childUsed |>.map fun (k, u) => pos (k.room - min u k.room))
   Out.make c "BG" "BGN" h.incomeTax (employeeSocial := h.employeeSocial) (benefits := h.allowance + h.grants)
-    (detail := [dLev "taxableIncome" taxable, dLev "sumOfAnnualBases" (sumInts (h.calcs.map (·.sumBases))),
+    (detail := (if h.calcs.any (fun person => person.seSocial > 0) then
+      [("selfInsuredByAdult", toJson (h.calcs.map fun person => Json.mkObj
+        [dLev "base" person.seBaseV, dLev "contribution" person.seSocial]))] else []) ++
+      [dLev "taxableIncome" taxable, dLev "sumOfAnnualBases" (sumInts (h.calcs.map (·.sumBases))),
       dLev "childRelief" (sumInts h.childUsed), dLev "pitAnnual" (sumInts h.pits),
       dLev "dividendFinalTax" h.dividendTax,
       dLev "employeeContributions" (sumInts (h.calcs.map (·.eeSocial))),

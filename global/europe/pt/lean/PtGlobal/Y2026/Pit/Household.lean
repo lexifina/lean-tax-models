@@ -33,6 +33,7 @@ structure Person where
   shareDiscount : Int := 0
   pensionEmployeeDue : Option Int := none
   exemptIndependent : Bool := false
+  parallelServicesDue : Option Int := none
   selfEmp : Int := 0
   otherServiceReceipts : Int := 0
   accountingProfit : Int := 0
@@ -94,7 +95,7 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let independentDue := ssIndependent p.selfEmp y
   let receiptsDue := if y.year == 2026 && p.independentFullYearDue then
     max independentDue (12 * eur 20) else independentDue  -- CRC art. 163(2), (8): “inferior a € 20,00”; gov.pt 2026: “20€ por mês”.
-  let ssB := if p.exemptIndependent then 0 else match p.accountingAssessmentPriorProfit with
+  let ssB := if p.exemptIndependent then 0 else if let some due := p.parallelServicesDue then due else match p.accountingAssessmentPriorProfit with
     | some priorProfit => if (y.year == 2025 || y.year == 2026) && p.independentFullYearDue then ssAccounting priorProfit y
       else receiptsDue
     | none => receiptsDue
