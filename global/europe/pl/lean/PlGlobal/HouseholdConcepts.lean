@@ -396,17 +396,30 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
-/-- PPK Act art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427;
+/- PPK Act art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427;
 Dz.U. 2026 poz. 192): employer payments are at most 1.5% plus 2.5% of
 qualifying pension-insurance remuneration, before the annual social ceiling.
 The input gives a PPK payment but does not identify the treatment of an excess. -/
+/-- PPK Act art. 2 ust. 1 pkt 40 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192):
+remuneration includes the stated employment benefits assessed for pension insurance.
+PIT art. 12 ust. 2a pkt 1-2 (Dz.U. 2025 poz. 163; Dz.U. 2026 poz. 592):
+“250 zł miesięcznie” for a car up to 60 kW or electric/hydrogen, “400 zł miesięcznie”
+for other cars; the scalar company-car input represents twelve whole months. -/
+def ppkStatedRemuneration (a : Json) : Int :=
+  let car := if has a "companyCarListPrice" then
+    if str a "carFuelType" == "electric" || str a "carFuelType" == "hydrogen"
+      || (has a "companyCarEnginePowerKw" && num a "companyCarEnginePowerKw" ≤ 60)
+      || (has a "companyCarEngineKw" && num a "companyCarEngineKw" ≤ 60) then 3000 else 4800
+    else 0
+  pos (num a "wages") + pos (num a "employerHousingValue") +
+    (if flag a "employeeShareScheme" then 0 else pos (num a "employeeShareBenefit")) + car
+
 def ppkScopeNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   if (arr (hhJ g) "adults").any (fun a =>
       let payment := pos (num a "employerPensionContribution")
-      let statedWages := pos (num a "wages")
-      payment > 0 && payment * 25 > statedWages) then
-    ["PPK art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192): employerPensionContribution exceeds 4% of stated wages. Confirm full qualifying remuneration and classify any excess; treatment of the excess is not modelled."]
+      payment > 0 && !has a "companyCar" && payment * 25 > ppkStatedRemuneration a) then
+    ["PPK art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192): employerPensionContribution exceeds 4% of stated assessable employment remuneration. Confirm full qualifying remuneration and classify any excess; treatment of the excess is not modelled."]
   else []
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
