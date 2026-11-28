@@ -132,16 +132,7 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
 /-- Ordinary inheritance: 상속세 및 증여세법 제25조 제2항 (2025 법률 제20777호 lsiSeq=269799, 2026 법률 제21065호 lsiSeq=276123):
 "과세표준이 50만원 미만이면 상속세를 부과하지 아니한다." Strict threshold: base < 500,000 KRW -> 0; base >= 500,000 KRW -> ordinary tax. -/
 def ordinaryInhCharges (g : CanonGlobal) : List Charge :=
-  let transfers := g.transfers.filter (·.kind == .inheritance)
-  -- Act14(1)(2), Decree9(2)(1), 2025/2026: "그 금액이 500만원 미만인 경우에는 500만원으로".
-  -- Ordinary resident estate, sole acquirer: the input value is the estate before funeral costs.
-  -- Explicit decedentNonResident disables this resident-death deduction; additional costs need facts.
-  -- Dated official texts, URLs and full hashes: jobs/ownkr/INHERITANCE_FIX.md.
-  let minimumFuneral := if (g.year == 2025 || g.year == 2026) && transfers.length == 1 &&
-      !boolField g.raw "decedentNonResident" then 5000000 else 0
-  let estateTax := { inh with classes := inh.classes.map fun cls =>
-      { cls with allowance := cls.allowance + minimumFuneral } }
-  (estateTax.charges transfers "상증법 arts. 14(1)(2), 19, 21, 26; 시행령 art. 9(2)(1)").map fun c =>
+  (inh.charges (g.transfers.filter (·.kind == .inheritance)) "상증법 arts. 19, 21, 26").map fun c =>
     if c.relieved < 500000 && c.gross > 0 then
       { c with
         gross := 0,
