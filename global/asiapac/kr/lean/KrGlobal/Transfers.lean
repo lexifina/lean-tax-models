@@ -24,8 +24,10 @@ def rates : Schedule := Schedule.ofList [(0, 1000), (100000000, 2000), (50000000
 def inh : InheritanceTax :=
   { name := "상속세", exemptRelations := [.charity], classOf := fun r => if r == .spouse then 1 else 0,
     classes := [{ allowance := 500000000, sched := rates }, { allowance := 3500000000, sched := rates }] }
+/-- Act47(2), dated2025/2026: "해당 증여일 전 10년 이내 ... 1천만원 이상".
+Kernel priorWithin uses y < lookbackYears; 11 includes supplied integer yearsBefore=10. -/
 def gift : InheritanceTax :=
-  { name := "증여세", exemptRelations := [.charity], lookbackYears := 10,
+  { name := "증여세", exemptRelations := [.charity], lookbackYears := 11,
     classOf := fun r => match r with | .spouse => 0 | .child | .grandchild | .parent => 1 | .unrelated => 3 | _ => 2,
     classes := [{ allowance := 600000000, sched := rates }, { allowance := 50000000, sched := rates },
                 { allowance := 10000000, sched := rates }, { allowance := 0, sched := rates }] }
@@ -102,13 +104,16 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
       (match g.household.adults[t.person]? with
         | some a => a.age == t.recipientAge
         | none => false)
-    -- 상속세 및 증여세법 제47조 제2항: 해당 증여일 전 10년 이내의 증여만 합산 (yearsBefore > 10은 미합산).
-    let noPriorIn10y := t.prior.all (fun p => p.2 > 10)
+    -- Act47(2), BOTH2025/2026: "10년 이내 ... 1천만원 이상인 경우에는 ... 가산한다".
+    -- Prior records belong to the same donor; excluded gift categories are not represented.
+    let eligiblePrior := t.prior.filter (fun p => p.2 ≤ 10)
+    let t := { t with prior := if isum (eligiblePrior.map Prod.fst) ≥ 10000000 then eligiblePrior else [] }
+    let noPriorIn10y := t.prior.isEmpty
     let minor := noPriorIn10y && (t.relation == .child || t.relation == .grandchild) &&
       t.recipientAge < 19 && !marriedAdult && !boolField raw "giftRecipientMarried" &&
       strField raw "giftRecipientMinorStatus" != "adult"
     let it := if minor then { gift with extraAllowance := fun _ => -30000000 } else gift
-    (it.charges [t] "상증법 arts. 53, 56").map fun c =>
+    (it.charges [t] "상증법 arts. 47(2), 53, 56, 58; 2025/2026: 10년 이내, 1천만원 이상").map fun c =>
       let c := { c with event := s!"gift {i + 1}" }
       let c := if minor then { c with statute := c.statute ++ "; 제53조 제2호: minor ascendant-gift deduction 2천만원; 민법 제4조ㆍ제826조의2" } else c
       let c := if c.relieved < 500000 && c.gross > 0 then
