@@ -8,7 +8,7 @@ import TaxKernel.Global2
 Honduras, Ley del Impuesto sobre la Renta (Decreto 25 of 1963) as reformed by Decreto 17-2010 (held OCR text `sar_decreto17-2010.txt`).
 
 * Household `dividends`: 10 % withheld on dividends and other profit distributions to natural or legal persons, single and definitive.
-* Household `interest`: 10 % withheld on interest received by natural persons, single and definitive.
+* Household `interest`: Decreto 110-93 arts. 9-12 governs specified instruments and savings-account conditions; current article 12 and instrument/balance facts remain unpriced.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -73,12 +73,26 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/- Decreto 110-93, Ley de Simplificación de la Administración Tributaria,
+TSC official copy modified 16 Aug 2012, arts. 9-12; SHA256
+9cca8ae77f84987dfce87b1b0e7e9ad950515c59a919cfa039ba291c4ed0fa14.
+Art. 9: "títulos valores ... sector privado no bancario ... operaciones bursátiles"
+and "depósitos en cuentas de ahorros ... instituciones financieras autorizadas",
+"tarifa del diez por ciento (10%) ... total de dichas rentas".
+Art. 11 excludes interest actually taxed under art. 9 from other income; art. 12
+has an average-savings-balance exception and an art. 22 cross-reference.
+Generic interest supplies neither instrument nor average-account-balance facts.
+The original amount/rule is not carried to 2025/2026 without the current art. 12.
+Official URL and version limits: owners/HN/FIXES.md. -/
+def interestAmount (g : CanonGlobal) : Int :=
+  pos (g.household.interest + isum ((g.incomes.filter (·.kind == .interest)).map (·.amount)))
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "Impuesto sobre dividendos (10 %, único y definitivo)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Ley ISR art. 5 as reformed by Decreto 17-2010 (10 %)")] else []) else [])
-  ++ (if true then (let x := h.interest + isum ((g.incomes.filter (·.kind == .interest)).map (·.amount)); if 0 < x then [charge .pit "Impuesto sobre intereses (10 %, único y definitivo)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household interest") (statute := "Ley ISR art. 9 as reformed by Decreto 17-2010 (10 %)")] else []) else [])
+  -- Decreto 110-93 arts. 9-12: qualifying interest treatment remains unpriced.
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -88,7 +102,12 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [family m],
+    unsupported := fun args g => m.unsupported args g ++
+      (if !g.companyOnly && interestAmount g > 0 then
+        ["1100 household interest: treatment unpriced under Decreto 110-93 arts. 9-12, Ley de Simplificación de la Administración Tributaria. Covered instrument, authorised institution, annual average savings balances and the current art. 12 are not established; a gross 10% charge is not reported as final."]
+       else []) }
 
 -- base: HnGlobal.dated
 def before : DatedModel := HnGlobal.dated

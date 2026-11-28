@@ -40,6 +40,40 @@ def irfYear (rent : Int) : Int :=
     if r ≤ rentMonthlyExemption then 0 else
     divR .down (irfMonthly.ticks (r - r * rentAbat / BP)) BP)
 
+/-! Ordinary IBICA: CGI 2026 arts. 1, 2 and 13, national Burkina Faso.
+Official October 2026 v2: https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf
+Held, SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
+Input bfIbicaTaxableProfit is the verified ordinary IBICA taxable profit after income,
+territorial, person, regime and exemption qualification; generic selfEmployment is not
+such a qualification. Gross annual IBICA only: credits, MFP settlement and special reductions
+remain outside this calculation. Known CME turnover below 15m requires an effective RSI
+option before this ordinary calculation. Both year keys share the routine; 2026 read,
+2025 fixed figures carried from 2026 and scored unread for independent 2025 evidence.
+-/
+def ibicaYear (profit : Int) : Int :=
+  -- Art. 13: "bénéfice imposable, arrondi aux mille (1.000) francs CFA inférieurs".
+  let base := pos profit / 1000 * 1000
+  divR .down
+    (min base 500000 * 1000 + -- "de 0 à 500.000 francs CFA : 10 %".
+     min (pos (base - 500000)) 500000 * 2000 + -- "de 501.000 à 1.000.000 ... : 20 %".
+     pos (base - 1000000) * 2750) BP -- "plus de 1.000.000 ... : 27,5 %".
+
+#guard ibicaYear 1816406 == 374400 -- Sent ordinary taxable-profit case; CGI art. 13.
+
+private def ibicaPerson (a : Lean.Json) : Int :=
+  let profit := ((a.getObjValAs? Int "bfIbicaTaxableProfit").toOption).getD 0
+  let turnover := (a.getObjValAs? Int "bfCmeAnnualTurnover").toOption
+  -- Art. 533: ordinary CME below "quinze millions (15.000.000)"; art. 535 effective RSI option.
+  let knownCme : Bool := match turnover with
+    | some t => t >= 0 && t < 15000000
+    | none => false
+  let rsi := ((a.getObjValAs? Bool "bfCmeRsiOption").toOption).getD false
+  if knownCme && !rsi then 0 else ibicaYear profit
+
+private def ibicaHousehold (c : Canon) : Int :=
+  let people := ((c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
+  sumInts ((people.take c.adults.length).map ibicaPerson)
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let abat := if (c.str? "bfCategory").getD "" == "superior" then abatSuperior else abatOrdinary
@@ -52,6 +86,7 @@ def out (c : Canon) : Out :=
     if w ≤ 0 then 0 else iutsYear abat (min 4 (if i == idxTop then kids + spouseCharge else 0)) w)
   let irf := irfYear c.rentalIncome
   let ircm := divR .down (pos c.interest * bankInterestRate + pos c.dividends * dividendRate) BP
+  let ibica := ibicaHousehold c
   let soc := sumInts (ws.map fun w => sumInts (months.map fun m => cnssMonth (monthOf w m)))
   let unsup :=
     ["IUTS/IRF: CGI 2024/2026 arts. 111-113, 122(4), 125-126 read; LF 2025/LFR 2025 tax-amendment sections reviewed; other regimes and exceptions remain incomplete",
@@ -62,10 +97,10 @@ def out (c : Canon) : Out :=
      -- National salaried-worker RAMU, art. 4: gross remuneration excluding expense reimbursements; target-year commencement and insured scope unread for 2025/2026, so no charge is wired.
      "employeeSocial: RAMU employee component not modelled; décret 2024-0345 art. 5 allocates 2,5 % to the employee and 2,5 % to the employer; commencement, collection and insured scope for 2025/2026 not verified"] ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: global CME forfait zone A requires explicit per-person receipts and legal qualification (CGI arts. 533-2/534/535/536); BIC/BNC and other CME regimes not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: global CME forfait zone A requires explicit per-person receipts and legal qualification (CGI arts. 533-2/534/535/536); ordinary IBICA uses per-person bfIbicaTaxableProfit (verified ordinary taxable base); BNC and other CME regimes not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: civil and military pensions exempt (art. 106 3)); other pensions treated the same (reading)"] else [])
-  Out.make c "BF" "XOF" (iuts + irf + ircm) (employeeSocial := soc)
-    (detail := [Out.d "iuts" iuts, Out.d "irf" irf, Out.d "ircm" ircm,
+  Out.make c "BF" "XOF" (iuts + irf + ircm + ibica) (employeeSocial := soc)
+    (detail := [Out.d "iuts" iuts, Out.d "irf" irf, Out.d "ircm" ircm, Out.d "ibica" ibica,
                 Out.d "taxableIncome" (sumInts (ws.map fun w => sumInts (months.map fun m => netMonth abat (monthOf w m)))),
                 Out.dStr "note" "CGI 2024/2026 arts. 111-113 IUTS, 122(4)/125-126 IRF; art. 140 IRCM (bank-deposit reading); CNSS decree 2023-0129/order 2022-067, later target-year revisions unverified"])
     (unsupported := unsup)

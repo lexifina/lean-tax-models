@@ -243,15 +243,31 @@ def unpricedSocialOut (g : CanonGlobal) (w : LineWhen) (o : OutGlobal) : OutGlob
         "2200 IHSS employer contribution: statutory liability continues in 2026; amount unpriced pending the board ceiling under Decreto 48-2024 arts. 1-2."] }
   else o
 
+/- Decreto 110-93 arts. 9-12: a missing savings/instrument rule is an unpriced
+component, not an exemption. The original TSC text and current-version limit
+are recorded in MF.interestAmount and owners/HN/FIXES.md. -/
+def unpricedInterestOut (g : CanonGlobal) (o : OutGlobal) : OutGlobal :=
+  if !g.companyOnly && HnGlobal.MF.interestAmount g > 0 then
+    { o with
+      pit := o.pit.setObjVal! "detail" ((o.pit.getObjValD "detail").setObjVal!
+        "interestStatus" (Lean.Json.str "unpriced")),
+      charges := o.charges.filter (fun ch => !(ch.oecd == .pit && ch.due == 0)),
+      covered := o.covered.filter (fun k => k != .pit),
+      notes := o.notes ++ ["1100 total is incomplete: household interest treatment is unpriced under Decreto 110-93 arts. 9-12 pending the current savings rule and instrument/balance facts. Priced ordinary income charges remain included."] }
+  else o
+
 def statusYearsLine (dm : DatedModel) (args : List String) (lawDate : Option String)
     (line : String) : String :=
   gLine (fun g =>
     let w := lineWhen lawDate g
-    if w.year != 2026 then yearsLine dm.base dm.forYear args lawDate line
+    if w.year != 2026 && !(w.year == 2025 && !g.companyOnly && HnGlobal.MF.interestAmount g > 0)
+      then yearsLine dm.base dm.forYear args lawDate line
     else
       let applied := w.apply g
-      let o := datedOut dm.base dm.forYear args applied w
-      Lean.Json.compress (datedJson (unpricedSocialOut applied w o) w dm.forYear)) line
+      let o := if w.is2025 then dm.base.computeGlobal args g
+        else datedOut dm.base dm.forYear args applied w
+      let adjusted := unpricedInterestOut applied (unpricedSocialOut applied w o)
+      Lean.Json.compress (if w.is2025 then adjusted.toJson else datedJson adjusted w dm.forYear)) line
 
 -- This owner overlay is applied after the generated model for each rule year.
 end HnGlobal.Owner2026
