@@ -527,14 +527,23 @@ private def privatePensionDeposit (minimumG : Int) (adult : Json) (index : Nat) 
     some (Json.mkObj [("adult", toJson (index + 1)), ("pensionableWages", toJson wages),
       ("grossDeposit", Json.num ⟨wages * 2, 2⟩)])
 
-private def employerPensionContributionStatus (adult : Json) (index : Nat) : Option Json := do
+private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (index : Nat) : Option Json := do
   let contribution ← (adult.getObjValAs? Int "employerPensionContribution").toOption
-  if contribution <= 0 || num adult "wages" != 0 then none else
-    let verified := flag adult "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
-    some (Json.mkObj [("adult", toJson (index + 1)), ("reportedContribution", toJson contribution),
-      ("ordinaryHybridPlanStatus", toJson (if verified then
-        "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished")),
-      ("statute", toJson "Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1) og (2)")])
+  if contribution <= 0 then none else
+    let wages := num adult "wages"
+    let verifiedOrdinary := flag adult "noVerifiedOrdinaryCurrentHybridSaving" &&
+      (adult.getObjValAs? Int "wages").toOption == some wages
+    let fields := [("adult", toJson (index + 1)), ("reportedContribution", toJson contribution),
+      ("statute", toJson "Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1) og (2)")]
+    if wages == 0 then
+      let verified := verifiedOrdinary || flag adult "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
+      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson (if verified then
+        "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished"))]))
+    else if verifiedOrdinary && minimumG > 0 && wages > 0 && 10 * wages <= 71 * minimumG &&
+        100 * contribution > 7 * wages then
+      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson "exceedsOrdinaryAnnualContributionLimit"),
+        ("pensionableWages", toJson wages), ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * wages, 2⟩)]))
+    else none
 
 private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
   let minimumG : Int := if m.year == "2025" then 124028 else if m.year == "2026" then 130160 else 0
@@ -544,7 +553,7 @@ private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
       let deposits := indexedAdults.filterMap fun (adult, index) =>
         privatePensionDeposit minimumG adult index
       let statuses := indexedAdults.filterMap fun (adult, index) =>
-        employerPensionContributionStatus adult index
+        employerPensionContributionStatus minimumG adult index
       if deposits.isEmpty && statuses.isEmpty then line else
         match line.getObjVal? "detail" with
         | .ok (.obj detail) =>
