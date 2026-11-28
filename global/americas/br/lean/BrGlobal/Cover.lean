@@ -969,8 +969,61 @@ def irpfmNotes (y : Nat) (g : CanonGlobal) : List String :=
         some s!"2026 brIrpfmAnnual dividend {i + 1}: Lei 9.250 art. 16-B reducer not granted without § 4º corporate financial statements or § 6º simplified non-lucro-real profit records"
       else none
 
-def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel) (inssOf : Int → Int := BrTax.inssAnnual) : GlobalModel :=
-  { m with families := m.families.map wrapFam ++ families pitOf y inssOf,
+/-- RIR/2018 arts. 42 and 689; RFB IRPF2026 Q207/Q077 (2026-04-23):
+"Os rendimentos produzidos pelo imóvel, fruto de locação, devem ser declarados em nome
+ do(s) proprietário(s) ou usufrutuário(s)"; each spouse includes "o total dos rendimentos
+ próprios e 50% dos rendimentos produzidos pelos bens comuns". The ownership rule is
+unchanged in 2025/2026; `declOf` and `inssOf` select that year's existing calculation.
+Official PDF: https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/dirpf/p-r-irpf-2026-v1-00-2026-04-23.pdf
+SHA-256 f3740385c07fa4dc52f8614d009dd5bd038fbeb8bd935f89da4e9bc26ed2a3b0. -/
+def annualWithRentShares (declOf : Int → Int → Nat → Int × Bool)
+    (inssOf : Int → Int) (c : Canon) (rent0 rent1 : Int) : Int :=
+  let a0 := c.adult1
+  let tax0 := fun n => (declOf (BrTax.taxable a0 rent0) (inssOf a0.wages) n).1
+  match c.adult2? with
+  | none => BrTax.toReais (tax0 c.nChildren)
+  | some a1 =>
+    let tax1 := fun n => (declOf (BrTax.taxable a1 rent1) (inssOf a1.wages) n).1
+    BrTax.toReais (min (tax0 c.nChildren + tax1 0) (tax0 0 + tax1 c.nChildren))
+
+/-- Explicit domestic `incomes[].person` identifies the rental owner. Unattributed legacy
+household rent retains its common-property convention; other capital categories are unchanged. -/
+def rentalOwnerFamily (pitOf : List String → Canon → Int)
+    (declOf : Int → Int → Nat → Int × Bool) (inssOf : Int → Int) (f : Family) : Family :=
+  if f.name != "1100 capital income and gains stacked on the 1.x model" then f else
+  { f with run := fun args g previous =>
+      if g.entity == .company || g.household.adults.length > 2 then f.run args g previous else
+      let raw := arr (g.raw.getObjValD "incomes")
+      let owned := g.incomes.zipIdx.filterMap fun (inc, i) =>
+        if inc.kind != .rent || inc.foreign then none else
+        match (raw.getD i Json.null).getObjVal? "person" with
+        | .ok v => match v.getNat? with
+          | .ok n => if n < g.household.adults.length && n < 2 && n == inc.person
+              then some (n, inc.amount) else none
+          | .error _ => none
+        | .error _ => none
+      if owned.isEmpty then f.run args g previous else
+      let addition := routedAdd g
+      let c := addToRaw g.household addition
+      let couple := c.adult2?.isSome
+      let shared := c.rentalIncome - isum (owned.map (·.2))
+      let r0 := (if couple then half1 shared else shared) +
+        isum ((owned.filter (fun x => x.1 == 0)).map (·.2))
+      let r1 := half2 shared + isum ((owned.filter (fun x => x.1 == 1)).map (·.2))
+      let pooled0 := if couple then half1 c.rentalIncome else c.rentalIncome
+      let delta := annualWithRentShares declOf inssOf c r0 r1 -
+        annualWithRentShares declOf inssOf c pooled0 (half2 c.rentalIncome)
+      if delta == 0 then f.run args g previous else
+      let amount := addition.capitalGains + addition.interest + addition.dividends + addition.rentalIncome
+      let tax := stackedTax (pitOf args) g.household addition + delta
+      [charge .pit "Income tax on additional capital income and gains (1.x model, stacked)" amount id
+        (fun _ => tax) (event := "capital income")
+        (statute := "RIR/2018 arts. 42, 689; RFB IRPF2026 Q207/Q077: explicit rental ownership; Lei 9.250 arts. 8, 10 and 11-A, year-specific annual assessment")] }
+
+def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel)
+    (inssOf : Int → Int := BrTax.inssAnnual)
+    (declOf : Int → Int → Nat → Int × Bool := BrTax.decl) : GlobalModel :=
+  { m with families := m.families.map (fun f => wrapFam (rentalOwnerFamily pitOf declOf inssOf f)) ++ families pitOf y inssOf,
            unsupported := fun a g => m.unsupported a g ++ unsupported g ++ dividendRecordNotes y g ++ dividendMonthNotes y g ++ irpfmNotes y g ++ jurosUnsupported y g ++ financialEmployerUnsupported g ++ stockMonthUnsupported y g }
 
 /-! ## Checks -/

@@ -1,4 +1,5 @@
 import ITTax.Params
+import ITTax.HomeLoan
 
 /-!
 # IRPEF for one taxpayer: TUIR artt. 10-13, 16-ter; L. 207/2024 cc. 4-6; DL 3/2020 art. 1
@@ -133,6 +134,7 @@ structure Person where
   inboundExemptEmployment : Int := 0
   pensionContrib : Int := 0
   charity : Int := 0
+  principalHomeInterest : Int := 0
   spouseDependent : Bool := false
   comparisonOldestEligible : Option Bool := none
   kids2129Share : Int := 0  -- percent of the art. 12 c) detrazione this parent takes (0, 50, 100)
@@ -196,7 +198,8 @@ def Person.irpef (p : Person) : Irpef :=
   let elig := min (pos p.charity) charityCap
   let elig := if ceil < 0 then elig else min elig ceil
   let dc := divR .halfUp (elig * charityRate) BP
-  let netta := pos (l - (d13 + d12 + ul + dc))
+  let home := ITTax.HomeLoan.creditCents y rr p.principalHomeInterest
+  let netta := pos (l - (d13 + d12 + ul + dc + home)) -- TUIR art. 11(3): «fino alla concorrenza del suo ammontare».
   let ti := trattIntegrativo rr rld l d12 y
   let cs := if y ≥ 2025 then cuneoSomma rr rld p.inboundExemptEmployment else 0
   { rld, redditoComplessivo := rc, redditoRif := rr, oneriDeducibili := ded, imponibile := imp, lorda := l, d13,

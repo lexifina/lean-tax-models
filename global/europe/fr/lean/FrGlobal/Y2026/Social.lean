@@ -7,7 +7,7 @@ import FrGlobal.Social
 famille), PASS 2026 48 060 € (arrêté du 22.12.2025, errata fr pit):
 * maladie 13 % and allocations familiales 5,25 % on all pay: the taux réduits (CSS L. 241-2-1, L. 241-6-1) are gone
   from 2026, folded into the RGDU (D. 242-3; D. 241-3-1 as written by décret 2025-887) (A);
-* CSA 0,3 % (CASF L. 14-10-4), vieillesse plafonnée 8,55 % within the PASS 2026, déplafonnée 2,11 % (D. 242-4) (A);
+* CSA 0,3 % (CSS L. 137-40), vieillesse plafonnée 8,55 % within the PASS 2026, déplafonnée 2,11 % (D. 242-4) (A);
 * RGDU, CSS L. 241-13 and D. 241-7 (décret 2025-887): C = Tmin + Tdelta × [(1/2) × (3 × SMIC annuel / rémunération
   annuelle brute − 1)]^P, Tmin 0,0200, Tdelta 0,3781 (FNAL 0,10 %, < 50 salariés) or 0,3821 (FNAL 0,50 %), P 1,75,
   rounded to 4 decimals, at most Tmin + Tdelta, nil from 3 SMIC; SMIC annuel retenu for all of 2026 = 1 820 × 12,02 =
@@ -107,7 +107,7 @@ def cet26 (w : Int) : Int := if w > pss26 then min w (8 * pss26) * 21 / 10000 el
 def contribs26 : List (String × (Int → Int) × Oecd × String) :=
   [("Assurance maladie, maternité, invalidité, décès (part patronale)", maladie26, .sscEmployer, "CSS art. D. 242-3: 13 % on all pay; taux réduit of L. 241-2-1 gone from 2026 (folded into the RGDU)"),
    ("Allocations familiales (part patronale)", famille26, .sscEmployer, "CSS art. D. 241-3-1 (décret 2025-887, periods from 1.1.2026): 5,25 % on all pay; L. 241-6-1 gone"),
-   ("Contribution solidarité autonomie", frCsa, .sscEmployer, "CASF art. L. 14-10-4: 0,3 % (unchanged 2026)"),
+   ("Contribution solidarité autonomie", frCsa, .sscEmployer, "CSS art. L. 137-40: 0,3 %; employer health-contribution base (2026)"),
    ("Assurance vieillesse plafonnée (part patronale)", viePlaf26, .sscEmployer, "CSS art. D. 242-4: 8,55 % within the PASS 2026 (48 060 €)"),
    ("Assurance vieillesse déplafonnée (part patronale)", vieDeplaf26, .sscEmployer, "CSS art. D. 242-4: 2,11 % on all pay (2026)"),
    ("Assurance chômage", chomage26, .sscEmployer, "Convention d'assurance chômage: 4 % (from 1 May 2025, all of 2026), limit 4 plafonds (CLEISS au 1er janvier 2026, PASS 48 060)"),
@@ -135,7 +135,7 @@ def trainingStatute26 (nm st : String) : String :=
 /-- CSS L. 133-10 (standing text from 2015-01-01): "arrondi à l'euro le plus
 proche", with "0,50 ... comptée pour 1". CLEISS, au 1er janvier 2026, reads
 CSA "0,3% ... totalité du salaire", old age "8,55% ... 4 005 €" monthly and
-"2,11% ... totalité du salaire" (CSS D. 242-4; CASF L. 14-10-4).
+"2,11% ... totalité du salaire" (CSS D. 242-4; CSA: CSS L. 137-40).
 CNAV circular 2026-01 confirms the annual ceiling 48 060 EUR.
 For 2026, CSS D. 242-3: "13 % ... sur la totalité des rémunérations";
 D. 241-3-1: "5,25 %", for activity periods from "1er janvier 2026".

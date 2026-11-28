@@ -76,6 +76,7 @@ inductive Act where
   | add (field : String) (heads : Heads)
   | businessSocial (ordinary : Bool)
   | employerPensionIncome
+  | principalHomeInterest
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -138,6 +139,12 @@ def sumOf (cs : List Charge) (o : Oecd) (b : Bearer) (l : Level) : Int :=
   isum ((cs.filter (fun c => c.oecd == o && c.bearer == b && c.level == l)).map (·.due))
 
 def pitOf (cs : List Charge) : Int := isum ((cs.filter (fun c => c.oecd == .pit)).map (·.due))
+
+def personalCreditRoom (model : GlobalModel) (args : List String) (household : Canon) (index : Nat) : Int :=
+  let details := (model.pit args household).getObjValD "detail"
+  match (details.getObjValD s!"adult{index + 1}").getObjValD "impostaNetta" with
+  | .num amount => pos (divR .halfUp amount.mantissa ((10 : Int) ^ amount.exponent))
+  | _ => 0
 
 /-- The charges the model computes on `g'` less those on `g`, heading by heading. -/
 def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Heads) (name statute : String)
@@ -297,6 +304,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
+  | .principalHomeInterest =>
+    let assessed := withHh g (h.setObjVal! "itAssessPrincipalHomeInterest" (toJson true))
+    { st with g := assessed, out := st.out ++ delta m args g assessed .pit r.name r.statute x } -- TUIR arts. 11(3), 15(1)(b): carry the claimant's remaining national IRPEF forward.
   | .employerPensionIncome =>
     let year := if m.year == "2026" then 2026 else 2025
     let excess := ITTax.PensionCoord.employerExcessCents year x
@@ -337,7 +347,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit r.name t (statute := r.statute) (base := x)] }
   | .credit name rate cap refundable =>
     let c0 := capAt cap (bp x rate)
-    let c := if refundable then c0 else min c0 (pos (pitOf (chargesOf m args g) + pitOf st.out))
+    let c := if refundable then c0 else min c0 (personalCreditRoom m args g.household ai) -- TUIR art. 11(3): no local, separate, spouse or cash-transfer amounts.
     if c == 0 then st else { st with out := st.out ++ [flatCharge .pit name (-c) (statute := r.statute) (base := x)] }
   | .own field =>
     let gc := childLine g i (num person "age") field x
@@ -387,9 +397,10 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .household => [(0, h)]
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
-  (people r h0).foldl (fun st (i, p) =>
+  let inputs := if r.who == .household then hhJ st.g else h0
+  (people r inputs).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    let x := r.taxable p h0
+    let x := r.taxable p inputs
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
@@ -582,13 +593,12 @@ def itRules (y26 : Bool) : List Rule :=
     statute := "L. 190/2014 art. 1 cc. 54, 57, 64, 71 (anno precedente: compensi ragguagliati 85.000 EUR e spese di lavoro indicate 20.000 EUR; cessazione nell'anno oltre 100.000 EUR; allegato 4: commercio 40 %, professioni 78 %, altre attività 67 %; imposta sostitutiva 15 %)",
     taxable := fun a household => if itForf a household then bp (num a "businessRevenue") (itCoeff a) else 0,
     acts := [.flat "Imposta sostitutiva (regime forfetario)" 1500, .businessSocial false] },
-  { key := "homeLoanInterest", who := .household, name := "Detrazione interessi passivi sul mutuo per l'abitazione principale",
-    statute := homeCite,
-    taxable := fun h _ =>
-      let inc := itInc ((arr h "adults").getD 0 Json.null)
-      let c0 := bp (min (pos (num h "homeLoanInterest")) 4000) 1900
-      if y26 && inc > 200000 then pos (c0 - 440) else c0,
-    acts := [.credit "Detrazione interessi mutuo abitazione principale" 10000 (-1) false] },
+  { key := "employerHousingValue", who := .adult, name := "Fabbricato concesso in uso al dipendente",
+    statute := "TUIR art. 51 c. 4 lett. c) (rendita catastale o canone di locazione, meno quanto trattenuto); art. 51 c. 1",
+    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+  { key := "homeLoanInterest", who := .household, name := "Detrazione interessi mutuo abitazione principale",
+    statute := homeCite ++ "; TUIR art. 11 c. 3; D.Lgs. 446/1997 art. 49: onere qualificato del primo contribuente",
+    taxable := fun h _ => pos (num h "homeLoanInterest"), acts := [.principalHomeInterest] },
   { key := "tuitionPaid", who := .household, name := "Detrazione spese di istruzione",
     statute := tuitCite,
     taxable := fun h _ =>
@@ -605,10 +615,7 @@ def itRules (y26 : Bool) : List Rule :=
     taxable := fun c _ => if num c "age" < 18 then num c "childInvestmentIncome" else 0, acts := [.add "interest" .pit] },
   { key := "childEarnings", who := .child, name := "Reddito di lavoro del figlio (tassazione propria)",
     statute := "TUIR art. 4 c. 1 lett. c) (esclusi i redditi di lavoro del minore); Cod. Civ. art. 324; TUIR art. 49",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Fabbricato concesso in uso al dipendente",
-    statute := "TUIR art. 51 c. 4 lett. c) (rendita catastale o canone di locazione, meno quanto trattenuto); art. 51 c. 1",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
 def rules25 : List Rule := itRules false
 def rules26 : List Rule := itRules true

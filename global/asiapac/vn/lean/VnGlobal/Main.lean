@@ -27,7 +27,9 @@ def coverageNotes (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalMo
       -- art13(1): securities use "giá chuyển nhượng từng lần". Existing 2025/2026
       -- PIT unsupported notes already leave these generic fields unpriced.
       (if (g.year == 2025 || g.year == 2026) && g.entity != .company &&
-          g.household.adults.any (fun a => a.selfEmployment != 0) then
+          (VnGlobal.HouseholdConcepts.arr g.household.raw "adults").any (fun a =>
+            VnGlobal.HouseholdConcepts.num a "selfEmployment" != 0 &&
+            (VnGlobal.HouseholdConcepts.vnSeparateRevenue a).getD 0 <= 0) then
         ["1100 incomplete: selfEmployment does not identify separate business gross receipts; confirm whether businessRevenue includes those receipts and supply actual or assessed revenue and the applicable activity and cost facts"]
        else []) ++
       (if (g.year == 2025 || g.year == 2026) && g.entity != .company &&

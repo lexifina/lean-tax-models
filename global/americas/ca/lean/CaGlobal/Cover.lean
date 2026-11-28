@@ -836,6 +836,19 @@ def pensionAdjustmentReview (g : CanonGlobal) : List String :=
       intField a "employerPensionContribution" > reviewLimit))
     "Employer registered-pension contribution above the lesser of the annual money-purchase limit and 18% of reported compensation: actual pension adjustment, employer allocation, plan type, prescribed exceptions and registration status unpriced (ITA s. 147.1(8)(a), incomplete); no wage payment inferred"
 
+/-- ITA12(1)(c): interest is received or receivable "by the taxpayer";
+ITA74.1(1) can attribute transferred-property income to the transferor.
+Two household members do not establish equal ownership. Both2025/2026.
+Review ordinary households independently of optional-input activation.
+Official https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
+current2026-10-29, last amended2026-06-18,
+SHA25623e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e. -/
+def interestOwnershipReview (g : CanonGlobal) : List String :=
+  when (g.entity == .household && (g.year == 2025 || g.year == 2026) &&
+      g.household.adults.length == 2 && g.household.interest > 0 &&
+      !(g.household.int? "investmentShare1").any (fun share => share >= 0 && share <= 10000))
+    "Household interest ownership unpriced: supply investmentShare1 (first adult's share, 0 to 10000) from ownership and applicable attribution facts; the numeric tax uses a reference allocation until a valid share is declared (ITA ss. 12(1)(c), 74.1(1); incomplete)"
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
@@ -860,7 +873,7 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
       let baseNotes := if optionMinimumProfile y g then
         baseNotes.filter (fun note => !note.startsWith "minimum tax: declared ordinary-return profile invalid")
         else baseNotes
-      baseNotes ++ pensionAdjustmentReview g ++ unsupported g }
+      baseNotes ++ pensionAdjustmentReview g ++ interestOwnershipReview g ++ unsupported g }
 
 #guard trustTax 1000000 == 330000 + 131600 + bp (131600 - 5710) 2000 + bp (131600 - 7307) 3600
 #guard gis 0 0 0 == 13667

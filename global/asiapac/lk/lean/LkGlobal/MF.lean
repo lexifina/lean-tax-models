@@ -93,13 +93,33 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
         (-(divR .halfUp (800 * pos a.wages) BP)) (event := s!"adult {i + 1}")
         (level := .social) (statute := st) (base := a.wages)]
 
+/-- Employer ETF on ordinary covered earnings, both 2025 and 2026.
+Official: https://labourdept.gov.lk/downloads/labour_code/51.pdf
+ETF Act No. 46 of 1980, as amended through Act No. 18 of 1993, ss. 2, 16, 17, 44;
+fetched 2026-11-28, SHA256 6278df8e0276bcb618e85e19126823841c60478349f82c8a136dfcf6a1e7596b.
+Section 16(1): "three per centum of the total earnings of such employee".
+Section 17 concerns allocation of elected additional EPF contributions; ETF coverage
+is independent of exemption from the statutory EPF fund. -/
+def etfCharges (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    let raw := (arrField g.household.raw "adults").getD i Json.null
+    let covered := match raw.getObjVal? "lkEtfCovered" with
+      | .ok (.bool false) => false | _ => true
+    if a.wages <= 0 || !covered then [] else
+    [charge .sscEmployer "Employer ETF contribution (3 %)" a.wages pos
+      -- ETF Act s. 16(1): "three per centum"; unchanged in the 2025 and 2026 keys.
+      (fun b => divR .halfUp (300 * b) BP) (event := s!"adult {i + 1}")
+      (level := .social) (bearer := .employer)
+      (statute := "ETF Act No. 46 of 1980 ss. 2, 16 (1)-(2), 17, 44")]
+
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
 
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscEmployer],
-     run := fun args g _ => charges m args g ++ coCharges m args g }
+     run := fun args g _ => charges m args g ++ etfCharges g ++ coCharges m args g }
 
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
@@ -121,7 +141,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
     route := fun g => foldRecords [.interest, .rent] g (m.route g),
     unsupported := fun args g => m.unsupported args g ++
       (if !g.companyOnly && g.household.adults.any (fun a => a.wages > 0) then
-        ["EPF: wages are ordinary total earnings in covered employment unless adult lkEpfCovered=false or lkEpfApprovedFund=true (EPF Act ss. 8, 10, 27); higher elected rates (s. 11), separate earnings components (s. 47), monthly cent rounding (s. 13) and employer ETF contributions are not computed; annual whole-LKR rounding follows the existing employee component"]
+        ["EPF: wages are ordinary total earnings in covered employment unless adult lkEpfCovered=false or lkEpfApprovedFund=true (EPF Act ss. 8, 10, 27); higher elected rates (s. 11), separate earnings components (s. 47), monthly cent rounding (s. 13) are not computed; annual whole-LKR rounding follows the existing employee component",
+         "ETF: wages are ordinary total earnings of covered employment unless adult lkEtfCovered=false (ETF Act ss. 2, 16, 44); monthly cent rounding and allocation of elected additional EPF contributions under s. 17 are not computed"]
        else []) }
 
 -- base: LkGlobal.dated

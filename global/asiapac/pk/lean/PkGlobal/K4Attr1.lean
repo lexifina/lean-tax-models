@@ -32,7 +32,26 @@ def levies25 : List DisposalAttrLevy :=
    { oecd := .pit, tax := "Tax on capital gains on listed securities (s. 37A)", kinds := [.bonds], unpriced := some "whether a debt security was settled through NCCPL is not an input (gains not settled through NCCPL: 15 %, 20 % from 1.7.2026)", statute := "ITO 2001 s. 37A, First Schedule Part I Division VII (as amended to the Finance Act 2026), an active taxpayer: debt securities" }]
 
 def family25 : Family := { disposalAttrFamily name levies25 with name := name }
-def notes25 (g : CanonGlobal) : List String := disposalAttrNotes levies25 g
+/- Federal Pakistan, TY2026 and TY2027: ITO s.37A(1), First Schedule Part I Division VII column (4).
+"15% for persons appearing on the Active Taxpayers' List on the date of acquisition and
+ the date of disposal of securities"; column (4) covers acquisition on or after 1 July 2024.
+FBR amended31July2025 (TY2026):
+https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf
+SHA256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812.
+FBR amended30June2026 (TY2027):
+https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf
+SHA256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b.
+Asset class and acquisition/disposal dates: modelled from declared disposals.
+ATL, exchange/NCCPL and exemption verification: not modelled; supported listed-disposal rates assume eligibility.
+The aggregate scalar does not provide those classifications; its section37/37A charge is not modelled.
+This shared disclosure covers both year keys; no disposal tariff or threshold calculation is changed. -/
+def aggregateGainNotes (g : CanonGlobal) : List String :=
+  if g.entity = .household ∧ g.household.capitalGains ≠ 0 then
+    ["1100 incomplete: section37/37A tax on aggregate household.capitalGains is uncomputed. A zero charge for this scalar is incomplete coverage. Supply global disposals with asset class, acquisition and disposal dates, cost and proceeds. The existing listedShares charge assumes a qualifying ordinary listed disposal and ATL eligibility; those conditions are not independently verified. Disposal charges and the scalar require overlap reconciliation; the scalar's threshold and section4C uses are described in PIT diagnostics."]
+  else []
+
+def notes25 (g : CanonGlobal) : List String :=
+  disposalAttrNotes levies25 g ++ aggregateGainNotes g -- ITO37A(1), DivisionVII(4): disclose unclassified scalar gains.
 
 def levies26 : List DisposalAttrLevy :=
   [{ oecd := .pit, tax := "Tax on capital gains on listed securities (s. 37A)", kinds := [.listedShares], acquiredFrom := "2024-07-01", rateNum := 15, statute := "ITO 2001 s. 37A, First Schedule Part I Division VII (as amended to the Finance Act 2026), an active taxpayer: securities acquired on or after 1.7.2024, 15 %" },
@@ -42,7 +61,8 @@ def levies26 : List DisposalAttrLevy :=
    { oecd := .pit, tax := "Tax on capital gains on listed securities (s. 37A)", kinds := [.bonds], unpriced := some "whether a debt security was settled through NCCPL is not an input (gains not settled through NCCPL: 15 %, 20 % from 1.7.2026)", statute := "ITO 2001 s. 37A, First Schedule Part I Division VII (as amended to the Finance Act 2026), an active taxpayer: debt securities" }]
 
 def family26 : Family := { disposalAttrFamily name levies26 with name := name }
-def notes26 (g : CanonGlobal) : List String := disposalAttrNotes levies26 g
+def notes26 (g : CanonGlobal) : List String :=
+  disposalAttrNotes levies26 g ++ aggregateGainNotes g -- ITO37A(1), DivisionVII(4): same disclosure for TY2027.
 
 #guard dues family25 (gl "{\"id\":\"k4\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"k4\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":1000000,\"cost\":600000,\"date\":\"2025-10-01\",\"listed\":true,\"acquired\":\"2024-09-01\"}]}") == [60000]
 #guard dues family26 (gl "{\"id\":\"k4\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"k4\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":1000000,\"cost\":600000,\"date\":\"2025-10-01\",\"listed\":true,\"acquired\":\"2024-09-01\"}]}") == [60000]
