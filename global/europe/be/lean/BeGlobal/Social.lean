@@ -652,11 +652,18 @@ that the amount is the definitive net contribution base, no exemption or
 reduced-payment decision, and excludes fund-management charges. -/
 def secondaryIndependentAnnual2026 (income : Int) : Int :=
   let p := pos income * 100
-  let dueCents := if p < 192216 then 0 else
-    max (4 * 9851) (min (4 * 510305)
-      (divR .halfUp (2050 * min p 7502454) 10000 +
-       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000))
-  divR .halfUp dueCents 100
+  -- ARno38 art. 15 §1: «Les cotisations sont dues par quart dans le
+  -- courant de chaque trimestre civil». AR19.12.1967 art. 53:
+  -- «arrondi à l'unité supérieure lorsque la première décimale est de cinq au moins».
+  -- Round each quarterly obligation before summing four complete quarters.
+  -- https://www.ejustice.just.fgov.be/eli/arrete/1967/12/19/1967121910/justel
+  -- Held official copy fetched 27-11-2026; applies in income 2025/2026:
+  -- SHA256 d56f19769cfc1fe1fdcf2ee6cb43e5919bbe9afe4025c263b4ec146b9dab6d6f.
+  let quarterCents := if p < 192216 then 0 else
+    max 9851 (min 510305
+      (divR .halfUp (2050 * min p 7502454 +
+        1416 * pos (min p 11056242 - 7502454)) 40000))
+  divR .halfUp (4 * quarterCents) 100
 
 /-- AR no38 du 27.07.1967 art.12 §1: «20,50 p.c.» to «15.831,12 EUR»,
 then «14,16 p.c.» to «23.330,06 EUR», with minimum «3.666,15 EUR»;
@@ -768,8 +775,18 @@ def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
      | .ok j => (j.getObjValAs? Bool key).toOption.getD false
      | .error _ => false)
   if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
-  match g.household.adults with
-  | [a] => if a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 then
+  -- ARno38 art. 12 §2 (income 2025/2026): «l'assujetti est redevable
+  -- des cotisations annuelles suivantes» on «ses revenus professionnels».
+  -- Each certified supplementary worker has a separate contribution base;
+  -- a second household adult does not remove the first charge.
+  -- Held official Justel consolidation, rate effective 01-01-2018:
+  -- https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&numac_search=1967072702
+  -- SHA256 e635aa0cbe948cd38b3c94d0490b399b74c3031439396d51b28e3ffb9e2d7009.
+  -- The existing household confirmation certifies each covered worker's
+  -- status and definitive net base; support is limited to one/two adults.
+  if g.household.adults.length > 2 then [] else
+  g.household.adults.flatMap fun a =>
+    if a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 then
       if g.year == 2025 then
         [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2025"
           a.selfEmployment id (fun _ => secondaryIndependentAnnual2025 a.selfEmployment)
@@ -781,7 +798,6 @@ def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
           (event := "four complete 2026 quarters") (level := .social)
           (statute := "ARno38of27July1967art12§2;INASTI Cotisations2026 p5:netbasebelowEUR1922.16zero,then20.50%toEUR75024.54,14.16%toEUR110562.42,quarterlyminimumEUR98.51/maximumEUR5103.05;certifiedsupplementarystatusandnetbase;fundfeesexcluded")]
     else []
-  | _ => []
 
 -- Loi coordonnée du 14 juillet 1994 art. 191, al. 1er, 7°:
 -- «une retenue de 3,55 % effectuée sur les pensions légales,

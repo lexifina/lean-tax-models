@@ -32,6 +32,7 @@ structure PersonIn where
   acquisitionGross : Int := 0
   acquisitionTaxable : Int := 0
   charitable : Int := 0
+  homeLoanInterest : Int := 0
   ppr : Int := 0
   rentBlind : Bool := true
   /-- "best" (the taxpayer takes the art. 140 gross-up and credit when it lowers the tax), "credit", "none" -/
@@ -48,6 +49,7 @@ structure PersonOut where
   acumulables : Int := 0
   totalIncome : Int := 0
   donations : Int := 0
+  homeLoanInterest : Int := 0
   ppr : Int := 0
   base : Int := 0
   tax152 : Int := 0
@@ -83,6 +85,7 @@ def pensionExempt (Y : MxYear := mxY2025) : Int := pensionExemptDays * Y.umaDail
 structure Variant where
   acum : Int
   don : Int
+  homeLoanInterest : Int
   ppr : Int
   base : Int
   tax152 : Int
@@ -97,17 +100,19 @@ def variant (p : PersonIn) (other totalIncome divC : Int) (gross : Bool) : Varia
   -- art. 151 fr. III: donativos up to 7 % of ingresos acumulables (of the previous year: taken as this year's)
   let don0 := min (cts (pos p.charitable)) (mulDivHU (pos acum) donPct BP)
   -- art. 151 último párrafo: the overall cap (fr. V excluded)
-  let don := min don0 (min (dedCapUma * (mxYearAll p.wage.yr).umaAnnual) (mulDivHU (pos totalIncome) dedCapPct BP))
+  let cap := min (dedCapUma * (mxYearAll p.wage.yr).umaAnnual) (mulDivHU (pos totalIncome) dedCapPct BP)
+  let don := min don0 cap
+  let homeLoanInterest := min (cts (pos p.homeLoanInterest)) (cap - don) -- LISR art. 151 fr. IV y último párrafo
   -- art. 151 fr. V: 10 % of ingresos acumulables, at most 5 annual UMA
   let ppr := min (cts (pos p.ppr)) (min (mulDivHU (pos acum) pprPct BP) (pprCapUma * (mxYearAll p.wage.yr).umaAnnual))
-  let base := pos (acum - don - ppr)
+  let base := pos (acum - don - homeLoanInterest - ppr)
   let t := tarifaTicks (tarifa152Y p.wage.yr) base
   let sub := p.wage.subsidyTotal
   -- SE-2024 art. Tercero fr. III: no tax and nothing paid when the subsidies exceed the tax; art. 152: the
   -- company's tax credited under art. 140 is not refunded ("únicamente se podrá solicitar la devolución ... del
   -- impuesto efectivamente pagado o que le hubiera sido retenido")
   let isr := pos (t - sub * BP - credit * BP)
-  { acum, don, ppr, base, tax152 := t, credit, isr, divAcc }
+  { acum, don, homeLoanInterest, ppr, base, tax152 := t, credit, isr, divAcc }
 
 /-- Leaving RESICO during the year (art. 113-E tercer párrafo: "a partir del mes siguiente a la fecha en que tales
 ingresos excedan la referida cantidad"; RMF 2025 regla 3.13.5 fr. I: the RESICO payments of the earlier months
@@ -147,7 +152,7 @@ def personTax (p : PersonIn) : PersonOut :=
   let v := if useCredit then vYes else vNo
   { exemptWages := w.exempt, taxableWages := w.taxable, pensionTaxable, seAccumulated := seAcc,
     rentalAccumulated := rentAcc, dividendsAccumulated := v.divAcc, acumulables := v.acum, totalIncome,
-    donations := v.don, ppr := v.ppr, base := v.base, tax152 := v.tax152, subsidy := w.subsidyTotal,
+    donations := v.don, homeLoanInterest := v.homeLoanInterest, ppr := v.ppr, base := v.base, tax152 := v.tax152, subsidy := w.subsidyTotal,
     subsidyApplied := w.subsidyApplied, subsidyMonths := w.subsidyMonths, dividendCredit := v.credit,
     isr := v.isr, usedDividendCredit := useCredit,
     divAdditional := divC * divAddRate, cgTax := cts (pos p.capitalGains) * cgRate,

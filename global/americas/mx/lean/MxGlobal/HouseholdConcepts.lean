@@ -491,13 +491,6 @@ def mxRules (umaC umaA : Int) : List Rule := [
     statute := "LISR art. 113-E (ingresos hasta 3 500 000 pesos), art. 113-F (1 %, 1.1 %, 1.5 %, 2 % o 2.5 % del total de los ingresos)",
     taxable := fun a _ => if resico a then bp (num a "businessRevenue") (resicoRate (num a "businessRevenue")) else 0,
     acts := [.flat "ISR RESICO" 10000] },
-  { key := "homeLoanInterest", who := .household, name := "Deducción de intereses reales de créditos hipotecarios",
-    statute := "LISR art. 151 fr. IV (intereses reales de créditos hipotecarios para casa habitación hasta 750 000 UDIS), último párrafo (tope: 5 UMA anuales o 15 % del total de los ingresos, incluidos los exentos); deducción personal del cálculo anual (art. 152: sobre la suma de los ingresos de los capítulos del Título IV, intereses reales acumulables art. 136, arrendamiento con la deducción opcional del 35 %, art. 115)",
-    taxable := fun h _ => let a := (arr h "adults").getD 0 Json.null;
-      min (num h "homeLoanInterest") (min (5 * umaA) (bp (num a "wages" + num a "selfEmployment" + num a "pension"
-        + num h "interest" + num h "dividends" + num h "rentalIncome" + num h "capitalGains") 1500)),
-    acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "interest", "incomes:interest", "rentalIncome*6500", "incomes:rent*6500"] },
   { key := "tuitionPaid", who := .household, name := "Deducción de colegiaturas",
     statute := "Decreto de estímulos fiscales DOF 26/12/2013 art. 1.8 (colegiaturas: límite anual de 24 500 pesos por alumno de bachillerato, menor en otros niveles); en el cálculo anual (LISR art. 152)",
     taxable := fun h _ => min (num h "tuitionPaid") (24500 * max 1 (arr h "children").length), acts := [.deduct],
