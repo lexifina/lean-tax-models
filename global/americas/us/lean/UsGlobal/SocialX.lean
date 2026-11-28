@@ -29,18 +29,18 @@ def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j =>
 def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
   -- IRC 3121(b)(8)(A): ministry exclusion preserves covered job.
-  let cash := a.wages + x.tips + x.overtimePremium
-    + Compare.Extra.pos x.ministerHousingAllowance - Compare.Extra.ministerExcluded x
-  let se := (Compare.Extra.gi j "selfEmployment" 0) + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare)
-  -- IRC 402(b)(1), 83(a), 3121(a): employer DC with no plan compensation → FICA wages
-  -- IRS Rev.Proc.2021-30 section6.06(2): completed pure-employer trust correction creates no participant pay.
-  let planInc := if !Compare.Extra.employerPlanCorrectionInTrust x && x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0 then Compare.Extra.pos x.employerPlanContributions else 0
+  -- IRC402(a),(b)(1),83(a),3111(a)-(b),3121(a): allocation funding
+  -- alone establishes neither actual remuneration nor taxable vested rights
+  -- in a nonexempt trust. Preserve declared salary and section83 income.
+  -- Official2024Code402 SHA256eaca514317173d22ff550175c117634828dc4cd7b92a0615d7abfc552f6b77c6;
+  -- 83 SHA256cecdf95d9db415339bb823e04e059c582b71211b19c5f92812b2d1fa85eb4cd6,
+  -- read2026-11-28;the same prerequisites apply in2025 and2026.
   -- IRC3121(a),(b)(8)(A),(q): covered-job tips and overtime are employment remuneration.
   if x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages
     (a.wages + x.tips + x.overtimePremium) x
     - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x) else
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
-    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law + planInc
+    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law
 
 /-- 26 U.S.C. §§ 3111(a), 3121(a)(1), 3306(b)(1); Cal. UIC § 930: per-employee wage ceilings use explicit worker count when `employees` is 0. -/
 def coEmpCount (g : CanonGlobal) : Nat :=
