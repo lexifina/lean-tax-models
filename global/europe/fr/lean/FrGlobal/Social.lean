@@ -132,8 +132,8 @@ def frReductionPartTimeRatio (tBp w hours scale : Int) : Int :=
 
 /-- Code du travail L. 6331-1 (fewer than eleven: 0,55 %), L. 6331-3 (at least eleven: 1 %). -/
 def frCfp (big : Bool) (w : Int) : Int := w * (if big then 100 else 55) / 10000
-/-- Code du travail L. 6241-1-1 II: taxe d'apprentissage 0,68 %. -/
-def frTa (w : Int) : Int := w * 68 / 10000
+/-- Code du travail L. 6241-2: taxe d'apprentissage, part principale 0,59 % (solde 0,09 % paid directly, excluded from payroll declaration). -/
+def frTa (w : Int) : Int := w * 59 / 10000
 
 /-- The contributions and taxes that depend on the employer's headcount `n` (FT review). -/
 def sized (n : Int) : List (String × (Int → Int) × Oecd × String) :=
@@ -142,7 +142,7 @@ def sized (n : Int) : List (String × (Int → Int) × Oecd × String) :=
    ("Contribution au dialogue social", frDialogue, .sscEmployer, "Code du travail L. 2135-10 II, D. 2135-34: 0,016 %"),
    ("Réduction générale des cotisations patronales", (fun w => - frReduction (if 50 ≤ n then 3234 else 3194) w), .sscEmployer, "CSS L. 241-13; D. 241-7 I: (T/0,6) × (1,6 × SMIC an / pay − 1), 4 decimals, T 0,3194 to April and 0,3193 from May 2025 (0,3234 / 0,3233 from 50 employees; décret n° 2025-318 art. 1 5° a, art. 5); II: SMIC an 1 820 × 11,88 € (décret n° 2024-951)"),
    ("Contribution à la formation professionnelle", frCfp (11 ≤ n), .payroll, "Code du travail L. 6331-1: 0,55 % (fewer than eleven employees); L. 6331-3: 1 %"),
-   ("Taxe d'apprentissage", frTa, .payroll, "Code du travail L. 6241-1, L. 6241-1-1 II: 0,68 % (L. 6241-2: 0,59 % + solde 0,09 %)")]
+   ("Taxe d'apprentissage", frTa, .payroll, "Code du travail L. 6241-2: part principale 0,59 % (solde 0,09 % paid directly to schools, not in payroll declaration)")]
 
 def contribs : List (String × (Int → Int) × Oecd × String) :=
   [("Assurance maladie, maternité, invalidité, décès (part patronale)", frMaladie, .sscEmployer, "CSS art. L. 241-2, L. 241-2-1: 13 %, 7 % where the year's pay does not exceed 2,25 SMIC (applicable au 1.1.2025, D. 241-1-2) for employers within the réduction générale (CLEISS 2025)"),
@@ -523,7 +523,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard frDialogue 113275 == 18
 #guard frCfp false 113275 == 623
 #guard frCfp true 113275 == 1132
-#guard frTa 113275 == 770
+#guard frTa 113275 == 668  -- 113275 × 59 / 10000 = 668 (Code du travail L. 6241-2: part principale 0,59 %)
 
 #guard salaryTax2025 20000 1 "" false == 920
 #guard salaryTax2025 100000 1 "guadeloupe" false == 2950
