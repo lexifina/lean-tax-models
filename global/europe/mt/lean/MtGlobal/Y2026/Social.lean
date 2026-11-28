@@ -14,7 +14,8 @@ def st26 : String := "Social Security Act (Cap. 318) Class 1: employer 10 % of t
 
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (adult, index) => 0 < adult.wages &&
+    !MtTax.classOneWeekBasisMissing 2026 g.household adult index)).map fun (a, i) =>
     MtGlobal.Social.employerHouseholdCharge 2026 g.household a i c26 st26
 
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -27,7 +28,8 @@ def family26 : Family :=
   { name := "2200 employer contributions (gap)", covers := [.sscEmployer], run := fun _ g _ => householdCharges g ++ companyCharges g }
 
 def notes26 (g : CanonGlobal) : List String :=
-  if g.entity != .company && g.household.adults.zipIdx.any (fun (adult, index) => (MtTax.soleJobPayroll? 2026 g.household adult index).isSome) then
+  if g.entity != .company && MtTax.classOneUnassessedAdults 2026 g.household > 0 then [MtTax.classOneMissingNotice]
+  else if g.entity != .company && g.household.adults.zipIdx.any (fun (adult, index) => (MtTax.soleJobPayroll? 2026 g.household adult index).isSome) then
     ["MT 2200: supplied complete sole-job payrolls use actual insurable weeks and weekly basic pay; other workers retain the annual estimates and student categories are not determined."]
   else if g.entity != .company && g.household.adults.zipIdx.any (fun (_, index) => MtTax.soleJobBelowEight 2026 g.household index) then
     ["MT 2200: mandatory Class One excludes each stated sole job of less than eight hours in every calendar week. Other jobs and varying schedules are not determined."]

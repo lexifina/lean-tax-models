@@ -68,7 +68,8 @@ def gxContribs : List (Contribution × Oecd × String) :=
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (adult, index) => 0 < adult.wages &&
+    !MtTax.classOneWeekBasisMissing 2025 g.household adult index)).flatMap fun (a, i) =>
     gxContribs.map fun (tariff, _, basis) =>
       employerHouseholdCharge 2025 g.household a i tariff basis
 
@@ -94,6 +95,7 @@ def notes : List String := ["MT 2200: Social security contribution, Class 1 (emp
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.entity != .company && MtTax.classOneUnassessedAdults 2025 g.household > 0 then [MtTax.classOneMissingNotice] else []) ++
   (if g.household.adults.zipIdx.any (fun (adult, index) => 0 < adult.wages && adult.age ≥ 65 && (MtTax.soleJobPayroll? 2025 g.household adult index).isNone) then ["2200: employment after age 65 and birthday-year weeks are unresolved; the legacy annual employer estimate is not a statutory determination."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 

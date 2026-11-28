@@ -26,6 +26,11 @@ namespace AgGlobal.Consumption
 open TaxKernel TaxKernel.Global AmerCommon AgGlobal
 
 def vat : Vat :=
+  -- ABST Act 2006 s. 8(3)(b),(d), Revenue (Miscellaneous Provisions) Act 13/2023 s. 2:
+  -- "deleting the figure 14 (fourteen) and substituting the figure 17 (seventeen)";
+  -- "deleting the figure 15 (fifteen) and substituting the figure 17 (seventeen)".
+  -- Official Gazette 29 December 2023; laws.gov.ag/wp-content/uploads/2024/02/No.-13-of-2023-Revenue-Miscellaneous-Provision-Act-2023.pdf
+  -- Held SHA256 d33bdf98fb79bf933fb1c7e690d152be4e3c259135f072da54febfa2d5ea2483.
   { name := "Antigua and Barbuda Sales Tax", standard := 1700, reduced := 1700,
     classOf := fun gd => match gd with
       | .food | .electricity | .water | .petrol | .diesel => .zero
@@ -45,7 +50,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .food) "food: zero rated only for the kinds specified in the ABST Regulations; other food 15 % (lower bound)"
+  when (g.consumption.any fun s => s.good == .food) "food: zero rated only for the kinds specified in the ABST Regulations; other food 17 % under s. 8(3)(d), amended by Act 13/2023 s. 2 (lower bound)"
   ++ when (g.consumption.any fun s => s.good == .medicines) "medicines: only prescription medicines are exempt (Sched. 4 item 13); all read as exempt"
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "excise and consumption taxes on alcohol and tobacco (incl. the 10 % additional excise tax of Act 13 of 2023) not modelled"
 

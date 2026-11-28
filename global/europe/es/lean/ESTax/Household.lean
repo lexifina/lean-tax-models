@@ -79,6 +79,24 @@ def familyMemberFiledIndividually (c : Canon) : Bool :=
   (rawAdults c).any filed || (arrField c.raw "children").toList.any (fun child =>
     filed child && ((child.getObjValAs? Nat "age").toOption.any (· < 18))) -- LIRPF arts. 82.1/.3, 83.2: «Si uno de ellos presenta declaración individual, los restantes deberán utilizar el mismo régimen».
 
+def cohabitingJointParents (c : Canon) : List Nat :=
+  let parents := rawAdults c
+  let children := (arrField c.raw "children").toList
+  let optionalBool := fun (person : Json) (key : String) (fallback : Bool) =>
+    match person.getObjVal? key with
+    | .error _ => some fallback
+    | .ok value => (fromJson? (α := Bool) value).toOption
+  let available := fun person => optionalBool person "esFamilyUnitMemberFilesIndividually" false == some false
+  let resident := fun person => optionalBool person "taxResident" true == some true
+  let represented := fun (child : Json) => match child with
+    | .obj fields => fields.toList.all fun (key, _) => ["age", "taxResident", "esFamilyUnitMemberFilesIndividually"].contains key
+    | _ => false
+  if c.raw.getObjValD "married" != Json.bool false || parents.length != 2 || children.isEmpty ||
+      !(parents.all fun parent => resident parent && ordinaryPlanTaxpayer parent && (parent.getObjValAs? Nat "age").toOption.any (· ≥ 18)) ||
+      !(children.all fun child => represented child && resident child && available child && (child.getObjValAs? Nat "age").toOption.any (· < 18)) then []
+  else (List.range parents.length).filterMap fun index =>
+    if available (parents.getD index Json.null) then some (index + 1) else none -- LIRPF arts. 82.1.2.ª, 82.2 y 83.2: «el padre o la madre y todos los hijos»; el otro progenitor declara fuera de la unidad.
+
 def individualFilingNote : String :=
   "Art. 83.2: a member of this family unit filed an individual return for the tax year, so a joint return is unavailable. esFamilyUnitMemberFilesIndividually confirms an actual filing by a listed adult or by a minor belonging to the unit at 31 December. It does not supply the child's taxable income or establish entitlement to a descendant minimum."
 

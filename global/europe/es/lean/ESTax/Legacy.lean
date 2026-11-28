@@ -13,6 +13,15 @@ open TaxKernel Lean
 
 def jc (c : Int) : Json := Json.num ⟨c, 2⟩
 
+def mixedFilingFields (parents : List Nat) (grossState : List Int) (combined : Option Int)
+    (selected : Option Nat) : List (String × Json) :=
+  if parents.isEmpty then [] else [("mixedFiling", Json.mkObj [
+    ("eligibleJointParents", toJson parents), ("selectedJointParent", toJson selected),
+    ("jointBaseReduction", jc 0), -- LIRPF art. 84.2.4.º: «No se aplicará esta reducción cuando el contribuyente conviva con el padre o la madre».
+    ("grossStateTaxByAdult", Json.arr (grossState.map jc).toArray), -- Art. 61.1.ª: «se prorrateará entre ellos por partes iguales»; los hijos representados no obtienen rentas.
+    ("combinedPit", combined.elim Json.null jc),
+    ("madridBirthAllocationAssessed", toJson combined.isSome)])]
+
 def liqJson (l : Liq) : Json :=
   Json.mkObj [("baseImponibleGeneral", jc l.big), ("baseImponibleAhorro", jc l.bia), ("reduccionArt20", jc l.red20),
     ("reduccionPlanesPensiones", jc l.redPP), ("baseLiquidableGeneral", jc l.blg), ("baseLiquidableAhorro", jc l.bla),
@@ -43,7 +52,10 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let st := sumL (r.liqs.map Liq.stateTax)
   let md := sumL (r.liqs.map Liq.madridTax)
   let familyCredit := sumL (r.liqs.map Liq.famNum)
-  let filingNotes := if h.memberFiledIndividually then [individualFilingNote] else []
+  let mixedParents := cohabitingJointParents c
+  let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
+  let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
+  let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [individualFilingNote] else []
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [familyContributionsNote] else []
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
   let monthNotes := if monthsUnknown then
@@ -53,7 +65,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "ES"), ("currency", Json.str "EUR"),
     ("incomeTax", jc st), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc md),
     ("employeeSocial", jc r.ss), ("benefits", jc 0),
-    ("detail", Json.mkObj ((if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str r.filing.name),
+    ("detail", Json.mkObj (mixedFilingFields mixedParents (r.liqs.map (·.cie)) mixedTotal mixedParent ++ (if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str (if mixedParent.isSome then "mixta" else r.filing.name)),
       ("totalIndividual", jc r.sepTotal),
       ("totalConjunta", match r.jointTotal with | some t => jc t | none => Json.null),
       ("returns", Json.arr (r.liqs.map liqJson).toArray),

@@ -165,11 +165,37 @@ def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Le
       ["pension", "farmIncome", "companyCarListPrice", "employeeShareBenefit", "terminationPayment",
        "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all (wholeNumberOrAbsent a)))
 
+/-- Confirmed annual single-operator farm at its unchanged standard assessed value, not operating profit. -/
+def farmOverlapUv? (year : Nat) (payments : Option Int) (home adult : Lean.Json) (monthlyMaximum : Int) : Option Int := do
+  let valuation ← (adult.getObjValD "atFarmEinheitswert").getInt?.toOption
+  let wages ← (adult.getObjValD "wages").getInt?.toOption
+  let trade ← (adult.getObjValD "selfEmployment").getInt?.toOption
+  let farm ← (adult.getObjValD "farmIncome").getInt?.toOption
+  let age ← (adult.getObjValD "age").getInt?.toOption
+  let fields ← adult.getObj?.toOption
+  guard ((year == 2025 || year == 2026) && home.getObjValD "year" == Lean.toJson year &&
+    adult.getObjValD "atFarmSoleStandardYear" == Lean.toJson year &&
+    adult.getObjValD "atCombinedSocialCeilingConfirmed" == Lean.Json.bool true &&
+    home.getObjValD "atPayments" == Lean.toJson (14 : Int) && payments.getD 14 == 14 &&
+    18 ≤ age && age < 60 && 100 * wages > 14 * geringfuegig && farm > 0 && trade > 0 &&
+    fields.toList.all (fun field => ["age", "wages", "selfEmployment", "farmIncome", "atCombinedSocialCeilingConfirmed",
+      "atFarmSoleStandardYear", "atFarmEinheitswert", "atFarmPitAmount"].contains field.1 ||
+      (field.1 == "pension" && field.2 == Lean.toJson (0 : Int))))
+  -- BSVG §§ 33a, 33b: full-year ASVG and confirmed GSVG bases exhaust both ceilings before the farm.
+  guard (100 * trade ≥ max 0 (14 * monthlyMaximum - 100 * wages))
+  -- BSVG §§ 2, 23(2),(10), 30(1); BGBl. II 417/2024 and 263/2025 §§ 5–6: standard first valuation band, sole operator.
+  guard (1500 ≤ valuation && valuation ≤ 5000 && valuation % 100 == 0)
+  let coefficient := if year == 2026 then 2663301 else 2482107
+  let minimum := if year == 2026 then 109121 else 101697
+  let monthlyBase := max minimum (divR .halfUp (valuation * coefficient) 100000)
+  return 12 * r2 (190 * monthlyBase)
+
 /-- GSVG §§ 35a, 35b, 48; ASVG §§ 45, 49, 54: count insured wages, not uncapped gross remuneration. -/
 def combinedEmploymentBase? (year : Nat) (payments : Option Int) (home adult : Lean.Json)
     (monthlyMaximum : Int) : Option Int := do
   let wages := 100 * intField adult "wages"
-  if combinedSocialCeilingEligible year payments home adult then return min wages (14 * monthlyMaximum)
+  if combinedSocialCeilingEligible year payments home adult || (farmOverlapUv? year payments home adult monthlyMaximum).isSome then
+    return min wages (14 * monthlyMaximum)
   let count ← (home.getObjValD "atPayments").getInt?.toOption
   guard ((year == 2025 || year == 2026) && (count == 12 || count == 14) && payments.getD count == count &&
     (home.getObjValD "year").getInt?.toOption == some (year : Int) &&
@@ -286,7 +312,10 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
             "atPensionDeferralSingleEmploymentConfirmed"), -- ASVG §§ 45, 54
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
-      farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
+      farm :=
+        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        let gross := 100 * intField raw "atFarmPitAmount"
+        if gross == 0 then 0 else gross - (farmOverlapUv? c.year o.payments c.raw raw (ypOf c.year).hbglMonth).getD 0,
       rental := rentalShareCents c i (sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
@@ -449,6 +478,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let h := household c o
   let it := sumInts (h.taxes.map (·.total))
   let ss := sumInts (h.bases.map fun b => b.sv.total + b.svSZ.total + b.kvPenL + b.kvPenSZ + b.gsvgC)
+    + sumInts ((arrField c.raw "adults").toList.filterMap fun adult => farmOverlapUv? c.year o.payments c.raw adult (ypOf c.year).hbglMonth)
   let cgtc := sumInts (h.bases.map fun b => b.assessmentIncome + b.szB)
   let cgitletc := sumInts (h.taxes.map fun t => t.t1 + t.sz)
   let un : List String :=
