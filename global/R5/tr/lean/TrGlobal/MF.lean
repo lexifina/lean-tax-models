@@ -424,6 +424,14 @@ def documentedTradeDividendSource (g : CanonGlobal) : Option (Int × Int) := do
     return (gross, ← positiveDomesticDividendWithholding g true)
   else none
 
+def wageWithinDeclarationCeiling (m : GlobalModel) (g : CanonGlobal) (owner : Nat)
+    (wages housing : Int) : Bool :=
+  let employeeRate := if TrGlobal.sgdpEligible g.household owner then 750 else TrTax.rateEmployee
+  let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 wages housing employeeRate
+    else TrTax.wageYear wages housing employeeRate
+  let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
+  decide (wage.base ≤ ceiling * TrTax.KR)
+
 /-- GVK art. 86(1)(b),(c), 2025/2026: "[(a) ve (b) bentlerinde belirtilenler hariç]".
 The input confirms fully withheld wages excluded from annual declaration, including the
 employer-count conditions. The year's wage-base ceiling is also checked. For typed cash
@@ -444,11 +452,7 @@ def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (
     let dividendScenario := { g with household := household, raw := raw }
     let recordedTrade := housing == 0 && (documentedTradeDividendSource dividendScenario).isSome
     if boolField facts "article86ExcludedWithheldWages" then
-      let employeeRate := if TrGlobal.sgdpEligible g.household 0 then 750 else TrTax.rateEmployee
-      let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 adult.wages housing employeeRate
-        else TrTax.wageYear adult.wages housing employeeRate
-      let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
-      if wage.base ≤ ceiling * TrTax.KR then some (dividendScenario, true)
+      if wageWithinDeclarationCeiling m g 0 adult.wages housing then some (dividendScenario, true)
       else if recordedTrade then some (dividendScenario, false) else none
     else if recordedTrade then some (dividendScenario, false)
     else
@@ -468,6 +472,8 @@ def wageTradeDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (Cano
   let (gross, paid) ← documentedTradeDividendSource scenario
   return (scenario, annualResolved, gross, paid)
 
+/-- GVK arts. 22(3), 86(1)(b),(c), 94(6)(b)(i), 96: source withholding is independent
+of each owner's wage exclusion and annual declaration; wages themselves are unchanged. -/
 def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (List Charge × List String) := do
   let household := g.household
   let adults := TrGlobal.Cover.adultsJ g
@@ -479,7 +485,7 @@ def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (
     let adult ← household.adults[owner]?
     let facts ← adults[owner]?
     let item ← (incomeItems g .dividend).find? (fun item => intField item.facts "person" (-1) == Int.ofNat owner)
-    if !boolField facts "resident" || adult.wages != 0 || adult.selfEmployment > 0 ||
+    if !boolField facts "resident" || adult.wages < 0 || adult.selfEmployment > 0 ||
         (adult.selfEmployment < 0 && !boolField facts "article88DomesticTradeLoss") ||
         intField facts "employerHousingValue" != 0 ||
         !(adult.pension == 0 || (adult.pension > 0 && boolField facts "article23ExemptSgkPension")) ||
@@ -492,16 +498,21 @@ def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (
     let sourceEvent := s!"dividend withholding {label}"
     let paid := intField item.facts "withheld" (-1)
     if !TrGlobal.Cover.has item.facts "withheld" then
-      let taxable := if net > limit then some net else none
+      let annualResolved := adult.wages == 0 ||
+        (boolField facts "article86ExcludedWithheldWages" && intField facts "terminationPayment" == 0 &&
+          wageWithinDeclarationCeiling m g owner adult.wages 0)
+      let taxable := if annualResolved && net > limit then some net else none
       let charges := projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı"
-        "GVK arts. 1, 22(3), 85, 86(1)(c), 88, 103, 121; separate recipient" item.amount taxable
-      let notes := if half > limit && net ≤ limit then
+        "GVK arts. 1, 22(3), 85, 86(1)(b),(c), 88, 103, 121; separate recipient" item.amount taxable
+      let notes := if !annualResolved then
+          [s!"1100 dividend {label}: annual treatment outside the excluded-wage scenario is not assessed (GVK art. 86(1)(b),(c))"]
+        else if half > limit && net ≤ limit then
           [s!"1100 dividend {label}: annual treatment not determined when the owner's own trade loss crosses the Art. 86 threshold (GVK arts. 86, 88)"]
         else if let some base := taxable then projectedDomesticCashDividendNotes m item.amount base
         else []
       some (charges.map (fun line => { line with event := if line.event == "dividend withholding" then
         sourceEvent else s!"dividend annual {label}" }), notes)
-    else if half ≤ limit && 0 < paid && paid ≤ item.amount then
+    else if adult.wages == 0 && half ≤ limit && 0 < paid && paid ≤ item.amount then
       let source := recordedDomesticDividendSourceCharge item.amount paid
         "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 96; dividend of identified owner not included in annual return"
       some ([{ source with event := sourceEvent }], [])

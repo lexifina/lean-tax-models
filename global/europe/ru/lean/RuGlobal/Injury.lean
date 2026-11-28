@@ -62,6 +62,35 @@ def rate (g : CanonGlobal) : Option Int :=
   if root != 0 && nested != 0 && root != nested then none
   else if 1 ≤ cls && cls ≤ 32 then rates[(cls - 1).toNat]? else none
 
+-- 125-ФЗ ст.20.1(1), 179-ФЗ ст.1: «по классам профессионального риска».
+-- Kernel's per-adult employerRiskClass supplies that fact, not a default class.
+-- Same tariff schedule applies in 2025 (352-ФЗ ст.1/3) and 2026 (434-ФЗ ст.1/3).
+-- Preserve this manual input binding when regenerating the tariff table.
+def adultRecord (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  let entries := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  match entries[i]? with
+  | some a => a
+  | none => .null
+
+def adultMentioned (g : CanonGlobal) (i : Nat) : Bool :=
+  let a := adultRecord g i
+  (a.getObjVal? "employerRiskClass").toOption.isSome &&
+    a.getObjValD "employerRiskClass" != Lean.Json.null &&
+    a.getObjValD "employerRiskClass" != Lean.toJson (0 : Int)
+
+def rateForAdult (g : CanonGlobal) (i : Nat) : Option Int :=
+  if !adultMentioned g i then rate g else
+  let a := adultRecord g i
+  let cls := intField a "employerRiskClass" 0
+  if a.getObjValD "employerRiskClass" != Lean.toJson cls || cls < 1 || 32 < cls then none
+  else
+    match rates[(cls - 1).toNat]? with
+    | none => none
+    | some r =>
+      match rate g with
+      | some old => if old == r then some r else none
+      | none => if mentioned g then none else some r
+
 def inYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 def statute (g : CanonGlobal) : String :=
@@ -71,15 +100,17 @@ def statute (g : CanonGlobal) : String :=
 
 def charges (g : CanonGlobal) : List Charge :=
   if !inYear g then [] else
-  match rate g with
-  | none => []
-  | some r =>
-    let make (w : Int) (ev : String) (b : Bearer) : Charge :=
-      charge .sscEmployer "Страхование от несчастных случаев и профессиональных заболеваний" w id (fun x => x * r / 10000) (event := ev) (level := .social) (bearer := b) (statute := statute g)
-    if g.entity == .company then
-      if g.company.payroll ≤ 0 then [] else [make g.company.payroll "payroll" .entity]
-    else
-      (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map (fun (a, i) => make a.wages s!"adult {i + 1}" .employer)
+  let make (r : Int) (w : Int) (ev : String) (b : Bearer) : Charge :=
+    charge .sscEmployer "Страхование от несчастных случаев и профессиональных заболеваний" w id (fun x => x * r / 10000) (event := ev) (level := .social) (bearer := b) (statute := statute g)
+  if g.entity == .company then
+    match rate g with
+    | none => []
+    | some r => if g.company.payroll ≤ 0 then [] else [make r g.company.payroll "payroll" .entity]
+  else
+    (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+      match rateForAdult g i with
+      | none => []
+      | some r => [make r a.wages s!"adult {i + 1}" .employer]
 
 def family : Family :=
   { name := "2200 Страхование от несчастных случаев и профессиональных заболеваний",
@@ -90,9 +121,14 @@ def model (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family]
     unsupported := fun args g =>
       let notes := m.unsupported args g
-      if !mentioned g then notes else
-      if !inYear g || (rate g).isNone then
-        notes ++ ["2200 injury contribution: a supported year and consistent established ruInjuryRiskClass in 1..32 are required (incomplete)"]
+      let signalled := mentioned g || g.household.adults.zipIdx.any (fun (_, i) => adultMentioned g i)
+      if !signalled then notes else
+      let incomplete := if g.entity == .company then (rate g).isNone else
+        (mentioned g && (rate g).isNone) ||
+        g.household.adults.zipIdx.any (fun (a, i) =>
+          (0 < a.wages || adultMentioned g i) && (rateForAdult g i).isNone)
+      if !inYear g || incomplete then
+        notes ++ ["2200 injury contribution: a supported year and consistent established ruInjuryRiskClass or each paid adult's employerRiskClass in 1..32 are required (incomplete)"]
       else
         (notes.map (fun (s : String) => s.replace "and the accident insurance contribution (125-ФЗ) not modelled" "not modelled")) ++
         ["2200 injury contribution: wages/payroll treated as ordinary employment remuneration under 125-ФЗ art.20.1; art.20.2 excluded payments, disability/entity relief, insurer discounts/surcharges and automated simplified-regime fixed assessment are not modelled"] }

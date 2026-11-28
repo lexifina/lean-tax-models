@@ -464,13 +464,14 @@ def Unit'.sAll (u : Unit') (p : Person) : Int :=
 /-- Capital income taxable by assessment (cents): dividends 50 % exempt (art. 115 n° 15a), less the frais d'obtention
 forfait (art. 107 (1) 3., doubled for a couple who each receive half) and the 1 500 / 3 000 euros exemption (art. 115
 n° 15). -/
-def dividendCapitalC (grossC recipients : Int) : Int :=
+def dividendCapitalC (grossC expenseRecipients exemptionUnits : Int) : Int :=
   let half := grossC * (BP - divExemptPct) / BP
-  let expenses := min (recipients * foCapital * 100) (pos half)
-  pos (half - expenses - recipients * capExempt * 100)
+  let expenses := min (expenseRecipients * foCapital * 100) (pos half)
+  pos (half - expenses - exemptionUnits * capExempt * 100)
 
 def Unit'.capitalC (u : Unit') : Int :=
-  dividendCapitalC (u.dividends * 100) (if u.collective then 2 else 1)
+  let units := if u.collective then 2 else 1
+  dividendCapitalC (u.dividends * 100) units units
 
 structure Assess where
   totalNetC : Int
@@ -590,8 +591,10 @@ def outWith (args : List String) (c : Canon) : Out :=
   let taxFEC := sumInts (as.map (·.taxFE))
   let feC := sumInts (as.map (·.feE))
   let creditsC := sumInts (as.map (·.creditsC))
-  let equalSplitCapitalC := if us.length == 2 then some (dividendCapitalC (c.dividends * 50) 1) else none
-  let propertyDep := LuTax.PropertyDependence.amountC c depRate ((us.headD default).capitalC) equalSplitCapitalC
+  let unit := us.headD default
+  let equalSplitCapitalC := if us.length == 2 then some (dividendCapitalC (c.dividends * 50) 1 1) else none
+  let soleOwnerCapitalC := if unit.collective then some (dividendCapitalC (c.dividends * 100) 1 2) else none
+  let propertyDep := LuTax.PropertyDependence.amountC c depRate unit.capitalC equalSplitCapitalC soleOwnerCapitalC
   let socialC := sumInts (as.map (·.socialC)) + propertyDep.getD 0
   let relibiC := rateC relibiRate (pos c.interest * 100)
   let kidsRaw : Array Json := match c.raw.getObjVal? "children" with | .ok (.arr a) => a | _ => #[]

@@ -58,7 +58,50 @@ def fam1 : Family := splitFamily "2200 CSS employer quota"
   "Ley 51 de 2005 art. 101 (2) (d): 12.25 % of salaries to 17 Mar 2025; art. 101 (2) (a) as replaced by Ley 462 de 2025 art. 84 (in force 18 Mar 2025, art. 244): 13.25 %; annual wage split by days 76/289"
   [(cssOld, 76), (cssNew, 289)]
 
-def families : List Family := [fam1]
+/-- National CSS pensioner quota, unchanged throughout 2025 and 2026.
+Texto Único Ley 51, G.O.30284-B, 22 May 2025, PDF page80 (printed67), art.96(6):
+"La cuota pagada por los pensionados por Invalidez, Vejez y Muerte y de los pensionados del Programa de Riesgos
+Profesionales por Incapacidad Permanente Parcial o Permanente Absoluta o por Sobreviviente, que será igual a
+6.75 % del monto mensual de la pensión." Art.96(11): state and special retirement-fund pensions,
+"equivalente a 6.75 % del monto bruto mensual de sus pensiones o jubilaciones".
+Official URL: https://www.css.gob.pa/wp-content/uploads/2025/05/TEXTO-UNICO-DE-LA-LEY-51-DE-2005-CSS-GACETA-OFICIAL-22-5-25.pdf
+Held
+SHA256 cb27772bf99fcd56b1f19b5dbe8a266e8cf0f00351ea085ddc81cc05de47fe04.
+The earlier official February2024 consolidation, art.101(6),(11), has the same unindexed continuing rate:
+"seis punto setenta y cinco por ciento (6.75%) del monto mensual de la pensión".
+URL: https://www.css.gob.pa/wp-content/uploads/2024/02/LEY-51-de-2005-versio%CC%81n-2024.pdf
+Held
+SHA256 7cd5713d0f8333a0a2370345bb219ee47dea8e537ec4b6d7a18b6d6f48ac1ada.
+The input is annual gross pension: the monthly linear quota is summed over the year, then rounded once
+to the interface's whole balboa. In this PA interface pension denotes an ordinary statutory pension covered by
+art.96(6),(11); paCssPensionCovered1/2=false identifies private or other uncovered payments.
+paCssPensionBase1/2 supplies the covered annual component
+of a mixed pension payment. No PIT exemption or deduction is inferred from this social contribution. -/
+def pensionQuota (annualBase : Int) : Int := divR .halfUp (675 * pos annualBase) BP
+
+def pensionBase (g : CanonGlobal) : Int :=
+  if !(g.year == 2025 || g.year == 2026) then 0
+  else sumInts (g.household.adults.zipIdx.map fun (a, i) =>
+    let c := g.household
+    let covered := (c.bool? (if i == 0 then "paCssPensionCovered1" else "paCssPensionCovered2")).getD (a.pension > 0) -- Ley51 art.96(6),(11): ordinary statutory pension; private payments override coverage
+    let base := (c.int? (if i == 0 then "paCssPensionBase1" else "paCssPensionBase2")).getD (pos a.pension)
+    if covered then clamp 0 (pos a.pension) base else 0)
+
+def pensionFamily : Family :=
+  { name := "2300 CSS pensioner quota", covers := [.sscSelf],
+    run := fun _ g _ =>
+      let base := pensionBase g
+      if base > 0 then
+        [charge .sscSelf "CSS pensioner quota" base id pensionQuota
+          (event := "pension") (level := .social) (bearer := .entity)
+          (statute := "Ley51 art.101(6),(11), continuing in Texto Único G.O.30284-B of22May2025 art.96(6),(11): 6.75% of monthly statutory pensions; annual sum, whole-balboa final rounding; 2025 and2026")]
+      else [] }
+
+def pensionNotes (g : CanonGlobal) : List String :=
+  when (g.household.adults.any (·.pension > 0))
+    "CSS pensioner quota: the pension field denotes an ordinary CSS, state or special retirement-fund pension under Ley51 art.96(6),(11); paCssPensionCovered1/2=false identifies private or other uncovered payments. paCssPensionBase1/2 supplies the covered gross annual component. Monthly linear amounts are summed and rounded once to whole balboas; pension PIT treatment and independent-worker contribution bases remain uncomputed."
+
+def families : List Family := [fam1, pensionFamily]
 
 def absent : List Absent :=
   []
@@ -66,7 +109,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed"
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed" ++ pensionNotes g
 
 #guard css.amount 1000000 == 132500
 #guard dayPart 76 36500000 == 7600000
