@@ -1,7 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import AtTax.Household
-import AtGlobal.TerminationAssessment
+import AtGlobal.ShareAward
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -411,7 +411,7 @@ def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List 
   let st := runDisp m args ds { g := g }
   let st := rs.foldl (runRule m args (hhJ g)) st
   let final := if st.pool.isEmpty then st else runPool m args (hhJ g) st
-  final.out ++ TerminationAssessment.charges m.year args g final.g
+  final.out ++ TerminationAssessment.charges m.year args g final.g ++ ShareAward.charges m.year args g
 
 /-- EStG § 67 Abs. 6: explicit confirmation that the entire amount qualifies
 for 6% and that no contribution deduction is required. -/
@@ -498,7 +498,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
           !(terminationYearOk g && terminationSixEligible a) && (TerminationAssessment.amount m.year args g a).isNone) then
         ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0) then
-        ["EStG § 67: income tax on a confirmed special share benefit is not computed; the employeeShareBenefit input is not added to gross or net"] else []) ++
+        ShareAward.notice m.year args g else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0 &&
           !(shareSpecialSchedule args g && shareSpecialEligible a (hhJ g))) then
         ["ASVG §§ 49, 54; FLAG § 41; KommStG § 9: special share benefit outside the confirmed contribution scope is not computed"] else []) ++
