@@ -840,6 +840,18 @@ def tnMetroNotes (g : CanonGlobal) : List String :=
       when (tnMetroKnown j g.year)
         s!"4100 incomplete asset {i+1}: Nashville/Davidson Metro rate component on stipulated lawful taxable assessment is {pos (intField j "assessmentValue") * tnMetroRate j}/100000 USD before integerUSD half-up display; exemptions,relief,special-district levies,independent municipalities and statutory final-cent settlement rounding are not modelled"
 
+/-- Fla. Stat. 196.031(1)(a)-(b), official 2025/2026 editions:
+"except for assessments for special benefits"; "other than school district levies";
+additional exemption "shall be adjusted annually". A boolean levy input describes
+a separately classified levy; combined school/non-school millage needs separate lines. -/
+def flHomesteadUnresolved (j : Json) (assessed : Int) : Bool :=
+  let school := match j.getObjVal? "schoolDistrictLevy" with
+    | .ok (.bool b) => some b
+    | _ => none
+  boolField j "specialBenefitAssessment" ||
+    (boolField j "homestead" && assessed > 50000 &&
+      (school.isNone || (assessed > 75000 && school != some true)))
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
@@ -875,7 +887,10 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       -- "on the assessed valuation greater than $50,000 ... other than school district levies".
       -- Both official versions read 2026-11-28; annual positive indexing cannot bind below $75,000.
       -- schoolDistrictLevy is an eligibility fact; supplied millage does not identify a school levy.
-      -- Above $75,000 the prior non-school amount is retained pending the year's indexed publication.
+      -- Fla. Stat. 196.031(1)(a): "except for assessments for special benefits".
+      -- (1)(b): "other than school district levies"; "shall be adjusted annually".
+      -- Both 2025/2026: missing levy classification or unread indexed cap is unresolved.
+      if flHomesteadUnresolved j assessed then none else
       let homesteadExemption :=
         if !boolField j "homestead" then 0
         else if boolField j "schoolDistrictLevy" then min 25000 assessed
@@ -883,7 +898,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
         else 50000
       let av := pos (assessed - homesteadExemption)
       some (charge .propertyRecurrent "Ad valorem tax (Florida)" v (fun _ => av) (fun b => divR .down (b * intField j "millage" 18) 1000) (event := ev) (level := .local)
-        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy is an input fact; annual indexed additional cap above $75,000 is unread, prior nominal amount retained); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
+        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy must classify each affected levy; unresolved classification, unread indexed cap above $75,000 and special-benefit assessments are excluded with incomplete); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
     else if st == "NJ" then
       let f := j.getObjValD "farmland"
       let acres := intField f "acres" 0
@@ -1198,8 +1213,19 @@ def nycClassNotes (g : CanonGlobal) : List String :=
       g.assets.any (fun a => a.kind.isRealEstate && unresolvedNycClass a.region))
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
+def flHomesteadNotes (g : CanonGlobal) : List String :=
+  ((arr (g.raw.getObjValD "assets")).zipIdx).filterMap fun (j, i) =>
+    if strField j "propertyState" != "FL" || nycRegion j then none else
+    let v := pos (intField j "value")
+    let cap := min 300 (intField j "cpiBp" 290)
+    let b0 := pos (intField j "baseYearValue" v)
+    let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
+    let assessed := pos (soh - min 500000 (pos (intField j "portedDifferential")))
+    if !flHomesteadUnresolved j assessed then none else
+    some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The annual 2025/2026 indexed additional exemption cap above $75,000 has not been verified, so non-school amounts above that boundary are unresolved. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
