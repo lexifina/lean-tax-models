@@ -48,8 +48,8 @@ def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Opti
   let category := group.getD 0
   let floor := if fullYearFullTime && w > 0 && yp.year == 2025 then
     12 * ssMinimumMonthlyY yp none -- PJC/178/2025 arts. 2.2, 3: ordinary professional minimum «1.381,20 euros», also a lower bound if the group is unknown.
-    else if fullYearFullTime && w > 0 && category >= 4 && category <= 7 then
-    12 * ssMinimumMonthlyY yp group -- Art. 3 PCM/244/2022, PCM/74/2023, PJC/51/2024, PJC/178/2025: «Bases mínimas – Euros/mes»; cuantías por año en Params.
+    else if fullYearFullTime && w > 0 && (group.isNone || (category >= 4 && category <= 7)) then
+    12 * ssMinimumMonthlyY yp group -- PCM/244/2022, PCM/74/2023 y PJC/51/2024, arts. 2.2 y 3: «Bases mínimas – Euros/mes»; sin grupo conocido se usa sólo el mínimo ordinario.
     else ssHourlyMinimumBaseY yp w hoursPerWeek group
   min yp.baseMaxima (max (pos w) floor)
 

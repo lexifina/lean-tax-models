@@ -109,18 +109,29 @@ def employerEpfCharges (g : CanonGlobal) : List Charge :=
   if !employerEpfDeclared g then [] else
     g.household.adults.zipIdx.filterMap fun (a,k) =>
       if a.age >= 60 || a.wages <= 0 then none else
-      (employerEpfAnnual a.wages).map fun amount =>
+      (employerEpfAnnual a.wages).map fun annual =>
+        -- Act452s43(1), Third Schedule PartA: "monthly contributions".
+        -- The official 2025-10-01 copy supports October-December 2025;
+        -- earlier 2025 table figures have not been independently read.
+        let amount := if g.year == 2025 then annual / 4 else annual
+        let period := if g.year == 2025 then "verified October-December 2025 only; annual total unpriced"
+                      else "2026 held fixed PartA table carried forward; later amendment not independently read"
         charge .sscEmployer "memo: employer EPF payment" amount id
           (fun _ => 0) (event := s!"adult {k+1}") (level := .social)
           (bearer := .employer)
-          (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; both2025/2026")
+          (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; " ++ period)
 
 def employerEpfUnpriced (g : CanonGlobal) : List String :=
   if !employerEpfDeclared g then [] else
-  if g.household.adults.any (fun a => a.wages > 0 &&
+  let representation := if g.household.adults.any (fun a => a.wages > 0 &&
       (a.age >= 60 || (employerEpfAnnual a.wages).isNone)) then
     ["EPF employer: declared PartA requires an under60 qualified category and uniform full-year cash-wage profile; this age or high-wage monthly/rounding representation is unpriced, not a zero contribution."]
-  else []
+    else []
+  let coverage := if g.year == 2025 &&
+      g.household.adults.any (fun a => a.wages > 0 && a.age < 60) then
+    ["EPF employer 2025: only October-December is priced from the official 2025-10-01 PartA copy; January-September figures and the annual total are unpriced pending an official earlier schedule."]
+    else []
+  representation ++ coverage
 
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
@@ -173,7 +184,7 @@ def families : List Family := [fam0, hrdF]
 def absent : List Absent :=
   []
 
-def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. Where a memo payment row is present, its base gives the payable contribution."]
+def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. Where a memo payment row is present, its base gives the payable contribution. For 2025, this memo covers October-December only; January-September and the annual total are unpriced pending an official earlier schedule. For 2026, the held PartA table is carried forward."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   employerEpfUnpriced g ++

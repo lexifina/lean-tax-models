@@ -108,7 +108,7 @@ structure AdultX where
 def parseAdultX (j : Json) : AdultX :=
   { tips := gi j "tips", overtimePremium := gi j "overtimePremium", socialSecurity := gi j "socialSecurity",
     iraDistributions := gi j "iraDistributions", deferrals401k := gi j "deferrals401k",
-    deferrals457b := gi j "deferrals457b", employerPlanContributions := gi j "employerPlanContributions",
+    deferrals457b := gi j "deferrals457b", employerPlanContributions := gi j "employerPlanContributions" (gi j "employerPensionContribution"),  -- §402(b)(1),415(c)(1)(B): canonical alias
     afterTaxPlanContributions := gi j "afterTaxPlanContributions",
     activePlanParticipant := gb j "activePlanParticipant",
     hsaContributions := gi j "hsaContributions", hsaSalaryReduction := gi j "hsaSalaryReduction",

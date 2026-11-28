@@ -327,7 +327,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795834684,
+"mtime": 1795835665,
 "years": [
 2025,
 2026
@@ -887,7 +887,7 @@
 "currency": "JMD",
 "exe": "global/americas/jm/lean/.lake/build/bin/jmglobal",
 "fx": 158.0,
-"mtime": 1795835519,
+"mtime": 1795835603,
 "years": [
 2025,
 2026
@@ -1290,7 +1290,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1795835091,
+"mtime": 1795835783,
 "years": [
 2025,
 2026
@@ -1913,7 +1913,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795835486,
+"mtime": 1795835638,
 "years": [
 2025,
 2026
@@ -1923,7 +1923,7 @@
 "currency": "UYU",
 "exe": "global/americas/uy/lean/.lake/build/bin/uyglobal",
 "fx": 40.5,
-"mtime": 1795835389,
+"mtime": 1795835614,
 "years": [
 2025,
 2026
