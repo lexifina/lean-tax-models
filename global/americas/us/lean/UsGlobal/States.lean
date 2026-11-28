@@ -1487,8 +1487,8 @@ Official CGA chapter223 heldct_conveyance_chapter_2025.body,read2026-11-28,
 SHA256a02ecdf664a642150b140d01d3a0f8f46576190a3156063b335f9c2892dccbe0.
 Publisher version date not stated;12-494(b)(2)(C) applies on and after2020-07-01,
 continuing nonindexed rates in2025/2026;12-494(d)'s2026 index concerns revenue allocation.
-Bare native scenario stipulates a single residential estate,completed recorded deed,
-nonexempt full consideration and grantor liability; missing confirmations are gradeC. -/
+Residential use,recorded deed,single-estate scope,grantor role and nonexempt status
+require explicit typed input facts; missing or contrary facts withhold the amount with gradeC. -/
 def ctDeedCandidate (j : Json) : Bool :=
   strField j "region" == "CT" && strField j "kind" == "realEstate"
 
@@ -1503,9 +1503,11 @@ def ctDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
     && (j.getObjValD "price").compress == toString (intField j "price")
     && (dateKey? (strField j "date")).isSome
     && (strField j "date").startsWith s!"{g.year}-"
+    --CGS12-494(b)(2),12-495: residential estate,recorded deed and grantor role require explicit facts.
     && (["ctDeedResidential","ctDeedRecorded","ctDeedSingleEstate","ctDeedGrantor"] : List String).all
-      (fun k => !has j k || (j.getObjValD k).compress == "true")
-    && (!has j "ctDeedExempt" || (j.getObjValD "ctDeedExempt").compress == "false")
+      (fun k => (j.getObjValD k).compress == "true")
+    --CGS12-498: ordinary component requires explicit nonexempt status; absence is unresolved.
+    && (j.getObjValD "ctDeedExempt").compress == "false"
 
 def ctDeedCents (consideration : Int) : Int :=
   let b := pos consideration
@@ -1526,7 +1528,7 @@ def ctDeedF : Family :=
           [charge .transactions "Connecticut residential conveyance state tax" base id
             (fun b => divR .halfUp (ctDeedCents b) 100)
             (event := s!"purchase {i+1}") (level := .state)
-            (statute := s!"CGS12-494(a)(1),(b)(2)(A),(C)(i)-(ii),12-495;{g.year};Connecticut state only;stipulated single residential estate recorded nonexempt deed,full consideration,grantor pays;0.75percent to800000,1.25percent to2500000,2.25percent above;class tax {ctDeedCents base} cents;integerUSD half-up display,municipal tax and other provisions unresolved")] }
+            (statute := s!"CGS12-494(a)(1),(b)(2)(A),(C)(i)-(ii),12-495;{g.year};Connecticut state only;explicitly confirmed single residential estate,recorded nonexempt deed,full consideration,entity is grantor;0.75percent to800000,1.25percent to2500000,2.25percent above;class tax {ctDeedCents base} cents;integerUSD half-up display,municipal tax and other provisions unresolved")] }
 
 def ctDeedNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
@@ -1534,7 +1536,7 @@ def ctDeedNotes (g : CanonGlobal) : List String :=
       if !ctDeedKnown g j then
         [s!"4400 incomplete purchase {i+1}: Connecticut conveyance amount unresolved for these facts; ordinary state component requires a single residential estate,completed recorded deed,full nonnegative legal consideration,grantor status,no exemption and matching2025/2026 date. Nonresidential use,foreclosure,exemptions,multiple deeds/estates and additional facts need their provisions; missing charge does not determine zero liability"]
       else
-        [s!"4400 incomplete purchase {i+1}: Connecticut state conveyance component is conditional on stipulated single residential estate,recorded nonexempt deed,full consideration and grantor liability under CGS12-494/495. Confirm ctDeedResidential,ctDeedRecorded,ctDeedSingleEstate,ctDeedGrantor=true and ctDeedExempt=false; absent confirmation does not establish these legal facts. Below2000 the ordinary component is outside the statutory charge. Municipal12-494(a)(2),(c),exemption adjudication under12-498,credits and statutory settlement rounding are unresolved; exact state class tax {ctDeedCents (intField j "price")} cents,integerUSD half-up display;event booking does not determine purchaser liability"]
+        [s!"4400 incomplete purchase {i+1}: Connecticut state conveyance component uses explicit supplied single residential estate,recorded nonexempt deed,full consideration and entity-grantor facts under CGS12-494/495. ctDeedResidential,ctDeedRecorded,ctDeedSingleEstate,ctDeedGrantor=true and ctDeedExempt=false are required; their legal accuracy is not independently adjudicated. Below2000 the ordinary component is outside the statutory charge. Municipal12-494(a)(2),(c),exemption adjudication under12-498,credits and statutory settlement rounding are unresolved; exact state class tax {ctDeedCents (intField j "price")} cents,integerUSD half-up display;event booking does not determine purchaser liability"]
 
 def flDeedF : Family :=
   { name := "4400 Florida ordinary deed documentary stamp tax", covers := [.transactions],
