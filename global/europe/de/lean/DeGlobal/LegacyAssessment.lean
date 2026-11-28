@@ -37,8 +37,11 @@ private def isolatedTermination (year : Int) (args : List String) (home : Json) 
   | [person] =>
     let payment := Cover.num person "terminationPayment"
     let age := Cover.num person "age"
-    if payment ≤ 0 || age < 18 || age ≥ 65 || !neutralOutside person
-        ["id", "age", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief"] then unchanged else
+    -- EStG §§19(1) Nr.1,24 Nr.1(a),32a: retain ordinary wages and the separately assessed statutory pension.
+    let withPension := HouseholdConcepts.ordinaryPensionTermination person
+    let pensionKeys := if withPension then ["wages", "pension", "pensionStartYear", "pensionAnnualTaxFreeCents"] else []
+    if payment ≤ 0 || age < 18 || (age ≥ 65 && !withPension) || !neutralOutside person
+        (["id", "age", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief"] ++ pensionKeys) then unchanged else
     -- EStG §§19,24 Nr.1,9a,34(1): sole employee payment, employee allowance once, no payroll on compensation.
     let paid := Cover.setI person "deOrdinaryTerminationIncome" payment
     let eligible := Cover.flag person "terminationPaymentQualifiesForRelief" && !Cover.flag person "terminationPaymentNoRelief"

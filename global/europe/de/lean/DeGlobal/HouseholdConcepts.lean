@@ -252,13 +252,20 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+def ordinaryPensionTermination (person : Json) : Bool :=
+  let eligibility := person.getObjValD "terminationPaymentQualifiesForRelief"
+  -- EStG §§19(1) Nr.1,24 Nr.1(a),32a: ordinary compensation remains employment income alongside a statutory pension.
+  num person "pension" > 0 && num person "age" ≥ 18 && num person "wages" ≥ 0 &&
+    (flag person "terminationPaymentNoRelief" || eligibility == .null || eligibility == Json.bool false)
+
 /-- The restricted EStG §§9a,24,32a,34 termination-payment assessment
 requires one adult and no other relevant concept or coverage facts. -/
-def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
+def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) (allowOrdinaryPension : Bool := false) : Bool :=
   let h := hhJ g
   (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
-    (arr h "children").isEmpty && !(flag h "married") && num person "age" < 65 &&
-    num person "wages" >= 0 && num person "pension" == 0 &&
+    (arr h "children").isEmpty && !(flag h "married") &&
+    ((num person "age" < 65 && num person "pension" == 0) ||
+      (allowOrdinaryPension && ordinaryPensionTermination person)) && num person "wages" >= 0 &&
     -- EStG §§9a,24 Nr.1(a),34(1): ordinary business profit does not consume the employee allowance.
     (num person "selfEmployment" <= 0 || flag person "terminationPaymentQualifiesForRelief") &&
     num person "progressionIncome" == 0 && num person "deProgressionIncome" == 0 &&
@@ -310,7 +317,7 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
   -- ordinary assessment; §32d(6) does not remove employment income.
   simpleTermination (args.filter (· != "--32d6")) (ordinaryEmploymentScope args g person)
     (setI (setI ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
-      "voluntaryGkvNoSickPay" (Json.bool false)) "carListPrice" 0) "companyCarListPrice" 0)
+      "voluntaryGkvNoSickPay" (Json.bool false)) "carListPrice" 0) "companyCarListPrice" 0) (allowOrdinaryPension := true)
 
 /-- EStG §§24 Nr.1(a),32a,34(1),(2) Nr.2: receiving compensation alone
 does not establish extraordinary concentration. -/

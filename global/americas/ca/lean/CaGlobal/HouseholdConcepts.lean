@@ -246,6 +246,27 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- Ontario province Taxation Act 2007 s.24(0.1),(2), 2025/2026:
+"X" is the individual's taxable income, including the taxable option benefit.
+Official https://www.ontario.ca/laws/statute/07t11, consolidation 2026-07-01,
+SHA256
+37b032d8b3d213542f2fd530899249ba2decd27ebfca801e04618fd1c7754af0.
+Keep the premium component named when the option alias books a combined PIT change;
+reclassify that component without changing the total, even if the combined change is zero. -/
+def optionHealthPremium (m : GlobalModel) (args : List String) (r : Rule)
+    (g g' : CanonGlobal) (x : Int) (ds : List Charge) : List Charge :=
+  let premium (gg : CanonGlobal) :=
+    isum (((chargesOf m args gg).filter fun c => c.oecd == .pit && c.tax == "OntarioHealthPremium").map (·.due))
+  let dPremium := premium g' - premium g
+  if dPremium == 0 then ds else
+    let central (c : Charge) := c.oecd == .pit && c.level == .central && c.bearer == .entity
+    let ordinary := isum ((ds.filter central).map (·.due)) - dPremium
+    (if ordinary == 0 then [] else [flatCharge .pit r.name ordinary
+      (level := .central) (bearer := .entity) (statute := r.statute) (base := x)])
+    ++ (ds.filter fun c => !central c)
+    ++ [flatCharge .pit "OntarioHealthPremium" dPremium
+      (statute := "Ontario province: Taxation Act, 2007 s.24(0.1),(2); premium on taxable income including the taxable security-option benefit") (base := x)]
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -311,7 +332,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let h' := if r.who == .adult then mapIdx h "adults" i (fun a => addI a key x)
       else if r.who == .child then mapIdx h "children" i (fun a => addI a key x) else addI h key x
     let g' := withHh g h'
-    { st with g := g', out := st.out ++ delta m args g g' .every r.name r.statute x }
+    let ds := delta m args g g' .every r.name r.statute x
+    -- Ontario s.24: preserve the named premium on the option's taxable-income change.
+    let ds := if key == "stockOptionBenefit" then optionHealthPremium m args r g g' x ds else ds
+    { st with g := g', out := st.out ++ ds }
   | .copy field =>
     let h' := if r.who == .household then h.setObjVal! field (h.getObjValD r.key)
       else if r.who == .adult then mapIdx h "adults" i (fun a => a.setObjVal! field (a.getObjValD r.key))

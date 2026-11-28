@@ -44,7 +44,10 @@ def cnpsYear (w : Int) : Int := sumInts (months.map fun m => cnpsMonth (monthOf 
 
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
-  let married := c.married && c.adults.length == 2
+  -- CGI 2025/2026 art. 120(2): « Marié sans enfant à charge 2 »; the spouse need not have a separate income record.
+  -- DGI-linked CGI https://cgici.com/V2025/page-326.html SHA-256 322ea001ca62f33f73c2338d320ea802b28e18bcd0bc17f3b2e291d4f793bce1;
+  -- https://cgici.com/V2026/page-326.html SHA-256 404c8b784e479150e311408e614b22cca51c4200957bf918bbfa66050ad5eabb.
+  let married := c.married
   let ws := c.adults.map (·.wages)
   let top := ws.foldl max 0
   let idxTop := (ws.findIdx? (· == top)).getD 0

@@ -36,7 +36,7 @@ def activityInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   let adult ← (arrField g.household.raw "adults")[index]?
   (adult.getObjVal? "bgEconomicActivityCode").toOption
 
-def isActivity71 (code : Lean.Json) : Bool := code == toJson (71 : Nat) || code == .str "71"
+def isActivity71 (code : Lean.Json) : Bool := code == Lean.toJson (71 : Nat) || code == .str "71"
 
 def activity71Risk (year month : Nat) : Int :=
   -- ЗБДОО чл. 14, прил. № 2/2А: „71 Архитектурни и инженерни дейности; технически изпитвания и анализи“:

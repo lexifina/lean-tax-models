@@ -361,22 +361,27 @@ the plan exemption and the subsequent wage exemption share one annual ceiling. -
 private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option Out := do
   guard ((c.year == 2025 || c.year == 2026) && !args.contains "--oecd" &&
     (c.bool? "w5Contrib").getD true && !boolField c.raw "coPlanOutsideResidentHousehold" &&
-    residentProfile c.raw && c.adults.length == 1 && c.children.isEmpty &&
-    c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
-    c.charitable == 0 && c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0 &&
+    residentProfile c.raw && c.adults.length == 1 &&
     noItems c.raw "incomes" && noItems c.raw "disposals")
   let adult ← c.adults.head?
   let records := arrField c.raw "adults"
   let record ← records[0]?
   let paid ← PaidPensionHealth.integerField record "employerPensionContribution"
   let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
-  guard (records.size == 1 && residentProfile record && boolField record "coVestedVoluntaryPensionConfirmed" &&
+  guard (records.size == 1 && residentProfile record &&
     (treatment == "salary" || treatment == "nonSalary") && paid > 0 && adult.wages > 0 &&
     adult.selfEmployment == 0 && adult.pension == 0 && !boolField record "coEmployerOldAgePensionCessationConfirmed")
   let gross := adult.wages + paid
   let covered := if treatment == "salary" then gross else max adult.wages (gross * 60 / 100) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».
   let (pension, health) := contributions c.year covered
   let mandatory := pension + health
+  let payroll := { ordinary with employeeSocial := mandatory, detail := ordinary.detail ++
+    [Out.d "employmentRemunerationBaseBeforeCap" covered, Out.d "employeeContributionsOnRemuneration" mandatory] }
+  if !(boolField record "coVestedVoluntaryPensionConfirmed" && c.children.isEmpty && c.interest == 0 &&
+      c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 && c.charitable == 0 &&
+      c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0) then
+    return { payroll with unsupported := payroll.unsupported ++
+      ["Ley 1393 art. 30: classified employment remuneration determines employee pension and health separately from portfolio income. PIT and its base fields do not determine the additional employer funding's tax effect outside the confirmed isolated voluntary-plan profile."] }
   let uvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
   let net := pos (gross - mandatory)
   let fund := min paid (min (gross * 30 / 100) (3800 * uvt)) -- ET 126-1: «treinta por ciento (30%) ... tres mil ochocientas (3.800) UVT».
@@ -387,10 +392,9 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
   let details := [Out.d "incr" mandatory, Out.d "exempt25" exempt, Out.d "limitedExemptAndDeductions" limited,
     Out.d "taxableIncome" taxable, Out.d "rentaLiquidaCedulaGeneral" taxable,
     Out.d "grossLabourWithVestedPlan" gross, Out.d "voluntaryPlanExemptionBeforeJointLimit" fund]
-  return { ordinary with
+  return { payroll with
     incomeTax := tax
-    employeeSocial := mandatory
-    detail := ordinary.detail.filter (fun entry => !(details.any fun item => item.1 == entry.1)) ++ details }
+    detail := payroll.detail.filter (fun entry => !(details.any fun item => item.1 == entry.1)) ++ details }
 
 private def assessedOut (args : List String) (c : Canon) : Out :=
   let wages := out args c
