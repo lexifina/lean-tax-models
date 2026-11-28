@@ -45,11 +45,9 @@ def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group 
 
 def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
-  let category := group.getD 0
-  let floor := if fullYearFullTime && w > 0 && yp.year == 2025 then
-    12 * ssMinimumMonthlyY yp none -- PJC/178/2025 arts. 2.2, 3: ordinary professional minimum «1.381,20 euros», also a lower bound if the group is unknown.
-    else if fullYearFullTime && w > 0 && (group.isNone || (category >= 4 && category <= 7)) then
-    12 * ssMinimumMonthlyY yp group -- PCM/244/2022, PCM/74/2023 y PJC/51/2024, arts. 2.2 y 3: «Bases mínimas – Euros/mes»; sin grupo conocido se usa sólo el mínimo ordinario.
+  let monthly := group.isNone || group.any (fun category => 1 ≤ category && category ≤ 7)
+  let floor := if fullYearFullTime && w > 0 && (yp.year == 2025 || monthly) then
+    12 * ssMinimumMonthlyY yp none -- PCM/244, PCM/74, PJC/51 and PJC/178 art. 2.2: «tope mínimo ... para las contingencias de accidente de trabajo y enfermedad profesional».
     else ssHourlyMinimumBaseY yp w hoursPerWeek group
   min yp.baseMaxima (max (pos w) floor)
 
@@ -63,7 +61,8 @@ profesional, MEI. -/
 def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
   let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
-  let common := if fullYearFullTime && w > 0 && yp.year == 2025 then max base (12 * ssMinimumMonthlyY yp group) else base -- PJC/178/2025 arts. 3, 4, 16, 33: common contingencies and MEI use the group-specific common base.
+  let common := if fullYearFullTime && w > 0 && (yp.year == 2025 || group.any (fun category => 1 ≤ category && category ≤ 3)) then
+    max base (12 * ssMinimumMonthlyY yp group) else base -- PCM/244, PCM/74 as amended by PCM/313, PJC/51 as amended by PJC/281, and PJC/178 art. 3: «Bases mínimas – Euros/mes» for common contingencies.
   let professional := professionalBase yp w base hoursPerWeek group fullYearFullTime
   bpOf ssCC common + bpOf ssDesempleo professional + bpOf ssFP professional + bpOf yp.ssMEI common
 
