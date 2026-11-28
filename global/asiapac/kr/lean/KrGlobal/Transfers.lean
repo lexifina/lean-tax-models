@@ -138,7 +138,16 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
 /-- Ordinary inheritance: 상속세 및 증여세법 제25조 제2항 (2025 법률 제20777호 lsiSeq=269799, 2026 법률 제21065호 lsiSeq=276123):
 "과세표준이 50만원 미만이면 상속세를 부과하지 아니한다." Strict threshold: base < 500,000 KRW -> 0; base >= 500,000 KRW -> ordinary tax. -/
 def ordinaryInhCharges (g : CanonGlobal) : List Charge :=
-  (inh.charges (g.transfers.filter (·.kind == .inheritance)) "상증법 arts. 19, 21, 26").map fun c =>
+  let transfers := g.transfers.filter (·.kind == .inheritance)
+  -- Act14(1)(2), Decree9(2)(1), 2025/2026: "그 금액이 500만원 미만인 경우에는 500만원으로".
+  -- Ordinary resident estate, sole acquirer: the input value is the estate before funeral costs.
+  -- Explicit decedentNonResident disables this resident-death deduction; additional costs need facts.
+  -- Dated official texts, URLs and full hashes: jobs/ownkr/INHERITANCE_FIX.md.
+  let minimumFuneral : Int := if (g.year == 2025 || g.year == 2026) && transfers.length == 1 &&
+      !boolField g.raw "decedentNonResident" then 5000000 else 0
+  let estateTax : InheritanceTax := { inh with classes := inh.classes.map fun (cls : TaxClass) =>
+      { cls with allowance := cls.allowance + minimumFuneral } }
+  (estateTax.charges transfers "상증법 arts. 14(1)(2), 19, 21, 26; 시행령 art. 9(2)(1)").map fun c =>
     if c.relieved < 500000 && c.gross > 0 then
       { c with
         gross := 0,
@@ -165,18 +174,19 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["resident cash gift: stated legal minority, parent-deceased exception and return status; arts53/55/56/26/57/69 applied; prior gifts, used deductions, other reliefs/credits require further facts; whole-KRW presentation rounding not independently validated"]
   else
   (if g.transfers.any (fun t => t.kind == .inheritance) then [if (arrField g.raw "transfers").toList.any (fun j => intField j "qualifyingHomeValue" > 0) then "inheritance tax per acquirer on the acquirer's value (the estate-based total and shares and financial-asset deduction not modelled)" else "inheritance tax per acquirer on the acquirer's value (the estate-based total and shares, financial-asset and cohabiting-home deductions not modelled)"] else [])
+  ++ (if (g.year == 2025 || g.year == 2026) && (g.transfers.filter (·.kind == .inheritance)).length == 1 && !boolField g.raw "decedentNonResident" then ["ordinary resident deceased and sole heir assumed; supplied inheritance value treated as estate before funeral expenses; Decree9(2)(1) minimum5000000 applied; greater direct costs and burial-facility costs need facts"] else [])
   ++ (if g.transfers.any (fun t => t.relation == .grandchild && (t.kind == .inheritance || !t.prior.isEmpty)) then ["generation-skipping surcharge on inheritance/prior gifts (art. 27, 57: 30 %/40 %) needs estate shares/historical surcharge; minor deduction on prior gifts needs historical deduction and tax facts"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .inheritance && t.relation == .spouse) then ["spouse deduction (art. 19 (1)): the amount received, 5억 to 30억; the legal-share limit (co-heirs not in the entity) and the art. 19 (2) division deadline taken as met"] else [])
   ++ (if !g.transfers.isEmpty then ["신고세액공제 3 % (art. 69) not applied: it needs a return filed by the art. 67 / 68 deadline"] else [])
 
-#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 1500000000, relation := .child }] } []).map (·.due) == [240000000]
+#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 1500000000, relation := .child }] } []).map (·.due) == [238500000]
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 150000000, relation := .child }] } []).map (·.due) == [10000000]
--- spouse inherits 50억: deductions 5억 + 30억; 15억 taxed: 2.4억 + 5억 x 40 % = 4.4억
-#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 5000000000, relation := .spouse }] } []).map (·.due) == [440000000]
+-- Act14/19/21/26, Decree9(2)(1): spouse estate50억, deductions35억 plus minimum funeral500만원.
+#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 5000000000, relation := .spouse }] } []).map (·.due) == [438000000]
 -- 상속세 및 증여세법 제25조 제2항 (2025 & 2026): 과세표준 50만원 미만 부과 제외, 50만원 이상 정상 과세
-#guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500499999, relation := .child }] } []).map (·.due) == [0]
-#guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500500000, relation := .child }] } []).map (·.due) == [50000]
-#guard (inhF.run [] { id := "t", year := 2026, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500499999, relation := .child }] } []).map (·.due) == [0]
-#guard (inhF.run [] { id := "t", year := 2026, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500500000, relation := .child }] } []).map (·.due) == [50000]
+#guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 505499999, relation := .child }] } []).map (·.due) == [0]
+#guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 505500000, relation := .child }] } []).map (·.due) == [50000]
+#guard (inhF.run [] { id := "t", year := 2026, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 505499999, relation := .child }] } []).map (·.due) == [0]
+#guard (inhF.run [] { id := "t", year := 2026, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 505500000, relation := .child }] } []).map (·.due) == [50000]
 
 end KrGlobal.Transfers
