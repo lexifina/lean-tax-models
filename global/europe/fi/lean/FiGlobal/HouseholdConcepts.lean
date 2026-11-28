@@ -246,13 +246,32 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- National Finland, TyEL395/2006 section70: "työsopimuksen päättämisestä
+maksettavaa korvausta tai muuta vahingonkorvausta" is excluded from insured
+work remuneration. TVL96(1): "lakisääteinen työntekijän eläkemaksu".
+For the existing genuine terminationPayment input, preserve the eligible
+pension base before PIT-only income stacking, including a zero salary base.
+Notice-period salary remains ordinary wages. Same exclusion in2025/2026:
+original official https://www.finlex.fi/fi/lainsaadanto/saadoskokoelma/2006/395
+(fetched2026-11-28, SHA256fd55b20640a2dcbae245504b1eae9da15def8f2412df59cf4faee643a8486cac);
+current official395/2006 held2026-11-27 SHA256
+7a49871af7e9aaa7304c46ec7cbe7be34918231c2df39a28b79380f1dc69d443.
+TVL held2025-07-03 SHA256
+2e5d61fc5b0780dabb846bfaf2113eb03ee3b5ff2f78bb5a69b8e66d28d0b591. -/
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
   | .add field hd =>
-    let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
+    -- TyEL70/TVL96: genuine termination compensation is PIT income, not pensionable remuneration.
+    let hp := if r.key == "terminationPayment" && field == "wages"
+        && (g.year == 2025 || g.year == 2026) && decide (x > 0) then
+      mapIdx h "adults" ai (fun adult =>
+        let adult := adult.setObjVal! "fiTerminationPaymentPensionBase" (person.getObjValD "wages")
+        adult.setObjVal! "fiTerminationPaymentPensionBaseFixed" (Json.bool true))
+      else h
+    let g' := withHh g (if r.who == .child && adultFields.contains field then addTo hp 0 field x else addTo hp ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
     match r.std with
@@ -461,7 +480,7 @@ def rules25 : List Rule := [
     statute := "TVL 66 § (työsuhdeoptiosta saatu etu on ansiotuloa sitä käytettäessä)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; x, acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Tulovero erorahasta",
-    statute := "TVL 61 § (palkka ja muu etuus työsuhteesta, myös erokorvaus); ei TyEL-maksua (TyEL 71 §)",
+    statute := "TVL61 § taxable termination compensation; TVL96(1) statutory employee pension deduction; TyEL70 § genuine termination/damages compensation excluded from pensionable remuneration; notice-period salary excluded from this input",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
   { key := "homeLoanInterest", who := .household, name := "Asuntolainan korot",
     statute := "TVL 58 § 1 mom. (asuntolainan korot eivät ole vähennyskelpoisia verovuodesta 2023)",
