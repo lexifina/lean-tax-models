@@ -422,7 +422,208 @@ def areaBandDByONS25 : List (String × Int) := [
   ("E09000029", 226972), -- Sutton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2269.72 including major precepts; no local precept
   ("E09000030", 175457), -- Tower Hamlets: CTR1 Line 17 GBP 1754.57
   ("E09000032", 99775), -- Wandsworth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 997.75 including major precepts; no local precept
-  ("E09000033", 101900) -- Westminster: CTR1 Line 17 GBP 1019.00
+  ("E09000033", 101900), -- Westminster: CTR1 Line 17 GBP 1019.00
+  ("E06000001", 249853), -- Hartlepool: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2498.53 including major and local precepts
+  ("E06000002", 248765), -- Middlesbrough: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2487.65 including major and local precepts
+  ("E06000003", 242447), -- Redcar and Cleveland: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2424.47 including major and local precepts
+  ("E06000004", 246874), -- Stockton-on-Tees: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2468.74 including major and local precepts
+  ("E06000005", 237160), -- Darlington: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2371.60 including major and local precepts
+  ("E06000006", 224934), -- Halton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2249.34 including major and local precepts
+  ("E06000007", 228140), -- Warrington: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2281.40 including major and local precepts
+  ("E06000010", 218252), -- Kingston upon Hull: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2182.52 including major and local precepts
+  ("E06000011", 234355), -- East Riding of Yorkshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2343.55 including major and local precepts
+  ("E06000012", 237101), -- North East Lincolnshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2371.01 including major and local precepts
+  ("E06000014", 217505), -- York: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2175.05 including major and local precepts
+  ("E06000017", 267101), -- Rutland: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2671.01 including major and local precepts
+  ("E06000018", 265619), -- Nottingham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2656.19 including major and local precepts
+  ("E06000019", 244917), -- Herefordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2449.17 including major and local precepts
+  ("E06000022", 226580), -- Bath and North East Somerset: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2265.80 including major and local precepts
+  ("E06000023", 258389), -- Bristol: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2583.89 including major and local precepts
+  ("E06000024", 229494), -- North Somerset: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2294.94 including major and local precepts
+  ("E06000025", 242790), -- South Gloucestershire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2427.90 including major and local precepts
+  ("E06000026", 232542), -- Plymouth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2325.42 including major and local precepts
+  ("E06000027", 235064), -- Torbay: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2350.64 including major and local precepts
+  ("E06000031", 218572), -- Peterborough: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2185.72 including major and local precepts
+  ("E06000032", 232043), -- Luton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2320.43 including major and local precepts
+  ("E06000035", 221538), -- Medway: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2215.38 including major and local precepts
+  ("E06000036", 215521), -- Bracknell Forest: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2155.21 including major and local precepts
+  ("E06000037", 238284), -- West Berkshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2382.84 including major and local precepts
+  ("E06000039", 229855), -- Slough: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2298.55 including major and local precepts
+  ("E06000040", 182350), -- Windsor and Maidenhead: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1823.50 including major and local precepts
+  ("E06000041", 237611), -- Wokingham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2376.11 including major and local precepts
+  ("E06000042", 225798), -- Milton Keynes: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2257.98 including major and local precepts
+  ("E06000043", 245678), -- Brighton and Hove: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2456.78 including major and local precepts
+  ("E06000046", 249336), -- Isle of Wight: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2493.36 including major and local precepts
+  ("E06000047", 255117), -- Durham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2551.17 including major and local precepts
+  ("E06000051", 231880), -- Shropshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2318.80 including major and local precepts
+  ("E06000052", 245992), -- Cornwall: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2459.92 including major and local precepts
+  ("E06000054", 244340), -- Wiltshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2443.40 including major and local precepts
+  ("E06000059", 263030), -- Dorset: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2630.30 including major and local precepts
+  ("E06000060", 240153), -- Buckinghamshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2401.53 including major and local precepts
+  ("E06000061", 230193), -- North Northamptonshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2301.93 including major and local precepts
+  ("E06000062", 236251), -- West Northamptonshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2362.51 including major and local precepts
+  ("E06000065", 241826), -- North Yorkshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2418.26 including major and local precepts
+  ("E06000066", 243862), -- Somerset: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2438.62 including major and local precepts
+  ("E07000008", 235541), -- Cambridge: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2355.41 including major and local precepts
+  ("E07000009", 237413), -- East Cambridgeshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2374.13 including major and local precepts
+  ("E07000010", 243281), -- Fenland: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2432.81 including major and local precepts
+  ("E07000011", 243967), -- Huntingdonshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2439.67 including major and local precepts
+  ("E07000012", 241452), -- South Cambridgeshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2414.52 including major and local precepts
+  ("E07000032", 229798), -- Amber Valley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2297.98 including major and local precepts
+  ("E07000033", 244751), -- Bolsover: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2447.51 including major and local precepts
+  ("E07000034", 223312), -- Chesterfield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2233.12 including major and local precepts
+  ("E07000035", 233242), -- Derbyshire Dales: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2332.42 including major and local precepts
+  ("E07000037", 227552), -- High Peak: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2275.52 including major and local precepts
+  ("E07000038", 235493), -- North East Derbyshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2354.93 including major and local precepts
+  ("E07000039", 223186), -- South Derbyshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2231.86 including major and local precepts
+  ("E07000040", 246140), -- East Devon: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2461.40 including major and local precepts
+  ("E07000041", 237990), -- Exeter: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2379.90 including major and local precepts
+  ("E07000044", 249175), -- South Hams: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2491.75 including major and local precepts
+  ("E07000045", 251283), -- Teignbridge: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2512.83 including major and local precepts
+  ("E07000046", 247912), -- Torridge: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2479.12 including major and local precepts
+  ("E07000047", 257429), -- West Devon: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2574.29 including major and local precepts
+  ("E07000063", 262739), -- Lewes: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2627.39 including major and local precepts
+  ("E07000064", 256129), -- Rother: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2561.29 including major and local precepts
+  ("E07000065", 260844), -- Wealden: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2608.44 including major and local precepts
+  ("E07000066", 224463), -- Basildon: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2244.63 including major and local precepts
+  ("E07000067", 219467), -- Braintree: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2194.67 including major and local precepts
+  ("E07000069", 222721), -- Castle Point: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2227.21 including major and local precepts
+  ("E07000070", 220697), -- Chelmsford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2206.97 including major and local precepts
+  ("E07000071", 219208), -- Colchester: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2192.08 including major and local precepts
+  ("E07000072", 218669), -- Epping Forest: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2186.69 including major and local precepts
+  ("E07000074", 223283), -- Maldon: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2232.83 including major and local precepts
+  ("E07000077", 223745), -- Uttlesford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2237.45 including major and local precepts
+  ("E07000078", 225828), -- Cheltenham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2258.28 including major and local precepts
+  ("E07000079", 227670), -- Cotswold: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2276.70 including major and local precepts
+  ("E07000080", 232688), -- Forest of Dean: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2326.88 including major and local precepts
+  ("E07000082", 236937), -- Stroud: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2369.37 including major and local precepts
+  ("E07000083", 222655), -- Tewkesbury: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2226.55 including major and local precepts
+  ("E07000085", 223164), -- East Hampshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2231.64 including major and local precepts
+  ("E07000086", 222768), -- Eastleigh: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2227.68 including major and local precepts
+  ("E07000087", 216455), -- Fareham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2164.55 including major and local precepts
+  ("E07000089", 228515), -- Hart: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2285.15 including major and local precepts
+  ("E07000091", 230337), -- New Forest: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2303.37 including major and local precepts
+  ("E07000092", 221282), -- Rushmoor: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2212.82 including major and local precepts
+  ("E07000093", 219653), -- Test Valley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2196.53 including major and local precepts
+  ("E07000094", 225122), -- Winchester: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2251.22 including major and local precepts
+  ("E07000096", 229423), -- Dacorum: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2294.23 including major and local precepts
+  ("E07000098", 228922), -- Hertsmere: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2289.22 including major and local precepts
+  ("E07000099", 233261), -- North Hertfordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2332.61 including major and local precepts
+  ("E07000102", 230647), -- Three Rivers: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2306.47 including major and local precepts
+  ("E07000103", 234338), -- Watford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2343.38 including major and local precepts
+  ("E07000105", 231119), -- Ashford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2311.19 including major and local precepts
+  ("E07000106", 232173), -- Canterbury: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2321.73 including major and local precepts
+  ("E07000108", 236445), -- Dover: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2364.45 including major and local precepts
+  ("E07000109", 231306), -- Gravesham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2313.06 including major and local precepts
+  ("E07000110", 240378), -- Maidstone: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2403.78 including major and local precepts
+  ("E07000111", 241944), -- Sevenoaks: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2419.44 including major and local precepts
+  ("E07000112", 243735), -- Folkestone and Hythe: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2437.35 including major and local precepts
+  ("E07000113", 230572), -- Swale: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2305.72 including major and local precepts
+  ("E07000114", 239123), -- Thanet: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2391.23 including major and local precepts
+  ("E07000115", 237477), -- Tonbridge and Malling: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2374.77 including major and local precepts
+  ("E07000116", 234720), -- Tunbridge Wells: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2347.20 including major and local precepts
+  ("E07000117", 245583), -- Burnley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2455.83 including major and local precepts
+  ("E07000119", 238778), -- Fylde: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2387.78 including major and local precepts
+  ("E07000120", 238002), -- Hyndburn: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2380.02 including major and local precepts
+  ("E07000121", 240750), -- Lancaster: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2407.50 including major and local precepts
+  ("E07000122", 253519), -- Pendle: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2535.19 including major and local precepts
+  ("E07000123", 247785), -- Preston: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2477.85 including major and local precepts
+  ("E07000124", 229958), -- Ribble Valley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2299.58 including major and local precepts
+  ("E07000126", 235212), -- South Ribble: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2352.12 including major and local precepts
+  ("E07000127", 236212), -- West Lancashire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2362.12 including major and local precepts
+  ("E07000130", 232750), -- Charnwood: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2327.50 including major and local precepts
+  ("E07000131", 232496), -- Harborough: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2324.96 including major and local precepts
+  ("E07000132", 230414), -- Hinckley and Bosworth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2304.14 including major and local precepts
+  ("E07000136", 223662), -- Boston: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2236.62 including major and local precepts
+  ("E07000137", 220157), -- East Lindsey: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2201.57 including major and local precepts
+  ("E07000139", 226106), -- North Kesteven: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2261.06 including major and local precepts
+  ("E07000144", 232799), -- Broadland: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2327.99 including major and local precepts
+  ("E07000145", 230513), -- Great Yarmouth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2305.13 including major and local precepts
+  ("E07000146", 231863), -- Kings Lynn and West Norfolk: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2318.63 including major and local precepts
+  ("E07000147", 234113), -- North Norfolk: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2341.13 including major and local precepts
+  ("E07000148", 239159), -- Norwich: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2391.59 including major and local precepts
+  ("E07000149", 236789), -- South Norfolk: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2367.89 including major and local precepts
+  ("E07000170", 250663), -- Ashfield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2506.63 including major and local precepts
+  ("E07000171", 253953), -- Bassetlaw: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2539.53 including major and local precepts
+  ("E07000172", 251620), -- Broxtowe: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2516.20 including major and local precepts
+  ("E07000173", 250709), -- Gedling: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2507.09 including major and local precepts
+  ("E07000174", 249840), -- Mansfield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2498.40 including major and local precepts
+  ("E07000175", 258222), -- Newark and Sherwood: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2582.22 including major and local precepts
+  ("E07000176", 253150), -- Rushcliffe: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2531.50 including major and local precepts
+  ("E07000177", 246387), -- Cherwell: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2463.87 including major and local precepts
+  ("E07000179", 247444), -- South Oxfordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2474.44 including major and local precepts
+  ("E07000180", 245682), -- Vale of White Horse: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2456.82 including major and local precepts
+  ("E07000181", 244388), -- West Oxfordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2443.88 including major and local precepts
+  ("E07000192", 228230), -- Cannock Chase: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2282.30 including major and local precepts
+  ("E07000193", 225748), -- East Staffordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2257.48 including major and local precepts
+  ("E07000194", 225921), -- Lichfield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2259.21 including major and local precepts
+  ("E07000195", 224485), -- Newcastle-under-Lyme: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2244.85 including major and local precepts
+  ("E07000196", 221966), -- South Staffordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2219.66 including major and local precepts
+  ("E07000197", 221078), -- Stafford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2210.78 including major and local precepts
+  ("E07000198", 224043), -- Staffordshire Moorlands: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2240.43 including major and local precepts
+  ("E07000199", 220981), -- Tamworth: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2209.81 including major and local precepts
+  ("E07000200", 223316), -- Babergh: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2233.16 including major and local precepts
+  ("E07000202", 235854), -- Ipswich: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2358.54 including major and local precepts
+  ("E07000203", 220843), -- Mid Suffolk: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2208.43 including major and local precepts
+  ("E07000207", 244292), -- Elmbridge: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2442.92 including major and local precepts
+  ("E07000209", 242889), -- Guildford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2428.89 including major and local precepts
+  ("E07000210", 240575), -- Mole Valley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2405.75 including major and local precepts
+  ("E07000211", 245920), -- Reigate and Banstead: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2459.20 including major and local precepts
+  ("E07000213", 241278), -- Spelthorne: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2412.78 including major and local precepts
+  ("E07000215", 247162), -- Tandridge: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2471.62 including major and local precepts
+  ("E07000216", 248385), -- Waverley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2483.85 including major and local precepts
+  ("E07000217", 248203), -- Woking: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2482.03 including major and local precepts
+  ("E07000218", 243178), -- North Warwickshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2431.78 including major and local precepts
+  ("E07000220", 237804), -- Rugby: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2378.04 including major and local precepts
+  ("E07000222", 235653), -- Warwick: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2356.53 including major and local precepts
+  ("E07000223", 243250), -- Adur: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2432.50 including major and local precepts
+  ("E07000224", 237109), -- Arun: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2371.09 including major and local precepts
+  ("E07000225", 234640), -- Chichester: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2346.40 including major and local precepts
+  ("E07000227", 232154), -- Horsham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2321.54 including major and local precepts
+  ("E07000228", 235649), -- Mid Sussex: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2356.49 including major and local precepts
+  ("E07000234", 230272), -- Bromsgrove: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2302.72 including major and local precepts
+  ("E07000236", 228933), -- Redditch: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2289.33 including major and local precepts
+  ("E07000237", 223393), -- Worcester: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2233.93 including major and local precepts
+  ("E07000239", 232749), -- Wyre Forest: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2327.49 including major and local precepts
+  ("E07000240", 230595), -- St Albans: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2305.95 including major and local precepts
+  ("E07000241", 233346), -- Welwyn Hatfield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2333.46 including major and local precepts
+  ("E07000242", 233963), -- East Hertfordshire: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2339.63 including major and local precepts
+  ("E07000243", 228128), -- Stevenage: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2281.28 including major and local precepts
+  ("E07000244", 222236), -- East Suffolk: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2222.36 including major and local precepts
+  ("E07000245", 224300), -- West Suffolk: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2243.00 including major and local precepts
+  ("E08000001", 226653), -- Bolton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2266.53 including major and local precepts
+  ("E08000003", 218303), -- Manchester: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2183.03 including major and local precepts
+  ("E08000004", 245940), -- Oldham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2459.40 including major and local precepts
+  ("E08000009", 212254), -- Trafford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2122.54 including major and local precepts
+  ("E08000011", 237128), -- Knowsley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2371.28 including major and local precepts
+  ("E08000012", 254645), -- Liverpool: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2546.45 including major and local precepts
+  ("E08000014", 246092), -- Sefton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2460.92 including major and local precepts
+  ("E08000017", 211050), -- Doncaster: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2110.50 including major and local precepts
+  ("E08000021", 241315), -- Newcastle upon Tyne: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2413.15 including major and local precepts
+  ("E08000023", 231118), -- South Tyneside: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2311.18 including major and local precepts
+  ("E08000024", 209279), -- Sunderland: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2092.79 including major and local precepts
+  ("E08000025", 224541), -- Birmingham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2245.41 including major and local precepts
+  ("E08000026", 241368), -- Coventry: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2413.68 including major and local precepts
+  ("E08000032", 224615), -- Bradford: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2246.15 including major and local precepts
+  ("E08000033", 230233), -- Calderdale: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2302.33 including major and local precepts
+  ("E08000034", 232176), -- Kirklees: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2321.76 including major and local precepts
+  ("E08000035", 217239), -- Leeds: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2172.39 including major and local precepts
+  ("E08000037", 257846), -- Gateshead: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2578.46 including major and local precepts
+  ("E08000039", 238876), -- Sheffield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2388.76 including major and local precepts
+  ("E09000003", 203552), -- Barnet: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2035.52 including major and local precepts
+  ("E09000006", 204246), -- Bromley: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2042.46 including major and local precepts
+  ("E09000007", 210669), -- Camden: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2106.69 including major and local precepts
+  ("E09000008", 248048), -- Croydon: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2480.48 including major and local precepts
+  ("E09000010", 216402), -- Enfield: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2164.02 including major and local precepts
+  ("E09000011", 201181), -- Greenwich: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2011.81 including major and local precepts
+  ("E09000012", 196651), -- Hackney: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1966.51 including major and local precepts
+  ("E09000013", 145142), -- Hammersmith and Fulham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1451.42 including major and local precepts
+  ("E09000014", 220794), -- Haringey: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2207.94 including major and local precepts
+  ("E09000019", 201210), -- Islington: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2012.10 including major and local precepts
+  ("E09000024", 209443), -- Merton: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2094.43 including major and local precepts
+  ("E09000025", 185596), -- Newham: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1855.96 including major and local precepts
+  ("E09000028", 187790), -- Southwark: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 1877.90 including major and local precepts
+  ("E09000031", 227765), -- Waltham Forest: LGFA 1992 s. 30(2), CTR1 Line 17 GBP 2277.65 including major and local precepts
 ]
 
 def isAreaBandD25 (region : String) : Bool := areaBandDByONS25.any (fun row => row.1 == region)
