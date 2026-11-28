@@ -1,4 +1,5 @@
 import TaxKernel.World
+import ArTax.Basic
 
 -- Copied from the vendored 1.x `ArTax/Basic.lean` (namespace ArTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -116,9 +117,19 @@ def wageContrib (wages : Int) (w5 : Bool) : Int :=
   let w := wages * 100
   if w5 then divR .halfUp (contribRate * sipaBaseTwelfths w) (12 * BP) else divR .halfUp (contribRate * w) BP
 
-def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false) : Int × Int × Int :=
+/-- Ley24.241 arts2(d)(1.1),3(a)(2),11: "once por ciento (11 %)" personal pension
+is retained only on wages outside the declared excluded payer. Existing non-pension
+rates/base and centavo rounding are preserved; no employer/independent exemption follows. -/
+def wageContribWithPartner (wages excludedSipaWages : Int) (w5 : Bool) : Int :=
+  if excludedSipaWages <= 0 then wageContrib wages w5 else
+  let base := fun w => if w5 then sipaBaseTwelfths (w * 100) else 12 * pos w * 100
+  let other := pos (wages - min (pos wages) (pos excludedSipaWages))
+  divR .halfUp ((contribRate - 1100) * base wages + 1100 * base other) (12 * BP)
+
+def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false)
+    (excludedSipaWages : Int := 0) : Int × Int × Int :=
   let w := wages * 100
-  let contrib := wageContrib wages w5
+  let contrib := wageContribWithPartner wages excludedSipaWages w5
   let net := w - contrib + self * 100 + rental * 100
   let famB := (if married then conyuge else 0) + hijo * kids
   -- art. 30 (c) 2: the special deduction is 'hasta una suma equivalente' to 3.8 x (a) 'cuando se trate de ganancias
@@ -144,10 +155,10 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   -- LIG art. 30 (b): test net earnings after deductible mandatory wage contributions.
   let spouseLow (j : Nat) : Bool := match c.adults[j]? with
-    | some a => c.married && (a.wages + a.selfEmployment) * 100 - wageContrib a.wages w5 ≤ mni
+    | some a => c.married && (a.wages + a.selfEmployment) * 100 - wageContribWithPartner a.wages (ArTax.excludedPartnerWages c j) w5 ≤ mni
     | none => false
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    personTax a.wages a.selfEmployment (share (if rentTaxable c then c.rentalIncome else 0) i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5
+    personTax a.wages a.selfEmployment (share (if rentTaxable c then c.rentalIncome else 0) i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5 (ArTax.excludedPartnerWages c i)
   let toP (x : Int) := divR .halfUp x 100
   Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP (sumInts (rs.map (·.2.2))))
     (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))])

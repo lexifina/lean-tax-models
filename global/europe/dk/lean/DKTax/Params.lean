@@ -275,7 +275,7 @@ def p2023 : Params where
   ekstraBT := 6352
   atpOwn := 1136                           -- BEK 1385/2015 § 3 and Bilag 1, as 2022 (round 15)
   atpEmployer := 2272
-  munRate7 := 2350000
+  munRate7 := 2370000                      -- Kommunal indkomstskattelov § 6; ISM, Kommunernes skatteudskrivning 2023, tabel 2: “København 23,70”.
   churchRate7 := 80000
 
 /-- Indkomståret 2026 (only for the timing comparison across the reform, FINDINGS): lov nr. 482 af 22/05/2024
