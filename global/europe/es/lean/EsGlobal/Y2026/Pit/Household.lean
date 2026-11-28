@@ -66,6 +66,7 @@ structure HH where
   contributionGroup : List (Option Nat) := []
   fullYearFullTime : List Bool := []
   employerPlans : List Int := []
+  workContributionsPaid : List (Option Int) := []
   savings : Int
   ownedDividends : List Int := []
   rental : Int
@@ -104,6 +105,7 @@ def toHH (c : Canon) : HH :=
   let employerPlans := (List.range n).map fun index => ESTax.employerPlanCents c.year (ra.getD index Json.null)
   { ages, wages := (fld "wages").zipWith (· + ·) employerPlans, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
+    workContributionsPaid := ra.map (ESTax.paidWorkContributions c.year),
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
@@ -125,6 +127,7 @@ def HH.member (h : HH) (i : Nat) : Member :=
     savings := h.ownedDividends.getD i 0 + share h.n i (h.savings - sumL h.ownedDividends), -- LIRPF art. 11.3: allocate identified dividends before sharing the unattributed remainder.
     pensionContrib := share h.n i h.pensionContrib, employerPlan := h.employerPlans.getD i 0, charitable := share h.n i h.charitable,
     hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
+    workContributionsPaid := h.workContributionsPaid.getD i none,
     fullYearFullTime := h.fullYearFullTime.getD i false,
     year := h.year }
 

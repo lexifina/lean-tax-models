@@ -19,16 +19,16 @@ open TaxKernel TaxKernel.Global FiGlobal.Wealth
 
 def p6perint26 : InheritanceTax :=
   { p6perint with classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (29999, 1000000), (30000, 700), (40000, 1000), (60000, 1300), (200000, 1600), (1000000, 1900)] }, { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (29999, 1000000), (30000, 1900), (40000, 2500), (60000, 2900), (200000, 3100), (1000000, 3300)] }] }
-/- PerVL31(4), national Finland,2025 and2026: "Verotettavan perintöosuuden tai lahjan arvo vahvistetaan täysin sadoin euroin siten, että ylimenevät eurot jätetään ottamatta huomioon." Taxable value is floored to EUR100 after deductions regardless of valuation flags. Official https://www.finlex.fi/fi/lainsaadanto/1940/378; held2025-08-04 SHA256c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a; fetched2026-11-28 current SHA2561f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed. No tariff rate changes. -/
+/- PerVL31(4), national Finland,2025 and2026: "Verotettavan perintöosuuden tai lahjan arvo vahvistetaan täysin sadoin euroin siten, että ylimenevät eurot jätetään ottamatta huomioon." Taxable value must be floored to EUR100 after deductions regardless of valuation flags. This change implements ordinary classII; the ordinary classI branch outside the declarednetprofile remains incomplete pending independent referee correction (REFEREE_NOTES.md). Official https://www.finlex.fi/fi/lainsaadanto/1940/378; held2025-08-04 SHA256c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a; fetched2026-11-28 current SHA2561f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed. No tariff rate changes. -/
 def p6lahja26 : InheritanceTax :=
-  { p6lahja with classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (7499, 1000000), (7500, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] }, { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (7499, 1000000), (7500, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }] }
+  { p6lahja with classes := [{ allowance := 0, sched := Schedule.ofList [(0, 0), (7499, 1000000), (7500, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] }, { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (7499, 1000000), (7500, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }] }
 
 set_option linter.unusedVariables false in
 def perintFamily : Family :=
   { name := "4300 Perintövero (veroluokat I ja II)", covers := [.estate],
     run := fun args g prev => p6perint26.charges g.transfers "Perintö- ja lahjaverolaki 14 § (veroluokat I ja II), laki 1349/2025 (from 1.1.2026)" }
 /- The declared net movable-acquisition flags describe valuation facts.
-PerVL31(4) whole-hundred assessment applies in every gift tariff class,
+PerVL31(4) whole-hundred assessment now applies to ordinary classII,
 including records outside this narrower declared valuation profile. -/
 def netGiftFacts26 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
   g.year == 2026 && g.transfers.length == 1 && t.kind == .gift
@@ -64,7 +64,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   FiGlobal.Wealth.unsupported args g
   ++ (let js := (arrField g.raw "transfers").toList
       if g.transfers.zipIdx.any (fun (t, i) => t.kind == .gift && !(netGiftFacts26 g t (js.getD i Lean.Json.null))) then
-        ["FI 2026 gift valuation, deductions, earlier-year gifts and acquisition scope: facts remain incomplete outside one dated fully owned net domestic movable acquisition; PerVL 31 § (4) whole-hundred rounding is applied to every taxable gift value"]
+        ["FI 2026 gift valuation, deductions, earlier-year gifts and acquisition scope: facts remain incomplete outside one dated fully owned net domestic movable acquisition; PerVL 31 § (4) whole-hundred rounding is applied to ordinary classII and the declarednetprofile; ordinary classI outside that profile remains incomplete"]
       else [])
 
 -- inheritance 100 000: 2 800 + 13 % x 40 000 = 8 000 (2025: 8 700); 25 000: 0 (2025: 450); threshold 30 000: 100

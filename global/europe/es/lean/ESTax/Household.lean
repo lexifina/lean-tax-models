@@ -53,6 +53,13 @@ def ordinaryPlanTaxpayer (adult : Json) : Bool :=
 def employerPlanCents (year : Nat) (adult : Json) : Int :=
   if (year == 2025 || year == 2026) && ordinaryPlanTaxpayer adult then pos (centsField adult "employerPensionContribution") else 0
 
+def paidWorkContributions (year : Nat) (adult : Json) : Option Int := do
+  guard ((year == 2025 || year == 2026) && ordinaryPlanTaxpayer adult)
+  let wages := centsField adult "wages"
+  let paid ← optionalCentsField adult "esEmployeeWorkContributionsPaid"
+  guard (wages > 0 && paid >= 0 && paid <= wages)
+  return paid
+
 def rawAdults (c : Canon) : List Json :=
   match c.raw.getObjVal? "adults" with
   | .ok (.arr a) => a.toList
@@ -70,6 +77,7 @@ structure HH where
   contributionGroup : List (Option Nat) := []
   fullYearFullTime : List Bool := []
   employerPlans : List Int := []
+  workContributionsPaid : List (Option Int) := []
   savings : Int
   ownedDividends : List Int := []
   rental : Int
@@ -108,6 +116,7 @@ def toHH (c : Canon) : HH :=
   let employerPlans := (List.range n).map fun index => employerPlanCents c.year (ra.getD index Json.null)
   { ages, wages := (fld "wages").zipWith (· + ·) employerPlans, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
+    workContributionsPaid := ra.map (paidWorkContributions c.year),
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains"
       -- LIRPF art. 46 b): ganancias patrimoniales en transmisiones forman parte de la renta del ahorro
@@ -134,6 +143,7 @@ def HH.member (h : HH) (i : Nat) : Member :=
     savings := h.ownedDividends.getD i 0 + share h.n i (h.savings - sumL h.ownedDividends), -- LIRPF art. 11.3: allocate identified dividends before sharing the unattributed remainder.
     pensionContrib := share h.n i h.pensionContrib, employerPlan := h.employerPlans.getD i 0, charitable := share h.n i h.charitable,
     hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
+    workContributionsPaid := h.workContributionsPaid.getD i none,
     fullYearFullTime := h.fullYearFullTime.getD i false,
     year := h.year }
 
