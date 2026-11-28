@@ -181,7 +181,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home && a.statutoryValue > 900000000) then ["종합부동산세 (above 9억; 12억 for one home) not modelled"] else [])
   ++ (if g.purchases.any (fun p => p.additionalHome) then ["multi-home acquisition rates (art. 13-2) and surcharges not modelled"] else [])
-  ++ (if g.purchases.any (fun p => p.firstHome) then ["first home (지방세특례제한법 art. 36-3): the 200만원 relief applied (buyer taken as a Korean national, not a minor, never owning a home); the 300만원 small-home tier (1호) needs floor area and location: not applied"] else [])
+  ++ (if g.purchases.any (fun p => p.firstHome) then ["first home (지방세특례제한법 arts. 36-3, 183(1)): the 200만원 relief requires application or authority grant and qualifying eligibility (adult buyer, never owning a home; Korean citizenship and intended own residence for 2026); the 300만원 small-home tier (1호) needs floor area and location: not applied"] else [])
   ++ (if (oneHomeValue g).isSome then ["재산세: the household's only home is taken as a 1세대 1주택 (시행령 art. 110-2; homes of household members outside the entity unknown); the base cap (art. 110 (3)) and the art. 111-2 (3) local-rate comparison not applied"] else [])
   ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate || a.kind == .land) then ["도시지역분 (지방세법 art. 112 (1) 2: standard 0.14 % applied assuming urban zone; local ordinance rate up to 0.23 % (2) and non-urban exclusion require municipal inputs); 지방교육세 on 재산세 (art. 151 (1) 6) at standard 20 %"] else [])
 
@@ -192,9 +192,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard homeRateBp 689976550 == 160
 #guard acqTax { kind := .home, price := 659541555 } == 9233581
 #guard acqTax { kind := .home, price := 500000000 } == 5000000
-#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 == 3000000
-#guard firstHomeRelief { kind := .home, price := 150000000, firstHome := true } 1500000 == 0
-#guard firstHomeRelief { kind := .home, price := 1300000000, firstHome := true } 39000000 == 39000000
+#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 2025 == 3000000
+#guard firstHomeRelief { kind := .home, price := 150000000, firstHome := true } 1500000 2025 == 0
+#guard firstHomeRelief { kind := .home, price := 1300000000, firstHome := true } 39000000 2025 == 39000000
 -- one home, 시가표준액 5억: base 44 % = 2.2억; 120,000 + 7천만 x 0.2 % = 260,000
 #guard (oneHomeTax 500000000).amount { kind := .home, value := 500000000 } == 260000
 -- one home 2억: 43 % = 8,600만; 30,000 + 2,600만 x 0.1 % = 56,000
