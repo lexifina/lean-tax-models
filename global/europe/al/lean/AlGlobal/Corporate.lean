@@ -17,13 +17,18 @@ namespace AlGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Tatimi mbi fitimin",   sched := Schedule.flat 1500 }
+  { name := "Tatimi mbi fitimin", sched := Schedule.flat 1500,
+    -- Ligji 29/2023 neni 69(1)(dh), 2025/2026: "me të ardhura bruto deri 14 milionë lekë në vit,
+    -- norma e tatimit mbi të ardhurat 0% ... deri më 31 dhjetor 2029"; neni 41: "... është 15%".
+    -- DPT consolidation including 81/2025 (11.12.2025),
+    -- SHA256 46b7391bd5a4fd726a012ddad835fab5a358f5c89e4671ef22e6d0d3a63ad10f.
+    smallTurnover := 14000000, smallSched := Schedule.flat 0 }
 
 def wht : Wht :=
   { name := "withholding tax on payments abroad", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 800, statute := "Ligji 29/2023: 8 % on dividends (PwC)" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "15 % (PwC)" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "15 % (PwC)" }] }
 
-def citStatute : String := "Ligji 29/2023 «Për tatimin mbi të ardhurat» (15 %)"
+def citStatute : String := "Ligji 29/2023 neni 69(1)(dh): të ardhura bruto deri 14 milionë lekë në vit, 0% deri 31.12.2029; neni 41: 15% mbi kufirin; 2025/2026"
 
 /-- Ligji për tatimin mbi të ardhurat (withholding on non-residents) -/
 def p8wht2 : Wht :=
@@ -51,8 +56,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as technical or management services; others not separated"] else [])
 
-#guard cit.citTax { profit := 100000, turnover := 10000000 } == 15000
-#guard cit.citTax { profit := 1000000, turnover := 10000000 } == 150000
+#guard cit.citTax { profit := 100000, turnover := 10000000 } == 0
+#guard cit.citTax { profit := 1000000, turnover := 10000000 } == 0
+#guard cit.citTax { profit := 1000000, turnover := 14000000 } == 0
+#guard cit.citTax { profit := 1000000, turnover := 14000001 } == 150000
 #guard wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 8000
 #guard wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
 #guard wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 15000

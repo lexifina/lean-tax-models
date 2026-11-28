@@ -43,7 +43,7 @@
 "currency": "ALL",
 "exe": "global/europe/al/lean/.lake/build/bin/alglobal",
 "fx": 90.0,
-"mtime": 1795841656,
+"mtime": 1795858042,
 "years": [
 2025,
 2026
@@ -1545,7 +1545,7 @@
 "currency": "RUB",
 "exe": "global/europe/ru/lean/.lake/build/bin/ruglobal",
 "fx": 85.0,
-"mtime": 1795839042,
+"mtime": 1795858021,
 "years": [
 2025,
 2026
@@ -1914,7 +1914,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795857677,
+"mtime": 1795858007,
 "years": [
 2025,
 2026
