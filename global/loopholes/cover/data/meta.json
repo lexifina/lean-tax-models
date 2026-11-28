@@ -408,7 +408,7 @@
 "currency": "CRC",
 "exe": "global/americas/cr/lean/.lake/build/bin/crglobal",
 "fx": 505.0,
-"mtime": 1795788485,
+"mtime": 1795865894,
 "years": [
 2025,
 2026
@@ -1142,7 +1142,7 @@
 "currency": "EUR",
 "exe": "global/europe/mc/lean/.lake/build/bin/mcglobal",
 "fx": 0.885,
-"mtime": 1795839324,
+"mtime": 1795865948,
 "years": [
 2025,
 2026

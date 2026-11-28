@@ -121,7 +121,8 @@ def out (args : List String) (c : Canon) : Out :=
     | _ => pos c.charitable
   let ps := rows.zipIdx.map fun (((((a, i), d), g), r), k) =>
     person aguinaldo a.wages a.pension a.selfEmployment i d g r (if k == claimant then kids else 0)
-      (k == claimant && c.married && n == 2) (penShare k) (charShare k)
+      -- DE 43198-H arts. 25, 58: «demostrar ... su condición de casado»; an explicit false excludes the spouse credit.
+      (k == claimant && c.married && n == 2 && (c.bool? "crSpouseCreditClaimed").getD true) (penShare k) (charShare k)
   let cedulas : List Cedula :=
     [⟨"salary", 0, fun _ => sumInts (ps.map (·.salaryTax))⟩, ⟨"pension", 0, fun _ => sumInts (ps.map (·.pensionTax))⟩,
      ⟨"profits", 0, fun _ => sumInts (ps.map (·.profitTax))⟩, ⟨"capital", 0, fun _ => sumInts (ps.map (·.capitalTax))⟩]
