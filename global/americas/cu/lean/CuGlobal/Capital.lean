@@ -39,8 +39,20 @@ def absentOrAllowed (j : Lean.Json) (k : String) (allowed : List String) : Bool 
 Omitted deductions and payment facts default to zero; other income and special facts are uncomputed. -/
 def rentalIssue (g : CanonGlobal) : Option String :=
   let c := g.household
-  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
-  if g.entity != .household || c.adults.length != 1 then some "rental recipient or ownership outside one-person scope"
+  -- Ley 113 arts.16,17(e),19: identify the sole natural-person recipient.
+  let owner := match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+    | .ok (.num n) =>
+      if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
+      else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
+    | _ => none
+  let eligible :=
+    if c.adults.length == 1 then
+      match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+      | .error _ => true
+      | _ => owner == some 0
+    else c.adults.length == 2 && owner.isSome && c.adults.all (fun a => a.pension == 0)
+  let adult := ((arrField c.raw "adults")[owner.getD 0]?).getD Lean.Json.null
+  if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
   else if c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0) ||
       c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
       !g.incomes.isEmpty || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
@@ -66,7 +78,7 @@ def rentalCharges (g : CanonGlobal) : List Charge :=
     (event := "year rental")
     (statute := "Ley113 arts17(e),18(f),20,22,26(1); " ++
       (if g.year == 2026 then "Ley181 (2026) art45" else "Ley174 (2025) art61") ++
-      "; one resident, nonbusiness rent, no deductible costs or payments; whole-CUP floor convention")]
+      "; one resident rental recipient, nonbusiness rent, no deductible costs or payments; whole-CUP floor convention")]
 
 def rentalUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household || g.household.rentalIncome == 0 then [] else

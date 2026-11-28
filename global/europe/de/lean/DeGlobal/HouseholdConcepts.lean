@@ -479,8 +479,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
     -- ordinary tariff applies; §9a supplies the remaining wage allowance.
     let eligibility := person.getObjValD "terminationPaymentQualifiesForRelief"
+    -- EStG §§19,24 Nr.1(a): compensation is taxable at ordinary tariff;
+    -- absent relief flag = no relief = same as explicit false.
     let ordinary := r.key == "terminationPayment" && (flag person "terminationPaymentNoRelief" ||
-      ((arr h "adults").length == 1 && eligibility == Json.bool false) ||
+      ((arr h "adults").length == 1 && eligibility != Json.bool true) ||
       (isolatedTermination args g person && eligibility != Json.bool true))
     -- EStG §§19,24,9a: add gross taxable compensation to employment income;
     -- its own assessment supplies the unused allowance and keeps regular SSC unchanged.

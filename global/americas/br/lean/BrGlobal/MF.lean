@@ -181,8 +181,10 @@ def dated : DatedModel := { before with base := withMF before.base, years := bef
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }] } 0 0 == 2745
 -- Pure SE R$ 60,000 + 1 child (2025): completa (12,000 + 2,275.08) beats simplificado (12,000) -> 2,233 (saves 512)
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }], children := [{ age := 10 }] } 12000 0 == 2233
--- Pure SE R$ 120,000 (2025): CI INSS = 19,577 > simplified cap 16,754.34 -> completa 16,762 (vs simplificado 17,539)
-#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 19577 0 == 16762
+-- Pure SE R$ 120,000 (2025): CI INSS = 19,577 > simplified cap 16,754.34 -> completa 16,763 (vs simplificado 17,539).
+-- Lei 11.482/2007 art. 1, parágrafo único; RFB annual 2025: "27,5% R$ 10.853,78".
+-- Published parcela gives (120000 - 19577) × 27.5% - 10853.78 = 16762.545, rounded to 16763 reais.
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 19577 0 == 16763
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 0 0 == 17539
 -- Pure SE R$ 80,000 (2026): art. 11-A reduction uses gross 80,000 (not 80,000 - 15,999), tax = 5,912
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 80000 }] } 15999 0 == 5912

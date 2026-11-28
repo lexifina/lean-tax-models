@@ -38,8 +38,12 @@ def factJson (g : CanonGlobal) (i : Nat) : Json :=
 
 def claimed (g : CanonGlobal) (p : Payment) (i : Nat) : Bool :=
   let j := paymentJson g i
+  -- This verified DTA exists in both rule years; omitted metadata is not a denial.
+  let available := match j.getObjVal? "treaty" with
+    | .ok _ => boolField j "treaty"
+    | .error _ => true
   (p.kind == .services || p.kind == .royalty) &&
-  strField j "recipientState" == "AU" && boolField j "treaty"
+  strField j "recipientState" == "AU" && available
 
 def eligible (g : CanonGlobal) (p : Payment) (i : Nat) : Bool :=
   let f := factJson g i
