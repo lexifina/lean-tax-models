@@ -55,13 +55,17 @@ def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Opti
 
 def ssBaseY (yp : YP) (w : Int) : Int := ssBaseProfileY yp w none none
 
+def professionalBase (yp : YP) (w common : Int) (hours : Option Int) (group : Option Nat) (fullTime : Bool) : Int :=
+  if fullTime || group.isNone then common else ssBaseProfileY yp w hours none -- PCM/244 art. 35.3, PCM/74 and PJC/51 art. 36.3, PJC/178 and PJC/297 art. 38.3: «por cada hora trabajada», not the common-contingency group rate.
+
 /-- Each employee contribution, rounded to the cent separately: contingencias comunes, desempleo, formación
 profesional, MEI. -/
 def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
   let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
   let common := if fullYearFullTime && w > 0 && yp.year == 2025 then max base (12 * ssMinimumMonthlyY yp group) else base -- PJC/178/2025 arts. 3, 4, 16, 33: common contingencies and MEI use the group-specific common base.
-  bpOf ssCC common + bpOf ssDesempleo base + bpOf ssFP base + bpOf yp.ssMEI common
+  let professional := professionalBase yp w base hoursPerWeek group fullYearFullTime
+  bpOf ssCC common + bpOf ssDesempleo professional + bpOf ssFP professional + bpOf yp.ssMEI common
 
 def ssOrdinaryY (yp : YP) (w : Int) : Int := ssOrdinaryProfileY yp w none none
 
@@ -82,7 +86,10 @@ def ssEmployeeY (yp : YP) (w : Int) : Int := ssEmployeeProfileY yp w none none
 /-- Employer contributions used for the art. 81 bis.2 limit (lower bound: no AT/EP, no FOGASA). -/
 def ssEmployerLBProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
-  bpOf yp.ssEmployer (ssBaseProfileY yp w hoursPerWeek group fullYearFullTime)
+  let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
+  let professional := professionalBase yp w base hoursPerWeek group fullYearFullTime
+  let professionalRate := 550 + 60 -- Ordinary indefinite contract: «5,50 por ciento ... a cargo del empresario», formación «0,60 por ciento» (annual collection orders; arts. 33 in 2025/26).
+  tc ((yp.ssEmployer - professionalRate) * base + professionalRate * professional)
 
 def ssEmployerLBY (yp : YP) (w : Int) : Int := ssEmployerLBProfileY yp w none none
 

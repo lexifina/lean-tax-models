@@ -38,7 +38,7 @@ def notes (g : CanonGlobal) : List String :=
   (if g.entity != .company &&
       (g.household.adults.any (fun a => a.selfEmployment != 0) ||
        g.incomes.any (fun i => (i.kind == .selfEmployment || i.kind == .services) && i.amount != 0)) then
-    ["independent work: CSS IVM requires genuine independent status and an explicit declared CSS base; 2025 also requires the period under the reform. Seguro Educativo and voluntary health contributions remain uncomputed"] -- Ley51 art.76,96(3): declared-base IVM handled in Social.lean
+    ["independent work: CSS IVM requires genuine independent status and an explicit declared CSS base; 2025 also requires the period under the reform. Seguro Educativo uses separate declared annual independent income subject to PIT; voluntary health contributions remain uncomputed"] -- Ley51 art.76,96(3); Ley13/1987 art.1 (DG168 Primero3): separate declared bases in Social.lean
    else []) ++
   (if g.year == 2026 &&
       ((g.entity == .company && g.company.payroll > 0) ||
