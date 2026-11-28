@@ -73,9 +73,16 @@ def sdiF : Family :=
         let excluded := boolField j "caSdiExcluded" || boolField h "caSdiExcluded"
           || boolField j "caSdiVoluntaryPlan" || boolField h "caSdiVoluntaryPlan"
         if !inCalifornia || excluded then [] else
+        -- California UIC 634.5(b), EDD DE231TE Rev1(5-16), p9: ministers are
+        -- "Not subject unless an approved elective coverage agreement is in effect."
+        -- Held official table SHA256 b4f1e990cf96c6ec5bf6c48a60ece35f0b37bc03efaa6509b1e7133ff53c8606.
+        -- The minister flag identifies qualifying services; separate covered employment remains taxable.
+        let ordinaryWages := if boolField j "minister" then
+          max 0 (min a.wages (intField j "nonministerWages")) else a.wages
+        -- An explicit established covered base can include approved elective coverage.
         let coveredWages := max 0 (match j.getObjVal? "caSdiCoveredWages" with
           | .ok _ => intField j "caSdiCoveredWages"
-          | .error _ => a.wages)
+          | .error _ => ordinaryWages)
         -- EDD annual SDI rows: 2025 "1.2 percent"; 2026 "1.3 percent"; no wage cap.
         let rate : Int := if g.year == 2025 then 120 else 130
         [charge .sscEmployee "California State Disability Insurance (employee)" coveredWages id

@@ -113,6 +113,14 @@ def retireTax (a : Json) : Int :=
   let rec_ := it * 21 / 1000
   down (it + rec_) 100 + down (t / 10) 100
 
+private def retirementServiceDiagnostics (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  (adults g).zipIdx.filterMap fun (adult, index) =>
+    -- 所得税法30条2項・3項1号: 勤続年数 determines the deduction and short-service treatment.
+    if !has adult "serviceYears" && ["retirementAllowance", "terminationPayment", "retirementLumpSum"].any (fun key => intField adult key > 0) then
+      some s!"Retirement tax for adult {index + 1} is an estimate: serviceYears was not supplied. The calculation assumes 1 credited year; supply the actual credited service period to determine the deduction and short-service treatment."
+    else none
+
 private def retirementFields (record : Json) (allowed inactive : List String) : Bool :=
   match record with
   | .obj fields => fields.toList.all fun (key, value) => allowed.contains key ||
@@ -1063,7 +1071,7 @@ def managedGiftDiagnostics (g : CanonGlobal) : List String :=
   wedding ++ education
 
 def withCover (m : GlobalModel) (yr : Nat) (pit : List String → Json → Json) : GlobalModel :=
-  { m with families := m.families.map wrap ++ [pitFamily yr pit, coFamily], unsupported := fun args g => m.unsupported args g ++ ResidentialUnitValuation.diagnostics g ++ managedGiftDiagnostics g ++ educationLifeDiagnostics g ++ weddingLifeDiagnostics g ++ nhiShinjukuDiagnostics yr g }
+  { m with families := m.families.map wrap ++ [pitFamily yr pit, coFamily], unsupported := fun args g => m.unsupported args g ++ ResidentialUnitValuation.diagnostics g ++ managedGiftDiagnostics g ++ educationLifeDiagnostics g ++ weddingLifeDiagnostics g ++ nhiShinjukuDiagnostics yr g ++ retirementServiceDiagnostics g }
 
 def dated : DatedModel :=
   { base := withCover JpGlobal.model 2025 JpGlobal.pitLine,

@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import KeTax.Basic
+import KeGlobal.Y2026.Pit
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -68,6 +70,8 @@ def Heads.sel : Heads → Charge → Bool
 inductive Act where
   | add (field : String) (heads : Heads)
   | deduct
+  /-- deduction from taxable income after the salary-based contributions are computed -/
+  | deductPit
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
   | spread (field : String) (n : Int)
@@ -133,6 +137,20 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - s) (pos (num a "pension"))
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
+/-- Kenya PIT on taxable income, using Head B and personal relief in each key. -/
+def kePitAt (ti : Int) : Int :=
+  let ti := pos ti
+  pos (KeTax.sched.tax Rule.unitDown ti - (if ti > 0 then KeTax.personalRelief else 0))
+
+/-- Taxable wages after the NSSF, SHIF, and housing-levy deductions calculated from gross pay. -/
+def keTaxableAfterPayroll (m : GlobalModel) (c : Canon) (a : Adult) : Int :=
+  let w5 := (c.bool? "w5Contrib").getD true
+  if m.year == "2026" then
+    (KeGlobal.Y2026.Pit.person26 (c.int? "nssfUEL") a w5).taxable
+  else
+    let uel := (c.int? "nssfUEL").getD (if w5 then KeTax.nssfUELYear3 else KeTax.nssfLEL)
+    (KeTax.person uel a w5).taxable
+
 def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
@@ -172,6 +190,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .deduct =>
     let g' := withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
     { g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
+  | .deductPit =>
+    let c := g.household
+    let a := c.adults.getD ai { age := 0, wages := 0, selfEmployment := 0, pension := 0 }
+    let base := keTaxableAfterPayroll m c a
+    let d := kePitAt (base - x) - kePitAt base
+    if d == 0 then st else
+      { st with out := st.out ++ [flatCharge .pit r.name d (statute := r.statute) (base := x)] }
   | .flat name rate =>
     let t := bp x rate
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
@@ -335,9 +360,10 @@ def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Turnover tax",
     statute := "Income Tax Act s. 12C (1.5 % of gross turnover between KES 1 million and KES 25 million)",
     taxable := fun a _ => if keTot a then num a "businessRevenue" else 0, acts := [.flat "Turnover tax" 150] },
+  /- Income Tax Act s. 15(3)(b): "the amount of interest not exceeding three hundred and sixty thousand shillings"; it must be paid to one of the first six Fourth Schedule institutions, applied to construction, purchase or improvement, and the premises must be occupied for residence in that year. The provisos reduce a part-year claim and limit a person to one residence. `homeLoanEligible` is the input flag for those facts; `homeLoanInterest` must already reflect any part-year reduction. Official KRA consolidation as at 2026-07-01, https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf, SHA-256 ef818d43b034941e98c03fd53a544eb4e494698f92b39e605ef744d8722a8d81. -/
   { key := "homeLoanInterest", who := .household, name := "Mortgage interest deduction",
-    statute := "Income Tax Act s. 15 (3) (b) (interest on a loan to buy or improve an owner-occupied residence, up to KES 360,000 a year)",
-    taxable := fun h _ => min (num h "homeLoanInterest") 360000, acts := [.deduct] },
+    statute := "Income Tax Act Cap. 470 s. 15(3)(b): interest on money borrowed from one of the first six Fourth Schedule institutions and used to construct, purchase or improve premises occupied for residential purposes; part-year reduction; one residence",
+    taxable := fun h _ => if flag h "homeLoanEligible" then min (pos (num h "homeLoanInterest")) 360000 else 0, acts := [.deductPit] },
   { key := "childInvestmentIncome", who := .child, name := "Withholding tax on the child's interest",
     statute := "Income Tax Act s. 35 (1) (h), Third Schedule (15 % final withholding on interest)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

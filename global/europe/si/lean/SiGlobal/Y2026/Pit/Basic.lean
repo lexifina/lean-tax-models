@@ -381,7 +381,11 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
   let ps := (persons c).map fun p => { p with startOfYear, june30 }
   let nKids := taxChildren c
   -- `siForgoDependants` (euros): child allowances the parents choose not to claim (they must be claimed, čl. 114)
-  let D := pos (childTotalY c.year nKids - eurC ((c.int? "siForgoDependants").getD 0))
+  -- ZDoh-2 čl. 114(9): "upošteva le čas, ko je zavezanec takega člana dejansko preživljal".
+  -- siChildSupportMonths is the common support period of the claimed children; absent = full year.
+  let supportMonths := clamp 0 12 ((c.int? "siChildSupportMonths").getD 12)
+  let supported := childTotalY c.year nKids * supportMonths / 12
+  let D := pos (supported - eurC ((c.int? "siForgoDependants").getD 0))
   let holding := (c.int? "siHoldingYears").getD 0
   let dep : List Int :=
     match ps with

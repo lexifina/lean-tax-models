@@ -943,9 +943,12 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
   { key := "minijobFlatTax", who := .adult, name := "Einheitliche Pauschsteuer bei geringfügiger Beschäftigung",
     statute := "EStG §40a(2), §40(3): gewählte einheitliche Pauschsteuer einschließlich Solidaritätszuschlag und Kirchensteuer, vom Arbeitgeber getragen",
     taxable := fun a h =>
-      let w := num a "wages"
+      -- EStG §§8(2),40a(2); SGB IV §§8,14: the same car-inclusive pay sets eligibility and the tax base.
+      let car := if !has a "carListPrice" && has a "companyCarListPrice" then
+        setI a "carListPrice" (num a "companyCarListPrice") else a
+      let remuneration := num a "wages" + DeGlobal.Cover.carBenefit car
       let y := num h "year"
-      if flag a "minijobFlatTax" && (y == 0 || y == 2025 || y == 2026) && 0 < w && w ≤ minijobLimit then w else 0,
+      if flag a "minijobFlatTax" && (y == 0 || y == 2025 || y == 2026) && 0 < remuneration && remuneration ≤ minijobLimit then remuneration else 0,
     acts := [.levy .pit .employer .central "Einheitliche Pauschsteuer" 200] },
   { key := "farmIncome", who := .adult, name := "Einkommensteuer auf Einkünfte aus Land- und Forstwirtschaft",
     statute := "EStG § 13 (1), (3) S. 1-3 (Freibetrag 900 EUR, wenn die Summe der Einkünfte 30.700 EUR nicht übersteigt; bei Zusammenveranlagung verdoppelt auf 1.800 EUR und 61.400 EUR); Alterssicherung der Landwirte gesondert",
