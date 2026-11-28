@@ -6,11 +6,12 @@ import UsGlobal.Consumption
 * **Federal** (26 U.S.C. §§ 4081, 5001, 5041, 5051, 5701): not amended 2025-01-01..2026-11-22 (united-states-law, the
   Title 26 amending commits of that window are Pub. L. 119-21 and six procedural acts; none touches these sections;
   research). Same rates as 2025. The current TTB table (fetched 2026-11-26), headed Calendar Years 2018 to Present, reads still wine 16% and under $1.07, over 16-21% $1.57, over 21-24% $3.15 per wine gallon; 26 USC 5041(b)(1)-(3). The strength bands use the separately read 2025 implementation. Ordinary still wine and general rates are supplied facts; carbonation, cider classes and producer credits are outside this representation.
-* **California fuel** (R&TC § 7360 (b) annual adjustment, § 60050), CDTFA "Sales tax rates for fuels" (fetched
+* **California fuel** (R&TC § 7360 (d) annual adjustment, § 60050), CDTFA "Sales tax rates for fuels" (fetched
   2026-11-22): gasoline "$0.612" for 07/2025-06/2026 and "07/2026–06/2027 … $0.634"; diesel "$0.466" and "$0.482".
   Aviation gasoline is separately $0.190 and $0.197 per gallon in the same periods.
   Dated: the 2025-26 rates up to 30 June 2026, the 2026-27 rates from 1 July 2026 (`Family.dated`). (CDTFA
-  determinations, the statute's adjustment itself not read).
+  determinations; gasoline annual adjustment in § 7360 (d) read from the held official CDTFA lawguide,
+  2026-11-28; diesel adjustment and settlement rounding not newly verified).
 * **California cigarettes and alcohol**: CDTFA "Tax rates for special taxes and fees": "$0.1435/cigarette ($2.87/pack
   of 20s)" from July 1, 2026; alcoholic beverage rates "July 15, 1991 – Present": unchanged.
 -/
@@ -29,7 +30,7 @@ def caOther : List ExLine :=
 /-- California fuel lines: `petrol`, `diesel` are $ per gallon × 10^9 (the 2025 lines' unit). -/
 def caFuel (petrol diesel : Int) (period : String) : List ExLine :=
   [{ good := .petrol, name := "California motor vehicle fuel tax", num := petrol, den := galL,
-     statute := s!"R&TC § 7360 (b); CDTFA sales tax rates for fuels: {period}" },
+     statute := s!"R&TC § 7360 (d); CDTFA sales tax rates for fuels: {period}" },
    { good := .diesel, name := "California diesel fuel tax", num := diesel, den := galL,
      statute := s!"R&TC § 60050; CDTFA sales tax rates for fuels: {period}" }]
 

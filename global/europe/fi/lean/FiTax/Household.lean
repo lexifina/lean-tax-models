@@ -100,7 +100,13 @@ def pensionBaseOf (c : Canon) (i : Nat) : Option Int :=
   let base := centsField j "socialContributionAssessmentBase" 0
   let employeeBase := centsField j "fiEmployeePensionInsuranceAssessmentBase" 0
   -- TyEL395/2006 5,72,153;TVL96(1): employee-only eligible assessment.
-  if base > 0 then some base else if employeeBase > 0 then some employeeBase else none
+  if base > 0 then some base else if employeeBase > 0 then some employeeBase
+  else if (j.getObjValAs? Bool "fiTerminationPaymentPensionBaseFixed").toOption.getD false then
+    -- TyEL70/TVL96: the concept layer fixed the insured base before adding genuine termination income.
+    if centsField j "terminationPayment" 0 > 0 then
+      some (centsField j "fiTerminationPaymentPensionBase" 0)
+    else none
+  else none
 
 /-- National Finland,2025/2026.555/1998 sections12,15,19(3):
 "Ulkomaan työstä työansiona ... sitä palkkaa, jota vastaavasta työstä Suomessa
