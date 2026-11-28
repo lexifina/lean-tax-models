@@ -26,7 +26,12 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     | some value => if value.base == 0 then [] else
       [flatCharge .sscEmployer c0.name ((value.employer + 50) / 100) (event := s!"adult {i + 1}")
         (base := (value.base + 50) / 100) (level := .social) (bearer := .employer) (statute := "CRC arts. 46.º-A, 89.º e 91.º: pensionistas em actividade")]
-    | none => if a.wages ≤ 0 then [] else contribs.map fun (c, o, st) =>
+    | none => if (g.year == 2025 || g.year == 2026) && (VehicleUse.incomeCents? adult).isSome then
+        let base := max 0 (ActivePension.cash g.household i a.wages + ActivePension.carCents adult)
+        if base == 0 then [] else contribs.map fun (contribution, heading, statute) =>
+          flatCharge heading contribution.name ((contribution.amount base + 50) / 100) (event := s!"adult {i + 1}")
+            (base := (base + 50) / 100) (level := .social) (bearer := .employer) (statute := statute ++ "; CRC art. 46.º-A")
+      else if a.wages ≤ 0 then [] else contribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 

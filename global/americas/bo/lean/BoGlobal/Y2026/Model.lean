@@ -29,6 +29,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "SIN Ley 843 texto ordenado actualizado al 31/10/2026 (impuestos.gob.bo, 2026/11 upload): arts. 50 (IUE 25 %) and 51 (12,5 % on payments abroad) as in 2025"
   | "1100 RC-IVA transport cooperative member work" =>
     .same "DS5196art2(I)(b)/II, published14August2024; current official SIN31October2026 operative reproduction unchanged; Ley843art30 fixed13%; claimed credit/source/recipient facts uncomputed; COOP_RCIVA_LAW.md."
+  | "5112 Impuesto a las Transacciones on professional receipts" => .same "Ley843arts72-77/DS21532arts4,7; official SIN September2023 and31October2026 charging clauses unchanged: tres por ciento (3%) on qualified general-regime gross domestic profession receipts; standard BO receipt convention, optional qualified base, foreign/exempt/IUE-credit claims separate; owner BO."
   | "1100 capital income and gains stacked on the 1.x model" => .replace [BoGlobal.Y2026.Capital.capF26]
   | "2200 employer pension contributions (Ley 065)" => .same "Ley 065 arts. 4/83 a)/87 c), Glossary Total Ganado; DS 778 art. 6 I/III; Ley 1582 art. 2 II (3.5%); 60 monthly SMN cap on known individual wage under equal-month convention, 2026 SMN3300 (DS5516art23); aggregate company pay distribution and current premium-age annex unresolved (owner BO)"
   | "2200 employer health contribution (Ley 924)" => .same "Ley 924 (1987) art. 3: aporte patronal 10 %; SIN RND 102500000052 (Dec 2025, official) art. 5 b) states 10 %; no 2026 act on the rate found (B)"
@@ -51,7 +52,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Bolivia 2026: kernel 2.10.0 dated model; family statuses in BoGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => BoGlobal.Consumption.unsupported args g ++ BoGlobal.Property.wealthUnsupported g ++ BoGlobal.Social.unsupported args g ++ BoGlobal.K4Attr13.notes26 g ++ BoGlobal.K3Records11.notes26 g ++ BoGlobal.F2Property8.notes26 g ++ [] ++ BoGlobal.Capital.unsupported args g ++ BoGlobal.Tgb.notes g ++ BoGlobal.Corporate.financialNotes g }
+    unsupported := fun args g => BoGlobal.Consumption.unsupported args g ++ BoGlobal.Property.wealthUnsupported g ++ BoGlobal.Social.unsupported args g ++ BoGlobal.K4Attr13.notes26 g ++ BoGlobal.K3Records11.notes26 g ++ BoGlobal.F2Property8.notes26 g ++ [] ++ BoGlobal.Capital.unsupported args g ++ BoGlobal.Tgb.notes g ++ BoGlobal.Corporate.financialNotes g ++ BoGlobal.ProfessionalIT.notes g }
 
 def model : GlobalModel := BoGlobal.model.forYear plan
 

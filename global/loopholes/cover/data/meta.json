@@ -214,7 +214,7 @@
 "currency": "BOB",
 "exe": "global/americas/bo/lean/.lake/build/bin/boglobal",
 "fx": 6.91,
-"mtime": 1795833603,
+"mtime": 1795834927,
 "years": [
 2025,
 2026
@@ -457,7 +457,7 @@
 "currency": "EUR",
 "exe": "global/europe/de/lean/.lake/build/bin/deglobal",
 "fx": 0.885,
-"mtime": 1795834711,
+"mtime": 1795834935,
 "years": [
 2025,
 2026
@@ -1484,7 +1484,7 @@
 "currency": "EUR",
 "exe": "global/europe/pt/lean/.lake/build/bin/ptglobal",
 "fx": 0.885,
-"mtime": 1795834631,
+"mtime": 1795834917,
 "years": [
 2025,
 2026
@@ -1748,7 +1748,7 @@
 "currency": "XAF",
 "exe": "global/R4/td/lean/.lake/build/bin/tdglobal",
 "fx": 580.0,
-"mtime": 1795834496,
+"mtime": 1795834912,
 "years": [
 2025,
 2026

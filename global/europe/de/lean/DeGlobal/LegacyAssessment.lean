@@ -40,8 +40,11 @@ private def isolatedTermination (year : Int) (args : List String) (home : Json) 
     -- EStG §§19(1) Nr.1,24 Nr.1(a),32a: retain ordinary wages and the separately assessed statutory pension.
     let withPension := HouseholdConcepts.ordinaryPensionTermination person
     let pensionKeys := if withPension then ["wages", "pension", "pensionStartYear", "pensionAnnualTaxFreeCents"] else []
+    -- EStG §§34(1),8(2),6(1) Nr.4: car-benefit keys are neutral after ordinaryEmploymentPerson folds them into wages.
     if payment ≤ 0 || age < 18 || (age ≥ 65 && !withPension) || !neutralOutside person
-        (["id", "age", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief"] ++ pensionKeys) then unchanged else
+        (["id", "age", "wages", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief",
+          "companyCarListPrice", "carListPrice", "carFuelType", "carCommuteKm", "carEmployeeContribution",
+          "employeeShareBenefit", "employeeShareRegular"] ++ pensionKeys) then unchanged else
     -- EStG §§19,24 Nr.1,9a,34(1): sole employee payment, employee allowance once, no payroll on compensation.
     let paid := Cover.setI person "deOrdinaryTerminationIncome" payment
     let eligible := Cover.flag person "terminationPaymentQualifiesForRelief" && !Cover.flag person "terminationPaymentNoRelief"
