@@ -2283,7 +2283,89 @@ def dcTitleNotes (g : CanonGlobal) : List String :=
       dcTitleCandidate j && !dcTitleKnown j g.year))
     "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
 
-def families : List Family := [stateF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families
+/-- Washington STATE motor-vehicle retail supplements, RCW82.08.020(3),.817.
+2025 c417(ESSB5801) secs201,203 effectiveJanuary1,2026:
+"additional tax of ((three-tenths)) five-tenths of one percent";
+"additional tax of eight percent" on excess over the deduction.
+Held signed act SHA256
+ a89ae0f23560760951198a3bac5837b6e509b464df9f3dc72055d443d82ecb31.
+2026 c255(ESHB2711) secs101,201 effectiveJuly1,2026,
+SHA256
+5fe6c0d5d1e336938d828758616204fde4b37f991be7e6a59167412141c036b0.
+Current RCW82.08.817 official copy SHA256
+8047169b21ca5c55dbf3682c8a087b5e030ff404cc0dbf349950d237424a369a.
+DOR https://dor.wa.gov/taxes-rates/other-taxes/luxury-motor-vehicle-tax,
+read2026-11-28 SHA256e588a1d8c02249ea658057519a2fdf631e399980c5bd34e45c21d2927e237d59:
+"Jan. 1, 2026, through Jun. 30, 2026 ... $100,000 per vehicle";
+"July 1, 2026 – June 30, 2027 $102,000".
+Ordinary noncommercial passenger-car dealer sale,GVWR<=10000lb,no trade-in,
+exemption,rental/lease or local rate are stipulated;contrary facts unresolved. -/
+def waMotorSaleCandidate (p : Json) : Bool :=
+  strField p "kind" == "vehicle" && strField p "region" == "WA"
+
+def waMotorSaleKnown (g : CanonGlobal) (p : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField (hr g) "usState" == "WA"
+    && mdOnlyKeys g.raw ["id","country","entity","year","date","household","purchases"]
+    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && (arr ((hr g).getObjValD "adults")).length == 1
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && (arr (g.raw.getObjValD "purchases")).length == 1
+    && waMotorSaleCandidate p && strField p "salesTaxState" == "WA"
+    -- RCW82.08.020(3),.817(4)(b): nonexemption must be a well-typed supplied fact.
+    && (match p.getObjVal? "exemption" with
+      | .ok (.str s) => s == ""
+      | _ => false)
+    && has p "localRateBp" && (p.getObjValD "localRateBp").compress == "0"
+    && has p "price" && intField p "price" >= 0
+    && (p.getObjValD "price").compress == toString (intField p "price")
+    && SharedFacts.validDate (strField p "date")
+    && (strField p "date").startsWith s!"{g.year}-"
+    && mdOnlyKeys p ["id","kind","region","salesTaxState","price","date","localRateBp","exemption",
+      "vehicleKind","gvwrPounds","waVehiclePassengerCar","waVehicleNoncommercial",
+      "waVehicleDealerRetail","waVehicleNoTradeIn","waVehicleNoExemption"]
+    && (!has p "vehicleKind" || strField p "vehicleKind" == "car")
+    && (!has p "gvwrPounds" || ((p.getObjValD "gvwrPounds").compress == toString (intField p "gvwrPounds")
+      && intField p "gvwrPounds" > 0 && intField p "gvwrPounds" <= 10000))
+    && (["waVehiclePassengerCar","waVehicleNoncommercial","waVehicleDealerRetail",
+      "waVehicleNoTradeIn","waVehicleNoExemption"] : List String).all (mdInheritanceFact p)
+
+def waMotorAddonBp (year : Nat) : Int :=
+  --RCW82.08.020(3),ESSB5801sec201effectiveJan1,2026:0.3% becomes0.5%.
+  if year == 2026 then 50 else 30
+
+def waMotorLuxuryDeduction (date : String) : Int :=
+  --RCW82.08.817(2):"$100,000 for fiscal year 2026";DORdatedtable:"$102,000" July1,2026.
+  if decide (date >= "2026-07-01") then 102000 else 100000
+
+def waMotorSaleF : Family :=
+  { name := "5112 Washington motor vehicle retail supplements", covers := [.salesTax],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
+        if !waMotorSaleKnown g p then [] else
+        let price := intField p "price"
+        let date := strField p "date"
+        [charge .salesTax "Washington motor vehicle retail add-on" price id
+          (fun b => divR .halfUp (b * waMotorAddonBp g.year) BP)
+          (event := s!"purchase {i+1}") (level := .state)
+          (statute := s!"RCW82.08.020(3);2025c417sec201effective2026-01-01,2026c255sec101;Washington STATE;{date};ordinary nonexempt passenger-car dealer sale,no trade-in/rental/lease,localratezero;{if g.year == 2026 then "0.5" else "0.3"}% additional retail tax;ordinary retail tax remains separate;integerUSD half-up display")] ++
+        (if g.year != 2026 then [] else
+          [charge .salesTax "Washington luxury motor vehicle retail tax" price
+            (fun b => pos (b - waMotorLuxuryDeduction date))
+            --RCW82.08.817(1)(b)(i):excess "multiplied by eight percent".
+            (fun b => divR .halfUp (b * 800) BP)
+            (event := s!"purchase {i+1}") (level := .state)
+            (statute := s!"RCW82.08.817(1)(a),(b)(i),(2),(4);2025c417sec203effective2026-01-01,2026c255sec201;Washington STATE;{date};8% of price-plus-trade-in excess over dated DOR deduction{waMotorLuxuryDeduction date};stipulated passenger-car dealer sale,GVWR<=10000lb,noncommercial,no trade-in/exemption/rental/lease;ordinary retail andmotor add-on taxes remain separate;integerUSD half-up display")]) }
+
+def waMotorSaleNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
+    if !waMotorSaleCandidate p then [] else
+    if !waMotorSaleKnown g p then
+      [s!"5112 incomplete purchase {i+1}: Washington vehicle-specific retail supplements unresolved;requires supported2025/2026 single household passenger-car dealer sale inWA,nonnegative integer fullprice,valid same-year date,exemption empty,localRateBp=0,noncommercial GVWR<=10000lb and no trade-in/rental/lease;contrary/malformed/additional facts need their provisions;missing amount does not determine zero liability"]
+    else
+      [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
+
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -2327,7 +2409,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
