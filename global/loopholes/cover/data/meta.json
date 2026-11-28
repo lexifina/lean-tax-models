@@ -83,7 +83,7 @@
 "currency": "EUR",
 "exe": "global/europe/at/lean/.lake/build/bin/atglobal",
 "fx": 0.885,
-"mtime": 1795827896,
+"mtime": 1795828801,
 "years": [
 2025,
 2026
@@ -1431,7 +1431,7 @@
 "currency": "PGK",
 "exe": "global/asiapac/pg/lean/.lake/build/bin/pgglobal",
 "fx": 4.1,
-"mtime": 1795827759,
+"mtime": 1795828729,
 "years": [
 2025,
 2026
@@ -1871,7 +1871,7 @@
 "currency": "TZS",
 "exe": "global/R4/tz/lean/.lake/build/bin/tzglobal",
 "fx": 2550.0,
-"mtime": 1795827817,
+"mtime": 1795828801,
 "years": [
 2025,
 2026

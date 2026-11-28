@@ -76,9 +76,14 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : In
     else sched.tax Rule.unitHalfUp base
   (tax, opv + vosms, base)
 
+/-- SC248(3)(1), OSMS26(1)(7),28(7)(1): legacy profile with declared retirement facts.
+Receipt activates the supported profile; SC207(1) age remains the OPV exemption test. -/
+def retirementRulesFor (c : Canon) (a : Adult) (enabled : Bool) : Bool :=
+  enabled || a.pension > 0 || strField c.raw "kzPensionEmployerCategory" "" == "retirementAge"
+
 def out (c : Canon) (retirementRules : Bool := false) : Out :=
   let large := c.childrenUnder 18 ≥ 4
-  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i) (OwnSocial.pensionFor c a i) (OwnSocial.adultRaw c i) retirementRules
+  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i) (OwnSocial.pensionFor c a i) (OwnSocial.adultRaw c i) (retirementRulesFor c a retirementRules)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let divTax := pct rate (pos (c.dividends - divExempt))
@@ -88,8 +93,8 @@ def out (c : Canon) (retirementRules : Bool := false) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "10 % (TC art. 320); base less OPV 10 % and VOSMS 2 % and 14 MRP a month (art. 342, 346); employee taxable income reduced 90 % at accrued pay <=25 MRP/month (art.356(1-1),357(1)); MRP 3 932, MZP 85 000 (budget law 2025 art. 9)"])
-    (unsupported := (if retirementRules then OwnSocial.employeeNotes c else []) ++ OwnSocial.notes c ++ (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
-      [(if retirementRules then "global/2.0: retirement-age OPV and pension-recipient medical exemptions modelled; twelve equal monthly salary payments, one employer" else "legacy salary contract: pension-age OPV and pension-recipient medical exemptions unsupported; twelve equal monthly salary payments, one employer"),
+    (unsupported := (if c.adults.any (fun a => retirementRulesFor c a retirementRules) then OwnSocial.employeeNotes c else []) ++ OwnSocial.notes c ++ (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
+      [(if retirementRules then "global/2.0: retirement-age OPV and pension-recipient medical exemptions modelled; twelve equal monthly salary payments, one employer" else "legacy salary contract: declared pension receipt or retirementAge category enables statutory age/medical exemptions; retirement wages without these profile facts unsupported; twelve equal monthly salary payments, one employer"),
        "self-employment taxed at 10 % on the given profit; ordinary IP medical payment deducted; special regimes not modelled; own pension requires independently declared contribution income",
        "interest assumed bank-deposit interest: excluded (art. 341(1)(2))",
        "pensions assumed age pensions: excluded (art. 341(1)(27))",

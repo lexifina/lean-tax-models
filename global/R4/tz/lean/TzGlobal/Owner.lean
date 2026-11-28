@@ -436,16 +436,23 @@ def educationVat : Family :=
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I item 12(a)-(e): tuition or instruction for students by a Minister-approved listed institution; FA2025 s. 135 and FA2026 s. 96 leave item 12 unchanged")]
       else [] }
 
-/-! VAT Act Cap. 148 R.E. 2023 Schedule Part I item 13 exempts, among
-other kinds, "Insurance premiums for aircraft", "Crop agricultural insurance"
-and "Livestock farming insurance". FA2025 s. 135 adds "Reinsurance" as
-item 13(7); FA2026 s. 96 leaves item 13 unchanged. The broad property-insurance
-subtype does not identify its insured subject or premium class, so the
-ordinary 18 % rate cannot be decided for either 2025 or 2026. Held official
-VAT Act PDF SHA-256 f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
-FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
-FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
-TRA Acts index: https://www.tra.go.tz/resource-center/8.
+/-! Mainland Tanzania, VAT Act Cap. 148 R.E. 2023 s. 5(1):
+"the value added tax rate, which shall be eighteen percent". The named
+nonlife property-insurance supply uses this ordinary rate in 2025 and 2026.
+Schedule Part I item 13 lists "Insurance premiums for aircraft", "Life
+insurance or health insurance", "Insurance for workers compensation",
+"Crop agricultural insurance" and "Livestock farming insurance". FA2025
+s. 135 adds "Reinsurance" from 1 July 2025; FA2026 s. 96 leaves item 13
+unchanged. These exceptions use an explicitly stated vatInsuranceKind;
+an unknown stated class remains uncomputed. Missing exception facts do
+not suppress the ordinary rule. Household amounts include VAT; company
+net sales exclude VAT and require established domestic registered liability,
+no input VAT and no withholding. Both keys retain supply-date checks.
+Held official VAT Act Cap. 148 R.E. 2023 PDF, TRA Acts index
+https://www.tra.go.tz/resource-center/8, SHA-256
+f23548971722ae028c7015087ad5066e08f3bb83e75744ec35b76ef3e7dd9e49;
+FA2025 (30 June 2025) a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
+FA2026 (30 June 2026) ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 -/
 def insuranceBroadAmbiguous (g : CanonGlobal) : Bool :=
   let basket := arrField g.raw "consumption"
@@ -453,6 +460,53 @@ def insuranceBroadAmbiguous (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026)
   && (basket.any (fun line => strField line "sub" == "tzNonlifePropertyInsurance")
     || sales.any (fun line => strField line "sub" == "tzNonlifePropertyInsurance"))
+
+def propertyInsuranceLines (g : CanonGlobal) : List Lean.Json :=
+  (if g.entity == .company then arrField (g.raw.getObjValD "company") "sales"
+   else arrField g.raw "consumption").toList
+
+def propertyInsuranceLineRate (g : CanonGlobal) (line : Lean.Json) : Option Int :=
+  if strField line "good" != "insurance" ||
+      strField line "sub" != "tzNonlifePropertyInsurance" then none
+  else
+    let kind := (line.getObjValAs? String "vatInsuranceKind").toOption.getD "ordinaryProperty"
+    if kind == "ordinaryProperty" then some 1800 -- VAT Act s. 5(1), 18%, both years.
+    else if ["aircraft", "life", "health", "workersCompensation", "cropAgricultural",
+             "livestockFarming"].contains kind then some 0 -- Schedule Part I item 13(2)-(6).
+    else if kind == "reinsurance" then
+      some (if TzGlobal.tzLineDate line g < "2025-07-01" then 1800 else 0) -- FA2025 s. 135.
+    else none
+
+def propertyInsuranceVatReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let lines := propertyInsuranceLines g
+  insuranceBroadAmbiguous g && !lines.isEmpty &&
+  (if g.entity == .company then
+    lines.length == g.company.sales.length && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0 &&
+    boolField co "vatDomesticResident" false && boolField co "vatLiabilityEstablished" false &&
+    boolField co "vatMainlandDomestic" false && boolField co "vatBuyerRegistered" false &&
+    boolField co "vatNoWithholding" false &&
+    ["tzRegistered2025", "tzRegistered2026"].contains (strField co "vatRegime")
+   else g.entity == .household && lines.length == g.consumption.length) &&
+  lines.all (fun line =>
+    (propertyInsuranceLineRate g line).isSome && (match isoYmd? (TzGlobal.tzLineDate line g) with | some (y, _, _) => y == g.year && (y == 2025 || y == 2026) | none => false) &&
+    !boolField line "imported" false &&
+    (if g.entity == .company then !boolField line "exported" false && 0 <= intField line "net" (-1)
+     else boolField line "vatPaidCash" false && boolField line "vatMainlandDomestic" false &&
+       0 <= intField line "amount" (-1)))
+
+def propertyInsuranceVat : Family :=
+  { name := "5111 nonlife property insurance supply", covers := [.vat],
+    run := fun _ g _ =>
+      if propertyInsuranceVatReady g then
+        let company := g.entity == .company
+        (propertyInsuranceLines g).map fun line =>
+          let rate := (propertyInsuranceLineRate g line).getD 1800
+          charge .vat "Value Added Tax" (intField line (if company then "net" else "amount") 0)
+            id (fun n => divR .down (n * rate) (if company then 10000 else 10000 + rate))
+            (event := if company then "supplies" else "basket") (bearer := .consumer)
+            (statute := "VAT Act Cap. 148 R.E. 2023 s. 5(1): eighteen percent; s. 6(1), Schedule Part I item 13(2)-(6); FA2025 s. 135 item 13(7), unchanged by FA2026 s. 96")
+      else [] }
 
 /-! VAT Act Cap. 148 R.E. 2023 Schedule Part I item 27:
 "A supply of double refined edible oil from locally grown seeds by a local
@@ -868,7 +922,7 @@ def ownerVatFamilies (m : GlobalModel) : List Family :=
 
 def withOwner (m : GlobalModel) : GlobalModel :=
   { m with
-    families := ownerExciseFamilies m.year (ownerStampFamilies m.year (ownerSdlFamilies m.year (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily m.year, margarineExciseFamily m.year, ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat],
+    families := ownerExciseFamilies m.year (ownerStampFamilies m.year (ownerSdlFamilies m.year (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily m.year, margarineExciseFamily m.year, ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat, propertyInsuranceVat],
     unsupported := fun args g =>
       (if oilVatActive g || educationVatReady g then
         (ordinaryCashNotes26 m args g).filter (fun n =>
@@ -884,8 +938,8 @@ def withOwner (m : GlobalModel) : GlobalModel :=
         ["4400 unlisted-share transfer: Board-approved value or instrument facts not established (incomplete)"] else []) ++
       (if educationVatAmbiguous g then
         ["5111 education supply: tuition or listed institution kind not established (incomplete)"] else []) ++
-      (if insuranceBroadAmbiguous g then
-        ["5111 nonlife property insurance: insured subject or premium class not given (incomplete)"] else []) ++
+      (if insuranceBroadAmbiguous g && !propertyInsuranceVatReady g then
+        ["5111 nonlife property insurance: stated class, date or domestic liability facts not supported (incomplete)"] else []) ++
       (if exemptCompanyVat26Active g && !exemptCompanyVat26Ready g then
         ["5111 2026 named exempt company supplies: mixed or incomplete exemption facts (incomplete)"] else []) ++
       (if m.year == "2025" || m.year == "2026" then

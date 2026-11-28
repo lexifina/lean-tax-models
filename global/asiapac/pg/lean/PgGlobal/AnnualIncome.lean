@@ -45,11 +45,20 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
     let b := ofKind i .selfEmployment
     let p := ofKind i .pension
     { a with wages := a.wages + w, selfEmployment := a.selfEmployment + b, pension := a.pension + p }
+  -- ITA 2025 s.24(1)(b): property income includes "interest"; s.161 excludes s.151(4) from final tax.
+  let ordinaryInterest (i : Nat) :=
+    if m.year != "2026" then [] else
+    (g.incomes.zipIdx.filter fun (r, n) =>
+      let j := js[n]?.getD Json.null
+      r.person == i && r.kind == .interest && !r.foreign &&
+      strField j "payer" == "company" && boolField j "payerResident" && !boolField j "exempt").map (·.1)
   let rawAdults := c.adults.zipIdx.map fun (_, i) =>
     let a := adults[i]?.getD {}
-    ((((adultJson c i).setObjVal! "wages" (toJson a.wages)).setObjVal! "selfEmployment"
+    let j := ((((adultJson c i).setObjVal! "wages" (toJson a.wages)).setObjVal! "selfEmployment"
       (toJson a.selfEmployment)).setObjVal! "pension" (toJson a.pension)).setObjVal!
       "annualRecordRent" (toJson (ofKind i .rent)) |>.setObjVal! "annualSalaryTaxPaid" (toJson (paid i))
+    (j.setObjVal! "annualRecordInterest" (toJson (isum ((ordinaryInterest i).map (·.amount))))).setObjVal!
+      "annualInterestTaxPaid" (toJson (isum ((ordinaryInterest i).map fun r => pos r.withheld)))
   { c with adults, raw := c.raw.setObjVal! "adults" (Json.arr rawAdults.toArray) }
 
 def rentShare (c : Canon) (i : Nat) : Int :=
@@ -58,11 +67,13 @@ def rentShare (c : Canon) (i : Nat) : Int :=
     intField (adultJson c i) "annualRecordRent"
 
 def otherIncome (c : Canon) (a : Adult) (i : Nat) : Int :=
-  (if boolField (adultJson c i) "smallBusinessTaxApplies" then 0 else a.selfEmployment) + rentShare c i
+  (if boolField (adultJson c i) "smallBusinessTaxApplies" then 0 else a.selfEmployment) + rentShare c i +
+    intField (adultJson c i) "annualRecordInterest"
 
 def needsAssessment (c : Canon) : Bool :=
   c.adults.zipIdx.any fun (a, i) => a.pension != 0 || a.selfEmployment != 0 ||
-    rentShare c i != 0 || intField (adultJson c i) "annualSalaryTaxPaid" != 0
+    rentShare c i != 0 || intField (adultJson c i) "annualRecordInterest" != 0 ||
+    intField (adultJson c i) "annualSalaryTaxPaid" != 0
 
 /-- One combined liability per person, not the wage-only liability plus a second full scale. -/
 def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
@@ -70,6 +81,7 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
     let mut total := 0
     let mut grossTax := 0
     let mut paidTax := 0
+    let mut interestCredit := 0
     let mut salaryTax := 0
     let mut notes : List String := []
     for (a, i) in c.adults.zipIdx do
@@ -82,25 +94,30 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
         let other := otherIncome c a i
         let gross := if other == 0 then wageTax else PgTax.table1.tax Rule.unitDown (pos (employment + other))
         let paid := pos (intField j "annualSalaryTaxPaid")
+        -- ITA 2025 s.160(2): credit "against the income tax ... liability of the taxpayer"; actual withholding only.
+        let interestPaid := pos (intField j "annualInterestTaxPaid")
+        let salaryUsed := min gross paid
+        let interestUsed := min (pos (gross - salaryUsed)) interestPaid
         salaryTax := salaryTax + wageTax
         grossTax := grossTax + gross
-        paidTax := paidTax + min gross paid
-        total := total + pos (gross - paid)
-        if paid > gross then
-          notes := notes ++ [s!"adult {i + 1}: excess salary tax credit requires separate statutory refund or debt application"]
+        paidTax := paidTax + salaryUsed
+        interestCredit := interestCredit + interestUsed
+        total := total + pos (gross - salaryUsed - interestUsed)
+        if paid + interestPaid > gross then
+          notes := notes ++ [s!"adult {i + 1}: excess withholding credit requires separate statutory refund or debt application"]
         if strField j "pensionKind" == "capitalWithdrawal" then
           notes := notes ++ [s!"adult {i + 1}: capital superannuation withdrawal not computed as an ordinary periodic pension"]
         if boolField j "smallBusinessTaxApplies" then
           notes := notes ++ [s!"adult {i + 1}: small-business tax requires gross turnover and statutory eligibility; net profit is not the turnover base"]
     let statute := if m.year == "2026" then
-      "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29 and Sch.1 Part I(1); ordinary resident annual assessment; net business/rent after accepted deductions; employment tax counted once"
+      "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,151(4),160(2),161 and Sch.1 Part I(1); ordinary resident annual assessment; net business/rent after accepted deductions; confirmed domestic resident-company interest included per recipient; actual withholding credit per person; employment tax counted once"
       else "Income Tax Act 1959 ss.4(1)(e),46C,65I,65J,66; Rates Act 1984 s.3, Sch.1 Table 5 (No.13/2022, continued by No.24/2023); ordinary resident annual assessment; existing whole-kina annual-equivalent convention"
     let uncomputed := ["superannuation employee contribution (Superannuation (General Provisions) Act): not read; employeeSocial = 0"] ++ notes ++
       (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then
         ["investment annual assessment and final-tax classification remain separate from ordinary business/rent/pension assessment"] else [])
     return (Out.make c "PG" "PGK" total
       (detail := [Out.d "salaryOrWagesTax" salaryTax, Out.d "grossOrdinaryIncomeTax" grossTax,
-        Out.d "salaryTaxCreditUsed" paidTax, Out.dStr "note" statute])
+        Out.d "salaryTaxCreditUsed" paidTax, Out.d "interestTaxCreditUsed" interestCredit, Out.dStr "note" statute])
       (unsupported := uncomputed)).toJson
 
 def model (m : GlobalModel) : GlobalModel :=
