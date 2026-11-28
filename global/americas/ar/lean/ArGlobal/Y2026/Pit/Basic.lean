@@ -167,7 +167,7 @@ def out (c : Canon) : Out :=
       "rental income of the household: rent of a dwelling let as casa habitación is exempt from 1.1.2026 (LIG art. 26 n), Ley 27.802 art. 192); this line cannot read the let property's use and leaves the rent out, the stacked family 1100 taxes it when the property use field says the property is not residential",
       "interest, dividends and capital gains (impuesto cedular, arts. 95-99) not modelled; excluded",
       "pensions (art. 82 (c), specific deduction of 8 haberes mínimos) not modelled",
-      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"])
+      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"] ++ ArTax.partnerSipaNotes c)
 
 def country : Country := { code := "AR", name := "Argentina (ganancias, cuarta categoría)", currency := "ARS", year := "2026", compute := out }
 

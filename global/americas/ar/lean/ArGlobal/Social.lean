@@ -83,6 +83,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer contributions at 18 % (art. 19 b)); 20.40 % for large services/commerce employers (art. 19 a)) not applied; the annual wage read as including the SAC; obra social (ley 23.660) and ART premiums not modelled"
   ++ when (g.household.adults.any (·.wages > 0) || g.entity == .company) "obra social employer contribution 6 % on the whole wage (no detracción, no ceiling); the ART premium (insurance price) is not modelled")
+  ++ ArTax.partnerSipaNotes g.household
   ++ when (g.household.adults.any (·.selfEmployment > 0))
     "2300 monotributo: qualifying enrolled sole self-employed profile; gross receipts select A..K, no adherents, 12 identical monthly payments from the published snapshot for the year. Other eligibility/category/period facts, provincial professional coverage and special regimes are unrepresented. General autonomous contributions above category K remain uncomputed; wage/pension concurrent cases need their distinct coverage facts."
 

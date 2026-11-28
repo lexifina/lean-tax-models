@@ -154,6 +154,12 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
   let ti := pos (net - ded)
   (annualTax25 ti, ti, contrib)
 
+/-- The partner rule established here concerns the personal dependent pension only. -/
+def partnerSipaNotes (c : Canon) : List String :=
+  if (List.range c.adults.length).any (fun i => excludedPartnerWages c i > 0) then
+    ["Ley24.241 arts2(d)(1.1),3(a)(2): personal dependent pension excluded for the declared partner wages. Employer allocation, other personal subsystems and autonomous category/period liability remain unverified for this profile; retained amounts are not a complete assessment."]
+  else []
+
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -170,7 +176,7 @@ def out (c : Canon) : Out :=
     (unsupported := [(if w5 then "maximum base (Ley 24.241 art. 9, ANSES 2025 monthly values) applied to SIPA 11 %, INSSJP 3 % and obra social 3 % (Decreto 1448/2008 art. 1); SAC cap and minimum base not applied" else "maximum contribution base (Ley 24.241 art. 9) not applied: contributions overstated above it"),
       "interest, dividends and capital gains (impuesto cedular, arts. 95-99) not modelled; excluded",
       "pensions (art. 82 (c), specific deduction of 8 haberes mínimos) not modelled",
-      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"])
+      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"] ++ partnerSipaNotes c)
 
 def country : Country := { code := "AR", name := "Argentina (ganancias, cuarta categoría)", currency := "ARS", year := "2025", compute := out }
 

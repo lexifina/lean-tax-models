@@ -87,8 +87,11 @@ myEmployerEpfPartA profile certifies this category and full-year uniform monthly
 assessable cash wages; accommodation in kind is not cash wages (Act452s2).
 AboveRM20,000 monthly: employer "12% of the amount of wages for the month";
 "The total contribution which includes cents shall be rounded to the next ringgit".
-Only integral monthly employer amounts are priced above that limit; other
-annual-wage representations are unpriced pending monthly/rounding facts. -/
+The PartA paragraph1 after-table proviso says employee "11%", employer
+"12%", and "The total contribution which includes cents shall be rounded
+to the next ringgit". Above that limit, final payments are priced only when
+both monthly shares have no cents; other final amounts remain unpriced.
+Integral unrounded employer percentage components are identified separately. -/
 def employerEpfAnnual (w : Int) : Option Int :=
   if w <= 0 then some 0 else
   if w <= 240000 then
@@ -99,7 +102,12 @@ def employerEpfAnnual (w : Int) : Option Int :=
                   else if monthly <= 5000 then ceilDiv (13 * band) 100
                   else ceilDiv (12 * band) 100
     some (12 * amount)
-  else if w % 100 == 0 then some (12 * (w / 100)) else none
+  -- Twelve equal monthly wages, with 11% and 12% shares: denominator1200.
+  -- Both shares are integral here, so next-ringgit allocation cannot differ.
+  else if w % 1200 == 0 then some (12 * (w / 100)) else none
+
+def employerEpfUnrounded (w : Int) : Option Int :=
+  if w > 240000 && w % 100 == 0 then some (12 * (w / 100)) else none
 
 def employerEpfDeclared (g : CanonGlobal) : Bool :=
   g.entity != .company &&
@@ -109,14 +117,19 @@ def employerEpfCharges (g : CanonGlobal) : List Charge :=
   if !employerEpfDeclared g then [] else
     g.household.adults.zipIdx.filterMap fun (a,k) =>
       if a.age >= 60 || a.wages <= 0 then none else
-      (employerEpfAnnual a.wages).map fun annual =>
-        -- Act452s43(1), Third Schedule PartA: "monthly contributions".
+      let stated : Option (Int × Bool) := match employerEpfAnnual a.wages with
+        | some annual => some (annual, true)
+        | none => (employerEpfUnrounded a.wages).map fun amount => (amount, false)
+      stated.map fun (annual, isFinal) =>
+        -- Act452s43(1), Third Schedule PartA paragraph1: "monthly contributions".
         -- The official 2025-10-01 copy supports October-December 2025;
         -- earlier 2025 table figures have not been independently read.
         let amount := if g.year == 2025 then annual / 4 else annual
         let period := if g.year == 2025 then "verified October-December 2025 only; annual total unpriced"
                       else "2026 held fixed PartA table carried forward; later amendment not independently read"
-        charge .sscEmployer "memo: employer EPF payment" amount id
+        let label := if isFinal then "memo: employer EPF payment"
+                     else "memo: employer EPF unrounded percentage component"
+        charge .sscEmployer label amount id
           (fun _ => 0) (event := s!"adult {k+1}") (level := .social)
           (bearer := .employer)
           (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; " ++ period)
@@ -125,7 +138,7 @@ def employerEpfUnpriced (g : CanonGlobal) : List String :=
   if !employerEpfDeclared g then [] else
   let representation := if g.household.adults.any (fun a => a.wages > 0 &&
       (a.age >= 60 || (employerEpfAnnual a.wages).isNone)) then
-    ["EPF employer: declared PartA requires an under60 qualified category and uniform full-year cash-wage profile; this age or high-wage monthly/rounding representation is unpriced, not a zero contribution."]
+    ["EPF employer: declared PartA requires an under60 qualified category and uniform full-year cash-wage profile; the final payment for this age or high-wage monthly/rounding representation is unpriced. Any separately displayed percentage component is unrounded and is not the final payable contribution."]
     else []
   let coverage := if g.year == 2025 &&
       g.household.adults.any (fun a => a.wages > 0 && a.age < 60) then
@@ -184,7 +197,7 @@ def families : List Family := [fam0, hrdF]
 def absent : List Absent :=
   []
 
-def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. Where a memo payment row is present, its base gives the payable contribution. For 2025, this memo covers October-December only; January-September and the annual total are unpriced pending an official earlier schedule. For 2026, the held PartA table is carried forward."]
+def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. For rows named employer EPF payment, the base gives the payable contribution. A separately named unrounded percentage component does not give a final payable amount. For 2025, this memo covers October-December only; January-September and the annual total are unpriced pending an official earlier schedule. For 2026, the held PartA table is carried forward."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   employerEpfUnpriced g ++
