@@ -410,6 +410,57 @@ def ksNotes (g : CanonGlobal) : List String :=
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
       "1100 incomplete: Kansas regular state income tax is priced from statutory brackets under stated full-year residency; other residency/source facts,credits,additional exemptions,other adjustments and statutory tax-table settlement rounding are not modelled;integerUSD charge fields use half-up display rounding"
 
+/-- Montana resident single regular tax, ordinary wages and ordinary net long-term gains only.
+MCA15-30-2103(1)(c),(2)(c),15-30-2120(1); SB121(2023)sec1 and HB337(2025)secs1,5-7.
+Official enrolled PDFs: bearbeta.legmt.gov/docs/v1/documents/getContent?documentId=3049
+SHA256 b4bd53da0685ed37a14e67f6a4f0220ff328ebf11dbd7d0c5b3b46d89d119410;
+documentId=327872 SHA256 bccb397fbcd6f5cce3640ea3a3704af4ebe67e7368ffd217c7bd8552e5b1381c.
+2025 indexed amounts: revenue.mt.gov/taxes/tax-tables-and-deductions/2025, read2026-11-28,
+SHA256 1f3d25872a7a8266f751e7597ad694f6866212c3e49ba94bdf525c5d57946d85.
+2026 HB337sec1 applies only to2026 undersec6; sec2 starts2027 and is not carried into2026. -/
+def mtSimpleScope (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let adults := arr (h.getObjValD "adults")
+  adults.length == 1 && !g.household.married && g.household.children.isEmpty
+    && g.incomes.isEmpty
+    && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
+    && mdOnlyKeys h ["id", "year", "usState", "adults", "capitalGains", "married", "children"]
+    && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
+      && intField a "age" >= 18 && intField a "age" < 65 && intField a "wages" >= 0)
+    && intField h "capitalGains" >= 0
+
+def mtSingleNumerator (year : Nat) (taxable netGain : Int) : Int :=
+  -- MCA15-30-2103(1)(c): "4.7%" then "5.9%" in2025; "5.65%" in2026.
+  -- DOR2025: "First $21,100"; HB337sec1(1)(c): "on the first ... $47,500" in2026.
+  let threshold : Int := if year == 2026 then 47500 else 21100
+  let gain := min (pos taxable) (pos netGain)
+  let ordinary := pos taxable - gain
+  -- MCA15-30-2103(2)(c): "3.0%" within the bracket less nonqualified taxable income;
+  -- "all of the net long-term capital gains are taxed at4.1%" when ordinary reaches the bracket.
+  let lowerGain := min gain (pos (threshold - ordinary))
+  min ordinary threshold * 470 + pos (ordinary - threshold) * (if year == 2026 then 565 else 590)
+    + lowerGain * 300 + (gain - lowerGain) * 410
+
+def mtCharges (g : CanonGlobal) : List Charge :=
+  if !mtSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+    let agi := gross g
+    -- MCA15-30-2120(1): additions/subtractions "from federal taxable income".
+    -- No adjustments in this wage/gain scope. IRC63(c), RP2025-32secs3.01/4.14:
+    -- "$15,750" for2025 and "$16,100" for2026, unmarried standard deduction.
+    let deduction : Int := if g.year == 2026 then 16100 else 15750
+    let taxable := pos (agi - deduction)
+    [charge .pit "Montana resident single regular income tax" agi (fun _ => taxable)
+      (fun b => divR .halfUp (mtSingleNumerator g.year b g.household.capitalGains) BP)
+      (level := .state)
+      (statute := s!"MCA15-30-2103(1)(c),(2)(c),15-30-2120(1);SB121(2023)sec1,HB337(2025)secs1,5-7;{g.year}: full-year resident single aged18-64, ordinary wages/net long-term gains, federal standard deduction, no state adjustments; gross regular state tax before credits; ordinary and gain components combined before integerUSD display rounding")]
+
+def mtNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "MT" then [] else
+    when (!mtSimpleScope g || (g.year != 2025 && g.year != 2026))
+      "1100 incomplete: Montana income tax unresolved for these facts; current2025/2026 regular calculation covers full-year resident single filers aged18-64 with ordinary wages/net long-term gains, federal standard deduction and no state adjustments; missing charge does not determine zero liability" ++
+    when (mtSimpleScope g && (g.year == 2025 || g.year == 2026))
+      "1100 incomplete: Montana charge is gross regular state tax before credits underMCA15-30-2103; EITC and other credits, special gains under15-30-3704, residency/source allocation and other adjustments require separate facts and provisions; integerUSD half-up display is an interface convention, not a statutory return-rounding determination"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -477,6 +528,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "OK" then okCharges g
   else if st == "LA" then laCharges g
   else if st == "KS" then ksCharges g
+  else if st == "MT" then mtCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -1285,7 +1337,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
