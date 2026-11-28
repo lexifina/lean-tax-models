@@ -336,7 +336,8 @@ def rrspPriorDeduction (year : Nat) (a : Json) : Int :=
 20(1)(c) ..." when borrowed money is used for "making a contribution under a TFSA".
 ITA s. 20(1)(c)(i) also excludes borrowed money used to acquire property whose income
 would be exempt. `investmentLoanInterestUse = tfsa` declares this use of the funds;
-other uses retain the existing income-producing-property input convention.
+`privateResidence` or `personal` declares a private expense excluded by ITA 18(1)(h).
+An absent use retains the existing income-producing-property input convention.
 Official https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html, held
 current 2026-10-29, SHA256
 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
@@ -358,7 +359,9 @@ def investmentLoanDeduction (c : Canon) (i : Nat) : Int :=
     else if ads.length == 1 && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0 -- ITA20(1)(c)(i): each borrower's own interest.
   let use := if has a "investmentLoanInterestUse" then strField a "investmentLoanInterestUse"
     else strField c.raw "investmentLoanInterestUse"
-  if use == "tfsa" || use == "TFSA" then 0 else amount
+  -- ITA ss. 18(1)(h), 20(1)(c)(i), 2025/2026: personal residence interest is
+  -- not "borrowed money used for the purpose of earning income from a business or property".
+  if use == "tfsa" || use == "TFSA" || use == "privateResidence" || use == "personal" then 0 else amount
 
 def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc : Int) (prop : Bool := false) (recovery : List Int := []) : Res :=
   let ex (cg : Int) : Int := if prop then propExtra c cg else 0

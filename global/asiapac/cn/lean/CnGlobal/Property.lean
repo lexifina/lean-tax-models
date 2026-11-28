@@ -212,10 +212,19 @@ def personalRentalPropertyCitation (g : CanonGlobal) (ordinary : String) : Strin
        else "增值税法实施条例2026 art7 (natural-person small-scale status)")
   else propertyPeriodCitation g ordinary
 
+/-- 房产税暂行条例 arts1-4,7,9: "依照房产租金收入计算缴纳的，税率为12%".
+Shanghai ordinary non-home letting uses the national rent tariff, both2025/2026;
+no Shanghai residual-value percentage is inferred. MOF/STA2023No12II/IV retains
+existing eligible small-scale relief. Source/hash/conditions:
+owners/CN/SHANGHAI_COMMERCIAL_RENT_REVIEW.md. -/
+def ordinaryRentalPropertyPlace (g : CanonGlobal) (a : Asset) (raw : Lean.Json) : Bool :=
+  beijingPropertyPlace g a.region ||
+    (propertyPlace g a.region == "CN-SH" && ordinaryPropertyLet raw)
+
 def beijingRecurrentCharges (g : CanonGlobal) : List Charge :=
   g.assets.zipIdx.filterMap fun (a, i) =>
     let raw := (arrField g.raw "assets").getD i Lean.Json.null
-    if !prop0.kinds.contains a.kind || !beijingPropertyPlace g a.region ||
+    if !prop0.kinds.contains a.kind || !ordinaryRentalPropertyPlace g a raw ||
         companyHomeArea raw == "rural" then none else
     if ordinaryPropertyLet raw then
       let rent := intField raw "cnPropertyRentExVat"
@@ -236,7 +245,7 @@ def beijingRecurrentCharges (g : CanonGlobal) : List Charge :=
 def ordinaryPropertyWarnings (g : CanonGlobal) : List String :=
   g.assets.zipIdx.filterMap fun (a, i) =>
     let raw := (arrField g.raw "assets").getD i Lean.Json.null
-    if a.kind != .realEstate || !beijingPropertyPlace g a.region ||
+    if a.kind != .realEstate || !ordinaryRentalPropertyPlace g a raw ||
         companyHomeArea raw == "rural" || !ordinaryPropertyLet raw then none else
     if !companyHomeTaxArea raw || intField raw "cnPropertyRentExVat" <= 0 then
       some s!"4100 incomplete: non-home lease, asset {i + 1}: needs a statutory cnPropertyTaxArea and positive annual cnPropertyRentExVat; no residual-value charge used for letting; zero-rent and mixed-use periods not computed"

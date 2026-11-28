@@ -76,11 +76,11 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard businessRates26 500000 == 254000
 #guard businessRates26 0 == 0
 -- LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9)-(9A): 2026-27 English business-rate territorial scope
-#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "E09000001" }] }).map (·.amount) == [24480]
-#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000 }] }).map (·.amount) == [24480]
-#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "Scotland" }] }).length == 0
-#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "W06000015" }] }).length == 0
-#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "N09000003" }] }).length == 0
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "E09000001" }] }).map (·.due) == [24480]
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000 }] }).map (·.due) == [24480]
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Scotland" }] }).length == 0
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "W06000015" }] }).length == 0
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "N09000003" }] }).length == 0
 -- LGFA 1992 ss. 5(1A),(3),(6), 74(1)-(2),(5), 119(3)-(5): 2026 territorial scope and explicit valuation-list band
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "Northern Ireland" }] }).length == 0
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "N09000003" }] }).length == 0

@@ -67,15 +67,28 @@ def taxablePension (amount : Int) (smn : Option Int) (y : Nat) : Int :=
     (if p * 100 < 12 * 5 * firstSmn then 0 else firstPart) +
       (if p * 100 < 12 * 5 * laterSmn then 0 else p - firstPart)
 
+/-- AFP annual contribution numerator over 12 * 10000; each monthly wage is capped before summing.
+TSS Res. 01-2024/01-2025: AFP RD$387,050 until March 2025, RD$433,496 until January 2026,
+RD$464,460 from February 2026 (Ley 87-01 art. 57: twenty national minimum salaries).
+Twelve equal wage payments; explicit monthly doSmn applies in every month. -/
+def afpNumerator (w : Int) (smn : Option Int) (y : Nat) : Int :=
+  match smn with
+  | some s => 12 * 287 * min w (12 * 20 * s)
+  | none =>
+    let months : Int := if y ≥ 2026 then 1 else 3
+    let early : Int := if y ≥ 2026 then 433496 else 387050
+    let later : Int := if y ≥ 2026 then 464460 else 433496
+    287 * (months * min w (12 * early) + (12 - months) * min w (12 * later))
+
 def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) : Person :=
   let w := pos a.wages
   let capS := match smn with | some s => 12 * 10 * s | none => (if y ≥ 2026 then 2771278 else 2531307)
-  let capA := match smn with | some s => 12 * 20 * s | none => (if y ≥ 2026 then 5542556 else 5062614)
   let sfs := divR .down (304 * min w capS) 10000
-  let afp := divR .down (287 * min w capA) 10000
+  let afpScaled := afpNumerator w smn y
+  let afp := divR .down afpScaled 120000
   -- Ley 87-01 arts. 56, 140: employee rates 2.87% and 3.04%; keep their exact sum until the output rounding.
-  let socialScaled := 304 * min w capS + 287 * min w capA
-  let social := divR .down socialScaled 10000
+  let socialScaled := 12 * 304 * min w capS + afpScaled
+  let social := divR .down socialScaled 120000
   -- f37 correction (2026-11-26): Ley 87-01 art. 15 ("Exención impositiva"; consolidated text of the Superintendencia
   -- de Bancos, July 2020): "Las cotizaciones y contribuciones a la
   -- Seguridad Social y las reservas y rendimientos de las inversiones que generen los fondos de pensiones de los
@@ -93,11 +106,11 @@ def out (c : Canon) : Out :=
   let ps := c.adults.zipIdx.map (fun (a, i) => person a smn c.year
     (if c.isCouple then (if i == 0 then half1 gain else half2 gain) else gain))
   let unsup :=
-    (if smn.isNone then ["SDSS caps (10 and 20 SMN): annual sums of the monthly topes of TSS Res. 01-2024 and 01-2025, even monthly pay assumed (input doSmn overrides)"] else []) ++
+    (if smn.isNone then ["SDSS: AFP monthly wages capped before summing at TSS Res. 01-2024/01-2025 effective topes; SFS still uses the annual sum of monthly topes; twelve equal payments assumed (input doSmn overrides)"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then
       ["interest, dividends (withholding arts. 308, 306 bis), rents not modelled in the base PIT line"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["Pension: ordinary domestic contributory pension in twelve equal monthly payments; Ley 87-01 arts. 15, 18 exemption tested at each period's national minimum salary; other pension regimes and health-premium deductions not modelled"] else [])
-  let social := divR .down (sumInts (ps.map (·.socialScaled))) 10000
+  let social := divR .down (sumInts (ps.map (·.socialScaled))) 120000
   let rounding := social - sumInts (ps.map (fun p => p.sfs + p.afp))
   Out.make c "DO" "DOP" (sumInts (ps.map (·.tax))) (employeeSocial := social)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "sfs" (sumInts (ps.map (·.sfs))),

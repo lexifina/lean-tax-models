@@ -173,9 +173,11 @@ def personBest2026 (p : PersonIn) (ag : Int := 0) : Bool × Int × Int × Int ×
   let (a', b', c') := regimeTax2026 false p.age to ag
   if a' + b' + c' < a + b + c then (false, to, a', b', c') else (true, tn, a, b, c)
 
-/-- Tax year 2026 only: resident single-adult default-new-regime gains explicitly confirmed as
-long-term domestic listed equity, with STT paid on acquisition and transfer, no other capital gains,
-losses, deductions or duplicated disposal records. Caller supplies inListedShareLongTermCompleteFacts.
+/-- Tax year 2026: each resident owner's default-new-regime qualifying long-term domestic
+listed-equity gain, with STT on acquisition and transfer and no duplicated disposal records.
+The ordinary input conventions and conflicting explicit flags are checked below in compute.
+Other capital-gain classes, deductions and loss classes are outside this calculation except
+for the separately stated current ordinary business-loss setoff in personListedNew2026.
 Income-tax Act 2025 ss.198(1)-(3),(6)-(7),156(2)-(3),202(1),516; Gazette 21 August 2025,
 https://egazette.gov.in/WriteReadData/2025/265620.pdf (SHA256 7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c).
 s198(2)(a): "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%";
@@ -199,7 +201,21 @@ def listedTaxParts2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 125
   (ti, sched.ticks (pos ordinary) * BP,
     1250 * pos (gain - pos (400000 - ordinary) - annualExemption) * BP)
 
+/- Income-taxAct2025s109(1),(1)(a), national India, taxyear2026, Gazette21August2025p148:
+"loss shall be set off against income of the assessee under any other head, including Capital gains";
+business loss "shall not be set off against income assessable under the head Salaries".
+https://egazette.gov.in/WriteReadData/2025/265620.pdf
+SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+Here negative business is an eligible current-year ordinary operating loss, not speculative,
+restricted or brought-forward loss; that classification is an assessed input fact. If no other
+ordinary non-salary income exists, the supported capital gain is the only available head.
+Set off the loss there, leave salary intact, then apply ss198(2)-(3),202 and FinanceAct2026s3
+to the remaining income. Remaining loss carry-forward and allocation between competing
+ordinary other-source and capital-gain heads are not computed here. FY2025 is unchanged. -/
 def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 125000) : Option (Bool × Int × Int × Int × Int) :=
+  let capitalLossSetoff := p.business < 0 && p.other == 0 && p.salary >= 0
+  let gain := if capitalLossSetoff then pos (gain + p.business) else gain
+  let p := if capitalLossSetoff then { p with business := 0 } else p
   let (ti, ordinaryTax, gainTax) := listedTaxParts2026 p gain annualExemption
   if ti > 20000000 then none else
   let amountUnit := BP * BP
@@ -435,6 +451,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
         ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
       (if (c.year == 2025 || c.year == 2026) && allocationFlag && !allocated then
         ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household totals;2025 supports only interest investment income without capital gains, agricultural income, business losses or optional other-source adjustments; allocation not applied"] else []) ++
+      (if c.year == 2026 && capitalConfirmed && ps.any (fun p => p.business < 0 && p.other != 0) then
+        ["Income-taxAct2025s109(1): business-loss allocation between ordinary other income and capital gains is not resolved; this combination retains the ordinary-income treatment"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++

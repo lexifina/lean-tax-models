@@ -33,8 +33,11 @@ def itsYear (w : Int) : Int := sumInts (months.map fun m => monthTax (monthOf w 
 
 /-- W5 pattern A: CNSS pension, salarié 3,6 % of all remuneration (CNSS page), no ceiling. -/
 def cnssSalBp : Int := 360
-def cnssYear (w : Int) : Int := divR .down (pos w * cnssSalBp) BP
-#guard 640 + cnssSalBp = 1000 ∧ cnssYear 1000000 = 36000
+/-- Loi 98-019, art. 25: « précomptée sur la rémunération de celui-ci lors de chaque paie ».
+    Pay is monthly here; downward whole-franc rounding is a model convention. -/
+def cnssYear (w : Int) : Int :=
+  sumInts (months.map fun month => divR .down (pos (monthOf w month) * cnssSalBp) BP)
+#guard 640 + cnssSalBp = 1000 ∧ cnssYear 1000000 = 35992
 def ortbYear (w : Int) : Int := sumInts (months.map fun m => ortb m (monthOf w m))
 
 def out (c : Canon) : Out :=

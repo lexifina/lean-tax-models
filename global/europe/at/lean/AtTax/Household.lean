@@ -215,9 +215,15 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   c.adults.zipIdx.map fun (a, i) =>
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
-      avAge63FullYear := (c.year == 2025 || c.year == 2026) && a.age == 63 &&
-        boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
-        intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63BirthdayMonth" == 0, -- AlVG Art. I § 1(2)(e)
+      avAge63FullYear :=
+        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        -- AlVG Art. I § 1(2)(e), APG § 4(2): all wage months follow the applicable birthday.
+        let historical := 2022 <= c.year && c.year <= 2024 &&
+          c.raw.getObjValD "year" == Lean.toJson c.year &&
+          ["age", "wages", "atAvAge63BirthdayMonth"].all (wholeNumberOrAbsent raw) &&
+          !boolField raw "atAvAge63BirthdayConfirmed"
+        (historical || c.year == 2025 || c.year == 2026) && a.age == 63 &&
+          boolField raw "atAvAge63FullYearExempt" && intField raw "atAvAge63BirthdayMonth" == 0,
       avAge63BirthdayMonth :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
         if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
