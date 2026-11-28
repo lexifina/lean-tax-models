@@ -41,15 +41,14 @@ def sharePayrollEligible (a : Json) (is2026 : Bool) : Bool :=
     num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
 
 /-- ITO s. 102(c), NI Law s. 344(a): the ordinary assessed-share
-insurance is included in the PIT and employer paths in 2026 and, within
-the dated reduced band, in 2025. Fund, termination and positive self-employment
-combinations retain their existing incomplete path; separate self-employment
-insurance remains incomplete when the business reports a loss. -/
+insurance is included in the PIT and employer paths in 2025 and 2026.
+Fund, termination and positive self-employment combinations retain their
+existing incomplete path; separate self-employment insurance remains
+incomplete when the business reports a loss. -/
 def shareSocialViaPit (a : Json) (year : String) : Bool :=
   let is2026 := year == "2026"
-  let low2025 := year == "2025" && pos (num a "wages") + pos (num a "employeeShareBenefit") <= 12 * IlTax.reducedBandMonth
   -- NI Law s. 344(a): a business loss does not erase assessed employment pay.
-  (is2026 || low2025) && sharePayrollEligible a is2026 && num a "terminationPayment" == 0 && num a "selfEmployment" <= 0
+  (is2026 || year == "2025") && sharePayrollEligible a is2026 && num a "terminationPayment" == 0 && num a "selfEmployment" <= 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -296,7 +295,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
                 if (arr (hhJ g) "adults").zipIdx.any (fun (a, i) =>
                      num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
                      (!(IlGlobal.Cover.assessedShareSocialEligible g.household i a) || num a "selfEmployment" != 0))
-                then ["Insurance on employee shares with unsupported age, 2025 high band, self-employment, fund or termination payments may be incomplete"] else []) }
+                then ["Insurance on employee shares with unsupported age, self-employment, fund or termination payments may be incomplete"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

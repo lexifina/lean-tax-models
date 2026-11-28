@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.Global.Types
 
 /-!
 # Bangladesh: income tax of a resident individual, income year 2025-26 (assessment year beginning 1 July 2026)
@@ -181,9 +182,10 @@ Held, SHA256
 Family receipts and inheritance are outside this ordinary unrelated branch. -/
 def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
   sumInts ((arrField c.raw "transfers").toList.map fun t =>
-    if (t.getObjValAs? String "kind").toOption == some "gift" &&
-        (t.getObjValAs? String "relation").toOption == some "unrelated" &&
-        natField t "person" == i then pos (intField t "value") else 0)
+    -- ITA66(d): use the public recipient-record classification, including its defaults.
+    let receipt := TaxKernel.Global.parseTransfer t
+    if receipt.kind == .gift && receipt.relation == .unrelated &&
+        receipt.person == i then pos receipt.value else 0)
 
 /-- FA2026s158(b)/ITA SeventhSchedule2(a):
 "স্বাভাবিক ব্যক্তি কর্তৃক অর্জিত লভ্যাংশের উপর ১৫% (পনেরো শতাংশ)".

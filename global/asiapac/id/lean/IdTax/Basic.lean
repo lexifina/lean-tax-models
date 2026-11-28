@@ -117,12 +117,18 @@ def employeeRetirement (b : Bpjs) (w : Int) : Int :=
   | some r => divR .down (r * pos w) BP
   | none => perPeriod 12 (fun m => divR .down (b.jhtRate * pos m) BP + divR .down (b.jpRate * min (pos m) b.jpCapMonthly) BP) w
 
-/-- Net employment income: gross (wages + employer-paid insurance) less biaya jabatan on that gross, less the
-employee's own pension / JHT contributions. -/
-def empNeto (b : Bpjs) (w : Int) (jkkRate : Option Int) : Int :=
-  if w ≤ 0 then 0 else
-  let g := w + employerPaid b w jkkRate
+/- Net employment income: gross (cash wages + employer-paid insurance + taxable noncash benefits),
+less biaya jabatan on gross and the employee's own pension / JHT contributions on cash wages. -/
+/-- PMK 168/2023 Pasal 10(2): "biaya jabatan ... 5% ... dari penghasilan bruto".
+PP 44/2015 Pasal 1(9) defines Upah as "dinyatakan dalam bentuk uang"; a noncash
+employment benefit enters taxable gross, but not the cash wage base for BPJS. -/
+def empNetoWithBenefit (b : Bpjs) (w : Int) (jkkRate : Option Int) (benefit : Int) : Int :=
+  if w ≤ 0 && benefit ≤ 0 then 0 else
+  let g := pos w + employerPaid b w jkkRate + pos benefit
   pos (g - jabatan g - employeeRetirement b w)
+
+def empNeto (b : Bpjs) (w : Int) (jkkRate : Option Int) : Int :=
+  empNetoWithBenefit b w jkkRate 0
 
 /-- Net income of one person (employment + pension + business net). -/
 def neto (b : Bpjs) (a : Adult) (jkkRate : Option Int) : Int :=
@@ -185,17 +191,28 @@ def kesehatan (w : Int) : Int := perPeriod 12 kesehatanMonth (pos w)
 
 def taxOn (pkp : Int) : Int := sched.tax Rule.unitDown (toMultiple .down 1000 (pos pkp))
 
+/-- Cover layer passes a taxable noncash benefit separately from cash wages (PMK 168/2023 Pasal 5(1), 10(2)). -/
+def coverBenefitForAdult (c : Canon) (i : Nat) : Int :=
+  match (arrField c.raw "adults")[i]? with
+  | none => 0
+  | some a =>
+    match a.getObjVal? "idCoverBenefitsInKind" with
+    | .ok (.num n) => pos (numToInt n)
+    | _ => 0
+
 def out (c : Canon) : Out :=
   let kids := c.nChildren
   let b := bpjsFor c
-  let netoAdult := fun (i : Nat) (a : Adult) => neto b a (employerJkkRateForAdult c i)
+  let netoAdult := fun (i : Nat) (a : Adult) =>
+    empNetoWithBenefit b a.wages (employerJkkRateForAdult c i) (coverBenefitForAdult c i) +
+      pos (a.pension - pensiun a.pension) + a.selfEmployment
   let a1 := c.adult1
   let (t, ti) : Int × Int := match c.adult2? with
     | none => let ti := pos (netoAdult 0 a1 - ptkp false kids); (taxOn ti, ti)
     | some a2 =>
       if c.married then
         -- wife (second adult) taxed apart on her employment income with her own PTKP; any other income joined
-        let wifeEmp := empNeto b a2.wages (employerJkkRateForAdult c 1)
+        let wifeEmp := empNetoWithBenefit b a2.wages (employerJkkRateForAdult c 1) (coverBenefitForAdult c 1)
         let wifeOther := pos (a2.pension - pensiun a2.pension) + a2.selfEmployment
         let ti1 := pos (netoAdult 0 a1 + wifeOther - ptkp true kids - (if wifeOther > 0 && a2.wages = 0 then ptkpSelf else 0))
         let ti2 := pos (wifeEmp - ptkpSelf)

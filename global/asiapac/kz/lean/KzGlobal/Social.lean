@@ -109,12 +109,13 @@ def companySocialTax25 (g : CanonGlobal) : List Charge :=
     let annualPay := g.company.payroll
     let opv := companyEmployeeOpvAnnual monthly (50 * 85000) employees
     let vosms := companyEmployeeVosmsAnnual monthly (10 * 85000) employees
-    let objectBase := max (pos (annualPay - opv - vosms)) (12 * 14 * 3932)
+    -- TC2017 art.484(2)(1),(4): “по доходам работника”; “14-кратного” monthly base for each worker.
+    let objectBase := max (pos (annualPay - opv - vosms)) (12 * 14 * 3932 * Int.ofNat employees)
     let socialBase := companyAnnualBase monthly 85000 595000 employees
     let socialContributions := divR .down (500 * socialBase) BP
     [charge .payroll "Социальный налог (11 %)" annualPay (fun _ => objectBase)
       (fun b => divR .down (1100 * b) BP) socialContributions false "company payroll" .central .employer
-      "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, less social contributions"]
+      "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, 14-MRP floor per worker per month, less social contributions"]
 
 /-- 2025 Social Code art. 245(1): contributions “исчисляются, уплачиваются исходя из минимального размера заработной платы”; the monthly base “не должен превышать 7-кратный минимальный размер заработной платы”. Budget Law 141-VIII art. 9: “минимальный размер заработной платы – 85 000 тенге”. -/
 def householdSocialFundBase25 (annualWage : Int) : Int :=
