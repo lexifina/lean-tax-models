@@ -131,7 +131,7 @@ def homeCgt (j : Json) (d : Disposal) (surchargeBp : Int := 0) : Int :=
 
 def isHomeCgtDisposal (d : Disposal) (j : Json) : Bool :=
   (d.kind == .home || strField j "assetKind" == "immovable")
-    && (has j "homesOwned" || strField j "usePurpose" == "mainHome")
+    && (has j "homesOwned" || strField j "usePurpose" == "mainHome" || boolField j "mainHome")  -- 소득세법 §89①3, §95②: a home sold as the main home is taxed under the home rule
 
 def cgtCharges (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "disposals"

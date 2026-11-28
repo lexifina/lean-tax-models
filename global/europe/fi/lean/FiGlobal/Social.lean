@@ -101,9 +101,23 @@ def householdContributionWages (g : CanonGlobal) (i : Nat) (c : Contribution) (w
     else if c.name == c2.name then householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages"
     else 0) -- 771/2016 5;TyEL395/2006 72;555/1998 19/19a,2025/2026.
 
+/-- Työtapaturma- ja ammattitautilaki 459/2015 section3: "Työnantaja on velvollinen vakuuttamaan
+työntekijänsä työtapaturman ja ammattitaudin varalta"; no duty where yearly wages are "enintään 1 200 euroa".
+Section161: "Vakuutusyhtiö määrää vakuutusmaksun maksuperusteidensa mukaan": the premium rate is an input
+(adult key fiAccidentInsuranceRateBp, basis points of wages); absent means zero. Both rule years. -/
+def accidentCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, i) => 1200 < a.wages &&
+    0 < pos (intField (((arrField g.household.raw "adults")[i]?).getD .null) "fiAccidentInsuranceRateBp"))).map fun (a, i) =>
+    let bp := pos (intField (((arrField g.household.raw "adults")[i]?).getD .null) "fiAccidentInsuranceRateBp")
+    let c : Contribution := { name := "Työtapaturmavakuutusmaksu (työnantaja)", sched := Schedule.flat bp, ceiling := -1 }
+    charge .sscEmployer c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      (bearer := .employer) (statute := "Työtapaturma- ja ammattitautilaki 459/2015 sections3,161")
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
+  accidentCharges g ++
   (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages ||
     0 < householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages" ||
     0 < householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages" ||
