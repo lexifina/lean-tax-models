@@ -211,13 +211,56 @@ def traderNotes (g : CanonGlobal) : List String :=
       ((traderAccounts g).filterMap fun (account, index) => if (traderCharge account index).isNone then
         some s!"ЗДДФЛ 28: adult {index + 1} trader tax not assessed: missing statutory profit or own contributions, invalid contributions, or agricultural aid claim" else none)
 
+def stakeAccount (g : CanonGlobal) : Option Json := do
+  guard (g.entity == .company)
+  let account ← ((g.raw.getObjValD "company").getObjVal? "bgStakeGame").toOption
+  -- ЗКПО 235–236 (bg_investagency_cita_202603.zip): “organisers of games of chance
+  -- where the bet consists in the charge for a telephone or another electronic communication service”.
+  guard (strField account "role" == "organiser" && ["telephone", "electronic"].contains (strField account "service"))
+  pure account
+
+def stakeBase (account : Json) : Option Int := do
+  let total ← (account.getObjVal? "chargeWithStake" >>= Json.getInt?).toOption
+  let normal ← (account.getObjVal? "normalCharge" >>= Json.getInt?).toOption
+  guard (0 ≤ normal && normal ≤ total)
+  -- Чл. 237: „увеличението на цената“ (bg_cita_2006_105_3005.html); current scope in
+  -- bg_investagency_cita_202603.zip: “increase in the charge for the telephone or another electronic communication service”.
+  pure (total - normal)
+
+def stakeFamily : Family :=
+  { name := "5120 Данък върху хазартната дейност чрез съобщителни услуги", covers := [.goodsOther]
+    run := fun _ g _ => ((stakeAccount g).bind stakeBase).toList.map fun base =>
+      -- 2025 чл. 238: „Данъчната ставка на данъка по този раздел е 15 на сто.“
+      -- bg_cita_dv_95_2009.html § 32; confirmed in bg_investagency_cita_202603.zip. Not carried to 2026.
+      flatCharge .goodsOther "Данък върху залог чрез съобщителна услуга" (15 * base / 100)
+        (base := base) (statute := "ЗКПО чл. 235–240, 2025; удържа се от оператора") }
+
+def separateStakeProfit (f : Family) : Family :=
+  if f.name != "1200 Корпоративен данък" then f else
+    { f with run := fun args g prev => match stakeAccount g with
+      | none => f.run args g prev
+      | some account => match (account.getObjVal? "activityProfit" >>= Json.getInt?).toOption with
+        | none => []
+        -- Чл. 218, bg_cita_2006_105_3005.html: „вместо с корпоративен данък се облагат с алтернативен данък
+        -- за дейностите, посочени в тази част“; „За всички останали дейности ... се облагат с корпоративен данък“.
+        | some profit => f.run args { g with company := { g.company with profit := g.company.profit - profit } } prev }
+
+def stakeNotes (g : CanonGlobal) : List String :=
+  match stakeAccount g with
+  | none => []
+  | some account => if g.year != 2025 then ["5120 ЗКПО 238: 2026 operative charging text not held; no communications-stakes assessment or separate profit allocation"] else
+    (if (stakeBase account).isNone then ["5120 ЗКПО 237: missing or invalid aggregate charges for the same Bulgarian games with and without the stake (whole BGN)"] else []) ++
+    (if (account.getObjVal? "activityProfit" >>= Json.getInt?).isOk then [] else
+      ["1200 ЗКПО 218: ordinary company tax not assessed without the game's signed profit included in company.profit"])
+
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
     route := fun g => foldRecords [.dividend, .rent] g (m.route g)
     pit := fun args c => withSelfPaidHealth c (m.pit args c)
     pitCharges := fun out => bookPersonalContributions m out ++ selfPaidHealthCharges out
-    families := m.families.map (wrapCit m) ++ [family m, traderFamily]
-    unsupported := fun args g => m.unsupported args g ++ traderNotes g }
+    families := (m.families.map (wrapCit m)).map (fun f => if m.year == "2025" then separateStakeProfit f else f) ++
+      [family m, traderFamily] ++ (if m.year == "2025" then [stakeFamily] else [])
+    unsupported := fun args g => m.unsupported args g ++ traderNotes g ++ stakeNotes g }
 
 -- base: BgGlobal.dated
 def before : DatedModel := BgGlobal.dated
