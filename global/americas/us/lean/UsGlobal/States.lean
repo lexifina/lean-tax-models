@@ -336,7 +336,11 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     let rev := pos (intField tx "revenue")
     let exempt := ["generalPartnershipNaturalPersons", "soleProprietor"].contains (strField tx "entityKind") || rev ≤ (if y ≥ 2026 then 2650000 else 2470000)
     let margin := min (bp rev 7000) (min (rev - intField tx "cogs") (min (rev - intField tx "compensation") (rev - 1000000)))
-    [charge .cit "Texas franchise tax" rev (fun _ => if exempt then 0 else pos margin) (fun b => if boolField tx "retail" then divR .down (b * 375) 100000 else bp b 75) (level := .state)
+    [charge .cit "Texas franchise tax" rev (fun _ => if exempt then 0 else pos margin)
+      (fun b =>
+        let computed := if boolField tx "retail" then divR .down (b * 375) 100000 else bp b 75
+        -- Tex. Tax Code §171.002(d)(1): "less than $1,000"; unchanged for 2025/2026.
+        if computed < 1000 then 0 else computed) (level := .state)
       (statute := "Tex. Tax Code § 171.0002 (sole proprietorships and general partnerships of natural persons are not taxable entities), § 171.002 (0.75 %, 0.375 % retail or wholesale; no tax due at or below $2.47 million of revenue in 2024-25, $2.65 million from 2026), § 171.101 (margin)")])
   ++ (if !has sc "state" then [] else
     let st := strField sc "state"
