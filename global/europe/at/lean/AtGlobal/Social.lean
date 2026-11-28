@@ -124,6 +124,13 @@ Municipal tax applies nationwide, including Vienna. Nearest whole euro is a mode
 not a statutory rounding rule. Section 9's allowance is supported only with confirmed employer-wide facts. -/
 def c5 : Contribution := { name := "Kommunalsteuer", sched := Schedule.flat 300, ceiling := -1, round := Rule.unitHalfUp }
 def cUV : Contribution := { name := "Unfallversicherung (Dienstgeber)", sched := Schedule.flat 110, ceiling := 90300 }
+/- ASVG § 53a (1), § 54 (5), § 5 (2) (BGBl. II Nr. 417/2024: 551,10 € for 2025; ASVG § 810 (3): unchanged for 2026):
+"Der Dienstgeber hat für alle bei ihm nach § 5 Abs. 2 beschäftigten Personen einen Beitrag zur Unfallversicherung in der Höhe von 1,1% der allgemeinen Beitragsgrundlage zu leisten."
+"Der Pauschalbeitrag nach § 53a ist unter Bedachtnahme auf die Abs. 1, 2 und 4 auch von den Sonderzahlungen zu leisten."
+RIS 2025-01-01 (§ 53a): https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008147&FassungVom=2025-01-01&Paragraf=53a SHA256 f71e482beb7e8174e69482fff7973387c3b8ed558623f68974ab395011cf794d.
+RIS 2026-01-01 (§ 53a): https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008147&FassungVom=2026-01-01&Paragraf=53a SHA256 575f9d5af4f02a74cc5025a673c4c2844c6ce97a9cf85f9160e5a2342db257f3.
+The model outputs whole euros: nearest whole euro is a model approximation of the 1,1% rate (matching FLAG § 41(5), KommStG § 9 and DAG § 1), not a statutory rounding rule. -/
+def cUVg : Contribution := { cUV with ceiling := -1, round := Rule.unitHalfUp }
 def cWBF : Contribution := { name := "Wohnbauförderungsbeitrag (Dienstgeber)", sched := Schedule.flat 50, ceiling := 77400 }
 /-- WBFBG § 3: on the allgemeine Beitragsgrundlage (no Sonderzahlungen): 12/14 of the year's pay. -/
 def regularPay (w : Int) : Int := w * 12 / 14
@@ -434,8 +441,8 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
       ((contribs.filter (fun (c, o, _) => o == Oecd.payroll && (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0))).map fun (c, o, st) =>
         charge o c.name a.wages (fun x => if smallPayrollEligible args g a i then smallPayrollBase args g a i (c.name == c2.name) x else if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else x) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st))
-      ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
+      ++ [charge .sscEmployer cUVg.name a.wages id (fun x => cUVg.amount x) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1), § 54 (5): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
       ++ marginalLevy args g raw a.wages s!"adult {i + 1}"
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c4.name) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c3.name))).map fun (c, o, st) =>
@@ -521,6 +528,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c4.amount 50000 == 50
 #guard c5.amount 50000 == 1500
 #guard cUV.amount 50000 == 550
+#guard cUVg.amount 444 == 5
 #guard cWBF.amount (regularPay 70000) == 300
 #guard cWBF.amount (regularPay 200000) == 387
 

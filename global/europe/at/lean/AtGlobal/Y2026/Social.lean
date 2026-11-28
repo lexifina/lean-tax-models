@@ -138,13 +138,14 @@ def c2 : Contribution := AtGlobal.Social.c2
 def c3 : Contribution := { AtGlobal.Social.c3 with ceiling := hbgl26 }
 def c4 : Contribution := { AtGlobal.Social.c4 with ceiling := hbgl26 }
 def cUV : Contribution := { AtGlobal.Social.cUV with ceiling := hbgl26 }
+def cUVg : Contribution := AtGlobal.Social.cUVg
 def cWBF : Contribution := { AtGlobal.Social.cWBF with ceiling := 12 * 6930 }
 
 def st2 : String := "FLAG 1967 § 41 (5): ab 2025 3,7 v.H. (2026 unchanged, RIS Fassung vom 22.11.2026)"
 def st3 : String := "AMPFG § 2 (1), (3): 5,9 vH, Dienstgeber die Hälfte" ++ ev
 def st4 : String := "IESG § 12 (1) Z 4, (2); IESG-ZuschlagsVO § 1: 0,1 vH (RIS 1.1.2026 and 26.11.2026)" ++ ev
 def stUV : String := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung" ++ ev
-def stUVg : String := "ASVG § 5 (2), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)"
+def stUVg : String := "ASVG § 5 (2), § 53a (1), § 54 (5), § 810 (3): Unfallversicherung 1,1% (geringfügig Beschäftigte)"
 def stWBF : String := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12 regular equal payments, at most 83 160 € in 2026: 12 x 6 930)"
 
 /-- WBFG 2018 §§ 1–2: compare the original filing years before using the dated employment facts. -/
@@ -195,7 +196,7 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
         [charge .payroll c2.name a.wages (fun x => if AtGlobal.Social.smallPayrollEligible args g a i then AtGlobal.Social.smallPayrollBase args g a i true x else if birthday > 0 then AtGlobal.Social.flafPayableBase args g raw x birthday else x) (fun x => c2.amount x) (event := ev_)
           (level := .social) (bearer := .employer) (statute := st2)]
       if AtGlobal.Social.marginalEmployment args g a.wages then
-        flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
+        flaf ++ [charge .sscEmployer cUVg.name a.wages id (fun x => cUVg.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
           ++ AtGlobal.Social.marginalLevy args g raw a.wages ev_
       else
         flaf ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c3.name a.wages (fun x => if avBirthday > 0 then AtGlobal.Social.avAge63BirthdayBase args g raw x 6930 avBirthday else AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
@@ -235,6 +236,7 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard c4.amount 200000 == 97
 #guard cUV.amount 50000 == 550
 #guard cUV.amount 200000 == 1067
+#guard cUVg.amount 444 == 5
 #guard cWBF.amount (AtGlobal.Social.regularPay 70000) == 300
 #guard cWBF.amount (AtGlobal.Social.regularPay 200000) == 415
 
