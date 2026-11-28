@@ -122,7 +122,7 @@ def employeeShortfallAmount (kind : Nat) (r : Lean.Json) (y : Nat) (base : Int) 
 def minimumHouseholdCharges (cs : List (Contribution × Oecd × String)) (r : Lean.Json)
     (age y : Nat) (base : Int) (i : Nat) : List Charge :=
   let ordinary := cs.map fun (c, o, st) =>
-    charge o c.name base (fun _ => (minimumAnnualBase r y base + 50) / 100)
+    charge o c.name ((minimumAnnualBase r y base + 50) / 100) id
       (fun _ => minimumOrdinaryAmount c r age y base)
       (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
       (statute := st ++ "; ZPIZ-2 čl. 144(4), 156; monthly minimum and declared insured hours")
@@ -130,7 +130,7 @@ def minimumHouseholdCharges (cs : List (Contribution × Oecd × String)) (r : Le
     let name := if k == 0 then "Prispevek zavarovanca za PIZ od razlike (delodajalec)"
                 else if k == 1 then "Prispevek zavarovanca za ZZ od razlike (delodajalec)"
                 else "Prispevek zavarovanca za DO od razlike (delodajalec)"
-    charge .sscEmployer name base (fun _ => (minimumAnnualGap r y base + 50) / 100)
+    charge .sscEmployer name ((minimumAnnualGap r y base + 50) / 100) id
       (fun _ => employeeShortfallAmount k r y base)
       (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
       (statute := "ZPIZ-2 čl. 144(4), 152; FURS employment §5.2.1 and contribution guide §2.2-2.3: employee PIZ/ZZ/DO shortfall paid by employer")

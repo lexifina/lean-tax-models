@@ -297,11 +297,12 @@ private def irnrPensionReceiptsRegime : String := "IRNR: pensión y rendimientos
 
 private def irnrShareRegime := "IRNR: transmisión de acciones"
 
-def bookNationalPit (ordinary detail : Json) (due : Int) : Json :=
+def bookNationalPit (ordinary detail : Json) (taxableBase due : Int) (exemptBase : Int := 0) : Json :=
   let national := ordinary.setObjVal! "incomeTax" (ESTax.jc due)
   let noLocal := national.setObjVal! "localIncomeTax" (toJson (0 : Int))
   let noSurtaxes := noLocal.setObjVal! "surtaxes" (Json.mkObj [])
-  noSurtaxes.setObjVal! "detail" detail
+  let bases := (detail.setObjVal! "baseBeforeExemption" (ESTax.jc (taxableBase + exemptBase))).setObjVal! "taxableBase" (ESTax.jc taxableBase)
+  noSurtaxes.setObjVal! "detail" bases
 
 def art93Family (family : Family) : Family :=
   let run := fun args g prev =>
@@ -327,13 +328,13 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         let wagesDue := divR .halfUp (wages * 2400) BP -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100».
         let detail := Json.mkObj [("regime", toJson irnrShareRegime), ("netShareGain", ESTax.jc gain),
           ("shareGainTax", ESTax.jc gainDue), ("grossWages", ESTax.jc wages), ("employmentTax", ESTax.jc wagesDue)]
-        bookNationalPit ordinary detail (gainDue + wagesDue)
+        bookNationalPit ordinary detail (gain + wages) (gainDue + wagesDue)
       | some [rent, pension] =>
         let rentDue := irnrRentDue rent
         let pensionDue := irnrPensionDue pension
         let detail := Json.mkObj [("regime", toJson irnrRentPensionRegime), ("grossRentalIncome", ESTax.jc rent),
           ("grossPension", ESTax.jc pension), ("rentalTax", ESTax.jc rentDue), ("pensionTax", ESTax.jc pensionDue)]
-        bookNationalPit ordinary detail (rentDue + pensionDue)
+        bookNationalPit ordinary detail (rent + pension) (rentDue + pensionDue)
       | some [wages, pension, taxableInterest, exemptInterest, service] =>
         let employmentDue := divR .halfUp (wages * 2400) BP -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100».
         let pensionDue := irnrPensionDue pension
@@ -346,25 +347,27 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         let detail := if service > 0 then
           ((detail.setObjVal! "regime" (toJson "IRNR: servicios y demás rentas declaradas")).setObjVal! "serviceBase24" (ESTax.jc service)).setObjVal! "serviceTax" (ESTax.jc serviceDue)
           else detail
-        bookNationalPit ordinary detail (employmentDue + pensionDue + interestDue + serviceDue)
+        bookNationalPit ordinary detail (wages + pension + taxableInterest + service)
+          (employmentDue + pensionDue + interestDue + serviceDue) exemptInterest -- TRLIRNR arts. 14.1(f), 24–26: the exempt account interest is not taxed.
       | _ => match (canon.raw.getObjValAs? (List Int) art93RouteKey).toOption with
         | some [general, savings] =>
           let detail := Json.mkObj [("regime", toJson "LIRPF art. 93"), ("generalBase", ESTax.jc general),
             ("savingsBase", ESTax.jc savings)]
-          bookNationalPit ordinary detail (art93Due general savings)
+          bookNationalPit ordinary detail (general + savings) (art93Due general savings)
         | _ => ordinary
     pitCharges := fun result =>
-      let regime := strField (result.getObjValD "detail") "regime"
+      let detail := result.getObjValD "detail"
+      let regime := strField detail "regime"
       if regime == irnrShareRegime || regime == irnrRentPensionRegime || regime == irnrPensionReceiptsRegime || regime == "IRNR: servicios y demás rentas declaradas" then
         let statute := if regime == irnrShareRegime then "TRLIRNR arts. 13.1(c), (i), 14.1(c), (i), 15.1, 24.1, 24.4, 25.1(a), (f).3.º: trabajo y ganancia de transmisión declarados"
           else if regime == irnrRentPensionRegime then
             "TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): cuota íntegra sobre las rentas declaradas"
           else "TRLIRNR arts. 13.1(b), (c), (d), (f), 14.1(f), 15.1, 24.1–2 y 25.1(a), (b), (f): servicios, pensión, trabajo y rendimientos de cuentas declarados"
-        let irnr := flatCharge .pit regime (jInt result "incomeTax") (statute := statute)
-        irnr :: (m.pitCharges result).filter (·.oecd != .pit)
+        let irnr := flatCharge .pit regime (jInt result "incomeTax") (base := jInt detail "baseBeforeExemption") (statute := statute)
+        { irnr with relieved := jInt detail "taxableBase" } :: (m.pitCharges result).filter (·.oecd != .pit)
       else if regime == "LIRPF art. 93" then
         let special := flatCharge .pit "IRPF régimen especial (trabajadores desplazados)" (jInt result "incomeTax")
-          (statute := "LIRPF art. 93.2.c)-e): cuota íntegra sobre las bases declaradas")
+          (base := jInt detail "taxableBase") (statute := "LIRPF art. 93.2.c)-e): cuota íntegra sobre las bases declaradas")
         special :: (m.pitCharges result).filter (·.oecd != .pit)
       else m.pitCharges result
     families := m.families.map art93Family
