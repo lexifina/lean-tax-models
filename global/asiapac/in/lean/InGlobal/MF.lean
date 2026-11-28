@@ -110,9 +110,49 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let d := s .dividend
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
-  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+  let folded : Canon :=
+    { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
+             raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+               (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+  /- India, final assessed ordinary deposit-interest ownership, both model years.
+  ITA2025 ss92(1),202(2): "Income of every kind which is not to be excluded from
+  the total income"; "the total income of the assessee shall be computed".
+  Official Gazette21Aug2025, effective1Apr2026, pp137/227:
+  https://egazette.gov.in/WriteReadData/2025/265620.pdf
+  SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+  FY2025-26: ITA1961ss56(1),115BAC(1A), official CBDT AY2026-27 guide:
+  "ITR-1 (SAHAJ) - Applicable only for Individual";
+  "Other sources (Interest, Family Pension, Dividend etc.)".
+  https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1
+  VersionAY2026-27, held27Nov2026, publication date not stated; SHA256
+  3e208695b9c199627a7789617f018504271830f920ae589632df265bdfe2f9f8.
+  Preserve the named taxpayer when records supply the whole interest amount.
+  Ownership after transfer/clubbing is a supplied fact, not derived here. No
+  rate or annual figure changes. Partial/unowned aggregates, other investments,
+  capital gains, agricultural income, business losses and optional other-source
+  deltas stay outside this narrow route. Explicit allocation inputs take precedence. -/
+  let n := c.adults.length
+  let records := (arrField g.raw "incomes").toList.filter (fun j => strField j "kind" == "interest")
+  let explicitAllocation :=
+    (match c.raw.getObjVal? "inInvestmentIncomeByAdult" with | .ok _ => true | .error _ => false) ||
+    (match c.raw.getObjVal? "inInvestmentIncomeByAdultConfirmed" with | .ok _ => true | .error _ => false)
+  let completeOwners := records.all (fun j =>
+    (match j.getObjValAs? Int "amount" with | .ok x => x >= 0 | .error _ => false) &&
+    (match j.getObjValAs? Nat "person" with | .ok p => p < n | .error _ => false))
+  let ordinaryScope := (g.year == 2025 || g.year == 2026) && n > 0 &&
+    c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
+    d == 0 && r == 0 && i > 0 && InGlobal.Cover.otherIncome g == 0 &&
+    (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" == 0 &&
+      intField a "farmIncome" == 0 && intField a "selfEmployment" >= 0)
+  if explicitAllocation || !ordinaryScope || !completeOwners ||
+      isum (records.map (fun j => intField j "amount")) != i then folded else
+  let byAdult := (List.range n).map fun who =>
+    let owned := records.filter (fun j =>
+      match j.getObjValAs? Nat "person" with | .ok p => p == who | .error _ => false)
+    Json.mkObj [("interest", toJson (isum (owned.map (fun j => intField j "amount")))),
+      ("dividends", toJson (0 : Int)), ("rentalIncome", toJson (0 : Int))]
+  { folded with raw := (folded.raw.setObjVal! "inInvestmentIncomeByAdult"
+      (Json.arr byAdult.toArray)).setObjVal! "inInvestmentIncomeByAdultConfirmed" (toJson true) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }

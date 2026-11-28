@@ -180,16 +180,44 @@ def selfCharges (g : CanonGlobal) : List Charge :=
     (statute := "Ley113 arts17(a),18(f),(i),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
       "one resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
 
+/-- Ley113 arts.16,19,22,49–52: two separate ordinary resident own-account taxpayers. -/
+def twoSelfEligible (g : CanonGlobal) : Bool :=
+  let c := g.household
+  let adultRaws := (arrField c.raw "adults").toList
+  g.entity == .household && g.year == 2025 && c.adults.length == 2 &&
+  c.adults.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0) &&
+  c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
+  c.charitable == 0 && c.pensionContributions == 0 &&
+  g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+  (([g.raw, c.raw] ++ adultRaws).all fun j =>
+    absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
+    absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+    absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
+    absentOrAllowed j "currency" ["", "CUP"] &&
+    ["cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
+     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j))
+
+def twoSelfCharges (g : CanonGlobal) : List Charge :=
+  if !twoSelfEligible g then [] else
+  g.household.adults.zipIdx.map fun (a, n) =>
+    charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" a.selfEmployment
+      (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+      (event := s!"year self-employment person {n + 1}")
+      (statute := "Ley113 arts16,19,22,49–52; Ley181/2025 art49.1: 2025 income; " ++
+        "individual resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")
+
 def selfUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.household.adults.any fun a => a.selfEmployment != 0) then [] else
-  match selfIssue g with
+  if twoSelfEligible g then
+    ["1100 household self-employment: two separate charges assume omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
+  else match selfIssue g with
   | some why => [s!"1100 household self-employment: {why}; not computed"]
   | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"]
 
 /-- Compatibility family identity; scoped sales/prizes, bank savings and personal income. -/
 def capF : Family :=
   { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
-    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g }
+    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ twoSelfCharges g }
 
 def families : List Family := [capF]
 def absent : List Absent := []
@@ -210,6 +238,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         ["1100 household self-employment and rental: assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
       else rentalUnsupported g ++ selfUnsupported g)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) := rfl
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital

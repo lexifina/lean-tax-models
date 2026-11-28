@@ -126,14 +126,56 @@ def shareGainNotes (g : CanonGlobal) : List String :=
     ["1100 Schedule D listed-share disposal: date, adjusted basis, individual ownership, loss or multiple-disposal facts outside modelled scope (incomplete)"]
   else []
 
+/-- Federal Proclamation 979/2016 art. 15(1),(5)-(7): individual building rent
+    less permitted expenses; for a taxpayer not required to keep and not keeping
+    books, “ከመሳሪያ ኪራይ ከሚገኘው ጠቅላላ ገንዘብ ላይ ሃምሳ በመቶ” and qualifying
+    fees. The annual individual schedule in 1395/2025 art. 2(8), new art. 14(2),
+    applies from 8 July 2025 under art. 4(3) and in 2026. Held official Gazettes:
+    mor_proc_979.pdf SHA-256 29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981;
+    et_proc1395_2025.pdf SHA-256 aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5;
+    https://www.mor.gov.et/domestic-proclamations. 2026 Ministry income-tax register
+    archived 22 October 2026 lists both in force. The building and net or books
+    facts are explicit household input flags. One domestic typed rent item with an
+    explicit valid adult person index identifies its taxpayer; no household rent
+    aggregate or additional typed rent is accepted, to prevent double counting or
+    applying the progressive schedule to incomplete annual income. -/
+def typedRentEligible (g : CanonGlobal) : Bool :=
+  let rs := g.incomes.zipIdx.filter (fun (i, _) => i.kind == .rent)
+  match rs with
+  | [(i, n)] =>
+    let raw := ((arrField g.raw "incomes").toList).getD n Lean.Json.null
+    let explicitPerson := match raw.getObjVal? "person" with
+      | .ok p => p == Lean.toJson i.person
+      | _ => false
+    !g.companyOnly && g.entity != .company && (g.year == 2025 || g.year == 2026) &&
+      !i.foreign && explicitPerson && decide (i.person < g.household.adults.length) &&
+      decide (0 < i.amount) && g.household.rentalIncome == 0 &&
+      (g.household.bool? "etRentalBuilding").getD false &&
+      ((g.household.bool? "etRentalIncomeIsNet").getD false ||
+       (g.household.bool? "etRentalNotRequiredAndNoBooks").getD false)
+  | _ => false
+
+def typedRentFamily : Family :=
+  { name := "1100 Schedule B individual typed building rent", covers := [],
+    run := fun _ g _ =>
+      if typedRentEligible g then
+        let i := (g.incomes.filter (fun x => x.kind == .rent)).headD default
+        let net := (g.household.bool? "etRentalIncomeIsNet").getD false
+        let fees := pos ((g.household.int? "etRentalGovernmentFees").getD 0)
+        [charge .pit "Schedule B individual typed building rent" i.amount
+          (fun x => if net then pos x else pos (divR .down (pos x) 2 - fees))
+          EtTax.taxAnnual (event := "typed building rent")
+          (statute := "Proclamation 979/2016 arts. 13,15(1),(5)-(7); 1395/2025 art. 2(8), new art. 14(2); from 8 July 2025 under art. 4(3)")]
+      else [] }
+
 /-- Rental coverage under Proclamation 979/2016 art. 13(1), art. 15(1),(5)-(7),
 and 1395/2025 art. 2(8), new art. 14(2). Held Federal Negarit Gazettes 18 August
 2016 and 1 September 2025: see EtTax.Basic for source URLs, hashes and rates.
-Typed rental records do not enter the household calculation. An unqualified household
+Unqualified typed rental records do not enter the household calculation. An unqualified household
 rental amount inherits the household model's existing warning at the global level.
 The same coverage limit applies to 2025 and 2026. -/
 def rentalCoverageNotes (g : CanonGlobal) : List String :=
-  let typed := if g.incomes.any (fun i => i.kind == .rent && i.amount != 0) then
+  let typed := if g.incomes.any (fun i => i.kind == .rent && i.amount != 0) && !typedRentEligible g then
     ["1100 Schedule B typed rental income: not modelled (incomplete)"] else []
   let missing := (EtTax.out g.household).unsupported.any (fun s => s.startsWith "Schedule B rental:")
   let household := if !g.companyOnly && g.entity != .company && missing then

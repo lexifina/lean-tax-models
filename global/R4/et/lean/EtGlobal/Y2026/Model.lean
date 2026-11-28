@@ -30,6 +30,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "Income Tax Proclamation 979/2016 art. 58 as replaced by 1395/2025 (from 7.8.2025): no later proclamation touching it among the Ministry of Revenue's proclamation uploads archived 22.10.2026 (archive); Proclamation 1434/2026 amends tax administration only (read); list completeness not proven"
   | "1100 Schedule D individual listed-share gain" =>
     .same "Proclamation 979/2016 art. 59 as amended by 1395/2025 art. 2(23), new art. 61(2)-(3),(7), 15% from 7 August 2025; Ministry income-tax register archived 22 October 2026 lists 979/2016 and 1395/2025 in force; 1434/2026 amends tax administration"
+  | "1100 Schedule B individual typed building rent" =>
+    .same "Proclamation 979/2016 arts. 13,15(1),(5)-(7), 1395/2025 art. 2(8), new art. 14(2); unchanged in the Ministry income-tax register archived 22 October 2026"
   | "5111 Value Added Tax" =>
     .same "MoR proclamation register (copy of 22.10.2026) shows no VAT or stamp-duty amendment after Proc. 1341/2024 and 612/2008; POESSA law page (22.7.2026) no amendment of Proc. 1268/2022"
   | "4400 Stamp duty on the registration of title to property (2 % of the value, on the transferee)" =>

@@ -38,11 +38,11 @@ this profile. No contribution rate is changed: BSV official history Ab2021
 employed AHV/IV/EO total10.6 through2025/2026, employerhalf5.3;
 https://www.bsv.admin.ch/dam/de/sd-web/p1k1Z4DTI902/Entwicklung_Beitragss%C3%A4tze_2026.pdf
 SHA2566bcbe06cc3eafbeae5aff6213b2dbd978162861e5b1c0f48ac2bb924ea0cdf6c. -/
-def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
+def employerAhvDetailsValid (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
   let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
   let raw := (xs[i]?).getD Lean.Json.null
   let employers := (raw.getObjValD "chAhvEmployers").getArr?.toOption.getD #[]
-  let valid := a.age >= 66 &&
+  a.age >= 66 &&
     (raw.getObjValAs? Bool "chAhvEmployerFactsComplete").toOption == some true &&
     !employers.isEmpty && employers.all (fun e =>
       let w := (e.getObjValAs? Int "wages").toOption.getD (-1)
@@ -55,9 +55,16 @@ def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
       (e.getObjValAs? Bool "fullWageElection").toOption.isSome) &&
     employers.foldl (fun total e => total +
       (e.getObjValAs? Int "wages").toOption.getD 0) 0 == a.wages
-  -- AHVV6quater(1)-(3): ordinary one-adult employment profile is one insured
-  -- full-calendar-year employer, reference month beforeJanuary1, no effective
-  -- full-wage election. Explicit details override these representative defaults.
+
+def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
+  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let raw := (xs[i]?).getD Lean.Json.null
+  let employers := (raw.getObjValD "chAhvEmployers").getArr?.toOption.getD #[]
+  let valid := employerAhvDetailsValid g i a
+  -- AHVV6quater(1)-(3): this is a conditional ordinary full-year/no-election
+  -- estimate when employer facts are missing. CH output marks2200 uncomputed;
+  -- this estimate does not establish eligibility for an assessed allowance.
+  -- Complete employer details override the representative estimate.
   let hasDetails := (raw.getObjVal? "chAhvEmployers").isOk ||
     (raw.getObjVal? "chAhvEmployerFactsComplete").isOk
   let ordinarySingle := g.household.adults.length == 1 && a.age >= 66 && !hasDetails &&
@@ -71,6 +78,33 @@ def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
       let m := (e.getObjValAs? Int "activityMonths").toOption.getD 0
       let elected := (e.getObjValAs? Bool "fullWageElection").toOption.getD true
       total + (if elected then w else max 0 (w - 16800 * m / 12))) 0
+
+/-- AHVV6quater(2)-(3), both2025/2026:
+"Die gewählte Beitragserhebung wird automatisch ... weitergeführt".
+An explicit full-wage election reports the effective policy, including a
+continued earlier election. No-election alone does not establish employer
+count or activity months; that allowance needs complete per-employer facts. -/
+def employerAhvAllowanceEstablished (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
+  let xs := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let raw := (xs[i]?).getD Lean.Json.null
+  employerAhvDetailsValid g i a ||
+    ((raw.getObjValAs? Bool "chAhvEmployerFullWageElection").toOption == some true &&
+     (raw.getObjValAs? Bool "chAhvInsured").toOption.getD true &&
+     (raw.getObjValAs? Bool "chAhvEmployerOrdinaryWages").toOption.getD true)
+
+/-- Missing allowance/election/activity facts do not produce a complete2200
+assessment. Age66+ ordinary wage profiles only; earlier reference transitions
+and other insurance conditions are not certified by this marker. -/
+def employerAhvAllowanceIssues (g : CanonGlobal) : List Lean.Json :=
+  if g.entity != .household then [] else
+  (g.household.adults.zipIdx).filterMap fun (a, i) =>
+    if a.age >= 66 && a.wages > 0 && !employerAhvAllowanceEstablished g i a then
+      some (Lean.Json.mkObj [
+        ("code", Lean.Json.str "employer_ahv_allowance_profile_unresolved"),
+        ("event", Lean.Json.str s!"adult {i+1}"),
+        ("taxHeads", Lean.toJson (["2200"] : List String)),
+        ("reason", Lean.Json.str "AHVV6quater(1)-(3): employer-specific activity and effective-election facts, including continued elections, are missing or incomplete. The employer AHV/IV/EO amount is a conditional estimate; its allowance assessment remains uncomputed.")])
+    else none
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
@@ -95,7 +129,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         (statute := if alvExempt then
           "AVIG Art.2(2)(c),(d); AHVG Art.21(1): employer exemption after reference-age month, age66+; official 2025/2026 texts"
           else if ahvProfile then
-            st ++ "; AHVV Art.6quater(1)-(3),2025/2026: ordinary single-adult one-employer full-year no-election profile; explicit per-employer reference/activity/effective-election facts override defaults; malformed details retain full wages"
+            st ++ "; AHVV Art.6quater(1)-(3),2025/2026: established effective full-wage election or complete per-employer reference/activity/election facts determine the basis; otherwise this amount is a conditional estimate and2200 remains uncomputed"
           else st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/

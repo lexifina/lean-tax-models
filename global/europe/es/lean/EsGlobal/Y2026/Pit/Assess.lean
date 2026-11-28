@@ -145,8 +145,10 @@ def liquidate (r : Ret) : Liq :=
   let maE := min (pos (r.minEst - blg)) bla
   let mgM := min r.minMad blg
   let maM := min (pos (r.minMad - blg)) bla
-  let cie := cuotaMinusMin escalaEstatal blg mgE + cuotaMinusMin yp.escalaAhorro bla maE
-  let cia := cuotaMinusMin yp.escalaMadrid blg mgM + cuotaMinusMin yp.escalaAhorro bla maM
+  let generalEst := cuotaMinusMin escalaEstatal blg mgE
+  let generalMad := cuotaMinusMin yp.escalaMadrid blg mgM
+  let cie := generalEst + cuotaMinusMin yp.escalaAhorro bla maE
+  let cia := generalMad + cuotaMinusMin yp.escalaAhorro bla maM
   -- donativos: art. 69.1 limit 10 % of base liquidable, 50 % on each cuota (arts. 67.1 b), 77.1 a)).
   let donBase := min (sumL (ms.map fun m => pos m.charitable)) (bpOf 1000 (blg + bla))
   let don := donativosDed donBase
@@ -164,8 +166,8 @@ def liquidate (r : Ret) : Liq :=
   let otrasSmi := basesBeforeJoint.otherIncome + sumL (ms.map (·.pension))
   let smi0 := smiAmountY yp wages otrasSmi
   let workNet := pos basesBeforeJoint.netWork
-  let bases := pos big0 + bia0
-  let smiCap := if bases ≤ 0 then 0 else mulDiv (cie + cia) (min workNet bases) bases
+  let generalBase := pos big0
+  let smiCap := if generalBase == 0 then 0 else mulDiv (generalEst + generalMad) (min workNet generalBase) generalBase -- LIRPF DA 61.1, arts. 63, 66, 74, 76: employment is in the general base, not the savings base.
   let smi := min (min smi0 smiCap) (cle + cla)
   let smiE := min smi cle
   let smiA := smi - smiE

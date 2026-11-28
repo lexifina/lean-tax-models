@@ -7,9 +7,16 @@ open CaGlobal.HouseholdConcepts
 /- ITA ss.6(1)(a),122.5,122.6: employment benefits enter the income used to assess family benefits. -/
 def withIncome (rs : List CaGlobal.HouseholdConcepts.Rule) (c : Canon) : Canon :=
   let h := rs.foldl (fun h r =>
-    if r.who != .adult || !(r.acts.any (fun a => match a with | .add "wages" _ => true | _ => false)) then h else
+    -- ITA ss. 6(1)(e), 6(2), 122.5(1),(3), 2025/2026: the assessed standby charge is
+    -- employment income included in “the individual’s income for the taxation year”.
+    -- Ontario Taxation Act, 2007 s. 103.8(3): the credit uses “adjusted income”.
+    -- The s. 6(2) amount is computed by the concept rule; it remains noncash for EI.
+    let field := if r.acts.any (fun a => match a with | .add "wages" _ => true | _ => false) then "wages"
+      else if r.acts.any (fun a => match a with | .add "companyCarStandbyBenefit" _ => true | _ => false)
+      then "companyCarStandbyBenefit" else ""
+    if r.who != .adult || field == "" then h else
     (arr c.raw "adults").zipIdx.foldl (fun h (p, i) =>
-      if has p r.key then mapIdx h "adults" i (fun a => addI a "wages" (r.taxable p c.raw)) else h) h) c.raw
+      if has p r.key then mapIdx h "adults" i (fun a => addI a field (r.taxable p c.raw)) else h) h) c.raw
   if h == c.raw then c else
   match parseCanon h with
   | .ok c' => { c' with id := c.id, year := c.year }
