@@ -371,6 +371,19 @@ def separateGainWithCompensation (g : CanonGlobal) (person : Json) : Option Int 
         num h "capitalGains" == 0 && sale.kind == .listedShares && sale.person == 0 && sale.acquiredYear > 2008 &&
         sale.acquiredYear <= g.year && sale.stakeBp >= 0 && maxStake >= sale.stakeBp && maxStake < 100 && sale.gain > 0 then some sale.gain else none
 
+def ordinaryCarWages? (person : Json) : Option Json :=
+  let price := num person (if has person "carListPrice" then "carListPrice" else "companyCarListPrice")
+  if price == 0 then some person else
+  let ordinary := price > 0 &&
+    (!(has person "carListPrice" && has person "companyCarListPrice") || num person "carListPrice" == num person "companyCarListPrice") &&
+    ["", "petrol", "diesel"].contains (str person "carFuelType") &&
+    (match person with
+      | .obj fields => fields.toList.all (fun field => !field.1.startsWith "car" || ["carFuelType", "carListPrice", "carCommuteKm", "carEmployeeContribution"].contains field.1)
+      | _ => false) && num person "carCommuteKm" == 0 && num person "carEmployeeContribution" == 0
+  if !ordinary then none else
+    let value := DeGlobal.Cover.carBenefit (setI person "carListPrice" price)
+    some (addI (setI (setI person "carListPrice" 0) "companyCarListPrice" 0) "wages" value)
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -418,6 +431,18 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .spread field n =>
     let n := max 1 n
+    -- EStG §§8(2),6(1) Nr.4,34(1) S.2 (2025/2026): ordinary car pay belongs
+    -- to the "verbleibende zu versteuernde Einkommen" in both tariff probes.
+    -- Only this assessment view is converted; the existing car ledger is retained.
+    let carPerson := if r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
+        (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
+        flag person "terminationPaymentQualifiesForRelief" && !(flag person "terminationPaymentNoRelief")
+      then ordinaryCarWages? person else none
+    let g := match carPerson with
+      | some adjusted => withHh g (mapIdx h "adults" ai (fun _ => adjusted))
+      | none => g
+    let h := hhJ g
+    let person := carPerson.getD person
     let g' := withHh g (addTo h ai field (x / n))
     let standard := n * (pitOf (chargesOf m args g') - pitOf (chargesOf m args g))
     -- EStG §34(1) sentence 3 and §9a sentence 1 no. 1(a): for an isolated
@@ -596,19 +621,6 @@ def plainCompensationPeople (persons : List Json) (allowZeroCar : Bool := false)
 def jointCurrentLoss (h : Json) : Bool :=
   let persons := arr h "adults"
   persons.any (fun person => num person "selfEmployment" < 0) && plainCompensationPeople persons
-
-def ordinaryCarWages? (person : Json) : Option Json :=
-  let price := num person (if has person "carListPrice" then "carListPrice" else "companyCarListPrice")
-  if price == 0 then some person else
-  let ordinary := price > 0 &&
-    (!(has person "carListPrice" && has person "companyCarListPrice") || num person "carListPrice" == num person "companyCarListPrice") &&
-    ["", "petrol", "diesel"].contains (str person "carFuelType") &&
-    (match person with
-      | .obj fields => fields.toList.all (fun field => !field.1.startsWith "car" || ["carFuelType", "carListPrice", "carCommuteKm", "carEmployeeContribution"].contains field.1)
-      | _ => false) && num person "carCommuteKm" == 0 && num person "carEmployeeContribution" == 0
-  if !ordinary then none else
-    let value := DeGlobal.Cover.carBenefit (setI person "carListPrice" price)
-    some (addI (setI (setI person "carListPrice" 0) "companyCarListPrice" 0) "wages" value)
 
 /-- EStG §§8(2),19,26b,34: use the same remuneration in the joint compensation comparison. -/
 def jointCarAssessment (g : CanonGlobal) : CanonGlobal :=
