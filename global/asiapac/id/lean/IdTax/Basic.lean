@@ -228,7 +228,7 @@ def out (c : Canon) : Out :=
       Out.d "bpjsEmployerTaxableInsurance" (sumInts (c.adults.zipIdx.map fun (a, i) => employerPaid b a.wages (employerJkkRateForAdult c i))),
       Out.d "bpjsKesehatanEmployee" (if (c.bool? "w5Contrib").getD true then sumInts (c.adults.map fun a => kesehatan a.wages) else 0)])
     (unsupported := (if c.interest + c.dividends + c.capitalGains + c.rentalIncome ≠ 0 then
-        ["interest, dividends, rent and share gains: final taxes under government regulations not read; excluded"] else []) ++
+        ["1.x PIT line excludes interest, dividends, rent and aggregate capitalGains; global families may assess them separately"] else []) ++
       (if c.year == 2025 || c.year == 2026 then
         (if b.employerRate.isNone then employerRiskClassNotes c else []) ++
         ["BPJS employer-paid JKK/JKM and health premiums are included in gross under PMK 168/2023 Pasal 5 (3) d-e; positive wage rows are treated as private-sector Pegawai Tetap / PPU; default assumes no PP 49/2023 JKP recomposition or arrears status and no PP 7/2025 / PP 36/2025 labor-intensive JKK relief because registration, arrears, industry, employer size and relief months are not household inputs; health base floor at the regional UMK is not modelled"] else []) ++

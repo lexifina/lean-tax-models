@@ -32,7 +32,22 @@ def propF : Family :=
       (g.disposals.zipIdx.filter fun (d, _) => [.home, .realEstate, .land].contains d.kind).map fun (d, i) =>
         charge .pit "PPh final pengalihan tanah dan bangunan (2.5 %)" d.proceeds pos (fun b => divR .down (250 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 34/2016 Pasal 2") }
 
-def families : List Family := [fam0, saleF, propF]
+/-- UU PPh Pasal 4(1)(d), as amended by UU 7/2021: "keuntungan karena penjualan
+atau karena pengalihan harta" is income. Typed disposals have their own tax rules;
+an aggregate net gain without a typed disposal enters the ordinary Pasal 17 scale. -/
+def ordinaryNetGain : Family :=
+  { name := "1100 ordinary net asset gain", covers := [.pit],
+    run := fun args g _ =>
+      let v := pos g.household.capitalGains
+      if g.entity == .company || !g.disposals.isEmpty || v == 0 then [] else
+      let c := g.household
+      let bumped : Canon := { c with adults := c.adults.zipIdx.map fun (a, i) =>
+        if i == 0 then { a with selfEmployment := a.selfEmployment + v } else a }
+      let due := pos (IdGlobal.pitOf args bumped - IdGlobal.pitOf args c)
+      [flatCharge .pit "PPh ordinary net asset gain" due (base := v)
+        (statute := "UU PPh Pasal 4(1)(d), as amended by UU 7/2021; ordinary rates Pasal 17(1)(a); reported net gain without typed disposal") ] }
+
+def families : List Family := [fam0, ordinaryNetGain, saleF, propF]
 
 def absent : List Absent :=
   []
@@ -41,7 +56,9 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.incomes.any (fun i => i.kind == .dividend) then ["dividend exemption on reinvestment (Pasal 4 (3) f) not modelled"] else [])
-  ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then ["unlisted share gains (ordinary Pasal 17 rates) left to the 1.x line"] else [])
+  ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then ["typed unlisted share gain: ordinary Pasal 17 treatment not modelled"] else [])
+  ++ (if g.household.capitalGains > 0 && !g.disposals.isEmpty then
+        ["aggregate capitalGains not separately assessed with typed disposals because their overlap is unspecified"] else [])
 
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).map (·.due) == [20000]
 #guard (saleF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 1 }] } []).map (·.due) == [1000]

@@ -245,6 +245,22 @@ def absent : List Absent :=
 
 def notes : List String := ["FI 2200/3000: ETK leaflet for 2025"]
 
+/-- National Finland, TyEL395/2006 sections5 and72. Applicable-legislation
+paragraph version14.5.2010/354: "johon sovelletaan Suomen lainsäädäntöä";
+section72 (29.1.2016/69): "sitä palkkaa, jota vastaavasta työstä Suomessa
+olisi maksettava". Official https://www.finlex.fi/fi/lainsaadanto/2006/395,
+held2026-11-27, SHA2567a49871af7e9aaa7304c46ec7cbe7be34918231c2df39a28b79380f1dc69d443.
+Coverage and comparable insurance salary are independent input facts in
+both2025/2026. Generic foreign earnings alone do not establish them. -/
+def foreignPensionCoverageNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
+  if (arrField g.household.raw "adults").any (fun j =>
+      decide (0 < FiTax.centsField j "wagesForWorkAbroad" 0) &&
+      decide (FiTax.centsField j "fiForeignPensionInsuranceWages" 0 <= 0) &&
+      decide (FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0)) then
+    ["TyEL5/72: wagesForWorkAbroad does not declare Finnish pension coverage or comparable insurance salary. Unconfirmed foreign pension facts remain uncomputed; ordinary wage charges are partial. Supply fiForeignPensionInsuranceWages or a verified complete socialContributionAssessmentBase when those facts are established."]
+  else []
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["TyEL employer share taken at the 2025 average (it varies by employer size, insurer and the employee's age band); accident and group life insurance (insurer tariffs) not modelled"] else [])
@@ -254,6 +270,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.year == 2025 && g.entity == .company then ["2025unemploymentcontribution uses total employer insurable payroll, with2455500EURthreshold. fiUnemploymentEmployerKind may be ordinary(default),stateEnterprise,university,partOwners(allpayqualifying). Mixedownership, small-employer exemption, age and foreign-insurance exclusions require further facts; company.payroll must already be insurable wages. Pension/health calculations and household employer profile remain as before."] else [])
 
   ++ unemploymentCalendarWagesNotes g
+  ++ foreignPensionCoverageNotes g
 
 #guard c0.amount 50000 == 8690
 #guard c0.amount 200000 == 34760

@@ -1,5 +1,5 @@
 import PgGlobal.Pit
-import PgGlobal.TreatyAu
+import PgGlobal.TreatyCa
 
 /-!
 # Papua New Guinea 2025: company tax and withholding (1200)
@@ -31,7 +31,7 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
-       ++ PgGlobal.TreatyAu.charges wht g }]
+       ++ PgGlobal.TreatyCa.charges wht g }]
 
 def absent : List Absent :=
   []
@@ -40,7 +40,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if true then ["non-resident company rate (48 %) and resource project rates not modelled"] else []) ++ PgGlobal.TreatyAu.notes g
+  (if true then ["non-resident company rate (48 %) and resource project rates not modelled"] else []) ++ (PgGlobal.TreatyAu.notes g ++ PgGlobal.TreatyCa.notes g)
 
 #guard cit.citTax { profit := 1000000 } == 300000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 150

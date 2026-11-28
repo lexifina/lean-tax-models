@@ -136,8 +136,20 @@ def adultIsDisabled (c : Canon) (i : Nat) : Bool :=
 def adultDisabilityCredit (c : Canon) (i : Nat) (pit : Int) : Int :=
   if adultIsDisabled c i then min 7200 (pos pit) else 0 -- Charging Schedule para 1 (1) (b) (Act 24/2022 s. 13 (a), 2025 & 2026)
 
+/-- ITA Cap. 323 s. 30 (1)-(2), replaced by Act No. 22 of 2024 s. 3 from 1 Jan 2025:
+"A loss incurred by a person in a charge year from a source shall be deducted from fifty percent
+of the income of the person from the same source on which the loss was incurred."
+Held official National Assembly PDF (assent 20 Dec 2024;
+record https://www.parliament.gov.zm/node/12097), SHA256
+`9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`.
+Applies to 2025 and 2026: Act No. 17 of 2025 s. 4 retains the ordinary same-source restriction.
+A net trading loss does not reduce wages from employment. This aggregate input does not represent
+positive receipts or carried losses within the trading source; no carry-forward deduction is inferred. -/
+def adultAssessableIncome (a : Adult) : Int :=
+  pos a.wages + pos a.selfEmployment -- s. 30 (1): distinct employment and trading sources
+
 def totalDisabilityCredit (c : Canon) : Int :=
-  let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
+  let rawIncs := c.adults.map adultAssessableIncome
   let (tis, _) := applyCharitable (pos c.charitable) rawIncs
   sumInts ((tis.zipIdx).map fun (ti, i) => adultDisabilityCredit c i (personTax ti))
 
@@ -145,7 +157,7 @@ def out (c : Canon) : Out :=
   -- Pension benefits are exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266
   -- (sha256 `2953365f...`) and ITA Cap. 323 Second Schedule
   -- Part IV para 7 (b) & (q) as amended by Act No. 43 of 2021 s. 11 (c).
-  let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
+  let rawIncs := c.adults.map adultAssessableIncome
   let (tis, charDed) := applyCharitable (pos c.charitable) rawIncs
   let rt := rentalTax25 c.rentalIncome
   let adultPits := tis.map personTax

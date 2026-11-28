@@ -72,7 +72,7 @@ def distinctTradeRental (g : CanonGlobal) : Bool :=
     absentOrAllowed j "currency" ["", "CUP"] &&
     ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid",
      "cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
-     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j) &&
+     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j) &&
     (match j.getObjVal? "cuRentalSoleOwnerAdult" with
      | .error _ => true
      | .ok (.num n) => n.exponent == 0 &&
@@ -119,7 +119,7 @@ def rentalIssue (g : CanonGlobal) : Option String :=
       absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
       absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
       absentOrAllowed j "currency" ["", "CUP"] &&
-      ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid"].all (absentOrZero j)) then
+      ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid", "cuSelfSocialContributionPaid"].all (absentOrZero j)) then
     some "rental residence, activity, currency, deductions or payment facts outside zero-deduction scope"
   else none
 
@@ -170,7 +170,7 @@ def selfIssue (g : CanonGlobal) : Option String :=
       absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
       absentOrAllowed j "currency" ["", "CUP"] &&
       ["cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
-       "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j)) then
+       "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j)) then
     some "self-employment residence, regime, currency, deductions or paid quotas outside zero-deduction scope"
   else none
 
@@ -196,7 +196,7 @@ def mixedEligible (g : CanonGlobal) : Bool :=
     absentOrAllowed j "currency" ["", "CUP"] &&
     ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid",
      "cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
-     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j))
+     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j))
 
 def mixedCharges (g : CanonGlobal) : List Charge :=
   if !mixedEligible g then [] else
@@ -231,7 +231,7 @@ def twoSelfEligible (g : CanonGlobal) : Bool :=
     absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
     absentOrAllowed j "currency" ["", "CUP"] &&
     ["cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
-     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j))
+     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j))
 
 def twoSelfCharges (g : CanonGlobal) : List Charge :=
   if !twoSelfEligible g then [] else
@@ -293,7 +293,7 @@ def wageTradeEligible (g : CanonGlobal) : Bool :=
     absentOrPaid j "cuWageSpecialContributionPaid" wageCessPaid &&
     absentOrPaid j "cuWageIncomeTaxWithheld" wageWithheld &&
     ["cuSelfEmploymentExpenses", "cuSelfEmploymentRentPaid", "cuSelfEmploymentAdvancePaid",
-     "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j))
+     "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j))
 
 def wageTradeCharges (g : CanonGlobal) : List Charge :=
   if !wageTradeEligible g then [] else
@@ -310,9 +310,90 @@ def wageTradeCharges (g : CanonGlobal) : List Charge :=
     (statute := "Ley113 arts5(x),17(a),(g),20,22,38,49–52; Ley181/2025 art49.1: 2025 income; " ++
       "actual paid service tax and wage contribution; ordinary wage withholding already counted; other paid quotas and deductions zero; whole-CUP floor convention")]
 
+/-- DL92/2024 art.9.1 and Res271/2024 art.12: contribution on the selected base. -/
+def ownSocialEligible (g : CanonGlobal) : Bool :=
+  let c := g.household
+  let a := c.adults.headD {}
+  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let base := (paidWhole c.raw "cuSelfSocialMonthlyBase").getD (-1)
+  let months := (paidWhole c.raw "cuSelfSocialMonths").getD (-1)
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
+  a.wages == 0 && a.pension == 0 && base > 0 && months > 0 && months <= 12 &&
+  c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 && c.charitable == 0 &&
+  g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+  ([g.raw, c.raw, adult].all fun j =>
+    absentOrFalse j "nonResident" && absentOrFalse j "cuSelfSocialOtherRegime" &&
+    absentOrFalse j "cuSelfSocialTemporaryExempt" &&
+    absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+    absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
+    absentOrAllowed j "currency" ["", "CUP"] &&
+    absentOrPaid j "cuSelfSocialMonthlyBase" base && absentOrPaid j "cuSelfSocialMonths" months)
+
+def ownSocialAmount (g : CanonGlobal) : Int :=
+  let c := g.household
+  let base := (paidWhole c.raw "cuSelfSocialMonthlyBase").getD 0
+  let months := (paidWhole c.raw "cuSelfSocialMonths").getD 0
+  divR .down (2000 * base * months) 10000
+
+def ownSocialCharges (g : CanonGlobal) : List Charge :=
+  if !ownSocialEligible g then [] else
+  let c := g.household
+  let base := (paidWhole c.raw "cuSelfSocialMonthlyBase").getD 0
+  let months := (paidWhole c.raw "cuSelfSocialMonths").getD 0
+  [charge .sscSelf "Contribución Especial a la Seguridad Social (trabajo por cuenta propia)"
+    (base * months) id (fun x => divR .down (2000 * x) 10000)
+    (event := "year self social") (level := .social) (bearer := .entity)
+    (statute := "DL92/2024 arts5–7,9,12–13; Res271/2024 art12: 20% selected monthly base; " ++
+      (if g.year == 2026 then "Ley181 (2026) art21" else "Ley174 (2025) art21") ++
+      "; actual selected base and active months; whole-CUP floor convention")]
+
+def ownSocialUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .household then [] else
+  let c := g.household
+  if ownSocialEligible g then
+    (if (paidWhole c.raw "cuSelfEmploymentTaxesPaid").isSome then
+      ["5112 household: service tax is not computed from aggregate own-account receipts; monthly service facts required"]
+     else [])
+  else if c.adults.any (fun a => a.selfEmployment != 0) || (paidWhole c.raw "cuSelfSocialMonthlyBase").isSome then
+    ["2300 household self-employment: selected base, active months or affiliation scope not established; not computed"]
+  else []
+
+/-- Ley113 arts.20,22,51–52: deduct the stated paid activity and social contributions. -/
+def paidSelfEligible (g : CanonGlobal) : Bool :=
+  let c := g.household
+  let a := c.adults.headD {}
+  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  let servicePaid := (paidWhole c.raw "cuSelfEmploymentTaxesPaid").getD (-1)
+  let socialPaid := (paidWhole c.raw "cuSelfSocialContributionPaid").getD (-1)
+  ownSocialEligible g && g.year == 2025 && a.selfEmployment > 0 &&
+  (c.interest == 0 || householdSavingsInterest c) &&
+  servicePaid >= 0 && servicePaid <= a.selfEmployment && socialPaid > 0 &&
+  socialPaid == ownSocialAmount g && c.pensionContributions == socialPaid &&
+  ([g.raw, c.raw, adult].all fun j =>
+    absentOrFalse j "cuSelfEmploymentPromptPayment" &&
+    absentOrPaid j "cuSelfEmploymentTaxesPaid" servicePaid &&
+    absentOrPaid j "cuSelfSocialContributionPaid" socialPaid &&
+    ["cuSelfEmploymentExpenses", "cuSelfEmploymentRentPaid", "cuSelfEmploymentAdvancePaid",
+     "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j))
+
+def paidSelfCharges (g : CanonGlobal) : List Charge :=
+  if !paidSelfEligible g then [] else
+  let c := g.household
+  let income := (c.adults.headD {}).selfEmployment
+  let servicePaid := (paidWhole c.raw "cuSelfEmploymentTaxesPaid").getD 0
+  let socialPaid := (paidWhole c.raw "cuSelfSocialContributionPaid").getD 0
+  [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" income
+    (fun x => pos (x - CuTax.minimoExento - servicePaid - socialPaid))
+    (fun b => selfSchedule25.tax Rule.unitDown b)
+    (event := "year self-employment paid deductions")
+    (statute := "Ley113 arts17(a),18(i),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
+      "stated paid activity tax and special contribution; other paid quotas and deductions zero; whole-CUP floor convention")]
+
 def selfUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.household.adults.any fun a => a.selfEmployment != 0) then [] else
-  if wageTradeEligible g then
+  if paidSelfEligible g then
+    ["1100 household self-employment: stated paid activity tax and social contribution deducted; other omitted costs and paid quotas assumed zero; legacy PIT line excludes this income"]
+  else if wageTradeEligible g then
     ["1100 household wage and self-employment: annual charge credits the explicitly retained wage tax already counted; other omitted deductible expenses and paid quotas assumed zero; service tax not separately computed here; legacy PIT line excludes trade"]
   else if distinctTradeRental g then
     if g.year == 2025 then
@@ -326,8 +407,8 @@ def selfUnsupported (g : CanonGlobal) : List String :=
 
 /-- Compatibility family identity; scoped sales/prizes, bank savings and personal income. -/
 def capF : Family :=
-  { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
-    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ twoSelfCharges g ++ distinctTradeCharges g ++ wageTradeCharges g }
+  { name := "1100 capital income and gains stacked on the 1.x model", covers := [.sscSelf],
+    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ twoSelfCharges g ++ distinctTradeCharges g ++ wageTradeCharges g ++ ownSocialCharges g ++ paidSelfCharges g }
 
 def families : List Family := [capF]
 def absent : List Absent := []
@@ -347,7 +428,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if mixedEligible g then
         ["1100 household self-employment and rental: assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
       else rentalUnsupported g ++ selfUnsupported g)
+  ++ ownSocialUnsupported g
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) := rfl
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital

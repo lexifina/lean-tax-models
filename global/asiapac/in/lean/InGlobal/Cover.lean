@@ -223,7 +223,9 @@ Section2(101)(b): listed holdings substitute "twelve months"; qualifying holding
 The records supply final assessed gains and owner attribution after basis/transfer/clubbing rules.
 Only positive or zero long-held domestic listed-share records, all assigned to one resident,
 are folded. Explicit non-STT or foreign facts are excluded. Mixed assets, losses, multiple
-owners, investment records and additional optional-income assessments retain the existing family.
+owners, investment records and additional optional-income assessments other than eligible
+ordinary cash gifts retain the existing family. Eligible gifts are already assigned to their
+recipients in core PIT and must not prevent the listed gain from that same assessment.
 The2025key is unchanged. -/
 def listedDisposalOwner2026 (g : CanonGlobal) (j : Json) : Option Nat :=
   match j.getObjVal? "person" with
@@ -233,8 +235,19 @@ def listedDisposalOwner2026 (g : CanonGlobal) (j : Json) : Option Nat :=
     | .error _ => none
 
 def listedDisposalAssessment2026 (g : CanonGlobal) : Option (Nat × Int) :=
+  /- ITA2025s92(2)(m)(i),(3),s198; FA2026s3(4)(b)Table10(ii),(v):
+  "total income (including dividend income or capital gains ... sections196,197 and198)"
+  above10000000 and not above20000000: "at the rate of15%"; surcharge on that
+  capital-gain tax "shall not exceed15%". Eligible cash gifts are ordinary income,
+  so their presence cannot send the gain to a standalone charge without surcharge.
+  National India, taxyear2026-27; FA2026Act4,Gazette30Mar2026,pp13-14:
+  https://egazette.gov.in/WriteReadData/2026/271439.pdf
+  SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
+  Amounts/rates are not reimplemented here: reuse the existing personal assessment.
+  Gift eligibility/recipient checks remain in cashGiftIncome2026; other optional
+  income retains its previous scope. FY2025law is not inferred from this provision. -/
   if g.year != 2026 || g.entity == .company || g.household.capitalGains != 0 ||
-      g.disposals.isEmpty || !g.incomes.isEmpty || otherIncome g != 0 then none else
+      g.disposals.isEmpty || !g.incomes.isEmpty || otherIncome g != cashGiftIncome2026 g then none else
   let rows := jArr g.raw "disposals"
   let ownerOpt := listedDisposalOwner2026 g (rows.headD Json.null)
   let owner := ownerOpt.getD 0

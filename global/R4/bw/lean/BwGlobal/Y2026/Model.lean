@@ -11,7 +11,7 @@ import BwGlobal.Y2026.Corporate
 |---|---|
 | PIT (1.x) | unchanged (ITA 2026 Sched. 1 paras 1-2) |
 | 5111 VAT | unchanged (14 %) |
-| 1100 dividend WHT | changed: 10 % from 2026-07-01 | `Y2026.Capital` |
+| 1100 dividend WHT | 10 % in both years, under Act 6/2021 s. 4(b) and Act 13/2026 Schedule 1 | `Y2026.Capital` |
 | 1200 company tax | changed: 22 % kept for calendar-2026 accounts (ss. 45 (7), 144 (a)); non-resident dividend WHT 10 % from 2026-07-01 | `Y2026.Corporate` |
 | transfer duty, customs | unknown |
 -/
@@ -25,7 +25,7 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Value Added Tax" =>
     .same "Value Added Tax Act, 2026 (No. 15 of 2026, Extraordinary Gazette 1 July 2026) replaces the VAT Act and keeps the standard rate 14 %"
-  | "1100 Withholding tax on dividends received by residents (15 %, final)" => .replace BwGlobal.Y2026.capitalFamilies26
+  | "1100 Withholding tax on dividends received by residents (10 %, final)" => .replace BwGlobal.Y2026.capitalFamilies26
   | "1200 Company tax" => .replace BwGlobal.Y2026.corporateFamilies26
   | "5123 customs import duties" =>
     .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C072) read --year 2026 (cache customs/cache/idb/C072_2026, 112 requests) for the 22 HS6 of customs/packs/bw.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C072): 89 ..."

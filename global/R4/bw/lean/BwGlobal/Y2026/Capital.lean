@@ -3,9 +3,9 @@ import TaxKernel.Global2.MultiYear
 
 /-! # Botswana 2026: withholding tax on dividends received by residents (1100)
 
-Income Tax Act, 2026 Sched. 1 para 7 (a): resident withholding on dividends 10 % from
-1 July 2026 (Cap. 52:01: 15 %). A dividend line dated before 2026-07-01 keeps 15 %; a line from that date, or
-undated (the kernel's default event date is 1 July), is taxed at 10 %. -/
+Income Tax Act, 2026 Schedule 1 para. 7(a): resident dividend withholding 10% from 1 July 2026.
+Cap. 52:01 Seventh Schedule para. 2(a), as amended by Act 6/2021 s. 4(b), SI 48/2021 para. 2,
+sets 10% from 1 July 2021, including the period before 1 July 2026. -/
 
 namespace BwGlobal.Y2026
 open TaxKernel TaxKernel.Global
@@ -20,8 +20,8 @@ def divWht26 : Family :=
 
 def capitalFamilies26 : List Family := [divWht26]
 
-/- 1 000 000 of dividends: 100 000 from July (or undated), 150 000 before. -/
+/- 1 000 000 of dividends: 100 000 in both 2026 periods. -/
 #guard ((divWht26.run [] { BwGlobal.divWhtT with year := 2026 } []).map (·.due)) == [100000]
-#guard ((divWht26.run [] { BwGlobal.divWhtT with year := 2026, raw := Lean.Json.mkObj [("date", "2026-03-01")] } []).map (·.due)) == [150000]
+#guard ((divWht26.run [] { BwGlobal.divWhtT with year := 2026, raw := Lean.Json.mkObj [("date", "2026-03-01")] } []).map (·.due)) == [100000]
 
 end BwGlobal.Y2026
