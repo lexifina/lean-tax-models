@@ -24,6 +24,8 @@ def adultRow (a : Adult) (ownMedical : Int := 0) : Int × Int × Int :=
   let w := pos a.wages
   let opv := KzTax.pct KzTax.opvRate (min w KzTax.opvCapYear)
   let vosms := KzTax.pct KzTax.vosmsRate (min w KzTax.vosmsCapYear)
+  -- TC2026 art.439(1): employee income minus art.400 exclusions and art.401 deductions;
+  -- the former TC2017 art.356(1-1) 90 % employee-income reduction is absent.
   let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - basicYear)
   (sched.tax Rule.unitHalfUp base, opv + vosms, base)
 

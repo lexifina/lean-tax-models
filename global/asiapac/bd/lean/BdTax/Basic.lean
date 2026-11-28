@@ -170,6 +170,20 @@ def lossFactsUnsupported (c : Canon) : List String :=
     ["ITA2023 s70(2): negative net business or capital income is not offset against other income heads; source-specific loss eligibility and carry-forward balances are not modelled"]
   else []
 
+/-- National ITA2023 s66(d), FA2024 s28(b), effective 1 July 2024:
+"যেকোনো দান, অনুদান বা উপহার, উহা যে নামেই অভিহিত হউক না কেন".
+Ordinary unrelated gift receipts are other-source income of the named recipient,
+after employment exemption, in both income years 2025-26 and 2026-27.
+Official current consolidated s66, including amendment commencement footnotes:
+https://bdlaws.minlaw.gov.bd/act-1429/section-51896.html
+Held, SHA256
+5eff5c919d47c1d812f8e106d398e00f35389e156aa5355d35b32bc8fdb69cc5.
+Family receipts and inheritance are outside this ordinary unrelated branch. -/
+def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
+  sumInts ((arrField c.raw "transfers").toList.map fun t =>
+    if strField t "kind" == "gift" && strField t "relation" == "unrelated" &&
+        natField t "person" == i then pos (intField t "value") else 0)
+
 def person (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : PersonOut :=
   let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"
   let flagB (k : String) := (c.bool? k).getD false
@@ -177,7 +191,7 @@ def person (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : PersonOu
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other
+  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other + receivedGiftIncome c i -- ITA2023 s66(d), other-source receipts
   let t := (schedFor lim).tax r331 ti
   let reb := min t (rebate ti investment)
   let afterReb := t - reb

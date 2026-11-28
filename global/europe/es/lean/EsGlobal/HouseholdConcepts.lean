@@ -525,7 +525,9 @@ private def annualCashMinimum? : Nat → Option Int
 private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
   let minimum ← annualCashMinimum? year
   let paid ← (adult.getObjValAs? Int "wages").toOption
-  let agreed ← (adult.getObjValAs? Int "esOrdinaryContractAnnualCashPay").toOption
+  let agreed ← match adult.getObjVal? "esOrdinaryContractAnnualCashPay" with
+    | .ok value => value.getInt?.toOption
+    | .error _ => if paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40 then some minimum else none -- ET art. 26.1; RD 87/2025 and RD 126/2026 arts. 1, 3.1: the cash minimum is owed even if the contract amount is unknown.
   let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
   let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   let compatible := pension == 0 || (pension > 0 && flag adult "esCompatibleWidowhoodPension") -- LGSS art. 223.1: «compatible con cualesquiera rentas de trabajo».
@@ -540,12 +542,16 @@ def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
         ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); provide esDismissalSscExemptAmount and, for a positive excess, confirm compatible allocation and bases with esDismissalSscAnnualWageReplay"]
       else []) ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
+          (adult.getObjVal? "esOrdinaryContractAnnualCashPay").isOk == false && (cashPayShortfall? g.year adult).getD 0 > 0) then
+        ["2100/2200 LGSS art. 147.1: contributions use the statutory cash minimum before benefits in kind; a higher contractual wage or nonuniform monthly settlements can change the result (incomplete)"]
+      else []) ++
+      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
           has adult "esOrdinaryContractAnnualCashPay" && (cashPayShortfall? g.year adult).isNone) then
         ["2100/2200 LGSS arts. 147.1 and 223.1: contractual cash-pay adjustment not computed (incomplete); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, uniform monthly settlements, no self-employment, and no pension except an expressly confirmed compatible widowhood pension"]
       else []) }
 
 def rules25 : List Rule := [
-  { key := "esOrdinaryContractAnnualCashPay", who := .adult, name := "Base de cotización: remuneración en dinero devengada",
+  { key := "esFullYearFullTime", who := .adult, name := "Base de cotización: remuneración en dinero devengada",
     statute := "LGSS art. 147.1, ET art. 26.1, RD 87/2025 y RD 126/2026 arts. 1 y 3.1: remuneración dineraria debida más retribución en especie",
     taxable := fun adult household => (cashPayShortfall? (num household "year").toNat adult).getD 0,
     acts := [.add "wages" .ssc] },

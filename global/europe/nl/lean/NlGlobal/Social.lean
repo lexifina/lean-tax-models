@@ -148,12 +148,21 @@ def whkCharges (ceiling : Int) (g : CanonGlobal) : List Charge :=
   else
     g.household.adults.zipIdx.flatMap fun (a, i) =>
       let aj := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+      if NLTax.DirectorProfile.eligible g.year g.household.raw aj then [] else
       whkAt ceiling (aj.getObjValD "nlWhkRateBp") a.wages 1 s!"adult {i + 1}" .employer
+
+/-- Handboek2025 18.1.1 /2026 18.1.6, Zvw43(2)(a): the declared
+controlling director is outside employee insurance and bears personal Zvw.
+Ownnlb/X87b9e997_law.json records original words, dates and hashes. -/
+def controllingDirector (g : CanonGlobal) (i : Nat) : Bool :=
+  NLTax.DirectorProfile.eligible g.year g.household.raw
+    ((arrField g.household.raw "adults").toList.getD i Lean.Json.null)
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    if controllingDirector g i then [] else
     (fullYearEmployeeInsuranceContribs g a.age (publicEmploymentContribs g i (classifiedContribs2025 g))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)

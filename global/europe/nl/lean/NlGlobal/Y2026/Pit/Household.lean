@@ -1,4 +1,5 @@
 import NlGlobal.Y2026.Pit.Withholding
+import NLTax.DirectorProfile
 
 -- Copied from the vendored 1.x `NLTax/Household.lean` (namespace NLTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -52,6 +53,7 @@ structure PIn where
   pension : Int
   winst : Int
   uren : Bool
+  controllingDirector : Bool := false
   deriving Repr
 
 def PIn.loon (p : PIn) : Int := p.wages - p.pensionContrib
@@ -159,7 +161,13 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   -- Employer levies are retained. Existing rates/caps and ordinary full-year
   -- one-payer/no-business profile remain; other payers/years are not added.
   -- Official dated2025/2026 versions, originals/hashes: ownnl/X14_refund_law.json.
-  let annualBase := min (p0 (bw + p.pension)) (p0 (y.zvwMax - p0 p.loon))
+  -- Zvw43(2)(a), Handboek2025 18.1.1 /2026 18.1.6: a controlling
+  -- director pays personal Zvw on current wage; no employer levy applies.
+  -- Only the declared single-employer/no-other-stream profile is selected.
+  -- Dated official originals and hashes: ownnlb/X87b9e997_law.json.
+  let personalWage := if p.controllingDirector then p0 p.loon else 0
+  let employerWage := if p.controllingDirector then 0 else p0 p.loon
+  let annualBase := min (p0 (bw + p.pension + personalWage)) (p0 (y.zvwMax - employerWage))
   let annualZvw := y.zvwRate * annualBase / 10000
   let zvw := if o.pensionWithholding && p.winst == 0 then
       let withheld := y.zvwRate * min (p0 p.pension) y.zvwMax / 10000
@@ -252,16 +260,19 @@ def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
 
 /-- The person inputs from the household. -/
 def people (o : Opts) (c : Canon) : List PIn :=
-  let ws := (List.range c.adults.length).zip c.adults |>.map fun (i, a) => wagesCents c i a
+  let rawAdults := (TaxKernel.arrField c.raw "adults").toList
+  let ws := (List.range c.adults.length).zip c.adults |>.map fun (i, a) =>
+    NLTax.DirectorProfile.wage c.year c.raw (rawAdults.getD i Json.null) (wagesCents c i a)
   let totalW := ws.foldl (· + ·) 0
   let pc := c.pensionContributions
   let uren := (c.bool? "nlUrencriterium").getD true
-  (ws.zip c.adults).map fun (w, a) =>
+  (ws.zip c.adults).zipIdx.map fun ((w, a), i) =>
     let contrib :=
       if o.oecd && pc = 0 then oecdPensionRate * p0 (w - oecdPensionFranchise) / 10000
       else if totalW > 0 then eur pc * w / totalW else 0
     { age := a.age, wages := w, pensionContrib := contrib, pension := eur a.pension,
-      winst := eur a.selfEmployment, uren }
+      winst := eur a.selfEmployment, uren,
+      controllingDirector := NLTax.DirectorProfile.eligible c.year c.raw (rawAdults.getD i Json.null) }
 
 /-- Art. 6.39 lid 1, 4: deductible andere giften (cents) given the (joint) verzamelinkomen before the
 persoonsgebonden aftrek. -/

@@ -90,6 +90,10 @@ def family (m : GlobalModel) : Family :=
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
 def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+  -- ITA2023 s66(d): preserve global recipient records for personal other-source income.
+  let c := match g.raw.getObjVal? "transfers" with
+    | .ok ts => { c with raw := c.raw.setObjVal! "transfers" ts }
+    | .error _ => c
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend

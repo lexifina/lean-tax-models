@@ -47,10 +47,10 @@ def councilTaxCharges26 (g : CanonGlobal) : List Charge :=
         else "LGFA 1992 s. 5 (1), (2), (6); Westminster Band D 2026-27 £1,049.55 (MHCLG Table 9 fallback)")
 def businessRateCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .realEstate && 0 ≤ a.annualValue).map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .realEstate && 0 ≤ a.annualValue && !isNonEnglandBusinessRateRegion a.region).map fun (a, i) =>
     charge .propertyRecurrent "Non-domestic rates (England)" a.annualValue (fun v => v) (fun v => businessRates26 v)
       (event := s!"asset {i + 1}")
-      (statute := "LGFA 1988 s. 43, Sch. 4ZA paras. 1, 10; SI 2024/111 reg. 2; multipliers 2026-27 48.0p / 43.2p, high-value 50.8p from RV £500,000 (BRIL 2/2026, SI 2026/108)")
+      (statute := "LGFA 1988 ss. 43, 151(3), Sch. 4ZA paras. 1, 10(9), Sch. 7 Pt. A1; SI 2024/111 reg. 2; multipliers 2026-27 48.0p / 43.2p, high-value 50.8p from RV £500,000 (BRIL 2/2026, SI 2026/108)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -59,7 +59,7 @@ def families : List Family :=
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   UkGlobal.Property.unsupported args g
-  ++ (if g.entity == .company && g.assets.any (fun a => a.kind == .realEstate) then
+  ++ (if g.entity == .company && g.assets.any (fun a => a.kind == .realEstate && !isNonEnglandBusinessRateRegion a.region) then
       ["4100 business rates 2026-27: retail, hospitality and leisure multipliers (43.0p / 38.2p, SI 2026/4) not applied (no RHL input): an RHL property is incomplete"] else [])
 
 -- MHCLG Table 9 2026-27, Westminster: A 699.70, D 1,049.55, H 2,099.10 (pence dropped); 2025-26 D 1,019
@@ -75,6 +75,12 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard businessRates26 499999 == 239999
 #guard businessRates26 500000 == 254000
 #guard businessRates26 0 == 0
+-- LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9)-(9A): 2026-27 English business-rate territorial scope
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "E09000001" }] }).map (·.amount) == [24480]
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000 }] }).map (·.amount) == [24480]
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "Scotland" }] }).length == 0
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "W06000015" }] }).length == 0
+#guard (businessRateCharges26 { (default : CanonGlobal) with entity := .company, year := 2026, assets := [{ kind := .realEstate, annualValue := 51000, region := "N09000003" }] }).length == 0
 -- LGFA 1992 ss. 5(1A),(3),(6), 74(1)-(2),(5), 119(3)-(5): 2026 territorial scope and explicit valuation-list band
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "Northern Ireland" }] }).length == 0
 #guard (councilTaxCharges26 { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 200000, region := "N09000003" }] }).length == 0

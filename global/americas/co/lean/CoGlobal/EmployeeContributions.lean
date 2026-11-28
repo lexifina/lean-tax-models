@@ -241,8 +241,7 @@ def out (args : List String) (original : Canon) : Out :=
   let homePayer := homeInterestPayer original
   let eligibleHome := homePayer.isSome && residentProfile c.raw &&
     (arrField c.raw "adults").all residentProfile && noItems c.raw "incomes" && noItems c.raw "disposals" &&
-    !(c.adults.any (fun adult => adult.wages > 0 || adult.selfEmployment > 0) && original.rentalIncome != 0) && -- ET arts. 119, 336(1)–(3): unrelated interest is included in the same cédula.
-    original.rentalIncome >= 0
+    original.rentalIncome >= 0 -- ET arts. 119, 335(2), 336(3–4): own-home interest is a limited deduction, not an expense of separate net rent.
   let yearUvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
   let homeInterest := if eligibleHome then min statedHome (1200 * yearUvt) else 0 -- ET 119: «Hoy 1.200 Uvt».
   let old := if statedHome > 0 && !eligibleHome then { old with unsupported := old.unsupported ++

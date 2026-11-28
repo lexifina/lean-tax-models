@@ -221,7 +221,6 @@ def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option 
   let half := gross * TrTax.KR / 2
   let limit := domesticDividendLimit m * TrTax.KR
   if half + trade * TrTax.KR ≤ limit && g.disposals.isEmpty &&
-      (half > limit || !domesticDividendSettlementRequested g) &&
       (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
     return (gross, ← positiveDomesticDividendWithholding g true)
   else none
@@ -554,7 +553,7 @@ def homeRentDividendAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int ×
     let gross := standaloneDomesticCashDividendGross g rent
     if gross ≤ 0 then none else
     let exemption ← match strField facts "article21HomeRentExemption" with
-      | "eligible" => if gross + rent ≤ grossLimit then some allowance else none
+      | "eligible" => some (if gross + rent ≤ grossLimit then allowance else 0)
       | "ineligible" => some 0
       | _ => none
     let base := (rent - exemption) * TrTax.KR

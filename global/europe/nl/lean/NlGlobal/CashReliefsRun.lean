@@ -1,6 +1,7 @@
 import NlGlobal.CashReliefs
 import NlGlobal.DividendAccounting
 import NlGlobal.RecognizedPay
+import NLTax.DirectorProfile
 
 namespace NlGlobal.CashReliefsRun
 open Lean TaxKernel TaxKernel.Global
@@ -24,10 +25,12 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let line <- h.getLine
   if line.isEmpty then return
   -- Wet Vpb arts.7/13: accounting receipts also enter ledger gross and net.
-  let t := RecognizedPay.normalizeLine (DividendAccounting.normalizeLine (line.trimAscii.toString))
+  let t := NLTax.DirectorProfile.normalizeLine
+    (RecognizedPay.normalizeLine (DividendAccounting.normalizeLine (line.trimAscii.toString)))
   if !t.isEmpty then
     let selected := CashReliefs.select dm lawDate t
-    o.putStrLn (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t))
+    o.putStrLn (NLTax.DirectorProfile.coverage t
+      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t)))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

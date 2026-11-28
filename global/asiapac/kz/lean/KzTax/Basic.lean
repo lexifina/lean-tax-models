@@ -58,7 +58,12 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) : Int × Int × 
   let opv := pct opvRate (min w opvCapYear)
   let vosms := pct vosmsRate (min w vosmsCapYear)
   let lf := if large then largeFamilyYear else 0
-  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - stdYear - lf)
+  -- TC2025 arts.356(1),(1-1),357(1): “уменьшается на 90 процентов”,
+  -- accrued employee income at most “25-кратный размер” MRP3,932/month.
+  -- Existing annual salary convention: twelve equal months; entrepreneur income is separate.
+  let wageBase := pos (w - opv - vosms - ownMedical - stdYear - lf)
+  let wageReduction := if w > 0 && w <= 12 * 25 * mrp then pct 9000 wageBase else 0
+  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - stdYear - lf - wageReduction)
   (sched.tax Rule.unitHalfUp base, opv + vosms, base)
 
 def out (c : Canon) : Out :=
@@ -72,9 +77,9 @@ def out (c : Canon) : Out :=
   Out.make c "KZ" "KZT" (earnTax + divTax + rentTax + cgTax) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
-      Out.dStr "note" "10 % (TC art. 320); base less OPV 10 % and VOSMS 2 % and 14 MRP a month (art. 342, 346); MRP 3 932, MZP 85 000 (budget law 2025 art. 9)"])
+      Out.dStr "note" "10 % (TC art. 320); base less OPV 10 % and VOSMS 2 % and 14 MRP a month (art. 342, 346); employee taxable income reduced 90 % at accrued pay <=25 MRP/month (art.356(1-1),357(1)); MRP 3 932, MZP 85 000 (budget law 2025 art. 9)"])
     (unsupported := OwnSocial.notes c ++ (if large then ["large-family deduction (art. 347) given to the first adult; the parents may split it 12+12 MRP"] else []) ++
-      ["OPV for people of pension age and the standard deduction at a second employer not modelled (one employer, under pension age)",
+      ["salary withholding uses twelve equal monthly payments; uneven payroll months, pension-age OPV and the standard deduction at a second employer not modelled",
        "self-employment taxed at 10 % on the given profit; ordinary IP medical payment deducted; special regimes and chosen own pension base not modelled",
        "interest assumed bank-deposit interest: excluded (art. 341(1)(2))",
        "pensions assumed age pensions: excluded (art. 341(1)(27))",

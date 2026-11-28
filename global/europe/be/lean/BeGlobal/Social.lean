@@ -741,30 +741,40 @@ above the indexed exemption, the first income band owes «20,50 p.c.».
 Official consolidated text, updated 01 June 2026; rate effective 01 January 2018:
 https://www.ejustice.just.fgov.be/cgi_loi/change_lg.pl?language=fr&la=F&cn=1967072701&table_name=loi
 SHA256 54a03b6787dbe0c9ff194a76d3e160348b523e726dbcf0b290cbe2b41e654f51.
-The 2025 branch requires a separate confirmation that the definitive net
-base exceeds the 2025 indexed exemption and remains in its first band;
-no 2026 indexed amount is carried into 2025. Fund fees are excluded. -/
+For income year 2025 the indexed exemption and both contribution bands
+are computed from AR29.11.2024 art.1(2°), «662,28/142,75», in force under
+art.2 «le 1er janvier 2025». AR n°38 art.12 §2 says «n'est redevable
+d'aucune cotisation si ... n'atteignent pas 405,60 euros», then «20,50 p.c.»
+through «15.831,12 EUR» and «14,16 p.c.» through «23.330,06 EUR».
+Official Moniteur https://www.ejustice.just.fgov.be/eli/arrete/2024/11/29/2024205904/moniteur
+held SHA256 98114956ec0309c9b70a92a30305e47cb5e18a1f9186b09f1043d3dc3e4322c9.
+The input confirms supplementary status for all four quarters and the
+definitive annual net base; fund fees and reduced-payment decisions are excluded. -/
+def secondaryIndependentAnnual2025 (income : Int) : Int :=
+  let indexed := fun (cents : Int) => divR .halfUp (cents * 66228) 14275
+  let exempt := indexed 40560
+  let band := indexed 1583112
+  let ceiling := indexed 2333006
+  let p := pos income * 100
+  if p < exempt then 0 else
+    let quarterCents := divR .halfUp
+      (2050 * min p band + 1416 * pos (min p ceiling - band)) 40000
+    divR .halfUp (4 * quarterCents) 100
+
 def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
   let key := "beSecondaryIndependentNetBaseFourQuartersConfirmed"
   let confirmed := (g.raw.getObjValAs? Bool key).toOption.getD false ||
     (match g.raw.getObjVal? "household" with
      | .ok j => (j.getObjValAs? Bool key).toOption.getD false
      | .error _ => false)
-  let band25Key := "beSecondary2025FirstBandAboveExemptionConfirmed"
-  let band25Confirmed := (g.raw.getObjValAs? Bool band25Key).toOption.getD false ||
-    (match g.raw.getObjVal? "household" with
-     | .ok j => (j.getObjValAs? Bool band25Key).toOption.getD false
-     | .error _ => false)
   if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
   match g.household.adults with
   | [a] => if a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 then
       if g.year == 2025 then
-        if band25Confirmed then
-          [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2025"
-            a.selfEmployment id (fun _ => divR .halfUp (2050 * a.selfEmployment) 10000)
-            (event := "four complete 2025 quarters") (level := .social)
-            (statute := "ARno38of27July1967art12§2:20.50%firstband;certified2025indexedexemptionandfirstband;certifiedsupplementarystatusanddefinitivenetbase;fundfeesexcluded")]
-        else []
+        [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2025"
+          a.selfEmployment id (fun _ => secondaryIndependentAnnual2025 a.selfEmployment)
+          (event := "four complete 2025 quarters") (level := .social)
+          (statute := "ARno38of27July1967art12§2;AR29Nov2024art1(2°),2:2025index662.28/142.75,exemption405.60,bands20.50%to15831.12and14.16%to23330.06;certifiedsupplementarystatusanddefinitivenetbase;fundfeesexcluded")]
       else
         [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2026"
           a.selfEmployment id (fun _ => secondaryIndependentAnnual2026 a.selfEmployment)
