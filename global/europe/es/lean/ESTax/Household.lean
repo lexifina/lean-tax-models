@@ -65,6 +65,22 @@ def rawAdults (c : Canon) : List Json :=
   | .ok (.arr a) => a.toList
   | _ => []
 
+def maternityCalendar (c : Canon) (claimant : Json) : List (Nat × Nat) :=
+  if c.year < 2023 || c.year > 2026 || !ordinaryPlanTaxpayer claimant then [] else
+  (arrField c.raw "children").toList.filterMap fun child => do
+    let age ← (child.getObjValAs? Nat "age").toOption
+    let months ← (child.getObjValAs? Nat "esArt81OrdinaryQualifyingMonths").toOption
+    guard (age ≤ 3 && months ≤ (if age == 3 then 11 else 12)) -- RIRPF art. 60: «su situación el último día de cada mes».
+    return (age, months)
+
+def modernMaternity (underThree : Nat) (working : Bool) (calendar : List (Nat × Nat)) : Int :=
+  let estimatedChildren := underThree - (calendar.filter (fun entry => entry.1 < 3)).length
+  let months := (calendar.map Prod.snd).sum + (if working then 12 * estimatedChildren else 0)
+  maternidad * (months : Int) / 12 -- LIRPF art. 81.1, .3: «hasta en 1.200 euros anuales por cada hijo», «proporcional al número de meses».
+
+def maternityCalendarNote : String :=
+  "Art. 81.1/.3 (2023–2026): for a birth child, esArt81OrdinaryQualifyingMonths on the child declares the designated claimant's eligible months (0–12; at most 11 when turning three). Count only months meeting the registration or unemployment, descendant-minimum and child-benefit conditions. Without a valid calendar the estimate uses twelve months per child under three for a worker and zero otherwise. The late-registration supplement, childcare increment and advance payments are not included in this calendar."
+
 /-- The household after mapping: members without the shared income, and the household totals in cents. -/
 structure HH where
   ages : List Nat
@@ -86,6 +102,7 @@ structure HH where
   married : Bool
   hasNonresidentAdult : Bool := false
   singleParentMonths : Option Nat := none
+  confirmedMaternityMonths : List (Nat × Nat) := []
   kids : List Nat     -- ages of descendants (under 25), oldest first
   mother : Nat        -- 0-based index
   /-- ejercicio (round 5): `c.year`; 2022-2025 have their own `YP` -/
@@ -129,6 +146,7 @@ def toHH (c : Canon) : HH :=
     hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
     singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
       (fun months => if months ≤ 12 then some months else none),
+    confirmedMaternityMonths := maternityCalendar c (ra.getD mother Json.null),
     kids := sortDesc ((c.children.map (·.age)).filter (· < 25)), mother, year := c.year }
 
 def HH.n (h : HH) : Nat := h.ages.length
@@ -199,7 +217,9 @@ sha256 94973b1dc9d96916) art. 81.1-2: for tax years < 2023 (redacción vigente 0
 art. 81.1 "hasta 1.200 euros anuales por cada hijo menor de tres años"; art. 81.2 "Las deducciones se calcularán de forma proporcional al número de meses en que se cumplan de forma simultánea los requisitos previstos en el apartado 1 anterior, y tendrán como límite para cada una de las deducciones, en el caso de los contribuyentes a que se refiere el primer párrafo del apartado 1 anterior, las cotizaciones y cuotas totales a la Seguridad Social y Mutualidades devengadas en cada período impositivo."
 From 01/01/2023 (including 2025 and 2026), Ley 31/2022 art. 64 (BOE-A-2022-22128) removed the contribution cap. -/
 def HH.maternidadOf (h : HH) (i : Nat) : Int :=
-  if i == h.mother && h.worker i then
+  if i != h.mother then 0
+  else if h.year ≥ 2023 then modernMaternity h.under3 (h.worker i) h.confirmedMaternityMonths
+  else if h.worker i then
     let w := h.wages.getD i 0
     let hours := h.hoursPerWeek.getD i none
     let group := h.contributionGroup.getD i none

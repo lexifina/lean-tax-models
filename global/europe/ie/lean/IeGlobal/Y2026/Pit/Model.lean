@@ -307,18 +307,29 @@ def prsiAEuromod (p : Person) (year : Nat) : Int :=
   let creditNumerator := pos (6 * 1200 * 365 - pos (7 * wages - 35202 * 365))
   divR .halfUp (pos (42 * rate * wages - 10000 * creditNumerator)) 420000
 
-/-- Class A1 for the year: weekly pay `wages/52` (to the cent), 39 weeks at 4.1 %, 13 at 4.2 %; rounded to the cent
-at the end (half up; the Act states no rounding). -/
+/-- Class A1 under the represented equal-weekly-pay profile. SWCA 2005 s.13(2)(b):
+"reckonable earnings in that week" and "the difference between €12 and one-sixth
+of the difference ... and €352.01". Keep the annual wages/number-of-pay-weeks
+fraction through that calculation; round the annual contribution to cents once.
+The dated rates and weekly-pay assumptions remain those of the selected year. -/
 def prsiA (p : Person) (rd : Reading := {}) (y : YP := yp2025) : Int :=
   let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
   if rd.euromodPrsi && year ≥ 2022 && year ≤ 2025 then prsiAEuromod p year else
   -- SWCA 2005 ss. 3(1)(a),(c), 12(1)(a)(i) (over age 16 = attained 16th birthday); SI 312/1996 art. 88(2)(a)(i).
   if p.age < 16 || (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y)) || p.director || p.prsiClassJ then 0 else
-  let w := pos p.wages / y.payWeeks
+  let wages := pos p.wages
+  -- SWCA 2005 s.13(2)(a),(b),(db): compare the exact weekly fraction with the
+  -- statutory limits, retaining y.payWeeks as its denominator in every term.
+  let weekNumerator := fun (rate : Int) =>
+    if wages ≤ prsiWeeklyFloor * y.payWeeks then 0
+    else if wages ≤ prsiCreditTop * y.payWeeks then
+      pos (6 * rate * wages - (60000 * prsiCreditMax * y.payWeeks -
+        10000 * (wages - prsiCreditBase * y.payWeeks)))
+    else 6 * rate * wages
   -- the convention is the OECD's for 2025 only (4.1 % all year); for 2024 the OECD uses the statute's blend
-  let x := if (rd.prsiFlat41 && y.year == 2025) || rd.prsiFirstRate then y.payWeeks * prsiWeekX y.prsiRate1 w else
-    y.payWeeksAtRate1 * prsiWeekX y.prsiRate1 w + (y.payWeeks - y.payWeeksAtRate1) * prsiWeekX y.prsiRate2 w
-  divR .halfUp x 60000
+  let x := if (rd.prsiFlat41 && y.year == 2025) || rd.prsiFirstRate then y.payWeeks * weekNumerator y.prsiRate1 else
+    y.payWeeksAtRate1 * weekNumerator y.prsiRate1 + (y.payWeeks - y.payWeeksAtRate1) * weekNumerator y.prsiRate2
+  divR .halfUp x (60000 * y.payWeeks)
 
 /-- Ordinary Class S on represented reckonable income: SWCA 2005 s.21(1)(a),
 subject to s.38BA (SWMPA 2024 ss.5 and 9, effective 1 October 2024).

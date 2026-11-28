@@ -52,7 +52,7 @@ def netRegimeDeposit (g : CanonGlobal) : Bool :=
   let regime := (strField payer "beneficiaryBusinessRegime").toLower
   ["rnr", "rns"].contains regime || (regime == "" && g.household.adults.zipIdx.any fun (adult, index) =>
     let holder := (arrField g.household.raw "adults").toList.getD index Lean.Json.null
-    adult.selfEmployment != 0 && !boolField holder "simplifiedRegime")
+    (adult.selfEmployment != 0 || intField holder "businessRevenue" > 0) && !boolField holder "simplifiedRegime")
 
 def finalBankDeposit (g : CanonGlobal) : Bool :=
   let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
