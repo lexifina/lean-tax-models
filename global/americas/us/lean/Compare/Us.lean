@@ -346,6 +346,7 @@ structure Res where
   std : Int := 0
   itemized : Int := 0
   deduction : Int := 0
+  belowTheLine : Int := 0
   filings : List String := []
 
 def Res.add (r : Res) (x : Ret) : Res :=
@@ -371,6 +372,8 @@ def Res.add (r : Res) (x : Ret) : Res :=
     refundable := r.refundable + l.refundableCredits,
     ctc := r.ctc + l.ctc, actc := r.actc + l.actc, odc := r.odc + l.odc, eitc := r.eitc + l.eitc,
     std := r.std + l.standardDeduction, itemized := r.itemized + l.itemized, deduction := r.deduction + l.deduction,
+    -- IRC225(a)-(b),63(b)(6), Schedule1-A: preserve the existing separately computed deduction.
+    belowTheLine := r.belowTheLine + l.belowTheLine,
     filings := r.filings ++ [filingName x.h.filing] }
 
 /-- Employee FICA of one person with another year's contribution and benefit base (`Prior.YP.wageBase`). -/
@@ -470,6 +473,7 @@ def out (c : Canon) : Out :=
     detail := [("taxYear", Lean.toJson (if (Prior.yearParams? c.year).isSome then c.year else 2025)),
       ("filing", Json.arr (r.filings.map Json.str).toArray), ("agi", i r.agi), ("taxableIncome", i r.ti),
       ("standardDeduction", i r.std), ("itemized", i r.itemized), ("deduction", i r.deduction),
+      ("belowTheLineDeductions", i r.belowTheLine),
       ("regularTax", i r.regular), ("amt", i r.amt), ("nonrefundableCredits", i r.nonref),
       ("refundableCredits", i r.refundable), ("ctc", i r.ctc), ("actc", i r.actc), ("odc", i r.odc),
       ("eitc", i r.eitc), ("ficaEmployee", i r.fica), ("seTax", i r.se)],

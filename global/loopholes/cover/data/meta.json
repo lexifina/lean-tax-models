@@ -1903,7 +1903,7 @@
 "currency": "GBP",
 "exe": "global/europe/uk/lean/.lake/build/bin/ukglobal",
 "fx": 0.76,
-"mtime": 1795847993,
+"mtime": 1795846903,
 "years": [
 2024,
 2025,
@@ -1914,7 +1914,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795847709,
+"mtime": 1795848284,
 "years": [
 2025,
 2026
