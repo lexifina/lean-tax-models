@@ -1007,7 +1007,7 @@
 "currency": "KZT",
 "exe": "global/asiapac/kz/lean/.lake/build/bin/kzglobal",
 "fx": 515.0,
-"mtime": 1795832713,
+"mtime": 1795835925,
 "years": [
 2025,
 2026
@@ -1534,7 +1534,7 @@
 "currency": "RSD",
 "exe": "global/europe/rs/lean/.lake/build/bin/rsglobal",
 "fx": 104.0,
-"mtime": 1795834218,
+"mtime": 1795836080,
 "years": [
 2025,
 2026

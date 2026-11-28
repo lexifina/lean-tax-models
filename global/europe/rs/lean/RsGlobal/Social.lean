@@ -87,13 +87,23 @@ def gxSpecs : List (String × Int × Oecd × String) :=
    ("Допринос за здравствено осигурање на терет послодавца", 515, .sscEmployer,
     "Закон о доприносима чл. 13, 36-42, 44 ст. 2 т. 2: 5,15 % за послодавца (основица до највише месечне основице; најнижа месечна основица кад је радно време наведено)")]
 
+def selfPioSpec : String × Int × String :=
+  ("Допринос за ПИО предузетника", 2400,
+    "Закон о доприносима чл. 7(1)(6), 12(1), 22(1)(2), 36-43, 44(1)(1), 52а(3), 66: 24 % на опорезиву добит (до највише годишње основице)")
+
+def selfHealthSpec : String × Int × String :=
+  ("Допринос за здравствено осигурање предузетника", 1030,
+    "Закон о доприносима чл. 8(1)(6), 22(1)(2), 36-43, 44(1)(2), 52а(3); Закон о здравственом осигурању чл. 11(1)(18)(24), 15(1): 10,3 % за предузетнике без приоритетног основа осигурања")
+
+def selfUnemploymentSpec : String × Int × String :=
+  ("Допринос за осигурање за случај незапослености предузетника", 75,
+    "Закон о доприносима чл. 9(1)(6), 22(1)(2), 36-43, 44(1)(3), 52а(3): 0,75 % за предузетнике који нису осигурани по основу радног односа")
+
 def selfAllSpecs : List (String × Int × String) :=
-  [("Допринос за ПИО предузетника", 2400,
-    "Закон о доприносима чл. 7(1)(6), 12(1), 22(1)(2), 36-43, 44(1)(1), 52а(3), 66: 24 % на опорезиву добит (до највише годишње основице)"),
-   ("Допринос за здравствено осигурање предузетника", 1030,
-    "Закон о доприносима чл. 8(1)(6), 22(1)(2), 36-43, 44(1)(2), 52а(3): 10,3 % за предузетнике који нису осигурани по основу радног односа"),
-   ("Допринос за осигурање за случај незапослености предузетника", 75,
-    "Закон о доприносима чл. 9(1)(6), 22(1)(2), 36-43, 44(1)(3), 52а(3): 0,75 % за предузетнике који нису осигурани по основу радног односа")]
+  [selfPioSpec, selfHealthSpec, selfUnemploymentSpec]
+
+def selfPensionSpecs : List (String × Int × String) :=
+  [selfPioSpec, selfUnemploymentSpec]
 
 def selfPioOnlySpecs : List (String × Int × String) :=
   [("Допринос за ПИО предузетника (уз радни однос)", 2400,
@@ -135,7 +145,9 @@ def selfCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
   let floorBp? := workingTimeBpOf g
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.selfEmployment)).flatMap fun (a, i) =>
     let b := selfAnnualBase minB maxB floorBp? a.wages a.selfEmployment
-    let specs := if 0 < a.wages then selfPioOnlySpecs else selfAllSpecs
+    -- ЗЗО чл. 11(1)(18)(24), 15(1)(2)-(3): "приоритетни основ осигурања, који искључује друге основе осигурања"; domestic pension precedes entrepreneur health (CROSO held 25/2019, unchanged by 92/2023).
+    let specs := if 0 < a.wages then selfPioOnlySpecs
+      else if 0 < a.pension then selfPensionSpecs else selfAllSpecs
     specs.map fun (nm, rateBp, st) =>
       charge .sscSelf nm a.selfEmployment (fun _ => b) (fun v => divR .halfUp (v * rateBp) BP)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .entity) (statute := st)
@@ -182,6 +194,7 @@ def unsupportedFor (minB : Int) (args : List String) (g : CanonGlobal) : List St
   (if floorBp?.isNone && coBelow then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
   (if floorBp?.isNone && selfBelow then ["2300 annual actual-profit calculation uses full-year registration and the annual minimum base, also with wage employment (PIO remains subject to the combined annual cap) (Zakon o doprinosima arts. 22(1)(2), 36); rs_workingTimeBp supplies a shorter operating-period fraction (art. 39); separate registration dates are not represented"] else []) ++
   (if g.entity != .company && g.household.adults.any (fun a => 0 < a.pension) then ["2200 pension-payer health contribution uses domestic compulsory-insurance pensions (arts. 8(4), 20); foreign/private pension payers and special coverage elections are not represented; monthly maximum uses twelve evenly allocated payments (art. 41)"] else []) ++
+  (if hasSelf && g.household.adults.any (fun a => 0 < a.selfEmployment && 0 < a.pension) then ["2300 entrepreneur health is excluded when a domestic compulsory pension supplies the priority health-insurance basis (Health Insurance Act arts. 11(1)(18),(24), 15(1)); foreign/private pensions and coverage elections are not represented; the unemployment contribution has not been independently validated for retired entrepreneurs"] else []) ++
   (if hasSelf then ["2300 self-employed SSC assumes book-keeping entrepreneur taxed on actual profit without personal salary (art. 22(1)(2)); lump-sum (paušalno) regime (art. 22(3)) and personal-salary election (lična zarada, art. 22(1)(1)) not modelled"] else []) ++
   (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee monthly ceiling applied to the average wage)"] else [])
 
