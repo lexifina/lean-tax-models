@@ -197,9 +197,11 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   let rentalTotal := rents + hx.rentalNet
   if rentalTotal == 0 then h0 else
   let nonpassive := Compare.Extra.rentalNonpassive hx rep
-  -- IRC 469(d)(1): losses first offset income from other passive activities.
+  -- IRC 469(d)(1),(j)(10), 280A(c)(5),(d): losses offset other passive
+  -- income, but personal-residence use "shall not be taken into account"
+  -- under section 469. The residence input denotes use under 280A(d).
   let passiveOffset := if nonpassive then 0 else min (Compare.Extra.pos (-rentalTotal))
-    (Compare.Extra.pos h0.netPassiveIncome + Compare.Extra.residenceRentTaxable hx)
+    (Compare.Extra.pos h0.netPassiveIncome)
   -- IRC 469(i)(3)(E)(i),(iii),(iv): exclude taxable Social Security, restore
   -- IRA/student-loan deductions, and disregard the net passive/rental loss.
   let magiHouse := { h0 with socialSecurity := 0, iraContributions := 0, studentLoanInterest := 0 }

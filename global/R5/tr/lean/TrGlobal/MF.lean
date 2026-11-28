@@ -417,25 +417,34 @@ def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := fal
 
 /-- GVK art. 86(1)(b),(c), 2025/2026: "[(a) ve (b) bentlerinde belirtilenler hariç]".
 The input confirms fully withheld wages excluded from annual declaration, including the
-employer-count conditions. The year's wage-base ceiling is also checked. Only the local
-dividend assessment removes those wages; the original wage tax and premiums remain charged.
+employer-count conditions. The year's wage-base ceiling is also checked. For typed cash
+dividends, the gross pay bound can prove the dividend stays below art. 86(1)(c) even
+without excluding the wages. Only the local dividend assessment removes those wages;
+the original wage tax and premiums remain charged.
 Cash distributions retain art. 94(6)(b)(i)/CK 9286 withholding and art. 22(3)/121 credit. -/
 def excludedWageDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option CanonGlobal := do
   match g.household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     let housing := intField facts "employerHousingValue"
-    if !boolField facts "article86ExcludedWithheldWages" ||
-        (adult.wages ≤ 0 && housing ≤ 0) || housing < 0 then none else
-    let employeeRate := if TrGlobal.sgdpEligible g.household 0 then 750 else TrTax.rateEmployee
-    let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 adult.wages housing employeeRate
-      else TrTax.wageYear adult.wages housing employeeRate
-    let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
-    if wage.base > ceiling * TrTax.KR then none else
+    if (adult.wages ≤ 0 && housing ≤ 0) || housing < 0 then none else
     let person := (facts.setObjVal! "wages" (toJson (0 : Int))).setObjVal! "employerHousingValue" (toJson (0 : Int))
     let rawHousehold := g.household.raw.setObjVal! "adults" (toJson [person])
     let household := { g.household with adults := [{ adult with wages := 0 }], raw := rawHousehold }
     let raw := if TrGlobal.Cover.has g.raw "household" then g.raw.setObjVal! "household" rawHousehold else rawHousehold
-    some { g with household := household, raw := raw }
+    let dividendScenario := { g with household := household, raw := raw }
+    if boolField facts "article86ExcludedWithheldWages" then
+      let employeeRate := if TrGlobal.sgdpEligible g.household 0 then 750 else TrTax.rateEmployee
+      let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 adult.wages housing employeeRate
+        else TrTax.wageYear adult.wages housing employeeRate
+      let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
+      if wage.base > ceiling * TrTax.KR then none else some dividendScenario
+    else
+      let gross := standaloneDomesticCashDividendGross dividendScenario
+      let grossPay := adult.wages + pos (intField facts "terminationPayment")
+      -- GVK art. 86(1)(c): include even the potentially exempt pay in this upper bound.
+      if housing == 0 && g.household.dividends == 0 && g.incomes.all (fun item => item.kind == .dividend) &&
+          gross > 0 && 2 * grossPay + gross ≤ 2 * domesticDividendLimit m then some dividendScenario
+      else none
   | _, _ => none
 
 def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (List Charge × List String) := do
