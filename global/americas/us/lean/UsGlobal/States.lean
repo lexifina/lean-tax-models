@@ -387,6 +387,57 @@ def forCaProperty (g : CanonGlobal) : CanonGlobal :=
   { g with assets := ((g.assets.zip js).filter (fun (_, j) => !has j "propertyState" && !nycRegion j)).map fun (a, j) =>
       if caKeys.any (has j ·) then { a with assessed := caAssessed a j } else a }
 
+/-- S.C.Const.art.X Section1(8)(B): "year 6 and after ... 6.00" percent
+of fair market value; S.C.Code12-37-2640: "assessed value is fifty dollars"
+for model years fifteen or more before the tax year, otherwise "must not be
+less than fifty dollars". Rules in force for2025 and2026.
+Official Constitution https://www.scstatehouse.gov/scconstitution/A10.pdf
+retrieved2026-11-28, SHA256692a37c2be107eb68a0051732f82dd55d7b9629c88cb678741f0b1b7d3f704d8;
+Code https://www.scstatehouse.gov/code/t12c037, current read2026-11-28,
+SHA2565f1c2d575f8de866a23aaf9da8df05ebb7d6160ebbef888792d15335ae25edf9.
+Appraised value is supplied under12-37-2680; no valuation guide inferred. -/
+def scPassengerAssessed (value ageYears : Int) : Int :=
+  if ageYears >= 15 then 50 else max 50 (bp (pos value) 600)
+
+def scHorryVehicle (j : Json) : Bool :=
+  strField j "kind" == "vehicle" && strField j "region" == "SC-Horry-100"
+    && strField j "vehicleKind" == "car"
+
+def scHorryVehicleCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  ((arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
+    if !scHorryVehicle j || intField j "months" != 12
+        || !has j "marketValue" || intField j "marketValue" <= 0 then none else
+    let v := intField j "marketValue"
+    let age := if has j "usScVehicleAgeYears" then intField j "usScVehicleAgeYears"
+      else if has j "vehicleModelYear" then (Int.ofNat g.year) - intField j "vehicleModelYear" else 0
+    let assessed := if boolField j "usScVehicleExempt" then 0 else scPassengerAssessed v age
+    let ev := s!"asset {i + 1}"
+    some [
+      charge .propertyRecurrent "Horry County passenger vehicle property tax" v
+        (fun _ => assessed) (fun b => divR .halfUp (b * 521) 10000)
+        (event := ev) (level := .local)
+        (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for County Purposes 52.1 Mills;preceding regular tax year millage for2026 vehicle licences;county component only"),
+      charge .propertyRecurrent "Horry County school passenger vehicle property tax" v
+        (fun _ => assessed) (fun b => divR .halfUp (b * 1191) 10000)
+        (event := ev) (level := .local)
+        (statute := "S.C.Const.art.X1(8)(B);S.C.Code12-37-2640,-2645,-2680;HorryCountyFY2025-26FinancialPlanp417: Total Levy for School Purposes 119.1 Mil;preceding regular tax year millage for2026 vehicle licences;school component only")]).flatten
+
+/-- Official FY2025-26 Horry Financial Plan p417, retrieved2026-11-28:
+https://www.horrycountysc.gov/media/jqhnjtpj/fy2026-horry-county-financial-plan.pdf
+SHA25602a8392c2df581fe0cd5d7f6119a5692c025366cb8ad772223cba8f70af8c22c.
+No special-district, municipality, road fee or2025 millage is inferred. -/
+def scHorryVehicleNotes (g : CanonGlobal) : List String :=
+  let js := (arr (g.raw.getObjValD "assets")).filter scHorryVehicle
+  when (!js.isEmpty && g.year != 2026)
+    "4100 incomplete: Horry County vehicle millage for this licence year is unread. The2026 calculation uses the FY2025-26 county and school levies;2025 requires FY2024-25 rates. Missing charges do not establish zero liability" ++
+  when (js.any fun j => intField j "months" != 12 || !has j "marketValue" || intField j "marketValue" <= 0)
+    "4100 incomplete: Horry County vehicle calculation requires full12-month ownership and stipulated positive appraised marketValue; short periods and valuation-guide adjustments are unresolved" ++
+  when (js.any fun j => !has j "usScVehicleAgeYears" && !has j "vehicleModelYear")
+    "4100 incomplete: Horry County vehicle calculation defaults an unspecified model year to the ordinary under15-year assessment. Supply vehicleModelYear or usScVehicleAgeYears to apply the statutory50-dollar assessment for vehicles15years or older" ++
+  when (!js.isEmpty)
+    "Horry County vehicle charge covers county and school components only. Appraised value and exemption determination are supplied; special-district and municipal levies and road fees are unresolved. Tax lines use whole-dollar half-up rounding"
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
@@ -559,7 +610,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate")
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ scHorryVehicleCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
@@ -671,7 +722,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ dcTitleNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
