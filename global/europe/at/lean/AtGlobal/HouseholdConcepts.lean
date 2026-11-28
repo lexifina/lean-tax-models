@@ -509,8 +509,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if pensionSplitYearOk g && (arr (hhJ g) "adults").any (fun a => pensionSplitValid a &&
           num a "atPensionConvertedWages" < num a "employerPensionContribution") then
         ["EStG § 26 Z 7 lit. a: only the separately identified wage-funded payment is assessed; the remaining pension contribution is not classified or assessed"] else []) ++
+      -- EStG § 26 Z 7 lit. a: a declared fund payment can be outside the assessment scope without its classification being missing.
       (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0 &&
-          !(additionalPensionEligible args g a)) then
+          a.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Json.bool true) then
         ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionAdditionalDomesticFundConfirmed" &&
           !(additionalPensionEligible args g a)) then

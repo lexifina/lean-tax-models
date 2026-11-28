@@ -91,7 +91,7 @@ def plan : YearPlan :=
 
 def model : GlobalModel :=
   -- Lei 8.212/1991 arts. 20, 28 I, § 9º "j" + Portaria Interministerial MPS/MF 13/2026: wire 2026 INSS bands into Cover.plrF
-  let m := BrGlobal.Cover.wrapModel pitOf26 2026 (BrGlobal.model0.forYear plan) inssAnnual26
+  let m := BrGlobal.Cover.wrapModel pitOf26 2026 (BrGlobal.model0.forYear plan) inssAnnual26 decl26
   { m with families := m.families.filter (fun f => f.name != "4300 ITCMD (São Paulo, optional input)") }
 
 #guard (BrGlobal.model0.families.filter plan.isUnknown).map (·.name) == []

@@ -71,6 +71,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       rentCed := if mode = .cedolare then rentI else 0,
       pensionContrib := ITTax.PensionCoord.employeeCapacity y c.raw i
         (share n i (eur c.pensionContributions)) pensionCap, charity := share n i (eur c.charitable),
+      principalHomeInterest := ITTax.HomeLoan.eligibleInterest c.raw i,
       kidsDependent := c.children.length,
       disabledDependentChild := (y == 2025 || y == 2026) &&
         (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3"),

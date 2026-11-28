@@ -521,6 +521,33 @@ turnover route to annual revenue "đến 03 tỷ đồng". -/
 def vnRate26 (a : Json) : Int :=
   if vnClass a == "digitalContent" then 500 else vnRate25 a
 
+/-- Additional gross receipts of this adult's self-employment, expressly declared
+outside businessRevenue and in the same statutory activity class. This is a
+receipt declaration, not an inference from the generic net-income amount.
+Both gross inputs must be nonnegative integers; businessCosts covers the combined
+annual business. Mixed activities need separate class-specific records.
+2025 PIT103/VBHN-VPQH (27 August 2025) art10(2): "Doanh thu là toàn bộ tiền
+bán hàng, tiền gia công, tiền hoa hồng, tiền cung ứng dịch vụ"; art10(3)(b):
+"Dịch vụ, xây dựng không bao thầu nguyên vật liệu: 2%".
+Official PDF: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/8/46034/58648-1-20251283-1284103-vbhn-vpqh.pdf
+SHA256 e100928c3706b516a1521fedcc14b6f3cb68a14d29d10287842dec9fcdd1078b.
+2026 Law109/2025 art7(2)(a),(3)(a): "doanh thu của hàng hóa, dịch vụ bán ra";
+"Doanh thu tính thuế ... phần doanh thu vượt trên mức quy định".
+Official Law109 PDF (Gazette 22 January 2026): https://congbaocdn.chinhphu.vn/180507251028987904/2026/1/24/109signed-17692403594311667615452.pdf
+SHA256 051955b8e3a4d53279736573e7ee3f258b4d973341b23abb473f3054161c74db.
+Decree141/2026 (29 April 2026) art1(1): "500 triệu đồng" becomes "01 tỷ đồng";
+art3: "có hiệu lực thi hành từ ngày 01 tháng 01 năm 2026".
+Official PDF: https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/14/469455-1778231931_v1_1778720623_signed.pdf
+SHA256 5336a6dcbffc1a6ddff8e2629033dd0b02867f2d6ec12f7e9d2b69c237fac50f. -/
+def vnSeparateRevenue (a : Json) : Option Int :=
+  match (a.getObjValAs? Int "businessRevenue").toOption,
+        (a.getObjValAs? Int "vnSeparateSelfEmploymentRevenue").toOption with
+  | some r, some s => if r >= 0 && s >= 0 then some s else none
+  | _, _ => none
+
+def vnRevenue (a : Json) : Int :=
+  num a "businessRevenue" + (vnSeparateRevenue a).getD 0
+
 def vnHasCosts (a : Json) : Bool :=
   match a.getObjVal? "businessCosts" with
   | .ok (.num _) => num a "businessCosts" >= 0
@@ -529,7 +556,7 @@ def vnHasCosts (a : Json) : Bool :=
 def vnCite (y26 : Bool) (c25 c26 : String) : String := if y26 then c26 else c25
 
 def vn26Turnover (a : Json) : Bool :=
-  let r := num a "businessRevenue"
+  let r := vnRevenue a
   r > 1000000000 && r ≤ 3000000000 && flag a "simplifiedRegime"
 
 def vn26ProfitRate (r : Int) : Int :=
@@ -546,7 +573,7 @@ def rules25 : List Rule := [
     -- https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2014/11/8160/10628-1-201411731174-712014qh13pdf
     -- https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/11/43576/53720-1-20241527-152848-2024-qh15.pdf
     statute := "PIT Law103/VBHN-VPQH (27 August 2025) art10(1)-(3): stated ordinary activity, goods 0.5%, services 2%, production/transport 1.5%, other 1%; Law71/2014/QH13 art2(1) excludes annual revenue 100 million VND or less throughout 2025; VAT Law48/2024 arts17,18(2) defer the replacement PIT threshold to 1 January 2026",
-    taxable := fun a _ => let r := num a "businessRevenue"; if r > 100000000 then bp r (vnRate25 a) else 0,
+    taxable := fun a _ => let r := vnRevenue a; if r > 100000000 then bp r (vnRate25 a) else 0,
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
     statute := "Circular 111/2013/TT-BTC art. 2 (2) (đ) (rent of housing paid by the employer is taxable up to 15 % of total taxable employment income excluding housing)",
@@ -561,11 +588,11 @@ def rules25 : List Rule := [
 def rules26 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "PIT of a household business on revenue above VND 1 billion",
     statute := "PIT Law 109/2025/QH15 art. 7(3); Law 09/2026/QH16 art. 1; Decree 141/2026/NĐ-CP arts. 1(1), 3: from 1 Jan 2026, elected turnover method only above VND 1 billion and up to VND 3 billion; 0.5% goods, 2% services, 1.5% production/transport and attached-goods services, 5% listed digital content, 1% other on the excess revenue",
-    taxable := fun a _ => let r := num a "businessRevenue"; if vn26Turnover a then bp (pos (r - 1000000000)) (vnRate26 a) else 0,
+    taxable := fun a _ => let r := vnRevenue a; if vn26Turnover a then bp (pos (r - 1000000000)) (vnRate26 a) else 0,
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "businessRevenue", who := .adult, name := "PIT of an individual business on net profit",
     statute := "Law on PIT 109/2025/QH15 art. 7 (2); Decree 141/2026/NĐ-CP art. 1 (1) (revenue above VND 1 billion on profit method or above VND 3 billion: 15 % up to VND 3 bn, 17 % to VND 50 bn, 20 % above)",
-    taxable := fun a _ => let r := num a "businessRevenue";
+    taxable := fun a _ => let r := vnRevenue a;
       if r > 1000000000 && !vn26Turnover a && vnHasCosts a then bp (pos (r - num a "businessCosts")) (vn26ProfitRate r) else 0,
     acts := [.flat "PIT on business profit" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
@@ -585,13 +612,16 @@ def disp26 : List DispRule := []
 def vnInputNotes (y26 : Bool) (g : CanonGlobal) : List String :=
   let adults := arr (hhJ g) "adults"
   let missingClass := adults.any fun a =>
-    let r := num a "businessRevenue"
+    let r := vnRevenue a
     if y26 then vn26Turnover a && vnRate26 a == 0
     else r > 100000000 && vnRate25 a == 0
   let missingCosts := y26 && adults.any (fun a =>
-    num a "businessRevenue" > 1000000000 && !vn26Turnover a && !vnHasCosts a)
+    vnRevenue a > 1000000000 && !vn26Turnover a && !vnHasCosts a)
   let invalidElection := y26 && adults.any (fun a =>
-    num a "businessRevenue" > 3000000000 && flag a "simplifiedRegime")
+    vnRevenue a > 3000000000 && flag a "simplifiedRegime")
+  let invalidSeparate := adults.any (fun a => has a "vnSeparateSelfEmploymentRevenue" &&
+    (vnSeparateRevenue a).isNone)
+  (if invalidSeparate then ["1100 incomplete: vnSeparateSelfEmploymentRevenue needs nonnegative integer businessRevenue and additional gross receipts outside that revenue, in the same statutory activity class"] else []) ++
   (if missingClass then ["1100 incomplete: businessRevenue requires a statutory business activity class"] else []) ++
   (if missingCosts then ["1100 incomplete: 2026 business profit needs numeric businessCosts or an explicit eligible turnover-method election"] else []) ++
   (if invalidElection then ["1100 incomplete: 2026 turnover-method election is unavailable above VND 3 billion annual revenue"] else [])

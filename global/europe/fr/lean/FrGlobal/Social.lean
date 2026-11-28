@@ -62,6 +62,10 @@ def maladieCliffCents : Int := 225 * smicAnCents / 100
 def familleCliffCents : Int := 330 * smicAnCents / 100
 def frMaladie (w : Int) : Int := w * (if w * 100 ≤ maladieCliffCents then 700 else 1300) / 10000
 def frFamille (w : Int) : Int := w * (if w * 100 ≤ familleCliffCents then 345 else 525) / 10000
+/-- CSS L. 137-40: "due par les employeurs privés et publics"; the employer health-contribution base.
+Standing charge introduced by loi 2020-1576; rate/base retained for the 2025 and 2026 paths.
+Official final AN text515: https://www.assemblee-nationale.fr/dyn/opendata/PRJLANR5L15BTA0515.html
+Operative excerpt SHA256 716fb0e3f1016bca66286671ff63d6eb4315531d0e79c536b888b1334c0d5842. -/
 def frCsa (w : Int) : Int := w * 30 / 10000
 def frViePlaf (w : Int) : Int := min w pss * 855 / 10000
 def frVieDeplaf (w : Int) : Int := w * 202 / 10000
@@ -143,7 +147,7 @@ def sized (n : Int) : List (String × (Int → Int) × Oecd × String) :=
 def contribs : List (String × (Int → Int) × Oecd × String) :=
   [("Assurance maladie, maternité, invalidité, décès (part patronale)", frMaladie, .sscEmployer, "CSS art. L. 241-2, L. 241-2-1: 13 %, 7 % where the year's pay does not exceed 2,25 SMIC (applicable au 1.1.2025, D. 241-1-2) for employers within the réduction générale (CLEISS 2025)"),
    ("Allocations familiales (part patronale)", frFamille, .sscEmployer, "CSS art. L. 241-6, L. 241-6-1: 5,25 %, 3,45 % where the year's pay does not exceed 3,3 SMIC (applicable au 1.1.2025, D. 241-3-2) (CLEISS 2025)"),
-   ("Contribution solidarité autonomie", frCsa, .sscEmployer, "CASF art. L. 14-10-4: 0,3 % (CLEISS 2025)"),
+   ("Contribution solidarité autonomie", frCsa, .sscEmployer, "CSS art. L. 137-40: 0,3 %; employer health-contribution base (2025)"),
    ("Assurance vieillesse plafonnée (part patronale)", frViePlaf, .sscEmployer, "CSS art. D. 242-4: 8,55 % dans la limite du plafond (3 925 EUR a month in 2025) (CLEISS 2025)"),
    ("Assurance vieillesse déplafonnée (part patronale)", frVieDeplaf, .sscEmployer, "CSS art. D. 242-4: 2,02 % sur la totalité du salaire (CLEISS 2025)"),
    ("Assurance chômage", frChomage, .sscEmployer, "Convention d'assurance chômage: 4,05 %, 4 % from 1 May 2025, limit 4 plafonds (CLEISS 2025)"),

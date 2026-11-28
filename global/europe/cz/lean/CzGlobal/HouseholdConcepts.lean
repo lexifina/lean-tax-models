@@ -92,6 +92,11 @@ inductive Act where
   | average (name : String)
   deriving Inhabited
 
+structure MonthlyPayroll where
+  employeeGross : Int
+  employeeReduction : Int := 0
+  employerHealthOnly : Option Int := none
+
 structure Rule where
   key : String
   who : Who
@@ -100,7 +105,7 @@ structure Rule where
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
-  monthlyEmployeeDue? : Json → Option (Int × Int) := fun _ => none
+  monthlyPayroll? : Json → Option MonthlyPayroll := fun _ => none
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -230,14 +235,21 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     let charges := delta m args g g' hd r.name r.statute x
-    let due := if field == "wages" && !args.contains "--oecd" then r.monthlyEmployeeDue? h else none
+    let due := if field == "wages" && !args.contains "--oecd" then r.monthlyPayroll? h else none
     let charges := match due with
       | none => charges
-      | some (premium, reduction) => charges.map fun item =>
-        if item.oecd != .sscEmployee then item else
-        let citation := item.statute ++ "; 589/1992 §§5,5d,6,7; 592/1992 §§2–4; 48/1997 §9(2): měsíční pojistné"
-        let citation := if reduction > 0 then citation ++ "; 589/1992 §§7d(1),7e(1)–(3): sleva na pojistném zaměstnance" else citation
-        { item with due := premium - reduction, gross := premium, statute := citation }
+      | some payroll => charges.map fun item =>
+        let healthCitation := item.statute ++ "; 187/2006 §§6–7; 592/1992 §§2–3; 48/1997 §§5,7,9(2): zdravotní pojistné"
+        if item.oecd == .sscEmployer then
+          match payroll.employerHealthOnly with
+          | some health => { item with due := health, gross := health, statute := healthCitation }
+          | none => item
+        else if item.oecd == .sscEmployee then
+          let citation := if payroll.employerHealthOnly.isSome then healthCitation else
+            item.statute ++ "; 589/1992 §§5,5d,6,7; 592/1992 §§2–4; 48/1997 §9(2): měsíční pojistné"
+          let citation := if payroll.employeeReduction > 0 then citation ++ "; 589/1992 §§7d(1),7e(1)–(3): sleva na pojistném zaměstnance" else citation
+          { item with due := payroll.employeeGross - payroll.employeeReduction, gross := payroll.employeeGross, statute := citation }
+        else item
     { st with g := g', out := st.out ++ charges }
   | .deduct =>
     match r.std with
@@ -435,18 +447,27 @@ def czCar (a : Json) : Int :=
   -- ZDP § 6 odst. 6: „za každý i započatý kalendářní měsíc poskytnutí vozidla“; no minimum without provision.
   max (1000 * months) (bp p (rate * months))
 
+private def standaloneFullYearCar (adult : Json) : Bool :=
+  (carMonths? adult) == some 12 &&
+    ["employeeShareBenefit", "employerHousingValue", "employerPensionContribution", "terminationPayment"].all
+      fun key => num adult key == 0
+
+private def smallScaleExecutive (adult : Json) : Bool :=
+  let office := adult.getObjValD "czSmallScaleExecutive"
+  standaloneFullYearCar adult &&
+    ["domesticSmallScaleOffice", "noOtherSameEmployerSmallScalePay", "statePensionerAllMonths"].all
+      fun key => (office.getObjVal? key).toOption == some (.bool true)
+
 private def carPensionFirstMonth? (adult : Json) : Option Nat := do
   let claim ← (adult.getObjVal? "czEmployeePensionReduction").toOption
   guard (["insuredEmployment", "fullOldAgePensionAtRetirementAgeAllYear", "provedToEmployer"].all
     fun key => (claim.getObjVal? key).toOption == some (.bool true))
-  guard ((carMonths? adult) == some 12 &&
-    ["employeeShareBenefit", "employerHousingValue", "employerPensionContribution", "terminationPayment"].all
-      fun key => num adult key == 0)
+  guard (standaloneFullYearCar adult)
   let first ← (claim.getObjValD "firstClaimMonth").getNat?.toOption
   guard (1 ≤ first && first ≤ 12)
   return first
 
-private def ordinaryCarEmployeeDue? (household : Json) : Option (Int × Int) := do
+private def ordinaryCarPayroll? (household : Json) : Option MonthlyPayroll := do
   let [adult] := arr household "adults" | none
   let year := num household "year"
   guard (year == 2025 || year == 2026)
@@ -464,8 +485,12 @@ private def ordinaryCarEmployeeDue? (household : Json) : Option (Int × Int) := 
   let monthlyHaler := max 100000 (Int.ofNat price)
   let params := CzTax26.yearP year
   let monthlyBase := CzTax26.cdiv monthlyHaler 100
+  let totalHealth := CzTax26.cdiv (monthlyHaler * CzTax26.healthRate) 1000000
+  let health := CzTax26.cdiv totalHealth CzTax26.healthEeDen
+  -- 187/2006 §§6(2),7(1),(2),(4): „aspoň ve výši rozhodného příjmu“; MPSV od 1. 1. 2025 „4 500 Kč“, ČSSZ 2026 „zůstává … 4 500 Kč“.
+  if smallScaleExecutive adult && monthlyHaler < 4500 * 100 then
+    return { employeeGross := Int.ofNat months * health, employerHealthOnly := some (Int.ofNat months * (totalHealth - health)) }
   let social := (CzTax26.cappedMonthly params.eeSocialRate params.socialCeiling (List.replicate months monthlyBase)).1
-  let health := CzTax26.cdiv (CzTax26.cdiv (monthlyHaler * CzTax26.healthRate) 1000000) CzTax26.healthEeDen
   -- 589/1992 §§5d,7d(1),7e(1)–(3): „za kalendářní měsíc činí 6,5 %“, „zaokrouhluje na celé koruny směrem nahoru“.
   let reduction := match carPensionFirstMonth? adult with
     | none => 0
@@ -473,7 +498,7 @@ private def ordinaryCarEmployeeDue? (household : Json) : Option (Int × Int) := 
       let elapsed := first - 1
       let remaining := max 0 (params.socialCeiling - Int.ofNat elapsed * monthlyBase)
       (CzTax26.cappedMonthly 650 remaining (List.replicate (12 - elapsed) monthlyBase)).1
-  return (social + Int.ofNat months * health, reduction)
+  return { employeeGross := social + Int.ofNat months * health, employeeReduction := reduction }
 
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
@@ -487,7 +512,7 @@ def rules25 : List Rule := [
     taxable := fun a _ => pos (num a "employerPensionContribution" - 50000), acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Bezplatné užívání služebního vozidla",
     statute := "ZDP § 6 odst. 6 (1 % vstupní ceny měsíčně; 0,5 % u nízkoemisních do 50 g/km; 0,25 % u bezemisních; nejméně 1 000 Kč za měsíc; § 21b odst. 6-7)",
-    taxable := fun a _ => czCar a, acts := [.add "wages" .income], monthlyEmployeeDue? := ordinaryCarEmployeeDue? },
+    taxable := fun a _ => czCar a, acts := [.add "wages" .income], monthlyPayroll? := ordinaryCarPayroll? },
   { key := "businessRevenue", who := .adult, name := "Příjmy ze samostatné činnosti (výdaje paušálem nebo skutečné)",
     statute := "ZDP § 7 odst. 7 (výdaje 60 % z příjmů do 1 200 000 Kč, 40 % u svobodných povolání do 800 000 Kč), § 7 odst. 1",
     taxable := fun a _ =>
@@ -527,8 +552,12 @@ private def withCarNotice (model : GlobalModel) : GlobalModel :=
         ["ZDP § 6 odst. 6: company car benefit requires a nonnegative price in CZK and 0–12 supplied months"] else []) ++
       (if input.entity == .household && (arr input.household.raw "adults").any (fun adult =>
         has adult "czEmployeePensionReduction" && (args.contains "--oecd" || (carPensionFirstMonth? adult).isNone ||
-          (ordinaryCarEmployeeDue? input.household.raw).isNone)) then
-        ["589/1992 §§7d–7e: employee pension reduction requires documented full-year eligibility, insured employment, claim month 1–12 and the supported single-worker, full-year ordinary-car-only payroll"] else []) }
+          (ordinaryCarPayroll? input.household.raw).isNone)) then
+        ["589/1992 §§7d–7e: employee pension reduction requires documented full-year eligibility, insured employment, claim month 1–12 and the supported single-worker, full-year ordinary-car-only payroll"] else []) ++
+      (if input.entity == .household && (arr input.household.raw "adults").any (fun adult =>
+        has adult "czSmallScaleExecutive" && (args.contains "--oecd" || !smallScaleExecutive adult ||
+          (ordinaryCarPayroll? input.household.raw).isNone)) then
+        ["187/2006 §7: small-scale executive payroll requires a domestic qualifying office without other same-employer small-scale pay, full-year state pensioner coverage and a single worker paid only by the full-year ordinary car"] else []) }
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapDated rules25 rules26 disp25 disp26 d

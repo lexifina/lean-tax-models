@@ -1,17 +1,20 @@
 import DeTax.Legacy
+import DeGlobal.Y2026.Pit.Years
 
 namespace DeGlobal.PayrollMonth
 open Lean DeTax
 
-private def periodParams (year month : Int) : Option YP := do
+private def periodParams (year month : Int) : Option DeTax26.YP := do
   guard (1 ≤ month && month ≤ 12)
-  if year == 2022 then return if month < 10 then y2022a else y2022b
+  -- SGB XI §§55,58; PBAV 2025 §1: full-year care rates from the dated tables, not the 2023 blended rate.
+  if 2024 ≤ year && year ≤ 2026 then return DeTax26.ypFor year
+  if year == 2022 then return if month < 10 then DeTax26.y2022a else DeTax26.y2022b
   guard (year == 2023)
   if month < 7 then
-    return { y2023 with
-      pvEmp100 := y2022a.pvEmp100, pvKl100 := y2022a.pvKl100, pvAb100 := y2022a.pvAb100 }
+    return { DeTax26.y2023 with
+      pvEmp100 := DeTax26.y2022a.pvEmp100, pvKl100 := DeTax26.y2022a.pvKl100, pvAb100 := DeTax26.y2022a.pvAb100 }
   -- PUEG Art.1, SGB XI §§55,58 from 1 July 2023: „3,4 Prozent“ shared equally; „0,6“ surcharge, „0,25“ discount.
-  return { y2023 with pvEmp100 := 17000, pvKl100 := 6000, pvAb100 := 2500 }
+  return { DeTax26.y2023 with pvEmp100 := 17000, pvKl100 := 6000, pvAb100 := 2500 }
 
 private def snapshot (home facts : Json) : Option Json := do
   guard (facts.getObjValD "profile" == .str "fullMonthStandardEmployeeOutsideSaxonyAverageFund")
@@ -28,7 +31,7 @@ private def snapshot (home facts : Json) : Option Json := do
   guard (count ≥ 0 && (parent || count == 0))
   let transition := gross ≤ ct params.uebergangOG
   let oldTransition := transition && year == 2022 && month < 10
-  let totalBase := if transition then transitionMonthlyBaseC params gross else gross
+  let totalBase := if transition then transitionBaseC params.minijobMonat params.uebergangOG params.faktorF gross else gross
   -- SGB IV §20(2a); BVV §§1–2: monthly bases and branch shares rounded to cents.
   let workerBase := if transition then rndHalf (params.uebergangOG * (gross - ct params.minijobMonat))
     (params.uebergangOG - params.minijobMonat) else gross
@@ -47,7 +50,7 @@ def attach (home facts result : Json) : Json :=
   let detail := result.getObjValD "detail"
   if !detail.getObj?.isOk then result else
   let monthly := (snapshot home facts).getD (Json.mkObj [("available", .bool false),
-    ("reason", .str "Missing or unsupported 2022/2023 payroll month, employee profile, pay or care-insurance facts")])
+    ("reason", .str "Missing or unsupported 2022–2026 payroll month, employee profile, pay or care-insurance facts")])
   result.setObjVal! "detail" (detail.setObjVal! "payrollMonth" monthly)
 
 end DeGlobal.PayrollMonth

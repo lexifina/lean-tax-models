@@ -234,7 +234,9 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
           generalKey, savingsKey, "wages", "selfEmployment", "pension", "esArt93TaxableEntrepreneurReceiptsConfirmed", "esArt93DomesticReceiptsConfirmed",
           "esRetaFullYearMinimum", "esRetaFullYearOrdinaryRegularisationConfirmed"]) then none -- LIRPF art. 93.2(c)–(e); LGSS art. 308.1: RETA coverage does not change the elected IRPF base.
   if domestic then
-    guard (onlyReceiptFields g.raw ["schema", "year", "entity", "id", "country", "household", "region"])
+    let householdKind := strField g.raw "kind" == "household" && strField g.raw "entity" == "household"
+    guard (onlyReceiptFields g.raw (["schema", "year", "entity", "id", "country", "household", "region"] ++
+      (if householdKind then ["kind"] else []))) -- LIRPF art. 93.2(c)–(e): a matching household tag is not an additional receipt.
     if !others.isEmpty then
       guard ((adult.getObjValAs? Bool "taxResident").toOption == some true &&
         others.all (fun spouse => (spouse.getObjValAs? Bool "taxResident").toOption == some true) &&
