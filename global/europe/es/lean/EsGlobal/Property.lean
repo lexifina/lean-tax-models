@@ -35,11 +35,26 @@ def tipoUrbanoMadrid2025 : Int := 428
 def ibiMadrid (vc : Int) : Int :=
   let c := divR .down (pos vc * tipoUrbanoMadrid2025) 100000
   if c ≤ 6 then 0 else c
-def ibiCharges (as : List Asset) : List Charge :=
+def municipalHomeIbi? (year : Nat) (asset : Asset) (index : Nat) : Option Charge := do
+  guard (asset.kind == .home && asset.assessed ≥ 0 && (year == 2025 || year == 2026))
+  let rule : Option (String × String × Int × Bool) := match asset.region with
+    | "03065" => if year == 2025 then some ("Elx", "Ordenanza IBI Elx art. 2.1 (BOP 248, 27.12.2024)", 8469, false) else none -- «en el 0,8469%» desde 1.1.2025
+    | "03133" => some ("Torrevieja", "Ordenanza IBI Torrevieja arts. 2–3 (BOP 247, 29.12.2020)", 4000, true) -- «bienes urbanos ... 0,40 %»; «cuota líquida ... inferior a 5 euros»
+    | _ => none
+  let (municipality, ordinance, ratePerMillion, hasUrbanMinimum) ← rule
+  let dueCents := fun base =>
+    let quota := divR .halfUp (pos base * ratePerMillion) 10000
+    if hasUrbanMinimum && quota < 500 then 0 else quota
+  return charge .propertyRecurrent s!"Impuesto sobre Bienes Inmuebles ({municipality})" asset.assessed id
+    (fun base => divR .halfUp (dueCents base) 100) (event := s!"asset {index + 1}") (level := .local)
+    (statute := s!"TRLRHL arts. 65, 71; {ordinance}; cuota líquida (céntimos): {dueCents asset.assessed}")
+
+def ibiCharges (as : List Asset) (year : Nat := 2025) : List Charge :=
   (as.zipIdx.filter fun (a, _) => a.kind.isRealEstate).map fun (a, i) =>
-    charge .propertyRecurrent "Impuesto sobre Bienes Inmuebles (Madrid)" a.statutoryValue (fun v => v) (fun v => ibiMadrid v)
-      (event := s!"asset {i + 1}") (level := .local)
-      (statute := "TRLRHL arts. 65, 71; Ordenanza Fiscal IBI Madrid arts. 3.2, 8.2 (BOCM 27.12.2024: 0,428 %)")
+    (municipalHomeIbi? year a i).getD <|
+      charge .propertyRecurrent "Impuesto sobre Bienes Inmuebles (Madrid)" a.statutoryValue (fun v => v) (fun v => ibiMadrid v)
+        (event := s!"asset {i + 1}") (level := .local)
+        (statute := "TRLRHL arts. 65, 71; Ordenanza Fiscal IBI Madrid arts. 3.2, 8.2 (BOCM 27.12.2024: 0,428 %)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -48,7 +63,7 @@ def families : List Family :=
        d0.charges g.purchases "TRLITPAJD art. 11.1 a) (6 %, tipo supletorio)" },
    { name := "4100 IBI (Madrid)", covers := [.propertyRecurrent],
      run := fun args g prev =>
-       ibiCharges g.assets }]
+       ibiCharges g.assets g.year }]
 
 def absent : List Absent :=
   []
@@ -59,6 +74,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.purchases.isEmpty then ["the Comunidad de Madrid's own rate (DLeg 1/2010, not reached) replaces the 6 % default; new dwellings sold by developers bear IVA + AJD instead (not separated)"] else [])
   ++ (if g.assets.any (fun a => a.kind.isRealEstate && a.assessed < 0) then ["4100 IBI: no valor catastral given: the market value stands in"] else [])
+  ++ (if (g.year == 2025 || g.year == 2026) && g.assets.any (fun a => a.kind == .home && (a.region == "03065" || a.region == "03133")) then ["4100 IBI Elx / Torrevieja: ordinary urban home; assessed value used as base liquidable. Base reductions, bonuses, surcharges and rural assessments are not calculated."] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate || a.kind == .land) then ["4100 IBI: differentiated rates for non-residential uses (ordenanza art. 8.3, not read), recargo on empty dwellings (TRLRHL art. 72.4), bonificaciones and the base-liquidable reduction (arts. 66-70) not applied"] else [])
 
 #guard d0.amount { kind := .home, price := 200000 } == 12000
