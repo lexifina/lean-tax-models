@@ -346,6 +346,31 @@ def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiti
 def taxChildren (c : Canon) : Nat :=
   if c.bool? "siChildrenInSchool" == some true then c.childrenUnder 26 else c.childrenUnder 18
 
+/-- ZDoh-2 čl. 114(9): "upošteva le čas, ko je zavezanec takega člana dejansko preživljal".
+Held official NPB34/35/36 (2025/2026), https://pisrs.si/pregledPredpisa?id=ZAKO4697;
+version dates and SHA256
+Per child, siSupportFromMonth/siSupportToMonth state the inclusive support calendar.
+When supplied, these calendars take precedence over the common siChildSupportMonths.
+Other qualified children keep their declared full-year profile. No birth month is inferred.
+Čl. 114(1), (9): apply the year's allowance to the supported children in each month;
+the annual proportion is assessed in cents, rather than monthly withholding amounts. -/
+def childSupportTotal (c : Canon) : Int :=
+  let ageLimit := if c.bool? "siChildrenInSchool" == some true then 26 else 18
+  let kids := (arrField c.raw "children").toList.filter fun j => decide (natField j "age" < ageLimit)
+  let hasPeriod := kids.any fun j =>
+    match j.getObjVal? "siSupportFromMonth", j.getObjVal? "siSupportToMonth" with
+    | .error _, .error _ => false
+    | _, _ => true
+  if !hasPeriod then
+    childTotalY c.year (taxChildren c) * clamp 0 12 ((c.int? "siChildSupportMonths").getD 12) / 12
+  else
+    let total := (List.range 12).foldl (fun acc k =>
+      let m : Int := Int.ofNat k + 1
+      let n := (kids.filter fun j => decide
+        (jInt j "siSupportFromMonth" 1 ≤ m ∧ m ≤ jInt j "siSupportToMonth" 12)).length
+      acc + childTotalY c.year n) (0 : Int)
+    total / 12
+
 /-! ## Result -/
 
 structure Result where
@@ -379,12 +404,9 @@ Sklep) for all 12 months, as OECD TaxBEN 2024 does; ZUTPG čl. 3 applies each Sk
 def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (startOfYear : Bool := false)
     (june30 : Bool := false) : Result :=
   let ps := (persons c).map fun p => { p with startOfYear, june30 }
-  let nKids := taxChildren c
-  -- `siForgoDependants` (euros): child allowances the parents choose not to claim (they must be claimed, čl. 114)
-  -- ZDoh-2 čl. 114(9): "upošteva le čas, ko je zavezanec takega člana dejansko preživljal".
-  -- siChildSupportMonths is the common support period of the claimed children; absent = full year.
-  let supportMonths := clamp 0 12 ((c.int? "siChildSupportMonths").getD 12)
-  let supported := childTotalY c.year nKids * supportMonths / 12
+  -- `siForgoDependants` (euros): child allowances the parents choose not to claim (čl. 114).
+  -- Čl. 114(9): actual support calendar, separately per child when stated.
+  let supported := childSupportTotal c
   let D := pos (supported - eurC ((c.int? "siForgoDependants").getD 0))
   let holding := (c.int? "siHoldingYears").getD 0
   let dep : List Int :=

@@ -524,6 +524,14 @@ def dismissalSscExcess? (adult : Json) : Option Int := do
     some (payment - exemptAmount)
   else none
 
+private def ordinaryDismissalPitExcess? (adult : Json) : Option Int := do
+  guard ((adult.getObjValAs? Bool "taxResident").toOption == some true && ESTax.ordinaryPlanTaxpayer adult)
+  guard (flag adult "esDismissalCourtConfirmedUnfair" && flag adult "esDismissalEffectiveSeparationConfirmed")
+  let payment ← (adult.getObjValAs? Int "terminationPayment").toOption
+  let compulsory ← (adult.getObjValAs? Int "esDismissalSscExemptAmount").toOption
+  guard (0 ≤ compulsory && compulsory ≤ payment)
+  return payment - min compulsory 180000 -- LIRPF art. 7(e): «en la cuantía establecida con carácter obligatorio», «límite la cantidad de 180.000 euros»; RIRPF art. 1: «real efectiva desvinculación».
+
 private def annualCashMinimum? : Nat → Option Int
   | 2025 => some 16576 -- RD 87/2025 arts. 1, 3.1: «únicamente la retribución en dinero»; «16 576 euros».
   | 2026 => some 17094 -- RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero»; «17 094 euros».
@@ -562,6 +570,10 @@ private def carCashScope (g : CanonGlobal) : List String :=
 def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args g => model.unsupported args g ++ carCashScope g ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
+          num adult "terminationPayment" > 0 && (ordinaryDismissalPitExcess? adult).isNone) then
+        ["1100 LIRPF art. 7(e), RIRPF art. 1: no dismissal exemption assumed (incomplete). For an ordinary resident's court-confirmed unfair dismissal, declare esDismissalCourtConfirmedUnfair, esDismissalEffectiveSeparationConfirmed and the documented compulsory part of the payment in esDismissalSscExemptAmount. Current-year wages and service years do not establish the award. Other dismissal cases need separate assessment."]
+      else []) ++
+      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
           num adult "terminationPayment" > 0 && (dismissalSscExcess? adult).isNone) then
         ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); provide esDismissalSscExemptAmount and, for a positive excess, confirm compatible allocation and bases with esDismissalSscAnnualWageReplay"]
       else []) ++
@@ -583,9 +595,8 @@ def rules25 : List Rule := [
     statute := "LIRPF art. 26.1 a) (de los rendimientos del capital mobiliario solo son deducibles los gastos de administración y depósito)",
     taxable := fun h _ => num h "investmentLoanInterest", acts := [] },
   { key := "terminationPayment", who := .adult, name := "IRPF: indemnización por despido por encima de la exenta",
-    statute := "LIRPF art. 7 e) (exenta la indemnización obligatoria: 33 días de salario por año, máximo 24 mensualidades, con el límite de 180.000 EUR)",
-    taxable := fun a _ => let x := num a "terminationPayment";
-      pos (x - min 180000 (min (2 * num a "wages") (num a "wages" * 33 * num a "serviceYears" / 365))),
+    statute := "LIRPF art. 7 e); ET art. 56.1; RIRPF art. 1: indemnización obligatoria por despido improcedente y desvinculación efectiva; límite exento de 180.000 euros",
+    taxable := fun adult _ => (ordinaryDismissalPitExcess? adult).getD (pos (num adult "terminationPayment")),
     acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Cotización sobre indemnización por despido no obligatoria",
     statute := "LGSS art. 147.2 c) (exenta de cotización hasta la cuantía obligatoria del Estatuto de los Trabajadores)",

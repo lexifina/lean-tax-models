@@ -427,8 +427,18 @@ private def withAggregateGain (stack : Family) : Family :=
           { charge with event := "household capital gains" } -- Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a)
       | none => stack.run args g prev }
 
+private def unallocatedGainNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.disposals.isEmpty && g.household.capitalGains > 0 &&
+      (arr (hhJ g) "adults").length > 1 then
+    ["Incomplete PIT total: household.capitalGains has no owner allocation. Supply disposals with the person index for each beneficial owner's share (Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a))."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  let m := { m with families := m.families.map withAggregateGain }
+  let m := { m with
+    families := m.families.map withAggregateGain
+    unsupported := fun args g =>
+      let notes := m.unsupported args g
+      ((unallocatedGainNotes g).filter fun note => !notes.contains note) ++ notes }
   if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/

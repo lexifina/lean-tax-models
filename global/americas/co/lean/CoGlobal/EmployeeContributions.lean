@@ -115,9 +115,9 @@ def serviceContributionsPaid (adult : Adult) (record : Json) : Int :=
   if amount <= adult.selfEmployment then amount else 0
 
 /-- ET55/56 mandatory contributions are excluded before ET206(10), 336(3), 241. -/
-def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid interestPaid homeInterest : Int) : CoTax.Person :=
+def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid interestPaid homeInterest : Int) (employeePensionCeased : Bool := false) : CoTax.Person :=
   let (pc, hc) := contributions y a.wages
-  let payrollIncr := if w5 then pc + hc else p.incr
+  let payrollIncr := if w5 then (if employeePensionCeased then 0 else pc) + hc else p.incr -- Ley 100 arts. 17, 20, 27, 204: wage health remains due.
   if payrollIncr == p.incr && servicePaid == 0 && interestPaid == 0 && homeInterest == 0 && p.depExtra == 0 then p else
   let labourIncr := payrollIncr + servicePaid
   let incr := labourIncr + interestPaid -- ET art. 336(2): «imputables a cada ingreso».
@@ -265,6 +265,10 @@ def out (args : List String) (original : Canon) : Out :=
   let originalPs := (rows.zipIdx).map fun ((((a, i), r), d), k) =>
     originalPerson c.year a i r d (if k == claimant then deps else 0) pRate w5
   let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+  let employeePensionCeased := fun (adult : Adult) (index : Nat) =>
+    let record := (rawAdults[index]?).getD Json.null
+    w5 && adult.wages > 0 && adult.pension > 0 && residentProfile c.raw && residentProfile record &&
+      boolField record "coEmployeeOldAgePensionCessationConfirmed"
   let servicePaid := c.adults.zipIdx.map fun (adult, index) =>
     serviceContributionsPaid adult ((rawAdults[index]?).getD Json.null)
   let totalServicePaid := sumInts servicePaid
@@ -272,7 +276,7 @@ def out (args : List String) (original : Canon) : Out :=
   let rentContext := { c with interest := c.interest - interestPaid }
   let ps := ((c.adults.zip originalPs).zip servicePaid).zipIdx.map fun (((a, p), paid), index) =>
     let personalHome := if homePayer == some index then homeInterest else 0 -- ET art. 119: «para cada contribuyente».
-    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid personalHome)
+    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid personalHome (employeePensionCeased a index))
     let assessed := applyCurrentRentalOffset c.year beforeRent (currentRentalOffset rentContext beforeRent)
     let revised := if !paidSelected then assessed else
       PaidPensionHealth.revise c minimumAnnual healthAssessment assessed
@@ -317,6 +321,8 @@ def out (args : List String) (original : Canon) : Out :=
       ["ET206(10): additional ET336(3) dependant deduction precedes the labour exemption; ET387/Law2411 child age19-25 requires declared qualified education, and over18 certified dependency requires its declared statutory facts. Existing highest-wage claimant retained; custody/support certification belongs to that claimant."] ++
       (if !oecd && pensionProfile && c.adults.any (fun a => a.pension > 0) then
         ["Pensioner contributions: declared ordinary resident contributory pension, twelve equal monthly mesadas; health under Law100 art204 par5 and MinSalud1271/2023 art1 item5, solidarity under Law100 art27(2)(d). Special/foreign regimes, additional or variable mesadas and below-minimum pension fractions require separate facts; existing annual rounding retained. Pension-income exclusion and payment proof require separate review."] else []) ++
+      (if c.adults.zipIdx.any (fun (adult, index) => employeePensionCeased adult index) then
+        ["Ley 100 arts. 17, 20, 27 and 204: coEmployeeOldAgePensionCessationConfirmed declares own ordinary old-age pension entitlement for all wage periods, regular private employment and no voluntary employee pension contribution. No wage pension contribution or surcharge on that pension base; wage health and separately applicable pensioner charges remain. Employer contributions require their own facts."] else []) ++
       (if !paidSelected then [] else PaidPensionHealth.notes c minimumAnnual healthAssessment) }
 
 private def landKey := "coTaxableFixedLandGain"

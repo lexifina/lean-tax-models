@@ -31,6 +31,18 @@ def riskInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   let adult ← (arrField g.household.raw "adults")[index]?
   (adult.getObjVal? "bgWorkAccidentBp").toOption
 
+def activityInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
+  guard (g.year == 2025 || g.year == 2026)
+  let adult ← (arrField g.household.raw "adults")[index]?
+  (adult.getObjVal? "bgEconomicActivityCode").toOption
+
+def isActivity71 (code : Lean.Json) : Bool := code == toJson (71 : Nat) || code == .str "71"
+
+def activity71Risk (year month : Nat) : Int :=
+  -- ЗБДОО чл. 14, прил. № 2/2А: „71 Архитектурни и инженерни дейности; технически изпитвания и анализи“:
+  -- 2025 „0,7“/„0,7“; 2026 „0,7“ до юли и „0.5“ от август.
+  if year == 2026 && month >= 7 then 50 else 70
+
 def declaredBp (raw : Lean.Json) : Option Int := do
   let rate ← raw.getInt?.toOption
   -- ЗБДОО 2025 и 2026, чл. 14, приложения № 2 и 2А: ТЗПБ „0,4“, „0,5“, „0,7“, „0,9“, „1,1“ на сто.
@@ -53,6 +65,22 @@ def declaredCharges (g : CanonGlobal) (index : Nat) (wages : Int) (insurable : I
   return [monthlyEmployerCharge index wages rate insurable
     s!"{basis}; ЗБДОО чл. 14, прил. № 2 и 2А: declared full-year ТЗПБ group {risk} bp, even monthly pay"]
 
+def activityCharges (g : CanonGlobal) (index : Nat) (wages ordinaryRate : Int)
+    (cap : Nat → Int) (basis : String) : Option (List Charge) := do
+  let code ← activityInput g index
+  if !isActivity71 code then
+    if (riskInput g index).isSome then none else return []
+  else
+    if let some raw := riskInput g index then
+      let some supplied := declaredBp raw | return []
+      if !(List.range 12).all (fun month => activity71Risk g.year month == supplied) then return []
+    let amounts := (BgTax.monthlyParts (wages * 100)).foldl (fun (totals : Int × Int) (month, pay) =>
+      let insured := min pay (cap month)
+      (totals.1 + insured, totals.2 + insured * (ordinaryRate - 40 + activity71Risk g.year month))) (0, 0)
+    return [charge .sscEmployer c0.name wages (fun _ => amounts.1 / 100)
+      (fun _ => c0.round.ofTicks (amounts.2 / 100)) (event := s!"adult {index + 1}")
+      (level := .social) (bearer := .employer) (statute := basis ++ "; ЗБДОО чл. 14, прил. № 2 и 2А: КИД 71")]
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -62,6 +90,8 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     let base := if june then BgTax.insurableYearJ g.year else BgTax.insurableYearY g.year
     let basis := if june then "ЗБДОО 2025 чл. 9: EUROMOD 30 June annualized" else
       "ЗБДОО 2025 чл. 9, т. 1 и 2, б. в: месечен максимум 3 750 лв. / 4 130 лв."
+    let cap := if june then BgTax.maxInsurableJ g.year else BgTax.maxInsurableY g.year
+    (activityCharges g i a.wages BgTax.erTotal cap basis).getD <|
     (declaredCharges g i a.wages base basis).getD <|
     if g.year == 2025 && args.contains "--statutory-social" then
       [monthlyEmployerCharge i a.wages BgTax.erTotal base
@@ -93,7 +123,7 @@ def notes : List String := ["BG 2200/3000: ЗБДОО 2025 (via the 1.x model)"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let employees := g.household.adults.zipIdx.filter fun (adult, _) => 0 < adult.wages
-  (if g.entity != .company && employees.any (fun (_, index) => (riskInput g index).isNone) then
+  (if g.entity != .company && employees.any (fun (_, index) => (riskInput g index).isNone && (activityInput g index).isNone) then
     if useJuneSnapshot args g then
       ["2200: EUROMOD 30 June household comparison assumes the 0,7 % work-accident group; use --statutory-social for the split-year ceiling and lowest-group rate"]
     else if g.year == 2025 || g.year == 2026 then
@@ -103,6 +133,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity != .company && employees.any (fun (_, index) =>
     ((riskInput g index).map fun raw => (declaredBp raw).isNone).getD false) then
     ["2200: invalid bgWorkAccidentBp; employer charge not computed for that employee (ЗБДОО чл. 14)"] else [])
+  ++ (if g.entity != .company && employees.any (fun (_, index) =>
+    (activityInput g index).any (fun code => !isActivity71 code) && (riskInput g index).isNone) then
+    ["2200: economic activity not covered by the dated tariff table; no employer charge for that employee"] else [])
+  ++ (if g.entity != .company && employees.any (fun (_, index) =>
+    (activityInput g index).any isActivity71 && ((riskInput g index).bind declaredBp).any
+      (fun supplied => (List.range 12).any (fun month => activity71Risk g.year month != supplied))) then
+    ["2200: declared full-year risk rate conflicts with the activity's dated rates; no employer charge for that employee"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 9161

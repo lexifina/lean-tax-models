@@ -26,6 +26,7 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     let base := BgTax26.insurableYearY 2026
     let basis := "ЗБДОО 2026 чл. 9, т. 1 и 2, б. в: месечен максимум 2 111,64 евро / 2 300 евро"
+    (activityCharges g i a.wages BgTax26.erTotal (BgTax26.maxInsurableY 2026) basis).getD <|
     (declaredCharges g i a.wages base basis).getD <|
     contribs26.map fun (_, _, st) => monthlyEmployerCharge i a.wages BgTax26.erTotal base st
 
