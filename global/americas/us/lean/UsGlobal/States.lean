@@ -1612,6 +1612,57 @@ def ctDeedCents (consideration : Int) : Int :=
     divR .halfUp (75 * min b 800000 + 125 * min (pos (b - 800000)) 1700000
       + 225 * pos (b - 2500000)) 100
 
+/-- Chicago Municipal Code 3-33-030(A),(F), enacted 2008-02-06 and SO2011-8885.
+Both 2025/2026: "$3.75 per $500.00 ... or fraction thereof"; the CTA portion
+"shall be paid by the transferor". Buyer incidence is confirmed by Chicago Finance,
+https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/real_property_transfertax.html,
+read 2026-11-28, SHA256 0338ba358933b748705d0cdb1a31db0585caf820f4f74daf86736f857e7bd9a7.
+Held enactments
+SHA256 e398295b6e338312a8a815bcedfd3b75ab1820d14b6d06f5447a37088b366fd2;
+il_chicago_management_2012_pdf.body SHA256
+eaef483ec8118b9df2e58d6a3435c4eb3bdd664b33fd8dd9b94dfa504537602b.
+Only an explicitly confirmed ordinary taxable cash purchase is priced. -/
+def chicagoPurchase (j : Json) : Bool :=
+  strField j "region" == "IL-CHICAGO"
+    && (["home","realEstate"] : List String).contains (strField j "kind")
+
+def chicagoPurchaseKnown (g : CanonGlobal) (j : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026)
+    && mdOnlyKeys g.raw ["id","year","country","entity","household","purchases"]
+    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && (state g == "IL" || state g == "")
+    && mdOnlyKeys j ["id","kind","region","price","date","usChicagoOrdinaryTaxableTransfer"]
+    && (j.getObjValD "usChicagoOrdinaryTaxableTransfer").compress == "true"
+    && jsonNonnegativeInt j "price"
+    && (strField j "date").length == 10
+    && (strField j "date").take 4 == toString g.year
+    && (arr ((hr g).getObjValD "adults")).all
+      (fun a => mdOnlyKeys a ["age"])
+
+/-- 3-33-030(A): 375 cents per whole or fractional $500 unit.
+The under-$500 transfer exemption is stated on the official Chicago Finance page. -/
+def chicagoCityCents (price : Int) : Int :=
+  if price < 500 then 0 else 375 * ((price + 499) / 500)
+
+def chicagoCityF : Family :=
+  { name := "4400 Chicago purchaser real property transfer city tax", covers := [.transactions],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+        if !chicagoPurchase j || !chicagoPurchaseKnown g j || intField j "price" < 500 then [] else
+          let base := intField j "price"
+          [charge .transactions "Chicago purchaser real property transfer city tax" base id
+            (fun b => divR .halfUp (chicagoCityCents b) 100)
+            (event := s!"purchase {i+1}") (level := .local)
+            (statute := s!"Chicago Municipal Code3-33-030(A);{g.year};Chicago municipality,Illinois;buyer City portion: $3.75 per $500 or fraction;confirmed ordinary taxable cash transfer;exact city tax {chicagoCityCents base} cents;integerUSD half-up display;CTA seller tax is separately unresolved")] }
+
+def chicagoCityNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+    if !chicagoPurchase j then [] else
+    if !chicagoPurchaseKnown g j then
+      [s!"4400 incomplete purchase {i+1}: Chicago real property transfer tax unresolved: require usChicagoOrdinaryTaxableTransfer=true confirming a completed ordinary taxable private cash conveyance with legally established full consideration and no exemption or relief,same-year date and supported household buyer scope. A missing charge does not establish zero liability. City purchaser and CTA transferor liabilities require separate incidence;exempt-transferor substitution and unpaid-tax joint liability under3-33-030(F) remain unresolved"]
+    else
+      [s!"4400 incomplete purchase {i+1}: Chicago City purchaser component is conditional on explicitly confirmed ordinary taxable transfer facts under3-33-030(A);exact tax {chicagoCityCents (intField j "price")} cents,integerUSD half-up display without a statutory whole-dollar settlement determination. The separate CTA portion under3-33-030(F),$1.50 per $500 or fraction,is normally paid by the transferor and is not assigned to this purchaser. Seller liability,exempt-transferor substitution,unpaid-tax joint liability,refund qualification,state and county transfer components remain unresolved"]
+
 def ctDeedF : Family :=
   { name := "4400 Connecticut residential conveyance state tax", covers := [.transactions],
     run := fun _ g _ =>
@@ -1731,7 +1782,7 @@ def dcTitleNotes (g : CanonGlobal) : List String :=
       dcTitleCandidate j && !dcTitleKnown j g.year))
     "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
 
-def families : List Family := [stateF, hartfordRealF, hartfordVehicleF, ctDeedF, flDeedF, dcTitleF] ++ DelawareTransfer.families
+def families : List Family := [stateF, hartfordRealF, hartfordVehicleF, ctDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -1775,7 +1826,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  mdInheritanceNotes g ++ msPitNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  mdInheritanceNotes g ++ msPitNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
