@@ -14,7 +14,7 @@ namespace CuGlobal.Y2026
 open TaxKernel TaxKernel.Global AmerCommon CuGlobal Lean
 
 def selfNote26 : String :=
-  "self-employed, artists and the other groups of Ley 181/2025 art. 49.1: the annual settlement scale for 2026 income (set by the following budget law) and quotas not modelled; wages: Resolution41/2023 III-VI monthly withholding (Ley181 art.51.1)"
+  "self-employment: this PIT line excludes the income; a separate global 1100 charge may apply under Ley 113 art. 26.1; see global unsupported messages for scope and uncomputed amounts"
 
 def out26 (c : Canon) : Out := withSelfNote selfNote26 (CuTax.out c)
 

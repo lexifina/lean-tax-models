@@ -22,7 +22,7 @@ def withSelfNote (s : String) (o : Out) : Out :=
   { o with unsupported := o.unsupported.map fun u => if u == selfNote1x then s else u }
 
 def selfNote25 : String :=
-  "self-employed, artists and the other groups of Ley 181/2025 art. 49.1 (trabajadores por cuenta propia): the 2025-income scale of art. 49.1 (5 % to 25 000 ... 50 % above 1 000 000 CUP) and quotas not modelled; wages: Ley 113 arts. 22, 26 (art. 51.1)"
+  "self-employment: this PIT line excludes the income; a separate global 1100 charge may apply under Ley 181/2025 art. 49.1; see global unsupported messages for scope and uncomputed amounts"
 
 def out25 (c : Canon) : Out := withSelfNote selfNote25 (CuTax.out c)
 
