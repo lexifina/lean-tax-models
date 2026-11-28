@@ -35,6 +35,34 @@ securities proceeds for the tax period, not a per-disposal gain test. -/
 def securityProceedsFor (ds : List Disposal) (person : Nat) : Int :=
   isum ((ds.filter fun d => isSecurity d && d.person == person).map (fun d => pos d.proceeds))
 
+private def securityDay? (text : String) : Option Nat := do
+  let key ← dateKey? text
+  let year := key / 10000
+  let month := key / 100 % 100
+  let days := if month == 2 then (if isLeapYear year then 29 else 28)
+              else if [4, 6, 9, 11].contains month then 30 else 31
+  guard (year > 0 && key % 100 ≤ days)
+  return key
+
+private def pastSecurityAnniversary (g : CanonGlobal) (facts : Lean.Json) : Bool := Id.run do
+  let some bought := securityDay? (strField facts "acquired" (strField facts "acquisitionDate")) | return false
+  let some sold := securityDay? (strField facts "date" (strField g.raw "date")) | return false
+  return sold > bought + 30000  -- §4(1)(u): „přesáhne-li … dobu 3 let“, not on the anniversary.
+
+private def securityCapUnpriced (g : CanonGlobal) : Bool := Id.run do
+  if natField g.raw "year" g.household.year != 2025 then return false
+  let sales := g.disposals.zip (arrField g.raw "disposals").toList
+  let eligible := sales.filter fun (sale, facts) => isSecurity sale && !boolField facts "czSecurityBusinessExclusion" &&
+    (pastSecurityAnniversary g facts || p10czSec.gainRule.exempt sale)
+  return eligible.any fun (sale, _) => Id.run do
+    if securityProceedsFor g.disposals sale.person ≤ 100000 then return false
+    let potential := sales.filter fun (other, facts) => other.person == sale.person &&
+      ((isSecurity other && !boolField facts "czSecurityBusinessExclusion" &&
+        (pastSecurityAnniversary g facts || p10czSec.gainRule.exempt other)) ||
+        [.unlistedShares, .business, .other].contains other.kind)
+    -- §4(3), 2025: „přesahuje 40 000 000 Kč“; mixed legacy gains do not give gross proceeds.
+    return g.household.capitalGains > 0 || isum (potential.map fun (other, _) => pos other.proceeds) > 40000000
+
 /-- ZDP § 4 odst. 1 písm. t), u), 2025 and 2026: private securities disposals.
 `disposals[].czSecurityBusinessExclusion` states that the security is business property,
 or falls within the statutory period after cessation of the relevant independent activity.
@@ -49,6 +77,8 @@ def applySecurityProceedsExemption (g : CanonGlobal) : CanonGlobal :=
       if boolField facts "incomeTaxExempt" then { d with proceeds := 0, cost := 0, costs := 0 }
       else if isSecurity d && boolField facts "czSecurityBusinessExclusion" then { d with heldMonths := 0 }
       else if isSecurity d && securityProceedsFor g.disposals d.person ≤ 100000 then
+        { d with proceeds := 0, cost := 0, costs := 0 }
+      else if isSecurity d && pastSecurityAnniversary g facts then
         { d with proceeds := 0, cost := 0, costs := 0 }
       else d }
 
@@ -93,6 +123,7 @@ def notes : List String := ["CZ 1100 gains stacked on the 1.x PIT, (kernel 2.5.0
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (disposalSlices base p10czStack args g).flatMap (·.unknown)
+  ++ (if securityCapUnpriced g then ["1100 securities: the 2025 §4(3) annual exemption limit requires a proportional assessment across qualifying gross proceeds; any taxable portion above the limit is not included"] else [])
   ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then ["1100 gains: unlisted shares (an s.r.o. share is not a security: 5-year test of § 4 odst. 1 písm. r)) are not modelled (incomplete)"] else [])
 
 #guard p10czStack.length == 2

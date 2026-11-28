@@ -66,13 +66,14 @@ structure PersonCalc where
   deriving Repr, Inhabited
 
 def calcPerson (p : PersonIn) (seRate : Int := freelanceExpenseRate) (y : Nat := 2025) (es : Bool := false)
-    (em : Bool := false) (rentHealth : Int := 0) : PersonCalc :=
+    (em : Bool := false) (rentHealth : Int := 0) (lossMinimum : Int := 0) : PersonCalc :=
   let ee := if em then eeContribJ y p.pre1960 p.wages else if es then eeContribE y p.pre1960 p.wages else
     -- Y2026: 2026 takes the year's (EUR) ceilings
     if y ≥ 2025 ∧ y ≠ 2026 then eeContrib p.pre1960 p.wages else eeContribY y p.pre1960 p.wages
   let empBase := pos (p.wages - ee)
   let seTaxable := pos p.selfEmployment - pctOf seRate (pos p.selfEmployment)
   let base := if p.pension > 0 then 0 else
+    if p.selfEmployment ≤ 0 then lossMinimum else -- КСО чл. 6, ал. 8–9
     if em then seBaseJ y seTaxable (insurableYearJ y p.wages) else
     if es then seBaseE y seTaxable (insurableYearE y p.wages) else
     -- Y2026: 2026 takes the year's (EUR) minimum and ceiling

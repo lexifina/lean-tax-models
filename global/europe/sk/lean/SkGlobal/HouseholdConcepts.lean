@@ -478,8 +478,15 @@ def skRules (limit : Int) : List Rule := [
     statute := "ZDP § 33a ods. 1 a 3 (50 % zaplatených úrokov, najviac 1 200 EUR ročne, pre daňovníka do 35 rokov s príjmom do 1,6-násobku priemernej mzdy: 27 456 EUR v 2025, 29 261 EUR v 2026)",
     taxable := fun h _ => let a := (arr h "adults").getD 0 Json.null;
       -- ZDP595/2003 §33a(1)(a), official2025/2026: "najmenej 18 rokov a najviac 35 rokov ku dňu podania žiadosti o tento úver".
-      -- A current age below18 cannot meet18atapplication; actual application date/age and other loan conditions remain outside this focused guard.
-      if 18 ≤ num a "age" && num a "age" ≤ 35 && skInc h ≤ limit then num h "homeLoanInterest" else 0,
+      let declaredAge := has a "skHomeLoanApplicationAge"
+      let applicationAge := if declaredAge then num a "skHomeLoanApplicationAge" else num a "age"
+      -- With a declared application age, the input confirms §33a(1)(b),(4)-(7):
+      -- qualifying domestic permanent residence, lender evidence, income at contracting,
+      -- borrower conditions and eligibility for the full current year within five years.
+      -- Partial first/final years require a separate proportional-cap representation.
+      let eligibleLoan := if declaredAge then flag h "skHomeLoanQualifyingLoan" else skInc h ≤ limit
+      if 18 ≤ applicationAge && applicationAge ≤ 35 && applicationAge ≤ num a "age" && eligibleLoan
+      then num h "homeLoanInterest" else 0,
     acts := [.credit "Daňový bonus na zaplatené úroky" 5000 1200 true] },
   { key := "childInvestmentIncome", who := .child, name := "Daň z úrokov dieťaťa",
     statute := "ZDP § 2, § 43 ods. 1 písm. b) (zrážková daň 19 % z úrokov)",

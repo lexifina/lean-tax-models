@@ -90,6 +90,22 @@ def professionalProfit (net : Int) (year : Nat) (losses : Array Lean.Json) : Int
     if 0 < age && age ≤ 3 then balance + pos (intField entry "amount") else balance) (0 : Int)
   pos (net - carried)
 
+/-- CGI art. 259(2): a resident's net gain on a personal sale of shares to a third party during the
+life of the company is taxed « au taux de 25% pour le tiers de son montant » under the family test,
+or « au même taux pour la moitié de leur montant » otherwise. The family must have held management
+office and its joint profit rights must have « dépassé ensemble 25% » within the last five years.
+The condition does not apply to annually taxed partners of a société de personnes. The household
+default is an ordinary personal domestic share; the amount is the statutory net gain, not proceeds.
+Unlisted property-rich company shares (art. 259(3)) and other gain kinds are not assessed here. -/
+def personalShareGainTax (c : Canon) : Option Int :=
+  let kind := (c.str? "snCapitalGainKind").getD "personalShares"
+  let shareBp := intField c.raw "snFamilyPeakProfitShareBp5y"
+  if (kind != "personalShares" && kind != "annuallyTaxedPartnershipShares") || shareBp < 0 || shareBp > BP then none
+  else
+    let familyTest := boolField c.raw "snFamilyManagement5y" false && shareBp > 2500
+    let divisor : Int := if familyTest || kind == "annuallyTaxedPartnershipShares" then 3 else 2
+    some (divR .down (pos c.capitalGains * 2500) (BP * divisor))
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let rentalElect := (c.str? "snRental").getD "ir"
@@ -128,6 +144,7 @@ def out (c : Canon) : Out :=
   let taxable := sumInts (taxes.map (·.2))
   let divT := divR .down (pos c.dividends * dividendRate) BP
   let intT := divR .down (pos c.interest * bankInterestRate) BP
+  let shareTax := personalShareGainTax c
   let cgfT := if useCgf then cgf c.rentalIncome else 0
   -- TRIMF: each beneficiary of wages or pensions; a married earner also pays it for a spouse without income (art. 276)
   let trimfs := people.map fun p =>
@@ -139,7 +156,7 @@ def out (c : Canon) : Out :=
     [if c.adults.any (·.wages > 0) then
        "employeeSocial: employee IPRES and IPM contributions are not computed; amounts due are not deducted from net pay"
      else "employeeSocial: employee IPRES and IPM contributions are not computed"] ++
-    (if c.capitalGains != 0 then ["capitalGains: plus-values on securities (art. 173 2., 25 % or declared) not modelled"] else []) ++
+    (if c.capitalGains != 0 && shareTax.isNone then ["capitalGains: gain kind or family profit share outside the modelled personal-share scope; business assets, unlisted property-rich company shares (CGI art. 259(3)) and other disposals need their own treatment"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: net BNC/BIC result before prior losses. snOrdinaryProfessionalLosses on each adult records remaining ordinary same-activity losses by year and amount. No automatic prior-year ledger or deferred depreciation; CGU, réel simplifié (art. 172) and patente not modelled"] else []) ++
     (if kids > 0 then ["children: counted minors are assumed to have no distinct income (CGI art. 177)"] else []) ++
     (if kids > 0 && n == 2 then ["children: where snDependentAdult1 or snDependentAdult2 is unspecified, dependency defaults to both spouses or to the first unmarried taxpayer (CGI arts. 174 and 177)"] else []) ++
@@ -147,10 +164,10 @@ def out (c : Canon) : Out :=
        ["children aged 18-24: not counted; eligibility through studies or infirmity is not recorded (CGI art. 177)"] else []) ++
     (if c.children.any (fun child => child.age ≥ 25) then
        ["children aged 25 or over: not counted; eligibility through infirmity is not recorded (CGI art. 177)"] else [])
-  Out.make c "SN" "XOF" (ir + divT + intT + cgfT) (localIncomeTax := trimfT)
+  Out.make c "SN" "XOF" (ir + divT + intT + shareTax.getD 0 + cgfT) (localIncomeTax := trimfT)
     (detail := newLosses ++ [Out.d "irBareme" ir, Out.d "taxableIncome" taxable, Out.d "dividendTax" divT,
-                Out.d "interestTax" intT, Out.d "cgf" cgfT, Out.d "trimf" trimfT,
-                Out.dStr "note" "CGI 2012-31 (DGID edition Jan. 2025): wages less 30 % (cap 900 000), barème art. 173 on income rounded to 1 000, family reduction art. 174 by parts; TRIMF art. 282 as local tax; dividends 10 % and bank interest 8 % final"])
+                Out.d "interestTax" intT, Out.d "capitalGainTax" (shareTax.getD 0), Out.d "cgf" cgfT, Out.d "trimf" trimfT,
+                Out.dStr "note" "CGI 2012-31 (DGID edition Jan. 2025): wages less 30 % (cap 900 000), barème art. 173 on income rounded to 1 000, family reduction art. 174 by parts; TRIMF art. 282 as local tax; dividends 10 % and bank interest 8 % final. Household capitalGains defaults to the net gain on ordinary personally held domestic shares (art. 259(2))."])
     (unsupported := unsup)
 
 def country : Country :=

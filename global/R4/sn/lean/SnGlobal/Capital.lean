@@ -20,6 +20,7 @@ def intWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes :=
 #guard ((intWht.run [] intWhtT []).map (·.due)) == [80000]
 
 def capitalNotes (g : CanonGlobal) : List String :=
-  (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["CGI art. 173-2: household interest taken as bank-deposit interest (8 %); other claims 16 %, bonds 13 % (6 % for 5-year Senegalese bonds), bons de caisse 20 %"] else []) ++ (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["1100 Plus-values (valeurs mobilières, immeubles): not modelled (gains are taxed at 25 % only when realised through a Senegalese intermediary, otherwise declared in the progressive IR (stacking through the 1.x model not done); real-estate gains art. 156 not read)"] else [])
+  (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["CGI art. 173-2: household interest taken as bank-deposit interest (8 %); other claims 16 %, bonds 13 % (6 % for 5-year Senegalese bonds), bons de caisse 20 %"] else []) ++
+  (if !g.disposals.isEmpty then ["CGI arts. 173(2), 259(2)-(3): household capitalGains takes an already determined personal-share gain. Structured disposal proceeds do not determine that gain or a separate withholding here; unlisted property-rich company shares are outside this rule."] else [])
 
 end SnGlobal

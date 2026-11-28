@@ -276,7 +276,9 @@ def twoSelfEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let adultRaws := (arrField c.raw "adults").toList
   g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 2 &&
-  c.adults.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0) &&
+  -- Ley113 art.18(f): only classified social-security pensions are exempt.
+  c.adults.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension >= 0) &&
+  (!(c.adults.any fun a => a.pension != 0) || c.str? "cuPensionSource" == some "socialSecurity") &&
   c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
   g.incomes.isEmpty && g.disposals.isEmpty && privateGiftOnly g &&
@@ -284,6 +286,7 @@ def twoSelfEligible (g : CanonGlobal) : Bool :=
     absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
     absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
     absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
+    absentOrAllowed j "cuPensionSource" ["", "socialSecurity"] &&
     absentOrAllowed j "currency" ["", "CUP"] &&
     ["cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
      "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid"].all (absentOrZero j))

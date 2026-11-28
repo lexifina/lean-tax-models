@@ -68,9 +68,21 @@ def diagnostics (g : CanonGlobal) : List String :=
       !facts.any (fun k => boolField (g.raw.getObjValD "company") k false) then [] else
   ["Exchange share-sale income: only a complete verified actual domestic-exchange non-founder sale by an ordinary resident company with fiscal proceeds/basis/expenses, ordinary final liability, no prior final charge and matching canonical fiscal separation receives this assessment. The final charge uses gross proceeds, including a sale at a loss. Founders, foreign/treaty/special cases, mixed records, unverified exchange facts and incomplete fiscal accounts require separate treatment; ordinary company income and other charges are preserved."]
 
+/-- A qualified company sale receives one final assessment. The general share
+family can also emit a PIT-coded charge for a company; replace that charge
+within this verified scope before adding the corporate assessment. PP41/1994
+art1(1), PP14/1997 artI(1), PMK81/2024 art244 impose one 0.1% gross tax. -/
+def wrapExistingFamily (f : Family) : Family :=
+  { f with run := fun args g previous =>
+      let charges := f.run args g previous
+      let price := proceeds g
+      if price == 0 || f.name != "1100 PPh final penjualan saham di bursa (0.1 %)" then charges else
+        charges.filter (fun c => !(c.oecd == .pit && c.event == "disposal 1" &&
+          c.tax == "PPh final penjualan saham di bursa (0.1 %)" && c.base == price)) }
+
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
-    families := m.families ++ [family]
+    families := m.families.map wrapExistingFamily ++ [family]
     unsupported := fun args g => m.unsupported args g ++ diagnostics g }
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
