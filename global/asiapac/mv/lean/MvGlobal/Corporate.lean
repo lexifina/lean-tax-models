@@ -32,12 +32,39 @@ def bankScopeNotes (facts : CanonGlobal) : List String :=
     ["Company income tax not computed: 'bank' does not establish Law 24/2010 licence status; specify maldivesLicensedBank for a licensed bank"]
   else []
 
+/-- Income Tax Act s. 71(b), (f)(2), national rule in 2025 and 2026.
+Held official Dhivehi consolidations 1313 (2021-07-20) and 1326 (2026-08-31),
+https://mvlaw.gov.mv/en/legislations/294/consolidations/1313 (also /1326).
+Section 71 is identical in both; source hashes are in ownmv/FIXES.md.
+Interest expense is the financing cost already deducted in profit and admissible
+under s. 22; ebitda is tax-EBITDA before s. 33 losses, as defined in s. 71(f)(5).
+The s. 71(a) exclusions are statutory classifications, not turnover proxies. -/
+private def interestAdjustment (facts : CanonGlobal) : Int :=
+  let company := (facts.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let exempt := licensedBank (companySectors facts) ||
+    boolField company "maldivesLicensedFinancialInstitution" ||
+    boolField company "maldivesSmeClassified" ||
+    boolField company "maldivesGovernmentMajorityOwned"
+  if exempt || (facts.year != 2025 && facts.year != 2026) then 0 else
+  let expense := pos (intField company "interestExpense")
+  -- s. 71(b): interest to a Law 24/2010 bank or a Law 6/81 licensed
+  -- insurance, finance-leasing or housing-finance institution is excluded.
+  let excluded := min expense (pos (intField company "interestToLicensedBankOrEligibleNBFI"))
+  let subject := expense - excluded
+  -- s. 71(f)(2): «ޓެކްސް-އެބިޓްޑާ ގެ %30 (ތިރީސް އިންސައްތަ)».
+  let earnings := intField company "ebitda" (facts.company.profit + expense)
+  let capacity := pos earnings * 30 / 100
+  pos (subject - capacity)
+
 private def incomeTaxCharges (facts : CanonGlobal) : List Charge :=
   let sectors := companySectors facts
+  let adjustment := interestAdjustment facts
+  let company := { facts.company with profit := facts.company.profit + adjustment }
   if licensedBank sectors then
     [bankCit.citCharge facts.company "Income Tax Act (Law 25/2019) s. 8 (a)–(b): %25 (ފަންސަވީސް އިންސައްތަ) on taxable income (Law 24/2010 licence)"]
   else if unclassifiedBank sectors then []
-  else [cit.citCharge facts.company citStatute]
+  else [cit.citCharge company (citStatute ++
+    (if adjustment == 0 then "" else "; Income Tax Act s. 71(b), (f)(2): interest above 30% of tax-EBITDA added back"))]
 
 def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [

@@ -23,7 +23,7 @@
 "currency": "AFN",
 "exe": "global/asiapac/af/lean/.lake/build/bin/afglobal",
 "fx": 70.0,
-"mtime": 1795742859,
+"mtime": 1795855751,
 "years": [
 2025,
 2026
@@ -53,7 +53,7 @@
 "currency": "AMD",
 "exe": "global/R5/am/lean/.lake/build/bin/amglobal",
 "fx": 390.0,
-"mtime": 1795855720,
+"mtime": 1795744094,
 "years": [
 2025,
 2026
@@ -1934,7 +1934,7 @@
 "currency": "UZS",
 "exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
 "fx": 12700.0,
-"mtime": 1795765301,
+"mtime": 1795855790,
 "years": [
 2025,
 2026

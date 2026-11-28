@@ -28,7 +28,10 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Tax Code art. 381 (12 %; dividends and interest 5 %): no 2025-26 amendment note in the lex.uz text in force",
+    -- Art. 385(3)(1), ZRU-1108: "chiqarilish sanasi — 2026-yil 1-yanvar".
+    -- Set the rule year even when nested household input omits its own year.
+    pit := .line (fun _ c => (UzTax.out { c with year := 2026 }).toJson)
+      "Tax Code arts. 381, 385(3)(1), 394; ZRU-1108 removes the individual-entrepreneur annual-declaration category from 2026-01-01",
     families := familyYear,
     absent := [{ oecd := .payroll, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" },
                { oecd := .wealth, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" },
