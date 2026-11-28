@@ -211,15 +211,30 @@ Canonical rentalIncome uses the model's net default; annualRentalIncome handles
 an explicitly classified scalar gross receipt. Ordinary incomes[kind=rent] stay
 net. Do not duplicate the same receipt in these fields and recipient records. Incomplete qualifying facts leave the record at gross,
 with rental adjustments still identified as unsupported in the output. -/
-def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
+/- ITA331: "প্রদেয় অর্থ বা প্রত্যর্পণের পরিমাণ নির্ধারণে" rounds the amount
+payable/refundable, not an intermediate income allowance. Internal units of
+1/1200 Taka retain thirds and quarters of paisa; numeric gross receipts retain
+their fractions. Source28Nov2026, same rule as authentic English16Oct2025:
+https://bdlaws.minlaw.gov.bd/act-1429/section-52275.html, SHA256
+b320044314c229ac4b2718c60624d306f3118c7739f83001fcd3f6659a54c499.
+Applies to both income-year keys2025/2026; no amendment footnote on current331. -/
+def grossRentalUnits (r : Lean.Json) : Int :=
+  match r.getObjVal? "grossRent" with
+  | .ok (.num n) => pos (divR .halfUp (1200 * n.mantissa) ((10 : Int) ^ n.exponent))
+  | _ => 1200 * pos (intField r "grossRent" 0)
+
+def receivedResidentialRentUnits (c : Canon) (i : Nat) : Int :=
   sumInts ((arrField c.raw "bdResidentialLettings").toList.map fun r =>
-    let gross := pos (intField r "grossRent" 0)
+    let gross := grossRentalUnits r
     if (intField r "person" 0).toNat != i then 0 else
     if ["owned", "fullYear"].all (fun k => boolField r k false) &&
-        boolField r "fullyLet" true && -- ITA38(1)(f): a stated partial letting requires apportionment.
+        boolField r "fullyLet" true && -- ITA38(1)(f): stated partial letting requires apportionment.
         boolField r "allowanceFullySpent" true then -- ITA39(1): claimed-unspent is the trigger.
-      divR .halfUp (3 * gross) 4 -- s38(1)(e): statutory25% allowance; no stated unspent claim.
+      (3 * gross) / 4 -- s38(1)(e): preserve the statutory25% allowance fraction.
     else gross)
+
+def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
+  divR .halfUp (receivedResidentialRentUnits c i) 1200
 
 /-- ITA2023 s38(1)(e): "অবাণিজ্যিক উদ্দেশ্যে ব্যবহৃত গৃহসম্পত্তি
 ২৫ % (পঁচিশ শতাংশ)"; original source, hash and both-year scope above.
@@ -232,6 +247,25 @@ def annualRentalIncome (c : Canon) : Int :=
       c.str? "bdRentalIncomeBasis" == some "grossOwnedResidentialFullYear" then
     divR .halfUp (3 * c.rentalIncome) 4 -- ITA38(1)(e): statutory25% rental allowance.
   else c.rentalIncome
+
+/-- SixthScheduleI(27): "আয়ের এক-তৃতীয়াংশ বা ৫ (পাঁচ) লক্ষ টাকা যাহা কম".
+Keep the one-third employment allowance and s38 rental allowance fractional
+until tax is payable under s331. Other canonical income amounts remain in Taka. -/
+def regularIncomeUnits (c : Canon) (i : Nat) (sal selfEmployment other : Int) : Int :=
+  let salary := pos (1200 * sal - min (400 * pos sal) (1200 * 500000))
+  let scalarAdjustment :=
+    if c.adults.length == 1 && c.rentalIncome >= 0 &&
+        c.str? "bdRentalIncomeBasis" == some "grossOwnedResidentialFullYear" then
+      900 * c.rentalIncome - 1200 * annualRentalIncome c
+    else 0
+  salary + 1200 * (pos selfEmployment + other + receivedGiftIncome c i) +
+    scalarAdjustment + receivedResidentialRentUnits c i
+
+/-- ITA78: compare its three rebate limits before the final s331 rounding.
+The existing year-specific investment rate and ceiling are supplied by caller. -/
+def rebateTicks (incomeUnits investment investmentBp ceiling : Int) : Int :=
+  min (min (300 * pos incomeUnits) (1200 * investmentBp * pos investment))
+    (1200 * BP * ceiling)
 
 /-- ITA2023 SeventhSchedule1(b), national, income years2025-26/2026-27:
 "তালিকাভুক্ত কোম্পানির সিকিউরিটিজ লেনদেন হইতে অর্জিত মূলধনি আয়ের উপর
@@ -293,16 +327,21 @@ def person (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) :
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other +
-    receivedGiftIncome c i + receivedResidentialRent c i -- ITA2023 ss66(d),38(1)(e),39(1)
+  let regularUnits := regularIncomeUnits c i sal a.selfEmployment other
+  let regularTi := divR .halfUp regularUnits 1200 -- display only; no intermediate tax-base rounding.
   let dividend := pos dividend
   let listedGain := taxableListedGain c i -- SeventhSchedule1(b), SixthScheduleI(36).
-  let ti := regularTi + dividend + listedGain
-  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP +
-    divR .halfUp (1500 * listedGain) BP -- SeventhSchedule1(b)/2(a): ১৫% each.
-  let reb := min t (rebate regularTi investment) -- ITA2023s78: reduced-rate income excluded
-  let afterReb := t - reb
-  let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
+  let tiUnits := regularUnits + 1200 * (dividend + listedGain)
+  let ti := divR .halfUp tiUnits 1200
+  let taxTicks := ((schedFor lim).mapLo (fun x => 1200 * x)).ticks regularUnits +
+    1200 * 1500 * (dividend + listedGain) -- SeventhSchedule1(b)/2(a): ১৫% each.
+  let deductionTicks := min taxTicks (rebateTicks regularUnits investment 1500 1000000)
+  let afterRebTicks := taxTicks - deductionTicks
+  let dueTicks := if tiUnits > 1200 * lim then
+    max afterRebTicks (1200 * BP * minTax (flagB "bdNewTaxpayer")) else afterRebTicks
+  let t := divR .halfUp taxTicks (1200 * BP)
+  let reb := divR .halfUp deductionTicks (1200 * BP)
+  let tax := divR .halfUp dueTicks (1200 * BP) -- ITA331: round final amount payable.
   let nw := if i = 0 then (c.int? "bdNetWealth").getD 0 else (c.int? "bdNetWealth2").getD 0
   let cars := surchargeCars c i
   let sur := divR .halfUp (surchargeRate nw cars (surchargeBigHouse c i) * t) BP
@@ -323,6 +362,7 @@ def compute (c : Canon) : Out :=
     (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
       "owned full-year bdResidentialLettings use the ordinary s38(1)(e) allowance when fullyLet and allowanceFullySpent are absent; fullyLet=false or allowanceFullySpent=false requires partial-property or unspent-claim amounts and remains unsupported at gross",
       "rentalIncome defaults to net; bdRentalIncomeBasis=grossOwnedResidentialFullYear states one adult's owned ordinary full-year noncommercial gross rent with no unspent claim and applies s38(1)(e)25%; other scalar gross scopes remain unsupported",
+      "ITA331 rounds final annual tax payable; employment and numeric gross-rental allowance fractions are retained through the calculation; displayed components are rounded separately",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)

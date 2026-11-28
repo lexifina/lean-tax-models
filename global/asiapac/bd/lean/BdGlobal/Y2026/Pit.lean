@@ -31,16 +31,21 @@ def person26 (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int)
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other +
-    receivedGiftIncome c i + receivedResidentialRent c i -- ITA2023 ss66(d),38(1)(e),39(1)
+  let regularUnits := regularIncomeUnits c i sal a.selfEmployment other
+  let regularTi := divR .halfUp regularUnits 1200 -- display only; no intermediate tax-base rounding.
   let dividend := pos dividend
   let listedGain := taxableListedGain c i -- SeventhSchedule1(b), SixthScheduleI(36).
-  let ti := regularTi + dividend + listedGain
-  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP +
-    divR .halfUp (1500 * listedGain) BP -- SeventhSchedule1(b)/2(a): ১৫% each.
-  let reb := min t (rebate26 regularTi investment) -- ITA2023s78: reduced-rate income excluded
-  let afterReb := t - reb
-  let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
+  let tiUnits := regularUnits + 1200 * (dividend + listedGain)
+  let ti := divR .halfUp tiUnits 1200
+  let taxTicks := ((schedFor lim).mapLo (fun x => 1200 * x)).ticks regularUnits +
+    1200 * 1500 * (dividend + listedGain) -- SeventhSchedule1(b)/2(a): ১৫% each.
+  let deductionTicks := min taxTicks (rebateTicks regularUnits investment 1000 750000)
+  let afterRebTicks := taxTicks - deductionTicks
+  let dueTicks := if tiUnits > 1200 * lim then
+    max afterRebTicks (1200 * BP * minTax (flagB "bdNewTaxpayer")) else afterRebTicks
+  let t := divR .halfUp taxTicks (1200 * BP)
+  let reb := divR .halfUp deductionTicks (1200 * BP)
+  let tax := divR .halfUp dueTicks (1200 * BP) -- ITA331: round final amount payable.
   let nw := if i = 0 then (c.int? "bdNetWealth").getD 0 else (c.int? "bdNetWealth2").getD 0
   let cars := surchargeCars c i
   let sur := divR .halfUp (surchargeRate nw cars (surchargeBigHouse c i) * t) BP
@@ -61,6 +66,7 @@ def compute26 (c : Canon) : Out :=
     (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax refunds or final liability under FA2026 s. 91 / ITA s. 163 are not modelled",
       "owned full-year bdResidentialLettings use the ordinary s38(1)(e) allowance when fullyLet and allowanceFullySpent are absent; fullyLet=false or allowanceFullySpent=false requires partial-property or unspent-claim amounts and remains unsupported at gross",
       "rentalIncome defaults to net; bdRentalIncomeBasis=grossOwnedResidentialFullYear states one adult's owned ordinary full-year noncommercial gross rent with no unspent claim and applies s38(1)(e)25%; other scalar gross scopes remain unsupported",
+      "ITA331 rounds final annual tax payable; employment and numeric gross-rental allowance fractions are retained through the calculation; displayed components are rounded separately",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)
