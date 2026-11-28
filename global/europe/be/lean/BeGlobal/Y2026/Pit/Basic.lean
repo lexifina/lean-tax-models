@@ -702,7 +702,18 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- SHA256 be6b125d65055b335eeca05e7714e6c08fcf3de83e2f6cc68f899efb4b9e8277.
   let purePension := (ads.length == 1 || joint?) &&
     (ads.filter (fun a => a.pension > 0)).length == 1 &&
-    ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
+    -- CIR92 art. 147 al. 1, 1° (income 2025/2026): «lorsque le revenu net
+    -- se compose exclusivement de pensions». Dependent children do not
+    -- remove a single taxpayer's pension reduction. Art. 153 caps it at
+    -- the tax after arts. 130-145, including dependent-child allowances.
+    -- Fisconet art147 historical versions AI2023 and AI2027, updated 06-08-2026:
+    -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/3be0dbf1-e10f-479b-a336-078292dcbc0e
+    -- SHA256 a6ab64292cde72b4f93b357159dc768fa5e1fdc7b0de6adc8996a73ee44ba9d0.
+    -- Art153 (L08.05.2014, MB28.05.2014), updated 03-08-2023:
+    -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/b067344a-71f6-4619-83b6-2a1a148d4003
+    -- SHA256 45bf4955432e01659d46e74b7299272d0805876bf28e668219bd3ad157b07860.
+    ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) &&
+    (ads.length == 1 || nK == 0) &&
     -- CIR92 art. 147 al. 1, 1°: «lorsque le revenu net se compose
     -- exclusivement de pensions» for the progressive pension principal.
     -- A CIR92 art. 90 al. 1, 9° c) financial gain is separately assessed

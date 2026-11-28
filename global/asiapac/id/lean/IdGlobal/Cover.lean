@@ -26,13 +26,14 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
-  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+/-- Keep noncash employment benefits out of BPJS Upah (PP 44/2015 Pasal 1(9):
+"dinyatakan dalam bentuk uang") while adding them to taxable gross (PMK 168/2023 Pasal 5(1)). -/
+def withTaxableBenefit (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "idCoverBenefitsInKind" (toJson (intField a "idCoverBenefitsInKind" + d)))) else c.raw }
 def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
-  let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
+  let c' := adds.foldl (fun c (i, d) => withTaxableBenefit c i d) g.household
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
 def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
 def isCit (f : Family) : Bool := f.covers.any (· == .cit)

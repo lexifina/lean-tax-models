@@ -57,10 +57,11 @@ def companySocialTax26 (g : CanonGlobal) : List Charge :=
     let employees := g.company.employees
     let opv := KzGlobal.Social.companyEmployeeOpvAnnual monthly (50 * 85000) employees
     let vosms := KzGlobal.Social.companyEmployeeVosmsAnnual monthly (20 * 85000) employees
-    let objectBase := max (pos (annualPay - opv - vosms)) (12 * 14 * 4325)
+    -- TC2025 art.556(1)(1),(3): “по доходам работника”; “14-кратного” monthly base for each worker.
+    let objectBase := max (pos (annualPay - opv - vosms)) (12 * 14 * 4325 * Int.ofNat employees)
     [charge .payroll "Социальный налог (6 %)" annualPay (fun _ => objectBase)
       (fun b => divR .down (600 * b) BP) (event := "company payroll") (level := .central)
-      (bearer := .employer) (statute := "Tax Code 2025 arts. 556(1)-(3), 557(1), 558(1); 2026 rate 6 %, OPV/VOSMS exclusions, one 14-MRP payer floor, no social-contribution offset")]
+      (bearer := .employer) (statute := "Tax Code 2025 arts. 556(1)-(3), 557(1), 558(1); 2026 rate 6 %, OPV/VOSMS exclusions, 14-MRP floor per worker per month, no social-contribution offset")]
 
 /-- 2026 Social Code art. 245(1): the base is income “минус обязательные пенсионные взносы”; the 1-MZP floor and “7-кратный минимальный размер заработной платы” ceiling remain. Budget Law 239-VIII art. 7: “минимальный размер заработной платы – 85 000 тенге”. -/
 def householdSocialFundBase26 (annualWage : Int) : Int :=
