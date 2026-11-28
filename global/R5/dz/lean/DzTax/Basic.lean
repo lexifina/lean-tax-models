@@ -54,15 +54,25 @@ def afterFirst (r : Int) : Int :=
   let t := monthly.tax Rule.unitDown (pos r)
   pos (t - clamp 1000 1500 (t * 40 / 100))
 
+/-- CIDTA art. 104 II.3.a: « calculée par mensualisation des revenus »; apply both
+    abatements to equal monthly pay before reporting the monthly amount in whole DA. -/
+private def supplementaryWageMonth (annual : Int) : Int :=
+  let annualTicks := sched.ticks annual
+  let scale := 12 * BP * 100
+  let first := annualTicks * 100 - clamp (1000 * scale) (1500 * scale) (annualTicks * 40)
+  pos ((first * 137 * 8 - 27925 * 51 * scale) / (51 * 8 * scale))
+
 /-- Art. 104 II.3.a: monthly IRG on salaries (`retired` = retired worker of the general scheme). -/
 def monthlyIRG (retired : Bool) (r : Int) : Int :=
   let t1 := afterFirst r
   if r ≤ 30000 then 0
-  else if !retired && r < 35000 then pos ((t1 * 137 * 8 - 27925 * 51) / (51 * 8))
+  else if !retired && r < 35000 then supplementaryWageMonth (12 * r)
   else if retired && r < 42500 then pos ((t1 * 93 * 41 - 81213 * 61) / (61 * 41))
   else t1
 
-def wageIRG (annual : Int) : Int := perPeriod 12 (monthlyIRG false) (pos annual)
+def wageIRG (annual : Int) : Int :=
+  if 12 * 30000 < annual && annual < 12 * 35000 then 12 * supplementaryWageMonth annual
+  else perPeriod 12 (monthlyIRG false) (pos annual)
 
 /-- W5 pattern A: Décret exécutif 06-339 art. 1-2, worker 9 % (1,5 + 6,75 + 0,5 + 0,25). -/
 def cnasWorkerBp : Int := 900
@@ -159,7 +169,8 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard [240000, 480000, 960000, 1920000, 3840000, 4800000].all fun x => sched.tax Rule.unitDown x = 12 * monthly.tax Rule.unitDown (x / 12)
 /- The two "second abatement" formulas join the ordinary rule at their ends (within 2 DA): 35,000 and 42,500. -/
 #guard monthlyIRG false 34999 = 2069 ∧ monthlyIRG false 35000 = 2070
-#guard monthlyIRG false 30000 = 0 ∧ monthlyIRG false 30010 = 6
+#guard monthlyIRG false 30000 = 0 ∧ monthlyIRG false 30010 = 7
+#guard wageIRG (401400 - cnasWorker 401400) = 3276
 /- CIDTA art. 73 + art. 104 II.3.a: gross 395,604 DA less 9 % CNAS (35,604) = 360,000 DA (30,000/month, exempt);
    gross 395,605 DA less 9 % CNAS (35,604) = 360,001 DA (taxable); gross 1,392,000 DA -> taxable 1,266,720 DA -> IRG 258,816 DA. -/
 #guard wageIRG (395604 - cnasWorker 395604) = 0 ∧ wageIRG (395605 - cnasWorker 395605) > 0
