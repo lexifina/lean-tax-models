@@ -134,7 +134,8 @@ def out (args : List String) (c : Canon) : Out :=
   let ben := if args.contains "--oecd" then regularBen  -- ν. 4512/2018 art. 214: regular A21 schedule selected by the OECD convention flag
     else if year = 2022 then regularBen + 2 * (divR .down regularBen 8)  -- ν. 4917/2022 art. 54(5), ν. 4997/2022 art. 4(5)
     else if year = 2023 then regularBen + divR .down regularBen 8  -- ν. 5072/2023 art. 118(8)
-    else if year = 2024 || year = 2025 then regularBen + divR .down regularBen 8  -- ν. 5162/2024 art. 18(7) (2024); ν. 5219/2025 (2025)
+    else if year = 2024 then regularBen + divR .down regularBen 12  -- ν. 5162/2024 art. 18(7): «ισούται με το μηνιαίως χορηγούμενο ποσό του επιδόματος» (one monthly amount)
+    else if year = 2025 then regularBen + divR .down regularBen 8  -- ν. 5219/2025 (2025)
     else regularBen
   let detail : List (String × Json) :=
     [Out.d "taxableIncome_cents" (s (·.scaleBase)), Out.d "taxBeforeCredits_cents" (s (·.taxScale)),
