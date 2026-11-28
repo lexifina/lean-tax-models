@@ -346,8 +346,9 @@ def keTot (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessReven
 
 def rules25 : List Rule := [
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a registered scheme above KES 30,000 a month",
-    statute := "Income Tax Act s. 5 (2) (a) (benefits), s. 22A (contributions to registered pension schemes allowable up to KES 30,000 a month, Finance Act 2024)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - 360000), acts := [.add "wages" .pit] },
+    statute := "Income Tax Act Cap. 470 s. 5 (4) (c) proviso (registered-scheme excess inclusion only where the employer is not chargeable to tax); s. 22A (2) (employer deduction limit)",
+    taxable := fun a _ => if flag a "employerNotChargeable" then pos (num a "employerPensionContribution" - 360000) else 0, /- ITA s. 5 (4) (c), KRA official consolidation as at 2026-07-01: "Provided that this paragraph shall not apply to any contributions paid by an employer who is not a person chargeable to tax"; absent flag means the employer is chargeable. URL https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf; SHA-256 ef818d43b034941e98c03fd53a544eb4e494698f92b39e605ef744d8722a8d81. -/
+    acts := [.add "wages" .pit] },
   { key := "companyCarListPrice", who := .adult, name := "Car benefit",
     statute := "Income Tax Act s. 5 (2) (a) and the Commissioner's prescribed rates (2 % a month of the initial cost of the vehicle, if higher than the prescribed rate)",
     taxable := fun a _ => bp (num a "companyCarListPrice") 2400, acts := [.add "wages" .pit] },

@@ -35,12 +35,27 @@ def absentOrAllowed (j : Lean.Json) (k : String) (allowed : List String) : Bool 
   | .ok (.str s) => allowed.contains s
   | _ => false
 
+/-- Ley 113 art.18(i): aggregate personal interest from a Cuban bank savings account. -/
+def householdSavingsInterest (c : Canon) : Bool :=
+  c.interest > 0 && strField c.raw "cuInterestSource" == "bankSavings" &&
+  strField c.raw "cuAccountType" "savings" == "savings" &&
+  (strField c.raw "cuBankCountry").toUpper == "CU" &&
+  (strField c.raw "sourceCountry").toUpper == "CU" &&
+  strField c.raw "currency" "CUP" == "CUP" &&
+  absentOrZero c.raw "cuInterestWithheld" && absentOrZero c.raw "cuInterestForeignTaxPaid"
+
 /-- Ley113 arts17(e),20,22,26(1): one ordinary resident's nonbusiness rental receipts.
 Omitted deductions and payment facts default to zero; other income and special facts are uncomputed. -/
 def rentalIssue (g : CanonGlobal) : Option String :=
   let c := g.household
   -- Ley 113 arts.16,17(e),19: identify the sole natural-person recipient.
   let owner := match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+    | .ok (.num n) =>
+      if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
+      else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
+    | _ => none
+  -- Ley 113 arts.16,19: identify any different dividend recipient.
+  let dividendOwner := match c.raw.getObjVal? "cuDividendOwnerAdult" with
     | .ok (.num n) =>
       if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
       else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
@@ -54,7 +69,9 @@ def rentalIssue (g : CanonGlobal) : Option String :=
   let adult := ((arrField c.raw "adults")[owner.getD 0]?).getD Lean.Json.null
   if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
   else if c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0) ||
-      c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
+      c.interest != 0 || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
+      (c.dividends != 0 && !(c.dividends > 0 && c.adults.length == 2 && owner.isSome &&
+        dividendOwner.isSome && owner != dividendOwner)) ||
       !g.incomes.isEmpty || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
   -- Ley 113 art.18(f): only an identified social-security pension is exempt.
   else if c.adults.any (fun a => a.pension < 0) ||
@@ -84,7 +101,9 @@ def rentalUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household || g.household.rentalIncome == 0 then [] else
   match rentalIssue g with
   | some why => [s!"1100 household rental: {why}; not computed"]
-  | none => ["1100 household rental: separate global charge assumes omitted deductible costs, other taxes paid, withholding, advance payments and early-payment relief are zero; legacy PIT line excludes this income"]
+  | none =>
+    ["1100 household rental: separate global charge assumes omitted deductible costs, other taxes paid, withholding, advance payments and early-payment relief are zero; legacy PIT line excludes this income"] ++
+    (if g.household.dividends != 0 then ["1100 household dividends: other recipient's dividend tax not computed"] else [])
 
 /-- Ley181/2025 art49.1: progressive scale explicitly for 2025 income. -/
 def selfSchedule25 : Schedule := Schedule.ofList
@@ -94,14 +113,14 @@ def selfSchedule25 : Schedule := Schedule.ofList
 def selfIncome (g : CanonGlobal) : Int := (g.household.adults.headD {}).selfEmployment
 
 /-- Ley113 arts20,22,51–52: zero-deduction and zero-paid-quota input convention;
-2026 settlement scale and all mixed or special cases remain uncomputed. -/
+2026 settlement scale and other mixed-income or special cases remain uncomputed. -/
 def selfIssue (g : CanonGlobal) : Option String :=
   let c := g.household
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
   if g.entity != .household || c.adults.length != 1 then some "self-employment recipient outside one-person scope"
   else if g.year != 2025 then some "self-employment settlement scale for this income year not established"
   else if c.adults.any (fun a => a.wages != 0) ||
-      c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
+      (c.interest != 0 && !householdSavingsInterest c) || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
       c.charitable != 0 || c.pensionContributions != 0 || !g.incomes.isEmpty || !g.disposals.isEmpty then
     some "self-employment combined with other income or deductions"
   -- Ley 113 art.18(f): only an identified social-security pension is exempt.
@@ -125,7 +144,7 @@ def selfCharges (g : CanonGlobal) : List Charge :=
   [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" income
     (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
     (event := "year self-employment")
-    (statute := "Ley113 arts17(a),18(f),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
+    (statute := "Ley113 arts17(a),18(f),(i),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
       "one resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
 
 def selfUnsupported (g : CanonGlobal) : List String :=

@@ -31,25 +31,30 @@ def commonFloorCents (group : Nat) : Int :=
   if group == 1 then 2314800 else if group == 2 then 1919520
   else if group == 3 then 1670040 else if group >= 4 && group <= 7 then 1657440 else 0
 
-def officeEmployerCharges (g : CanonGlobal) (w common professional : Int) (ev : String)
-    (it ims : Int) (statute : String) : List Charge :=
+def officeEmployerEligible (g : CanonGlobal) (w common professional it ims : Int) : Bool :=
   let flag := fun name => (g.raw.getObjValAs? Bool name).toOption.getD false
   let group := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
   let monthly := professional / 12
-  if g.entity == .company || g.household.adults.length != 1 || group < 1 || group > 7 ||
-      !(["esEmployerMonthlyOfficeOrdinary", "esEmployerFinalMonthlyCashBase",
-         "esEmployerSingleFullCalendarEmployment", "esFullYearFullTime", "esEmployerOfficeExclusive",
-         "esEmployerOfficeOnlyAtPremises", "esEmployerOfficeNoActivityRisk",
-         "esEmployerOfficeTariffConfirmed"].all flag) ||
+  let monthlyProfile := group >= 1 && group <= 7 &&
+    ["esEmployerFinalMonthlyCashBase", "esEmployerSingleFullCalendarEmployment", "esFullYearFullTime",
+     "esEmployerOfficeTariffConfirmed"].all flag && professional % 12 == 0 &&
+    monthly * it % BP == 0 && monthly * ims % BP == 0
+  let finalBase := (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
+  if g.entity == .company || g.household.adults.length != 1 ||
+      !(["esEmployerMonthlyOfficeOrdinary", "esEmployerOfficeExclusive", "esEmployerOfficeOnlyAtPremises",
+         "esEmployerOfficeNoActivityRisk"].all flag) ||
       ["esEmployerTemporaryStandard", "esEmployerForeignCoverage", "esEmployerSpecialSystem",
        "esEmployerContributionIncentive", "esEmployerOvertime", "esEmployerPartialYear",
        "esEmployerVariableMonthlyBase", "esEmployerOtherEmployment", "esEmployerSuspension"].any flag ||
       g.household.adults.any (fun a => a.age < 18 || a.age >= 65 || a.selfEmployment != 0 || a.pension != 0) ||
-      w <= 0 || common != w * 100 || professional != w * 100 || professional % 12 != 0 ||
-      monthly * it % BP != 0 || monthly * ims % BP != 0 then []
-  else
+      w <= 0 || common != w * 100 || professional != w * 100 then false
+  else monthlyProfile || (finalBase && (g.raw.getObjValAs? Bool "esEmployerOfficeTariffConfirmed").toOption != some false)
+
+def officeEmployerCharges (eligible : Bool) (w professional carry : Int) (ev : String)
+    (it ims : Int) (statute : String) : List Charge :=
+  if !eligible then [] else
     [charge .sscEmployer "Accidentes de trabajo y enfermedades profesionales (empresa)" w id
-      (fun _ => divR .down ((it + ims) * professional) 1000000)
+      (fun _ => divR .down (carry + (it + ims) * professional) 1000000)
       (event := ev) (level := .social) (bearer := .employer) (statute := statute)]
 
 def employerFloorGroup (g : CanonGlobal) (adultIndex : Option Nat) : Nat :=
@@ -85,7 +90,9 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
   let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
   let band3 := pos (pos w * 100 - 8837100 * n)
   let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
-  let (ordinary, remainder) := ordinaryPortions (floor > 0) w ev payer [
+  let office := officeEmployerEligible g w common professional 80 70 -- Ley 42/2006 DA 4, cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
+  let finalOffice := office && (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
+  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice) w ev payer [
    mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/178/2025 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
@@ -97,8 +104,8 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
      (divR .down (remainder + 77 * band1 + 83 * band2 + 98 * band3) 1000000) -- PJC/178/2025 art. 17.1: include the additional contribution before projecting annual employer dues to whole euros.
      (event := ev) (level := .social) (bearer := payer)
      (statute := "PJC/178/2025 art.17(1): employer0.77/0.83/0.98% above monthly4909.50/5400.45/7364.25; annual steady earnings")] ++
-  officeEmployerCharges g w common professional ev 80 70 -- Ley 42/2006 DA 4 Cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
-    "PJC/178/2025 art. 4(b); Ley 42/2006 DA 4, cuadro II(a), dos.3.ª y tres: IT 0,80 %, IMS 0,70 %, doce meses iguales confirmados"
+  officeEmployerCharges office w professional (if finalOffice then remainder else 0) ev 80 70
+    "PJC/178/2025 art. 4(b); Ley 42/2006 DA 4, cuadro II(a), dos.3.ª y tres: IT 0,80 %, IMS 0,70 %"
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=

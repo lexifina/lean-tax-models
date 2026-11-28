@@ -48,16 +48,14 @@ def p6perint : InheritanceTax :=
 
 /-- Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II) -/
 def p6lahjaClass : Relation → Nat := successionClass
+/- PerVL31(4), national Finland,2025 and2026: "Verotettavan perintöosuuden tai lahjan arvo vahvistetaan täysin sadoin euroin siten, että ylimenevät eurot jätetään ottamatta huomioon." Taxable value is floored to EUR100 after deductions regardless of valuation flags. Official https://www.finlex.fi/fi/lainsaadanto/1940/378; held2025-08-04 SHA256c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a; fetched2026-11-28 current SHA2561f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed. No tariff rate changes. -/
 def p6lahja : InheritanceTax :=
-  { name := "Lahjavero (veroluokat I ja II)", classOf := p6lahjaClass,   classes := [{ allowance := 0, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] },
-    { allowance := 0, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 3,   exemptValue := fun t => if t.kind == .gift then 0 else pos t.statutoryValue }
+  { name := "Lahjavero (veroluokat I ja II)", classOf := p6lahjaClass,   classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] },
+    { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 3,   exemptValue := fun t => if t.kind == .gift then 0 else pos t.statutoryValue }
 
-/- PerVL 31 § (4), 2025 dated text: the taxable gift value is fixed in whole
-hundreds of euros, discarding the excess. This branch requires an explicitly
-dated, fully owned net domestic movable acquisition with no earlier gifts or
-special asset portions. Inputs without these valuation facts retain the earlier
-incomplete-facts calculation. https://www.finlex.fi/fi/lainsaadanto/1940/378
-(2025-08-04 official capture, reread 2026-11-26). -/
+/- The declared net movable-acquisition flags describe valuation facts.
+PerVL31(4) whole-hundred assessment applies in every gift tariff class,
+including records outside this narrower declared valuation profile. -/
 def netGiftFacts25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
   g.year == 2025 && g.transfers.length == 1 && t.kind == .gift
     && decide (t.recipientAge >= 18) && t.prior.isEmpty
@@ -135,7 +133,7 @@ def giftCharges25 (g : CanonGlobal) : List Charge :=
       (fun _ => it.tax t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
       (statute := if netFacts then "Perintö- ja lahjaverolaki 19 a §, 21 §, 31 § (4) (2025 net acquisition)"
-        else "Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II)")
+        else "Perintö- ja lahjaverolaki 19 a §, 21 §, 31 § (4) (2025, veroluokat I ja II)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
