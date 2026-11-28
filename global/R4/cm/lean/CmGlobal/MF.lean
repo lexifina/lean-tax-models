@@ -43,7 +43,7 @@ def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
 /-- Each adult's self-employment income. -/
 def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
 
-/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
+/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, privateIndividual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
   match g.raw.getObjVal? "incomePayers" with
@@ -70,8 +70,9 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- CGI arts. 46, 87, 89 (2025 and 2026): the declared individual payer is a private
-nonprofessional tenant outside the art. 87 withholding class. Art. 89 provides
+/-- CGI arts. 46, 87, 89 (2025 and 2026): the privateIndividual payer declaration means a
+nonprofessional tenant outside the art. 87 withholding class. An individual
+operating an enterprise can belong to art. 87; individual alone does not qualify. Art. 89 provides
 "au taux libératoire de 10%, majoré de 10 % au titre des centimes additionnels
 communaux": 11 % of gross rent. Independent business receipts or expenses do
 not reclassify this private rental income. Rental income records keep their
@@ -86,7 +87,7 @@ def rentalCharges (g : CanonGlobal) : List Charge :=
         (event := "household rent")
         (statute := "CGI arts. 46, 48 (2), 69 (2), 17 (1), 71: net rental income subject to ordinary assessment")]
     else []
-  if payerOf g "rentalIncome" == "individual" then
+  if payerOf g "rentalIncome" == "privateIndividual" then
     (if 0 < rent then
       [charge .pit "IRPP sur les loyers hors retenue a la source (CAC compris)" rent
         pos (fun y => pct 1100 y) -- art. 89: 10 % principal plus 10 % of the principal.

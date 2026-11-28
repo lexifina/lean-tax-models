@@ -37,8 +37,24 @@ structure Person where
   tax : Int
   deriving Repr
 
+/-- National annual assessment: selfEmployment supplies signed net domestic taxable business income,
+after the taxpayer's legally deductible documented costs of that activity. It can offset other annual
+taxable income before the overall floor at zero. It is not a prior-year loss carryforward or a change
+to the employer's wage-withholding base. Foreign/exempt-source and personal costs are not deductible here.
+Código Fiscal art.695 (Ley8/2010 art.5), G.O.26489-A15March2010, PDFp3:
+"Renta gravable del contribuyente es la diferencia o saldo que resulta al deducir de su renta bruta o
+ingresos generales los ingresos de fuente extranjera, los ingresos exentos y/o no gravables, así como
+los costos, gastos y erogaciones deducibles." Art.697 (Ley8 art.6): "ocasionados en la producción de la
+renta y en la conservación de su fuente"; excludes "gastos, costos o pérdidas" of foreign/exempt income.
+Art.697 par.4 (Ley8 art.8, PDFp4) requires attribution proved to DGI and proportionate taxable-source costs.
+Official URL: https://gacetas.procuraduria-admon.gob.pa/26489-a_43324.pdf
+Held
+SHA256 b1dc0b044d5c0fe3d33f962faddbc77226218ed19ea5980ca3018f5782236023.
+Continuing unindexed net-income definition applied to 2025 and2026. Gross receipts/cost documentation and
+allocation eligibility are input facts, not verified by the model; rental-loss and loss-carryforward rules
+remain uncomputed. The art.700 rates and thresholds cited above apply to the resulting annual net base. -/
 def person (wage se rent : Int) : Person :=
-  let base := pos wage + pos se + pos rent
+  let base := pos (pos wage + se + pos rent) -- Código Fiscal arts.695,697: aggregate after deductible business costs
   { base, tax := divR .halfUp (cumTicks art700 base) BP }
 
 /-- Ley 51/2005 art. 101 (1) as replaced by Ley 462/2025 art. 84: employee 9.75 % of wages. -/
@@ -80,7 +96,7 @@ def out (c : Canon) : Out :=
      "Codigo Fiscal art. 700 (Ley 8/2010 art. 10): incomeTax applies the annual tariff to supplied income; ordinary payroll withholding allocation and separate thirteenth-month income are not modelled; later amendments not checked"] ++
     (if c.foreignIncome != 0 then ["foreignIncome: territorial source rule not read; ignored"] else []) ++
     (if c.dividends != 0 || c.interest != 0 || c.capitalGains != 0 then ["dividends, interest, capital gains: their own Codigo Fiscal rules not read; ignored"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; costs not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: supplied signed net domestic taxable business income after legally deductible documented costs; gross-receipt/cost verification, foreign or exempt-source allocation, personal deductions and loss carryforwards not computed"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
   Out.make c "PA" "PAB" (sumInts (ps.map (·.tax))) (employeeSocial := css + education)
     (detail := [Out.d "cssEmployee" css, Out.d "educationEmployee" education, Out.d "taxableIncome" (sumInts (ps.map (·.base))),

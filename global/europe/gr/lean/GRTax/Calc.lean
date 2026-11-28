@@ -17,6 +17,8 @@ structure Person where
   wages : Int := 0          -- cents, gross cash remuneration
   wageBenefit : Int := 0    -- cents, art.13 benefit value; no payroll contribution inferred
   pension : Int := 0
+  pensionResourceExempt : Bool := false -- ν.4387/2016 art.20(1),(5)-(6): non-covered pension or statutory exception
+  pensionNoSupplementary : Bool := false -- art.20(3)(a): no supplementary insurance
   selfEmp : Int := 0        -- business profit (cents)
   age : Nat := 40
   kids : Nat := 0           -- dependent children for art. 16 (and the 2026 rates)
@@ -33,6 +35,7 @@ structure Person where
 
 structure Calc where
   efka : Int := 0
+  pensionResource : Int := 0 -- ν.4387/2016 art.20: separately identified employee resource
   pensionTaxable : Int := 0 -- ΚΦΕ art. 14(1)(δ): pension after statutory insurance deductions
   wageTaxable : Int := 0     -- wages − EFKA (− the art. 5Γ half)
   exempt5G : Int := 0
@@ -68,6 +71,8 @@ def wageShare (tax base wp : Int) : Int := if base ≤ 0 then 0 else divR .down 
 
 def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Calc :=
   let e := efkaAmount year p.wages oecd es em
+  -- ν.4387/2016 art.20(3)(a),(4), ν.5078/2023 art.114: charge separately from ordinary contributions.
+  let resource := pensionResource year p.wages p.pension p.pensionResourceExempt p.pensionNoSupplementary
   -- ν. 4387/2016 art. 44(a): «συνταξιούχων καθορίζεται σε ποσοστό 6%, και υπολογίζεται επί του καταβαλλόμενου ποσού κύριας σύνταξης»; no pensioner solidarity amount is supplied.
   let pensionHealth := divR .halfUp (pos p.pension * 600) BP
   -- ΚΦΕ art. 14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο» are excluded from wage and pension income.
@@ -102,7 +107,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let pen := match p.cardSpent with
     | none => 0
     | some s => divR .halfUp (cardPenaltyRate * pos (min cardCap (divR .down (real * cardShare) BP) - s)) BP
-  { efka := e + pensionHealth, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
+  { efka := e + pensionHealth + resource, pensionResource := resource, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
     wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
     divTax := divR .halfUp (p.dividends * dividendRate) BP,

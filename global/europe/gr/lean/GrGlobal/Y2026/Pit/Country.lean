@@ -90,6 +90,12 @@ def toPersons (c : Canon) : List Person :=
       art5G := (c.bool? ("gr_art5G" ++ sfx)).getD false,
       cardSpent := (c.int? ("gr_cardSpending" ++ sfx)).map eur,
       presumedMin := if (a.selfEmployment ≠ 0 || 0 < currentBusinessYear) && !art28AMotherException c i then pm else 0,
+      -- ν.4387/2016 art.20(1),(2),(5)-(6): own-right e-EFKA pensions; explicitly stated exceptions.
+      pensionResourceExempt := (c.bool? ("gr_pensionResourceExempt" ++ sfx)).getD false ||
+        (c.bool? ("gr_pensionNotOwnRightEfka" ++ sfx)).getD false ||
+        ((c.bool? ("gr_publicSector" ++ sfx)).getD false && a.age < 62) ||
+        (c.children.length ≥ 4 && kids > 0),
+      pensionNoSupplementary := (c.bool? ("gr_pensionNoSupplementary" ++ sfx)).getD false,
       publicSector := (c.bool? ("gr_publicSector" ++ sfx)).getD false }
 
 def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
@@ -131,7 +137,7 @@ def out (args : List String) (c : Canon) : Out :=
   let detail : List (String × Json) :=
     [Out.d "taxableIncome_cents" (s (·.scaleBase)), Out.d "taxBeforeCredits_cents" (s (·.taxScale)),
      Out.d "art16Reduction_cents" (s (·.creditUsed)), Out.d "art16Full_cents" (s (·.creditFull)),
-     Out.d "efka_cents" (s (·.efka)), Out.d "rentTax_cents" (s (·.rentTax)), Out.d "dividendTax_cents" (s (·.divTax)),
+     Out.d "pensionResource_cents" (s (·.pensionResource)), Out.d "efka_cents" (s (·.efka)), Out.d "rentTax_cents" (s (·.rentTax)), Out.d "dividendTax_cents" (s (·.divTax)),
      Out.d "interestTax_cents" (s (·.intTax)), Out.d "gainTax_cents" (s (·.gainTax)),
      Out.d "art5GExempt_cents" (s (·.exempt5G)), Out.d "dependants" kids, Out.d "year" year,
      Out.d "benefitIncome_cents" fam, Out.d "benefitParents" parents]
@@ -147,6 +153,7 @@ def out (args : List String) (c : Canon) : Out :=
     (unsupported := ["self-employed EFKA contributions (fixed monthly categories, ν. 4387/2016 art. 39)",
       "presumptive living-expense income (τεκμήρια, arts. 31-34)", "art. 28Α minimum requires counted business-year facts; years outside 2025/2026 also require gr_minWageMonthly; agricultural-income offset not modelled",
       "deductions and credits needing receipts (art. 18 medical, art. 19 donations)", "ΕΝΦΙΑ and other property taxes",
+      "working-pensioner resource: ordinary full-year own-right e-EFKA pension assumed; gr_pensionNotOwnRightEfka1/2 excludes other pensions, gr_pensionResourceExempt1/2 states art.20(5)-(6) exceptions, gr_pensionNoSupplementary1/2 removes the supplementary share; partial-year overlap, parallel insured activities and income-tax treatment of this non-contributory resource are not modelled",
       "pensioner solidarity deductions and supplementary-pension contribution base", "art. 5Α / 5Β foreign-income regimes (no foreign income in the contract)",
       "employee contribution split by branch (only the 13.37 % total is modelled)"] ++
       -- ν. 4387/2016 art. 97: 2022 EFKA statutory split Jan-May 14.12% / Jun-Dec 13.87%; EUROMOD 30-June convention uses Jun rate (13.87%) on full year
