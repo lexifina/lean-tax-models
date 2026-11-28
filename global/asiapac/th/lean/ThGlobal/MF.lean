@@ -79,12 +79,60 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Code47bis: "มีสิทธิได้รับเงินจำนวนที่เหลือนั้นคืน"; 2025/2026.
+RD5937 consolidated17Nov2026, SHA256
+36ca86ae05fded89d4390a352de4f2d056038056f6971164d5f98ea10fe31dc2.
+Confirmed eligible resident recipients, one certified company rate, annual
+assessment. For plain separately assessed wage/dividend households, the credit
+is an aggregate fact when every possible recipient has zero precredit PIT.
+The upper bound gives each adult the whole gross-up, ignores optional relief
+and paid social contributions, and includes the48(2) minimum. It assigns no
+recipient; individual dividend attribution remains unsupported. -/
+def simpleDividendKeys (j : Json) (allowed : List String) : Bool :=
+  match j.getObj? with
+  | .ok fields => fields.toList.all (fun p => allowed.contains p.1)
+  | _ => false
+
+def aggregateAnnualDividendCredit (m : GlobalModel) (g : CanonGlobal) : Option Int :=
+  let c := m.route g
+  let h := g.household.raw
+  let adults := (arrField h "adults").toList
+  let rate := (c.int? "thDividendCompanyTaxRateBp").getD 0
+  if strField g.raw "entity" != "household" ||
+     !(c.year == 2025 || c.year == 2026) ||
+     adults.length < 2 || boolField h "married" ||
+     ThTax.adultOwnerDeclared c "thDividendOwnerIndex" ||
+     !(c.bool? "thDividendCreditQualified").getD false ||
+     (c.bool? "thDividendFinalElection") == some true ||
+     !(decide (c.dividends > 0 && rate > 0 && rate < BP)) ||
+     !simpleDividendKeys g.raw ["schema", "id", "year", "entity", "household"] ||
+     !simpleDividendKeys h ["year", "adults", "married", "children", "interest",
+       "dividends", "capitalGains", "rentalIncome", "homeLoanInterest", "charitable",
+       "pensionContributions", "thDividendCreditQualified", "thDividendCompanyTaxRateBp",
+       "thDividendFinalElection"] ||
+     !(arrField h "children").isEmpty ||
+     !["interest", "capitalGains", "rentalIncome", "homeLoanInterest", "charitable",
+       "pensionContributions"].all (fun k => intField h k == 0) then none else
+  let credit := divR .down (rate * pos c.dividends) (BP - rate)
+  let grossed := pos c.dividends + credit
+  if adults.all (fun a =>
+      simpleDividendKeys a ["age", "wages", "pension", "selfEmployment"] &&
+      decide (intField a "age" >= 18 && intField a "age" < 65 && intField a "wages" >= 0) &&
+      intField a "pension" == 0 && intField a "selfEmployment" == 0 &&
+      ThTax.incomeTaxWithInterest
+        (intField a "wages" - ThTax.expenseDeduction (intField a "wages") - ThTax.personal + grossed)
+        grossed 0 == 0) then some credit else none
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   -- Code47bis annual gross-up/credit is already in PIT; Code48(3) separate final tax is elective.
-  (if !ThTax.dividendCreditAssessmentSupported (m.route g) then (let x := h.dividends; if 0 < x then [charge .pit "ภาษีเงินได้หัก ณ ที่จ่าย เงินปันผล (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Revenue Code s. 40 (4) (b), 48 (3), 50 (2) (10 %, final on election)")] else []) else [])
+  (match aggregateAnnualDividendCredit m g with
+   | some credit => [flatCharge .pit "Annual dividend corporate tax credit" (-credit)
+       (event := "household annual dividend credit")
+       (statute := "Revenue Code47bis,48(1)/(2): confirmed zero precredit tax for every recipient")]
+   | none => if !ThTax.dividendCreditAssessmentSupported (m.route g) then (let x := h.dividends; if 0 < x then [charge .pit "ภาษีเงินได้หัก ณ ที่จ่าย เงินปันผล (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Revenue Code s. 40 (4) (b), 48 (3), 50 (2) (10 %, final on election)")] else []) else [])
   -- Code40(5),43,48(1), Decree11s5(1)(ก): confirmed owned rent is already
   -- in the routed PIT base; book the additional rent charge only for the old path.
   ++ (if !ThTax.ownedBuildingRentSupported (m.route g) then (let a := ((split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))).map fun (i, x) => (i, pct 7000 x)); if a.any (0 < ·.2) then [flatCharge .pit "ภาษีเงินได้บุคคลธรรมดา เงินได้ค่าเช่า (40 (5))" (stackedFrom m args g "wages" ([]) a) (event := "household rent") (statute := "Revenue Code s. 40 (5) (a), 43 (Royal Decree No. 11: 30 % standard deduction), 48 (1)") (base := sumInts (a.map (·.2)))] else []) else [])

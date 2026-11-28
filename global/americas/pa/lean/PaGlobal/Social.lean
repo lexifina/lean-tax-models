@@ -143,7 +143,7 @@ def independentWeightedBase (g : CanonGlobal) : Int :=
     let days : Int := if g.year == 2026 || post then 365 else if uniform then 289 else 0
     if covered then days * pos (declared.getD 0) else 0)
 
-def independentBase (g : CanonGlobal) : Int := divR .floor (independentWeightedBase g) 365
+def independentBase (g : CanonGlobal) : Int := divR .down (independentWeightedBase g) 365
 
 def independentFamily : Family :=
   { name := "2300 CSS independent IVM quota", covers := [.sscSelf],
