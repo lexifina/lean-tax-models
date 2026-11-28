@@ -51,10 +51,12 @@ Official URL: https://gacetas.procuraduria-admon.gob.pa/26489-a_43324.pdf
 Held
 SHA256 b1dc0b044d5c0fe3d33f962faddbc77226218ed19ea5980ca3018f5782236023.
 Continuing unindexed net-income definition applied to 2025 and2026. Gross receipts/cost documentation and
-allocation eligibility are input facts, not verified by the model; rental-loss and loss-carryforward rules
-remain uncomputed. The art.700 rates and thresholds cited above apply to the resulting annual net base. -/
+allocation eligibility are input facts, not verified by the model. rentalIncome supplies the signed current-year
+net result of ordinary domestic taxable rent after legally deductible verified costs, assigned to the same taxpayer.
+Exempt/foreign rent, private or capital expenses, and prior-year losses are not qualifying inputs; cost verification
+and loss carryforwards remain uncomputed. The art.700 rates and thresholds cited above apply to the resulting annual net base. -/
 def person (wage se rent : Int) : Person :=
-  let base := pos (pos wage + se + pos rent) -- Código Fiscal arts.695,697: aggregate after deductible business costs
+  let base := pos (pos wage + se + rent) -- Código Fiscal arts.695,697: aggregate signed current-year taxable business/rental net results
   { base, tax := divR .halfUp (cumTicks art700 base) BP }
 
 /-- Ley 51/2005 art. 101 (1) as replaced by Ley 462/2025 art. 84: employee 9.75 % of wages. -/
@@ -97,6 +99,7 @@ def out (c : Canon) : Out :=
     (if c.foreignIncome != 0 then ["foreignIncome: territorial source rule not read; ignored"] else []) ++
     (if c.dividends != 0 || c.interest != 0 || c.capitalGains != 0 then ["dividends, interest, capital gains: their own Codigo Fiscal rules not read; ignored"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: supplied signed net domestic taxable business income after legally deductible documented costs; gross-receipt/cost verification, foreign or exempt-source allocation, personal deductions and loss carryforwards not computed"] else []) ++
+    (if c.rentalIncome != 0 then ["rentalIncome: supplied signed current-year ordinary domestic taxable net rent after legally deductible verified costs; exempt/foreign-source allocation, private/capital-cost eligibility and loss carryforwards not computed; two-adult household allocation uses equal shares"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
   Out.make c "PA" "PAB" (sumInts (ps.map (·.tax))) (employeeSocial := css + education)
     (detail := [Out.d "cssEmployee" css, Out.d "educationEmployee" education, Out.d "taxableIncome" (sumInts (ps.map (·.base))),
