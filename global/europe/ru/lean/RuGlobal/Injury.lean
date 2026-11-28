@@ -44,22 +44,28 @@ def rates : List Int :=
     810 /- XXXI класс профессионального риска: 8,1 (%); 179-ФЗ ст.1 -/,
     850 /- XXXII класс профессионального риска: 8,5 (%); 179-ФЗ ст.1 -/]
 
-def classRecord (g : CanonGlobal) : Lean.Json :=
-  let nested := g.raw.getObjValD (if g.entity == .company then "company" else "household")
-  if intField g.raw "ruInjuryRiskClass" 0 != 0 then g.raw
-  else if intField nested "ruInjuryRiskClass" 0 != 0 then nested else g.raw
-
+-- 179-ФЗ ст.1: use the supplied occupational risk class; do not infer it from wages.
 def mentioned (g : CanonGlobal) : Bool :=
   let nested := g.raw.getObjValD (if g.entity == .company then "company" else "household")
   (g.raw.getObjVal? "ruInjuryRiskClass").toOption.isSome ||
   ((nested.getObjVal? "ruInjuryRiskClass").toOption.isSome &&
-    nested.getObjValD "ruInjuryRiskClass" != Lean.toJson (0 : Int))
+    nested.getObjValD "ruInjuryRiskClass" != Lean.toJson (0 : Int)) ||
+  (g.entity != .company && (nested.getObjVal? "ruOccupationalRiskClass").toOption.isSome &&
+    nested.getObjValD "ruOccupationalRiskClass" != Lean.toJson (0 : Int))
 
 def rate (g : CanonGlobal) : Option Int :=
+  let record := g.raw.getObjValD (if g.entity == .company then "company" else "household")
   let root := intField g.raw "ruInjuryRiskClass" 0
-  let nested := intField (g.raw.getObjValD (if g.entity == .company then "company" else "household")) "ruInjuryRiskClass" 0
-  let cls := intField (classRecord g) "ruInjuryRiskClass" 0
-  if root != 0 && nested != 0 && root != nested then none
+  let nested := intField record "ruInjuryRiskClass" 0
+  let occupational := if g.entity == .company then 0 else intField record "ruOccupationalRiskClass" 0
+  let cls := if root != 0 then root else if nested != 0 then nested else occupational
+  let occupationalValid := if g.entity == .company then true else
+    match record.getObjValD "ruOccupationalRiskClass" with
+    | .null => true
+    | .num n => n.mantissa == occupational * ((10 : Int) ^ n.exponent)
+    | _ => false
+  if !occupationalValid || (root != 0 && nested != 0 && root != nested) ||
+     (occupational != 0 && cls != occupational) then none
   else if 1 ≤ cls && cls ≤ 32 then rates[(cls - 1).toNat]? else none
 
 -- 125-ФЗ ст.20.1(1), 179-ФЗ ст.1: «по классам профессионального риска».
@@ -132,10 +138,10 @@ def model (m : GlobalModel) : GlobalModel :=
         g.household.adults.zipIdx.any (fun (a, i) =>
           (0 < a.wages || adultMentioned g i) && (rateForAdult g i).isNone)
       if !inYear g || incomplete then
-        notes ++ ["2200 injury contribution: a supported year and consistent established ruInjuryRiskClass or each paid adult's employerRiskClass in 1..32 are required (incomplete)"]
+        notes ++ ["2200 injury contribution: a supported year and consistent established ruInjuryRiskClass, household ruOccupationalRiskClass, or each paid adult's employerRiskClass in 1..32 are required (incomplete)"]
       else
         (notes.map (fun (s : String) => s.replace "and the accident insurance contribution (125-ФЗ) not modelled" "not modelled")) ++
-        ["2200 injury contribution: wages/payroll treated as ordinary employment remuneration under 125-ФЗ art.20.1; art.20.2 excluded payments, disability/entity relief, insurer discounts/surcharges and automated simplified-regime fixed assessment are not modelled"] }
+        ["2200 injury contribution: the stated risk class is used; wages/payroll treated as ordinary employment remuneration under 125-ФЗ art.20.1; art.20.2 excluded payments, disability/entity relief, insurer discounts/surcharges and automated simplified-regime fixed assessment are not modelled"] }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := model d.base, years := d.years.map model }
