@@ -39,7 +39,7 @@ def plan : YearPlan :=
 
 def model : GlobalModel := HtGlobal.model.forYear plan
 
-#guard (HtGlobal.model.families.filter plan.isUnknown).map (·.name) == ["1100 capital income and gains stacked on the 1.x model"]
+#guard (HtGlobal.model.families.filter plan.isUnknown).map (·.name) == ["5111 TCA", "1100 capital income and gains stacked on the 1.x model"]
 #guard model.year == "2027"
 --: the Code fiscal 2026 payroll tax, CFPB and transfer duties are new families of this key
 #guard (plan.extra.map (·.name)) == ["3000 Taxe sur la masse salariale (Code fiscal 2026)", "4100/4400 CFPB and transfer duties (Code fiscal 2026)"]

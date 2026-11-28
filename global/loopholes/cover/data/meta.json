@@ -53,7 +53,7 @@
 "currency": "AMD",
 "exe": "global/R5/am/lean/.lake/build/bin/amglobal",
 "fx": 390.0,
-"mtime": 1795744094,
+"mtime": 1795855720,
 "years": [
 2025,
 2026
@@ -764,7 +764,7 @@
 "currency": "HTG",
 "exe": "global/americas/ht/lean/.lake/build/bin/htglobal",
 "fx": 131.0,
-"mtime": 1795681997,
+"mtime": 1795855736,
 "years": [
 2025,
 2026,
@@ -1914,7 +1914,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795855278,
+"mtime": 1795855712,
 "years": [
 2025,
 2026

@@ -28,9 +28,24 @@ def monthly : Schedule := Schedule.ofList [(0, 0), (5000, 200), (12500, 1000), (
 /- The fixed amounts (150; 8,900) are the band sums. -/
 #guard monthly.tax roundR 12500 = 150 ∧ monthly.tax roundR 100000 = 8900
 
-/-- Annual tax of a natural person: the monthly schedule applied to one twelfth of the year's taxable income, times 12
-(the table is printed per month; reading noted). -/
-def annual (x : Int) : Int := 12 * monthly.tax roundR (pos x / 12)
+/-- Art. 4(3), OG 976 (18 March 2009), pp. 18-19:
+«مالیات بر عایدات اشخاص حقیقی مطابق جدول ذیل سنجش می گردد».
+Held original:, official laws.moj.gov.af/ShowLawPersian.aspx,
+SHA-256 f358cc2a14cb9ef42bab1b2b6fb040cb329dab1d6f1fb1cfb6c4024ffa4c4d42.
+ARD Dari manual 2010-08-001-001-D, p. 16, para. 2.4 applies that table to
+«عايد سالانه شخص حقيقی» by scaling monthly bands to the year.
+Scale thresholds before calculation so division of income and monthly whole-unit
+rounding do not discard precision. Whole-unit half-up is the output convention,
+not a rounding direction established by Art. 4. This numerical correction is
+shared by 2025 and 2026; current-law applicability remains explicitly unverified. -/
+def annualSchedule : Schedule :=
+  ⟨monthly.bands.map fun b => { b with lo := 12 * b.lo }⟩
+
+def annual (x : Int) : Int := annualSchedule.tax roundR (pos x)
+
+/- ARD manual p. 16, para. 2.4: «1,500,000 افغانی عايد سالانه»;
+«166,800 افغانی مجموع ماليه». Historical example, not current-year validation. -/
+#guard annual 1500000 = 166800
 
 def compute (c : Canon) : Out :=
   let rs := c.adults.map fun a => (a.wages + a.selfEmployment, annual (a.wages + a.selfEmployment))
