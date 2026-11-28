@@ -55,6 +55,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [ESTax.individualFilingNote] else []
   let filingNotes := if r.jointWorkExpense.isSome then ESTax.jointWorkExpenseNote :: filingNotes else filingNotes
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [ESTax.familyContributionsNote] else []
+  let capNotes := if h.n == 1 && h.kids.length ≥ 3 && h.worker 0 && h.declaredFamilyParts.isNone then ESTax.largeFamilyMonthsNote :: capNotes else capNotes
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
   let monthNotes := if monthsUnknown then
     ["Art. 81 bis.1(c), .2: this estimate assumes twelve qualifying months. Supply esArt81bisSingleParentMonths (integer 0 to 12): months with two children without a right to maintenance, entitlement to their entire art. 58 minimum, and qualifying activity or benefits. The zero-month alternative changes only this credit."] else []

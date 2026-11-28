@@ -77,6 +77,7 @@ structure HH where
   hasNonresidentAdult : Bool := false
   memberFiledIndividually : Bool := false
   singleParentMonths : Option Nat := none
+  declaredFamilyParts : Option (Int × Int) := none
   confirmedMaternityMonths : List (Nat × Nat) := []
   kids : List Nat     -- ages of descendants (under 25), oldest first
   mother : Nat        -- 0-based index
@@ -110,6 +111,7 @@ def toHH (c : Canon) : HH :=
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
     workContributionsPaid := ra.map (ESTax.paidWorkContributions c.year),
     familyContributions := ra.map ESTax.workerFamilyContributions,
+    declaredFamilyParts := ESTax.largeFamilyParts c,
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
@@ -163,7 +165,8 @@ def HH.entitled81bis (h : HH) (i : Nat) : Bool := h.worker i || h.pensions.getD 
 /-- art. 81 bis.1 c): (part subject to the art. 81 bis.2 limit, part outside it) for the family. -/
 def HH.famNumParts (h : HH) : Int × Int :=
   let k := h.kids.length
-  if k ≥ 5 then (famNum, famNum + famNumHijoExtra * (k - 5))
+  if let some parts := h.declaredFamilyParts then parts -- LIRPF art. 81 bis.1(c), .2.
+  else if k ≥ 5 then (famNum, famNum + famNumHijoExtra * (k - 5))
   else if k ≥ 3 then (famNum, famNumHijoExtra * (k - 3))
   else if k == 2 && h.n == 1 && !h.married then
     (famNum * (h.singleParentMonths.getD 12 : Int) / 12, 0) -- LIRPF art. 81 bis.1(c), .2: «hasta 1.200 euros anuales», «proporcional al número de meses».

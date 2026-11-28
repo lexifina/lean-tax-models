@@ -209,7 +209,10 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
     | some r =>
       let part := max 0 (min (max 0 w) (r.part (max 0 w) child))
       let base := jsonIncomeTax (pit args c)
-      let d := jsonIncomeTax (pit args (withWages c i (-part))) - base + (if r.kind == .flat then mulBp part r.flatBp else 0)
+      let ordinary := pit args (withWages c i (-part))
+      let excludedCredit := if cc == "DK" && r.kind == .flat then
+        jInt (ordinary.getObjValD "detail") s!"groenCheck_{i + 1}" else 0 -- LBK 1306/2022 § 1, stk. 5: KSL §§ 48 E-F.
+      let d := jsonIncomeTax ordinary + excludedCredit - base + (if r.kind == .flat then mulBp part r.flatBp else 0)
       let note := if (optInt a ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
@@ -248,9 +251,11 @@ def singleElectedPit (rs : Rules) (year : Int) (pit : List String → Canon → 
       let ordinaryDetail : Json := match ordinary.getObjValD "detail" with
         | .obj entries => Json.obj entries
         | _ => Json.mkObj []
-      let detail := ["amBidrag", "amOnPensionContributions", "atpEmployee", "boerneUngeydelse", "groenCheck", "boernetilskud"].foldl
+      let detail := ["amBidrag", "amOnPensionContributions", "atpEmployee", "boerneUngeydelse", "boernetilskud"].foldl
         (fun output key => output.setObjVal! key (toJson (jInt fullDetail key))) ordinaryDetail
-      let result := full.setObjVal! "incomeTax" (toJson (jInt ordinary "incomeTax" + tax))
+      let excludedCredit := jInt ordinaryDetail "groenCheck" -- LBK 1306/2022 § 1, stk. 5: no compensation on an effective KSL §§ 48 E-F election.
+      let detail := (detail.setObjVal! "groenCheck" (toJson (0 : Int))).setObjVal! "groenCheck_1" (toJson (0 : Int))
+      let result := full.setObjVal! "incomeTax" (toJson (jInt ordinary "incomeTax" + excludedCredit + tax))
       let result := result.setObjVal! "localIncomeTax" (toJson (jInt ordinary "localIncomeTax"))
       result.setObjVal! "detail" (detail.setObjVal! "ksl48fATax" (toJson tax))
     | _, _ => full
