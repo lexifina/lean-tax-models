@@ -1350,6 +1350,52 @@ def mdInheritanceNotes (g : CanonGlobal) : List String :=
         let taxable := if strField t "relation" == "child" || intField t "value" <= 1000 then 0 else intField t "value"
         s!"4300 incomplete transfer {i+1}: Maryland inheritance component is conditional on the stipulated common Maryland-resident decedent,ordinary clear cash to two distinct individual beneficiaries,regular estate and no further relief. Confirm mdInheritanceResidentDecedent,mdInheritanceClearCash,mdInheritanceSameDecedent,mdInheritanceRegularEstate,mdInheritanceNoOtherRelief=true. Beneficiary totals,estate valuation,situs and relief are not independently established by the minimal event. Tax-General7-204(b) exact amount {taxable * 10}/100 USD before integerUSD half-up display;statutory settlement rounding unresolved"
 
+/-- Minnesota state estate tax: Minn.Stat.291.016 subds1-3,291.03 subd1(b).
+Official Revisor2025/2026 editions read2026-11-28; held mn_est_base25.body
+SHA256 ac84e8666a704fa2542ec68ef4c9d6a6b77cc5e4116315070acb15453d9c7c7e;
+2026 base SHA256 5a4007eca23de93338c49233be7563847d9bea6ec96b682e0a6e304b3ab36a0a.
+291.016subd3(b)(4): "$3,000,000 for decedents dying in 2020 and thereafter".
+291.03subd1(b): "Not over $7,100,000" taxable estate, "13 percent".
+Both2025/2026 nonindexed figures; higher bands remain unresolved here.
+Conditional ordinary resident-decedent scenario: value is established federal
+net taxable estate before Minnesota exclusion, wholly Minnesota ordinary real
+estate, no three-year gifts, special deductions,elections or credits,one child.
+Minimal legacy event does not independently verify these stipulated facts. -/
+def mnEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField (hr g) "usState" == "MN"
+    && (arr (g.raw.getObjValD "transfers")).length == 1
+    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
+    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && (arr ((hr g).getObjValD "adults")).length == 1
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && strField t "kind" == "inheritance" && strField t "relation" == "child"
+    && strField t "region" == "MN" && (strField t "date").startsWith s!"{g.year}-"
+    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && (match t.getObjValAs? Int "value" with
+      | .ok value => decide (0 <= value && value <= 10100000)
+      | .error _ => false)
+
+def mnEstateCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+    if !mnEstateKnown g t then [] else
+      let estate := intField t "value"
+      [charge .estate "Minnesota resident estate regular tax" estate
+        --291.016subd3(b)(4),(c):3Mexclusion; taxable estate cannot be belowzero.
+        (fun b => pos (b - 3000000))
+        --291.03subd1(b):13percent first7.1Mtaxable;wholly-MN apportionment fraction1.
+        (fun b => divR .halfUp (b * 1300) BP)
+        (event := s!"transfer {i+1}") (level := .state)
+        (statute := s!"Minn.Stat.291.016subds1-3,291.03subd1(b);{g.year};Minnesota state;conditionalordinary resident net-estate scenario,all ordinary realestate Minnesota,no3yeargifts,specialdeductions,elections orcredits;3Mexclusion,13percent first7.1Mtaxable,fraction1;estate liability booked with recipient event;integerUSD display")]
+
+def mnEstateNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+    if strField t "kind" != "inheritance" || strField t "region" != "MN" then [] else
+      if mnEstateKnown g t then
+        [s!"4300 incomplete transfer {i+1}: Minnesota state estate component under291.016/291.03 is conditional on the stipulated resident decedent,all property ordinary Minnesota realestate,established federal taxable estate before Minnesota exclusion,no3yeargifts,specialdeductions,elections,credits orother transfers. Minimal legacy event does not independently verify these facts. Apportionment fraction1;netestate at most10100000 before3Mexclusion;estate liability booked with recipient event;integerUSD display is not statutory settlement rounding"]
+      else
+        [s!"4300 incomplete transfer {i+1}: Minnesota state estate amount unresolved: supported2025/2026 ordinary resident wholly-Minnesota net-estate scenario requires one child inheritance,matchingdate,established nonnegative netvalue at most10100000 and noadditionalfacts. Higher brackets,other property,situs,gifts,deductions,elections orcredits need their rules;missingcharge does not determinezero liability"]
+
 /-- CGS12-391(c)(1)(C),(4),(d)(1)(E),(g)(9),(h)(1),2025/2026 ordinary resident estate.
 "12% of the excess over the federal basic exclusion amount"; cap "fifteen million dollars".
 Official2025CGAchapter217 https://www.cga.ct.gov/2025/pub/chap_217.htm,
@@ -1546,7 +1592,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ mdInheritanceCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev else statePit g ++ mdInheritanceCharges g ++ mnEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
@@ -1833,7 +1879,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  mdInheritanceNotes g ++ msPitNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  mdInheritanceNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
