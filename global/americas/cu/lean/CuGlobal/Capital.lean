@@ -215,6 +215,19 @@ def selfCharges (g : CanonGlobal) : List Charge :=
     (statute := "Ley113 arts17(a),18(f),(i),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
       "one resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
 
+/-- Ley113 arts.17(a),196–199: the stated private gift is separate from trade receipts.
+Its own transfer-tax treatment is independent and may remain uncomputed. -/
+def privateGiftOnly (g : CanonGlobal) : Bool :=
+  g.transfers.length <= 1 && g.transfers.zipIdx.all (fun (t, n) =>
+    let j := ((arrField g.raw "transfers")[n]?).getD Lean.Json.null
+    t.kind == .gift && t.value >= 0 && t.person < g.household.adults.length &&
+    strField j "kind" == "gift" &&
+    VehicleSales.wholeCount j "person" (some 0) == some (Int.ofNat t.person) &&
+    absentOrAllowed j "cuGiftNature" ["", "private"] &&
+    absentOrFalse j "cuGiftBusinessConnected" &&
+    absentOrAllowed j "assetKind" ["", "cash"] &&
+    absentOrAllowed j "currency" ["", "CUP"])
+
 /-- Ley113 arts.16,19,22,49–52: two separate ordinary resident own-account taxpayers. -/
 def twoSelfEligible (g : CanonGlobal) : Bool :=
   let c := g.household
@@ -223,7 +236,7 @@ def twoSelfEligible (g : CanonGlobal) : Bool :=
   c.adults.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0) &&
   c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
-  g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+  g.incomes.isEmpty && g.disposals.isEmpty && privateGiftOnly g &&
   (([g.raw, c.raw] ++ adultRaws).all fun j =>
     absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
     absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
@@ -399,7 +412,8 @@ def selfUnsupported (g : CanonGlobal) : List String :=
       ["1100 household self-employment: separate recipient charge assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes this income"]
     else ["1100 household self-employment: 2026 settlement scale not established; not computed"]
   else if twoSelfEligible g then
-    ["1100 household self-employment: two separate charges assume omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
+    ["1100 household self-employment: two separate charges assume omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"] ++
+    (if g.transfers.isEmpty then [] else ["1100 household self-employment: stated private gift excluded from trade receipts; gift liability is separate and may be uncomputed"])
   else match selfIssue g with
   | some why => [s!"1100 household self-employment: {why}; not computed"]
   | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"]

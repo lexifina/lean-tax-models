@@ -32,6 +32,7 @@ def inputDiagnostics (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.Globa
       CnTax.payrollPeriodWarnings g.household ++
       CnTax.fundAssessmentWarnings g.household ++
       CnTax.socialAssessmentWarnings g.household ++
+      (if g.entity != .company then CnTax.capitalGainsScopeWarnings g.household else []) ++
       CnTax.otherComprehensiveWarnings g.household ++
       CnTax.personalPensionWarnings g.household ++
       CnTax.netBusinessDonationWarnings g.household ++
