@@ -121,10 +121,11 @@ def compute (force : Option Filing) (c : Canon) : Json :=
       ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))] ++ schedules ++ employeeParts)),
     ("unsupported", Json.arr ((filingNotes ++ capNotes ++ monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
 
-def runLine (force : Option Filing) (line : String) : String :=
+def runLine (force : Option Filing) (line : String) (dated : Json → Option Json := fun _ => none) : String :=
   match Json.parse line with
   | .error e => Json.compress (Json.mkObj [("error", Json.str s!"bad JSON: {e}")])
   | .ok j =>
+    if let some result := dated j then result.compress else
     match parseCanon j with
     | .error e => Json.compress (Json.mkObj [("error", Json.str e)])
     | .ok c =>
@@ -136,18 +137,18 @@ def runLine (force : Option Filing) (line : String) : String :=
           | _ => none
       Json.compress (compute f c)
 
-partial def loop (force : Option Filing) (h o : IO.FS.Stream) : IO Unit := do
+partial def loop (force : Option Filing) (h o : IO.FS.Stream) (dated : Json → Option Json := fun _ => none) : IO Unit := do
   let line ← h.getLine
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (runLine force t)
+    o.putStrLn (runLine force t dated)
     o.flush
-  loop force h o
+  loop force h o dated
 
 end ESTax
 
-def legacyMain (args : List String) : IO UInt32 := do
+def legacyMainWith (dated : Lean.Json → Option Lean.Json) (args : List String) : IO UInt32 := do
   if args.contains "--version" then
     IO.println "{\"country\":\"ES\",\"name\":\"Spain (state + Comunidad de Madrid)\",\"currency\":\"EUR\",\"year\":\"2025\"}"
     return 0
@@ -157,5 +158,7 @@ def legacyMain (args : List String) : IO UInt32 := do
   let input ← match files with
     | p :: _ => do let h ← IO.FS.Handle.mk p .read; pure (IO.FS.Stream.ofHandle h)
     | [] => IO.getStdin
-  ESTax.loop force input (← IO.getStdout)
+  ESTax.loop force input (← IO.getStdout) dated
   return 0
+
+def legacyMain (args : List String) : IO UInt32 := legacyMainWith (fun _ => none) args
