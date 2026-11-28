@@ -99,10 +99,15 @@ def fundDeductible (sp : Special) (assessment : Int) : Int :=
   let wage := match cap with | some c => min (pos assessment) c | none => pos assessment
   min actual (divR .down (1200 * wage) BP)
 
-/-- Legacy calculation when the own prior-year assessment wage is absent.
-This rate/base proxy is not a reconstruction of the statutory own-wage ceiling. -/
+/-- 财税〔2006〕10号 II: "不超过职工本人上一年度月平均工资12%".
+Apply the deduction ceiling to the same even-pay assessment proxy used for the
+payment when a prior-year assessment is absent; a payment floor cannot increase
+that ceiling. Both2025/2026; actual prior-year wage remains an optional input.
+Official source/version/hash: owners/CN/FUND_PROXY_CEILING_REVIEW.md. -/
 def specialDeduction (sp : Special) (w : Int) : Int :=
-  special { sp with hfRate := min sp.hfRate 1200 } w
+  if w <= 0 then 0 else
+  divR .down (perPeriod 12 (fun m => sp.siRate * contribBase sp m +
+    BP * fundDeductible sp m) w) BP
 
 /-- IIT Law art.6: annual deduction of qualifying contributions. Optional calendar
 bounds represent the distinct effective periods in Beijing notices 2024No12,
@@ -210,10 +215,11 @@ def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
       let bonusMonth := bonus / 12 + (if i == 11 then bonus % 12 else 0)
       let socialWage := socialAssessment personal (socialAssessment adult (m + bonusMonth))
       let wage := fundAssessment personal (fundAssessment adult m)
-      let explicitAssessment := fundAssessment personal 0 > 0 || fundAssessment adult 0 > 0
+      -- 财税〔2006〕10号 II: "不超过职工本人上一年度月平均工资12%".
+      -- The ceiling also applies to the existing even-pay assessment proxy;
+      -- contribution floors affect payment, not the own-wage deduction ceiling.
       let fund := if w <= 0 then 0 else if deductible then
-          if explicitAssessment then fundDeductible s wage
-          else divR .down (min s.hfRate 1200 * housingBase s m) BP
+          fundDeductible s wage
         else divR .down (s.hfRate * housingBase s wage) BP
       socialSp.siRate * contribBase socialSp socialWage + BP * fund) (pos w)) BP
 

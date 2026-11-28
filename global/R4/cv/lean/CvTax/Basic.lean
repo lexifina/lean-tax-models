@@ -36,10 +36,11 @@ def inps (w : Int) : Int := divR .down (850 * pos w) BP
 
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
-  let married := c.married && c.adults.length == 2
   let w5 := (c.bool? "w5Contrib").getD true
   let q (a : Adult) : Int := if w5 then inps a.wages else 0
   let incs := c.adults.map fun a => pos a.wages - q a + pos a.pension
+  -- CIRPS art. 45(2): splitting requires two married holders of aggregated income.
+  let married := c.married && c.adults.length == 2 && incs.all (fun x => 0 < x)
   let catA :=
     if married then irps 2 (sumInts incs) kids
     else sumInts ((incs.zipIdx).map fun (x, i) => if x ≤ 0 then 0 else irps 1 x (if i == 0 then kids else 0))
@@ -54,7 +55,8 @@ def out (c : Canon) : Out :=
   let es := sumInts (c.adults.map q)
   Out.make c "CV" "CVE" (catA + capT + rentT) (employeeSocial := es)
     (detail := [Out.d "inpsEmployee" es, Out.d "irpsCategoryA" catA, Out.d "capitalTax" capT, Out.d "rentalTax" rentT,
-                Out.d "taxableIncome" (pos (sumInts incs - (if married then 2 else c.adults.length) * minimoExistencia)),
+                Out.d "taxableIncome" (if married then pos (sumInts incs - 2 * minimoExistencia)
+                  else sumInts (incs.map fun x => pos (x - minimoExistencia))), -- CIRPS arts. 45(2), 46(2)
                 Out.dStr "note" "Código do IRPS (Lei 78/VIII/2014, republished by Lei 116/IX/2021): englobamento art. 45-46 (16,5/23,1/27,5 %, mínimo 220 000, married splitting), dependants 5 000 each (max 25 000); cat. D 20 %, cat. C 10 % liberatory"])
     (unsupported := unsup)
 
