@@ -223,12 +223,12 @@ the age increases of each spouse, the full mínimo por descendientes. -/
 def HH.ageExtraEst (h : HH) : Int := sumL (h.ages.map (fun a => minPersonal a - minContribuyente))
 def HH.ageExtraMad (h : HH) : Int := sumL (h.ages.map (fun a => minPersonalMadY h.yp a - h.yp.minContribuyenteMad))
 
-def HH.jointBase (h : HH) : Ret :=
+def HH.jointBase (h : HH) (ordinaryWorkExpense : Option Int := none) : Ret :=
   let idx := List.range h.n
   let members := idx.map h.member
-  let bases := incomeBases h.yp members
+  let bases := incomeBases h.yp members ordinaryWorkExpense
   let taxableSum := bases.general + bases.savings
-  { members,
+  { members, ordinaryWorkExpense,
     minEst := minContribuyente + h.ageExtraEst + h.descEst,
     minMad := h.yp.minContribuyenteMad + h.ageExtraMad + h.descMad,
     madNac := h.nacJoint taxableSum, madFam2 := h.fam2 taxableSum, -- Madrid DLeg 1/2010 art. 14: «tanto si declaran individual como conjuntamente», «la suma de la base imponible general y del ahorro».
@@ -253,6 +253,7 @@ structure Result where
   liqs : List Liq
   sepTotal : Int
   jointTotal : Option Int
+  jointWorkExpense : Option ESTax.JointWorkExpense := none
   ss : Int
   deriving Repr, Inhabited
 
@@ -268,11 +269,16 @@ def assess (h : HH) (force : Option Filing := none) : Result :=
   | some jr =>
     let jl := liquidate jr
     let jt := jl.total
+    let memberExpenses := sumL (jr.members.map Member.otros)
+    let ordinaryExpense := min otrosGastos (pos (sumL (jr.members.map Member.rnt20))) -- LIRPF arts. 19.2(f), 84.2: «2.000 euros anuales», «sin que proceda su elevación o multiplicación».
+    let jointWorkExpense : Option ESTax.JointWorkExpense := if memberExpenses == ordinaryExpense then none else
+      let revised := liquidate { h.jointBase (some ordinaryExpense) with redJoint := jr.redJoint }
+      some { memberExpenses, ordinaryExpense, generalBase := revised.big, jointTax := revised.total }
     let useJoint := match force with
       | some .joint => true
       | some .separate => false
       | none => jt < st
-    if useJoint then { filing := .joint, liqs := [jl], sepTotal := st, jointTotal := some jt, ss }
-    else { filing := .separate, liqs := sep, sepTotal := st, jointTotal := some jt, ss }
+    if useJoint then { filing := .joint, liqs := [jl], sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
+    else { filing := .separate, liqs := sep, sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
 
 end ESTax26
