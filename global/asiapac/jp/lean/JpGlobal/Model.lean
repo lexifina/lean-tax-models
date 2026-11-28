@@ -20,7 +20,7 @@ def model : GlobalModel :=
     families := Corporate.families ++ Capital.families ++ Social.families ++ TokyoOrdinary2025.families ++ Transfers.families ++ Consumption.families ++ Other.families,
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Other.notes,
-    unsupported := fun args g => Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ Consumption.unsupported args g ++ Other.unsupported args g }
+    unsupported := fun args g => TokyoLandClass.unknown g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ Consumption.unsupported args g ++ Other.unsupported args g }
 
 /-- Every 1.x output unchanged: the PIT is the 1.x exe's own line function on the household's input line. -/
 theorem model_pit (args : List String) (c : Canon) :

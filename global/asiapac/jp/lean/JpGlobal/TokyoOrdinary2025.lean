@@ -1,4 +1,5 @@
 import JpGlobal.Property
+import JpGlobal.TokyoLandClass
 
 /-!
 # Tokyo FY2025: ordinary commercial land with effective prior assessment facts
@@ -27,7 +28,8 @@ def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
   g.year == 2025 && a.kind == .land && strField j "region" == "Tokyo" &&
     a.statutoryValue > 0 && intField j "landAreaM2" > 0 &&
     intField j "priorFixedAssetTaxBase" > 0 && intField j "priorCityPlanningTaxBase" > 0 &&
-    !(boolField j "residential" || boolField j "smallNonResidentialRelief")
+    !(boolField j "residential" || boolField j "smallNonResidentialRelief") &&
+    TokyoLandClass.commercial g.year j
 
 /-- Ordinary commercial bands, then the explicitly FY2025 Tokyo annual cap. -/
 def annualBase (price prior : Int) : Int :=
@@ -41,7 +43,8 @@ def annualBase (price prior : Int) : Int :=
 def charges (g : CanonGlobal) (city : Bool) : List Charge :=
   let raw := arrField g.raw "assets"
   let p := if city then Property.prop1 else Property.prop0
-  (g.assets.zipIdx.filter fun (a, _) => p.kinds.contains a.kind).map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, i) => p.kinds.contains a.kind &&
+    !(TokyoLandClass.blocked g.year a (raw[i]?.getD Json.null))).map fun (a, i) =>
     let j := raw[i]?.getD Json.null
     if eligible g a j then
       let prior := intField j (if city then "priorCityPlanningTaxBase" else "priorFixedAssetTaxBase")

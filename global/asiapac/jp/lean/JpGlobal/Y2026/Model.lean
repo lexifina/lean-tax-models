@@ -62,7 +62,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "PwC Worldwide Tax Summaries japan, last reviewed 7 August 2026 (research/src/jp/r14/pwc_*.html), individual other taxes: \"There are currently no net wealth/worth taxes in Japan.\"." }],
     notes := ["Japan 2026: kernel 2.10.0 dated model; family statuses in JpGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => JpGlobal.Property.acquisitionUnsupported g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g ++ JpGlobal.Social.ordinaryEmploymentNotes args g ++ JpGlobal.Social.nationalUnsupported g }
+    unsupported := fun args g => JpGlobal.TokyoLandClass.unknown g ++ JpGlobal.Property.acquisitionUnsupported g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g ++ JpGlobal.Social.ordinaryEmploymentNotes args g ++ JpGlobal.Social.nationalUnsupported g }
 
 def model : GlobalModel := JpGlobal.model.forYear plan
 
