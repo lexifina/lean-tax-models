@@ -1,5 +1,6 @@
 import R4Common
 import R4Common.Dated
+import EtTax.Basic
 
 /-! # ET 2025: Capital (P3-P7; generated from specs/pkgs/et.json)
 
@@ -125,15 +126,21 @@ def shareGainNotes (g : CanonGlobal) : List String :=
     ["1100 Schedule D listed-share disposal: date, adjusted basis, individual ownership, loss or multiple-disposal facts outside modelled scope (incomplete)"]
   else []
 
-/-- Typed rental records do not enter the household rent computation. Proclamation 979/2016
-art. 13(1), art. 15(1),(5)-(7), and 1395/2025 art. 2(8), new art. 14(2). Held
-Federal Negarit Gazettes 18 August 2016 and 1 September 2025: see EtTax.Basic for
-source URLs, hashes and rates. The same coverage limit applies to 2025 and 2026. -/
-def typedRentalNotes (g : CanonGlobal) : List String :=
-  if g.incomes.any (fun i => i.kind == .rent && i.amount != 0) then
+/-- Rental coverage under Proclamation 979/2016 art. 13(1), art. 15(1),(5)-(7),
+and 1395/2025 art. 2(8), new art. 14(2). Held Federal Negarit Gazettes 18 August
+2016 and 1 September 2025: see EtTax.Basic for source URLs, hashes and rates.
+Typed rental records do not enter the household calculation. An unqualified household
+rental amount inherits the household model's existing warning at the global level.
+The same coverage limit applies to 2025 and 2026. -/
+def rentalCoverageNotes (g : CanonGlobal) : List String :=
+  let typed := if g.incomes.any (fun i => i.kind == .rent && i.amount != 0) then
     ["1100 Schedule B typed rental income: not modelled (incomplete)"] else []
+  let missing := (EtTax.out g.household).unsupported.any (fun s => s.startsWith "Schedule B rental:")
+  let household := if !g.companyOnly && g.entity != .company && missing then
+    ["1100 Schedule B household rental: required building, net or books, and ownership facts are not established (incomplete)"] else []
+  typed ++ household
 
 def capitalNotes (g : CanonGlobal) : List String :=
-  typedRentalNotes g ++ shareGainNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ intTaxNotes g
+  rentalCoverageNotes g ++ shareGainNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ intTaxNotes g
 
 end EtGlobal

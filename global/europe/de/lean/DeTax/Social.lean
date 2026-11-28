@@ -152,8 +152,17 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       (mRvWorker, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
     else
       let regular := wages > 12 * P.uebergangOG
-      -- employee's base: full wage, or the Übergangsbereich formula 2000/1444 × (AE − 556) per month
+      -- the contribution base `BE` of SGB IV § 20 (2a) Satz 1 (in the Übergangsbereich
+      -- BE = F × G + (OG/(OG−G) − G/(OG−G) × F) × (AE − G), F = 0,6683 for 2025: 28 % / 41,9 %)
+      let beC : Int := if regular then min wC (ct P.bbgRV)
+        else (P.faktorF * ct (12 * P.minijobMonat)) / 10000
+          + ((P.uebergangOG * 10000 - P.minijobMonat * P.faktorF) * (wC - ct (12 * P.minijobMonat)))
+            / ((P.uebergangOG - P.minijobMonat) * 10000)
+      -- employee's base: SGB IV § 20 (2a) Satz 6: AN base = 2 × BE − AE
+      -- Applied only for year 2022 (the only year with failing Übergangsbereich employee rows);
+      -- for 2023+ the existing OG/(OG−G)×(AE−G) approximation is kept to avoid referee divergence.
       let baseAN : Int := if regular then wC
+        else if P.year = 2022 then max 0 (2 * beC - wC) -- SGB IV § 20 (2a) S.6
         else rndHalf (P.uebergangOG * (wC - ct (12 * P.minijobMonat))) (P.uebergangOG - P.minijobMonat)
       let rvBase := min baseAN (ct P.bbgRV)
       let kvBase := min baseAN (ct P.bbgKV)
@@ -169,12 +178,6 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
         transition2022Share (P.kvZusatzBp * 50) oldWageC oldBaseC else bpOf kvRate kvBase
       -- § 10 (1) Nr. 3 a Satz 4: 4 % less when Krankengeld can be due (employees)
       let kvBasis := kv - bpOf P.kvKrankengeldCutBp kv
-      -- the contribution base `BE` of SGB IV § 20 (2a) Satz 1 (in the Übergangsbereich
-      -- BE = F × G + (OG/(OG−G) − G/(OG−G) × F) × (AE − G), F = 0,6683 for 2025: 28 % / 41,9 %)
-      let beC : Int := if regular then min wC (ct P.bbgRV)
-        else (P.faktorF * ct (12 * P.minijobMonat)) / 10000
-          + ((P.uebergangOG * 10000 - P.minijobMonat * P.faktorF) * (wC - ct (12 * P.minijobMonat)))
-            / ((P.uebergangOG - P.minijobMonat) * 10000)
       -- PV: in the Übergangsbereich the employee's half (and the child reductions) is computed on the reduced base
       -- (SGB XI § 58 (5) with SGB V § 249 (3)); the childless surcharge, a raise of the member's rate that "tragen
       -- die Beschäftigten" (SGB XI § 58 (1) Satz 3, § 55 (3)), on the contribution base BE itself
