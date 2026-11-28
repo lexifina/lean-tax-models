@@ -47,13 +47,104 @@ def olderEmployeeAmount (c : Contribution) (eligible base : Int) : Int :=
   let reliefCents := (c.amount (eligible * 100) * 30 + 50) / 100
   (max 0 (grossCents - reliefCents) + 50) / 100
 
+/- Slovenia national, 2025/2026.
+ZPIZ-2 čl. 144(4): "Najnižja ... osnova ... znesek 60 % ... povprečne ... plače".
+FURS employment guide §5.2.1: January-February uses the prior-prior year PP;
+from March the prior-year PP, proportional to insured hours.
+Official FURS monthly workbooks: "Povprečna mesečna bruto plača za leto 2023
+(PP): 2.220,95 EUR"; "... za leto 2024 ... 2.394,92 EUR";
+"... za leto 2025 ... 2.536,03 EUR". Values are cents below.
+URLs, periods and hashes: jobs/ownsi/employer_minimum_sources.json.
+siEmployeeMinimumAnnual asserts ordinary domestic insured employment,
+twelve evenly paid periods; siEmploymentShare supplies actual insured hours
+as percent of full time. Without these facts no minimum is inferred.
+-/
+def minimumProfile (r : Lean.Json) (y : Nat) : Bool :=
+  boolField r "siEmployeeMinimumAnnual" false &&
+    intField r "siEmploymentShare" (-1) >= 0 && (y == 2025 || y == 2026)
+
+def employeeMinimumMonth (r : Lean.Json) (y month : Nat) : Int :=
+  let pp : Int := if y == 2025 then (if month < 2 then 222095 else 239492)
+                  else (if month < 2 then 239492 else 253603)
+  let full := (pp * 60 + 50) / 100  -- čl. 144(4): "60 %"
+  let share := max 0 (min 100 (intField r "siEmploymentShare" 0))
+  (full * share + 50) / 100
+
+def equalMonthlyPay (base : Int) (month : Nat) : Int :=
+  let cents := max 0 base * 100
+  cents / 12 + (if (month : Int) < cents % 12 then 1 else 0)
+
+def minimumMonthlyBase (r : Lean.Json) (y : Nat) (base : Int) (month : Nat) : Int :=
+  max (equalMonthlyPay base month) (employeeMinimumMonth r y month)
+
+def minimumShortfall (r : Lean.Json) (y : Nat) (base : Int) (month : Nat) : Int :=
+  max 0 (minimumMonthlyBase r y base month - equalMonthlyPay base month)
+
+def minimumAnnualBase (r : Lean.Json) (y : Nat) (base : Int) : Int :=
+  ((List.range 12).map (minimumMonthlyBase r y base)).foldl (· + ·) 0
+
+def minimumAnnualGap (r : Lean.Json) (y : Nat) (base : Int) : Int :=
+  ((List.range 12).map (minimumShortfall r y base)).foldl (· + ·) 0
+
+def useEmployeeMinimum (r : Lean.Json) (y : Nat) (base : Int) : Bool :=
+  minimumProfile r y && minimumAnnualGap r y base > 0
+
+def monthlyEmployerContribution (c : Contribution) (y month : Nat) (base : Int) : Int :=
+  let sched := if c.name == c5.name then
+    Schedule.flat (if y == 2026 || month >= 6 then 100 else 0) else c.sched
+  sched.tax Rule.unitHalfUp base
+
+def olderMinimumEligible (r : Lean.Json) (age : Nat) (base : Int) : Int :=
+  if age < 60 || boolField r "siEmployerPizReliefExcluded" false then 0 else
+  let requested := match r.getObjVal? "siEmployerPizReliefBase" with
+    | .ok _ => intField r "siEmployerPizReliefBase" 0 * 100
+    | .error _ => if age > 60 then base else 0
+  max 0 (min base requested)
+
+def minimumOrdinaryAmount (c : Contribution) (r : Lean.Json) (age y : Nat) (base : Int) : Int :=
+  let gross := ((List.range 12).map fun m =>
+    monthlyEmployerContribution c y m (minimumMonthlyBase r y base m)).foldl (· + ·) 0
+  let eligible := olderMinimumEligible r age (minimumAnnualBase r y base)
+  let relief := if c.name == c0.name then
+    ((c.sched.tax Rule.unitHalfUp eligible) * 30 + 50) / 100 else 0
+  (max 0 (gross - relief) + 50) / 100
+
+/-- FURS §5.2.1/§2.3, ZPIZ-2 čl. 152: employer pays employee PIZ, ZZ, DO on the shortfall.
+§2.2: "za pokojninsko ... 15,50 %"; "za zdravstveno ... 6,36 %";
+"za dolgotrajno oskrbo ... 1,00 %", "od 1. julija 2025 dalje". -/
+def employeeShortfallAmount (kind : Nat) (r : Lean.Json) (y : Nat) (base : Int) : Int :=
+  let total := ((List.range 12).map fun m =>
+    let rate := if kind == 0 then 1550 else if kind == 1 then 636
+                else if y == 2026 || m >= 6 then 100 else 0
+    (Schedule.flat rate).tax Rule.unitHalfUp (minimumShortfall r y base m)).foldl (· + ·) 0
+  (total + 50) / 100
+
+def minimumHouseholdCharges (cs : List (Contribution × Oecd × String)) (r : Lean.Json)
+    (age y : Nat) (base : Int) (i : Nat) : List Charge :=
+  let ordinary := cs.map fun (c, o, st) =>
+    charge o c.name base (fun _ => (minimumAnnualBase r y base + 50) / 100)
+      (fun _ => minimumOrdinaryAmount c r age y base)
+      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+      (statute := st ++ "; ZPIZ-2 čl. 144(4), 156; monthly minimum and declared insured hours")
+  let transferred := ([0, 1, 2] : List Nat).map fun k =>
+    let name := if k == 0 then "Prispevek zavarovanca za PIZ od razlike (delodajalec)"
+                else if k == 1 then "Prispevek zavarovanca za ZZ od razlike (delodajalec)"
+                else "Prispevek zavarovanca za DO od razlike (delodajalec)"
+    charge .sscEmployer name base (fun _ => (minimumAnnualGap r y base + 50) / 100)
+      (fun _ => employeeShortfallAmount k r y base)
+      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+      (statute := "ZPIZ-2 čl. 144(4), 152; FURS employment §5.2.1 and contribution guide §2.2-2.3: employee PIZ/ZZ/DO shortfall paid by employer")
+  ordinary ++ transferred
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     let rawAdult := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
     let eligible := olderEmployeeBase rawAdult a.age a.wages
-    contribs.map fun (c, o, st) =>
+    if useEmployeeMinimum rawAdult 2025 a.wages then
+      minimumHouseholdCharges contribs rawAdult a.age 2025 a.wages i
+    else contribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => olderEmployeeAmount c eligible x)
         (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st ++ (if c.name == c0.name && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
@@ -80,7 +171,7 @@ def notes : List String := ["SI 2200/3000: FURS brochure, 2025 (long-term care f
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["the minimum contribution base (60 % of the average wage) not applied; long-term care taken as 1 % on half the year's pay (evenly paid)"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["employer minimum base requires siEmployeeMinimumAnnual and siEmploymentShare; employee parental/unemployment shortfall is not modelled; long-term care taken as 1 % on half the year's pay (evenly paid)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 4425

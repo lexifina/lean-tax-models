@@ -321,46 +321,53 @@ def out (args : List String) (original : Canon) : Out :=
 
 private def landKey := "coTaxableFixedLandGain"
 
+private def fixedGainKey := "coTaxableFixedAssetGain"
+
 def declaredYearMatches (record : Json) (year : Nat) : Bool :=
   match record.getObjVal? "year" with
   | .error _ => true
   | .ok declared => declared.getNat?.toOption == some year
 
-/-- ET arts. 300 and 314: the supplied portion of capitalGains is the final
-taxable fiscal gain of one full-year resident on non-home land held as a fixed
-asset for at least two actual years. It excludes inventory, other exemptions,
-loss offsets still to be applied and any amount in an itemized record. -/
-private def confirmedLandGain (c : Canon) : Int :=
-  let amount := (PaidPensionHealth.integerField c.raw landKey).getD 0
+/-- ET arts. 300 and 314: final taxable occasional gain on the resident's own fixed
+asset, after fiscal cost, ordinary recapture, exemptions and loss offsets. The general
+input requires completed holding months; the existing land input includes the term.
+Neither input includes inventory or amounts also reported as itemized disposals. -/
+private def confirmedFixedGain (c : Canon) : Int :=
+  let amount := if (c.raw.getObjVal? fixedGainKey).isOk then
+    if (c.raw.getObjVal? landKey).isOk || (PaidPensionHealth.integerField c.raw "coFixedAssetHeldMonths").getD 0 < 24 then 0 -- ET art. 300: «un término de dos años o más».
+    else (PaidPensionHealth.integerField c.raw fixedGainKey).getD 0
+  else (PaidPensionHealth.integerField c.raw landKey).getD 0
   if (c.year == 2025 || c.year == 2026) && c.adults.length == 1 && residentProfile c.raw &&
       (arrField c.raw "adults").size == 1 && (arrField c.raw "adults").all residentProfile &&
       noItems c.raw "disposals" && noItems c.raw "incomes" &&
       PaidPensionHealth.integerField c.raw "capitalGains" == some c.capitalGains && amount <= c.capitalGains then
     amount else 0
 
-private def landNote := "capitalGains: unclassified aggregate gains have no determined tax here. Report itemized disposals or the final taxable portion from qualifying non-home fixed land under ET arts. 300 and 314; a bare amount does not establish an exemption."
+private def gainNote := "capitalGains: unclassified aggregate gains have no determined tax here. Report itemized disposals, or declare one final taxable amount under ET arts. 300 and 314: coTaxableFixedAssetGain with coFixedAssetHeldMonths, or coTaxableFixedLandGain under its land-specific conditions."
 
 private def assessedOut (args : List String) (c : Canon) : Out :=
   let ordinary := out args c
   if c.capitalGains == 0 then ordinary else
-  let gain := confirmedLandGain c
+  let gain := confirmedFixedGain c
   let retained := ordinary.unsupported.filter (fun note => !note.startsWith "capitalGains:")
-  let notes := if gain > 0 && gain == c.capitalGains then retained else retained ++ [landNote]
+  let notes := if gain > 0 && gain == c.capitalGains then retained else retained ++ [gainNote]
   if gain == 0 then { ordinary with unsupported := notes } else
   let tax := divR .down (gain * 1500) BP -- ET art. 314: «es quince por ciento (15%)».
   { ordinary with
     incomeTax := ordinary.incomeTax + tax
     unsupported := notes
-    detail := ordinary.detail ++ [Out.d "taxableFixedLandGain" gain, Out.d "fixedLandOccasionalTax" tax] }
+    detail := ordinary.detail ++ (if (c.raw.getObjVal? fixedGainKey).isOk then
+      [Out.d "taxableFixedAssetGain" gain, Out.d "fixedAssetOccasionalTax" tax]
+      else [Out.d "taxableFixedLandGain" gain, Out.d "fixedLandOccasionalTax" tax]) }
 
 private def landRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let routed := m.route g
-  if ((routed.raw.getObjVal? landKey).isOk || (routed.raw.getObjVal? interestPaidKey).isOk ||
+  if ((routed.raw.getObjVal? landKey).isOk || (routed.raw.getObjVal? fixedGainKey).isOk || (routed.raw.getObjVal? interestPaidKey).isOk ||
       (routed.raw.getObjVal? "homeLoanInterest").isOk) &&
       (g.entity != .household || !residentProfile g.raw ||
       !noItems g.raw "disposals" || !noItems g.raw "incomes" || !g.disposals.isEmpty || !g.incomes.isEmpty ||
       !declaredYearMatches (g.raw.getObjValD "household") g.year) then
-    { routed with raw := ((routed.raw.setObjVal! landKey Json.null).setObjVal! interestPaidKey Json.null).setObjVal! "homeLoanInterest" Json.null }
+    { routed with raw := (((routed.raw.setObjVal! landKey Json.null).setObjVal! fixedGainKey Json.null).setObjVal! interestPaidKey Json.null).setObjVal! "homeLoanInterest" Json.null }
   else routed
 
 def country : Country :=
@@ -373,7 +380,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
       if c.raw == Json.null then m.pit args c else
       (assessedOut args (if m.year == "2026" then { c with year := 2026 } else c)).toJson
     unsupported := fun args g => m.unsupported args g ++
-      (if g.household.capitalGains > 0 && confirmedLandGain (landRoute m g) < g.household.capitalGains then
-        [landNote] else []) }
+      (if g.household.capitalGains > 0 && confirmedFixedGain (landRoute m g) < g.household.capitalGains then
+        [gainNote] else []) }
 
 end CoGlobal.EmployeeContributions

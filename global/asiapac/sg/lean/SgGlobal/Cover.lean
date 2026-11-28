@@ -146,7 +146,9 @@ def srsWarnings (g : CanonGlobal) : List String :=
       -- s.37(3)(a): an excluded passive rental deficit is not a mixed taxable source.
       share (pos g.household.rentalIncome) i, loanInterest,
       pos (intField a "housingTaxableBenefit" (intField a "employerHousingValue")),
-      pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit"))]
+      pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit")),
+      -- ITA s.10B(1)(a): current nonobligatory employer CPF is another income source.
+      pos (intField a "employerPensionContribution")]
     let hasOther := otherSources.any fun amount => decide (amount != 0)
     (nonResident && decide (excess > 0) && hasOther,
       decide (excess > 0) && !boolField a "srsConcessionEligible")

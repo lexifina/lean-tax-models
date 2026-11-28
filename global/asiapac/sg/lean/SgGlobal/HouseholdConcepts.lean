@@ -490,7 +490,7 @@ def rules25 : List Rule := [
     statute := "Income Tax Act 1947 s.10G(1),(3): ordinary withdrawals fully taxable; 50% only on qualifying retirement, ten-year foreign-member or medical exception facts; s.40C nonresident SRS relief",
     taxable := fun a _ => num a "retirementLumpSum", acts := [.alias "srsWithdrawal"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer CPF contributions",
-    statute := "Income Tax Act 1947 s. 13 (1) (j) (sums standing to an individual's CPF account or withdrawn therefrom are exempt)",
+    statute := "Income Tax Act 1947 s.10B(1)(a), despite s.13(1)(j): nonobligatory employer CPF contributions are current employment income; compulsory share exempt (IRAS CPF Contributions, 15 October 2026)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },
   { key := "employerHousingValue", who := .adult, name := "Benefit of accommodation provided by the employer",
     statute := "Income Tax Act 1947 s. 10(2)(cb)(i) (YA 2020 and later: rent paid by the employer for a place of residence provided to the employee is employment income; held SSO 1–14 Nov 2024)",
