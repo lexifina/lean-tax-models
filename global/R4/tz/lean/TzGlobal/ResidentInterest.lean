@@ -67,7 +67,7 @@ not rewritten to wages and receives no fictitious retirement deduction. -/
 def ordinaryBase (g : CanonGlobal) (i : Nat) : Int :=
   let a := g.household.adults.getD i { age := 40 }
   let raw := ((arrField g.household.raw "adults").toList).getD i Json.null
-  (TzTax.person { a with pension := TzTax.pensionAmount a raw }).total + pos a.selfEmployment
+  (TzTax.person { a with pension := TzTax.pensionAmount a raw } (boolField raw "tzApprovedFundMember" true)).total + pos a.selfEmployment
 
 def supported (g : CanonGlobal) (x : Income) : Bool :=
   x.person < g.household.adults.length

@@ -37,7 +37,7 @@ def businessIncomeTax (m : GlobalModel) (g : CanonGlobal) : Int :=
   let c := m.route g
   let raws := (arrField c.raw "adults").toList
   sumInts (c.adults.zipIdx.map fun (a, i) =>
-    let p := TzTax.person { a with pension := TzTax.pensionAmount a (raws.getD i Json.null) }
+    let p := TzTax.person { a with pension := TzTax.pensionAmount a (raws.getD i Json.null) } (boolField (raws.getD i Json.null) "tzApprovedFundMember" true)
     let gain := TzTax.gainSplit c i (TzTax.taxableCapitalGains c)
     let special := TzTax.gainSplit c i
       (min (TzTax.taxableCapitalGains c) (pos (intField c.raw "tzShareSecurityNetGains")))

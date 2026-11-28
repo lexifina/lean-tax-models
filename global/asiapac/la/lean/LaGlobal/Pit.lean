@@ -15,9 +15,23 @@ def sscCeiling : Int := 4500000
 def sscMonth25 (m : Int) : Int := divR .down (550 * min (pos m) sscCeiling) BP
 def ssc25 (wages : Int) : Int := perPeriod 12 sscMonth25 wages
 
+/-- Input `adults[i].laPublicPersonnel` = true: the adult is public personnel insured in the civil-service scheme. Absent: not. -/
+def pubAt (c : Canon) (i : Nat) : Bool :=
+  match c.raw.getObjVal? "adults" with
+  | .ok (Lean.Json.arr xs) =>
+    match xs[i]? with
+    | some a => (match a.getObjVal? "laPublicPersonnel" with | .ok (Lean.Json.bool true) => true | _ => false)
+    | none => false
+  | _ => false
+
+/-- SSL No. 54/NA art. 74(1.2): public employees pay 8 % of the insured pay (no ceiling applied: art. 77 amount not established). -/
+def sscMonthPub (m : Int) : Int := divR .down (800 * pos m) BP
+/-- Instruction 0819/MoF art. 33 ex. 1-2 and Law 67/NA art. 35(9): the salary-tax base is the wage less the employee's social contribution. -/
+def pubTax (wages : Int) : Int := perPeriodIdx 12 (fun i m => monthTax i (pos m - sscMonthPub m)) wages
+
 def out25 (c : Canon) : Out :=
-  let wt := sumInts (c.adults.map fun a => salaryTax a.wages)
-  let ss := sumInts (c.adults.map fun a => ssc25 a.wages)
+  let wt := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then pubTax a.wages else salaryTax a.wages)
+  let ss := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then perPeriod 12 sscMonthPub a.wages else ssc25 a.wages)
   let divTax := divR .down (1000 * pos c.dividends) BP
   let rentTax := divR .down (1000 * pos c.rentalIncome) BP
   Out.make c "LA" "LAK" wt (surtaxes := [("dividendTax", divTax), ("rentalIncomeTax", rentTax)])
