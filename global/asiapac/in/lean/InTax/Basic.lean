@@ -367,6 +367,10 @@ def compute (literal : Bool) (c : Canon) : Out :=
       let a := investments.getD i Lean.Json.null
       intField a "interest" + intField a "dividends" + 7000 * intField a "rentalIncome" / BP -
         (if n == 1 && i == 0 then letInterest else 0) + share sharedOther i
+    -- FY2026-27, Act2025 ss20(1),24(1): "owned by the assessee", "as per their respective share".
+    -- Scalar rental income belongs to the first adult; co-owners supply confirmed annual-value allocations.
+    else if c.year == 2026 then
+      share (c.interest + c.dividends + sharedOther) i + (if i == 0 then propertyIncome else 0)
     else share (c.interest + c.dividends + propertyIncome + sharedOther) i
   /- Income-taxAct2025s16(e): "salary includes ... perquisites"; s17(1)(a):
   "the value of rent-free accommodation ... computed in such manner as may be prescribed".
