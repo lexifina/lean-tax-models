@@ -545,6 +545,12 @@ def outWith (args : List String) (c : Canon) : Out :=
       ("pensionCredit", toJson (toEur (r.credits.getD i 0))), ("tax", toJson (toEur (r.taxes.getD i 0))),
       ("capitalFinalTax", toJson (toEur (r.capital.getD i 0))), ("normFinalTax", toJson (toEur (r.norm.getD i 0))),
       ("social", toJson (toEur (r.social.getD i 0)))]
+  -- ZUPJS 15. člen (2); assessment provenance, not an independently derived history.
+  -- Official versions/hashes and input scope: jobs/ownsi/cb_assessment_sources.json.
+  let incomeNote := match c.int? "siChildBenefitAssessmentIncomeCents" with
+    | some income => if 0 ≤ income then "; child-benefit assessment income supplied explicitly"
+                     else "; child-benefit assessment income: current-year net-income profile"
+    | none => "; child-benefit assessment income: current-year net-income profile"
   Out.make c "SI" "EUR" (toEur it) (employeeSocial := toEur (sumL r.social)) (benefits := toEur r.benefits)
     (detail := [Out.d "taxableIncome" (toEur (sumL r.bases)), Out.d "taxBeforeCredits" (toEur (sumL r.before)),
       Out.d "taxCents" it, Out.d "socialCents" (sumL r.social),
@@ -552,8 +558,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "childBenefitClass" r.cls, Out.d "incomePerPersonMonthlyCents" r.perPerson,
       Out.d "childBenefitMonthlyCents" r.cbMonthly, Out.d "childBenefitJanFebMonthlyCents" r.cbJanFeb,
       Out.d "largeFamilyAllowance" (toEur r.largeFam),
-      Out.dStr "note" (if jan then "--jan-table: child benefit at the table in force on 1 January for all 12 months (TaxBEN convention), tested on the same year's net income" else if euromod && !oecd then "--euromod: parameters in force on 30 June (EUROMOD Nowcasting note s. 1.4): child benefit at the year's Sklep (from 1 March) for all 12 months, 2025 OZP 37,17 EUR for 12 months; LTC from 1 July 2025 (EUROMOD CR SI §2.2.4, §2.6)" else if oecd then "--oecd: child benefit at the amounts from 1 March for all 12 months (OECD convention), tested on the same year's net income"
-        else "ZDoh-2 as in force on 1 January of the tax year (čl. 2; 2022-2025); child benefit Jan-Feb at the previous Sklep, Mar-Dec at the year's Sklep (ZUTPG čl. 3), tested on the same year's net income")])
+      Out.dStr "note" ((if jan then "--jan-table: child benefit at the table in force on 1 January for all 12 months (TaxBEN convention)" else if euromod && !oecd then "--euromod: parameters in force on 30 June (EUROMOD Nowcasting note s. 1.4): child benefit at the year's Sklep (from 1 March) for all 12 months, 2025 OZP 37,17 EUR for 12 months; LTC from 1 July 2025 (EUROMOD CR SI §2.2.4, §2.6)" else if oecd then "--oecd: child benefit at the amounts from 1 March for all 12 months (OECD convention)"
+        else "ZDoh-2 as in force on 1 January of the tax year (čl. 2; 2022-2025); child benefit Jan-Feb at the previous Sklep, Mar-Dec at the year's Sklep (ZUTPG čl. 3)") ++ incomeNote)])
     (unsupported := ["withholding (akontacija) and its settlement", "minimum contribution base for employees (60 % PP)",
       "child benefit: previous-year income (ZUPJS čl. 15(2)), the +20 % for a child under 4 not in kindergarten, assets test",
       "student work, special-needs children, parents as dependants", (if r.ps.any (fun p => p.ozpVdDirectBudget) then
