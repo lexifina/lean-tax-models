@@ -13,6 +13,7 @@ import TdGlobal.WageItems
 import TdGlobal.PublicInterest
 import TdGlobal.PrivatePropertySale
 import TdGlobal.TrainingCredit
+import TdGlobal.IndividualRetail
 import TdGlobal.MilkDuty
 import TaxKernel.Global2
 
@@ -217,7 +218,7 @@ private def withServices (year : Nat) : GlobalModel :=
           if leaseLines g then "CGI arts. 227, 230, 238: domestic bare leases by non-professional property lessors distinguished; rates for other priced goods are unchanged." else
           (if carriageLines g then "CGI art. 238: ordinary carrier fares distinguished by route, mode and transaction year; separate public levies and fees are not fares." else if publicationLines g then "CGI arts. 230/238: publication sales are distinguished from advertising; unidentified supplies are not certified exempt." else "CGI art. 238: the basket assumes domestic taxable supplies; hospitality service lines are distinguished. Other product, origin and exemption conditions are not determined.") else note) ++ (invoiceView year g).2 }
 
-def baseline : GlobalModel := MilkDuty.attach (NewEnterprise.attach 2025 (Housing.attach 2025 (OutboundDividend.attach (DrinkDuty.attach (withServices 2025))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2025 |> PrivatePropertySale.attach 2025
+def baseline : GlobalModel := MilkDuty.attach (NewEnterprise.attach 2025 (Housing.attach 2025 (OutboundDividend.attach (DrinkDuty.attach (withServices 2025))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2025 |> PrivatePropertySale.attach 2025 |> IndividualRetail.attach 2025
 def plan : YearPlan :=
   { year := 2026,
     pit := .same "CGI art. 1 IV–V (LF 2026 art. 3) : barème annuel du travail sur le revenu net ; CGI arts. 9 II, 47 et 48 I ; revenus mobiliers nets ordinaires 15 % ; CGI art. 45, 1° et 18° (LF 2026 arts. 5, 8) : pensions et salaires des personnes répondant à la définition du handicap exonérés",
@@ -227,7 +228,7 @@ def plan : YearPlan :=
       else .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     notes := ["TD: ordinary VAT, annual ordinary wage taxation, pension and qualifying disability wage exemptions, and annual ordinary interest/dividend rate verified; other 2026 rules carried forward unverified"],
     keepUnsupported := true }
-def model : GlobalModel := MilkDuty.attach (TrainingCredit.attach (NewEnterprise.attach 2026 (Housing.attach 2026 (OutboundDividend.attach ((DrinkDuty.attach (withServices 2026)).forYear plan))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2026 |> PrivatePropertySale.attach 2026
+def model : GlobalModel := MilkDuty.attach (TrainingCredit.attach (NewEnterprise.attach 2026 (Housing.attach 2026 (OutboundDividend.attach ((DrinkDuty.attach (withServices 2026)).forYear plan))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2026 |> PrivatePropertySale.attach 2026 |> IndividualRetail.attach 2026
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end TdGlobal.Y2026

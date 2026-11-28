@@ -60,9 +60,6 @@ def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List Househ
           if simplifiedService adult then pos (HouseholdConcepts.num adult "businessRevenue") -- CRC art. 162(1)(a).
           else rule.taxable adult household }
 
-def carAgeFactor (age : Nat) : Int :=
-  ([10000, 8000, 6500, 5500, 4500, 3500, 3000, 2500, 2000, 1500] : List Int).getD age 1000  -- Portaria n.º 383/2003, tabela anexa.
-
 def carValue (adult : Json) (social : Bool) : Int :=
   let listPrice := pos (HouseholdConcepts.num adult "companyCarListPrice")
   let cost := ((adult.getObjValAs? Int "companyCarAcquisitionCost").toOption.map pos).getD listPrice
@@ -79,7 +76,7 @@ def carValue (adult : Json) (social : Bool) : Int :=
     HouseholdConcepts.bp cost (75 * eligibleMonths)  -- CRC art. 46.º-A n.º 4: “0,75% do custo de aquisição”.
   else
     match (adult.getObjValAs? Nat "companyCarAgeOnJanuary1").toOption with
-    | some age => cost * carAgeFactor age * 75 * months / 100000000  -- CIRS art. 24.º n.os 5 e 7.
+    | some age => cost * VehicleUse.ageFactor age * 75 * months / 100000000  -- CIRS art. 24.º n.os 5 e 7.
     | none => HouseholdConcepts.bp
         (((adult.getObjValAs? Int "companyCarMarketValueOnJanuary1").toOption.map pos).getD listPrice) (75 * months)
 
@@ -91,7 +88,8 @@ def carRules (rules : List HouseholdConcepts.Rule) (social : Bool) : List Househ
         else "CIRS art. 2.º n.º 3 b) 9), art. 24.º n.os 5 e 7 e Portaria n.º 383/2003: 0,75 % do valor de mercado a 1 de janeiro por mês",
       taxable := fun adult _ => carValue adult social }
     let variants (key : String) : List HouseholdConcepts.Rule :=
-      let useKey (adult : Json) := key == rule.key || !HouseholdConcepts.has adult rule.key
+      let useKey (adult : Json) := (VehicleUse.incomeCents? adult).isNone &&
+        (key == rule.key || !HouseholdConcepts.has adult rule.key)
       let ordinaryBase (adult _household : Json) : Int :=
         if useKey adult && (ActivePension.rates adult).isNone then carValue adult social else 0
       let pensionBase (adult _household : Json) : Int :=

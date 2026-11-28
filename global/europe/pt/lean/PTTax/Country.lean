@@ -18,7 +18,8 @@ def toPersons (c : Canon) : List Person :=
     let shareDiscount := eur (pos (intField rawAdult "pt_taxableShareDiscount"))
     let dated := c.year == 2025 || c.year == 2026
     let pensionAssessment := if dated then PtGlobal.ActivePension.assess rawAdult cashWages else none
-    let taxableCar := eur (pos (intField rawAdult "pt_taxableCarBenefit"))
+    let valuedCar := if dated then PtGlobal.VehicleUse.incomeCents? rawAdult else none
+    let taxableCar := valuedCar.getD (eur (pos (intField rawAdult "pt_taxableCarBenefit")))
     let wages := cashWages + shareDiscount + taxableCar
     let nonresident := dated && PtGlobal.NonresidentIncome.isNonresident rawAdult
     let wageSource := PtGlobal.NonresidentIncome.domestic rawAdult "pt_wageSourceCountry"
@@ -28,7 +29,8 @@ def toPersons (c : Canon) : List Person :=
     { wages, shareDiscount, finalWageTax, monthlyWageApplied := monthly.isSome,
       finalServiceTax := if nonresident then (PtGlobal.NonresidentIncome.serviceTax c.year c.raw rawAdult).getD 0 else 0,
       finalPensionGross := if nonresident && pensionSource then eur (pos a.pension) else 0,
-      pensionEmployeeDue := pensionAssessment.map (·.worker),
+      pensionEmployeeDue := (pensionAssessment.map (·.worker)).orElse fun _ =>
+        valuedCar.map fun _ => ssEmployee (cashWages + PtGlobal.ActivePension.carCents rawAdult),
       parallelServicesDue := PtGlobal.ParallelEmployment.serviceDue? rawAdult c.year cashWages (eur a.selfEmployment) independentBasePct tsuIndependent,
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
       otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
