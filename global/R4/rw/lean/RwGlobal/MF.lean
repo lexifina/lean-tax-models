@@ -62,30 +62,37 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- The default scalar is the existing general withholding profile. Once detailed
-article-60 conditions are supplied, an incomplete or unsupported profile is not priced.
+/-- The ordinary dividend scalar represents the existing resident-payer withholding
+profile under art. 60, not an assertion about an individual's registration history.
+Listing and residence declarations refine its rate without a new confirmation flag.
+An explicitly declared registration/return profile overrides that ordinary scope;
+unsupported or incomplete declared profiles are not priced.
 Law 027/2022 art. 60, OG Special 28/10/2022 pp. 80-83; official record
 https://apis.amategeko.gov.rw/v1/site/documents-files/4482 ;
 SHA256 e125a5a89e70601ea4d633f1512fdb1660d29d968b1a63c7007e22ba27005848.
 « quinze pour cent (15%) »: resident payer and unregistered beneficiary or no recent return.
 « cinq pourcent (5%) »: listed securities, beneficiary resident in Rwanda or EAC.
 The declarations apply to the entire scalar. Nonresident payer/PE cases are not assessed
-by this scalar profile. Both year keys use these fixed rates; fresh 2026 recertification is open. -/
+by this scalar profile. Both year keys carry these fixed rates; fresh 2026 recertification is open. -/
 def scalarDividendRate (g : CanonGlobal) : Option Nat :=
   match g.raw.getObjVal? "incomePayers" with
   | .error _ => some 1500
-  | .ok payers =>
+  | .ok (.obj payerFields) =>
+    let payers := Json.obj payerFields
     match payers.getObjVal? "dividends" with
     | .error _ => some 1500
     | .ok (.obj fields) =>
       let facts := Json.obj fields
-      let keys := ["payerResidentRwanda", "listedOnCapitalMarket", "beneficiaryResidentRwanda",
-        "beneficiaryResidentEAC", "beneficiaryRegisteredWithRra", "beneficiaryHasRecentIncomeTaxDeclaration"]
-      if !keys.any (fun key => (facts.getObjVal? key).isOk) then some 1500 else
-      if jsonBool? facts "payerResidentRwanda" != some true then none else
-      let status := jsonBool? facts "beneficiaryRegisteredWithRra" == some false ||
+      -- Art. 60: an explicit payer declaration overrides the ordinary resident-payer scope.
+      if (facts.getObjVal? "payerResidentRwanda").isOk &&
+          jsonBool? facts "payerResidentRwanda" != some true then none else
+      let statusGiven := (facts.getObjVal? "beneficiaryRegisteredWithRra").isOk ||
+        (facts.getObjVal? "beneficiaryHasRecentIncomeTaxDeclaration").isOk
+      -- Art. 60 opening paragraph: retain the ordinary withholding scope unless overridden.
+      let status := !statusGiven || jsonBool? facts "beneficiaryRegisteredWithRra" == some false ||
         jsonBool? facts "beneficiaryHasRecentIncomeTaxDeclaration" == some false
       if !status then none else
+      if !(facts.getObjVal? "listedOnCapitalMarket").isOk then some 1500 else
       match jsonBool? facts "listedOnCapitalMarket" with
       | some false => some 1500
       | some true =>
@@ -95,11 +102,12 @@ def scalarDividendRate (g : CanonGlobal) : Option Nat :=
             jsonBool? facts "beneficiaryResidentEAC" == some false then some 1500 else none
       | none => none
     | .ok _ => none
+  | .ok _ => none
 
 def scalarDividendNotes (g : CanonGlobal) : List String :=
   if g.companyOnly || (scalarDividendRate g).isSome then [] else
   if g.household.dividends ≤ 0 then [] else
-  ["Scalar dividend withholding not assessed: article 60 requires a resident payer and an unregistered beneficiary or no recent income-tax declaration; listed securities also require known Rwanda/EAC residence for the 5% rate. The supplied profile is incomplete or outside this scalar assessment; no withholding amount or exemption is inferred."]
+  ["Scalar dividend withholding not assessed: the declared payer, registration/return or listed-beneficiary profile is incomplete or outside article 60's ordinary resident-payer withholding scope. Listed securities require known Rwanda/EAC residence for the 5% rate. No withholding amount or exemption is inferred."]
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
