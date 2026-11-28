@@ -123,14 +123,26 @@ def giftAggregationNotes (g : CanonGlobal) : List String :=
     ["PerVL20: the donor's cumulative liability is uncomputed for gift records without donorId, recipient, valid current-year dates and compatible history/valuation facts. Individual record amounts remain partial calculations; prior-year paid-tax credits need actual history."]
   else []
 
+/-- National Finland, PerVL378/1940 section18(1), version8.12.1995/1392:
+"Lahjaveroa on suoritettava, kun omaisuus lahjana siirtyy toiselle".
+Gift kind is modelled; domestic residence/situs and diplomatic exemptions
+remain outside this existing ordinary gift profile. Section16(2):
+"Perintöverosta vähennetään ... se lahjavero, joka aikaisemmin on suoritettu";
+that inheritance aggregation/paid-credit calculation remains unsupported.
+Gift-kind condition unchanged in2025/2026. Official
+https://www.finlex.fi/fi/lainsaadanto/1940/378; held2025-08-04 SHA256
+c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a;
+fetched2026-11-28 current SHA256
+1f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed. -/
 def giftCharges25 (g : CanonGlobal) : List Charge :=
   let js := (arrField g.raw "transfers").toList
   (giftReceiptsCurrentYear g).map fun (t, i) =>
     let netFacts := netGiftFacts25 g t (js.getD i Lean.Json.null)
     let it := if netFacts then netGiftTax25 else p6lahja
     charge .estate it.name t.statutoryValue
-      (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
-      (fun _ => it.tax t)
+      -- PerVL18(1): gift tax requires a gift transfer; prior gifts do not make an inheritance a gift.
+      (fun v => if t.kind != .gift || it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
+      (fun _ => if t.kind == .gift then it.tax t else 0)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
       (statute := if netFacts then "Perintö- ja lahjaverolaki 19 a §, 21 §, 31 § (4) (2025 net acquisition)"
         else "Perintö- ja lahjaverolaki 19 a §, 21 §, 31 § (4) (2025, veroluokat I ja II)")

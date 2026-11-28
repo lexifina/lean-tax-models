@@ -154,7 +154,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - t - s) (pos (num a "pension"))
   addI (addI (addI (addI a "wages" (-w)) "thTaxableSeparationPay" (-t)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "thTaxableSeparationPay", "selfEmployment", "pension", "age"]
+def adultFields : List String := ["wages", "thTaxableSeparationPay", "selfEmployment", "pension", "age", "thAssessedHomeLoanInterest"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -185,8 +185,8 @@ def cutIncomes (g : CanonGlobal) (k : String) (d : Int) : CanonGlobal :=
   { g with incomes := ys.map parseIncome, raw := g.raw.setObjVal! "incomes" (Json.arr ys.toArray) }
 
 /-- Deduct `x` from the incomes `fs` of adult `i` in order, each at most what it brings into the base. -/
-def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlobal :=
-  (fs.foldl (fun (acc : CanonGlobal × Int) f =>
+def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) (netField : Option String := none) : CanonGlobal :=
+  let result := fs.foldl (fun (acc : CanonGlobal × Int) f =>
     let (g, left) := acc
     if left ≤ 0 then acc else
     let (n, r) := fieldRate f
@@ -199,7 +199,10 @@ def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlo
     let g' := if cut == 0 then g else if isInc then cutIncomes g ((n.splitOn ":").getD 1 "") cut
       else if adultFields.contains n then withHh g (mapIdx h "adults" i (fun a => addI a n (-cut)))
       else withHh g (addI h n (-cut))
-    (g', left - c)) (g, x)).1
+    (g', left - c)) (g, x)
+  match netField with
+  | none => result.1
+  | some field => withHh g (addTo (hhJ g) i field (x - result.2))
 
 structure St where
   g : CanonGlobal
@@ -259,7 +262,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
     | none =>
-      let g' := if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
+      -- Code47(1)(ซ),(ฌ),48(1): housing relief uses the same eligible-income
+      -- budget but reduces net income without changing original wages or paid contributions.
+      let g' := if r.key == "homeLoanInterest" then
+          deductOn g ai r.against x (some "thAssessedHomeLoanInterest")
+        else if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
         else deductOn g ai r.against x
       { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>

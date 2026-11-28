@@ -166,6 +166,20 @@ def out (c : Canon) : Out :=
   -- other ownership splits, additional invoice credits and UFV are not computed.
   let taxableInterest := if (c.bool? "boInterestExempt").getD false then 0 else
     min (pos c.interest) (pos ((c.int? "boTaxableInterest").getD c.interest))
+  -- D.S.21531 arts.12/13, both 2025 and 2026: "a quienes no acrediten"
+  -- NIT, "monto total del pago, sin lugar a deducción alguna"; Ley843
+  -- art.30: "13% (trece por ciento)". Same art.12 in the official SIN
+  -- September2023 (held9August2024) and 31October2026 copies cited above.
+  -- boInterestDomesticInstitution certifies a domestic legal/institutional
+  -- payer and resident individual recipient; boInterestNITPresented=false
+  -- certifies that the recipient did not establish NIT registration.
+  -- Absent facts retain the declarer route; NIT=true also retains it.
+  -- Qualified art.19(c) exclusions are applied before either route.
+  let withheldInterest := if
+      (c.bool? "boInterestDomesticInstitution").getD false &&
+      c.bool? "boInterestNITPresented" == some false then taxableInterest else 0
+  let declaredInterest := taxableInterest - withheldInterest
+  let interestWithholding := divR .halfUp (withheldInterest * rcivaRate) BP
   let independentContrib := pos ((c.int? "boIndependentContrib").getD 0)
   let independentVAT := pos ((c.int? "boIndependentVAT").getD 0)
   let independentInvoices := pos ((c.int? "boIndependentInvoices").getD
@@ -177,7 +191,7 @@ def out (c : Canon) : Out :=
     else [x]
   let independent : List (Int × Int × Int) := (c.adults.zipIdx).map fun (a, i) =>
     let feeRent := pos a.selfEmployment + pos ((otherShare c.rentalIncome).getD i 0)
-    let gross := feeRent + (otherShare taxableInterest).getD i 0
+    let gross := feeRent + (otherShare declaredInterest).getD i 0
     -- D.S. 21531 art. 9 a): IVA "aplicable a las mismas"; ordinary bank
     -- interest is not reduced by VAT paid on fee or rental receipts (2025/2026).
     let vatReduction := min feeRent ((otherShare independentVAT).getD i 0)
@@ -194,14 +208,16 @@ def out (c : Canon) : Out :=
      "invoice credit (D.S. 21531 art. 8 c) 1, plus the 20 % extra for Bolivian-made goods of D.S. 5503 from December 2025) needs boInvoices; taken as 0",
      "credit D.S. 21531 art. 8 c) 2: 13 % of 1 SMN (Bs 3 300) a month in 2026 (D.S. 5383 disposicion adicional unica; SMN D.S. 5516 of 13.1.2026); detail credit13pct2SMN holds this credit",
      "balance in favour at the year end carries to the next year (not refunded); UFV maintenance of value ignored"] ++
-    (if c.interest != 0 then ["interest: ordinary domestic income taxed under Ley 843 art. 19 c); qualified exclusions use boInterestExempt/boTaxableInterest; quarterly credits and paid contributions follow D.S. 21531 art. 9"] else []) ++
+    (if c.interest != 0 then ["interest: ordinary domestic income taxed under Ley 843 art. 19 c); qualified exclusions use boInterestExempt/boTaxableInterest; quarterly credits and paid contributions follow D.S. 21531 art. 9; boInterestDomesticInstitution=true with boInterestNITPresented=false certifies art.12 gross withholding, without declarer credits"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: RC-IVA under Ley 843 art. 19 g) and D.S. 21531 art. 9; qualified VAT, paid social-contribution and invoice values use boIndependentVAT, boIndependentContrib and boIndependentInvoices; equal monthly income; IT not computed"] else []) ++
     (if c.rentalIncome != 0 then ["rent: RC-IVA under Ley 843 art. 19 a) and D.S. 21531 art. 9; qualified VAT deductions and invoice credits require input amounts; equal monthly income; IT not computed"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else [])
-  Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2))
+  Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2) + interestWithholding)
     (employeeSocial := pos contrib + independentContrib + pensionHealth) -- Ley 065 arts. 60/67; D.S. 822 arts. 32/33.
     (detail := [Out.d "pensionHealthAdditional" pensionHealth,
                 Out.d "interestTaxable" taxableInterest,
+                Out.d "interestWithheld" withheldInterest,
+                Out.d "interestWithholding" interestWithholding,
                 Out.d "independentTaxBeforeCredits" (sumInts (independent.map (·.1))),
                 Out.d "independentCreditSMN" (sumInts (independent.map fun p => p.2.1)),
                 Out.d "taxableIncome" (sumInts (ps.map (·.baseYear))),

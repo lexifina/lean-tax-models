@@ -495,13 +495,43 @@ def employerPensionFundingNotes (g : CanonGlobal) : List String :=
       some s!"Employer pension funding adult {i+1}: ordinary pension admissibility uncomputed under BVG1(2) at zero pre-funding AHV work earnings. Establish qualifying prior funding or actual received work remuneration under DBG17(1). This amount's income/payroll assessment remains uncomputed."
     else none
 
+/-- DBG17(1), BerufskostenVO5a; ESTV/SSK wage-certificate guides
+valid1January2025 and1January2026, Rz21: "pro Monat 0,9 % des Kaufpreises"
+"(exkl. Mehrwertsteuer), mindestens aber CHF 150 pro Monat".
+companyCarFlatValuationConfirmed attests employer-owned full-year private use,
+purchase price including options excluding VAT, employer-paid ordinary costs,
+no substantial employee cost sharing and no actual-mileage valuation (Rz22/23).
+Missing facts retain a conditional percentage estimate, not a completed value.
+BSV WML2079: "gleich bewertet wie im Bereich der direkten Bundessteuer".
+Official2025/2026 guide hashes: 2a6447a7048da6b89c3acb235f9d4aa21341098e8b87843c59cce992d502fb69;
+d92b36c0e0f63fd32a0c8e761438d3cc61cb209a854fa9dd0c131450a5a10e8b.
+URLs and dated operative words: ownch/car_guide_2025_2026_law.json. -/
+def companyCarAnnualBenefit (a : Json) : Int :=
+  let price := pos (num a "companyCarListPrice")
+  if price == 0 then 0 else
+  if flag a "companyCarFlatValuationConfirmed" then
+    max (12 * 150) (bp price 1080) else bp price 1080
+
+def companyCarValuationIssues (g : CanonGlobal) : List Json :=
+  if g.entity != .household then [] else
+  ((arr (g.raw.getObjValD "household") "adults").zipIdx).filterMap fun (a, i) =>
+    if num a "companyCarListPrice" > 0 && !flag a "companyCarFlatValuationConfirmed" then
+      some (Json.mkObj [
+        ("code", Json.str "company_car_valuation_profile_unresolved"),
+        ("event", Json.str s!"adult {i+1}"),
+        ("inputField", Json.str "companyCarListPrice"),
+        ("confirmationField", Json.str "companyCarFlatValuationConfirmed"),
+        ("taxHeads", Lean.toJson (["1100", "2100", "2200", "2300"] : List String)),
+        ("reason", Json.str "DBG17(1), BerufskostenVO5a, ESTV/SSK Rz21-23 (2025/2026): full-year employer-owned private use, purchase price including options excluding VAT, employer-paid ordinary costs, employee cost sharing and flat-versus-actual valuation facts are not confirmed. Income and payroll amounts depending on this valuation are conditional estimates; their assessment remains uncomputed.")])
+    else none
+
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Mitarbeiterbeteiligungen",
     statute := "DBG Art. 17 (1), Art. 17b (geldwerter Vorteil aus Mitarbeiteraktien bei Erwerb, aus gesperrten Optionen bei Ausübung); AHVV Art. 7 Bst. c bis",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; x, acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Privatanteil Geschäftsfahrzeug",
-    statute := "DBG Art. 17 (1); Berufskostenverordnung Art. 5a (Privatanteil 0,9 % des Kaufpreises pro Monat, Arbeitsweg eingeschlossen)",
-    taxable := fun a _ => bp (num a "companyCarListPrice") 1080, acts := [.add "wages" .income] },
+    statute := "DBG17(1); BerufskostenVO5a; ESTV/SSK2025/2026 Rz21-23: confirmed full-year employer-owned flat valuation0.9percent monthly excluding VAT, minimumCHF150 monthly; incomplete valuation facts conditional; BSV WML2079 same payroll valuation",
+    taxable := fun a _ => companyCarAnnualBenefit a, acts := [.add "wages" .income] },
   { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberleistung zur Vorsorge: aktuelle Vergütung",
     statute := "BVG1(2),edition2025applicablethrough2026; DBG17(1)2025/2026: actual received work remuneration confirmed by employerPensionCurrentRemunerationConfirmed assessed as work income; unqualified zero-earnings funding assessment uncomputed; genuine prior/special pension entitlement separate; complete plan admissibility not certified",
     taxable := fun a _ => employerPensionNonExempt a, acts := [.add "wages" .income] },
