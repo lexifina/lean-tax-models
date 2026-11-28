@@ -20,11 +20,88 @@ open TaxKernel TaxKernel.Global
 /-- Декрет КМУ про державне мито (1 % of the sale price of real estate) -/
 def p6mito : TransferDuty := { name := "Державне мито (real estate sales)", sched := Schedule.flat 100, kinds := [.home, .realEstate, .land] }
 
+/-- National assessment formula, ПКУ 266.4.1, 266.4.3, 266.7.1-1.
+Both official editions 15.06.2025 / 17.09.2026, URLs and hashes:
+ownua/LAW_PROPERTY_20261128.md. The local UAH/m² rate is an input, not a city tariff.
+266.4.1: "на 60 кв. метрів" / "на 120 кв. метрів".
+266.4.3: "перевищує п’ятикратний розмір"; income use removes the relief.
+266.7.1-1: "перевищує 300 квадратних метрів (для квартири) та/або 500"
+and "збільшується на 25000 гривень на рік". -/
+def annualAreaTax (apartment house incomeUse : Bool) (area rate : Int) : Int :=
+  let allowance := if apartment then 60 else if house then 120 else 0
+  let relief := if incomeUse || area > 5 * allowance then 0 else allowance
+  let extra := if (apartment && area > 300) || (house && area > 500) then 25000 else 0
+  pos (area - relief) * rate + extra
+
+/-- The official DPS form uses zero-based months. Dates are ownership facts;
+266.8.1 taxes the acquisition month and excludes the disposal month. -/
+def assessmentDate (j : Lean.Json) (key : String) : Option (Int × Int) := do
+  let xs := arrField j key
+  let day ← ((xs[0]?).bind (fun x => x.getStr?.toOption)).bind String.toInt?
+  let month ← ((xs[1]?).bind (fun x => x.getStr?.toOption)).bind String.toInt?
+  let year ← ((xs[2]?).bind (fun x => x.getStr?.toOption)).bind String.toInt?
+  if day < 1 || day > 31 || month < 0 || month > 11 || year < 1 then none
+  else some (year, month)
+
+/-- One privately owned apartment, house or office, integral area and rate.
+The caller supplies the assessment facts and local rate. DPS form codes
+103/101/253 mean apartment/house/office (held official page hash in the evidence).
+266.5.1: "не перевищує 1,5 відсотка" of the January minimum wage.
+Budget 4059-IX art.8 (2025): "8000 гривень"; 4695-IX art.8 (2026): "8647 гривень".
+No local ordinance, additional relief, shared title or multiple-property allocation
+is inferred from these inputs. -/
+def areaAssessment (g : CanonGlobal) : Option (Int × Int) := do
+  let j ← (g.raw.getObjVal? "uaCalculatorInputs").toOption
+  let area ← (j.getObjVal? "area" >>= Lean.Json.getInt?).toOption
+  let rate ← (j.getObjVal? "rate" >>= Lean.Json.getInt?).toOption
+  let start ← assessmentDate j "start"
+  let stop ← assessmentDate j "stop"
+  let y : Int := g.year
+  let minimum := if g.year == 2026 then 8647 else 8000
+  let apartment := strField j "type" == "residential" && strField j "code" == "103"
+  let house := strField j "type" == "residential" && strField j "code" == "101"
+  let office := strField j "type" == "untenable" && strField j "code" == "253"
+  let income := strField j "income"
+  if g.entity != .household || (g.year != 2025 && g.year != 2026) ||
+      g.assets.length != 1 || !(g.assets.all (·.kind.isRealEstate)) ||
+      strField ((arrField g.raw "assets")[0]?.getD Lean.Json.null) "country" != "UA" ||
+      strField j "ownership" != "private" || (!apartment && !house && !office) ||
+      (income != "yes" && income != "no") || area < 0 || rate < 0 ||
+      rate * 1000 > minimum * 15 || intField g.raw "uaTaxYear" (-1) != y ||
+      boolField g.raw "uaPropertyExempt" || boolField g.raw "uaPropertyAdditionalLocalRelief" then none
+  else
+    let first := if start.1 < y then 0 else if start.1 > y then 12 else start.2
+    let last := if stop.1 > y then 12 else if stop.1 < y then 0 else stop.2
+    let months := pos (last - first)
+    let annual := annualAreaTax apartment house (income == "yes") area rate
+    some (area, divR .halfUp (annual * months) 12)
+
+def areaFamily : Family :=
+  { name := "4100 Property area assessment", covers := [.propertyRecurrent],
+    run := fun _ g _ => match areaAssessment g with
+      | none => []
+      | some (area, due) =>
+        [flatCharge .propertyRecurrent "Податок на нерухоме майно" due
+          (level := .local) (base := area) (event := "single property")
+          (statute := "ПКУ266.4.1,266.4.3,266.5.1,266.7.1,266.7.1-1,266.8.1; national formula with declared local rate, 2025/2026")] }
+
+def propertyNotes (g : CanonGlobal) : List String :=
+  if (g.raw.getObjVal? "uaCalculatorInputs").isOk then
+    if (areaAssessment g).isSome then
+      ["4100: single privately owned ordinary property; supplied local rate is conditional, municipality and local ordinance are not verified; special exemptions and additional local relief are outside this assessment; integral area/rate and whole-UAH output"]
+    else ["4100: assessment requires one private apartment/house/office, year-matched facts, integral area/rate within the national ceiling and ownership dates; shared title, special relief and multiple properties are not modelled"]
+  else if g.assets.any (·.kind.isRealEstate) then
+    ["4100: property area, class, local rate and ownership-period facts are required"] else []
+
+-- Article266.4.3 says exceeds, so equality retains the area allowance.
+#guard annualAreaTax true false false 300 80 == 19200
+#guard annualAreaTax false true false 600 80 == 63400
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 Державне мито (real estate sales)", covers := [.transactions],
      run := fun args g prev =>
-       p6mito.charges g.purchases "Декрет КМУ про державне мито (1 % of the sale price of real estate)" }]
+       p6mito.charges g.purchases "Декрет КМУ про державне мито (1 % of the sale price of real estate)" }, areaFamily]
 
 def absent : List Absent :=
   []
@@ -33,7 +110,7 @@ def notes : List String := ["UA 4400 Державне мито (real estate sale
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (incomplete: not read)"] else [])
+  propertyNotes g
   ++ (if !g.purchases.isEmpty then ["4400 the 1 % levy to the Pension Fund on real estate purchases (not in the source) not modelled"] else [])
 
 #guard p6mito.amount { kind := .home, price := 200000 } == 2000

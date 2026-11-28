@@ -401,17 +401,19 @@ def assess (h : HH) (force : Option Filing := none) : Result :=
   | none => { filing := .separate, liqs := sep, sepTotal := st, jointTotal := none, ss }
   | some jr =>
     let jl := liquidate jr
-    let jt := jl.total
     let memberExpenses := sumL (jr.members.map Member.otros)
     let ordinaryExpense := min otrosGastos (pos (sumL (jr.members.map Member.rnt20))) -- LIRPF arts. 19.2(f), 84.2: «2.000 euros anuales», «sin que proceda su elevación o multiplicación».
+    let revised := if memberExpenses == ordinaryExpense then jl else
+      liquidate { h.jointBase (some ordinaryExpense) with redJoint := jr.redJoint }
+    let joint := if force == some .joint then revised else jl -- LIRPF arts. 19.2(f), 83.2, 84.2: «sin que proceda su elevación o multiplicación».
+    let jt := joint.total
     let jointWorkExpense : Option ESTax.JointWorkExpense := if memberExpenses == ordinaryExpense then none else
-      let revised := liquidate { h.jointBase (some ordinaryExpense) with redJoint := jr.redJoint }
       some { memberExpenses, ordinaryExpense, generalBase := revised.big, jointTax := revised.total }
     let useJoint := match force with
       | some .joint => true
       | some .separate => false
       | none => jt < st
-    if useJoint then { filing := .joint, liqs := [jl], sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
+    if useJoint then { filing := .joint, liqs := [joint], sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
     else { filing := .separate, liqs := sep, sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
 
 end ESTax

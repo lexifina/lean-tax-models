@@ -172,6 +172,23 @@ private def ancillaryMortgageOn (document : Lean.Json) (number : Nat) (capacity 
     (event := s!"document {number}")
     (statute := "Stamp Duties Act (Cap. 126) ss. 3(1), 6(2), 9–10, Schedule item 9(3), reprint 5 February 2024: 1% of the further secured amount"))
 
+private def principalMortgageOn (document : Lean.Json) (number : Nat) (capacity : String) : Except String (Option Charge) := do
+  if !["only", "principal"].contains (strField document "securityRole") || (propVal document "sbPrimarySecurity").isSome then
+    throw "only or principal mortgage for repayment of the loan must be established separately from further security"
+  if capacity != "mortgagee" && capacity != "registrationLodger" then throw "mortgagee or registration lodger capacity required"
+  if (isoYmd? (strField document "date")).isNone || strField document "executionCountry" != "SB" || strField document "situs" != "SB" then
+    throw "dated mortgage executed in Solomon Islands over Solomon Islands property required"
+  if let some count := propVal document "count" then
+    if item9WholeNumber count == some 0 then return none
+    if item9WholeNumber count != some 1 then throw "record the amount secured by each mortgage separately"
+  let some amount := (propVal document "amount").bind item9WholeNumber
+    | throw "nonnegative fixed loan amount secured by this mortgage in whole SBD required"
+  -- Cap. 126, Schedule item 9(1): “All amounts exceeding $1,000.00” — “1%”.
+  if amount > 1000 && amount % 100 != 0 then throw "principal mortgage duty requires fractional SBD output"
+  return some (charge .transactions "Stamp duty on principal mortgage security" amount id
+    (fun base => if base > 1000 then base / 100 else 0) (event := s!"document {number}")
+    (statute := "Stamp Duties Act (Cap. 126) ss. 3(1), 6(2), Schedule item 9(1), L.N. 71/1998: 1% of the full secured amount exceeding SBD 1,000"))
+
 def securedDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) : Except String (Option Charge) := do
   let instrumentClass := strField document "class"
   if strField document "kind" != "loan" || !securedInstrumentClasses.contains instrumentClass then return none
@@ -179,6 +196,7 @@ def securedDutyOn (entity : CanonGlobal) (document : Lean.Json) (number : Nat) :
   let capacity := strField document "sbCapacity"
   if capacity == "other" then return none
   if instrumentClass == "ancillarySecurity" then return ← ancillaryMortgageOn document number capacity
+  if instrumentClass == "mortgage" then return ← principalMortgageOn document number capacity
   if instrumentClass != "mortgageDischarge" then return ← dischargeOn document number instrumentClass capacity
   if strField document "situs" != "SB" then throw "Solomon Islands mortgage situs not established"
   if capacity != "mortgagee" && capacity != "registrationLodger" then
