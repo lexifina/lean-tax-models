@@ -430,7 +430,9 @@ def nyEstateTax (y : Nat) (e : Int) : Int :=
 def stateRate (st : String) : Int :=
   if st == "VA" then 530 else if st == "TX" then 625 else if st == "GA" then 400 else if st == "CA" then 725
   -- IowaCode2025/2026,423.2(1): "a tax of six percent";600bp, state retail component only.
-  else if st == "IA" then 600 else 0
+  else if st == "IA" then 600
+  -- 68O.S.1354(A)(1),2025/2026: "four and one-half percent (4.5%)".
+  else if st == "OK" then 450 else 0
 
 def salesExempt (p : Json) (st : String) : Bool :=
   let ex := strField p "exemption"
@@ -458,16 +460,44 @@ def iaSalesNotes (g : CanonGlobal) : List String :=
     when (strField p "salesTaxState" == "IA" && !iaSalesKnown p g.year)
       s!"5112 incomplete purchase {i + 1}: Iowa sales tax is unresolved for the supplied facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail purchases kind=other, region=IA, localRateBp=0. Special goods/services, exemption conditions, nonzero local rates and other years require their applicable provision; no zero-liability determination"
 
+/-- 68O.S.1354(A)(1): "four and one-half percent (4.5%)" on
+"Tangible personal property, except newspapers and periodicals".
+1354rate is nonindexed and unchanged for2025/2026 in held currentTitle68:
+https://www.oklegislature.gov/OK_Statutes/CompleteTitles/os68.pdf
+Held,read2026-11-28;
+SHA256 bb2890857cdcb6657864ee29fa79eae59966a810563de329932d9a1e5067dadb.
+The supplied ordinary in-state retail class excludes special goods and exemptions. -/
+def okSalesKnown (p : Json) (year : Nat) : Bool :=
+  (year == 2025 || year == 2026)
+    && strField p "region" == "OK" && strField p "kind" == "other"
+    && has p "price" && intField p "price" >= 0
+    && strField p "exemption" == "" && intField p "localRateBp" == 0
+    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption"]
+
+/-- 68O.S.1362(B): "rounded to a whole cent"; "rounds up to the next
+cent whenever the third decimal place is greater than four",bothyears.
+Compute the statutory cents before the interface's integerUSD rounding. -/
+def okSalesCents (price : Int) : Int := divR .halfUp (pos price * 450) 100
+
+def okSalesNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
+    if strField p "salesTaxState" != "OK" then [] else
+      when (!okSalesKnown p g.year)
+        s!"5112 incomplete purchase {i + 1}: Oklahoma sales tax is unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other, region=OK, localRateBp=0. Special goods/services, exemptions, local rates and other years require their provisions; no zero-liability determination" ++
+      when (okSalesKnown p g.year && okSalesCents (intField p "price") % 100 != 0)
+        s!"5112 incomplete purchase {i + 1}: Oklahoma statutory state sales tax is {okSalesCents (intField p "price")} cents under68O.S.1354(A)(1),1362(B); charge fields use integerUSD half-up display rounding and do not preserve cents"
+
 def salesCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
     let st := strField p "salesTaxState"
     -- Preserve the engine's unread-year charge record/notice; no Iowa rate is applied outside2025/2026.
     if st == "IA" && (g.year == 2025 || g.year == 2026) && !iaSalesKnown p g.year then none else
-    let r := (if st == "IA" && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + intField p "localRateBp" 0
-    some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => bp b r)
+    if st == "OK" && (g.year == 2025 || g.year == 2026) && !okSalesKnown p g.year then none else
+    let r := (if (st == "IA" || st == "OK") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + intField p "localRateBp" 0
+    some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else bp b r)
       (event := s!"purchase {i + 1}") (level := .state)
-      (statute := if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+      (statute := if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
 /-! ## Hotel occupancy -/
 
@@ -898,7 +928,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ iaSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
