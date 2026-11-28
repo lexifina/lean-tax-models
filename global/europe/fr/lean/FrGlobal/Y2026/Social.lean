@@ -202,6 +202,11 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
             if partTimeRelief then
               if hoursScale == 1 then -(rgduPartTime (if 50 ≤ (employerOf g i).employees then 3821 else 3781) x contractHours)
               else -(rgduPartTimeRatio (if 50 ≤ (employerOf g i).employees then 3821 else 3781) x contractHours hoursScale)
+            else if ordinaryServiceFnal g i && contractHours == 35 * hoursScale &&
+                nm == "Réduction générale dégressive unique des cotisations patronales (RGDU)" then
+              -- CSS D.241-7 III: « Tdelta = 0,3821 » for CCH L.813-5 2°;
+              -- use the same ordinary employer classification as FNAL.
+              -(rgdu 3821 x)
             else f x
           trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x fallback))
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)

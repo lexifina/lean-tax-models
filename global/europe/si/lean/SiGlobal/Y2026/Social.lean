@@ -27,9 +27,12 @@ def contribs26 : List (Contribution × Oecd × String) :=
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    let rawAdult := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+    let eligible := olderEmployeeBase rawAdult a.age a.wages
     contribs26.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+      charge o c.name a.wages id (fun x => olderEmployeeAmount c eligible x)
+        (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st ++ (if c.name == c0.name && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges26 (g : CanonGlobal) : List Charge :=

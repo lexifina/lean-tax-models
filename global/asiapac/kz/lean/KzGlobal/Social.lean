@@ -79,13 +79,20 @@ def companyProfileNotes (g : CanonGlobal) : List String :=
       if employerPensionCategoryKnown g then []
       else ["2200 incomplete: employer-pension eligibility not inferred from a missing or unknown kzPensionEmployerCategory"]
 
+/-- Social Code 2025 art.245(7)(3) excludes TC2017art.484(3)(1):
+“обязательные пенсионные взносы”; art.249(1)(1): “10 процентов”, 50-MZP cap.
+Subtract employee OPV before applying the art.245(1) monthly 1-to-7-MZP bounds. -/
+def companySocialFundBase25 (monthly : Int) (employees : Nat) : Int :=
+  let opvMonthly := divR .down (1000 * min (pos monthly) (50 * 85000)) BP
+  companyAnnualBase (pos (monthly - opvMonthly)) 85000 595000 employees
+
 def companyContributions25 (g : CanonGlobal) : List Charge :=
   match fullYearCompanyMonthlyWage? g with
   | none => []
   | some monthly =>
     let employees := g.company.employees
     let annualPay := g.company.payroll
-    let socialBase := companyAnnualBase monthly 85000 595000 employees
+    let socialBase := companySocialFundBase25 monthly employees
     let pensionBase := companyAnnualBase monthly 85000 4250000 employees
     let healthBase := 12 * Int.ofNat employees * min monthly (10 * 85000)
     let pension := if employerPensionEligible g then
@@ -95,7 +102,7 @@ def companyContributions25 (g : CanonGlobal) : List Charge :=
       else []
     [charge .sscEmployer "Социальные отчисления (5 %)" annualPay (fun _ => socialBase)
       (fun b => divR .down (500 * b) BP) (event := "company payroll") (level := .social)
-      (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2025 rate 5 %, gross-wage base, 1-7 MZP/month")]
+      (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1),(7)(3); TC2017art.484(3)(1); 2025 rate 5 %, employee OPV excluded, 1-7 MZP/month")]
     ++ pension
     ++ [charge .sscEmployer "ОСМС (employer 3 %)" annualPay (fun _ => healthBase)
       (fun b => divR .down (300 * b) BP) (event := "company payroll") (level := .social)
@@ -111,7 +118,7 @@ def companySocialTax25 (g : CanonGlobal) : List Charge :=
     let vosms := companyEmployeeVosmsAnnual monthly (10 * 85000) employees
     -- TC2017 art.484(2)(1),(4): “по доходам работника”; “14-кратного” monthly base for each worker.
     let objectBase := max (pos (annualPay - opv - vosms)) (12 * 14 * 3932 * Int.ofNat employees)
-    let socialBase := companyAnnualBase monthly 85000 595000 employees
+    let socialBase := companySocialFundBase25 monthly employees
     let socialContributions := divR .down (500 * socialBase) BP
     [charge .payroll "Социальный налог (11 %)" annualPay (fun _ => objectBase)
       (fun b => divR .down (1100 * b) BP) socialContributions false "company payroll" .central .employer
@@ -120,14 +127,14 @@ def companySocialTax25 (g : CanonGlobal) : List Charge :=
 /-- 2025 Social Code art. 245(1): contributions “исчисляются, уплачиваются исходя из минимального размера заработной платы”; the monthly base “не должен превышать 7-кратный минимальный размер заработной платы”. Budget Law 141-VIII art. 9: “минимальный размер заработной платы – 85 000 тенге”. -/
 def householdSocialFundBase25 (annualWage : Int) : Int :=
   let monthly : Int := pos annualWage / 12
-  companyAnnualBase monthly 85000 595000 1
+  companySocialFundBase25 monthly 1 -- art.245(7)(3) excludes TC2017art.484(3)(1) employee OPV
 
 /-- OSMS Law art. 29(3) in 2025: employer object `не должен превышать 10-кратный минимальный размер заработной платы`; the annual cap is 10 × 85,000 × 12. -/
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf],
     run := fun _ g _ => if g.entity == .company then companyContributions25 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase25 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2025 5 %, annualized 1-7 MZP monthly base"))
+        charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase25 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1),(7)(3); TC2017art.484(3)(1); 2025 5 %, employee OPV excluded, annualized 1-7 MZP monthly base"))
       ++ (if employerPensionEligible g then
         ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
           charge .sscEmployer "ОПВР (employer 2.5 %)" a.wages (fun w => min (max (pos w) (12 * 85000)) opvrCap25) (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 248(6), 251(1)-(2); 2025 2.5 %, 1-50 MZP monthly base, annualized over 12 equal months"))
@@ -153,7 +160,7 @@ def socTax (w : Int) : Int :=
 def socTaxF : Family :=
   { name := "3000 social tax", covers := [.payroll],
     run := fun _ g _ => if g.entity == .company then companySocialTax25 g else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-      charge .payroll "Социальный налог (11 %)" a.wages id socTax (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, gross-base Social Fund offset") }
+      charge .payroll "Социальный налог (11 %)" a.wages id socTax (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, OPV-excluded Social Fund offset") }
 
 def families : List Family := [fam0, socTaxF]
 
@@ -179,8 +186,8 @@ private def testCompany25 (payroll : Int) (employees : Nat := 1) (category : Str
 -- Company full-year boundary inputs: the ordinary profile runs independently of household payroll outputs.
 #guard (fam0.run [] (testCompany25 12000) []).map (·.due) == [51000, 25500, 360]
 #guard (socTaxF.run [] (testCompany25 12000) []).map (·.due) == [21663]
-#guard (fam0.run [] (testCompany25 1200000) []).map (·.due) == [60000, 30000, 36000]
-#guard (socTaxF.run [] (testCompany25 1200000) []).map (·.due) == [56160]
+#guard (fam0.run [] (testCompany25 1200000) []).map (·.due) == [54000, 30000, 36000] -- art245(7)(3): OPV-excluded monthly base90000
+#guard (socTaxF.run [] (testCompany25 1200000) []).map (·.due) == [62160] -- TC486(3): offset the corrected Social Fund payment
 #guard (fam0.run [] (testCompany25 12000 1 "bornBefore1975") []).map (·.due) == [51000, 360]
 
 #guard (fam0.run [] (hh 1000000) []).map (·.due) == [51000, 25500, 30000]

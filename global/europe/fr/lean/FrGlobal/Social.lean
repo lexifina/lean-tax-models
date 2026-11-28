@@ -242,6 +242,11 @@ def householdCharges (g : CanonGlobal) : List Charge :=
             if partTimeRelief then
               if hoursScale == 1 then -(frReductionPartTime (if 50 ≤ (employerOf g i).employees then 3234 else 3194) x contractHours)
               else -(frReductionPartTimeRatio (if 50 ≤ (employerOf g i).employees then 3234 else 3194) x contractHours hoursScale)
+            else if ordinaryServiceFnal g i && contractHours == 35 * hoursScale &&
+                nm == "Réduction générale des cotisations patronales" then
+              -- CSS D.241-7 I: « 0,3234 », then « 0,3233 » from 1 May 2025,
+              -- for the same CCH L.813-5 2° employer already used for FNAL.
+              -(frReduction 3234 x)
             else f x
           trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x fallback))
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
