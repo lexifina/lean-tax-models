@@ -187,6 +187,28 @@ def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
     if receipt.kind == .gift && receipt.relation == .unrelated &&
         receipt.person == i then pos receipt.value else 0)
 
+/-- ITA2023 s38(1)(e), table item2: "অবাণিজ্যিক উদ্দেশ্যে ব্যবহৃত গৃহসম্পত্তি
+২৫ % (পঁচিশ শতাংশ)" of gross rental value. National rule, both annual keys2025/2026;
+FA2024s22 effective1July2024; FA2026s36 does not change this table.
+Official consolidated https://bdlaws.minlaw.gov.bd/act-1429/section-51830.html,
+SHA256
+83da88d277d43c89592b227a9d86b2c46fd623ebd8ff0275a836d2bf7f6aae37.
+Explicit household bdResidentialLettings[] records carry grossRent, person, owned,
+fullyLet, fullYear and allowanceFullySpent. Their name denotes noncommercial
+residential use; all four facts must be true for this limited deduction branch.
+ITA39(1) adds unspent allowance back: this branch requires none unspent.
+Canonical rentalIncome and ordinary incomes[kind=rent] stay net; do not duplicate
+the same receipt there. Incomplete qualifying facts leave the record at gross,
+with rental adjustments still identified as unsupported in the output. -/
+def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
+  sumInts ((arrField c.raw "bdResidentialLettings").toList.map fun r =>
+    let gross := pos (intField r "grossRent" 0)
+    if (intField r "person" 0).toNat != i then 0 else
+    if ["owned", "fullyLet", "fullYear", "allowanceFullySpent"].all
+        (fun k => boolField r k false) then
+      divR .halfUp (3 * gross) 4 -- s38(1)(e): gross less the fully spent25% allowance.
+    else gross)
+
 /-- FA2026s158(b)/ITA SeventhSchedule2(a):
 "স্বাভাবিক ব্যক্তি কর্তৃক অর্জিত লভ্যাংশের উপর ১৫% (পনেরো শতাংশ)".
 FA2026s160(1)-(2) governs annual assessment from AY2026-27 (income key2025);
@@ -202,7 +224,8 @@ def person (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) :
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other + receivedGiftIncome c i -- ITA2023 s66(d)
+  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other +
+    receivedGiftIncome c i + receivedResidentialRent c i -- ITA2023 ss66(d),38(1)(e),39(1)
   let dividend := pos dividend
   let ti := regularTi + dividend
   let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP -- SeventhSchedule2(a): ১৫%

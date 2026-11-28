@@ -166,6 +166,7 @@ def kmbRecipient (literal : Bool) (nKids : Nat) (couple av1 av2 : Bool) (t1a t1b
 structure HhResult where
   taxes : List PTax
   bases : List Base
+  unconfirmedAvCents : Int
   regel : List Bool
   fbpAlloc : Int × Int
   benefits : Int
@@ -281,6 +282,10 @@ def household (c : Canon) (o : Opts) : HhResult :=
   let famE := sumInts (r.map fun x => x.2.1.einkommen)
   -- FLAG § 9a: use the confirmed preceding-year statutory income when supplied.
   { taxes := r.map (·.1), bases := r.map (·.2.1), regel := r.map (·.2.2), fbpAlloc := best.2.1,
+    unconfirmedAvCents := sumInts ((ps.zip r).map fun (person, assessment) =>
+      let assessed := assessment.2.1
+      AtTax.unconfirmedEmployeeAv c.year person.age person.avAge63FullYear person.avAge63BirthdayMonth
+        assessed.sv.av assessed.svSZ.av),
     benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat + climate2022Benefits c }
 
 def toEur (cents : Int) : Int := divR .halfUp cents 100
@@ -294,6 +299,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let un : List String :=
     ["Pendlerpauschale/Pendlereuro, Unterhaltsabsetzbetrag outside the confirmed single-child full-year scope, Kirchenbeitrag, außergewöhnliche Belastungen, investment-related Gewinnfreibetrag, Selbständigenvorsorge (BMSVG 1,53 %) not modelled",
      "pensionContributions: no deduction in Austrian law since 2021 for private pension saving (ignored)"] ++
+    (if h.unconfirmedAvCents > 0 then [AtTax.avTimingNotice] else []) ++
     (if (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
         !(secondAdultSoleClaimant c o (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false))) then
       ["EStG § 33: supplied adult-2 sole-parent claimant outside the two-adult, unpartnered, non-conflicting allocation scope is not computed"] else []) ++
@@ -341,7 +347,8 @@ def out (o : Opts) (c : Canon) : Out :=
       Out.d "t1Adult1" (toEur ((h.taxes.headD default).t1)),
       Out.d "taxAdult1" (toEur ((h.taxes.headD default).total)),
       Out.d "taxAdult2" (toEur ((h.taxes[1]?.getD default).total)),
-      Out.dBool "regelbesteuerung" (h.regel.any id)])
+      Out.dBool "regelbesteuerung" (h.regel.any id)] ++
+      (if h.unconfirmedAvCents > 0 then [Out.d "unconfirmedEmployeeAvCents" h.unconfirmedAvCents] else []))
     (unsupported := un)
 
 def country : Country :=

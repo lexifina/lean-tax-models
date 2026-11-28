@@ -73,6 +73,7 @@ structure HH where
   charitable : Int
   married : Bool
   hasNonresidentAdult : Bool := false
+  singleParentMonths : Option Nat := none
   kids : List Nat     -- ages of descendants (under 25), oldest first
   mother : Nat        -- 0-based index
   /-- ejercicio (round 5): `c.year`; 2022-2025 have their own `YP` -/
@@ -108,6 +109,8 @@ def toHH (c : Canon) : HH :=
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
     hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
+    singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
+      (fun months => if months ≤ 12 then some months else none),
     kids := sortDesc ((c.children.map (·.age)).filter (· < 25)), mother, year := c.year }
 
 def HH.n (h : HH) : Nat := h.ages.length
@@ -153,7 +156,8 @@ def HH.famNumParts (h : HH) : Int × Int :=
   let k := h.kids.length
   if k ≥ 5 then (famNum, famNum + famNumHijoExtra * (k - 5))
   else if k ≥ 3 then (famNum, famNumHijoExtra * (k - 3))
-  else if k == 2 && h.n == 1 && !h.married then (famNum, 0)
+  else if k == 2 && h.n == 1 && !h.married then
+    (famNum * (h.singleParentMonths.getD 12 : Int) / 12, 0) -- LIRPF art. 81 bis.1(c), .2: «hasta 1.200 euros anuales», «proporcional al número de meses».
   else (0, 0)
 
 /-- Adult `i`'s art. 81 bis amount: an equal share among the entitled adults; the limited part capped by the adult's

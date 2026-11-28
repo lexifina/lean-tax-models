@@ -72,9 +72,11 @@ Para.1(2)(b)(i) limits the special gain to A-B, where A is "any gain from the
 realisation of shares and securities in the United Republic" and B the stated
 losses. Para.1(3)(a) reserves the greater of other income or "Tshs.3,240,000/="
 for the ordinary scale; (b) charges the balance "at the rate of ten percent".
-Canonical capitalGains is net taxable investment gain. The special domestic
-share/security net part is stated separately as tzShareSecurityNetGains;
-absence does not establish the special category. Household aggregates retain
+Canonical capitalGains follows the shared contract: domestic long-held listed
+shares. Resident DSE shares are excluded by s.3(d). Other net taxable investment
+gains require tzCapitalGainsKind=taxableInvestment; a positive
+tzShareSecurityNetGains separately establishes taxable domestic securities.
+Household aggregates retain
 the contract's equal split convention; individual gains require separate returns.
 FA2024 s.46, FA2025 s.60 and FA2026 s.27 leave para.1 unchanged.
 -/
@@ -94,6 +96,26 @@ def taxWithGains (ordinary gains special : Int) : Int :=
     let regular := max (total - special) 3240000
     sched.tax Rule.unitDown regular + pos (total - regular) * 1000 / 10000
 
+/-! Resident Mainland share gains, both 2025 and 2026. ITA Cap.332
+R.E.2023 s.3, investment asset exclusion (d): "shares or securities listed on
+the Dar es Salaam Stock Exchange that are owned by a resident person or a
+non-resident person who either alone or with other associate controls less
+than twenty five percent of the controlling shares of the issuer company".
+The resident alternative is this model's scope; non-resident ownership rules
+are not modelled. Canonical capitalGains means domestic long-held listed
+shares (shared CONTRACT.md), mapped here to DSE shares. Explicitly declared
+taxableInvestment gains and taxable domestic securities remain chargeable
+under s.9(2)(b) and First Schedule para.1(1)-(3).
+Official held The_Income_Tax_Act.pdf, R.E.2023, TRA
+https://www.tra.go.tz/resource-center/8, SHA256
+ a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
+FA2024 s.33 and FA2025 s.47 change other definitions; the FA2026 Income Tax
+part leaves s.3(d) unchanged (its DSE reference is in the s.33A cash rule).
+-/
+def taxableCapitalGains (c : Canon) : Int :=
+  if pensionStr c.raw "tzCapitalGainsKind" == "taxableInvestment"
+      || intField c.raw "tzShareSecurityNetGains" > 0 then pos c.capitalGains else 0
+
 def gainSplit (c : Canon) (i : Nat) (x : Int) : Int :=
   if c.adults.length >= 2 then
     if i == 0 then half1 (pos x) else if i == 1 then half2 (pos x) else 0
@@ -103,8 +125,8 @@ def out (c : Canon) : Out :=
   let raws := (arrField c.raw "adults").toList
   let ps := c.adults.zipIdx.map fun (a, i) =>
     let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) }
-    let gain := gainSplit c i c.capitalGains
-    let special := gainSplit c i (min (pos c.capitalGains) (pos (intField c.raw "tzShareSecurityNetGains")))
+    let gain := gainSplit c i (taxableCapitalGains c)
+    let special := gainSplit c i (min (taxableCapitalGains c) (pos (intField c.raw "tzShareSecurityNetGains")))
     { p with tax := taxWithGains p.total gain special, total := p.total + gain }
   let pensionNotes := c.adults.zipIdx.filterMap fun (a, i) =>
     let k := pensionStr (raws.getD i Lean.Json.null) "pensionKind"
@@ -114,7 +136,7 @@ def out (c : Canon) : Out :=
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (and presumptive tax, First Schedule para.2) not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: assessed separately by global income families"] else []) ++
-    (if c.capitalGains > 0 then ["capitalGains treated as net taxable investment gains; domestic share/security net portion must be stated for First Schedule para.1(2)-(3); household ownership uses equal split convention"] else []) ++ pensionNotes
+    (if c.capitalGains > 0 then ["capitalGains defaults to resident DSE listed shares excluded by ITA s.3(d); other net taxable investment gains require tzCapitalGainsKind=taxableInvestment, and taxable domestic share/security net portion requires tzShareSecurityNetGains; household ownership uses equal split convention"] else []) ++ pensionNotes
   Out.make c "TZ" "TZS" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.nssf)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.total))), Out.d "nssf" (sumInts (ps.map (·.nssf))),
       Out.dStr "note" (if c.capitalGains > 0 || c.adults.any (fun a => a.pension > 0) then "Mainland Tanzania; individual taxation; ordinary periodic private pension and net taxable gains included; NSSF contributions on actual wages only" else "Mainland Tanzania; individual taxation; First Schedule para. 1(1) on employment income less NSSF 10 % (s. 61)")])

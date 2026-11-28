@@ -419,10 +419,11 @@ def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := fal
 The input confirms fully withheld wages excluded from annual declaration, including the
 employer-count conditions. The year's wage-base ceiling is also checked. For typed cash
 dividends, the gross pay bound can prove the dividend stays below art. 86(1)(c) even
-without excluding the wages. Only the local dividend assessment removes those wages;
-the original wage tax and premiums remain charged.
+without excluding the wages. Otherwise the boolean marks a source-only calculation
+under arts. 22(3) and 94(6)(b)(i), pending the annual wage facts. Removing wages here
+does not change the original wage tax or premiums.
 Cash distributions retain art. 94(6)(b)(i)/CK 9286 withholding and art. 22(3)/121 credit. -/
-def excludedWageDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option CanonGlobal := do
+def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (CanonGlobal × Bool) := do
   match g.household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     let housing := intField facts "employerHousingValue"
@@ -437,13 +438,16 @@ def excludedWageDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option Ca
       let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 adult.wages housing employeeRate
         else TrTax.wageYear adult.wages housing employeeRate
       let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
-      if wage.base > ceiling * TrTax.KR then none else some dividendScenario
+      if wage.base > ceiling * TrTax.KR then none else some (dividendScenario, true)
     else
       let gross := standaloneDomesticCashDividendGross dividendScenario
       let grossPay := adult.wages + pos (intField facts "terminationPayment")
       -- GVK art. 86(1)(c): include even the potentially exempt pay in this upper bound.
       if housing == 0 && g.household.dividends == 0 && g.incomes.all (fun item => item.kind == .dividend) &&
-          gross > 0 && 2 * grossPay + gross ≤ 2 * domesticDividendLimit m then some dividendScenario
+          gross > 0 then
+        if 2 * grossPay + gross ≤ 2 * domesticDividendLimit m then some (dividendScenario, true)
+        else if projectDomesticCashDividendWithholding dividendScenario then some (dividendScenario, false)
+        else none
       else none
   | _, _ => none
 
@@ -490,9 +494,11 @@ def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (
   some (first.1 ++ second.1, first.2 ++ second.2)
 
 def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
-  let g := (excludedWageDividendScenario m g).getD (standaloneDividendRecipient g)
+  let (g, annualResolved) := (wageCompanionDividendScenario m g).getD (standaloneDividendRecipient g, true)
   let gross := standaloneDomesticCashDividendGross g
-  if let some (_, notes) := twoOwnerDomesticCashDividends m g then notes
+  if !annualResolved then
+    ["1100 cash dividends: source withholding projected; annual assessment needs the wage-withholding and employer facts under GVK art. 86(1)(b),(c)"]
+  else if let some (_, notes) := twoOwnerDomesticCashDividends m g then notes
   else if g.companyOnly then []
   else if g.household.dividends > 0 && payerOf g "dividends" == "" then
     ["1100 dividend aggregate: payer classification needed to determine annual assessment and source withholding"]
@@ -530,10 +536,14 @@ def exemptSgkRentalDividendAtCutoff (model : GlobalModel) (scenario : CanonGloba
   else 0
 
 def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : CanonGlobal) : Option (List Charge) :=
-  let scenario := (excludedWageDividendScenario model scenario).getD (standaloneDividendRecipient scenario)
+  let (scenario, annualResolved) :=
+    (wageCompanionDividendScenario model scenario).getD (standaloneDividendRecipient scenario, true)
   let standalone := standaloneDomesticCashDividendGross scenario
   let gross := if standalone > 0 then standalone else exemptSgkRentalDividendAtCutoff model scenario
   if gross ≤ 0 then none else
+  if !annualResolved then
+    some (projectedDomesticCashDividendCharges model "Gelir vergisi: kâr payı" "" gross none)
+  else
   let taxable := gross * TrTax.KR / 2
   let basis := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103"
   match standaloneDomesticCashDividendSettlement model scenario gross with

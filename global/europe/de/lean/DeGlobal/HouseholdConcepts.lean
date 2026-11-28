@@ -281,10 +281,19 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
 private def ordinaryEmploymentScope (args : List String) (g : CanonGlobal) (person : Json) : CanonGlobal :=
   let home := hhJ g
   let eligibility := person.getObjValD "terminationPaymentQualifiesForRelief"
-  -- EStG §§20(2),24 Nr.1(a),32d(1),34(1): a separate gain does not establish extraordinary compensation.
-  if num home "capitalGains" > 0 && !(args.contains "--32d6") &&
+  -- EStG §§19,20(2),24 Nr.1(a),32d(1),34(1): separately taxed gains do not
+  -- establish extraordinary compensation or remove ordinary employment income.
+  -- Scope-only view: retain every disposal in the actual assessment and ledger.
+  -- Official annual 2025/2026 words and hashes: jobs/owndeb/X-d2dd2cad-law.json.
+  let separateDisposals := !g.disposals.isEmpty &&
+    g.disposals.all (fun d => DeGlobal.isAbgeltung d && d.gain >= 0)
+  if num home "capitalGains" >= 0 && (num home "capitalGains" > 0 || separateDisposals) &&
+      (g.disposals.isEmpty || separateDisposals) && !(args.contains "--32d6") &&
       (flag person "terminationPaymentNoRelief" || eligibility == .null || eligibility == Json.bool false)
-  then withHh g (setI home "capitalGains" 0) else g
+  then
+    let scope := withHh g (setI home "capitalGains" 0)
+    { scope with disposals := [] }
+  else g
 
 /-- EStG §§19,24 Nr.1(a),32a: "Eine Abfindung ist in voller Höhe
 einkommensteuerpflichtig" (official NRW guidance, effective treatment from

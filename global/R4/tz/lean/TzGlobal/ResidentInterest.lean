@@ -95,7 +95,7 @@ def charges (g : CanonGlobal) : List Charge :=
     let amount := isum (ordinary.map fun (x, _, _) => pos x.amount)
     let credit := isum (ordinary.map fun (x, j, _) => withholding x j)
     let base := ordinaryBase g i
-    let gain := TzTax.gainSplit g.household i g.household.capitalGains
+    let gain := TzTax.gainSplit g.household i (TzTax.taxableCapitalGains g.household)
     let special := TzTax.gainSplit g.household i (intField g.household.raw "tzShareSecurityNetGains")
     let due := TzTax.taxWithGains (base + amount) gain special - TzTax.taxWithGains base gain special
     if amount <= 0 then [] else
