@@ -130,12 +130,28 @@ private def retaAnnualMinimum (year : String) (household : Canon) (adultIndex : 
   if regular then ⟨divR .halfUp annualCents 100, divR .halfUp (annualCents * rate) 1000000, true⟩
   else ⟨annualCents / 100, pct rate (annualCents / 100), false⟩ -- RD 2064/1995 art. 46.2: una estimación sin los días de alta no es una regularización.
 
+private def unresolvedRetaCoverage (g : CanonGlobal) (adultIndex : Nat) : Bool :=
+  let adult := (arrField g.household.raw "adults").toList.getD adultIndex Json.null
+  (g.year == 2025 || g.year == 2026) && EsGlobal.Cover.declaredNonresident adult &&
+    !confirmedRetaMinimum g.household adultIndex -- LGSS arts. 7.1(b), 305.1, 308.1: «ejerzan su actividad en territorio nacional», «incluidas en este régimen especial».
+
+private def retaScopeNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  if g.companyOnly then [] else
+  g.household.adults.zipIdx.filterMap fun (adult, index) =>
+    let raw := (arrField g.household.raw "adults").toList.getD index Json.null
+    if !unresolvedRetaCoverage g index || (raw.getObjVal? "selfEmployment").isOk == false ||
+        confirmedArt213RetaExemption m.year g.household index adult.pension adult.wages adult.selfEmployment then none
+    else
+      let conditional := if adult.selfEmployment > 0 then
+        s!" Full-year ordinary minimum estimate if covered: EUR {(retaAnnualMinimum m.year g.household index adult.selfEmployment).due}; not included in totals." else ""
+      some (s!"2300 LGSS arts. 7.1(b), 305.1 and 308.1, adult {index + 1}: tax nonresidence and earnings do not establish the applicable social insurance, activity periods or base. Spanish RETA is undetermined, not a zero assessment." ++ conditional)
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   let retaAdults := h.adults.zipIdx.filter fun (a, i) =>
-    !confirmedArt213RetaExemption m.year h i a.pension a.wages a.selfEmployment
+    !unresolvedRetaCoverage g i && !confirmedArt213RetaExemption m.year h i a.pension a.wages a.selfEmployment
   (retaAdults.filterMap fun (a, i) => if 0 < a.selfEmployment || confirmedRetaMinimum h i then
     let assessment := retaAnnualMinimum m.year h i a.selfEmployment
     let title := if assessment.regularisationConfirmed then "Cuota RETA (mínimo con datos de regularización ordinaria confirmados)"
@@ -193,6 +209,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with pitCharges := fun result => m.pitCharges (bookedReturn m.year result),
+           unsupported := fun args g => m.unsupported args g ++ retaScopeNotes m g,
            families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }
 
 -- base: EsGlobal.dated
