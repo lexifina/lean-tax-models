@@ -222,12 +222,12 @@ def childBenefitMonth (ages : List Nat) (single : Bool) : Int :=
   go elig 0
 
 def childBenefit (c : Canon) : Int :=
+  let single := !c.married && !(c.bool? "cohabiting").getD false -- Lapsilisälaki 796/1992 7 § 3 mom.
   -- Y2026: lapsilisa 2026 unchanged (research): the 2025 amounts
   match (if c.year = 2026 then none else ypFor c.year) with
   | some q =>
     -- the year's single-parent supplement and the months with the under-3 increase (round 8)
     let elig := sortDesc ((c.children.map (·.age)).filter (· < childBenefitAgeLimit))
-    let single := c.adults.length == 1
     let rec go : List Nat → Nat → Int
       | [], _ => 0
       | a :: rest, i =>
@@ -237,7 +237,7 @@ def childBenefit (c : Canon) : Int :=
           + (if a < 3 then (q.under3Months : Int) * childBenefitUnder3 else 0)
           + (if single then q.cbMonths * q.cbSingle else 0) + go rest (i + 1)
     go elig 0
-  | none => 12 * childBenefitMonth (c.children.map (·.age)) (c.adults.length == 1)
+  | none => 12 * childBenefitMonth (c.children.map (·.age)) single
 
 def sumBy (l : List Result) (f : Result → Int) : Int := l.foldl (fun a x => a + f x) 0
 

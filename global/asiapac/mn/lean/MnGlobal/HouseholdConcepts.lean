@@ -222,7 +222,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let w := pos (num a0 "wages")
     let ev := s!"adult {ai + 1}"
     let priorInd := isum ((st.out.filter fun c => c.event == ev && c.tax.startsWith "ХХОАТ шууд бус орлого").map (·.base))
-    let ti0 := pos (w - MnTax.employeeSocial w g.year) + priorInd -- PIT 14.1; SIGL 19.4, dated monthly cap.
+    let ti0 := pos (w - MnTax.employeeSocial w) + priorInd
     let t := MnTax.sched.tax Rule.unitDown (ti0 + pos x) - MnTax.sched.tax Rule.unitDown ti0
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (event := ev) (statute := r.statute) (base := pos x)] }
 

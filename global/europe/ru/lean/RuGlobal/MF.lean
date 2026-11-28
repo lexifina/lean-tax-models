@@ -83,7 +83,7 @@ def bankAmount (f : Json) (key : String) : Option Int :=
 -- or escrow (214.2(1)); they are input classifications, not calculated from accounts.
 def bankInfo (c : Canon) : Option (Int × Int) :=
   if c.year != 2025 || c.adults.length != 1 || c.interest < 0 ||
-     c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
+     c.dividends != 0 || c.capitalGains != 0 || 0 < c.rentalIncome || -- НК РФ ст.210(6)(12), 214.2(1)
      c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0) then none else
   let f := (c.raw.getObjValD "incomePayers").getObjValD "interest"
   let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
@@ -159,7 +159,7 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  bankCharges g ++
+  -- НК РФ ст.214.2(1), 224(1.1): bank PIT is included once through m.pit.
   (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then [charge .pit "НДФЛ с процентов (13 % / 15 %)" x id (fun y => (if y ≤ 2400000 then pct 1300 y else 312000 + pct 1500 (y - 2400000))) (event := "household interest") (statute := "НК РФ ст. 208, 210 п. 2.1, 224 п. 1.1 (13 % to RUB 2.4 m, 15 % above)")] else [])) else [])
   ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if ordinaryFixedContributor g i a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); [flatCharge .sscSelf "Страховые взносы ИП в фиксированном размере" fx (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 1 (53 658 руб. за 2025 год, 57 390 руб. за 2026 год)") (base := x)] ++ (if 300000 < x then [flatCharge .sscSelf "Страховые взносы ИП: 1 % с дохода свыше 300 000 руб." (min cap (pct 100 (x - 300000))) (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 2, п. 9 (не более 300 888 руб. за 2025 год, 321 818 руб. за 2026 год)") (base := x - 300000)] else [])) else []).flatten) else [])
   ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); let c := fx + min cap (pct 100 (pos (x - 300000))); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "НДФЛ: профессиональный вычет ИП (страховые взносы)" d (event := s!"adult {i + 1}") (statute := "НК РФ ст. 221 п. 1 (расходы ИП, в том числе страховые взносы)") (base := c)) else none) else none) else [])

@@ -97,11 +97,14 @@ def judicialPensionAdjustment (g : CanonGlobal) (i : Nat) : Int :=
   let a := (adultsOf g.household).getD i Json.null
   let included := !(a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false
   let w := pos (g.household.adults.getD i default).wages
+  -- Ley24.241 arts2(d)(1.1),3(a)(2): excluded partner pay has no ordinary pension to replace.
+  let partnerPay := ArTax.excludedPartnerWages g.household i
   let ordinaryBase := fun wages =>
+    let remaining := pos (wages - partnerPay)
     if (g.household.bool? "w5Contrib").getD true then
-      if g.year == 2026 then ArTax26.sipaBaseTwelfths (wages * 100)
-      else ArTax.sipaBaseTwelfths (wages * 100)
-    else 12 * wages * 100
+      if g.year == 2026 then ArTax26.sipaBaseTwelfths (remaining * 100)
+      else ArTax.sipaBaseTwelfths (remaining * 100)
+    else 12 * remaining * 100
   let replaced := if included then 1100 * (ordinaryBase w - ordinaryBase (w - salary)) else 0
   divR .halfUp ((1100 + 700) * salary * 1200 - replaced) (BP * 1200)
 
