@@ -278,6 +278,14 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     g.incomes.isEmpty && g.disposals.isEmpty &&
     !(args.any fun arg => arg.startsWith "--kist=")
 
+private def ordinaryEmploymentScope (args : List String) (g : CanonGlobal) (person : Json) : CanonGlobal :=
+  let home := hhJ g
+  let eligibility := person.getObjValD "terminationPaymentQualifiesForRelief"
+  -- EStG §§20(2),24 Nr.1(a),32d(1),34(1): a separate gain does not establish extraordinary compensation.
+  if num home "capitalGains" > 0 && !(args.contains "--32d6") &&
+      (flag person "terminationPaymentNoRelief" || eligibility == .null || eligibility == Json.bool false)
+  then withHh g (setI home "capitalGains" 0) else g
+
 /-- EStG §§19,24 Nr.1(a),32a: "Eine Abfindung ist in voller Höhe
 einkommensteuerpflichtig" (official NRW guidance, effective treatment from
 2025; SHA256 410927f3e9a4b05a1be8d41556f2785084145c067f379c50bcd10c5f9523ccc1).
@@ -291,12 +299,7 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
      flag person "voluntaryGkvEvenMonthlyIncome" && flag person "voluntaryGkvFundSupplementKnown")) &&
   -- EStG §§19,24 Nr.1(a),32a: retain car pay and compensation in the
   -- ordinary assessment; §32d(6) does not remove employment income.
-  let home := hhJ g
-  -- EStG §§19,24 Nr.1(a),32a,32d(1): a separate annual private gain does not remove ordinary employment income.
-  let scope := if num home "capitalGains" > 0 && !(args.contains "--32d6") &&
-      (flag person "terminationPaymentNoRelief" || person.getObjValD "terminationPaymentQualifiesForRelief" == Json.bool false)
-    then withHh g (setI home "capitalGains" 0) else g
-  simpleTermination (args.filter (· != "--32d6")) scope
+  simpleTermination (args.filter (· != "--32d6")) (ordinaryEmploymentScope args g person)
     (setI (setI ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
       "voluntaryGkvNoSickPay" (Json.bool false)) "carListPrice" 0) "companyCarListPrice" 0)
 
@@ -306,7 +309,7 @@ def isolatedTermination (args : List String) (g : CanonGlobal) (person : Json) :
   -- EStG §§24 Nr.1(a),32a,34(1),(2) Nr.2: ordinary professional profit does not establish extraordinary compensation.
   let profit := num person "selfEmployment"
   (profit == 0 || (profit > 0 && num (hhJ g) "interest" == 0 && num (hhJ g) "dividends" == 0)) &&
-    simpleTermination args g (setI person "selfEmployment" 0) && num person "terminationPayment" > 0 &&
+    simpleTermination args (ordinaryEmploymentScope args g person) (setI person "selfEmployment" 0) && num person "terminationPayment" > 0 &&
     num (hhJ g) "rentalIncome" == 0 &&
     ["wages", "employeeShareBenefit", "employerHousingValue"].all (fun key => num person key == 0)
 

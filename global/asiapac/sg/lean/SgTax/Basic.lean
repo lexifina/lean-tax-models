@@ -174,7 +174,15 @@ def out (c : Canon) : Out :=
   -- Held SSO version in force 1–14 Nov 2024, SHA-256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
   -- CPF Board, What constitutes wages for CPF contributions (held 26 Nov 2026),
   -- SHA-256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db.
-  let housingBenefit (i : Nat) : Int := pos (srsField i "housingTaxableBenefit")
+  -- ITA s.10(2)(cb)(i); IRAS Accommodation and Related Benefits, 30 July 2026,
+  -- "From YA 2020": actual employer rent, less employee rent and individual share.
+  -- https://www.iras.gov.sg/taxes/individual-income-tax/employers/understanding-the-tax-treatment/accommodation-and-related-benefits
+  -- SHA256 54d5467273ab73c72d4bb91ba65e0d6385ddc53dcd9532e5917fd43cf9534c81.
+  -- Raw employerHousingValue is the individual net taxable benefit; a supplied
+  -- derived housingTaxableBenefit takes precedence, including an explicit zero.
+  let housingBenefit (i : Nat) : Int := pos (intField
+    ((arrField c.raw "adults").getD i Lean.Json.null) "housingTaxableBenefit"
+    (srsField i "employerHousingValue"))
   -- ITA 1947 s. 10(6): vested employment-share value is taxable employment income.
   -- s. 39(2)(g): only contributions "paid, made or suffered" qualify for CPF relief.
   -- CPF Act 1953 s. 2 and CPF Board wages guidance (6 Oct 2026): wages are

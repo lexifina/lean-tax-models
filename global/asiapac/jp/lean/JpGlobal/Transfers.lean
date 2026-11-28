@@ -301,39 +301,40 @@ def annualGiftRecordsFacts25 (g : CanonGlobal) : Bool :=
 
 /-- 相続税法21-2(1),21-7; 租特70-2-4; 国税通則法118,119:
 ordinary unrelated gifts acquired by the same resident recipient in the same
-calendar year form one assessment. Person 0 denotes the first recipient;
-missing person is unambiguous only for a one-adult household. Preserve the
-existing path for other recipients, categories, prior gifts and relief facts. -/
+calendar year form one assessment per recipient. Missing person is unambiguous
+only for a one-adult household. Other categories and reliefs are not assessed here. -/
 def annualUnrelatedGiftRecords (g : CanonGlobal) : Bool :=
   let raw := (arrField g.raw "transfers").toList
+  let adults := arrField g.household.raw "adults"
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-    g.household.adults.length >= 1 && !g.transfers.isEmpty &&
-    -- 相続税法21-2(1),21-7; 国税通則法118(1),119(1): one ordinary gift is an annual assessment too.
-    (g.transfers.length >= 2 ||
-      (raw.all (fun record => ["foreignAsset", "educationTrust", "weddingTrust"].all (fun key =>
-        !(record.getObjVal? key).isOk || (record.getObjValAs? Bool key).toOption == some false)) &&
-       ["jpNoOtherGiftsReliefsOrCreditsConfirmed", "jpNoGiftSettlementElectionConfirmed"].all (fun key =>
-         !(g.raw.getObjVal? key).isOk || (g.raw.getObjValAs? Bool key).toOption == some true) &&
-       annualGiftRecordDeclaredValue25 g.raw "jpAnnualSpecialGiftValue" 0 &&
-       annualGiftRecordDeclaredValue25 g.raw "jpAnnualGeneralGiftValue" (annualGiftRecordGeneral25 g))) &&
-    (((arrField g.household.raw "adults").toList.getD 0 Lean.Json.null).getObjValAs? Bool "taxResident").toOption != some false &&
-    g.assets.isEmpty && g.purchases.isEmpty && raw.length == g.transfers.length &&
-    (g.household.adults.length == 1 || raw.all (fun r => (r.getObjVal? "person").isOk)) &&
-    g.transfers.all (fun t => t.kind == .gift && t.relation == .unrelated &&
-      t.person == 0 && t.statutoryValue > 0 && t.prior.isEmpty &&
-      t.homeValue == 0 && t.businessValue == 0) &&
-    raw.all (fun r => strField r "kind" == "gift" &&
-      strField r "relation" == "unrelated" &&
-      annualGiftRecordDeclaredValue25 r "person" 0 && annualGiftRecordDate25 g.year r)
+    !g.transfers.isEmpty && g.assets.isEmpty && g.purchases.isEmpty && raw.length == g.transfers.length &&
+    ["jpNoOtherGiftsReliefsOrCreditsConfirmed", "jpNoGiftSettlementElectionConfirmed"].all (fun key =>
+      !(g.raw.getObjVal? key).isOk || (g.raw.getObjValAs? Bool key).toOption == some true) &&
+    annualGiftRecordDeclaredValue25 g.raw "jpAnnualSpecialGiftValue" 0 &&
+    annualGiftRecordDeclaredValue25 g.raw "jpAnnualGeneralGiftValue" (annualGiftRecordGeneral25 g) &&
+    (g.transfers.zip raw).all (fun (transfer, record) =>
+      let adult := adults.getD transfer.person Lean.Json.null
+      transfer.person < adults.size &&
+      (!(adult.getObjVal? "taxResident").isOk || (adult.getObjValAs? Bool "taxResident").toOption == some true) &&
+      (adults.size == 1 || (record.getObjVal? "person").isOk) &&
+      annualGiftRecordDeclaredValue25 record "person" transfer.person &&
+      transfer.kind == .gift && transfer.relation == .unrelated && transfer.statutoryValue > 0 &&
+      transfer.prior.isEmpty && transfer.homeValue == 0 && transfer.businessValue == 0 &&
+      strField record "kind" == "gift" && strField record "relation" == "unrelated" &&
+      annualGiftRecordDate25 g.year record && annualGiftRecordDeclaredValue25 record "year" g.year &&
+      ["foreignAsset", "educationTrust", "weddingTrust"].all (fun key =>
+        !(record.getObjVal? key).isOk || (record.getObjValAs? Bool key).toOption == some false))
 
 def annualUnrelatedGiftCharges (g : CanonGlobal) : List Charge :=
-  let total := g.transfers.foldl (fun a t => a + t.statutoryValue) 0
-  let taxable := (pos (total - 1100000) / 1000) * 1000
-  let t := g.transfers.headD default
-  let due := divR .down ((gift.classFor t).ticks taxable) (BP * 100) * 100
-  [charge .estate "贈与税 (暦年課税, 一般)" total (fun _ => taxable) (fun _ => due)
-    (event := s!"recipient 1 annual {g.year}")
-    (statute := "相続税法21-2(1),21-7;租税特別措置法70-2-4;国税通則法118,119;同年同一受贈者の一般贈与")]
+  -- 相続税法21-2(1),21-7; 租特70-2-4: sum within the year for each actual recipient before the allowance and tariff.
+  (g.transfers.map (·.person)).eraseDups.map fun recipient =>
+    let records := g.transfers.filter (·.person == recipient)
+    let total := records.foldl (fun value transfer => value + transfer.statutoryValue) 0
+    let taxable := (pos (total - 1100000) / 1000) * 1000
+    let due := divR .down ((gift.classFor (records.headD default)).ticks taxable) (BP * 100) * 100
+    charge .estate "贈与税 (暦年課税, 一般)" total (fun _ => taxable) (fun _ => due)
+      (event := s!"recipient {recipient + 1} annual {g.year}")
+      (statute := "相続税法21-2(1),21-7;租税特別措置法70-2-4;国税通則法118,119;同年同一受贈者の一般贈与")
 
 
 def inhF2 : Family :=

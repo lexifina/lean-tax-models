@@ -228,7 +228,7 @@ def nonResidentCharges (yr : String) (rs : Rules) (pit : List String â†’ Canon â
       let employerCpf := ((c.adults[i]?).map fun employee =>
         if yr == "2026" then SgTax26.employerCpfTaxable c i employee
         else SgTax.employerCpfTaxable c i employee).getD 0
-      let w := cashWages + employerCpf + max 0 ((optInt a ["housingTaxableBenefit"]).getD 0)
+      let w := cashWages + employerCpf + max 0 ((optInt a ["housingTaxableBenefit"]).getD ((optInt a ["employerHousingValue"]).getD 0))
         + max 0 ((optInt a ["employeeShareTaxableBenefit"]).getD 0)
       let cashRemoved := withWages c i (-cashWages)
       let as := arrField cashRemoved.raw "adults"

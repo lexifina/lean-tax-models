@@ -284,14 +284,9 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
     let ti := l.taxableIncome
     let uu := min u ncg
     let base := C.regularTax x.h.filing ti (ncg - uu)
-    let s := C.sched x.h.filing
-    -- 26 U.S.C. § 1(h)(1)(E)(ii): cap 25% unrecaptured § 1250 slice at taxable income less adjusted net capital gain
-    let a0 := max 0 (ti - ncg)
-    let ordTop := max 0 (ti - (ncg - uu))
-    let a1 := max a0 s.e4
-    let b1 := max ordTop s.e4
-    let over := (s.cents b1 - s.cents a1) - 25 * (b1 - a1)
-    let adj := min (base - roundDollar over 100) (C.line16Tax x.h.filing ti)
+    -- 26 U.S.C. § 1(h)(1)(E): 25 % on min(uu, ti − adjusted net capital gain); Schedule D Tax Worksheet lines 18–19
+    let schedD := base + roundDollar (25 * uu) 100
+    let adj := min schedD (C.line16Tax x.h.filing ti)
     Compare.Extra.pos (max adj (l.regularTax + l.amt) - (l.regularTax + l.amt))
   -- IRC 1402(a),(a)(8),(12),(b): one tax on combined net earnings;
   -- replace, rather than add to, the general-business-only tax already in `l`.

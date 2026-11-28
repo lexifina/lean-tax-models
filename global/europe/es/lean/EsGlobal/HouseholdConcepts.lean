@@ -74,6 +74,7 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  | pensionPayroll
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -270,6 +271,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let adult := if r.who == .child && adultFields.contains field then 0 else ai
     rewriteIncome m args r x st hd (fun basis => withHh basis (addTo (hhJ basis) adult field x))
+  | .pensionPayroll =>
+    rewriteIncome m args r x st .ssc fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
+      let gross := ESTax.centsField adult "wages" + ESTax.centsField adult r.key
+      (adult.setObjVal! r.key (toJson 0)).setObjVal! "wages" (.num ⟨gross, 2⟩)) -- LGSS art. 147.1: the same remuneration enters the contribution base once.
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -581,13 +586,14 @@ def rules25 : List Rule := [
     acts := [.add "wages" .ssc] },
   { key := "employerPensionContribution", who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
     statute := "LIRPF art. 17.1 e) (imputadas como rendimiento del trabajo), art. 51 y 52.1 (reducción: el menor del 30 % de los rendimientos netos del trabajo y 1.500 EUR incrementados en 8.500 EUR por contribuciones empresariales)",
-    taxable := fun a _ => match a.getObjValAs? Bool "taxResident" with
+    taxable := fun a h => if ESTax.employerPlanCents ((h.getObjValAs? Nat "year").toOption.getD 2025) a > 0 then 0 else match a.getObjValAs? Bool "taxResident" with
       | .ok false => 0 -- TRLIRNR art. 24.1: the IRNR employment line uses gross income without resident reductions.
       | _ => let x := num a "employerPensionContribution";
         pos (x - min 10000 (bp (num a "wages" + x) 3000)), acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Cotización sobre contribuciones empresariales a planes de pensiones",
     statute := "LGSS art. 147.1 (las contribuciones a planes de pensiones forman parte de la base de cotización)",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [.add "wages" .ssc] },
+    taxable := fun a _ => if ESTax.centsField a "employerPensionContribution" > 0 then max 1 (num a "employerPensionContribution") else 0,
+    acts := [.pensionPayroll] },
   { key := "companyCarListPrice", who := .adult, name := "Retribución en especie: uso de vehículo",
     statute := "LIRPF art. 43.1.1º b) (20 % anual del coste de adquisición); RIRPF art. 48 bis (reducción 30 % para vehículos eléctricos); LGSS art. 147",
     taxable := fun a _ => let v := bp (num a "companyCarListPrice") 2000;

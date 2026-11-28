@@ -114,6 +114,7 @@ structure Rule where
   household object): the person's deductions with this option are added up and their excess over `s` is deducted
   once. `none`: the deduction is in addition to any standard deduction. -/
   std : Option (Json → Json → Int) := none
+  contextualTaxable : Option (Json → CanonGlobal → Int) := none
 
 structure DispRule where
   key : String
@@ -333,7 +334,9 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    let x := r.taxable p h0
+    let x := match r.contextualTaxable with
+      | some taxable => taxable p st.g
+      | none => r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
@@ -406,20 +409,23 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
-/-- A net realised gain for one resident adult can stand in for disposal detail. Structured
-disposals take precedence; a household aggregate cannot allocate gains between taxpayers. -/
+private def aggregateGain (g : CanonGlobal) : Option Disposal :=
+  match arr (hhJ g) "adults" with
+  | [adult] =>
+    if g.entity != .company && g.disposals.isEmpty && g.household.capitalGains > 0 &&
+        adult.getObjValD "taxResident" != Json.bool false then
+      some { kind := .other, proceeds := g.household.capitalGains, cost := 0 }
+    else none
+  | _ => none
+
 private def withAggregateGain (stack : Family) : Family :=
   if stack.name != "1100 income stacked on the 1.x income tax" then stack else
   { stack with run := fun args g prev =>
-      match arr (hhJ g) "adults" with
-      | [adult] =>
-        if g.entity != .company && g.disposals.isEmpty && g.household.capitalGains > 0 &&
-            adult.getObjValD "taxResident" != Json.bool false then
-          let netGain : Disposal := { kind := .other, proceeds := g.household.capitalGains, cost := 0 }
-          (stack.run args { g with disposals := [netGain] } prev).map fun charge =>
-            { charge with event := "household capital gains" } -- Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a)
-        else stack.run args g prev
-      | _ => stack.run args g prev }
+      match aggregateGain g with
+      | some netGain =>
+        (stack.run args { g with disposals := [netGain] } prev).map fun charge =>
+          { charge with event := "household capital gains" } -- Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a)
+      | none => stack.run args g prev }
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   let m := { m with families := m.families.map withAggregateGain }
@@ -489,13 +495,29 @@ def zaS11FWageLimit (cap : Int) (adult : Json) : Int :=
   let remuneration := pos (num adult "wages") + pos (num adult "employerPensionContribution")
   min cap (min (bp remuneration 2750) remuneration)
 
+private def zaS11FEmployerNet (cap : Int) (cgt : StackRule) (adult : Json) (g : CanonGlobal) : Int :=
+  let contribution := pos (num adult "employerPensionContribution")
+  let wageOnly := pos (contribution - zaS11FWageLimit cap adult)
+  if adult.getObjValD "taxResident" == Json.bool false then wageOnly else
+  match g.household.adults with
+  | [person] =>
+    let remuneration := pos person.wages + pos person.pension + contribution
+    let ordinary := ZaTax.personTI person g.household.interest g.household.rentalIncome + contribution
+    let gainInput := match aggregateGain g with
+      | some gain => { g with disposals := [gain] }
+      | none => g
+    let gain := ((cgt.amounts 1 gainInput).head?.map (·.2)).getD 0
+    let limit := min cap (min (bp (max remuneration (ordinary + gain)) 2750) (pos ordinary)) -- Income Tax Act s. 11F(2)(a)–(c)
+    pos (contribution - limit)
+  | _ => wageOnly
+
 /-- `terminationPayment` is an employer or associated-institution lump sum in respect of the end or change of
 employment, excluding retirement lump sums and s. 23(p) amounts. `zaSeveranceAlternativeEligible` declares that the
 facts satisfy s. 1(1) definition of severance benefit para. (b) or (c), including the applicable shareholding restriction. -/
 private def zaSeveranceEligible (adult : Json) : Bool :=
   decide (num adult "age" ≥ 55) || flag adult "zaSeveranceAlternativeEligible" -- s. 1 (1): "attained the age of 55 years"
 
-def zaRules (cap11F : Int) : List Rule := [
+def zaRules (cap11F : Int) (cgt : StackRule) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Income tax: ordinary termination remuneration",
     statute := "Income Tax Act s. 1 (1), gross income para. (d) and definition of severance benefit",
     taxable := fun adult _ => if zaSeveranceEligible adult then 0 else pos (num adult "terminationPayment"),
@@ -509,8 +531,9 @@ def zaRules (cap11F : Int) : List Rule := [
     taxable := fun a _ => num a "retirementLumpSum",
     acts := [.scaleIncrement "Tax on retirement lump sum" zaLump "zaPriorRetirementLumpSumTaxable"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer retirement fund contributions above the deduction limit",
-    statute := "Income Tax Act Seventh Schedule para. 12D and s. 11F(2), (4): employer contributions included as a fringe benefit, with the deduction limited to R350 000, 27.5 % of remuneration and taxable income in this wage profile",
+    statute := "Income Tax Act Seventh Schedule para. 12D and s. 11F(2), (4): employer contributions included as a fringe benefit; deduction limited to R350 000, 27.5 % of the higher of remuneration and taxable income, and taxable income excluding taxable capital gains",
     taxable := fun adult _ => pos (num adult "employerPensionContribution" - zaS11FWageLimit cap11F adult),
+    contextualTaxable := some (zaS11FEmployerNet cap11F cgt),
     acts := [.add "wages" .pit] },
   { key := "zaS11FUnusedWageOnlyContributions", who := .adult, name := "Deduction for prior unused retirement fund contributions",
     statute := "Income Tax Act s. 11F(2)–(4): qualifying unused contributions deemed current, subject to the remaining deduction limits in the full-year wage profile",
@@ -539,8 +562,8 @@ def zaRules (cap11F : Int) : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
 /-- Income Tax Act s. 11F(2)(a): enacted R350 000 cap; B34-2026 clause 7 is not applied pending enactment. -/
-def rules25 : List Rule := zaRules 350000
-def rules26 : List Rule := rules25
+def rules25 : List Rule := zaRules 350000 ZaGlobal.zaCgt
+def rules26 : List Rule := zaRules 350000 ZaGlobal.Y2026.zaCgt26
 
 def disp25 : List DispRule := [
   { key := "buyerConnected", name := "Disposal to a connected person",

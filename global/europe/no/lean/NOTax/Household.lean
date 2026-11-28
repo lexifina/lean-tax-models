@@ -227,6 +227,7 @@ def persons (c : Canon) : List PersonIn :=
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
       alderspensjon := (c.bool? apK).getD (decide (0 < a.pension) && decide (67 ≤ a.age)),
+      chapter17ABenefit := c.year < 2025 || (raw.getObjValAs? Bool "noQualifyingChapter17ABenefit").toOption.getD false,
       spouse := two && c.married }
   let a1 := mk c.adult1 0 i1 d1 b1 g1 r1 di1 p1 gf1 f1 "bsu1" "netWealth1" "alderspensjon1"
   match c.adult2? with

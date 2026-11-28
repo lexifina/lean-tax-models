@@ -1,4 +1,5 @@
 import EsGlobal.Y2026.Pit.Assess
+import ESTax.Household
 
 -- Copied from the vendored 1.x `ESTax/Household.lean` (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -64,6 +65,7 @@ structure HH where
   /-- optional Social Security contribution group (1–11) per adult -/
   contributionGroup : List (Option Nat) := []
   fullYearFullTime : List Bool := []
+  employerPlans : List Int := []
   savings : Int
   ownedDividends : List Int := []
   rental : Int
@@ -98,7 +100,8 @@ def toHH (c : Canon) : HH :=
     | some 1 => 0
     | some 2 => (if n == 2 then 1 else 0)
     | _ => (if n == 2 then 1 else 0)
-  { ages, wages := fld "wages", pensions := fld "pension", selfEmp := fld "selfEmployment",
+  let employerPlans := (List.range n).map fun index => ESTax.employerPlanCents c.year (ra.getD index Json.null)
+  { ages, wages := (fld "wages").zipWith (· + ·) employerPlans, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
@@ -117,7 +120,7 @@ def HH.member (h : HH) (i : Nat) : Member :=
   { age := h.ages.getD i 40, wages := h.wages.getD i 0, pension := h.pensions.getD i 0,
     selfEmp := h.selfEmp.getD i 0, rental := share h.n i h.rental,
     savings := h.ownedDividends.getD i 0 + share h.n i (h.savings - sumL h.ownedDividends), -- LIRPF art. 11.3: allocate identified dividends before sharing the unattributed remainder.
-    pensionContrib := share h.n i h.pensionContrib, charitable := share h.n i h.charitable,
+    pensionContrib := share h.n i h.pensionContrib, employerPlan := h.employerPlans.getD i 0, charitable := share h.n i h.charitable,
     hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
     fullYearFullTime := h.fullYearFullTime.getD i false,
     year := h.year }

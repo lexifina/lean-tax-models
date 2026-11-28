@@ -41,9 +41,13 @@ def rentalIssue (g : CanonGlobal) : Option String :=
   let c := g.household
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
   if g.entity != .household || c.adults.length != 1 then some "rental recipient or ownership outside one-person scope"
-  else if c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0) ||
+  else if c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0) ||
       c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
       !g.incomes.isEmpty || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
+  -- Ley 113 art.18(f): only an identified social-security pension is exempt.
+  else if c.adults.any (fun a => a.pension < 0) ||
+      (c.adults.any (fun a => a.pension != 0) && c.str? "cuPensionSource" != some "socialSecurity") then
+    some "pension amount or social-security source not established"
   else if c.rentalIncome < 0 then some "negative rental receipts"
   else if !([g.raw, c.raw, adult].all fun j =>
       absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
@@ -60,7 +64,7 @@ def rentalCharges (g : CanonGlobal) : List Charge :=
   [charge .pit "Impuesto sobre Ingresos Personales (arrendamiento)" c.rentalIncome
     (fun x => pos (x - CuTax.minimoExento)) (fun b => CuTax.sched.tax Rule.unitDown b)
     (event := "year rental")
-    (statute := "Ley113 arts17(e),20,22,26(1); " ++
+    (statute := "Ley113 arts17(e),18(f),20,22,26(1); " ++
       (if g.year == 2026 then "Ley181 (2026) art45" else "Ley174 (2025) art61") ++
       "; one resident, nonbusiness rent, no deductible costs or payments; whole-CUP floor convention")]
 

@@ -792,7 +792,7 @@ def depositDateKey (value : String) : Option Nat := do
 The post-9-July 2025 provision says “vadesiz ve özel cari hesaplara ödenecek faizler”
 and, separately, “açılan veya vadesi yenilenen vadeli hesaplara”. For ordinary TRY deposits,
 explicit demand status uses paid date; stated one-to-six-month terms use opening/renewal.
-Earlier demand payments, longer terms and special products are outside the projection. -/
+Demand payments before 1 February 2025, longer terms and special products are outside the projection. -/
 def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option Int := do
   let facts := item.facts
   let term := intField facts "depositTermMonths" (-1)
@@ -802,7 +802,9 @@ def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option I
   else if term == 0 then
     let date := if TrGlobal.Cover.has facts "date" then strField facts "date" else strField g.raw "date"
     let paid ← depositDateKey date
-    if paid / 10000 != g.year || paid < 20250709 then none else some 1750
+    -- GVK temporary art. 67(4); CK 10041 arts. 2, 3(b): the demand rate changes on the payment date.
+    if paid / 10000 != g.year || paid < 20250201 then none
+    else some (if paid < 20250709 then 1500 else 1750)
   else
     let opened ← depositDateKey (strField facts "depositOpenedOrRenewedOn")
     if opened < 20250201 || (g.year == 2025 && opened ≥ 20260000) then none
@@ -887,7 +889,7 @@ def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
     | some (gross, tax) =>
       [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" tax
         (event := "bank deposit withholding") (base := gross)
-        (statute := "GVK temporary art. 67(4),(7),(17); CK 9487 arts. 3, 5(b), CK 10041 arts. 2, 3(b); ordinary TRY demand deposit paid from 2025-07-09 or one-to-six-month deposit by opening/renewal; final withholding, no annual assessment")]
+        (statute := "GVK temporary art. 67(4),(7),(17); CK 9487 arts. 3, 5(b), CK 10041 arts. 2, 3(b); ordinary TRY demand deposit by payment date from 2025-02-01 or one-to-six-month deposit by opening/renewal; final withholding, no annual assessment")]
 
 def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
   if (g.household.capitalGains > 0 || !g.disposals.isEmpty) && (documentedBankDepositWithholding g).isSome then

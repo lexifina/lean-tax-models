@@ -25,6 +25,7 @@ structure Member where
   savings : Int := 0
   /-- aportaciones a planes de pensiones (art. 51.1) -/
   pensionContrib : Int := 0
+  employerPlan : Int := 0
   /-- donativos (Ley 49/2002 art. 17) -/
   charitable : Int := 0
   /-- optional weekly hours, hundredths; absent hours use the disclosed SMI-based assumption -/
@@ -130,7 +131,8 @@ def liquidate (r : Ret) : Liq :=
   let big := big0 - rg
   let bia := pos (bia0 - (r.redJoint - rg))
   -- art. 51-52 (per partícipe, art. 84.2 1.º); art. 50.1: base liquidable general not negative.
-  let ppLim := ms.map fun m => min (pos m.pensionContrib) (min ppLimite (bpOf ppLimitePct (pos (m.rntPre + m.selfEmp))))
+  let ppLim := ms.map fun m => min (pos m.pensionContrib + m.employerPlan)
+    (min (ppLimite + min (eur 8500) m.employerPlan) (bpOf ppLimitePct (pos (m.rntPre + m.selfEmp)))) -- LIRPF art. 52.1: «30 por 100 ... rendimientos netos», «En 8.500 euros anuales ... contribuciones empresariales».
   let redPP := min (sumL ppLim) (pos big)
   let blg := pos (big - redPP)
   let bla := bia
