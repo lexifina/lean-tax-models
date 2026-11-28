@@ -110,9 +110,9 @@ def employerEpfCharges (g : CanonGlobal) : List Charge :=
     g.household.adults.zipIdx.filterMap fun (a,k) =>
       if a.age >= 60 || a.wages <= 0 then none else
       (employerEpfAnnual a.wages).map fun amount =>
-        charge .sscEmployer "EPF (employer, declared PartA)" a.wages id
-          (fun _ => amount) (event := s!"adult {k+1}") (level := .social)
-          (bearer := .employer)
+        charge .sscEmployer "memo: employer EPF payment" amount id
+          (fun _ => 0) (event := s!"adult {k+1}") (level := .social)
+          (bearer := .memo)
           (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; both2025/2026")
 
 def employerEpfUnpriced (g : CanonGlobal) : List String :=
@@ -173,7 +173,7 @@ def families : List Family := [fam0, hrdF]
 def absent : List Absent :=
   []
 
-def notes : List String := []
+def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. The table amount remains payable, not a zero contribution."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   employerEpfUnpriced g ++

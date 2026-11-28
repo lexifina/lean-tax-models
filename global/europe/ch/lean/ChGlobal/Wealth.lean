@@ -1395,7 +1395,7 @@ def zhGiftGroupProfileComplete (g : CanonGlobal) : Bool :=
   zhRepeatedGifts g && raw.size == g.transfers.length &&
   (g.transfers.zipIdx.all fun (t,i) =>
     let a := (raw[i]?).getD Lean.Json.null
-    t.kind == .gift && t.relation == .unrelated && t.statutoryValue > 0 &&
+    t.kind == .gift && t.relation == .unrelated && t.statutoryValue > 0 && t.prior.isEmpty &&
     eschgZurichRequested g i && strField a "donorDomicile" == "ZH" &&
     !((strField a "donorId").isEmpty) && !((strField a "recipientId").isEmpty) &&
     (strField a "date").startsWith (toString g.year ++ "-") &&
@@ -1417,7 +1417,7 @@ def zhGiftGroupCharges (g : CanonGlobal) : List Charge :=
     !(g.transfers.zipIdx.any fun (_,k) => k < i && zhGiftSamePersons g i k)).map fun (t,i) =>
       let total := (g.transfers.zipIdx.filter fun (_,k) => zhGiftSamePersons g i k).foldl
         (fun amount pair => amount + pair.1.statutoryValue) (0 : Int)
-      let aggregate := { t with statutoryValue := total }
+      let aggregate := { t with value := total, assessed := total }
       charge .estate "Schenkungssteuer Zürich" total
         (fun _ => eschgBase aggregate) (fun _ => eschgTax aggregate)
         (event := s!"gift {i+1}: donor-recipient aggregate") (level := .state)

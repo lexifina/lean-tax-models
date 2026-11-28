@@ -116,7 +116,7 @@ def plan : YearPlan :=
     families := familyYear,
     extra := [],
     absent := [{ oecd := .estate, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no inheritance, estate, or gift taxes in Malaysia.\"" }, { oecd := .wealth, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no net wealth/worth taxes in Malaysia.\"" }],
-    notes := ["Malaysia 2026: kernel 2.10.0 dated model; family statuses in MyGlobal/Y2026/Model.lean"],
+    notes := ["Malaysia 2026: kernel 2.10.0 dated model; family statuses in MyGlobal/Y2026/Model.lean"] ++ MyGlobal.Social.notes,
     keepUnsupported := false,
     unsupported := fun args g => MyGlobal.Social.employerEpfUnpriced g ++ salesTaxUnsupported26 g ++ (if (g.entity == .company && !g.company.sales.isEmpty) || !(salesTaxImports g).isEmpty then ["MY5112: represented2025 qualified sales-tax subset carried forward, 2026 unverified; other HS classifications and prior-year invoices unpriced"] else []) ++ MyGlobal.K4Attr13.notes26 g ++ MyGlobal.X2Excise5.notes26 g ++ [] ++ [] ++ (MyGlobal.Y2026.Vehicle.notes26 g) }
 
