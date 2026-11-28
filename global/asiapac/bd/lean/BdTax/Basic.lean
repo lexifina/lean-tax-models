@@ -194,7 +194,11 @@ Official consolidated https://bdlaws.minlaw.gov.bd/act-1429/section-51830.html,
 SHA256
 83da88d277d43c89592b227a9d86b2c46fd623ebd8ff0275a836d2bf7f6aae37.
 Explicit household bdResidentialLettings[] records carry grossRent, person, owned,
-fullyLet and fullYear. Their name denotes noncommercial residential use.
+fullYear and optional fullyLet. Their name denotes noncommercial residential use.
+ITA38(1)(f): "গৃহসম্পত্তির আংশিক ভাড়া প্রদানের ক্ষেত্রে আংশিক ভাড়ার বিপরীতে
+আনুপাতিক হারে খরচ অনুমোদনযোগ্য হইবে". Ordinary letting is the default;
+fullyLet=false states the partial-property exception, whose apportionment is not
+implemented here. Ownership and full-year scope remain explicit input facts.
 ITA39(1): "কোনো সংবিধিবদ্ধ বিয়োজনের কোনো অংশ অব্যয়িত বলিয়া দাবি করিলে"
 adds the portion claimed as unspent; it does not require a full-spending confirmation.
 An absent allowanceFullySpent flag denotes no unspent claim. Explicit false supplies
@@ -210,7 +214,8 @@ def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
   sumInts ((arrField c.raw "bdResidentialLettings").toList.map fun r =>
     let gross := pos (intField r "grossRent" 0)
     if (intField r "person" 0).toNat != i then 0 else
-    if ["owned", "fullyLet", "fullYear"].all (fun k => boolField r k false) &&
+    if ["owned", "fullYear"].all (fun k => boolField r k false) &&
+        boolField r "fullyLet" true && -- ITA38(1)(f): a stated partial letting requires apportionment.
         boolField r "allowanceFullySpent" true then -- ITA39(1): claimed-unspent is the trigger.
       divR .halfUp (3 * gross) 4 -- s38(1)(e): statutory25% allowance; no stated unspent claim.
     else gross)
@@ -303,7 +308,7 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
     (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
-      "gross bdResidentialLettings use the s38(1)(e) allowance with no unspent claim when allowanceFullySpent is absent; explicit false lacks the s39(1) claim amount and remains unsupported at gross",
+      "owned full-year bdResidentialLettings use the ordinary s38(1)(e) allowance when fullyLet and allowanceFullySpent are absent; fullyLet=false or allowanceFullySpent=false requires partial-property or unspent-claim amounts and remains unsupported at gross",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)

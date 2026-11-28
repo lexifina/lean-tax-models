@@ -84,8 +84,18 @@ def surcharge (newRegime : Bool) (f : Int → Int) (ti : Int) (amountUnit : Int 
 def cessRate : Int := 400
 
 /-- Tax of one person under a regime (`true` = new): (income tax after rebate, surcharge, cess). -/
-def regimeTax (newRegime : Bool) (age : Nat) (ti : Int) : Int × Int × Int :=
-  let f : Int → Int := fun x => if newRegime then sched.tax Rule.unitDown (pos x) else (oldSched age).tax Rule.unitDown (pos x)
+-- FY2025-26/AY2026-27: FinanceAct2026 s2(1),(2)(a),(b), Gazette30March2026.
+-- https://egazette.gov.in/WriteReadData/2026/271439.pdf; SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
+-- "Zo = Xo–Yo"; "net agricultural income exceeding five thousand rupees".
+def regimeTax (newRegime : Bool) (age : Nat) (ti : Int) (ag : Int := 0) : Int × Int × Int :=
+  let rates := if newRegime then sched else oldSched age
+  -- s2(2)(a): Table4 "Rs.4,00,000"; Table1 "Rs.2,50,000"; Table2 "Rs.3,00,000",
+  -- "sixty or more but less than eighty"; Table3 "Rs.5,00,000", "eighty years or more".
+  let basic := if newRegime then 400000 else if age ≥ 80 then 500000 else if age ≥ 60 then 300000 else 250000
+  let integrate := ag > 5000 && ti > basic
+  let f : Int → Int := fun x => if integrate then
+      pos (rates.ticks (pos x + ag) - rates.ticks (ag + basic)) / BP
+    else if newRegime then sched.tax Rule.unitDown (pos x) else (oldSched age).tax Rule.unitDown (pos x)
   let tax := f ti
   let reb := if newRegime then rebateNew ti tax else rebateOld ti tax
   let t1 := pos (tax - reb)
@@ -120,14 +130,14 @@ def personTI (newRegime literal : Bool) (p : PersonIn) (protectSalary : Bool := 
     p.other + max p.business (-(pos p.other)) else p.business + p.other
   round10 (pos (sal + nonSalary - ded))
 
-def personBest (literal : Bool) (p : PersonIn) : Bool × Int × Int × Int × Int :=
+def personBest (literal : Bool) (p : PersonIn) (ag : Int := 0) : Bool × Int × Int × Int × Int :=
   let tn := personTI true literal p
   let to := personTI false literal p
   let r288B (t : Int × Int × Int) : Int × Int × Int :=
     let tot := t.1 + t.2.1 + t.2.2
     (t.1 + (round10 tot - tot), t.2.1, t.2.2)
-  let (a, b, c) := r288B (regimeTax true p.age tn)
-  let (a', b', c') := r288B (regimeTax false p.age to)
+  let (a, b, c) := r288B (regimeTax true p.age tn ag)
+  let (a', b', c') := r288B (regimeTax false p.age to ag)
   if a' + b' + c' < a + b + c then (false, to, a', b', c') else (true, tn, a, b, c)
 
 /-- Tax year 2026: preserve fractions through tax, surcharge and cess, then round the total.
@@ -489,11 +499,13 @@ def compute (literal : Bool) (c : Canon) : Out :=
       (personListedNew2026 p (assignedGain i) annualGainExemption (dividendIncome i)).isSome)
   let rs := ps.zipIdx.map fun (p, i) =>
     let aj := (arrField c.raw "adults").getD i Lean.Json.null
-    let ag := if c.year == 2026 && assignedGain i == 0 then
+    -- FinanceAct2026s2(2)/s3(2): assessed net agriculture affects the ordinary-income rate.
+    -- The 2025 route covers one taxpayer without capital gains; other combinations remain outside it.
+    let ag := if (c.year == 2026 || (c.year == 2025 && n == 1 && c.capitalGains == 0)) && assignedGain i == 0 then
       pos (match aj.getObjVal? "agriculturalIncome" with
         | .ok _ => intField aj "agriculturalIncome"
         | _ => intField aj "farmIncome") else 0
-    let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p
+    let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p ag
     if capitalHandled && assignedGain i > 0 then
       (personListedNew2026 p (assignedGain i) annualGainExemption (dividendIncome i)).getD ordinary
     else ordinary
@@ -524,6 +536,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
+      (if c.year == 2025 && (n != 1 || c.capitalGains != 0) &&
+        (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
+        ["FinanceAct2026s2(2): 2025 agricultural rate integration is computed only for one adult without capital gains"] else []) ++
       (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else if c.year == 2025 then "House-property input supplies final net annual value before Income-taxAct1961s24(a) 30% deduction; qualifying current-year s24(b) let-property borrowing interest is supported for one adult with nonnegative property income; ownership, valuation, vacancy and paid local taxes are input facts; prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !capitalHandled then
         [if capitalConfirmed then "Income-tax Act 2025 ss197-198: mixed-dividend surcharge attribution or potential mixed-income surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
