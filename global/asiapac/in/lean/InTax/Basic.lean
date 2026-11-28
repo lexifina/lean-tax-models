@@ -521,9 +521,11 @@ def compute (literal : Bool) (c : Canon) : Out :=
     -- Act2025s92(2)(a): "any dividend"; FA2026s3(4)(b)Table10(iv)-(v):
     -- "exceeds ₹20000000", "at the rate of 15%"; the limit also applies with no capital gain.
     let dividends := dividendIncome i
-    let ordinary := if c.year == 2026 && assignedGain i == 0 && dividends > 20000000 &&
+    -- Act2025s202(2)(a)(xii): "Chapter VIII other than" ss124(1)-(2),125(2),146;
+    -- personal payments under ss123/124(3) do not change this selected default-regime base.
+    let ordinary := if c.year == 2026 && ordinary.1 && assignedGain i == 0 && dividends > 20000000 &&
         boolField c.raw "resident" true && boolField aj "resident" true &&
-        p.salary == 0 && p.business == 0 && p.c80 == 0 && p.other == dividends && ag == 0 then
+        p.salary == 0 && p.business == 0 && p.other == dividends && ag == 0 then
       (personListedNew2026 p 0 annualGainExemption dividends).getD ordinary
       else ordinary
     if capitalHandled && assignedGain i > 0 then
