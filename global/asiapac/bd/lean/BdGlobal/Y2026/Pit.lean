@@ -50,7 +50,7 @@ def compute26 (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person26 c i a (share (c.interest + c.rentalIncome + pos c.capitalGains -
+    person26 c i a (share (c.interest + annualRentalIncome c + pos c.capitalGains -
       sumInts (classifiedListedGains c)) i)
       (if i = 0 then c.pensionContributions else 0) (share c.dividends i)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
@@ -60,6 +60,7 @@ def compute26 (c : Canon) : Out :=
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
     (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax refunds or final liability under FA2026 s. 91 / ITA s. 163 are not modelled",
       "owned full-year bdResidentialLettings use the ordinary s38(1)(e) allowance when fullyLet and allowanceFullySpent are absent; fullyLet=false or allowanceFullySpent=false requires partial-property or unspent-claim amounts and remains unsupported at gross",
+      "rentalIncome defaults to net; bdRentalIncomeBasis=grossOwnedResidentialFullYear states one adult's owned ordinary full-year noncommercial gross rent with no unspent claim and applies s38(1)(e)25%; other scalar gross scopes remain unsupported",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)

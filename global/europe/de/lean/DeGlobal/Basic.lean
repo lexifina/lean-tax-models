@@ -87,7 +87,9 @@ def gewerbeertrag (co : Company) : Int :=
     + (if co.participationBp < 1500 then kst.participationExempt co else 0)
 
 def gewerbesteuer (hebesatz : Int) (co : Company) : Int :=
-  twoStage {} 35 1000 (hebesatz * 100) (toMultiple .down 100 (pos (gewerbeertrag co)))
+  -- GewStG §11(1) Sätze2–3,(2), §16(1),2025/2026: "3,5 Prozent"; only the Gewerbeertrag is rounded to100 EUR.
+  -- Preserve the fractional Steuermessbetrag until the existing whole-EUR ledger conversion.
+  divR .down (35 * hebesatz * (toMultiple .down 100 (pos (gewerbeertrag co)))) 100000
 
 /-- Amount removed only from the local-business-tax base after the applicable statute's activity and purity tests.
 Absent or zero is neutral and does not alter corporation tax. -/
@@ -95,7 +97,8 @@ def localBusinessTaxDeduction (g : CanonGlobal) : Int :=
   pos (intField (g.raw.getObjValD "company") "localBusinessTaxDeduction")
 
 def gewerbesteuerBase (hebesatz tradeIncome : Int) : Int :=
-  twoStage {} 35 1000 (hebesatz * 100) (toMultiple .down 100 (pos tradeIncome))
+  -- GewStG §11(1) Sätze2–3,(2), §16(1): "auf volle 100 Euro nach unten abzurunden", then "3,5 Prozent".
+  divR .down (35 * hebesatz * (toMultiple .down 100 (pos tradeIncome))) 100000
 
 def corporate : Family :=
   { name := "1200 KSt, SolZ, GewSt", covers := [.cit],
