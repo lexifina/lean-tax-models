@@ -5,7 +5,7 @@ import TaxKernel.Global2
 /-!
 # CM: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Business and rental income of individuals (MF2): Cameroon, Code général des impôts (éditions 2024 et 2026, `cgi2026.txt`). Industrial, commercial and craft profits, non-commercial profits and rental income (revenus fonciers) of individuals are taxed by applying the rate of article 17 (art. 69 (2)): 30 % (art. 17 (1); the 25 % of art. 17 bis is the corporate tax rate of companies with a turnover of at most XAF 3 billion), increased by 10 % of communal additional centimes (art. 71): 33 % of the profit. Rental income: the net income is the gross rent less a flat 30 % for the charges of the property (art. 46, 48 (2)): 33 % of 70 % of the rent. The minimum of 2 % of turnover (art. 69 (2)) needs the turnover (no input) and the flat impôt libératoire of the smallest businesses is an alternative regime; neither is applied. Same rules in the 2025 model and the 2026 key.
+* Business and rental income of individuals (MF2): Cameroon, Code général des impôts (éditions 2024 et 2026, `cgi2026.txt`). Industrial, commercial and craft profits, non-commercial profits and rental income (revenus fonciers) of individuals are taxed by applying the rate of article 17 (art. 69 (2)): 30 % (art. 17 (1); the 25 % of art. 17 bis is the corporate tax rate of companies with a turnover of at most XAF 3 billion), increased by 10 % of communal additional centimes (art. 71): 33 % of the profit. Rental income under ordinary assessment: gross rent less the 30 % property allowance (arts. 46, 48 (2)), taxed at 33 %. Exception, art. 89 in both years: the declared private individual tenant outside art. 87 withholding gives final tax of 10 % of gross rent plus communal centimes equal to 10 % of that tax. The household payer declaration applies to the aggregate rentalIncome only; separate income records retain ordinary assessment. The minimum of 2 % of turnover (art. 69 (2)) needs the turnover (no input) and the flat impôt libératoire of the smallest businesses is an alternative regime; neither is applied. Same rules in the 2025 model and the 2026 key.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -70,11 +70,36 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- CGI arts. 46, 87, 89 (2025 and 2026): the declared individual payer is a private
+nonprofessional tenant outside the art. 87 withholding class. Art. 89 provides
+"au taux libératoire de 10%, majoré de 10 % au titre des centimes additionnels
+communaux": 11 % of gross rent. Independent business receipts or expenses do
+not reclassify this private rental income. Rental income records keep their
+separate treatment because this payer declaration covers the aggregate only. -/
+def rentalCharges (g : CanonGlobal) : List Charge :=
+  let rent := g.household.rentalIncome
+  let recordedRent := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))
+  let ordinary := fun (x : Int) =>
+    if 0 < x then
+      [charge .pit "IRPP sur les revenus fonciers (30 % et CAC 10 %)" x
+        (fun y => pct 7000 (pos y)) (fun y => pct 3300 y)
+        (event := "household rent")
+        (statute := "CGI arts. 46, 48 (2), 69 (2), 17 (1), 71: net rental income subject to ordinary assessment")]
+    else []
+  if payerOf g "rentalIncome" == "individual" then
+    (if 0 < rent then
+      [charge .pit "IRPP sur les loyers hors retenue a la source (CAC compris)" rent
+        pos (fun y => pct 1100 y) -- art. 89: 10 % principal plus 10 % of the principal.
+        (event := "household rent")
+        (statute := "CGI arts. 46, 87, 89: private tenant outside withholding; final 10 % of gross rent plus CAC 10 % of principal")]
+      else []) ++ ordinary recordedRent
+  else ordinary (rent + recordedRent)
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 0 < x then [charge .pit "IRPP sur les revenus fonciers (30 % et CAC 10 %)" x (fun y => pct 7000 (pos y)) (fun y => pct 3300 y) (event := "household rent") (statute := "CGI art. 46, 48 (2) (abattement forfaitaire 30 %), 69 (2), 17 (1) (30 %), 71 (CAC 10 %)")] else []) else [])
+  rentalCharges g
   ++ (if true then (let x := sumInts (h.adults.map (fun a => pos a.selfEmployment)); if 0 < x then [charge .pit "IRPP sur les bénéfices industriels, commerciaux et non commerciaux (30 % et CAC 10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 3300 y) (event := "business income") (statute := "CGI art. 50, 56, 69 (2), 17 (1) (30 %), 71 (CAC 10 %)")] else []) else [])
 
 set_option linter.unusedVariables false in

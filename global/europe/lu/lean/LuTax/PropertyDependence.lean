@@ -18,8 +18,11 @@ does not establish a property basis for separately taxed interest or miscellaneo
 Under CSS art. 378(1) and (4), a miscellaneous gain of unknown tax treatment does not erase
 a contribution independently payable on the known positive net categories. CSS art. 378(1), (3) and (4)
 apply to each separately assessed covered resident. `luEqualQualifyingDividends` establishes equal ownership
-and dividend qualification for the two-adult dividend-only calculation. -/
-def amountC (household : Canon) (rate capitalC : Int) (equalSplitCapitalC : Option Int) : Option Int :=
+and dividend qualification for the two-adult dividend-only calculation. For collective assessment,
+`luSoleQualifyingDividendOwner` establishes one recipient; LIR arts. 107(4) and 115 no. 15 retain
+one expense allowance but double the capital-income exemption. Coverage of the owner is stated explicitly. -/
+def amountC (household : Canon) (rate capitalC : Int)
+    (equalSplitCapitalC soleOwnerCapitalC : Option Int) : Option Int :=
   if (household.year != 2025 && household.year != 2026) ||
       (household.rentalIncome == 0 && household.dividends == 0 &&
         household.interest == 0 && household.capitalGains == 0) ||
@@ -36,8 +39,12 @@ def amountC (household : Canon) (rate capitalC : Int) (equalSplitCapitalC : Opti
     | [first, second] =>
       let covered := (household.bool? "luDependenceCovered").getD
         ((first.wages > 0 || first.pension > 0) && (second.wages > 0 || second.pension > 0))
-      if covered && household.bool? "luEqualQualifyingDividends" == some true &&
-          household.rentalIncome == 0 && household.interest == 0 && household.capitalGains == 0 then
+      let equalOwner := household.bool? "luEqualQualifyingDividends" == some true
+      let soleOwner := household.bool? "luSoleQualifyingDividendOwner" == some true
+      if household.rentalIncome != 0 || household.interest != 0 || household.capitalGains != 0 then none
+      else if soleOwner && !equalOwner && household.bool? "luDependenceCovered" == some true then
+        soleOwnerCapitalC.map fun owner => dueC rate owner 0
+      else if equalOwner && !soleOwner && covered then
         equalSplitCapitalC.map fun each => 2 * dueC rate each 0
       else none
     | _ => none

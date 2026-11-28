@@ -110,8 +110,7 @@ def settlementEligible (g : CanonGlobal) : Bool :=
   g.entity == .household && capital && !h.adults.isEmpty && h.adults.length <= 2 &&
   fullYearResident g.raw && fullYearResident h.raw &&
   -- IB 1922 arts. 4(3), 52d-52f: positive and negative net business income enter the resident assessment.
-  -- IB 7(9), 52d-52f and Wet Loonbelasting 9(1), 10(1)(k): pension input is the taxable portion.
-  h.adults.all (fun adult => adult.pension >= 0) &&
+  h.adults.all (fun adult => adult.pension == 0) &&
   (arrField h.raw "adults").toList.all (fun facts => fullYearResident facts &&
     ["taxFreeReimbursement", "mortgageInterest", "lossesForward", "deductions",
       "pensionContributions", "charitable"].all (fun key => intField facts key == 0)) &&
@@ -156,8 +155,7 @@ def settlementCharges (g : CanonGlobal) : List Charge :=
     -- Art. 52f tests the entire non-wage amount, not only its excess.
     if other <= 7500 then none else
     let wage := pos adult.wages
-    -- IB 7(9), 52d-52f: include the stated taxable employment-pension amount in the assessment.
-    let net := pos (wage - SrTax.costs wage + pos adult.pension + other)
+    let net := pos (wage - SrTax.costs wage + other)
     let advance := (SrTax.person adult).tax + withholdingFor g index
     some (charge .pit "Inkomstenbelasting jaarlijkse verrekening" net id
       (fun base => SrTax.sched.tax Rule.unitDown base) (credit := advance) (refundable := true)
@@ -167,8 +165,6 @@ def settlementCharges (g : CanonGlobal) : List Charge :=
 def settlementNotes (g : CanonGlobal) : List String :=
   if !settlementEligible g then [] else
   ["Resident annual income tax: ordinary net capital/business amounts are attributed per taxpayer; collection lines remain and annual assessments credit them, including refunds (IB 1922 arts. 4, 6, 34, 52d-52f). At or below the combined SRD 7,500 non-wage cutoff, no assessment or credit is made. The legacy PIT field remains the payroll projection."] ++
-  (if g.household.adults.any (fun adult => adult.pension > 0) then
-    ["Pension input is the taxable employment-pension amount after applicable exemptions (IB 7(9), 8(2); Wet Loonbelasting 9(1), 10(1)(k)). AOV benefits and the annually linked pension exemption are not calculated from gross payments here."] else []) ++
   (if g.household.adults.length == 2 &&
     (g.household.interest != 0 || g.household.dividends != 0 || g.household.rentalIncome != 0)
    then ["Unattributed two-adult household capital aggregates use equal ownership as the canonical convention; this is not a statutory marital split. Use incomes[].person for actual recipient attribution."] else [])

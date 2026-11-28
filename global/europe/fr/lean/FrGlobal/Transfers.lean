@@ -37,7 +37,7 @@ def ligneDirecte : Schedule :=
 def freresSoeurs : Schedule := Schedule.ofList [(0, 3500), (24430, 4500)]
 
 /-- art. 777, 779: 0 child or parent (ligne directe, 100 000 €), 1 grandchild (ligne directe; its abatement is not in
-art. 779: 0 here), 2 sibling (15 932 €), 3 niece/nephew (7 967 €, 55 %), 4 other relative (55 %), 5 unrelated (60 %). -/
+art. 779: 0 here), 2 sibling (15 932 €), 3 niece/nephew (7 967 €, 55 %), 4 other relative (60 %), 5 unrelated (60 %). -/
 def classIdx (r : Relation) : Nat :=
   match r with
   | .child | .parent => 0 | .grandchild => 1 | .sibling => 2 | .nieceNephew => 3 | .otherRelative => 4 | _ => 5
@@ -59,7 +59,7 @@ def dmtg (death : Bool) : InheritanceTax :=
     classes := [{ allowance := 100000, sched := ligneDirecte },
                 { allowance := if death then 1594 else 31865, sched := ligneDirecte },
                 { allowance := 15932, sched := freresSoeurs }, { allowance := 7967, sched := Schedule.flat 5500 },
-                { allowance := otherAbatement death, sched := Schedule.flat 5500 },
+                { allowance := otherAbatement death, sched := Schedule.flat 6000 }, -- art. 777 Tableau III: parents au-delà du 4e degré 60 %
                 { allowance := otherAbatement death, sched := Schedule.flat 6000 },
                 { allowance := 80724, sched := entreEpoux }] }
 
