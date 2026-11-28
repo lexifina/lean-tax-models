@@ -179,10 +179,29 @@ def corpForeignCapitalCharges (g : CanonGlobal) : List Charge :=
           (statute := "DL 144/1959 arts. 70, 72, 77, 82 (10 % Title III tax on foreign debt/interest owned by Lebanese resident legal persons)"))
       | _ => none
 
+/-- DL 144/1959 art. 45(III)(a), Laws 324/2024 and 330/2024, applies in 2025 and 2026:
+«يخضع ربح التحسين الناتج عن تفرغ كلي أو جزئي لضريبة الدخل بمعدل 15%».
+Official consolidated text: https://legiliban.ul.edu.lb/LawView.aspx?opt=view&LawID=185603,
+fetched 2026-11-28, SHA256 101ff32980a3c79100de2d7088cc965213bff5ecd7dbaf04ceeea06973d16ed5.
+The composer includes company.shareGain in company.profit. Price that investment-share gain with
+other fixed-asset disposals (15%, including the existing enterprise/capital-loss relief), after removing
+it from the ordinary profit base. Explicit disposals and shareGain describe separate amounts. -/
+def companyShareGainsToDisposals (g : CanonGlobal) : CanonGlobal :=
+  let gain := match g.raw.getObjVal? "company" with
+    | .ok co => match co.getObjValAs? Int "shareGain" with
+      | .ok n => pos n
+      | .error _ => 0
+    | .error _ => 0
+  if g.entity != .company || gain == 0 then g else
+  { g with
+    company := { g.company with profit := g.company.profit - gain }
+    disposals := g.disposals ++ [{ kind := .other, proceeds := gain, cost := 0 }] }
+
 def corporate : Family :=
   { name := "1200 ضريبة الأرباح", covers := [.cit, .incomeOther],
     run := fun _ g _ =>
       if g.entity != .company then [] else
+      let g := companyShareGainsToDisposals g
       let co0 := g.company
       let capLossOp := excessCapLossForOp g
       let co := if capLossOp > 0 then { co0 with lossesForward := co0.lossesForward + capLossOp } else co0
