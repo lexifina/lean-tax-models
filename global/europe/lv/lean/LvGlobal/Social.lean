@@ -21,7 +21,7 @@ def contribs : List (Contribution × Oecd × String) :=
 
 /-- `lvEmployerPensionClass` states the applicable awarded pension class for the wage period.
 Pension income alone does not establish this class. -/
-def householdRule (input : Lean.Json) : Contribution × String :=
+def householdRule (adult : Adult) (input : Lean.Json) : Contribution × String :=
   match strField input "lvEmployerPensionClass" with
   | "servicePension" | "stateSpecialDisabilityPension" =>
     ({ c0 with sched := Schedule.flat 2194 }, -- MK noteikumi Nr. 786, 4. punkts (2025, 2026): "attiecīgi 21,94 % un 9,76 %"
@@ -29,7 +29,14 @@ def householdRule (input : Lean.Json) : Contribution × String :=
   | "stateOldAgePension" =>
     ({ c0 with sched := Schedule.flat 2077 }, -- MK noteikumi Nr. 786, 3. punkts (2025, 2026): "attiecīgi 20,77 % un 9,25 %"
       "VSAOI likums 20. panta 3. daļas 1. punkts; MK noteikumi Nr. 786, 3. punkts")
-  | _ => (c0, ordinaryStatute)
+  | _ =>
+    -- MK Nr. 786, 3. punkts: "darba ņēmējam, kurš sasniedzis vecumu, kas dod tiesības saņemt valsts vecuma pensiju";
+    -- Par valsts pensijām 11(1): "sasnieguši 65 gadu vecumu". Aged 66 or more: age reached before the year began.
+    -- Aged 65: birth date not given, so the ordinary rate stays.
+    if adult.age ≥ 66 then
+      ({ c0 with sched := Schedule.flat 2077 }, -- MK noteikumi Nr. 786, 3. punkts (2025, 2026): "attiecīgi 20,77 % un 9,25 %"
+        "VSAOI likums 20. panta 3. daļas 1. punkts; MK noteikumi Nr. 786, 3. punkts; Par valsts pensijām 11. panta 1. daļa (age 66 or more)")
+    else (c0, ordinaryStatute)
 
 def annualMinimum (year : Nat) : Int :=
   if year == 2025 then 12 * 740 -- MK Nr. 656, 2. punkts (2025): “ir 740 euro”
@@ -54,7 +61,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   let adultInputs := arrField g.household.raw "adults"
   (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).flatMap fun (adult, index) =>
     let input := adultInputs[index]?.getD .null
-    let (contribution, statute) := householdRule input
+    let (contribution, statute) := householdRule adult input
     let event := s!"adult {index + 1}"
     let ordinary := charge .sscEmployer contribution.name adult.wages id contribution.amount
       (event := event) (level := .social) (bearer := .employer) (statute := statute)
