@@ -67,6 +67,7 @@ structure HH where
   fullYearFullTime : List Bool := []
   employerPlans : List Int := []
   workContributionsPaid : List (Option Int) := []
+  familyContributions : List (Option Int) := []
   savings : Int
   ownedDividends : List Int := []
   rental : Int
@@ -107,6 +108,7 @@ def toHH (c : Canon) : HH :=
   { ages, wages := (fld "wages").zipWith (· + ·) employerPlans, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
     workContributionsPaid := ra.map (ESTax.paidWorkContributions c.year),
+    familyContributions := ra.map ESTax.workerFamilyContributions,
     ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
@@ -165,20 +167,22 @@ def HH.famNumParts (h : HH) : Int × Int :=
     (famNum * (h.singleParentMonths.getD 12 : Int) / 12, 0) -- LIRPF art. 81 bis.1(c), .2: «hasta 1.200 euros anuales», «proporcional al número de meses».
   else (0, 0)
 
-/-- Adult `i`'s art. 81 bis amount: an equal share among the entitled adults; the limited part capped by the adult's
-total contributions (employee + employer lower bound) when the adult is an employee. -/
-def HH.famNumOf (h : HH) (i : Nat) : Int :=
+/-- Individual family credit and whether the estimated contribution ceiling limits it. -/
+def HH.familyCreditResult (h : HH) (i : Nat) : Int × Bool :=
   let ent := (List.range h.n).filter h.entitled81bis
-  if !(ent.contains i) then 0 else
+  if !(ent.contains i) then (0, false) else
   let k : Int := ent.length
   let (lim, extra) := h.famNumParts
   let limShare := lim / k
   let w := h.wages.getD i 0
   let hours := h.hoursPerWeek.getD i none
   let group := h.contributionGroup.getD i none
-  let cap := if w > 0 then (h.member i).ss + ssEmployerLBProfileY h.yp w hours group (h.fullYearFullTime.getD i false)
-    else limShare
-  min limShare cap + extra / k
+  let accrued := h.familyContributions.getD i none
+  let cap := if w > 0 then accrued.getD ((h.member i).ss + ssEmployerLBProfileY h.yp w hours group (h.fullYearFullTime.getD i false))
+    else limShare -- LIRPF art. 81 bis.2: «cotizaciones y cuotas totales ... devengadas en cada período impositivo», «por sus importes íntegros».
+  (min limShare cap + extra / k, accrued.isNone && cap < limShare)
+
+def HH.famNumOf (h : HH) (i : Nat) : Int := (h.familyCreditResult i).1
 
 def HH.maternidadOf (h : HH) (i : Nat) : Int :=
   if i == h.mother then ESTax.modernMaternity h.under3 (h.worker i) h.confirmedMaternityMonths else 0 -- LIRPF art. 81.3.

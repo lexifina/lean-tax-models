@@ -36,6 +36,38 @@ def groupOf : Relation → Nat
 def cat : InheritanceTax :=
   { name := "Capital acquisitions tax", classOf := groupOf, classes := [groupA, groupB, groupC],   exemptRelations := [.spouse], lookbackYears := 34,   exemptValue := fun t => if t.kind == .gift then min (pos t.statutoryValue) 3000 else 0 }
 
+/-- CATCA2003 Sch.2 Part1 para.3(a)-(c): tax on aggregate A less tax on B.
+Earlier "taxable value" is supplied explicitly, not reduced by this gift's s.69
+exemption. This route requires one current unrelated gift and declared earlier
+same-year gifts to this donee from identified different donors. Each prior record
+supplies actual taxableValue, kind, relation, person and yearsBefore=0. It covers
+2025/2026; 2026 requires earlier actual dates in the same threshold period.
+Other history retains the existing route; taxable values are never inferred. -/
+def declaredPriorGiftAssessment (g : CanonGlobal) (raw : Lean.Json)
+    (t : Transfer) (rule : InheritanceTax) : Option (Int × Int) :=
+  let ps := (arrField raw "prior").toList
+  let donor := strField raw "disponerId"
+  let day := strField raw "date" (strField g.raw "date")
+  if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 ||
+      t.kind != .gift || t.relation != .unrelated || ps.isEmpty || donor == "" then none else
+  let valid := ps.all fun p =>
+    let taxable := intField p "taxableValue" (-1)
+    let earlierDay := strField p "date"
+    taxable >= 0 && taxable <= intField p "value" &&
+      intField p "yearsBefore" (-1) == 0 && strField p "kind" == "gift" &&
+      strField p "relation" == "unrelated" && intField p "person" (-1) == (t.person : Int) &&
+      strField p "disponerId" != "" && strField p "disponerId" != donor &&
+      (g.year == 2025 || (day.length == 10 && earlierDay.length == 10 &&
+        day.startsWith "2026-" && earlierDay.startsWith "2026-" && decide (earlierDay < day) &&
+        decide ((earlierDay < "2026-10-07") = (day < "2026-10-07"))))
+  if !valid then none else
+  let prior := isum (ps.map fun p => intField p "taxableValue")
+  let cls := rule.classFor t
+  let current := pos (t.statutoryValue - rule.exemptValue t)
+  let baseA := pos (prior + current - cls.allowance)
+  let baseB := pos (prior - cls.allowance)
+  some (baseA, pos (cls.tax baseA - cls.tax baseB))
+
 /-- 2025: CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii): a parent taking an inheritance on the child's death,
 not a limited interest, has Group A. https://www.irishstatutebook.ie/eli/2003/act/1/schedule/2/enacted/en/html
 Revenue CAT group thresholds, Examples 2-3, confirm that absolute and limited interests differ.
@@ -51,8 +83,10 @@ def catCharges (g : CanonGlobal) : List Charge :=
     -- 2026 plan (FA 2025 does not amend Sch. 2), for 2026.
     let parentA := t.kind == .inheritance && t.relation == .parent && !boolField raw "limitedInterest"
     let rule : InheritanceTax := if parentA then { cat with classOf := fun r => if r == .parent then 0 else groupOf r } else cat
-    charge .estate rule.name t.statutoryValue (fun v => if rule.exemptRelations.contains t.relation then 0 else rule.taxableOf t (rule.priorWithin t + v))
-      (fun _ => rule.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+    let declared := declaredPriorGiftAssessment g raw t rule
+    charge .estate rule.name t.statutoryValue (fun v => if rule.exemptRelations.contains t.relation then 0 else
+        (declared.map (·.1)).getD (rule.taxableOf t (rule.priorWithin t + v)))
+      (fun _ => (declared.map (·.2)).getD (rule.tax t)) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
       (statute := if parentA then "CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii), paras. 3-4 (parent absolute inheritance Group A EUR 400,000, 33 %); ss. 69-71"
         else "CATCA 2003 Sch. 2 Part 1 paras. 1, 3, 4 (A 400 000, B 40 000, C 20 000; 33 %); ss. 69-71")
 
@@ -84,8 +118,10 @@ def catCharges2026 (g : CanonGlobal) : List Charge :=
     -- CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii): parent absolute inheritance on child's death takes Group A.
     let parentA := t.kind == .inheritance && t.relation == .parent && !boolField raw "limitedInterest"
     let rule : InheritanceTax := if parentA then { base with classOf := fun r => if r == .parent then 0 else groupOf r } else base
-    charge .estate rule.name t.statutoryValue (fun v => if rule.exemptRelations.contains t.relation then 0 else rule.taxableOf t (rule.priorWithin t + v))
-      (fun _ => rule.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+    let declared := declaredPriorGiftAssessment g raw t rule
+    charge .estate rule.name t.statutoryValue (fun v => if rule.exemptRelations.contains t.relation then 0 else
+        (declared.map (·.1)).getD (rule.taxableOf t (rule.priorWithin t + v)))
+      (fun _ => (declared.map (·.2)).getD (rule.tax t)) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
       (statute := if preOct then
           (if parentA then "CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii), paras. 3-4 (2 Oct 2024 - 6 Oct 2026: parent absolute inheritance Group A EUR 400,000, 33 %); ss. 69-71"
            else "CATCA 2003 Sch. 2 Part 1 paras. 1, 3, 4 (2 Oct 2024 - 6 Oct 2026: A 400 000, B 40 000, C 20 000; 33 %); ss. 69-71")
