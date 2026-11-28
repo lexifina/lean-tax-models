@@ -805,6 +805,41 @@ def scHorryVehicleNotes (g : CanonGlobal) : List String :=
   when (!js.isEmpty)
     "Horry County vehicle charge covers county and school components only. Appraised value and exemption determination are supplied; special-district and municipal levies and road fees are unresolved. Tax lines use whole-dollar half-up rounding"
 
+/-- Metropolitan Nashville and Davidson County local levy only.
+BL2025-834 Sections1-3,FY2025-2026,passed2025-06-17,Mayorapproved2025-06-20:
+https://nashville.legistar.com/LegislationDetail.aspx?ID=7360730&GUID=1B5011C4-F004-46F7-AA72-A41D4F8245BA&Options=ID%7CText%7C&Search=
+Held,
+SHA2564d935ad22d8fdc7e65ff3c0523518eeab201d7e4568832e5a5142dba6be4533f.
+BL2026-1378 Sections1-3,FY2026-2027,passed2026-06-16,read2026-11-28:
+https://nashville.legistar.com/LegislationDetail.aspx?ID=8001307&GUID=971EBF64-08CD-4D9F-AF23-0C6B60634EB1&Options=ID%7CText%7C&Search=
+Held,
+SHA256a340481d561f36aa5744912128104b422b2ecb00fe86342f0f1a4b2b1736be3b.
+Both Section1: "on each $100.00 assessed value ...within the General Services
+District,shall be $2.782";Section2:"within the Urban Services District of
+$0.032 per $100.00 of assessed valuation". District and lawful taxable
+assessment are supplied facts; no market-value assessment ratio is inferred. -/
+def tnMetroCandidate (j : Json) : Bool :=
+  (strField j "region").startsWith "TN-Davidson"
+
+def tnMetroRate (j : Json) : Int :=
+  -- Both year ordinances Sections1-2: GSD2.782per100;USD adds0.032per100.
+  if strField j "region" == "TN-Davidson-USD" then 2814 else 2782
+
+def tnMetroKnown (j : Json) (year : Nat) : Bool :=
+  (year == 2025 || year == 2026) && strField j "propertyState" == "TN"
+    && strField j "kind" == "realEstate"
+    && ["TN-Davidson-GSD", "TN-Davidson-USD"].contains (strField j "region")
+    && has j "assessmentValue" && intField j "assessmentValue" >= 0
+    && mdOnlyKeys j ["id", "region", "kind", "value", "propertyState", "assessmentValue"]
+
+def tnMetroNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
+    if !tnMetroCandidate j then [] else
+      when (!tnMetroKnown j g.year)
+        s!"4100 incomplete asset {i+1}: Nashville/Davidson Metro levy requires2025or2026fiscal key,explicit GSD/USDdistrict,TNrealEstate and supplied lawful taxable assessmentValue; exemptions,other classes,manual rates and other facts are unresolved; no zero-liability determination" ++
+      when (tnMetroKnown j g.year)
+        s!"4100 incomplete asset {i+1}: Nashville/Davidson Metro rate component on stipulated lawful taxable assessment is {pos (intField j "assessmentValue") * tnMetroRate j}/100000 USD before integerUSD half-up display; exemptions,relief,special-district levies,independent municipalities and statutory final-cent settlement rounding are not modelled"
+
 def propertyCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
     let isNyc := nycRegion j
@@ -848,6 +883,14 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       let mv := if has j "section581Value" then pos (intField j "section581Value") else v
       some (charge .propertyRecurrent "Real property tax (New York City, class 2)" v (fun _ => bp mv 4500) (fun b => bp b (intField j "taxRateBp" 1244))
         (event := ev) (level := .local) (statute := "N.Y. RPTL § 581 (condominiums and co-operatives valued as if rental property), § 1802 (class 2 assessed at 45 %); tax rate from the line (FY 2026 class 2 about 12.44 %)"))
+    else if tnMetroCandidate j then
+      if !tnMetroKnown j g.year then none else
+        let assessed := pos (intField j "assessmentValue")
+        let fy := if g.year == 2025 then "2025-2026" else "2026-2027"
+        some (charge .propertyRecurrent "Nashville/Davidson Metropolitan property levy" assessed id
+          (fun b => divR .halfUp (b * tnMetroRate j) 100000)
+          (event := ev) (level := .local)
+          (statute := s!"MetropolitanNashville/DavidsonCounty,{if g.year == 2025 then "BL2025-834" else "BL2026-1378"}Sections1-2,FY{fy}:GSD2.782per100lawful taxableassessedvalue;USDadds0.032per100,combined2.814per100;district and taxable assessment inputs;localordinaryratecomponent,integerUSDdisplayrounding"))
     else if st == "LA" then
       some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (intField j "itepExemptBp" 0))) (fun b => divR .down (b * intField j "millage" 100) 1000)
         (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
@@ -1132,7 +1175,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
