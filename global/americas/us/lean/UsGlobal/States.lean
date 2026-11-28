@@ -1401,6 +1401,54 @@ def hartfordRealNotes (g : CanonGlobal) : List String :=
       else
         [s!"4100 incomplete asset {i+1}: City of Hartford ordinary real estate component on stipulated net taxable assessment is conditional on ordinary full-year listed property,no relief/exemption and no special-service district additions. Confirm hartfordOrdinaryTaxable,hartfordFullYear,hartfordNoDistrict,hartfordNoRelief=true and exempt=false. No market-value assessment or exemption entitlement is calculated;district levies,relief,installment dates,delinquency interest and statutory settlement rounding remain unresolved. Exact annual component {intField j "assessed" * hartfordRealRate g.year}/100000 USD before integerUSD half-up display"]
 
+/-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances paragraph1,
+motor-vehicle exception pursuant to CGS12-71e;finaladoptedsubstitutes139628/158986.
+https://hartford.civicweb.net/document/139628/ (bill firstdueJuly2025,Oct2024list),
+https://hartford.civicweb.net/document/158986/ (bill firstdueJuly2026,Oct2025list).
+Read2026-11-28;finalrenderedHTML SHA256
+1d4b81610792ec7e759ed98807cfab827b96d3b16e6b2285f571e35cb03aaea7,
+4e69632f5141821c45dcec8611081cf28fe8fee91772fdbefc60798a5cda0471.
+Eachyear:"thirty-two with0.46 of a mill(32.46) ... motor vehicles within the City".
+Established net taxable assessment and ordinary full-year listed car are stipulated;
+no valuation ratio,depreciation,abatement or registration-time assessment is inferred. -/
+def hartfordVehicleCandidate (j : Json) : Bool :=
+  strField j "region" == "CT-HARTFORD" && strField j "kind" == "vehicle"
+
+def hartfordVehicleKnown (j : Json) (year : Nat) : Bool :=
+  (year == 2025 || year == 2026) && hartfordVehicleCandidate j
+    && strField j "vehicleKind" == "car"
+    && has j "assessed" && intField j "assessed" >= 0
+    && (j.getObjValD "assessed").compress == toString (intField j "assessed")
+    && mdOnlyKeys j ["id","kind","vehicleKind","region","assessed","value","firstRegYear",
+      "hartfordVehicleOrdinary","hartfordVehicleFullYear","hartfordVehicleNoRelief",
+      "hartfordVehicleNoDistrict","exempt"]
+    && (!has j "firstRegYear" || ((j.getObjValD "firstRegYear").compress == toString (intField j "firstRegYear")
+      && 0 <= intField j "firstRegYear" && intField j "firstRegYear" <= Int.ofNat year))
+    && (["hartfordVehicleOrdinary","hartfordVehicleFullYear","hartfordVehicleNoRelief",
+      "hartfordVehicleNoDistrict"] : List String).all
+      (fun k => !has j k || (j.getObjValD k).compress == "true")
+    && (!has j "exempt" || (j.getObjValD "exempt").compress == "false")
+
+def hartfordVehicleF : Family :=
+  { name := "4100 City of Hartford ordinary motor vehicle levy", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+        if !hartfordVehicleKnown j g.year then [] else
+          let base := intField j "assessed"
+          [charge .propertyRecurrent "City of Hartford ordinary motor vehicle levy" base id
+            --FY2026/FY2027 paragraph1vehicleexception:"32.46 ... mills on the dollar".
+            (fun b => divR .halfUp (b * 3246) 100000)
+            (event := s!"asset {i+1}") (level := .local)
+            (statute := s!"City of Hartford FY{g.year+1} Tax Levy Ordinance paragraph1motorvehicleexception,CGS12-71e,finaladoptedsubstitute{if g.year == 2026 then 158986 else 139628};Oct{g.year-1}GrandList,firstdueJuly{g.year};32.46mills onstipulated net taxableassessment,ordinaryfull-yearCitylistedcar,no relief/districtadditions;localcomponent,integerUSD half-up display")] }
+
+def hartfordVehicleNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+    if !hartfordVehicleCandidate j then [] else
+      if !hartfordVehicleKnown j g.year then
+        [s!"4100 incomplete asset {i+1}: City of Hartford motor vehicle levy unresolved;require supplied nonnegative integer net taxable assessed amount,car,2025/2026 billing year and ordinary full-year listed status with no relief/exemption/districtaddition. Contrary or malformed facts,other vehicleclasses,missing assessment,manualrates and explicitpropertyState metadata need their provisions;missing charge does not determine zero liability"]
+      else
+        [s!"4100 incomplete asset {i+1}: City of Hartford motor vehicle component is conditional on stipulated ordinary full-year listed car,established net taxable assessment,no relief/exemption or districtaddition. Confirm hartfordVehicleOrdinary,hartfordVehicleFullYear,hartfordVehicleNoRelief,hartfordVehicleNoDistrict=true and exempt=false. Market valuation,depreciation,assessment ratio,registration-periodproration,abatement eligibility,districtlevies,installmentallocation,interest and statutorysettlementrounding are unresolved;exact annual component {intField j "assessed" * 3246}/100000 USD before integerUSD half-up display"]
+
 def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
@@ -1588,7 +1636,7 @@ def dcTitleNotes (g : CanonGlobal) : List String :=
       dcTitleCandidate j && !dcTitleKnown j g.year))
     "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
 
-def families : List Family := [stateF, hartfordRealF, ctDeedF, flDeedF, dcTitleF] ++ DelawareTransfer.families
+def families : List Family := [stateF, hartfordRealF, hartfordVehicleF, ctDeedF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -1632,7 +1680,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
