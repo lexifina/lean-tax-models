@@ -210,6 +210,41 @@ def californiaCigaretteSpends (g : CanonGlobal) : List Spend :=
       (["untaxedSale", "untaxedUse", "untaxedRetailStock"] : List String).contains (strField j "cigaretteDistributionEvent")).map (·.1)
   else []
 
+/-- AS 43.50.090(a)-(b), 43.50.190(a)(3),(b), Alaska state base excise, 2025/2026.
+Official copy read 2026-11-28: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secStart=43.50.010&secEnd=43.50.990
+SHA256 69b940e55b6a04d975930793e8c4ae2f1474dc22aed3ab4d90299007425a9599.
+"38 mills on each cigarette imported or acquired in the state"; "after June 30, 2007, 62 mills";
+"in addition to"; "the person who first acquires the cigarettes in this state".
+The explicit untaxedSale event denotes a first taxable commercial acquisition, rather than a taxed resale.
+Only the base levy is calculated; the scope note leaves other charges and net remittance unresolved. -/
+def alaskaCigaretteBase : ExLine :=
+  { good := .cigarettes, name := "Alaska cigarette base excise", num := 1, den := 10,
+    statute := "Alaska AS 43.50.090(a)-(b), 43.50.190(a)(3),(b): 38 + 62 mills per cigarette after June 30, 2007, unchanged for 2025/2026; first taxable commercial acquisition; base levy before additional charges and remittance adjustments" }
+
+def alaskaCigaretteSpends (g : CanonGlobal) : List Spend :=
+  let js := (arrField g.raw "consumption").toList
+  let d := strField g.raw "date"
+  if js.length == g.consumption.length && (g.year == 2025 || g.year == 2026)
+      && (dateKey? d).isSome && d.startsWith s!"{g.year}-" then
+    ((g.consumption.zip js).filter fun (s, j) =>
+      s.good == .cigarettes && strField j "good" == "cigarettes" &&
+      strField j "region" == "AK" && strField j "cigaretteDistributionState" == "AK" &&
+      strField j "cigaretteDistributionEvent" == "untaxedSale" &&
+      (strField j "date" == "" || strField j "date" == d) &&
+      s.quantity >= 0 && s.quantity % 1000 == 0 &&
+      strField j "exemption" == "" &&
+      (j.getObjValD "firstAcquisition").compress != "false" &&
+      (["previouslyTaxed", "personalImport", "federalExempt", "tribalExempt"] : List String).all
+        (fun k => (j.getObjValD k).compress != "true")).map (·.1)
+  else []
+
+def alaskaCigaretteScope (g : CanonGlobal) : List String :=
+  if ((arrField g.raw "consumption").toList).any (fun j =>
+      strField j "good" == "cigarettes" &&
+      (strField j "region" == "AK" || strField j "cigaretteDistributionState" == "AK")) then
+    ["Alaska cigarette excise (incomplete): the base levy requires an explicit untaxedSale first taxable commercial acquisition in Alaska, whole-cigarette quantity and matching date/year. Licensing and approved-product facts are not verified; AS 43.50.200 additional tax, penalties and stamp/remittance adjustments are not computed. Personal imports, exemptions, taxed resales and other events are unresolved; a missing charge is not a zero-liability determination."]
+  else []
+
 def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
   { name := "5121 federal and California excises", covers := [.excise],
     run := fun _ g _ => exciseCharges (federal.filter (fun e => e.good != .wine)) (nonAviationGasolineSpends g)
@@ -220,7 +255,8 @@ def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
       ++ ((exciseCharges [aviation] (californiaAviationFuelSpends g)).map fun c => { c with level := .state })
       ++ ((exciseCharges (ca.filter fun e => e.good == .wine || e.good == .beer) (californiaBeerWineSpends g)).map fun c => { c with level := .state })
       ++ ((exciseCharges (ca.filter fun e => e.good == .spirits) (californiaSpiritsSpends g)).map fun c => { c with level := .state })
-      ++ ((exciseCharges (ca.filter fun e => e.good == .cigarettes) (californiaCigaretteSpends g)).map fun c => { c with level := .state }) }
+      ++ ((exciseCharges (ca.filter fun e => e.good == .cigarettes) (californiaCigaretteSpends g)).map fun c => { c with level := .state })
+      ++ ((exciseCharges [alaskaCigaretteBase] (alaskaCigaretteSpends g)).map fun c => { c with level := .state }) }
 
 def exciseF : Family :=
   Family.dated "5121 federal and California excises" [.excise]
@@ -283,7 +319,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise requires an identified California terminal-rack removal, refinery-rack removal or non-bulk state entry; other taxable events and exceptions need further facts (R&TC §§ 7362-7364, 60051-60052); the sales tax on fuel is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g ++ when (californiaFuelDateUnavailable g) "California fuel date: a valid transaction date at the entity level, matching any item date, is needed to select the state fuel rate (incomplete)"
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise requires an identified California terminal-rack removal, refinery-rack removal or non-bulk state entry; other taxable events and exceptions need further facts (R&TC §§ 7362-7364, 60051-60052); the sales tax on fuel is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g ++ alaskaCigaretteScope g ++ when (californiaFuelDateUnavailable g) "California fuel date: a valid transaction date at the entity level, matching any item date, is needed to select the state fuel rate (incomplete)"
 
 #guard vat.embedded { good := .clothing, amount := 10975 } == 975
 #guard vat.embedded { good := .food, amount := 10975 } == 0
