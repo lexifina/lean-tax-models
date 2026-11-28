@@ -206,6 +206,124 @@ def electricityUnsupported (g : CanonGlobal) : List String :=
   (if (electricityFacts g).any (fun (_, j) => electricityComputable j) then
     ["electricity duty: ordinary domestic retail consumption; section 8 generation/use exemptions, onward supply and administrative return aggregation are not modelled"] else [])
 
+/-! Tobacco products other than cigarettes, dated 2025-07-01 through 2025-12-31.
+Held Act 353/2003 Sb., version 2025-07-01:,
+https://www.zakonyprolidi.cz/cs/2003-353/zneni-20250701,
+SHA256 1c1f765885b44526b4a1b7d25d70d75712854b3b6a14a54c70c57635a628cefe.
+§ 102(3): "Základem daně u doutníků a cigarillos je množství vyjádřené v kusech
+a u tabáku ke kouření množství vyjádřené v kilogramech zaokrouhlené na 3 desetinná místa nahoru."
+§ 104(1): "doutníky, cigarillos 2,65 Kč/kus"; "tabák ke kouření základní sazba 3470 Kč/kg";
+"snížená sazba pro tabák do vodní dýmky 623 Kč/kg".
+§ 104(2): "Výše daně ... se vypočítá jako součin základu daně a pevné sazby daně".
+§ 105(2)(a): "odebrané jako vzorky správcem daně" is exempt, attested by the input flag.
+The input sub identifies the statutory product class. For cigars/cigarillos quantity is
+thousandths of a piece; for smoking tobacco it is thousandths of a kilogram (grams).
+Only exact whole-crown products are calculated until an official § 146 Tax Code copy
+is held. Other § 105 exemptions and earlier/later rule dates are not modelled. -/
+def tobaccoOtherFacts (g : CanonGlobal) : List (Spend × Lean.Json) :=
+  g.consumption.zipIdx.filterMap fun (s, i) =>
+    if s.good == .tobaccoOther then some (s, (arrField g.raw "consumption").getD i Lean.Json.null) else none
+
+def tobaccoOtherInDate (g : CanonGlobal) : Bool :=
+  let date := strField g.raw "date"
+  g.year == 2025 && decide ("2025-07-01" ≤ date) && decide (date ≤ "2025-12-31")
+
+def tobaccoOtherRate? (sub : String) : Option (Int × Int) :=
+  if sub == "cigar" || sub == "cigarillo" then some (265, 100000)
+  else if sub == "smokingTobacco" then some (3470, 1000)
+  else if sub == "waterPipeTobacco" then some (623, 1000)
+  else none
+
+def tobaccoOtherCharges (g : CanonGlobal) : List Charge :=
+  if !tobaccoOtherInDate g then [] else
+  (tobaccoOtherFacts g).filterMap fun (s, j) =>
+    if boolField j "czSampleTakenByTaxAuthority" then none else
+    match tobaccoOtherRate? (strField j "sub") with
+    | none => none
+    | some (num, den) =>
+      let product := s.quantity * num
+      if s.quantity < 0 || (strField j "sub" == "cigar" || strField j "sub" == "cigarillo") && s.quantity % 1000 != 0 || product % den != 0 then none else
+      some (charge .excise "Daň z tabákových výrobků (ostatní výrobky)" s.quantity id
+        (fun _ => product / den) (event := "tobacco product") (bearer := .consumer)
+        (statute := "zákon 353/2003 Sb. §§ 102(3), 104(1)-(2), 105(2)(a); version 2025-07-01"))
+
+def tobaccoOtherUnsupported (g : CanonGlobal) : List String :=
+  if (tobaccoOtherFacts g).isEmpty then []
+  else if !tobaccoOtherInDate g then
+    ["tobacco products other than cigarettes: only dated 2025-07-01 to 2025-12-31 text held; no duty computed"]
+  else if (tobaccoOtherFacts g).any (fun (s, j) =>
+      !boolField j "czSampleTakenByTaxAuthority" &&
+        match tobaccoOtherRate? (strField j "sub") with
+        | none => true
+        | some (num, den) => s.quantity < 0 ||
+            ((strField j "sub" == "cigar" || strField j "sub" == "cigarillo") && s.quantity % 1000 != 0) ||
+            (s.quantity * num) % den != 0) then
+    ["tobacco products other than cigarettes: unknown product class, invalid quantity or nonintegral crown amount; no duty computed for that line"]
+  else []
+
+/-! Further mineral-oil classes in the held Act 353/2003 Sb., version 2025-07-01,
+
+https://www.zakonyprolidi.cz/cs/2003-353/zneni-20250701,
+SHA256 1c1f765885b44526b4a1b7d25d70d75712854b3b6a14a54c70c57635a628cefe.
+§ 45(1)(a): taxable petrol includes leaded petrol; (c) heavy fuel oil; (d) waste oil;
+(e) LPG for motors; (f) LPG for heat; (g) LPG for stationary/off-road machinery.
+§ 47(1): "množství minerálních olejů vyjádřené v 1 000 litrech při teplotě 15 °C",
+with heavy fuel oil and LPG "v tunách čisté hmotnosti".
+§ 48(1): leaded petrol "13710 Kč/1000 l"; heavy fuel oil "472 Kč/t";
+waste oil "660 Kč/1000 l"; LPG motor "3933 Kč/t", heat "0 Kč/t", stationary/off-road "1290 Kč/t".
+§ 49(1): "používané pro jiné účely, než je pohon motorů, výroba tepla nebo výroba směsí" is exempt;
+for waste oil this is attested by czNonFuelUseConfirmed. Product classification and purpose are
+explicit input sub values. Litres are measured in thousandths; tonnes in thousandths (kg).
+Only exact whole-crown products are calculated until a held Tax Code § 146 rounding text is available.
+Other oils, refunds, exemptions and rule dates are not modelled. -/
+def extraMineralRate? (s : Spend) (j : Lean.Json) : Option (Int × Int) :=
+  let sub := strField j "sub"
+  if s.good == .other then
+    if sub == "leadedPetrol" then some (13710, 1000000)
+    else if sub == "heavyFuelOil" then some (472, 1000)
+    else if sub == "wasteOil" then some (660, 1000000)
+    else none
+  else if s.good == .gas then
+    if sub == "lpgMotor" then some (3933, 1000)
+    else if sub == "lpgHeat" then some (0, 1000)
+    else if sub == "lpgStationary" then some (1290, 1000)
+    else none
+  else none
+
+def extraMineralFacts (g : CanonGlobal) : List (Spend × Lean.Json) :=
+  g.consumption.zipIdx.filterMap fun (s, i) =>
+    let j := (arrField g.raw "consumption").getD i Lean.Json.null
+    if (extraMineralRate? s j).isSome then some (s, j) else none
+
+def extraMineralInDate (g : CanonGlobal) : Bool :=
+  let date := strField g.raw "date"
+  g.year == 2025 && decide ("2025-07-01" ≤ date) && decide (date ≤ "2025-12-31")
+
+def extraMineralCharges (g : CanonGlobal) : List Charge :=
+  if !extraMineralInDate g then [] else
+  (extraMineralFacts g).filterMap fun (s, j) =>
+    if strField j "sub" == "wasteOil" && boolField j "czNonFuelUseConfirmed" then none else
+    match extraMineralRate? s j with
+    | none => none
+    | some (num, den) =>
+      let product := s.quantity * num
+      if s.quantity < 0 || product % den != 0 then none else
+      some (charge .excise "Daň z minerálních olejů (další výrobky)" s.quantity id
+        (fun _ => product / den) (event := "mineral oil") (bearer := .consumer)
+        (statute := "zákon 353/2003 Sb. §§ 45(1), 47(1), 48(1), 49(1); version 2025-07-01"))
+
+def extraMineralUnsupported (g : CanonGlobal) : List String :=
+  if (extraMineralFacts g).isEmpty then []
+  else if !extraMineralInDate g then
+    ["additional mineral-oil classes: only dated 2025-07-01 to 2025-12-31 text held; no duty computed"]
+  else if (extraMineralFacts g).any (fun (s, j) =>
+      !(strField j "sub" == "wasteOil" && boolField j "czNonFuelUseConfirmed") &&
+      match extraMineralRate? s j with
+      | none => true
+      | some (num, den) => s.quantity < 0 || (s.quantity * num) % den != 0) then
+    ["additional mineral-oil classes: invalid quantity or nonintegral crown amount; no duty computed for that line"]
+  else []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 DPH, 5121 spotřební daně", covers := [.vat, .excise],
@@ -214,7 +332,7 @@ def families : List Family :=
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes && s.good != .spirits))
        ++ spiritsCharges2025 g
        ++ cigaretteCharges g
-       ++ beerCharges g ++ electricityCharges g }]
+       ++ beerCharges g ++ electricityCharges g ++ tobaccoOtherCharges g ++ extraMineralCharges g }]
 
 def absent : List Absent :=
   []
@@ -229,6 +347,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ beerUnsupported g
   ++ beverageUnsupported g
   ++ electricityUnsupported g
+  ++ tobaccoOtherUnsupported g
+  ++ extraMineralUnsupported g
   ++ (if g.consumption.any (fun s => s.good == .heatingOil) then ["heating oil at the § 48 (1) gas-oil rate (9 950 Kč / 1 000 l); the § 56 refund for oil used to produce heat (down to 660 Kč / 1 000 l, claimed by quarterly return) not applied"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 121 } == 21

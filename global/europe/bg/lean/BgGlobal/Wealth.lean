@@ -14,7 +14,62 @@ import BgGlobal.Pit
 namespace BgGlobal.Wealth
 open TaxKernel TaxKernel.Global
 
-def families : List Family := []
+def giftName := "4300 Данък при придобиване по дарение"
+
+def transferRecords (g : CanonGlobal) (kind : String) : List (Lean.Json × Nat) :=
+  (arrField g.raw "transfers").toList.zipIdx.filter fun (record, _) => strField record "kind" == kind
+
+def directRelation (relation : String) : Bool :=
+  ["spouse", "child", "grandchild", "parent", "grandparent", "lineal"].contains relation
+
+def rateFor (record : Lean.Json) : Option Int := do
+  let relation := strField record "relation"
+  let near := ["sibling", "nieceNephew"].contains relation
+  guard (near || ["unrelated", "cousin", "otherTaxable"].contains relation)
+  guard (!(strField record "region").isEmpty)
+  let rate ← (record.getObjVal? "municipalRateBp" >>= Lean.Json.getInt?).toOption
+  -- Q49-BG-MRRB-local-taxes.pdf, чл. 47(1): „в размер, определен от общинския съвет“;
+  -- т. 1 „от 0,4 до 0,8 на сто - при дарение между братя и сестри и техните деца“;
+  -- т. 2 „от 3,3 до 6,6 на сто - при дарение между лица извън посочените в т. 1“.
+  guard (if near then 40 ≤ rate && rate ≤ 80 else 330 ≤ rate && rate ≤ 660)
+  pure rate
+
+def giftCharge (g : CanonGlobal) (record : Lean.Json) (index : Nat) : Option Charge := do
+  let line := fun (base due : Int) => flatCharge .estate giftName due (base := base) (level := .local)
+    (event := s!"gift {index + 1} {strField record "region"}") (statute := "ЗМДТ чл. 44–49")
+  -- Чл. 44(6) „между роднини по права линия и между съпрузи“; 48(1) т. 5 „обичайните подаръци“.
+  -- Other 48 claims require the statutory status, purpose and evidence under (2)–(4); input is the established exemption.
+  if (g.entity == .household && directRelation (strField record "relation")) ||
+      boolField record "customaryGift" || boolField record "art48Exempt" then return line 0 0
+  -- Чл. 45(2) „Когато приобретателят на имуществото е в чужбина, данъчно задължен е прехвърлителят.“
+  let country := strField record "recipientCountry"
+  guard (country.length == 2 && country.toList.all (fun letter => 'A' ≤ letter && letter ≤ 'Z'))
+  if country != "BG" || strField record "agreedPayer" == "donor" then return line 0 0
+  guard (["", "recipient"].contains (strField record "agreedPayer"))
+  let kind := strField record "assetKind"
+  guard (["cash", "securities", "realEstate", "movable"].contains kind)
+  let rate ← rateFor record
+  guard (g.entity != .company || rate ≥ 330)
+  -- Чл. 46(1) „оценката на имуществото в евро към момента на прехвърлянето“ (MRRB, ДВ 70/2024 [*],
+  -- euro introduction 1.1.2026); pre-euro “assessed value of the property in lev terms” (zmdt_en_minfin_wb20240912.pdf).
+  -- 46(2) „ако тя е по-ниска от данъчната им оценка - по последната“; input art46Value is the statutory valuation,
+  -- not necessarily the market value. Чл. 49(1) „общината по местонахождението на недвижимия имот ... по постоянния адрес“.
+  let field := if kind == "cash" then "value" else "art46Value"
+  let base ← (record.getObjVal? field >>= Lean.Json.getInt?).toOption
+  guard (0 ≤ base)
+  return line base ((base * rate + 5000) / 10000)
+
+def giftFamily : Family :=
+  { name := giftName, covers := [.estate], run := fun _ g _ => (transferRecords g "gift").filterMap fun (record, index) => giftCharge g record index }
+
+def giftNotes (g : CanonGlobal) : List String :=
+  (transferRecords g "gift").filterMap fun (record, index) =>
+    if (giftCharge g record index).isNone then some s!"4300 gift {index + 1}: unassessed; need liable recipient, relationship, competent municipality and applicable rate, and cash or statutory art. 46 valuation; joint liability, vehicles and unclassified assets not assessed"
+    else if strField record "agreedPayer" == "donor" || (!["", "BG"].contains (strField record "recipientCountry")) then
+      some s!"4300 gift {index + 1}: recipient view only; any donor liability or guarantee under art. 45 is not assessed here"
+    else none
+
+def families : List Family := [giftFamily]
 
 def absent : List Absent :=
   [{ oecd := .wealth, why := "net wealth tax: none" }]
@@ -23,7 +78,7 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.transfers.isEmpty || !g.assets.isEmpty then ["4300 inheritance and gift tax not computed (incomplete): spouse and lineal heirs and gifts between spouses or lineal relatives owe none (ЗМДТ чл. 31 ал. 2, чл. 44 ал. 6); the other rates lie in the ranges of чл. 36 and 47 and are fixed by the Sofia ordinance, which was not reached"] else [])
+  giftNotes g ++ (if (transferRecords g "inheritance").isEmpty then [] else ["4300 ЗМДТ чл. 29–43: inheritance not assessed"])
 
 
 end BgGlobal.Wealth
