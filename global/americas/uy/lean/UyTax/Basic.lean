@@ -251,11 +251,16 @@ def independentFonasaFor (yrBpc : Int) (receipts : Int) : Int :=
 -- 50e2a33eee7bfa7cbe72740158da6a4f867dbe541718b6e73fd484dc172e2c69;
 -- "Enero/2026 $ 6.693,00", "Julio/2026 $ 6.858,00", SHA-256
 -- 03f3ab95b5716949f16ce02f638e4db22b9b96fac1c560fa9e6360b961313cf1.
+-- January-June and July-December CPE, respectively.
+def serviceHealthMonthlyCpe (year : Nat) : Int × Int :=
+  if year == 2025 then (4737, 4828)
+  else if year == 2026 then (6693, 6858)
+  else (0, 0)
+
 -- The first component is the twelve-month total, the second the largest monthly CPE.
 def serviceHealthCpe (year : Nat) : Int × Int :=
-  if year == 2025 then (6 * 4737 + 6 * 4828, 4828)
-  else if year == 2026 then (6 * 6693 + 6 * 6858, 6858)
-  else (0, 0)
+  let (firstCpe, secondCpe) := serviceHealthMonthlyCpe year
+  (6 * firstCpe + 6 * secondCpe, max firstCpe secondCpe)
 
 -- A sufficient condition for the ordinary childless service percentage payment
 -- to require neither a minimum supplement nor an annual refund. Compare exact
@@ -268,6 +273,40 @@ def serviceHealthNeedsNoAdjustment (year : Nat) (yrBpc receipts : Int) : Bool :=
   let denominator := 100 * BP
   annualCpe > 0 && numerator ≥ 12 * largestCpe * denominator &&
     4 * numerator ≤ 5 * annualCpe * denominator
+
+-- Ley 18.211 art. 70, 2025/2026: annual refund ceiling is CPE plus 25%;
+-- at or below 30 BPC, prior-year eligibility and coverage commencement need separate facts.
+-- Here full-year ordinary activity with receipts above "30 BPC" is supported.
+def serviceHealthWithinAnnualCeiling (year : Nat) (yrBpc receipts : Int) : Bool :=
+  let (annualCpe, _) := serviceHealthCpe year
+  let baseHundredths := pos receipts * 70
+  let rate := if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow else fonasaNoChildren
+  annualCpe > 0 && receipts > 30 * yrBpc &&
+    4 * baseHundredths * rate ≤ 5 * annualCpe * 100 * BP
+
+-- Ley 18.211 art. 70 (2025): "un complemento, hasta la concurrencia con el costo
+-- promedio equivalente"; held impo_ley18211_art70.html, SHA-256
+-- c5bc68f3084a182c39bdc37fed7dc9489d7d30dd5a24663ab8dd1b3e413ebc3a.
+-- Decreto 221/011 art. 24, wording Decreto 25/026 art. 1 of 27.01.2026:
+-- "75% (setenta y cinco por ciento) del Costo Promedio Equivalente";
+-- "Los montos efectivamente pagados ... se imputarán a la cancelación del aporte anual".
+-- https://www.impo.com.uy/bases/decretos/221-2011/24, SHA-256
+-- 39a5acf92597cdf4bb5a709e179cd90142d7e1efc83ecb990c25852127e1a658.
+-- BPS Tributación y recaudación 2026, p.42 footnote 6:
+-- "Este valor debe considerarse a partir de enero de 2026".
+-- https://www.bps.gub.uy/bps/file/24270/1/tributacion-y-recaudacion-de-contribuciones-especiales-de-seguridad-social.pdf
+-- SHA-256 62701d10732d147a9fb76263edb0829fa95678760702bb0ad2fb79fd9e852dc4.
+-- Sum monthly percentage/minimum payments once; the caller excludes refunds.
+-- Twelve equal monthly receipts and full-year SNS coverage are assumed.
+def serviceHealthWithMinimumFor (year : Nat) (yrBpc receipts : Int) : Int :=
+  let (firstCpe, secondCpe) := serviceHealthMonthlyCpe year
+  let minimumPercent : Int := if year == 2026 then 75 else 100
+  let baseHundredths := pos receipts * 70
+  let rate := if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow else fonasaNoChildren
+  let annualNumerator := baseHundredths * rate
+  let firstNumerator := max annualNumerator (12 * firstCpe * minimumPercent * BP)
+  let secondNumerator := max annualNumerator (12 * secondCpe * minimumPercent * BP)
+  divR .halfUp (6 * firstNumerator + 6 * secondNumerator) (12 * 100 * BP)
 
 def out (c : Canon) : Out :=
   let is26 := c.year == 2026
@@ -296,12 +335,12 @@ def out (c : Canon) : Out :=
     -- from service contributions. Art. 62 coverage and the art. 70 no-refund facts
     -- are explicit inputs here; see the official URLs and hashes above.
     -- Ley 18.211 arts. 61 and 70 apply to each provider. For ordinary full-year
-    -- BPS first-category IRPF service providers, infer the absence of both annual
-    -- adjustments from the published CPE bounds; the household size is immaterial.
+    -- BPS first-category IRPF service providers, sum the monthly minimum/percentage
+    -- payments under art. 24; the published art. 41 bound excludes annual refunds.
     if !c.married && c.children.isEmpty && a.wages == 0 && a.pension == 0 &&
         adultBpsFirstCategoryFullYear c.raw idx &&
-        serviceHealthNeedsNoAdjustment c.year yrBpc a.selfEmployment then
-      independentFonasaFor yrBpc a.selfEmployment
+        serviceHealthWithinAnnualCeiling c.year yrBpc a.selfEmployment then
+      serviceHealthWithMinimumFor c.year yrBpc a.selfEmployment
     else if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
         (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw idx)) &&
         adultIrpfServicesNoFonasaRefund c.raw idx then
@@ -367,7 +406,7 @@ def out (c : Canon) : Out :=
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA is computed per unmarried, childless, wage/pension-free first-category adult when twelve equal monthly receipts imply neither a minimum supplement nor an annual refund under the published CPE bounds; other cases retain the explicit single-adult uyIrpfPersonalServicesNoFonasaRefund input and, for a positive pension, uyRetireeContinuedSnis; minimum supplements, refunds, IRAE and other nondependent regimes are not modelled"] else [])
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA includes the monthly minimum for each unmarried, childless, wage/pension-free first-category adult with receipts above30BPC and within the published annual CPE ceiling; twelve equal monthly receipts and full-year SNS coverage are assumed; partial-year coverage, uneven receipts and annual refunds are not modelled; other cases retain the explicit single-adult uyIrpfPersonalServicesNoFonasaRefund input and, for a positive pension, uyRetireeContinuedSnis; IRAE and other nondependent regimes are not modelled"] else [])
   Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
     (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa + sumInts ownPensions + sumInts ownHealth)
@@ -420,5 +459,18 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard serviceHealthNeedsNoAdjustment 2026 bpc26 2612572
 #guard serviceHealthNeedsNoAdjustment 2026 bpc26 3226428
 #guard !serviceHealthNeedsNoAdjustment 2026 bpc26 3226429
+
+-- Full-year minima from the two published half-year CPE values, rounded annually.
+#guard serviceHealthWithinAnnualCeiling 2025 bpc 332910
+#guard serviceHealthWithinAnnualCeiling 2026 bpc26 804533
+#guard serviceHealthWithMinimumFor 2025 bpc 332910 == 57390
+#guard serviceHealthWithMinimumFor 2025 bpc 443880 == 57390
+#guard serviceHealthWithMinimumFor 2026 bpc26 804533 == 60980
+#guard serviceHealthWithMinimumFor 2026 bpc26 1072710 == 60980
+-- Percentage contributions still govern above the minimum, in both years.
+#guard serviceHealthWithMinimumFor 2025 bpc 2000000 == 63000
+#guard serviceHealthWithMinimumFor 2026 bpc26 2959200 == 93215
+#guard !serviceHealthWithinAnnualCeiling 2025 bpc (30 * bpc)
+#guard !serviceHealthWithinAnnualCeiling 2025 bpc 2959200
 
 end UyTax

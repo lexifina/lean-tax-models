@@ -30,7 +30,7 @@ def commonFloorCents26 (group : Nat) : Int :=
 
 def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
     (adultIndex : Option Nat := none) : List Charge :=
-  let professionalMinimum := 1709280 -- PJC/297/2026 art. 2.2: «sin que pueda ser inferior a 1.424,40 euros mensuales», for twelve months.
+  let professionalMinimum := 1709280 -- PJC/297/2026 art. 2.2: «sin que pueda ser inferior a 1.424,40 euros, salvo disposición expresa en contrario», for twelve months.
   let floor := employerFloorCents g adultIndex commonFloorCents26 professionalMinimum
   let ceiling := 6121440 * n
   let common := min ceiling (max (pos w * 100) (floor * n))

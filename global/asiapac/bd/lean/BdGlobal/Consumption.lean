@@ -38,8 +38,8 @@ def in2025 (date : String) : Bool := calendar2025 date
 def headlineBp (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
   -- VAT and SD Act 2012 s15(3): "মূসক হার হইবে ১৫ শতাংশ"; standard-rated domestic basket scope.
-  -- Third Schedule para3 local-trader rates require the supply-stage classification; this is the general rate.
-  if s.good == .other || s.good == .clothing then some 1500 else
+  -- Third Schedule para3: local-trader supplies have a distinct rate; explicit clothing subtypes remain unpriced.
+  if s.good == .other || (s.good == .clothing && x.sub == "") then some 1500 else
   if !in2025 x.date || dateKey x.date < 20250701 then none else
   match s.good with
   | .electricity => some 500
