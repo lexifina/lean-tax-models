@@ -21,7 +21,8 @@ def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "min
   "restrictedStockVestedValue", "section83bGrantValue", "deferredCompNonqualifiedEntity", "optionSpreadRelatedTransfer",
   "employerPlanContributions"]
 
-def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j => Compare.Extra.hasAny j keys
+def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j =>
+  Compare.Extra.hasAny j keys || Compare.Extra.employerPlanCorrectionInTrust (Compare.Extra.parseAdultX j)
 
 -- IRC 3111(a)-(b),3121(a),(a)(5)(A),(b)(8)(A),402(b)(1),83(a):
 -- plan qualification failure alone does not establish taxable vested pay.
@@ -32,7 +33,8 @@ def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
     + Compare.Extra.pos x.ministerHousingAllowance - Compare.Extra.ministerExcluded x
   let se := (Compare.Extra.gi j "selfEmployment" 0) + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare)
   -- IRC 402(b)(1), 83(a), 3121(a): employer DC with no plan compensation → FICA wages
-  let planInc := if x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0 then Compare.Extra.pos x.employerPlanContributions else 0
+  -- IRS Rev.Proc.2021-30 section6.06(2): completed pure-employer trust correction creates no participant pay.
+  let planInc := if !Compare.Extra.employerPlanCorrectionInTrust x && x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0 then Compare.Extra.pos x.employerPlanContributions else 0
   -- IRC3121(a),(b)(8)(A),(q): covered-job tips and overtime are employment remuneration.
   if x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages
     (a.wages + x.tips + x.overtimePremium) x

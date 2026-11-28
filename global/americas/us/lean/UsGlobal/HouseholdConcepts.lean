@@ -513,7 +513,11 @@ def rules25 : List Rule := [
     taxable := fun a _ => num a "retirementLumpSum", acts := [.alias "iraDistributions"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a defined contribution plan",
     statute := "26 U.S.C. §§ 402 (a), (b) (1), 83 (a), 3121 (a), (a) (5), (v) (2) (A), § 415 (c) (1) (B) (annual additions limit; zero qualifying compensation → ordinary income and FICA wages)",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "employerPlanContributions", .add "wages" .income] },
+    -- IRS Rev.Proc.2021-30 section6.06(2): "placed in a separate account ... not allocated ... any participant".
+    -- The flag declares an eligible completed pure-employer correction, with no employee-source distribution.
+    taxable := fun a _ => if flag a "employerPlanExcessCorrectedInTrust"
+      && num a "deferrals401k" ≤ 0 && num a "deferrals457b" ≤ 0 && num a "afterTaxPlanContributions" ≤ 0
+      then 0 else num a "employerPensionContribution", acts := [.alias "employerPlanContributions", .add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Personal use of an employer-provided automobile",
     statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a); Treas. Reg. § 1.61-21 (a) (1), (d) (annual lease value by fair market value; fuel not included); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => usAlv (num a "companyCarListPrice"), acts := [.add "wages" .income] },
