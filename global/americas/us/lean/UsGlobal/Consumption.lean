@@ -250,8 +250,9 @@ def alaskaCigaretteScope (g : CanonGlobal) : List String :=
 https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secStart=43.55.920&secEnd=43.60.050
 Held, SHA256
 1e0b1f1403b1baf26866cd2620ddf341dc81b5f43c9a945dce6df7c29ec4868a.
+Publisher consolidation/version date not stated; capture/read date identifies the text.
 The manufacturer/Alaska-sale inputs represent the sent ordinary first taxable sale,
-with total monthly class volumes; explicit contrary facts are excluded. -/
+with explicit monthlyClassTotal=true for complete monthly class volumes; explicit contrary facts are excluded. -/
 def alaskaAlcoholSpends (g : CanonGlobal) (high : Bool) : List Spend :=
   let js := (arrField g.raw "consumption").toList
   let d := strField g.raw "date"
@@ -268,7 +269,8 @@ def alaskaAlcoholSpends (g : CanonGlobal) (high : Bool) : List Spend :=
       !(["cider", "beer", "maltBeverage"] : List String).contains (strField j "sub") &&
       strField j "exemption" == "" &&
       (j.getObjValD "firstTaxableSale").compress != "false" &&
-      (j.getObjValD "monthlyClassTotal").compress != "false" &&
+      -- AS43.60.020(a)(1),(b): complete preceding-month class volume must be explicit.
+      (j.getObjValD "monthlyClassTotal").compress == "true" &&
       (["previouslyTaxed", "bondedMovement", "bondedWarehouse", "exempt"] : List String).all
         (fun k => (j.getObjValD k).compress != "true")).map (·.1)
   else []
@@ -282,19 +284,21 @@ def alaskaAlcoholCharges (g : CanonGlobal) : List Charge :=
     let qty := spends.foldl (fun total s => total + s.quantity) (0 : Int)
     -- AS43.60.010(a)(3)-(4): "$2.50 a gallon or fraction of a gallon" / "$12.80 a gallon".
     let centsPerGallon : Int := if high then 1280 else 250
-    let cents := divR .halfUp (qty * centsPerGallon * 1000000) galL
+    -- AS43.60.010(a)(3): "$2.50 a gallon or fraction of a gallon", after monthly aggregation.
+    let cents := if high then divR .halfUp (qty * centsPerGallon * 1000000) galL
+      else centsPerGallon * ((qty * 1000000 + galL - 1) / galL)
     let dollars := divR .halfUp cents 100
     some (charge .excise (if high then "Alaska alcoholic beverage excise (above 21% ABV)"
       else "Alaska alcoholic beverage excise (through 21% ABV)") qty id (fun _ => dollars)
       (event := if high then "monthly alcohol class above 21%" else "monthly alcohol class through 21%")
       (level := .state)
-      (statute := s!"Alaska AS43.60.010(a)(3)-(4),43.60.011,43.60.020(a)(1),(b): 2025/2026 ordinary manufacturer Alaska first taxable sale, total monthly class volume including fractional gallons; class tax {cents} cents, nearest integer USD shown; other events and qualifications unresolved"))
+      (statute := s!"Alaska AS43.60.010(a)(3)-(4),43.60.011,43.60.020(a)(1),(b): 2025/2026 ordinary manufacturer Alaska first taxable sale, explicitly confirmed total monthly class volume; through21percent gallon-or-fraction units, above21percent proportional gallons; class tax {cents} cents, nearest integer USD shown; other events and qualifications unresolved"))
 
 def alaskaAlcoholScope (g : CanonGlobal) : List String :=
   if ((arrField g.raw "consumption").toList).any (fun j =>
       (["wine", "spirits"] : List String).contains (strField j "good") &&
       (strField j "region" == "AK" || strField j "alcoholSaleState" == "AK")) then
-    ["Alaska alcoholic beverage excise (incomplete): only the ordinary first taxable Alaska sale by an identified manufacturer with ABV and matching date/year is calculated. Supplied quantities represent all monthly volume for each statutory strength class and are aggregated before rounding. No prior tax or bonded movement is assumed from that event contract; explicit contrary facts are excluded. Licensing, buyer and filer identities are not verified; beer/cider, other sellers, consignment, bonded warehouses, exemptions and other events remain unresolved; a missing charge is not a zero-liability determination."]
+    ["Alaska alcoholic beverage excise (incomplete): only the ordinary first taxable Alaska sale by an identified manufacturer with ABV and matching date/year is calculated. Numeric amounts require monthlyClassTotal:true confirming complete preceding-month volume for each statutory strength class; absent, false or nonboolean confirmation leaves that class unresolved. Confirmed volumes are aggregated before applying the through-21% gallon-or-fraction ceiling or the above-21% gallon rate. No prior tax or bonded movement is assumed from that event contract; explicit contrary facts are excluded. Licensing, buyer and filer identities are not verified; beer/cider, other sellers, consignment, bonded warehouses, exemptions and other events remain unresolved; a missing charge is not a zero-liability determination."]
   else []
 
 def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
