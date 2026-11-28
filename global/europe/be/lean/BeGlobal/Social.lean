@@ -37,6 +37,15 @@ def structuralReductionCents2025 (w : Int) : Int :=
   4 * (divR .halfUp (14 * pos (1123389 - qCents)) 100 +
        divR .halfUp (15 * pos (936000 - qCents)) 100)
 
+/-- L29June1981 art.38 §3/§3bis; ONSS2025/3 and2026/3 ordinary category1:
+«19,88 %» base and «modération salariale maximale de 5,12 %».
+Quarterly gross pay is one fourth of the confirmed equal-pay annual input.
+Held official hashes7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848
+and218844e6fbe62c2fe84e1c1ca4288c312d5758af68dc57dd44263824dc5573cd. -/
+def ordinaryQuarterCoreCents (w : Int) : Int :=
+  let qPay := pos w * 25
+  divR .halfUp (1988 * qPay) 10000 + divR .halfUp (512 * qPay) 10000
+
 /-- A confirmed four-full-quarter 2025 calendar profile with equal quarterly wages.
 ONSS 2025/1 Q1 «0,1400 x (11.013,62 – S) + 0,4000 x (6.943,32 - S)»:
 https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-1/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
@@ -60,7 +69,11 @@ def structuralReductionCents2025Dated (w : Int) : Int :=
     divR .halfUp (21 * pos (840000 - qCents)) 100
   let q3q4 := divR .halfUp (14 * pos (1123389 - qCents)) 100 +
     divR .halfUp (15 * pos (936000 - qCents)) 100
-  q1 + q2 + 2 * q3q4
+  -- L-programme24Dec2002 arts326/329: «ne peut en aucun cas dépasser
+  -- le montant des cotisations dues»; entitlement is «trimestriellement».
+  -- Unused relief from one quarter does not reduce another quarter's dues.
+  let cap := ordinaryQuarterCoreCents w
+  min cap q1 + min cap q2 + 2 * min cap q3q4
 
 /-- Certified 2025 Q3 ordinary category-1 occupation at half the weekly
 reference hours for every service week, with annual input equal to four times
@@ -319,7 +332,8 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   let grossCents := if q3Only then
       divR .halfUp (1988 * pos w * 100) 10000 +
       divR .halfUp (512 * pos w * 100) 10000
-    else if fractionalService || halfTime || oneThird || highReference then
+    else if fractionalService || halfTime || oneThird || highReference ||
+        (dated && !(highBaseCeilingQ3 g)) then
       4 * (divR .halfUp (1988 * qPay) 10000 +
            divR .halfUp (512 * qPay) 10000)
     else 100 * coreGross
@@ -399,9 +413,15 @@ def structuralReductionCents2026DatedService (w num den factor : Int) : Int :=
     divR .halfUp (16 * pos (954720 - s)) 100
   let q3q4 := divR .halfUp (14 * pos (1168774 - s)) 100 +
     divR .halfUp (16 * pos (973814 - s)) 100
-  divR .halfUp (factor * q1) 10000 +
-    divR .halfUp (factor * q2) 10000 +
-    2 * divR .halfUp (factor * q3q4) 10000
+  -- L-programme24Dec2002 arts326/329: cap each complete calendar quarter
+  -- at its ordinary dues. Existing fractional-service profiles are separate.
+  let cap := ordinaryQuarterCoreCents w
+  if num == den && num > 0 && factor == 10000 then
+    min cap q1 + min cap q2 + 2 * min cap q3q4
+  else
+    divR .halfUp (factor * q1) 10000 +
+      divR .halfUp (factor * q2) 10000 +
+      2 * divR .halfUp (factor * q3q4) 10000
 
 /-- Explicit qualification only; the existing2025default is retained separately. -/
 def declaredEmployerProfile26 (g : CanonGlobal) : Bool :=
@@ -417,12 +437,12 @@ def contributionAmounts2026 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   let gross := onssBase coreWage + onssModeration coreWage
   let (serviceNum, serviceDen, serviceFactor) := declaredFractionService g i
   let fractionalService := serviceNum > 0
-  let qPay := pos w * 25
-  let grossCents := if fractionalService then
-      4 * (divR .halfUp (1988 * qPay) 10000 +
-           divR .halfUp (512 * qPay) 10000)
-    else 100 * gross
   let structural := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
+  let calendarFull := structural && g.entity != .company && !(highBaseCeilingQ3 g)
+  -- ONSS2026/3 art38 ordinary rates; retain cents through the quarterly cap.
+  let grossCents := if fractionalService || calendarFull then
+      4 * ordinaryQuarterCoreCents w
+    else 100 * gross
   let reduction := if fractionalService then
       structuralReductionCents2026DatedService w serviceNum serviceDen serviceFactor
     else if structural && g.entity != .company then
@@ -488,6 +508,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       let q3Pay := if q3Only then pos a.wages * 100 else pos a.wages * 25
       let (serviceNum, _, _) := declaredFractionService g i
       let q3Special := q3Only || serviceNum > 0 || declaredHighReference2025 g ||
+        -- ONSS2025/1-4: confirmed calendar quarters use quarterly gross cents.
+        ((g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false &&
+         !(highBaseCeilingQ3 g)) ||
         (!(highBaseCeilingQ3 g) &&
          !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
          -- ONSS2025/3 ordinary category1 19.88% + 5.12%, rounded
@@ -542,12 +565,17 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       let qPay := pos a.wages * 25
       let yearGrossCents := 4 * (divR .halfUp (1988 * qPay) 10000 +
         divR .halfUp (512 * qPay) 10000)
-      let moderationGross := if serviceNum > 0 then
+      -- L-programme2002 arts326/329 and ONSS2026 ordinary rates:
+      -- keep the same quarterly gross total used by the calendar calculation.
+      let quarterGross := serviceNum > 0 ||
+        ((g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false &&
+         !(highBaseCeilingQ3 g))
+      let moderationGross := if quarterGross then
           divR .down yearGrossCents 100 - baseGross
         else onssModeration a.wages
       let cappedWage := if highBaseCeilingQ3 g then min a.wages 353736 else a.wages
       let cappedBase := onssBase cappedWage
-      let cappedModeration := if serviceNum > 0 then moderationGross
+      let cappedModeration := if quarterGross then moderationGross
         else onssModeration cappedWage
       let structuralCredit := pos (cappedBase + cappedModeration - coreDue)
       let baseStructuralCredit := min cappedBase structuralCredit

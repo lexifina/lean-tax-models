@@ -137,7 +137,9 @@ def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
       ((p1 == m1 && p2 == m2) || (pay == 14 && p1 == m2 && p2 == m1)))
   let exactFacts := ["age", "wages", "atAvAge63BirthdayMonth", "atAvAge63SpecialMonth1",
     "atAvAge63SpecialMonth2"].all (wholeNumberOrAbsent a) && wholeNumberOrAbsent h "atPayments"
-  (year == 2025 || year == 2026) && exactFacts && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
+  -- AlVG Art. I § 1 Abs. 2 lit. e; APG § 4 Abs. 2: a historical birthday must be dated to its assessment year.
+  let historical := 2022 <= year && year <= 2024 && h.getObjValD "year" == Lean.toJson year
+  (historical || year == 2025 || year == 2026) && exactFacts && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
     intField a "age" == 63 && wages > 0 &&
     (wages % pay == 0 || boolField a "atAvAge63RoundedEqualPaymentsConfirmed") && specialOk && payrollDatesOk &&
     1 <= month && month <= 12 && boolField a "atAvAge63BirthdayConfirmed" &&

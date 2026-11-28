@@ -188,7 +188,7 @@ def HH.maternidadOf (h : HH) (i : Nat) : Int :=
 def HH.biOf (h : HH) (i : Nat) : Int := (h.member i).biAlone
 def HH.biSum (h : HH) : Int := sumL ((List.range h.n).map h.biOf)
 
-def HH.fam2 (h : HH) : Bool := h.kids.length ≥ 2 && h.biSum ≤ h.yp.madFam2Lim
+def HH.fam2 (h : HH) (taxableSum : Int) : Bool := h.kids.length ≥ 2 && taxableSum ≤ h.yp.madFam2Lim
 
 /-- Art. 4 for an individual return of adult `i` (prorated "por partes iguales" when both parents live with the
 child); art. 18.1 limits. -/
@@ -196,9 +196,8 @@ def HH.nacInd (h : HH) (i : Nat) : Int :=
   let full := h.yp.madNacimiento * h.under3
   if h.biOf i ≤ h.yp.madLimInd && h.biSum ≤ h.yp.madLimUnidad then share h.n i full else 0
 
-def HH.nacJoint (h : HH) (members : List Member) : Int :=
-  let bases := incomeBases h.yp members
-  if bases.general + bases.savings ≤ h.yp.madLimConj && h.biSum ≤ h.yp.madLimUnidad then -- Madrid DLeg 1/2010 art. 18.1
+def HH.nacJoint (h : HH) (taxableSum : Int) : Int :=
+  if taxableSum ≤ h.yp.madLimConj && h.biSum ≤ h.yp.madLimUnidad then -- Madrid DLeg 1/2010 art. 18.1
     h.yp.madNacimiento * h.under3
   else 0
 
@@ -209,7 +208,7 @@ def HH.separateRets (h : HH) : List Ret :=
     { members := [h.member i],
       minEst := minPersonal (h.ages.getD i 40) + share h.n i h.descEst,
       minMad := minPersonalMadY h.yp (h.ages.getD i 40) + share h.n i h.descMad,
-      madNac := h.nacInd i, madFam2 := h.fam2,
+      madNac := h.nacInd i, madFam2 := h.fam2 h.biSum,
       maternidad := h.maternidadOf i, famNum := h.famNumOf i, year := h.year }
 
 /-- The joint declaración, if the household may file one: married (art. 82 1.ª, reduction 3.400 €) or one
@@ -221,10 +220,12 @@ def HH.ageExtraMad (h : HH) : Int := sumL (h.ages.map (fun a => minPersonalMadY 
 def HH.jointBase (h : HH) : Ret :=
   let idx := List.range h.n
   let members := idx.map h.member
+  let bases := incomeBases h.yp members
+  let taxableSum := bases.general + bases.savings
   { members,
     minEst := minContribuyente + h.ageExtraEst + h.descEst,
     minMad := h.yp.minContribuyenteMad + h.ageExtraMad + h.descMad,
-    madNac := h.nacJoint members, madFam2 := h.fam2,
+    madNac := h.nacJoint taxableSum, madFam2 := h.fam2 taxableSum, -- Madrid DLeg 1/2010 art. 14: «tanto si declaran individual como conjuntamente», «la suma de la base imponible general y del ahorro».
     maternidad := sumL (idx.map h.maternidadOf), famNum := sumL (idx.map h.famNumOf), year := h.year }
 
 def HH.jointRet? (h : HH) : Option Ret :=

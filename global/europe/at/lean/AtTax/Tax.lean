@@ -113,8 +113,8 @@ def base (p : PersonIn) (regel : Bool) : Base :=
       let cut := divR .halfUp (pvRate * min p.wagePay y.hbglMonth) (2 * BP)
       { sv0 with pv := sv0.pv - cut, tot := sv0.tot - cut }
     else sv0
-  -- AlVG Art. I § 1 Abs. 2 lit. e: exemption begins after the birthday month.
-  let partialAv := (p.year == 2025 || p.year == 2026) && p.age == 63 && 12 <= p.payments && p.payments <= 14 &&
+  -- AlVG Art. I § 1 Abs. 2 lit. e (2022–26): „ab dem Beginn des folgenden Kalendermonats“.
+  let partialAv := 2022 <= p.year && p.year <= 2026 && p.age == 63 && 12 <= p.payments && p.payments <= 14 &&
     1 <= p.avAge63BirthdayMonth && p.avAge63BirthdayMonth <= 12 && !p.avAge63FullYear && !defer
   let sv := if partialAv then
       (svMonth1.scale p.avAge63BirthdayMonth).add ((svMonth p.wagePay y true).scale (12 - p.avAge63BirthdayMonth))
