@@ -60,13 +60,14 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- Beijing decree183 art12 / IIT art6(1): pass the explicitly supplied municipal
 scope to the household pension calculation, including the bonus alternative.
-Only an absent nested region inherits root CN-BJ for an explicit household entity.
+Only an absent nested region inherits root CN-BJ for a parsed household,
+including the parser's default household entity. Companies remain excluded.
 Source/conditions:; both2025/2026. -/
 def municipalityInput (input : String) : String :=
   match Json.parse input with
   | .error _ => input
   | .ok j =>
-    if strField j "entity" != "household" || strField j "region" != "CN-BJ" then input else
+    if strField j "entity" == "company" || strField j "region" != "CN-BJ" then input else
     match j.getObjVal? "household" with
     | .ok (.obj fields) =>
       let h := Json.obj fields

@@ -97,7 +97,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC WTS Malaysia, last reviewed 16 June 2026. Corporate other taxes: HRD levy 1 % of monthly wages for employers with ten or more employees (the 2025 model rate; the 0.5 % rate for small employers stays unmodelled)."
   | "5112 Sales tax (Act 806)" => .replace [salesTaxFamily26]
   | "5112 Sales tax (Act 806) basket" =>
-    .same "Sales Tax (Rates of Tax) Order 2025 PUA 170/2025 First Schedule item 1: 10 % general rate on taxable goods; 2026: same rate (MySST 2026 announcements do not show a rate change for clothing or other goods; carried forward, 2026 unverified)"
+    .same "Sales Tax (Rate of Sales Tax) Order 2025 P.U. (A) 170/2025 para. 2(1): 10 % general rate on taxable goods, subject to statutory exceptions and para. 2(3) scheduled rates; 2026: same rate (MySST 2026 announcements do not show a rate change for clothing or other goods; carried forward, 2026 unverified)"
   | "5126 Service tax (Act 807)" =>
     .replace ((MyGlobal.model.families.filter (·.name == "5126 Service tax (Act 807)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Lesen kenderaan motor" then MyGlobal.Y2026.Vehicle.lkm26 else "; 2026: PwC WTS Malaysia, last reviewed 16 June 2026. Corporate other taxes: service tax generally 8 %, 6 % for food and beverage, construction, telecommunication, private healthcare and education services; the same 8 % / 6 % split as the 2025 model (P.U. (A) 64/2024, P.U. (A) 173/2025). The First Schedule scope and thresholds remain unread (as in 2025). (kept; the entry 6 charges of this family: MyGlobal.Y2026.Vehicle)") }) ++ MyGlobal.Y2026.Vehicle.evCharges g })

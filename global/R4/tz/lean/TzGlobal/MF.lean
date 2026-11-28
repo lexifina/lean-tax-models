@@ -9,7 +9,7 @@ Tanzania, Income Tax Act Cap. 332 (R.E. 2023 as amended; `The_Income_Tax_Act.txt
 
 * Household `interest`, `dividends`: final withholding payments of resident individuals, s. 82, 86, First Schedule para 4 (10 %): the model's own `incomes` families, run on the aggregate.
 * Household `rentalIncome`: rent paid to a resident individual bears 10 % withholding, a final withholding payment (s. 82, 86, First Schedule para 4).
-* Adults' `selfEmployment`: business income of a resident individual is chargeable income taxed at the First Schedule para 1 (2) rates with employment income.
+* Adults' `selfEmployment`: ordinary net business profit is added to resident taxable income under ss.8,61 and First Schedule para.1(1); payroll contributions remain on actual wages.
 * Company `dividendsReceived`: s. 54 (2): a dividend from a resident corporation to a resident corporation holding and controlling 25 % or more is taxed at the First Schedule rate of 5 % instead of the corporate rate.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
@@ -21,19 +21,28 @@ open TaxKernel TaxKernel.Global Lean
 
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
-/-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
-  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
-
-/-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
-`prev` alone: the amounts taxed at the scale on top of the income already there. -/
-def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (prev adds : List (Nat × Int)) : Int :=
-  if adds.all (·.2 == 0) then 0 else
+/-! Mainland resident ordinary net business income, both 2025 and 2026.
+ITA Cap.332 R.E.2023 s.8(1): "gains or profits from conducting the business".
+s.61(1)-(2): "retirement contributions made during the year of income";
+"the actual contribution or the statutory amount required whichever is lesser".
+Adding net profit to employment wages would create a contribution not made.
+First Schedule para.1(1): "Tshs. 816,000/= plus 25% of the amount in excess
+of 9,120,000/=" up to 12,000,000. The ordinary scale is unchanged by
+FA2024 s.46, FA2025 s.60 and FA2026 s.27; turnover assessment is separate.
+Official,
+TRA https://www.tra.go.tz/resource-center/8, R.E.2023, SHA256
+ a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
+-/
+def businessIncomeTax (m : GlobalModel) (g : CanonGlobal) : Int :=
   let c := m.route g
-  let c0 := prev.foldl (fun c (i, d) => addWages c i d) c
-  jsonIncomeTax (m.pit args (adds.foldl (fun c (i, d) => addWages c i d) c0)) - jsonIncomeTax (m.pit args c0)
+  let raws := (arrField c.raw "adults").toList
+  sumInts (c.adults.zipIdx.map fun (a, i) =>
+    let p := TzTax.person { a with pension := TzTax.pensionAmount a (raws.getD i Json.null) }
+    let gain := TzTax.gainSplit c i c.capitalGains
+    let special := TzTax.gainSplit c i
+      (min (pos c.capitalGains) (pos (intField c.raw "tzShareSecurityNetGains")))
+    TzTax.taxWithGains (p.total + pos a.selfEmployment) gain special
+      - TzTax.taxWithGains p.total gain special)
 
 /-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
 def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
@@ -70,7 +79,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on interest to resident individuals (10 %)" .interest (h.interest) "household interest" else [])
   ++ (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on dividends to resident individuals (10 %)" .dividend (h.dividends) "household dividends" else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA Cap. 332 s. 4, First Schedule para 1 (2) (resident individual rates, with employment income)") (base := sumInts (a.map (·.2)))] else []) else [])
+  ++ (if (m.year == "2025" || m.year == "2026") then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (businessIncomeTax m g) (event := "business income") (statute := "ITA Cap.332 ss.4,8,61(1)-(2), First Schedule para.1(1): ordinary net business profit; retirement deduction only for contributions actually made") (base := sumInts (a.map (·.2)))] else []) else [])
   ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 0 < x then [charge .pit "Final withholding tax on rent to resident individuals (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household rent") (statute := "ITA Cap. 332 s. 82, 86, First Schedule para 4 (10 %)")] else []) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate

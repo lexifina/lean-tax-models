@@ -163,22 +163,32 @@ def salesTaxFamily : Family :=
 
 /-! ## Sales Tax Act 806: retail basket (OriginLevy)
 
-Sales Tax Act 2018 s. 8: "Tax shall be charged and levied on taxable goods which are
-manufactured in Malaysia by a registered manufacturer and sold, used or disposed of by him, or
-on taxable goods which are imported into Malaysia."
-Sales Tax (Rates of Tax) Order 2018 (P.U. (A) 215/2018), as replaced for general rate by
-PUA 170/2025 (in force 1 July 2025), para. 2, First Schedule item 1: **"sepuluh peratus"** (10 %)
-on all taxable goods not otherwise listed. Clothing (HS chapters 61-62) and miscellaneous
-manufactured articles ("other") are taxable at the general 10 % rate.
+Sales Tax Act 2018 s. 8(1): "A tax to be known as sales tax shall be charged and levied on
+all taxable goods" manufactured in Malaysia by a registered manufacturer and sold, used or
+disposed of by him, or imported into Malaysia by any person.
+Sales Tax (Rate of Sales Tax) Order 2025, P.U. (A) 170/2025, in force 1 July 2025:
+para. 2(1) fixes the general rate at "sepuluh peratus" (10 %); para. 2(3)(a) fixes the
+First Schedule rate at "lima peratus" (5 %). Section 35 exemptions, noncommercial personal
+imports under para. 2(1)(b), and the scheduled rates remain conditions of the statutory rule.
+The basket mapping of clothing and "other" to the general rate is an approximation:
+HS classifications and the statutory manufacturer/importer value are not supplied.
 
 The retail-price base is a standard approximation used for OECD basket scoring: since the
 statutory charging event is at the manufacturer or importer (s. 8-9), the retail price is
 tax-inclusive and the embedded formula `price × 10 / 110` recovers the tax element.
-Source: Sales Tax Act 2018 s. 8, Sales Tax
-(Rates of Tax) Order 2025 (PUA 170/2025) `mysst.customs.gov.my/wp-content/uploads/2025/07/1-PUA-170_2025.pdf`.
+Source: official AGC Act 806 text as at 1 January 2025, held at
+original PDF SHA256
+6431b678a30025dc4a5f8777d42e91f8409df63e0592c2e63446bec004e19233;
+https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3439682_BI/Act%20806%20%28Online%202026%29.pdf
+Official Customs P.U. (A) 170/2025, fetched 28 November 2026, original PDF SHA256
+4f32cc4707be6eac278d1337ce248e2107e2a79cf83cce539afc8c79ae340fac;
+https://mysst.customs.gov.my/wp-content/uploads/2025/07/1-PUA-170_2025.pdf
+
+The numerical basket approximation is unchanged; the 2026 amount remains carried forward,
+with its existing 2026-unverified provenance.
 -/
 def salesTaxBasketStatute : String :=
-  "Sales Tax Act 2018 [Act 806] s. 8 (charge on manufacture and import); Sales Tax (Rates of Tax) Order 2025 PUA 170/2025 para. 2 First Schedule: \"sepuluh peratus\" (10 %) general rate; retail-price-embedded approximation (manufacturer's s. 9 value not given in basket lines)"
+  "Sales Tax Act 2018 [Act 806] s. 8(1) (charge on manufacture and import); Sales Tax (Rate of Sales Tax) Order 2025 P.U. (A) 170/2025 para. 2(1): \"sepuluh peratus\" (10 %) general rate, subject to statutory exceptions and para. 2(3) scheduled rates; retail-price-embedded approximation (manufacturer's s. 9 value and HS-specific exceptions not given in basket lines)"
 
 def salesTaxBasketLevy : List OriginLevy :=
   [{ tax := "Sales tax (Act 806) basket", goods := [.clothing, .other],

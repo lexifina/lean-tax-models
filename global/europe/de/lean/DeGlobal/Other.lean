@@ -60,11 +60,34 @@ def p9deOldCars : List VehicleTax :=
 def p9deVeh : List VehicleTax :=
   [p9deCar p9dePetrol p9deCcmP p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Fremdzündung)",  p9deCar [.diesel] p9deCcmD p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Selbstzündung)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Fremdzündung, über 95 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Selbstzündung, über 95 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Fremdzündung, über 110 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Selbstzündung, über 110 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Fremdzündung, über 120 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Selbstzündung, über 120 g/km)",  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := [.electric], regFrom := 2016,    statute := "KraftStG § 3d (1): Elektrofahrzeuge first registered 18.5.2011-31.12.2030 exempt for ten years (to 31.12.2035 at most)" }] ++ p9deOldCars
 
+private def hybridTaxInput (year : Nat) (kindKey : String) (record : Lean.Json) : Lean.Json := Id.run do
+  let fuel := VehicleFuel.ofString (strField record "fuel")
+  if fuel != .hybrid && fuel != .pluginHybrid then return record
+  let vehicle := Vehicle.ofJson record year (kindKey := kindKey)
+  if vehicle.kind != "car" || vehicle.firstRegYear == 0 || vehicle.firstRegYear > year then return record
+  if vehicle.firstRegYear == 2008 || (vehicle.firstRegYear == 2009 && vehicle.firstRegMonth < 7) then return record
+  -- KraftStG §9(1) Nr.2: the combustion engine's ignition, not the presence of an electric motor, selects the tariff.
+  match strField record "ignitionType" with
+  | "spark" => return record.setObjVal! "fuel" (.str "petrol")
+  | "compression" => return record.setObjVal! "fuel" (.str "diesel")
+  | _ => return record
+
+private def vehicleTaxInput (g : CanonGlobal) : CanonGlobal := Id.run do
+  let mut raw := g.raw
+  if let .arr assets := raw.getObjValD "assets" then
+    raw := raw.setObjVal! "assets" (.arr (assets.map fun asset =>
+      if strField asset "kind" == "vehicle" then hybridTaxInput g.year "vehicleKind" asset else asset))
+  let company := raw.getObjValD "company"
+  if g.entity == .company then
+    if let .arr fleet := company.getObjValD "vehicles" then
+      raw := raw.setObjVal! "company" (company.setObjVal! "vehicles" (.arr (fleet.map (hybridTaxInput g.year "kind"))))
+  return { g with raw }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Kraftfahrzeugsteuer (9)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p9deVeh g (firstOnly := true) }]
+       vehicleTaxCharges p9deVeh (vehicleTaxInput g) (firstOnly := true) }]
 
 def absent : List Absent :=
   []
@@ -73,9 +96,10 @@ def notes : List String := ["DE 6000 Kirchensteuer: KiStB Erzbistum Berlin 2025 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  let g := vehicleTaxInput g
   (if g.entity != .company && !(args.any (·.startsWith "--kist=")) then ["6000 Kirchensteuer: computed by the 1.x model as a surtax only with --kist=900 (Berlin, KiStB § 2 (1)); without it the household is taken as not a member of a church levying it"] else [])
   ++ (if !(vehicleTaxUnknown "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: a vehicle no rule reaches: cars first registered before 2009 outside modelled Euro classes 1-6 (other or unknown classes; § 9 (1) Nr. 2 a), hybrids (engine type not given), electric cars of 2011-2015 (weight rates, § 9 (2)), motorcycles, motor caravans, vans and lorries (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: vehicle outside the assessed tariff. Hybrid passenger cars require ignitionType spark or compression and a supported registration period (before 2008 or from July 2009); earlier cars also require a modelled Euro class. Other unsupported vehicles include motorcycles, vans and some electric cars."] else [])
   ++ (if g.vehicles.any (fun v => v.firstRegYear == 2009) then ["5200 Kraftfahrzeugsteuer: a car first registered in 2009 is taken under § 9 (1) Nr. 2 b (only from 1 July 2009; earlier: Nr. 2 a)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .electric && v.firstRegYear == 2015) then ["5200 Kraftfahrzeugsteuer: an electric car of 2015 leaves the § 3d exemption during 2025 (not split)"] else [])
 

@@ -233,9 +233,9 @@ def nonResidentCharges (yr : String) (rs : Rules) (pit : List String → Canon �
       let cashRemoved := withWages c i (-cashWages)
       let as := arrField cashRemoved.raw "adults"
       let clearedRaw := cashRemoved.raw.setObjVal! "adults" (Json.arr (as.modify i fun j =>
-        (j.setObjVal! "housingTaxableBenefit" (toJson (0 : Int))).setObjVal!
+        ((j.setObjVal! "housingTaxableBenefit" (toJson (0 : Int))).setObjVal!
           "employeeShareTaxableBenefit" (toJson (0 : Int))).setObjVal!
-          "employerPensionContribution" (toJson (0 : Int)))
+          "employerPensionContribution" (toJson (0 : Int))))
       let withoutEmployment : Canon := { cashRemoved with raw := clearedRaw }
       let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args withoutEmployment)
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")

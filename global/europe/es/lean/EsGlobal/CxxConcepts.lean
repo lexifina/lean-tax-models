@@ -230,7 +230,8 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
         | .flat bp => mulBp (max 0 (gross - n.deduction)) (if alt then n.altBp else bp)
         | .atLeast bp => max scale (mulBp gross bp)
         | .bands bs => bandsTax bs gross
-      some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := gross) (statute := n.statute))
+      let reconciliation := s!"; ajuste: cuota del trabajo {t} EUR menos cuota ordinaria del trabajo ya incluida {scale} EUR; no es una retención ni una devolución" -- TRLIRNR arts. 25–26: the signed difference is not a payment on account.
+      some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := gross) (statute := n.statute ++ reconciliation))
 
 def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.exit with
