@@ -50,7 +50,8 @@ def vatCharges (g : CanonGlobal) (statute : String) : List Charge :=
   let basket := g.consumption.zipIdx.map fun (spend, index) =>
     { spend with good := publicationGood spend.good (lines[index]?.getD .null) }
   let company := g.raw.getObjValD "company"
-  let classified := { g.company with sales := publicationSupplies g.company.sales (arrField company "sales"),
+  let classified := { g.company with
+    sales := publicationSupplies g.company.sales (arrField company "sales")
     inputs := publicationSupplies g.company.inputs (arrField company "inputs") }
   (if basket.isEmpty then [] else [vat.basketCharge basket statute]) ++
     (if g.entity == .company && !classified.sales.isEmpty then [vat.businessCharge classified statute] else [])
