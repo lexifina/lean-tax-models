@@ -69,6 +69,8 @@ structure Household where
   taxSpouseEquivalent : Bool := false
   /-- `jpSpouseClaimant`: "best" (default), "higher" or "lower" (see `compute`) -/
   spouseClaimant : String := "best"
+  /-- Final resident-tax attribution of each under-16 dependant, in child order (地方税法23条4項・292条4項). -/
+  residentTaxClaimants : List (Option Nat) := []
   /-- `jptax --oecd` (convention mode, never the default): the OECD's flat social-insurance rates (`socialOecd`) and its
   第28条第3項 formula for the 給与所得 at every wage. -/
   oecd : Bool := false
@@ -155,6 +157,8 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let sepGains := if h.declaredGains then List.replicate n 0 else splitAmount h.capitalGains n
   let declGains := if h.declaredGains then splitAmount h.capitalGains n else List.replicate n 0
   let rels := h.children.map (childRelativeY h.year)
+  let declaredMinors := h.married && n == 2 && (h.year == 2025 || h.year == 2026) &&
+    h.residentTaxClaimants.any Option.isSome
   let childUnder23 := rels.any fun d => decide (d.age < 23) && d.fuyo
   let base : List PersonIn := (List.range n).map fun i =>
     let a := h.adults.getD i default
@@ -187,7 +191,10 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
              donations := if i = top then pos h.charitable else 0,
              singleParent := single && !((h.year == 2025 || h.year == 2026) && h.taxSpouseEquivalent), -- 所得税法2(1)(31)ハ; 地方税法23(1)(12)ハ・292(1)(12)ハ.
              spouse,
-             dependants := if i = holder then rels else [] }
+             dependants := if i = holder then rels else [],
+             localMinorCount := if !declaredMinors then none else some ((rels.zipIdx.filter fun (relative, index) =>
+               let recipient := ((h.residentTaxClaimants.getD index none).filter (· < n)).getD holder
+               relative.fuyo && decide (relative.age < 16) && recipient == i).length) }
   let outs := persons.map person
   let triples := (List.range n).map fun i => (persons.getD i default, outs.getD i default, socials.getD i default)
   let sumO (f : PersonOut → Int) := outs.foldl (fun acc o => acc + f o) 0

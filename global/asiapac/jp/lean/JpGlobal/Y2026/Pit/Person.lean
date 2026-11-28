@@ -29,6 +29,7 @@ structure PersonIn where
   singleParentMother : Bool
   spouse : Option Relative   -- the spouse this person claims (配偶者控除 / 配偶者特別控除)
   dependants : List Relative -- the relatives this person claims (扶養控除, 特定親族特別控除)
+  localMinorCount : Option Nat := none
   sepInterest : Int := 0     -- this person's 一般利子等 (措置法第3条, 源泉分離課税)
   sepDividends : Int := 0    -- listed-share dividends left to 確定申告不要 (措置法第8条の5)
   sepGains : Int := 0        -- listed-share gains in a 特定口座 with withholding (措置法第37条の11の5)
@@ -166,7 +167,8 @@ def person (p : PersonIn) : PersonOut :=
     (if p.year ≤ 2024 then 0 else sumBy p.dependants tokuteiShinzokuLocal)
   let nCount : Int :=
     (match p.spouse with | some s => if s.income ≤ lim then 1 else 0 | none => 0) +
-    ((p.dependants.filter (fun d => d.fuyo && (decide (d.age < 16) || d.kojoTaisho))).length : Int)
+    ((p.dependants.filter (·.kojoTaisho)).length : Int) +
+    (p.localMinorCount.getD ((p.dependants.filter (fun relative => relative.fuyo && decide (relative.age < 16))).length) : Int)
   let li : LocalIn :=
     { sogo := sogo, social := p.socialIns, ideco := p.ideco, personal := personalL,
       chosei := choseiFacts p g, n := nCount,

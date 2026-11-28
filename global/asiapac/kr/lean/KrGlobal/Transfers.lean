@@ -108,7 +108,13 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
       t.recipientAge < 19 && !marriedAdult && !boolField raw "giftRecipientMarried" &&
       strField raw "giftRecipientMinorStatus" != "adult"
     let it := if minor then { gift with extraAllowance := fun _ => -30000000 } else gift
-    (it.charges [t] "상증법 arts. 53, 56").map fun c =>
+    -- Act47(2), BOTH2025/2026: "해당 증여일 전 10년 이내 ... 1천만원 이상".
+    -- Kernel y < lookbackYears: 11 includes supplied tenth-year gifts.
+    -- Extend only ordinary classes with qualifying same-donor prior value; retain historical deduction calculation.
+    -- Act57(2): grandchild prior-surcharge calculation is separate and remains unrepresented here.
+    let priorValue := isum ((t.prior.filter fun p => p.2 ≤ 10).map Prod.fst)
+    let it := if (g.year == 2025 || g.year == 2026) && t.relation != .grandchild && priorValue ≥ 10000000 then { it with lookbackYears := 11 } else it
+    (it.charges [t] "상증법 arts. 47(2), 53, 56, 58; 2025/2026 qualifying prior gifts: 10년 이내").map fun c =>
       let c := { c with event := s!"gift {i + 1}" }
       let c := if minor then { c with statute := c.statute ++ "; 제53조 제2호: minor ascendant-gift deduction 2천만원; 민법 제4조ㆍ제826조의2" } else c
       let c := if c.relieved < 500000 && c.gross > 0 then
