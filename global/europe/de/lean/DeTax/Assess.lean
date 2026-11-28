@@ -124,6 +124,9 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   -- SGB V §240; Selbstzahler §§3,5,7(3): include assessed business income and net rent; the single regular minijob enters only care.
   -- Selbstzahler §5(2) S.3: assess current capital receipts alongside the member’s business income.
   let businessWage := a.selfEmployment > 0
+  -- SGB V §240; Selbstzahler §§3(1b),(3),5(2): only the expenses of earning rent reduce assessed rent.
+  let separateRent := h.rentalIncome > 0 && capital == 0 && a.voluntaryGkvVerifiedCapitalNet.isNone &&
+    a.principalSelfEmployment == some false && a.voluntaryGkvPensionSubsidyCents == 0
   let currentNet := max 0 (capital - max 51 a.voluntaryGkvCapitalExpenses)
   let assessed := if businessWage || h.rentalIncome > 0 then some currentNet else
     GermanCapitalProof.assessed currentNet (capital > 0) a.voluntaryGkvPriorCapitalEqualsCurrent
@@ -138,7 +141,7 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
       a.voluntaryGkvHealthBp ≤ 10000 &&
       (a.wages == 0 || (wageCase && a.voluntaryGkvSingleMinijob &&
         a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat)) &&
-      a.pension == 0 && a.selfEmployment ≥ 0 &&
+      a.pension == 0 && (a.selfEmployment ≥ 0 || separateRent) &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&
       h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends ≥ 0 && h.capitalGains ≥ 0 then
     assessed.map (h.rentalIncome + ·)
@@ -477,8 +480,10 @@ def units (o : Opts) (h : Household) : List VUnit :=
   let svs := h.adults.map fun member =>
     let a := if h.year == 2025 || h.year == 2026 then
       { member with wages := member.wages + member.pensionPayrollOnly } else member
-    let s := svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv)
-      h.year a.minijobPensionInsured (voluntaryGkvOther h a) a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment
+    let other := voluntaryGkvOther h a
+    let businessPay := if other.isSome && !(o.g || o.gSv) then max 0 a.selfEmployment else a.selfEmployment
+    let s := svPerson a.age a.wages businessPay a.pension childless under25 (o.g || o.gSv)
+      h.year a.minijobPensionInsured other a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment
     let s := if voluntaryGkvPensionCase h a && !(o.g || o.gSv) then
       -- GKV Selbstzahler §9: monthly base-rate rounding; fund supplement on combined base.
       let extra := a.voluntaryGkvFundSupplementBp
