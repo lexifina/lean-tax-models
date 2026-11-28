@@ -500,7 +500,16 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
     p.wages + p.pension + p.se + normProfit p + p.interest + p.dividends + p.gains + p.rent
       - (wageSSC p + pensionLTC p + seContribDeductible p + ozp p)
       - taxes.getD i 0 - capital.getD i 0 - norm.getD i 0
-  let famNet := pos (sumL (fam.map netOf))
+  -- Slovenia national; ZUPJS 15. člen (2), PRAV12104 2. člen:
+  -- "dohodek v preteklem koledarskem letu ... ki se vedno upoštevajo kot tekoči dohodki";
+  -- "po zmanjšanju za stroške, davke in obvezne prispevke za socialno varnost".
+  -- Explicit siChildBenefitAssessmentIncomeCents supplies the complete actual annualized
+  -- assessment income for this family/period; it does not derive history from current wages.
+  -- Absent/invalid input retains the stationary profile. Sources: jobs/ownsi/cb_assessment_sources.json.
+  let computedFamilyIncome := pos (sumL (fam.map netOf))
+  let famNet := match c.int? "siChildBenefitAssessmentIncomeCents" with
+    | some income => if 0 ≤ income then income else computedFamilyIncome
+    | none => computedFamilyIncome
   let kids := ((c.children.filter (·.age < 18)).mergeSort (fun x y => x.age ≥ y.age)).map (·.age)
   let members := fam.length + c.children.length
   let perPerson := famNet / 12 / (members : Int)
