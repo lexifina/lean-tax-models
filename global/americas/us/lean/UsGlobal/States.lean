@@ -533,6 +533,37 @@ def deNotes (g : CanonGlobal) : List String :=
     when (deSimpleScope g && (g.year == 2025 || g.year == 2026) && pos (gross g - 3250) > 60000)
       "1100 incomplete: Delaware regular state income tax includes one personal credit on the stated ordinary independent resident facts; additional credits and Wilmington municipal income tax are not modelled; integerUSD half-up display is an interface convention without a statutory settlement-rounding determination"
 
+/-- Miss.Code27-7-5(1)(a)(i)6,(b)(i)-(ii)2-3, HB1(2025)sec1:
+"four and four-tenths percent (4.4%)" for2025, "four percent (4%)" for2026,
+over "Ten Thousand Dollars ($10,000.00)" taxable income.
+Signed official HB0001SG.pdf SHA25604726ec7396a303258c0550efd1ffebf34b7b966768520d6d79a18b06e4a6f19.
+DOR80-100-25 p6,80-105 lines11/14/16/17: Single exemption6000,standard2300.
+2026 DOR89-700 revised2026-01-13 p1 confirms "Single $6,000 $2,300".
+Official sources/hashes and conditions: ownus/MS-pit-law.md. State Mississippi only. -/
+def msSingleScope (g : CanonGlobal) : Bool :=
+  hiSimpleScope g
+    && mdOnlyKeys g.raw ["id", "year", "entity", "country", "household"]
+    && (arr ((hr g).getObjValD "adults")).all (fun a =>
+      match a.getObjValAs? Int "wages" with
+      | .ok w => decide (w >= 0)
+      | .error _ => false)
+
+def msPitCharges (g : CanonGlobal) : List Charge :=
+  if !msSingleScope g || (g.year != 2025 && g.year != 2026) then [] else
+    let wages := gross g
+    -- DOR80-100-25 p6 and89-700(2026-01-13)p1: "Single $6,000 $2,300".
+    let taxable := pos (wages - 6000 - 2300)
+    -- Miss.Code27-7-5(1)(b)(ii)2-3:4.4percent2025,4percent2026; no later-year inference.
+    let rate : Int := if g.year == 2025 then 440 else 400
+    [charge .pit "Mississippi resident single regular income tax" wages (fun _ => taxable)
+      (fun b => divR .halfUp (pos (b - 10000) * rate) BP) (level := .state)
+      (statute := s!"Miss.Code27-7-5(1)(a)(i)6,(b)(i)-(ii)2-3,HB1(2025)sec1;DOR80-100-25p6/80-105lines11,14,16,17;89-700revised2026-01-13p1;{g.year}:single full-year Mississippi resident18-64,wages-only,standard2300/exemption6000,zero first10000taxable,rate{rate}bp thereafter;nearest-dollar filing presentation under80-100-25;specialcredits/nonresident/itemization/otherincome outside this calculation")]
+
+def msPitNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "MS" then [] else
+    when (!msSingleScope g || (g.year != 2025 && g.year != 2026))
+      "1100 incomplete: Mississippi regular income tax unresolved for these facts; current2025/2026 calculation requires one single full-year resident18-64, nonnegative declared wages only, standard deduction and one exemption. Other income, part-year/nonresident status, married or older filers, itemized deductions, special credits and other years need their facts and provisions; missing charge does not determine zero liability"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -594,6 +625,7 @@ def statePit (g : CanonGlobal) : List Charge :=
     [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
       (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
   else if st == "MD" then mdCharges g
+  else if st == "MS" then msPitCharges g
   else if st == "HI" then hiCharges g
   else if st == "SC" then scCharges g
   else if st == "IA" then iaCharges g
@@ -1682,7 +1714,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  msPitNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
