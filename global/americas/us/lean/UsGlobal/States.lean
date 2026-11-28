@@ -1302,6 +1302,51 @@ def ctEstateNotes (g : CanonGlobal) : List String :=
       when (!ctEstateKnown g t)
         s!"4300 incomplete transfer {i+1}: Connecticut estate amount unresolved underCGS12-391: ordinary2025/2026 resident net-estate scenario requires one CTinheritance,matching date and no additional valuation,allocation,gift or credit facts; missing charge does not determine zero liability"
 
+/-- CGS 12-640,12-642(a)(11),(b),(c)(2),12-643(1),(3)(A),(4):
+"12% of the excess over the federal basic exclusion amount"; donor pays;
+aggregate tax cap "fifteen million dollars". Schedule applies from January 2023,
+without sunset; used for 2025/2026 with each year's IRS publication below.
+Official 2025 chapter228c https://www.cga.ct.gov/2025/pub/chap_228c.htm;
+held official CGA search doc86494 ct_estategift_chapter_2025_gift.body,
+SHA25687fd33fae9be5849067c34dd7cb2757de5ea9e8f18aabfbe1c7f4cd628629c61,read2026-11-28.
+Legacy ordinary scenario stipulates resident donor,outright cash present interest,
+no other or prior gifts,credits,payments or deductions; incomplete notice names these facts. -/
+def ctGiftKnown (g : CanonGlobal) (t : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField (hr g) "usState" == "CT"
+    && (arr (g.raw.getObjValD "transfers")).length == 1
+    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
+    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && (arr ((hr g).getObjValD "adults")).length == 1
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && strField t "kind" == "gift" && strField t "relation" == "child"
+    && strField t "region" == "CT" && has t "value" && intField t "value" >= 0
+    && (strField t "date").startsWith s!"{g.year}-"
+    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+
+def ctGiftCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+    if !ctGiftKnown g t then [] else
+      -- CGS12-643(1) incorporates IRC2503(b); IRS RP2024-40sec2.43(1),
+      -- RP2025-32sec3.42(1): "first $19,000 of gifts to any person
+      -- (other than gifts of future interests in property)" in2025 and2026.
+      -- Official IRS rp-24-40.pdf SHA2564de9db6b6662b5c305a59100a027051628823b42fd5817ea4e383ad4c302af1f;
+      -- rp-25-32.pdf SHA256e9ada115fb43a4af5ea326ca91edd40ab0bf29b9be01d2c13d7b8fa96214635b.
+      let taxable := pos (intField t "value" - 19000)
+      [charge .estate "Connecticut resident gift regular tax" taxable id
+        -- CGS12-642(a)(11),(c)(2):12percent excess,15M aggregate cap; no prior payments.
+        (fun b => min 15000000 (divR .halfUp (pos (b - ctEstateExclusion g.year) * 1200) BP))
+        (event := s!"transfer {i+1}") (level := .state)
+        (statute := s!"CGS12-640,12-642(a)(11),(b),(c)(2),12-643(1),(3)(A),(4);{g.year};IRSRevProc2024-40secs2.41/2.43,RevProc2025-32secs2.14/3.42;ordinaryresident cashpresentinterestgift,19000annualexclusion,12percentabove{ctEstateExclusion g.year},15Mtaxcap,nootherorpriorgifts,payments,creditsordeductions;donorliability,IntegerUSD interface half-up display")]
+
+def ctGiftNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+    if strField t "kind" != "gift" || strField t "region" != "CT" then [] else
+      when (ctGiftKnown g t)
+        s!"4300 incomplete transfer {i+1}: Connecticut regular gift component under CGS12-640/642/643 is conditional on stipulated resident donor,outright cash present interest to one child,no other or prior taxable gifts,payments,credits or deductions. These facts are not independently established from the transfer; amount is donor liability. IntegerUSD half-up display is not a statutory settlement-rounding determination" ++
+      when (!ctGiftKnown g t)
+        s!"4300 incomplete transfer {i+1}: Connecticut gift amount unresolved under CGS12-640/642/643: ordinary2025/2026 resident cashpresentinterest scenario requires one CTgift,matchingdate and no additional valuation,allocation,gift or credit facts; missingcharge does not determinezero liability"
+
 /-! ## Families and hooks -/
 
 def keyed (g : CanonGlobal) : Bool :=
@@ -1314,7 +1359,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ ctEstateCharges g
+      (if g.entity == .company then companyCharges g prev else statePit g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
@@ -1487,7 +1532,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  ctEstateNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  ctEstateNotes g ++ ctGiftNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
