@@ -121,6 +121,32 @@ def sdltP (p : Purchase) (r : Json) : List Purchase :=
 def sdltG (g : CanonGlobal) : CanonGlobal :=
   { g with purchases := (purchasesX g).flatMap (fun (p, r) => sdltP p r) }
 
+/-- Scotland, both 2025 and 2026: SSI 2015/126 Sch. Table B, as amended by SSI 2018/372 art. 2:
+"Not more than £150,000" 0%; "More than £150,000 but not more than £250,000" 1%; "More than £250,000" 5%. -/
+def lbttNonResidentialSched : Schedule := Schedule.ofList [(0, 0), (150000, 100), (250000, 500)]
+
+/-- Wales, both 2025 and 2026: WSI 2018/128 Sch. Table 3, as substituted by WSI 2020/1618 reg. 6(3):
+"Not more than £225,000" 0%; "More than £225,000 but not more than £250,000" 1%;
+"More than £250,000 but not more than £1,000,000" 5%; "More than £1,000,000" 6%. -/
+def lttNonResidentialSched : Schedule := Schedule.ofList [(0, 0), (225000, 100), (250000, 500), (1000000, 600)]
+
+/-- LBTT(S) Act 2013 s. 59(8) and LTT Act 2017 s. 72(9): six or more dwellings in a single purchase
+of a major interest are treated as non-residential. One purchase row represents one outright transfer;
+the dwelling count is supplied by the caller and lease rent and relief claims are not calculated here. -/
+def devolvedMultiDwellingCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  (purchasesX g).zipIdx.filterMap fun ((p, r), i) =>
+    let scotland := p.region == "Scotland" || p.region == "scotland"
+    let wales := p.region == "Wales" || p.region == "wales"
+    if !(scotland || wales) || p.kind != .home || num r "dwellings" < 6 ||
+        flag r "securityInterestOnly" || flag r "multipleDwellingsRelief" ||
+        anyKey r ["partnershipSlpBp", "largestSchemeConsideration"] then none else
+    let sched := if scotland then lbttNonResidentialSched else lttNonResidentialSched
+    some (charge .transactions (if scotland then "Land and buildings transaction tax" else "Land transaction tax")
+      p.price id (fun v => sched.tax {} (pos v)) (event := s!"purchase {i + 1}") (level := .state)
+      (statute := if scotland then "LBTT(S) Act 2013 s. 59(8); SSI 2015/126 Sch. Table B as amended by SSI 2018/372 art. 2"
+        else "LTT Act 2017 s. 72(9); WSI 2018/128 Sch. Table 3 as substituted by WSI 2020/1618 reg. 6(3)"))
+
 def sdrtCharges (g : CanonGlobal) : List Charge :=
   ((purchasesX g).zipIdx.filter (fun ((p, r), _) =>
       p.kind == .listedShares || p.kind == .unlistedShares)).map fun ((p, r), i) =>
