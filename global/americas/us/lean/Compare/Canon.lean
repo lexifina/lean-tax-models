@@ -69,6 +69,13 @@ def parseAdult (j : Json) : Adult :=
   { age := natField j "age" 40, wages := intField j "wages", selfEmployment := intField j "selfEmployment",
     pension := intField j "pension", x := Compare.Extra.parseAdultX j }
 
+-- 26 U.S.C. § 61(a): sum amounts from entity-level j["incomes"] array by kind
+def sumIncomes (j : Json) (kind : String) : Int :=
+  (arrField j "incomes").foldl (fun acc e =>
+    match e.getObjVal? "kind" with
+    | .ok (.str k) => if k == kind then acc + intField e "amount" else acc
+    | _ => acc) 0
+
 -- 26 U.S.C. §§ 61(a)(3)-(5), (7), (10): read nested global-mode j["household"] fields when present so gross income items are not dropped
 def parseCanon (j : Json) : Except String Canon := do
   let (hasH, h) := match j.getObjVal? "household" with
@@ -85,13 +92,18 @@ def parseCanon (j : Json) : Except String Canon := do
   let adults := adultsArr.toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
   let childrenArr := let c := arrField h "children"; if c.isEmpty then arrField j "children" else c
+  -- 26 U.S.C. § 61(a)(4),(5),(7): sum entity-level incomes array entries by kind
+  let incomesInterest := sumIncomes j "interest"      -- § 61(a)(4)
+  let incomesDividend := sumIncomes j "dividend"       -- § 61(a)(7)
+  let incomesRent     := sumIncomes j "rent"           -- § 61(a)(5)
+  let incomesCapGains := sumIncomes j "capitalGain"    -- § 61(a)(3)
   pure { id, year := natField j "year" (natField h "year" 2025), adults,
          married := boolField h "married" (boolField j "married"),
          children := childrenArr.toList.map fun c => { age := natField c "age" },
-         interest := intField h "interest" (intField j "interest"),
-         dividends := intField h "dividends" (intField h "qualifiedDividends" (intField j "dividends" (intField j "qualifiedDividends"))),  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
-         capitalGains := intField h "capitalGains" (intField j "capitalGains"),
-         rentalIncome := intField h "rentalIncome" (intField j "rentalIncome"),
+         interest := intField h "interest" (intField j "interest") + incomesInterest,  -- 26 U.S.C. § 61(a)(4)
+         dividends := intField h "dividends" (intField h "qualifiedDividends" (intField j "dividends" (intField j "qualifiedDividends"))) + incomesDividend,  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
+         capitalGains := intField h "capitalGains" (intField j "capitalGains") + incomesCapGains,  -- 26 U.S.C. § 61(a)(3)
+         rentalIncome := intField h "rentalIncome" (intField j "rentalIncome") + incomesRent,  -- 26 U.S.C. § 61(a)(5)
          charitable := intField h "charitable" (intField j "charitable"),
          pensionContributions := intField h "pensionContributions" (intField j "pensionContributions"),
          -- 26 U.S.C. §§ 1(h), 61(a)(3)-(5),(7),(10), 163(d), 1411(c)(1): merge top-level household fields with nested j["household"]
