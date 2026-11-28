@@ -109,7 +109,8 @@ def settlementEligible (g : CanonGlobal) : Bool :=
     strField facts "instrument" == ""
   g.entity == .household && capital && !h.adults.isEmpty && h.adults.length <= 2 &&
   fullYearResident g.raw && fullYearResident h.raw &&
-  h.adults.all (fun adult => adult.pension == 0 && adult.selfEmployment <= 0) &&
+  -- IB 1922 arts. 4(3), 52d-52f: positive and negative net business income enter the resident assessment.
+  h.adults.all (fun adult => adult.pension == 0) &&
   (arrField h.raw "adults").toList.all (fun facts => fullYearResident facts &&
     ["taxFreeReimbursement", "mortgageInterest", "lossesForward", "deductions",
       "pensionContributions", "charitable"].all (fun key => intField facts key == 0)) &&
@@ -121,7 +122,7 @@ def settlementEligible (g : CanonGlobal) : Bool :=
   g.incomes.zipIdx.all (fun (item, index) =>
     [.interest, .dividend, .rent, .selfEmployment].contains item.kind &&
     item.person < h.adults.length && !item.foreign && item.withheld == 0 &&
-    (item.kind != .selfEmployment || item.amount <= 0) &&
+    -- IB 1922 art. 4(3): ordinary net business income is included with either sign.
     ordinary ((arrField g.raw "incomes")[index]?.getD .null)) &&
   h.dividends >= 0 && g.incomes.all (fun item => item.kind != .dividend || item.amount >= 0)
 

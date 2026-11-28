@@ -1,4 +1,5 @@
 import ClGlobal.Y2026.Pit.Params
+import ClTax.Basic
 
 -- Copied from the vendored 1.x `ClTax/Basic.lean` (namespace ClTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -39,20 +40,35 @@ def ufCap (tenths ufCent : Int) : Int := divR .halfUp (tenths * ufCent) 1000
 capped wage, health, cesantía), half-up to the peso. The commission (DL 3.500 art. 17 inc. 2: "cotización adicional",
 fixed by each AFP) is part of the deductible compulsory contributions (LIR art. 42 N° 1 "imposiciones obligatorias");
 its rate is the AFP's, not the statute's: input `clAfpCommission` (basis points), default 0 (round D2). -/
-def wageContrib (cm : Int) (g : Int) (i : Nat) : Int × Int × Int :=
+def wageContrib (cm : Int) (g : Int) (i : Nat) (pensionOffset : Int := 0)
+    (profile : ClTax.PensionPayroll := {}) : Int × Int × Int :=
   let uf := at! ufPrev i
-  let b := min g (ufCap (topeUFTenthsOfMonth i) uf)
+  let cap := ufCap (topeUFTenthsOfMonth i) uf
+  let b := min g cap
+  let healthBase := min g (pos (cap - pensionOffset)) -- DL 3.500 art. 69 inc. 4: «deducido el monto de la pensión».
   let bc := min g (ufCap (topeAFCOfMonth i) uf)
-  (divR .halfUp (b * (rateAFP + cm)) BP, divR .halfUp (b * rateHealth) BP, divR .halfUp (bc * rateAFC) BP)
+  (if profile.oldAge then 0 else divR .halfUp (b * (rateAFP + cm)) BP, -- DL 3.500 art. 69 inc. 1.
+    divR .halfUp (healthBase * rateHealth) BP,
+    if profile.afcExempt then 0 else divR .halfUp (bc * rateAFC) BP) -- Ley 19.728 art. 2.
 
 /-- The health part (7 %) of a year's wage contributions (for the OECD convention below). -/
-def wageHealthYear (annual : Int) : Int :=
+def wageHealthYear (annual : Int) (pensionOffset : Int := 0) : Int :=
   if annual ≤ 0 then 0 else
-  months.foldl (fun acc i => let (_, h, _) := wageContrib 0 (monthOf annual i) i; acc + h) 0
+  months.foldl (fun acc i =>
+    let (_, h, _) := wageContrib 0 (monthOf annual i) i (monthOf pensionOffset i)
+    acc + h) 0
 
-/-- Pensioner's health contribution (DL 3.500 art. 85, cap 60 UF; UF of the previous month-end used: reading). -/
-def pensionContrib (p : Int) (i : Nat) : Int :=
-  divR .halfUp (min p (ufCap pensionCapUFTenths (at! ufPrev i)) * ratePensionHealth) BP
+/-- SII daily UF table `uf2026.htm`, day 1 of each month, centavos. -/
+def ufFirst : List Int := [3973179, 3970350, 3979631, 3984172, 4013350, 4062762,
+  4082303, 4084479, 4087509, 4106538, 4125294, 4144678]
+
+/-- DL 3.500 art. 85: 7 % up to 60 UF «del día de su pago»; retain the prior month-end proxy for unspecified dates. -/
+def pensionContrib (p : Int) (i : Nat) (firstOfMonth : Bool := false) : Int :=
+  if firstOfMonth then
+    let base := min (p * 1000) (pensionCapUFTenths * at! ufFirst i)
+    divR .halfUp (base * ratePensionHealth) (BP * 1000)
+  else
+    divR .halfUp (min p (ufCap pensionCapUFTenths (at! ufPrev i)) * ratePensionHealth) BP
 
 /-- Impuesto único on a monthly base in month `i` (pesos, half-up: reading). -/
 def iu (base : Int) (i : Nat) : Int := (scale (at! utm i)).tax Rule.unitHalfUp base
@@ -81,12 +97,12 @@ def payerYear (perMonth : Int → Nat → Int × Int) (annual : Int) : Payer :=
     { contrib := acc.contrib + ct, base := acc.base + b, tax := acc.tax + t,
       baseAdj := acc.baseAdj + reaj b i, taxAdj := acc.taxAdj + reaj t i }) {}
 
-def wageMonth (cm : Int) (g : Int) (i : Nat) : Int × Int :=
-  let (a, h, c) := wageContrib cm g i
+def wageMonth (cm : Int) (g : Int) (i : Nat) (pensionOffset : Int) (profile : ClTax.PensionPayroll) : Int × Int :=
+  let (a, h, c) := wageContrib cm g i pensionOffset profile
   (a + h + c, g - a - h - c)
 
-def pensionMonth (p : Int) (i : Nat) : Int × Int :=
-  let h := pensionContrib p i
+def pensionMonth (p : Int) (i : Nat) (firstOfMonth : Bool) : Int × Int :=
+  let h := pensionContrib p i firstOfMonth
   (h, p - h)
 
 /-- The annual scale of art. 52 at the December UTA. -/
@@ -105,9 +121,11 @@ structure Person where
   extra : Int           -- global complementario (or art. 47 reliquidation) payable
   deriving Repr
 
-def person (reliquidar : Bool) (cm : Int) (wage pension fees interest rent : Int) : Person :=
-  let w := payerYear (wageMonth cm) wage
-  let p := payerYear pensionMonth pension
+def person (reliquidar : Bool) (cm : Int) (wage pension fees interest rent : Int)
+    (profile : ClTax.PensionPayroll := {}) : Person :=
+  let w := payerYear (fun gross i =>
+    wageMonth cm gross i (if profile.oldAge then monthOf pension i else 0) profile) wage
+  let p := payerYear (fun gross i => pensionMonth gross i profile.firstOfMonth) pension
   let feesNet := if fees ≤ 0 then 0 else fees - min (divR .down (fees * presumedRate) BP) (presumedCapUTA * utaDec)
   let onlyDependent := fees ≤ 0 && rent ≤ 0
   let intTaxable := if interest ≤ 0 then 0 else
@@ -142,12 +160,15 @@ def out (args : List String) (c : Canon) : Out :=
   let cm := (c.int? "clAfpCommission").getD (if oecd then oecdCommission else 0)
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  let ps := ((c.adults.zip (sh c.interest)).zip (sh c.rentalIncome)).map fun ((a, i), r) =>
-    person reliq cm a.wages a.pension a.selfEmployment i r
+  let adults := c.adults.zipIdx.map fun (a, index) => (a, ClTax.pensionPayroll c.raw index a.pension)
+  let ps := ((adults.zip (sh c.interest)).zip (sh c.rentalIncome)).map fun (((a, profile), i), r) =>
+    person reliq cm a.wages a.pension a.selfEmployment i r profile
   let wageTax (p : Person) : Int := if oecd then (scale julyUTA).tax Rule.unitHalfUp p.wage.base else p.wage.tax
   let iuTot := sumInts (ps.map fun p => wageTax p + p.pension.tax)
   let extra := sumInts (ps.map (·.extra))
-  let social := if oecd then sumInts (c.adults.map fun a => wageHealthYear a.wages) + sumInts (ps.map (·.pension.contrib))
+  let social := if oecd then
+    sumInts (adults.map fun (a, profile) => wageHealthYear a.wages (if profile.oldAge then a.pension else 0)) +
+    sumInts (ps.map (·.pension.contrib))
     else sumInts (ps.map fun p => p.wage.contrib + p.pension.contrib)
   let unsup :=
     -- Y2026

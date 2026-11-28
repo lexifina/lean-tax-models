@@ -46,8 +46,8 @@ def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group 
 def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
   let category := group.getD 0
-  let floor := if fullYearFullTime && yp.year == 2025 && w > 0 && category >= 4 && category <= 7 then
-    12 * ssMinimumMonthlyY yp group -- Orden PJC/178/2025 arts. 2.2 y 3: «Bases mínimas – Euros/mes», 1.381,20.
+  let floor := if fullYearFullTime && w > 0 && category >= 4 && category <= 7 then
+    12 * ssMinimumMonthlyY yp group -- Art. 3 PCM/244/2022, PCM/74/2023, PJC/51/2024, PJC/178/2025: «Bases mínimas – Euros/mes»; cuantías por año en Params.
     else ssHourlyMinimumBaseY yp w hoursPerWeek group
   min yp.baseMaxima (max (pos w) floor)
 
