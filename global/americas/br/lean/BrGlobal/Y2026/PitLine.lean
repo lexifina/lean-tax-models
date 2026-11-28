@@ -84,7 +84,9 @@ def out26 (c : Canon) : Out :=
         Out.dStr "dependentsOn" (if optA <= optB then "adult1" else "adult2")])
       (unsupported := unsup26 c)
 
-def k26 : Country := { BrTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
+-- Lei 9.250 arts. 3-A, 4 III i, IV, § 2: explicit monthly wage IRRF uses the 2026
+-- employee table and reduction; ordinary annual adjustment remains `out26`.
+def k26 : Country := { BrTax.country with year := "2026", compute := out26, computeWith := fun args c => if args.contains "--irrf-wages" then BrTax.wageWithholdingOut true inss26 c else out26 c }
 
 def origLine (args : List String) (j : Json) : Json :=
   match parseCanon j with

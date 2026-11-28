@@ -46,8 +46,9 @@ Held, SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
 Input bfIbicaTaxableProfit is the verified ordinary IBICA taxable profit after income,
 territorial, person, regime and exemption qualification; generic selfEmployment is not
 such a qualification. Gross annual IBICA only: credits, MFP settlement and special reductions
-remain outside this calculation. Known CME turnover below 15m requires an effective RSI
-option before this ordinary calculation. Both year keys share the routine; 2026 read,
+remain outside this calculation. The CME gate uses turnover plus the art. 534 exclusions
+and art. 535 effective RSI option. Ordinary IBICA qualification remains an input fact in
+its separately supplied taxable base. Both year keys share the routine; 2026 read,
 2025 fixed figures carried from 2026 and scored unread for independent 2025 evidence.
 -/
 def ibicaYear (profit : Int) : Int :=
@@ -63,12 +64,16 @@ def ibicaYear (profit : Int) : Int :=
 private def ibicaPerson (a : Lean.Json) : Int :=
   let profit := ((a.getObjValAs? Int "bfIbicaTaxableProfit").toOption).getD 0
   let turnover := (a.getObjValAs? Int "bfCmeAnnualTurnover").toOption
-  -- Art. 533: ordinary CME below "quinze millions (15.000.000)"; art. 535 effective RSI option.
-  let knownCme : Bool := match turnover with
+  -- Art. 533: "inférieur à 15 000 000 de francs CFA"; art. 535 effective RSI option.
+  let withinCmeTurnover : Bool := match turnover with
     | some t => t >= 0 && t < 15000000
     | none => false
   let rsi := ((a.getObjValAs? Bool "bfCmeRsiOption").toOption).getD false
-  if knownCme && !rsi then 0 else ibicaYear profit
+  -- Art. 534: "La contribution ne s'applique pas" to CSE taxpayers or those exercising a liberal profession.
+  -- These statuses exclude CME; the separate supplied ordinary IBICA tax base still establishes its qualification.
+  let excludedFromCme := ["bfCmeLiberalProfession", "bfCmeLivestockSector"].any fun key =>
+    ((a.getObjValAs? Bool key).toOption).getD false
+  if withinCmeTurnover && !rsi && !excludedFromCme then 0 else ibicaYear profit
 
 private def ibicaHousehold (c : Canon) : Int :=
   let people := ((c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
