@@ -497,7 +497,9 @@ def compute (o : Opts) (c : Canon) : Out :=
   let singleThreeFifths := c.year == 2025 && !q3Only &&
     (c.bool? "bePayrollServiceSingleThreeFifthsConfirmed").getD false &&
     ads.length == 1 &&
-    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+    -- L29June1981 art.23: «sur base de la rémunération du travailleur»;
+    -- ONSS work bonus S=(W/H)xU,P=(H/U)xR: separate business is not wage service.
+    ads.all (fun a => a.wages > 0 && a.pension == 0)
   let pairNineTwentyThreeFifths := c.year == 2025 && !q3Only &&
     (c.bool? "bePayrollServicePairNineTwentiethsThreeFifthsConfirmed").getD false &&
     ads.length == 2 &&

@@ -124,17 +124,37 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 
-/-- MF4: `incomes[]` records of the kinds no family of this model reads (rent) are the household's
-aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
-was taxed 0 on them). -/
+private def rentalRecipient (g : CanonGlobal) (record : Json) (key : String) : Option Nat :=
+  (record.getObjValAs? Nat key).toOption.bind fun index =>
+    if index < g.household.adults.length then some index else none
+
+private def rentalAmounts (g : CanonGlobal) : List (Option Nat × Int) :=
+  if g.companyOnly || !(g.year == 2025 || g.year == 2026) then [] else
+  let receipts := (arrField g.raw "incomes").toList.filter fun record =>
+    IncomeKind.ofString (strField record "kind") == .rent
+  (rentalRecipient g g.household.raw "jpRentalIncomePerson", g.household.rentalIncome) ::
+    receipts.map (fun record => (rentalRecipient g record "person", intField record "amount"))
+
+private def rentalAllocationNotes (g : CanonGlobal) : List String :=
+  if g.household.adults.length > 1 && (rentalAmounts g).any (fun (owner, amount) => owner.isNone && amount != 0) then
+    ["Unassigned net rent uses an equal-share estimate across the adults, not a finding of ownership. Supply the beneficial recipient for each net rent receipt (incomes[].person), or household.jpRentalIncomePerson for the household rentalIncome alone. For one recipient with unchanged expenses and deductions, exchanging net trade and rental income does not change their combined contribution to general income."]
+  else []
+
+/-- 所得税法12・22(2)・26(2)・27(2): preserve each stated recipient's net rent; only unassigned amounts enter the household split. -/
 def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
-  let r := s .rent
-  if i == 0 && d == 0 && r == 0 then c else
+  let named : List (Nat × Int) := if ks.contains .rent then (rentalAmounts g).filterMap (fun (owner, amount) => owner.map (fun index => (index, amount))) else []
+  let r := s .rent - isum (named.map (·.2))
+  if i == 0 && d == 0 && r == 0 && named.all (·.2 == 0) then c else
+  let raw := if named.all (·.2 == 0) then c.raw else
+    let people := (arrField c.raw "adults").toList.zipIdx.map fun (adult, index) =>
+      let amount := named.foldl (fun (total : Int) (entry : Nat × Int) => if entry.1 == index then total + entry.2 else total) 0
+      if amount == 0 then adult else adult.setObjVal! "rentalIncome" (toJson (intField adult "rentalIncome" + amount))
+    c.raw.setObjVal! "adults" (toJson people)
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+           raw := ((raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 /-- The pre-existing default annual pension population. This is not a new
@@ -183,7 +203,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
   { m with
     route := fun g => pensionPayments g (foldRecords [.rent] g (m.route g)),
     families := m.families.map (wrapCit m) ++ [family m],
-    unsupported := fun args g => m.unsupported args g ++ pensionPaymentNotes g }
+    unsupported := fun args g => m.unsupported args g ++ pensionPaymentNotes g ++ rentalAllocationNotes g }
 
 -- base: JpGlobal.Cover.dated
 def before : DatedModel := JpGlobal.Cover.dated

@@ -3,9 +3,9 @@ import TaxKernel.Global2
 /-!
 # SI 17: Davek na dediščine in darila (4300), generated (2026-11-23)
 
-Kind `by_relation_table`, input `transfers`. FURS guidance, 56th edition (November 2024), still served 23.11.2026.
-2025: Davek na dediscine in darila (ZDDD), FURS official guidance (56th edition, November 2024), the edition the FURS area page (refreshed 16.12.2025) still serves on 23.11.2026, so it states the law for 2025 and 2026: the recipient pays on the value received net of debts, costs and charges; first-order heirs and donees (spouse, children; also children-in-law and stepchildren) are exempt (ZDDD art. 9); for movables the base is reduced by EUR 5,000 and gifts of movables below EUR 5,000 are not taxed; marginal rates by band (art. 8): second order (parents, brothers and sisters and their descendants) 5 % to EUR 10,000, 6 % to 50,000, 7 % to 100,000, 8 % to 200,000, 10 % to 300,000, 12 % to 400,000, 14 % above; third order (grandparents) 8, 9, 10, 11, 13, 15, 17 %; all others 12, 16, 20, 25, 30, 35, 39 % (the table gives the cumulative amounts, e.g. EUR 500 + 6 % above 10,000). FURS example: EUR 28,333.33 inherited by a second-order heir: 500 + 6 % of 18,333.33 = EUR 1,600.
-2026: Davek na dediscine in darila (ZDDD), FURS official guidance (56th edition, November 2024), the edition the FURS area page (refreshed 16.12.2025) still serves on 23.11.2026, so it states the law for 2025 and 2026: the recipient pays on the value received net of debts, costs and charges; first-order heirs and donees (spouse, children; also children-in-law and stepchildren) are exempt (ZDDD art. 9); for movables the base is reduced by EUR 5,000 and gifts of movables below EUR 5,000 are not taxed; marginal rates by band (art. 8): second order (parents, brothers and sisters and their descendants) 5 % to EUR 10,000, 6 % to 50,000, 7 % to 100,000, 8 % to 200,000, 10 % to 300,000, 12 % to 400,000, 14 % above; third order (grandparents) 8, 9, 10, 11, 13, 15, 17 %; all others 12, 16, 20, 25, 30, 35, 39 % (the table gives the cumulative amounts, e.g. EUR 500 + 6 % above 10,000). FURS example: EUR 28,333.33 inherited by a second-order heir: 500 + 6 % of 18,333.33 = EUR 1,600.
+Kind `by_relation_table`, input `transfers`. FURS guidance, 6th edition (November 2024), still served 23.11.2026.
+2025: Davek na dediscine in darila (ZDDD), FURS official guidance (6th edition, November 2024), the edition the FURS area page (refreshed 16.12.2025) still serves on 23.11.2026, so it states the law for 2025 and 2026: the recipient pays on the value received net of debts, costs and charges; first-order heirs and donees (spouse, children; also children-in-law and stepchildren) are exempt (ZDDD art. 9); for movables the base is reduced by EUR 5,000 and gifts of movables below EUR 5,000 are not taxed; marginal rates by band (art. 8): second order (parents, brothers and sisters and their descendants) 5 % to EUR 10,000, 6 % to 50,000, 7 % to 100,000, 8 % to 200,000, 10 % to 300,000, 12 % to 400,000, 14 % above; third order (grandparents) 8, 9, 10, 11, 13, 15, 17 %; all others 12, 16, 20, 25, 30, 35, 39 % (the table gives the cumulative amounts, e.g. EUR 500 + 6 % above 10,000). FURS example: EUR 28,333.33 inherited by a second-order heir: 500 + 6 % of 18,333.33 = EUR 1,600.
+2026: Davek na dediscine in darila (ZDDD), FURS official guidance (6th edition, November 2024), the edition the FURS area page (refreshed 16.12.2025) still serves on 23.11.2026, so it states the law for 2025 and 2026: the recipient pays on the value received net of debts, costs and charges; first-order heirs and donees (spouse, children; also children-in-law and stepchildren) are exempt (ZDDD art. 9); for movables the base is reduced by EUR 5,000 and gifts of movables below EUR 5,000 are not taxed; marginal rates by band (art. 8): second order (parents, brothers and sisters and their descendants) 5 % to EUR 10,000, 6 % to 50,000, 7 % to 100,000, 8 % to 200,000, 10 % to 300,000, 12 % to 400,000, 14 % above; third order (grandparents) 8, 9, 10, 11, 13, 15, 17 %; all others 12, 16, 20, 25, 30, 35, 39 % (the table gives the cumulative amounts, e.g. EUR 500 + 6 % above 10,000). FURS example: EUR 28,333.33 inherited by a second-order heir: 500 + 6 % of 18,333.33 = EUR 1,600.
 Parameters:
 * Davek na dediščine in darila: None (2025) -> None (2026); 
 * Davek na dediščine in darila: [[10000, '5'], [50000, '6'], [100000, '7'], [200000, '8'], [300000, '10'], [400000, '12'], [-1, '14']] (2025) -> [[10000, '5'], [50000, '6'], [100000, '7'], [200000, '8'], [300000, '10'], [400000, '12'], [-1, '14']] (2026); 
@@ -13,7 +13,7 @@ Parameters:
 * Davek na dediščine in darila: None (2025) -> None (2026); 
 
 An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
-The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
+The guards below were generated from the same formulas; they are compilation examples, not independent statutory checks.
 -/
 
 /- ZDDD § 9 exempts all descendants, including grandchildren. FURS official explanation:
@@ -59,34 +59,56 @@ def classes26 : List Cls :=
 def classOf (cs : List Cls) (t : Transfer) : Option Cls :=
   cs.find? fun c => c.rels.contains t.relation && c.kinds.contains t.kind && decide (c.minAge ≤ t.recipientAge) && decide (t.recipientAge ≤ c.maxAge)
 
-/- ZDDD article5: EUR5000 movable-property deduction; securities are movables (article2).
-Official FURS statutory explanation (sections3,5), read 2026-11-26:
+/- Slovenia national, 2025/2026.
+ZDDD čl. 2: "Med premičnine se štejejo tudi vrednostni papirji in denar."
+Čl. 5: "Pri premičninah se davčna osnova, zniža za 5.000 evrov."
+Official FURS6th edition, November2024, fetched2026-11-28:
 https://www.fu.gov.si/fileadmin/Internet/Davki_in_druge_dajatve/Podrocja/Davek_na_dediscine_in_darila/Opis/Obdavcitev_z_davkom_na_dediscine_in_darila.docx
-The explicit securities input supplies the property fact; unspecified/mixed assets remain flagged below. -/
-def base (c : Cls) (t : Transfer) (x : TransferX) : Option Int :=
-  if c.real then realPropertyPart t x
-  else some (pos (t.statutoryValue - if x.assetKind == some .listedShares then 5000 else 0))
+Hash/version/conditions
+Explicit cash is a whole-property fact. This cash profile has one transfer,
+no prior donor gifts, and no mixed-property amounts; aggregation is uncomputed.
+-/
+def explicitCashAt (g : CanonGlobal) (i : Nat) : Bool :=
+  strField (((arrField g.raw "transfers").toList).getD i Lean.Json.null) "assetKind" == "cash"
 
-def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option Charge :=
-  match c.unpriced, c.rate, base c t x with
+def cashDetailsUnresolved (g : CanonGlobal) (t : Transfer) (x : TransferX) (i : Nat) : Bool :=
+  explicitCashAt g i && (g.transfers.length != 1 || !t.prior.isEmpty ||
+    decide (x.realPropertyValue > 0) || decide (t.homeValue > 0) || decide (t.businessValue > 0))
+
+def base (c : Cls) (t : Transfer) (x : TransferX) (cash : Bool := false) : Option Int :=
+  if c.real then realPropertyPart t x
+  else some (pos (t.statutoryValue - if x.assetKind == some .listedShares || cash then 5000 else 0))
+
+def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) (cash : Bool := false) : Option Charge :=
+  match c.unpriced, c.rate, base c t x cash with
   | none, some r, some b =>
     some (charge .estate c.tax b (fun v => pos (v - c.exempt)) (fun v => r.due v)
-      (event := (if t.kind == .gift then "gift " else "inheritance ") ++ toString (i + 1)) (statute := c.statute))
+      (event := (if t.kind == .gift then "gift " else "inheritance ") ++ toString (i + 1))
+      (statute := c.statute ++ (if x.assetKind == some .listedShares || cash then
+        "; ZDDD čl. 2, 5: movable-property deduction EUR 5,000" else "")))
   | _, _, _ => none
 
 def charges (cs : List Cls) (g : CanonGlobal) : List Charge :=
-  (transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => chargeOf c t x i
+  (transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c =>
+    if c.rate.isSome && cashDetailsUnresolved g t x i then none
+    else chargeOf c t x i (explicitCashAt g i)
 
-def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option String :=
+def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) (cash : Bool := false) : Option String :=
   match c.unpriced with
   | some why => some ("4300 " ++ c.tax ++ ": transfer " ++ toString (i + 1) ++ ": not computed: " ++ why)
-  | none => if c.rate.isSome && (base c t x).isNone then
-      some ("4300 " ++ c.tax ++ ": transfer " ++ toString (i + 1) ++ ": not computed: input absent (\"transfers\"[" ++ toString i ++ "].\"assetKind\")")
+  | none => if c.rate.isSome && (base c t x cash).isNone then
+      some ("4300 " ++ c.tax ++ ": transfer " ++ toString (i + 1) ++ ": not computed: property type not supplied")
     else none
 
 def notesOf (cs : List Cls) (g : CanonGlobal) : List String :=
-  ((transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => noteOf c t x i).eraseDups
-  ++ (if (transfersX g).any (fun (t, x) => (t.relation == .parent || t.relation == .sibling || t.relation == .nieceNephew || t.relation == .unrelated) && x.assetKind != some .listedShares) then ["4300 Davek na dediščine in darila: the EUR 5,000 deduction requires movable property; applied to explicit listed securities, other asset splits not settled"] else [])
+  ((transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c =>
+    if c.rate.isSome && cashDetailsUnresolved g t x i then
+      some ("4300 " ++ c.tax ++ ": cash transfer not computed: donor aggregation or mixed-property facts are incomplete")
+    else noteOf c t x i (explicitCashAt g i)).eraseDups
+  ++ (if (transfersX g).zipIdx.any (fun ((t, x), i) =>
+      (t.relation == .parent || t.relation == .sibling || t.relation == .nieceNephew || t.relation == .unrelated) &&
+      x.assetKind != some .listedShares && !(explicitCashAt g i)) then
+    ["4300 Davek na dediščine in darila: movable-property deduction applied to explicit listed securities and complete cash transfers; other property splits are unresolved"] else [])
 
 def family25 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges classes25 g }
 def family26 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges classes26 g }

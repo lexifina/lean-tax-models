@@ -284,7 +284,7 @@
 "currency": "CAD",
 "exe": "global/americas/ca/lean/.lake/build/bin/caglobal",
 "fx": 1.39,
-"mtime": 1795826325,
+"mtime": 1795830882,
 "years": [
 2022,
 2023,
@@ -907,7 +907,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795830686,
+"mtime": 1795830840,
 "years": [
 2025,
 2026
@@ -1390,7 +1390,7 @@
 "currency": "NZD",
 "exe": "global/asiapac/nz/lean/.lake/build/bin/nzglobal",
 "fx": 1.71,
-"mtime": 1795830643,
+"mtime": 1795830797,
 "years": [
 2024,
 2025,
@@ -1625,7 +1625,7 @@
 "currency": "EUR",
 "exe": "global/europe/si/lean/.lake/build/bin/siglobal",
 "fx": 0.885,
-"mtime": 1795828155,
+"mtime": 1795830806,
 "years": [
 2022,
 2023,
