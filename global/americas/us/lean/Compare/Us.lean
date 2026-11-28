@@ -482,8 +482,8 @@ def out (c : Canon) : Out :=
       ++ (if c.hx.used then
             ["optional inputs: § 469 passive losses of partnerships and S corporations are not carried forward; § 469(i) modified AGI is AGI before the rental loss; the § 461(l) excess business loss limit, the § 613A(d) 65 % depletion limit, § 1(g) and the AMT treatment of unrecaptured § 1250 gain are not applied; Roth limits ignore compensation below the dollar limit"] else [])
   { id := c.id, country := "US", currency := "USD", incomeTax := r.incomeTax,
-    surtaxes := [("NIIT", r.niit), ("AdditionalMedicare", r.addl)], localIncomeTax := 0,
-    employeeSocial := r.fica + r.se, benefits := benefitsX c r,
+    surtaxes := [("NIIT", r.niit)], localIncomeTax := 0, -- §3101(b)(2): Additional Medicare Tax is Ch 21 employee tax, in employeeSocial
+    employeeSocial := r.fica + r.se + r.addl, benefits := benefitsX c r, -- §3101(b)(2)(A): +0.9% on wages above threshold
     detail := [("taxYear", Lean.toJson (if (Prior.yearParams? c.year).isSome then c.year else 2025)),
       ("filing", Json.arr (r.filings.map Json.str).toArray), ("agi", i r.agi), ("taxableIncome", i r.ti),
       ("standardDeduction", i r.std), ("itemized", i r.itemized), ("deduction", i r.deduction),
