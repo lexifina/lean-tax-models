@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
 import UsGlobal.FloridaHomestead
 import UsGlobal.DelawareTransfer
@@ -630,6 +631,65 @@ def vaPitNotes (g : CanonGlobal) : List String :=
     when (vaSingleScope g)
       s!"1100 incomplete: Virginia regular statutory state tax before return presentation is {vaTaxNumerator g}/10000 USD under58.1-320,321(A)(1),322.03(1)(b)(v),(2)(a);the integerUSD interface uses half-up dollar display without a statutory settlement-rounding determination;other credits and nonordinary adjustments are not modelled"
 
+/-- O.C.G.A.48-7-27(a),HB463/AP2026sec2-3:"the taxpayer's federal adjusted
+ gross income";2025IT-511line8:"Enter Federal adjusted gross income from Form1040".
+HB463 official https://gov.georgia.gov/document/2026-signed-legislation/hb-463/download
+read2026-11-28 SHA2561c5fa7abcb2ab99964c09144384d774bceea9a1531ea235c7e637925459f6066.
+2025officialheldIT-511 SHA256ae43633e68ca423609607b0f93b1ebcd6056bce06ffb91829c448292e48a693f.
+Georgia STATE base uses the matching federal model's AGI including parsed adult
+compensation and household adjustments; routed additional investment incomes are included. -/
+def gaFederalAgi? (g : CanonGlobal) : Option Int :=
+  let a := routedAdd g
+  if g.year == 2026 then
+    match Compare26.parseCanon g.raw with
+    | .error _ => none
+    | .ok c => some (Compare26.Us.compute { c with interest := c.interest + a.interest,
+        dividends := c.dividends + a.dividends, capitalGains := c.capitalGains + a.capitalGains,
+        rentalIncome := c.rentalIncome + a.rentalIncome }).agi
+  else if g.year == 2025 then
+    match Compare.parseCanon g.raw with
+    | .error _ => none
+    | .ok c => some (Compare.Us.compute { c with interest := c.interest + a.interest,
+        dividends := c.dividends + a.dividends, capitalGains := c.capitalGains + a.capitalGains,
+        rentalIncome := c.rentalIncome + a.rentalIncome }).agi
+  else none
+
+def gaProof (a : Json) (keys : List String) : Bool :=
+  keys.all (fun k => match a.getObjVal? k with | .ok (.bool true) => true | _ => false)
+
+def gaTipsKnown (a : Json) : Bool :=
+  --48-7-27(a)(17)(D):cash/charged/shared tips,voluntary,payor determined,
+  --not negotiated;Treasury-designated eligible occupation excludingIRC63occupations.
+  gaProof a ["gaTipsCashDefinitionMet","gaTipsTreasuryOccupationEligible","gaTipsEmployerReportingComplete"]
+
+def gaOvertimeKnown (a : Json) : Bool :=
+  --48-7-27(a)(16)(A),(C):full-time/hourly,IRC225-qualified compensation,
+  --employer department reporting;the railway collective-agreement alternative remains unresolved.
+  gaProof a ["gaOvertimeFullTimeHourlyEmployee","gaOvertimeSection225Qualified","gaOvertimeEmployerReportingComplete"]
+
+def gaCompensationExclusion (g : CanonGlobal) : Int :=
+  if g.year != 2026 then 0 else
+  (arr ((hr g).getObjValD "adults")).foldl (fun total a => total
+    --HB463sec2-4,48-7-27(a)(16)(A)/(17)(A):each category "up to $1,750.00";
+    --sec5-1 appliesfrom2026;both paragraphs sunsetDecember31,2028.
+    + (if gaTipsKnown a then min 1750 (pos (intField a "tips")) else 0)
+    + (if gaOvertimeKnown a then min 1750 (pos (intField a "overtimePremium")) else 0)) 0
+
+def gaPitNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "GA" then [] else
+  if !(g.year == 2025 || g.year == 2026) then
+    [s!"1100 incomplete: Georgia {g.year} amount unresolved;HB463sections2-1/2-2/2-3 impose year-specific future changes and December1 OfficeofPlanningandBudget revenue/reserve delay determinations;only2025/2026 figures are read,no future-year rate/deduction/dependent amount is projected"]
+  else if (gaFederalAgi? g).isNone then
+    ["1100 incomplete: Georgia amount unresolved because the matching-year federal AGI cannot be parsed;no gross-income fallback is used"]
+  else
+    (arr ((hr g).getObjValD "adults")).zipIdx.flatMap fun (a,i) =>
+      when (g.year == 2026 && intField a "tips" > 0 && !gaTipsKnown a)
+        s!"1100 incomplete: Georgia adult{i+1} cash-tip exclusion unresolved;retain tips in federal AGI unless gaTipsCashDefinitionMet,gaTipsTreasuryOccupationEligible,gaTipsEmployerReportingComplete=true establish48-7-27(a)(17) voluntary/nonnegotiated/payor-determined cash/charged/shared tip definition,eligible Treasury occupation excludingIRC63and employer reporting;maximum1750 perworker" ++
+      when (g.year == 2026 && intField a "overtimePremium" > 0 && !gaOvertimeKnown a)
+        s!"1100 incomplete: Georgia adult{i+1} overtime exclusion unresolved;retain compensation in federal AGI unless gaOvertimeFullTimeHourlyEmployee,gaOvertimeSection225Qualified,gaOvertimeEmployerReportingComplete=true establish48-7-27(a)(16)(A),(C);maximum1750 perworker;railway collective-agreement alternative under(B) requires its separate facts" ++
+      when (g.year == 2026 && (intField a "tips" > 0 || intField a "overtimePremium" > 0))
+        s!"1100 incomplete: Georgia2026 statutory regular tax starts with federal AGI{(gaFederalAgi? g).getD 0},qualified compensation exclusion{gaCompensationExclusion g};4.99percent applies after elected standard/qualified dependent/retirement deductions;wholeUSD display is a convention,2026 settlement rounding not read;standard-versus-itemized election/dependent claim facts and other modifications retain their separate limits"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -666,12 +726,14 @@ def statePit (g : CanonGlobal) : List Charge :=
       (credit := min grossTax exemptCr + calRef) (refundable := true) (level := .state)
       (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %, 2025 Form 540 & 2026 FTB Oct 2026 Tax News Schedules X/Y/Z), 17042 (HOH), 17043 (1 % above $1M), 17052 (refundable CalEITC, 2025 Form 3514), 17052.1 (refundable YCTC), 17054(a)-(d) (personal, senior age 65+, dependent exemption credits), 17054.1 (AGI exemption phaseout), 17073.5 (standard deduction), 17014, 17082")]
   else if st == "GA" then
+    if !(y == 2025 || y == 2026) || (gaFederalAgi? g).isNone then [] else
+    let x := (gaFederalAgi? g).getD 0
     -- Georgia DOR 2025 IT-511 Instructions Booklet (Form 500 Lines 11, 14, 16, 17 & p. 35 Low Income Credit Worksheet):
     -- O.C.G.A. § 48-7-20 (5.19 % in 2025, rounded to nearest dollar), § 48-7-26(b) ($4,000 dependent exemption),
     -- § 48-7-27(a)(1) ($12,000 / $24,000 standard deduction), § 48-7-27(a)(5) (retirement income exclusion),
     -- § 48-7-29.16 (nonrefundable low-income tax credit for FAGI < $20,000: $26/$20/$14/$8/$5 per exemption incl. age 65+).
     let hh := g.household
-    let r : Int := if y ≥ 2026 then 499 else 519
+    let r : Int := if y == 2026 then 499 else 519
     -- Georgia HB463 (2026) Sections2-2,2-3,5-1; OCGA48-7-26(b),48-7-27(a)(1)(B).
     -- 2026: "$30,000.00" for "a married couple filing a joint return";
     -- "$15,000.00" for single, head of household or married separate return;
@@ -681,7 +743,8 @@ def statePit (g : CanonGlobal) : List Charge :=
     let stdDed : Int := if y == 2026 then (if married then 30000 else 15000) else (if married then 24000 else 12000)
     let depEx : Int := (if y == 2026 then 5000 else 4000) * hh.children.length
     let retExcl := gaRetirementExclusion g
-    let taxable := pos (x - stdDed - depEx - retExcl)
+    let compensationExcl := gaCompensationExclusion g
+    let taxable := pos (x - stdDed - depEx - retExcl - compensationExcl)
     let t := divR .halfUp (taxable * r) BP
     let filers := if married then hh.adults.take 2 else hh.adults.take 1
     let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
@@ -695,7 +758,7 @@ def statePit (g : CanonGlobal) : List Charge :=
       else 5
     let lic : Int := licEx * licUnit
     [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
-      (statute := if y == 2026 then s!"Georgia HB463 (2026) Sections2-1,2-2,2-3,5-1; O.C.G.A.48-7-20(a.1)(1) ({r} bp),48-7-26(b) ($5,000 per declared qualifying dependent),48-7-27(a)(1)(B) (standard-deduction election: ${stdDed}; married input denotes joint return). Existing retirement/low-income/film provisions and whole-dollar convention retain their separate source limits." else s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
+      (statute := if y == 2026 then s!"Georgia HB463 (2026) Sections2-1,2-2,2-3,2-4,5-1;federal AGI{ x },qualified compensation exclusion{ compensationExcl }; O.C.G.A.48-7-20(a.1)(1) ({r} bp),48-7-26(b) ($5,000 per declared qualifying dependent),48-7-27(a)(1)(B) (standard-deduction election: ${stdDed}; married input denotes joint return). Existing retirement/low-income/film provisions and whole-dollar convention retain their separate source limits." else s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
   else if st == "VA" then vaPitCharges g
   else if st == "MD" then mdCharges g
   else if st == "MS" then msPitCharges g
@@ -2409,7 +2472,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
