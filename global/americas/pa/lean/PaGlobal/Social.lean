@@ -122,21 +122,35 @@ under the reform; undated full-year and earlier-regime contributions are not inf
 health contribution or PIT deduction is introduced. -/
 def independentQuota (declaredBase : Int) : Int := divR .halfUp (936 * pos declaredBase) BP
 
-def independentBase (g : CanonGlobal) : Int :=
+/-- Ley462/2025 art.244: "Esta Ley comenzará a regir desde su promulgación, salvo aquellas
+    disposiciones en las que se haya previsto una vigencia diferente."
+    Official Gaceta30238,18March2025, printedp123; publisher https://www.gacetaoficial.gob.pa/ .
+    Held official OCR
+    SHA256 c1f0e6e9a497c6c042468ffa600f1a4d17f654817676ff3c55ade73978339df1.
+    Art.76 of TextoUnico begins the independent9.36% rule with the reform.
+    paCssIndependentUniformAnnual1/2=true identifies a declared full-calendar-year base accrued
+    uniformly; the2025 period18March-31December is289 of365days. A separately declared post-reform
+    base takes precedence. All2026days use the current rate. Earlier-regime quotas remain uncomputed.
+    Keep the day-weighted numerator until final quota rounding. -/
+def independentWeightedBase (g : CanonGlobal) : Int :=
   if !(g.year == 2025 || g.year == 2026) then 0
   else sumInts (g.household.adults.zipIdx.map fun (_, i) =>
     let c := g.household
     let declared := c.int? (if i == 0 then "paCssIndependentIvmBase1" else "paCssIndependentIvmBase2")
     let covered := (c.bool? (if i == 0 then "paCssIndependentCovered1" else "paCssIndependentCovered2")).getD declared.isSome
-    let period := g.year == 2026 || (c.bool? (if i == 0 then "paCssIndependentPostReform1" else "paCssIndependentPostReform2")).getD false
-    if covered && period then pos (declared.getD 0) else 0)
+    let post := (c.bool? (if i == 0 then "paCssIndependentPostReform1" else "paCssIndependentPostReform2")).getD false
+    let uniform := (c.bool? (if i == 0 then "paCssIndependentUniformAnnual1" else "paCssIndependentUniformAnnual2")).getD false
+    let days : Int := if g.year == 2026 || post then 365 else if uniform then 289 else 0
+    if covered then days * pos (declared.getD 0) else 0)
+
+def independentBase (g : CanonGlobal) : Int := divR .floor (independentWeightedBase g) 365
 
 def independentFamily : Family :=
   { name := "2300 CSS independent IVM quota", covers := [.sscSelf],
     run := fun _ g _ =>
       let base := independentBase g
       if base > 0 then
-        [charge .sscSelf "CSS independent IVM quota" base id independentQuota
+        [charge .sscSelf "CSS independent IVM quota" base id (fun _ => divR .halfUp (936 * independentWeightedBase g) (BP * 365))
           (event := "independent services") (level := .social) (bearer := .entity)
           (statute := "Texto Único Ley51, G.O.30284-B22May2025, arts.1(23),71,76,96(3): 9.36% of explicitly declared CSS independent income for periods under the reform; voluntary health and earlier-regime contributions not computed")]
       else [] }
@@ -144,7 +158,7 @@ def independentFamily : Family :=
 def independentNotes (g : CanonGlobal) : List String :=
   let c := g.household
   when (c.adults.any (·.selfEmployment != 0) || (c.int? "paCssIndependentIvmBase1").isSome || (c.int? "paCssIndependentIvmBase2").isSome)
-    "CSS independent IVM: paCssIndependentIvmBase1/2 supplies declared CSS income, independent of fees or PIT net income; paCssIndependentCovered1/2 identifies genuine independent services in Panama. For 2025 paCssIndependentPostReform1/2=true identifies the base for periods under the reform; undated full-year and earlier-regime contributions remain uncomputed. Voluntary health and PIT contribution deductions are not computed; Seguro Educativo uses its separate declared annual income subject to PIT."
+    "CSS independent IVM: paCssIndependentIvmBase1/2 supplies declared CSS income, independent of fees or PIT net income; paCssIndependentCovered1/2 identifies genuine independent services in Panama. For 2025 paCssIndependentPostReform1/2=true identifies an already restricted base; paCssIndependentUniformAnnual1/2=true identifies a uniformly accrued annual declared base, allocated from18March2025 under Ley462art244. Undated full-year and earlier-regime contributions remain uncomputed. Voluntary health and PIT contribution deductions are not computed; Seguro Educativo uses its separate declared annual income subject to PIT."
 
 /-- National Seguro Educativo on declared annual independent income subject to income tax.
 Decreto de Gabinete168/1971 Artículo Primero numeral3, text replaced by Ley13/1987 art.1,
