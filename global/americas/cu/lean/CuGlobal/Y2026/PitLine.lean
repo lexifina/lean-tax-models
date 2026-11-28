@@ -5,10 +5,7 @@ import CuGlobal.Pit
 Ley 181/2025 "Del Presupuesto del Estado para el Año 2026" (G.O. No. 99 Ordinaria of 29.12.2025, read from the Ministerio
 de Finanzas y Precios copy; pit): art. 20.3 keeps the Contribución Especial a la Seguridad
 Social at 5 % of monthly income to CUP 15,000 and 10 % above (Ley 174 art. 20.2 in 2025); art.51.1 keeps wages taxable. Resolution41/2023 III-VI gives monthly marginal withholding,
-CUP3260 exempt, then3/5/7.5/10/15/20%, and exempts covered workers from annual declaration, as in2025. The art. 49.1 scale (5 % to 25 000 ... 50 %
-above 1 000 000) applies only to the annual settlement of artists, the self-employed and the other listed groups (not
-modelled, as in 2025), never to wages. For the modelled wage earner the 2026 PIT is the 2025 one; only the self-employment
-note changes. -/
+CUP3260 exempt, then3/5/7.5/10/15/20%, and exempts covered workers from annual declaration, as in2025. Article 49.1 provides a scale for 2025 income of the listed groups, including the self-employed. The 2026 PIT line addresses wages; a separate global family may assess qualifying self-employment income. -/
 
 namespace CuGlobal.Y2026
 open TaxKernel TaxKernel.Global AmerCommon CuGlobal Lean
@@ -21,7 +18,7 @@ def out26 (c : Canon) : Out := withSelfNote selfNote26 (CuTax.out c)
 def k26 : Country := { CuTax.country with compute := out26, computeWith := fun _ c => out26 c }
 
 def pitEvidence26 : String :=
-  "Ley 181/2025 (Presupuesto 2026, G.O. No. 99 Ordinaria 29.12.2025): art. 20.3 Contribucion Especial a la Seguridad Social 5 % to CUP 15,000 a month and 10 % above, as in 2025; art.51.1 wages taxable; Resolution41/2023 III-VI monthly withholding, verified by MFP pdf828.pdf, as in2025; the art. 49.1 scale binds artists, the self-employed and the listed groups only (not modelled), not wage earners (pit corrected)"
+  "Ley 181/2025 (Presupuesto 2026, G.O. No. 99 Ordinaria 29.12.2025): art. 20.3 Contribucion Especial a la Seguridad Social 5 % to CUP 15,000 a month and 10 % above, as in 2025; art.51.1 wages taxable; Resolution41/2023 III-VI monthly withholding, verified by MFP pdf828.pdf, as in2025; art. 49.1 provides a scale for 2025 income of listed groups including the self-employed; qualifying self-employment may be assessed by a separate global 1100 family (pit corrected)"
 
 /-- The stacked family rebuilt on this key's PIT (`k26`; PATTERN 2: never `.same`). -/
 def capF26 : Family :=
