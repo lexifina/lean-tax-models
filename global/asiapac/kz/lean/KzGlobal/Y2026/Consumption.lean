@@ -49,7 +49,7 @@ def excise26 : Excise :=
 def consumption : Family :=
   { name := "5111 НДС, 5121 акцизы", covers := [.vat, .excise],
     run := fun _ g _ =>
-      (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
+      (if g.consumption.isEmpty then [] else KzGlobal.VatFacts.basket vat g vatStatute26)
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company (vatStatute26 ++ "; art99(4)(2):10000MRP; Budget2026art7 MRP4325; art101 mandatoryregistration afterexceeding threshold")] else [])
       ++ excise26.charges g.consumption }
 
@@ -85,7 +85,7 @@ def families : List Family := [consumption]
 def corpFamilies : List Family := [corporate]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["5121 акцизы on motor fuels (Tax Code 2025 ст. 537, per tonne by seller type): 2026 not modelled (incomplete)"] else [])
+  KzGlobal.VatFacts.notes vat g ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["5121 акцизы on motor fuels (Tax Code 2025 ст. 537, per tonne by seller type): 2026 not modelled (incomplete)"] else [])
   ++ (if g.consumption.any (·.good == .tobaccoOther) then ["5121 акцизы on other tobacco: 2026 not modelled (incomplete)"] else [])
   ++ (KzGlobal.Corporate.unsupported args g).filter (fun s => !s.startsWith "art. 646")
   ++ (if g.entity == .company && !g.company.sales.isEmpty then ["5111 businessVAT: readart99/101 threshold43250000tenge and16%; annualturnoverproxy used, registrationdate, exemptturnoverqualification andspecialregimeexceptions notrepresented"] else [])
