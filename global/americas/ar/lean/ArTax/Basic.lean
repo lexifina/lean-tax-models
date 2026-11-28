@@ -158,7 +158,7 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
 /-- Scope of the national partner pension rules, Ley24.241 arts2(d)(1.1),3(a)(2),10. -/
 def partnerSipaNotes (c : Canon) : List String :=
   if (List.range c.adults.length).any (fun i => excludedPartnerWages c i > 0) then
-    ["Ley24.241 arts2(d)(1.1),3(a)(2): personal dependent pension excluded for the declared partner wages. Global employer SIPA exclusion additionally requires all wages from that payer and arPartnerEmployerRateBp matching the applied ordinary private rate (Ley27.541arts19/20). Partial or unmatched employer profiles, other personal/employer subsystems and autonomous category/period liability remain unverified; retained amounts are not a complete assessment."]
+    ["Ley24.241 arts2(d)(1.1),3(a)(2): personal dependent pension excluded for the declared partner wages. Global employer SIPA exclusion additionally requires all wages from that payer and arPartnerEmployerRateBp declaring the applicable ordinary private rate, 1800 or 2040 bp, in 2025 or 2026 (Ley27.541arts19/20); an explicit global arHigherEmployerRate must agree. Full ordinary employer contributions remain charged when the ownership or no-voluntary-affiliation condition fails. Partial or conflicting employer profiles, other personal/employer subsystems and autonomous category/period liability remain unverified; retained amounts are not a complete assessment."]
   else []
 
 def out (c : Canon) : Out :=

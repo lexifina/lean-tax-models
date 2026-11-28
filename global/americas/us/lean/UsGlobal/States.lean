@@ -410,6 +410,24 @@ def ksNotes (g : CanonGlobal) : List String :=
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
       "1100 incomplete: Kansas regular state income tax is priced from statutory brackets under stated full-year residency; other residency/source facts,credits,additional exemptions,other adjustments and statutory tax-table settlement rounding are not modelled;integerUSD charge fields use half-up display rounding"
 
+/-- Typed end-of-year household blindness fact; absence and non-Booleans remain unknown.
+30Del.C.1108(b)(3): "taxpayer who is blind at the close of the taxable year";
+IRC63(f)(2)(A): "he is blind at the close of the taxable year", incorporated in
+Montana federal taxable income by MCA15-30-2120(1), both2025/2026.
+Official held Delaware sc02 SHA2567a336a49f12f9deb685a088634974c34df460487e553b6c4f4f84ed0a3bd62f5;
+GPOUSCODE2024sec63 SHA2561f095b810947b437cbac8e1e2b2321a8257697a377645a837f036d69eb1e470d;
+read2026-11-28. No year-indexed additional amount is priced here. -/
+def stateBlindStatus (g : CanonGlobal) : Option Bool :=
+  match (hr g).getObjValD "blind" with
+  | .bool b => some b
+  | _ => none
+
+def stateBlindNotes (g : CanonGlobal) (state provision : String) : List String :=
+  match stateBlindStatus g with
+  | none => [s!"1100 incomplete: {state} income tax unresolved: household blind must explicitly be a Boolean stating blindness at the close of the tax year under{provision}; missing charge does not determine zero liability"]
+  | some true => [s!"1100 incomplete: {state} income tax unresolved for blind=true: the additional deduction under{provision} is not modelled; missing charge does not determine zero liability"]
+  | some false => []
+
 /-- Montana resident single regular tax, ordinary wages and ordinary net long-term gains only.
 MCA15-30-2103(1)(c),(2)(c),15-30-2120(1); SB121(2023)sec1 and HB337(2025)secs1,5-7.
 Official enrolled PDFs: bearbeta.legmt.gov/docs/v1/documents/getContent?documentId=3049
@@ -424,7 +442,8 @@ def mtSimpleScope (g : CanonGlobal) : Bool :=
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
     && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
-    && mdOnlyKeys h ["id", "year", "usState", "adults", "capitalGains", "married", "children"]
+    && mdOnlyKeys h ["id", "year", "usState", "adults", "capitalGains", "married", "children", "blind"]
+    && stateBlindStatus g == some false -- IRC63(f)(2)(A), MCA15-30-2120(1); both2025/2026.
     && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
       && intField a "age" >= 18 && intField a "age" < 65 && intField a "wages" >= 0)
     && intField h "capitalGains" >= 0
@@ -452,12 +471,13 @@ def mtCharges (g : CanonGlobal) : List Charge :=
     [charge .pit "Montana resident single regular income tax" agi (fun _ => taxable)
       (fun b => divR .halfUp (mtSingleNumerator g.year b g.household.capitalGains) BP)
       (level := .state)
-      (statute := s!"MCA15-30-2103(1)(c),(2)(c),15-30-2120(1);SB121(2023)sec1,HB337(2025)secs1,5-7;{g.year}: full-year resident single aged18-64, ordinary wages/net long-term gains, federal standard deduction, no state adjustments; gross regular state tax before credits; ordinary and gain components combined before integerUSD display rounding")]
+      (statute := s!"MCA15-30-2103(1)(c),(2)(c),15-30-2120(1);SB121(2023)sec1,HB337(2025)secs1,5-7;{g.year}: full-year resident single aged18-64, explicit blind=false, ordinary wages/net long-term gains, federal standard deduction, no state adjustments; gross regular state tax before credits; ordinary and gain components combined before integerUSD display rounding")]
 
 def mtNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "MT" then [] else
+    stateBlindNotes g "Montana" "IRC63(f)(2)(A),MCA15-30-2120(1)" ++
     when (!mtSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Montana income tax unresolved for these facts; current2025/2026 regular calculation covers full-year resident single filers aged18-64 with ordinary wages/net long-term gains, federal standard deduction and no state adjustments; missing charge does not determine zero liability" ++
+      "1100 incomplete: Montana income tax unresolved for these facts; current2025/2026 regular calculation covers full-year resident single filers aged18-64 with explicit blind=false, ordinary wages/net long-term gains, federal standard deduction and no state adjustments; missing charge does not determine zero liability" ++
     when (mtSimpleScope g && (g.year == 2025 || g.year == 2026))
       "1100 incomplete: Montana charge is gross regular state tax before credits underMCA15-30-2103; EITC and other credits, special gains under15-30-3704, residency/source allocation and other adjustments require separate facts and provisions; integerUSD half-up display is an interface convention, not a statutory return-rounding determination"
 
@@ -467,14 +487,15 @@ Official held Code: delcode.delaware.gov/title30/c011/sc01/index.html
 de_code_t30_ch11_sc01.html SHA256 bebaed1a53af65fbd189b72a50f90a6879b60a9a37ad42a329309731f2abe2cc;
 sc02/index.html de_code_t30_ch11.html SHA2567a336a49f12f9deb685a088634974c34df460487e553b6c4f4f84ed0a3bd62f5.
 Read2026-11-28;1102(a)(14) applies to "taxable years beginning after December31,2013".
-The ordinary scenario declares full-year residency, independent nonblind single status and standard deduction. -/
+The ordinary scenario declares full-year residency, independent single status and standard deduction; nonblind status requires the explicit typed household blind=false fact under1108(b)(3). -/
 def deSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
   let adults := arr (h.getObjValD "adults")
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
     && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
-    && mdOnlyKeys h ["id", "year", "usState", "adults", "married", "children"]
+    && mdOnlyKeys h ["id", "year", "usState", "adults", "married", "children", "blind"]
+    && stateBlindStatus g == some false -- 30Del.C.1108(b)(3); both2025/2026.
     && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
       && intField a "age" >= 18 && intField a "age" < 60 && intField a "wages" >= 0)
 
@@ -504,6 +525,7 @@ def deCharges (g : CanonGlobal) : List Charge :=
 
 def deNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "DE" then [] else
+    stateBlindNotes g "Delaware" "30Del.C.1108(b)(3)" ++
     when (!deSimpleScope g || (g.year != 2025 && g.year != 2026))
       "1100 incomplete: Delaware income tax unresolved for these facts; current2025/2026 calculation requires ordinary full-year resident independent nonblind single status,age18-59,wages only,standard deduction and one personal credit; other income,residency,dependent status,age60 relief and credits need their facts and provisions; missing charge does not determine zero liability" ++
     when (deSimpleScope g && (g.year == 2025 || g.year == 2026) && pos (gross g - 3250) <= 60000)
