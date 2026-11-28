@@ -50,8 +50,8 @@ structure Person where
   taxable : Int
   wageTax : Int
   otherTax : Int
-  npf : Int
-  acc : Int
+  npfSene : Int
+  accSene : Int
 
 /-- s 9(6): tax on other taxable income = T(other + wages) - T(wages) at the annual rates; the wages themselves bear
     the final fortnightly tax (s 60). -/
@@ -60,7 +60,10 @@ def person (a : Adult) (rent : Int) : Person :=
   let other := pos (a.selfEmployment + rent)
   let ot := if other == 0 then 0 else sched.tax Rule.unitDown (other + w) - sched.tax Rule.unitDown w
   { wages := w, taxable := other, wageTax := wageTax w, otherTax := ot,
-    npf := divR .down (npfRate * w) BP, acc := divR .down (accRate * w) BP }
+    -- NPF Act s 22(2): "10 sene per tala"; ACC Act s 52(1)(b): "1 sene out of every
+    -- complete tala of wages". Keep sene until the household's whole-tala output (2025 and 2026).
+    npfSene := divR .down (npfRate * w * 100) BP,
+    accSene := divR .down (accRate * w * 100) BP }
 
 def persons (c : Canon) : List Person :=
   match c.adults with
@@ -76,10 +79,14 @@ def out (c : Canon) : Out :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income taxed at the annual rates by s 9(6); deductions not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions through the NPF are exempt (Schedule 2 Part A (1)(d)); pension input ignored"] else [])
   Out.make c "WS" "WST" (sumInts (ps.map (·.wageTax)) + sumInts (ps.map (·.otherTax)))
-    (employeeSocial := sumInts (ps.map (·.npf)) + sumInts (ps.map (·.acc)))
+    -- NPF Act s 22(2), ACC Act s 52(1)(b): aggregate sene before output conversion.
+    (employeeSocial := divR .down (sumInts (ps.map (·.npfSene)) + sumInts (ps.map (·.accSene))) 100)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "salaryWageIncome" (sumInts (ps.map (·.wages))),
       Out.d "salaryWageIncomeTax" (sumInts (ps.map (·.wageTax))), Out.d "incomeTaxOther" (sumInts (ps.map (·.otherTax))),
-      Out.d "npfEmployee" (sumInts (ps.map (·.npf))), Out.d "accLevyEmployee" (sumInts (ps.map (·.acc))),
+      Out.d "npfEmployee" (divR .down (sumInts (ps.map (·.npfSene))) 100),
+      Out.d "accLevyEmployee" (divR .down (sumInts (ps.map (·.accSene))) 100),
+      Out.d "npfEmployeeSene" (sumInts (ps.map (·.npfSene))),
+      Out.d "accLevyEmployeeSene" (sumInts (ps.map (·.accSene))),
       Out.dStr "note" "fortnightly final salary and wage income tax (s 59-60, Schedule 1 (7)); other income at the annual rates by s 9(6); NPF 10 % and ACC 1 % not deductible"])
     (unsupported := unsup ++ ["wages paid evenly over 26 fortnights (a calendar year has 26 or 27 fortnights commencing on a Monday)"])
 

@@ -87,7 +87,12 @@ def out (c : Canon) : Out :=
     if annualDeclarant c i then propertyShare c i x else 0)
   let rentTax := pct rate (pos c.rentalIncome - declaredProperty c.rentalIncome)
   let cgTax := pct rate (pos c.capitalGains - declaredProperty c.capitalGains)
-  Out.make c "UZ" "UZS" (earnTax + intTax + divTax + rentTax + cgTax) (employeeSocial := pensionContrib c)
+  -- TC art. 385(7), 2025 and 2026: "Исчисленная сумма налога уменьшается на сумму
+  -- обязательных ежемесячных взносов на индивидуальные накопительные пенсионные счета".
+  -- Credit the same contribution that is reported separately; no refundable excess.
+  let pensionCredit := min (earnTax + intTax + divTax + rentTax + cgTax) (pensionContrib c)
+  Out.make c "UZ" "UZS" (earnTax + intTax + divTax + rentTax + cgTax - pensionCredit)
+    (employeeSocial := pensionContrib c)
     (detail := [Out.d "taxableIncome" (sumInts ((rows.map (·.2)) ++ (seRows.map (·.2)))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "12 % monthly (TC art. 381, 385); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution 0.1 % of wages (art. 385 p.7) in employeeSocial"])
@@ -101,10 +106,13 @@ def country : Country := { code := "UZ", name := "Uzbekistan (PIT)", currency :=
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-#guard (out { id := "u", adults := [{ wages := 40119958 }] }).incomeTax = 4814400
+#guard (out { id := "u", adults := [{ wages := 40119958 }] }).incomeTax = 4774284
 #guard (out { id := "u", adults := [{ wages := 40119958 }] }).employeeSocial = 40116
 #guard (out { id := "u", adults := [{ wages := 87548408 }] }).employeeSocial = 87552
-#guard (out { id := "u", adults := [{ wages := 60000000 }] }).incomeTax = 7200000
+#guard (out { id := "u", adults := [{ wages := 60000000 }] }).incomeTax = 7140000
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).employeeSocial = 60000
+
+#guard (out { id := "sent", year := 2025, adults := [{ wages := 120000000 }] }).incomeTax = 14280000
+#guard (out { id := "sent", year := 2026, adults := [{ wages := 120000000 }] }).incomeTax = 14280000
 
 end UzTax
