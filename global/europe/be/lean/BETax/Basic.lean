@@ -721,7 +721,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- SHA256 258fae20db1f9dab1bebcabf86770cff91dd8a0f2091b79c419dc03bb7ff06ad.
   -- Scope: two pension-only spouses, no quotient or exempt-sum transfer,
   -- no children, other income or deductions. Indexed amounts are cited above.
-  let pensionPairCovered := joint? && ads.length == 2 && pensionBase > 0 &&
+  -- CIR92 art. 150: reductions per taxpayer; unmarried pensioners are assessed separately (art. 126)
+  let pensionPairCovered := ads.length == 2 && pensionBase > 0 &&
     pos0.quotient == 0 && nK == 0 &&
     ads.all (fun a => a.pension > 0 && cents a.pension >= P.exemptBase &&
       a.wages == 0 && a.selfEmployment == 0) &&
