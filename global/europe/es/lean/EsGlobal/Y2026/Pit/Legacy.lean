@@ -47,18 +47,22 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let r := assess h force
   let st := sumL (r.liqs.map Liq.stateTax)
   let md := sumL (r.liqs.map Liq.madridTax)
+  let familyCredit := sumL (r.liqs.map Liq.famNum)
+  let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
+  let monthNotes := if monthsUnknown then
+    ["Art. 81 bis.1(c), .2: this estimate assumes twelve qualifying months. Supply esArt81bisSingleParentMonths (integer 0 to 12): months with two children without a right to maintenance, entitlement to their entire art. 58 minimum, and qualifying activity or benefits. The zero-month alternative changes only this credit."] else []
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "ES"), ("currency", Json.str "EUR"),
     ("incomeTax", jc st), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc md),
     ("employeeSocial", jc r.ss), ("benefits", jc 0),
-    ("detail", Json.mkObj [("region", Json.str "Madrid"), ("filing", Json.str r.filing.name),
+    ("detail", Json.mkObj ((if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str r.filing.name),
       ("totalIndividual", jc r.sepTotal),
       ("totalConjunta", match r.jointTotal with | some t => jc t | none => Json.null),
       ("returns", Json.arr (r.liqs.map liqJson).toArray),
       ("withholding", Json.arr ((List.range h.n).map fun i =>
         let w := withholding (h.whIn i)
         Json.mkObj [("situacion", Json.num ⟨(h.whIn i).sit, 0⟩), ("tipo", jc w.tipoBp), ("importe", jc w.importe)]).toArray),
-      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))]),
-    ("unsupported", Json.arr ((unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
+      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))])),
+    ("unsupported", Json.arr ((monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
 
 def runLine (force : Option Filing) (line : String) : String :=
   match Json.parse line with

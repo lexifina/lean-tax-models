@@ -31,7 +31,8 @@ def person26 (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int)
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other + receivedGiftIncome c i -- ITA2023 s66(d)
+  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other +
+    receivedGiftIncome c i + receivedResidentialRent c i -- ITA2023 ss66(d),38(1)(e),39(1)
   let dividend := pos dividend
   let ti := regularTi + dividend
   let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP -- SeventhSchedule2(a): ১৫%
