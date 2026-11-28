@@ -163,6 +163,28 @@ def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Le
       ["pension", "farmIncome", "companyCarListPrice", "employeeShareBenefit", "terminationPayment",
        "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all (wholeNumberOrAbsent a)))
 
+/-- GSVG §§ 35a, 35b, 48; ASVG §§ 45, 49, 54: count insured wages, not uncapped gross remuneration. -/
+def combinedEmploymentBase? (year : Nat) (payments : Option Int) (home adult : Lean.Json)
+    (monthlyMaximum : Int) : Option Int := do
+  let wages := 100 * intField adult "wages"
+  if combinedSocialCeilingEligible year payments home adult then return min wages (14 * monthlyMaximum)
+  let count ← (home.getObjValD "atPayments").getInt?.toOption
+  guard ((year == 2025 || year == 2026) && (count == 12 || count == 14) && payments.getD count == count &&
+    (home.getObjValD "year").getInt?.toOption == some (year : Int) &&
+    adult.getObjValD "atCombinedSocialCeilingConfirmed" == Lean.Json.bool true)
+  let share := intField adult "employeeShareBenefit"
+  let zeroOrMissing := fun key => wholeNumberOrAbsent adult key && intField adult key == 0
+  let falseOrMissing := fun key => [Lean.Json.null, Lean.Json.bool false].contains (adult.getObjValD key)
+  guard (["age", "wages", "selfEmployment", "employeeShareBenefit"].all (wholeNumberOrAbsent adult) &&
+    intField adult "age" ≥ 0 && wages > count * geringfuegig && share ≥ 0 &&
+    ["pension", "farmIncome", "terminationPayment", "employerPensionContribution", "atPensionConvertedWages",
+      "companyCarListPrice", "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all zeroOrMissing &&
+    ["atPensionDeferralFullYear", "inboundRegimeElected", "atShareSpecialConfirmed", "atShareSpecialViennaConfirmed",
+      "employeeShareScheme"].all falseOrMissing)
+  -- ASVG §§ 45, 54: without dated share instalments, cash alone must exhaust every applicable employee ceiling.
+  guard (share == 0 || wages ≥ count * monthlyMaximum)
+  return min wages (count * monthlyMaximum)
+
 /-- EStG §§ 2, 28; ABGB § 1237: the caller confirms all net rent is received by one of two adults. -/
 def rentalSoleRecipientValid (h : Lean.Json) : Bool :=
   let recipient := intField h "atRentalRecipient"
@@ -231,7 +253,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
       combinedAnnualWages :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        if AtTax.combinedSocialCeilingEligible c.year o.payments c.raw raw then some (100 * a.wages) else none,
+        combinedEmploymentBase? c.year o.payments c.raw raw (ypOf c.year).hbglMonth,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&

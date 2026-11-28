@@ -683,8 +683,19 @@ def rules25 : List Rule := [
     statute := "Wet IB 2001 art. 2.1 (ieder natuurlijk persoon is belastingplichtig), art. 3.80",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employerHousingValue", who := .adult, name := "Huisvesting door de werkgever",
-    statute := "Wet LB 1964 art. 13 (loon in natura: waarde in het economisch verkeer), art. 31a (vrije ruimte werkkostenregeling)",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+    statute := "Wet LB 1964 arts.10(1),13(1); Wfsv arts.8(1),(3),16(1): recognised taxable current-employment private housing value in the common wage basis",
+    -- WetLB10(1),13(1), Wfsv8(1),(3),16(1), both2025/2026:
+    -- "Niet in geld genoten loon wordt in aanmerking genomen naar de waarde";
+    -- "premie-inkomen ... het belastbare inkomen uit werk en woning".
+    -- Retain the supplied taxable value and existing employment classification;
+    -- update wagesExact with the same amount when earlier recognised pay set it.
+    -- Occupational-dwelling valuation, employee contributions and final-levy
+    -- classification are not inferred. Netherlands national dated originals,
+    -- URLs, SHA256, operative text and conditions: ownnlb/X193fb96b_law.json.
+    taxable := fun a _ => match a.getObjValD "employerHousingValue" with
+      | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+      | _ => (0 : Int),
+    acts := [.addWagesCents] },
   -- Wet IB 2001 arts.2.18 and8.10(2), both2025/2026: verzamelinkomen
   -- includes "het inkomen uit aanmerkelijk belang" and the general credit is
   -- reduced by "het gedeelte van het verzamelinkomen" above the annual limit.

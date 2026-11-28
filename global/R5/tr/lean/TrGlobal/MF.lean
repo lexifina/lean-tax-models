@@ -415,6 +415,15 @@ def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := fal
       | _, _ => g
   | [] => g
 
+/-- GVK arts. 22(3), 86(1)(b),(c), 88, 94(6)(b)(i), 121: recorded source withholding
+remains separate from any annual settlement of a deductible domestic trade loss. -/
+def documentedTradeDividendSource (g : CanonGlobal) : Option (Int × Int) := do
+  if g.disposals.isEmpty && g.incomes.all (·.kind == .dividend) &&
+      (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
+    let (gross, _) ← domesticDividendTradeLossInputs g
+    return (gross, ← positiveDomesticDividendWithholding g true)
+  else none
+
 /-- GVK art. 86(1)(b),(c), 2025/2026: "[(a) ve (b) bentlerinde belirtilenler hariç]".
 The input confirms fully withheld wages excluded from annual declaration, including the
 employer-count conditions. The year's wage-base ceiling is also checked. For typed cash
@@ -433,12 +442,15 @@ def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (
     let household := { g.household with adults := [{ adult with wages := 0 }], raw := rawHousehold }
     let raw := if TrGlobal.Cover.has g.raw "household" then g.raw.setObjVal! "household" rawHousehold else rawHousehold
     let dividendScenario := { g with household := household, raw := raw }
+    let recordedTrade := housing == 0 && (documentedTradeDividendSource dividendScenario).isSome
     if boolField facts "article86ExcludedWithheldWages" then
       let employeeRate := if TrGlobal.sgdpEligible g.household 0 then 750 else TrTax.rateEmployee
       let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 adult.wages housing employeeRate
         else TrTax.wageYear adult.wages housing employeeRate
       let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
-      if wage.base > ceiling * TrTax.KR then none else some (dividendScenario, true)
+      if wage.base ≤ ceiling * TrTax.KR then some (dividendScenario, true)
+      else if recordedTrade then some (dividendScenario, false) else none
+    else if recordedTrade then some (dividendScenario, false)
     else
       let gross := standaloneDomesticCashDividendGross dividendScenario
       let grossPay := adult.wages + pos (intField facts "terminationPayment")
@@ -450,6 +462,11 @@ def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (
         else none
       else none
   | _, _ => none
+
+def wageTradeDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (CanonGlobal × Bool × Int × Int) := do
+  let (scenario, annualResolved) ← wageCompanionDividendScenario m g
+  let (gross, paid) ← documentedTradeDividendSource scenario
+  return (scenario, annualResolved, gross, paid)
 
 def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (List Charge × List String) := do
   let household := g.household
@@ -497,7 +514,7 @@ def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : Li
   let (g, annualResolved) := (wageCompanionDividendScenario m g).getD (standaloneDividendRecipient g, true)
   let gross := standaloneDomesticCashDividendGross g
   if !annualResolved then
-    ["1100 cash dividends: source withholding projected; annual assessment needs the wage-withholding and employer facts under GVK art. 86(1)(b),(c)"]
+    ["1100 cash dividends: source withholding shown; annual assessment needs the wage-withholding and employer facts under GVK art. 86(1)(b),(c)"]
   else if let some (_, notes) := twoOwnerDomesticCashDividends m g then notes
   else if g.companyOnly then []
   else if g.household.dividends > 0 && payerOf g "dividends" == "" then
@@ -601,9 +618,14 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
   let g := domesticTradeDividendScenario g
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let limit := domesticDividendLimit m
+  let wageTrade := wageTradeDividendScenario m g
   if let some assessment := standaloneDomesticCashDividendAssessment m g then assessment
   else if let some (taxes, _) := twoOwnerDomesticCashDividends m g then taxes
+  else if let some (_, false, gross, paid) := wageTrade then
+    [recordedDomesticDividendSourceCharge gross paid
+      "GVK arts. 22(3), 86(1)(b),(c), 94(6)(b)(i), 121; documented withholding only, annual wage treatment unconfirmed"]
   else if g.household.dividends == 0 then
+    let g := if let some (scenario, true, _, _) := wageTrade then scenario else g
     match domesticDividendTradeLossBase m g with
     | some (gross, taxable) =>
       let name := "Gelir vergisi: kâr payı ve ticari zarar"
@@ -1188,10 +1210,14 @@ def withMF (m : GlobalModel) : GlobalModel :=
         { routed with raw := routed.raw.setObjVal! "trHomeRentOwner" (toJson ((owner.map Int.ofNat).getD (-1))) }
       else routed
     unsupported := fun args g =>
+      let tradeNotes := match wageTradeDividendScenario m g with
+        | some (scenario, true, _, _) => domesticDividendTradeLossNotes m scenario
+        | some (_, false, _, _) => []
+        | none => if (twoOwnerDomesticCashDividends m g).isSome then [] else domesticDividendTradeLossNotes m g
       TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++
         (if m.year == "2026" then TrGlobal.ktDividendScopeNotes g else []) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++
-        (if (twoOwnerDomesticCashDividends m g).isSome then [] else domesticDividendTradeLossNotes m g) ++
+        tradeNotes ++
         standaloneDomesticCashDividendNotes m g ++
         domesticDividendRentalLossNotes m (standaloneDividendRecipient (domesticRentalDividendScenario g) true) ++
         privateListedShareAndRentNotes g ++ separateDepositDividendNotes m g ++

@@ -36,7 +36,9 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 IRVM on dividends received by individuals (17 %)" =>
     .same "art. 4 sets only valuation methods for IRVM on share disposals; 17 % not amended: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
   | "1100 Impôt sur le revenu des créances on individuals' bank deposit interest (13,5 %)" =>
-    .same "no article on IRC: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+    -- CGI V2026 art. 193(2)(b): « Compte courant - Particuliers : 13,5 % »; art. 214 lists savings exemptions.
+    -- https://cgici.com/V2026/page-57.html SHA-256 2db366c70fad9501d1e2a236a6456913821ca36abe3843888d847c5da6591cd7.
+    .same "CGI V2026 arts. 192(4), 193(2)(b), 214: domestic-bank individual current accounts 13,5 %; DGI-linked V2026 pages 56, 57, 63"
   | "4300 Droits de mutation à titre gratuit (successions and gifts: 1-5 % direct line and spouse after F 100 m; 6-12 % others)" =>
     .same "no article on succession or gift duties: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
   | "3000 Contributions à la charge des employeurs, local staff (contribution nationale 1,2 %, taxe d'apprentissage 0,4 %, FPC 1,2 %)" =>

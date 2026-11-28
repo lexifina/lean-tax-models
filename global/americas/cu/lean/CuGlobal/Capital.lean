@@ -100,10 +100,14 @@ def selfIssue (g : CanonGlobal) : Option String :=
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
   if g.entity != .household || c.adults.length != 1 then some "self-employment recipient outside one-person scope"
   else if g.year != 2025 then some "self-employment settlement scale for this income year not established"
-  else if c.adults.any (fun a => a.wages != 0 || a.pension != 0) ||
+  else if c.adults.any (fun a => a.wages != 0) ||
       c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
       c.charitable != 0 || c.pensionContributions != 0 || !g.incomes.isEmpty || !g.disposals.isEmpty then
     some "self-employment combined with other income or deductions"
+  -- Ley 113 art.18(f): only an identified social-security pension is exempt.
+  else if c.adults.any (fun a => a.pension < 0) ||
+      (c.adults.any (fun a => a.pension != 0) && c.str? "cuPensionSource" != some "socialSecurity") then
+    some "pension amount or social-security source not established"
   else if selfIncome g < 0 then some "negative self-employment income"
   else if !([g.raw, c.raw, adult].all fun j =>
       absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
@@ -121,7 +125,7 @@ def selfCharges (g : CanonGlobal) : List Charge :=
   [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" income
     (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
     (event := "year self-employment")
-    (statute := "Ley113 arts17(a),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
+    (statute := "Ley113 arts17(a),18(f),20,22,51–52; Ley181/2025 art49.1: 2025 income; " ++
       "one resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
 
 def selfUnsupported (g : CanonGlobal) : List String :=

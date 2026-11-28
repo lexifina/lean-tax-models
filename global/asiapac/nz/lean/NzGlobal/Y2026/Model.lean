@@ -5,12 +5,14 @@ import NzGlobal.Y2024.Model
 # New Zealand: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+Alcohol citation overlay:,
+from `cover/Y26D/generator_inputs/nz_alcohol_annotation2026.json`.
 
 | 2025 family | 2026 |
 |---|---|
 | PIT (1.x) | unchanged: income year 2026-27 keeps the 2025-26 table (IRD) |
 | 1200 company tax + NRWT | unchanged (ITA 2007 versions as at 1.1.2026 and 10.7.2026) |
-| 5111 GST | kept, excise C |
+| 5111 GST | kept; alcohol July 2026 indexation read; other excise C |
 | stacked bright-line, customs | unknown |
 -/
 
@@ -28,7 +30,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 GST; 5121 excise duty" => .replace ((NzGlobal.model.families.filter (·.name == "5111 GST; 5121 excise duty")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Bright-line test: residential land sold within 2 years (income)", "Customs import duty (applied tariff, WTO IDB 2025)", "Excise duty (smoking tobacco)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Excise", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: IRD GST page (Nov 2026): 15 % (GST Act s. 8 (1) not read in a 2026 version): B") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Bright-line test: residential land sold within 2 years (income)", "Customs import duty (applied tariff, WTO IDB 2025)", "Excise duty (smoking tobacco)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Excise duty (alcohol)" then "; July 2026 alcohol rate indexation read: Excise and Excise-equivalent Duties Table (Alcoholic Beverages Indexation) Amendment Order 2026 cls. 2 and 4(1), effective 2026-07-01; https://www.customs.govt.nz/media/hghdwtzg/ccs260403-oic-alcoholic-beverage-excise-2026-fa.pdf; earlier-period rates, product eligibility and rounding unchanged" else if (["Excise", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: IRD GST page (Nov 2026): 15 % (GST Act s. 8 (1) not read in a 2026 version): B") } })
   | "1200 corporate income tax and withholding" => .replace ((NzGlobal.model.families.filter (·.name == "1200 corporate income tax and withholding")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Bright-line test: residential land sold within 2 years (income)", "Customs import duty (applied tariff, WTO IDB 2025)", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)", "Excise duty (smoking tobacco)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Excise", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: Income Tax Act 2007 Sch. 1 Part A cl. 2 (28 %) read in the version as at 10 July 2026 (unchanged since 2011); ss. RF 7, RF 8 (NRWT 15 % / 30 %) read in the official version as at 1 January 2026 (both read for the 2025 build, NzGlobal/Corporate.lean)") } })
   | "5123 customs import duty (WTO IDB 2025)" =>
