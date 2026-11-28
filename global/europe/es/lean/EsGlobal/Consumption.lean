@@ -64,7 +64,7 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
     (statute := "Ley38/1992 art60(1)ep2 and60(2), wording effective1January2025 and unchanged in current2026 consolidated art60, fetched26Nov2026, under Ley7/2024 finalprovision2.9:48.5%maximumretail includingalltaxes plus33.50EUR/1000, minimum150EUR/1000; mainland and Balearic standardcigarettes; https://www.boe.es/buscar/act.php?id=BOE-A-1992-28741#a60")
 
 set_option linter.unusedVariables false in
-/-- LIVA37/1992 arts103(2)(1),105(4)/(6),106(1),2025wording.
+/-- LIVA 37/1992 arts. 103.Dos.1.º, 105.Cuatro/Seis and 106.Uno (2025 and 2026).
 https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740&p=20250101&tn=1#a105
 Yearend adjustment of earlier-period deductions for a validly elected special method.
 The final prorata and prior provisional method/percentage are established facts.
@@ -84,8 +84,9 @@ def esAdjustmentReady (g : CanonGlobal) : Bool :=
   let exempt := intField co "vatEarlierInputExempt" (-1)
   let mixed := intField co "vatEarlierInputMixed" (-1)
   let prior := strField co "vatPriorMethod"
-  g.entity == .company && g.year == 2025 && strField g.raw "date" == "2025-12-31"
-  && strField co "vatRegime" == "esAnnualInputAdjustment2025"
+  g.entity == .company && (g.year == 2025 || g.year == 2026)
+  && strField g.raw "date" == s!"{g.year}-12-31" -- LIVA art. 105.Cuatro: «en la última declaración-liquidación del impuesto correspondiente a cada año natural».
+  && strField co "vatRegime" == s!"esAnnualInputAdjustment{g.year}"
   && strField co "vatFinalMethod" == "specialElected"
   && boolField co "vatAdjustmentQualificationConfirmed" false
   && ["general", "special", "especial"].contains prior
@@ -109,7 +110,7 @@ def esAnnualAdjustment (g : CanonGlobal) : List Charge :=
   [flatCharge .vat "Regularizacion anual deducciones IVA (casilla44)"
     (earlierDeduction-finalDeduction) (event := "annual_input_adjustment")
     (base := taxable+exempt+mixed) (bearer := .entity)
-    (statute := "Ley37/1992arts103(2)(1),105(4)/(6),106(1): valid finalspecialmethod election; signed correction ofearliercurrent-year deductions only; https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740&p=20250101&tn=1#a105")]
+    (statute := "Ley 37/1992 arts. 103.Dos.1.º, 105.Cuatro/Seis and 106.Uno: annual adjustment of earlier current-year deductions under an elected special pro rata; https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740#a105")]
 
 def families : List Family :=
   [{ name := "5111 IVA, 5121 IIEE", covers := [.vat, .excise],
@@ -128,7 +129,7 @@ def notes : List String := ["ES 5111/5121: territorio común (Canarias IGIC, Ceu
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if esAdjustmentActive g && !esAdjustmentReady g then
-    ["5111 incomplete: December2025 yearend adjustment requires validspecialelection, establishedprior/finalprorata and qualifiedcurrent-year earlier-periodinputVAT; unknowns andfractional-currency deductions unpriced"] else []) ++
+    ["5111 incomplete: the 2025 or 2026 year-end adjustment requires the matching year-end date and regime, a valid special-method election, established percentages and eligible earlier-period input VAT. Unknown or fractional-currency deductions are not priced."] else []) ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 10 % (art. 91 Uno 1.1.º); the basic foods of art. 91 Dos 1.1.º (bread, milk, eggs, fruit, vegetables, oils ...) are 4 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["Impuesto sobre la Cerveza (by degree Plato, art. 26) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .recreation) then ["cultural entries at 10 % (art. 91 Uno 2.6.º) not separated from recreation (21 %)"] else [])

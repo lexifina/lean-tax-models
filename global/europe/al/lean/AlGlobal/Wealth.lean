@@ -30,7 +30,8 @@ Guidance26/2023 section60 confirms the higher nominal/market value is the entire
 when the acquisition is taxable; the1m movable/5m immovable limits exclude low acquisitions.
 Single ordinary resident acquisition, with net declared value equal to nominal and market value. -/
 def ordinaryScope25 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.transfers.length == 1 && boolField g.raw "resident" &&
+  -- Art60(6),(7)(b),(9),Art72, both2025/2026: "15%, pa zbritjen e ndonjë kostoje".
+  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && boolField g.raw "resident" &&
   boolField g.raw "singleAcquisitionInTaxYear" && boolField g.raw "netAcquisitionEqualsDeclaredValue" &&
   (transfersX g).all (fun tx =>
     (tx.1.relation == .sibling || tx.1.relation == .unrelated) && tx.1.prior.isEmpty &&

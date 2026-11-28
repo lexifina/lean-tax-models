@@ -119,7 +119,9 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
     onTax := CaTax.toDollars h.onTax, ohp := CaTax.toDollars h.ohp,
     ben := CaTax.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
     social := CaTax.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
-    employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
+    -- CPP Act s. 9(1), (1.1), (1.2): contributions are "in respect of each employee".
+    -- Match the existing per-person whole-dollar employer charge when forming the optional delta.
+    employerCpp := sumInts (h.persons.map (fun p => divR .down (p.inc.social.base + p.inc.social.enhanced) 100)),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     grossUps := h.persons.map (·.inc.grossUp),
     fedBasic := h.persons.map (·.fed.tax), fedNrtc := h.persons.map (·.fed.nrtc),
@@ -191,7 +193,9 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
     onTax := CaTax26.toDollars h.onTax, ohp := CaTax26.toDollars h.ohp,
     ben := CaTax26.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
     social := CaTax26.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
-    employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
+    -- CPP Act s. 9(1), (1.1), (1.2): contributions are "in respect of each employee".
+    -- Match the existing per-person whole-dollar employer charge when forming the optional delta.
+    employerCpp := sumInts (h.persons.map (fun p => divR .down (p.inc.social.base + p.inc.social.enhanced) 100)),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     grossUps := h.persons.map (·.inc.grossUp),
     fedBasic := h.persons.map (·.fed.tax), fedNrtc := h.persons.map (·.fed.nrtc),

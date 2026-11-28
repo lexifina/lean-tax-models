@@ -53,6 +53,38 @@ def employerCompany2025 (g : CanonGlobal) : Int :=
     pos (gross - divR .down (rate * 120000) BP)
   else gross
 
+/- National,2025/2026: Ley24.241 arts2(d)(1.1),3(a)(2),10 excludes the declared
+partner from compulsory dependent SIPA. Ley27.541 art20: "se distribuirán en igual
+proporción a la aplicable hasta el momento de entrada en vigencia de la presente ley".
+Art19 gives "Dieciocho por ciento (18%)" / "Veinte con cuarenta centésimos (20,40%)".
+Held official text, current snapshot fetched2026-11-21:
+https://servicios.infoleg.gob.ar/infolegInternet/anexos/330000-334999/333564/texact.htm
+SHA256 59c6a6fa8f4e0cbd1f904cc47291178a5abe81137c905484de7aa93a4aa8afc1.
+Allocation source: official ARCA SICOSS47R9, published2026-11-02,
+https://www.arca.gob.ar/aplicativos/seguridadSocial/archivos/sicoss_v47_r9-master.zip
+SHA256 30506e37e409743aa3be62de31f18a8a9dfefe431ead36bacb6853d50a5b79e4.
+02Alicuotas_Generales: "ContribuciónSIJP" / subsystem total, Regimen1(SIPA),
+TipoEmpresa1(art19b):107700/180000 of18%=10.77%(1077bp);
+TipoEmpresa4(art19a):123500/204000 of20.40%=12.35%(1235bp).
+Both TipoOS1/4 rows agree; VigenciaDesde201901/Hasta999999 covers2025 and2026.
+Ratios cancel Access currency storage scaling; no indexed figure is carried forward.
+Adult arPartnerEmployerRateBp declares the applicable art19 rate and ordinary private,
+noneducational status for all represented periods. It must match the selected rate;
+all wages must be from the single excluded partner payer. Partial/missing/mismatched
+facts retain ordinary treatment. Existing art22 base convention is retained; other
+employer subsystems and independent contributions are not exempted by this rule. -/
+def employerPartnerRate (g : CanonGlobal) (i : Nat) : Int :=
+  let rate := employerRate2025 g
+  let a := g.household.adults.getD i default
+  let rawAdults := (g.household.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let rawAdult := rawAdults.getD i Lean.Json.null
+  let declared := (rawAdult.getObjValAs? Int "arPartnerEmployerRateBp").toOption.getD 0
+  if (g.year != 2025 && g.year != 2026) || a.wages <= 0 ||
+      ArTax.excludedPartnerWages g.household i != a.wages || declared != rate then rate
+  else if rate == 1800 then rate - 1077
+  else if rate == 2040 then rate - 1235
+  else rate
+
 def sscF : Family :=
   { name := "2200 contribuciones patronales (SIPA, INSSJP, FNE, asignaciones familiares)", covers := [.sscEmployer],
     run := fun _ g _ =>
@@ -61,8 +93,10 @@ def sscF : Family :=
           (event := "payroll") (level := .social) (bearer := .entity) (statute := if g.year == 2025 then "Ley27.541arts19(a)/(b),22/23:18%or20.40%bydeclaredclassification;10000monthlyemployerbase deduction forup to25employees;individual7003.68x13deduction" else "Ley 27.541 arts. 19 b) (18 %), 22")]
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-          charge .sscEmployer "Contribuciones patronales" a.wages id (employerArAt (employerRate2025 g)) (event := s!"adult {i + 1}") (level := .social)
-            (bearer := .employer) (statute := if g.year == 2025 then "Ley27.541arts19(a)/(b),22:18%or20.40%bydeclaredclassification;7003.68monthlydeductionx13withSAC" else "Ley 27.541 art. 19 b) 18 %; art. 22 detracción $7.003,68 por mes (x 13 con el SAC)") }
+          charge .sscEmployer "Contribuciones patronales" a.wages id (employerArAt (employerPartnerRate g i)) (event := s!"adult {i + 1}") (level := .social)
+            (bearer := .employer) (statute := if employerPartnerRate g i != employerRate2025 g then
+              "Ley24.241arts2(d)(1.1),3(a)(2),10;Ley27.541arts19/20/22:dependentSIPAcomponentexcludedforcompletequalifiedpartnerpay;officialSICOSSallocation1077/1235bp;otherfundsretained"
+              else if g.year == 2025 then "Ley27.541arts19(a)/(b),22:18%or20.40%bydeclaredclassification;7003.68monthlydeductionx13withSAC" else "Ley 27.541 art. 19 b) 18 %; art. 22 detracción $7.003,68 por mes (x 13 con el SAC)") }
 
 
 /-- Ley 23.660 art. 16 a): "Una contribución a cargo del empleador equivalente al seis por ciento (6%) de la
