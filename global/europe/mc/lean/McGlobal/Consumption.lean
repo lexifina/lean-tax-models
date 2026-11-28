@@ -343,6 +343,14 @@ private def classifiedBasketResult (person : CanonGlobal) : Except String (Optio
   -- A household purchase basket does not establish a taxable person's declaration period.
   -- Art. 51: « Le taux normal de la taxe sur la valeur ajoutée est fixé à 20 % ».
   unless person.consumption.any (fun spend => classifiedGood spend.good) do
+    -- National, 2025/2026, art. 51: « Le taux normal de la taxe sur la valeur
+    -- ajoutée est fixé à 20 % ». Preserve fractions until the whole-euro output.
+    -- This numerical conversion does not assign a declaration period (art. 41).
+    if person.consumption.all (fun spend => spend.amount ≥ 0 && vat.rateOf spend.good == vat.standard) then
+      let grossSpend := (person.consumption.map (·.amount)).sum
+      let due := divR .halfUp (grossSpend * vat.standard) (BP + vat.standard)
+      return some { ordinary with gross := due, due,
+        statute := vatStatute ++ "; art. 51 : calcul du total au taux normal, conversion finale en euros entiers." }
     return some { ordinary with
       statute := vatStatute ++ "; art. 41 : liquidation sur déclarations des assujettis ; le panier de consommation ne précise pas les périodes déclaratives." }
   let raw := (arrField person.raw "consumption").toList

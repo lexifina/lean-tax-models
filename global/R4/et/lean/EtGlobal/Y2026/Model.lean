@@ -28,6 +28,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "Income Tax Proclamation 979/2016 art. 57 as replaced by 1395/2025 (from 7.8.2025): no later proclamation touching it among the Ministry of Revenue's proclamation uploads archived 22.10.2026 (archive); Proclamation 1434/2026 amends tax administration only (read); list completeness not proven"
   | "1100 Schedule D interest income tax (10 % from 7 August 2025)" =>
     .same "Income Tax Proclamation 979/2016 art. 58 as replaced by 1395/2025 (from 7.8.2025): no later proclamation touching it among the Ministry of Revenue's proclamation uploads archived 22.10.2026 (archive); Proclamation 1434/2026 amends tax administration only (read); list completeness not proven"
+  | "1100 Schedule D individual listed-share gain" =>
+    .same "Proclamation 979/2016 art. 59 as amended by 1395/2025 art. 2(23), new art. 61(2)-(3),(7), 15% from 7 August 2025; Ministry income-tax register archived 22 October 2026 lists 979/2016 and 1395/2025 in force; 1434/2026 amends tax administration"
   | "5111 Value Added Tax" =>
     .same "MoR proclamation register (copy of 22.10.2026) shows no VAT or stamp-duty amendment after Proc. 1341/2024 and 612/2008; POESSA law page (22.7.2026) no amendment of Proc. 1268/2022"
   | "4400 Stamp duty on the registration of title to property (2 % of the value, on the transferee)" =>
@@ -44,7 +46,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Ethiopia 2026: kernel 2.10.0 dated model; family statuses in EtGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun _ g => EtGlobal.typedRentalNotes g }
+    unsupported := fun _ g => EtGlobal.typedRentalNotes g ++ EtGlobal.shareGainNotes g }
 
 def model : GlobalModel := EtGlobal.model.forYear plan
 
