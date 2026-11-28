@@ -13,6 +13,15 @@ open TaxKernel Lean
 
 def jc (c : Int) : Json := Json.num ⟨c, 2⟩
 
+def employeeSocialFields (year count : Nat) (amounts : Nat → EmployeeOrdinaryParts × Int) : List (String × Json) :=
+  if year != 2025 && year != 2026 then [] else
+    let lines := (List.range count).map fun index =>
+      let (parts, solidarity) := amounts index
+      Json.mkObj [("adultNumber", toJson (index + 1)), ("commonContingencies", jc parts.commonContingencies),
+        ("unemployment", jc parts.unemployment), ("vocationalTraining", jc parts.vocationalTraining),
+        ("mei", jc parts.mei), ("solidarity", jc solidarity)]
+    [("employeeSocialByAdult", Json.arr lines.toArray)]
+
 def scheduleFields (c : Canon) (total : Int) (employee : Nat → Bool → Int) : List (String × Json) := Id.run do
   let adults := rawAdults c
   let amounts := (List.range adults.length).filterMap fun index => do
@@ -84,6 +93,10 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let schedules := scheduleFields c r.ss fun index full =>
     let member := h.member index
     ({member with fullYearFullTime := full} : Member).ss
+  let employeeParts := employeeSocialFields c.year h.n fun index =>
+    let member := h.member index
+    (ssOrdinaryPartsY member.yp member.wages member.hoursPerWeek member.contributionGroup member.fullYearFullTime,
+      ssSolidaridadY member.yp member.wages)
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [individualFilingNote] else []
@@ -105,7 +118,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
       ("withholding", Json.arr ((List.range h.n).map fun i =>
         let w := withholding (h.whIn i)
         Json.mkObj [("situacion", Json.num ⟨(h.whIn i).sit, 0⟩), ("tipo", jc w.tipoBp), ("importe", jc w.importe)]).toArray),
-      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))] ++ schedules)),
+      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))] ++ schedules ++ employeeParts)),
     ("unsupported", Json.arr ((filingNotes ++ capNotes ++ monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
 
 def runLine (force : Option Filing) (line : String) : String :=

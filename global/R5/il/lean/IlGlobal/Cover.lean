@@ -40,10 +40,6 @@ def keyed (_ : CanonGlobal) : Bool := false
 def adjust (g : CanonGlobal) : CanonGlobal := g
 def excess (a : Json) : Int :=
   pos (intField a "studyFundEmployer" - mulBp (min (intField a "wages") 188544) 750)
-def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
-  wageCharge pit args g ((adultsJ g).zipIdx.map fun (a, i) => (i, excess a)) "Income tax: study fund deposit above the ceiling"
-    "Income Tax Ordinance s. 3 (e), s. 9 (16a) (7.5 % of salary up to 15,712 a month); rates: 1.x model" 
-
 /-- ITO s. 3(e), NI Law ss. 337, 342, 344(a): the 2026 ordinary
 worker category includes ages 60–61 and men younger than 67. For the
 latter, the existing per-adult sex field must explicitly identify a man.
@@ -222,9 +218,20 @@ def currentWageLossEligible (c : Canon) : Bool :=
       c.capitalGains == 0 && c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 &&
       c.charitable == 0 && c.pensionContributions == 0 &&
       !(c.bool? "ilFullYearCompulsoryPension").getD false &&
-      (arrField c.raw "incomes").size == 0 && !boolField c.raw "__ilAdditionalGlobalReceipts" && intField raw "studyFundEmployer" == 0 &&
+      (arrField c.raw "incomes").size == 0 && !boolField c.raw "__ilAdditionalGlobalReceipts" &&
       intField raw "employeeShareBenefit" == 0 && intField raw "terminationPayment" == 0
   | _ => false
+
+/-- ITO s. 28(a): apply a confirmed loss before calculating the tax on
+employment income. Determine the fund excess from the original wages. -/
+def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  let adds := ((adultsJ g).zipIdx.map fun (a, i) => (i, excess a))
+  let c := g.household
+  let eligible := currentWageLossEligible c && g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty
+  let loss := if eligible then ((c.adults[0]?).map (·.selfEmployment)).getD 0 else 0
+  let g2 := { g with household := if loss < 0 then withWages c 0 loss else c }
+  wageCharge pit args g2 adds "Income tax: study fund deposit above the ceiling"
+    "Income Tax Ordinance ss. 3(e), 9(16a), 28(a)"
 
 /-- ITO s. 28(a) offsets the income-tax base; NI Law s. 344(a) bases
 employment insurance on the separate gross employment income. -/

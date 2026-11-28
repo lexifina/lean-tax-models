@@ -56,15 +56,29 @@ def ssBaseY (yp : YP) (w : Int) : Int := ssBaseProfileY yp w none none
 def professionalBase (yp : YP) (w common : Int) (hours : Option Int) (group : Option Nat) (fullTime : Bool) : Int :=
   if fullTime || group.isNone then common else ssBaseProfileY yp w hours none -- PCM/244 art. 35.3, PCM/74 and PJC/51 art. 36.3, PJC/178 and PJC/297 art. 38.3: «por cada hora trabajada», not the common-contingency group rate.
 
+structure EmployeeOrdinaryParts where
+  commonContingencies : Int
+  unemployment : Int
+  vocationalTraining : Int
+  mei : Int
+
+def EmployeeOrdinaryParts.total (parts : EmployeeOrdinaryParts) : Int :=
+  parts.commonContingencies + parts.unemployment + parts.vocationalTraining + parts.mei
+
 /-- Each employee contribution, rounded to the cent separately: contingencias comunes, desempleo, formación
 profesional, MEI. -/
-def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
-    (fullYearFullTime : Bool := false) : Int :=
+def ssOrdinaryPartsY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : EmployeeOrdinaryParts :=
   let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
   let common := if fullYearFullTime && w > 0 && (yp.year == 2025 || group.any (fun category => 1 ≤ category && category ≤ 3)) then
     max base (12 * ssMinimumMonthlyY yp group) else base -- PCM/244, PCM/74 as amended by PCM/313, PJC/51 as amended by PJC/281, and PJC/178 art. 3: «Bases mínimas – Euros/mes» for common contingencies.
   let professional := professionalBase yp w base hoursPerWeek group fullYearFullTime
-  bpOf ssCC common + bpOf ssDesempleo professional + bpOf ssFP professional + bpOf yp.ssMEI common
+  { commonContingencies := bpOf ssCC common, unemployment := bpOf ssDesempleo professional,
+    vocationalTraining := bpOf ssFP professional, mei := bpOf yp.ssMEI common } -- PJC/178/2025 art. 16: «sobre la base de cotización por contingencias comunes».
+
+def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : Int :=
+  (ssOrdinaryPartsY yp w hoursPerWeek group fullYearFullTime).total
 
 def ssOrdinaryY (yp : YP) (w : Int) : Int := ssOrdinaryProfileY yp w none none
 
