@@ -191,17 +191,13 @@ private def absentOr (record : Lean.Json) (key : String) (value : Lean.Json) : B
   | .ok actual => actual == value
   | .error _ => true
 
-private def comparisonWage? (g : CanonGlobal) : Option Int := do
-  let home := g.household.raw
-  guard (g.year == 2025 && g.entity == .household &&
-    onlyComparisonKeys g.raw ["id", "entity", "year", "schema", "household"] &&
-    onlyComparisonKeys home ["id", "year", "adults", "married", "children", "interest", "dividends",
-      "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
+private def wageProjection? (record home : Lean.Json) : Option Int := do
+  guard (absentOr record "entity" (.str "household") && absentOr record "year" (Lean.toJson (2025 : Int)) &&
+    (record.getObjVal? "date").isOk == false &&
     absentOr home "year" (Lean.toJson (2025 : Int)) && absentOr home "married" (.bool false) &&
     absentOr home "children" (.arr #[]))
   let [adult] := (arrField home "adults").toList | none
-  guard (onlyComparisonKeys adult ["id", "age", "wages", "selfEmployment", "pension"] &&
-    ["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all
+  guard (["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all
       (fun key => absentOr home key (Lean.toJson (0 : Int))) &&
     ["selfEmployment", "pension"].all (fun key => absentOr adult key (Lean.toJson (0 : Int))))
   let age := intField adult "age"
@@ -210,22 +206,44 @@ private def comparisonWage? (g : CanonGlobal) : Option Int := do
     adult.getObjValD "wages" == Lean.toJson wages && 0 ≤ wages)
   return wages
 
+private def comparisonWage? (g : CanonGlobal) : Option Int := do
+  let home := g.household.raw
+  let [adult] := (arrField home "adults").toList | none
+  guard (g.year == 2025 && g.entity == .household &&
+    onlyComparisonKeys g.raw ["id", "entity", "year", "schema", "household"] &&
+    onlyComparisonKeys home ["id", "year", "adults", "married", "children", "interest", "dividends",
+      "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
+    onlyComparisonKeys adult ["id", "age", "wages", "selfEmployment", "pension"])
+  wageProjection? g.raw home
+
 /-- JRC Germany 2025 §2.7.1, tables 2.20–21: “Statutory accident insurance ... 1.120”
 is an ex-post average, not an assessment under SGB VII §153. J2.0+ DE_2025 tscer_de:
 “tscerpi_s + tscerhl_s + tscerci_s + tscerui_s + tscerac_s”; no insolvency/U1/U2.
 “556#m”, “2000#m”, “0.6683”: the transition uses two distinct bases, before rounding. -/
-private def comparisonEmployer2025 (wages : Int) : Int :=
+private def comparisonEmployerUnits2025 (units wages : Int) : Int :=
   let accident := 112 * wages
-  if wages ≤ minijobAnnual then divR .halfUp ((m0.sched.topRate + m1.sched.topRate) * wages) BP
+  if wages ≤ minijobAnnual then divR .halfUp (units * (m0.sched.topRate + m1.sched.topRate) * wages) BP
   else if wages ≤ 24000 then
     let span := 24000 - minijobAnnual
     let excess := wages - minijobAnnual
     let totalBase := 6683 * minijobAnnual * span + (BP * 24000 - 6683 * minijobAnnual) * excess
     let employeeBase := BP * 24000 * excess
     let employerRate := c0.sched.topRate + c1_2025.sched.topRate + c2.sched.topRate + c3.sched.topRate
-    divR .halfUp (employerRate * (2 * totalBase - employeeBase) + accident * BP * span) (BP * BP * span)
+    divR .halfUp (units * (employerRate * (2 * totalBase - employeeBase) + accident * BP * span)) (BP * BP * span)
   else
-    divR .halfUp (c0.ticks wages + c1_2025.ticks wages + c2.ticks wages + c3.ticks wages + accident) BP
+    divR .halfUp (units * (c0.ticks wages + c1_2025.ticks wages + c2.ticks wages + c3.ticks wages + accident)) BP
+
+private def comparisonEmployer2025 := comparisonEmployerUnits2025 1
+
+/-- JRC DE_2025 §2.7.1, not an SGB VII §153 assessment. Other employer facts do not alter a wage-only illustration. -/
+def withEmployerComparison (record : Lean.Json) (answer : String) : String := Id.run do
+  let some wages := wageProjection? record (record.getObjValD "household") | return answer
+  let .ok result := Lean.Json.parse answer | return answer
+  let .ok (.arr _) := result.getObjVal? "taxes" | return answer
+  let amount : Lean.Json := .num ⟨comparisonEmployerUnits2025 100 wages, 2⟩
+  let series := Lean.Json.mkObj [("tscer_s", amount), ("unit", .str "EUR/year"),
+    ("basis", .str "JRC DE_2025 §2.7.1: wage-only illustration, full-year equal pay, ordinary statutory insurance, average accident rate; excludes insolvency, U1 and U2")]
+  return (result.setObjVal! "comparisons" (Lean.Json.mkObj [("euromodDE2025", series)])).compress
 
 set_option linter.unusedVariables false in
 def families : List Family :=

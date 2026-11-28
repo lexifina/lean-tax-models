@@ -131,6 +131,19 @@ def fuyoFY2025 : FuyoParams :=
   { base := 46690, add := 11030, kBase := 256619, kAdd := 39568, add2 := 11030, kAdd2 := 39568, full0 := 690000,
     stop0 := 2080000 }
 
+/-- Y2026: 児童扶養手当法施行令2条の2、2条の4 (令和8年政令55号).
+From April2026: 「四万八千五十円」「一万千三百五十円」;
+「〇・〇二六四〇二九」「〇・〇〇四〇七一九」 (coefficients below in 10⁻⁷ units).
+Unchanged limits: 「六十九万円」「二百八万円」. Additional children use the same
+addition (Act5(2): 「一人以外の監護等児童につきそれぞれ」).
+Source/version/hash and scope: cover/Y26D/sources/jp_fuyo2026_read.json.
+This supplies monthly amounts within the existing eligible-parent profile;
+it does not determine residence/custody, prior-year assessment history,
+pension offsets or Act13-3 reductions. -/
+def fuyoFY2026 : FuyoParams :=
+  { base := 48050, add := 11350, kBase := 264029, kAdd := 40719, add2 := 11350, kAdd2 := 40719,
+    full0 := 690000, stop0 := 2080000 }
+
 /-- January–March 2024 (施行令 version 20230401): "四万四千百四十円", 第一加算額
 "一万四百二十円", 第二加算額 "六千二百五十円"; coefficients "〇・〇二三五八〇四", "〇・〇〇三六三六四", "〇・〇〇二一七四八"; limits
 "四十九万円" (+ 380,000 a dependant) and "一、九二〇、〇〇〇円" (+ 380,000). -/
@@ -197,6 +210,10 @@ def fuyoYearY (y : Int) (n : Nat) (s : Int) (deps : List Int) : Int :=
   else if y = 2023 then 3 * fuyoMonthly fuyoFY2022 n s deps + 9 * fuyoMonthly fuyoFY2023 n s deps
   else if y = 2024 then 3 * fuyoMonthly fuyoFY2023 n s deps + 7 * fuyoMonthly fuyoFY2024old n s deps
     + 2 * fuyoMonthly fuyoFY2024 n s deps
+  -- Y2026: Decree55 supplementary provisions retain old monthly amounts
+  -- through March; new amounts and reduction coefficients apply from April.
+  -- One supplied statutory assessment/dependant profile is constant all year.
+  else if y = 2026 then 3 * fuyoMonthly fuyoFY2025 n s deps + 9 * fuyoMonthly fuyoFY2026 n s deps
   else fuyoYear n s deps
 
 /-! ## 児童手当 for 2024 (tests round 3)
