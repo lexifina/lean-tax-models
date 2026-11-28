@@ -334,6 +334,39 @@ def okNotes (g : CanonGlobal) : List String :=
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
       "1100 incomplete: Oklahoma regular gross state income tax is priced before credits using statutory brackets and whole-dollar interface rounding; state tax-table rounding, credits and other adjustments are not modelled"
 
+/-- LouisianaR.S.47:32(A),293(9)(a),294(A)-(B),295(A),Act11(2024ThirdES)
+Sections2,6: "rate of three percent on any amount ... of net income";
+"applicable to taxable periods beginning on and after January1,2025".
+Official enrolled HB10/Act11,read2026-11-28,operative strikes inspected:
+https://legis.la.gov/Legis/ViewDocument.aspx?d=1391418
+Held,
+SHA256496851ee53f73119f2e4189fc5857ced29d45d9e96dda7334b30b7b3044ac664.
+2026 indexed amount from official DepartmentofRevenue IT540ESi2026,page2:
+https://dam.ldr.la.gov/taxforms/IT540ESi-2026.pdf,fetched2026-11-28,
+Last-Modified2026-01-15,SHA2565733a329213809222d304e87ab6ce17200790843490fc21240ce415ceb5947dd. -/
+def laSingleDeduction (year : Nat) : Int :=
+  -- R.S.47:294(A)(1),2025: "Single Individual and Married-Separate ... $12,500.00".
+  -- 294(B): "Beginning January1,2026 ... adjusted annually";
+  -- 2026IT540ESi,page2 line3: "Single ... $12,875".
+  if year == 2026 then 12875 else 12500
+
+def laCharges (g : CanonGlobal) : List Charge :=
+  if !okSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+    let agi := gross g
+    -- R.S.47:293(9)(a),294(A): wage-only resident tax-table income less standard deduction.
+    let taxable := pos (agi - laSingleDeduction g.year)
+    [charge .pit "Louisiana resident single regular income tax" agi (fun _ => taxable)
+      -- R.S.47:32(A),bothyears:"rate of three percent";2026IT540ESi line5:"Multiply Line4 by .03".
+      (fun b => bp b 300) (level := .state)
+      (statute := s!"LouisianaR.S.47:32(A),293(9)(a),294(A)-(B),295(A);Act11(2024ThirdES)Sections2,6;2026LDRIT540ESi,page2:{g.year}full-yearresident single wage-only aged18-64,no otheradjustments,standarddeduction{laSingleDeduction g.year},3percentregular state gross component beforecredits;integerUSD interface rounding")]
+
+def laNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "LA" then [] else
+    when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
+      "1100 incomplete: Louisiana income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
+    when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
+      s!"1100 incomplete: Louisiana regular gross state income tax beforecredits is {pos (gross g - laSingleDeduction g.year) * 3} cents; charge fields use integerUSD display rounding. Tax-table rounding,credits and other adjustments are not modelled;2026deduction is the publishedLDRestimated-tax amount"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -399,6 +432,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "SC" then scCharges g
   else if st == "IA" then iaCharges g
   else if st == "OK" then okCharges g
+  else if st == "LA" then laCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -928,7 +962,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
