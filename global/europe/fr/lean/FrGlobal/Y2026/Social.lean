@@ -190,7 +190,7 @@ def socialDeclarationStatute26 (nm st : String) : String :=
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
+    (contribs26 ++ sized26 (max 1 (employerOf g i).employees)).map fun (nm, f, o, st) => -- CCH L. 813-5, CSS D. 241-7 I, CT L. 6331-1/3: headcount from supplied employer facts
       let ordinaryFnal := ordinaryServiceFnal g i && nm == "FNAL (contribution au Fonds national d'aide au logement)"
       let (contractHours, hoursScale) := contractHoursRatio (adultJson g i)
       let partTimeRelief := 0 < contractHours && contractHours < 35 * hoursScale &&
