@@ -16,7 +16,7 @@ Sources:
   TRLRHL art. 71.1: "cuota íntegra … resultado de aplicar a la base liquidable el tipo de gravamen".
   TRLRHL art. 72.4 (recargo on empty dwellings), art. 73 (bonificaciones), arts. 66-70 (base liquidable
   reduction): not modelled. Region field: INE municipality code (5 digits, province 03 = Alicante).
-  Exempt below 6 €: Ordenanza IBI Madrid art. 3.2 (applied uniformly as the Madrid source was read).
+  Madrid minimum remains the fallback; assessed Torrevieja homes use art. 3 of their own ordinance.
 -/
 
 namespace EsGlobal.Y2026.Property
@@ -75,6 +75,7 @@ def ibiMunicipalityName (region : String) : String :=
 def ibiCharges26 (as : List Asset) : List Charge :=
   (as.zipIdx.filter fun (a, _) => a.kind.isRealEstate).map fun (a, i) =>
     let vc := a.statutoryValue
+    if let some localCharge := municipalHomeIbi? 2026 a i then localCharge else
     match ibiTipo26 a.region with
     | some (num, den) =>
       charge .propertyRecurrent

@@ -193,7 +193,8 @@ def nyEstateTax (y : Nat) (e : Int) : Int :=
   let bea : Int := if y ≥ 2026 then 7350000 else 7160000
   let t := nyRates.tax {} (pos e)
   if e ≤ bea then 0
-  else if e * 100 ≤ bea * 105 then pos (t - (nyRates.tax {} bea) * (bea * 105 - e * 100) / (bea * 5))
+  -- N.Y. Tax Law §952(c)(1), TSB-M-14(6)M p.3: tax on the phased exclusion amount (2025/2026).
+  else if e * 100 ≤ bea * 105 then pos (t - nyRates.tax {} (bea * (bea * 105 - e * 100) / (bea * 5)))
   else t
 
 /-! ## Sales and use taxes on purchases -/
