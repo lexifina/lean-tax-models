@@ -224,6 +224,36 @@ def hiNotes (g : CanonGlobal) : List String :=
   when (hiSimpleScope g && (g.year == 2025 || g.year == 2026))
     "1100 incomplete: Hawaii regular gross state income tax is priced; state refundable credits and other adjustments are not modelled"
 
+/-- S.C.Code12-6-1140(15)(a)(i),(b)(i),(iv),(c), 2026 Act110:
+"fifteen thousand dollars" single; AGI "exceeds forty thousand dollars";
+"denominator is fifty-five thousand"; reduction "next lowest ten dollars".
+Official 2026 text: https://www.scstatehouse.gov/code/t12c006,
+read2026-11-28, SHA256009dd7614b84ac19f8f2662034f143a8835fdc90304ba78bf3e6252b065a6d12. -/
+def scSingleDeduction2026 (agi : Int) : Int :=
+  15000 - min 15000 ((15000 * pos (agi - 40000) / 550000) * 10)
+
+def scCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || !hiSimpleScope g then [] else
+    let agi := gross g
+    -- S.C.Code12-6-50(21) disallows IRC63(b)-(g) standard/itemized deductions.
+    let taxable := pos (agi - scSingleDeduction2026 agi)
+    [charge .pit "South Carolina resident single regular income tax" agi (fun _ => taxable)
+      (fun b =>
+        -- S.C.Code12-6-510(C)(1),2026: "$0 $30,000 1.99%";
+        -- "$30,000 or more 5.21% times the amount minus $966".
+        if b < 30000 then divR .halfUp (b * 199) BP
+        else divR .halfUp (b * 521 - 966 * BP) BP) (level := .state)
+      (statute := "S.C.Code12-6-50(21),12-6-510(C)(1),12-6-1140(15);2026Act110 Sections1-3,8 first applies after2025: resident single under65, wage-only, no dependent status or other adjustments; SCIAD15000 phased fromAGI40000 to95000 with reduction floored to10dollars; taxable below30000 at1.99percent, otherwise5.21percent minus966; regular gross component before credits")]
+
+def scNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "SC" then [] else
+    when (g.year != 2026)
+      "1100 incomplete: South Carolina regular income tax for this year is unresolved;2026Act110 first applies after2025 and its rates/deduction are not carried into2025" ++
+    when (g.year == 2026 && !hiSimpleScope g)
+      "1100 incomplete: South Carolina2026 regular income tax requires further modelling for these facts; current calculation covers full-year resident single wage-only filers aged18-64 without dependents, dependent status or other adjustments" ++
+    when (g.year == 2026 && hiSimpleScope g)
+      "1100 incomplete: South Carolina2026 regular gross state income tax is priced before credits; credits and other state adjustments are not modelled"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -286,6 +316,7 @@ def statePit (g : CanonGlobal) : List Charge :=
       (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
   else if st == "MD" then mdCharges g
   else if st == "HI" then hiCharges g
+  else if st == "SC" then scCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -758,7 +789,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
