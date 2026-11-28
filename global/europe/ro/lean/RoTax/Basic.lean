@@ -12,8 +12,8 @@ net income capped at 60 minimum wages and topped up to 6 (art. 170 alin. (1), ar
 net income after CAS and CASS (art. 118 alin. (2) lit. b)). Child allowance: Legea nr. 61/1993.
 
 Household mapping (stated choices):
-* investment income and rents are split equally between two adults (`half1`/`half2`); `"roInvestOwner": "adult1"`
-  puts all of it on the first adult;
+* for two adults in 2025/26, `roInvestOwner` identifies `adult1`, `adult2` or `equal` ownership of the unassigned investment amounts.
+  Without ownership facts, equal shares are illustrative; gain-sensitive individual CASS bands are marked unassessed;
 * both parents count a minor they both maintain (art. 77; HG 1/2016 pct. 13(6)); from 2022 a child's `roMaintainedBy`
   (`adult1` or `adult2`) identifies a sole maintaining parent. A spouse is a dependant of the other when
   her or his own monthly income is within the applicable limit (2022: art. 77 alin. (3); later: alin. (5)).
@@ -207,23 +207,41 @@ private def declaredIncrease2022 (adult : Lean.Json) (annual : Int) : Increase20
       | none => {}
   else {}
 
-def outWith (args : List String) (c : Canon) : Out :=
-  let o := { optsOf c with es := args.contains "--eurostat", em := args.contains "--euromod" }
-  let allToFirst := c.str? "roInvestOwner" == some "adult1"
+private def householdPersons (c : Canon) : List Person :=
+  let owner := c.str? "roInvestOwner"
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int :=
-    if decide (n ≤ 1) || allToFirst then (if i == 0 then x else 0) else (if i == 0 then half1 x else half2 x)
+    if n ≤ 1 || owner == some "adult1" then (if i == 0 then x else 0)
+    else if n == 2 && (c.year == 2025 || c.year == 2026) && owner == some "adult2" then (if i == 1 then x else 0)
+    else (if i == 0 then half1 x else half2 x)
   -- Art. 170(2)–(4)(d): attribute named paid dividends to the recipient; share only the unassigned remainder.
   let assigned := ((c.raw.getObjValAs? (List Nat) "roPaidDividendsByAdult").toOption.getD []).map Int.ofNat
   let named := if n == 2 && (c.year == 2025 || c.year == 2026) && assigned.length == n &&
       assigned.sum ≤ c.dividends then assigned else []
   let dividendsOf (index : Nat) := (named[index]?.getD 0) + share (c.dividends - named.sum) index
   let rawAdults := arrField c.raw "adults"
-  let persons : List Person := (c.adults.zip (List.range n)).map fun (a, i) =>
+  (c.adults.zip (List.range n)).map fun (a, i) =>
     { age := a.age, wages := a.wages, se := a.selfEmployment, pension := a.pension,
       interest := share c.interest i, dividends := dividendsOf i, gains := share c.capitalGains i,
       rent := share c.rentalIncome i, increase2022 := if c.year == 2022 then
         declaredIncrease2022 (rawAdults[i]?.getD .null) a.wages else {} }
+
+/-- Arts. 156, 170(2)–(4)(d): the contribution bands apply separately to each individual.
+Compare zero and full ownership holding each person's other receipts fixed; the bands are monotone. -/
+def gainOwnershipWarning (c : Canon) : List String :=
+  if (c.year != 2025 && c.year != 2026) || c.adults.length != 2 || c.capitalGains ≤ 0 ||
+      ["adult1", "adult2", "equal"].contains ((c.str? "roInvestOwner").getD "") then [] else
+  let opts := optsOf c
+  let sensitive := (householdPersons c).any fun person =>
+    let receipts := (investment opts { person with gains := 0 }).2.2.1
+    invCassBase opts.mw receipts != invCassBase opts.mw (receipts + c.capitalGains)
+  if sensitive then ["2100 investment CASS incomplete: gain ownership unassessed; the equal-share figure is illustrative. Supply roInvestOwner (adult1, adult2 or equal) for the unassigned investments (Cod fiscal art. 170)."] else []
+
+def outWith (args : List String) (c : Canon) : Out :=
+  let o := { optsOf c with es := args.contains "--eurostat", em := args.contains "--euromod" }
+  let n := c.adults.length
+  let rawAdults := arrField c.raw "adults"
+  let persons := householdPersons c
   let minors := c.childrenUnder minorAge
   -- Codul fiscal art. 77(10)(b): "dacă acesta este înscris într-o unitate de învățământ".
   let rawChildren := arrField c.raw "children"
@@ -305,7 +323,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "schoolChildrenTo" (if secondSchool == 0 then 0 else if firstSchool == 0 then 1 else -1),
       Out.d "taxableIncome" (get fun r => r.wage.base),
       Out.dStr "note" "monthly final wage tax (art. 78), each month under its own law (lawFor year month)"])
-    (unsupported := ["employer CAM 2.25 % and the employer's part-time CAS/CASS top-up (art. 146 alin. (5^9))",
+    (unsupported := gainOwnershipWarning c ++ ["employer CAM 2.25 % and the employer's part-time CAS/CASS top-up (art. 146 alin. (5^9))",
       "disability (art. 60 pct. 1) and R&D (art. 60 pct. 3) exemptions",
       "meal tickets, holiday vouchers, benefits in kind",
       "voluntary pension/health deductions (art. 78 alin. (2) lit. a) (iii)-(v))",

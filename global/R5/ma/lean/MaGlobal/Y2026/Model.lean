@@ -64,7 +64,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Morocco 2026: kernel 2.10.0 dated model; family statuses in MaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MaGlobal.Y2026.consumptionUnsupported26 g ++ MaGlobal.Y2026.corporateUnsupported26 g ++ MaGlobal.vehiclesUnsupported g ++ MaGlobal.Y2026.registrationPaymentCoverage26 g ++ MaGlobal.interestUnsupported g ++ MaGlobal.listedShareUnsupported g }
+    unsupported := fun args g => MaGlobal.Y2026.consumptionUnsupported26 g ++ MaGlobal.Y2026.corporateUnsupported26 g ++ MaGlobal.vehiclesUnsupported g ++ MaGlobal.Y2026.registrationPaymentCoverage26 g ++ MaGlobal.interestUnsupported g ++ MaGlobal.disposalUnsupported g }
 
 def model : GlobalModel := MaGlobal.model.forYear plan
 

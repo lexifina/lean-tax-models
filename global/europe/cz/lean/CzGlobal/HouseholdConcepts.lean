@@ -527,7 +527,7 @@ def rules25 : List Rule := [
     statute := "ZDP § 2, § 6",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employerHousingValue", who := .adult, name := "Bezplatné ubytování od zaměstnavatele",
-    statute := "ZDP § 6 odst. 3 (nepeněžní příjem v obvyklé ceně); § 6 odst. 9 písm. i) (osvobození do 3 500 Kč měsíčně jen v místě pracoviště mimo bydliště, nepoužito)",
+    statute := "ZDP § 6 odst. 3 (nepeněžní příjem v obvyklé ceně); § 6 odst. 9 písm. i) (osvobození do 3 500 Kč měsíčně jen v místě pracoviště mimo bydliště, nepoužito). Tax on reported remuneration does not certify monthly cash pay under Labour Code §119(1); neither housing nor a private dividend is a cash wage.",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
   -- Zákon 589/1992 Sb. § 5 odst. 2 písm. b), § 15a: zákonné odstupné nečerpá roční maximum pojistného.
   { key := "terminationPayment", who := .adult, name := "Daň z odstupného",
@@ -547,8 +547,23 @@ end CzGlobal.HouseholdConcepts
 namespace CzGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-private def withCarNotice (model : GlobalModel) : GlobalModel :=
+private def housingCashNotices (input : CanonGlobal) : List String := Id.run do
+  let year := natField input.raw "year" input.household.year
+  if input.entity != .household || !(year == 2025 || year == 2026) then return []
+  -- Labour Code §119(1), §111(2),(6); MPSV 286/2024 and 356/2025, point 1 (40 hours/week).
+  let monthly := (CzTax26.yearP (Int.ofNat year)).minWage
+  return (arr input.household.raw "adults").zipIdx.filterMap fun (adult, index) => Id.run do
+    if num adult "employerHousingValue" ≤ 0 then return none
+    let basis := s!"Labour Code §119(1), adult {index + 1}: for 12 fully worked months on a 40-hour week using the monthly minimum, at least {monthly} CZK per month must be paid in money."
+    let some paid := (adult.getObjValD "wages").getNat?.toOption
+      | return some (basis ++ " Cash wages were not supplied as a nonnegative whole-CZK amount; the tax calculation does not establish wage compliance.")
+    let difference := 12 * monthly - Int.ofNat paid
+    if difference ≤ 0 then return none
+    return some (basis ++ s!" If the reported wages of {paid} CZK are all qualifying cash pay, they fall {difference} CZK short of the sum of those monthly minima. No unpaid wages have been added to tax.")
+
+private def withPayrollNotices (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args input => model.unsupported args input ++
+      housingCashNotices input ++
       (if input.entity == .household && (arr input.household.raw "adults").any (fun adult => (carMonths? adult).isNone) then
         ["ZDP § 6 odst. 6: company car benefit requires a nonnegative price in CZK and 0–12 supplied months"] else []) ++
       (if input.entity == .household && (arr input.household.raw "adults").any (fun adult =>
@@ -562,7 +577,7 @@ private def withCarNotice (model : GlobalModel) : GlobalModel :=
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapDated rules25 rules26 disp25 disp26 d
-  { wrapped with base := withCarNotice wrapped.base, years := wrapped.years.map withCarNotice }
-def model (m : GlobalModel) : GlobalModel := withCarNotice (wrap rules25 disp25 m)
+  { wrapped with base := withPayrollNotices wrapped.base, years := wrapped.years.map withPayrollNotices }
+def model (m : GlobalModel) : GlobalModel := withPayrollNotices (wrap rules25 disp25 m)
 
 end CzGlobal.HouseholdConcepts

@@ -537,8 +537,10 @@ private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (i
       ("statute", toJson "Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1) og (2)")]
     if wages == 0 then
       let verified := verifiedOrdinary || flag adult "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
-      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson (if verified then
-        "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished"))]), verified)
+      let status := if verified then "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished"
+      let ceiling := if verified then [("pensionableWages", toJson wages),
+        ("ordinaryAnnualContributionCeiling", toJson (0 : Int))] else [] -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
+      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson status)] ++ ceiling), verified)
     else if verifiedOrdinary && minimumG > 0 && wages > 0 && 10 * wages <= 71 * minimumG then
       let exceeds := 100 * contribution > 7 * wages -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
       let status := if exceeds then "exceedsOrdinaryAnnualContributionLimit" else "withinOrdinaryAnnualContributionLimit"

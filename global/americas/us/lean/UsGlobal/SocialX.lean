@@ -28,10 +28,15 @@ def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j => Compare.Extra
 def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
   -- IRC 3121(b)(8)(A): ministry exclusion preserves covered job.
+  let cash := a.wages + x.tips + x.overtimePremium
+    + Compare.Extra.pos x.ministerHousingAllowance - Compare.Extra.ministerExcluded x
+  let se := (Compare.Extra.gi j "selfEmployment" 0) + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare)
+  -- IRC 402(b)(1), 83(a), 3121(a): employer DC with no plan compensation → FICA wages
+  let planInc := if x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0 then Compare.Extra.pos x.employerPlanContributions else 0
   if x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages a.wages x
     - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x) else
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
-    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law
+    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law + planInc
 
 /-- 26 U.S.C. §§ 3111(a), 3121(a)(1), 3306(b)(1); Cal. UIC § 930: per-employee wage ceilings use explicit worker count when `employees` is 0. -/
 def coEmpCount (g : CanonGlobal) : Nat :=

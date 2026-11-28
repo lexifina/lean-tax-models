@@ -127,6 +127,12 @@ def listedShareUnsupported (g : CanonGlobal) : List String :=
     ["listed-share sale outside the resident individual domestic taxable-account rule; special account, source or holder treatment not computed"]
   else []
 
+def disposalUnsupported (g : CanonGlobal) : List String :=
+  listedShareUnsupported g ++
+    (if g.entity == .household && g.household.capitalGains != 0 then -- CGI arts. 68-II, 70, 73-II-C-1°(a): the aggregate specifies neither the asset nor the proceeds.
+      ["household.capitalGains is not assessed separately; for gains not already itemised, provide a disposal with asset type, holder, proceeds and acquisition cost"]
+    else [])
+
 def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (assess : Canon → Out := MaTax.out) : Family :=
   { name := "1100 IR revenus fonciers, dividendes, profits fonciers", covers := [],
     run := fun _ g _ =>
@@ -156,7 +162,7 @@ def interestUnsupported (g : CanonGlobal) : List String :=
 
 def capitalUnsupported (g : CanonGlobal) : List String :=
   (if g.disposals.any (fun sale => sale.kind == .unlistedShares) then ["unlisted-share special regimes (art. 73-II-F) not modelled"] else [])
-  ++ listedShareUnsupported g
+  ++ disposalUnsupported g
   ++ interestUnsupported g
   ++ (if g.disposals.any (fun d => d.kind.isRealEstate && d.mainHome) then ["main-home exemption (art. 63-II) not applied"] else [])
 

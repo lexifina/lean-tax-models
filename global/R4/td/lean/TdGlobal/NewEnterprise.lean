@@ -155,16 +155,36 @@ private def payerEvents (year : Nat) (g : CanonGlobal) : List (String × PayerRu
   return g.household.adults.zipIdx.filterMap fun (adult, index) =>
     if adult.wages ≤ 0 then none else some (s!"adult {index+1}", checked (adults[index]?.getD .null) false)
 
+private def retirementPayerCharge (year : Nat) (entity : CanonGlobal) : List Charge := Id.run do
+  if entity.entity != .household then return []
+  let [beneficiary] := entity.household.adults | return []
+  let [person] := (arrField entity.household.raw "adults").toList | return []
+  if beneficiary.pension ≤ 0 || strField person "pensionKind" != "retirement" then return []
+  let facts := [person, entity.household.raw, entity.raw]
+  let values := fun key => facts.filterMap fun row => (row.getObjVal? key).toOption
+  let agrees := fun key value => (values key).all (· == value)
+  let confirms := fun key value => (values key).contains value && agrees key value
+  if !(confirms "payerType" (.str "private")) || !(confirms "payerExempt" (.bool false)) ||
+      !(agrees "payerCountry" (.str "TD")) || !(agrees "payrollCountry" (.str "TD")) ||
+      !(agrees "currency" (.str "XAF")) || !(agrees "pensionYear" (toJson year)) ||
+      !(agrees "pensionPaid" (.bool true)) || !(agrees "pensionGross" (.bool true)) ||
+      !(agrees "payerWhollySubsidised" (.bool false)) || !(agrees "multiplePayers" (.bool false)) then return []
+  -- CGI arts. 187–190 : pensions de retraite versées ; « 7,5 % du montant brut des sommes imposables ».
+  return [charge .payroll "Taxe forfaitaire due par les employeurs (7,5 %)" beneficiary.pension id
+    (fun amount => divR .down (750 * pos amount) BP) (event := "pension de retraite") (bearer := .employer)
+    (level := .central) (statute := "CGI arts. 187, 188, 189 1° et 190 : taxe à la charge du payeur sur la pension brute de retraite versée.")]
+
 private def payerFamily (year : Nat) (family : Family) : Family :=
   if family.name != TdGlobal.taxeForfaitaire.name then family else
     { family with run := fun args g previous =>
       let events := payerEvents year g
-      (family.run args g previous).filterMap fun entry =>
+      let wages := (family.run args g previous).filterMap fun entry =>
         match events.lookup entry.event with
         | some .unresolved => none
         | some .embassy | some .domesticService =>
           some { entry with relieved := 0, gross := 0, credit := 0, due := 0, statute := "CGI arts. 187–190, art. 188 I, 5° et 9° : ambassades étrangères ; gens de maison hors frais généraux des entreprises. Taxe forfaitaire de l’employeur uniquement." }
-        | _ => some entry }
+        | _ => some entry
+      wages ++ retirementPayerCharge year g }
 
 def attach (year : Nat) (model : GlobalModel) : GlobalModel :=
   { model with

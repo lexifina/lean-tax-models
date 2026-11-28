@@ -138,7 +138,11 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
            raw := raw }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  let route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g)
+  { m with route, families := m.families.map (wrapCit m) ++ [family m],
+           unsupported := fun args g => (if g.entity == .household && g.household.capitalGains > 0 then
+             RoTax.gainOwnershipWarning (route g) else []) ++ m.unsupported args g }
 
 -- base: RoGlobal.dated
 def before : DatedModel := RoGlobal.dated
