@@ -322,31 +322,37 @@ def hAfterBikFig (Y : Yr) (args : List String) (h : Json) : Json :=
   else (figStep Y args h1).1
 
 /-! ## Carer's Allowance (taxable, ITEPA 2003 ss. 660-661) -/
+/-- SSCBA 1992 s. 70(1)(b), SI 1976/409 reg. 8(1), (3): estimate the tax and contributions
+on employment and self-employment earnings only, not the liability on other income. -/
+def carerEarningsPit (Y : Yr) (args : List String) (h : Json) : Json :=
+  let earnings := mapAdults h (fun _ adult => setI adult "pension" 0)
+  Y.pit args (["interest", "dividends", "capitalGains", "rentalIncome"].foldl
+    (fun income field => setI income field 0) earnings)
+
 def carerPaid (Y : Yr) (pj : Json) (h : Json) (a : Json) (i : Nat) : Int :=
-  if !flag a "carersAllowanceClaim" then 0 else
   let p := person pj i
   let gross := (num a "wages" + num a "selfEmployment") * 100
-  let ded := (num p "liability" + pence p "class1" / 100 + pence p "class4" / 100) * 100
+  let ded := pence p "liability" + pence p "class1" + pence p "class4"
     + (if i == 0 then num h "pensionContributions" * 50 else 0)
-  let weekly := pos (gross - ded) / 52
-  if weekly ≤ Y.carerLimit then Y.carerWeek * 52 / 100 else 0
+  if pos (gross - ded) ≤ Y.carerLimit * 52 then Y.carerWeek * 52 / 100 else 0
+
+def carerAwards (Y : Yr) (args : List String) (h : Json) : List (Nat × Int) :=
+  let claimants := (arr h "adults").zipIdx.filter (fun (a, _) => flag a "carersAllowanceClaim")
+  if claimants.isEmpty then [] else
+  let earnedPit := carerEarningsPit Y args h
+  claimants.map (fun (a, i) => (i, carerPaid Y earnedPit h a i))
 
 def hAfterCarer (Y : Yr) (args : List String) (h : Json) : Json :=
-  let h2 := hAfterBikFig Y args h
-  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => flag a "carersAllowanceClaim")
-  if xs.isEmpty then h2 else
-  let pj := Y.pit args h
-  xs.foldl (fun acc (a, i) => addPension acc i (carerPaid Y pj h a i)) h2
+  (carerAwards Y args h).foldl (fun acc (i, amount) => addPension acc i amount) (hAfterBikFig Y args h)
 
 def carerCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
-  let xs := (adults g).zipIdx.filter (fun (a, _) => flag a "carersAllowanceClaim")
-  if xs.isEmpty then [] else
-  let pj := Y.pit args h
+  let awards := carerAwards Y args h
+  if awards.isEmpty then [] else
   let hBase := hAfterBikFig Y args h
-  let h' := xs.foldl (fun acc (a, i) => addPension acc i (carerPaid Y pj h a i)) hBase
+  let h' := awards.foldl (fun acc (i, amount) => addPension acc i amount) hBase
   [flatCharge .pit "Income tax on Carer's Allowance" (dIt Y.pit args hBase h')
-     (base := isum (xs.map (fun (a, i) => carerPaid Y pj h a i))) (statute := "ITEPA 2003 ss. 660-661 (taxable)")]
+     (base := isum (awards.map (·.2))) (statute := "ITEPA 2003 ss. 660-661 (taxable)")]
 
 /-! ## Pensions (FA 2004 Part 4) -/
 def penKeys : List String :=
@@ -436,7 +442,7 @@ def invCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 
 /-! ## Universal Credit, Tax-Free Childcare and funded hours (added to the PIT line's `benefits`) -/
 
-def ucMonthly (Y : Yr) (pj : Json) (h : Json) : Int :=
+def ucMonthly (Y : Yr) (pj : Json) (h : Json) (carerPence : Int) : Int :=
   let as := arr h "adults"
   let couple := as.length ≥ 2
   let young := as.all (fun a => num a "age" < 25)
@@ -453,7 +459,7 @@ def ucMonthly (Y : Yr) (pj : Json) (h : Json) : Int :=
   let earnNet := pos (earn - it pj - pence pj "employeeSocial" / 100 - num h "pensionContributions") * 100 / 12
   let wa := if n > 0 then (if housing > 0 then Y.waLow else Y.waHigh) else 0
   let unearned := isum (as.map (fun a => num a "pension")) * 100 / 12
-    + isum ((as.zipIdx).map (fun (a, i) => carerPaid Y pj h a i)) * 100 / 12
+    + carerPence / 12
   let cap := num h "ucCapital"
   let tariff := if cap > 6000 then ((cap - 6000 + 249) / 250) * 435 else 0
   if cap > 16000 then 0 else
@@ -480,11 +486,10 @@ def benefitKeys : List String := ["universalCreditClaim", "childCareExpenses", "
 def withBenefits (Y : Yr) (args : List String) (pj : Json) (h : Json) : Json :=
   let carer := (arr h "adults").zipIdx.any (fun (a, _) => flag a "carersAllowanceClaim")
   if !anyKey h benefitKeys && !carer then pj else
-  let uc := if flag h "universalCreditClaim" then ucMonthly Y pj h * 12 else 0
+  let ca := isum ((carerAwards Y args h).map (·.2)) * 100
+  let uc := if flag h "universalCreditClaim" then ucMonthly Y pj h ca * 12 else 0
   let (tfc, hrs) := if has h "childCareExpenses" || has h "childcareHourlyCost" then childcare Y pj h else (0, 0)
-  let ca := isum ((arr h "adults").zipIdx.map (fun (a, i) => carerPaid Y pj h a i)) * 100
   let add := uc + (tfc + hrs) * 100 + ca
-  let _ := args
   (pj.setObjVal! "benefits" (penceJson (pence pj "benefits" + add))).setObjVal! "benefitsAdded"
     (Json.mkObj [("universalCredit", penceJson uc), ("taxFreeChildcare", penceJson (tfc * 100)),
                  ("fundedChildcareHours", penceJson (hrs * 100)), ("carersAllowance", penceJson ca),

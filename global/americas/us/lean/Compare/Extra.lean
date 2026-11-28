@@ -184,6 +184,8 @@ structure HouseX where
   activityProfitYears : Int := 0
   activityHorses : Bool := false
   activityProfitMotive : Bool := false
+  -- 26 U.S.C. §§ 1402(a), 183(c)-(d): distinguish missing purpose from an explicit factual classification.
+  activityProfitMotiveKnown : Bool := false
   oilGasGross : Int := 0
   oilGasCosts : Int := 0
   oilGasIdc : Int := 0
@@ -278,6 +280,9 @@ def parseHouseX (j : Json) : HouseX :=
     activityGrossIncome := gi j "activityGrossIncome", activityExpenses := gi j "activityExpenses",
     activityProfitYears := gi j "activityProfitYears", activityHorses := gb j "activityHorses",
     activityProfitMotive := gb j "activityProfitMotive",
+    activityProfitMotiveKnown := (match j.getObjVal? "activityProfitMotive" with
+      | .ok (.bool _) => true
+      | _ => false),
     oilGasGross := gi j "oilGasGross", oilGasCosts := gi j "oilGasCosts", oilGasIdc := gi j "oilGasIdc",
     oilGasCostDepletion := gi j "oilGasCostDepletion", oilGasWorkingInterest := gb j "oilGasWorkingInterest",
     investmentInterestPaid := gi j "investmentInterestPaid",
@@ -487,8 +492,25 @@ def insuranceIncomeTaxable (h : HouseX) : Int :=
 
 /-- § 183(d): presumed engaged in for profit with a profit in 3 or more of 5 consecutive years (2 of 7 for horses);
 otherwise the facts (Reg. § 1.183-2(b)). -/
+-- Official 2024 Code (held), § 183(c)-(d): "any activity other than one with respect to which
+-- deductions are allowable ... under section 162 or ... section 212"; "unless the Secretary
+-- establishes to the contrary". An explicit purpose flag is the supplied factual determination.
+-- https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partVI-sec183.htm
+-- Held:, SHA256
+-- dee068fb535e00e0be64116a4f3ff24c79d626b95c961de6d9158134d6ffbfc0.
+-- Shared classification for 2025 and 2026; no indexed amount changes.
 def activityForProfit (h : HouseX) : Bool :=
-  h.activityProfitMotive || h.activityProfitYears ≥ (if h.activityHorses then 2 else 3)
+  if h.activityProfitMotiveKnown then h.activityProfitMotive
+  else h.activityProfitMotive || h.activityProfitYears ≥ (if h.activityHorses then 2 else 3)
+
+/-- 26 U.S.C. § 1402(a): "gross income derived by an individual from any trade or business
+carried on by such individual". Receipts alone do not establish that classification.
+Official 2024 Code, SHA256
+557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc842a800275;
+https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap2-sec1402.htm. -/
+def activityPurposeIncomplete (h : HouseX) : Bool :=
+  (h.activityGrossIncome != 0 || h.activityExpenses != 0) &&
+    !h.activityProfitMotiveKnown && !activityForProfit h
 
 /-- For profit: the net result is business income (Schedule C, loss allowed). Not for profit: the gross income is
 income and § 183(b) deductions are miscellaneous itemized deductions, disallowed by § 67(g). -/

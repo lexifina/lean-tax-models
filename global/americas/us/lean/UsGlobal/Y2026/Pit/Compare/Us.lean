@@ -456,6 +456,9 @@ def out (c : Canon) : Out :=
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])
       ++ (if c.adults.any employerPlanWithoutCompensation then
             ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: plan exception, correction, trust interest and vesting facts are not modelled (IRC 402(b),83). Pension distributions and portfolio gains are not current employer compensation."] else [])
+      -- 26 U.S.C. §§ 1402(a), 183(c)-(d): missing activity purpose leaves classification incomplete.
+      ++ (if Compare.Extra.activityPurposeIncomplete c.hx then
+            ["IRC 1402(a),183(c)-(d): activity purpose is incomplete; supply activityProfitMotive or qualifying profit history. Self-employment tax and business deductions cannot be determined from activity receipts alone."] else [])
       ++ (if c.hx.used then
             ["optional inputs: § 469 passive losses of partnerships and S corporations are not carried forward; § 469(i) modified AGI is AGI before the rental loss; the § 461(l) excess business loss limit, the § 613A(d) 65 % depletion limit, § 1(g) and the AMT treatment of unrecaptured § 1250 gain are not applied; Roth limits ignore compensation below the dollar limit"] else [])
   { id := c.id, country := "US", currency := "USD", incomeTax := r.incomeTax,
