@@ -79,7 +79,7 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : In
 /-- SC248(3)(1), OSMS26(1)(7),28(7)(1): legacy profile with declared retirement facts.
 Receipt activates the supported profile; SC207(1) age remains the OPV exemption test. -/
 def retirementRulesFor (c : Canon) (a : Adult) (enabled : Bool) : Bool :=
-  enabled || a.pension > 0 || strField c.raw "kzPensionEmployerCategory" "" == "retirementAge"
+  enabled || a.pension > 0 || TaxKernel.Global.strField c.raw "kzPensionEmployerCategory" "" == "retirementAge"
 
 def out (c : Canon) (retirementRules : Bool := false) : Out :=
   let large := c.childrenUnder 18 ≥ 4
