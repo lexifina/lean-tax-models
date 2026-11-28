@@ -47,15 +47,46 @@ def pensionContrib (c : Canon) : Int :=
 def annualWageTax (annual : Int) : Int :=
   12 * divR .halfUp (rate * monthlyWage annual) 10000
 
+/-- TC arts. 385(3)(1), 394 (2025): "не превышает сто миллионов сумов";
+"фактически произведенные и документально подтвержденные расходы".
+`annualDeclaration` records a valid election under art. 385(4), not mere filing.
+ZRU-1108 removes this category from 1 January 2026 (official art. 385 Uzbek text).
+Held official copies and SHA256: ownuz/law_2025.source.json, law_2026.source.json. -/
+def annualDeclarant (c : Canon) (i : Nat) : Bool :=
+  let a := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  let sales := intField a "businessRevenue" (-1)
+  c.year == 2025 && boolField a "registeredEntrepreneur" &&
+    boolField a "annualDeclaration" && boolField a "taxResident" true &&
+    sales >= 0 && sales <= 100000000 && intField a "documentedBusinessExpenses" (-1) >= 0
+
+/-- Household property amounts use the existing equal allocation between two adults. -/
+def propertyShare (c : Canon) (i : Nat) (x : Int) : Int :=
+  if c.adults.length <= 1 then pos x
+  else if i == 0 then half1 (pos x) else if i == 1 then half2 (pos x) else 0
+
 def out (c : Canon) : Out :=
-  let rows := c.adults.map fun a => let b := pos a.wages; (annualWageTax b, b)
-  let seRows := c.adults.map fun a => let b := pos a.selfEmployment; (sched.tax Rule.unitHalfUp b, b)
+  let rows := c.adults.zipIdx.map fun (a, i) =>
+    if annualDeclarant c i then
+      let raw := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+      -- TC arts. 370, 381, 394: "а также других доходов, указанных в статье 370";
+      -- ordinary annual aggregate at "12 процентов", before the pension-account credit.
+      let b := pos (pos a.wages + intField raw "businessRevenue" -
+        intField raw "documentedBusinessExpenses" + propertyShare c i c.rentalIncome +
+        propertyShare c i c.capitalGains)
+      (pct rate b, b)
+    else let b := pos a.wages; (annualWageTax b, b)
+  let seRows := c.adults.zipIdx.map fun (a, i) =>
+    let b := if annualDeclarant c i then 0 else pos a.selfEmployment
+    (sched.tax Rule.unitHalfUp b, b)
   let earnTax := sumInts (rows.map (·.1)) + sumInts (seRows.map (·.1))
   let otherInterest := (c.str? "interestSource") == some "other"
   let intTax := if otherInterest then pct divIntRate (pos c.interest) else 0
   let divTax := pct divIntRate (pos c.dividends)
-  let rentTax := pct rate (pos c.rentalIncome)
-  let cgTax := pct rate (pos c.capitalGains)
+  -- Art. 394: the declarant's property income is already included in the annual base.
+  let declaredProperty := fun x => sumInts (c.adults.zipIdx.map fun (_, i) =>
+    if annualDeclarant c i then propertyShare c i x else 0)
+  let rentTax := pct rate (pos c.rentalIncome - declaredProperty c.rentalIncome)
+  let cgTax := pct rate (pos c.capitalGains - declaredProperty c.capitalGains)
   Out.make c "UZ" "UZS" (earnTax + intTax + divTax + rentTax + cgTax) (employeeSocial := pensionContrib c)
     (detail := [Out.d "taxableIncome" (sumInts ((rows.map (·.2)) ++ (seRows.map (·.2)))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
