@@ -237,6 +237,16 @@ def adultInflationReceived2022 (c : Canon) (adult : Lean.Json) : Bool :=
     (adult.getObjValD "age").getInt?.toOption.any (· ≥ 18) &&
     adult.getObjValD "atAdultInflationSupplementReceivedIn2022" == Lean.Json.bool true
 
+/-- Klimabonusgesetz §§ 2, 3 Abs. 1, 4 Abs. 1, 6 Abs. 2: the adult's final award for
+2024, paid in 2024, in whole euros. The award establishes eligibility and category;
+no entitlement or address is inferred. Convert the documented amount to cents. -/
+def adultRegionalAward2024 (c : Canon) (adult : Lean.Json) : Int :=
+  if c.year != 2024 || c.raw.getObjValD "year" != Lean.toJson (2024 : Nat) ||
+      !(adult.getObjValD "age").getInt?.toOption.any (· ≥ 18) then 0 else
+  let amount := (adult.getObjValD "atAdultRegionalBonusPaidForAndIn2024").getInt?.toOption.getD 0
+  -- § 3(1) „Sockelbetrag in Höhe von 145 Euro“, „auf volle fünf Euro aufzurunden“; § 4(1) „0“, „33“, „66“, „100 Prozent des Sockelbetrags“.
+  if [145, 195, 245, 290].contains amount then 100 * amount else 0
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -247,6 +257,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       adultInflationReceipt2022 := !o.withholding && adultInflationReceived2022 c ((arrField c.raw "adults").toList.getD i Lean.Json.null),
+      adultRegionalAward2024 := if o.withholding then 0 else adultRegionalAward2024 c ((arrField c.raw "adults").toList.getD i Lean.Json.null),
       avAge63FullYear :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
         -- AlVG Art. I § 1(2)(e), APG § 4(2): all wage months follow the applicable birthday.
@@ -429,7 +440,8 @@ def household (c : Canon) (o : Opts) : HhResult :=
       let assessed := assessment.2.1
       AtTax.unconfirmedEmployeeAv c.year person.age person.avAge63FullYear person.avAge63BirthdayMonth
         assessed.sv.av assessed.svSZ.av),
-    benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat + climate2022Benefits c }
+    benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat + climate2022Benefits c +
+      sumInts ((arrField c.raw "adults").toList.map (adultRegionalAward2024 c)) }
 
 def toEur (cents : Int) : Int := divR .halfUp cents 100
 

@@ -541,10 +541,13 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- follows the certified wage service, not the business-profit amount.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
   -- Held official copy SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+  -- L29June1981art38§2/ONSS2026/3: «S = (W/H) x U», «P = (H/U) x R»;
+  -- separate pension income does not change the confirmed employment hours.
+  -- The 2026 confirmation uses its own dated tables; the 2025 flag is ignored.
   let halfTimeSingle26 := c.year == 2026 &&
     (c.bool? "bePayroll2026HalfTimeSingleWorkerConfirmed").getD false &&
     ads.length == 1 &&
-    ads.all (fun a => a.wages > 0 && a.pension == 0)
+    ads.all (fun a => a.wages > 0)
   -- ONSS 2026/3 «S = (W/H) x U», «P = (H/U) x R»; these flags
   -- certify exact service for twelve equal-pay months, with each dated
   -- 2026 work-bonus table applied to its own month. No hours are inferred.

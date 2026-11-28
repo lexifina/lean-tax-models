@@ -381,10 +381,16 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- month's dated table applies. This 2025 flag remains ignored in 2026.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
   -- SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+  -- L29June1981art38§2/ONSS2025/3: S and H/U are wage-service facts;
+  -- a separate pension, rent or notice occupation does not change them.
+  -- The single-worker dated employer confirmation carries the same stated
+  -- half-time, twelve equal-month ordinary employment facts.
   let halfTimeAll := c.year == 2025 && !oneThird &&
-    (c.bool? "beStructuralQ32025HalfTimeAllWorkersConfirmed").getD false &&
+    ((c.bool? "beStructuralQ32025HalfTimeAllWorkersConfirmed").getD false ||
+     (ads.length == 1 &&
+      (c.bool? "beStructural2025DatedHalfTimeSingleConfirmed").getD false)) &&
     ads.length > 0 && ads.length <= 2 &&
-    ads.all (fun a => a.wages > 0 && a.pension == 0)
+    ads.all (fun a => a.wages > 0)
   -- ONSS 2025/3 bonus à l'emploi: «> 3.271,48 | 0,00» and ordinary
   -- category-1 personal rate «13,07 %». This flag certifies a single
   -- ordinary full-time Q3 occupation only, equal pay in July-September,
