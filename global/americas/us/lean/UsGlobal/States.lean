@@ -357,7 +357,7 @@ def laCharges (g : CanonGlobal) : List Charge :=
     let taxable := pos (agi - laSingleDeduction g.year)
     [charge .pit "Louisiana resident single regular income tax" agi (fun _ => taxable)
       -- R.S.47:32(A),bothyears:"rate of three percent";2026IT540ESi line5:"Multiply Line4 by .03".
-      (fun b => bp b 300) (level := .state)
+      (fun b => divR .halfUp (b * 300) BP) (level := .state)
       (statute := s!"LouisianaR.S.47:32(A),293(9)(a),294(A)-(B),295(A);Act11(2024ThirdES)Sections2,6;2026LDRIT540ESi,page2:{g.year}full-yearresident single wage-only aged18-64,no otheradjustments,standarddeduction{laSingleDeduction g.year},3percentregular state gross component beforecredits;integerUSD interface rounding")]
 
 def laNotes (g : CanonGlobal) : List String :=
