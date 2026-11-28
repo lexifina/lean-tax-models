@@ -112,9 +112,8 @@ def legacyReceiptCompute (args : List String) (c : TaxKernel.Canon) : TaxKernel.
   { out with unsupported := out.unsupported ++ notes }
 
 def legacyReceiptMain (args : List String) : IO UInt32 :=
-  TaxKernel.worldMain
-    { PkTax.country with compute := legacyReceiptCompute [],
-      computeWith := legacyReceiptCompute } args
+  let receiptCountry := { PkTax.country with compute := legacyReceiptCompute [] }
+  TaxKernel.worldMain { receiptCountry with computeWith := legacyReceiptCompute } args
 
 def main (args : List String) : IO UInt32 := do
   let dm := datedParentAttributionCoverage (datedBusinessDisposalCoverage (PkGlobal.SourceOfFundsConcepts.dated (PkGlobal.HouseholdConcepts.dated (PkGlobal.CxeConcepts.wrapD PkGlobal.MF.dated))))
