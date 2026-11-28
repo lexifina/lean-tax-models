@@ -1429,6 +1429,23 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     let r := if boolField ui "newEmployer" && !transfer then 340 else intField ui "experienceRateBp" 340
     [charge .sscEmployer "California UI (employer, optional input)" (n * 7000) id (fun b => bp b r) (level := .state)
       (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
+  ++ (if !has c "seattleBo" then [] else
+    -- SMC §§ 5.45.050.C/F, 5.45.100.W, 5.55.040.D; Ord 127259 §§ 3-4, Ord 127267 § 1
+    let sb := c.getObjValD "seattleBo"
+    let cl := strField sb "classification"
+    let rev := pos (intField c "turnover") -- SMC § 5.45.100.W: "gross receipts"
+    let isRetail := cl == "retail"
+    let isServices := cl == "services"
+    if !(isRetail || isServices) then [] else
+    -- Ord 127259 § 3: through 2025 exempt if gross < $100,000; from 2026 deduction of $2,000,000
+    -- SMC 5.45.050.C (retail 0.00222 through 2025, 0.00342 from 2026); .F (services 0.00427 through 2025, 0.00658 from 2026)
+    let exempt2025 := y ≤ 2025 && decide (rev < 100000)
+    let base := if y ≥ 2026 then pos (rev - 2000000) else rev
+    -- Ord 127267 § 1: rates per 100,000 of gross receipts
+    let rate100k : Int := if isRetail then (if y ≥ 2026 then 342 else 222) else (if y ≥ 2026 then 658 else 427)
+    let tax := if exempt2025 then 0 else divR .down (base * rate100k) 100000
+    [flatCharge .other s!"Seattle B&O tax ({cl})" tax (level := .local)
+      (statute := s!"SMC §§5.45.050.{if isRetail then "C" else "F"},5.45.100.W,5.55.040.D;Ord127259§§3-4,Ord127267§1;Seattle,WA,municipal;{y};{if isRetail then "retail" else "services"} rate {rate100k}/100000 on{if y ≥ 2026 then " gross less $2,000,000 deduction" else " gross receipts"}{if y ≤ 2025 then "; exempt below $100,000" else ""}")])
 
 /-! ## Pennsylvania ordinary annual truck registration -/
 
