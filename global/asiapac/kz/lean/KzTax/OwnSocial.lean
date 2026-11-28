@@ -4,7 +4,9 @@ import TaxKernel.Global
 Held official versions, hashes, Russian quotes and condition map:,
 2026-11-28 pre-edit review of Social Code arts.243-245 and OSMS Law arts.14,26,28.
 Positive selfEmployment keeps the ordinary active IP/equal-month income convention.
-Chosen bases above the minimum and other regimes are unsupported, never inferred.
+Declared contribution income is read from the per-adult numeric fact
+`kzOwnMonthlyContributionIncome`; it is never inferred from accounting profit.
+Absent or invalid declared income and other regimes remain unsupported.
 -/
 namespace KzTax.OwnSocial
 open TaxKernel TaxKernel.Global Lean
@@ -29,16 +31,44 @@ def medical (a : Adult) (j : Json) : Int :=
     months j * divR .halfUp (500 * (14 * mzp / 10)) BP
   else 0
 
-/-- Social Code art.244(1): “5 процентов”; art.245(2): below the minimum,
-“уплачивают социальные отчисления в свою пользу с минимального размера”.
-Only the determined minimum band is computed; chosen bases above it are not inferred. -/
+/-- Social Code arts.245(2),249(1)(2): “определяемый им самостоятельно”,
+“но не более дохода, определяемого для целей налогообложения”.
+An explicit declaration of one MZP below actual MZP income is the optional minimum election:
+“они вправе уплачивать ... с 1-кратного размера минимальной заработной платы”. -/
+def chosenMonthly? (a : Adult) (j : Json) : Option Int :=
+  let declared := intField j "kzOwnMonthlyContributionIncome" (-1)
+  if !ordinary a j || declared <= 0 then none else
+  if declared * months j <= a.selfEmployment ||
+      (a.selfEmployment < months j * mzp && declared == mzp) then some declared
+  else none
+
+def pensionBase? (a : Adult) (j : Json) : Option Int :=
+  (chosenMonthly? a j).map fun declared => months j * min declared (50 * mzp)
+
+/-- Social Code art.249(1)(2), both keys: “10 процентов” / “десяти процентов”.
+Art.248(3) explicit statutory exemption; aggregate monthly basis-point amounts before annual whole-KZT rounding. -/
+def pension (a : Adult) (j : Json) : Int :=
+  if boolField j "kzOwnPensionExempt" then 0 else
+  match pensionBase? a j with
+  | none => 0
+  | some annualBase => divR .halfUp (1000 * annualBase) BP
+
+def fundBase? (a : Adult) (j : Json) : Option Int :=
+  if !ordinary a j then none else
+  if a.selfEmployment <= months j * mzp then some (months j * mzp) else
+  (chosenMonthly? a j).map fun declared => months j * min (max declared mzp) (7 * mzp)
+
+/-- Social Code art.244(1): “5 процентов”; art.245(2): “равная доходу,
+определяемому для перечисления обязательных пенсионных взносов в свою пользу”,
+monthly minimum one MZP and ceiling seven MZP. -/
 def fund (a : Adult) (j : Json) : Int :=
-  if ordinary a j && !boolField j "kzOwnSocialInsuranceExempt" &&
-      a.selfEmployment <= months j * mzp then
-    months j * divR .halfUp (500 * mzp) BP
-  else 0
+  if boolField j "kzOwnSocialInsuranceExempt" then 0 else
+  match fundBase? a j with
+  | none => 0
+  | some annualBase => divR .halfUp (500 * annualBase) BP
 
 def medicalFor (c : Canon) (a : Adult) (i : Nat) : Int := medical a (adultRaw c i)
+def pensionFor (c : Canon) (a : Adult) (i : Nat) : Int := pension a (adultRaw c i)
 
 def notes (c : Canon) : List String :=
   c.adults.zipIdx.flatMap fun (a, i) =>
@@ -47,9 +77,12 @@ def notes (c : Canon) : List String :=
     if !ordinary a j then
       [s!"adult {i + 1}: own social payments unsupported outside ordinary active IP, age 18-60, no pension, 1-12 equal-income months; inactive-person and other-regime payments are not substituted"]
     else
-      [s!"adult {i + 1}: selfEmployment is ordinary registered active IP income over {months j} equal months; statutory exemptions must be stated; chosen OPV base is not inferred"] ++
-      (if a.selfEmployment > months j * mzp && !boolField j "kzOwnSocialInsuranceExempt" then
-        [s!"adult {i + 1}: Social Code art.245(2) own Social Fund contribution above the minimum band requires the independently chosen contribution income"]
+      [s!"adult {i + 1}: selfEmployment is ordinary registered active IP income over {months j} equal months; statutory exemptions must be stated; contribution income is independently declared"] ++
+      (if (chosenMonthly? a j).isNone && !boolField j "kzOwnPensionExempt" then
+        [s!"adult {i + 1}: Social Code art.249(1)(2) own pension contribution requires a positive valid kzOwnMonthlyContributionIncome; no base is inferred from profit"]
+       else []) ++
+      (if a.selfEmployment > months j * mzp && (fundBase? a j).isNone && !boolField j "kzOwnSocialInsuranceExempt" then
+        [s!"adult {i + 1}: Social Code art.245(2) own Social Fund contribution above the minimum band requires valid independently declared contribution income"]
        else [])
 
 def charges (g : CanonGlobal) : List Charge :=
@@ -58,11 +91,18 @@ def charges (g : CanonGlobal) : List Charge :=
     let j := adultRaw g.household i
     let med := medical a j
     let soc := fund a j
+    let opv := pension a j
+    (if opv > 0 then
+      [charge .sscEmployee "ОПВ (own account)" a.selfEmployment
+        (fun _ => (pensionBase? a j).getD 0) (fun _ => opv) (event := s!"adult {i + 1}")
+        (level := .social) (bearer := .entity)
+        (statute := "Social Code arts.248(3),(4)(1),249(1)(2); 2025/2026 ordinary IP 10% of declared income, 50-MZP monthly cap; minimum MZP election below minimum income is optional")]
+     else []) ++
     (if soc > 0 then
       [charge .sscSelf "Социальные отчисления (own account)" a.selfEmployment
-        (fun _ => months j * mzp) (fun _ => soc) (event := s!"adult {i + 1}")
+        (fun _ => (fundBase? a j).getD 0) (fun _ => soc) (event := s!"adult {i + 1}")
         (level := .social) (bearer := .entity)
-        (statute := "Social Code arts.243(2),244(1),245(2); 2025/2026 5 %, ordinary IP positive income at/below 85,000 KZT/month minimum; national budget 2025 art.9(1),2026 art.7(1)")]
+        (statute := "Social Code arts.243(2),244(1),245(2); 2025/2026 5 %, ordinary IP declared income with 1-7 MZP monthly bounds, MZP85,000; national budget 2025 art.9(1),2026 art.7(1)")]
      else []) ++
     (if med > 0 then
       [charge .sscSelf "ОСМС (own account)" a.selfEmployment

@@ -72,7 +72,7 @@ def householdSocialFundBase26 (annualWage : Int) : Int :=
   KzGlobal.Social.companyAnnualBase (pos (monthly - opvMonthly)) 85000 595000 1
 
 def fam26 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf],
+  { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf, .sscEmployee],
     run := fun _ g _ => if g.entity == .company then companyContributions26 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase26 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2026 5 %, monthly OPV-reduced base, 1-7 MZP/month"))

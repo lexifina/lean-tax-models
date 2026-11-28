@@ -10,7 +10,7 @@ import EsGlobal.CxxConcepts
 | adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; a single adult supplies both `art93GeneralTaxableIncome` and `art93SavingsTaxableIncome` for a return with income other than wages |
 | adult `taxResident: false` plus `esIrnrGrossRentPensionConfirmed: true` | TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): one non-EU/EEA nonresident without a permanent establishment, treaty relief or domestic exemption; `rentalIncome` and the adult's `pension` are gross Spanish rent and the gross annual amount of one qualifying Spanish pension, with no other income |
 | adult `esIrnrSpanishPensionConfirmed` with `taxResident: false` | One gross annual taxable Spanish pension without PE or treaty relief. `esIrnrOrdinarySpanishWages24Confirmed` declares ordinary gross Spanish-source wages of that non-EU/EEA recipient subject to the general rate; `esIrnrSpanishDepositTreatment` attributes all household interest to that recipient as `nonresidentAccount14f` (qualifying nonresident account paid by Banco de España or a registered entity, not to a Spanish PE) or `ordinaryTaxable` (taxable Spanish deposit with no exemption or treaty reduction). An expressly nonresident spouse with no income may be present. |
-| adult `esIrnrSpanishServiceBase24` | Net Spanish service base under TRLIRNR art. 24.2, without PE or treaty relief; must equal `selfEmployment`. Under art. 25.1(a), `esIrnrResidenceOutsideEuEea: true` can confirm the ordinary-rate residence class when the specific country is not supplied. |
+| adult `esIrnrSpanishServiceBase24` | Net Spanish service base under TRLIRNR art. 24.2, without PE or treaty relief; must equal `selfEmployment`. Under art. 25.1(a), `esIrnrResidenceOutsideEuEea: true` can declare the residence class for this service base or for confirmed ordinary Spanish wages; it does not establish the source of either receipt. |
 | disposals[] fundTransfer plus qualifies_under_art94_1a | LIRPF art. 94.1(a): explicit assertion that all applicable transfer conditions are met |
 | company line `entityKind` "fund" (`shareholders`) / "reit" (`undistributedProfit`) | LIS art. 29.4 a) (1 % for SICAVs and funds with at least 100 shareholders); Ley 11/2009 arts. 8-9 (SOCIMI: 0 %, 15 % on undistributed profits, Ley 11/2021) |
 
@@ -163,7 +163,11 @@ private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
   let adults := adultsOf g
   let ([adult], others) := adults.partition (fun adult => irnrSpanishPensionSignal adult || has adult "esIrnrSpanishServiceBase24") | none
   let identityKeys := ["id", "age", "residenceCountry", "taxResident"]
-  let serviceResidenceKey := "esIrnrResidenceOutsideEuEea"
+  let residenceClassKey := "esIrnrResidenceOutsideEuEea"
+  let residence := (strField adult "residenceCountry").toUpper
+  let ordinaryWages := boolField adult "esIrnrOrdinarySpanishWages24Confirmed"
+  let wageResidenceClass := boolField adult residenceClassKey && ordinaryWages && ESTax.centsField adult "wages" > 0 &&
+    (!has adult "residenceCountry" || residence != "") && onlyHouseholdReceiptFields g
   if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty ||
       !g.incomes.isEmpty || !g.disposals.isEmpty || !g.transfers.isEmpty || !g.assets.isEmpty ||
       !declaredNonresident adult || adults.length > 2 ||
@@ -171,7 +175,7 @@ private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
       !onlyReceiptFields adult (identityKeys ++ ["pension", "wages", "esIrnrSpanishPensionConfirmed",
         "esIrnrOrdinarySpanishWages24Confirmed", "esIrnrSpanishDepositTreatment", "selfEmployment", "esIrnrSpanishServiceBase24",
         "inboundRegimeElected", "impatriateRegime", "art93EligibilityConfirmed"] ++
-        (if has adult "esIrnrSpanishServiceBase24" then [serviceResidenceKey] else [])) || -- LIRPF art. 93.1: a claimed election cannot override established nonresidence.
+        (if has adult "esIrnrSpanishServiceBase24" || wageResidenceClass then [residenceClassKey] else [])) || -- TRLIRNR arts. 13.1(c), 25.1(a): «Con carácter general el 24 por 100» for confirmed ordinary Spanish wages as for services.
       others.any (fun spouse => !declaredNonresident spouse || !onlyReceiptFields spouse identityKeys) then none else
   let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   let activity ← if has adult "selfEmployment" then ESTax.optionalCentsField adult "selfEmployment" else some 0
@@ -179,13 +183,12 @@ private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
   let wages ← if has adult "wages" then ESTax.optionalCentsField adult "wages" else some 0
   let interest ← if has household "interest" then ESTax.optionalCentsField household "interest" else some 0
   let treatment := strField adult "esIrnrSpanishDepositTreatment"
-  let residence := (strField adult "residenceCountry").toUpper
   let alternativeRate := (EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence
-  let outsideDeclared := !has adult "residenceCountry" && boolField adult serviceResidenceKey && onlyHouseholdReceiptFields g
+  let outsideDeclared := !has adult "residenceCountry" && boolField adult residenceClassKey && onlyHouseholdReceiptFields g
   if (pension == 0 && service == 0) || pension < 0 || (pension > 0 && !irnrSpanishPensionSignal adult) ||
       activity != service || (has adult "esIrnrSpanishServiceBase24" && (service <= 0 || alternativeRate || (residence == "" && !outsideDeclared))) || -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100»; EU/EEA alternative checked first.
       wages < 0 || interest < 0 || residence == "ES" ||
-      (wages > 0 && (!boolField adult "esIrnrOrdinarySpanishWages24Confirmed" || alternativeRate)) ||
+      (wages > 0 && (!ordinaryWages || alternativeRate)) ||
       (interest > 0 && !(treatment == "nonresidentAccount14f" || (treatment == "ordinaryTaxable" && !alternativeRate))) then none
   else some [wages, pension, if treatment == "ordinaryTaxable" then interest else 0,
     if treatment == "nonresidentAccount14f" then interest else 0, service] -- TRLIRNR arts. 14.1(f), 15.1, 24.2: separately declared Spanish service accrual, without PE or treaty relief, net only of eligible costs.

@@ -490,7 +490,11 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       let q3Special := q3Only || serviceNum > 0 || declaredHighReference2025 g ||
         (!(highBaseCeilingQ3 g) &&
          !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
-         (q3SingleHalf || (g.household.adults.length == 2 && q3NestedHalf) ||
+         -- ONSS2025/3 ordinary category1 19.88% + 5.12%, rounded
+         -- each quarter: apply the same one/two-worker half-time profile
+         -- here as in RD16May2003 arts.2-3 structural relief above.
+         (q3SingleHalf ||
+          ((g.household.adults.length == 1 || g.household.adults.length == 2) && q3NestedHalf) ||
           ((g.household.adults.length == 1 || g.household.adults.length == 2) &&
            q3NestedThird && q3Pay > 327148 && 3 * q3Pay >= 1123389)))
       let q3GrossCents := (if q3Only then 1 else 4) *

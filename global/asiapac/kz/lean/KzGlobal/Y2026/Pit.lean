@@ -20,20 +20,21 @@ def basicYear : Int := min (12 * 30 * mrp) (360 * mrp)
 /-- art. 363 (3): dividends 5 % to 230 000 MRP, 15 % above. -/
 def divSched : Schedule := Schedule.ofList [(0, 500), (230000 * mrp, 1500)]
 
-def adultRow (a : Adult) (ownMedical : Int := 0) : Int × Int × Int :=
+def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) : Int × Int × Int :=
   let w := pos a.wages
   let opv := KzTax.pct KzTax.opvRate (min w KzTax.opvCapYear)
   let vosms := KzTax.pct KzTax.vosmsRate (min w KzTax.vosmsCapYear)
   -- TC2026 art.439(1): employee income minus art.400 exclusions and art.401 deductions;
   -- the former TC2017 art.356(1-1) 90 % employee-income reduction is absent.
-  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - basicYear)
+  -- TC2025arts401(2)(2),402(1): own OPV is a self-assessed social-payment deduction.
+  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - ownPension - basicYear)
   -- TC2025 art.441: employee PIT uses “нарастающим итогом с 1 января календарного года”
   -- minus prior periods' computed PIT. The final annual cumulative amount retains annual rounding.
   (sched.tax Rule.unitHalfUp base, opv + vosms, base)
 
 def out26 (c : Canon) : Out :=
   let large := c.childrenUnder 18 ≥ 4
-  let rows := c.adults.zipIdx.map fun (a, i) => adultRow a (KzTax.OwnSocial.medicalFor c a i)
+  let rows := c.adults.zipIdx.map fun (a, i) => adultRow a (KzTax.OwnSocial.medicalFor c a i) (KzTax.OwnSocial.pensionFor c a i)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let divTax := divSched.tax Rule.unitHalfUp (pos c.dividends)

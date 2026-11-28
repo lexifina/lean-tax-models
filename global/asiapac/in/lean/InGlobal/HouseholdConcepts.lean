@@ -492,7 +492,16 @@ def inRules (y26 : Bool) : List Rule := [
       "Income-tax Act, 2025 s. 17 (1) (c); Income-tax Rules, 2026 rule 15 (3) (a), Table II Sl. No. (1) (c) (i) (from 1 April 2026: ₹ 5,000 a month up to 1.6 litres or electric vehicle, ₹ 7,000 above)",
     taxable := fun a _ =>
       if y26 then
-        if str a "carFuelType" == "electric" || num a "companyCarEngineCc" ≤ 1600 then 60000 else 84000
+        -- Act2025 s17(1)(c); Rules2026 r15(3)(a), TableII1(c)(i):
+        -- "value of perquisite by way of use of motor car to an employee by an employer".
+        -- This input represents an absent car by a nonpositive list price; field presence
+        -- alone is not provision or use of a vehicle. Positive price activates valuation,
+        -- whose amount still depends on engine/fuel, not on the purchase price.
+        -- G.S.R.198(E),20March2026,effective1April2026,official PDF pp10-11:
+        -- https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-03/En-Notified-IT-Rules-2026-20-03-2026.pdf
+        -- SHA25630bc85bf9d3ff23f378d5ddd2ca1d2e3d223134471fc8163aa5e2feecacb7e51.
+        if num a "companyCarListPrice" ≤ 0 then 0
+        else if str a "carFuelType" == "electric" || num a "companyCarEngineCc" ≤ 1600 then 60000 else 84000
       else
         if num a "companyCarEngineCc" > 1600 then 28800 else 21600,
     acts := [.add "wages" .pit] },

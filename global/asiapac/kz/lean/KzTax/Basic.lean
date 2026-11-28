@@ -53,7 +53,7 @@ Art. 342(1) gives the deductions to the individual ("Физическое лиц
 So the 14 MRP a month (art. 346(1)(1), at most 168 MRP) is set once against the person's wages and IP income together,
 in the order of art. 342(5) (OPV, VOSMS, standard, large family). Before, the first tenge of wages brought the whole
 660 576 and a person with IP income only got none. -/
-def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) : Int × Int × Int :=
+def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : Int := 0) : Int × Int × Int :=
   let w := pos a.wages
   let opv := pct opvRate (min w opvCapYear)
   let vosms := pct vosmsRate (min w vosmsCapYear)
@@ -63,7 +63,8 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) : Int × Int × 
   -- Existing annual salary convention: twelve equal months; entrepreneur income is separate.
   let wageBase := pos (w - opv - vosms - ownMedical - stdYear - lf)
   let wageReduction := if w > 0 && w <= 12 * 25 * mrp then pct 9000 wageBase else 0
-  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - stdYear - lf - wageReduction)
+  -- TC2017art.342(1)(1),(2)(2): self-assessed OPV deduction when not applied at the agent.
+  let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - ownPension - stdYear - lf - wageReduction)
   -- TC2017 arts.353(1),357(1): “налоговым периодом ... является календарный месяц”.
   -- Apply the existing whole-tenge rounding per source-tax period, then sum twelve equal months.
   -- Self-assessed entrepreneur income retains its annual computation.
@@ -74,7 +75,7 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) : Int × Int × 
 
 def out (c : Canon) : Out :=
   let large := c.childrenUnder 18 ≥ 4
-  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i)
+  let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i) (OwnSocial.pensionFor c a i)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
   let divTax := pct rate (pos (c.dividends - divExempt))

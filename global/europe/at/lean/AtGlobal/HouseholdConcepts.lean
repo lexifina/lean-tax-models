@@ -139,9 +139,12 @@ def sumOf (cs : List Charge) (o : Oecd) (b : Bearer) (l : Level) : Int :=
 
 def pitOf (cs : List Charge) : Int := isum ((cs.filter (fun c => c.oecd == .pit)).map (·.due))
 
+private def employerComponent (heading : Oecd) : Bool :=
+  heading == .sscEmployer || heading == .payroll -- ASVG § 51; FLAG § 41 and KommStG § 9 are separate employer charges.
+
 private def employerComponentChanges (before after : List Charge) (reason : String) : List Charge :=
-  let key := fun (row : Charge) => (row.tax, row.event, row.bearer, row.level, row.statute)
-  let employers := fun (rows : List Charge) => rows.filter (fun row => row.oecd == .sscEmployer)
+  let key := fun (row : Charge) => (row.oecd, row.tax, row.event, row.bearer, row.level, row.statute)
+  let employers := fun (rows : List Charge) => rows.filter (fun row => employerComponent row.oecd)
   let oldRows := employers before
   let newRows := employers after
   ((newRows ++ oldRows).eraseDupsBy (fun left right => key left == key right)).filterMap fun row =>
@@ -162,7 +165,7 @@ def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Head
   let a := (chargesOf m args g').filter hd.sel
   let b := (chargesOf m args g).filter hd.sel
   let keys := ((a ++ b).map (fun c => (c.oecd, c.bearer, c.level))).eraseDups
-  let grouped := (keys.filter (fun key => !itemizeEmployer || key.1 != .sscEmployer)).filterMap fun (o, br, lv) =>
+  let grouped := (keys.filter (fun key => !itemizeEmployer || !(employerComponent key.1))).filterMap fun (o, br, lv) =>
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
   grouped ++ (if itemizeEmployer then employerComponentChanges b a statute else [])

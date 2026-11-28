@@ -677,8 +677,29 @@ def separateCompensationScope (args : List String) (g : CanonGlobal) : Bool :=
     plainCompensationPeople persons true && persons.all (fun person => num person "terminationPayment" >= 0) &&
     simpleSeparateTerm args (withHh g stripped)
 
+def ordinarySeparateAssessment (year : Int) (args : List String) (home : Json) : Option (Json × Int) := do
+  guard ((year == 2025 || year == 2026) && (!flag home "married" || args.contains "--separate"))
+  guard (!(args.contains "--gettsim-compat" || args.contains "--g-tariff"))
+  let .obj fields := home | none
+  guard (fields.toList.all fun (key, value) => ["id", "year", "married", "adults", "dividends", "interest"].contains key ||
+    value == .null || value == toJson (0 : Int) || value == .bool false || value == .arr #[])
+  let persons := arr home "adults"
+  guard (persons.length == 2 && plainCompensationPeople persons true && num home "dividends" ≥ 0 && num home "interest" ≥ 0)
+  guard (persons.all fun person => 18 ≤ num person "age" && num person "age" < 65 && num person "selfEmployment" == 0 &&
+    num person "pension" == 0 && num person "terminationPayment" ≥ 0 && !flag person "terminationPaymentQualifiesForRelief")
+  let gross := (persons.map (fun person => num person "terminationPayment")).sum
+  guard (gross > 0)
+  -- EStG §§19,24 Nr.1(a),32a,32d: assess compensation on its recipient, preserving each owner's capital and election.
+  return (home.setObjVal! "adults" (.arr (persons.map fun person =>
+    setI person "deOrdinaryTerminationIncome" (num person "terminationPayment")).toArray), gross)
+
 def separateCompensation (m : GlobalModel) (args : List String) (g : CanonGlobal) (r : Rule) : Option (List Charge) :=
-  if r.key != "terminationPayment" || !separateCompensationScope args g then none else
+  if r.key != "terminationPayment" then none else
+  if let some (assessed, gross) := if g.incomes.isEmpty && g.disposals.isEmpty then
+      ordinarySeparateAssessment g.year args (hhJ g) else none then
+    some (delta m args g (withHh g assessed) .pit "Entlassungsentschädigung ohne Tarifermäßigung"
+      "EStG §§9a,19,20,24 Nr.1(a),32a,32d: Einzelveranlagung" gross)
+  else if !separateCompensationScope args g then none else
   let home := hhJ g
   some ((arr home "adults").flatMap fun person =>
     let amount := num person r.key

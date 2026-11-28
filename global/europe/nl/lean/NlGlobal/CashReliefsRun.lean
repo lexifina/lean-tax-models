@@ -20,6 +20,40 @@ def assessmentStatusLine (line : String) : String :=
     let out := j.setObjVal! "assessmentStatus" (Json.str "incomplete")
     (out.setObjVal! "uncomputedInputs" (pit.getObjValD "uncomputedInputs")).compress
 
+/-- Wet IB3.112(1)-(3),3.120(1)(a), national Netherlands,2025/2026:
+"De eigenwoningwaarde is de volgens hoofdstuk IV van de Wet waardering
+onroerende zaken ... vastgestelde waarde ... voor het kalenderjaar".
+A positive eligible mortgage-interest input needs the household home's annual
+valuation before the assessment is complete. Explicit ineligible debt stays
+outside that deduction. Preserve supplied zero and the existing value fallback;
+this reports missing facts without changing the computed partial tax amounts.
+Official dated articles, URLs and hashes: ownnlb/X4851787e_law.json. -/
+def homeValuationCoverage (input output : String) : String :=
+  match Json.parse input, Json.parse output with
+  | .ok j, .ok out => match parseGlobal j with
+    | .error _ => output
+    | .ok g =>
+      if g.entity != .household || (g.year != 2025 && g.year != 2026) then output else
+      let h := j.getObjValD "household"
+      let interest := if (h.getObjVal? "ownHomeMortgageInterest").isOk then
+          intField h "ownHomeMortgageInterest" else intField h "homeLoanInterest"
+      let qualifies := !(h.getObjVal? "ownHomeDebtQualifies").isOk ||
+        boolField h "ownHomeDebtQualifies"
+      if interest <= 0 || !qualifies then output else
+      let home := (g.assets.zip (arrField j "assets").toList).find?
+        (fun a => a.1.kind == .home)
+      let valued := home.any fun (a, raw) =>
+        a.person < g.household.adults.length &&
+        (NLTax.DirectorProfile.number raw "assessed" || NLTax.DirectorProfile.number raw "value")
+      if valued then output else
+      let missing := (arrField out "uncomputedInputs").toList ++ [Json.str "assets.home.assessed"]
+      let pit := ((out.getObjValD "pit").setObjVal! "assessmentStatus" (Json.str "incomplete")).setObjVal!
+        "uncomputedInputs" (toJson missing)
+      ((((out.setObjVal! "pit" pit).setObjVal! "assessmentStatus" (Json.str "incomplete")).setObjVal!
+        "uncomputedInputs" (toJson missing)).setObjVal! "unsupported"
+        (toJson ((arrField out "unsupported").toList ++ [Json.str "WetIB3.112/3.120: eligible home mortgage interest needs the household home's assessed annual value or supported value input; the displayed tax is partial until that valuation is supplied."]))).compress
+  | _, _ => output
+
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)
     (h o : IO.FS.Stream) : IO Unit := do
   let line <- h.getLine
@@ -29,8 +63,8 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
     (RecognizedPay.normalizeLine (DividendAccounting.normalizeLine (line.trimAscii.toString)))
   if !t.isEmpty then
     let selected := CashReliefs.select dm lawDate t
-    o.putStrLn (NLTax.DirectorProfile.coverage t
-      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t)))
+    o.putStrLn (homeValuationCoverage t (NLTax.DirectorProfile.coverage t
+      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t))))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

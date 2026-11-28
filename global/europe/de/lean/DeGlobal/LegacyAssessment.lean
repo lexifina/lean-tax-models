@@ -56,7 +56,10 @@ private def annualAssessment (args : List String) (j : Json) : Json :=
     | _ => j
     else j
   let opts := deOpts effective
-  let (j, net) := if opts.g || opts.gTariff then (j, 0) else isolatedTermination year j
+  let (j, net) := if opts.g || opts.gTariff then (j, 0) else
+    match HouseholdConcepts.ordinarySeparateAssessment year effective j with
+    | some (assessed, _) => (assessed, 0)
+    | none => isolatedTermination year j
   if year == 2026 then DeTax26R.runHousehold { Y2026.opts26 opts with soleCompensationNetC := net } j
   else _root_.runHousehold { opts with soleCompensationNetC := net } j
 
