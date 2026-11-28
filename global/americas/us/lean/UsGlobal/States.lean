@@ -718,9 +718,10 @@ def dcTitleRate (weight cityMpg : Int) (electric : Bool) : Int :=
     else if cityMpg <= 30 then 310 else if cityMpg <= 39 then 220 else 150
   first + (if weight <= 3499 then 0 else if weight <= 4999 then 100 else 200)
 
+-- Code50-2201.03(j)(1): a possible purchase triggers a notice; title issuance must be explicit to price it.
 def dcTitleCandidate (j : Json) : Bool :=
   strField j "kind" == "vehicle" && strField j "region" == "DC"
-    && boolField j "dcTitleIssued" true
+    && j.getObjValD "dcTitleIssued" != Json.bool false
 
 /-- Code50-2201.03(j)(1)-(2): tax at title issuance on determined fair-market
 value. The fixture's assessed is stipulated FMV; fairMarketValue also accepted.
@@ -736,8 +737,13 @@ def dcTitleKnown (j : Json) (year : Nat) : Bool :=
     && intField j "unladenWeightLb" > 0
     && ["gasoline", "diesel", "hybrid", "electric"].contains fuel
     && (fuel == "electric" || intField j "cityMpg" > 0)
-    && ["", "car", "passenger"].contains (strField j "vehicleKind")
-    && !boolField j "dcEitcClaimedAndReceived"
+    -- Code50-2201.03(j)(1),(1A)(G),(3), both2025/2026: issuance, ordinary sale,
+    -- passenger class, EITC exclusion and exemption determination are supplied facts.
+    && j.getObjValD "dcTitleIssued" == Json.bool true
+    && j.getObjValD "dcTitleOrdinarySale" == Json.bool true
+    && ["car", "passenger"].contains (strField j "vehicleKind")
+    && j.getObjValD "dcEitcClaimedAndReceived" == Json.bool false
+    && ([Json.bool false, Json.bool true].contains (j.getObjValD "dcTitleExempt"))
 
 def dcTitleF : Family :=
   { name := "5121 District of Columbia vehicle titling excise", covers := [.excise],
@@ -755,7 +761,7 @@ def dcTitleF : Family :=
 def dcTitleNotes (g : CanonGlobal) : List String :=
   when ((arr (g.raw.getObjValD "purchases")).any (fun j =>
       dcTitleCandidate j && !dcTitleKnown j g.year))
-    "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
+    "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
 
 def families : List Family := [stateF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
