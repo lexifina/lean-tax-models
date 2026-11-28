@@ -57,16 +57,18 @@ def officeEmployerCharges (eligible : Bool) (w professional carry : Int) (ev : S
       (fun _ => divR .down (carry + (it + ims) * professional) 1000000)
       (event := ev) (level := .social) (bearer := .employer) (statute := statute)]
 
-def employerFloorGroup (g : CanonGlobal) (adultIndex : Option Nat) : Nat :=
+def employerFloorCents (g : CanonGlobal) (adultIndex : Option Nat) (byGroup : Nat → Int) (ordinaryMinimum : Int) : Int :=
   let rootFull := (g.raw.getObjValAs? Bool "esFullYearFullTime").toOption.getD false
   let rootGroup := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
   match adultIndex with
-  | none => if rootFull then rootGroup else 0
+  | none => if rootFull then byGroup rootGroup else 0
   | some index =>
     let adult := (arrField g.household.raw "adults").toList.getD index Lean.Json.null
     let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD rootFull
     let group := (adult.getObjValAs? Nat "contributionGroup").toOption.getD rootGroup
-    if full then group else 0
+    if !full then 0 else if (adult.getObjValAs? Bool "esFullYearFullTime").toOption == some true then
+      max ordinaryMinimum (byGroup group) -- PJC/178/2025 and PJC/297/2026 arts. 2–3: an individual full-year worker has a lower bound before the occupation is known.
+    else byGroup group
 
 def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Bearer)
     (parts : List (String × Int × String)) : List Charge × Int := Id.run do
@@ -82,10 +84,11 @@ def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Beare
 
 def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
     (adultIndex : Option Nat := none) : List Charge :=
-  let floor := commonFloorCents (employerFloorGroup g adultIndex) -- PJC/178/2025 arts. 2–4: «para cada grupo de categorías profesionales».
+  let professionalMinimum := 1657440 -- PJC/178/2025 art. 2.2: «sin que pueda ser inferior a 1.381,20 euros», for twelve months.
+  let floor := employerFloorCents g adultIndex commonFloorCents professionalMinimum
   let ceiling := 5891400 * n
   let common := min ceiling (max (pos w * 100) (floor * n))
-  let professional := min ceiling (max (pos w * 100) (if floor > 0 then 1657440 * n else 0))
+  let professional := min ceiling (max (pos w * 100) (if floor > 0 then professionalMinimum * n else 0))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6480540 * n) - 5891400 * n)
   let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
