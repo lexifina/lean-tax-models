@@ -42,12 +42,12 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
         -- reduction and continuing elections. Keep conditional values separate
         -- from the subtotal of established components; no rate is changed.
         let taxes := (output.getObjValD "taxes").getArr?.toOption.getD #[]
-        let matches := fun (issue tax : Json) =>
+        let sameAhvEvent := fun (issue tax : Json) =>
           (tax.getObjValAs? String "tax").toOption == some "AHV/IV/EO-Beitrag Arbeitgeber" &&
           tax.getObjValD "event" == issue.getObjValD "event"
         let estimates := ahvIssues.map fun issue =>
           let amount := taxes.foldl (fun acc tax =>
-            if matches issue tax then acc + jInt tax "due" else acc) (0 : Int)
+            if sameAhvEvent issue tax then acc + jInt tax "due" else acc) (0 : Int)
           Json.mkObj [("event", issue.getObjValD "event"),
             ("taxHeads", issue.getObjValD "taxHeads"), ("amount", toJson amount)]
         let conditional := estimates.foldl (fun acc e => acc + jInt e "amount") (0 : Int)
@@ -60,7 +60,7 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
           (assessment.setObjVal! "totalIsConditionalEstimate" (Json.bool true)).setObjVal!
             "conditionalEstimates" (Json.arr estimates.toArray)
         let taxes := taxes.map fun tax =>
-          if ahvIssues.any (fun issue => matches issue tax) then
+          if ahvIssues.any (fun issue => sameAhvEvent issue tax) then
             (tax.setObjVal! "assessmentStatus" (Json.str "uncomputed")).setObjVal!
               "dueIsConditionalEstimate" (Json.bool true)
           else tax

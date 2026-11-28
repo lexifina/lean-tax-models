@@ -44,6 +44,41 @@ def householdSavingsInterest (c : Canon) : Bool :=
   strField c.raw "currency" "CUP" == "CUP" &&
   absentOrZero c.raw "cuInterestWithheld" && absentOrZero c.raw "cuInterestForeignTaxPaid"
 
+/-- Ley113 arts.16,17,19: a sole rental owner and a different own-account recipient. -/
+def distinctTradeRental (g : CanonGlobal) : Bool :=
+  let c := g.household
+  let owner := match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
+    | .ok (.num n) =>
+      if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
+      else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
+    | _ => none
+  let a1 := c.adults.headD {}
+  let a2 := (c.adults.drop 1).headD {}
+  let allocation :=
+    (owner == some 0 && a1.selfEmployment == 0 && a2.selfEmployment > 0) ||
+    (owner == some 1 && a2.selfEmployment == 0 && a1.selfEmployment > 0)
+  g.entity == .household && (g.year == 2025 || g.year == 2026) &&
+  c.adults.length == 2 && allocation && c.rentalIncome > 0 &&
+  c.adults.all (fun a => a.wages == 0 && a.pension == 0) &&
+  c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+  c.charitable == 0 && c.pensionContributions == 0 &&
+  g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+  (([g.raw, c.raw] ++ (arrField c.raw "adults").toList).all fun j =>
+    absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
+    absentOrFalse j "cuSelfEmploymentPromptPayment" &&
+    absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+    absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
+    absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
+    absentOrAllowed j "currency" ["", "CUP"] &&
+    ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid",
+     "cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
+     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions"].all (absentOrZero j) &&
+    (match j.getObjVal? "cuRentalSoleOwnerAdult" with
+     | .error _ => true
+     | .ok (.num n) => n.exponent == 0 &&
+         ((n.mantissa == 1 && owner == some 0) || (n.mantissa == 2 && owner == some 1))
+     | _ => false))
+
 /-- Ley113 arts17(e),20,22,26(1): one ordinary resident's nonbusiness rental receipts.
 Omitted deductions and payment facts default to zero; other income and special facts are uncomputed. -/
 def rentalIssue (g : CanonGlobal) : Option String :=
@@ -68,7 +103,8 @@ def rentalIssue (g : CanonGlobal) : Option String :=
     else c.adults.length == 2 && owner.isSome && c.adults.all (fun a => a.pension == 0)
   let adult := ((arrField c.raw "adults")[owner.getD 0]?).getD Lean.Json.null
   if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
-  else if c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0) ||
+  else if c.adults.any (fun a => a.wages != 0) ||
+      (c.adults.any (fun a => a.selfEmployment != 0) && !distinctTradeRental g) ||
       (c.interest != 0 && !householdSavingsInterest c) || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
       (c.dividends != 0 && !(c.dividends > 0 && c.adults.length == 2 && owner.isSome &&
         dividendOwner.isSome && owner != dividendOwner)) ||
@@ -206,9 +242,24 @@ def twoSelfCharges (g : CanonGlobal) : List Charge :=
       (statute := "Ley113 arts16,19,22,49–52; Ley181/2025 art49.1: 2025 income; " ++
         "individual resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")
 
+/-- Ley181/2025 art.49.1: own-account charge of the person distinct from the rental owner. -/
+def distinctTradeCharges (g : CanonGlobal) : List Charge :=
+  if !distinctTradeRental g || g.year != 2025 then [] else
+  g.household.adults.zipIdx.filterMap fun (a, n) =>
+    if a.selfEmployment <= 0 then none else
+    some (charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" a.selfEmployment
+      (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+      (event := s!"year self-employment person {n + 1}")
+      (statute := "Ley113 arts16,17(a),19,22,49–52; Ley181/2025 art49.1: 2025 income; " ++
+        "resident distinct from rental owner; zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention"))
+
 def selfUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.household.adults.any fun a => a.selfEmployment != 0) then [] else
-  if twoSelfEligible g then
+  if distinctTradeRental g then
+    if g.year == 2025 then
+      ["1100 household self-employment: separate recipient charge assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes this income"]
+    else ["1100 household self-employment: 2026 settlement scale not established; not computed"]
+  else if twoSelfEligible g then
     ["1100 household self-employment: two separate charges assume omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
   else match selfIssue g with
   | some why => [s!"1100 household self-employment: {why}; not computed"]
@@ -217,7 +268,7 @@ def selfUnsupported (g : CanonGlobal) : List String :=
 /-- Compatibility family identity; scoped sales/prizes, bank savings and personal income. -/
 def capF : Family :=
   { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
-    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ twoSelfCharges g }
+    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ twoSelfCharges g ++ distinctTradeCharges g }
 
 def families : List Family := [capF]
 def absent : List Absent := []
@@ -238,6 +289,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         ["1100 household self-employment and rental: assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
       else rentalUnsupported g ++ selfUnsupported g)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) := rfl
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital

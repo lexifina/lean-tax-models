@@ -63,6 +63,7 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 CSS employer quota" => .replace ((PaGlobal.model.families.filter (·.name == "2200 CSS employer quota")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CSS cuota patronal 13,25 % unchanged in 2026: Ley 462 de 2025 steps the employer rate only on 1.3.2027 (14,25 %) and 1.3.2029" } })
   | "2300 CSS pensioner quota" => .same "Texto Único Ley51 art.96(6),(11), G.O.30284-B of22May2025: continuing unindexed 6.75% monthly statutory-pension quota in2026"
+  | "2300 CSS independent IVM quota" => .same "Texto Único Ley51 arts.1(23),71,76,96(3), G.O.30284-B22May2025: continuing 9.36% declared-income IVM quota throughout2026; voluntary health separate"
   | "5121 Impuesto Selectivo al Consumo (bebidas alcohólicas)" =>
     .same "Ley 45 de 1995 untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (B; A in 2025)"
   | "1100 capital income and gains stacked on the 1.x model" => .replace [PaGlobal.Y2026.Capital.capF26]
@@ -78,7 +79,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .salesTax, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none)." }, { oecd := .estate, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none)." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, PAN, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribucion de valorizacion yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
     notes := ["PA 2026: kernel 2.10.0 dated model; family statuses in PaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => PaGlobal.Y2Wages8.notes26 g ++ realPropertyNotes26 g ++ PaGlobal.Social.pensionNotes g ++ [] ++ droppedNotes args g }
+    unsupported := fun args g => PaGlobal.Y2Wages8.notes26 g ++ realPropertyNotes26 g ++ PaGlobal.Social.pensionNotes g ++ PaGlobal.Social.independentNotes g ++ [] ++ droppedNotes args g }
 
 def model : GlobalModel := PaGlobal.model.forYear plan
 

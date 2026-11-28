@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import BETax.Basic
+import BeGlobal.Y2026.Pit.Basic
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -38,13 +40,15 @@ bf9f6ce73c48d39917a146e27a584fbeaa5a1388218fe84968d42f40987fd6a7;
 art. 3 applies from assessment year 2019, including income years 2025/2026.
 The caller certifies that prior full year, its article-171 reference tax in cents,
 and that separate assessment does not exceed the global alternative. -/
-def terminationPriorReady (a : Json) : Bool :=
+def terminationPriorFactsReady (a : Json) : Bool :=
   flag a "terminationPriorNormalTwelveMonthsConfirmed" &&
-  flag a "terminationSeparateAssessmentFavorableConfirmed" &&
   has a "terminationPriorNormalYearTaxableIncome" &&
   has a "terminationPriorNormalYearArt171TaxCents" &&
   num a "terminationPriorNormalYearTaxableIncome" > 0 &&
   num a "terminationPriorNormalYearArt171TaxCents" >= 0
+
+def terminationPriorReady (a : Json) : Bool :=
+  terminationPriorFactsReady a && flag a "terminationSeparateAssessmentFavorableConfirmed"
 /-- ONSS DmfA 2025/1 and 2026/3, Loi 29 June 1981 art. 38 §3duodecies:
 Sigedis confirms the pension-objective excess and the employer's share of the
 reference-year acquired-reserve increase; the current premium is a different base. -/
@@ -145,6 +149,49 @@ structure DispRule where
 /-! ## Generic part -/
 
 def hhJ (g : CanonGlobal) : Json := g.household.raw
+
+/-- CIR92 arts31 al2(3),51 al1-3,87,126 and171 chapeau/5(a), income2025/2026.
+The caller confirms ordinary gross time-based remuneration subject to 13.07%
+ONSS, statutory employee expenses, resident joint assessment and no other
+income, deductions or special reductions. Core zero-income facts are checked.
+Held official text/URLs/version/hash and year-specific figures:
+-/
+def terminationOrdinaryReady (g : CanonGlobal) (a : Json) : Bool :=
+  let h := hhJ g
+  let ads := arr h "adults"
+  (g.year == 2025 || g.year == 2026) &&
+  terminationPriorFactsReady a && flag a "terminationOrdinaryNoticeOnlyConfirmed" &&
+  !flag a "terminationPaymentNonTimeBasedConfirmed" && num a "terminationPayment" > 0 &&
+  ads.length == 2 && flag h "married" && !flag h "marriedThisYear" &&
+  !flag h "nonResident" && (h.getObjValAs? Bool "resident").toOption.getD true &&
+  (arr h "children").isEmpty &&
+  (arr g.raw "incomes").isEmpty &&
+  ads.all (fun p => num p "age" > 0 && num p "age" < 66 &&
+    ["wages", "selfEmployment", "pension", "companyCarListPrice"].all (fun k => num p k == 0)) &&
+  ((ads.filter fun p => num p "terminationPayment" > 0).length == 1) &&
+  ["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].all
+    (fun k => num h k == 0)
+
+/-- CIR51: «montant brut ... préalablement diminués desdites cotisations»;
+«pour les rémunérations des travailleurs: 30 %». AI2026 official21Jan2025:
+«Rémunérations des travailleurs ... 5.930»; AI2027 official3Aug2026: «6.070».
+CIR171: «sauf si l'impôt ainsi calculé ... est supérieur»; use the lesser State
+assessment. Existing art87/130/131/134 functions use the published figures for
+each year (including AI2027 ordinary quotient11780, exempt11550). -/
+def terminationOrdinaryTaxes (g : CanonGlobal) (a : Json) : Int × Int × Int :=
+  let gross := pos (num a "terminationPayment") * 100
+  -- L29June1981art38§2/ONSS2025/3,2026/3 «13,07 %»; code3 has no work bonus.
+  let net := gross - divR .halfUp (gross * 1307) 10000
+  let taxable := if g.year == 2026 then BETax26.afterForfait net BETax26.p2026
+    else BETax.afterForfait net BETax.p2025
+  let separate := divR .halfUp
+    (taxable * num a "terminationPriorNormalYearArt171TaxCents")
+    (100 * num a "terminationPriorNormalYearTaxableIncome")
+  -- CIR87 «30 % ... sauf si l'impôt Etat ... s'en trouve majoré»;
+  -- CIR134§4 exempt-sum allocation; no children or other taxable income.
+  let combined := if g.year == 2026 then (BETax26.joint taxable 0 0 0 BETax26.p2026).impotEtat
+    else (BETax.joint taxable 0 0 0 BETax.p2025).impotEtat
+  (taxable, separate, combined)
 
 def withHh (g : CanonGlobal) (h : Json) : CanonGlobal :=
   match parseCanon h with
@@ -459,8 +506,26 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- revenus imposables de la dernière année antérieure pendant laquelle
     -- le contribuable a eu douze mois de revenus professionnels imposables».
     -- The current-year dividends, wages and spouse's PIT do not set this rate.
-    let t := if terminationPriorReady a0 then divR .halfUp (x * taxCents) (100 * inc) else 0
-    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
+    if terminationOrdinaryReady g a0 then
+      let (taxable, separate, combined) := terminationOrdinaryTaxes g a0
+      let etat := min separate combined
+      -- Reuse the country's existing Brussels-Capital and City of Brussels
+      -- allocations and caller-selected communal rate; this edit changes the
+      -- State base under CIR171, not those regional/municipal parameters.
+      let red := BETax.reduit etat
+      let regional := BETax.regionalTax red
+      let detail := (m.computeGlobal args g).pit.getObjValD "detail"
+      let municipal := BETax.pctBp (intField detail "communeBp") (red + regional)
+      let citation := r.statute ++ s!"; CIR51/87/126/130-134/171 ordinary notice-only joint assessment; taxableCents={taxable}; separateStateCents={separate}; combinedStateCents={combined}; selectedStateCents={etat}"
+      { st with out := st.out ++
+          [flatCharge .pit name (divR .halfUp red 100) (statute := citation) (base := x),
+           flatCharge .pit "Additionnels régionaux sur indemnité" (divR .halfUp regional 100)
+             (statute := citation) (base := x),
+           flatCharge .pit "Addition communale sur indemnité" (divR .halfUp municipal 100)
+             (level := .local) (statute := citation) (base := x)] }
+    else
+      let t := if terminationPriorReady a0 then divR .halfUp (x * taxCents) (100 * inc) else 0
+      if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
     let g' := withHh g (mapIdx h "adults" ai (fun a => addI a field (-(min x (pos (num a field))))))
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
@@ -551,7 +616,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       unsupported := fun args g =>
         m.unsupported args g ++
         (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
-            num a "terminationPayment" > 0 && !terminationPriorReady a) then [] else
+            num a "terminationPayment" > 0 && !terminationPriorReady a && !terminationOrdinaryReady g a) then [] else
           ["Termination-payment income tax: CIR92 art171(5)(a) requires the last earlier twelve-month professional-income year's taxable income and article-171 reference tax, plus separate-versus-global assessment; these facts are absent, amount not computed"]) ++
         (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
             num a "terminationPayment" > 0 && flag a "terminationPaymentNonTimeBasedConfirmed") then [] else

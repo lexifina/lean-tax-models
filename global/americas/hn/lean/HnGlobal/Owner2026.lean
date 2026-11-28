@@ -50,7 +50,7 @@ def removeUnreadEmployer (m : GlobalModel) : GlobalModel :=
       unsupported := fun args g =>
         m.unsupported args g ++
           (if g.household.adults.any (·.wages > 0) || g.entity == .company then
-            ["2200 IHSS employer EM and IVM: 2026 not modelled; the board ceiling required after 2025 by Decreto 48-2024 art. 2 is unread",
+            ["2200 IHSS employer EM and IVM: statutory liability continues in 2026; amount unpriced because the board ceiling required by Decreto 48-2024 art. 2 is unread",
              "3000 INFOP employer contribution: 2026 not modelled; capital in operation is not an input and current amendments are unread"]
            else []) }
   else m
@@ -225,6 +225,33 @@ def dated (d : DatedModel) : DatedModel :=
   { d with
     base := removeUnverifiedAbsent (scopeEmployerCoverage (removeUnclassifiedVat (removeUnreadExcise d.base))),
     years := d.years.map (fun m => removeUnverifiedAbsent (withOlderExemption (scopeEmployerCoverage (removeUnclassifiedVat (removeUnreadExcise (removeUnreadEmployer m)))))) }
+
+/- National Decreto 48-2024 arts. 1-2, La Gaceta 36545, 28 May 2024:
+"Para los años subsiguientes ... deberá de fijar los techos de cotización".
+Held official gazette:,
+SHA256103f9ebb98456897d9e3fd636fd86324932e912557b43aa0f2f67be626113164.
+The continuing 2026 charge has no priced ceiling in this model. A zero legacy
+integer is not a computed exemption for a covered worker with positive wages. -/
+def unpricedSocialOut (g : CanonGlobal) (w : LineWhen) (o : OutGlobal) : OutGlobal :=
+  let coveredWages := !g.companyOnly && (g.household.adults.zipIdx.any fun (a, i) =>
+    a.wages > 0 && (g.household.bool? (if i == 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true)
+  if w.year == 2026 && coveredWages then
+    { o with
+      charges := o.charges.filter (fun ch => ch.oecd != .sscEmployee),
+      covered := o.covered.filter (fun k => k != .sscEmployee),
+      notes := o.notes ++ ["2100 IHSS employee contribution: statutory liability continues in 2026; amount unpriced pending the board ceiling under Decreto 48-2024 arts. 1-2. The PIT employeeSocial zero is an uncomputed placeholder.",
+        "2200 IHSS employer contribution: statutory liability continues in 2026; amount unpriced pending the board ceiling under Decreto 48-2024 arts. 1-2."] }
+  else o
+
+def statusYearsLine (dm : DatedModel) (args : List String) (lawDate : Option String)
+    (line : String) : String :=
+  gLine (fun g =>
+    let w := lineWhen lawDate g
+    if w.year != 2026 then yearsLine dm.base dm.forYear args lawDate line
+    else
+      let applied := w.apply g
+      let o := datedOut dm.base dm.forYear args applied w
+      Lean.Json.compress (datedJson (unpricedSocialOut applied w o) w dm.forYear)) line
 
 -- This owner overlay is applied after the generated model for each rule year.
 end HnGlobal.Owner2026

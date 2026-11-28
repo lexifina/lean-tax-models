@@ -83,6 +83,35 @@ def fund (a : Adult) (j : Json) : Int :=
   | none => 0
   | some annualBase => divR .halfUp (500 * annualBase) BP
 
+/-- National own social tax: 2025 TC485(2),486(2)-(3),488(1):
+“в 2-кратном размере месячного расчетного показателя ... за себя”, less payable
+Fund contributions, floored at zero; Budget141art9(4): “3 932 тенге”.
+2026 TC555(2),556(4),557(3),558(2): “за себя – в 2-кратном размере”,
+without Fund offset; Budget239art7(4): “4 325 тенге”. -/
+def socialTaxDue? (year : Int) (a : Adult) (j : Json) : Option Int :=
+  if !ordinary a j || boolField j "kzOwnReportingSuspended" then none else
+  if year == 2025 then
+    if !boolField j "kzOwnSocialInsuranceExempt" && (fundBase? a j).isNone then none
+    else some (pos (months j * 2 * 3932 - fund a j))
+  else if year == 2026 then some (months j * 2 * 4325)
+  else none
+
+def socialTaxCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    let j := adultRaw g.household i
+    match socialTaxDue? g.year a j with
+    | some due => if due > 0 then
+        [charge .payroll "Социальный налог (own account)" a.selfEmployment
+          (fun _ => months j) (fun _ => due) (event := s!"adult {i + 1}")
+          (bearer := .entity)
+          (statute := if g.year == 2025 then
+            "TC2017arts485(2),486(2)-(3),488(1); ordinary active IP own tax 2 MRP/month less payable Fund, minimum zero; 2025 Budget141art9(4) MRP3932"
+           else
+            "TC2025arts555(2),556(4),557(3),558(2); ordinary active IP own tax 2 MRP/month, no Fund offset; 2026 Budget239art7(4) MRP4325")]
+      else []
+    | none => []
+
 def medicalFor (c : Canon) (a : Adult) (i : Nat) : Int := medical a (adultRaw c i)
 def pensionFor (c : Canon) (a : Adult) (i : Nat) : Int := pension a (adultRaw c i)
 

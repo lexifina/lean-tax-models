@@ -164,9 +164,9 @@ def socTax (w : Int) (retired : Bool := false) (pensionRecipient : Bool := false
     (if retired then 0 else householdSocialFundDue25 w))
 def socTaxF : Family :=
   { name := "3000 social tax", covers := [.payroll],
-    run := fun _ g _ => if g.entity == .company then companySocialTax25 g else (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && (KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).isSome).map fun (a, i) =>
+    run := fun _ g _ => if g.entity == .company then companySocialTax25 g else ((g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && (KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).isSome).map fun (a, i) =>
       charge .payroll "Социальный налог (11 %)" a.wages id (fun w => socTax w
-        ((KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).getD false) (a.pension > 0)) (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, OPV-excluded Social Fund offset") }
+        ((KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).getD false) (a.pension > 0)) (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, OPV-excluded Social Fund offset")) ++ KzTax.OwnSocial.socialTaxCharges g }
 
 def families : List Family := [fam0, socTaxF]
 
