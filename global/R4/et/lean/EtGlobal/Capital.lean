@@ -91,8 +91,9 @@ def intTaxT (s : String) : CanonGlobal :=
     22 October 2026 lists both in force; 1434/2026 amends tax administration.
     Before 7 August 2025 Proclamation 979/2016 art. 59(2)(b),(3),(7)(c) taxes
     shares as class B at “፴% (ሠላሳ በመቶ)” on gains over their unindexed cost.
-    Scope: one household adult, one listed-share disposal, unindexed cost from
-    8 July to 6 August 2025 and explicitly supplied 130% basis from 7 August,
+    Scope: one individual and one listed-share disposal, unindexed cost from
+    8 July to 6 August 2025 and explicitly supplied 130% basis from 7 August.
+    A two-adult household must name the disposal's valid adult person index;
     no incidental costs. A household capital-gain aggregate equal to the positive
     typed gain does not prevent that disposal being charged once; the aggregate's
     composition remains explicitly unpriced. Unequal aggregates, company reorganizations,
@@ -116,8 +117,15 @@ def shareGainEligible (g : CanonGlobal) : Bool :=
     let factor : Int := if early then 10000 else 13000
     let adjusted := divR .down (factor * d.cost) BP
     let gain := pos (d.proceeds - adjusted)
+    -- 979/2016 art. 59(1) and 1395/2025 art. 2(23), new 61(2)-(3):
+    -- one individual's own disposal, with explicit person for two adults.
+    let explicitPerson := match rawDisposal.getObjVal? "person" with
+      | .ok p => p == Lean.toJson d.person
+      | _ => false
+    let owner := (g.household.adults.length == 1 && d.person == 0) ||
+      (g.household.adults.length == 2 && explicitPerson && decide (d.person < g.household.adults.length))
     !g.companyOnly && g.entity != .company && (g.year == 2025 || g.year == 2026) &&
-      g.household.adults.length == 1 && d.person == 0 && d.kind == .listedShares &&
+      owner && d.kind == .listedShares &&
       (g.household.capitalGains == 0 || (decide (0 < gain) && g.household.capitalGains == gain)) &&
       ((early && d.indexBp == 10000) || (afterChange && basisSupplied && d.indexBp == 13000)) &&
       decide (0 < d.cost) && d.costs == 0 && decide (adjusted ≤ d.proceeds)

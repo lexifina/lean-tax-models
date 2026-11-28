@@ -36,7 +36,7 @@ def sscF26 : Family :=
         [charge .sscEmployer "Pension and health (employer)" g.company.payroll id (fun _ => payrollAmount (fun w => pensionEmp26 w + healthEmp26 w + arlEmp26 w) g.company)
           (event := "payroll") (level := .social) (bearer := .entity) (statute := "Ley 100 arts. 18, 20, 204; ET art. 114-1; Decreto 1772/1994 art. 13 (ARL class I; 2026: Decreto 1072 de 2015 art. 2.2.4.3.5 unmodified)" ++ st26)]
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, i) =>
+        (g.household.adults.zipIdx.filter fun (a, index) => hasPayrollEvent g a index).flatMap fun (a, i) =>
           [charge .sscEmployer "Pension contribution (employer)" a.wages id pensionEmp26 (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Ley 100 art. 20 (75 % of 16 %), art. 18 (1-25 SMMLV)" ++ st26),
            charge .sscEmployer "Health contribution (employer)" a.wages id healthEmp26 (event := s!"adult {i + 1}") (level := .social)

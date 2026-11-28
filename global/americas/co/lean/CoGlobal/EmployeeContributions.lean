@@ -369,7 +369,7 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
   let paid ← PaidPensionHealth.integerField record "employerPensionContribution"
   let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
   guard (records.size == 1 && residentProfile record &&
-    (treatment == "salary" || treatment == "nonSalary") && paid > 0 && adult.wages > 0 &&
+    (treatment == "salary" || treatment == "nonSalary") && paid > 0 && adult.wages >= 0 && -- CST arts. 127–128; Ley 1393 art. 30: remuneration need not include cash wages.
     adult.selfEmployment == 0 && adult.pension == 0 && !boolField record "coEmployerOldAgePensionCessationConfirmed")
   let gross := adult.wages + paid
   let covered := if treatment == "salary" then gross else max adult.wages (gross * 60 / 100) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».

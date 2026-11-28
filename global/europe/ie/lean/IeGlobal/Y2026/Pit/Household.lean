@@ -49,12 +49,13 @@ def classJUnsupported (c : Canon) : List String :=
   if c.adults.zipIdx.any (fun (_, i) => prsiClassJEmployment c i) then
     ["Class J statutory basis not represented (S.I.312/1996 art.88(1)): pension/age, subsidiary employment (art.89 and Schedule C), employment of inconsiderable extent (arts.90,91,95), or prescribed course (SWCA71(10)). Results are conditional on the declared qualification. Annual pay does not establish weekly aggregate earnings, concurrent employment or systematic short-time conditions."] else []
 
-/-- TCA466A facts apply to the two researched rule years. The status asserts
+/-- TCA466A current-care facts apply to 2022-2026; prior-credit retention remains 2025/2026. The status asserts
 care, a qualifying dependent other than the partner, residence/proximity,
 sole claim and joint assessment. Neither wages nor child count proves these.
 The one-year s.466A(7) history is an actual previous credit, not an inferred award. -/
 def homeCarerStatus (c : Canon) : String :=
-  if c.year != 2025 && c.year != 2026 then "" else
+  -- FA2000s12/TCA466A(1)-(2): the same actual-care declaration for each represented year.
+  if c.year < 2022 || c.year > 2026 then "" else
   let s := (c.str? "ieHomeCarerStatus").getD ""
   if s == "qualified" || s == "notQualified" then s else ""
 
@@ -71,7 +72,7 @@ def homeCarerPreviousCredit (c : Canon) : Int :=
   else pos ((c.int? "ieHomeCarerPreviousCreditCents").getD 0)
 
 def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
-  if c.year != 2025 && c.year != 2026 then [] else
+  if c.year < 2022 || c.year > 2026 then [] else
   let status := homeCarerStatus c
   if status == "notQualified" then []
   else if status == "qualified" then
@@ -82,7 +83,7 @@ def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
           (c.str? "ieHomeCarerPreviousCreditMethod").getD "" == "" then
       ["Home-carer previous-credit method is unknown: s.466A(7) retention is not granted without ordinary previous-year history; current-year ordinary credit remains available."] else [])
   else if r.itParts.any (fun t => t.homeCarer > 0) then
-    ["Home-carer statutory qualification is not represented (TCA466A(1)-(5)): this conditional estimate assumes a qualifying child and the lower-income partner as carer. Actual care, residence/proximity and sole claim are not established by wages or child count. Supply ieHomeCarerStatus and ieHomeCarerSpouse; ordinary tax remains computed."]
+    ["Home-carer statutory qualification is not represented (TCA466A(1)-(5)): this conditional sole-earner estimate assumes a qualifying child and the lower-income partner as carer. Actual care, residence/proximity and sole claim are not established by wages or child count. Supply ieHomeCarerStatus and ieHomeCarerSpouse; ordinary tax remains computed."]
   else []
 
 /-- Actual business capital allowances already deducted from represented Case I/II

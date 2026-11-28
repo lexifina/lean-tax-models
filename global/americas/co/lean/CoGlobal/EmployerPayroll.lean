@@ -143,10 +143,8 @@ private def allocationBases (g : CanonGlobal) : List (String × AllocationBase) 
   let adults := arrField g.household.raw "adults"
   g.household.adults.zipIdx.filterMap fun (adult, index) => do
     let record ← adults[index]?
-    let payment ← (record.getObjValAs? Int "employerPensionContribution").toOption
-    let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
-    guard (adult.wages > 0 && payment > 0 && adult.pension == 0)
-    guard (treatment == "salary" || treatment == "nonSalary")
+    let (payment, treatment) ← Social.classifiedEmployerAllocation record
+    guard (adult.pension == 0 && Social.hasPayrollEvent g adult index)
     let total := adult.wages + payment
     let salary := if treatment == "salary" then total else adult.wages
     -- Ley 1393/2010 art. 30: «no podrán ser superiores al 40% del total de la remuneración».

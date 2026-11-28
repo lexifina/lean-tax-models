@@ -112,7 +112,7 @@ def employerEpfCharges (g : CanonGlobal) : List Charge :=
       (employerEpfAnnual a.wages).map fun amount =>
         charge .sscEmployer "memo: employer EPF payment" amount id
           (fun _ => 0) (event := s!"adult {k+1}") (level := .social)
-          (bearer := .memo)
+          (bearer := .employer)
           (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; both2025/2026")
 
 def employerEpfUnpriced (g : CanonGlobal) : List String :=
