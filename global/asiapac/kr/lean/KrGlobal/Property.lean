@@ -111,9 +111,11 @@ def acqTaxWith (p : Purchase) (usePurpose : String := "") : Int :=
   else if usePurpose == "agricultural" then divR .down (300 * v) BP
   else divR .down (400 * v) BP
 def acqTax (p : Purchase) : Int := acqTaxWith p ""
-/-- 지방세특례제한법 art. 36-3 (1) 2: first home ≤ 12억: 취득세 less 200만원 (nil at most). -/
-def firstHomeRelief (p : Purchase) (t : Int) : Int :=
-  if p.kind == .home && p.firstHome && !p.nonResident && max p.price p.assessed ≤ 1200000000 then max 0 (t - 2000000) else t
+/-- 지방세특례제한법 art. 36-3 (1) 2 (2025 lsiSeq 268023): "산출세액이 200만원 이하인 경우에는 취득세를 면제하고 ... 200만원을 공제한다."
+2025 para. 1 requires no prior home ownership, paid acquisition and an adult acquirer; current tax residence is not an acquisition-time condition.
+2026 eligibility was amended (lsiSeq 286607); the 2025 residence correction is confined to that year. -/
+def firstHomeRelief (p : Purchase) (t : Int) (year : Nat) : Int :=
+  if p.kind == .home && p.firstHome && (year == 2025 || !p.nonResident) && max p.price p.assessed ≤ 1200000000 then max 0 (t - 2000000) else t
 def acqF : Family :=
   { name := "4400 취득세", covers := [.transactions],
     run := fun _ g _ =>
@@ -121,7 +123,10 @@ def acqF : Family :=
       g.purchases.zipIdx.map fun (p, i) =>
         let rj := rps.getD i Lean.Json.null
         let up := strField rj "usePurpose"
-        charge .transactions "취득세" (max p.price p.assessed) id (fun _ => firstHomeRelief p (acqTaxWith p up)) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
+        -- 지방세특례제한법 제183조 제1항 (2025/2026): 감면 신청 또는 직권 감면.
+        -- Explicit false states neither application nor authority grant; an unstated fact retains the ordinary first-home calculation.
+        let reliefApplied := (rj.getObjVal? "krFirstHomeReliefApplied" >>= Lean.Json.getBool?).toOption.getD true
+        charge .transactions "취득세" (max p.price p.assessed) id (fun _ => if reliefApplied then firstHomeRelief p (acqTaxWith p up) g.year else acqTaxWith p up) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
 
 /-- 지방세법 제151조 제1항 제6호: 지방교육세 = 20 % of the 재산세 due (제112조 제1항 제2호 도시지역분 제외);
 one charge per propF 재산세 charge, same event. -/
