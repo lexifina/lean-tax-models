@@ -80,10 +80,10 @@ def familyYear (n : String) : FamilyYear :=
     .same "Caveat: the same PwC table shows CNSS 16 % while R8 read CNSS decree 0487 (employer 18 % in 2026), so the PwC table may lag for CNSS; no CNAMGS text of 2025-26 was found by R8 either."
   | "4400 Droit de timbre (Z1)" => .same "Gabon CGI (Loi 027/2008) copy annotated to LF 2025 (research src ga/rs/cgi2025.txt; not an official host). R8 read LF 2026, LFR 2026 and the JO index: no stamp article amended in 2026. Arts. 698-801 read. LF 2025 set the dimension stamp at 500 F per page (art. 722, tagged L.F.2025), abrogated arts. 726-727 and allowed electronic stamps (art. 699). The text has no stamp on receipts (art. 788: quittances et reçus de toute nature are exempt), none on cheques and transfer orders (art. 757), and no proportional stamp on bills. Signatories of bilateral acts, and lenders and borrowers, are jointly liable (art. 700); the State's acts are borne by the other party (art. 701). because the source is an unofficial copy of the consolidated code."
   | "4100 Contribution foncière unique, owner's main residence (3 % of rental value less 5 %)" => .replace ((GaGlobal.model.families.filter (·.name == "4100 Contribution foncière unique, owner's main residence (3 % of rental value less 5 %)")).map fun f =>
-      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+      { f with run := fun a g p => if g.entity == .household then [] else (f.run a (y26StaticInput g) p).map fun ch => -- LF 2026 art. 4 (CGI 294 ter-294 quinquies): natural persons assessed by value and zone; zone not an input, so no 2025 rental-value amount
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
   | "4100 Contribution foncière unique, other built property (15 % of rental value less 5 %)" => .replace ((GaGlobal.model.families.filter (·.name == "4100 Contribution foncière unique, other built property (15 % of rental value less 5 %)")).map fun f =>
-      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+      { f with run := fun a g p => if g.entity == .household then [] else (f.run a (y26StaticInput g) p).map fun ch => -- LF 2026 art. 4 (CGI 294 ter-294 quinquies): natural persons assessed by value and zone; zone not an input, so no 2025 rental-value amount
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
   | _ => .unknown
 

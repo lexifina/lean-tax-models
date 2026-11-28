@@ -80,7 +80,10 @@ def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rent
   let items := incomeItems g .dividend
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == tradeIncome &&
+    -- GVK 193 art. 94(1)(6)(b)(i): a full-taxpayer recipient; the record's own recipientResident fact counts when the adult entry carries no residence flag.
+    let recipientResident := boolField facts "resident" ||
+      (!TrGlobal.Cover.has facts "resident" && !items.isEmpty && items.all (fun item => boolField item.facts "recipientResident"))
+    if recipientResident && adult.wages == 0 && adult.selfEmployment == tradeIncome &&
         (adult.pension == 0 || (allowExemptSgkPension && adult.pension > 0 && boolField facts "article23ExemptSgkPension")) &&
         h.interest == 0 && h.rentalIncome == rentalIncome && h.charitable == 0 &&
         (h.capitalGains == 0 || (allowSeparatePrivateShareGain && h.capitalGains > 0 &&

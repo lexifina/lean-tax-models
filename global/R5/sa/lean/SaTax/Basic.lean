@@ -57,11 +57,16 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let nat := nationality c
   let newLaw := c.str? "saInsuredFrom" = some "new"
-  let ann := if nat = "national" ∧ ¬ newLaw then sumInts (c.adults.map fun a => annuities.amount a.wages) else 0
-  let san := if w5 ∧ nat = "national" then sumInts (c.adults.map fun a => saned.amount a.wages) else 0
+  -- Implementing Regulation 1421H art. 19(1): contribution wage not below SAR 1,500 a month (18,000 a year) for
+  -- an insured private-sector worker (art. 19(3) excludes government bodies); applied only when the input flag
+  -- gosiMonthlyMinimum is true, because the employer category is not otherwise an input.
+  let minOn := (c.bool? "gosiMonthlyMinimum").getD false
+  let cw : Int → Int := fun x => if minOn ∧ x > 0 then max x 18000 else x
+  let ann := if nat = "national" ∧ ¬ newLaw then sumInts (c.adults.map fun a => annuities.amount (cw a.wages)) else 0
+  let san := if w5 ∧ nat = "national" then sumInts (c.adults.map fun a => saned.amount (cw a.wages)) else 0
   let empSoc :=
     if w5 ∧ nat = "national" ∧ ¬ newLaw then
-      sumInts (c.adults.map fun a => gosiCombined.amount a.wages)
+      sumInts (c.adults.map fun a => gosiCombined.amount (cw a.wages))
     else ann + san
   let wageEarners := c.adults.any (fun a => a.wages > 0)
   let se := c.adults.any (fun a => a.selfEmployment > 0)

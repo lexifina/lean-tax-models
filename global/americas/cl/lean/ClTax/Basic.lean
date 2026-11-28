@@ -48,7 +48,12 @@ def pensionPayroll (raw : Lean.Json) (index : Nat) (pension : Int) : PensionPayr
   let overAge := natField record "age" 40 ≥ 66
   let oldAge := (pension > 0 && boolField record "clDl3500OldAgePension") || overAge
   { oldAge := oldAge,
-    afcExempt := oldAge && boolField record "clAfcExempt" (boolField raw "clAfcExempt"),
+    -- Ley 19.728 art. 2 inc. 2: «Lo dispuesto en esta ley no regirá respecto de ... los pensionados, salvo que ... la pensión se hubiere otorgado por invalidez parcial o se trate de trabajadores de casa particular.»
+    -- A declared old-age pension (key above) is the pensioner fact: exempt unless domestic service or an explicit clAfcExempt = false. Age alone does not exempt.
+    afcExempt := (pension > 0 && boolField record "clDl3500OldAgePension" &&
+        (((record.getObjValAs? String "clAfcEmploymentKind").toOption.getD ((raw.getObjValAs? String "clAfcEmploymentKind").toOption.getD "")) != "domestic" &&
+         boolField record "clAfcExempt" (boolField raw "clAfcExempt" true))) ||
+      (oldAge && boolField record "clAfcExempt" (boolField raw "clAfcExempt")),
     firstOfMonth := boolField record "clPensionPaidFirstOfMonth" }
 
 /-- Employee contributions on a monthly wage in month `i`: (AFP incl. the AFP's commission `cm` in basis points of the
