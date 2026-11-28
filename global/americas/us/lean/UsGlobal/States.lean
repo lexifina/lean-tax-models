@@ -461,6 +461,56 @@ def mtNotes (g : CanonGlobal) : List String :=
     when (mtSimpleScope g && (g.year == 2025 || g.year == 2026))
       "1100 incomplete: Montana charge is gross regular state tax before credits underMCA15-30-2103; EITC and other credits, special gains under15-30-3704, residency/source allocation and other adjustments require separate facts and provisions; integerUSD half-up display is an interface convention, not a statutory return-rounding determination"
 
+/-- Delaware ordinary resident single wage return above the Director's tax-table range.
+30Del.C.1102(a)(14),(d),1105,1108(a)(3),1110(b)-(c), unchanged nonindexed provisions in2025/2026.
+Official held Code: delcode.delaware.gov/title30/c011/sc01/index.html
+de_code_t30_ch11_sc01.html SHA256 bebaed1a53af65fbd189b72a50f90a6879b60a9a37ad42a329309731f2abe2cc;
+sc02/index.html de_code_t30_ch11.html SHA2567a336a49f12f9deb685a088634974c34df460487e553b6c4f4f84ed0a3bd62f5.
+Read2026-11-28;1102(a)(14) applies to "taxable years beginning after December31,2013".
+The ordinary scenario declares full-year residency, independent nonblind single status and standard deduction. -/
+def deSimpleScope (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let adults := arr (h.getObjValD "adults")
+  adults.length == 1 && !g.household.married && g.household.children.isEmpty
+    && g.incomes.isEmpty
+    && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
+    && mdOnlyKeys h ["id", "year", "usState", "adults", "married", "children"]
+    && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
+      && intField a "age" >= 18 && intField a "age" < 60 && intField a "wages" >= 0)
+
+def deSingleNumerator (taxable : Int) : Int :=
+  let x := pos taxable
+  -- 1102(a)(14): "2.2% ... in excess of$2,000 ...$5,000";
+  -- "3.9% ...$5,000 ...$10,000"; "4.8% ...$10,000 ...$20,000";
+  -- "5.2% ...$20,000 ...$25,000"; "5.55% ...$25,000 ...$60,000";
+  -- "6.6% ... in excess of$60,000". Combine numerators before display rounding.
+  min (pos (x - 2000)) 3000 * 220 + min (pos (x - 5000)) 5000 * 390
+    + min (pos (x - 10000)) 10000 * 480 + min (pos (x - 20000)) 5000 * 520
+    + min (pos (x - 25000)) 35000 * 555 + pos (x - 60000) * 660
+
+def deCharges (g : CanonGlobal) : List Charge :=
+  if !deSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+    let agi := gross g
+    -- 1105: "federal adjusted gross income ... less the deductions";
+    -- 1108(a)(3): "standard deduction of a resident individual shall be$3,250".
+    let taxable := pos (agi - 3250)
+    -- 1102(d)(1): mandatory Director tables at income "does not exceed$60,000".
+    if taxable <= 60000 then [] else
+    let regular := divR .halfUp (deSingleNumerator taxable) BP
+    -- 1110(b)(1): "$110 for each personal exemption";1110(c): "In no event ... exceed the tax".
+    [charge .pit "Delaware resident single regular income tax" agi (fun _ => taxable)
+      (fun _ => regular) (credit := min regular 110) (level := .state)
+      (statute := s!"30Del.C.1102(a)(14),(d),1105,1108(a)(3),1110(b)(1),(c);{g.year}: ordinary full-year resident independent nonblind single aged18-59,wages only,standard deduction3250,one personal credit110 capped at regular tax; taxable income above60000 Director-table range;state only,integerUSD display rounding")]
+
+def deNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "DE" then [] else
+    when (!deSimpleScope g || (g.year != 2025 && g.year != 2026))
+      "1100 incomplete: Delaware income tax unresolved for these facts; current2025/2026 calculation requires ordinary full-year resident independent nonblind single status,age18-59,wages only,standard deduction and one personal credit; other income,residency,dependent status,age60 relief and credits need their facts and provisions; missing charge does not determine zero liability" ++
+    when (deSimpleScope g && (g.year == 2025 || g.year == 2026) && pos (gross g - 3250) <= 60000)
+      "1100 incomplete: Delaware taxable income at or below60000 requires the Director's year-specific tables under30Del.C.1102(d); tables unread,amount unresolved and missing charge does not determine zero liability" ++
+    when (deSimpleScope g && (g.year == 2025 || g.year == 2026) && pos (gross g - 3250) > 60000)
+      "1100 incomplete: Delaware regular state income tax includes one personal credit on the stated ordinary independent resident facts; additional credits and Wilmington municipal income tax are not modelled; integerUSD half-up display is an interface convention without a statutory settlement-rounding determination"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -529,6 +579,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "LA" then laCharges g
   else if st == "KS" then ksCharges g
   else if st == "MT" then mtCharges g
+  else if st == "DE" then deCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -1337,7 +1388,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
