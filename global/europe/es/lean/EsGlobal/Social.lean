@@ -70,6 +70,33 @@ def employerFloorCents (g : CanonGlobal) (adultIndex : Option Nat) (byGroup : Na
       max ordinaryMinimum (byGroup group) -- PJC/178/2025 and PJC/297/2026 arts. 2–3: an individual full-year worker has a lower bound before the occupation is known.
     else byGroup group
 
+structure EmployerHourlyBases where
+  common : Int
+  professional : Int
+
+def employerHourlyBases (g : CanonGlobal) (adultIndex : Option Nat) (pay : Int)
+    (hourly : Option Nat → Int) : Option EmployerHourlyBases := do
+  let index ← adultIndex
+  let adult ← (arrField g.household.raw "adults").toList[index]?
+  let employee ← g.household.adults[index]?
+  let flagged := fun key => boolField g.raw key || boolField adult key
+  guard (g.entity != .company && employee.age ≥ 18 && employee.age < 65 && pay > 0 &&
+    ESTax.centsField adult "wages" == pay * 100 && employee.pension == 0 && employee.selfEmployment == 0 &&
+    ESTax.ordinaryPlanTaxpayer adult && !(["esFullYearFullTime", "esEmployerPartialYear", "esEmployerVariableMonthlyBase",
+      "esEmployerForeignCoverage", "esEmployerOtherEmployment", "esEmployerSpecialSystem", "esEmployerOvertime",
+      "esEmployerContributionIncentive", "esEmployerSuspension", "esEmployerMonthlyOfficeOrdinary"].any flagged))
+  let hours ← ESTax.optionalCentsField adult "hoursPerWeek"
+  guard (hours > 0 && hours < 4000)
+  let group := (ESTax.optionalGroupField adult "contributionGroup").orElse (fun _ => ESTax.optionalGroupField g.raw "esContributionGroup")
+  guard (group.isSome || (!(adult.getObjVal? "contributionGroup").isOk && !(g.raw.getObjVal? "esContributionGroup").isOk))
+  let floor := fun rate => divR .halfUp (rate * hours * 52) 100
+  return ⟨floor (hourly group), floor (hourly none)⟩ -- PJC/178 and PJC/297 arts. 38.3, 39.1–2: «horas realmente trabajadas»; 52 regular weeks is the annual-profile assumption.
+
+def employerHoursNote (bases : Option EmployerHourlyBases) : String :=
+  match bases with
+  | none => ""
+  | some _ => "; arts. 38–39: reported weekly hours annualised over 52 regular weeks; lowest common floor if occupation unspecified"
+
 def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Bearer)
     (parts : List (String × Int × String)) : List Charge × Int := Id.run do
   let mut carry : Int := if annual then 500000 else 0
@@ -86,18 +113,19 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
     (adultIndex : Option Nat := none) : List Charge :=
   let professionalMinimum := 1657440 -- PJC/178/2025 art. 2.2: «sin que pueda ser inferior a 1.381,20 euros», for twelve months.
   let floor := employerFloorCents g adultIndex commonFloorCents professionalMinimum
+  let hourly := employerHourlyBases g adultIndex w (ESTax.ssMinimumHourlyY ESTax.yp2025)
   let ceiling := 5891400 * n
-  let common := min ceiling (max (pos w * 100) (floor * n))
-  let professional := min ceiling (max (pos w * 100) (if floor > 0 then professionalMinimum * n else 0))
+  let common := min ceiling (max (pos w * 100) (max (floor * n) (hourly.elim 0 (·.common))))
+  let professional := min ceiling (max (pos w * 100) (max (if floor > 0 then professionalMinimum * n else 0) (hourly.elim 0 (·.professional))))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6480540 * n) - 5891400 * n)
   let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
   let band3 := pos (pos w * 100 - 8837100 * n)
-  let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
+  let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st ++ employerHoursNote hourly)
   let office := officeEmployerEligible g w common professional 80 70 -- Ley 42/2006 DA 4, cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
   let finalOffice := office && (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
   let cappedWorker := adultIndex.isSome && common == ceiling && professional == ceiling -- PJC/178/2025 arts. 2, 4, 16–17, 33: both bases at «4.909,50 euros mensuales» independently of group.
-  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice || cappedWorker) w ev payer [
+  let (ordinary, remainder) := ordinaryPortions (floor > 0 || hourly.isSome || finalOffice || cappedWorker) w ev payer [
    mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/178/2025 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
@@ -144,7 +172,7 @@ def notes : List String := ["ES 2200/3000: Orden PJC/178/2025 (2025)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.year == 2025 then ["Ordinary General Regime: accident tariffs, special systems, overtime and individual contribution incentives remain uncomputed. Floors require esFullYearFullTime and esContributionGroup1-7; other inputs are assessed earnings. esEmployerTemporaryStandard means the6.70% category with all art33 reduced-rate exceptions excluded. Company employees share these facts and equal pay; absent headcount retains the legacy one-worker convention."]
+  (if g.year == 2025 then ["Ordinary General Regime: accident tariffs, special systems, overtime and individual contribution incentives remain uncomputed unless separately declared and supported. Full-year monthly floors and ordinary household part-time hourly estimates are distinct. esEmployerTemporaryStandard means the 6.70% category excluding art. 33 reduced-rate cases. Company employees share these facts and equal pay; absent headcount retains the one-worker assumption."]
    else if g.entity == .household then ["accidentes de trabajo (tarifa by activity), FOGASA 0,20 % and the base mínima not modelled; monthly tope taken as 12 × 4 909,50 €"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
