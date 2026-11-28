@@ -140,7 +140,10 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
             "atPensionDeferralSingleEmploymentConfirmed"), -- ASVG §§ 45, 54
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
-      farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
+      farm :=
+        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        let gross := 100 * intField raw "atFarmPitAmount"
+        if gross == 0 then 0 else gross - (AtTax.farmOverlapUv? c.year o.payments c.raw raw (ypOf c.year).hbglMonth).getD 0,
       rental := AtTax.rentalShareCents c i (sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
@@ -294,6 +297,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let h := household c o
   let it := sumInts (h.taxes.map (·.total))
   let ss := sumInts (h.bases.map fun b => b.sv.total + b.svSZ.total + b.kvPenL + b.kvPenSZ + b.gsvgC)
+    + sumInts ((arrField c.raw "adults").toList.filterMap fun adult => AtTax.farmOverlapUv? c.year o.payments c.raw adult (ypOf c.year).hbglMonth)
   let cgtc := sumInts (h.bases.map fun b => b.einkommen + b.szB)
   let cgitletc := sumInts (h.taxes.map fun t => t.t1 + t.sz)
   let un : List String :=

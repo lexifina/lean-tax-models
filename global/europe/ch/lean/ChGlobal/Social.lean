@@ -226,7 +226,17 @@ def nonEmployedReferenceIssues (g : CanonGlobal) : List Lean.Json :=
   if (g.year != 2025 && g.year != 2026) || g.entity != .household ||
       g.household.married || g.household.adults.length != 1 then [] else
   (g.household.adults.zipIdx).filterMap fun (a,i) =>
-    if a.age == 64 && a.wages <= 0 && !selfActive g i a &&
+    let raw := adultRaw g i
+    let amount := fun key => (raw.getObjValAs? Int key).toOption.getD 0
+    -- AHVG3(1bis), DBG17(1), both2025/2026: "alle Einkünfte ...
+    -- andere geldwerte Vorteile". Concept work benefits are already assessed
+    -- as employment remuneration even when pre-concept cash wages are zero.
+    -- An unresolved or genuinely qualified pension transfer is not inferred pay.
+    let workBenefit := (["employeeShareBenefit", "employerHousingValue",
+      "companyCarListPrice"].any fun key => amount key > 0) ||
+      (adultFlag g i "employerPensionCurrentRemunerationConfirmed" &&
+       amount "employerPensionContribution" > 0)
+    if a.age == 64 && a.wages <= 0 && !workBenefit && !selfActive g i a &&
         adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
         !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid" &&
         !nonEmployedReferenceFullYear g i a then

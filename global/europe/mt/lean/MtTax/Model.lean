@@ -914,6 +914,23 @@ def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Na
   guard ((lastWeek : Int) ≤ contribWeeks year && toEuro gross == adult.wages)
   return (toEuro employee, toEuro employer)
 
+def classOneWeekBasisMissing (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Bool := Id.run do
+  -- Cap.318 art.5, First Schedule II.3 and art.7(1); L.N.342/2024 and S.L.452.139 arts.3–4: test the ordinary full-year projection, not entitlement.
+  unless (year == 2025 || year == 2026) && household.year == year && adult.age ≥ 18 && adult.age < 65 &&
+      adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0 do return false
+  let some minimum := nmwWeekly18 year | return false
+  unless (adult.wages * 100 + 50) * 40 < minimum * 8 * contribWeeks year do return false
+  let person := ((arrField household.raw "adults")[index]?).getD .null
+  if intField person "mtDirectorFees" != 0 then return false
+  let minutes := ((person.getObjVal? "mtSoleJobWeeklyMinutes").bind Lean.Json.getNat?).toOption
+  return !(minutes.any (fun count => 0 < count && count ≤ 10080)) && (soleJobPayroll? year household adult index).isNone
+
+def classOneMissingNotice : String :=
+  "Cap.318 art.5, First Schedule II.3 and art.7(1): Class One not assessed for the adult without weekly work facts. Annual wages cannot support the ordinary full-year eight-hour projection at the standard minimum wage. Employee and employer totals are partial, not an exemption; provide sole-job weekly minutes or actual pay periods."
+
+def classOneUnassessedAdults (year : Nat) (household : Canon) : Nat :=
+  (household.adults.zipIdx.filter fun (adult, index) => classOneWeekBasisMissing year household adult index).length
+
 def article31Pension (household : Canon) (adult : Adult) (index : Nat) : Int :=
   if household.year != 2025 && household.year != 2026 then 0 else
     let person := ((arrField household.raw "adults")[index]?).getD .null
@@ -990,9 +1007,10 @@ def outWith (args : List String) (c : Canon) : Out :=
       socialY c.year { adult with wages := 0 }
     else
       let ordinary := socialY c.year adult
-      { ordinary with c1 := if belowWeeklyTable adult then 0 else
+      { ordinary with c1 := if belowWeeklyTable adult || classOneWeekBasisMissing c.year c adult index then 0 else
           ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD false) }
   let c1 := sumInts (current.map (·.c1))
+  let unassessed := classOneUnassessedAdults c.year c
   let coveredClassTwo := fun (amounts : List Social) => sumInts (amounts.zipIdx.map fun (social, index) =>
     if classTwoCoverage c index == some true then social.c2 else 0)
   let c2 := coveredClassTwo current
@@ -1056,6 +1074,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                (if exempt > 0 then [Out.d "article31PensionExempt" exempt] else []) ++
                (if r.educationFees > 0 then [Out.d "educationFeeDeduction" r.educationFees] else []) ++
                (if suppliedPayroll then [Out.d "classOnePayrollsUsed" (Int.ofNat (payrolls.filterMap id).length)] else []) ++
+               (if unassessed > 0 then [Out.d "classOneUnassessedAdults" (Int.ofNat unassessed)] else []) ++
                (if (c.year == 2025 || c.year == 2026) && o.rentFinal && (c.raw.getObjVal? "mtRentalLeases").isOk then
                  let rent := rentalCharge c o
                  [Out.d "ordinaryRentalReceipts" rent.ordinary, Out.d "leaseRebateCents" rent.rebateCents] else []) ++
@@ -1071,6 +1090,7 @@ def outWith (args : List String) (c : Canon) : Out :=
           (if c.dividends > 0 then ["Cap. 123 art. 68(1): household dividends are treated as distributions from a Maltese taxed account with no further tax. A different source, account, or separately claimed shareholder refund is not determined; it does not change the scale on the ordinary income."] else [])
       | some (_, false) => ["Cap. 123 art. 56(1)(c): no PIT estimate included for this nonresident profile. EU/EEA provisos (including the worldwide-income cap), source apportionment or special treatment require a separate determination; this is not an exemption."]
       | none => []) ++ (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
+      (if unassessed > 0 then [classOneMissingNotice] else []) ++
       (if current.zipIdx.any (fun (social, index) => social.c2 > 0 && (classTwoCoverage c index).isNone) then
         ["Cap. 318 arts. 2 and 10(1): tax residence does not determine Class Two coverage. No Class Two estimate is included for the adult without ordinary residence or a stated affiliation decision; this is not an exemption."] else []) ++
       (if c.adults.zipIdx.any (fun (adult, index) => belowWeeklyTable adult && (payrolls[index]?).join.isNone &&

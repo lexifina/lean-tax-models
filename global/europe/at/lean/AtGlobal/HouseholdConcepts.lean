@@ -509,7 +509,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0 &&
           !(shareSpecialSchedule args g && shareSpecialEligible a (hhJ g))) then
         ["ASVG §§ 49, 54; FLAG § 41; KommStG § 9: special share benefit outside the confirmed contribution scope is not computed"] else []) ++
-      (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
+      (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0 &&
+          !(pensionSplitYearOk g && (AtTax.farmOverlapUv? g.year (AtTax.parseOpts args).payments (hhJ g) a
+            (AtTax26.ypOf g.year).hbglMonth).isSome)) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
         ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed; the employerPensionContribution input is not added to gross or net"] else []) ++

@@ -1,4 +1,5 @@
 import EsGlobal.Y2026.Pit.Withholding
+import ESTax.Legacy
 
 -- Copied from the vendored 1.x `ESTax/Legacy.lean` (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -48,7 +49,10 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let st := sumL (r.liqs.map Liq.stateTax)
   let md := sumL (r.liqs.map Liq.madridTax)
   let familyCredit := sumL (r.liqs.map Liq.famNum)
-  let filingNotes := if h.memberFiledIndividually then [ESTax.individualFilingNote] else []
+  let mixedParents := ESTax.cohabitingJointParents c
+  let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
+  let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
+  let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [ESTax.individualFilingNote] else []
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [ESTax.familyContributionsNote] else []
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
   let monthNotes := if monthsUnknown then
@@ -57,7 +61,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "ES"), ("currency", Json.str "EUR"),
     ("incomeTax", jc st), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc md),
     ("employeeSocial", jc r.ss), ("benefits", jc 0),
-    ("detail", Json.mkObj ((if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str r.filing.name),
+    ("detail", Json.mkObj (ESTax.mixedFilingFields mixedParents (r.liqs.map (·.cie)) mixedTotal mixedParent ++ (if monthsUnknown then [("combinedPitIfNoSingleParentCredit", jc (st + md + familyCredit))] else []) ++ [("region", Json.str "Madrid"), ("filing", Json.str (if mixedParent.isSome then "mixta" else r.filing.name)),
       ("totalIndividual", jc r.sepTotal),
       ("totalConjunta", match r.jointTotal with | some t => jc t | none => Json.null),
       ("returns", Json.arr (r.liqs.map liqJson).toArray),
