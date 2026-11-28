@@ -27,7 +27,7 @@
 -/
 namespace UkGlobal.CouncilTaxRates
 
-/-- LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11): 2025-26 area Band D council tax in pence (MHCLG Table 9 / CTR1 Line 17, incl. local & major precepts) for the Common Council (`E09000001`) and the Council of the Isles of Scilly (`E06000053`); Tables 8a/8c authority amounts for district and London borough councils pending `[S-eaefc180]`. -/
+/-- 2025-26 English billing-authority amounts (MHCLG Tables 8a/8c) retained for areas not yet migrated to the statutory aggregate. -/
 def bandDByONS : List (String × Int) := [
   ("E06000001", 208344),
   ("E06000002", 207434),
@@ -78,7 +78,6 @@ def bandDByONS : List (String × Int) := [
   ("E06000050", 197809),
   ("E06000051", 180667),
   ("E06000052", 198720),
-  ("E06000053", 195003), -- Isles of Scilly: MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D GBP 1950.03
   ("E06000054", 188699),
   ("E06000055", 191569),
   ("E06000056", 183974),
@@ -292,7 +291,6 @@ def bandDByONS : List (String × Int) := [
   ("E08000037", 228222),
   ("E08000038", 187842),
   ("E08000039", 202899),
-  ("E09000001", 127407), -- City of London: MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D GBP 1274.07
   ("E09000002", 160776),
   ("E09000003", 154514),
   ("E09000004", 176765),
@@ -327,10 +325,76 @@ def bandDByONS : List (String × Int) := [
   ("E09000033", 52724)
 ]
 
+/-- LGFA 1992 s. 30(1)–(2): 2025-26 English area Band D in pence, MHCLG CTR1 Line 17:
+“Average (Band D 2 adult equivalent) council tax for area of the billing authority including both local and major precepts.” -/
+def areaBandDByONS25 : List (String × Int) := [
+  ("E06000008", 233717), -- Blackburn with Darwen: CTR1 Line 17 GBP 2337.17
+  ("E06000013", 223809), -- North Lincolnshire: CTR1 Line 17 GBP 2238.09
+  ("E06000020", 214619), -- Telford and Wrekin: CTR1 Line 17 GBP 2146.19
+  ("E06000021", 207834), -- Stoke-on-Trent: CTR1 Line 17 GBP 2078.34
+  ("E06000030", 231763), -- Swindon: CTR1 Line 17 GBP 2317.63
+  ("E06000033", 215465), -- Southend-on-Sea: CTR1 Line 17 GBP 2154.65
+  ("E06000049", 233261), -- Cheshire East: CTR1 Line 17 GBP 2332.61
+  ("E06000050", 239203), -- Cheshire West and Chester: CTR1 Line 17 GBP 2392.03
+  ("E06000053", 195003), -- Isles of Scilly: CTR1 Line 17 GBP 1950.03
+  ("E06000055", 235094), -- Bedford: CTR1 Line 17 GBP 2350.94
+  ("E06000056", 239414), -- Central Bedfordshire: CTR1 Line 17 GBP 2394.14
+  ("E06000057", 246463), -- Northumberland: CTR1 Line 17 GBP 2464.63
+  ("E06000058", 226478), -- Bournemouth, Christchurch and Poole: CTR1 Line 17 GBP 2264.78
+  ("E06000063", 239390), -- Cumberland: CTR1 Line 17 GBP 2393.90
+  ("E06000064", 238900), -- Westmorland and Furness: CTR1 Line 17 GBP 2389.00
+  ("E07000036", 226006), -- Erewash: CTR1 Line 17 GBP 2260.06
+  ("E07000042", 252117), -- Mid Devon: CTR1 Line 17 GBP 2521.17
+  ("E07000043", 251466), -- North Devon: CTR1 Line 17 GBP 2514.66
+  ("E07000062", 255414), -- Hastings: CTR1 Line 17 GBP 2554.14
+  ("E07000068", 216672), -- Brentwood: CTR1 Line 17 GBP 2166.72
+  ("E07000075", 226800), -- Rochford: CTR1 Line 17 GBP 2268.00
+  ("E07000076", 217846), -- Tendring: CTR1 Line 17 GBP 2178.46
+  ("E07000081", 224616), -- Gloucester: CTR1 Line 17 GBP 2246.16
+  ("E07000084", 214787), -- Basingstoke and Deane: CTR1 Line 17 GBP 2147.87
+  ("E07000107", 228055), -- Dartford: CTR1 Line 17 GBP 2280.55
+  ("E07000118", 234285), -- Chorley: CTR1 Line 17 GBP 2342.85
+  ("E07000125", 242437), -- Rossendale: CTR1 Line 17 GBP 2424.37
+  ("E07000128", 236573), -- Wyre: CTR1 Line 17 GBP 2365.73
+  ("E07000129", 240677), -- Blaby: CTR1 Line 17 GBP 2406.77
+  ("E07000133", 235068), -- Melton: CTR1 Line 17 GBP 2350.68
+  ("E07000134", 233810), -- North West Leicestershire: CTR1 Line 17 GBP 2338.10
+  ("E07000140", 220531), -- South Holland: CTR1 Line 17 GBP 2205.31
+  ("E07000141", 218695), -- South Kesteven: CTR1 Line 17 GBP 2186.95
+  ("E07000142", 227977), -- West Lindsey: CTR1 Line 17 GBP 2279.77
+  ("E07000143", 232859), -- Breckland: CTR1 Line 17 GBP 2328.59
+  ("E07000178", 255713), -- Oxford: CTR1 Line 17 GBP 2557.13
+  ("E07000208", 241684), -- Epsom and Ewell: CTR1 Line 17 GBP 2416.84
+  ("E07000212", 238006), -- Runnymede: CTR1 Line 17 GBP 2380.06
+  ("E07000214", 246786), -- Surrey Heath: CTR1 Line 17 GBP 2467.86
+  ("E07000221", 237991), -- Stratford-on-Avon: CTR1 Line 17 GBP 2379.91
+  ("E07000235", 228082), -- Malvern Hills: CTR1 Line 17 GBP 2280.82
+  ("E07000238", 220098), -- Wychavon: CTR1 Line 17 GBP 2200.98
+  ("E08000007", 247531), -- Stockport: CTR1 Line 17 GBP 2475.31
+  ("E08000008", 231180), -- Tameside: CTR1 Line 17 GBP 2311.80
+  ("E08000010", 203128), -- Wigan: CTR1 Line 17 GBP 2031.28
+  ("E08000013", 228853), -- St Helens: CTR1 Line 17 GBP 2288.53
+  ("E08000015", 238166), -- Wirral: CTR1 Line 17 GBP 2381.66
+  ("E08000018", 228326), -- Rotherham: CTR1 Line 17 GBP 2283.26
+  ("E08000028", 213345), -- Sandwell: CTR1 Line 17 GBP 2133.45
+  ("E08000029", 208781), -- Solihull: CTR1 Line 17 GBP 2087.81
+  ("E08000036", 218593), -- Wakefield: CTR1 Line 17 GBP 2185.93
+  ("E08000038", 224135), -- Barnsley: CTR1 Line 17 GBP 2241.35
+  ("E09000001", 127407), -- City of London: CTR1 Line 17 GBP 1274.07
+  ("E09000005", 213315), -- Brent: CTR1 Line 17 GBP 2133.15
+  ("E09000016", 231355), -- Havering: CTR1 Line 17 GBP 2313.55
+  ("E09000017", 195238), -- Hillingdon: CTR1 Line 17 GBP 1952.38
+  ("E09000026", 218967), -- Redbridge: CTR1 Line 17 GBP 2189.67
+  ("E09000030", 175457), -- Tower Hamlets: CTR1 Line 17 GBP 1754.57
+  ("E09000033", 101900) -- Westminster: CTR1 Line 17 GBP 1019.00
+]
+
+def isAreaBandD25 (region : String) : Bool := areaBandDByONS25.any (fun row => row.1 == region)
+
 def bandD (region : String) (fallback : Int) : Int :=
-  match bandDByONS.find? (fun row => row.1 == region) with
+  match areaBandDByONS25.find? (fun row => row.1 == region) with
   | some row => row.2
-  | none => fallback
+  | none => (bandDByONS.find? (fun row => row.1 == region)).map Prod.snd |>.getD fallback
 
 /-- LGFA 1992 ss. 5(1)-(2), 30(1)-(2): 2026-27 area Band D council tax in pence (MHCLG 2026-27 CTR1 Line 17, incl. local & major precepts). -/
 def bandDByONS26 : List (String × Int) := [
