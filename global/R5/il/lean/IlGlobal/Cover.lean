@@ -214,7 +214,9 @@ def currentWageLossEligible (c : Canon) : Bool :=
     let raw := ((arrField c.raw "adults")[0]?).getD Json.null
     (c.year == 2025 || c.year == 2026) && !c.married && c.children.isEmpty &&
       boolField raw "ilCurrentBusinessLossOffsetConfirmed" && a.selfEmployment < 0 &&
-      a.wages > 0 && 0 - a.selfEmployment <= a.wages && a.pension == 0 &&
+      a.wages > 0 && 0 - a.selfEmployment <= a.wages &&
+      -- ITO s. 28(a): this pension is already taxable in the model.
+      (a.pension == 0 || (a.pension > 0 && intField raw "studyFundEmployer" == 0)) &&
       c.capitalGains == 0 && c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 &&
       c.charitable == 0 && c.pensionContributions == 0 &&
       !(c.bool? "ilFullYearCompulsoryPension").getD false &&
