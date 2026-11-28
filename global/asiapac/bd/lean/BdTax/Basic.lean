@@ -207,8 +207,9 @@ Official https://bdlaws.minlaw.gov.bd/act-1429/section-51831.html, read28Nov2026
 SHA256
 a8d82ff1e2601f2d476734ab2a73c2dc93e3194da53ac33d8ea67d5a923a1f93.
 FA2024s22 effective1July2024; FA2026s37 leaves39(1) unchanged: both keys2025/2026.
-Canonical rentalIncome and ordinary incomes[kind=rent] stay net; do not duplicate
-the same receipt there. Incomplete qualifying facts leave the record at gross,
+Canonical rentalIncome uses the model's net default; annualRentalIncome handles
+an explicitly classified scalar gross receipt. Ordinary incomes[kind=rent] stay
+net. Do not duplicate the same receipt in these fields and recipient records. Incomplete qualifying facts leave the record at gross,
 with rental adjustments still identified as unsupported in the output. -/
 def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
   sumInts ((arrField c.raw "bdResidentialLettings").toList.map fun r =>
@@ -219,6 +220,18 @@ def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
         boolField r "allowanceFullySpent" true then -- ITA39(1): claimed-unspent is the trigger.
       divR .halfUp (3 * gross) 4 -- s38(1)(e): statutory25% allowance; no stated unspent claim.
     else gross)
+
+/-- ITA2023 s38(1)(e): "অবাণিজ্যিক উদ্দেশ্যে ব্যবহৃত গৃহসম্পত্তি
+২৫ % (পঁচিশ শতাংশ)"; original source, hash and both-year scope above.
+The scalar basis grossOwnedResidentialFullYear states an owned noncommercial
+full-year ordinary letting with no unspent claim under s39(1). It is supported
+for one adult owning the scalar receipt; multiple owners use recipient records.
+The model's existing net basis remains the default for unclassified amounts. -/
+def annualRentalIncome (c : Canon) : Int :=
+  if c.adults.length == 1 && c.rentalIncome >= 0 &&
+      c.str? "bdRentalIncomeBasis" == some "grossOwnedResidentialFullYear" then
+    divR .halfUp (3 * c.rentalIncome) 4 -- ITA38(1)(e): statutory25% rental allowance.
+  else c.rentalIncome
 
 /-- ITA2023 SeventhSchedule1(b), national, income years2025-26/2026-27:
 "তালিকাভুক্ত কোম্পানির সিকিউরিটিজ লেনদেন হইতে অর্জিত মূলধনি আয়ের উপর
@@ -299,7 +312,7 @@ def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person c i a (share (c.interest + c.rentalIncome + pos c.capitalGains -
+    person c i a (share (c.interest + annualRentalIncome c + pos c.capitalGains -
       sumInts (classifiedListedGains c)) i)
       (if i = 0 then c.pensionContributions else 0) (share c.dividends i)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
@@ -309,6 +322,7 @@ def compute (c : Canon) : Out :=
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
     (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
       "owned full-year bdResidentialLettings use the ordinary s38(1)(e) allowance when fullyLet and allowanceFullySpent are absent; fullyLet=false or allowanceFullySpent=false requires partial-property or unspent-claim amounts and remains unsupported at gross",
+      "rentalIncome defaults to net; bdRentalIncomeBasis=grossOwnedResidentialFullYear states one adult's owned ordinary full-year noncommercial gross rent with no unspent claim and applies s38(1)(e)25%; other scalar gross scopes remain unsupported",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)
