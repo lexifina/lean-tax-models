@@ -8,15 +8,12 @@ import FrGlobal.CxeConcepts
 import FrGlobal.MF
 import FrGlobal.IncomeCharacterConcepts
 import FrGlobal.ParticipationLoss
+
+open TaxKernel TaxKernel.Global Lean
+
 -- statutory corrections (cover/MF6): FrGlobal.MF.dated wraps FrGlobal.Cover.dated; concept layers build on it (MF3 order)
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain (fun a => legacyMain ("fr" :: a)) FrGlobal.model args
-/-- CGI art. 200 A, income 2024: expose the existing year-aware legacy PIT.
-Held official text:, version 2020-12-31,
-SHA256 c227d7c05dc46bf01b2bb614429c3769a1ebb4c68c497bee17324ec4eff4e7f4.
-No annual parameter is copied from 2025. Additional global families remain
-unassessed for 2024; the 2025 and 2026 correction layers are not applied here. -/
-open TaxKernel TaxKernel.Global Lean
 
 /-- CGI arts. 150-0 A I1 and 200 A 1 A2/B1: ordinary listed-share gains
 enter the existing 2024 household income tax. The increment preserves the
@@ -48,6 +45,11 @@ def frListedDisposals2024 : Family :=
         (event := "disposals")
         (statute := "CGI arts. 150-0 A I1 and 200 A 1 A2/B1; income 2024; incremental existing household income tax only; other disposal levies unassessed")] }
 
+/-- CGI art. 200 A, income 2024: expose the existing year-aware legacy PIT.
+Held official text:, version 2020-12-31,
+SHA256 c227d7c05dc46bf01b2bb614429c3769a1ebb4c68c497bee17324ec4eff4e7f4.
+No annual parameter is copied from 2025. Other global families remain
+unassessed for 2024; the 2025 and 2026 correction layers are not applied here. -/
 def frLegacy2024 : TaxKernel.Global.GlobalModel :=
   let legacy := FrGlobal.model.forYear {
     year := 2024
