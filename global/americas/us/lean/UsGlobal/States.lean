@@ -1907,11 +1907,80 @@ def hartfordVehicleNotes (g : CanonGlobal) : List String :=
       else
         [s!"4100 incomplete asset {i+1}: City of Hartford motor vehicle component is conditional on stipulated ordinary full-year listed car,established net taxable assessment,no relief/exemption or districtaddition. Confirm hartfordVehicleOrdinary,hartfordVehicleFullYear,hartfordVehicleNoRelief,hartfordVehicleNoDistrict=true and exempt=false. Market valuation,depreciation,assessment ratio,registration-periodproration,abatement eligibility,districtlevies,installmentallocation,interest and statutorysettlementrounding are unresolved;exact annual component {intField j "assessed" * 3246}/100000 USD before integerUSD half-up display"]
 
+/-- RCW82.87.020(7),(16),.040(1),.060(1),.100(1)(b),.150;
+Washington STATE ordinary single-person brokerage-share scenario,2025/2026.
+Official chapter https://app.leg.wa.gov/RCW/default.aspx?cite=82.87&full=true,
+SHA256
+85dc9a642305939f1440ad349a2ef0d36479f80d8ee03d83b7171d6a4cbda68a.
+DOR indexed publication read2026-11-28,Updated Amounts table:
+"Tax Year ... 2025 2026", "Standard Deduction ... 278,000 290,000".
+https://dor.wa.gov/taxes-rates/other-taxes/capital-gains-tax/do-you-owe-capital-gains-tax
+SHA2568732cf665eafe6c938717039e4471e30825369a3a2a518d676d784378a2b9fc5.
+The stated ordinary scenario has WA domicile at sale,legal ownership,nonexempt
+brokerage shares,no other gains/losses/deductions/credits. These conditions are
+stipulated rather than inferred from the state label;contrary facts are unresolved. -/
+def waCapitalCandidate (g : CanonGlobal) : Bool :=
+  g.entity != .company && strField (hr g) "usState" == "WA"
+    && (!g.disposals.isEmpty || g.household.capitalGains != 0)
+
+def waCapitalKnown (g : CanonGlobal) : Bool :=
+  let h := hr g
+  (g.year == 2025 || g.year == 2026) && waCapitalCandidate g
+    && g.household.adults.length == 1 && !g.household.married
+    && g.incomes.isEmpty && g.household.capitalGains == 0
+    && mdOnlyKeys h ["id","year","usState","adults","blind","married",
+      "waCapitalDomiciledAtSale","waCapitalLegalOwner","waCapitalNonexemptBrokerage",
+      "waCapitalNoOtherGainsLosses","waCapitalNoOtherDeductionsCredits"]
+    && (["waCapitalDomiciledAtSale","waCapitalLegalOwner","waCapitalNonexemptBrokerage",
+      "waCapitalNoOtherGainsLosses","waCapitalNoOtherDeductionsCredits"] : List String).all
+        (mdInheritanceFact h)
+    && (arr (g.raw.getObjValD "disposals")).length == 1
+    && (arr (g.raw.getObjValD "disposals")).all (fun d =>
+      mdOnlyKeys d ["id","kind","cost","proceeds","heldMonths","date"]
+        && strField d "kind" == "listedShares"
+        && has d "cost" && has d "proceeds" && has d "heldMonths"
+        && (d.getObjValD "cost").compress == toString (intField d "cost")
+        && (d.getObjValD "proceeds").compress == toString (intField d "proceeds")
+        && (d.getObjValD "heldMonths").compress == toString (intField d "heldMonths")
+        && intField d "cost" >= 0 && intField d "proceeds" >= 0
+        && intField d "heldMonths" >= 0
+        && SharedFacts.validDate (strField d "date")
+        && (strField d "date").startsWith s!"{g.year}-")
+
+def waCapitalDeduction (year : Nat) : Int :=
+  -- RCW82.87.060(1),.150;DOR Updated Amounts:"2025 2026 ... 278,000 290,000".
+  if year == 2026 then 290000 else 278000
+
+def waCapitalTaxNumerator (year : Nat) (gain : Int) : Int :=
+  let base := pos (gain - waCapitalDeduction year)
+  -- RCW82.87.040(1)(a):"seven percent";(b):"Beginning January1,2025",
+  -- "2.90 percent ... Washington capital gains exceeding $1,000,000".
+  base * 700 + pos (base - 1000000) * 290
+
+def waCapitalCharges (g : CanonGlobal) : List Charge :=
+  if !waCapitalKnown g then [] else
+  let d := (arr (g.raw.getObjValD "disposals")).headD Json.null
+  -- RCW82.87.020(7):"held for more than one year";short-term sale is outside this levy.
+  if intField d "heldMonths" <= 12 then [] else
+  let gain := intField d "proceeds" - intField d "cost"
+  [charge .pit "Washington capital gains excise tax" gain
+    (fun b => pos (b - waCapitalDeduction g.year))
+    (fun b => divR .halfUp (b * 700 + pos (b - 1000000) * 290) BP)
+    (event := "annual capital gains") (level := .state)
+    (statute := s!"RCW82.87.020(7),(16),.040(1)(a)-(b),.060(1),.100(1)(b),.150;WashingtonSTATE;{g.year}DORstandard deduction{waCapitalDeduction g.year};7percent plus2.9percent onpostdeduction excessover1000000;ordinarysingle-person WA-domiciled-at-sale legalowner nonexemptbrokerage listedshares heldover1year,noothergains/losses/deductions/credits;integerUSD half-up display")] 
+
+def waCapitalNotes (g : CanonGlobal) : List String :=
+  if !waCapitalCandidate g then [] else
+  if !waCapitalKnown g then
+    ["1100 incomplete: Washington capital gains excise unresolved;requires ordinary single-person2025/2026 brokerage scenario,one dated listed-share sale with integer cost/proceeds/holdingperiod,WA domicile atsale,legalownership,noexemption and noother gains/losses/deductions/credits;directcapitalGains,multipleowners/events and specialfacts need further provisions;missing amount does not determinezero liability"]
+  else
+    [s!"1100 incomplete: WashingtonSTATE capital gains excise on stipulated ordinary single-person brokerage facts,conditional on WA domicile atsale,legalownership,nonexemptshares and noothergains/losses/deductions/credits. Optional waCapitalDomiciledAtSale,waCapitalLegalOwner,waCapitalNonexemptBrokerage,waCapitalNoOtherGainsLosses,waCapitalNoOtherDeductionsCredits confirm these facts;false/malformed gives unresolved. RCW82.87.050/.070/.080/.100(2)/.160 exceptions,otherstate/BandOcredits,loss carryforwards,jointreturns and multieventnetting not calculated. {g.year}DORindexed deduction{waCapitalDeduction g.year};wholeUSD display is not statutorysettlement rounding"]
+
 def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev else statePit g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
@@ -2198,7 +2267,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
