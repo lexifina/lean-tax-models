@@ -477,10 +477,11 @@ def compute (literal : Bool) (c : Canon) : Out :=
     ps.all (fun p => p.salary >= 0 && p.business >= 0 && p.other >= 0 && p.c80 == 0) &&
     (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" <= 5000 && intField a "farmIncome" <= 5000)
   let annualGainExemption := if unlistedConfirmed then 0 else 125000
-  -- FA2026Table10(iii)-(v): each gain owner's dividends retain their own surcharge treatment.
-  -- Confirmed final per-adult amounts take precedence; otherwise retain the existing household split.
+  -- Act2025s92(2)(a); FA2026s3(4)(b)Table10(iii)-(v): "excluding dividend income".
+  -- Confirmed amounts take precedence; match the scalar recipient used by investmentIncome.
   let dividendIncome (i : Nat) : Int := if allocated then
       pos (intField (investments.getD i Lean.Json.null) "dividends")
+    else if c.year == 2026 then (if i == 0 then pos c.dividends else 0)
     else pos (share c.dividends i)
   let capitalConfirmed := listedConfirmed || unlistedConfirmed
   let capitalHandled := capitalConfirmed &&
