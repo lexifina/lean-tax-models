@@ -1,5 +1,6 @@
 import BgGlobal.Y2026.Pit.Benefit
 import BgTax.RentHealth
+import BgTax.LossActivity
 
 -- Copied from the vendored 1.x `BgTax/Household.lean` (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -58,7 +59,10 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false) : HhResult :
   let ps := persons c
   let y := c.year
   let rentHealth := ((BgRentHealth.rentAssessment? c).map Prod.snd).getD 0
-  let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em rentHealth
+  let rawAdults := arrField c.raw "adults"
+  let cs := ps.zipIdx.map fun (person, index) =>
+    let floor := BgLossActivity.minimum y (rawAdults[index]?.getD .null) person.selfEmployment person.wages em es
+    calcPerson person (seExpenseOf c) y es em rentHealth floor
   -- Y2026: the 2026 child relief in EUR
   let r := if y = 2026 then childRelief26 (reliefChildren c) else if em then childReliefJ y (reliefChildren c) else childRelief (reliefChildren c)
   let used := match cs with
@@ -109,7 +113,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "disability reliefs (ZDDFL arts. 18, 22g), young-family mortgage relief (art. 22a)",
       "one-off birth, pregnancy and first-year allowances (ZSPD arts. 5a, 6, 8)",
       "interest other than on EU/EEA bank deposits or bonds (taxable under art. 35)"] ++
-      (if c.year < 2022 then ["tax year before 2022: computed with the 2022 parameters"] else []) ++
+      BgLossActivity.notes c ++ (if c.year < 2022 then ["tax year before 2022: computed with the 2022 parameters"] else []) ++
       (if es then ["--eurostat: Eurostat earn_net ESMS 3.4 convention, not statute (January ceiling and self-insured minimum all year; school grant for every child aged 6-11)"] else []) ++
       (if em then ["--euromod: EUROMOD 30 June convention, not statute (ceiling, self-insured minimum and child-allowance limits and amounts of June all year; 2022 child relief 4 500 / 9 000 / 13 500 lv. as in force on 30 June 2022)"] else []))
 

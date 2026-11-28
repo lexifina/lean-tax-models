@@ -512,17 +512,20 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Spain (Ley 35/2006 del IRPF; boe.es) -/
 
-/-- LGSS art. 147.2(c), 2025 and 2026: use the confirmed part of the payment excluded from the contribution
-base, not an estimate from annual wages. For a positive excess, the caller also confirms that adding it to
-the ordinary annual wages reproduces its allocation and applicable contribution bases. -/
-def dismissalSscExcess? (adult : Json) : Option Int := do
-  let exemptField ← (adult.getObjVal? "esDismissalSscExemptAmount").toOption
-  let exemptAmount ← exemptField.getInt?.toOption
+/-- LGSS art. 147.1 and .2(c): assess contractual pay; subtract only an established mandatory amount. -/
+def dismissalSscExcess? (year : Nat) (adult : Json) : Option Int := do
+  let annual := year == 2025 || year == 2026
+  let exemptAmount ← match adult.getObjVal? "esDismissalSscExemptAmount" with
+    | .ok value => value.getInt?.toOption
+    | .error _ => if annual then some 0 else none
   let payment := num adult "terminationPayment"
-  if exemptAmount < 0 || exemptAmount > payment then none
-  else if exemptAmount == payment || flag adult "esDismissalSscAnnualWageReplay" then
-    some (payment - exemptAmount)
-  else none
+  guard (0 ≤ exemptAmount && exemptAmount ≤ payment)
+  if exemptAmount == payment then return 0
+  let compatible ← match adult.getObjVal? "esDismissalSscAnnualWageReplay" with
+    | .ok value => value.getBool?.toOption
+    | .error _ => some annual
+  guard compatible
+  return payment - exemptAmount
 
 private def ordinaryDismissalPitExcess? (adult : Json) : Option Int := do
   guard ((adult.getObjValAs? Bool "taxResident").toOption == some true && ESTax.ordinaryPlanTaxpayer adult)
@@ -574,8 +577,12 @@ def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
         ["1100 LIRPF art. 7(e), RIRPF art. 1: no dismissal exemption assumed (incomplete). For an ordinary resident's court-confirmed unfair dismissal, declare esDismissalCourtConfirmedUnfair, esDismissalEffectiveSeparationConfirmed and the documented compulsory part of the payment in esDismissalSscExemptAmount. Current-year wages and service years do not establish the award. Other dismissal cases need separate assessment."]
       else []) ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
-          num adult "terminationPayment" > 0 && (dismissalSscExcess? adult).isNone) then
-        ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); provide esDismissalSscExemptAmount and, for a positive excess, confirm compatible allocation and bases with esDismissalSscAnnualWageReplay"]
+          num adult "terminationPayment" > 0 && (dismissalSscExcess? g.year adult).isNone) then
+        ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); check the exemption amount and the applicable payroll periods and bases"]
+      else []) ++
+      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
+          (dismissalSscExcess? g.year adult).getD 0 > 0 && !flag adult "esDismissalSscAnnualWageReplay") then
+        ["2100/2200 LGSS art. 147.1/.2(c): only documented mandatory compensation is excluded; annual allocation is an estimate unless the applicable payroll periods and bases are confirmed (incomplete)"]
       else []) ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
           (adult.getObjVal? "esOrdinaryContractAnnualCashPay").isOk == false && (cashPayShortfall? g.year adult).getD 0 > 0) then
@@ -600,7 +607,7 @@ def rules25 : List Rule := [
     acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Cotización sobre indemnización por despido no obligatoria",
     statute := "LGSS art. 147.2 c) (exenta de cotización hasta la cuantía obligatoria del Estatuto de los Trabajadores)",
-    taxable := fun adult _ => (dismissalSscExcess? adult).getD 0,
+    taxable := fun adult household => (dismissalSscExcess? (num household "year").toNat adult).getD 0,
     acts := [.add "wages" .ssc] },
   { key := "employerPensionContribution", who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
     statute := "LIRPF art. 17.1 e) (imputadas como rendimiento del trabajo), art. 51 y 52.1 (reducción: el menor del 30 % de los rendimientos netos del trabajo y 1.500 EUR incrementados en 8.500 EUR por contribuciones empresariales)",

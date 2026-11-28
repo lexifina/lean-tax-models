@@ -123,7 +123,9 @@ def family (m : GlobalModel) (rs : List HouseholdConcepts.Rule) (ds : List House
           (workerContributions.run args g previous).filter revisedContribution else []) }
 
 def wrap (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m rs ds] }
+  { m with
+    families := m.families ++ [family m rs ds]
+    unsupported := fun args g => m.unsupported args g ++ HouseholdConcepts.terminationNotes g }
 
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap HouseholdConcepts.rules25 HouseholdConcepts.disp25 d.base,

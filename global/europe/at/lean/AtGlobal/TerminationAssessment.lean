@@ -17,16 +17,25 @@ def amount (modelYear : String) (args : List String) (g : CanonGlobal) (adult : 
   let count := (arrField home "adults").size
   guard (0 < count && count ≤ 2) -- EStG §§ 1, 2: separate assessment of each recipient.
   guard (adult.getObjValD "atTerminationOrdinaryAssessmentConfirmed" == Json.bool true)
+  let payments ← match home.getObjVal? "atPayments" with
+    | .error _ => some (14 : Int)
+    | .ok value => value.getInt?.toOption
+  let wageFields := ["age", "wages", "terminationPayment", "atTerminationOrdinaryAssessmentConfirmed",
+    "atTerminationSixPercentAllConfirmed"]
+  -- EStG § 26 Z 7 lit. a: apply § 67 Abs. 10 on top of the restored ordinary wages, not the cash balance.
+  let converted := adult.getObjValD "atPensionWageConversionTaxable" == Json.bool true &&
+    (adult.getObjValD "employerPensionContribution").getInt?.toOption.any (· > 0)
+  let simpleWage := (adult.getObjValD "wages").getInt?.toOption.any (· > 0) &&
+    onlyFields adult (wageFields ++ (if converted then ["employerPensionContribution", "atPensionWageConversionTaxable"] else []))
   guard (g.entity == .household && (g.year == 2025 || g.year == 2026) && modelYear.toNat? == some g.year &&
     (g.raw.getObjValD "year").getInt?.toOption == some (g.year : Int) &&
     (home.getObjValD "year").getInt?.toOption == some (g.year : Int) &&
-    (home.getObjValD "atPayments").getInt?.toOption == some 12 &&
-    args.all (fun arg => ["--global", "--payments=12"].contains arg))
+    12 ≤ payments && payments ≤ 14 && args.all (fun arg => ["--global", s!"--payments={payments}"].contains arg))
   guard (onlyFields g.raw ["schema", "country", "id", "entity", "year", "household"] &&
     onlyFields home ["id", "year", "adults", "children", "married", "atPayments"] &&
     (home.getObjValD "children" == Json.null || home.getObjValD "children" == Json.arr #[]) &&
-    onlyFields adult ["age", "wages", "selfEmployment", "employeeShareBenefit", "employeeShareScheme", "terminationPayment",
-      "atTerminationOrdinaryAssessmentConfirmed", "atTerminationSixPercentAllConfirmed"])
+    (simpleWage || (payments == 12 && onlyFields adult (wageFields ++
+      ["selfEmployment", "employeeShareBenefit", "employeeShareScheme"]))))
   guard ((adult.getObjValD "atTerminationSixPercentAllConfirmed" == Json.null ||
           adult.getObjValD "atTerminationSixPercentAllConfirmed" == Json.bool false) &&
     (adult.getObjValD "employeeShareScheme" == Json.null || (adult.getObjValD "employeeShareScheme").getBool?.isOk) &&

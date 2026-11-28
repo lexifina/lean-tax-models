@@ -644,8 +644,24 @@ def rules25 : List Rule := [
     taxable := pensionCashWagesCents,
     acts := [.addWagesCents] },
   { key := "companyCarListPrice", who := .adult, name := "Bijtelling auto van de zaak",
-    statute := "Wet LB 1964 art. 13bis, Wet IB 2001 art. 3.81 (22 % van de cataloguswaarde; 17 % in 2025, 18 % in 2026 voor emissievrije auto's tot 30 000 EUR)",
-    taxable := fun a _ => num a "companyCarListPrice", acts := [.alias "carListPrice"] },
+    statute := "Wet LB 1964 art.13bis; Wet IB2001 art.3.81; Handboek Loonheffingen 2025/2026 section23.3.12: highest addition for the ordinary single-driver simultaneous-car profile; existing annual valuation retained",
+    -- WetLB13bis; Handboek23.3.12, both2025/2026:
+    -- "U houdt alleen rekening met de bijtelling van de auto met de hoogste
+    -- bijtelling." One unmarried adult without children is the supported
+    -- single-driver household. Both positive prices share the existing adult's
+    -- fuel/cohort/private-use/contribution profile; addition is monotone in price.
+    -- The alias action adds to carListPrice, so supply only the positive excess.
+    -- Different per-car profiles, multiple drivers, sequential use and special
+    -- findings by the authority are outside this path. National Netherlands;
+    -- dated official articles/handbooks, quotes, URLs, hashes and conditions:
+    -- ownnlb/X83ac0caf_law.json. Annual car rates and valuation remain unchanged.
+    taxable := fun a h =>
+      let singleDriver := (arr h "adults").length == 1 && !(flag h "married") &&
+        (arr h "children").isEmpty
+      if singleDriver && 0 < num a "carListPrice" && 0 < num a "companyCarListPrice" then
+        pos (num a "companyCarListPrice" - num a "carListPrice")
+      else num a "companyCarListPrice",
+    acts := [.alias "carListPrice"] },
   -- Ordinary recognised current-employment share pay, 2025/2026.
   -- Wet LB10: "Loon is al hetgeen uit een dienstbetrekking ... wordt genoten";
   -- 10a(1): "de waarde in het economische verkeer ... ten tijde van" exercise

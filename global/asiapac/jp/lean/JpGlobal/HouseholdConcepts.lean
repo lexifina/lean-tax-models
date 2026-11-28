@@ -638,6 +638,49 @@ private def healthAwardResult (g : CanonGlobal) (adult : Json) (index : Nat) : L
   | some (charges, note) => (charges, [note])
   | none => ([], [s!"Tokyo health bonus for adult {index + 1} unassessed: confirm the ordinary insured payable month, statutory value, category-2 care at payment and cumulative standard bonuses already used in this April–March fiscal year."])
 
+private def mixedTokyoHealth (year age : Nat) (wages value : Int) (profile : Json) (event : String) : List Charge × List String :=
+  -- 健康保険法3(5),40,46,156,160,161; from April 2026 also 160条の2: apply the dated rates to the difference between assessed grades.
+  let cashGrade := JpTax.kenpoStd wages
+  let combinedGrade := JpTax.kenpoStd (wages + value)
+  let delta := combinedGrade - cashGrade
+  let care := decide (40 ≤ age ∧ age < 65)
+  let label := if care then "健康・介護保険料" else "健康保険料"
+  let early := tokyoMedicalCareBp year 1 care
+  let late := tokyoMedicalCareBp year 3 care
+  let support := tokyoSupportBp year 4
+  let march := delta * (10 * late + 9 * support)
+  let annual := delta * 2 * early + march
+  let summary := s!"{event}, Tokyo Kyokai Kenpo: monthly health grade JPY {cashGrade} on cash, JPY {combinedGrade} on total pay. Additional annual premium JPY {halfYenText (2 * annual)} both sides, JPY {halfYenText annual} per side before settlement. March-December JPY {halfYenText (2 * march)} both sides; April-December support within that amount JPY {halfYenText (2 * delta * 9 * support)}."
+  if !flag profile "ordinaryTokyoFullYearCareGradesConfirmed" then
+    ([], ["Conditional illustration only, if full-year Tokyo health coverage, stable grades and unchanged care status are confirmed: " ++ summary ++ " No health increment booked without those facts."])
+  else
+    let periods : List (String × Int × Int) := [(label ++ " Jan-Feb", early, 2)] ++
+      (if support == 0 then [(label ++ " Mar-Dec", late, 10)] else
+        [(label ++ " Mar", late, 1), (label ++ "・子ども・子育て支援金 Apr-Dec", late + support, 9)])
+    let statute := "健康保険法3(5),40,46,156,160,161; 介護保険法9(2); Tokyo Kyokai Kenpo" ++
+      (if support > 0 then "; 健康保険法160条の2" else "")
+    let cash := str profile "employeeSettlement" == "cashNoSpecialAgreement"
+    let standalone := flag profile "onlyHealthPremiumOnMonthlyInvoices"
+    let results := periods.map fun (name, rate, months) => Id.run do
+      let numerator := delta * rate
+      let oldShares := premiumShares (cashGrade * rate) cash standalone
+      let newShares := premiumShares (combinedGrade * rate) cash standalone
+      let increase := fun (before after : Option Int) =>
+        if numerator % 20000 == 0 then some (numerator / 20000) else do
+          let previous ← before
+          let current ← after
+          return current - previous
+      let employee := increase oldShares.1 newShares.1
+      let employer := increase oldShares.2 newShares.2
+      let lines := employee.toList.filterMap (fun due => if due == 0 then none else some
+          (flatCharge .sscEmployee (name ++ " (現金・現物合算差額, employee)") (due * months) event .social .entity statute (delta * months))) ++
+        employer.toList.filterMap (fun due => if due == 0 then none else some
+          (flatCharge .sscEmployer (name ++ " (現金・現物合算差額, employer)") (due * months) event .social .employer statute (delta * months)))
+      let notes := if employee.isNone || employer.isNone then
+        [s!"{event}, {name}: JPY {halfYenText numerator} extra per side per month before settlement; an unresolved payer share is not included in the integer charges."] else []
+      return (lines, notes)
+    (results.flatMap Prod.fst, summary :: results.flatMap Prod.snd)
+
 private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) (oecd : Bool) : Option (List Charge × List String) := do
   let profile ← (adult.getObjVal? "jpMonthlySharePay").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
@@ -658,7 +701,8 @@ private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) (
     let charges := if due == 0 then [] else
       [flatCharge .sscEmployee "厚生年金保険料 (現金・現物合算差額, employee)" due event .social .entity statute additionalBase,
        flatCharge .sscEmployer "厚生年金保険料 (現金・現物合算差額, employer)" due event .social .employer statute additionalBase]
-    return (charges, [s!"Regular mixed remuneration for {event}: pension grade JPY {cashGrade} on cash, JPY {combinedGrade} including assessed shares. Only the pension difference is booked; the other insurance bases and actual deductible payments on the shares are not assessed here."])
+    let health := mixedTokyoHealth g.year age wages value profile event
+    return (charges ++ health.1, s!"Regular mixed remuneration for {event}: pension grade JPY {cashGrade} on cash, JPY {combinedGrade} including assessed shares. Actual deductible payments on the shares are not assessed here." :: health.2)
   guard (value > 0 && age < 70 && num adult "employeeShareBenefit" > 0 && -- 厚生年金保険法9: ordinary insured employment.
     (!(has adult "wages") || (adult.getObjValAs? Int "wages").toOption == some 0) &&
     (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false) &&

@@ -412,14 +412,13 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+def terminationNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company && (arr (hhJ g) "adults").any (fun adult => (terminationAssessment adult).2) then
+    ["CIRS art. 2.º(4)(b): compensação por cessação parcialmente indeterminada sem remuneração média regular tributável dos últimos 12 meses e antiguidade aplicável; apenas a parte certa foi considerada."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with
-    families := m.families ++ [family m rs ds]
-    unsupported := fun args g =>
-      let existing := m.unsupported args g
-      let notice := "CIRS art. 2.º(4)(b): compensação por cessação parcialmente indeterminada sem remuneração média regular tributável dos últimos 12 meses e antiguidade aplicável; apenas a parte certa foi considerada."
-      if g.entity != .company && (arr (hhJ g) "adults").any (fun adult => (terminationAssessment adult).2) && !existing.contains notice then
-        existing ++ [notice] else existing }
+  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
