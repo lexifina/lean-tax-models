@@ -15,6 +15,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    route := Interest.route,
     families := Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Consumption.families ++ Customs.families ++ Other.families,
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Consumption.absent ++ Customs.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
@@ -23,7 +24,8 @@ def model : GlobalModel :=
 /-- Global PIT uses the retirement-aware household calculation (SC248(3), OSMS28(7)).
 The legacy salary contract remains separately available through KzTax.country. -/
 theorem model_pit (args : List String) (c : Canon) :
-    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (retirementCountry.computeWith args c).toJson :=
-  conservative_pit model retirementCountry (fun _ _ => rfl) (fun _ => rfl) args c
+    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit =
+      (retirementCountry.computeWith args (Interest.route (CanonGlobal.ofCanon c))).toJson := by
+  rfl
 
 end KzGlobal
