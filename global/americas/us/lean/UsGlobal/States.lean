@@ -1386,7 +1386,7 @@ def mnEstateCharges (g : CanonGlobal) : List Charge :=
         --291.03subd1(b):13percent first7.1Mtaxable;wholly-MN apportionment fraction1.
         (fun b => divR .halfUp (b * 1300) BP)
         (event := s!"transfer {i+1}") (level := .state)
-        (statute := s!"Minn.Stat.291.016subds1-3,291.03subd1(b);{g.year};Minnesota state;conditionalordinary resident net-estate scenario,all ordinary realestate Minnesota,no3yeargifts,specialdeductions,elections orcredits;3Mexclusion,13percent first7.1Mtaxable,fraction1;estate liability booked with recipient event;integerUSD display")]
+        (statute := s!"Minn.Stat.291.016subds1-3,291.03subd1(b);{g.year};Minnesota state;official Revisor https://www.revisor.mn.gov/statutes/{g.year}/cite/291.016 and /291.03,read2026-11-28;291.016subd3(b)(4):$3,000,000 for decedents dying in 2020 and thereafter;291.03subd1(b):Not over $7,100,000 / 13 percent;conditionalordinary resident net-estate scenario,all ordinary realestate Minnesota,no3yeargifts,specialdeductions,elections orcredits;3Mexclusion,13percent first7.1Mtaxable,fraction1;estate liability booked with recipient event;integerUSD display")]
 
 def mnEstateNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
