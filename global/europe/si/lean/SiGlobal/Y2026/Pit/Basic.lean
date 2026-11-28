@@ -391,6 +391,16 @@ def persons (c : Canon) : List Person :=
 
 def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiting" == some true)
 
+/-- Slovenia national, 2023/2025/2026; ZDoh-2 114. člen (10)-(11):
+"drugemu pa le morebitna razlika do celotne višine olajšave";
+"se prizna vsakemu zavezancu sorazmerni del olajšave".
+Valid explicit siChildClaim states the claimants of the same qualified supported children.
+Parent claims do not require marriage; spouse allowances still require partners.
+Official copies/URLs/version applicability/hashes: jobs/ownsi/child_claim_sources.json. -/
+def explicitChildClaim (c : Canon) : Bool :=
+  c.int? "siChildClaim" == some 0 || c.int? "siChildClaim" == some 1 ||
+  c.str? "siChildClaim" == some "half"
+
 /-- Dependent children for the tax allowance: under 18 (čl. 115(2)), or under 26 in school (čl. 115(3)). -/
 def taxChildren (c : Canon) : Nat :=
   if c.bool? "siChildrenInSchool" == some true then c.childrenUnder 26 else c.childrenUnder 18
@@ -462,9 +472,9 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
     match ps with
     | [_] => [D]
     | [a, b] =>
-      if partners c then
-        let sA := if isDependentSpouse b then (yp c.year).otherDep else 0
-        let sB := if isDependentSpouse a then (yp c.year).otherDep else 0
+      if partners c || explicitChildClaim c then
+        let sA := if partners c && isDependentSpouse b then (yp c.year).otherDep else 0
+        let sB := if partners c && isDependentSpouse a then (yp c.year).otherDep else 0
         let dA := match c.int? "siChildClaim", c.str? "siChildClaim" with
           | some 0, _ => claimFirst a b sA sB D 0
           | some 1, _ => claimFirst a b sA sB D 1
