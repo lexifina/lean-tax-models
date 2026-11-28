@@ -83,8 +83,9 @@ def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Beare
 def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
     (adultIndex : Option Nat := none) : List Charge :=
   let floor := commonFloorCents (employerFloorGroup g adultIndex) -- PJC/178/2025 arts. 2–4: «para cada grupo de categorías profesionales».
-  let common := min (5891400 * n) (max (pos w * 100) (floor * n))
-  let professional := min (5891400 * n) (max (pos w * 100) (if floor > 0 then 1657440 * n else 0))
+  let ceiling := 5891400 * n
+  let common := min ceiling (max (pos w * 100) (floor * n))
+  let professional := min ceiling (max (pos w * 100) (if floor > 0 then 1657440 * n else 0))
   let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
   let band1 := pos (min (pos w * 100) (6480540 * n) - 5891400 * n)
   let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
@@ -92,7 +93,8 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
   let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
   let office := officeEmployerEligible g w common professional 80 70 -- Ley 42/2006 DA 4, cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
   let finalOffice := office && (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
-  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice) w ev payer [
+  let cappedWorker := adultIndex.isSome && common == ceiling && professional == ceiling -- PJC/178/2025 arts. 2, 4, 16–17, 33: both bases at «4.909,50 euros mensuales» independently of group.
+  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice || cappedWorker) w ev payer [
    mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/178/2025 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",

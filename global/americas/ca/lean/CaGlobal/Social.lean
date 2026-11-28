@@ -112,18 +112,23 @@ def wsibTaxableOption (a : Lean.Json) (key : String) : Int :=
 def wsibEarnings (g : CanonGlobal) (i : Nat) : Int :=
   let a := (arrField g.household.raw "adults").getD i Lean.Json.null
   -- The employeeShareBenefit concept adds its amount to stockOptionBenefit once.
+  -- WSIB policy 14-02-08 Appendix I (2024-12-05), Ontario, both 2025/2026:
+  -- "company car where the employer makes an automobile available for the employee’s personal use".
+  -- The s.6(2) assessed benefit enters once; companyCarListPrice is converted by its concept.
   pos (intField a "wages") + wsibTaxableOption a "stockOptionBenefit"
+    + pos (intField a "companyCarStandbyBenefit")
 
 def wsibHasEarnings (g : CanonGlobal) (i : Nat) : Bool :=
   let a := (arrField g.household.raw "adults").getD i Lean.Json.null
   wsibEarnings g i > 0 || wsibTaxableOption a "employeeShareBenefit" > 0
+    || intField a "companyCarListPrice" > 0
 
 def wsibFor (rateBp cap : Int) (st : String) : Family :=
   { name := "2200 WSIB premiums", covers := [.sscEmployer],
     run := fun args g _ => if g.entity == .company || !(args.contains "--ca-wsib-average-reference") then [] else
       (g.household.adults.zipIdx.filter fun (_, i) => wsibEarnings g i > 0 && wsibOntarioWork g i).map fun (_, i) =>
         flatCharge .sscEmployer "WSIB premium (Ontario)" (wsib rateBp cap (wsibEarnings g i)) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := st ++ "; WSIB policy 14-02-08 Appendix I: gross taxable stock-option benefits included")
+          (bearer := .employer) (statute := st ++ "; WSIB policy 14-02-08 Appendix I: gross taxable stock-option and automobile benefits included")
           (base := min (wsibEarnings g i) cap) }
 
 def wsibF : Family := wsibFor 125 117000 "WSIA 1997 s. 81; WSIB 2025 premium rates: average $1.25 per $100 of insurable earnings to $117,000 (secondary)"

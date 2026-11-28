@@ -22,10 +22,11 @@ rates (art. 37; former art. 26). Official sources:
   (`impo_dec2-008_art20.html`, SHA-256 `22693004b320c48fdd545d34d58d32437e26ebdbf30c8cd19e6680ad070822a6`) and
   Decreto 318/010 arts. 1, 8, 9 (`impo_dec318-010.html`, SHA-256 `b93a7221fa2296fc021f8e777e20c94b0b4f89c8e9a71206fbf232b4e28e93f3`).
 * FRL 0,10 %: Ley 19.689 art. 17, deductible under T.O. 2023 Título 7 art. 49 B.
-* Decreto 148/007 art. 60 (redacción Decreto 199/011): monthly withholding increment (`impo_dec148-007_art60.html`,
-  SHA-256 `<unset>`): when monthly wage > 10 BPC, the wage subject to social contributions is increased by 6 % for
-  the IRPF scale ("la parte gravada por aportes personales a la Seguridad Social deberá incrementarse en un 6 %";
-  "no se considerarán los topes de cotización"). Excludes mandatory bonus (literal B art. 47).
+* Decreto 148/007 art. 60 (redacción Decreto 199/011, 01.06.2011): monthly advances
+  (https://www.impo.com.uy/bases/decretos/148-2007/60; `impo_dec148-007_art60.html`,
+  SHA-256 `148d3b1bdd2a370d8acefa5565bc510997f7d30438fb0a7bc0d2b321d5690895`):
+  "anticipos mensuales ... a cuenta de la liquidación anual". Its "incrementarse en un 6%"
+  belongs to monthly advances; this model assesses annual income under Título 7 arts. 46, 48.
 -/
 
 namespace UyTax
@@ -127,16 +128,12 @@ def personFor (yrBpc yrJanuaryCap yrMonthlyCap : Int) (sc : Schedule) (wage se :
   let totWage := regWage + bonus
   let regularLabour := regWage + (pos se - divR .down (pos se * selfEmployedExpenseRate) BP)
   let labour := regularLabour + bonus
-  -- Decreto 148/007 art. 60 (redacción Decreto 199/011): when monthly wage > 10 BPC (annual > 120 BPC),
-  -- the amount subject to social contributions is increased by 6% for the IRPF progressive scale.
-  -- "la parte gravada por aportes personales a la Seguridad Social deberá incrementarse en un 6%"
-  -- "no se considerarán los topes de cotización" → full regWage (no contribution cap) as the base.
-  -- mandatoryBonus excluded: "excluidos los correspondientes al literal B) del artículo 47".
-  -- T.O. 2023 Título 7 arts. 45-46 (2025 and 2026): "se deducirá ... un 30% ... en concepto
-  -- de gastos" for independent personal services, then "se sumarán las rentas computables"
-  -- in the taxable base. The wage increment never replaces that independent income.
-  let scaleTaxBase := regularLabour +
-    (if regWage > 120 * yrBpc then divR .halfUp (regWage * 6) 100 else 0)
+  -- T.O. 2023 Título 7 arts. 46, 48 A (2025 and 2026): annual "RENTA ANUAL COMPUTABLE";
+  -- "se sumarán las rentas computables" includes art. 45 independent income after expenses.
+  -- Held todgi_t7_2024.html, SHA-256 cbeed04fc25e990b8c067b312a6d0b5b27c384c4ab84806b7409f27d08030df6.
+  -- Decreto 148/007 art. 60: "anticipos mensuales ... a cuenta de la liquidación anual";
+  -- its 6% increment applies to those advances, not this annual assessment.
+  let scaleTaxBase := regularLabour
   let regularTax := sc.tax { mode := .halfUp, step := 1 } scaleTaxBase
   let bonusTax := if bonus > 0 then divR .halfUp (bonus * marginalRateFor yrBpc regularLabour) BP else 0
   let taxBefore := regularTax + bonusTax
@@ -388,6 +385,12 @@ def country : Country :=
     compute := out }
 
 /- Art. 48 A at BPC 6.576: 84 BPC = 552.384 exempt; the next 36 BPC at 10 %. -/
+-- Annual wage cases: T.O. 2023 Título 7 arts. 46, 48 A and 49; yearly BPC above.
+-- Sent annual references are 1,233,316.79 (2025), 24,309.77 (2025), 20,162.57 (2026).
+-- Each contribution and credit retains the model's whole-peso rounding.
+#guard (person 5918400 0 0 10).irpf == 1233317
+#guard (person 970987 0 0 10).irpf == 24310
+#guard (personFor bpc26 montepioMonthlyCap montepioMonthlyCap26 scaleA26 970987 0 0 10).irpf == 20162
 #guard scaleA.tax { mode := .halfUp, step := 1 } (84 * bpc) == 0
 #guard scaleA.tax { mode := .halfUp, step := 1 } (120 * bpc) == 23674
 
