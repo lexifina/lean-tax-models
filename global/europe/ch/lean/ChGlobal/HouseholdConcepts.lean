@@ -462,7 +462,7 @@ def chCap (h : Json) : Int := pos (num h "interest" + num h "dividends" + num h 
 "Der in der beruflichen Vorsorge versicherbare Lohn ... darf das
 AHV-beitragspflichtige Einkommen nicht übersteigen." DBG17(1), bothyears:
 "alle Einkünfte ... Arbeitsverhältnis ... andere geldwerte Vorteile".
-Ordinary funding with zero pre-funding AHV earnings has uncomputed pension
+Ordinary employer funding with zero pre-funding employment earnings has uncomputed pension
 admissibility; its label does not establish current employment remuneration.
 employerPensionCurrentRemunerationConfirmed attests a final actual received
 vested work benefit outside qualifying pension funding or a refundable deposit.
@@ -476,8 +476,10 @@ https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1983/797_797_
 Official dated metadata/quotes: ownch/bvg_current_2025_2026_official.meta.json
 and pension_current_remuneration_dbg17.json. -/
 def employerPensionHasEarnings (a : Json) : Bool :=
-  -- AHVG5/8: a business loss does not reduce separately insured wages.
-  num a "wages" > 0 || num a "selfEmployment" > 0 ||
+  -- BVG1(2),4,44, both2025/2026: independent business income does not
+  -- establish employment-plan coverage. Independent/special coverage needs
+  -- its own confirmed entitlement; AHVG5/8 keep its contribution separate.
+  num a "wages" > 0 ||
     num a "employeeShareBenefit" > 0 || num a "employerHousingValue" > 0 ||
     num a "companyCarListPrice" > 0
 
@@ -492,7 +494,7 @@ def employerPensionFundingNotes (g : CanonGlobal) : List String :=
     if num a "employerPensionContribution" > 0 && !employerPensionHasEarnings a &&
         !flag a "employerPensionSpecialEligible" &&
         !flag a "employerPensionCurrentRemunerationConfirmed" then
-      some s!"Employer pension funding adult {i+1}: ordinary pension admissibility uncomputed under BVG1(2) at zero pre-funding AHV work earnings. Establish qualifying prior funding or actual received work remuneration under DBG17(1). This amount's income/payroll assessment remains uncomputed."
+      some s!"Employer pension funding adult {i+1}: ordinary employer pension admissibility uncomputed under BVG1(2) at zero pre-funding employment earnings. Independent trade profits do not establish employer-plan coverage under BVG4/44. Establish qualifying independent, prior or special coverage, or actual received work remuneration under DBG17(1). This amount's income/payroll assessment remains uncomputed."
     else none
 
 /-- DBG17(1), BerufskostenVO5a; ESTV/SSK wage-certificate guides

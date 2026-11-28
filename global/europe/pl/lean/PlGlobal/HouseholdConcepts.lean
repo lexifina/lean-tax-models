@@ -396,8 +396,23 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+/-- PPK Act art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427;
+Dz.U. 2026 poz. 192): employer payments are at most 1.5% plus 2.5% of
+qualifying pension-insurance remuneration, before the annual social ceiling.
+The input gives a PPK payment but does not identify the treatment of an excess. -/
+def ppkScopeNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  if (arr (hhJ g) "adults").any (fun a =>
+      let payment := pos (num a "employerPensionContribution")
+      let statedWages := pos (num a "wages")
+      payment > 0 && payment * 25 > statedWages) then
+    ["PPK art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192): employerPensionContribution exceeds 4% of stated wages. Confirm full qualifying remuneration and classify any excess; treatment of the excess is not modelled."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    let m' := { m with families := m.families ++ [family m rs ds] }
+    { m' with unsupported := fun args g => m.unsupported args g ++ ppkScopeNotes g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
