@@ -82,12 +82,20 @@ def afpNumerator (w : Int) (smn : Option Int) (y : Nat) : Int :=
 
 def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) : Person :=
   let w := pos a.wages
-  let capS := match smn with | some s => 12 * 10 * s | none => (if y ≥ 2026 then 2771278 else 2531307)
-  let sfs := divR .down (304 * min w capS) 10000
+  -- Ley 87-01 art. 143; TSS Res. 01-2024 SEGUNDO, 01-2025 TERCERO: cap each month's SFS wage.
+  let sfsBaseScaled := match smn with
+    | some s => 12 * min w (12 * 10 * s)
+    | none =>
+      let months : Int := if y ≥ 2026 then 1 else 3
+      let early : Int := if y ≥ 2026 then 216748 else 193525
+      let later : Int := if y ≥ 2026 then 232230 else 216748
+      months * min w (12 * early) + (12 - months) * min w (12 * later)
+  let sfsScaled := 304 * sfsBaseScaled
+  let sfs := divR .down sfsScaled 120000
   let afpScaled := afpNumerator w smn y
   let afp := divR .down afpScaled 120000
   -- Ley 87-01 arts. 56, 140: employee rates 2.87% and 3.04%; keep their exact sum until the output rounding.
-  let socialScaled := 12 * 304 * min w capS + afpScaled
+  let socialScaled := sfsScaled + afpScaled
   let social := divR .down socialScaled 120000
   -- f37 correction (2026-11-26): Ley 87-01 art. 15 ("Exención impositiva"; consolidated text of the Superintendencia
   -- de Bancos, July 2020): "Las cotizaciones y contribuciones a la
@@ -106,7 +114,7 @@ def out (c : Canon) : Out :=
   let ps := c.adults.zipIdx.map (fun (a, i) => person a smn c.year
     (if c.isCouple then (if i == 0 then half1 gain else half2 gain) else gain))
   let unsup :=
-    (if smn.isNone then ["SDSS: AFP monthly wages capped before summing at TSS Res. 01-2024/01-2025 effective topes; SFS still uses the annual sum of monthly topes; twelve equal payments assumed (input doSmn overrides)"] else []) ++
+    (if smn.isNone then ["SDSS: AFP and SFS monthly wages capped before summing at TSS Res. 01-2024/01-2025 effective topes; twelve equal payments assumed (input doSmn overrides)"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then
       ["interest, dividends (withholding arts. 308, 306 bis), rents not modelled in the base PIT line"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["Pension: ordinary domestic contributory pension in twelve equal monthly payments; Ley 87-01 arts. 15, 18 exemption tested at each period's national minimum salary; other pension regimes and health-premium deductions not modelled"] else [])
