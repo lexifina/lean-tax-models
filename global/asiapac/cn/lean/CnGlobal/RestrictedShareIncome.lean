@@ -19,7 +19,7 @@ through the central exchange system, shares received from an institution or
 another person while unreleased under70I(2), actual sale proceeds, approved
 fiscal basis, complete deductible costs, final ordinary liability and no
 previous income-tax inclusion. It applies20% only to the matching positive
-fiscal net gain. Prepayments/refunds, deemed basis, other restricted origins,
+fiscal net gain. Prepayments/refunds, deemed basis, other restricted origins outside the separately verified167II(1)/(2) branch,
 other exchanges, noncash transfers, losses and special relief remain separate.
 Existing securities transaction tax and all other charges are preserved.
 -/
@@ -33,12 +33,32 @@ def facts : List String :=
    "cnRestrictedShareFinalLiabilityVerified", "cnRestrictedShareNotAlreadyInPIT",
    "cnRestrictedShareNoPrepaymentCreditVerified"]
 
+/- Original-holder scope: 财税2009第167号 II(1)/(2), "原非流通股股份" /
+"首次公开发行股票并上市的公司形成的限售股"; VI, "转让股票视同为先转让限售股".
+III, "每次限售股转让收入，减除股票原值和合理税费后的余额"; I,
+"适用20%的比例税率". 财税2011第108号 II/III requires applicable accepted
+quantity-weighted actual cost. 公告2026第26号 I/III retains20%actual final
+liability; collection/deemed cost/post-release bonus origins are separate.
+Original source/version/year/hash/all conditions: cover/SG1/
+CN_personal_regulation_20261128_103102/SOURCE_CONDITIONS.md. Both actual years
+use this authored outer dated wrapper; no generated module is edited. -/
+def originalDeclarations : List String :=
+  ["cnRestrictedShareOriginal167II1orII2Verified",
+   "cnRestrictedShareOriginalActualBasisVerified",
+   "cnRestrictedShareMixedPositionAllocationVerified"]
+
+def originalFacts : List String :=
+  facts.filter (fun k => k != "cnRestrictedShareAcquiredUnreleased70I2" &&
+    k != "cnRestrictedShareApprovedBasis70III4") ++ originalDeclarations
+
 def taxableGain (g : CanonGlobal) : Int :=
   let c := g.household
   let amount := intField c.raw "cnRestrictedShareFiscalGain" (-1)
   let exchange := strField c.raw "cnRestrictedShareExchange"
   if ![2025, 2026].contains g.year || g.entity != .household ||
-      c.adults.length != 1 || !facts.all (fun k => boolField c.raw k false) ||
+      c.adults.length != 1 ||
+      !(facts.all (fun k => boolField c.raw k false) ||
+        originalFacts.all (fun k => boolField c.raw k false)) ||
       !["SSE", "SZSE"].contains exchange || amount <= 0 ||
       c.capitalGains != 0 || !g.incomes.isEmpty then 0 else
   match g.disposals with
@@ -57,10 +77,14 @@ def family : Family :=
       [charge .pit "个人所得税 (限售股转让所得)" gain id
         (fun x => divR .down (2000 * x) BP)
         (event := "disposal 1") (level := .central)
-        (statute := "个人所得税法2018 art3(3),6(1)(5); 财税2010第70号 I(2),II(1),III(2),III(4); 国税发2010第8号 I(1)(2); 公告2024第14号: verified acquired-unreleased SSE/SZSE share, actual net fiscal exchange-sale gain, ordinary20%,2025/2026; prepayments/credits not computed")] }
+        (statute := if facts.all (fun k => boolField g.household.raw k false) then
+          "个人所得税法2018 art3(3),6(1)(5); 财税2010第70号 I(2),II(1),III(2),III(4); 国税发2010第8号 I(1)(2); 公告2024第14号: verified acquired-unreleased SSE/SZSE share, actual net fiscal exchange-sale gain, ordinary20%,2025/2026; prepayments/credits not computed"
+        else "财税2009第167号 I,II(1)(2),III,VI; 财税2011第108号 II,III; 个人所得税法实施条例2018 art16,17; 财税2010第70号 II(1); 公告2024第14号; 公告2026第26号 I,III (2026 only): verified original-holder restricted-share scope, actual accepted fiscal basis, restricted-first allocation, ordinary20%final net gain,2025/2026; deemed cost/prepayments/credits not computed")] }
 
 def diagnostics (g : CanonGlobal) : List String :=
-  if !facts.any (fun k => boolField g.household.raw k false) then [] else
+  if originalDeclarations.any (fun k => boolField g.household.raw k false) then
+    ["Original-holder restricted-share income requires complete verified167II(1)/(2) history, accepted actual fiscal basis including applicable weighted lots/adjustments, restricted-first allocation, resident single person, SSE/SZSE central sale, matching positive unindexed fiscal gain, final ordinary liability, no existing PIT inclusion and no prepaid credit. Other origins, noncash, unallocated mixed positions, deemed basis, collection and losses require separate treatment."]
+  else if !facts.any (fun k => boolField g.household.raw k false) then [] else
   ["Restricted-share income: only complete verified70I(2) acquired-unreleased shares of a single resident natural person, sold through SSE/SZSE central trading with actual proceeds/approved basis/deductible costs and final ordinary liability, receives this net-gain assessment. Other origins, exchanges, transfers, deemed basis, prepayments, losses and incomplete facts require separate treatment."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
