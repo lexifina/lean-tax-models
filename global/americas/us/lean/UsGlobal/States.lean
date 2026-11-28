@@ -621,7 +621,7 @@ def vaPitCharges (g : CanonGlobal) : List Charge :=
     [charge .pit "Virginia resident single regular income tax" wages
       (fun _ => taxable) (fun _ => divR .halfUp (vaTaxNumerator g) BP)
       (level := .state)
-      (statute := s!"Va.Code58.1-320,321(A)(1),322,322.03(1)(b)(v),(2)(a);{g.year}:stipulated full-year resident single wage-only,age18-64,nonblind,independent,nonitemizer,no modifications or other credits;standard8750,personal exemption930;2/3/5/5.75percent brackets;strict11950gross exclusion;integerUSD display convention"))]
+      (statute := s!"Va.Code58.1-320,321(A)(1),322,322.03(1)(b)(v),(2)(a);{g.year}:stipulated full-year resident single wage-only,age18-64,nonblind,independent,nonitemizer,no modifications or other credits;standard8750,personal exemption930;2/3/5/5.75percent brackets;strict11950gross exclusion;integerUSD display convention")]
 
 def vaPitNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "VA" then [] else
