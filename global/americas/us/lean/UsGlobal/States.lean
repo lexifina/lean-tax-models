@@ -1388,6 +1388,60 @@ def flDeedPurchase (j : Json) : Bool :=
 
 def flDeedCents (base rate : Int) : Int := rate * ((pos base + 99) / 100)
 
+/-- CGS12-494(a)(1),(b)(2)(A),(C)(i)-(ii),12-495; state level Connecticut.
+Official CGA chapter223 heldct_conveyance_chapter_2025.body,read2026-11-28,
+SHA256a02ecdf664a642150b140d01d3a0f8f46576190a3156063b335f9c2892dccbe0.
+Publisher version date not stated;12-494(b)(2)(C) applies on and after2020-07-01,
+continuing nonindexed rates in2025/2026;12-494(d)'s2026 index concerns revenue allocation.
+Bare native scenario stipulates a single residential estate,completed recorded deed,
+nonexempt full consideration and grantor liability; missing confirmations are gradeC. -/
+def ctDeedCandidate (j : Json) : Bool :=
+  strField j "region" == "CT" && strField j "kind" == "realEstate"
+
+def ctDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField (hr g) "usState" == "CT" && ctDeedCandidate j
+    && (arr (g.raw.getObjValD "purchases")).length == 1
+    && mdOnlyKeys g.raw ["id","year","country","entity","household","purchases"]
+    && mdOnlyKeys j ["id","kind","region","price","date","ctDeedResidential",
+      "ctDeedRecorded","ctDeedSingleEstate","ctDeedGrantor","ctDeedExempt"]
+    && has j "price" && intField j "price" >= 0
+    && (j.getObjValD "price").compress == toString (intField j "price")
+    && (dateKey? (strField j "date")).isSome
+    && (strField j "date").startsWith s!"{g.year}-"
+    && (["ctDeedResidential","ctDeedRecorded","ctDeedSingleEstate","ctDeedGrantor"] : List String).all
+      (fun k => !has j k || (j.getObjValD k).compress == "true")
+    && (!has j "ctDeedExempt" || (j.getObjValD "ctDeedExempt").compress == "false")
+
+def ctDeedCents (consideration : Int) : Int :=
+  let b := pos consideration
+  if b < 2000 then 0 else
+    --12-494(a):"equals or exceeds two thousand dollars";
+    --(b)(2)(A):"three-quarters of one per cent" to800000=75basis points;
+    --(C)(i):"one and one-quarter per cent" to2500000=125basis points;
+    --(C)(ii):"two and one-quarter per cent" above2500000=225basis points.
+    divR .halfUp (75 * min b 800000 + 125 * min (pos (b - 800000)) 1700000
+      + 225 * pos (b - 2500000)) 100
+
+def ctDeedF : Family :=
+  { name := "4400 Connecticut residential conveyance state tax", covers := [.transactions],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+        if !ctDeedKnown g j || intField j "price" < 2000 then [] else
+          let base := intField j "price"
+          [charge .transactions "Connecticut residential conveyance state tax" base id
+            (fun b => divR .halfUp (ctDeedCents b) 100)
+            (event := s!"purchase {i+1}") (level := .state)
+            (statute := s!"CGS12-494(a)(1),(b)(2)(A),(C)(i)-(ii),12-495;{g.year};Connecticut state only;stipulated single residential estate recorded nonexempt deed,full consideration,grantor pays;0.75percent to800000,1.25percent to2500000,2.25percent above;class tax {ctDeedCents base} cents;integerUSD half-up display,municipal tax and other provisions unresolved")] }
+
+def ctDeedNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+    if !ctDeedCandidate j then [] else
+      if !ctDeedKnown g j then
+        [s!"4400 incomplete purchase {i+1}: Connecticut conveyance amount unresolved for these facts; ordinary state component requires a single residential estate,completed recorded deed,full nonnegative legal consideration,grantor status,no exemption and matching2025/2026 date. Nonresidential use,foreclosure,exemptions,multiple deeds/estates and additional facts need their provisions; missing charge does not determine zero liability"]
+      else
+        [s!"4400 incomplete purchase {i+1}: Connecticut state conveyance component is conditional on stipulated single residential estate,recorded nonexempt deed,full consideration and grantor liability under CGS12-494/495. Confirm ctDeedResidential,ctDeedRecorded,ctDeedSingleEstate,ctDeedGrantor=true and ctDeedExempt=false; absent confirmation does not establish these legal facts. Below2000 the ordinary component is outside the statutory charge. Municipal12-494(a)(2),(c),exemption adjudication under12-498,credits and statutory settlement rounding are unresolved; exact state class tax {ctDeedCents (intField j "price")} cents,integerUSD half-up display;event booking does not determine purchaser liability"]
+
 def flDeedF : Family :=
   { name := "4400 Florida ordinary deed documentary stamp tax", covers := [.transactions],
     run := fun _ g _ =>
@@ -1488,7 +1542,7 @@ def dcTitleNotes (g : CanonGlobal) : List String :=
       dcTitleCandidate j && !dcTitleKnown j g.year))
     "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
 
-def families : List Family := [stateF, flDeedF, dcTitleF] ++ DelawareTransfer.families
+def families : List Family := [stateF, ctDeedF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -1532,7 +1586,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  ctEstateNotes g ++ ctGiftNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
