@@ -31,7 +31,7 @@ def taxablePension (a : Adult) (j : Json) : Int :=
 /-- Income records are additional to the canonical amounts, assigned to their recipient. -/
 def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
-  if g.companyOnly || g.incomes.isEmpty then c else
+  if g.companyOnly then c else
   let js := arrField g.raw "incomes"
   let ofKind (i : Nat) (k : IncomeKind) : Int :=
     isum ((g.incomes.zipIdx.filter fun (r, n) => r.person == i && r.kind == k &&
@@ -51,14 +51,41 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
     (g.incomes.zipIdx.filter fun (r, n) =>
       let j := js[n]?.getD Json.null
       r.person == i && r.kind == .interest && !r.foreign &&
-      strField j "payer" == "company" && boolField j "payerResident" && !boolField j "exempt").map (·.1)
+      (strField j "payer" == "company" || strField j "payer" == "bank") &&
+      boolField j "payerResident" && !boolField j "exempt").map (·.1)
+  let meta := match g.raw.getObjVal? "incomePayers" with
+    | .ok j => match j.getObjVal? "interest" with | .ok k => k | .error _ => Json.null
+    | .error _ => Json.null
+  let share (i : Nat) (x : Int) : Int :=
+    let owner := intField meta "person" (-1)
+    if owner >= 0 && owner < (c.adults.length : Int) then
+      if owner == (i : Int) then x else 0
+    else if c.adults.length == 1 then x
+    else if i == 0 then half1 x else half2 x
+  let aggregate (i : Nat) : Int :=
+    if m.year != "2026" || boolField meta "exempt" then 0 else share i (pos c.interest)
+  let aggregatePaid (i : Nat) : Int :=
+    -- ITA 2025 s.160(2): actual credit belongs to its taxpayer; an unallocated couple's payment is not split.
+    if m.year != "2026" || boolField meta "exempt" then 0 else
+    if c.adults.length == 1 || (intField meta "person" (-1) >= 0 &&
+      intField meta "person" (-1) < (c.adults.length : Int)) then share i (pos (intField meta "withheld")) else 0
+  let bankAmount (i : Nat) : Int :=
+    let rs := g.incomes.zipIdx.filter fun (r, n) =>
+      let j := js[n]?.getD Json.null
+      r.person == i && r.kind == .interest && !r.foreign && strField j "payer" == "bank" &&
+      boolField j "payerResident" && !boolField j "exempt"
+    (if m.year == "2026" then isum (rs.map fun (r, _) => pos r.amount) else 0) +
+      (if strField meta "payer" == "bank" then aggregate i else 0)
   let rawAdults := c.adults.zipIdx.map fun (_, i) =>
     let a := adults[i]?.getD {}
     let j := ((((adultJson c i).setObjVal! "wages" (toJson a.wages)).setObjVal! "selfEmployment"
       (toJson a.selfEmployment)).setObjVal! "pension" (toJson a.pension)).setObjVal!
       "annualRecordRent" (toJson (ofKind i .rent)) |>.setObjVal! "annualSalaryTaxPaid" (toJson (paid i))
-    (j.setObjVal! "annualRecordInterest" (toJson (isum ((ordinaryInterest i).map (·.amount))))).setObjVal!
-      "annualInterestTaxPaid" (toJson (isum ((ordinaryInterest i).map fun r => pos r.withheld)))
+    -- ITA 2025 Sch.3 Part IV(1)(d): "the first PGK200.00 for a tax year" of a resident individual's financial-institution interest.
+    let bankExempt := if m.year == "2026" then min (pos (200 - pos (intField (adultJson c i) "pgBankInterestExemptionUsed"))) (bankAmount i) else 0
+    let interest := pos (aggregate i + isum ((ordinaryInterest i).map fun r => pos r.amount) - bankExempt)
+    (j.setObjVal! "annualRecordInterest" (toJson interest)).setObjVal!
+      "annualInterestTaxPaid" (toJson (aggregatePaid i + isum ((ordinaryInterest i).map fun r => pos r.withheld)))
   { c with adults, raw := c.raw.setObjVal! "adults" (Json.arr rawAdults.toArray) }
 
 def rentShare (c : Canon) (i : Nat) : Int :=
@@ -110,7 +137,7 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
         if boolField j "smallBusinessTaxApplies" then
           notes := notes ++ [s!"adult {i + 1}: small-business tax requires gross turnover and statutory eligibility; net profit is not the turnover base"]
     let statute := if m.year == "2026" then
-      "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,151(4),160(2),161 and Sch.1 Part I(1); ordinary resident annual assessment; net business/rent after accepted deductions; confirmed domestic resident-company interest included per recipient; actual withholding credit per person; employment tax counted once"
+      "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,151(4),160(2),161 and Sch.1 Part I(1); ordinary resident annual assessment; net business/rent after accepted deductions; ordinary aggregate interest and confirmed domestic resident-company/bank records included per recipient; Sch.3 Part IV(1)(d) bank exemption; actual withholding credit per person; employment tax counted once"
       else "Income Tax Act 1959 ss.4(1)(e),46C,65I,65J,66; Rates Act 1984 s.3, Sch.1 Table 5 (No.13/2022, continued by No.24/2023); ordinary resident annual assessment; existing whole-kina annual-equivalent convention"
     let uncomputed := ["superannuation employee contribution (Superannuation (General Provisions) Act): not read; employeeSocial = 0"] ++ notes ++
       (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then

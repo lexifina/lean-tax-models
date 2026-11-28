@@ -36,6 +36,7 @@ structure Member where
   contributionGroup : Option Nat := none
   /-- Ordinary General-Regime employee in the declared group for all twelve months. -/
   fullYearFullTime : Bool := false
+  workContributionsPaid : Option Int := none
   /-- ejercicio (round 5): selects the `YP` record -/
   year : Nat := 2025
   deriving Repr, Inhabited
@@ -45,10 +46,11 @@ def Member.ss (m : Member) : Int :=
   ssEmployeeProfileY m.yp m.wages m.hoursPerWeek m.contributionGroup m.fullYearFullTime
 def Member.rit (m : Member) : Int := m.wages + m.pension
 /-- Rendimiento neto for art. 20 (after art. 19.2 a)-e); here only a), the contributions). -/
-def Member.rnt20 (m : Member) : Int := m.rit - m.ss
-def Member.otros (m : Member) : Int := otrosGastosApplied m.rit m.ss
+def Member.deductibleSSC (m : Member) : Int := m.workContributionsPaid.getD m.ss -- LIRPF art. 19.2(a): «Las cotizaciones a la Seguridad Social».
+def Member.rnt20 (m : Member) : Int := m.rit - m.deductibleSSC
+def Member.otros (m : Member) : Int := otrosGastosApplied m.rit m.deductibleSSC
 /-- Rendimiento neto del trabajo before the art. 20 reducción (art. 19.1). -/
-def Member.rntPre (m : Member) : Int := m.rit - m.ss - m.otros
+def Member.rntPre (m : Member) : Int := m.rnt20 - m.otros
 /-- Rentas distintas de las del trabajo (art. 20, DA 61.ª), net. -/
 def Member.otras (m : Member) : Int := m.selfEmp + m.rental + m.savings
 /-- Base imponible (general + ahorro) of the member alone, with the art. 20 reducción of a lone return
