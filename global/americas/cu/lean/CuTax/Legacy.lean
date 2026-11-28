@@ -82,8 +82,37 @@ def schedule25 : Schedule := Schedule.ofList
   [(0,500), (25000,1000), (50000,1500), (100000,2000), (200000,2500),
    (350000,3000), (500000,3500), (650000,4000), (800000,4500), (1000000,5000)]
 
+/-- Ley 113 arts.17(e),18(f),20,22,26(1): one resident owner,
+nonbusiness rent and an identified exempt social-security pension. -/
+def rentalEligible (c : Canon) : Bool :=
+  let a := c.adults.headD {}
+  (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
+  c.rentalIncome > 0 && a.wages == 0 && a.selfEmployment == 0 && a.pension >= 0 &&
+  (a.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity") &&
+  c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+  c.charitable == 0 && c.pensionContributions == 0 &&
+  ["incomes", "disposals", "transfers"].all (absentOrEmptyArray c.raw) &&
+  [c.raw, rawAdult c].all (fun j =>
+    absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
+    absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+    absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
+    absentOrAllowed j "cuPensionSource" ["", "socialSecurity"] &&
+    absentOrAllowed j "currency" ["", "CUP"] &&
+    (match j.getObjVal? "cuRentalSoleOwnerAdult" with
+     | .error _ => true
+     | .ok (.num n) => n.exponent == 0 && n.mantissa == 1
+     | _ => false) &&
+    ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions",
+     "cuRentalAdvancePaid", "cuSelfSocialContributionPaid"].all (absentOrZero j))
+
 def out (c : Canon) : Out :=
-  if !eligible c then CuTax.out c else
+  if rentalEligible c then
+    let base := pos (c.rentalIncome - CuTax.minimoExento)
+    let tax := CuTax.sched.tax Rule.unitDown base
+    Out.make c "CU" "CUP" tax
+      (detail := [Out.d "taxableIncome" base, Out.dStr "note" "Ley113 arts17(e),18(f),20,22,26(1)"])
+      (unsupported := ["rental: omitted deductible costs, taxes and advance payments assumed zero; early-payment relief not computed"])
+  else if !eligible c then CuTax.out c else
   let base := pos ((c.adults.headD {}).selfEmployment - CuTax.minimoExento)
   let tax := (if c.year == 2025 then schedule25 else CuTax.sched).tax Rule.unitDown base
   Out.make c "CU" "CUP" tax
