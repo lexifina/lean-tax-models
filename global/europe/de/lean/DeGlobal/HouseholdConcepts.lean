@@ -461,8 +461,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         pitOf (chargesOf m args annual) - pitOf (chargesOf m args g)
     let correctedWithSoli := gainLedgerDiff + corrected + divR .halfUp (soliWithCapital (baseTariff + corrected)) 100 -
       divR .halfUp (soliWithCapital baseTariff) 100
-    -- Separately assessed adults: probe only this adult, never a shared rental amount.
-    let singleH := h.setObjVal! "adults" (Json.arr #[person])
+    -- EStG §34(1) S.2: separately assessed co-owners each use their own
+    -- remaining zvE; rental income is split equally among adults.
+    let nAdults := (arr h "adults").length
+    let singleRental := if nAdults ≥ 2 then num h "rentalIncome" / nAdults else num h "rentalIncome"
+    let singleH := setI (h.setObjVal! "adults" (Json.arr #[person])) "rentalIncome" singleRental
     let singleG := withHh g singleH
     let singleBase := (m.computeGlobal args singleG).pit
     let singleUnit := ((arr (singleBase.getObjValD "detail") "units").getD 0 Json.null)
@@ -498,8 +501,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let ordinaryG := withHh g (mapIdx h "adults" ai (fun a =>
       setI a "deOrdinaryTerminationIncome" (num a "deOrdinaryTerminationIncome" + x)))
     let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
+    -- EStG §34(1) S.2: separately assessed co-owners with shared rental
+    -- income use each person's own zvE; accept when only rentalIncome differs.
+    let separateRentalOk := simpleSeparateTerm args g ||
+      (num h "rentalIncome" != 0 && simpleSeparateTerm args (withHh g (setI h "rentalIncome" 0)))
     let separate := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
-      simpleSeparateTerm args g && num singleProbeUnit "zvE" == singleTarget && carNeutral
+      separateRentalOk && num singleProbeUnit "zvE" == singleTarget && carNeutral
     let t := if ordinary then (if ordinaryTerminationSupported args g person then ordinaryTax else 0)
       else if separate then singleTotal
       else if simple && num probeUnit "zvE" == target then correctedWithSoli

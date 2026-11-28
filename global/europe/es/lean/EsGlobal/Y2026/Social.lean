@@ -38,7 +38,9 @@ def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
   let band2 := pos (min (pos w * 100) (9182160 * n) - 6733584 * n)
   let band3 := pos (pos w * 100 - 9182160 * n)
   let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
-  let (ordinary, remainder) := ordinaryPortions (floor > 0) w ev payer [
+  let office := officeEmployerEligible g w common professional 80 70 -- LGSS DA 61, cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
+  let finalOffice := office && (g.raw.getObjValAs? Int "esEmployerOfficeAnnualBase").toOption == some w
+  let (ordinary, remainder) := ordinaryPortions (floor > 0 || finalOffice) w ev payer [
    mk "Contingencias comunes (empresa)" common 2360 "PJC/297/2026 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/297/2026 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
@@ -50,8 +52,8 @@ def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
      (divR .down (remainder + 96 * band1 + 104 * band2 + 122 * band3) 1000000) -- PJC/297/2026 art. 17.1: do not discard a fractional solidarity contribution on the annual total.
      (event := ev) (level := .social) (bearer := payer)
      (statute := "PJC/297/2026 art.17(1): employer0.96/1.04/1.22% above monthly5101.20/5611.32/7651.80; annual steady earnings")] ++
-  officeEmployerCharges g w common professional ev 80 70 -- LGSS DA 61 Cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
-    "PJC/297/2026 art. 4(b); LGSS DA 61, cuadro II(a), 2.3.ª y 3: IT 0,80 %, IMS 0,70 %, doce meses iguales confirmados"
+  officeEmployerCharges office w professional (if finalOffice then remainder else 0) ev 80 70
+    "PJC/297/2026 art. 4(b); LGSS DA 61, cuadro II(a), 2.3.ª y 3: IT 0,80 %, IMS 0,70 %"
 
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
