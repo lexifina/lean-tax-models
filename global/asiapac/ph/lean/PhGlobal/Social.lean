@@ -127,12 +127,18 @@ def sssF : Family :=
           else [])
       regular ++ employeesCompensation2025 g }
 
+/-- RA 11223 §4(f); SSS Circular 2024-008 II.A. A sole trader's declared earnings are net of business costs. -/
+def selfEarnings (g : CanonGlobal) (adult : Adult) (index : Nat) : Int :=
+  let record := ((arrField g.household.raw "adults")[index]?).getD Lean.Json.null
+  pos adult.selfEmployment + (if adult.wages > 0 then 0 else
+    pos (intField record "businessRevenue" - pos (intField record "businessCosts")))
+
 /-- RA11223s10; IRR8.2.c,8.4,10.1,10.2.a; Circular2020-0005V.A/E/H;
 Advisory2025-0002 confirms the2025rate/floor/cap.
 https://www.philhealth.gov.ph/about_us/UHC-IRR_Signed.pdf
 https://www.philhealth.gov.ph/circulars/2020/circ2020-0005.pdf
 Self-earning resident directcontributors pay5% ofmonthlyincome within10000..100000.
-Missing acceptableincomeproof invokes theincomeceiling underIRR10.2.a.
+An explicit declaration of non-submission invokes the income ceiling under IRR 10.2.a.
 phPhilHealthIndirect declares governmentfinancedmembership (IRR8.4), including
 qualifying disability; it is not inferred from lowincome alone. Allstatusfacts
 apply to everyadult throughout12months. Mixed employment is outside thisprofile. -/
@@ -141,11 +147,13 @@ def selfHealth2025 : Family :=
     run := fun _ g _ =>
       if g.year != 2025 || g.entity == .company ||
         (g.raw.getObjValAs? Bool "phPhilHealthIndirect").toOption.getD false then [] else
-      let proof := (g.raw.getObjValAs? Bool "phPhilHealthIncomeProof").toOption.getD false
-      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0 && a.wages <= 0).map fun (a, k) =>
-        charge .sscSelf "PhilHealth self-employed" a.selfEmployment
+      let proof := boolField g.raw "phPhilHealthIncomeProof" true
+      g.household.adults.zipIdx.filterMap fun (adult, index) =>
+        let earnings := selfEarnings g adult index
+        if earnings <= 0 || adult.wages > 0 then none else
+        some <| charge .sscSelf "PhilHealth self-employed" earnings
           (fun w => if proof then healthBase2025 w else 1200000)
-          (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}")
+          (fun b => divR .down (500 * b) BP) (event := s!"adult {index + 1}")
           (level := .social) (bearer := .entity)
           (statute := "RA11223s10;IRR8.2.c/8.4/10.1/10.2.a;Circular2020-0005V.A/E/H;Advisory2025-0002:2025selfpaid5%,monthlyfloor10000/cap100000;missingincomeproofusesceiling;governmentfinancedmembershipexcluded") }
 

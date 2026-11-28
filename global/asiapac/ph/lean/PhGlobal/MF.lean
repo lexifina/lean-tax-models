@@ -77,12 +77,36 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- SSS Circular 2024-008 II.A and IV: "8,250 - 8,749.99" has total "1,285.00";
+the table applies from January 2025. RA 11223 §§4(f), 10: one health premium per direct contributor. -/
+def selfCharges (g : CanonGlobal) : List Charge :=
+  g.household.adults.zipIdx.flatMap fun (adult, index) =>
+    let earnings := Social.selfEarnings g adult index
+    if earnings <= 0 then [] else
+    let record := ((arrField g.household.raw "adults")[index]?).getD Json.null
+    let covered := boolField record "phSssSelfCovered" (adult.age < 60)
+    let wage := pos adult.wages / 12
+    let monthly := earnings / 12
+    let credit := if adult.wages <= 0 then Social.salaryCredit2025 monthly else
+      min (pos (35000 - wage)) (max (pos (5000 - wage)) monthly)
+    let event := s!"adult {index + 1}"
+    let social := if !covered || credit <= 0 then [] else
+      [flatCharge .sscSelf "SSS contributions of a self-employed member (15 % of the monthly salary credit) and EC"
+        (12 * (pct 1500 credit + (if credit + wage >= 14750 then 30 else 10)))
+        (event := event) (level := .social) (base := 12 * credit)
+        (statute := "SSS Circular 2024-008 II.A, IV; RA 11199 ss. 9-A, 19; monthly salary credit and EC")]
+    let healthBase := min (pos (100000 - wage)) (max (pos (10000 - wage)) monthly)
+    if (g.year == 2025 && adult.wages <= 0) || boolField g.raw "phPhilHealthIndirect" || healthBase <= 0 then social else
+      social ++ [flatCharge .sscSelf "PhilHealth premium of a self-earning member (5 %)" (12 * pct 500 healthBase)
+        (event := event) (level := .social) (base := 12 * healthBase)
+        (statute := "RA 11223 ss. 4(f), 10; PhilHealth Advisory 2025-0002")]
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   (if true then (let a := ((split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))).map fun (i, x) => (i, pct 6000 x)); if a.any (0 < ·.2) then [flatCharge .pit "Income tax on rental income (graduated rates, 40 % standard deduction)" (stackedFrom m args g "wages" ([]) a) (event := "household rent") (statute := "NIRC sec. 24 (A) (2), sec. 34 (L)") (base := sumInts (a.map (·.2)))] else []) else [])
-  ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages / 12; let s := pos a.selfEmployment / 12; let sb := min (pos (35000 - w)) (max (pos (5000 - w)) s); let pb := min (pos (100000 - w)) (max (pos (10000 - w)) s); (if 0 < sb then [flatCharge .sscSelf "SSS contributions of a self-employed member (15 % of the monthly salary credit) and EC" (12 * pct 1500 sb + 12 * (if 14750 ≤ sb + w then 30 else 10)) (event := s!"adult {i + 1}") (level := .social) (statute := "RA 11199 s. 9-A, 19; SSS Circular 2024-008 (15 %, MSC PHP 5,000 to 35,000; EC PHP 10 / 30)") (base := 12 * sb)] else []) ++ (if 0 < pb then [flatCharge .sscSelf "PhilHealth premium of a self-earning member (5 %)" (12 * pct 500 pb) (event := s!"adult {i + 1}") (level := .social) (statute := "RA 11223 s. 10 (5 %, income floor PHP 10,000, ceiling 100,000); PhilHealth Advisory 2025-0002") (base := 12 * pb)] else [])) else []).flatten) else [])
+  ++ selfCharges g
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

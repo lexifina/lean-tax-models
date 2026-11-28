@@ -134,6 +134,11 @@ def residentialRate (region : String) (n : Int) : Option (Int × String) :=
     -- 二戶以內...百分之三點二;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
     some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
       "桃園市房屋稅徵收率自治條例2(1)1(4),4;2024-12-25;effective2024-07-01")
+  else if ["F", "New Taipei", "New Taipei City", "新北市"].contains region then
+    -- 新北市房屋稅徵收率自治條例2(1)(4),3, amended2025-02-26:
+    -- 二戶以內...百分之三點二;三至四戶...百分之三點八;五至六戶...百分之四點二;七戶以上...百分之四點八
+    some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
+      "新北市房屋稅徵收率自治條例2(1)(4),3;2025-02-26;effective2024-07-01;https://web.law.ntpc.gov.tw/Scripts/FLAWDAT0202.aspx?fcode=C0030089")
   else if ["I", "Chiayi City", "嘉義市"].contains region then
     -- 嘉義市房屋稅徵收率自治條例2(1)1(4),3, effective2024-07-01:
     -- 持有一戶者，為百分之二點六；持有二戶至四戶者，每戶均為百分之三點二；持有五至六戶者，每戶均為百分之三點八；持有七戶以上者，每戶均為百分之四點八。
