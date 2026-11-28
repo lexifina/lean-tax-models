@@ -43,16 +43,22 @@ def assessmentDate (j : Lean.Json) (key : String) : Option (Int × Int) := do
   if day < 1 || day > 31 || month < 0 || month > 11 || year < 1 then none
   else some (year, month)
 
-/-- One privately owned apartment, house or office, integral area and rate.
+/-- One privately or fractionally owned apartment, house or office, integral area and rate.
 The caller supplies the assessment facts and local rate. DPS form codes
 103/101/253 mean apartment/house/office (held official page hash in the evidence).
 266.5.1: "не перевищує 1,5 відсотка" of the January minimum wage.
 Budget 4059-IX art.8 (2025): "8000 гривень"; 4695-IX art.8 (2026): "8647 гривень".
-No local ordinance, additional relief, shared title or multiple-property allocation
-is inferred from these inputs. -/
+No local ordinance, additional relief, joint title or multiple-property allocation
+is inferred. Fractional residential title on whole objects above the300/500m²
+supplement boundaries is outside this assessment; no ambiguous division is inferred. -/
 def areaAssessment (g : CanonGlobal) : Option (Int × Int) := do
   let j ← (g.raw.getObjVal? "uaCalculatorInputs").toOption
-  let area ← (j.getObjVal? "area" >>= Lean.Json.getInt?).toOption
+  let totalArea ← (j.getObjVal? "area" >>= Lean.Json.getInt?).toOption
+  let ownership := strField j "ownership"
+  -- ПКУ266.1.2(a): "кожна з цих осіб за належну їй частку".
+  -- Official form: "Розмір частки володіння (кв. м)", not a percentage.
+  let area ← if ownership == "part" then
+    (j.getObjVal? "share" >>= Lean.Json.getInt?).toOption else some totalArea
   let rate ← (j.getObjVal? "rate" >>= Lean.Json.getInt?).toOption
   let start ← assessmentDate j "start"
   let stop ← assessmentDate j "stop"
@@ -65,7 +71,9 @@ def areaAssessment (g : CanonGlobal) : Option (Int × Int) := do
   if g.entity != .household || (g.year != 2025 && g.year != 2026) ||
       g.assets.length != 1 || !(g.assets.all (·.kind.isRealEstate)) ||
       strField ((arrField g.raw "assets")[0]?.getD Lean.Json.null) "country" != "UA" ||
-      strField j "ownership" != "private" || (!apartment && !house && !office) ||
+      (ownership != "private" && ownership != "part") || (!apartment && !house && !office) ||
+      totalArea < 0 || area > totalArea ||
+      (ownership == "part" && ((apartment && totalArea > 300) || (house && totalArea > 500))) ||
       (income != "yes" && income != "no") || area < 0 || rate < 0 ||
       rate * 1000 > minimum * 15 || intField g.raw "uaTaxYear" (-1) != y ||
       boolField g.raw "uaPropertyExempt" || boolField g.raw "uaPropertyAdditionalLocalRelief" then none
@@ -83,13 +91,13 @@ def areaFamily : Family :=
       | some (area, due) =>
         [flatCharge .propertyRecurrent "Податок на нерухоме майно" due
           (level := .local) (base := area) (event := "single property")
-          (statute := "ПКУ266.4.1,266.4.3,266.5.1,266.7.1,266.7.1-1,266.8.1; national formula with declared local rate, 2025/2026")] }
+          (statute := "ПКУ266.1.2(a),266.4.1,266.4.3,266.5.1,266.7.1,266.7.1-1,266.8.1; national formula with declared local rate, 2025/2026")] }
 
 def propertyNotes (g : CanonGlobal) : List String :=
   if (g.raw.getObjVal? "uaCalculatorInputs").isOk then
     if (areaAssessment g).isSome then
-      ["4100: single privately owned ordinary property; supplied local rate is conditional, municipality and local ordinance are not verified; special exemptions and additional local relief are outside this assessment; integral area/rate and whole-UAH output"]
-    else ["4100: assessment requires one private apartment/house/office, year-matched facts, integral area/rate within the national ceiling and ownership dates; shared title, special relief and multiple properties are not modelled"]
+      ["4100: single private or fractional ordinary property; supplied local rate is conditional, municipality and local ordinance are not verified; special exemptions and additional local relief are outside this assessment; integral area/rate and whole-UAH output"]
+    else ["4100: assessment requires one private or eligible fractional apartment/house/office, year-matched facts, integral area/rate within the national ceiling and ownership dates; joint title, fractional large residential objects, special relief and multiple properties are not modelled"]
   else if g.assets.any (·.kind.isRealEstate) then
     ["4100: property area, class, local rate and ownership-period facts are required"] else []
 

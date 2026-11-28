@@ -475,12 +475,19 @@ then D/2; OASA12.1(1)(a): income above$2000 /12 rounded to "next lower multiple 
 then C/4. Hence whole-CAD reductions are floor(income/24) and floor((income-2000)/48).
 Below the published top-up cut-off both components remain payable. At/above the overall
 cut-off both are zero. The intervening band needs the separate indexed top-up maximum. -/
-def gisQuarterCents (income : Int) (q : Int × Int × Int) : Option Int :=
+def gisQuarterCents (income : Int) (q : Int × Int × Int)
+    (baseMaximum : Option Int := none) : Option Int :=
   let (maximum, cutoff, topupCutoff) := q
   if income ≥ cutoff then some 0
-  else if income < topupCutoff then
-    some (pos (maximum - 100 * (divR .down (pos income) 24 + divR .down (pos (income - 2000)) 48)))
-  else none
+  else match baseMaximum with
+    | some basic =>
+      -- OASA ss. 12(5)-(6), 12.1(1)(a): apply each monthly reduction to its own component.
+      some (pos (basic - 100 * divR .down (pos income) 24)
+        + pos (maximum - basic - 100 * divR .down (pos (income - 2000)) 48))
+    | none =>
+      if income < topupCutoff then
+        some (pos (maximum - 100 * (divR .down (pos income) 24 + divR .down (pos (income - 2000)) 48)))
+      else none
 
 def gisExactPaymentYearCents (y : Nat) (a : Json) : Option Int := do
   if (y != 2025 && y != 2026) || boolField a "gisSection14Estimate" || boolField a "gisPartialOasPension" then none else
@@ -490,7 +497,13 @@ def gisExactPaymentYearCents (y : Nat) (a : Json) : Option Int := do
     let q1 ← gisQuarterCents first (qs.getD 0 default)
     let q2 ← gisQuarterCents first (qs.getD 1 default)
     let q3 ← gisQuarterCents second (qs.getD 2 default)
-    let q4 ← gisQuarterCents second (qs.getD 3 default)
+    -- ESDC Table 1, October-December 2026: "t1income_from" 12000, "t1income_to" 12023.99,
+    -- "t1gistotal" 462.49. OASA 12(5): the monthly reduction is 500, so the basic maximum is 962.49.
+    -- The published combined maximum 1138.90 implies the separate top-up 176.41 (OASA 12.1).
+    -- https://open.canada.ca/data/en/dataset/dfa4daf1-669e-4514-82cd-982f27707ed0
+    -- Official 2026Q4 CSV SHA256 2dfe0d750a2222382aefbbad433b7c13d136f1a9a0a69d57b41449d0a6ada12c.
+    -- Earlier quarter-specific maxima remain unread; no 2026Q4 amount is carried into 2025.
+    let q4 ← gisQuarterCents second (qs.getD 3 default) (if y == 2026 then some 96249 else none)
     pure (3 * (q1 + q2 + q3 + q4)) -- Three monthly payments in each OASA2 payment quarter.
 
 def gisPaymentYear (y : Nat) (a : Json) : Option Int := do
