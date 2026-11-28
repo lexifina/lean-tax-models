@@ -109,7 +109,7 @@ def quotedShareAmount (g : CanonGlobal) : Int :=
 
 def invalidQuotedShareAmount (g : CanonGlobal) : Bool :=
   let q := quotedShareAmount g
-  decide (q < 0) || decide (q > pos g.household.capitalGains)
+  decide (q < 0)
 
 def classifyQuotedShareGains (g : CanonGlobal) (c : Canon) : Canon :=
   let q := quotedShareAmount g
@@ -175,7 +175,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
          "ETF: wages are ordinary total earnings of covered employment unless adult lkEtfCovered=false (ETF Act ss. 2, 16, 44); monthly cent rounding and allocation of elected additional EPF contributions under s. 17 are not computed"]
        else [])
       ++ (if invalidQuotedShareAmount g then
-        ["Quoted investment share gain amount must be non-negative and no greater than aggregate capitalGains; no exemption allocated (IRA s. 9, Third Schedule (h))"]
+        ["Quoted investment share gain amount must be non-negative; no exemption allocated (IRA s. 9, Third Schedule (h))"]
        else []) }
 
 -- base: LkGlobal.dated

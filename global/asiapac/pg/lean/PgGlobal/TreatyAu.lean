@@ -57,8 +57,7 @@ def charge (w : Wht) (g : CanonGlobal) (p : Payment) (i : Nat) : Charge :=
   let cap := w.round.ofTicks (1000 * ordinary)
   let remaining := w.amount { p with amount := p.amount - ordinary }
   let due := min c.due (cap + remaining)
-  { c with gross := due, due := due,
-    statute := c.statute ++ "; Australia-PNG DTA Art.12(1)-(6): 10% cap on confirmed ordinary treaty royalties; domestic tax on excess; current treaty benefit eligibility supplied (MLI Art.7)" }
+  { c with gross := due, due := due, statute := c.statute ++ "; Australia-PNG DTA Art.12(1)-(6): 10% cap on confirmed ordinary treaty royalties; domestic tax on excess; current treaty benefit eligibility supplied (MLI Art.7)" }
 
 def charges (w : Wht) (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) => charge w g p i

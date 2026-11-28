@@ -74,8 +74,8 @@ structure Ret where
   deriving Repr, Inhabited
 
 structure Liq where
-  big : Int        -- base imponible general (after the joint reducción)
-  bia : Int        -- base imponible del ahorro (after the joint reducción's remainder)
+  big : Int        -- Base imponible general antes de la reducción del art. 84.2 LIRPF (casilla 0435).
+  bia : Int        -- Base imponible del ahorro antes de la reducción del art. 84.2 LIRPF (casilla 0460).
   red20 : Int
   redPP : Int      -- art. 51 reducción
   blg : Int
@@ -165,7 +165,7 @@ def liquidate (r : Ret) : Liq :=
   let smi := min (min smi0 smiCap) (cle + cla)
   let smiE := min smi cle
   let smiA := smi - smiE
-  { big, bia, red20 := basesBeforeJoint.workReduction, redPP, blg, bla, cie, cia, donEst := donE, donAut := donA, madNac := nac,
+  { big := big0, bia := bia0, red20 := basesBeforeJoint.workReduction, redPP, blg, bla, cie, cia, donEst := donE, donAut := donA, madNac := nac,
     madFam2 := f2, cle, cla, smi, maternidad := r.maternidad, famNum := r.famNum,
     stateTax := cle - smiE - r.maternidad - r.famNum, madridTax := cla - smiA }
 
