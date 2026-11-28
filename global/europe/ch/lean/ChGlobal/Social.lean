@@ -194,7 +194,7 @@ def nonEmployedBasis (g : CanonGlobal) : Int :=
   let b := pos declared + 20 * pensions
   if g.household.married then b / 2 else b
 
-/-- chAhvInsured/chAhvFullYear default to the ordinary resident full-year
+/- chAhvInsured/chAhvFullYear default to the ordinary resident full-year
 profile. chAhvExempt declares a proved exemption; chAhvSpouseMinimumPaid
 jointly attests an employed insured spouse and paid double minimum under
 AHVG3(3). chAhvMinimumOnly declares a category under AHVG10(2).
