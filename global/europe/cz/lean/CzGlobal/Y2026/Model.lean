@@ -1,5 +1,6 @@
 import CzGlobal.Model
 import CzGlobal.Y2026.Social
+import CzGlobal.Y2026.SelfSocial
 import CzGlobal.Y2026.PitLine
 import CzGlobal.Y2026.Consumption
 import CzGlobal.Y2026.Capital
@@ -34,6 +35,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 Daň silniční (10)" =>
     .same "zákon 16/1993: last amendment 218/2025 (2025-07-01, czechia-law); TEDB 2026"
   | "2200/3000 employer contributions" => .replace CzGlobal.Y2026.Social.families
+  | "2300 self-employed social security premium" => .replace CzGlobal.Y2026.SelfSocial.families
   | "5111 DPH, 5121 spotřební daně" => .replace CzGlobal.Y2026.Consumption.families
   | "1200 Srážková daň (podíly na zisku, úroky a licenční poplatky)"
   | "1200 Srážková daň (služby) (8)" => .same "zákon č. 586/1992 Sb., e-Sbírka, znění k 1. 7. 2026"
@@ -48,7 +50,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .transactions, why := "\"The real estate transfer tax was abolished in 2020\" (PwC corporate other taxes 27.7.2026)." }, { oecd := .estate, why := "\"There is no inheritance tax\"; gifts fall under PIT (PwC individual other taxes 27.7.2026)." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in the Czech Republic\" (PwC 27.7.2026)." }],
     notes := ["Czechia 2026: kernel 2.10.0 dated model; family statuses in CzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CzGlobal.Consumption.unsupported args g ++ CzGlobal.Corporate.unsupported args g ++ CzGlobal.Capital.unsupported args g ++ CzGlobal.Y2026.Social.unsupported args g ++ CzGlobal.Property.unsupported args g ++ CzGlobal.Wealth.unsupported args g ++ CzGlobal.Other.unsupported args g ++ ["1100 PIT 2026: employee social and health rates and přídavek na dítě at 2025 values (not read for 2026: incomplete, builder_query); the paušální režim and the životní minimum amounts at 2025 values; minimum wage, DPP limit and OSVČ minimum bases, rozhodná částka and maximum base are 2026 law (monitor M1, global/monitor)"] }
+    unsupported := fun args g => CzGlobal.Consumption.unsupported args g ++ CzGlobal.Corporate.unsupported args g ++ CzGlobal.Capital.unsupported args g ++ CzGlobal.Y2026.Social.unsupported args g ++ CzGlobal.Y2026.SelfSocial.unsupported g ++ CzGlobal.Property.unsupported args g ++ CzGlobal.Wealth.unsupported args g ++ CzGlobal.Other.unsupported args g ++ ["1100 PIT 2026: employee social and health rates and přídavek na dítě at 2025 values (not read for 2026: incomplete, builder_query); the paušální režim and the životní minimum amounts at 2025 values; minimum wage, DPP limit and OSVČ minimum bases, rozhodná částka and maximum base are 2026 law (monitor M1, global/monitor)"] }
 
 def model : GlobalModel := CzGlobal.Cover.wrapModel 2026 (CzGlobal.model0.forYear plan)
 

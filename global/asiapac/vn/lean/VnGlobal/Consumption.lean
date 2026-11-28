@@ -365,7 +365,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if vnBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !vnBusinessReady g then
     ["5111 incomplete: validJuly-December2025 creditmethod/product or direct-enterprise annualsales/activity/invoice facts required; unknowns,creditmethod inputs,exports and out-of-period dates unpriced"] else []) ++
   (if !g.consumption.isEmpty && !vnBasketActive g then ["first half of 2025: ordinary product classes beyond petrol retain the later-period approximation; product-level exclusions require a supplied classification"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["special consumption tax read on the retail price net of VAT and EPT (Điều 6: the producer's or importer's selling price); cut tobacco and cigars, cars and other SCT goods not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["special consumption tax read on the retail price net of VAT and EPT (Điều 6: the producer's or importer's selling price); other tobacco, vehicles and other SCT goods/services require separate declared statutory vnSctEvents"] else [])
   ++ (if !vnBasketActive g && g.consumption.any (fun s => s.good == .food) then ["food taken at the reduced 8 % (processed food); unprocessed produce is 5 % (Điều 9 khoản 2 d)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 10800 } == 800

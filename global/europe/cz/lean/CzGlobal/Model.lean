@@ -3,6 +3,7 @@ import CzGlobal.Consumption
 import CzGlobal.Corporate
 import CzGlobal.Capital
 import CzGlobal.Social
+import CzGlobal.SelfSocial
 import CzGlobal.Property
 import CzGlobal.Wealth
 import CzGlobal.Other
@@ -16,10 +17,10 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
-    families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families,
+    families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ SelfSocial.families ++ Property.families ++ Wealth.families ++ Other.families,
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent,
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
-    unsupported := fun args g => base.unsupported args g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Wealth.unsupported args g ++ Other.unsupported args g }
+    unsupported := fun args g => base.unsupported args g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ SelfSocial.unsupported g ++ Property.unsupported args g ++ Wealth.unsupported args g ++ Other.unsupported args g }
 
 /-- The released 2025 model with the optional inputs of `CzGlobal.Cover` (absent: unchanged). -/
 def model : GlobalModel := Cover.wrapModel 2025 model0
