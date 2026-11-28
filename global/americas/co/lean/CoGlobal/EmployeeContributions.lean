@@ -224,8 +224,16 @@ private def bankInterestPaid (original : Canon) (taxableInterest : Int) : Int :=
       PaidPensionHealth.integerField original.raw "interest" == some original.interest then amount else 0
 
 def out (args : List String) (original : Canon) : Out :=
+  let statedHome := (PaidPensionHealth.integerField original.raw "homeLoanInterest").getD 0
+  let homePayer := homeInterestPayer original
+  let eligibleHome := homePayer.isSome && residentProfile original.raw &&
+    (arrField original.raw "adults").all residentProfile && noItems original.raw "incomes" && noItems original.raw "disposals" &&
+    original.rentalIncome >= 0
+  let yearUvt := if original.year == 2026 then CoTax26.uvtFor original.year else CoTax.uvt
+  let homeInterest := if eligibleHome then min statedHome (1200 * yearUvt) else 0 -- ET 119: «Hoy 1.200 Uvt».
   let qualifiedInterest := qualifiedBankInterest2025 original
-  let inflationExcluded := divR .down (qualifiedInterest * 5543) BP -- Decreto 898/2026 art. 2; año gravable 2025
+  let netQualifiedInterest := pos (qualifiedInterest - homeInterest) -- ET 38 par. 1: «dichos costos y gastos serán deducidos previamente».
+  let inflationExcluded := divR .down (netQualifiedInterest * 5543) BP -- Decreto 898/2026 art. 2: «año gravable 2025 ... (55,43%)».
   let c := { original with interest := original.interest - inflationExcluded }
   let ordinary := if c.year == 2026 then CoTax26.out args c else CoTax.out args c
   let old := if qualifiedInterest == 0 then ordinary else
@@ -235,15 +243,6 @@ def out (args : List String) (original : Canon) : Out :=
         (if qualifiedInterest == original.interest then [] else
           ["interest: ET arts. 38–41 applied to the stated qualifying bank income only; remaining interest included in full"]) }
   if !(c.year == 2025 || c.year == 2026) then old else
-  -- ET art. 119: qualifying interest actually paid to acquire the taxpayer's home;
-  -- mortgage security is required when the creditor is not under State supervision.
-  let statedHome := (PaidPensionHealth.integerField c.raw "homeLoanInterest").getD 0
-  let homePayer := homeInterestPayer original
-  let eligibleHome := homePayer.isSome && residentProfile c.raw &&
-    (arrField c.raw "adults").all residentProfile && noItems c.raw "incomes" && noItems c.raw "disposals" &&
-    original.rentalIncome >= 0 -- ET arts. 119, 335(2), 336(3–4): own-home interest is a limited deduction, not an expense of separate net rent.
-  let yearUvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
-  let homeInterest := if eligibleHome then min statedHome (1200 * yearUvt) else 0 -- ET 119: «Hoy 1.200 Uvt».
   let old := if statedHome > 0 && !eligibleHome then { old with unsupported := old.unsupported ++
     ["ET 119: home acquisition interest not determined without the individual payer and income attribution. For two adults without pooled capital income, coHomeLoanInterestSoleBorrowerPayer identifies the sole borrower and payer (1 or 2)."] } else old
   let oecd := args.contains "--oecd"

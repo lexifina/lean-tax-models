@@ -167,7 +167,10 @@ def settlementEligible (g : CanonGlobal) : Bool :=
      ["pensionForeign", "pensionLumpSum", "pensionRefund", "pensionSpecialAssessment"].all
        (fun key => boolFact facts key false) &&
      -- IB52f: 'uitgezonderd loon, niet meer dan SRD 7.500'; the known other income exceeds that cutoff.
-     otherFor g index > 7500 && SrTax.sched.tax Rule.unitDown (pensionUpper g index) == 0))
+     -- IB34(1): 'over het eerste gehele bedrag van SRD 108.000.- ... bedraagt de belasting nihil'.
+     -- Held fixed cutoff (SB2024no3); shared 2025/2026 rule, before any tax rounding.
+     otherFor g index > 7500 && pensionUpper g index <= 108000 &&
+     SrTax.sched.tax Rule.unitDown (pensionUpper g index) == 0))
 
 def domesticFor (g : CanonGlobal) (index : Nat) : Int :=
   aggregateFor g g.household.dividends index +

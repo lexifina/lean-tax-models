@@ -38,7 +38,8 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
       let ahvIssues := Social.employerAhvAllowanceIssues g
       let carIssues := HouseholdConcepts.companyCarValuationIssues g
       let estateIssues := Wealth.zhGiftAggregationIssues g
-      let issues := pensionIssues ++ ahvIssues ++ carIssues ++ estateIssues
+      let referenceIssues := Social.nonEmployedReferenceIssues g
+      let issues := pensionIssues ++ referenceIssues ++ ahvIssues ++ carIssues ++ estateIssues
       if issues.isEmpty || (output.getObjVal? "total").toOption.isNone ||
           (dm.forYear (lineWhen lawDate g).year).isNone then answer else
         -- AHVV6quater(1)-(3), bothyears: "je Arbeitgeber", partial-year
