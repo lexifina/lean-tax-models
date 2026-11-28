@@ -144,9 +144,48 @@ def independentFamily : Family :=
 def independentNotes (g : CanonGlobal) : List String :=
   let c := g.household
   when (c.adults.any (·.selfEmployment != 0) || (c.int? "paCssIndependentIvmBase1").isSome || (c.int? "paCssIndependentIvmBase2").isSome)
-    "CSS independent IVM: paCssIndependentIvmBase1/2 supplies declared CSS income, independent of fees or PIT net income; paCssIndependentCovered1/2 identifies genuine independent services in Panama. For 2025 paCssIndependentPostReform1/2=true identifies the base for periods under the reform; undated full-year and earlier-regime contributions remain uncomputed. Voluntary health, Seguro Educativo and PIT contribution deductions are not computed."
+    "CSS independent IVM: paCssIndependentIvmBase1/2 supplies declared CSS income, independent of fees or PIT net income; paCssIndependentCovered1/2 identifies genuine independent services in Panama. For 2025 paCssIndependentPostReform1/2=true identifies the base for periods under the reform; undated full-year and earlier-regime contributions remain uncomputed. Voluntary health and PIT contribution deductions are not computed; Seguro Educativo uses its separate declared annual income subject to PIT."
 
-def families : List Family := [fam1, pensionFamily, independentFamily]
+/-- National Seguro Educativo on declared annual independent income subject to income tax.
+Decreto de Gabinete168/1971 Artículo Primero numeral3, text replaced by Ley13/1987 art.1,
+G.O.20858 of5August1987, PDFp1: "Del 2.75% de los ingresos anuales, sujetos al impuesto sobre la
+renta, declarados por los trabajadores independientes". Continuing unindexed rate in 2025 and2026.
+Official URL: https://s3-legispan.asamblea.gob.pa/legispan/NORMAS/1980/1987/LEY/Administrador%20Legispan_20858_1987_8_5_ASAMBLEA%20LEGISLATIVA_13/law.pdf
+Held
+SHA256 9530ec87a9c7cf2a604a6dd94e343c7a772708fcb2f205fb7f3de29963e721a8.
+The selfEmployment field supplies net domestic independent income subject to PIT, after legally deductible
+business costs. paEducationIndependentBase1/2 can supply its declared taxable amount separately;
+paEducationIndependentCovered1/2 identifies the independent-income scope. Wages, pensions, capital gains
+and exempt disposals do not supply this base. A CSS-declared IVM base is a different declaration.
+The levy finances education and is booked alongside the existing employer education levy under3000;
+it does not introduce a CSS quota or a deduction from PIT. Annual final whole-balboa rounding is used. -/
+def independentEducationQuota (declaredIncome : Int) : Int :=
+  divR .halfUp (275 * pos declaredIncome) BP
+
+def independentEducationBase (g : CanonGlobal) : Int :=
+  if !(g.year == 2025 || g.year == 2026) then 0
+  else sumInts (g.household.adults.zipIdx.map fun (a, i) =>
+    let c := g.household
+    let declared := c.int? (if i == 0 then "paEducationIndependentBase1" else "paEducationIndependentBase2")
+    let covered := (c.bool? (if i == 0 then "paEducationIndependentCovered1" else "paEducationIndependentCovered2")).getD (declared.isSome || a.selfEmployment > 0)
+    if covered then pos (declared.getD (pos a.selfEmployment)) else 0)
+
+def independentEducationFamily : Family :=
+  { name := "3000 Seguro Educativo (independent)", covers := [.payroll],
+    run := fun _ g _ =>
+      let base := independentEducationBase g
+      if base > 0 then
+        [charge .payroll "Seguro Educativo (independent)" base id independentEducationQuota
+          (event := "independent declared income") (level := .central) (bearer := .entity)
+          (statute := "DG168/1971 Artículo Primero numeral3 as replaced by Ley13/1987 art1, G.O.20858: 2.75% of declared annual independent income subject to PIT, 2025 and2026; distinct from the CSS-declared base")]
+      else [] }
+
+def independentEducationNotes (g : CanonGlobal) : List String :=
+  let c := g.household
+  when (c.adults.any (·.selfEmployment != 0) || (c.int? "paEducationIndependentBase1").isSome || (c.int? "paEducationIndependentBase2").isSome)
+    "Seguro Educativo independent: selfEmployment supplies net domestic independent income subject to PIT; paEducationIndependentBase1/2 supplies its declared taxable amount separately and paEducationIndependentCovered1/2 overrides scope. CSS-declared income, wages, pensions and capital gains are not this base. Declaration/cost eligibility and PIT contribution deductions are not independently computed."
+
+def families : List Family := [fam1, pensionFamily, independentFamily, independentEducationFamily]
 
 def absent : List Absent :=
   []
@@ -154,7 +193,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed" ++ pensionNotes g ++ independentNotes g
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed" ++ pensionNotes g ++ independentNotes g ++ independentEducationNotes g
 
 #guard css.amount 1000000 == 132500
 #guard dayPart 76 36500000 == 7600000

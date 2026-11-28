@@ -367,22 +367,32 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
   let records := arrField c.raw "adults"
   let record ← records[0]?
   let paid ← PaidPensionHealth.integerField record "employerPensionContribution"
-  let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
+  let treatment := (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
   guard (records.size == 1 && residentProfile record &&
-    (treatment == "salary" || treatment == "nonSalary") && paid > 0 && adult.wages >= 0 && -- CST arts. 127–128; Ley 1393 art. 30: remuneration need not include cash wages.
-    adult.selfEmployment == 0 && adult.pension == 0 && !boolField record "coEmployerOldAgePensionCessationConfirmed")
-  let gross := adult.wages + paid
-  let covered := if treatment == "salary" then gross else max adult.wages (gross * 60 / 100) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».
-  let (pension, health) := contributions c.year covered
-  let mandatory := pension + health
-  let payroll := { ordinary with employeeSocial := mandatory, detail := ordinary.detail ++
-    [Out.d "employmentRemunerationBaseBeforeCap" covered, Out.d "employeeContributionsOnRemuneration" mandatory] }
-  if !(boolField record "coVestedVoluntaryPensionConfirmed" && c.children.isEmpty && c.interest == 0 &&
+    paid > 0 && adult.wages >= 0 && adult.selfEmployment >= 0 && adult.pension == 0 &&
+    !boolField record "coEmployerOldAgePensionCessationConfirmed")
+  let employment := adult.wages + paid
+  let covered := match treatment with
+    | some "salary" => some employment
+    | some "nonSalary" => some (max adult.wages (employment * 60 / 100)) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».
+    | _ => none
+  let qualified := boolField record "coVestedVoluntaryPensionConfirmed" && c.children.isEmpty && c.interest == 0 &&
       c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 && c.charitable == 0 &&
-      c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0) then
+      c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0
+  guard (qualified || covered.isSome)
+  let payroll := match covered with
+    | some base =>
+      let (pension, health) := contributions c.year base
+      { ordinary with employeeSocial := pension + health, detail := ordinary.detail ++
+        [Out.d "employmentRemunerationBaseBeforeCap" base, Out.d "employeeContributionsOnRemuneration" (pension + health)] }
+    | none => { ordinary with unsupported := ordinary.unsupported ++
+        ["ET 126-1: PIT includes the vested plan. Payroll on the allocation is unclassified; employeeSocial and the PIT exclusion include no additional contribution on it. Supply coPrivatePensionPayTreatment for classified payroll."] }
+  if !qualified then
     return { payroll with unsupported := payroll.unsupported ++
       ["Ley 1393 art. 30: classified employment remuneration determines employee pension and health separately from portfolio income. PIT and its base fields do not determine the additional employer funding's tax effect outside the confirmed isolated voluntary-plan profile."] }
   let uvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
+  let gross := employment + adult.selfEmployment -- ET 126-1: «del ingreso laboral o ingreso tributario del año, según el caso»; independent personal services are not employer remuneration.
+  let mandatory := payroll.employeeSocial + serviceContributionsPaid adult record -- ET 55, 56, 336(2): only actual attributable independent contributions.
   let net := pos (gross - mandatory)
   let fund := min paid (min (gross * 30 / 100) (3800 * uvt)) -- ET 126-1: «treinta por ciento (30%) ... tres mil ochocientas (3.800) UVT».
   let exempt := min (pos (net - fund) * CoTax.exempt25Rate / BP) (CoTax.exempt25CapUVT * uvt)

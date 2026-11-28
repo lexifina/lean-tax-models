@@ -204,7 +204,8 @@ def lossMixedEligible (g : CanonGlobal) : Bool :=
   g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
   selfIncome g < 0 && c.rentalIncome > 0 &&
   c.adults.all (fun a => a.wages == 0 && a.pension == 0) &&
-  c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+  -- Ley113 art.18(i): only classified Cuban-bank savings interest is excluded.
+  (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 && c.capitalGains == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
   g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
   strField c.raw "cuRentalFrequency" == "recurring" &&
