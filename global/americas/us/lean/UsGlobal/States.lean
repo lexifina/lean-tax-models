@@ -773,7 +773,8 @@ def flDeedF : Family :=
       (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
         let p := parsePurchase j
         let miami := flMiamiDade j
-        if !flDeedPurchase j || !boolField j "usFlDeedOrdinary" true
+        -- F.S.201.02(1)(a),2025/2026: tax upon deeds; Miami-Dade requires explicit completed-deed confirmation (QA3#79).
+        if !flDeedPurchase j || !boolField j "usFlDeedOrdinary" (!miami)
             || (miami && g.year != 2026) then []
         else
           let base := pos (intField j "usFlDeedTaxableConsideration" p.price)
@@ -804,9 +805,9 @@ def flDeedNotes (g : CanonGlobal) : List String :=
         s!"4400 incomplete purchase {i + 1}: Miami-Dade state documentary stamp calculation is conditional on an ordinary completed taxable deed; supply usFlDeedOrdinary to confirm document status" ++
       when (miami && g.year == 2026 && !has j "usFlDeedSingleFamilyOnly")
         s!"4400 incomplete purchase {i + 1}: Miami-Dade county surtax is unresolved; supply usFlDeedSingleFamilyOnly. F.S.201.031(1) excludes a document transferring only a single-family dwelling; absent surtax does not establish zero liability" ++
-      when ((!miami || g.year == 2026) && boolField j "usFlDeedOrdinary" true && cents % 100 != 0)
+      when ((!miami || g.year == 2026) && boolField j "usFlDeedOrdinary" (!miami) && cents % 100 != 0)
         s!"4400 incomplete purchase {i + 1}: exact Florida state documentary stamp tax is {cents} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination" ++
-      when (miami && g.year == 2026 && boolField j "usFlDeedOrdinary" true && has j "usFlDeedSingleFamilyOnly" && !boolField j "usFlDeedSingleFamilyOnly" && flDeedCents base 45 % 100 != 0)
+      when (miami && g.year == 2026 && boolField j "usFlDeedOrdinary" (!miami) && has j "usFlDeedSingleFamilyOnly" && !boolField j "usFlDeedSingleFamilyOnly" && flDeedCents base 45 % 100 != 0)
         s!"4400 incomplete purchase {i + 1}: exact Miami-Dade county surtax is {flDeedCents base 45} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination"
 
 /-- D.C.Law25-217 Section6073, 18DCMR401.19: "Unladen vehicle weight"
