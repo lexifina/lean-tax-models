@@ -523,7 +523,7 @@ def units (o : Opts) (h : Household) : List VUnit :=
         alleinerziehend := false, yr := h.year, childBehinderungC := h.childDisabilityPauschC / n }
   else
     -- EStG §32(6) S.1–3,6 and §31 S.4: separate assessment uses the parent's allowance share, not the cash share.
-    let divisor : Int := if h.childAllowanceSharesPerChild == 1 then 2 else 1
+    let divisor : Int := if h.adults.length == 1 && h.childAllowanceSharesPerChild == 1 then 2 else 1
     let assessedKg := kgL.map (· / divisor)
     svs.map fun m =>
       { members := [m], joint := false, capital := ct capital, rental := ct h.rentalIncome, charitable := ct h.charitable,
