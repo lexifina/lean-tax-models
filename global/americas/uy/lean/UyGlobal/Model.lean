@@ -25,9 +25,9 @@ def model0 : GlobalModel :=
 /-- The released 2025 model with the optional inputs of `UyGlobal.Cover` (absent: unchanged). -/
 def model : GlobalModel := Cover.wrapModel 2025 model0
 
-/-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
+/-- The global PIT line is the annual assessment (Titulo 7 arts. 46-48). -/
 theorem model_pit (args : List String) (c : Canon) :
-    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (UyTax.country.computeWith args c).toJson :=
-  conservative_pit model UyTax.country (fun _ _ => rfl) (fun _ => rfl) args c
+    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (UyTax.annualCountry.computeWith args c).toJson :=
+  conservative_pit model UyTax.annualCountry (fun _ _ => rfl) (fun _ => rfl) args c
 
 end UyGlobal

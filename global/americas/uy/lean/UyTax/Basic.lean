@@ -121,7 +121,8 @@ structure Person where
 /-- Categoría II for one person for a given year BPC, scale and BPS jubilatorio cap. -/
 def personFor (yrBpc yrJanuaryCap yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids : Nat) (childShareTenths : Int)
     (useFrl : Bool := true) (depSpouse : Bool := false) (mandatoryBonus : Int := 0)
-    (independentPension : Int := 0) (independentFonasa : Int := 0) : Person :=
+    (independentPension : Int := 0) (independentFonasa : Int := 0)
+    (monthlyAdvance : Bool := true) : Person :=
   let regWage := pos wage
   let bonus := pos mandatoryBonus
   let totWage := regWage + bonus
@@ -135,8 +136,17 @@ def personFor (yrBpc yrJanuaryCap yrMonthlyCap : Int) (sc : Schedule) (wage se :
   -- T.O. 2023 Título 7 arts. 45-46 (2025 and 2026): "se deducirá ... un 30% ... en concepto
   -- de gastos" for independent personal services, then "se sumarán las rentas computables"
   -- in the taxable base. The wage increment never replaces that independent income.
+  -- T.O. 2023 Titulo 7 arts. 46-48, in force 2025/2026: "se sumarán las rentas
+  -- computables"; art. 48: "RENTA ANUAL COMPUTABLE". The annual assessment uses
+  -- actual regular income. Decreto 148/007 art. 60: "anticipos mensuales ... a
+  -- cuenta de la liquidación anual"; its "6% (seis por ciento)" applies only
+  -- to the monthly advance. The legacy endpoint retains that advance basis.
+  -- https://www.impo.com.uy/bases/todgi-2023/7-2024 (T.O. 2023 held consolidation),
+  -- SHA256 cbeed04fc25e990b8c067b312a6d0b5b27c384c4ab84806b7409f27d08030df6;
+  -- https://www.impo.com.uy/bases/decretos/148-2007/60 (wording Decreto 199/011),
+  -- SHA256 148d3b1bdd2a370d8acefa5565bc510997f7d30438fb0a7bc0d2b321d5690895.
   let scaleTaxBase := regularLabour +
-    (if regWage > 120 * yrBpc then divR .halfUp (regWage * 6) 100 else 0)
+    (if monthlyAdvance && regWage > 120 * yrBpc then divR .halfUp (regWage * 6) 100 else 0)
   let regularTax := sc.tax { mode := .halfUp, step := 1 } scaleTaxBase
   let bonusTax := if bonus > 0 then divR .halfUp (bonus * marginalRateFor yrBpc regularLabour) BP else 0
   let taxBefore := regularTax + bonusTax
@@ -323,7 +333,7 @@ def singleBeneficiaryFonasaCeilingCents (year : Nat) : Int :=
 def singleBeneficiaryFonasaRefundCents (year : Nat) (grossFonasa : Int) : Int :=
   pos (100 * grossFonasa - singleBeneficiaryFonasaCeilingCents year)
 
-def out (c : Canon) : Out :=
+def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
   let yrCap := if is26 then montepioMonthlyCap26 else montepioMonthlyCap
@@ -375,7 +385,7 @@ def out (c : Canon) : Out :=
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
     personFor yrBpc yrJanuaryCap yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
-      (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0)
+      (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0) monthlyAdvance
   -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
   -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
   -- for a person without dependent children. The annual pension represents twelve equal
@@ -450,11 +460,23 @@ def out (c : Canon) : Out :=
                 Out.d "montepio" (sumInts (ps.map (·.montepio))), Out.d "fonasa" (sumInts (ps.map (·.fonasa))),
                 Out.d "frl" (sumInts (ps.map (·.frl))),
                 Out.d "bpc" yrBpc] ++ settlementDetails)
-    (unsupported := unsup)
+    (unsupported := (if monthlyAdvance then
+      ["IRPF legacy endpoint retains the Decreto 148/007 art. 60 monthly advance basis; use global/2.0 for the Titulo 7 arts. 46-48 annual assessment"] else []) ++ unsup)
+
+/-- Legacy calculation based on monthly advances (Decreto 148/007 art. 60). -/
+def out : Canon → Out := outFor true
+
+/-- Annual individual assessment (T.O. 2023 Titulo 7 arts. 46-48). -/
+def annualOut : Canon → Out := outFor false
 
 def country : Country :=
   { code := "UY", name := "Uruguay (IRPF Categorias I y II; BPS montepio, FONASA)", currency := "UYU", year := "2025",
     compute := out }
+
+/-- The annual global model does not add the monthly advance adjustment. -/
+def annualCountry : Country :=
+  { code := country.code, name := country.name, currency := country.currency, year := country.year,
+    compute := annualOut }
 
 /- Art. 48 A at BPC 6.576: 84 BPC = 552.384 exempt; the next 36 BPC at 10 %. -/
 #guard scaleA.tax { mode := .halfUp, step := 1 } (84 * bpc) == 0
