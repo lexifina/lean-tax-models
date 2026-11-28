@@ -47,6 +47,8 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Податок на доходи нерезидентів (послуги) (8)" =>
     .same "ПКУ редакція від 17.09.2026 (zakon.rada.gov.ua via IA 2026-10-12, europe/ua/law) vs 15.06.2025: п.п. 141.4.1-141.4.2 identical"
   | "5200 Транспортний податок (11)" => .replace UaGlobal.Y2026.Other.families
+  | "4100 Property area assessment" =>
+    .same "ПКУ266.4.1,266.4.3,266.5.1,266.7.1-1,266.8.1 unchanged in held17September2026edition; Budget4695-IX art8 supplies8647 minimum wage for rate ceiling; local rate remains an input"
   | "4400 Державне мито (real estate sales)" =>
     .same "Декрет КМУ 7-93 про державне мито: zakon.rada.gov.ua card (IA 2026-10-04): current edition 19.11.2022 (2010-IX), the 3585-IX edition pending; 1 % not re-read"
   | "1100 Податок на доходи фізичних осіб і військовий збір від продажу нерухомості (G3)" => .same "PwC Ukraine 30.6.2026: real estate sold by a resident: the first sale in a calendar year is exempt if held over three years, otherwise 5 % PIT; movable property 5 % (one car sale a year exempt, third and later sales 18 %); non-residents 18 %; plus 5 % military levy (Law 4015-IX, from 1.12.2024, so the same in 2025 and 2026). Deloitte Ukraine 2025 and 2026: capital gains of individuals depend on the source of the gains; transfer of real estate carries no transfer tax but state duty and pension-fund contributions (1 % of the price of real estate purchases)."
@@ -61,7 +63,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Податковий кодекс України ст. 9 (п. 9.1 national taxes: profit, PIT, VAT, excise, ecological, rent, customs duty; п. 9.4) and ст. 10 (п. 10.1 local taxes: property tax, single tax; п. 10.2 fees: parking, tourist; п. 10.4); п. 7.3: \"Установлення загальнодержавних податків та зборів, не передбачених цим Кодексом, забороняється. ... Установлення місцевих податків та зборів, не передбачених цим Кодексом, забороняється.\" (zakon.rada.gov.ua/laws/show/2755-17, archived copy: redaction 15.06.2025 (capture 20250624110415) and redaction 17.09.2026 (capture 20261013204133); arts 7.3, 9, 10 identical; A, 2026)" }],
     notes := ["Ukraine 2026: kernel 2.10.0 dated model; family statuses in UaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => UaGlobal.Consumption.uaVatNotes26 g ++ UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g ++ UaGlobal.Social.unsupported args g ++ UaGlobal.Wealth.unsupported args g }
+    unsupported := fun args g => UaGlobal.Property.propertyNotes g ++ UaGlobal.Consumption.uaVatNotes26 g ++ UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g ++ UaGlobal.Social.unsupported args g ++ UaGlobal.Wealth.unsupported args g }
 
 def model : GlobalModel := UaGlobal.model.forYear plan
 

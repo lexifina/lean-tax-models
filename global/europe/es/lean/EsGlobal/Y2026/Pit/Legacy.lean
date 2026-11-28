@@ -56,7 +56,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [ESTax.individualFilingNote] else []
-  let filingNotes := if r.jointWorkExpense.isSome then ESTax.jointWorkExpenseNote :: filingNotes else filingNotes
+  let filingNotes := if r.jointWorkExpense.isSome then ESTax.jointWorkExpenseNote (force == some .joint) :: filingNotes else filingNotes
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [ESTax.familyContributionsNote] else []
   let capNotes := if h.n == 1 && h.kids.length ≥ 3 && h.worker 0 && h.declaredFamilyParts.isNone then ESTax.largeFamilyMonthsNote :: capNotes else capNotes
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0

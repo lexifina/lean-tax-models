@@ -37,7 +37,8 @@ def jointWorkExpenseFields (assessment : Option JointWorkExpense) (individual : 
       ("baseImponibleGeneral", jc result.generalBase), ("combinedJointTax", jc result.jointTax),
       ("lowerOfJointAndIndividual", jc (min individual result.jointTax))])]
 
-def jointWorkExpenseNote : String :=
+def jointWorkExpenseNote (elected : Bool) : String :=
+  if elected then "The requested joint return applies one ordinary employment expense under LIRPF arts. 19.2(f) and 84.2. The member-expense sum in detail.jointWorkExpenseArt19 is for comparison only." else
   "The joint estimate in totalConjunta and the filing comparison uses member-level ordinary employment expenses. For the joint calculation using one ordinary allowance under LIRPF arts. 19.2(f) and 84.2, see detail.jointWorkExpenseArt19. Individual returns are unchanged."
 
 def mixedFilingFields (parents : List Nat) (grossState : List Int) (combined : Option Int)
@@ -86,7 +87,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [individualFilingNote] else []
-  let filingNotes := if r.jointWorkExpense.isSome then jointWorkExpenseNote :: filingNotes else filingNotes
+  let filingNotes := if r.jointWorkExpense.isSome then jointWorkExpenseNote (force == some .joint) :: filingNotes else filingNotes
   let capNotes := if (List.range h.n).any (fun index => (h.familyCreditResult index).2) then [familyContributionsNote] else []
   let capNotes := if h.n == 1 && h.kids.length ≥ 3 && h.worker 0 && h.declaredFamilyParts.isNone then largeFamilyMonthsNote :: capNotes else capNotes
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
