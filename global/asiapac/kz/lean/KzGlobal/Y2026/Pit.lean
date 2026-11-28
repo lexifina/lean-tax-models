@@ -27,6 +27,8 @@ def adultRow (a : Adult) (ownMedical : Int := 0) : Int × Int × Int :=
   -- TC2026 art.439(1): employee income minus art.400 exclusions and art.401 deductions;
   -- the former TC2017 art.356(1-1) 90 % employee-income reduction is absent.
   let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - basicYear)
+  -- TC2025 art.441: employee PIT uses “нарастающим итогом с 1 января календарного года”
+  -- minus prior periods' computed PIT. The final annual cumulative amount retains annual rounding.
   (sched.tax Rule.unitHalfUp base, opv + vosms, base)
 
 def out26 (c : Canon) : Out :=
@@ -56,12 +58,12 @@ def k26 : Country :=
 def evidence : String :=
   "Tax Code 2025 (in force 2026-01-01) art. 363 (1) 10 % to 8 500 MRP, 15 % above; art. 363 (3) dividends 5 % / 15 % above 230 000 MRP; art. 403 basic deduction 30 MRP a month (max 360 MRP); MRP 4 325, MZP 85 000 (budget law No. 239-VIII art. 7) (pit, errata 2026-11-22); OPV, VOSMS, dividend exemptions and the large-family deduction not read"
 
-/- 300 000 a month: base 3 600 000 - 432 000 - 1 557 000 = 1 611 000, tax 161 100 (2025: 250 742). -/
+/- 300 000 a month: base 3 600 000 - 432 000 - 1 557 000 = 1 611 000, tax 161 100 (2025 monthly-period sum: 250 740). -/
 def h1 : Canon := { id := "k", adults := [{ wages := 3600000 }] }
-#guard (k26.computeWith [] h1).incomeTax = 161100 ∧ (KzTax.country.computeWith [] h1).incomeTax = 250742
-/- 50 m a year: base 43 239 000; 3 676 250 + 15 % x 6 476 500 = 4 647 725 (2025: 4 413 542). -/
+#guard (k26.computeWith [] h1).incomeTax = 161100 ∧ (KzTax.country.computeWith [] h1).incomeTax = 250740
+/- 50 m a year: base 43 239 000; 3 676 250 + 15 % x 6 476 500 = 4 647 725 (2025 monthly-period sum: 4 413 540). -/
 def h2 : Canon := { id := "k", adults := [{ wages := 50000000 }] }
-#guard (k26.computeWith [] h2).incomeTax = 4647725 ∧ (KzTax.country.computeWith [] h2).incomeTax = 4413542
+#guard (k26.computeWith [] h2).incomeTax = 4647725 ∧ (KzTax.country.computeWith [] h2).incomeTax = 4413540
 /- Band edge: 8 500 MRP = 36 762 500 taxed at 10 %; one tenge more at 15 %. -/
 #guard sched.tax Rule.unitHalfUp 36762500 = 3676250 ∧ sched.tax Rule.unitHalfUp 36762510 = 3676252
 /- Dividends 1 m: 50 000 in 2026 (2025: exempt within 30 000 MRP). -/
