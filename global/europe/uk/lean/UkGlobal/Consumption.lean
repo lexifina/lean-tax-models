@@ -104,16 +104,22 @@ def hoRules : List ExciseRule :=
 https://www.legislation.gov.uk/ukpga/1979/7/schedule/1/2025-07-01
 The specific and retail components are combined before final whole-currency reporting. -/
 def cigaretteDue2025 (s : Spend) : Int :=
-  let ordinary := divR .down (pos s.quantity * 33458 * 10000 + pos s.amount * 1650 * 100000 * 1000) (100000 * 1000 * 10000)
-  let minimum := divR .down (pos s.quantity * 44667) (100000 * 1000)
-  max ordinary minimum
+  -- FA 2025 s. 65(1) (from 30 Oct 2024): 16.5 % + GBP 334.58 /1000, minimum GBP 446.67 /1000; FA 2026 s. 90(1),(3)
+  -- (from 6pm 26 November 2025): 16.5 % + GBP 353.50 /1000, minimum GBP 471.93 /1000. Each table's higher-of on the
+  -- whole line, weighted by the hours of calendar 2025 each was in force (7,914 h; 846 h), one final floor.
+  -- Stated assumption: an undated annual line is spread evenly over the year.
+  let q := pos s.quantity
+  let a := pos s.amount
+  let earlier := max (q * 33458 * 10000 + a * 1650 * 100000 * 1000) (q * 44667 * 10000)
+  let later := max (q * 35350 * 10000 + a * 1650 * 100000 * 1000) (q * 47193 * 10000)
+  divR .down (7914 * earlier + 846 * later) (8760 * (100000 * 1000 * 10000))
 
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
   lines.map fun s => charge .excise "Tobacco products duty (cigarettes)" s.quantity id
     (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
-    (statute := "TPDA1979Schedule1item1; FinanceAct2025s65(1),(3),effective30Oct2024: higher of16.5%retail plus334.58GBP/1000 or446.67GBP/1000; preserve fractions until finalreport; https://www.legislation.gov.uk/ukpga/1979/7/schedule/1/2025-07-01")
+    (statute := "TPDA 1979 Sch. 1 item 1: FA 2025 s. 65(1) (16.5 % + 334.58 GBP/1000, min 446.67) to 6pm 26 Nov 2025; FA 2026 s. 90(1),(3) (16.5 % + 353.50 GBP/1000, min 471.93) after; weighted by hours in force in 2025 (7914/8760, 846/8760), line spread evenly over the year; one final floor")
 
 def families : List Family :=
   [{ name := "5111 VAT, 5121 tobacco and alcohol duty", covers := [.vat, .excise],
