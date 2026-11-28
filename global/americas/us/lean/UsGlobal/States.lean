@@ -1418,6 +1418,64 @@ def paTruckCharges (g : CanonGlobal) : List Charge :=
               "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (7-25), p. 7, ordinary one-year truck fee (also MV-70S (4-26))"
               else "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (4-25), p. 7, ordinary one-year truck fee before July 2025")
 
+/-- Fairfax County adopted General Fund Property Tax Rates FY2026/2027:
+"Personal Property" "$4.57" "per $100 assessed valuation".
+Adopted revenue overview FY2026: "51.0 percent for FY2026" (tax2025);
+FY2027: "49.0 percent in FY2027" (tax2026).
+Va.Code58.1-3524(C)(1)-(2): reduced rate "solely" on value not over "$20,000".
+Official documents/URLs/hashes/conditions:Fairfax-vehicle-law.md in ownus. -/
+def fairfaxVehicleNumerator (year : Nat) (assessed : Int) (business : Bool) : Int :=
+  let relief : Int := if business then 0 else if year == 2025 then 51 else 49
+  457 * (100 * pos assessed - relief * min 20000 (pos assessed))
+
+/-- Ordinary full-year Fairfax County passenger-car scenario with established
+assessment supplied as value;marketValue equality is a limited legacy contract,
+not a valuation rule. Values at/below1000 and special classes remain unresolved. -/
+def fairfaxVehicleCandidate (j : Json) : Bool :=
+  strField j "kind" == "vehicle" && strField j "region" == "VA-Fairfax-County"
+
+def fairfaxVehicleKnown (g : CanonGlobal) (j : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField (hr g) "usState" == "VA" && fairfaxVehicleCandidate j
+    && (arr (g.raw.getObjValD "assets")).length == 1
+    && mdOnlyKeys g.raw ["id","year","country","entity","household","assets"]
+    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && (arr ((hr g).getObjValD "adults")).length == 1
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && strField j "vehicleKind" == "car" && intField j "months" == 12
+    && intField j "firstRegYear" == Int.ofNat g.year
+    && mdOnlyKeys j ["id","kind","vehicleKind","region","marketValue","value","months",
+      "firstRegYear","businessUse","fairfaxVehicleOrdinary","fairfaxVehicleFullYear",
+      "fairfaxVehicleAssessedValueConfirmed","fairfaxVehicleNoOtherRelief"]
+    && (["fairfaxVehicleOrdinary","fairfaxVehicleFullYear","fairfaxVehicleAssessedValueConfirmed",
+      "fairfaxVehicleNoOtherRelief"] : List String).all
+      (fun k => !has j k || (j.getObjValD k).compress == "true")
+    && (match j.getObjVal? "businessUse" with
+      | .ok (.bool _) => true
+      | _ => false)
+    && (match j.getObjValAs? Int "value", j.getObjValAs? Int "marketValue" with
+      | .ok value, .ok market => decide (value > 1000 && market == value)
+      | _, _ => false)
+
+def fairfaxVehicleCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+    if !fairfaxVehicleKnown g j then [] else
+      let base := intField j "value"
+      let business := boolField j "businessUse"
+      let num := fairfaxVehicleNumerator g.year base business
+      [charge .propertyRecurrent "Fairfax County ordinary passenger car property tax" base id
+        (fun b => divR .halfUp (fairfaxVehicleNumerator g.year b business) 1000000)
+        (event := s!"asset {i+1}") (level := .local)
+        (statute := s!"Va.Code58.1-3523,58.1-3524(C)(1)-(2);FairfaxCountyVirginia,county-level,adoptedFY{g.year+1}GeneralFundPropertyTaxRates/revenueoverview;taxyear{g.year};4.57per100establishedassessedvalue;business={business},personalqualifyingrelief{if g.year == 2025 then 51 else 49}percentonlyfirst20000;exactcomponent{num}/1000000USD;integerUSDhalf-updisplay,noseparatevehiclelicencefee")]
+
+def fairfaxVehicleNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+    if !fairfaxVehicleCandidate j then [] else
+      if !fairfaxVehicleKnown g j then
+        [s!"4100 incomplete asset {i+1}: Fairfax County vehicle property amount unresolved: ordinary2025/2026county-situs full-year passenger car with established assessedvalue>1000,value/marketValue equal in supportedlegacycontract,months12,matchingfirstregistrationyear andexplicitbooleanbusinessUse required. Missing,contrary,malformed oradditionalfacts need theirprovisions;valuesat/below1000,specialclasses,militaryleases,partialyearandvaluation areunresolved;missingcharge doesnot establish zero liability"]
+      else
+        [s!"4100 incomplete asset {i+1}: Fairfax County ordinary passenger-car property amount is conditionalonstipulated lawful countyassessedvalue suppliedasvalue,full-year taxablecounty situs,ordinaryprivate ownership/ordinarybusiness use,noadditionalrelief. marketValue isnotusedtoestimateassessment;equalvalue/marketValue fields identify the supportedlegacycase. businessUse:false representsVa.Code58.1-3523qualifyingnonbusiness statusincluding registration/ownership/noexpensing orpredominantbusiness-mileage facts;these are notindependentlyadjudicated. ConfirmfairfaxVehicleOrdinary,fairfaxVehicleFullYear,fairfaxVehicleAssessedValueConfirmed,fairfaxVehicleNoOtherRelief=true;explicitfalse/malformedfacts suppressamount. Generalrate4.57per100,personalrelief{if g.year == 2025 then 51 else 49}percentonlyfirst20000;exactcomponent{fairfaxVehicleNumerator g.year (intField j "value") (boolField j "businessUse")}/1000000USD. IntegerUSDhalf-updisplay isnotaverified statutorysettlement-roundingrule. Specialclasses,militaryleases,1000cutoff,proration,otherleviesandfeesremainunresolved"]
+
 /-- Maryland Tax-General7-202(a)-(b),7-203(b)(2)(iv),(f),(g),7-204(a)-(b);
 E&T5-601(a),(c). Official MGA text read2026-11-28,nonindexed2025/2026 amounts.
 7-204: "The inheritance tax rate is 10% of the clear value";
@@ -1859,7 +1917,7 @@ def stateF : Family :=
           let e := pos (intField t "nyTaxableEstate")
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
-      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ scHorryVehicleCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
 
 /-- F.S. 201.02(1)(a), 2025 and 2026: "on each $100 of the consideration
 therefor the tax shall be 70 cents"; "for each $100 or fractional part thereof".
@@ -2140,7 +2198,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  vaPitNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
