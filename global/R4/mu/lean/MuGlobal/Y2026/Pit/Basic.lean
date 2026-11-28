@@ -85,11 +85,13 @@ def out (c : Canon) : Out :=
   -- first adult: children, plus the spouse as a dependent when the spouse's net income is at most 110 000 (s. 27 (5) (a))
   -- ITA s.27(5)(a): spouse net plus exempt income must not exceed 110,000.
   -- Section27(7)(a) requires a spouse; two unmarried adults are not a marriage.
-  let spouseDep : Nat := if c.married && c.isCouple &&
+  -- ITA s. 27(2), (4)-(6): dependent deductions and attribution follow the claim.
+  let depClaimed := (c.bool? "muDependentDeductionClaimed").getD true
+  let spouseDep : Nat := if depClaimed && c.married && c.isCouple &&
     decide (net2 + pos (share c.dividends 1) ≤ 110000) then 1 else 0
   -- ITA s.27(6): the claimed dependent spouse's net income is the claimant's.
   let claimNets := if spouseDep == 1 then [nets.getD 0 0 + net2, 0] else nets
-  let deps (i : Nat) : Nat := if i = 0 then c.nChildren + spouseDep else 0
+  let deps (i : Nat) : Nat := if depClaimed && i == 0 then c.nChildren + spouseDep else 0
   let rows := (claimNets.zip (List.range claimNets.length)).map fun (net, i) =>
     let ti := pos (net - depDeduction (deps i))
     let dv := share c.dividends i
