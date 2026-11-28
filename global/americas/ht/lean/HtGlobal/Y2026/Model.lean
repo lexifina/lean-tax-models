@@ -27,6 +27,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
+  | "5111 TCA" => .same "Code fiscal, décret du 19 décembre 2022, arts. 186 (dix pour cent, 10%) et 653 (1er octobre 2024): même taux national pour la clé fiscale 2025-26; consommation ordinaire au taux normal"
   | "1200 Impôt sur les sociétés" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | "1100 capital income and gains stacked on the 1.x model" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown

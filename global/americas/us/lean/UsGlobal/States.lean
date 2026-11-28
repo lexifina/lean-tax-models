@@ -870,9 +870,20 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       let cap := min 300 (intField j "cpiBp" 290)
       let b0 := pos (intField j "baseYearValue" v)
       let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
-      let av := pos (soh - min 500000 (pos (intField j "portedDifferential")) - (if boolField j "homestead" then 50000 else 0))
+      let assessed := pos (soh - min 500000 (pos (intField j "portedDifferential")))
+      -- Fla. Stat. 196.031(1)(a)-(b), 2025 and 2026: "up to the assessed valuation of $25,000";
+      -- "on the assessed valuation greater than $50,000 ... other than school district levies".
+      -- Both official versions read 2026-11-28; annual positive indexing cannot bind below $75,000.
+      -- schoolDistrictLevy is an eligibility fact; supplied millage does not identify a school levy.
+      -- Above $75,000 the prior non-school amount is retained pending the year's indexed publication.
+      let homesteadExemption :=
+        if !boolField j "homestead" then 0
+        else if boolField j "schoolDistrictLevy" then min 25000 assessed
+        else if assessed ≤ 75000 then min 25000 assessed + pos (assessed - 50000)
+        else 50000
+      let av := pos (assessed - homesteadExemption)
       some (charge .propertyRecurrent "Ad valorem tax (Florida)" v (fun _ => av) (fun b => divR .down (b * intField j "millage" 18) 1000) (event := ev) (level := .local)
-        (statute := "Fla. Const. art. VII § 4 (d) (homestead assessment rises at most 3 % or the CPI change; up to $500,000 of the difference ported to a new homestead), § 6 (homestead exemptions, $50,000 taken); millage from the line"))
+        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy is an input fact; annual indexed additional cap above $75,000 is unread, prior nominal amount retained); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
     else if st == "NJ" then
       let f := j.getObjValD "farmland"
       let acres := intField f "acres" 0
