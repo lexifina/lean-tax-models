@@ -512,8 +512,8 @@ def rules25 : List Rule := [
     statute := "26 U.S.C. §§ 402 (a), 408 (d) (1) (distributions are income when received), § 72 (t) (additional tax before age 59 1/2)",
     taxable := fun a _ => num a "retirementLumpSum", acts := [.alias "iraDistributions"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a defined contribution plan",
-    statute := "26 U.S.C. §§ 402 (a) (employer contributions to a qualified § 401 (a) trust excluded from gross income until distributed), 3121 (a) (5) (A) (employer contributions to qualified plan excluded from FICA wages), 415 (c) (1) (B) (annual additions ceiling)",
-    taxable := fun _ _ => 0, acts := [] },
+    statute := "26 U.S.C. §§ 402 (a), (b) (1), 83 (a), 3121 (a), (a) (5), (v) (2) (A), § 415 (c) (1) (B) (annual additions limit; zero qualifying compensation → ordinary income and FICA wages)",
+    taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "employerPlanContributions", .add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Personal use of an employer-provided automobile",
     statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a); Treas. Reg. § 1.61-21 (a) (1), (d) (annual lease value by fair market value; fuel not included); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => usAlv (num a "companyCarListPrice"), acts := [.add "wages" .income] },
@@ -555,18 +555,13 @@ def rules25 : List Rule := [
     taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .income] },
   { key := "employerHousingValue", who := .adult, name := "Lodging provided by the employer",
     statute := "26 U.S.C. § 61 (a) (1), Treas. Reg. § 1.61-21 (b) (fair market value is wages), § 3121 (a); § 119 (lodging on the business premises as a condition of employment excluded, not applied); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    -- IRC 107(1), 1402(a)(8): a minister's furnished parsonage is routed separately below.
-    taxable := fun a _ => if flag a "minister" then 0 else num a "employerHousingValue", acts := [.add "wages" .income] },
-  { key := "employerHousingValue", who := .adult, name := "Parsonage furnished for current ministerial services",
-    statute := "26 U.S.C. §§ 107(1) (rental value of a home furnished as compensation excluded), 1402(a)(8),(c)(4) (ministerial earnings computed without regard to section 107), 3121(b)(8)(A) (ministry outside FICA)",
-    taxable := fun a _ => if flag a "minister" then num a "employerHousingValue" else 0,
-    acts := [.alias "ministerParsonageValue"] },
-  -- IRC 61(a)(4),(7), 408A(a), 408(e)(1): separate income retained inside an exempt IRA
-  -- does not reduce the household's ordinary bank interest or dividends (2025 and 2026).
-  -- IRC 408A(d)(1) excludes a qualified distribution itself, not unrelated outside income.
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising inside an exempt individual retirement account",
-    statute := "26 U.S.C. §§ 408A(a), 408(e)(1) (account exempt from taxation), 408A(d)(1) (qualified distribution not includible); §§ 61(a)(4),(7) (separate interest and dividends remain gross income)",
-    taxable := fun _ _ => 0, acts := [] },
+    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (interest)",
+    statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
+    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "interest")), acts := [.add "interest" .income] },
+  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (dividends)",
+    statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
+    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome" - pos (num h "interest"))) (pos (num h "dividends")), acts := [.add "dividends" .income] },
   { key := "taxFavouredAccountContribution", who := .adult, name := "Individual contribution to a health savings account",
     statute := "26 U.S.C. § 223(a), (b) (own cash contribution of an eligible individual deductible within monthly limits); IRS Publication 969 (2025)",
     taxable := fun a _ => pos (num a "taxFavouredAccountContribution"), acts := [.copy "hsaContributions"] } ]

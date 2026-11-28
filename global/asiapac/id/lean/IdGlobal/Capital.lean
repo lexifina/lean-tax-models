@@ -32,6 +32,20 @@ def propF : Family :=
       (g.disposals.zipIdx.filter fun (d, _) => [.home, .realEstate, .land].contains d.kind).map fun (d, i) =>
         charge .pit "PPh final pengalihan tanah dan bangunan (2.5 %)" d.proceeds pos (fun b => divR .down (250 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 34/2016 Pasal 2") }
 
+/-- UU PPh Pasal 4(1)(a),(d) and Pasal 17(1)(a),(4), as amended by UU 7/2021:
+"imbalan ... termasuk natura dan/atau kenikmatan" and "keuntungan karena penjualan
+atau karena pengalihan harta" enter the same annual ordinary income base. Match
+IdGlobal.Cover's taxable noncash-benefit adjustment (PMK 168/2023 Pasal 10(2))
+before measuring the marginal charge on a reported net gain. -/
+private def baseWithTaxableBenefits (g : CanonGlobal) : Canon :=
+  let date := strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+  if date < "2023-01-01" || g.companyOnly then g.household else
+    let adults := arrField g.household.raw "adults"
+    let adjusted := adults.map fun a =>
+      let v := pos (intField a "benefitsInKind" - intField a "benefitsInKindExempt")
+      a.setObjVal! "idCoverBenefitsInKind" (Lean.toJson (intField a "idCoverBenefitsInKind" + v))
+    { g.household with raw := g.household.raw.setObjVal! "adults" (Lean.Json.arr adjusted) }
+
 /-- UU PPh Pasal 4(1)(d), as amended by UU 7/2021: "keuntungan karena penjualan
 atau karena pengalihan harta" is income. Typed disposals have their own tax rules;
 an aggregate net gain without a typed disposal enters the ordinary Pasal 17 scale. -/
@@ -40,7 +54,7 @@ def ordinaryNetGain : Family :=
     run := fun args g _ =>
       let v := pos g.household.capitalGains
       if g.entity == .company || !g.disposals.isEmpty || v == 0 then [] else
-      let c := g.household
+      let c := baseWithTaxableBenefits g
       let bumped : Canon := { c with adults := c.adults.zipIdx.map fun (a, i) =>
         if i == 0 then { a with selfEmployment := a.selfEmployment + v } else a }
       let due := pos (IdGlobal.pitOf args bumped - IdGlobal.pitOf args c)
