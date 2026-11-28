@@ -1621,7 +1621,8 @@ Held enactments
 SHA256 e398295b6e338312a8a815bcedfd3b75ab1820d14b6d06f5447a37088b366fd2;
 il_chicago_management_2012_pdf.body SHA256
 eaef483ec8118b9df2e58d6a3435c4eb3bdd664b33fd8dd9b94dfa504537602b.
-Only an explicitly confirmed ordinary taxable cash purchase is priced. -/
+The narrow household home-purchase scope denotes the stipulated ordinary taxable
+private cash conveyance. Supplied special facts are outside this scope. -/
 def chicagoPurchase (j : Json) : Bool :=
   strField j "region" == "IL-CHICAGO"
     && (["home","realEstate"] : List String).contains (strField j "kind")
@@ -1632,7 +1633,11 @@ def chicagoPurchaseKnown (g : CanonGlobal) (j : Json) : Bool :=
     && mdOnlyKeys (hr g) ["id","year","usState","adults"]
     && (strField (hr g) "usState" == "IL" || strField (hr g) "usState" == "")
     && mdOnlyKeys j ["id","kind","region","price","date","usChicagoOrdinaryTaxableTransfer"]
-    && (j.getObjValD "usChicagoOrdinaryTaxableTransfer").compress == "true"
+    --3-33-030(A): ordinary taxable home purchase is the supplied scenario;
+    --an optional contrary or malformed fact does not establish that scenario.
+    && (match j.getObjVal? "usChicagoOrdinaryTaxableTransfer" with
+      | .error _ => true
+      | .ok v => v.compress == "true")
     && has j "price" && intField j "price" >= 0
     && (j.getObjValD "price").compress == toString (intField j "price")
     && (dateKey? (strField j "date")).isSome
@@ -1655,15 +1660,15 @@ def chicagoCityF : Family :=
           [charge .transactions "Chicago purchaser real property transfer city tax" base id
             (fun b => divR .halfUp (chicagoCityCents b) 100)
             (event := s!"purchase {i+1}") (level := .local)
-            (statute := s!"Chicago Municipal Code3-33-030(A);{g.year};Chicago municipality,Illinois;buyer City portion: $3.75 per $500 or fraction;confirmed ordinary taxable cash transfer;exact city tax {chicagoCityCents base} cents;integerUSD half-up display;CTA seller tax is separately unresolved")] }
+            (statute := s!"Chicago Municipal Code3-33-030(A);{g.year};Chicago municipality,Illinois;buyer City portion: $3.75 per $500 or fraction;ordinary taxable cash purchase scope;exact city tax {chicagoCityCents base} cents;integerUSD half-up display;CTA seller tax is separately unresolved")] }
 
 def chicagoCityNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
     if !chicagoPurchase j then [] else
     if !chicagoPurchaseKnown g j then
-      [s!"4400 incomplete purchase {i+1}: Chicago real property transfer tax unresolved: require usChicagoOrdinaryTaxableTransfer=true confirming a completed ordinary taxable private cash conveyance with legally established full consideration and no exemption or relief,same-year date and supported household buyer scope. A missing charge does not establish zero liability. City purchaser and CTA transferor liabilities require separate incidence;exempt-transferor substitution and unpaid-tax joint liability under3-33-030(F) remain unresolved"]
+      [s!"4400 incomplete purchase {i+1}: Chicago real property transfer tax unresolved: the supported scenario is a completed ordinary taxable private cash home purchase with legally established full consideration,no exemption or relief,same-year date and supported household buyer scope. Supplied contrary or special facts and malformed confirmation require separate treatment. A missing charge does not establish zero liability. City purchaser and CTA transferor liabilities require separate incidence;exempt-transferor substitution and unpaid-tax joint liability under3-33-030(F) remain unresolved"]
     else
-      [s!"4400 incomplete purchase {i+1}: Chicago City purchaser component is conditional on explicitly confirmed ordinary taxable transfer facts under3-33-030(A);exact tax {chicagoCityCents (intField j "price")} cents,integerUSD half-up display without a statutory whole-dollar settlement determination. The separate CTA portion under3-33-030(F),$1.50 per $500 or fraction,is normally paid by the transferor and is not assigned to this purchaser. Seller liability,exempt-transferor substitution,unpaid-tax joint liability,refund qualification,state and county transfer components remain unresolved"]
+      [s!"4400 incomplete purchase {i+1}: Chicago City purchaser component applies to the stipulated ordinary taxable private cash home-purchase scope under3-33-030(A);exact tax {chicagoCityCents (intField j "price")} cents,integerUSD half-up display without a statutory whole-dollar settlement determination. The separate CTA portion under3-33-030(F),$1.50 per $500 or fraction,is normally paid by the transferor and is not assigned to this purchaser. Seller liability,exempt-transferor substitution,unpaid-tax joint liability,refund qualification,state and county transfer components remain unresolved"]
 
 def ctDeedF : Family :=
   { name := "4400 Connecticut residential conveyance state tax", covers := [.transactions],
