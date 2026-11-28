@@ -2,9 +2,9 @@ import R4Common
 
 /-! # CI 2025: Property (P3-P7; generated from specs/pkgs/ci.json)
 
-Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value) (CGI (cgici.com V2025) art. 157-158 as amended by loi n° 2024-1109 (annexe fiscale 2025) art. 28-4): art. 158: 'Le taux de l'impôt sur le patrimoine foncier des immeubles bâtis et non bâtis productifs de revenus fonciers est fixé à 9 % de la valeur locative.'
+Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value) (CGI (cgici.com V2025) art. 157-158 as amended by loi n° 2024-1109 (annexe fiscale 2025) art. 29-4): art. 158: 'Le taux de l'impôt sur le patrimoine foncier des immeubles bâtis et non bâtis productifs de revenus fonciers est fixé à 9 % de la valeur locative.'
 
-Impôt sur le patrimoine foncier, owner-occupied main home (0,5 % of market value) (CGI (cgici.com V2025) art. 157 al. 2, 158 as amended by loi n° 2024-1109 art. 28-4): art. 158: 'Il est de 0,5 % de la valeur marchande du bien immeuble bâti non productif de revenus dans les cas suivants : ... une seule habitation occupée par le propriétaire à titre d'habitation principale'; art. 157: base = declared market value checked by the valuation commission (art. 161 bis).
+Impôt sur le patrimoine foncier, owner-occupied main home (0,5 % of market value) (CGI (cgici.com V2025) art. 157 al. 2, 158 as amended by loi n° 2024-1109 art. 29-4): art. 158: 'Il est de 0,5 % de la valeur marchande du bien immeuble bâti non productif de revenus dans les cas suivants : ... une seule habitation occupée par le propriétaire à titre d'habitation principale'; art. 157: base = declared market value checked by the valuation commission (art. 161 bis).
 
 Impôt sur le patrimoine foncier des propriétés non bâties (1 % of market value) (CGI (cgici.com V2025) art. 159-161, 164 1° [text version: CGI, DGI edition 2025 ('V2025' on cgici.com, incorporating the LF 2025 annex)]): art. 164 1°: 'Le taux de l'impôt sur le patrimoine foncier des propriétés non bâties est fixé à 1 % de la valeur marchande déterminée conformément aux dispositions de l'article 161'; art. 160: urban land.
 
@@ -14,13 +14,13 @@ namespace CiGlobal
 open TaxKernel TaxKernel.Global
 
 def ipfLet : Family :=
-  R4.propertyAnnualFamily "Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)" 900 [.realEstate] "CGI (cgici.com V2025) art. 157-158 as amended by loi n° 2024-1109 (annexe fiscale 2025) art. 28-4"
+  R4.propertyAnnualFamily "Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)" 900 [.realEstate] "CGI (cgici.com V2025) art. 157-158 as amended by loi n° 2024-1109 (annexe fiscale 2025) art. 29-4"
 
 def ipfLetT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1000000 }, { kind := .realEstate, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 #guard ((ipfLet.run [] ipfLetT []).map (·.due)) == [90000, 900]
 
 def ipfHome : Family :=
-  R4.propertyValueFamily "Impôt sur le patrimoine foncier, owner-occupied main home (0,5 % of market value)" 50 [.home] "CGI (cgici.com V2025) art. 157 al. 2, 158 as amended by loi n° 2024-1109 art. 28-4"
+  R4.propertyValueFamily "Impôt sur le patrimoine foncier, owner-occupied main home (0,5 % of market value)" 50 [.home] "CGI (cgici.com V2025) art. 157 al. 2, 158 as amended by loi n° 2024-1109 art. 29-4"
 
 def ipfHomeT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 1000000 }, { kind := .vehicle, value := 1000000 }] }
 #guard ((ipfHome.run [] ipfHomeT []).map (·.due)) == [5000]

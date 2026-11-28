@@ -785,14 +785,18 @@ def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := 
     some (isum (items.map (·.amount)), isum (payments.map (·.withheld)))
   else none
 
-/-- A classified aggregate bank receipt as one payment; unclassified totals remain unassessed. -/
+/-- GVK provisional art. 67(4), (7): convert a classified aggregate bank receipt to one payment;
+unclassified totals remain unassessed. -/
 def bankDepositScenario (g : CanonGlobal) : CanonGlobal :=
   let gross := g.household.interest
   let facts := (g.raw.getObjValD "incomePayers").getObjValD "interest"
   if gross ≤ 0 || !g.incomes.isEmpty || g.household.adults.length != 1 || boolField facts "foreign" then g else
-  let record := ((facts.setObjVal! "kind" (toJson "interest")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
-  let household := { g.household with interest := 0, raw := g.household.raw.setObjVal! "interest" (toJson (0 : Int)) }
-  { g with household := household, incomes := [{ kind := .interest, person := 0, amount := gross, withheld := pos (intField facts "withheld") }], raw := g.raw.setObjVal! "incomes" (toJson [record]) }
+  match facts with
+  | .obj _ =>
+    let record := ((facts.setObjVal! "kind" (toJson "interest")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
+    let household := { g.household with interest := 0, raw := g.household.raw.setObjVal! "interest" (toJson (0 : Int)) }
+    { g with household := household, incomes := [{ kind := .interest, person := 0, amount := gross, withheld := pos (intField facts "withheld") }], raw := g.raw.setObjVal! "incomes" (toJson [record]) }
+  | _ => g
 
 /-- Calendar date validation for the two supported years; both are non-leap years. -/
 def depositDateKey (value : String) : Option Nat := do

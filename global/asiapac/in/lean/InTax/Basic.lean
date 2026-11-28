@@ -403,8 +403,35 @@ def compute (literal : Bool) (c : Canon) : Out :=
       | .ok i => some i
       | .error _ => none
   let gainOwner := gainOwnerOpt.getD 0
-  let capitalOwnerValid := gainOwnerOpt.isSome && gainOwner < n
-  let assignedGain (i : Nat) : Int := if i == gainOwner then c.capitalGains else 0
+  /- Act2025s198(1)-(3),(7): "tax payable by an assessee on his total income";
+  "long-term capital gains exceeding ₹125000 at the rate of12.5%".
+  Confirmed inInvestmentIncomeByAdult records may also supply each resident's
+  nonnegative final capitalGains. Every adult must have a numeric amount and their
+  sum must equal the aggregate. Existing ordinary investment totals must also match.
+  Ownership, transfers and clubbing are reflected in these final input allocations;
+  household membership alone does not allocate another person's gain or allowance.
+  An explicit scalar owner must agree with the amounts. This route is for listed
+  s198 gains in taxyear2026 only; FY2025 and scalar unlisted assessment stay separate.
+  Gazette21August2025,effective1April2026,official PDFpp222-223:
+  https://egazette.gov.in/WriteReadData/2025/265620.pdf
+  SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c. -/
+  let capitalAllocationRequested := c.year == 2026 && investments.any (fun a =>
+    match a.getObjVal? "capitalGains" with | .ok _ => true | _ => false)
+  let explicitGainOwner := match c.raw.getObjVal? "inCapitalGainsOwner" with
+    | .ok _ => true | _ => false
+  let capitalAllocated := capitalAllocationRequested && allocated &&
+    investments.all (fun a =>
+      match a.getObjValAs? Int "capitalGains" with | .ok x => x >= 0 | _ => false) &&
+    total "capitalGains" == c.capitalGains &&
+    (!explicitGainOwner || (gainOwnerOpt.isSome && gainOwner < n &&
+      investments.toList.zipIdx.all (fun (a, i) => i == gainOwner || intField a "capitalGains" == 0)))
+  let capitalOwnerValid := if capitalAllocationRequested then capitalAllocated
+    else gainOwnerOpt.isSome && gainOwner < n
+  let assignedGain (i : Nat) : Int := if capitalAllocated then
+      intField (investments.getD i Lean.Json.null) "capitalGains"
+    else if i == gainOwner then c.capitalGains else 0
+  let capitalOwnersResident := (List.range n).all (fun i => assignedGain i == 0 ||
+    boolField ((arrField c.raw "adults").getD i Lean.Json.null) "resident" true)
   let listedConfirmed := c.year == 2026 && capitalOwnerValid && c.capitalGains > 0 &&
     boolField c.raw "inListedShareLongTermCompleteFacts" true &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
@@ -414,8 +441,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
     intField c.raw "capitalGainsHeldMonths" 13 > 12 &&
     boolField c.raw "capitalGainsSttAcquisition" true &&
     boolField c.raw "capitalGainsSttTransfer" true &&
-    boolField c.raw "resident" true &&
-    boolField ((arrField c.raw "adults").getD gainOwner Lean.Json.null) "resident" true
+    boolField c.raw "resident" true && capitalOwnersResident
   -- Act2025s197(1)(b): long-term gain tax "at the rate of 12.5%"; s197(2) unused basic exemption.
   -- s2(101)(a): short-term means held "not more than twenty-four months"; the input period
   -- includes statutory acquisition-history adjustments. No s198 ₹125000 threshold for these shares.
@@ -424,7 +450,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
   -- The supplied net capital gain already reflects statutory basis and any applicable exemptions.
   -- Act2025 s197(1)-(2): tax is payable by "the assessee"; resident relief belongs to
   -- the stated gain owner, irrespective of other household adults (national India, FY2026).
-  let unlistedConfirmed := c.year == 2026 && capitalOwnerValid && c.capitalGains > 0 &&
+  let unlistedConfirmed := c.year == 2026 && !capitalAllocationRequested && capitalOwnerValid && c.capitalGains > 0 &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "unlistedShares" | .error _ => false) &&
     intField c.raw "capitalGainsHeldMonths" > 24 &&
@@ -467,6 +493,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
         ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
       (if (c.year == 2025 || c.year == 2026) && allocationFlag && !allocated then
         ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household totals;2025 supports only interest investment income without capital gains, agricultural income, business losses or optional other-source adjustments; allocation not applied"] else []) ++
+      (if capitalAllocationRequested && !capitalAllocated then
+        ["Act2025s198: capital allocation requires confirmed final nonnegative amounts for every adult, matching aggregate capital and ordinary investment totals; any named scalar owner must agree; allocation not applied"] else []) ++
       (if c.year == 2026 && capitalConfirmed && ps.any (fun p => p.business < 0 && p.other != 0) then
         ["Income-taxAct2025s109(1): business-loss allocation between ordinary other income and capital gains is not resolved; this combination retains the ordinary-income treatment"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
