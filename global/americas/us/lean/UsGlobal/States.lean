@@ -534,7 +534,57 @@ def flDeedF : Family :=
             (event := s!"purchase {i + 1}") (level := .state)
             (statute := "Florida Statutes 201.02(1)(a), (6)-(8), official 2025/2026 Senate editions: 70 cents per $100 or fractional part, full consideration; ordinary completed deed, supplied exemption determination; outside Miami-Dade")) }
 
-def families : List Family := [stateF, flDeedF] ++ DelawareTransfer.families
+/-- D.C.Law25-217 Section6073, 18DCMR401.19: "Unladen vehicle weight"
+by city-mpg bands20-or-less,21-25,26-30,31-39,40-or-more and electric:
+3499lb-or-less:9.0%,5.0%,3.1%,2.2%,1.5%,1.0%;3500-4999lb:
+10.0%,6.0%,4.1%,3.2%,2.5%,2.0%;5000lb-or-more:
+11.0%,7.0%,5.1%,4.2%,3.5%,3.0%. DMV publishes these from2025-02-17. -/
+def dcTitleRate (weight cityMpg : Int) (electric : Bool) : Int :=
+  let first : Int := if electric then 100 else
+    if cityMpg <= 20 then 900 else if cityMpg <= 25 then 500
+    else if cityMpg <= 30 then 310 else if cityMpg <= 39 then 220 else 150
+  first + (if weight <= 3499 then 0 else if weight <= 4999 then 100 else 200)
+
+def dcTitleCandidate (j : Json) : Bool :=
+  strField j "kind" == "vehicle" && strField j "region" == "DC"
+    && boolField j "dcTitleIssued" true
+
+/-- Code50-2201.03(j)(1)-(2): tax at title issuance on determined fair-market
+value. The fixture's assessed is stipulated FMV; fairMarketValue also accepted.
+Only dated ordinary passenger-sale titles from the DMV-published2025-02-17
+schedule are priced. EITC claims and special vehicle/document types are unresolved.
+Exemption eligibility under(j)(1),(3) is supplied as dcTitleExempt. -/
+def dcTitleKnown (j : Json) (year : Nat) : Bool :=
+  let date := strField j "date"
+  let fuel := strField j "fuel"
+  (year == 2025 || year == 2026) && date.startsWith s!"{year}-"
+    && decide (date >= "2025-02-17")
+    && (has j "fairMarketValue" || has j "assessed")
+    && intField j "unladenWeightLb" > 0
+    && ["gasoline", "diesel", "hybrid", "electric"].contains fuel
+    && (fuel == "electric" || intField j "cityMpg" > 0)
+    && ["", "car", "passenger"].contains (strField j "vehicleKind")
+    && !boolField j "dcEitcClaimedAndReceived"
+
+def dcTitleF : Family :=
+  { name := "5121 District of Columbia vehicle titling excise", covers := [.excise],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (j, i) =>
+        if !dcTitleCandidate j || !dcTitleKnown j g.year then none else
+        let fmv := pos (intField j "fairMarketValue" (intField j "assessed"))
+        let rate := dcTitleRate (intField j "unladenWeightLb") (intField j "cityMpg")
+          (strField j "fuel" == "electric")
+        some (charge .excise "District of Columbia vehicle titling excise" fmv id
+          (fun b => if boolField j "dcTitleExempt" then 0 else bp b rate)
+          (event := s!"purchase {i + 1}") (level := .state)
+          (statute := "D.C.Code50-2201.03(j)(1),(1A),(2),(3);D.C.Law25-217Sections6072-6073,18DCMR401.19;DC-DMV table effective2025-02-17: ordinary dated passenger-sale title, determinedFMV supplied, city-mpg/weight schedule, declared exempt determination; EITC claims and special document categories not priced; fees separate")) }
+
+def dcTitleNotes (g : CanonGlobal) : List String :=
+  when ((arr (g.raw.getObjValD "purchases")).any (fun j =>
+      dcTitleCandidate j && !dcTitleKnown j g.year))
+    "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
+
+def families : List Family := [stateF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -566,7 +616,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++
+  nycClassNotes g ++ mdNotes g ++ dcTitleNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
