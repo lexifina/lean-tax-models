@@ -46,6 +46,7 @@ structure PersonIn where
   farm : Int := 0
   rental : Int := 0
   adultInflationReceipt2022 : Bool := false
+  adultRegionalAward2024 : Int := 0
   interest : Int := 0
   other27 : Int := 0
   charitable : Int := 0
@@ -166,7 +167,9 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let spenden := min (pos p.charitable) (r2 (spendenCap * pos gde))
   let einkommen := gde - spenden
   -- Klimabonusgesetz § 8 Abs. 2 Z 1, Abs. 4: „250 Euro“, bei Einkommen des Empfängers „mehr als 90.000 Euro“.
-  let inflationAddition := if p.year == 2022 && p.adultInflationReceipt2022 && einkommen > 9000000 then 25000 else 0
+  let inflationAddition := if p.year == 2022 && p.adultInflationReceipt2022 && einkommen > 9000000 then 25000
+    -- Klimabonusgesetz § 6 Abs. 2: „im Rahmen der Einkommensteuerveranlagung 2024“ bei Einkommen des Empfängers „mehr als 66.612 Euro“.
+    else if p.year == 2024 && einkommen > 6661200 then p.adultRegionalAward2024 else 0
   { wageL, wageSZ, sv, svSZ, penL, penSZ, kvPenL, kvPenSZ, gsvgC, nsa, selfE, vfbUsed, einkuenfte, spenden,
     einkommen, inflationAddition, szIn, szB, szExcess, capital }
 

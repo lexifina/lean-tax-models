@@ -83,7 +83,7 @@
 "currency": "EUR",
 "exe": "global/europe/at/lean/.lake/build/bin/atglobal",
 "fx": 0.885,
-"mtime": 1795832010,
+"mtime": 1795832575,
 "years": [
 2025,
 2026
@@ -144,7 +144,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1795832317,
+"mtime": 1795832598,
 "years": [
 2025,
 2026
@@ -417,7 +417,7 @@
 "currency": "CUP",
 "exe": "global/americas/cu/lean/.lake/build/bin/cuglobal",
 "fx": 24.0,
-"mtime": 1795832215,
+"mtime": 1795832464,
 "years": [
 2025,
 2026
@@ -613,7 +613,7 @@
 "currency": "EUR",
 "exe": "global/europe/fr/lean/.lake/build/bin/frglobal",
 "fx": 0.885,
-"mtime": 1795830223,
+"mtime": 1795832645,
 "years": [
 2025,
 2026
@@ -827,7 +827,7 @@
 "currency": "INR",
 "exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
 "fx": 86.5,
-"mtime": 1795832214,
+"mtime": 1795832469,
 "years": [
 2025,
 2026
@@ -1290,7 +1290,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1795832081,
+"mtime": 1795832635,
 "years": [
 2025,
 2026

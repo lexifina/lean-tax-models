@@ -4,7 +4,7 @@ import MyGlobal.Pit
 # Malaysia 2025: employer SOCSO, EIS and the HRD levy (2200, 3000)
 (B.) Employees' Social Security Act 1969 Third Schedule: employer 1.75 % (both schemes) on wages capped at RM 6,000 a month;
 Employment Insurance System Act 2017: 0.2 %, same cap; PSMB Act 2001 (Act 612): HRD levy 1 % of wages for employers with
-10+ Malaysian employees. EPF (Act 452, employer 13 %/12 %) is a provident fund credited to members: non-tax (as CPF).
+10+ Malaysian employees. EPF statutory employer payments are exposed on an explicitly declared full-year PartA profile.
 -/
 
 namespace MyGlobal.Social
@@ -71,13 +71,64 @@ def hawkerCharges (g : CanonGlobal) : List Charge :=
       (fun _ => divR .down sen 100) (event := "insured period") (level := .social) (bearer := .entity)
       (statute := "PU(A)229/2024reg2 andSchedule: qualifiedlicensedhawker/trader; chosenclass; twelveconsecutivemonths; annualwholeMYRrepresentation")]
 
+/-- Act452 Third Schedule PartA, AGC text as at2025-10-01, fixed monthly
+amounts used for2025/2026. Official PDF SHA256
+4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c.
+https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3465885_BI/Act%20452%20%28Online%202026%29.pdf
+The full401 employer-column rows were independently read and boundary-checked:
+"From80.01 to100.00 ... By the Employer13.00";
+"From4,980.01 to5,000.00 ...650.00";
+"From5,000.01 to5,100.00 ...612.00";
+"From14,500.01 to14,600.00 ...1,752.00".
+The arithmetic below compresses that read table, not an assumed rate table.
+PartA: employees "until ... attain the age of sixty years", Malaysian citizens,
+permanent residents, or qualifying pre1August1998 elections. The explicit
+myEmployerEpfPartA profile certifies this category and full-year uniform monthly
+assessable cash wages; accommodation in kind is not cash wages (Act452s2).
+AboveRM20,000 monthly: employer "12% of the amount of wages for the month";
+"The total contribution which includes cents shall be rounded to the next ringgit".
+Only integral monthly employer amounts are priced above that limit; other
+annual-wage representations are unpriced pending monthly/rounding facts. -/
+def employerEpfAnnual (w : Int) : Option Int :=
+  if w <= 0 then some 0 else
+  if w <= 240000 then
+    let monthly := ceilDiv w 12
+    let band := if monthly <= 5000 then ceilDiv monthly 20 * 20
+                else ceilDiv monthly 100 * 100
+    let amount := if monthly <= 10 then 0
+                  else if monthly <= 5000 then ceilDiv (13 * band) 100
+                  else ceilDiv (12 * band) 100
+    some (12 * amount)
+  else if w % 100 == 0 then some (12 * (w / 100)) else none
+
+def employerEpfDeclared (g : CanonGlobal) : Bool :=
+  g.entity != .company &&
+  (g.raw.getObjValAs? Bool "myEmployerEpfPartA").toOption.getD false
+
+def employerEpfCharges (g : CanonGlobal) : List Charge :=
+  if !employerEpfDeclared g then [] else
+    g.household.adults.zipIdx.filterMap fun (a,k) =>
+      if a.age >= 60 || a.wages <= 0 then none else
+      (employerEpfAnnual a.wages).map fun amount =>
+        charge .sscEmployer "EPF (employer, declared PartA)" a.wages id
+          (fun _ => amount) (event := s!"adult {k+1}") (level := .social)
+          (bearer := .employer)
+          (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; both2025/2026")
+
+def employerEpfUnpriced (g : CanonGlobal) : List String :=
+  if !employerEpfDeclared g then [] else
+  if g.household.adults.any (fun a => a.wages > 0 &&
+      (a.age >= 60 || (employerEpfAnnual a.wages).isNone)) then
+    ["EPF employer: declared PartA requires an under60 qualified category and uniform full-year cash-wage profile; this age or high-wage monthly/rounding representation is unpriced, not a zero contribution."]
+  else []
+
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "SOCSO (employer 1.75 %)" a.wages (fun w => min (pos w) 72000) (fun b => divR .down (175 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Employees' Social Security Act 1969 Third Schedule"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "EIS (employer 0.2 %)" a.wages (fun w => min (pos w) 72000) (fun b => divR .down (20 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Employment Insurance System Act 2017 Second Schedule")) }
+        charge .sscEmployer "EIS (employer 0.2 %)" a.wages (fun w => min (pos w) 72000) (fun b => divR .down (20 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Employment Insurance System Act 2017 Second Schedule")) ++ employerEpfCharges g }
 
 def fam0 : Family :=
   { legacyFam0 with covers := [.sscEmployer,.sscSelf], run := fun args g ts =>
@@ -125,6 +176,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  employerEpfUnpriced g ++
   (if socsoDeclared g then ["SOCSO table profile assumes final insured category and constant twelve-month assessable wages per worker; changing periods, wage components and category qualification are supplied facts. Employee/PIT and EIS retain prior treatment; fractional MYR liabilities use the integer output convention."] else []) ++
   (if g.year == 2025 && (g.raw.getObjValAs? Bool "myHawkerQualifiedLicence").toOption.getD false then
     ["Hawker/trader profile requires one qualified licensed person and one valid insured earnings class, twelve consecutive months; subsidies and exact sen payment output remain unrepresented."] else [])

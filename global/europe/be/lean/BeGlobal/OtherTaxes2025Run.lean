@@ -2,11 +2,31 @@ import BeGlobal.OtherTaxes2025
 
 namespace BeGlobal.OtherTaxes2025Run
 open Lean TaxKernel TaxKernel.Global
+
+/-- L29June1981art38§2; ONSS2025/3 «S = (W/H) x U», «P = (H/U) x R».
+The root dated half-time employer flag states the same one-worker ordinary
+service as the household PIT input. Preserve it when parsing nested global
+households, so wage deductions and employee contributions use those hours.
+Official held source/conditions
+Only the 2025-specific confirmation is copied, without inferring 2026 hours. -/
+def payrollServiceLine (line : String) : String :=
+  match Json.parse line with
+  | .error _ => line
+  | .ok j =>
+    match j.getObjVal? "household" with
+    | .error _ => line
+    | .ok h =>
+      if intField j "year" (intField h "year") == 2025 &&
+          (j.getObjValAs? Bool "beStructural2025DatedHalfTimeSingleConfirmed").toOption.getD false then
+        (j.setObjVal! "household"
+          (h.setObjVal! "beStructural2025DatedHalfTimeSingleConfirmed" (Json.bool true))).compress
+      else line
+
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)
     (h o : IO.FS.Stream) : IO Unit := do
   let line <- h.getLine
   if line.isEmpty then return
-  let t := line.trimAscii.toString
+  let t := payrollServiceLine line.trimAscii.toString
   if !t.isEmpty then
     let selected := OtherTaxes2025.select dm lawDate t
     o.putStrLn (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t)

@@ -105,7 +105,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 stamp duty on share contract notes" =>
     .same "Stamp Duty (Remission) (No. 3) Order 2023, P.U.(A) 208/2023 (Skrine 7.2023; RW2): the contract-note duty on listed shares is 0.10 % (statutory 0.15 %) with the RM 1,000 cap per note for notes executed 13.7.2023 to 12.7.2028, which holds all of 2025 and 2026; the 2026 Budget 0.1 % / RM 200 cap is for structured warrants only"
   | "2200 employer social contributions" =>
-    .same "PwC Malaysia individual other taxes (16.6.2026) and RW2: SOCSO employer maximum RM 104.15 a month and EIS 0.2 % to RM 11.90, unchanged in 2026; the Non-Employment Injury Scheme (Lindung 24 Jam) of 1.6.2026 (0.75 % of salary, wage ceiling RM 6,000) is borne by the employee, so it is not an employer charge here"
+    .same "PwC Malaysia individual other taxes (16.6.2026) and RW2: SOCSO employer maximum RM 104.15 a month and EIS 0.2 % to RM 11.90, unchanged in 2026; declared PartA employer EPF uses the same fixed Act452 ThirdSchedule table (official AGC text as at2025-10-01), qualified full-year cash-wage inputs, with unpriced monthly rounding cases flagged; the Non-Employment Injury Scheme (Lindung 24 Jam) of 1.6.2026 (0.75 % of salary, wage ceiling RM 6,000) is borne by the employee, so it is not an employer charge here"
   | "2100 SOCSO Non-Employment Injury Scheme (employee) (K4)" => .replace [MyGlobal.K4Attr13.family26]
   | _ => .unknown
 
@@ -118,7 +118,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .estate, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no inheritance, estate, or gift taxes in Malaysia.\"" }, { oecd := .wealth, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no net wealth/worth taxes in Malaysia.\"" }],
     notes := ["Malaysia 2026: kernel 2.10.0 dated model; family statuses in MyGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => salesTaxUnsupported26 g ++ (if (g.entity == .company && !g.company.sales.isEmpty) || !(salesTaxImports g).isEmpty then ["MY5112: represented2025 qualified sales-tax subset carried forward, 2026 unverified; other HS classifications and prior-year invoices unpriced"] else []) ++ MyGlobal.K4Attr13.notes26 g ++ MyGlobal.X2Excise5.notes26 g ++ [] ++ [] ++ (MyGlobal.Y2026.Vehicle.notes26 g) }
+    unsupported := fun args g => MyGlobal.Social.employerEpfUnpriced g ++ salesTaxUnsupported26 g ++ (if (g.entity == .company && !g.company.sales.isEmpty) || !(salesTaxImports g).isEmpty then ["MY5112: represented2025 qualified sales-tax subset carried forward, 2026 unverified; other HS classifications and prior-year invoices unpriced"] else []) ++ MyGlobal.K4Attr13.notes26 g ++ MyGlobal.X2Excise5.notes26 g ++ [] ++ [] ++ (MyGlobal.Y2026.Vehicle.notes26 g) }
 
 /-- The new2025 own-account contribution does not extend the2026 coverage list. -/
 def model : GlobalModel :=
