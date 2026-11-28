@@ -51,9 +51,10 @@ structure Person where
   total : Int
   nssf : Int
 
-def person (a : Adult) : Person :=
+def person (a : Adult) (member : Bool := true) : Person :=
   let w := pos a.wages
-  let nssf := nssfYear w -- NSSF First Schedule: preserve statutory cents until annual output
+  -- ITA s.61: only retirement contributions actually made to an approved fund reduce income; member=false (input tzApprovedFundMember) = no contribution
+  let nssf := if member then nssfYear w else 0 -- NSSF First Schedule: preserve statutory cents until annual output
   let total := pos (w - nssf) + pos a.pension -- ITA ss.7(2)(d),61: periodic pension; contributions on wages only
   { tax := sched.tax Rule.unitDown total, total := total, nssf := nssf }
 
@@ -124,7 +125,7 @@ def gainSplit (c : Canon) (i : Nat) (x : Int) : Int :=
 def out (c : Canon) : Out :=
   let raws := (arrField c.raw "adults").toList
   let ps := c.adults.zipIdx.map fun (a, i) =>
-    let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) }
+    let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) } (boolField (raws.getD i Lean.Json.null) "tzApprovedFundMember" true)
     let gain := gainSplit c i (taxableCapitalGains c)
     let special := gainSplit c i (min (taxableCapitalGains c) (pos (intField c.raw "tzShareSecurityNetGains")))
     { p with tax := taxWithGains p.total gain special, total := p.total + gain }
