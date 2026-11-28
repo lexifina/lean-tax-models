@@ -45,6 +45,7 @@ structure PersonIn where
   /-- Net agricultural profit; BSVG contributions are not inferred (BSVG § 2). -/
   farm : Int := 0
   rental : Int := 0
+  adultInflationReceipt2022 : Bool := false
   interest : Int := 0
   other27 : Int := 0
   charitable : Int := 0
@@ -76,6 +77,7 @@ structure Base where
   einkuenfte : Int
   spenden : Int
   einkommen : Int
+  inflationAddition : Int := 0
   szIn : Int
   szB : Int
   szExcess : Int
@@ -88,6 +90,8 @@ def vfbAmount (x : Int) : Int := pos (min x vfb - pos (x - vfb))
 
 /-- § 10 Abs. 1 Z 3: Grundfreibetrag, 15 % of the first 33 000 € of profit. -/
 def grundfreibetrag (gewinn : Int) (y : YP := yp2025) : Int := r2 (gfbRate * clamp 0 y.gfbBase gewinn)
+
+def Base.assessmentIncome (b : Base) : Int := b.einkommen + b.inflationAddition
 
 /-- Steps 1-4. `regel`: the Regelbesteuerungsoption (§ 27a Abs. 5) puts all special-rate capital income into the
 Einkommen. -/
@@ -160,8 +164,11 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let einkuenfte := nsa + szExcess + selfE + p.rental + (if regel then capital else 0)
   let gde := einkuenfte - vfbUsed
   let spenden := min (pos p.charitable) (r2 (spendenCap * pos gde))
+  let einkommen := gde - spenden
+  -- Klimabonusgesetz § 8 Abs. 2 Z 1, Abs. 4: „250 Euro“, bei Einkommen des Empfängers „mehr als 90.000 Euro“.
+  let inflationAddition := if p.year == 2022 && p.adultInflationReceipt2022 && einkommen > 9000000 then 25000 else 0
   { wageL, wageSZ, sv, svSZ, penL, penSZ, kvPenL, kvPenSZ, gsvgC, nsa, selfE, vfbUsed, einkuenfte, spenden,
-    einkommen := gde - spenden, szIn, szB, szExcess, capital }
+    einkommen, inflationAddition, szIn, szB, szExcess, capital }
 
 -- AlVG Art. I § 1 Abs. 2 lit. e: age 63 is not a full-year exemption.
 #guard (base { wagePay := 300000, year := 2025, age := 63 } false).sv.av > 0
@@ -229,7 +236,7 @@ structure PTax where
 /-- Steps 5-6 for a computed `Base`. -/
 def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   let y := ypOf p.year
-  let t1 := tariffTax b.einkommen y
+  let t1 := tariffTax b.assessmentIncome y
   let fbpUsed := min (pos cl.fbp) (pos t1)
   -- § 33 Abs. 5: Verkehrsabsetzbetrag "bei Einkünften aus einem bestehenden Dienstverhältnis" + Zuschlag (Z 3)
   let vabC := if b.wageL > 0 then y.vab + (if cl.wh then 0 else y.zuschlag.amount b.einkommen) else 0

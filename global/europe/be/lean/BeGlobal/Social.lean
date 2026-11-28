@@ -638,16 +638,20 @@ SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148.
 The explicit input flag certifies continuing principal activity during all
 four 2026 quarters, no starter, secondary, student or pension status, and no
 reduced payment decision. The covered profile has one adult, or two adults
-with exactly one independent income and no wages or pensions. This is definitive
+with exactly one independent income; the selected worker has no wages or pension.
+The other adult's income does not determine this status. This is definitive
 liability before fund fees; PIT deductibility requires separate confirmation
 of the profit base and is not inferred from this charge alone. -/
 def principalIndependentAnnual2026 (income : Int) : Int :=
   let p := pos income * 100
-  let dueCents := if p <= 1737408 then 4 * 89042 else
-    min (4 * 510305)
-      (divR .halfUp (2050 * min p 7502454) 10000 +
-       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
-  divR .halfUp dueCents 100
+  -- ARno38 art.15 §1: «Les cotisations sont dues par quart»;
+  -- AR19.12.1967 art.53: «arrondi à l'unité supérieure lorsque la première
+  -- décimale est de cinq au moins». INASTI2026 p3 gives quarterly minimum
+  -- «890,42», maximum «5.103,05», rates «20,50 %» then «14,16 %».
+  let quarterCents := max 89042 (min 510305
+    (divR .halfUp (2050 * min p 7502454 +
+      1416 * pos (min p 11056242 - 7502454)) 40000))
+  divR .halfUp (4 * quarterCents) 100
 
 /-- AR n°38 du 27.07.1967 art. 12 §2; INASTI Cotisations 2026 p. 5,
 «Indépendant en activité complémentaire», definitive annual net base:
@@ -735,13 +739,16 @@ def principalIndependentCharges (g : CanonGlobal) : List Charge :=
     else []
   | [a, b] =>
     if a.selfEmployment > 0 && a.wages == 0 && a.pension == 0 &&
-      b.selfEmployment == 0 && b.wages == 0 && b.pension == 0 then
+      -- ARno38 art.12 §§1-2: «L'assujetti ... exerce ... une autre activité»;
+      -- status concerns this worker, not the other adult's wages or pension.
+      b.selfEmployment == 0 then
       [charge .sscSelf s!"Cotisation sociale definitive de l'independant principal, {g.year}"
         a.selfEmployment id (fun _ => annual a.selfEmployment)
         (event := s!"four complete {g.year} quarters") (level := .social)
         (statute := statute)]
     else if b.selfEmployment > 0 && b.wages == 0 && b.pension == 0 &&
-      a.selfEmployment == 0 && a.wages == 0 && a.pension == 0 then
+      -- ARno38 art.12 §§1-2: the other adult's income does not set status.
+      a.selfEmployment == 0 then
       [charge .sscSelf s!"Cotisation sociale definitive de l'independant principal, {g.year}"
         b.selfEmployment id (fun _ => annual b.selfEmployment)
         (event := s!"four complete {g.year} quarters") (level := .social)

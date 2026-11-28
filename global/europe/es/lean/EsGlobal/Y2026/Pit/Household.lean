@@ -75,6 +75,7 @@ structure HH where
   married : Bool
   hasNonresidentAdult : Bool := false
   singleParentMonths : Option Nat := none
+  confirmedMaternityMonths : List (Nat × Nat) := []
   kids : List Nat     -- ages of descendants (under 25), oldest first
   mother : Nat        -- 0-based index
   /-- ejercicio (round 5): `c.year`; 2022-2025 have their own `YP` -/
@@ -113,6 +114,7 @@ def toHH (c : Canon) : HH :=
     hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
     singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
       (fun months => if months ≤ 12 then some months else none),
+    confirmedMaternityMonths := ESTax.maternityCalendar c (ra.getD mother Json.null),
     kids := sortDesc ((c.children.map (·.age)).filter (· < 25)), mother, year := c.year }
 
 def HH.n (h : HH) : Nat := h.ages.length
@@ -179,7 +181,7 @@ def HH.famNumOf (h : HH) (i : Nat) : Int :=
   min limShare cap + extra / k
 
 def HH.maternidadOf (h : HH) (i : Nat) : Int :=
-  if i == h.mother && h.worker i then maternidad * h.under3 else 0
+  if i == h.mother then ESTax.modernMaternity h.under3 (h.worker i) h.confirmedMaternityMonths else 0 -- LIRPF art. 81.3.
 
 /-! ## Madrid deductions (DLeg 1/2010 arts. 4, 14, 18) -/
 

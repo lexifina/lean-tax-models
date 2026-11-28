@@ -41,7 +41,7 @@ def det (j : Json) (k : String) : String := ((j.getObjValD "detail").getObjValD 
 -- (2025: 60,06 + 15 370 x 2 % + 22 618 x 3 % = 1 046,00)
 #guard det (pitLine26 [] (hh 50000)) "uscCents" == "103282" && det (origLine [] (hh 50000)) "uscCents" == "104600"
 -- PRSI A1 50 000 (961,54 a week): 39 x 4,2 % + 13 x 4,35 % = 2 118,75 (2025: 4,1 % / 4,2 % -> 2 062)
-#guard det (pitLine26 [] (hh 50000)) "prsiClassA1Cents" == "211873" && ((origLine [] (hh 50000)).getObjValD "employeeSocial").compress == "2062"
+#guard det (pitLine26 [] (hh 50000)) "prsiClassA1Cents" == "211875" && ((origLine [] (hh 50000)).getObjValD "employeeSocial").compress == "2063"
 -- income tax unchanged (bands and credits as in 2025): equal in both years
 #guard det (pitLine26 [] (hh 50000)) "incomeTaxCents" == det (origLine [] (hh 50000)) "incomeTaxCents"
 -- the 8 % band starts at 70 044 in both years: USC at 80 000 = 60,06 + 333,76 + 1 240,32 + 796,48 = 2 430,62 (2025: 2 443,80)

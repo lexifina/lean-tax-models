@@ -26,8 +26,50 @@ def divTaxT (s : String) : CanonGlobal :=
 
 def intTaxPeriods : List R4.DatedRate := [{ rateBp := 1000, validFrom := "2025-08-07", validTo := "", statute := "Proclamation 979/2016 art. 58 (renumbered) as replaced by Proclamation 1395/2025 (10 %), Schedule D tax collected from 7 August 2025 (art. 4 (2))" }]
 
+/-- Proclamation 979/2016 art. 56(1)(a): "በገንዘብ ተቋማት ገንዘቡን በቁጠባ
+    አስቀምጦ ... 5% (አምስት በመቶ)" on gross interest from savings deposits.
+    Official Federal Negarit Gazette 18 August 2016,
+    SHA-256 29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981,
+    https://www.mor.gov.et/domestic-proclamations. This pre-amendment rule is scoped to
+    key 2025 from 8 July through 6 August, an explicit bank payer, and an explicit
+    incomes[].instrument = savingsDeposit, or matching root instrument, bank and date
+    for one adult's sole typed interest item with no household aggregate. Unknown products
+    remain unpriced. From 7 August
+    2025 and in key 2026, Proclamation 1395/2025 arts. 2(21),4(2) apply
+    "የወሇዴ ገቢ ሊይ 10% (አስር በመቶ)" instead. -/
+def earlySavingsTyped (g : CanonGlobal) (i : Nat) : Bool :=
+  let j := ((arrField g.raw "incomes").toList).getD i Lean.Json.null
+  let validDay := match R4.recordDayOr g j with
+    | some d => R4.inWin "2025-07-08" "2025-08-07" d
+    | none => false
+  let root := match g.raw.getObjVal? "incomePayers" with
+    | .ok obj => (match obj.getObjVal? "interest" with | .ok value => value | _ => Lean.Json.null)
+    | _ => Lean.Json.null
+  let instrument := strField j "instrument"
+  let matchingRoot := g.household.interest == 0 && g.household.adults.length == 1 &&
+    (g.incomes.filter (fun x => x.kind == .interest && !x.foreign)).length == 1 &&
+    natField j "person" == 0 && strField root "payer" == "bank" &&
+    strField root "instrument" == "savingsDeposit" && strField j "date" != "" &&
+    strField root "date" == strField j "date"
+  g.year == 2025 && strField j "payer" == "bank" && validDay &&
+    (instrument == "savingsDeposit" || (instrument == "" && matchingRoot))
+
 def intTax : Family :=
-  R4.datedFinalWhtFamily .interest "Schedule D interest income tax (10 % from 7 August 2025)" intTaxPeriods
+  let base := R4.datedFinalWhtFamily .interest "Schedule D interest income tax (10 % from 7 August 2025)" intTaxPeriods
+  { base with run := fun args g previous =>
+      let ordinary := base.run args g previous
+      if g.companyOnly || g.entity == .company then ordinary else
+        ordinary ++ ((g.incomes.zipIdx.filter (fun (x, i) =>
+          x.kind == .interest && !x.foreign && earlySavingsTyped g i)).map fun (x, i) =>
+            charge .pit "Schedule D savings-deposit interest (5 %)" x.amount id
+              (fun y => divR .down (500 * pos y) BP) (event := s!"income {i + 1} (interest)")
+              (statute := "Proclamation 979/2016 art. 56(1)(a), applicable before 7 August 2025 under 1395/2025 art. 4(2)")) }
+
+def intTaxNotes (g : CanonGlobal) : List String :=
+  if g.companyOnly || g.entity == .company then [] else
+  (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .interest && !x.foreign)).filterMap fun (_, i) =>
+    if (R4.datedRateOf intTaxPeriods g i).isSome || earlySavingsTyped g i then none else
+    some s!"1100 Schedule D interest income tax: income {i + 1} (interest): date or savings-deposit facts not established (incomplete)"
 
 def intTaxT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -92,6 +134,6 @@ def typedRentalNotes (g : CanonGlobal) : List String :=
     ["1100 Schedule B typed rental income: not modelled (incomplete)"] else []
 
 def capitalNotes (g : CanonGlobal) : List String :=
-  typedRentalNotes g ++ shareGainNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ R4.datedFinalWhtNotes .interest "Schedule D interest income tax (10 % from 7 August 2025)" intTaxPeriods "dated before 7 August 2025 or undated: Proclamation 979/2016 art. 56 then applied (5 % on savings deposits; the kind of deposit is not an input and the other art. 56 rates were not re-read)" g
+  typedRentalNotes g ++ shareGainNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ intTaxNotes g
 
 end EtGlobal

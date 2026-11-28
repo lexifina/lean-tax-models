@@ -47,6 +47,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let monthsUnknown := h.n == 1 && !h.married && h.kids.length == 2 && h.singleParentMonths.isNone && familyCredit > 0
   let monthNotes := if monthsUnknown then
     ["Art. 81 bis.1(c), .2: this estimate assumes twelve qualifying months. Supply esArt81bisSingleParentMonths (integer 0 to 12): months with two children without a right to maintenance, entitlement to their entire art. 58 minimum, and qualifying activity or benefits. The zero-month alternative changes only this credit."] else []
+  let monthNotes := if 2023 ≤ c.year && c.year ≤ 2026 && h.kids.any (· ≤ 3) then maternityCalendarNote :: monthNotes else monthNotes
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "ES"), ("currency", Json.str "EUR"),
     ("incomeTax", jc st), ("surtaxes", Json.mkObj []), ("localIncomeTax", jc md),
     ("employeeSocial", jc r.ss), ("benefits", jc 0),

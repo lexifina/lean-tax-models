@@ -228,6 +228,13 @@ def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
       wholeNumberOrAbsent c.raw "rentalIncome" then 50 * rent
   else 100 * (defaultShare - expense)
 
+/-- Klimabonusgesetz § 8 Abs. 1–4: the adult confirms eligibility and actual receipt in 2022 of the adult supplement, not the basic bonus. -/
+def adultInflationReceived2022 (c : Canon) (adult : Lean.Json) : Bool :=
+  c.year == 2022 && c.raw.getObjValD "year" == Lean.toJson (2022 : Nat) &&
+    !(c.bool? "atClimate2022AllMembersEligible").getD false &&
+    (adult.getObjValD "age").getInt?.toOption.any (· ≥ 18) &&
+    adult.getObjValD "atAdultInflationSupplementReceivedIn2022" == Lean.Json.bool true
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -237,6 +244,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   c.adults.zipIdx.map fun (a, i) =>
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
+      adultInflationReceipt2022 := !o.withholding && adultInflationReceived2022 c ((arrField c.raw "adults").toList.getD i Lean.Json.null),
       avAge63FullYear :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
         -- AlVG Art. I § 1(2)(e), APG § 4(2): all wage months follow the applicable birthday.
@@ -334,7 +342,7 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
   -- § 27a Abs. 5: use each person's applied method when computing related income limits.
   let b0s := ps.map fun p => base p (!p.noRegel)
   let eink := b0s.map (·.einkuenfte)
-  let t1s := b0s.map fun b => tariffTax b.einkommen y
+  let t1s := b0s.map fun b => tariffTax b.assessmentIncome y
   let e1 := eink.headD 0
   let e2 := eink[1]?.getD 0
   -- § 33 Abs. 4 Z 1: Alleinverdiener (couple, ≥ 1 child, partner's Einkünfte ≤ 7 284 €; both → the higher earner)
@@ -376,7 +384,8 @@ def climate2022Eligible (c : Canon) : Bool :=
 /-- Klimabonusgesetz § 3 and § 8: 2022 EUR 500 per adult and EUR 250 per
 eligible under-18 child, including the untaxed inflation supplement. -/
 def climate2022Benefits (c : Canon) : Int :=
-  if climate2022Eligible c then 50000 * (c.adults.length : Int) + 25000 * (c.children.length : Int) else 0
+  if climate2022Eligible c then 50000 * (c.adults.length : Int) + 25000 * (c.children.length : Int)
+  else 25000 * ((arrField c.raw "adults").toList.countP (adultInflationReceived2022 c) : Int) -- Klimabonusgesetz § 8 Abs. 2 Z 1: „250 Euro“.
 
 /-- FLAG § 9a Abs. 1: the supplied amount is the legally relevant preceding-year
 taxable income of the eligible parent and any partner counted by that provision. -/
@@ -426,7 +435,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let h := household c o
   let it := sumInts (h.taxes.map (·.total))
   let ss := sumInts (h.bases.map fun b => b.sv.total + b.svSZ.total + b.kvPenL + b.kvPenSZ + b.gsvgC)
-  let cgtc := sumInts (h.bases.map fun b => b.einkommen + b.szB)
+  let cgtc := sumInts (h.bases.map fun b => b.assessmentIncome + b.szB)
   let cgitletc := sumInts (h.taxes.map fun t => t.t1 + t.sz)
   let un : List String :=
     ["Pendlerpauschale/Pendlereuro, Unterhaltsabsetzbetrag outside the confirmed single-child full-year scope, Kirchenbeitrag, außergewöhnliche Belastungen, investment-related Gewinnfreibetrag, Selbständigenvorsorge (BMSVG 1,53 %) not modelled",
@@ -446,7 +455,12 @@ def out (o : Opts) (c : Canon) : Out :=
         !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
       ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++
     (if c.year == 2022 && !(climate2022Eligible c) then
-      ["Klimabonusgesetz §§ 2, 3, 8: 2022 climate and inflation payments need per-person residence, eligibility and nontaxability facts and are not computed"] else []) ++
+      if (arrField c.raw "adults").toList.any (adultInflationReceived2022 c) then
+        ["Klimabonusgesetz §§ 2, 3, 8: only the confirmed adult inflation supplement is included; the basic bonus and other unconfirmed payments are not computed"]
+      else ["Klimabonusgesetz §§ 2, 3, 8: 2022 climate and inflation payments need per-person residence, eligibility and nontaxability facts and are not computed"] else []) ++
+    (if c.year == 2022 && (arrField c.raw "adults").toList.any (fun adult =>
+        adult.getObjValD "atAdultInflationSupplementReceivedIn2022" == Lean.Json.bool true && !adultInflationReceived2022 c adult) then
+      ["Klimabonusgesetz § 8: individual receipt requires a confirmed adult age and cannot be combined with the all-members declaration; no separate payment is added"] else []) ++
     (if (c.bool? "atClimate2022AllMembersEligible").getD false && !(climate2022Eligible c) then
       ["Klimabonusgesetz §§ 2, 3, 8: confirmed 2022 all-members payment is outside the supported year or adult/child age scope"] else []) ++
     (if (fbChildren c).length ≥ 3 && !(mkzPriorConfirmed c) then
@@ -462,7 +476,7 @@ def out (o : Opts) (c : Canon) : Out :=
   Out.make c "AT" "EUR" (toEur it) (employeeSocial := toEur ss) (benefits := toEur h.benefits)
     (detail := [Out.d "CGTC" (toEur cgtc), Out.d "CGITLETC" (toEur cgitletc),
       Out.d "taxCents" it, Out.d "socialCents" ss, Out.d "benefitsCents" h.benefits,
-      Out.d "taxableIncome" (toEur (sumInts (h.bases.map (·.einkommen)))),
+      Out.d "taxableIncome" (toEur (sumInts (h.bases.map (·.assessmentIncome)))),
       Out.d "tariffTax" (toEur (sumInts (h.taxes.map (·.t1)))),
       Out.d "sonstigeBezuegeTax" (toEur (sumInts (h.taxes.map (·.sz)))),
       Out.d "familienbonusUsed" (toEur (sumInts (h.taxes.map (·.fbpUsed)))),

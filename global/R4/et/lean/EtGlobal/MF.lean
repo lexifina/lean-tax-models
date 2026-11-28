@@ -38,8 +38,9 @@ Rules modelled on both year keys (2025 and 2026):
     1395/2025 art. 2(21) replacing art. 58(1) ("10% (Ten percent) of the gross amount of the interest", from 7 August
     2025 per art. 4(2)) both charge 10 %. Likewise, when an explicit payment date on or after `2025-08-07` is given, all
     resident interest bears 10 % under new art. 58(1). When undated or dated before `2025-08-07` without a non-bank payer
-    in 2025, the aggregate cannot distinguish 5 % savings-deposit interest from 10 % other interest and is reported in
-    `unsupported` with `(incomplete)`.
+    in 2025, an explicit `incomePayers.interest.instrument = savingsDeposit` and bank payer on 8 July through 6 August
+    establish the 5 % rule in art. 56(1)(a) ("በገንዘብ ተቋማት ገንዘቡን በቁጠባ አስቀምጦ ... 5% (አምስት በመቶ)").
+    Otherwise the ambiguous early or undated aggregate is reported in `unsupported` with `(incomplete)`.
   - Key 2026 (`y26 = true`): every date is after 7 August 2025, so all resident `0 < aggInt` bears 10 % under
     Proclamation 979/2016 art. 58(1) as replaced by Proclamation 1395/2025 art. 2(21).
 * Household `dividends` aggregate (Schedule D final tax, art. 64(2), net of domestic `incomes[]` dividend records
@@ -89,6 +90,24 @@ def aggDay (g : CanonGlobal) (k : String) : Option Nat :=
     | some d => some d
     | none => R4.isoDay? topDate
 
+/-- Explicit bank savings-deposit status and date for the 2025 household aggregate:
+    Proclamation 979/2016 art. 56(1)(a), "በገንዘብ ተቋማት ገንዘቡን በቁጠባ
+    አስቀምጦ ... 5% (አምስት በመቶ)". Held official Gazette 18 August 2016,
+    SHA-256
+    29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981,
+    https://www.mor.gov.et/domestic-proclamations. The 5% rule is modelled for
+    8 July through 6 August 2025; art. 58(1) as amended by 1395/2025 arts. 2(21),4(2)
+    gives "የወሇዴ ገቢ ሊይ 10% (አስር በመቶ)" from 7 August 2025 and throughout key 2026. -/
+def earlySavingsAggregate (g : CanonGlobal) : Bool :=
+  let details := match g.raw.getObjVal? "incomePayers" with
+    | .ok obj => (match obj.getObjVal? "interest" with | .ok j => j | _ => Json.null)
+    | _ => Json.null
+  let validDay := match aggDay g "interest" with
+    | some d => R4.inWin "2025-07-08" "2025-08-07" d
+    | none => false
+  g.year == 2025 && payerOf g "interest" == "bank" &&
+    strField details "instrument" == "savingsDeposit" && validDay
+
 /-- Household aggregate `interest` / `dividends` not already represented in domestic `g.incomes` records (preventing
 double counting with `EtGlobal.intTax` / `EtGlobal.divTax`). -/
 def netAggInt (g : CanonGlobal) : Int :=
@@ -110,6 +129,10 @@ def charges (y26 : Bool) (g : CanonGlobal) : List Charge :=
       [charge .pit "Schedule D interest income tax (10 %, final)" aggInt id (fun y => pct 1000 y)
         (event := "household interest")
         (statute := "Federal Income Tax Proclamation No. 979/2016 art. 58(1) as replaced by Proclamation No. 1395/2025 art. 2(21) (10 % of gross interest, effective 7 August 2025 per art. 4(2)), final under art. 64(2); 2026: unchanged per MoR proclamation register archived 22.10.2026")]
+    else if earlySavingsAggregate g then
+      [charge .pit "Schedule D savings-deposit interest (5 %, final)" aggInt id (fun y => pct 500 y)
+        (event := "household interest")
+        (statute := "Proclamation 979/2016 art. 56(1)(a), applicable before 7 August 2025 under 1395/2025 art. 4(2)")]
     else if otherPayer g "interest" then
       [charge .pit "Schedule D interest income tax (non-bank payer, 10 %, final)" aggInt id (fun y => pct 1000 y)
         (event := "household interest")
@@ -144,7 +167,7 @@ def mfUnsupported (y26 : Bool) (g : CanonGlobal) : List String :=
   let aggInt := netAggInt g
   let aggDiv := netAggDiv g
   let intFromAug7 := match aggDay g "interest" with | some d => decide (aug7_2025 ≤ d) | none => false
-  (if 0 < aggInt && !otherPayer g "interest" && !intFromAug7 then
+  (if 0 < aggInt && !otherPayer g "interest" && !intFromAug7 && !earlySavingsAggregate g then
     ["1100 Schedule D interest income tax (household aggregate): undated or before 7 August 2025 without non-bank payer (Proclamation 979/2016 art. 56(1)(a) 5 % on savings deposits vs 10 % other before 7 August 2025; 10 % from 7 August 2025 under Proclamation 1395/2025 art. 58(1), art. 4(2)): not computed (incomplete)"]
    else []) ++
   (if 0 < aggDiv && (aggDay g "dividends").isNone then

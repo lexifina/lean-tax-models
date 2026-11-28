@@ -302,7 +302,10 @@ def out (c : Canon) : Out :=
   let top : Nat := match c.adults with
     | [a0, a1] => if assess a1 1 > assess a0 0 then 1 else 0
     | _ => 0
-  let hasIncome (a : Adult) (i : Nat) : Bool := assess a i > 0
+  -- Code47(2),57ฉ: "สามีภริยาต่างฝ่ายต่างมีเงินได้"; ordinary taxable
+  -- interest belongs to its recipient, including each equal share. Both2025/2026;
+  -- RD5937 version17-11-2026, SHA/source and operative words in owners/TH/FIXES.md.
+  let hasIncome (a : Adult) (i : Nat) : Bool := assess a i + pos (interestShare c i) > 0
   let person (a : Adult) (i : Nat) : Int × Int :=
     let others := (c.adults.zip idx).filter (fun (_, j) => j ≠ i)
     -- Revenue Code s. 47(1)(ข): "สามีหรือภริยาของผู้มีเงินได้ 60,000 บาท".
