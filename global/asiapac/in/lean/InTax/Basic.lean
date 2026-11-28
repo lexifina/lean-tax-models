@@ -186,10 +186,13 @@ Finance Act2026s3(4)(b),Table10(i): "exceeds ₹ 5000000 but does not exceed ₹
 Table10(ii): "exceeds ₹ 10000000 but does not exceed ₹ 20000000, at the rate of 15%";
 s3(15) cess is "4% of such income-tax and surcharge". Source https://egazette.gov.in/WriteReadData/2026/271439.pdf,
 Act4,30March2026,SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
-Supported total income is at most ₹20000000. Above ₹5000000, mixed-income cases require the sufficient
-nonbinding-relief bound of s3(5),Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge.
-Pure-capital income uses the exact s3(5) threshold calculation below. Mixed cases where the certificate
-does not establish nonbinding relief and higher totals remain unsupported.
+Table10(iii): total income excluding these capital gains above ₹20000000, "at the rate of25%";
+Table10(iv): total income including them above ₹20000000, otherwise "at the rate of15%";
+Table10(v): surcharge on their income-tax "shall not exceed15%" (same official Gazette,pp13-14).
+Above ₹5000000, mixed-income cases require the sufficient nonbinding-relief bound of s3(5),
+Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge. Pure-capital income
+uses the exact s3(5) threshold calculation below. Mixed cases where the certificate does not
+establish nonbinding relief remain unsupported. Ordinary and capital portions use their own rates.
 Shared 12.5% computation: s198(2)(a) uses the ₹125000 annual exemption;
 explicit long-term unlisted shares use zero under s197(1)(b). Both sections allow
 resident unused basic exemption (ss197(2),198(3)). Act2025, in force1April2026,
@@ -218,14 +221,14 @@ def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 12
   let gain := if capitalLossSetoff then pos (gain + p.business) else gain
   let p := if capitalLossSetoff then { p with business := 0 } else p
   let (ti, ordinaryTax, gainTax) := listedTaxParts2026 p gain annualExemption
-  if ti > 20000000 then none else
   let amountUnit := BP * BP
   let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax) amountUnit)
   let tax := pos (ordinaryTax - rebate) + gainTax
-  -- Finance Act2026s3(4)(b),Table10(i)-(ii):10% above5000000 through10000000;15% through20000000.
+  -- FA2026s3(4)(b),Table10(i)-(v): 10%/15%; ordinary income above20M:25%, capital tax capped15%.
   let rate := if ti > 10000000 then 1500 else if ti > 5000000 then 1000 else 0
-  let sc := divR .down (rate * tax) BP
-  let threshold := if ti > 10000000 then 10000000 else 5000000
+  let ordinaryRate := if ti - pos gain > 20000000 then 2500 else rate
+  let sc := divR .down (ordinaryRate * pos (ordinaryTax - rebate) + rate * gainTax) BP
+  let threshold := if ti > 20000000 then 20000000 else if ti > 10000000 then 10000000 else 5000000
   -- FinanceAct2026s3(5): "Tn = Rn + Sn", Rn is threshold income-tax and surcharge.
   -- At the threshold each income component is at least its current amount less the total excess.
   -- Ordinary tax and s198(2)-(3) gain tax are monotone in these components; their separate
@@ -235,7 +238,8 @@ def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 12
   let gainFloor := pos (gain - excess)
   let thresholdTaxFloor := sched.ticks ordinaryFloor * BP +
     1250 * pos (gainFloor - pos (400000 - ordinaryFloor) - annualExemption) * BP
-  let thresholdRate := if threshold == 10000000 then 1000 else 0
+  -- FA2026Table10: at total20M both components carry15%; at10M they carry10%.
+  let thresholdRate := if threshold == 20000000 then 1500 else if threshold == 10000000 then 1000 else 0
   let thresholdFloor := thresholdTaxFloor + divR .down (thresholdRate * thresholdTaxFloor) BP
   /- FinanceAct2026s3(5), Gazette30March2026p15, "Tn = Rn + Sn";
   Rn is "the total amount payable as income-tax and surcharge, if applicable" at the
@@ -244,8 +248,8 @@ def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 12
   SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
   With only capital-gain income, the threshold income has that same sole head, so its
   tax and previous surcharge are determined exactly. Mixed-income cases retain the
-  conservative nonbinding-relief certificate above. Supported income remains within
-  the existing upper scope of this calculation. -/
+  conservative nonbinding-relief certificate above. The20M boundary uses its15%
+  threshold surcharge while ordinary income above20M may carry25%. -/
   let pureCapital := pos (p.salary - min (pos p.salary) sdNew) == 0 &&
     p.business == 0 && p.other == 0
   -- ss197(1)(b),198(2)(a): "at the rate of12.5%"; s202(1): "Upto ₹400000 Nil".
@@ -502,7 +506,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
       (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else if c.year == 2025 then "House-property input supplies final net annual value before Income-taxAct1961s24(a) 30% deduction; qualifying current-year s24(b) let-property borrowing interest is supported for one adult with nonnegative property income; ownership, valuation, vacancy and paid local taxes are input facts; prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !capitalHandled then
-        [if capitalConfirmed then "Income-tax Act 2025 ss197-198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
+        [if capitalConfirmed then "Income-tax Act 2025 ss197-198: potential mixed-income surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++
       ["employee provident fund (EPF Act 1952 / scheme para. 29) not reached: employeeSocial 0",
        "s. 80TTA/80TTB interest deductions not applied",

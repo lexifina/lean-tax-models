@@ -278,20 +278,6 @@ def listedDisposalCanon2026 (g : CanonGlobal) (c : Canon) : Canon :=
     let raw4 := raw3.setObjVal! "inListedDisposalsInCore" (Json.bool true)
     { c with capitalGains := gain, raw := raw4 }
 
-def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
-  if f.name == "1200 corporate income tax and withholding" then
-    { f with run := fun a g p => if g.entity == .company && entityKinds.contains (kind g) then [] else f.run a g p }
-  else if f.name == "1100 capital gains on listed equity (s. 111A, 112A)" then
-    { f with
-      run := fun a g p =>
-        let g0 := withoutFunds g
-        let c := listedDisposalCanon2026 g0 g0.household
-        let included := (listedDisposalAssessment2026 g0).isSome &&
-          strField ((pit a c).getObjValD "detail") "listedGainsInPersonalTax" == "true"
-        -- Keep securities transaction tax in its separate family.
-        f.run a (if included then { g0 with disposals := [] } else g0) p }
-  else f
-
 /-- The FY2025 ordinary-interest allocation route takes final assessed interest only.
 An optional other-source recomputation can add PF/policy/REIT income to its legacy
 aggregate. Keep both its baseline and augmented call outside the narrow allocation
@@ -317,6 +303,22 @@ def withCashReceiptIncome2026 (g : CanonGlobal) (c : Canon) : Canon :=
   let amounts := Json.arr (((cashGiftIncomeByAdult2026 g).map fun x =>
     Json.mkObj [("amount", toJson x)]).toArray)
   { c with raw := c.raw.setObjVal! "inReceiptIncomeByAdult" amounts }
+
+def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
+  if f.name == "1200 corporate income tax and withholding" then
+    { f with run := fun a g p => if g.entity == .company && entityKinds.contains (kind g) then [] else f.run a g p }
+  else if f.name == "1100 capital gains on listed equity (s. 111A, 112A)" then
+    { f with
+      run := fun a g p =>
+        let g0 := withoutFunds g
+        -- Probe the same recipient-specific gift and gain assessment as the routed PIT.
+        -- An unsupported combined case must retain the separate disposal charge.
+        let c := withCashReceiptIncome2026 g0 (listedDisposalCanon2026 g0 g0.household)
+        let included := (listedDisposalAssessment2026 g0).isSome &&
+          strField ((pit a c).getObjValD "detail") "listedGainsInPersonalTax" == "true"
+        -- Keep securities transaction tax in its separate family.
+        f.run a (if included then { g0 with disposals := [] } else g0) p }
+  else f
 
 /-- 2026 ordinary-income records and assessed cash receipts share the routed PIT baseline.
 House-property annual value: Income-tax Act2025 ss20-22; receipt taxation: s92. -/
