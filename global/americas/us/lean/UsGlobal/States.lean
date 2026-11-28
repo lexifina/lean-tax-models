@@ -491,14 +491,18 @@ and a nonzero local-rate component are outside this state-only calculation. -/
 def iaSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
     && strField p "region" == "IA" && strField p "kind" == "other"
+    
+    -- Iowa423.2(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
+    && has p "kind" && has p "region" && has p "exemption"
+    && boolField p "usOrdinaryTaxableRetail"
     && has p "price" && intField p "price" >= 0
     && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption"]
+    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
 
 def iaSalesNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
     when (strField p "salesTaxState" == "IA" && !iaSalesKnown p g.year)
-      s!"5112 incomplete purchase {i + 1}: Iowa sales tax is unresolved for the supplied facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail purchases kind=other, region=IA, localRateBp=0. Special goods/services, exemption conditions, nonzero local rates and other years require their applicable provision; no zero-liability determination"
+      s!"5112 incomplete purchase {i + 1}: Iowa sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for the supplied facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail purchases kind=other, region=IA, localRateBp=0. Special goods/services, exemption conditions, nonzero local rates and other years require their applicable provision; no zero-liability determination"
 
 /-- 68O.S.1354(A)(1): "four and one-half percent (4.5%)" on
 "Tangible personal property, except newspapers and periodicals".
@@ -510,9 +514,13 @@ The supplied ordinary in-state retail class excludes special goods and exemption
 def okSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
     && strField p "region" == "OK" && strField p "kind" == "other"
+    
+    -- 68O.S.1354(A)(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
+    && has p "kind" && has p "region" && has p "exemption"
+    && boolField p "usOrdinaryTaxableRetail"
     && has p "price" && intField p "price" >= 0
     && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption"]
+    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
 
 /-- 68O.S.1362(B): "rounded to a whole cent"; "rounds up to the next
 cent whenever the third decimal place is greater than four",bothyears.
@@ -523,7 +531,7 @@ def okSalesNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
     if strField p "salesTaxState" != "OK" then [] else
       when (!okSalesKnown p g.year)
-        s!"5112 incomplete purchase {i + 1}: Oklahoma sales tax is unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other, region=OK, localRateBp=0. Special goods/services, exemptions, local rates and other years require their provisions; no zero-liability determination" ++
+        s!"5112 incomplete purchase {i + 1}: Oklahoma sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other, region=OK, localRateBp=0. Special goods/services, exemptions, local rates and other years require their provisions; no zero-liability determination" ++
       when (okSalesKnown p g.year && okSalesCents (intField p "price") % 100 != 0)
         s!"5112 incomplete purchase {i + 1}: Oklahoma statutory state sales tax is {okSalesCents (intField p "price")} cents under68O.S.1354(A)(1),1362(B); charge fields use integerUSD half-up display rounding and do not preserve cents"
 
@@ -544,15 +552,19 @@ Only the declared ordinary nonexempt in-state tangible retail fixture is priced.
 def laSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
     && strField p "region" == "LA" && strField p "kind" == "other"
+    
+    -- Louisiana47:302(A)(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
+    && has p "kind" && has p "region" && has p "exemption"
+    && boolField p "usOrdinaryTaxableRetail"
     && has p "price" && intField p "price" >= 0
     && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption"]
+    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
 
 def laSalesNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
     if strField p "salesTaxState" != "LA" then [] else
       when (!laSalesKnown p g.year)
-        s!"5112 incomplete purchase {i + 1}: Louisiana sales tax is unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other,region=LA,localRateBp=0. Special goods/services,digital products,exemptions,local rates and other years need their provisions; no zero-liability determination" ++
+        s!"5112 incomplete purchase {i + 1}: Louisiana sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other,region=LA,localRateBp=0. Special goods/services,digital products,exemptions,local rates and other years need their provisions; no zero-liability determination" ++
       when (laSalesKnown p g.year && pos (intField p "price") * 5 % 100 != 0)
         s!"5112 incomplete purchase {i + 1}: Louisiana ordinary state sales tax is {pos (intField p "price") * 5} cents under R.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1); integerUSD charge fields use half-up display rounding without a statutory whole-dollar rounding determination"
 
@@ -568,17 +580,21 @@ SHA256db847a23ea7ed1e9017558b09d8a4d6f92c41165d9d06ff7eebccedeaac0372b.
 https://ksrevisor.gov/statutes/chapters/ch79/079_036_0003d.html
 
 SHA256b42f3d6a05bfd5c9568cf3bbb878d84e09cc5f3fab06b594fcb9980ee37fb663.
-In the sent native ordinary-retail contract,salesTaxState identifies the
-market state; omitted kind inherits ordinary purchase kind=other. -/
+The ordinary retail event, tangible item class and nonexempt status require
+explicit usOrdinaryTaxableRetail=true; missing purchase facts stay unresolved. -/
 def ksSalesKnown (p : Json) (year : Nat) : Bool :=
-  let kind := strField p "kind" "other"
+  let kind := strField p "kind"
   (year == 2025 || year == 2026)
     && strField p "region" "KS" == "KS"
+    
+    -- K.S.A.79-3603(a): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
+    && has p "kind" && has p "region" && has p "exemption"
+    && boolField p "usOrdinaryTaxableRetail"
     && has p "price" && intField p "price" >= 0
     && strField p "exemption" == "" && intField p "localRateBp" == 0
     && ((kind == "other" && !boolField p "ksQualifiedFood")
       || (kind == "food" && boolField p "ksQualifiedFood"))
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","ksQualifiedFood"]
+    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","ksQualifiedFood","usOrdinaryTaxableRetail"]
 
 /-- K.S.A.79-3603d(a)(3),(b): only a declared food item satisfying the full
 statutory qualification uses the zero state rate; other classes remain unresolved. -/
@@ -589,7 +605,7 @@ def ksSalesNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
     if strField p "salesTaxState" != "KS" then [] else
       when (!ksSalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: Kansas sales tax is unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0,or explicitly qualifying food. Food qualification,other special classes,exemptions,local rates and other years need their conditions; no zero-liability determination" ++
+        s!"5112 incomplete purchase {i+1}: Kansas sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0,or explicitly qualifying food. Food qualification,other special classes,exemptions,local rates and other years need their conditions; no zero-liability determination" ++
       when (ksSalesKnown p g.year && !ksFoodQualified p)
         s!"5112 incomplete purchase {i+1}: Kansas ordinary6.5percent state component is priced; local taxes,exemptions and the additional redevelopment-district levy under79-3603 are not modelled; this is not a complete state/local liability determination" ++
       when (ksSalesKnown p g.year && !ksFoodQualified p && pos (intField p "price") * 650 % BP != 0)
@@ -612,16 +628,20 @@ SHA25666f49e9885f92fe434565f6abc9693794d0a3ecc17a87341612f52605e3ac04b.
 Food,automotive,machinery and other special classes are not priced here. -/
 def alSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
-    && strField p "kind" "other" == "other" && strField p "region" "AL" == "AL"
+    && strField p "kind" == "other" && strField p "region" "AL" == "AL"
+    
+    -- Ala.Code40-23-2(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
+    && has p "kind" && has p "region" && has p "exemption"
+    && boolField p "usOrdinaryTaxableRetail"
     && has p "price" && intField p "price" >= 0
     && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption"]
+    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","usOrdinaryTaxableRetail"]
 
 def alSalesNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
     if strField p "salesTaxState" != "AL" then [] else
       when (!alSalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: Alabama sales tax is unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0. Food,vehicles,machinery,special classes,trade-ins,exemptions,local rates and other years need their applicable provisions; no zero-liability determination" ++
+        s!"5112 incomplete purchase {i+1}: Alabama sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0. Food,vehicles,machinery,special classes,trade-ins,exemptions,local rates and other years need their applicable provisions; no zero-liability determination" ++
       when (alSalesKnown p g.year && pos (intField p "price") * 400 % BP != 0)
         s!"5112 incomplete purchase {i+1}: Alabama general state sales tax before display is {pos (intField p "price") * 400}/10000 USD under40-23-2(1); charge fields use integerUSD half-up display rounding without a statutory transaction-rounding determination"
 
