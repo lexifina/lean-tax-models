@@ -99,9 +99,54 @@ def pensionFamily : Family :=
 
 def pensionNotes (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.pension > 0))
-    "CSS pensioner quota: the pension field denotes an ordinary CSS, state or special retirement-fund pension under Ley51 art.96(6),(11); paCssPensionCovered1/2=false identifies private or other uncovered payments. paCssPensionBase1/2 supplies the covered gross annual component. Monthly linear amounts are summed and rounded once to whole balboas; pension PIT treatment and independent-worker contribution bases remain uncomputed."
+    "CSS pensioner quota: the pension field denotes an ordinary CSS, state or special retirement-fund pension under Ley51 art.96(6),(11); paCssPensionCovered1/2=false identifies private or other uncovered payments. paCssPensionBase1/2 supplies the covered gross annual component. Monthly linear amounts are summed and rounded once to whole balboas; pension PIT treatment remains uncomputed; independent-worker contributions require their own declared CSS bases."
 
-def families : List Family := [fam1, pensionFamily]
+/-- National independent-worker IVM quota under the reform, continuing in 2026.
+Texto Único Ley51, G.O.30284-B of22May2025, art.1(23), PDFp16 (printed3):
+"Ingreso cotizable del trabajador independiente. Ingreso que declare el trabajador independiente a la
+Caja de Seguro Social para el pago de la cuota del Riesgo de Invalidez, Vejez y Muerte y del Riesgo de
+Enfermedad y Maternidad." Art.71, PDFp68, requires affiliation for services in Panama, and independent
+workers' mandatory coverage is IVM; health coverage is voluntary. Art.76, PDFp70 (printed57):
+"A partir de la entrada en vigencia de la presente reforma"; "se considerará como base para la cotización
+obligatoria al Riesgo de Invalidez, Vejez y Muerte, el 9.36 % del ingreso cotizable del trabajador independiente."
+Art.96(3), PDFp79 (printed66): "equivalente al 9.36 % del ingreso cotizable para cubrir las prestaciones
+del Riesgo de Invalidez, Vejez y Muerte"; the separately voluntary health quota is not implemented here.
+Official URL: https://www.css.gob.pa/wp-content/uploads/2025/05/TEXTO-UNICO-DE-LA-LEY-51-DE-2005-CSS-GACETA-OFICIAL-22-5-25.pdf
+Held
+SHA256 cb27772bf99fcd56b1f19b5dbe8a266e8cf0f00351ea085ddc81cc05de47fe04.
+paCssIndependentIvmBase1/2 supplies the annual sum of CSS-declared income for the periods subject to this rule;
+fees or PIT net income do not supply a missing base. paCssIndependentCovered1/2 identifies genuine independent
+services in Panama; an explicit declared independent base supplies that classification when no override is given.
+All 2026 periods are under the reform. In 2025 paCssIndependentPostReform1/2=true identifies a base for periods
+under the reform; undated full-year and earlier-regime contributions are not inferred. No indexed amount,
+health contribution or PIT deduction is introduced. -/
+def independentQuota (declaredBase : Int) : Int := divR .halfUp (936 * pos declaredBase) BP
+
+def independentBase (g : CanonGlobal) : Int :=
+  if !(g.year == 2025 || g.year == 2026) then 0
+  else sumInts (g.household.adults.zipIdx.map fun (_, i) =>
+    let c := g.household
+    let declared := c.int? (if i == 0 then "paCssIndependentIvmBase1" else "paCssIndependentIvmBase2")
+    let covered := (c.bool? (if i == 0 then "paCssIndependentCovered1" else "paCssIndependentCovered2")).getD declared.isSome
+    let period := g.year == 2026 || (c.bool? (if i == 0 then "paCssIndependentPostReform1" else "paCssIndependentPostReform2")).getD false
+    if covered && period then pos (declared.getD 0) else 0)
+
+def independentFamily : Family :=
+  { name := "2300 CSS independent IVM quota", covers := [.sscSelf],
+    run := fun _ g _ =>
+      let base := independentBase g
+      if base > 0 then
+        [charge .sscSelf "CSS independent IVM quota" base id independentQuota
+          (event := "independent services") (level := .social) (bearer := .entity)
+          (statute := "Texto Único Ley51, G.O.30284-B22May2025, arts.1(23),71,76,96(3): 9.36% of explicitly declared CSS independent income for periods under the reform; voluntary health and earlier-regime contributions not computed")]
+      else [] }
+
+def independentNotes (g : CanonGlobal) : List String :=
+  let c := g.household
+  when (c.adults.any (·.selfEmployment != 0) || (c.int? "paCssIndependentIvmBase1").isSome || (c.int? "paCssIndependentIvmBase2").isSome)
+    "CSS independent IVM: paCssIndependentIvmBase1/2 supplies declared CSS income, independent of fees or PIT net income; paCssIndependentCovered1/2 identifies genuine independent services in Panama. For 2025 paCssIndependentPostReform1/2=true identifies the base for periods under the reform; undated full-year and earlier-regime contributions remain uncomputed. Voluntary health, Seguro Educativo and PIT contribution deductions are not computed."
+
+def families : List Family := [fam1, pensionFamily, independentFamily]
 
 def absent : List Absent :=
   []
@@ -109,7 +154,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed" ++ pensionNotes g
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "CSS employer quota: the annual wage is split by days (76 at 12.25 %, 289 at 13.25 %), not by the salaries actually paid in each month; thirteenth-month employee and employer contributions and riesgos profesionales not separately computed" ++ pensionNotes g ++ independentNotes g
 
 #guard css.amount 1000000 == 132500
 #guard dayPart 76 36500000 == 7600000

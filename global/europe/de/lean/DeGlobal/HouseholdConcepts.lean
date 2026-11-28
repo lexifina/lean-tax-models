@@ -963,7 +963,7 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
     acts := [.separate] },
   { key := "businessRevenue", who := .adult, name := "Gewinn aus Gewerbebetrieb oder selbständiger Arbeit",
     statute := "EStG § 4 (3) (Überschuss der Betriebseinnahmen über die Betriebsausgaben), §§ 15, 18; Kleinunternehmerregelung UStG § 19 betrifft nur die Umsatzsteuer",
-    taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .pit] },
+    taxable := fun a _ => let r := num a "businessRevenue"; r - num a "businessCosts", acts := [.add "selfEmployment" .pit] },  -- EStG §2(3): Verlustausgleich (losses offset other income for PIT); SGB IV §14: social floor in Assess.lean
   -- EStG §34(1) sentence 2: taxable share remuneration enters remaining income first.
   { key := "employeeShareBenefit", who := .adult, name := "Lohnsteuer und Beiträge auf Vermögensbeteiligungen",
     statute := "EStG § 19 (1), § 3 Nr. 39 (Vermögensbeteiligungen allen Beschäftigten angeboten: 2.000 EUR im Jahr steuer- und beitragsfrei, SvEV § 1 (1) Nr. 1)",

@@ -138,9 +138,9 @@ def householdSocialTaxBase26 (annualWage : Int) (retired : Bool := false) (pensi
 
 def socTaxF26 : Family :=
   { name := "3000 social tax", covers := [.payroll],
-    run := fun _ g _ => if g.entity == .company then companySocialTax26 g else (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && (KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).isSome).map fun (a, i) =>
+    run := fun _ g _ => if g.entity == .company then companySocialTax26 g else ((g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && (KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).isSome).map fun (a, i) =>
       charge .payroll "Социальный налог (6 %)" a.wages (fun w => householdSocialTaxBase26 w
-        ((KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).getD false) (a.pension > 0)) (fun b => divR .down (600 * b) BP) (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2025 (No. 214-VIII) arts. 556(2)-(3), 557(1), 558(1); 2026 6 %, OPV/VOSMS exclusions, 14-MRP payer floor, no contribution offset") }
+        ((KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).getD false) (a.pension > 0)) (fun b => divR .down (600 * b) BP) (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2025 (No. 214-VIII) arts. 556(2)-(3), 557(1), 558(1); 2026 6 %, OPV/VOSMS exclusions, 14-MRP payer floor, no contribution offset")) ++ KzTax.OwnSocial.socialTaxCharges g }
 
 def notes26 (g : CanonGlobal) : List String :=
   KzGlobal.Social.companyProfileNotes g ++ (if g.entity == .company then [] else KzTax.OwnSocial.employeeNotes g.household ++ KzTax.OwnSocial.notes g.household) ++
