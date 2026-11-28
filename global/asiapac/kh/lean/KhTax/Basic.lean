@@ -93,29 +93,43 @@ def employeePension (c : Canon) (i : Nat) (wages : Int) : Int :=
 def salaryAfterPension (c : Canon) (i : Nat) (wages : Int) : Int :=
   pos (wages - employeePension c i wages)
 
+/-- Law on Taxation 2023 art.46(2), Prakas575/2024 art.12(2):
+«ផ្អែកលើការបង្ហាញភស្តុតាងនៃស្ថានភាពគ្រួសារ» requires family evidence.
+An absent fact preserves the declared-family input convention in both years. -/
+def salaryFamilySituationShown (c : Canon) (i : Nat) : Bool :=
+  boolField ((arrField c.raw "adults").toList.getD i Lean.Json.null)
+    "khFamilySituationShown" true
+
 structure Res where
   tax : Int
   base : Int
   reliefMonthly : Int
 
-/-- Household: individual taxation; the child reduction goes to one spouse (taxpayer's choice: the cheaper one). -/
+/-- Individual taxation; Law46(2) family evidence is required for each claimant.
+SD48/2024 art.3(2) assigns the child reduction to only one eligible spouse. -/
 def residentWageTax (c : Canon) : Res :=
   let kids : Int := c.nChildren
   let ch := childRelief * kids
   match c.adults with
   | [a] =>
     let w := salaryAfterPension c 0 a.wages
-    ⟨yearTax ch w, pos (w - 12 * ch), ch⟩
+    let r := if salaryFamilySituationShown c 0 then ch else 0
+    ⟨yearTax r w, pos (w - 12 * r), r⟩
   | [a, b] =>
     let wa := salaryAfterPension c 0 a.wages
     let wb := salaryAfterPension c 1 b.wages
-    let spA : Int := if c.married && b.earnings ≤ 0 then spouseRelief else 0
-    let spB : Int := if c.married && a.earnings ≤ 0 then spouseRelief else 0
-    -- option 1: children with a; option 2: children with b (only one spouse may claim them, art. 3(2))
-    let o1 := yearTax (spA + ch) wa + yearTax spB wb
-    let o2 := yearTax spA wa + yearTax (spB + ch) wb
-    let base := pos (wa - 12 * spA) + pos (wb - 12 * spB) - 12 * ch
-    ⟨min o1 o2, pos base, spA + spB + ch⟩
+    let shownA := salaryFamilySituationShown c 0
+    let shownB := salaryFamilySituationShown c 1
+    let chA := if shownA then ch else 0
+    let chB := if shownB then ch else 0
+    let spA : Int := if shownA && c.married && b.earnings ≤ 0 then spouseRelief else 0
+    let spB : Int := if shownB && c.married && a.earnings ≤ 0 then spouseRelief else 0
+    let o1 := yearTax (spA + chA) wa + yearTax spB wb
+    let o2 := yearTax spA wa + yearTax (spB + chB) wb
+    let useA := o1 < o2 || (o1 == o2 && chA ≥ chB)
+    let ra := spA + (if useA then chA else 0)
+    let rb := spB + (if useA then 0 else chB)
+    ⟨min o1 o2, pos (wa - 12 * ra) + pos (wb - 12 * rb), ra + rb⟩
   | _ =>
     let ws := c.adults.zipIdx.map fun (a, i) => salaryAfterPension c i a.wages
     ⟨sumInts (ws.map (yearTax 0)), sumInts ws, 0⟩
@@ -188,7 +202,8 @@ is constant throughout the input year. Birthday and graduation months require
 monthly data and are outside this annual input contract. Applied to the new
 mixed-residence branch only; the resident-only mapping is unchanged. -/
 def mixedSalaryChildren (c : Canon) : Except String Int := do
-  if !(c.adults.zipIdx.any fun (a, i) => salaryResident c i && a.wages > 0) then return 0
+  if !(c.adults.zipIdx.any fun (a, i) =>
+    salaryResident c i && salaryFamilySituationShown c i && a.wages > 0) then return 0
   let mut count : Int := 0
   for (child, i) in c.children.zipIdx do
     if child.age <= 14 then count := count + 1
@@ -201,20 +216,20 @@ def mixedSalaryChildren (c : Canon) : Except String Int := do
       else throw "resident dependent-child relief requires full-time study and recognized-institution facts for ages15-25"
   return count
 
-/-- Resident results stay byte-identical. With mixed residence, only a resident
-may take Law46(2) family reductions; those reductions cannot reduce a nonresident base. -/
+/-- Law46(2) family reductions require a resident claimant with family evidence;
+those reductions cannot reduce a nonresident base. -/
 def wageTax (c : Canon) : Res :=
   if !hasNonresidentSalary c then residentWageTax c else
   match c.adults with
   | [_] => ⟨employeeSalaryTax c 0 0, salaryBase c 0, 0⟩
   | [a, b] =>
     let children := mixedSalaryChildren c
-    let knownA := !salaryResident c 0 || children.isOk
-    let knownB := !salaryResident c 1 || children.isOk
+    let knownA := !salaryResident c 0 || !salaryFamilySituationShown c 0 || children.isOk
+    let knownB := !salaryResident c 1 || !salaryFamilySituationShown c 1 || children.isOk
     let ch : Int := childRelief * children.toOption.getD 0
-    let ra : Int := if salaryResident c 0 && knownA then
+    let ra : Int := if salaryResident c 0 && salaryFamilySituationShown c 0 && knownA then
       ch + (if c.married && b.earnings ≤ 0 then spouseRelief else 0) else 0
-    let rb : Int := if salaryResident c 1 && knownB then
+    let rb : Int := if salaryResident c 1 && salaryFamilySituationShown c 1 && knownB then
       ch + (if c.married && a.earnings ≤ 0 then spouseRelief else 0) else 0
     ⟨(if knownA then employeeSalaryTax c 0 ra else 0) +
         (if knownB then employeeSalaryTax c 1 rb else 0),
