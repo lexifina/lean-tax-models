@@ -115,10 +115,11 @@ Art3(a)(2): "La incorporación al SIJP es voluntaria" for those excluded partner
 Adult arPartnerWages declares wages included in wages from that same covered national
 company; arPayerOwnershipBp/arPayerPartnerCount declare its ownership and total partners.
 arNoVoluntaryDependentSipa=true declares no voluntary dependent affiliation (input facts).
-Unknown facts retain the ordinary treatment. Only the personal dependent pension is
-removed. Employer subsystem allocation, independent-category contributions and composer
-propagation of these facts remain separate; other personal subsystems retain their existing
-base/rates. Both years use the non-indexed statutory exclusion and art11 personal11%.
+Unknown facts retain the ordinary treatment. This helper identifies the personal dependent
+pension exclusion; ArGlobal.Social additionally checks complete payer wages and declared
+ordinary private rate before excluding employer SIPA. Independent-category contributions
+and automatic composer derivation remain separate; other personal subsystems retain their
+existing base/rates. Both years use the non-indexed exclusion and art11 personal11%.
 -/
 def excludedPartnerWages (c : Canon) (i : Nat) : Int :=
   let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
@@ -154,10 +155,10 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
   let ti := pos (net - ded)
   (annualTax25 ti, ti, contrib)
 
-/-- The partner rule established here concerns the personal dependent pension only. -/
+/-- Scope of the national partner pension rules, Ley24.241 arts2(d)(1.1),3(a)(2),10. -/
 def partnerSipaNotes (c : Canon) : List String :=
   if (List.range c.adults.length).any (fun i => excludedPartnerWages c i > 0) then
-    ["Ley24.241 arts2(d)(1.1),3(a)(2): personal dependent pension excluded for the declared partner wages. Employer allocation, other personal subsystems and autonomous category/period liability remain unverified for this profile; retained amounts are not a complete assessment."]
+    ["Ley24.241 arts2(d)(1.1),3(a)(2): personal dependent pension excluded for the declared partner wages. Global employer SIPA exclusion additionally requires all wages from that payer and arPartnerEmployerRateBp matching the applied ordinary private rate (Ley27.541arts19/20). Partial or unmatched employer profiles, other personal/employer subsystems and autonomous category/period liability remain unverified; retained amounts are not a complete assessment."]
   else []
 
 def out (c : Canon) : Out :=
