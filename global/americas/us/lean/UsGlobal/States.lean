@@ -1627,17 +1627,19 @@ def chicagoPurchase (j : Json) : Bool :=
     && (["home","realEstate"] : List String).contains (strField j "kind")
 
 def chicagoPurchaseKnown (g : CanonGlobal) (j : Json) : Bool :=
-  (g.year == 2025 || g.year == 2026)
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
     && mdOnlyKeys g.raw ["id","year","country","entity","household","purchases"]
     && mdOnlyKeys (hr g) ["id","year","usState","adults"]
-    && (state g == "IL" || state g == "")
+    && (strField (hr g) "usState" == "IL" || strField (hr g) "usState" == "")
     && mdOnlyKeys j ["id","kind","region","price","date","usChicagoOrdinaryTaxableTransfer"]
     && (j.getObjValD "usChicagoOrdinaryTaxableTransfer").compress == "true"
-    && jsonNonnegativeInt j "price"
-    && (strField j "date").length == 10
-    && (strField j "date").take 4 == toString g.year
+    && has j "price" && intField j "price" >= 0
+    && (j.getObjValD "price").compress == toString (intField j "price")
+    && (dateKey? (strField j "date")).isSome
+    && (strField j "date").startsWith s!"{g.year}-"
+    && (arr ((hr g).getObjValD "adults")).length == 1
     && (arr ((hr g).getObjValD "adults")).all
-      (fun a => mdOnlyKeys a ["age"])
+      (fun a => mdOnlyKeys a ["id","age"])
 
 /-- 3-33-030(A): 375 cents per whole or fractional $500 unit.
 The under-$500 transfer exemption is stated on the official Chicago Finance page. -/
