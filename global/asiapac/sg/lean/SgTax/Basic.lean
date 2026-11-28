@@ -114,13 +114,19 @@ def cpfTimingKnown (c : Canon) (i : Nat) : Bool :=
   let birth := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthMonth"
   let birthYear := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthYear"
   let paid := intField c.raw "cpfContributionMonth"
+  -- CPF Act First Schedule: a birthday before this year resolves the contribution band.
+  boolField ((arrField c.raw "adults").getD i Lean.Json.null) "sgAgeAttainedBeforeYear" ||
   decide (1 ≤ birth ∧ birth ≤ 12 ∧ 1 ≤ paid ∧ paid ≤ 12 ∧ 0 < birthYear ∧ birthYear ≤ 2025)
 
 def cpfAgeForMonth (c : Canon) (i : Nat) (a : Adult) : Nat :=
   let birth := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthMonth"
   let birthYear := intField ((arrField c.raw "adults").getD i Lean.Json.null) "cpfBirthYear"
   let paid := intField c.raw "cpfContributionMonth"
-  if cpfTimingKnown c i then
+  -- CPF Act First Schedule; CPF Board 19 Oct 2026: "from the first day of the month after"
+  -- the 55th, 60th, 65th or 70th birthday. A birthday before January uses the next band.
+  if boolField ((arrField c.raw "adults").getD i Lean.Json.null) "sgAgeAttainedBeforeYear" then
+    a.age + 1
+  else if cpfTimingKnown c i then
     let birthdayAge := (2025 - birthYear).toNat
     if birth < paid then birthdayAge + 1 else birthdayAge
   else a.age
@@ -305,7 +311,7 @@ def out (c : Canon) : Out :=
       (if c.adults.zipIdx.any (fun (_, i) => decide (srsField i "srsTaxableWithdrawal" > 0)) then
         ["SRS withdrawal penalty under section 10G(2) is separate from income tax and is not computed"] else []) ++ (if c.adults.zipIdx.any (fun (a, i) =>
       [55, 60, 65, 70].contains a.age && decide (a.wages > 0) && cpfMember i && !(cpfTimingKnown c i))
-      then ["CPF age boundary: complete birth year/month and contribution month are required; the prior contribution band is used"] else []) ++
+      then ["CPF age boundary: birthday-before-year flag or complete birth year/month and contribution month are required; the prior contribution band is used"] else []) ++
       (if c.interest != 0 then ["2025 interest source classification: amendment and exemption chain unread; interest assessment not resolved"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
