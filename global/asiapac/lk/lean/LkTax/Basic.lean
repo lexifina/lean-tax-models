@@ -63,8 +63,12 @@ structure PersonOut where
   epf : Int
 
 def person (wages se pension rent interest div gains donation : Int) : PersonOut :=
-  let assess := wages + se + pension + rent + interest
-  let reliefs := min (pos assess) (personalRelief + rentRelief rent)
+  -- IRA ss. 7 (2)-(3), 19 (4) (b)-(c): "unrelieved losses from an investment shall be deducted only in calculating income from an investment".
+  -- IRD consolidation through 31 March 2025, SHA256 1f0c6f5844a53e4f87d5e69837c51d204a3a37b0659facc92cab7ab7bf67f46c.
+  -- YA 2025/26 and 2026/27: Act No. 11 of 2026 leaves ss. 7 and 19 unchanged; final dividends and investment-asset gains are separate (ss. 7 (3), 19 (5)).
+  let investment := pos (rent + interest)
+  let assess := wages + se + pension + investment
+  let reliefs := min (pos assess) (personalRelief + rentRelief (pos rent))
   let base := pos (assess - reliefs)
   let qp := min donation (donationCap base)
   let ti := pos (base - qp)

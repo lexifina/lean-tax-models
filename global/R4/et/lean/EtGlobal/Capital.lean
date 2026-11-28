@@ -36,6 +36,53 @@ def intTaxT (s : String) : CanonGlobal :=
 -- dated 2025-08-07: 10 %
 #guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"incomes\":[{\"kind\":\"interest\",\"amount\":1000000,\"date\":\"2025-08-07\"}]}") []).map (·.due)) == [100000]
 
+/-- Federal Income Tax Proclamation 979/2016 art. 59(1),(4),(6), as amended by
+    Proclamation 1395/2025 art. 2(23), renumbered art. 61(2),(3),(7): an individual
+    taxable share gain is taxed at "15% (አስራ አምስት በመቶ)"; the gain includes
+    "የዋጋ ንረት ማስተካከያ 30% (ሠሊሳ በመቶ)". From 7 August 2025 per art. 4(2).
+    Held official Gazettes 18 August 2016,
+    SHA-256 29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981,
+    and 1 September 2025,
+    SHA-256 aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
+    https://www.mor.gov.et/domestic-proclamations. The Ministry income-tax register archived
+    22 October 2026 lists both in force; 1434/2026 amends tax administration.
+    Scope: one household adult, one listed-share disposal, explicitly supplied 130% basis,
+    no incidental costs or duplicate household gains, dated from 7 August 2025. Company
+    reorganizations, other assets, unconfirmed basis, multiple disposals and losses are not
+    computed. The ordinary household input is an individual's own listed shares. -/
+def shareGainEligible (g : CanonGlobal) : Bool :=
+  let rawDisposal := ((arrField g.raw "disposals").toList).headD Lean.Json.null
+  let basisSupplied := match rawDisposal.getObjVal? "indexBp" with | .ok _ => true | _ => false
+  let afterChange := match R4.recordDayOr g rawDisposal with
+    | some d => R4.inWin "2025-08-07" "" d
+    | none => false
+  match g.disposals with
+  | [d] =>
+    let adjusted := divR .down (13000 * d.cost) BP
+    !g.companyOnly && g.entity != .company && (g.year == 2025 || g.year == 2026) &&
+      g.household.adults.length == 1 && d.person == 0 && d.kind == .listedShares &&
+      g.household.capitalGains == 0 && basisSupplied && d.indexBp == 13000 &&
+      decide (0 < d.cost) && d.costs == 0 && decide (adjusted ≤ d.proceeds) && afterChange
+  | _ => false
+
+def shareGainFamily : Family :=
+  { name := "1100 Schedule D individual listed-share gain", covers := [],
+    run := fun _ g _ =>
+      if shareGainEligible g then
+        let d := g.disposals.headD default
+        let gain := pos (d.proceeds - divR .down (13000 * d.cost) BP)
+        [charge .pit "Schedule D individual listed-share gain" gain id
+          (fun x => divR .down (1500 * pos x) BP)
+          (event := "disposal 1 (listedShares)")
+          (statute := "Proclamation 979/2016 art. 59 as amended by 1395/2025 art. 2(23), new art. 61(2)-(3),(7); from 7 August 2025 under art. 4(2)")]
+      else [] }
+
+def shareGainNotes (g : CanonGlobal) : List String :=
+  if !g.companyOnly && g.entity != .company &&
+      g.disposals.any (fun d => d.kind == .listedShares) && !shareGainEligible g then
+    ["1100 Schedule D listed-share disposal: date, adjusted basis, individual ownership, loss or multiple-disposal facts outside modelled scope (incomplete)"]
+  else []
+
 /-- Typed rental records do not enter the household rent computation. Proclamation 979/2016
 art. 13(1), art. 15(1),(5)-(7), and 1395/2025 art. 2(8), new art. 14(2). Held
 Federal Negarit Gazettes 18 August 2016 and 1 September 2025: see EtTax.Basic for
@@ -45,6 +92,6 @@ def typedRentalNotes (g : CanonGlobal) : List String :=
     ["1100 Schedule B typed rental income: not modelled (incomplete)"] else []
 
 def capitalNotes (g : CanonGlobal) : List String :=
-  typedRentalNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ R4.datedFinalWhtNotes .interest "Schedule D interest income tax (10 % from 7 August 2025)" intTaxPeriods "dated before 7 August 2025 or undated: Proclamation 979/2016 art. 56 then applied (5 % on savings deposits; the kind of deposit is not an input and the other art. 56 rates were not re-read)" g
+  typedRentalNotes g ++ shareGainNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ R4.datedFinalWhtNotes .interest "Schedule D interest income tax (10 % from 7 August 2025)" intTaxPeriods "dated before 7 August 2025 or undated: Proclamation 979/2016 art. 56 then applied (5 % on savings deposits; the kind of deposit is not an input and the other art. 56 rates were not re-read)" g
 
 end EtGlobal

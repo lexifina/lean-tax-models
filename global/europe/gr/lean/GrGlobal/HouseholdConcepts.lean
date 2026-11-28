@@ -277,8 +277,9 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     Official sources: https://api.et.gr/apilaw/1/2020/4670/pdf (SHA256 618d8f0fa0d4f9c734d36cb090d59497528747ec09f5279589a46cf5fb6e1181),
     https://api.et.gr/apilaw/2/2025/62/pdf (SHA256 c1468c507d5bb7720782984af44597e4db7fed9a50f55b978739b7ea1a4ac9dd). -/
 def carInsuranceUnsupported (g : CanonGlobal) : List String :=
-  if g.entity != .company && (arr (hhJ g) "adults").any (fun a => num a "wages" > 0 && num a "companyCarListPrice" > 0) then
-    ["2100/2200 GR employee-car contributions incomplete: contractual private-use remuneration is within ν.4387/2016 art.38(1). The insurable benefit value and contractual/operational classification are not supplied by companyCarListPrice (ΚΦΕ art.13(2) income-tax valuation). Additional car contributions are uncomputed; reported contributions cover cash wages. No PD62/2025 art.152(1) voluntary-operational exception is inferred."]
+  -- ν.4387/2016 art.38(1): «επί των πάσης φύσεως αποδοχών» also covers remuneration without cash wages.
+  if g.entity != .company && (arr (hhJ g) "adults").any (fun a => num a "companyCarListPrice" > 0) then
+    ["2100/2200 GR company-car contributions unassessed: for a covered employee, contractual private-use remuneration is within ν.4387/2016 art.38(1), including remuneration without cash wages. companyCarListPrice supports the ΚΦΕ art.13(2) income-tax calculation; it supplies neither employment classification nor an independent insurable benefit value. Additional car contributions are uncomputed. No PD62/2025 art.152(1) voluntary-operational exception is inferred."]
   else []
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=

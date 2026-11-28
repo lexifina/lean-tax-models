@@ -289,10 +289,28 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
   let u1250 : Int := if u == 0 || ncg == 0 then 0 else
     let ti := l.taxableIncome
     let uu := min u ncg
-    let base := C.regularTax x.h.filing ti (ncg - uu)
-    -- 26 U.S.C. § 1(h)(1)(E): 25 % on min(uu, ti − adjusted net capital gain); Schedule D Tax Worksheet lines 18–19
-    let schedD := base + roundDollar (25 * uu) 100
-    let adj := min schedD (C.line16Tax x.h.filing ti)
+    -- IRC 1(h)(1)(A)-(E),(3),1(j)(5), unchanged in 2025/2026:
+    -- ordinary tax on the "greater of" the two bases in (A); (B) "0 percent",
+    -- (C) "15 percent", (D) "20 percent", and (E) "25 percent of the excess".
+    -- The (E)(ii) subtraction removes amounts already taxed under (A).
+    -- Official 2024 Code section 1 SHA256
+    -- 725cb94c9ca65ec6258643eda0c5c9c551efdb11dfc1ed3fac103c31d7c5ab7a.
+    let f := x.h.filing
+    let adjustedGain := ncg - uu
+    let ordinaryBase := max (max 0 (ti - ncg))
+      (min (C.sched f).e4 (max 0 (ti - adjustedGain)))
+    let eligibleGain := min (max 0 ti) adjustedGain
+    let zeroBase := min eligibleGain (max 0 (C.maxZeroRate f - max 0 (ti - adjustedGain)))
+    let fifteenBase := min (eligibleGain - zeroBase)
+      (max 0 (C.max15Rate f - (ordinaryBase + zeroBase)))
+    let twentyBase := eligibleGain - zeroBase - fifteenBase
+    let twentyFiveBase := max 0 (uu - max 0 (ordinaryBase + ncg - ti))
+    -- IRS 2025 Schedule D Tax Worksheet lines 31,34,40,44-47: tax each
+    -- slice, use the Tax Table on the ordinary base when required, and cap
+    -- the sum at tax on all taxable income. Existing year tables unchanged.
+    let schedD := C.line16Tax f ordinaryBase + roundDollar (15 * fifteenBase) 100
+      + roundDollar (20 * twentyBase) 100 + roundDollar (25 * twentyFiveBase) 100
+    let adj := min schedD (C.line16Tax f ti)
     Compare.Extra.pos (max adj (l.regularTax + l.amt) - (l.regularTax + l.amt))
   -- IRC 1402(a),(a)(8),(12),(b): one tax on combined net earnings;
   -- replace, rather than add to, the general-business-only tax already in `l`.
