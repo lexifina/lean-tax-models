@@ -618,27 +618,63 @@ USD output uses the adapter's whole-dollar half-up convention. -/
 def flDeedAmount (consideration : Int) : Int :=
   divR .halfUp (70 * ((pos consideration + 99) / 100)) 100
 
-/-- Ordinary completed real-estate purchases use price as full statutory consideration.
-F.S. 201.02(1)(a) includes discharged debt and encumbrances: an explicitly supplied
-usFlDeedTaxableConsideration replaces price when that full base differs. Exemption
-eligibility under 201.02(6)-(8) is a supplied usFlDeedExempt fact. Special documents
-and Miami-Dade's separate rate are outside this family. -/
+/-- F.S. 201.02(1)(a), 201.031(1); Florida DOR documentary-stamp page,
+read 2026-11-28: Miami-Dade "60 cents on each $100, or portion thereof";
+county surtax "45 cents"; "not due ... only a single-family dwelling".
+2025 Miami-Dade county-rate publication is unread; report unresolved instead.
+Whole-dollar charge fields are accompanied by exact-cent diagnostics when needed. -/
+def flMiamiDade (j : Json) : Bool :=
+  let county := (strField j "county").toLower
+  county == "miami-dade" || county == "miami dade" || strField j "region" == "FL-Miami-Dade"
+
+def flDeedPurchase (j : Json) : Bool :=
+  let p := parsePurchase j
+  p.kind.isRealEstate && ["FL", "FL-Escambia", "FL-Miami-Dade"].contains p.region
+
+def flDeedCents (base rate : Int) : Int := rate * ((pos base + 99) / 100)
+
 def flDeedF : Family :=
   { name := "4400 Florida ordinary deed documentary stamp tax", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2025 && g.year != 2026 then [] else
-      (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (j, i) =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
         let p := parsePurchase j
-        let county := (strField j "county").toLower
-        if !p.kind.isRealEstate || !(p.region == "FL" || p.region == "FL-Escambia")
-            || county == "miami-dade" || county == "miami dade"
-            || !boolField j "usFlDeedOrdinary" true then none
+        let miami := flMiamiDade j
+        if !flDeedPurchase j || !boolField j "usFlDeedOrdinary" true
+            || (miami && g.year != 2026) then []
         else
           let base := pos (intField j "usFlDeedTaxableConsideration" p.price)
-          some (charge .transactions "Florida ordinary deed documentary stamp tax" base id
-            (fun b => if boolField j "usFlDeedExempt" then 0 else flDeedAmount b)
+          let exempt := boolField j "usFlDeedExempt"
+          let rate : Int := if miami then 60 else 70
+          let state := charge .transactions "Florida ordinary deed documentary stamp tax" base id
+            (fun b => if exempt then 0 else divR .halfUp (flDeedCents b rate) 100)
             (event := s!"purchase {i + 1}") (level := .state)
-            (statute := "Florida Statutes 201.02(1)(a), (6)-(8), official 2025/2026 Senate editions: 70 cents per $100 or fractional part, full consideration; ordinary completed deed, supplied exemption determination; outside Miami-Dade")) }
+            (statute := "Florida Statutes 201.02(1)(a), (6)-(8), 201.031(1); official 2025/2026 Senate editions and Florida DOR page read 2026-11-28: ordinary completed deed, full consideration, supplied exemption; 70 cents per $100 or portion outside Miami-Dade, 60 cents in Miami-Dade for 2026")
+          [state] ++
+            if miami && has j "usFlDeedSingleFamilyOnly" && !boolField j "usFlDeedSingleFamilyOnly" then
+              [charge .transactions "Miami-Dade documentary stamp surtax" base id
+                (fun b => if exempt then 0 else divR .halfUp (flDeedCents b 45) 100)
+                (event := s!"purchase {i + 1}") (level := .local)
+                (statute := "Florida Statutes 201.031(1), county level Miami-Dade; Florida DOR current page read 2026-11-28: 45 cents per $100 or portion; applies only when the document does not transfer solely a single-family dwelling")]
+            else [] }
+
+def flDeedNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
+    if !flDeedPurchase j || boolField j "usFlDeedExempt" then [] else
+      let miami := flMiamiDade j
+      let base := pos (intField j "usFlDeedTaxableConsideration" (parsePurchase j).price)
+      let rate : Int := if miami then 60 else 70
+      let cents := flDeedCents base rate
+      when (miami && g.year != 2026)
+        s!"4400 incomplete purchase {i + 1}: Miami-Dade applicable year rate is unread for {g.year}; absent amounts do not establish zero liability" ++
+      when (miami && !has j "usFlDeedOrdinary")
+        s!"4400 incomplete purchase {i + 1}: Miami-Dade state documentary stamp calculation is conditional on an ordinary completed taxable deed; supply usFlDeedOrdinary to confirm document status" ++
+      when (miami && g.year == 2026 && !has j "usFlDeedSingleFamilyOnly")
+        s!"4400 incomplete purchase {i + 1}: Miami-Dade county surtax is unresolved; supply usFlDeedSingleFamilyOnly. F.S.201.031(1) excludes a document transferring only a single-family dwelling; absent surtax does not establish zero liability" ++
+      when ((!miami || g.year == 2026) && boolField j "usFlDeedOrdinary" true && cents % 100 != 0)
+        s!"4400 incomplete purchase {i + 1}: exact Florida state documentary stamp tax is {cents} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination" ++
+      when (miami && g.year == 2026 && boolField j "usFlDeedOrdinary" true && has j "usFlDeedSingleFamilyOnly" && !boolField j "usFlDeedSingleFamilyOnly" && flDeedCents base 45 % 100 != 0)
+        s!"4400 incomplete purchase {i + 1}: exact Miami-Dade county surtax is {flDeedCents base 45} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination"
 
 /-- D.C.Law25-217 Section6073, 18DCMR401.19: "Unladen vehicle weight"
 by city-mpg bands20-or-less,21-25,26-30,31-39,40-or-more and electric:
@@ -722,7 +758,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
