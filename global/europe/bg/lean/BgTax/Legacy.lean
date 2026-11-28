@@ -26,7 +26,9 @@ def runLineBG (args : List String) (line : String) : String :=
     | .ok c =>
       -- ЗБДОО 2022/2025 чл. 9, т. 2: „максимален месечен размер на осигурителния доход“
       -- 3400 / 4 130 лв. respectively; use the matching June child parameters, not a mixed-year comparison.
-      let juneComparison := (c.year == 2022 || c.year == 2025) &&
+      -- 2025: ЗБДОО 2025 чл. 9: „от 1 януари до 31 март ... 3 750 лв.“, „от 1 април до 31 декември ... 4 130 лв.“: the statute's
+      -- two periods are the default; the 30 June comparison for 2025 only when --euromod is asked for.
+      let juneComparison := c.year == 2022 &&
         !args.contains "--statutory-social" && !args.contains "--eurostat" && !args.contains "--euromod"
       Json.compress (outJson (BgTax.outWithJune args c juneComparison))
 
