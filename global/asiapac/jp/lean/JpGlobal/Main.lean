@@ -1,3 +1,4 @@
+import JpGlobal.DepartureAssetScope
 import JpGlobal.AnnualDeclaredShareIncome
 import JpGlobal.AnnualShareBalance
 import JpGlobal.DepartureResidenceScope
@@ -33,4 +34,4 @@ def modelWithStatutoryCompanyFacts : TaxKernel.Global.DatedModel :=
 
 def main (args : List String) : IO UInt32 :=
   let householdMain := if args.contains "--oecd" || args.contains "--premium" then legacyMain else JpTax26R.legacyMain
-  TaxKernel.Global.datedMain householdMain (JpGlobal.AnnualDeclaredShareIncome.dated args (JpGlobal.AnnualShareBalance.dated (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts)))) args
+  TaxKernel.Global.datedMain householdMain (JpGlobal.AnnualDeclaredShareIncome.dated args (JpGlobal.AnnualShareBalance.dated (JpGlobal.DepartureAssetScope.dated (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts))))) args
