@@ -38,6 +38,14 @@ def householdRule (adult : Adult) (input : Lean.Json) : Contribution × String :
         "VSAOI likums 20. panta 3. daļas 1. punkts; MK noteikumi Nr. 786, 3. punkts; Par valsts pensijām 11. panta 1. daļa (age 66 or more)")
     else (c0, ordinaryStatute)
 
+/-- Employee share (basis points) that goes with the employer rate of `householdRule`: MK Nr. 786 3. and 4. punkts
+("attiecīgi 20,77 % un 9,25 %", "attiecīgi 21,94 % un 9,76 %"); ordinary VSAOI 18(1): "10,50 procentus". -/
+def employeeRate (adult : Adult) (input : Lean.Json) : Int :=
+  match strField input "lvEmployerPensionClass" with
+  | "servicePension" | "stateSpecialDisabilityPension" => 976
+  | "stateOldAgePension" => 925
+  | _ => if adult.age ≥ 66 then 925 else 1050
+
 def annualMinimum (year : Nat) : Int :=
   if year == 2025 then 12 * 740 -- MK Nr. 656, 2. punkts (2025): “ir 740 euro”
   else if year == 2026 then 12 * 780 else 0 -- MK Nr. 656, 2. punkts (2026): “ir 780 euro”
@@ -65,9 +73,18 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let event := s!"adult {index + 1}"
     let ordinary := charge .sscEmployer contribution.name adult.wages id contribution.amount
       (event := event) (level := .social) (bearer := .employer) (statute := statute)
+    -- Solidaritātes nodokļa likums 3. pants (object: income above the maximum), 6.1 pants "Nodokļa likme ir 25 procenti",
+    -- 6.2 pants 1. un 3. daļa: employee keeps the contribution rate, the employer ends at 25 % less the employee rate.
+    let solidBase : Int := max 0 (adult.wages - 105300)
+    let solid : List Charge :=
+      if solidBase ≤ 0 then [] else
+      [charge .sscEmployer "Solidaritātes nodoklis (darba devējs)" solidBase id
+        (fun base => contribution.round.ofTicks (base * (2500 - employeeRate adult input)))
+        (event := event) (level := .social) (bearer := .employer)
+        (statute := "Solidaritātes nodokļa likums 3., 5., 6.1 un 6.2 pants: 25 % less the employee's contribution rate")]
     let gap := minimumShortfall g adult input
-    if gap ≤ 0 then [ordinary] else
-      [ordinary, charge .sscEmployer "Minimālās obligātās iemaksas" gap id
+    if gap ≤ 0 then ordinary :: solid else
+      ordinary :: solid ++ [charge .sscEmployer "Minimālās obligātās iemaksas" gap id
         (fun base => contribution.round.ofTicks (contribution.ticks adult.wages + base * 3409) - ordinary.due) -- VSAOI 18(1): “34,09 procenti”; 20⁴(2): “no saviem līdzekļiem veic darba devējs”
         (event := event) (level := .social) (bearer := .employer) (statute := "VSAOI 18. panta pirmā daļa, 20.⁴ panta pirmā–sestā un desmitā daļa; MK Nr. 656 2. punkts")]
 
