@@ -1,4 +1,5 @@
 import KzGlobal.Pit
+import KzGlobal.VatFacts
 
 /-!
 # Kazakhstan 2025: VAT (5111) and excises (5121)
@@ -42,15 +43,15 @@ def vatStatute : String := "Налоговый кодекс 2017 ст. 422 (12 %
 def families : List Family :=
   [{ name := "5111 НДС, 5121 акцизы", covers := [.vat, .excise],
      run := fun _ g _ =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       (if g.consumption.isEmpty then [] else VatFacts.basket vat g vatStatute)
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then VatFacts.business vat g vatStatute else [])
        ++ excise.charges g.consumption }]
 
 def absent : List Absent := []
 def notes : List String := ["KZ 5111/5121: Tax Code 2017 as in force 2025 (adilet, archived 2025-06-11)"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
+  VatFacts.notes vat g ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
     ["motor-fuel excise (Tax Code art. 463 (4) 2)) is per tonne by seller type: not modelled"] else [])
   ++ (if g.consumption.any (·.good == .tobaccoOther) then ["excise on other tobacco (art. 463 row 18, per kg) not modelled"] else [])
 

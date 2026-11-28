@@ -186,9 +186,10 @@ Finance Act2026s3(4)(b),Table10(i): "exceeds ₹ 5000000 but does not exceed ₹
 Table10(ii): "exceeds ₹ 10000000 but does not exceed ₹ 20000000, at the rate of 15%";
 s3(15) cess is "4% of such income-tax and surcharge". Source https://egazette.gov.in/WriteReadData/2026/271439.pdf,
 Act4,30March2026,SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
-Supported total income is at most ₹20000000 and, above ₹5000000, requires the sufficient nonbinding-relief
-bound of s3(5),Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge.
-Cases where that certificate does not establish nonbinding relief and higher totals remain unsupported.
+Supported total income is at most ₹20000000. Above ₹5000000, mixed-income cases require the sufficient
+nonbinding-relief bound of s3(5),Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge.
+Pure-capital income uses the exact s3(5) threshold calculation below. Mixed cases where the certificate
+does not establish nonbinding relief and higher totals remain unsupported.
 Shared 12.5% computation: s198(2)(a) uses the ₹125000 annual exemption;
 explicit long-term unlisted shares use zero under s197(1)(b). Both sections allow
 resident unused basic exemption (ss197(2),198(3)). Act2025, in force1April2026,
@@ -236,7 +237,22 @@ def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 12
     1250 * pos (gainFloor - pos (400000 - ordinaryFloor) - annualExemption) * BP
   let thresholdRate := if threshold == 10000000 then 1000 else 0
   let thresholdFloor := thresholdTaxFloor + divR .down (thresholdRate * thresholdTaxFloor) BP
-  if ti > 5000000 && tax + sc > thresholdFloor + excess * amountUnit then none else
+  /- FinanceAct2026s3(5), Gazette30March2026p15, "Tn = Rn + Sn";
+  Rn is "the total amount payable as income-tax and surcharge, if applicable" at the
+  threshold; Sn is "the total income - amount as specified in column C".
+  https://egazette.gov.in/WriteReadData/2026/271439.pdf
+  SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
+  With only capital-gain income, the threshold income has that same sole head, so its
+  tax and previous surcharge are determined exactly. Mixed-income cases retain the
+  conservative nonbinding-relief certificate above. Supported income remains within
+  the existing upper scope of this calculation. -/
+  let pureCapital := pos (p.salary - min (pos p.salary) sdNew) == 0 &&
+    p.business == 0 && p.other == 0
+  -- ss197(1)(b),198(2)(a): "at the rate of12.5%"; s202(1): "Upto ₹400000 Nil".
+  let thresholdCapitalTax := 1250 * pos (threshold - 400000 - annualExemption) * BP
+  let thresholdCapital := thresholdCapitalTax + divR .down (thresholdRate * thresholdCapitalTax) BP
+  let sc := if pureCapital then min sc (pos (thresholdCapital + excess * amountUnit - tax)) else sc
+  if ti > 5000000 && !pureCapital && tax + sc > thresholdFloor + excess * amountUnit then none else
   let cess := divR .down (cessRate * (tax + sc)) BP
   let (it, sc, ce) := taxAmounts2026 (tax, sc, cess) amountUnit
   some (true, ti, it, sc, ce)
