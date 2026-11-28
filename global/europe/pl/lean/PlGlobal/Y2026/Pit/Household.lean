@@ -41,6 +41,8 @@ structure PersonIn where
   /-- Employer pension payment: PIT employment revenue, excluded from the social base
   (PIT art. 12 ust. 1, art. 26 ust. 1 pkt 2; PPK art. 26 ust. 5; PPE art. 24 ust. 5). -/
   pitOnlyEmploymentBenefit : Int := 0
+  /-- Stated taxable termination payment; with zero wages its receipt is treated as one month for PIT art. 22 ust. 2 pkt 1. -/
+  hasTerminationPayment : Bool := false
   se : Int := 0
   seRevenue : Int := 0
   /-- Gross trade receipts must be stated for Health Act art. 82 ust. 8. -/
@@ -167,7 +169,13 @@ def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let exW := if young || other then min g zeroPitLimit else 0
   let exS := if other then min rev (zeroPitLimit - exW) else 0
   let wt := g - exW
-  let kup := if g > 0 then min wt (if p.commuter then kupCommuterAnnual else kupAnnual) else 0
+  -- PIT art. 22 ust. 2 pkt 1 (Dz.U. 2025 poz. 163; Dz.U. 2026 poz. 592):
+  -- “wynoszą 250 zł miesięcznie, a za rok podatkowy łącznie nie więcej niż 3000 zł”.
+  -- With no wages, a stated one-month termination receipt supplies one employment receipt month.
+  let kupLimit := if p.wages == 0 && p.hasTerminationPayment then
+    (if p.commuter then kupCommuterMonthly else kupMonthly)
+    else (if p.commuter then kupCommuterAnnual else kupAnnual)
+  let kup := if g > 0 then min wt kupLimit else 0
   let socW := ratio emp.total wt g
   -- business income after costs and FP (FP is a cost under skala and liniowy; under ryczałt it is not deductible)
   let inc := p.se * 100 - (if p.regime == .ryczalt then 0 else sFP)

@@ -3,6 +3,7 @@ import ChGlobal.Y2026.Model
 import ChGlobal.CxeConcepts
 import ChGlobal.HouseholdConcepts
 import ChGlobal.Social
+import ChGlobal.Wealth
 import ChGlobal.MF
 -- statutory corrections (cover/MF): ChGlobal.MF.dated wraps ChGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (ChGlobal.HouseholdConcepts.dated (ChGlobal.CxeConcepts.wrapD ChGlobal.MF.dated)); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
@@ -36,7 +37,8 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
         ("taxHeads", toJson (["1100", "2100", "2200", "2300"] : List String))]
       let ahvIssues := Social.employerAhvAllowanceIssues g
       let carIssues := HouseholdConcepts.companyCarValuationIssues g
-      let issues := pensionIssues ++ ahvIssues ++ carIssues
+      let estateIssues := Wealth.zhGiftAggregationIssues g
+      let issues := pensionIssues ++ ahvIssues ++ carIssues ++ estateIssues
       if issues.isEmpty || (output.getObjVal? "total").toOption.isNone ||
           (dm.forYear (lineWhen lawDate g).year).isNone then answer else
         -- AHVV6quater(1)-(3), bothyears: "je Arbeitgeber", partial-year
@@ -50,6 +52,8 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
         let carConditional := fun (tax : Json) => !carIssues.isEmpty &&
           (["1100", "2100", "2200", "2300"] : List String).contains
             ((tax.getObjValAs? String "oecd").toOption.getD "")
+        let estateConditional := fun (tax : Json) => !estateIssues.isEmpty &&
+          (tax.getObjValAs? String "oecd").toOption == some "4300"
         let estimates := ahvIssues.map fun issue =>
           let amount := taxes.foldl (fun acc tax =>
             if sameAhvEvent issue tax then acc + jInt tax "due" else acc) (0 : Int)
@@ -58,7 +62,7 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
         -- Rz21-23: car-dependent income/payroll heads remain conditional.
         -- Count each tax record once when an AHV issue overlaps the same head.
         let carEstimates := (taxes.toList.filter fun tax =>
-          carConditional tax && !ahvConditional tax).map fun tax =>
+          (carConditional tax || estateConditional tax) && !ahvConditional tax).map fun tax =>
           Json.mkObj [("event", tax.getObjValD "event"),
             ("taxHeads", toJson [tax.getObjValD "oecd"]),
             ("amount", tax.getObjValD "due")]
@@ -66,14 +70,14 @@ def pensionAssessmentLine (dm : DatedModel) (args : List String)
         let conditional := estimates.foldl (fun acc e => acc + jInt e "amount") (0 : Int)
         let assessment := Json.mkObj [
           ("status", Json.str "incomplete"),
-          ("totalIsSubtotal", Json.bool (ahvIssues.isEmpty && carIssues.isEmpty)),
+          ("totalIsSubtotal", Json.bool (ahvIssues.isEmpty && carIssues.isEmpty && estateIssues.isEmpty)),
           ("computedSubtotal", toJson (jInt output "total" - conditional)),
           ("uncomputed", Json.arr issues.toArray)]
-        let assessment := if ahvIssues.isEmpty && carIssues.isEmpty then assessment else
+        let assessment := if ahvIssues.isEmpty && carIssues.isEmpty && estateIssues.isEmpty then assessment else
           (assessment.setObjVal! "totalIsConditionalEstimate" (Json.bool true)).setObjVal!
             "conditionalEstimates" (Json.arr estimates.toArray)
         let taxes := taxes.map fun tax =>
-          if ahvConditional tax || carConditional tax then
+          if ahvConditional tax || carConditional tax || estateConditional tax then
             (tax.setObjVal! "assessmentStatus" (Json.str "uncomputed")).setObjVal!
               "dueIsConditionalEstimate" (Json.bool true)
           else tax

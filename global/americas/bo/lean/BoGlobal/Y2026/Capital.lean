@@ -14,7 +14,7 @@ open TaxKernel TaxKernel.Global AmerCommon BoGlobal BoGlobal.Capital Lean
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (BoGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
-  { stackFamily pitOf26 "2026 PIT (1.x copy at SMN Bs 3 300, credit 1 SMN, BoGlobal/Y2026/Pit) on household interest, dividends, rentalIncome, capitalGains (stackedTax); Ley 843 arts. 19, 30 unchanged in the SIN Texto Ordenado al 31.10.2026" with
+  { brokerCapFamily pitOf26 "2026 PIT (1.x copy at SMN Bs 3 300, credit 1 SMN, BoGlobal/Y2026/Pit) on household interest, dividends, rentalIncome, capitalGains (stackedTax); Ley 843 arts. 19, 30 unchanged in the SIN Texto Ordenado al 31.10.2026" with
     name := capF.name }
 
 def hj (w : Nat) : Canon := match parseCanon (BoGlobal.Y2026.hh w) with | .ok c => c | .error _ => default

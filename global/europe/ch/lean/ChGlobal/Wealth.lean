@@ -1376,7 +1376,64 @@ def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedTiEstate g ||
   statedGlEstate g
 
+/-- Canton Zurich ESchG LS632.1 Nachtrag071, §§21(3),24(1),
+unchanged standing rule2025/2026: "an den gleichen Empfänger durch den
+nämlichen Erblasser oder Schenker ... nach dem Gesamtbetrag".
+Confirmed scope: completed ordinary cash gifts to unrelated natural persons,
+full Zurich liability, donor domiciled Zurich, no earlier acquisitions or
+donor-paid tax. Explicit donorId/recipientId identify each actual legal person.
+Dates and complete-history flags attest supplied current-year completed gifts;
+inheritance, special relief, cross-border allocations and earlier gifts are
+outside this branch. OfficialURL/hash/operativewords: ownch/X6f5d712d_ESchG_primary.json. -/
+def zhRepeatedGifts (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household &&
+  (g.transfers.zipIdx.filter fun (t,i) =>
+    t.kind == .gift && eschgZurichRequested g i).length > 1
+
+def zhGiftGroupProfileComplete (g : CanonGlobal) : Bool :=
+  let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
+  zhRepeatedGifts g && raw.size == g.transfers.length &&
+  (g.transfers.zipIdx.all fun (t,i) =>
+    let a := (raw[i]?).getD Lean.Json.null
+    t.kind == .gift && t.relation == .unrelated && t.statutoryValue > 0 &&
+    eschgZurichRequested g i && strField a "donorDomicile" == "ZH" &&
+    !((strField a "donorId").isEmpty) && !((strField a "recipientId").isEmpty) &&
+    (strField a "date").startsWith (toString g.year ++ "-") &&
+    (a.getObjValAs? Bool "zhGiftAggregationFactsComplete").toOption == some true &&
+    (a.getObjValAs? Bool "zhGiftOrdinaryCash").toOption == some true &&
+    (a.getObjValAs? Bool "zhGiftFullCantonalLiability").toOption == some true &&
+    (a.getObjValAs? Int "zhGiftPriorValue").toOption == some 0 &&
+    (a.getObjValAs? Bool "zhGiftDonorPaysTax").toOption == some false)
+
+def zhGiftSamePersons (g : CanonGlobal) (i k : Nat) : Bool :=
+  let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
+  let a := (raw[i]?).getD Lean.Json.null
+  let b := (raw[k]?).getD Lean.Json.null
+  strField a "donorId" == strField b "donorId" &&
+    strField a "recipientId" == strField b "recipientId"
+
+def zhGiftGroupCharges (g : CanonGlobal) : List Charge :=
+  (g.transfers.zipIdx.filter fun (_,i) =>
+    !(g.transfers.zipIdx.any fun (_,k) => k < i && zhGiftSamePersons g i k)).map fun (t,i) =>
+      let total := (g.transfers.zipIdx.filter fun (_,k) => zhGiftSamePersons g i k).foldl
+        (fun amount pair => amount + pair.1.statutoryValue) (0 : Int)
+      let aggregate := { t with statutoryValue := total }
+      charge .estate "Schenkungssteuer Zürich" total
+        (fun _ => eschgBase aggregate) (fun _ => eschgTax aggregate)
+        (event := s!"gift {i+1}: donor-recipient aggregate") (level := .state)
+        (statute := "ESchG ZH21(3),22(1),23(1)(f),24(1), Nachtrag071 applicable2025/2026: confirmed ordinary completed cash gifts, same legal donor and recipient aggregate; no earlier acquisitions, full cantonal liability, no donor-paid tax; wholeCHF display floor once after multiplier, final payment rounding not certified")
+
+def zhGiftAggregationIssues (g : CanonGlobal) : List Lean.Json :=
+  if !zhRepeatedGifts g || zhGiftGroupProfileComplete g then [] else
+    [Lean.Json.mkObj [
+      ("code", Lean.Json.str "zh_gift_aggregation_profile_unresolved"),
+      ("inputField", Lean.Json.str "transfers"),
+      ("confirmationField", Lean.Json.str "zhGiftAggregationFactsComplete"),
+      ("taxHeads", Lean.toJson (["4300"] : List String)),
+      ("reason", Lean.Json.str "Canton Zurich ESchG21(3)/24(1), 2025/2026: repeated gifts require actual legal donor/recipient identities and complete acquisition history, completed dates, ordinary valuation, full cantonal liability and donor-paid-tax facts. Independent gift amounts are conditional estimates; aggregation assessment remains uncomputed.")]]
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
+  if zhGiftGroupProfileComplete g then zhGiftGroupCharges g else
   if grAssessedRequested g then grAssessedCharges25 g else
   if statedVdOrdinaryEstate g then vdOrdinaryEstateCharges g else
   if statedGeEstate g then geEstateCharges g else

@@ -90,6 +90,21 @@ def modernMaternity (underThree : Nat) (working : Bool) (calendar : List (Nat ×
 def maternityCalendarNote : String :=
   "Art. 81.1/.3 (2023–2026): for a birth child, esArt81OrdinaryQualifyingMonths on the child declares the designated claimant's eligible months (0–12; at most 11 when turning three). Count only months meeting the registration or unemployment, descendant-minimum and child-benefit conditions. Without a valid calendar the estimate uses twelve months per child under three for a worker and zero otherwise. The late-registration supplement, childcare increment and advance payments are not included in this calendar."
 
+def maternityClaims2022 (c : Canon) (claimant : Json) : List (Nat × Option Nat × Option Int) :=
+  if c.year != 2022 || !ordinaryPlanTaxpayer claimant then [] else
+  (arrField c.raw "children").toList.filterMap fun child => do
+    let age ← (child.getObjValAs? Nat "age").toOption
+    guard (age ≤ 3)
+    let months := (child.getObjValAs? Nat "esArt81Pre2023QualifyingMonths").toOption.bind
+      (fun count => if count ≤ (if age == 3 then 11 else 12) then some count else none)
+    let cap := (optionalCentsField child "esArt81PostBirthAccruedContributions").bind
+      (fun amount => if amount ≥ 0 then some amount else none)
+    guard (months.isSome || cap.isSome)
+    return (age, months, cap)
+
+def maternity2022Note : String :=
+  "Art. 81.1/.3 (2022): for each birth child, esArt81Pre2023QualifyingMonths counts months in which the designated claimant met the applicable activity, registration and descendant-minimum requirements; esArt81PostBirthAccruedContributions is that claimant's total gross Social Security and mutual-fund contributions accrued in the tax year after that child's birth, before rebates. Without dates or amounts, months and the post-birth ceiling are estimates: the default uses year-end age, work income and, for wages, full-year payroll contributions. The 2023 ordinary-month declaration does not establish 2022 eligibility."
+
 /-- The household after mapping: members without the shared income, and the household totals in cents. -/
 structure HH where
   ages : List Nat
@@ -113,6 +128,7 @@ structure HH where
   hasNonresidentAdult : Bool := false
   singleParentMonths : Option Nat := none
   confirmedMaternityMonths : List (Nat × Nat) := []
+  maternityClaimsOld : List (Nat × Option Nat × Option Int) := []
   kids : List Nat     -- ages of descendants (under 25), oldest first
   mother : Nat        -- 0-based index
   /-- ejercicio (round 5): `c.year`; 2022-2025 have their own `YP` -/
@@ -158,6 +174,7 @@ def toHH (c : Canon) : HH :=
     singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
       (fun months => if months ≤ 12 then some months else none),
     confirmedMaternityMonths := maternityCalendar c (ra.getD mother Json.null),
+    maternityClaimsOld := maternityClaims2022 c (ra.getD mother Json.null),
     kids := sortDesc ((c.children.map (·.age)).filter (· < 25)), mother, year := c.year }
 
 def HH.n (h : HH) : Nat := h.ages.length
@@ -225,23 +242,24 @@ def HH.familyCreditResult (h : HH) (i : Nat) : Int × Bool :=
 
 def HH.famNumOf (h : HH) (i : Nat) : Int := (h.familyCreditResult i).1
 
-/-- LIRPF (BOE-A-2006-20764, https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764
-sha256 94973b1dc9d96916) art. 81.1-2: for tax years < 2023 (redacción vigente 05/07/2018–31/12/2022, Ley 6/2018 art. 61):
-art. 81.1 "hasta 1.200 euros anuales por cada hijo menor de tres años"; art. 81.2 "Las deducciones se calcularán de forma proporcional al número de meses en que se cumplan de forma simultánea los requisitos previstos en el apartado 1 anterior, y tendrán como límite para cada una de las deducciones, en el caso de los contribuyentes a que se refiere el primer párrafo del apartado 1 anterior, las cotizaciones y cuotas totales a la Seguridad Social y Mutualidades devengadas en cada período impositivo."
-From 01/01/2023 (including 2025 and 2026), Ley 31/2022 art. 64 (BOE-A-2022-22128) removed the contribution cap. -/
+/-- Spain, 2022: Ley 6/2018 art. 61, LIRPF art. 81.1/.3: «hasta en 1.200 euros anuales por cada hijo»,
+«proporcional al número de meses», «tendrá como límite para cada hijo las cotizaciones y cuotas totales […]
+devengadas en cada período impositivo con posterioridad al nacimiento o adopción», «por sus importes íntegros».
+From 01/01/2023 Ley 31/2022 art. 64 removed this ceiling. -/
 def HH.maternidadOf (h : HH) (i : Nat) : Int :=
   if i != h.mother then 0
   else if h.year ≥ 2023 then modernMaternity h.under3 (h.worker i) h.confirmedMaternityMonths
-  else if h.worker i then
+  else
     let w := h.wages.getD i 0
     let hours := h.hoursPerWeek.getD i none
     let group := h.contributionGroup.getD i none
-    let perChild :=
-      if h.year < 2023 && w > 0 then
-        min maternidad (ssEmployeeProfileY h.yp w hours group + ssEmployerLBProfileY h.yp w hours group)
-      else maternidad
-    perChild * h.under3
-  else 0
+    let working := h.worker i
+    let estimatedCap := if w > 0 then ssEmployeeProfileY h.yp w hours group + ssEmployerLBProfileY h.yp w hours group
+      else if working then maternidad else 0
+    let unspecified := h.under3 - (h.maternityClaimsOld.filter (fun claim => claim.1 < 3)).length
+    min maternidad estimatedCap * unspecified + sumL (h.maternityClaimsOld.map fun (age, months, cap) =>
+      let count := months.getD (if working && age < 3 then 12 else 0)
+      min (maternidad * (count : Int) / 12) (cap.getD estimatedCap)) -- LIRPF art. 81.3 (2022): «tendrá como límite para cada hijo».
 
 /-! ## Madrid deductions (DLeg 1/2010 arts. 4, 14, 18) -/
 
