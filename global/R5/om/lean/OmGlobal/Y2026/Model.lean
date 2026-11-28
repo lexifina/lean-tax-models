@@ -79,7 +79,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "No PIT before 2028 (RD 56/2025); RD 52/2023 arts 52, 70, 116: 7.5 % wage collection plus 0.5 % job security; annual-settlement classes capped under R/2023/7 art. 9. R/2026/12 changes art. 61(1) pension eligibility, not contribution collection",
+    pit := .same "No PIT before 2028 (RD 56/2025); Social Protection Law arts 52, 70, 116 (ceiling OMR 3 000, 7.5 %, 0.5 %): no 2026 royal decree amends it (MJLA list)",
     families := familyYear,
     absent := [],
     notes := ["Oman 2026: kernel 2.10.0 dated model; family statuses in OmGlobal/Y2026/Model.lean"],
