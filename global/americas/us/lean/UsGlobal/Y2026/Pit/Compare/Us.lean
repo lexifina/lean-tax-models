@@ -69,7 +69,8 @@ def employerPlanWithoutCompensation (a : Adult) : Bool :=
   let se := a.selfEmployment + a.x.guaranteedPayments + (if a.x.limitedPartner then 0 else a.x.partnershipShare)
   let cash := a.wages + a.x.tips + a.x.overtimePremium
     + Compare.Extra.pos a.x.ministerHousingAllowance - Compare.Extra.ministerExcluded a.x
-  a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
+  -- IRS Rev.Proc.2021-30 section6.06(2): a certified employer allocation corrected in trust is not paid cash.
+  !Compare.Extra.employerPlanCorrectionInTrust a.x && a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
 
 def boxWages (a : Adult) (law : Nat := 0) : Int :=
   a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.excludedDeferrals xP a.age a.x

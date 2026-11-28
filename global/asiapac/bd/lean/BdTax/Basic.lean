@@ -240,10 +240,11 @@ def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
 ২৫ % (পঁচিশ শতাংশ)"; original source, hash and both-year scope above.
 The scalar basis grossOwnedResidentialFullYear states an owned noncommercial
 full-year ordinary letting with no unspent claim under s39(1). It is supported
-for one adult owning the scalar receipt; multiple owners use recipient records.
+for one or two adults, using the existing scalar allocation convention.
+Explicit ownership amounts use recipient records instead.
 The model's existing net basis remains the default for unclassified amounts. -/
 def annualRentalIncome (c : Canon) : Int :=
-  if c.adults.length == 1 && c.rentalIncome >= 0 &&
+  if c.adults.length >= 1 && c.adults.length <= 2 && c.rentalIncome >= 0 &&
       c.str? "bdRentalIncomeBasis" == some "grossOwnedResidentialFullYear" then
     divR .halfUp (3 * c.rentalIncome) 4 -- ITA38(1)(e): statutory25% rental allowance.
   else c.rentalIncome
@@ -254,9 +255,12 @@ until tax is payable under s331. Other canonical income amounts remain in Taka. 
 def regularIncomeUnits (c : Canon) (i : Nat) (sal selfEmployment other : Int) : Int :=
   let salary := pos (1200 * sal - min (400 * pos sal) (1200 * 500000))
   let scalarAdjustment :=
-    if c.adults.length == 1 && c.rentalIncome >= 0 &&
+    if c.adults.length >= 1 && c.adults.length <= 2 && c.rentalIncome >= 0 &&
         c.str? "bdRentalIncomeBasis" == some "grossOwnedResidentialFullYear" then
-      900 * c.rentalIncome - 1200 * annualRentalIncome c
+      -- ITA38(1)(e)/331: retain the allowance fraction for each scalar recipient.
+      let remainder := 900 * c.rentalIncome - 1200 * annualRentalIncome c
+      if c.adults.length == 1 then remainder
+      else if i == 0 then half1 remainder else half2 remainder
     else 0
   salary + 1200 * (pos selfEmployment + other + receivedGiftIncome c i) +
     scalarAdjustment + receivedResidentialRentUnits c i
@@ -361,7 +365,7 @@ def compute (c : Canon) : Out :=
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
     (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
       "owned full-year bdResidentialLettings use the ordinary s38(1)(e) allowance when fullyLet and allowanceFullySpent are absent; fullyLet=false or allowanceFullySpent=false requires partial-property or unspent-claim amounts and remains unsupported at gross",
-      "rentalIncome defaults to net; bdRentalIncomeBasis=grossOwnedResidentialFullYear states one adult's owned ordinary full-year noncommercial gross rent with no unspent claim and applies s38(1)(e)25%; other scalar gross scopes remain unsupported",
+      "rentalIncome defaults to net; bdRentalIncomeBasis=grossOwnedResidentialFullYear states owned ordinary full-year noncommercial gross rent with no unspent claim and applies s38(1)(e)25%; one or two adults use the existing scalar allocation convention; explicit ownership amounts use recipient records",
       "ITA331 rounds final annual tax payable; employment and numeric gross-rental allowance fractions are retained through the calculation; displayed components are rounded separately",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",

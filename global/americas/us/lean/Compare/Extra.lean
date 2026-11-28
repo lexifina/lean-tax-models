@@ -53,6 +53,7 @@ structure AdultX where
   deferrals401k : Int := 0
   deferrals457b : Int := 0
   employerPlanContributions : Int := 0
+  employerPlanExcessCorrectedInTrust : Bool := false
   afterTaxPlanContributions : Int := 0
   activePlanParticipant : Bool := false
   hsaContributions : Int := 0
@@ -106,10 +107,18 @@ structure AdultX where
   ptetCredit : Int := 0
   deriving Repr, Inhabited
 
+-- IRS Rev.Proc.2021-30 section6.06(2): "account balance ... is reduced by the Excess Allocation".
+-- This flag certifies a completed eligible pure-employer correction inside the qualified trust,
+-- with no participant distribution; employee-source allocations require different treatment.
+def employerPlanCorrectionInTrust (x : AdultX) : Bool :=
+  x.employerPlanExcessCorrectedInTrust && x.deferrals401k ≤ 0 && x.deferrals457b ≤ 0
+    && x.afterTaxPlanContributions ≤ 0
+
 def parseAdultX (j : Json) : AdultX :=
   { tips := gi j "tips", overtimePremium := gi j "overtimePremium", socialSecurity := gi j "socialSecurity",
     iraDistributions := gi j "iraDistributions", deferrals401k := gi j "deferrals401k",
     deferrals457b := gi j "deferrals457b", employerPlanContributions := gi j "employerPlanContributions" (gi j "employerPensionContribution"),  -- §402(b)(1),415(c)(1)(B): canonical alias
+    employerPlanExcessCorrectedInTrust := gb j "employerPlanExcessCorrectedInTrust",
     afterTaxPlanContributions := gi j "afterTaxPlanContributions",
     activePlanParticipant := gb j "activePlanParticipant",
     hsaContributions := gi j "hsaContributions", hsaSalaryReduction := gi j "hsaSalaryReduction",
@@ -222,7 +231,7 @@ structure HouseX where
 
 def adultKeys : List String :=
   ["tips", "overtimePremium", "socialSecurity", "iraDistributions", "deferrals401k", "deferrals457b",
-   "employerPlanContributions", "afterTaxPlanContributions", "activePlanParticipant", "hsaContributions",
+   "employerPlanContributions", "employerPlanExcessCorrectedInTrust", "afterTaxPlanContributions", "activePlanParticipant", "hsaContributions",
    "hsaSalaryReduction", "hsaFamilyCoverage", "hsaNonMedicalDistributions", "rothIraContribution",
    "nondeductibleIraContribution", "rothConversion", "iraBasis", "iraYearEndBalance", "rothQualifiedDistributions",
    "minister", "nonministerWages", "ministerHousingAfterRetirement", "ministerHousingAllowance", "ministerParsonageValue", "housingFairRentalValue", "housingCostsPaid", "partnershipShare",
