@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.FloridaHomestead
 import UsGlobal.DelawareTransfer
 import UsGlobal.IndianaVehicle
 import UsGlobal.OregonVehicle
@@ -936,6 +937,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           (event := ev) (level := .local)
           (statute := s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, Property Tax Rates by Class, fiscal year {fy}, class {taxClass}: https://www.nyc.gov/site/finance/property/property-tax-rates.page (2025/26 also https://data.cityofnewyork.us/resource/7zb8-7bpk.csv). The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."))
     else if st == "FL" then
+      if FloridaHomestead.requested j then FloridaHomestead.chargeFor g.year j ev else
       let cap := min 300 (intField j "cpiBp" 290)
       let b0 := pos (intField j "baseYearValue" v)
       let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
@@ -946,7 +948,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       -- schoolDistrictLevy is an eligibility fact; supplied millage does not identify a school levy.
       -- Fla. Stat. 196.031(1)(a): "except for assessments for special benefits".
       -- (1)(b): "other than school district levies"; "shall be adjusted annually".
-      -- Both 2025/2026: missing levy classification or unread indexed cap is unresolved.
+      -- Both 2025/2026: missing levy classification or unsupported assessed/entitlement facts are unresolved.
       if flHomesteadUnresolved j assessed then none else
       let homesteadExemption :=
         if !boolField j "homestead" then 0
@@ -955,7 +957,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
         else 50000
       let av := pos (assessed - homesteadExemption)
       some (charge .propertyRecurrent "Ad valorem tax (Florida)" v (fun _ => av) (fun b => divR .down (b * intField j "millage" 18) 1000) (event := ev) (level := .local)
-        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy must classify each affected levy; unresolved classification, unread indexed cap above $75,000 and special-benefit assessments are excluded with incomplete); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
+        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy must classify each affected levy; unresolved classification, derived homestead amounts above $75,000 and special-benefit assessments are excluded with incomplete); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
     else if st == "NJ" then
       let f := j.getObjValD "farmland"
       let acres := intField f "acres" 0
@@ -1273,13 +1275,14 @@ def nycClassNotes (g : CanonGlobal) : List String :=
 def flHomesteadNotes (g : CanonGlobal) : List String :=
   ((arr (g.raw.getObjValD "assets")).zipIdx).filterMap fun (j, i) =>
     if strField j "propertyState" != "FL" || nycRegion j then none else
+    if FloridaHomestead.requested j then FloridaHomestead.note g.year j s!"asset {i + 1}" else
     let v := pos (intField j "value")
     let cap := min 300 (intField j "cpiBp" 290)
     let b0 := pos (intField j "baseYearValue" v)
     let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
     let assessed := pos (soh - min 500000 (pos (intField j "portedDifferential")))
     if !flHomesteadUnresolved j assessed then none else
-    some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The annual 2025/2026 indexed additional exemption cap above $75,000 has not been verified, so non-school amounts above that boundary are unresolved. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
+    some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
