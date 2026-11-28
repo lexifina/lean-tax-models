@@ -2,7 +2,7 @@ import JpGlobal.Property
 import TaxKernel.Global2.MultiYear
 
 /-!
-# Tokyo 2026: ordinary small land parcels with prior-year assessment facts
+# Tokyo 2026: ordinary land parcels with prior-year assessment facts
 
 Local Tax Act 349-3-2(2), 702-3(2), supplementary arts. 18(1)-(5), 25(1)-(5):
 https://laws.e-gov.go.jp/api/2/law_data/325AC0000000226?asof=2026-07-01&law_full_text_format=xml
@@ -21,7 +21,9 @@ and its owner/application/non-overlap conditions; it is not inferred from area.
 That flag controls remission only; ordinary base adjustment uses the supplied
 assessment facts independently of a remission grant.
 
-Scope: whole parcels <=200 m2 with positive prior bases. Commercial burdens
+Scope: ordinary commercial parcels with positive area and prior bases, without
+a remission grant. Residential parcels and granted commercial remission remain
+limited to whole parcels <=200 m2. Commercial burdens
 are evaluated independently for fixed and city tax. Annual adjustments and the 110% cap precede the applicable
 half city-tax relief or 20% remission. Per-parcel equivalent amounts use yen
 flooring (remission rounded up), as the authority's published parcel convention;
@@ -37,13 +39,14 @@ def priorEvidence : String :=
 
 /-- FY2026 supplementary18(4)/25(4): "〇・六以上〇・七以下" retains each
 prior base;18(5)/25(5): "〇・七を超える", "十分の七" caps it at 70%.
-Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_ordinary_base.json. -/
+Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_ordinary_area.json. -/
 def eligible (a : Asset) (j : Json) : Bool :=
   let area := intField j "landAreaM2"
   let fp := intField j "priorFixedAssetTaxBase"
   let cp := intField j "priorCityPlanningTaxBase"
   a.kind == .land && strField j "region" == "Tokyo" && a.statutoryValue > 0 &&
-    area > 0 && area <= 200 && fp > 0 && cp > 0
+    area > 0 && fp > 0 && cp > 0 &&
+    (area <= 200 || !(boolField j "residential" || boolField j "smallNonResidentialRelief"))
 
 def annualBase (price prior : Int) (residential city : Bool) : Int :=
   let standard := if residential then price / (if city then 3 else 6) else price
