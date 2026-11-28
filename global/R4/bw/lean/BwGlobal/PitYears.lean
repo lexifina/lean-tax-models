@@ -48,6 +48,9 @@ def out25 (c : Canon) : Out :=
   let before := BwTax.out c
   { before with
     incomeTax := it,
+    -- Cap. 52:01 s. 58 and Seventh Schedule para. 2(a): resident dividends 15% in 2025/26.
+    surtaxes := before.surtaxes.filter (fun p => p.1 != "finalWithholdingInterestDividends") ++
+      [("finalWithholdingInterestDividends", divR .down (1000 * c.interest + 1500 * c.dividends) BP)],
     detail := before.detail.filter (fun p => p.1 != "taxableIncome" && p.1 != "taxBeforeCredits" && p.1 != "note") ++
       [Out.d "taxableIncome" (sumInts incomes), Out.d "taxBeforeCredits" it,
        Out.dStr "note" "2025/26 resident ordinary-income rates: Cap.52:01 s.59; BURS Tax Table 2026 Part V p178"],

@@ -131,6 +131,25 @@ def cpfAgeForMonth (c : Canon) (i : Nat) (a : Adult) : Nat :=
     if birth < paid then birthdayAge + 1 else birthdayAge
   else a.age
 
+/-- ITA 1947 s.10B(1)(a), despite s.13(1)(j): employer contributions
+"which is not obligatory under that Act" are "income accruing to the employee".
+Held SSO version 1-14 Nov 2024, https://sso.agc.gov.sg/Act/ITA1947,
+SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+IRAS Central Provident Fund (CPF) Contributions, updated 15 October 2026,
+https://www.iras.gov.sg/taxes/individual-income-tax/employers/understanding-the-tax-treatment/central-provident-fund-(cpf)-contributions,
+SHA256 087b2a9f53aec74fb95cb10c5468e3ae6bd4d1e0c3d1d6df3957fc9781c6fbf7:
+"Compulsory CPF contributions by employers is not taxable while voluntary CPF
+contributions are taxable." Both year keys; current ordinary domestic contributions,
+net of refunds, excluding special medical/overseas contribution arrangements.
+The entered amount is total employer CPF paid; the existing ordinary-wage model
+computes its compulsory share. It is separate from cash CPF wages. -/
+def employerCpfTaxable (c : Canon) (i : Nat) (a : Adult) : Int :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  let paid := pos (intField j "employerPensionContribution")
+  let compulsory := if boolField j "foreigner" then 0
+    else employerCpfAnnual (cpfAgeForMonth c i a) a.wages
+  pos (paid - compulsory)
+
 /-- One resident: tax on chargeable income after reliefs (capped at $80,000). -/
 def personTax (assessable reliefs : Int) : Int := sched.tax Rule.unitDown (pos (assessable - min reliefs reliefCap))
 
@@ -218,7 +237,7 @@ def out (c : Canon) : Out :=
     n - exempt
   -- IRAS, Earned Income Relief (fetched 27 Nov 2026): "taxable earned income"
   -- includes employment and pension income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
-  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + shareBenefit i + (if nonResident i then 0 else taxablePension i a)
+  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + shareBenefit i + employerCpfTaxable c i a + (if nonResident i then 0 else taxablePension i a)
   -- CPF Board, How much CPF contributions to pay (19 Oct 2026): "CPF contributions
   -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
@@ -231,7 +250,7 @@ def out (c : Canon) : Out :=
   -- SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
   -- rentalIncome is aggregate net passive rent; any letting-trade loss needs separate facts.
   let passiveRentalIncome := pos c.rentalIncome
-  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share passiveRentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  let assess (i : Nat) (a : Adult) : Int := earned a + employerCpfTaxable c i a + taxablePension i a + share passiveRentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
   let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share passiveRentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + shareBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)

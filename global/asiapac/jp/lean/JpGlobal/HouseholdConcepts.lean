@@ -457,6 +457,36 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Japan (e-Gov 法令検索: 所得税法, 租税特別措置法) -/
 
+private def ordinaryDCMonthLimit (year month : Nat) : Nat :=
+  -- 確定拠出年金法施行令11条1号:「五万五千円」; 令和7年政令442号, 2026-12-01:「六万二千円」.
+  if year == 2026 && month == 12 then 62000 else 55000
+
+private def ordinaryDCCalendarLimit (year : Nat) : Nat :=
+  ((List.range 12).map fun index => ordinaryDCMonthLimit year (index + 1)).sum
+
+private def confirmedOrdinaryDC (year : Nat) (adult : Json) : Bool := Id.run do
+  let profile := adult.getObjValD "jpOrdinaryEmployerDC"
+  let .ok payments := profile.getObjValAs? (List Nat) "employerYenByContributionMonth" | return false
+  return flag profile "approvedSingleEmployerAllYear" && flag profile "noOtherPlanOrParticipantFunding" &&
+    payments.length == 12 && (adult.getObjValAs? Nat "employerPensionContribution").toOption == some payments.sum &&
+    payments.zipIdx.all fun (amount, index) => amount ≤ ordinaryDCMonthLimit year (index + 1)
+
+private def employerDCRule (year : Nat) : Rule :=
+  { key := "employerPensionContribution", who := .adult, name := "企業型確定拠出年金の事業主掛金 (拠出限度額超)",
+    statute := "所得税法施行令64条1項4号; 確定拠出年金法20条・同施行令11条1号 (各月末の区分; 令和7年政令442号)",
+    taxable := fun adult _ => if has adult "jpOrdinaryEmployerDC" then 0 else
+      pos (num adult "employerPensionContribution" - ordinaryDCCalendarLimit year), acts := [.add "wages" .income] }
+
+private def employerDCDiagnostics (year : Nat) (adult : Json) (index : Nat) : List String :=
+  if num adult "employerPensionContribution" ≤ 0 && !has adult "jpOrdinaryEmployerDC" then [] else
+  let limit := ordinaryDCCalendarLimit year
+  if !has adult "jpOrdinaryEmployerDC" then
+    [s!"Employer corporate DC annual-only estimate for adult {index + 1}: JPY {limit} across the twelve calendar months assumes an approved plan, continuous ordinary membership with one employer and no other plan or participant funding. Any excess shown as wages assumes it was paid as taxable cash not already in wages; the funding limit does not establish that. Supply jpOrdinaryEmployerDC for a documented regular monthly funding schedule."]
+  else if confirmedOrdinaryDC year adult then
+    [s!"Employer corporate DC confirmed for adult {index + 1}: the qualifying employer payments for the twelve contribution months are excluded from salary under 所得税法施行令64条1項4号. Ordinary calendar-month capacity JPY {limit}."]
+  else
+    [s!"Employer corporate DC unassessed for adult {index + 1}: confirm approvedSingleEmployerAllYear, noOtherPlanOrParticipantFunding, and twelve nonnegative employerYenByContributionMonth matching the reported amount and ordinary month-end limits. Other plans, uneven funding, transfers and the disposition of an excess need separate facts; include actual outside-plan cash salary in wages, not as employer funding."]
+
 def rules25 : List Rule := [
   { key := "farmIncome", who := .adult, name := "事業所得 (農業)",
     statute := "所得税法 27条 (農業から生ずる所得は事業所得), 37条",
@@ -470,9 +500,7 @@ def rules25 : List Rule := [
   { key := "retirementLumpSum", who := .adult, name := "確定拠出年金等の一時金 (退職所得とみなす)",
     statute := "所得税法 31条 (確定給付企業年金・確定拠出年金の一時金は退職手当等とみなす), 30条",
     taxable := fun a _ => num a "retirementLumpSum", acts := [.alias "retirementAllowance"] },
-  { key := "employerPensionContribution", who := .adult, name := "企業型確定拠出年金の事業主掛金 (拠出限度額超)",
-    statute := "所得税法施行令 64条 1項 (事業主掛金は給与所得に含めない); 確定拠出年金法 20条, 同法施行令 11条 (月額55,000円)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - 660000), acts := [.add "wages" .income] },
+  employerDCRule 2025,
   { key := "employeeShareBenefit", who := .adult, name := "ストックオプション等の経済的利益",
     statute := "所得税法 28条, 所得税法施行令 84条 (権利行使時の経済的利益は給与所得); 租税特別措置法 29条の2 (税制適格ストックオプション: 行使時課税なし)",
     taxable := fun a _ => if flag a "employeeShareScheme" then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
@@ -492,7 +520,8 @@ def rules25 : List Rule := [
     statute := "租税特別措置法 第九条の八（非課税口座内の少額上場株式等に係る配当所得の非課税：非課税口座内上場株式等の配当等については、所得税を課さない）、第三十七条の十四",
     taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "dividends")), acts := [.add "dividends" .income] } ]
 
-def rules26 : List Rule := rules25
+def rules26 : List Rule := rules25.map fun rule =>
+  if rule.key == "employerPensionContribution" then employerDCRule 2026 else rule
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "贈与・相続・遺贈により取得した資産の取得費",
@@ -677,6 +706,7 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
         ((monthlyShareResult? g adult index (args.contains "--oecd")).getD ([], [])).1 ++ (healthAwardResult g adult index).1 }
   { m with families := m.families ++ [socialFamily],
            unsupported := fun args g => m.unsupported args g ++
+             ((awardAdults g).zipIdx.flatMap fun (adult, index) => employerDCDiagnostics g.year adult index) ++
              -- 健康保険法3(5),(6),46,161; 厚生年金保険法3(1)(iii),(iv),25: the annual value alone does not classify noncash pay.
              (if (awardAdults g).any (fun adult => num adult "employeeShareBenefit" > 0 &&
                  !has adult "jpMonthlySharePay" && !has adult "jpPensionShareBonus") then

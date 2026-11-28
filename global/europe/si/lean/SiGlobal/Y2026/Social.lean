@@ -29,7 +29,9 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     let rawAdult := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
     let eligible := olderEmployeeBase rawAdult a.age a.wages
-    contribs26.map fun (c, o, st) =>
+    if useEmployeeMinimum rawAdult 2026 a.wages then
+      minimumHouseholdCharges contribs26 rawAdult a.age 2026 a.wages i
+    else contribs26.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => olderEmployeeAmount c eligible x)
         (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st ++ (if c.name == c0.name && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))

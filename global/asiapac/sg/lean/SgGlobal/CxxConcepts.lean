@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import SgTax.Basic
+import SgGlobal.Y2026.Pit.Basic
 
 /-!
 # SG: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -208,7 +210,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
     [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
-def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def nonResidentCharges (yr : String) (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with
   | none => []
   | some n =>
@@ -222,13 +224,18 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
       -- Both2025/2026: heldSSO1-14Nov2024, https://sso.agc.gov.sg/Act/ITA1947,
       -- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
       -- These values are employment income, while CPFAct2 excludes in-kind benefits from contribution wages.
-      let w := cashWages + max 0 ((optInt a ["housingTaxableBenefit"]).getD 0)
+      -- ITA s.10B(1)(a)/s.10(2)(a): excess employer CPF is employment income.
+      let employerCpf := ((c.adults[i]?).map fun employee =>
+        if yr == "2026" then SgTax26.employerCpfTaxable c i employee
+        else SgTax.employerCpfTaxable c i employee).getD 0
+      let w := cashWages + employerCpf + max 0 ((optInt a ["housingTaxableBenefit"]).getD 0)
         + max 0 ((optInt a ["employeeShareTaxableBenefit"]).getD 0)
       let cashRemoved := withWages c i (-cashWages)
       let as := arrField cashRemoved.raw "adults"
       let clearedRaw := cashRemoved.raw.setObjVal! "adults" (Json.arr (as.modify i fun j =>
         (j.setObjVal! "housingTaxableBenefit" (toJson (0 : Int))).setObjVal!
-          "employeeShareTaxableBenefit" (toJson (0 : Int))))
+          "employeeShareTaxableBenefit" (toJson (0 : Int))).setObjVal!
+          "employerPensionContribution" (toJson (0 : Int)))
       let withoutEmployment : Canon := { cashRemoved with raw := clearedRaw }
       let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args withoutEmployment)
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
@@ -339,7 +346,7 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
       let cs := inboundCharges "SG" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
-        ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
+        ++ nonResidentCharges yr (rules yr) pit args g ++ exitCharges (rules yr) pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
       match pit args g.household with
