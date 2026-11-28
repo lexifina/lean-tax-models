@@ -25,11 +25,35 @@ open TaxKernel TaxKernel.Global
 def vat : Vat :=
   { name := "Данък върху добавената стойност", standard := 2000, reduced := 900, threshold := 0,
     classOf := fun gd => match gd with
-      | .hotels | .books => .reduced
+      | .hotels | .books | .newspapers => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
 def vatStatute : String := "ЗДДС чл. 66 ал. 1 (20 %), чл. 66а (9 %); чл. 38-50 (освободени доставки); чл. 96 (регистрация)"
+
+-- ЗДДС чл. 66а, т. 2 (vat_dv_102_2022.html, ДВ 102/23.12.2022, § 5; 2025/2026):
+-- „Ставката на данъка е 9 на сто“; „вестници и списания, на физически носители или извършвана по електронен път“;
+-- „различни от публикации, които са изцяло или основно предназначени за реклама, и различни от публикации,
+-- които са изцяло или основно съставени от видеосъдържание или аудио-музикално съдържание“.
+def publicationGood (good : Good) (line : Lean.Json) : Good :=
+  let publication := if strField line "good" == "magazines" then Good.newspapers else good
+  if (publication == .books || publication == .newspapers) &&
+      ["mainlyAdvertising", "mainlyVideo", "mainlyAudioMusic"].contains (strField line "sub") then .other
+  else publication
+
+def publicationSupplies (supplies : List Supply) (lines : Array Lean.Json) : List Supply :=
+  supplies.zipIdx.map fun (supply, index) =>
+    { supply with good := publicationGood supply.good (lines[index]?.getD .null) }
+
+def vatCharges (g : CanonGlobal) (statute : String) : List Charge :=
+  let lines := arrField g.raw "consumption"
+  let basket := g.consumption.zipIdx.map fun (spend, index) =>
+    { spend with good := publicationGood spend.good (lines[index]?.getD .null) }
+  let company := g.raw.getObjValD "company"
+  let classified := { g.company with sales := publicationSupplies g.company.sales (arrField company "sales"),
+    inputs := publicationSupplies g.company.inputs (arrField company "inputs") }
+  (if basket.isEmpty then [] else [vat.basketCharge basket statute]) ++
+    (if g.entity == .company && !classified.sales.isEmpty then [vat.businessCharge classified statute] else [])
 
 def excise : Excise :=
   { rates := [
@@ -76,8 +100,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Данък върху добавената стойност", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       vatCharges g vatStatute
        ++ excise.charges g.consumption
        ++ exciseRuleCharges [gxBeerRule] g
        ++ cigaretteCharges2025 g }]

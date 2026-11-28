@@ -52,8 +52,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Данък върху добавената стойност", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
+       vatCharges g vatStatute26
        ++ excise26.charges g.consumption
        ++ exciseRuleCharges (beer26 :: cig26) g }]
 
