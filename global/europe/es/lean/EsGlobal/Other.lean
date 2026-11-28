@@ -28,7 +28,7 @@ Sources:
   Year in force: 2026 enacted ordinances (source.json version_date 2026-11-27).
   Statute: TRLRHL art. 95.1 (national tariff) × municipal coefficient (art. 95.4); ordinance amounts
   read from SUMA official calculator; each amount is the server-computed EUR × 100 cent value.
-* Proration: TRLRHL art. 96.3 "se prorrateará por trimestres naturales"; the model prorates by months.
+* TRLRHL art. 96.3: dated first acquisitions held through year-end use calendar quarters.
 * Bonificaciones (art. 95.6) not modelled.
 * Default for unknown municipalities: national tariff (art. 95.1, no coefficient).
 -/
@@ -76,7 +76,7 @@ def p10esIvtmAlicante : List VehicleTax :=
    ivtmForMunicipality "03050" "EL CAMPELLO" (sumaMunicipalIvtmTable 2095 5691 12230 15861 19600),
    -- INE 03059 CREVILLENT: 24.45 / 66.65 / 138.90 / 173.20 / 217.35 EUR
    ivtmForMunicipality "03059" "CREVILLENT" (sumaMunicipalIvtmTable 2445 6665 13890 17320 21735),
-   -- INE 03065 ELX: 23.44 / 63.36 / 133.80 / 166.64 / 208.28 EUR
+   -- Elx IVTM art. 2.1(a), BOP 241 (19.12.2023), from 1.1.2024: «De 20 caballos fiscales en adelante ... 208,28».
    ivtmForMunicipality "03065" "ELX" (sumaMunicipalIvtmTable 2344 6336 13380 16664 20828),
    -- INE 03066 ELDA: 24.70 / 66.70 / 140.81 / 175.39 / 219.21 EUR
    ivtmForMunicipality "03066" "ELDA" (sumaMunicipalIvtmTable 2470 6670 14081 17539 21921),
@@ -100,8 +100,30 @@ def p10esIvtm : List VehicleTax :=
   [{ name := "Impuesto sobre vehículos de tracción mecánica", kinds := ["car"], parts := [(.fiscalHp, p10esIvtmT)],    multiplierBp := 100, level := .local,    statute := "TRLRHL (RDLeg. 2/2004) art. 95.1 A): cuadro de tarifas, turismos (without a municipal coefficient, art. 95.4)" }]
 
 /-- Combined IVTM list: Alicante municipalities first (matched by region), then national default.
-    vehicleTaxCharges uses firstOnly:=true, so a vehicle with region=03065 picks ALTEA entry and stops. -/
+    A car with region 03065 takes the Elx entry before the national fallback. -/
 def p10esIvtmAll : List VehicleTax := p10esIvtmAlicante ++ p10esIvtm
+
+def firstAcquisitionQuarters? (year : Nat) (vehicle : Vehicle) : Option Nat := do
+  guard (vehicle.newReg && vehicle.firstRegYear == year)
+  let (fromYear, month, day) ← isoYmd? vehicle.heldFrom
+  guard (fromYear == year && month == vehicle.firstRegMonth && day == vehicle.firstRegDay)
+  guard (isoYmd? vehicle.heldTo == some (year, 12, 31))
+  return 4 - (month - 1) / 3 -- TRLRHL art. 96.1–3: «por trimestres naturales en los casos de primera adquisición».
+
+def ivtmCharges (g : CanonGlobal) : List Charge :=
+  g.vehicles.zipIdx.filterMap fun (vehicle, index) => do
+    let rule ← p10esIvtmAll.find? (·.computesIn g vehicle)
+    let ordinary := rule.toChargeIn g vehicle index
+    if g.year != 2025 && g.year != 2026 then return ordinary
+    let quarters := if !vehicle.newReg && vehicle.months == 12 && vehicle.region == "03065" then some 4
+                    else firstAcquisitionQuarters? g.year vehicle
+    let some count := quarters | return ordinary
+    let cents := divR .halfUp (rule.basic g.year vehicle * (count : Int)) 4
+    let ordinance := if vehicle.region == "03065" then "Ordenanza IVTM Elx art. 2.1(a), BOP 241 de 19.12.2023" else rule.statute
+    let base := rule.shownBase g.year vehicle
+    return charge rule.oecd rule.name base.1 (fun _ => base.2) (fun _ => divR .down cents 100)
+      (event := ordinary.event) (level := rule.level)
+      (statute := s!"{ordinance}; TRLRHL art. 96; {count}/4 trimestres naturales; cuota (céntimos): {cents}")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -110,7 +132,7 @@ def families : List Family :=
        vehicleTaxCharges p10esIedmt g (firstOnly := true) },
    { name := "5200 Impuesto sobre vehículos de tracción mecánica (10)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p10esIvtmAll g (firstOnly := true) }]
+       ivtmCharges g }]
 
 def absent : List Absent :=
   []
@@ -127,7 +149,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !(vehicleTaxUnknown "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if !(vehicleTaxUnmatched "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle no rule reaches: vehicles other than turismos (autobuses, camiones, tractores, remolques, ciclomotores y motocicletas) (incomplete)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 IVTM: the municipal coefficient (TRLRHL art. 95.4) is modelled for 15 Alicante-province municipalities (SUMA official calculator 2026); other municipalities use the national tariff (art. 95.1); bonificaciones (art. 95.6) are not applied"] else [])
-  ++ (if g.vehicles.any (fun v => v.months < 12) then ["5200 IVTM: part-year prorating is by quarters (art. 96.3), the model prorates by months"] else [])
+  ++ (if g.vehicles.any (fun vehicle => vehicle.months < 12 && (firstAcquisitionQuarters? g.year vehicle).isNone) then ["5200 IVTM: monthly estimate without matching first-registration and acquisition dates and confirmed year-end holding; definitive deregistration and registered theft require separate facts (TRLRHL art. 96.3)"] else [])
 
 #guard (p10esIedmtR 120 159 475 "").amount 2025 { kind := "car", co2GKm := 140, value := 30000, firstRegYear := 2025 } == 1425
 #guard ((p10esIedmt.filter (·.computes 2025 { kind := "car", co2GKm := 120, value := 30000, fuel := .petrol, firstRegYear := 2025, newReg := true })).head!).amount 2025 { kind := "car", co2GKm := 120, value := 30000, fuel := .petrol, firstRegYear := 2025 } == 0
