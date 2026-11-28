@@ -118,29 +118,41 @@ Without either field, stated wages of an SSF member denote wholly basic remunera
 These input facts do not change the statutory contribution base.
 The current wording is verified for 2026; pre-amendment 2025 wording remains unread.
 The existing employee rate is retained for both keys; only missing-base handling changes.
-Only employee contributions are added to the existing s.63/r.21 retirement deduction;
+Section 19(1) allocates employee 10% and employer 18.33% to the retirement fund.
+ITA s. 8(2)(च) includes employer retirement contributions in employment income;
+ITA s. 63(2)-(3) / Rule 21 limit the combined contribution deduction.
 pensionContributions remains additional approved retirement contributions. -/
-def ssfEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
+def ssfContribution (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
   if (c.bool? "npSSF").getD false && a.wages > 0 then
     match c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2") with
-    | some basic => divR .down (1100 * min (pos basic) (pos a.wages)) BP
+    | some basic => divR .down (rateBp * min (pos basic) (pos a.wages)) BP
     | none =>
       match c.raw.getObjVal? "npBasicShare" with
       | .ok (.num share) =>
         let den : Int := (10 : Int) ^ share.exponent
         let num := min den (pos share.mantissa)
-        -- Procedure 2075 s.25: "आधारभूत पारिश्रमिकबाट ११ प्रतिशत"; share states the basic-pay fraction.
-        divR .down (1100 * pos a.wages * num) (BP * den)
-      | _ => divR .down (1100 * pos a.wages) BP -- Procedure 2075 s.25: stated wages denote basic pay.
+        -- Procedure 2075 ss.19,25: "आधारभूत पारिश्रमिक"; share states basic remuneration.
+        divR .down (rateBp * pos a.wages * num) (BP * den)
+      | _ => divR .down (rateBp * pos a.wages) BP -- Procedure 2075 s.25: stated wages denote basic pay.
   else 0
+
+-- Procedure 2075 s.25: "आधारभूत पारिश्रमिकबाट ११ प्रतिशत" (total employee SSF).
+def ssfEmployee (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1100 c i a
+-- Procedure 2075 s.19(1): "श्रमिकले सञ्चयकोष वापत गर्ने १० प्रतिशत योगदान".
+def ssfEmployeeRetirement (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1000 c i a
+-- Procedure 2075 s.19(1): "जम्मा १८.३३ प्रतिशत रकम" paid by the employer to retirement.
+-- Unamended s.19(1) applies in FY2081/82 and FY2082/83; ITA s.8(2)(च) includes it in employment income.
+def ssfEmployerRetirement (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1833 c i a
 
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let female (i : Nat) := c.str? (if i = 0 then "npSex1" else "npSex2") == some "female"
   let ssf := (c.bool? "npSSF").getD false
   let mk (i : Nat) (a : Adult) : ReturnIn :=
-    { isCouple := false, emp := a.wages, bus := a.selfEmployment, pension := a.pension,
-      retirement := (if i = 0 then c.pensionContributions else 0) + ssfEmployee c i a, donation := if i = 0 then c.charitable else 0,
+    { isCouple := false, emp := a.wages + ssfEmployerRetirement c i a, -- ITA s.8(2)(च): employer retirement contributions.
+      bus := a.selfEmployment, pension := a.pension,
+      retirement := (if i = 0 then c.pensionContributions else 0) + ssfEmployeeRetirement c i a + ssfEmployerRetirement c i a, -- ITA s.63(2)-(3), Rule 21: one capped deduction.
+      donation := if i = 0 then c.charitable else 0,
       ssf := ssf, womanOnlyRemuneration := female i && a.selfEmployment = 0 }
   let sep := (c.adults.zip (List.range n)).map fun (a, i) => taxReturn (mk i a)
   let sepTax := sumInts (sep.map (·.tax))
@@ -150,8 +162,10 @@ def compute (c : Canon) : Out :=
       let a := c.adult1
       let b := c.adults[1]!
       let r : ReturnIn :=
-        { isCouple := true, emp := a.wages + b.wages, bus := a.selfEmployment + b.selfEmployment,
-          pension := a.pension + b.pension, retirement := c.pensionContributions + ssfEmployee c 0 a + ssfEmployee c 1 b, donation := c.charitable,
+        { isCouple := true, emp := a.wages + b.wages + ssfEmployerRetirement c 0 a + ssfEmployerRetirement c 1 b, -- ITA s.8(2)(च).
+          bus := a.selfEmployment + b.selfEmployment, pension := a.pension + b.pension,
+          retirement := c.pensionContributions + ssfEmployeeRetirement c 0 a + ssfEmployeeRetirement c 1 b + ssfEmployerRetirement c 0 a + ssfEmployerRetirement c 1 b, -- ITA s.63/Rule 21.
+          donation := c.charitable,
           ssf := ssf, womanOnlyRemuneration := false }
       some (taxReturn r)
     else none
