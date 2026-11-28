@@ -139,16 +139,17 @@ April2026 support0.23%, employee half. Jan-Feb use R7 Osaka10.24%/11.83%.
 The full-time-officer fact attests ordinary insured remunerated status, no
 concurrent employee capacity, constant full-year regular pay and no bonuses.
 The supplied prefecture is the insured establishment's prefecture. -/
-def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : String := "") : SocialOut :=
+def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : String := "")
+    (ordinaryEmployeeEstimate : Bool := true) : SocialOut :=
   let officer := y == 2026 && fullTimeOfficer
   let insured := if officer then decide (w > 0) else insuredEmployee w
   -- EmploymentInsuranceAct4-6: final ordinary membership is independent of health eligibility.
-  -- Missing/unknown status retains the existing coverage convention. Full-time officers
-  -- attest no concurrent worker capacity and retain their separate existing profile.
+  -- Employment Insurance Act arts. 4(1), 6: only the ordinary-worker estimate presumes membership.
+  -- The statutory receipt needs final status; an unresolved premium is not an exemption.
   let employmentInsured := if officer then false
     else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "insured" then decide (w > 0)
     else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "excluded" then false
-    else insured
+    else insured && (ordinaryEmployeeEstimate || (y != 2025 && y != 2026))
   let koyo := if !employmentInsured then 0 else
     months.foldl (fun acc m => acc + rhd (monthPay w m * koyoBusinessRateY y m employmentBusinessClass) 100000) 0
   if !insured then { kenpoStd := 0, kouseiStd := 0, health := 0, pension := 0, koyo } else

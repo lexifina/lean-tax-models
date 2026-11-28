@@ -487,9 +487,9 @@ def country : Country :=
 #guard seContrib { se := 1500000 } = 671960
 #guard seContrib { wages := 766632, se := 1500000 } = 335992
 
--- Y2026 (ownsi) guards: 2026 s.p. minimum base (1436,95 + 11 * 1521,62 = 18 174,77 EUR) * 40,20 % = 7 306,26 EUR;
+-- Y2026 (ownsi) guards: 2026 s.p. minimum base (1436,95 + 11 * 1521,62 = 18 174,77 EUR) monthly component rounding gives 7 306,14 EUR;
 -- 2026 side-occupation lump sum = 1 347,42 EUR; 2026 ZPZR čl. 7(1) progressive 20 % / 35 % flat-rate s.p. final tax.
-#guard seContrib { year := 2026, se := 1500000 } = 730626
+#guard seContrib { year := 2026, se := 1500000 } = 730614
 #guard seContrib { year := 2026, wages := 2000000, se := 15100 } = 134742
 #guard normTax { year := 2025, normRev := 15000000, normFull := true } = 2040000
 #guard normTax { year := 2026, normRev := 12000000, normFull := true } = 1440000

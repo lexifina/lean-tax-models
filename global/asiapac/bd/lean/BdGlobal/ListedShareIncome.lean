@@ -14,13 +14,14 @@ Both key2025(2025-26) and key2026(2026-27) use that ordinary listed-company
 share branch. Official URLs, version dates, raw hashes and complete words:
 cover/SG1/BD_listed_20261127/evidence.json; earlier BD_SHARE_PRIMARY_EVIDENCE.
 
-Narrow scope: one resident natural-person adult, ordinary listed-company
-shares only, verified role eligibility, fiscal net gain, annual aggregation,
+Scope: one verified resident natural-person recipient, in a household with
+one or two adults; ordinary listed-company shares, verified role eligibility,
+fiscal net gain and annual aggregation for that recipient,
 only this capital-income head, included once and no previous exemption.
 Ordinary liability is verified separately from special minimum/final/source
 tax rules. A matching declared annual amount at or below Tk5000000 is removed
 from capitalGains before existing personal-income computation. Other income
-and its tax remain. Above-limit, fund-unit, multiple-person, mixed, incomplete
+and its tax remain. Above-limit, fund-unit, multiple-owner, mixed, incomplete
 or special cases retain their arithmetic. This does not decide the excess
 mechanism, apply a new capital-gain rate, or compute a capital-loss balance.
 -/
@@ -35,7 +36,9 @@ def facts : List String :=
    "bdListedGainOrdinaryLiabilityVerified"]
 def excludedAmount (c : Canon) : Int :=
   let declared := intField c.raw "bdListedGainAnnualAmount" (-1)
-  if [2025, 2026].contains c.year && c.adults.length == 1 &&
+  -- SixthScheduleI(36) tests the gain recipient, not household adult count.
+  -- The verified annual amount remains that recipient's entire capital-income field.
+  if [2025, 2026].contains c.year &&
       facts.all (fun k => boolField c.raw k false) &&
       declared > 0 && declared <= 5000000 && declared == c.capitalGains then
     declared else 0
@@ -58,7 +61,7 @@ def diagnostics (g : CanonGlobal) : List String :=
   let c := g.household
   if ![2025, 2026].contains c.year || c.capitalGains == 0 ||
       !(facts.any (fun k => boolField c.raw k false)) then [] else
-  ["BD SixthScheduleI(36): only a fully verified single-person ordinary listed-company share gain, within the declared annual limit and included once in capitalGains, receives this exclusion. Other income retains its tax. Above-limit, funds, joint or mixed income, special source-tax liability and incomplete facts require separate treatment."]
+  ["BD SixthScheduleI(36): only a fully verified recipient's ordinary listed-company share gain, within the declared annual limit and included once in capitalGains, receives this exclusion. Other income retains its tax. Above-limit, funds, multiple-owner or mixed capital income, special source-tax liability and incomplete facts require separate treatment."]
 def marker : Family :=
   { name := "1100 verified listed-share income classification"
     covers := []

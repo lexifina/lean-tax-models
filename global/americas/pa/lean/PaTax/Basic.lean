@@ -22,7 +22,13 @@ Gabinete 168 de 1971) and the thirteenth month's own CSS quota were not reached.
 namespace PaTax
 open TaxKernel
 
-/-- Codigo Fiscal art. 700 (Ley 8/2010 art. 10), in balboas. -/
+/-- Código Fiscal art. 700 (Ley 8/2010 art. 10), in balboas, national annual net-income tariff:
+"Pagarán B/.5,850.00 por los primeros B/.50,000.00 y una tarifa del 25% sobre el excedente de B/.50,000.00".
+Held official G.O.26489-A, 15 March2010, page7; https://gacetas.procuraduria-admon.gob.pa/26489-a_43324.pdf
+Local copy
+SHA256 b1dc0b044d5c0fe3d33f962faddbc77226218ed19ea5980ca3018f5782236023.
+2025/2026 share this tariff. Supplied income is treated as annual taxable income before unread deductions;
+this function does not calculate the allocation of withholding across ordinary and thirteenth-month payroll. -/
 def art700 : List CumRow := [⟨0, 0, 0⟩, ⟨11000, 0, 1500⟩, ⟨50000, 5850, 2500⟩]
 def art700Bands : Schedule := Schedule.ofList [(0, 0), (11000, 1500), (50000, 2500)]
 
@@ -71,7 +77,7 @@ def out (c : Canon) : Out :=
   let unsup :=
     ["Seguro Educativo employee: wages supply the annual basic salary unless paEducationBasic1/2 is provided; paEducationCovered1/2 overrides coverage; self-employment, other years and thirteenth-month treatment not modelled; CSS/educational income-tax deduction not read",
      "personal deductions of the Codigo Fiscal (not read) not modelled",
-     "art. 700 as written by Ley 8/2010; later amendments not checked; the thirteenth-month salary treatment not modelled"] ++
+     "Codigo Fiscal art. 700 (Ley 8/2010 art. 10): incomeTax applies the annual tariff to supplied income; ordinary payroll withholding allocation and separate thirteenth-month income are not modelled; later amendments not checked"] ++
     (if c.foreignIncome != 0 then ["foreignIncome: territorial source rule not read; ignored"] else []) ++
     (if c.dividends != 0 || c.interest != 0 || c.capitalGains != 0 then ["dividends, interest, capital gains: their own Codigo Fiscal rules not read; ignored"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; costs not modelled"] else []) ++

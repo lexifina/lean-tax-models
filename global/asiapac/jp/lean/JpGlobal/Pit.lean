@@ -10,7 +10,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- The 1.x exe's line (`runLine` without the final `compress`). -/
 def pitLine (args : List String) (j : Json) : Json :=
-  let h := { _root_.parseHousehold j with oecd := args.contains "--oecd", socialPaid := (arrField j "jpNationalPensionPaidAmounts").toList.map (fun x => (fromJson? x : Except String Int).toOption.getD 0) }
+  let h := { _root_.parseHousehold j with oecd := args.contains "--oecd", ordinaryEmployeeEstimate := false, socialPaid := (arrField j "jpNationalPensionPaidAmounts").toList.map (fun x => (fromJson? x : Except String Int).toOption.getD 0) }
   let h := { h with retirementForBasic := if h.year == 2025 && !h.oecd then Cover.pensionRetirementForBasic j else 0 }
   let r := JpTax.compute h
   let r := if R7Social.enabled j then

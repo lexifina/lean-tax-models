@@ -75,6 +75,7 @@ structure Household where
   oecd : Bool := false
   healthPrefecture : String := ""
   fullTimeOfficer : Bool := false
+  ordinaryEmployeeEstimate : Bool := true
   /-- Actual deductible pension payments supplied through the explicit Global profile. -/
   socialPaid : List Int := []
   retirementForBasic : Int := 0
@@ -143,7 +144,9 @@ adult (`flip = true`), and the children claimed as 扶養親族 by the larger in
 adult; gifts and the 児童手当 claimant stay with the larger income. -/
 def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Result :=
   let n := h.adults.length
-  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass a.employmentInsuranceStatus
+  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else
+    social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass
+      a.employmentInsuranceStatus h.ordinaryEmployeeEstimate
   let rentals := splitAmount h.rentalIncome n
   let divs := if h.aggregateDividends then splitAmount h.dividends n else List.replicate n 0
   let declare := !h.aggregateDividends && h.declaredDividends
@@ -214,6 +217,9 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     sepNational := sepN, sepFukko := sepF, sepLocal := sepLocal,
     idecoIgnored := left,
     unsupported :=
+      (if h.ordinaryEmployeeEstimate && !h.oecd && !h.fullTimeOfficer && (h.year == 2025 || h.year == 2026) &&
+          h.adults.any (fun a => a.wages > 0 && a.employmentInsuranceStatus != "insured" && a.employmentInsuranceStatus != "excluded")
+        then ["Ordinary-worker estimate: employment-insurance membership is assumed where no final status is supplied. Wages alone do not establish membership under Employment Insurance Act arts. 4 and 6."] else []) ++
       (if h.year == 2026 && (h.fullTimeOfficer || h.healthPrefecture == "Osaka") then
         ["JP2026 employee profile: Osaka means insured establishment prefecture; full-time officer attests ordinarily insured remunerated status without concurrent employee capacity. Twelve constant months, no bonuses or leave exemptions; health/care and support follow R7 Jan-Feb/R8 Mar-Dec, support from April. Payroll deduction rounding note1; actual payment timing remains the accrual convention. Employer components retain their separate existing profile. iDeCo limits for low-paid officers and eligibility changes are not resolved by this contribution profile."] else []) ++
       -- Y2026
