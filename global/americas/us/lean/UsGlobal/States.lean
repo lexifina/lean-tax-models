@@ -565,6 +565,71 @@ def msPitNotes (g : CanonGlobal) : List String :=
     when (!msSingleScope g || (g.year != 2025 && g.year != 2026))
       "1100 incomplete: Mississippi regular income tax unresolved for these facts; current2025/2026 calculation requires one single full-year resident18-64, nonnegative declared wages only, standard deduction and one exemption. Other income, part-year/nonresident status, married or older filers, itemized deductions, special credits and other years need their facts and provisions; missing charge does not determine zero liability"
 
+
+/-- Va.Code58.1-320,321(A)(1),322,322.03(1)(b)(v),(2)(a):
+ordinary full-year Virginia resident single wage-only return,2025 and2026.
+Official current Code pages,read2026-11-28:
+https://law.lis.virginia.gov/vacode/title58.1/chapter3/section58.1-320/
+SHA256 f8b7e5fd34341b5440fa33022c4652ce2ed538ae64bc07d9f8cf150f14e77e69;
+https://law.lis.virginia.gov/vacode/title58.1/chapter3/section58.1-321/
+SHA256 bc6ec2a32ada3557d2a0c5605459c5e60dc7afb495c1b9a15138152d85cb2d81;
+https://law.lis.virginia.gov/vacode/title58.1/chapter3/section58.1-322.03/
+SHA256 a48bacc0bd466685e362cf01453e13acd9621d5da7d9f1a692f26dd91b2014d6.
+usState=VA selects this stipulated resident-return scenario; an explicit
+vaFullYearResident=false is outside it. Nonresident/part-year,dependent,blind,
+aged,joint,itemized,other-income and modification facts remain unresolved. -/
+def vaSingleScope (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let adults := arr (h.getObjValD "adults")
+  g.entity == .household && (g.year == 2025 || g.year == 2026)
+    && intField h "year" == Int.ofNat g.year
+    && adults.length == 1 && h.getObjValD "married" == .bool false
+    && !g.household.married && g.household.children.isEmpty && g.incomes.isEmpty
+    && !boolField h "claimedAsDependent" && !boolField h "blind"
+    && boolField h "vaFullYearResident" true
+    && mdOnlyKeys g.raw ["id","year","entity","country","household"]
+    && mdOnlyKeys h ["id","year","usState","married","adults","children",
+      "claimedAsDependent","blind","vaFullYearResident"]
+    && adults.all (fun a =>
+      mdOnlyKeys a ["id","age","wages","blind","claimedAsDependent"]
+      && !boolField a "blind" && !boolField a "claimedAsDependent"
+      && (SharedFacts.getInteger (a.getObjValD "age")).isSome
+      && intField a "age" >= 18 && intField a "age" < 65
+      && (SharedFacts.getInteger (a.getObjValD "wages")).isSome
+      && intField a "wages" >= 0)
+
+/-- 58.1-320:"Two percent" through3000,"Three percent" through5000,
+"Five percent" through17000,"Five and three-quarters percent" above17000,
+unchanged in2025/2026. Preserve hundredths of a cent before display. -/
+def vaSingleNumerator (taxable : Int) : Int :=
+  let b := pos taxable
+  200 * min b 3000 + 300 * min (pos (b-3000)) 2000
+    + 500 * min (pos (b-5000)) 12000 + 575 * pos (b-17000)
+
+def vaTaxNumerator (g : CanonGlobal) : Int :=
+  let wages := gross g
+  -- 58.1-321(A)(1):"less than $11,950",nonindexed2025/2026;strict boundary.
+  if wages < 11950 then 0 else
+    -- 322.03(1)(b)(v):"on and after January1,2025,but before January1,2027,
+    -- $8,750 for single individuals";(2)(a):"$930 for each personal exemption".
+    vaSingleNumerator (pos (wages-8750-930))
+
+def vaPitCharges (g : CanonGlobal) : List Charge :=
+  if !vaSingleScope g then [] else
+    let wages := gross g
+    let taxable := pos (wages-8750-930)
+    [charge .pit "Virginia resident single regular income tax" wages
+      (fun _ => taxable) (fun _ => divR .halfUp (vaTaxNumerator g) BP)
+      (level := .state)
+      (statute := s!"Va.Code58.1-320,321(A)(1),322,322.03(1)(b)(v),(2)(a);{g.year}:stipulated full-year resident single wage-only,age18-64,nonblind,independent,nonitemizer,no modifications or other credits;standard8750,personal exemption930;2/3/5/5.75percent brackets;strict11950gross exclusion;integerUSD display convention"))]
+
+def vaPitNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "VA" then [] else
+    when (!vaSingleScope g)
+      "1100 incomplete: Virginia regular income tax is unresolved outside the stipulated full-year resident single wage-only scenario;requires explicit married=false,one adult18-64,nonnegative integer wages,no dependent/blind/aged/itemized/other-income or modification facts,and2025/2026;part-year/nonresident,joint,credits and other years require their facts and provisions;missing charge does not determine zero liability" ++
+    when (vaSingleScope g)
+      s!"1100 incomplete: Virginia regular statutory state tax before return presentation is {vaTaxNumerator g}/10000 USD under58.1-320,321(A)(1),322.03(1)(b)(v),(2)(a);the integerUSD interface uses half-up dollar display without a statutory settlement-rounding determination;other credits and nonordinary adjustments are not modelled"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -631,6 +696,7 @@ def statePit (g : CanonGlobal) : List Charge :=
     let lic : Int := licEx * licUnit
     [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
       (statute := if y == 2026 then s!"Georgia HB463 (2026) Sections2-1,2-2,2-3,5-1; O.C.G.A.48-7-20(a.1)(1) ({r} bp),48-7-26(b) ($5,000 per declared qualifying dependent),48-7-27(a)(1)(B) (standard-deduction election: ${stdDed}; married input denotes joint return). Existing retirement/low-income/film provisions and whole-dollar convention retain their separate source limits." else s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
+  else if st == "VA" then vaPitCharges g
   else if st == "MD" then mdCharges g
   else if st == "MS" then msPitCharges g
   else if st == "HI" then hiCharges g
@@ -1942,7 +2008,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  waSalesNotes g ++ mdInheritanceNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  vaPitNotes g ++ waSalesNotes g ++ mdInheritanceNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
