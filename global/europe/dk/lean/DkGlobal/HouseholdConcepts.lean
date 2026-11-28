@@ -335,8 +335,9 @@ def rulesFor (year : Nat) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Skat og AM-bidrag af fratrædelsesgodtgørelse",
     statute := "ligningsloven § 7 U (fratrædelsesgodtgørelse skattefri med 8.000 kr), personskatteloven § 3; arbejdsmarkedsbidragsloven § 2",
     taxable := fun a _ => pos (num a "terminationPayment" - 8000), acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "AM-bidrag af arbejdsgiverindbetalt pensionsbidrag",
-    statute := "pensionsbeskatningsloven § 19 (bidrag til arbejdsgiveradministreret ordning medregnes ikke i indkomsten); arbejdsmarkedsbidragsloven §§ 1-2 (8 %); ligningsloven §§ 9 J, 9 L (fradragsgrundlag omfatter kvalificerende pensionsbidrag)",
+  -- AMBL § 1: the contribution is a separate state levy, not the change in local income tax.
+  { key := "employerPensionContribution", who := .adult, name := "Skattevirkning af arbejdsgiverindbetalt pensionsbidrag i årsberegningen",
+    statute := "pensionsbeskatningsloven § 19 (bidrag til arbejdsgiveradministreret ordning medregnes ikke i indkomsten); ligningsloven §§ 9 J, 9 L (fradragsgrundlag omfatter kvalificerende pensionsbidrag)",
     taxable := fun adult _ =>
       let gross := num adult "employerPensionContribution"
       if gross > 0 then gross - num adult "employerPension" else 0,

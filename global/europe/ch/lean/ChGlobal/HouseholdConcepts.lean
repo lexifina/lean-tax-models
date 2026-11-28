@@ -462,25 +462,38 @@ def chCap (h : Json) : Int := pos (num h "interest" + num h "dividends" + num h 
 "Der in der beruflichen Vorsorge versicherbare Lohn ... darf das
 AHV-beitragspflichtige Einkommen nicht übersteigen." DBG17(1), bothyears:
 "alle Einkünfte ... Arbeitsverhältnis ... andere geldwerte Vorteile".
-Ordinary current-service employer remuneration without any other insured
-work earnings cannot be classified as eligible pension funding merely
-from its payment label. Known taxable share/car/housing remuneration also
-supplies work earnings. employerPensionSpecialEligible declares proved
-historical buy-in/maintained insured salary or another actual special
-funding entitlement; no such entitlement is inferred from zero cash wages.
-This is a narrow zero-earnings classification, not a complete pension-plan
-or insured-salary validation. Primary text SHA256
+Ordinary funding with zero pre-funding AHV earnings has uncomputed pension
+admissibility; its label does not establish current employment remuneration.
+employerPensionCurrentRemunerationConfirmed attests a final actual received
+vested work benefit outside qualifying pension funding or a refundable deposit.
+That received remuneration is assessed under DBG17(1). Known taxable share/car/
+housing remuneration supplies work earnings. employerPensionSpecialEligible
+declares qualifying prior pay/buy-in or another genuine special funding
+entitlement. Missing ordinary eligibility/receipt facts receive a notice;
+positive-earnings complete plan admissibility is not certified. Primary text SHA256
 0a347bcf2ed04c20ef083d2f8890ecbe1d100037972c242aba7e0afa85dae072;
 https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1983/797_797_797/20250101/de/html/fedlex-data-admin-ch-eli-cc-1983-797_797_797-20250101-de-html-13.html
 Official dated metadata/quotes: ownch/bvg_current_2025_2026_official.meta.json
 and pension_current_remuneration_dbg17.json. -/
-def employerPensionNonExempt (a : Json) : Int :=
-  -- AHVG5/8: a business loss does not reduce the separately insured wage.
-  let insuredEarnings := num a "wages" > 0 || num a "selfEmployment" > 0 ||
+def employerPensionHasEarnings (a : Json) : Bool :=
+  -- AHVG5/8: a business loss does not reduce separately insured wages.
+  num a "wages" > 0 || num a "selfEmployment" > 0 ||
     num a "employeeShareBenefit" > 0 || num a "employerHousingValue" > 0 ||
     num a "companyCarListPrice" > 0
-  if flag a "employerPensionSpecialEligible" || insuredEarnings then 0
-  else pos (num a "employerPensionContribution")
+
+def employerPensionNonExempt (a : Json) : Int :=
+  -- DBG17(1), both2025/2026: "alle Einkünfte ... andere geldwerte Vorteile".
+  if flag a "employerPensionCurrentRemunerationConfirmed" then
+    pos (num a "employerPensionContribution") else 0
+
+def employerPensionFundingNotes (g : CanonGlobal) : List String :=
+  if g.entity != .household then [] else
+  ((arr (g.raw.getObjValD "household") "adults").zipIdx).filterMap fun (a, i) =>
+    if num a "employerPensionContribution" > 0 && !employerPensionHasEarnings a &&
+        !flag a "employerPensionSpecialEligible" &&
+        !flag a "employerPensionCurrentRemunerationConfirmed" then
+      some s!"Employer pension funding adult {i+1}: ordinary pension admissibility uncomputed under BVG1(2) at zero pre-funding AHV work earnings. Establish qualifying prior funding or actual received work remuneration under DBG17(1). This amount's income/payroll assessment remains uncomputed."
+    else none
 
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Mitarbeiterbeteiligungen",
@@ -490,7 +503,7 @@ def rules25 : List Rule := [
     statute := "DBG Art. 17 (1); Berufskostenverordnung Art. 5a (Privatanteil 0,9 % des Kaufpreises pro Monat, Arbeitsweg eingeschlossen)",
     taxable := fun a _ => bp (num a "companyCarListPrice") 1080, acts := [.add "wages" .income] },
   { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberleistung zur Vorsorge: aktuelle Vergütung",
-    statute := "BVG1(2),edition2025applicablethrough2026; DBG17(1)2025/2026: ordinarycurrent employer remuneration with no other insured earnings is assessed as work income; proved employerPensionSpecialEligible historical/maintained entitlement separate; positive-earnings plan eligibility not certified",
+    statute := "BVG1(2),edition2025applicablethrough2026; DBG17(1)2025/2026: actual received work remuneration confirmed by employerPensionCurrentRemunerationConfirmed assessed as work income; unqualified zero-earnings funding assessment uncomputed; genuine prior/special pension entitlement separate; complete plan admissibility not certified",
     taxable := fun a _ => employerPensionNonExempt a, acts := [.add "wages" .income] },
   -- DBG25/33(1)(a), StGZH31(1)(a),2025/2026: "Von den Einkünften"
   -- and "steuerbaren Vermögenserträge und weiterer 50 000 Franken".
@@ -527,8 +540,14 @@ end ChGlobal.HouseholdConcepts
 namespace ChGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
-def outer (d : DatedModel) : DatedModel := outerDated rules25 rules26 disp25 disp26 d
+def withPensionFundingNotes (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun args g => m.unsupported args g ++ employerPensionFundingNotes g }
+
+def pensionFundingDated (d : DatedModel) : DatedModel :=
+  { d with base := withPensionFundingNotes d.base, years := d.years.map withPensionFundingNotes }
+
+def dated (d : DatedModel) : DatedModel := pensionFundingDated (wrapDated rules25 rules26 disp25 disp26 d)
+def model (m : GlobalModel) : GlobalModel := withPensionFundingNotes (wrap rules25 disp25 m)
+def outer (d : DatedModel) : DatedModel := pensionFundingDated (outerDated rules25 rules26 disp25 disp26 d)
 
 end ChGlobal.HouseholdConcepts

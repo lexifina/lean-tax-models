@@ -40,23 +40,31 @@ def annual : Schedule :=
     (12 * 466468, 2750)]
 
 /-- The "parcela a deduzir" columns printed in XI and XII agree with the band schedules (checked at the printed
-thresholds; the annual parcela is 4 × XI + 8 × XII). -/
+thresholds; the annual form below uses the published annual parcelas). -/
 def parcela (rate lo ded : Int) (x : Int) : Int := rate * x - ded * BP
 /-- within one centavo (the printed parcelas are rounded to the centavo) -/
 def near (a b : Int) : Bool := (a - b).natAbs < BP.natAbs
 #guard near (tableXI.ticks 300000) (parcela 1500 0 38144 300000)
 #guard near (tableXII.ticks 300000) (parcela 1500 0 39416 300000)
 #guard near (tableXII.ticks 500000) (parcela 2750 0 90873 500000)
-/-- The annual table as the statute sums it: rate × base − the summed "parcela a deduzir" (4 × XI + 8 × XII),
-centavos → ticks. This is the tax used (the band form `annual` differs by a few centavos, see `annual_vs_parcela`). -/
+/-- Lei 11.482/2007 art. 1, parágrafo único: annual IRPF, centavos → ticks.
+Receita Federal's published table: "A partir do exercício 2026 (ano-calendário 2025)".
+URL: https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2025
+Held official page
+SHA-256 d52cfbdf9fdb529b67b466baa121aed8dc2d0b42d460d4a076ae8cbcabca56f5.
+Use the published annual parcelas; summing monthly parcelas already rounded to centavos differs.
+The 2026 annual parcelas in Y2026/PitLine.lean match that year's separate published table. -/
 def annualParcela (x : Int) : Int :=
   if x ≤ 2846720 then 0
   else if x ≤ 3391980 then 750 * x - (4 * 16944 + 8 * 18216) * BP
-  else if x ≤ 4501260 then 1500 * x - (4 * 38144 + 8 * 39416) * BP
-  else if x ≤ 5597616 then 2250 * x - (4 * 66277 + 8 * 67549) * BP
-  else 2750 * x - (4 * 89600 + 8 * 90873) * BP
-/-- The summed parcelas and the band sum differ by less than 7 centavos at sample points (each monthly parcela is
-rounded to the centavo; 12 roundings). -/
+  else if x ≤ 4501260 then 1500 * x - 467903 * BP -- art. 1: "15,0% R$ 4.679,03", calendar 2025.
+  else if x ≤ 5597616 then 2250 * x - 805497 * BP -- art. 1: "22,5% R$ 8.054,97", calendar 2025.
+  else 2750 * x - 1085378 * BP -- art. 1: "27,5% R$ 10.853,78", calendar 2025.
+-- Published rate-minus-parcela results at illustrative annual taxable bases, in centavos.
+#guard (Rule.mk .halfUp 1).ofTicks (annualParcela 4200000) == 162097
+#guard (Rule.mk .halfUp 1).ofTicks (annualParcela 5000000) == 319503
+#guard (Rule.mk .halfUp 1).ofTicks (annualParcela 6000000) == 564622
+/-- The published parcelas and the band sum differ by less than 7 centavos at sample points. -/
 def within (k a b : Int) : Bool := (a - b).natAbs < (k * BP).natAbs
 #guard [3000000, 4000000, 5000000, 6000000, 10000000, 30000000].all fun x => within 7 (annual.ticks x) (annualParcela x)
 

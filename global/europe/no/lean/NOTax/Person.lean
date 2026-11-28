@@ -51,6 +51,7 @@ structure PersonIn where
   netWealth : Int := 0
   /-- receives alderspensjon/AFP (sktl. § 16-1 (1) a-b) -/
   alderspensjon : Bool := false
+  chapter17ABenefit : Bool := false
   /-- married or registered cohabitant (§ 17-1 limit "for hver ektefelle") -/
   spouse : Bool := false
   deriving Repr, Inhabited
@@ -184,7 +185,7 @@ def sbTax (p : PersonIn) : Int :=
   if sbIncome p ≤ sbLimit p then 0
   else min (sbListed p) (Rule.unitDown.ofTicks (sbRate * (sbIncome p - sbLimit p))) + (ordinaryTax p - sbListed p)
 
-def sbApplies (p : PersonIn) : Bool := decide (0 < p.pension)
+def sbApplies (p : PersonIn) : Bool := p.chapter17ABenefit && decide (0 < p.pension) -- skatteloven § 17-1 (1): «pensjon eller overgangsstønad etter folketrygdloven kapittel 17 A»
 
 /-- Tax after § 16-1 and § 17-1 ("får skatten fastsatt etter den bestemmelsen som gir lavest skatt", § 16-1 (4)). -/
 def taxAfterPensionRules (p : PersonIn) : Int :=

@@ -229,6 +229,7 @@ def persons (c : Canon) : List PersonIn :=
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
       alderspensjon := (c.bool? apK).getD (decide (0 < a.pension) && decide (67 ≤ a.age)),
+      chapter17ABenefit := c.year < 2025 || (raw.getObjValAs? Bool "noQualifyingChapter17ABenefit").toOption.getD false,
       spouse := two && c.married }
   let a1 := mk c.adult1 0 i1 d1 b1 g1 r1 di1 p1 gf1 f1 "bsu1" "netWealth1" "alderspensjon1"
   match c.adult2? with
@@ -345,7 +346,7 @@ def out (oecd : Bool) (c : Canon) : Out :=
         else "statute")] ++ det
       ++ (if 0 < allowance then [Out.d "labourMarketAllowance" allowance] else []))
     -- Y2026
-    (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 uses pension as the eligibility proxy and supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; 2026 Oslo municipal and county components use the § 3-8 maximum-rate default; lower council-set rates are not a model input"] else [])
+    (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 requires noQualifyingChapter17ABenefit on the adult and uses supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; 2026 Oslo municipal and county components use the § 3-8 maximum-rate default; lower council-set rates are not a model input"] else [])
       ++ (if yq.isSome && c.year != 2026 then ["2022-2024: småbarnstillegg not modelled; "
         ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])
       ++ ["formuesskatt (wealth tax) not modelled",

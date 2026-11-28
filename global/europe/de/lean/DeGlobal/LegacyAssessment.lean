@@ -30,9 +30,9 @@ private def neutralOutside (record : Json) (keys : List String) : Bool :=
       value == toJson (0 : Int) || value == .bool false || value == .arr #[]
   | _ => false
 
-private def isolatedTermination (year : Int) (home : Json) : Json × Int :=
+private def isolatedTermination (year : Int) (args : List String) (home : Json) : Json × Int :=
   let unchanged := (home, 0)
-  if !(year == 2025 || year == 2026) || !neutralOutside home ["id", "year", "adults", "rentalIncome"] then unchanged else
+  if !(year == 2025 || year == 2026) || !neutralOutside home ["id", "year", "adults", "rentalIncome", "capitalGains"] then unchanged else
   match Cover.arr home "adults" with
   | [person] =>
     let payment := Cover.num person "terminationPayment"
@@ -42,6 +42,9 @@ private def isolatedTermination (year : Int) (home : Json) : Json × Int :=
     -- EStG §§19,24 Nr.1,9a,34(1): sole employee payment, employee allowance once, no payroll on compensation.
     let paid := Cover.setI person "deOrdinaryTerminationIncome" payment
     let eligible := Cover.flag person "terminationPaymentQualifiesForRelief" && !Cover.flag person "terminationPaymentNoRelief"
+    -- EStG §§19,24 Nr.1(a),32d(1),34(1): retain a separately taxed private gain in the ordinary assessment.
+    let gain := (_root_.parseHousehold home).capitalGains
+    if gain < 0 || (gain > 0 && (eligible || args.contains "--32d6" || Cover.num home "rentalIncome" != 0)) then unchanged else
     let allowance := if year == 2026 then (DeTax26.ypFor year).arbeitnehmerPausch else (DeTax.ypFor year).arbeitnehmerPausch
     (home.setObjVal! "adults" (.arr #[paid]), if eligible then 100 * max 0 (payment - allowance) else 0)
   | _ => unchanged
@@ -59,7 +62,7 @@ private def annualAssessment (args : List String) (j : Json) : Json :=
   let (j, net) := if opts.g || opts.gTariff then (j, 0) else
     match HouseholdConcepts.ordinarySeparateAssessment year effective j with
     | some (assessed, _) => (assessed, 0)
-    | none => isolatedTermination year j
+    | none => isolatedTermination year effective j
   if year == 2026 then DeTax26R.runHousehold { Y2026.opts26 opts with soleCompensationNetC := net } j
   else _root_.runHousehold { opts with soleCompensationNetC := net } j
 
