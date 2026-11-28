@@ -191,8 +191,7 @@ def declCalc2022 (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands 
       autonomous := auto, irs := oldFinal + auto }
   let excluded := decide (rb > eur 11620 * nSP)
   -- A partial joint credit does not identify each holder's credit. Zero and full caps are unambiguous.
-  -- art. 78-B: credit per SP is known when invoices cap each SP's deduction (pctOf rate × invoices ≥ cap)
-  let creditsKnown := decide (nSP <= 1 ∨ despGer = 0 ∨ pctOf despGeraisRate despGer >= limDespesasGerais * nSP)
+  let creditsKnown := decide (nSP <= 1 ∨ despGer = 0 ∨ despGer = limDespesasGerais * nSP) -- Lei 24-D/2022, art. 224(3)(c): “montante da dedução à coleta”, not the invoice amount.
   if !creditsKnown && !excluded then
     if oldFinal = 0 then old else
       { old with coleta68 := 0, solidarity := 0, deductions := 0, irs := auto, complete := false }

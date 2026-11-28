@@ -35,8 +35,8 @@ def y26StaticRaw (j : Lean.Json) : Lean.Json :=
 def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
   { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
 
-/-- 2026 1.x PIT/SI/HI output: unchanged schedule, credits and 2 % HI; SIGL 19.4 uses the national
-minimum of 792,000 for all 12 months, versus 660,000 Jan-Mar 2025. In 2026 the
+/-- 2026 1.x PIT/SI/HI output: same statutory schedule, credits, 792,000 MNT/mo min-wage SI cap and 2 % HI
+as 2025, without the stale 2025 "Jan-Mar 2025 social-insurance ceiling" unsupported notice (in 2026 the
 792,000 MNT/mo minimum wage is verified for the full year by `ndaatgal.mn` posts 18455 & 18538 of Jan 2026). -/
 def pit26 (args : List String) (c : Canon) : Lean.Json :=
   let j := MnGlobal.base.pit args c

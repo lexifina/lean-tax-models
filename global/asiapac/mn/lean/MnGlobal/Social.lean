@@ -139,7 +139,7 @@ def workSvcCharges (year : Nat) (g : CanonGlobal) : List Charge :=
     let forSvcWht := isum ((pIncs.filter fun i => i.kindStr == "services" && i.foreign).map (·.withheld))
     let w := (g.household.adults.getD p default).wages
     let ev := s!"adult {p + 1}"
-    let tiWage := pos (w - MnTax.employeeSocial w year) -- PIT 14.1; SIGL 18.1/19.4, monthly minimum in this rule year.
+    let tiWage := pos (w - MnTax.employeeSocial w)
     let net0 := if w > 0 then MnTax.netTaxAt tiWage else 0
     -- 1. Secondary domestic wages (SIGL 7.5.1: 8.5 % pension + HI 2 %, PIT 7.1.1 & 23.1)
     let empSiW := if domW > 0 then stackedEmpSi year 850 w domW else 0

@@ -65,15 +65,60 @@ ZDDD čl. 2: "Med premičnine se štejejo tudi vrednostni papirji in denar."
 Official FURS6th edition, November2024, fetched2026-11-28:
 https://www.fu.gov.si/fileadmin/Internet/Davki_in_druge_dajatve/Podrocja/Davek_na_dediscine_in_darila/Opis/Obdavcitev_z_davkom_na_dediscine_in_darila.docx
 Hash/version/conditions
-Explicit cash is a whole-property fact. This cash profile has one transfer,
-no prior donor gifts, and no mixed-property amounts; aggregation is uncomputed.
+Explicit cash is a whole-property fact. A singleton uses the existing profile;
+complete declared donor/recipient/windows use the cash grouping below.
 -/
 def explicitCashAt (g : CanonGlobal) (i : Nat) : Bool :=
   strField (((arrField g.raw "transfers").toList).getD i Lean.Json.null) "assetKind" == "cash"
 
+/- Slovenia national, 2025 and 2026.
+ZDDD čl. 5: "v obdobju dvanajstih mesecev od istega darovalca ...
+ ... vrednosti prejetih daril seštevajo"; "z dnem sprejema prvega darila".
+Čl. 2: "vrednostni papirji in denar"; čl. 5: "zniža za 5.000 evrov".
+FURS official guide, 6. izdaja, November 2024, sections 4, 6 and 10(c).
+URL/version/hash/conditions
+Country inputs donorId, person, siGift12MonthPeriod identify the donor,
+recipient, and statutory window beginning with the first gift. A true
+siGiftPeriodComplete confirms all gifts in that window are supplied;
+siGiftTaxPreviouslyPaid must explicitly be zero. Prior assessments/paid
+credits, omitted history, mixed property, and contradictory relationship
+facts are not computed. Only the first record books the whole cash group.
+-/
+def cashKey (g : CanonGlobal) (i : Nat) : Option (String × Int × String) :=
+  let r := ((arrField g.raw "transfers").toList).getD i Lean.Json.null
+  let donor := strField r "donorId"
+  let person := intField r "person" (-1)
+  let period := strField r "siGift12MonthPeriod"
+  if donor != "" && person >= 0 && period != "" then some (donor, person, period) else none
+
+def cashPeers (g : CanonGlobal) (i : Nat) : List ((Transfer × TransferX) × Nat) :=
+  (transfersX g).zipIdx.filter fun ((_, _), j) => cashKey g j == cashKey g i
+
+def cashGroupResolved (g : CanonGlobal) (i : Nat) : Bool :=
+  if (cashKey g i).isNone then false else
+  let first := g.transfers.getD i { kind := .gift, value := 0, relation := .unrelated }
+  (cashPeers g i).all fun ((t, x), j) =>
+    let r := ((arrField g.raw "transfers").toList).getD j Lean.Json.null
+    explicitCashAt g j && t.kind == .gift && t.prior.isEmpty &&
+    boolField r "siGiftPeriodComplete" false && intField r "siGiftTaxPreviouslyPaid" (-1) == 0 &&
+    t.relation == first.relation && t.recipientAge == first.recipientAge &&
+    decide (t.statutoryValue >= 0) && decide (x.realPropertyValue <= 0) &&
+    t.homeValue == 0 && t.businessValue == 0
+
+def cashGroupEarlier (g : CanonGlobal) (i : Nat) : Bool :=
+  (List.range i).any fun j => cashKey g j == cashKey g i
+
+def cashGroupTransfer (g : CanonGlobal) (t : Transfer) (i : Nat) : Transfer :=
+  let total := (cashPeers g i).foldl (fun acc item => acc + item.1.1.statutoryValue) 0
+  { t with value := total, assessed := total }
+
 def cashDetailsUnresolved (g : CanonGlobal) (t : Transfer) (x : TransferX) (i : Nat) : Bool :=
-  explicitCashAt g i && (g.transfers.length != 1 || !t.prior.isEmpty ||
-    decide (x.realPropertyValue > 0) || decide (t.homeValue > 0) || decide (t.businessValue > 0))
+  let r := ((arrField g.raw "transfers").toList).getD i Lean.Json.null
+  let declared := strField r "siGift12MonthPeriod" != "" ||
+    intField r "siGiftTaxPreviouslyPaid" (-1) >= 0
+  explicitCashAt g i && (((g.transfers.length != 1 || declared) && !cashGroupResolved g i) ||
+    !t.prior.isEmpty || decide (x.realPropertyValue > 0) ||
+    decide (t.homeValue > 0) || decide (t.businessValue > 0))
 
 def base (c : Cls) (t : Transfer) (x : TransferX) (cash : Bool := false) : Option Int :=
   if c.real then realPropertyPart t x
@@ -91,6 +136,9 @@ def chargeOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) (cash : Bool := 
 def charges (cs : List Cls) (g : CanonGlobal) : List Charge :=
   (transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c =>
     if c.rate.isSome && cashDetailsUnresolved g t x i then none
+    else if explicitCashAt g i && cashGroupResolved g i then
+      if cashGroupEarlier g i then none
+      else chargeOf c (cashGroupTransfer g t i) x i true  -- ZDDD čl. 5: one reduction per donor/window.
     else chargeOf c t x i (explicitCashAt g i)
 
 def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) (cash : Bool := false) : Option String :=

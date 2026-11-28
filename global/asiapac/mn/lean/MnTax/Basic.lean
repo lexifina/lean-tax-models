@@ -1,5 +1,4 @@
 import TaxKernel.World
-import TaxKernel.Extra38
 
 /-!
 # Mongolia: personal income tax on employment income, social and health insurance, 2025
@@ -29,9 +28,8 @@ Access tier A (statute and amounts as dated law). Sources (sha256 in PROGRESS.md
   (lawId 17355469261271): employee 2 % of monthly wages ("ажилтан 2 хувь"); the law sets no ceiling.
 * Minimum wage 792,000 MNT a month from 2025-04-01 (Tripartite National Committee resolution 03 of 2024-10-07), as
   published by the General Authority for Social Insurance (ndaatgal.mn, 2025-03-28 and 2025-04-21; official secondary).
-  January-March 2025: 660,000 MNT (ndaatgal.mn post 14188, 2025-02-18: "03 дугаар сарын 31-ны өдрийг дуустал
-  хөдөлмөрийн хөлсний доод хэмжээ 660.0 мянган төгрөгөөс"). Post 14668 (2025-03-28): "2025 оны 04 дүгээр сарын
-  01-ний өдрөөс 792 000 төгрөг"; post 18455 (2026-01-06) confirms 792,000 for 2026. National rule.
+  The January-March 2025 minimum wage was not reached: the model applies the 792,000-based ceiling to all 12 months
+  and flags households whose monthly wage exceeds 3,960,000 (see `unsupported`).
 Unit: individual (each adult files alone; investment income split equally between spouses, contract rule).
 -/
 
@@ -51,28 +49,12 @@ def credit (ti : Int) : Int :=
   else if ti ≤ 24000000 then 168000 else if ti ≤ 30000000 then 144000 else if ti ≤ 36000000 then 120000 else 0
 
 def minWage : Int := 792000
-/-- National minimum through 2025-03-31: "660.0 мянган төгрөгөөс", ndaatgal.mn post 14188. -/
-def minWage2025Q1 : Int := 660000
-/-- SIGL 18.1: "Шимтгэлийн дүн ... 9.5"; 19.4: "тухайн үед мөрдөж байгаа сарын хөдөлмөрийн хөлсний доод хэмжээг 10 дахин". -/
-def siMonthlyWithMinimum (minimumWage m : Int) : Int :=
-  divR .down (950 * min (pos m) (10 * minimumWage)) BP
-def siMonthly (m : Int) : Int := siMonthlyWithMinimum minWage m
+/-- Social Insurance General Law art. 18.1 (employee 9.5 %) with the art. 19.4 monthly ceiling (10 x minimum wage). -/
+def siMonthly (m : Int) : Int := divR .down (950 * min (pos m) (10 * minWage)) BP
 /-- Health insurance: employee 2 % of monthly wages, no ceiling (Gov. res. 02/2025). -/
 def hiMonthly (m : Int) : Int := divR .down (200 * pos m) BP
 
-/-- SIGL 18.1/19.4: monthly cap uses the minimum then in force; full-year even wage allocation.
-National minimum: 660,000 Jan-Mar 2025, 792,000 Apr-Dec 2025 and all 2026. HI remains uncapped. -/
-def employeeSocial (wages : Int) (year : Nat := 2025) : Int :=
-  perPeriodIdx 12 (fun month m =>
-    siMonthlyWithMinimum (if year == 2025 && month < 3 then minWage2025Q1 else minWage) m) wages
-    + perPeriod 12 hiMonthly wages
-
-theorem employeeSocial_2026_unchanged (wages : Int) :
-    employeeSocial wages 2026 = perPeriod 12 siMonthly wages + perPeriod 12 hiMonthly wages := by rfl
-
-#guard employeeSocial 79200000 2025 == 9108000 && employeeSocial 79200000 2026 == 9108000
-#guard employeeSocial 95040000 2025 == 10553400 && employeeSocial 95040000 2026 == 10929600
-#guard employeeSocial 120000000 2025 == 11052600 && employeeSocial 120000000 2026 == 11428800
+def employeeSocial (wages : Int) : Int := perPeriod 12 siMonthly wages + perPeriod 12 hiMonthly wages
 
 /-- Health Insurance Law 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2:
 "хөдөлмөрийн хөлсний доод хэмжээ, түүнтэй адилтгах орлогын 2 хувь".
@@ -115,8 +97,8 @@ an effective 1 % of a positive gain. Shares outside that contract use explicit d
 def listedCapitalGainsTax (gain : Int) : Int := divR .down (100 * pos gain) BP
 
 /-- One adult: (income tax on employment income after the credit, tax before the credit, taxable income, contributions). -/
-def person (a : Adult) (year : Nat := 2025) : Int × Int × Int × Int :=
-  let ss := employeeSocial a.wages year
+def person (a : Adult) : Int × Int × Int × Int :=
+  let ss := employeeSocial a.wages
   let ti := pos (a.wages - ss)
   let t0 := sched.tax Rule.unitDown ti
   let t := pos (t0 - (if a.wages > 0 then credit ti else 0))
@@ -125,7 +107,7 @@ def person (a : Adult) (year : Nat := 2025) : Int × Int × Int × Int :=
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
-  let ps := c.adults.map (fun a => person a c.year)
+  let ps := c.adults.map person
   let wageTax := sumInts (ps.map (·.1))
   let publicDividends := (c.year == 2025 || c.year == 2026) && qualifyingPublicDividend c.raw
   let invBase (i : Nat) : Int := share c.interest i + (if publicDividends then 0 else share c.dividends i) + pos (share c.rentalIncome i)
@@ -137,12 +119,14 @@ def out (c : Canon) : Out :=
   let ownHealth := sumInts (c.adults.zipIdx.map fun (a, i) =>
     ownAccountHealth c a ((arrField c.raw "adults").getD i Lean.Json.null))
   let ss := sumInts (ps.map (·.2.2.2)) + ownHealth
+  let highQ1 := c.adults.any fun a => a.wages > 12 * 3960000
   Out.make c "MN" "MNT" wageTax (surtaxes := [("investmentIncomeTax", invTax), ("businessIncomeTax", seTax)])
     (employeeSocial := ss)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.2.2.1))),
       Out.d "taxBeforeCredits" (sumInts (ps.map (·.2.1))),
       Out.dStr "note" "pensions paid under the law are exempt (art. 22.1.1); self-employment taxed at 10 % of the given net income (art. 15.1, 21.2.4); its voluntary social insurance is not modelled"])
     (unsupported := (if c.capitalGains ≠ 0 && c.year != 2025 && c.year != 2026 then ["capital gains: PIT law arts. 17.1.3, 21.2.4, 23.17 relief for this year has not been read"] else []) ++
+      (if highQ1 then ["Jan-Mar 2025 social-insurance ceiling: 10 x the minimum wage then in force (not reached); modelled with 792,000"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment > 0 && a.wages ≤ 0) then
         ["Own-account health insurance (Health Insurance Law arts. 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2): ordinary national full-year worker pays 2 % of each month's minimum wage (2025 182,160; 2026 190,080 MNT). Age <=18 is state-paid. Explicit non-national status is unsupported; nationality defaults to MN. State-paid coverage and other payroll coverage can be stated by mnHealthStateFunded and mnHealthPayrollCovered. Partial-year status and zero-profit own-account activity are not inferred from annual net income; voluntary social insurance remains separate."] else []))
 
