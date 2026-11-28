@@ -112,9 +112,10 @@ SHA256 861063f57916d1c614d78cc83374e74546610d641caa40a533a71cef2511fda1, page 17
 सो रकममा श्रमिकको आधारभूत पारिश्रमिकको २० प्रतिशत रकम थप गरी कुल ३१ प्रतिशत रकम
 कोषमा जम्मा गर्नेछन्". The employee rate is 11 percent of basic remuneration, never
 an inferred share of gross remuneration. npSSF declares participation; npBasicSalary1/2
-give each earner's annual basic remuneration. When that field is absent, the household
-input convention treats stated wages of an SSF member as wholly basic remuneration.
-This convention changes the represented facts, not the statutory contribution base.
+give each earner's annual basic remuneration. Otherwise npBasicShare states the
+basic-remuneration share of wages as an exact decimal, bounded between zero and one.
+Without either field, stated wages of an SSF member denote wholly basic remuneration.
+These input facts do not change the statutory contribution base.
 The current wording is verified for 2026; pre-amendment 2025 wording remains unread.
 The existing employee rate is retained for both keys; only missing-base handling changes.
 Only employee contributions are added to the existing s.63/r.21 retirement deduction;
@@ -123,7 +124,14 @@ def ssfEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
   if (c.bool? "npSSF").getD false && a.wages > 0 then
     match c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2") with
     | some basic => divR .down (1100 * min (pos basic) (pos a.wages)) BP
-    | none => divR .down (1100 * pos a.wages) BP -- Procedure 2075 s.25: 11 % of basic remuneration; wages denote basic pay here.
+    | none =>
+      match c.raw.getObjVal? "npBasicShare" with
+      | .ok (.num share) =>
+        let den : Int := (10 : Int) ^ share.exponent
+        let num := min den (pos share.mantissa)
+        -- Procedure 2075 s.25: "आधारभूत पारिश्रमिकबाट ११ प्रतिशत"; share states the basic-pay fraction.
+        divR .down (1100 * pos a.wages * num) (BP * den)
+      | _ => divR .down (1100 * pos a.wages) BP -- Procedure 2075 s.25: stated wages denote basic pay.
   else 0
 
 def compute (c : Canon) : Out :=
@@ -162,10 +170,10 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" ti, Out.dStr "unit" (if useCouple then "couple (s. 50 election)" else "individual")])
     (unsupported := (if c.rentalIncome ≠ 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on non-business taxable assets (para 1 (4): 5 %/7.5 %/10 % by asset and holding) not modelled"] else []) ++
-      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of basic remuneration when npSSF is true; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise stated wages denote basic remuneration; pensionContributions is additional approved retirement contributions"] ++
+      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of basic remuneration when npSSF is true; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise npBasicShare specifies the basic fraction of wages, defaulting to one; pensionContributions is additional approved retirement contributions"] ++
       -- Act 2074 s.2(छ) and Procedure 2075 s.25 retain basic remuneration as the base.
-      -- Household convention: absent explicit basic salary, a member's stated wages are all basic remuneration.
-      (if ssf && (c.adults.zipIdx.any fun (a, i) =>
+      -- Household convention applies only when neither basic salary nor a basic share is stated.
+      (if ssf && (match c.raw.getObjVal? "npBasicShare" with | .ok (.num _) => false | _ => true) && (c.adults.zipIdx.any fun (a, i) =>
             a.wages > 0 && (c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2")).isNone)
        then ["SSF input convention: without npBasicSalary1/npBasicSalary2, stated wages of an enrolled earner are treated as wholly basic remuneration"]
        else []))
