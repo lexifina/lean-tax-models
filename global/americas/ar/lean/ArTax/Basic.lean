@@ -101,9 +101,48 @@ def wageContrib (wages : Int) (w5 : Bool) : Int :=
   let w := wages * 100
   if w5 then divR .halfUp (contribRate * sipaBaseTwelfths w) (12 * BP) else divR .halfUp (contribRate * w) BP
 
-def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false) : Int × Int × Int :=
+/- National level, 2025 and 2026: Ley24.241 arts2(d)(1.1),3(a)(2),10/11.
+Official consolidated copy held2026-11-27 (no separate consolidation date supplied):
+https://www.argentina.gob.ar/normativa/nacional/ley-24241-639/actualizacion
+
+SHA256 a7273aa5b4ddcdc6619cf475bf1de7b6109187e017a086491f8801c884f2a455.
+Art2(d): "No se incluirán obligatoriamente en el inciso a)";
+1.1: "Los socios de sociedades de cualquier tipo cuya participación en el capital sea
+igual o superior al porcentual que resulte de dividir el número cien (100) por el número
+total de socios". Ownership is expressed in basis points (100%=10000), hence share*count>=10000.
+Art3(a)(2): "La incorporación al SIJP es voluntaria" for those excluded partners;
+"personas mayores de dieciocho (18) años de edad". Age/threshold: modelled.
+Adult arPartnerWages declares wages included in wages from that same covered national
+company; arPayerOwnershipBp/arPayerPartnerCount declare its ownership and total partners.
+arNoVoluntaryDependentSipa=true declares no voluntary dependent affiliation (input facts).
+Unknown facts retain the ordinary treatment. Only the personal dependent pension is
+removed. Employer subsystem allocation, independent-category contributions and composer
+propagation of these facts remain separate; other personal subsystems retain their existing
+base/rates. Both years use the non-indexed statutory exclusion and art11 personal11%.
+-/
+def excludedPartnerWages (c : Canon) (i : Nat) : Int :=
+  let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let a := rawAdults.getD i Lean.Json.null
+  let ad := c.adults.getD i default
+  let count := (a.getObjValAs? Int "arPayerPartnerCount").toOption.getD 0
+  let share := (a.getObjValAs? Int "arPayerOwnershipBp").toOption.getD (-1)
+  if ad.age < 18 || count <= 0 || share < 0 || share > 10000 || share * count < 10000 ||
+      !(a.getObjValAs? Bool "arNoVoluntaryDependentSipa").toOption.getD false then 0 else
+  min (pos ad.wages) (pos ((a.getObjValAs? Int "arPartnerWages").toOption.getD 0))
+
+/-- Ley24.241 arts2(d)(1.1),3(a)(2),11: "once por ciento (11 %)" personal pension
+is retained only on wages outside the declared excluded payer. Existing non-pension
+rates/base and centavo rounding are preserved; no employer/independent exemption follows. -/
+def wageContribWithPartner (wages excludedSipaWages : Int) (w5 : Bool) : Int :=
+  if excludedSipaWages <= 0 then wageContrib wages w5 else
+  let base := fun w => if w5 then sipaBaseTwelfths (w * 100) else 12 * pos w * 100
+  let other := pos (wages - min (pos wages) (pos excludedSipaWages))
+  divR .halfUp ((contribRate - 1100) * base wages + 1100 * base other) (12 * BP)
+
+def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false)
+    (excludedSipaWages : Int := 0) : Int × Int × Int :=
   let w := wages * 100
-  let contrib := wageContrib wages w5
+  let contrib := wageContribWithPartner wages excludedSipaWages w5
   let net := w - contrib + self * 100 + rental * 100
   let famB := (if married then conyuge else 0) + hijo * kids
   -- art. 30 (c) 2: the special deduction is 'hasta una suma equivalente' to 3.8 x (a) 'cuando se trate de ganancias
@@ -121,10 +160,10 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   -- LIG art. 30 (b): test net earnings after deductible mandatory wage contributions.
   let spouseLow (j : Nat) : Bool := match c.adults[j]? with
-    | some a => c.married && (a.wages + a.selfEmployment) * 100 - wageContrib a.wages w5 ≤ mni
+    | some a => c.married && (a.wages + a.selfEmployment) * 100 - wageContribWithPartner a.wages (excludedPartnerWages c j) w5 ≤ mni
     | none => false
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    personTax a.wages a.selfEmployment (share c.rentalIncome i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5
+    personTax a.wages a.selfEmployment (share c.rentalIncome i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5 (excludedPartnerWages c i)
   let toP (x : Int) := divR .halfUp x 100
   Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP (sumInts (rs.map (·.2.2))))
     (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))])

@@ -314,6 +314,16 @@ def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int
       let last := if wages > 12 * y2022a.minijobMonat &&
         wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av, erAv := first.erAv } else last
       Sv.mix first last 9
+  else if yr == 2023 && month ≥ 7 && month ≤ 12 then
+    -- PUEG Art.1 Nr.20(b),(d), Nr.23 and Art.10(1), effective 01.07.2023:
+    -- SGB XI §§55(1),(3),58(1),59a; ordinary shares outside Saxony.
+    -- BMG PUEG rate table; sources/conditions: owndeb/pv2023-period-law.json.
+    let P := { y2023 with
+      pvFull100 := 34000 -- §55(1): "bundeseinheitlich 3,4 Prozent"
+      pvEmp100 := 17000 -- §58(1); BMG: "AN-Anteil: 1,7 %"
+      pvKl100 := 6000   -- §55(3): "0,6 Beitragssatzpunkten"
+      pvAb100 := 2500 } -- §55(3): "0,25 Beitragssatzpunkten", second through fifth child
+    svPersonP P age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
   else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
 
 end DeTax
