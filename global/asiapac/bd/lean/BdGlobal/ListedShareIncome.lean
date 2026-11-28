@@ -21,9 +21,12 @@ only this capital-income head, included once and no previous exemption.
 Ordinary liability is verified separately from special minimum/final/source
 tax rules. A matching declared annual amount at or below Tk5000000 is removed
 from capitalGains before existing personal-income computation. Other income
-and its tax remain. Above-limit, fund-unit, multiple-owner, mixed, incomplete
-or special cases retain their arithmetic. This does not decide the excess
-mechanism, apply a new capital-gain rate, or compute a capital-loss balance.
+and its tax remain. The recipient-record branch also represents one or two
+actual resident owners: annual net gains and express security/role facts are
+recorded per owner, all capital income reconciled, and the limit tested per owner.
+Above-limit, fund-unit, mixed, incomplete or special cases retain their arithmetic.
+This does not decide the excess mechanism, apply a new capital-gain rate, or
+compute a capital-loss balance.
 -/
 namespace BdGlobal.ListedShareIncome
 open TaxKernel TaxKernel.Global Lean
@@ -34,7 +37,32 @@ def facts : List String :=
    "bdListedGainAnnualAggregateVerified", "bdListedGainOnlyCapitalIncomeVerified",
    "bdListedGainIncludedInCapitalGains", "bdListedGainNoPriorExemption",
    "bdListedGainOrdinaryLiabilityVerified"]
+/-- SixthScheduleI(36): "কোনো স্বাভাবিক ব্যক্তি কর্তৃক গৃহীত অনধিক ৫০ (পঞ্চাশ) লক্ষ".
+The Tk5000000 limit applies to each recipient in both2025/2026. These records
+state annual net listed-company share gains included once in capitalGains;
+all capital income must be represented, all recipient totals within the limit.
+Actual role facts are required; absent role fields do not establish eligibility.
+Sources/conditions: owners/BD/SOURCE_LISTED_RECIPIENTS_20261128.md. -/
+def recipientExcludedAmount (c : Canon) : Int :=
+  let rs := (arrField c.raw "bdListedShareGains").toList
+  let valid := fun r =>
+    let person := intField r "person" (-1)
+    person >= 0 && person < Int.ofNat c.adults.length &&
+    intField r "annualNetGain" (-1) >= 0 &&
+    boolField r "resident" false && boolField r "listedCompanyShares" false &&
+    !boolField r "sponsor" true && !boolField r "director" true &&
+    !boolField r "placement" true
+  let total := isum (rs.map fun r => intField r "annualNetGain" (-1))
+  let withinLimit := (List.range c.adults.length).all fun i =>
+    isum ((rs.filter fun r => intField r "person" (-1) == Int.ofNat i).map
+      fun r => intField r "annualNetGain" (-1)) <= 5000000
+  if [2025,2026].contains c.year && !rs.isEmpty &&
+      c.adults.length > 0 && c.adults.length <= 2 &&
+      rs.all valid && total > 0 && total == c.capitalGains && withinLimit then total else 0
+
 def excludedAmount (c : Canon) : Int :=
+  let recipients := recipientExcludedAmount c
+  if BdGlobal.HouseholdConcepts.has c.raw "bdListedShareGains" then recipients else
   let declared := intField c.raw "bdListedGainAnnualAmount" (-1)
   -- SixthScheduleI(36) tests the gain recipient, not household adult count.
   -- The verified annual amount remains that recipient's entire capital-income field.
@@ -59,7 +87,10 @@ def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous => f.run args (adjustGlobal g) previous }
 def diagnostics (g : CanonGlobal) : List String :=
   let c := g.household
-  if ![2025, 2026].contains c.year || c.capitalGains == 0 ||
+  if BdGlobal.HouseholdConcepts.has c.raw "bdListedShareGains" then
+    if recipientExcludedAmount c > 0 then [] else
+    ["BD SixthScheduleI(36): recipient records require all capital income to reconcile to identified residents' annual net listed-company share gains, explicit sponsor/director/placement exclusions and each recipient within50lakh. Mixed, incomplete, inconsistent or above-limit records require separate treatment."]
+  else if ![2025, 2026].contains c.year || c.capitalGains == 0 ||
       !(facts.any (fun k => boolField c.raw k false)) then [] else
   ["BD SixthScheduleI(36): only a fully verified recipient's ordinary listed-company share gain, within the declared annual limit and included once in capitalGains, receives this exclusion. Other income retains its tax. Above-limit, funds, multiple-owner or mixed capital income, special source-tax liability and incomplete facts require separate treatment."]
 def marker : Family :=

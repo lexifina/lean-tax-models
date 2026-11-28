@@ -191,11 +191,46 @@ def p16esDated (g : CanonGlobal) : List (Transfer × String) :=
 /-- p17: a group III transfer without an ISO "date": the art. 25 bonificación turns on it (25 % to 30.6.2025, 50 % from 1.7.2025), so it is not charged (incomplete) -/
 def p17esUndated (t : Transfer) (d : String) : Bool := grupo t == 3 && (isoYmd? d).isNone
 
+private def madridCashPairDue? (g : CanonGlobal) : Option (Nat × Int) := do
+  guard (g.entity == .household && (g.year == 2025 || g.year == 2026) && boolField g.raw "esGiftOrdinaryUnreduced")
+  let regions := [strField g.raw "region", strField g.household.raw "region"]
+  guard (regions.any (· != "") && regions.all (fun region => ["", "Madrid", "Comunidad de Madrid"].contains region))
+  let wealth ← (g.raw.getObjValAs? Int "esGiftRecipientWealth").toOption
+  guard (0 ≤ wealth && wealth ≤ 403000) -- DLeg Madrid 1/2010 art. 24: «De 0 a 403.000», grupo IV «2,00».
+  let [left, right] := g.transfers | none
+  let [leftRaw, rightRaw] := (arrField g.raw "transfers").toList | none
+  let ordinary := fun (gift : Transfer) (record : Lean.Json) =>
+    gift.kind == .gift && strField record "assetKind" == "cash" && strField record "relation" == "unrelated" &&
+    (record.getObjValAs? Int "value").toOption == some gift.value && gift.value > 1000 &&
+    gift.statutoryValue == gift.value && gift.homeValue == 0 && gift.businessValue == 0 &&
+    (record.getObjValAs? Nat "person").toOption == some gift.person
+  guard (ordinary left leftRaw && ordinary right rightRaw && left.person == right.person)
+  let adult ← (arrField g.household.raw "adults")[left.person]?
+  guard ((adult.getObjValAs? Bool "taxResident").toOption == some true)
+  let dayInYear := fun (record : Lean.Json) => do
+    let (year, month, day) ← isoYmd? (strField record "date")
+    guard (year == g.year)
+    return month * 32 + day
+  let leftDay ← dayInYear leftRaw
+  let rightDay ← dayInYear rightRaw
+  guard (leftDay != rightDay)
+  let (previous, previousRaw, current, currentRaw, index) := if leftDay < rightDay then
+    (left, leftRaw, right, rightRaw, 1) else (right, rightRaw, left, leftRaw, 0)
+  guard ((previousRaw.getObjVal? "prior").isOk == false || (previousRaw.getObjValAs? (Array Lean.Json) "prior").toOption == some #[])
+  let [prior] := (arrField currentRaw "prior").toList | none
+  guard ((prior.getObjValAs? Int "value").toOption == some previous.value &&
+    (prior.getObjValAs? Nat "yearsBefore").toOption == some 0) -- LISD art. 30.1: `prior` declares an earlier gift from the same donor; matching values alone do not.
+  let totalBase := isdBase previous + isdBase current -- LISD art. 30.3: «la suma de las bases liquidables».
+  let due := divR .down (isdGrossTicks totalBase * coef current * isdBase current) (100 * BP * BP * totalBase) -- LISD art. 30.1: apply the aggregate average only «a la base liquidable de la actual adquisición».
+  return (index, due)
+
 def isdMadridCharges (g : CanonGlobal) : List Charge :=
+  let pair := madridCashPairDue? g
   (((p16esDated g).filter (fun (t, _) => t.relation != .charity)).zipIdx.filter (fun ((t, d), _) => !p17esUndated t d)).map fun ((t, d), i) =>
+    let current := pair.filter (fun result => result.1 == i)
     charge .estate (if t.kind == .inheritance then "Impuesto sobre Sucesiones" else "Impuesto sobre Donaciones") t.statutoryValue
-      (fun _ => isdBase t) (fun _ => isdDueOn t d) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "Ley 29/1987 arts. 20-22; DLeg Madrid 1/2010 arts. 21, 23, 24, 25")
+      (fun _ => isdBase t) (fun _ => (current.map Prod.snd).getD (isdDueOn t d)) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := if current.isSome then "Ley 29/1987 art. 30.1 y 30.3; DLeg Madrid 1/2010 arts. 23-24: tipo medio de las adquisiciones acumuladas" else "Ley 29/1987 arts. 20-22; DLeg Madrid 1/2010 arts. 21, 23, 24, 25")
 
 /-! ## Qualified 2025 Catalonia gifts
 DLeg1/2024 arts631-2,633-1/2/3 (classes, ordinary/reduced scales, wealth coefficients),
@@ -333,7 +368,7 @@ def notes : List String :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.assets.isEmpty then ["IP/ITSGF2025/2026: the income limit requires wealthIncomeTaxBase/wealthIncomeTaxQuota and all income-producing assets (listedShares or wealthCapAllIncomeProducing=true); missing facts yield uncapped amounts; joint-filing proration, non-income-producing asset exclusions, foreign credits and exempt business holdings not modelled; pensionFund represents qualifying exempt plan rights; assets must supply statutory valuations and attributable debts; other years retain prior wealth computation"] else [])
-  ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); accumulation of gifts (LISD art. 30) and the business and home reductions (Madrid art. 21-22) not applied; other relatives taken in Grupo IV"] else [])
+  ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if (madridCashPairDue? g).isSome then [] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); gift accumulation not applied. For two ordinary same-year Madrid cash gifts, the later transfer's prior must identify the same-donor history; common relation, value or recipient alone does not establish it (LISD art. 30). Business and home reductions (Madrid arts. 21-22) not applied; other relatives taken in Grupo IV"] else [])
   ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
   ++ (if nonMadridIsdUnsupported g then ["4300 ISD (Ley 29/1987; Codi tributari de Catalunya DLeg 1/2024 llibre sisè): non-Madrid regional succession/gift rules outside the qualified 2025 Catalonia gift profile are not modelled (incomplete); DLeg Madrid 1/2010 is not applied"] else [])
 

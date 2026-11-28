@@ -33,6 +33,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "UU PPh art. 17 (1) (b) 22 %, art. 31E (A) and Pasal 26 (1) 20 % (B) unamended in 2026; PMK 112/2025 only sets treaty procedure; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
   | "1100 PPh on non-exempt gift receipts" =>
     .same "UU PPh Pasal 4(1), 4(3)(a)(2) as amended by UU 7/2021: ordinary unrelated single-adult gifts are income; 2026 plan cites PP 20/2026 recital and DJP catalogue for no amendment (B); PMK 114/2025 recipient details unread"
+  | "1100 ordinary net asset gain" =>
+    .same "UU PPh Pasal 4(1)(d), 17(1)(a) as amended by UU 7/2021; 2026 unchanged under PP 20/2026 recital and DJP regulation catalogue: ordinary net disposal gains remain in the scale when no typed final-tax disposal is given"
   | "1100 capital income (final/schedular)" =>
     .same "no PP or PMK on the final PPh for interest and dividends; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
   | "1100 PPh final penjualan saham di bursa (0.1 %)" =>

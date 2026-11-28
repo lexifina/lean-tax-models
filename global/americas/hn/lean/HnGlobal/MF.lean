@@ -103,7 +103,8 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m],
+  { m with
+    families := m.families ++ [family m],
     unsupported := fun args g => m.unsupported args g ++
       (if !g.companyOnly && interestAmount g > 0 then
         ["1100 household interest: treatment unpriced under Decreto 110-93 arts. 9-12, Ley de Simplificación de la Administración Tributaria. Covered instrument, authorised institution, annual average savings balances and the current art. 12 are not established; a gross 10% charge is not reported as final."]

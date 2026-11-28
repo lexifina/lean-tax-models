@@ -1,4 +1,5 @@
 import PgGlobal.Model
+import PgGlobal.TreatyCa
 
 /-!
 # Papua New Guinea 2026: company income tax and the non-resident tax (1200)
@@ -88,14 +89,14 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit26.citCharge (companyForCit26 g) (citStatute26 ++ thinCapCitation g)]
-       ++ PgGlobal.TreatyAu.charges wht26 g }]
+       ++ PgGlobal.TreatyCa.charges wht26 g }]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if (g.company.interestExpense > 0 || intField (thinCapJson g) "pgDeductibleInterest" > 0) && !thinCapReady g then
     ["ITA 2025 s.77: interest restriction needs confirmed foreign-control or PNG PE scope, non-financial-institution status, business-month debt/equity totals and gross deductible interest; net expense and related-party debt alone do not establish these facts"]
    else []) ++
-  ["ITA 2025: royalties to associates (30 %), insurance premiums (3 %), entertainment fees (10 %), annuities and natural resource amounts (15 %) paid to non-residents, the 15 % branch profits tax on PE remittances, non-resident company and resource project rates not modelled"] ++ PgGlobal.TreatyAu.notes g
+  ["ITA 2025: royalties to associates (30 %), insurance premiums (3 %), entertainment fees (10 %), annuities and natural resource amounts (15 %) paid to non-residents, the 15 % branch profits tax on PE remittances, non-resident company and resource project rates not modelled"] ++ (PgGlobal.TreatyAu.notes g ++ PgGlobal.TreatyCa.notes g)
 
 #guard cit26.citTax { profit := 1000000 } == 300000
 #guard cit.citTax { profit := 1000000 } == 300000

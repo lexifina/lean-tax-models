@@ -124,7 +124,7 @@ def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
   let c := routeForeignAggs g (routeIncomes g)
   let nAdults := c.adults.length
   if nAdults == 0 then [] else
-  let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
+  let rawIncs := c.adults.map ZmTax.adultAssessableIncome -- ITA s. 30 (1), 2025/2026: same-source loss restriction
   let (tis, _) := ZmTax.applyCharitable (pos c.charitable) rawIncs
   let idxOf (p : Nat) : Nat := if p < nAdults then p else 0
   let domDivOf (idx : Nat) : Int :=

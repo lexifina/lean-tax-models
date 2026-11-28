@@ -75,6 +75,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
   ++ unemploymentCalendarWagesNotes g
+  ++ foreignPensionCoverageNotes g
 
 -- 50 000 of wages: TyEL 8 550 (2025: 8 690), health 955 (935), unemployment 155 (100)
 #guard c0_26.amount 50000 == 8550

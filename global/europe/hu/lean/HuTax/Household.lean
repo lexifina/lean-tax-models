@@ -6,7 +6,7 @@ import HuTax.Model
 Canonical fields (`cmp/shared/CONTRACT.md`) and Hungary-only optional fields:
 * per adult: `huBirthMonth` (1-12, default 7: the month of the 25th birthday for an adult aged 25 in 2025),
   `huMother4` (§ 29/D), `huMother3` (2025. évi XV. tv., from October), `huQ4` (qualifying income earned after
-  30 September), `huU30Months` (§ 29/G months), `huDisabled` (§ 29/E), `huPensioner` (default: a pension at the old-age pension age of 65, Tny. § 18: an own-right old-age pensioner, Tbj. § 6 (1)),
+  30 September), `huU30Months` (§ 29/G months), `huDisabled` (§ 29/E), `huPensioner` (default: `retired=true` with a pension at age 65 or older; explicit flag states own-right status, Tbj. §§ 4 (11), 6 (1)),
   Explicit `huPensioner=true` asserts own-right supplemental status throughout claimed KATA months; inferred pensioner status does not assert that duration.
   `huSkilled` (guaranteed-minimum-wage bases), `huRegime` ("atalany" default, "ordinary" when `selfEmployment` is booked withdrawal, or "kata"),
   `huSelfRevenue` (flat-rate gross receipts; ignored under explicit ordinary treatment),
@@ -92,7 +92,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     mother4 := boolField j "huMother4", mother3 := boolField j "huMother3",
     q4 := intField j "huQ4" (-1), u30Months := natField j "huU30Months" 0,
     youthIncome := intField j "huYouthIncome" (-1), u30Income := intField j "huU30Income" (-1),
-    pensioner := boolField j "huPensioner" (a.pension > 0 && 65 ≤ a.age),
+    -- Tbj. § 4 (11): "saját jogú nyugdíjas személy"; age and pension alone do not state that status.
+    pensioner := boolField j "huPensioner" (boolField j "retired" false && a.pension > 0 && 65 ≤ a.age),
     -- Kata tv. § 2 point 2(b), Tbj. § 4 points 11,17 and Tny. § 18 (1) g): annual retired status after age 65 with pension asserts supplemental activity unless huPensioner is explicit.
     kataSupplemental := boolField j "huPensioner" (boolField j "retired" false && a.pension > 0 && 65 ≤ a.age),
     kata, kataRevenue := if kata then (if rev ≥ 0 then rev else a.selfEmployment) else 0,

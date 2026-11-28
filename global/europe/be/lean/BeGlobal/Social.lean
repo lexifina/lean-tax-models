@@ -140,6 +140,33 @@ def highBaseCeilingQ3 (g : CanonGlobal) : Bool :=
   (g.raw.getObjValAs? Bool "beHighWageCoreCeilingQ3Confirmed").toOption.getD false &&
   (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
 
+/-- L29June1981art38§1 al2-4, LP18July2025art81, RD6October2025arts1/2/4.
+Separate calendar profile: one ordinary nonmanual category1 worker/employer,
+four complete equal-pay quarters, all wages CR1/CR61 for those services,
+no other pay codes/occupations, targeted reductions, athlete exception or
+judicial withdrawal. Facts are certified, not inferred from wage magnitude. -/
+def highBaseCeilingCalendar (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+  g.household.adults.length == 1 &&
+  (g.raw.getObjValAs? Bool "beHighWageCoreCeilingCalendarConfirmed").toOption.getD false &&
+  (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false &&
+  !((g.raw.getObjValAs? Bool "beHighWageCoreCeilingQ3Confirmed").toOption.getD false)
+
+/-- ONSS2026/3 official dated publication: «à partir du 3ème trimestre2025»;
+«85.000,00 EUR jusqu'en décembre2025 inclus», «86.700,00 EUR du1erjanvier2026
+au30juin2026 inclus», «88.434,00 EUR/trimestre à partir du1erjuillet2026».
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/otheremployersreductions/partial_exemption_very_high_salaries.html
+SHA2561d27e1cb1c2a4a6c8decf9d88ceb055a4170a8dbd28c30bbfbde810a39ff7f4c.
+Ordinary ONSS2025/3,2026/3 rates: «19,88 %», «maximale de5,12 %»;
+round base and moderation to cents per quarter. Other charges retain fullpay.
+Q42026 applies the published ceiling effective1July, absent a later index. -/
+def calendarCappedCoreCents (g : CanonGlobal) (w : Int) : Int × Int :=
+  let q := pos w * 25
+  let first := if g.year == 2026 then min q 8670000 else q
+  let last := min q (if g.year == 2026 then 8843400 else 8500000)
+  (2 * (divR .halfUp (1988 * first) 10000 + divR .halfUp (1988 * last) 10000),
+   2 * (divR .halfUp (512 * first) 10000 + divR .halfUp (512 * last) 10000))
+
 /-- ONSS 2025/1-4 category1 S0 is at most EUR11,233.89 per quarter,
 so a separately certified full-time monthly reference above EUR3,744.63 has
 no structural low-wage complement. ONSS 2025/4 work-bonus instruction says
@@ -286,7 +313,8 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   let coreWage := if highBaseCeilingQ3 g then min w 340000 else w
   let coreGross := onssBase coreWage + onssModeration coreWage
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
-  let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
+  let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false ||
+    highBaseCeilingCalendar g
   -- RD 16.05.2003 art. 2 and ONSS 2025/3: «S = W» for a certified
   -- full-time Q3 occupation; a time-based notice period is separate.
   -- Q3 category-1 thresholds «11.233,89» and «9.360,00» apply once.
@@ -336,7 +364,9 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   -- maximale de 5,12 %», each applied to Q3 pay and rounded to cents.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
   -- SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848.
-  let grossCents := if q3Only then
+  let (calendarBase, calendarModeration) := calendarCappedCoreCents g w
+  let grossCents := if highBaseCeilingCalendar g then calendarBase + calendarModeration
+    else if q3Only then
       divR .halfUp (1988 * pos w * 100) 10000 +
       divR .halfUp (512 * pos w * 100) 10000
     else if fractionalService || halfTime || oneThird || highReference ||
@@ -356,7 +386,9 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
     else if eligible then
       (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w)
     else 0
-  let source := if q3Only then
+  let source := if highBaseCeilingCalendar g then
+      "L1981art38§1/§3bis;LP18July2025art81;RD6October2025arts1/2/4;ONSS2026/3datedlimits:2025Q1Q2ordinary,Q3Q4EUR85000;2026Q1Q2EUR86700,Q3Q4EUR88434;CR1/61equalfullquarters;coreonly"
+    else if q3Only then
       "RD16May2003art2;ONSS2025/3:certifiedfullQ3only,category1S=W,S011233.89/S29360,ordinary19.88%+5.12%,quartercentrounding"
     else if fractionalService then
       "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/1-4:certifiedequalquarterfractionalservice,referenceS=W/mu,beta-by-mu,datedS0/S2,ordinary19.88%+5.12%,quartercentrounding"
@@ -451,7 +483,9 @@ def contributionAmounts2026 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
   let structural := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
   let calendarFull := structural && g.entity != .company && !(highBaseCeilingQ3 g)
   -- ONSS2026/3 art38 ordinary rates; retain cents through the quarterly cap.
-  let grossCents := if fractionalService || calendarFull then
+  let (calendarBase, calendarModeration) := calendarCappedCoreCents g w
+  let grossCents := if highBaseCeilingCalendar g then calendarBase + calendarModeration
+    else if fractionalService || calendarFull then
       4 * ordinaryQuarterCoreCents w
     else 100 * gross
   let reduction := if fractionalService then
@@ -461,7 +495,9 @@ def contributionAmounts2026 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
     else if structural then structuralReductionCents2026Q3 w else 0
   let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
     divR .down (pos (grossCents - reduction)) 100,
-    (if highBaseCeilingQ3 g then
+    (if highBaseCeilingCalendar g then
+      "L1981art38§1/§3bis;ONSS2026/3datedlimits:Q1Q2EUR86700,Q3Q4EUR88434;CR1/61equalfullquarters;coreonly;publishedceilingeffective1July"
+     else if highBaseCeilingQ3 g then
       "L29June1981art38§1;ONSS2026/3:Q3CR1/CR61indexedcoreceilingEUR88434,certifiedprofile;otherchargesfullbase"
      else
       (if fractionalService || (structural && g.entity != .company) then
@@ -494,7 +530,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- statutory gross separately. The structural credit is allocated to base
       -- then moderation only when eligible; total due remains the amount from
       -- contributionAmounts2025. A false eligibility flag leaves both credits zero.
-      let baseGross := onssBase a.wages
+      let baseGross := if highBaseCeilingCalendar g then
+          divR .down (4 * divR .halfUp (1988 * pos a.wages * 25) 10000) 100
+        else onssBase a.wages
       -- Certified Q3 fractional-service profiles calculate base and moderation
       -- separately to cents each quarter. Assign their whole-euro aggregation
       -- remainder to moderation so the two Global charges sum to coreDue.
@@ -518,7 +556,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
       let q3Pay := if q3Only then pos a.wages * 100 else pos a.wages * 25
       let (serviceNum, _, _) := declaredFractionService g i
-      let q3Special := q3Only || serviceNum > 0 || declaredHighReference2025 g ||
+      let q3Special := highBaseCeilingCalendar g || q3Only || serviceNum > 0 || declaredHighReference2025 g ||
         -- ONSS2025/1-4: confirmed calendar quarters use quarterly gross cents.
         ((g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false &&
          !(highBaseCeilingQ3 g)) ||
@@ -541,8 +579,12 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- on Q3 CR1/CR61 pay above the certified quarterly limit. Keep each
       -- ceiling credit on its own charge, then allocate structural relief.
       let cappedWage := if highBaseCeilingQ3 g then min a.wages 340000 else a.wages
-      let cappedBase := onssBase cappedWage
-      let cappedModeration := if q3Special then moderationGross else onssModeration cappedWage
+      let (calendarBase, calendarModeration) := calendarCappedCoreCents g a.wages
+      let cappedBase := if highBaseCeilingCalendar g then divR .down calendarBase 100
+        else onssBase cappedWage
+      let cappedModeration := if highBaseCeilingCalendar g then
+          divR .down (calendarBase + calendarModeration) 100 - cappedBase
+        else if q3Special then moderationGross else onssModeration cappedWage
       let structuralCredit := cappedBase + cappedModeration - coreDue
       let baseStructuralCredit := min cappedBase structuralCredit
       let baseCredit := baseGross - cappedBase + baseStructuralCredit
@@ -571,7 +613,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- allocate the dated structural reduction as credit on gross charges.
       -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
       -- Held official SHA256 052965a4ad0baad48d63280d5c0273d2d60d678ce09f55e68ea6c4b7efe33a60.
-      let baseGross := onssBase a.wages
+      let baseGross := if highBaseCeilingCalendar g then
+          divR .down (4 * divR .halfUp (1988 * pos a.wages * 25) 10000) 100
+        else onssBase a.wages
       let (serviceNum, _, _) := declaredFractionService g i
       let qPay := pos a.wages * 25
       let yearGrossCents := 4 * (divR .halfUp (1988 * qPay) 10000 +
@@ -585,9 +629,12 @@ def householdCharges (g : CanonGlobal) : List Charge :=
           divR .down yearGrossCents 100 - baseGross
         else onssModeration a.wages
       let cappedWage := if highBaseCeilingQ3 g then min a.wages 353736 else a.wages
-      let cappedBase := onssBase cappedWage
-      let cappedModeration := if quarterGross then moderationGross
-        else onssModeration cappedWage
+      let (calendarBase, calendarModeration) := calendarCappedCoreCents g a.wages
+      let cappedBase := if highBaseCeilingCalendar g then divR .down calendarBase 100
+        else onssBase cappedWage
+      let cappedModeration := if highBaseCeilingCalendar g then
+          divR .down (calendarBase + calendarModeration) 100 - cappedBase
+        else if quarterGross then moderationGross else onssModeration cappedWage
       let structuralCredit := pos (cappedBase + cappedModeration - coreDue)
       let baseStructuralCredit := min cappedBase structuralCredit
       let baseCredit := baseGross - cappedBase + baseStructuralCredit

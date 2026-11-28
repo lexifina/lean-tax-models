@@ -78,12 +78,24 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+-- НК РФ ст.419(1)(2),430(1.2)(1): «не превышает 300 000 рублей»;
+-- «53 658 рублей за расчетный период 2025 года, 57 390 рублей за расчетный период 2026 года».
+-- Ordinary full-year registered business activity includes a business loss.
+-- Explicit year/status facts stay on EntrepreneurFixed's existing scoped path.
+def ordinaryFixedContributor (g : CanonGlobal) (i : Nat) (income : Int) : Bool :=
+  if 0 < income then true else
+  if income == 0 then false else
+  let entries := (g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adult := entries[i]?.getD Json.null
+  !(adult.getObjVal? "ruIpYearFacts").toOption.isSome &&
+    (adult.getObjValAs? Bool "simplifiedRegime").toOption != some true
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then [charge .pit "НДФЛ с процентов (13 % / 15 %)" x id (fun y => (if y ≤ 2400000 then pct 1300 y else 312000 + pct 1500 (y - 2400000))) (event := "household interest") (statute := "НК РФ ст. 208, 210 п. 2.1, 224 п. 1.1 (13 % to RUB 2.4 m, 15 % above)")] else [])) else [])
-  ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if 0 < a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); [flatCharge .sscSelf "Страховые взносы ИП в фиксированном размере" fx (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 1 (53 658 руб. за 2025 год, 57 390 руб. за 2026 год)") (base := x)] ++ (if 300000 < x then [flatCharge .sscSelf "Страховые взносы ИП: 1 % с дохода свыше 300 000 руб." (min cap (pct 100 (x - 300000))) (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 2, п. 9 (не более 300 888 руб. за 2025 год, 321 818 руб. за 2026 год)") (base := x - 300000)] else [])) else []).flatten) else [])
+  ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if ordinaryFixedContributor g i a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); [flatCharge .sscSelf "Страховые взносы ИП в фиксированном размере" fx (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 1 (53 658 руб. за 2025 год, 57 390 руб. за 2026 год)") (base := x)] ++ (if 300000 < x then [flatCharge .sscSelf "Страховые взносы ИП: 1 % с дохода свыше 300 000 руб." (min cap (pct 100 (x - 300000))) (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 2, п. 9 (не более 300 888 руб. за 2025 год, 321 818 руб. за 2026 год)") (base := x - 300000)] else [])) else []).flatten) else [])
   ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); let c := fx + min cap (pct 100 (pos (x - 300000))); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "НДФЛ: профессиональный вычет ИП (страховые взносы)" d (event := s!"adult {i + 1}") (statute := "НК РФ ст. 221 п. 1 (расходы ИП, в том числе страховые взносы)") (base := c)) else none) else none) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
@@ -137,7 +149,15 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => foldRecords [.dividend, .rent] g (m.route g),
+    families := m.families.map (wrapCit m) ++ [family m],
+    unsupported := fun args g => m.unsupported args g ++
+      (if !g.companyOnly && g.household.adults.zipIdx.any (fun (a, i) =>
+        a.selfEmployment < 0 && ordinaryFixedContributor g i a.selfEmployment) then
+        ["2300: ordinary full-year registered entrepreneur on general PIT regime; partial-year registration, exempt periods, territorial and service-pension exceptions require separate year/status facts and are outside this calculation"]
+       else []) }
 
 -- base: RuGlobal.dated
 def before : DatedModel := RuGlobal.dated
