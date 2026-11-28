@@ -2104,6 +2104,66 @@ def chicagoCityNotes (g : CanonGlobal) : List String :=
     else
       [s!"4400 incomplete purchase {i+1}: Chicago City purchaser component applies to the stipulated ordinary taxable private cash home-purchase scope under3-33-030(A);exact tax {chicagoCityCents (intField j "price")} cents,integerUSD half-up display without a statutory whole-dollar settlement determination. The separate CTA portion under3-33-030(F),$1.50 per $500 or fraction,is normally paid by the transferor and is not assigned to this purchaser. Seller liability,exempt-transferor substitution,unpaid-tax joint liability,refund qualification,state and county transfer components remain unresolved"]
 
+/-- Pennsylvania STATE realty transfer tax, ordinary private fee-simple cash sale.
+72 P.S. 8101-C (Value(1)),8102-C; Act77(1986) secs8-9,pp329-330:
+"a State tax at the rate of one per cent of the value ... real estate".
+Official held act:,
+SHA256244867b0734919fca7b7fd05e474f5808a12f182e85e891c23faa32e72feead9.
+61 Pa.Code91.111(a): "State tax at the rate of 1% of the value of the realty";
+91.132(a): "total agreed consideration for the sale which is paid or to be paid".
+Official pages read2026-11-28,consolidated through September5,2026:
+https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/061/chapter91/s91.111.html
+SHA2560c4ab8a94328a6c610e69a3a1d3e83838a82c630bd3d90b68fdcc081980584a5;
+https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/061/chapter91/s91.132.html
+SHA256d95752d15da81e27931e62e71afeb3ce396dcd0c5e35a7d80e5260e67e89a427.
+Rate effective1988;consideration branch amended2007;nonindexed,unchanged both2025/2026.
+Ordinary taxable private arm-length whole-interest sale,no additional consideration
+or surviving liens is stipulated;unsupported/contrary facts remain unresolved. -/
+def paDeedCandidate (j : Json) : Bool :=
+  strField j "region" == "PA" && strField j "kind" == "realEstate"
+
+def paDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && (arr (g.raw.getObjValD "purchases")).length == 1
+    && mdOnlyKeys g.raw ["id","year","entity","country","household","purchases"]
+    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && strField (hr g) "usState" == "PA"
+    && (arr ((hr g).getObjValD "adults")).length == 1
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && paDeedCandidate j
+    && mdOnlyKeys j ["id","kind","region","county","date","price","assessmentValue",
+      "paDeedArmLength","paDeedFeeSimple","paDeedPrivateParties",
+      "paDeedNoExemption","paDeedNoAdditionalConsideration"]
+    && (["paDeedArmLength","paDeedFeeSimple","paDeedPrivateParties",
+      "paDeedNoExemption","paDeedNoAdditionalConsideration"] : List String).all
+        (mdInheritanceFact j)
+    && has j "price" && intField j "price" >= 0
+    && (j.getObjValD "price").compress == toString (intField j "price")
+    && (!has j "assessmentValue" || (intField j "assessmentValue" >= 0
+      && (j.getObjValD "assessmentValue").compress == toString (intField j "assessmentValue")))
+    && SharedFacts.validDate (strField j "date")
+    && (strField j "date").startsWith s!"{g.year}-"
+
+def paDeedF : Family :=
+  { name := "4400 Pennsylvania ordinary realty transfer state tax", covers := [.transactions],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+        if !paDeedKnown g j then [] else
+        let consideration := intField j "price"
+        [charge .transactions "Pennsylvania realty transfer state tax" consideration id
+          --61Pa.Code91.111(a):"rate of 1%";91.132(a):"total agreed consideration".
+          (fun b => divR .halfUp b 100)
+          (event := s!"purchase {i+1}") (level := .state)
+          (statute := s!"72 P.S.8101-C(Value1),8102-C;61Pa.Code91.111(a)-(b),91.132(a);Pennsylvania STATE;{g.year};1% of stipulated total agreed consideration in ordinary private arm-length fee-simple sale,including no additional consideration or surviving liens;assessmentValue not used in this consideration branch;full state transaction liability under joint/several duty,party sharing not determined;local levies excluded;integerUSD half-up display")] }
+
+def paDeedNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+    if !paDeedCandidate j then [] else
+    if !paDeedKnown g j then
+      [s!"4400 incomplete purchase {i+1}: Pennsylvania STATE realty transfer tax unresolved;requires one ordinary private arm-length fee-simple taxable cash sale,full consideration,valid same-year2025/2026 date and supported household scope;contrary/malformed or additional lien,exemption,partial-interest,assignment/construction facts require their provisions;missing amount does not determine zero liability"]
+    else
+      [s!"4400 incomplete purchase {i+1}: Pennsylvania STATE amount is conditional on stipulated completed taxable private arm-length fee-simple sale,no exemption,additional consideration,assignment/construction or surviving lien. Optional paDeedArmLength,paDeedFeeSimple,paDeedPrivateParties,paDeedNoExemption,paDeedNoAdditionalConsideration confirm that scope;false/malformed withholds this component. 61Pa.Code91.111(b) imposes joint/several state payment duty;private cost sharing and municipal/county amounts not determined. 91.132(a) uses consideration {intField j "price"},not county assessment;exact state tax {intField j "price"} cents before wholeUSD half-up display;statutory settlement rounding unread"]
+
 def ctDeedF : Family :=
   { name := "4400 Connecticut residential conveyance state tax", covers := [.transactions],
     run := fun _ g _ =>
@@ -2223,7 +2283,7 @@ def dcTitleNotes (g : CanonGlobal) : List String :=
       dcTitleCandidate j && !dcTitleKnown j g.year))
     "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, vehicleKind car/passenger, boolean dcTitleExempt and dcEitcClaimedAndReceived=false; also a same-year title date from2025-02-17, determined fairMarketValue or stipulated assessedFMV, unladenWeightLb, fuel and cityMpg (except electric). EITC claims require documented election/OTR eligibility; non-passenger or special-title categories are outside the ordinary-sale rule. This notice does not establish zero liability"
 
-def families : List Family := [stateF, hartfordRealF, hartfordVehicleF, ctDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families
+def families : List Family := [stateF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -2267,7 +2327,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
