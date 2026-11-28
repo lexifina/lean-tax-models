@@ -115,7 +115,10 @@ def wsibEarnings (g : CanonGlobal) (i : Nat) : Int :=
   -- WSIB policy 14-02-08 Appendix I (2024-12-05), Ontario, both 2025/2026:
   -- "company car where the employer makes an automobile available for the employee’s personal use".
   -- The s.6(2) assessed benefit enters once; companyCarListPrice is converted by its concept.
+  -- The household JSON is read raw here: the alias is not yet applied, so the declared
+  -- employeeShareBenefit (ITA s.7(1) benefit, WSIB 14-02-08 App. I "stock options when a taxable benefit") is added too.
   pos (intField a "wages") + wsibTaxableOption a "stockOptionBenefit"
+    + wsibTaxableOption a "employeeShareBenefit"
     + pos (intField a "companyCarStandbyBenefit")
 
 def wsibHasEarnings (g : CanonGlobal) (i : Nat) : Bool :=
