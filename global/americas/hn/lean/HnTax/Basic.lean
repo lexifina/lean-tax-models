@@ -31,9 +31,25 @@ structure Person where
   tax : Int
   deriving Repr
 
-def person (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0) : Person :=
+/- National Decreto 199-2006 arts. 3 and 30(14), La Gaceta 31,361 (21 July 2007):
+   "gozarán de un crédito adicional de TREINTA MIL LEMPIRAS (Lps.30,000.00)
+   por la compra de medicamentos, materiales médicos, prótesis".
+   Fixed deductible allowance: SAR withholding workbooks 2025 AB12 and 2026 AC12,
+   "Monto deducible otorgado por Ley por concepto de gastos médicos", grant it
+   from age 60 without a purchase-amount input. Art. 3 also covers institutionally
+   recognized retirees of any age. hnAdultBenefit1/2 declares that exception, or
+   false declares exclusion from the national/resident beneficiary class.
+   Official SAR decree URL: https://www.sar.gob.hn/download/decreto-199-2006-no-31361-del-21-de-julio-de-2007-contentivo-de-la-ley-integral-de-proteccion-al-adulto-mayor-y-jubilados/
+   Held decree SHA256 45b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966.
+   Annual SAR publication/version URLs and hashes-/
+def adultMedicalDeduction (age : Nat) (beneficiary : Option Bool := none) : Int :=
+  if beneficiary.getD (decide (age >= 60)) then 30000 else 0
+
+def person (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0)
+    (adultBeneficiary : Option Bool := none) : Person :=
   let gross := pos wage + pos se + pos rent
-  let ded := if age > 65 then art13DeductionOver65 else art13Deduction
+  let ded := (if age >= 65 then art13DeductionOver65 else art13Deduction) +
+    adultMedicalDeduction age adultBeneficiary -- LISR art. 13(a); SAR 2025 AB12 / 2026 AB12, AC12.
   let base := pos (gross - ded - pos pensionPaid)
   { base, tax := divR .halfUp (tabla2025.ticks (base * 100)) (BP * 100) }
 
@@ -108,8 +124,9 @@ def out (c : Canon) : Out :=
      capital gains excluded. Above the limit, art. 13(a)'s "OCHENTA MIL
      LEMPIRAS (L 80,000.00)" deduction applies at 65. Official SAR URL
      and held SHA256 are National 2025 rule. -/
-  let ps := (((c.adults.zip (sh c.rentalIncome)).zip (sh c.dividends)).zip pensionPaid).map fun (((a, r), d), p) =>
-    let prior := person a.wages a.selfEmployment r a.age p
+  let ps := ((((c.adults.zip (List.range n)).zip (sh c.rentalIncome)).zip (sh c.dividends)).zip pensionPaid).map fun ((((a, i), r), d), p) =>
+    let benefit := c.bool? (if i = 0 then "hnAdultBenefit1" else "hnAdultBenefit2")
+    let prior := person a.wages a.selfEmployment r a.age p benefit
     /- SAR LISR, consolidated through Acuerdo SAR 07-2025, art. 10(h):
        “No forman parte de la Renta Bruta ... jubilaciones, pensiones y montepíos.”
        Pension receipts therefore do not enter the L350,000 gross-income test.
@@ -117,7 +134,6 @@ def out (c : Canon) : Out :=
        168f06c14e9cbeb4c7c27149667b56f28a76cc1eb11cc65986e081478180db2d. -/
     let gross := pos a.wages + pos a.selfEmployment + pos r + pos d
     if c.year == 2025 && a.age >= 65 && gross <= 350000 then { prior with tax := 0 }
-    else if c.year == 2025 && a.age == 65 then person a.wages a.selfEmployment r 66 p
     else prior
   let contributions := if c.year = 2025 then sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
     employeeContribution2025
@@ -125,11 +141,11 @@ def out (c : Canon) : Out :=
       ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
   /- Decreto199-2006 art.30(14), La Gaceta31361, 21July2007: "por la compra de medicamentos, materiales médicos, prótesis".
      Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
-     Current2025/2026 amount and full amendment chain unread; no amount or credit wired here. -/
+     Fixed2025/2026 amount confirmed by annual SAR workbooks; full amendment chain unread. -/
   let unsup :=
     [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; IVM pension deduction estimated for covered workers unless hnIVMPaid1/2 declare qualifying actual annual payments; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
-     "Decreto 199-2006 art. 30(14) medical-purchase credit: qualifying beneficiary status, qualifying purchases and current-year operation not modelled"] ++
+     "Decreto 199-2006 arts. 3, 30(14): resident adults aged 60+ receive the published fixed medical allowance; hnAdultBenefit1/2 declare beneficiary exceptions including recognized retirees; detailed purchase discounts not modelled"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++

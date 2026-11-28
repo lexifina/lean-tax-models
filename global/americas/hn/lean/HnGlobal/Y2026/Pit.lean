@@ -7,7 +7,7 @@ Written for fiscal year 2026 from the 1.x model `HnTax` (vendored, not edited), 
 * Acuerdo SAR-01-2026 (La Gaceta No. 37,051, 23 January 2026; sar.gob.hn download page) raises the LISR art. 22 b)
   scale by 4.98 % from fiscal year 2026: TABLA PROGRESIVA 2026 "Exentos L 0.01 - L228,324.32; 15% L228,324.33 -
   L348,154.10; 20% L348,154.11 - L809,660.75; 25% L809,660.76 en adelante". Rates unchanged.
-* LISR art. 13 a) deductions (L 40,000; L 80,000 over 65) kept from the 2025 reading: not re-read for 2026. -/
+* LISR art. 13 a) deductions confirmed by SAR2026 AB12: L40,000 below65 / L80,000 from65; Art30(14) fixed L30,000 from60 confirmed by AC12. -/
 namespace HnGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
 
@@ -15,9 +15,11 @@ open TaxKernel TaxKernel.Global Lean
 def tabla2026 : Schedule := Schedule.ofList [(0, 0), (22832432, 1500), (34815410, 2000), (80966075, 2500)]
 
 /-- As `HnTax.person`, on the 2026 scale. -/
-def person26 (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0) : HnTax.Person :=
+def person26 (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0)
+    (adultBeneficiary : Option Bool := none) : HnTax.Person :=
   let gross := pos wage + pos se + pos rent
-  let ded := if age > 65 then HnTax.art13DeductionOver65 else HnTax.art13Deduction
+  let ded := (if age >= 65 then HnTax.art13DeductionOver65 else HnTax.art13Deduction) +
+    HnTax.adultMedicalDeduction age adultBeneficiary -- Decreto 199-2006 arts. 3, 30(14); SAR 2026 AB12 / AC12.
   let base := pos (gross - ded - pos pensionPaid) -- LISR art. 10(h): "aportaciones hechas"; SAR 2026 AF -> AI -> AN -> AJ.
   { base, tax := divR .halfUp (tabla2026.ticks (base * 100)) (BP * 100) }
 
@@ -26,16 +28,17 @@ def out26 (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let pensionPaid := (List.range n).map fun i => HnTax.pensionPaidInput c i 0
-  let ps := ((c.adults.zip (sh c.rentalIncome)).zip pensionPaid).map fun ((a, r), p) =>
+  let ps := (((c.adults.zip (List.range n)).zip (sh c.rentalIncome)).zip pensionPaid).map fun (((a, i), r), p) =>
     person26 a.wages a.selfEmployment r a.age p
+      (c.bool? (if i = 0 then "hnAdultBenefit1" else "hnAdultBenefit2"))
   /- Decreto199-2006 art.30(14), La Gaceta31361, 21July2007: "por la compra de medicamentos, materiales médicos, prótesis".
      Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
-     Current2025/2026 amount and full amendment chain unread; no amount or credit wired here. -/
+     Fixed2025/2026 amount confirmed by annual SAR workbooks; full amendment chain unread. -/
   let unsup :=
     ["employee contributions (IHSS, RAP): current liability figures unread; employeeSocial = 0; hnIVMPaid1/2 declare qualifying actual annual IVM pension payments for LISR art. 10(h)",
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
-     "Decreto 199-2006 art. 30(14) medical-purchase credit: qualifying beneficiary status, qualifying purchases and current-year operation not modelled",
-     "2026: LISR art. 13 a) deductions (L 40,000; L 80,000 over 65) as read for 2025, not re-read for 2026"] ++
+     "Decreto 199-2006 arts. 3, 30(14): resident adults aged 60+ receive the published fixed medical allowance; hnAdultBenefit1/2 declare beneficiary exceptions including recognized retirees; detailed purchase discounts not modelled",
+     "2026: LISR art. 13(a) L40,000 below 65 / L80,000 from 65 confirmed by SAR 2026 AB12; full intervening amendment chain not read"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
@@ -47,7 +50,7 @@ def out26 (c : Canon) : Out :=
 def k26 : Country := { HnTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
 
 def pitEvidence : String :=
-  "Acuerdo SAR-01-2026 (La Gaceta 37,051, 23.1.2026): LISR art. 22 b) TABLA PROGRESIVA 2026 exempt to L228,324.32, 15 % to L348,154.10, 20 % to L809,660.75, 25 % above (+4.98 %); art. 13 a) deductions not re-read (hn pit)"
+  "Acuerdo SAR-01-2026 (La Gaceta 37,051, 23.1.2026): LISR art. 22 b) TABLA PROGRESIVA 2026 exempt to L228,324.32, 15 % to L348,154.10, 20 % to L809,660.75, 25 % above (+4.98 %); art. 13 a) deductions confirmed by SAR2026 AB12; Art30(14) AC12 (hn pit)"
 
 /-! Guards (PATTERN.md section 7), one resident aged 40 (deduction L 40,000): every moved threshold on both sides in
 both years. Base 228,324: 2026 exempt, 2025 15 % x 10,830.84 = 1,624.63 -> 1,625. Base 348,154: 2026 15 % x
