@@ -244,7 +244,7 @@
 "currency": "BTN",
 "exe": "global/asiapac/bt/lean/.lake/build/bin/btglobal",
 "fx": 86.0,
-"mtime": 1795821378,
+"mtime": 1795835583,
 "years": [
 2025,
 2026
@@ -397,7 +397,7 @@
 "currency": "COP",
 "exe": "global/americas/co/lean/.lake/build/bin/coglobal",
 "fx": 4100.0,
-"mtime": 1795835390,
+"mtime": 1795835593,
 "years": [
 2025,
 2026
@@ -573,7 +573,7 @@
 "currency": "ETB",
 "exe": "global/R4/et/lean/.lake/build/bin/etglobal",
 "fx": 135.0,
-"mtime": 1795833869,
+"mtime": 1795835507,
 "years": [
 2025,
 2026
@@ -887,7 +887,7 @@
 "currency": "JMD",
 "exe": "global/americas/jm/lean/.lake/build/bin/jmglobal",
 "fx": 158.0,
-"mtime": 1795832816,
+"mtime": 1795835519,
 "years": [
 2025,
 2026
@@ -1748,7 +1748,7 @@
 "currency": "XAF",
 "exe": "global/R4/td/lean/.lake/build/bin/tdglobal",
 "fx": 580.0,
-"mtime": 1795835078,
+"mtime": 1795835498,
 "years": [
 2025,
 2026

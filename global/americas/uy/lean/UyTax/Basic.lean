@@ -308,6 +308,21 @@ def serviceHealthWithMinimumFor (year : Nat) (yrBpc receipts : Int) : Int :=
   let secondNumerator := max annualNumerator (12 * secondCpe * minimumPercent * BP)
   divR .halfUp (6 * firstNumerator + 6 * secondNumerator) (12 * 100 * BP)
 
+-- Decreto 221/011 art. 41 (27.06.2011), in force for 2025 and 2026:
+-- "las sumas mensuales del costo promedio equivalente ... incrementados en un 25%";
+-- "aportes personales ... en su caracter de trabajador dependiente";
+-- "De surgir un excedente a favor del beneficiario, el mismo sera devuelto".
+-- https://www.impo.com.uy/bases/decretos/221-2011/41, official copy read
+-- 2026-11-28, SHA-256 beba08e8492caf62add9c77424e9c98879ad9883d27b25bffbfbb84b83196ad1.
+-- The year-specific BPS CPE values, original quotations, URL and hashes are above.
+-- Cents retain half-peso annual ceilings; gross payroll withholding is reported separately.
+def singleBeneficiaryFonasaCeilingCents (year : Nat) : Int :=
+  let (annualCpe, _) := serviceHealthCpe year
+  annualCpe * 125
+
+def singleBeneficiaryFonasaRefundCents (year : Nat) (grossFonasa : Int) : Int :=
+  pos (100 * grossFonasa - singleBeneficiaryFonasaCeilingCents year)
+
 def out (c : Canon) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
@@ -373,6 +388,18 @@ def out (c : Canon) : Out :=
           let rate := if pension ≤ 30 * yrBpc then fonasaLow else fonasaNoChildren
           divR .halfUp (pension * rate) BP else 0)
     else 0
+  -- Art. 41: restrict this estimate to one beneficiary and the entered employment.
+  -- Full-year coverage and regular equal monthly pay follow the payroll profile.
+  let singleEmployeeSettlement := n == 1 && !c.married && c.children.isEmpty && !anyBonus &&
+    (c.year == 2025 || c.year == 2026) &&
+    c.adults.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  let grossPayrollFonasa := sumInts (ps.map (·.fonasa))
+  let settlementDetails := if singleEmployeeSettlement then
+    [Out.d "fonasaAnnualSingleBeneficiaryCeilingCents" (singleBeneficiaryFonasaCeilingCents c.year),
+     Out.d "fonasaAnnualRefundBeforeIrpfEstimateCents" (singleBeneficiaryFonasaRefundCents c.year grossPayrollFonasa),
+     Out.d "fonasaAnnualNetContributionEstimateCents"
+       (100 * grossPayrollFonasa - singleBeneficiaryFonasaRefundCents c.year grossPayrollFonasa)]
+    else []
   let labourTax := sumInts (ps.map (·.irpf))
   let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
   -- T.O. 2023 Título 7 art. 37 A, Ley 20.075 art. 485, in force 2025 and 2026:
@@ -392,6 +419,9 @@ def out (c : Canon) : Out :=
   let cgTax := if (c.bool? "uyCapitalGainExempt").getD false then 0
                else divR .halfUp (pos c.capitalGains * otherCapitalRate) BP
   let unsup :=
+    (if singleEmployeeSettlement then
+      ["FONASA annual refund estimate (Decreto 221/011 art. 41) assumes twelve months of own SNS coverage, no covered dependants and only the entered employment; employeeSocial and net retain gross payroll withholding; refund-related IRPF and payment timing are not computed"]
+     else []) ++
     (if anyBonus then [] else
       ["aguinaldo (SAC) and salario vacacional taxed at a proportional rate (T.O. 2023 Titulo 7 arts. 47-48) not separated unless adults[i].mandatoryBonus is given: all wages enter the scale"]) ++
     ["montepio 15 % uses separate January and February-December BPS monthly ceilings (Ley 16.713 art. 7 C, Ley 20.130 art. 22); twelve equal monthly regular wages assumed; uneven monthly wages and voluntary above-ceiling contributions not modelled"] ++
@@ -419,7 +449,7 @@ def out (c : Canon) : Out :=
                 Out.d "deductionCredit" (sumInts (ps.map (·.credit))),
                 Out.d "montepio" (sumInts (ps.map (·.montepio))), Out.d "fonasa" (sumInts (ps.map (·.fonasa))),
                 Out.d "frl" (sumInts (ps.map (·.frl))),
-                Out.d "bpc" yrBpc])
+                Out.d "bpc" yrBpc] ++ settlementDetails)
     (unsupported := unsup)
 
 def country : Country :=

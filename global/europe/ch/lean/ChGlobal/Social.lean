@@ -208,13 +208,43 @@ so the contribution based on own pension is a lower-bound estimate,
 not an allocation of household wealth. chAhvNonEmployed retains
 explicit non-employment assessment for married/other mixed households. Partial-year and
 reference-age-transition assessment is not computed. -/
+/-- AHVG3(1bis),21 and AHV21 transitional provision(a), both2025/2026:
+"Sie dauert bis zum Ende des Monats ... das Referenzalter ... erreichen".
+Input age64 does not establish a whole-calendar contribution period: the
+sex/birthdate/reference transition must be established. For one unmarried
+adult, chAhvNonEmployedFullYearReferenceLiabilityConfirmed attests liability
+through all twelve contribution months, including the reference-age month
+where applicable. Other insurance/activity/exemption conditions still apply.
+Official dated URLs/hashes/words: ownch/Xad26cf0d_reference_sources.json and
+Xad26cf0d_transition_annual_quotes.json. Annual indexed schedule unchanged. -/
+def nonEmployedReferenceFullYear (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
+  a.age < 64 || (a.age == 64 && !g.household.married &&
+    g.household.adults.length == 1 &&
+    adultFlag g i "chAhvNonEmployedFullYearReferenceLiabilityConfirmed")
+
+def nonEmployedReferenceIssues (g : CanonGlobal) : List Lean.Json :=
+  if (g.year != 2025 && g.year != 2026) || g.entity != .household ||
+      g.household.married || g.household.adults.length != 1 then [] else
+  (g.household.adults.zipIdx).filterMap fun (a,i) =>
+    if a.age == 64 && a.wages <= 0 && !selfActive g i a &&
+        adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
+        !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid" &&
+        !nonEmployedReferenceFullYear g i a then
+      some (Lean.Json.mkObj [
+        ("code", Lean.Json.str "non_employed_reference_profile_unresolved"),
+        ("event", Lean.Json.str s!"adult {i+1}"),
+        ("confirmationField", Lean.Json.str "chAhvNonEmployedFullYearReferenceLiabilityConfirmed"),
+        ("taxHeads", Lean.toJson (["2100"] : List String)),
+        ("reason", Lean.Json.str "AHVG3(1bis)/21 and AHV21 transitional provision(a), 2025/2026: the age64 non-employed contribution period needs sex/birthdate/reference-month facts. No annual waiver is established by the omitted charge. The non-employed assessment remains uncomputed until full-calendar liability or the actual partial contribution period is established.")])
+    else none
+
 def nonEmployedFamily : Family :=
   { name := "2100 AHV/IV/EO non-employed", covers := [.sscEmployee],
     run := fun _ g _ =>
       if (g.year != 2025 && g.year != 2026) || g.entity == .company then [] else
       let noActivity := !(g.household.adults.zipIdx.any fun (a,i) => a.wages > 0 || selfActive g i a)
       (g.household.adults.zipIdx.filter fun (a,i) =>
-        a.age >= 21 && a.age < 64 && a.wages <= 0 && !selfActive g i a &&
+        a.age >= 21 && nonEmployedReferenceFullYear g i a && a.wages <= 0 && !selfActive g i a &&
         (noActivity || !g.household.married || adultFlag g i "chAhvNonEmployed") &&
         adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
         !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid").map fun (a,i) =>
@@ -283,7 +313,7 @@ def notes : List String := ["CH 2200/3000: fedlex 2025"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled", "Non-employed AHV/IV/EO: ordinary insured full-year ages21..63; explicit exemptions and working-spouse payment proof required. Supply chAhvNetWealth or netWealth.net for net assessment wealth; absent wealth defaults to0, so the contribution is a lower bound when wealth is unknown. Pension includes declared ordinary pensions, excluding investment returns; other pension-equivalent receipts and IV exclusions need classified inputs. Ages64+, partial years and mixed-employment comparisons remain unrepresented. For unmarried multiple adults, each adult chAhvNetWealth and own pension are assessed separately; missing individual wealth defaults its component to0, so the contribution based on own pension is a lower bound; household wealth is not allocated automatically. Personal contribution income-tax deduction is not added by this family."] else [])
+  (if g.entity == .household then ["FAK (cantonal), BVG and UVG premiums not modelled", "Non-employed AHV/IV/EO: ordinary insured full-year ages21..63; explicit exemptions and working-spouse payment proof required. Supply chAhvNetWealth or netWealth.net for net assessment wealth; absent wealth defaults to0, so the contribution is a lower bound when wealth is unknown. Pension includes declared ordinary pensions, excluding investment returns; other pension-equivalent receipts and IV exclusions need classified inputs. For an unmarried one-adult age64 input, chAhvNonEmployedFullYearReferenceLiabilityConfirmed attests all twelve liability months; without it the reference profile is explicitly uncomputed. Ages65+, partial years and mixed-employment comparisons remain unrepresented. For unmarried multiple adults, each adult chAhvNetWealth and own pension are assessed separately; missing individual wealth defaults its component to0, so the contribution based on own pension is a lower bound; household wealth is not allocated automatically. Personal contribution income-tax deduction is not added by this family."] else [])
   ++ (if g.entity == .household && g.household.adults.any (fun a => a.age >= 66 && a.wages > 0) then
     ["Employer AHV/IV/EO after reference age: a single-adult ordinary employment input defaults to one insured full-year employer with no effective full-wage election; chAhvEmployerFullWageElection and chAhvFullYear override this profile. Explicit chAhvEmployerFactsComplete/chAhvEmployers details override defaults and cover every distinct ordinary insured employer; wages must sum to adult wages. Each entry supplies activityMonths(1..12), fullCalendarMonths, referenceBeforeYear, ahvInsured, ordinaryWages and effective fullWageElection including continued elections. Incomplete facts retain full wage assessment. Reference transitions within the year, fractional months, special wages and company payroll remain unrepresented by this allowance profile."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
