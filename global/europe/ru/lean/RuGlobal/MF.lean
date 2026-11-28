@@ -65,6 +65,71 @@ def otherPayer (g : CanonGlobal) (k : String) : Bool :=
   let p := payerOf g k
   p == "company" || p == "individual" || p == "fund" || p == "other"
 
+-- НК РФ ст.214.2(1): «произведение одного миллиона рублей и максимального значения
+-- ключевой ставки ... по состоянию на 1-е число каждого месяца».
+-- 2025 CBR complete history: «21,00» percent; raw SHA79b1548619c47561f65d4e6a59820feacfe2dc70805d8023e14789a005e55bf5.
+-- Official source/provision hashes and conditions: ownru/report.md, X-f8a0547b.
+def bankCanon (g : CanonGlobal) (c : Canon) : Canon :=
+  let payers := g.raw.getObjValD "incomePayers"
+  if (payers.getObjValD "interest").getObjValD "payer" != toJson "bank" then c else
+  { c with year := g.year, raw := c.raw.setObjVal! "incomePayers" payers }
+
+def bankAmount (f : Json) (key : String) : Option Int :=
+  match f.getObjVal? key with
+  | .error _ => some 0
+  | .ok _ => (f.getObjValAs? Int key).toOption
+
+-- Excluded amounts are disjoint received amounts: RUB rate<=1% for the whole year,
+-- or escrow (214.2(1)); they are input classifications, not calculated from accounts.
+def bankInfo (c : Canon) : Option (Int × Int) :=
+  if c.year != 2025 || c.adults.length != 1 || c.interest < 0 ||
+     c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
+     c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0) then none else
+  let f := (c.raw.getObjValD "incomePayers").getObjValD "interest"
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let a := adults[0]?.getD Json.null
+  if f.getObjValD "payer" != toJson "bank" ||
+     (f.getObjValAs? Bool "payerResident").toOption != some true ||
+     (a.getObjValAs? Bool "resident").toOption == some false ||
+     (a.getObjValAs? Bool "ruForeignAgentDuringYear").toOption == some true then none else
+  let rubles := match f.getObjVal? "accountCurrency" with
+    | .error _ => true
+    | .ok (.str s) => s == "RUB"
+    | _ => false
+  if !rubles then none else
+  match bankAmount f "escrowInterest", bankAmount f "rubleLowRateInterest",
+        bankAmount f "unusedLongDepositAllowance" with
+  | some escrow, some low, some unused =>
+    if escrow < 0 || low < 0 || escrow + low > c.interest || unused != 0 then none else
+    -- 2025: «21,00»%; «одного миллиона рублей». No 2026 maximum is frozen.
+    let exempt : Int := 1000000 * 2100 / 10000
+    let taxable := pos (c.interest - escrow - low - exempt)
+    --224(1.1): «13 процентов ... не более2,4миллиона»; «312тысяч ...15процентов».
+    some (taxable, RuTax.taxOn RuTax.schedInv taxable)
+  | _, _, _ => none
+
+def bankPit (c : Canon) (out : Json) : Json :=
+  match bankInfo c with
+  | none => out
+  | some (base, due) =>
+    let detail := out.getObjValD "detail"
+    let detail := (((detail.setObjVal! "investmentBaseTax"
+      (toJson (intField detail "investmentBaseTax" 0 + due))).setObjVal!
+      "bankDepositTaxableInterest" (toJson base)).setObjVal! "bankDepositTax" (toJson due))
+    let notes := (out.getObjValD "unsupported").getArr?.toOption.getD #[]
+    let notes := notes.filter (fun v => v != toJson "interest (deposit interest exemption art. 214.2) not modelled; interest ignored")
+    ((out.setObjVal! "incomeTax" (toJson (intField out "incomeTax" 0 + due))).setObjVal!
+      "detail" detail).setObjVal! "unsupported" (.arr notes)
+
+def bankCharges (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || !g.incomes.isEmpty || !g.disposals.isEmpty then [] else
+  match bankInfo (bankCanon g g.household) with
+  | none => []
+  | some (base, due) =>
+    [flatCharge .pit "НДФЛ: проценты по вкладам в российских банках" due
+      (event := "household bank interest") (base := base)
+      (statute := "НК РФ ст.214.2(1),210(6)(12),224(1.1);2025:максимумставкиЦБ21%,необлагаемаясумма210000руб.;полученныепроценты;исключенныесуммыраздельно" )]
+
 /-- The year's own family of that name run on a household aggregate as one more `incomes` record of the kind: the
 charges of that record (rates, bands and dates as the family applies them), booked under `event`. -/
 def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : String) (k : IncomeKind) (x : Int)
@@ -94,6 +159,7 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
+  bankCharges g ++
   (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then [charge .pit "НДФЛ с процентов (13 % / 15 %)" x id (fun y => (if y ≤ 2400000 then pct 1300 y else 312000 + pct 1500 (y - 2400000))) (event := "household interest") (statute := "НК РФ ст. 208, 210 п. 2.1, 224 п. 1.1 (13 % to RUB 2.4 m, 15 % above)")] else [])) else [])
   ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if ordinaryFixedContributor g i a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); [flatCharge .sscSelf "Страховые взносы ИП в фиксированном размере" fx (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 1 (53 658 руб. за 2025 год, 57 390 руб. за 2026 год)") (base := x)] ++ (if 300000 < x then [flatCharge .sscSelf "Страховые взносы ИП: 1 % с дохода свыше 300 000 руб." (min cap (pct 100 (x - 300000))) (event := s!"adult {i + 1}") (level := .social) (statute := "НК РФ ст. 430 п. 1.2 пп. 2, п. 9 (не более 300 888 руб. за 2025 год, 321 818 руб. за 2026 год)") (base := x - 300000)] else [])) else []).flatten) else [])
   ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let x := pos a.selfEmployment; let fx : Int := (if m.year == "2026" then 57390 else 53658); let cap : Int := (if m.year == "2026" then 321818 else 300888); let c := fx + min cap (pct 100 (pos (x - 300000))); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "НДФЛ: профессиональный вычет ИП (страховые взносы)" d (event := s!"adult {i + 1}") (statute := "НК РФ ст. 221 п. 1 (расходы ИП, в том числе страховые взносы)") (base := c)) else none) else none) else [])
@@ -151,9 +217,16 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
-    route := fun g => foldRecords [.dividend, .rent] g (m.route g),
+    route := fun g => bankCanon g (foldRecords [.dividend, .rent] g (m.route g)),
+    pit := fun args c => bankPit c (m.pit args c),
     families := m.families.map (wrapCit m) ++ [family m],
     unsupported := fun args g => m.unsupported args g ++
+      (if payerOf g "interest" == "bank" &&
+        ((((g.raw.getObjValD "incomePayers").getObjValD "interest").getObjValAs? Bool "payerResident").toOption == some true) then
+        [if g.year == 2026 then
+          "1100 bank interest: 2026 annual first-of-month CBR maximum is not final; not computed"
+         else "1100 bank interest: sole resident recipient, ordinary RUB receipts and no other investment base; escrow/whole-year low-rate excluded amounts are supplied separately; long-maturity allowance and account qualification/conversion calculations are not modelled"]
+       else []) ++
       (if !g.companyOnly && g.household.adults.zipIdx.any (fun (a, i) =>
         a.selfEmployment < 0 && ordinaryFixedContributor g i a.selfEmployment) then
         ["2300: ordinary full-year registered entrepreneur on general PIT regime; partial-year registration, exempt periods, territorial and service-pension exceptions require separate year/status facts and are outside this calculation"]
