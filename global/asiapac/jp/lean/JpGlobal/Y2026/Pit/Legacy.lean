@@ -58,6 +58,8 @@ def parseHousehold (j : Json) : Household :=
     singleParentMother := jStr j "jpSingleParentSex" "F" != "M",
     taxSpouseEquivalent := jBool j "jpTaxSpouseEquivalentConfirmed",
     spouseClaimant := jStr j "jpSpouseClaimant" "best",
+    residentTaxClaimants := (jArr j "children").toList.map fun child =>
+      (child.getObjVal? "jpResidentTaxClaimantIndex" >>= Lean.Json.getNat?).toOption.filter (· < 2),
     healthPrefecture := jStr j "jpHealthPrefecture",
     fullTimeOfficer := jBool j "jpFullTimeOfficer" }
 
