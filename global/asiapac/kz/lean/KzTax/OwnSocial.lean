@@ -40,10 +40,19 @@ def ordinary (a : Adult) (j : Json) : Bool :=
   strField j "kzSelfEmploymentRegime" "ordinary" == "ordinary" &&
   months j > 0 && months j <= 12
 
+/-- OSMS14(2)(3),28(3),(5),(7), both years: the ordinary active IP
+fixed medical object applies to business losses too; suspension/inactivity exempt.
+Held official versions and Russian words:, 2026-11-28. -/
+def activeMedicalProfile (a : Adult) (j : Json) : Bool :=
+  a.selfEmployment != 0 && a.age >= 18 && a.age < 61 && a.pension == 0 &&
+  strField j "kzSelfEmploymentRegime" "ordinary" == "ordinary" &&
+  months j > 0 && months j <= 12 &&
+  !boolField j "kzOwnReportingSuspended" && !boolField j "kzOwnInactive"
+
 /-- OSMS art.28(3),(5): “пяти процентов”, “1,4-кратный минимальный размер”.
 Art.28(7),26: explicit statutory exemption; twelve-month ordinary profile by default. -/
 def medical (a : Adult) (j : Json) : Int :=
-  if ordinary a j && !boolField j "kzOwnMedicalExempt" then
+  if activeMedicalProfile a j && !boolField j "kzOwnMedicalExempt" then
     months j * divR .halfUp (500 * (14 * mzp / 10)) BP
   else 0
 
@@ -117,8 +126,12 @@ def pensionFor (c : Canon) (a : Adult) (i : Nat) : Int := pension a (adultRaw c 
 
 def notes (c : Canon) : List String :=
   c.adults.zipIdx.flatMap fun (a, i) =>
-    if a.selfEmployment <= 0 then [] else
     let j := adultRaw c i
+    if a.selfEmployment < 0 then
+      if activeMedicalProfile a j then
+        [s!"adult {i + 1}: nonzero business loss is ordinary registered active IP activity over {months j} months; OSMS28(3),(5) fixed medical object applies independently of profit; own Fund/pension income conditions remain separate"]
+      else [s!"adult {i + 1}: own medical payment outside the supported ordinary active IP profile; suspension, inactivity, statutory exemption and regime facts govern the charge"]
+    else if a.selfEmployment == 0 then [] else
     if !ordinary a j then
       [s!"adult {i + 1}: own social payments unsupported outside ordinary active IP, age 18-60, no pension, 1-12 equal-income months; inactive-person and other-regime payments are not substituted"]
     else

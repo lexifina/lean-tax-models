@@ -81,6 +81,15 @@ def acquisitionCharges (g : CanonGlobal) : List Charge :=
   (transfersX g).flatMap fun (t, x) =>
     if x.assetKind == some .home then
       homeAcquisition.charges [t] "Itv. 12(2), 16(1)i-j, 17(1)p,w; residential ownership9%; NAV2025 booklets20/38; https://njt.jog.gov.hu/jogszabaly/1990-93-00-00"
+    -- Itv. 11. § (2): "a 150 000 forintot meghaladja"; 12. § (1): "18 százalék".
+    -- NAV 38 (2025-09-01; 2026-10-01): securities are movables; close-family exemptions do not include nieces or unrelated recipients.
+    else if t.kind == .gift && x.assetKind == some .bonds &&
+        (t.relation == .nieceNephew || t.relation == .unrelated) &&
+        (boolField g.raw "giftInstrumentIssued" || t.statutoryValue > 150000) then
+      [charge .estate "Ajándékozási illeték" (pos t.statutoryValue) id
+        (fun b => divR .down (1800 * b) BP)
+        (event := "bond gift")
+        (statute := "Itv. 11. § (1)-(2), 12. § (1), 17. § (1) p); NAV 38 (2025/2026) ordinary movable gift")]
     else
       p6orokl.charges [t] "Itv. 12(1), 16(1)i-j; other property classifications and gift instrument facts may be incomplete"
 

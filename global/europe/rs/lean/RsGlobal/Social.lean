@@ -109,6 +109,16 @@ def gxHouseholdCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
       charge o nm a.wages (clampedAnnualBase minB maxB floorBp?) (fun _ => empContribYear minB maxB rateBp floorBp? a.wages)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := st)
 
+/-- Health contribution borne by the domestic compulsory-pension payer (ZDOSO arts. 8(4), 20, 36, 41, 44). -/
+def pensionPayerCharges (maxB : Int) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.pension)).map fun (a, i) =>
+    -- Чл. 20: "је износ пензије, односно накнаде"; чл. 36 excludes this base from the minimum, чл. 41 retains the maximum.
+    charge .sscEmployer "Допринос за здравствено осигурање на терет исплатиоца пензије" a.pension
+      (clampedAnnualBase 0 maxB none) (fun v => divR .halfUp (v * 1030) BP) -- Чл. 44 ст. 1 т. 2: "за обавезно здравствено осигурање - 10,3%".
+      (event := s!"adult {i + 1} pension payer") (level := .social) (bearer := .employer)
+      (statute := "Закон о доприносима чл. 8 ст. 4, 20, 36, 41, 44 ст. 1 т. 2: 10,3 % на основицу исплатиоца пензије из обавезног ПИО")
+
 /-- On a company's payroll, spread evenly over its employees (per-employee monthly ceiling; floor when working time stated). -/
 def gxCompanyCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
@@ -134,13 +144,13 @@ set_option linter.unusedVariables false in
 def family25 : Family :=
   { name := "2200 employer contributions (gap)", covers := [.sscEmployer],
     run := fun args g prev =>
-      gxHouseholdCharges minMonthlyBase25 maxMonthlyBase25 g ++ gxCompanyCharges minMonthlyBase25 maxMonthlyBase25 g }
+      gxHouseholdCharges minMonthlyBase25 maxMonthlyBase25 g ++ pensionPayerCharges maxMonthlyBase25 g ++ gxCompanyCharges minMonthlyBase25 maxMonthlyBase25 g }
 
 set_option linter.unusedVariables false in
 def family26 : Family :=
   { name := "2200 employer contributions (gap)", covers := [.sscEmployer],
     run := fun args g prev =>
-      gxHouseholdCharges minMonthlyBase26 maxMonthlyBase26 g ++ gxCompanyCharges minMonthlyBase26 maxMonthlyBase26 g }
+      gxHouseholdCharges minMonthlyBase26 maxMonthlyBase26 g ++ pensionPayerCharges maxMonthlyBase26 g ++ gxCompanyCharges minMonthlyBase26 maxMonthlyBase26 g }
 
 set_option linter.unusedVariables false in
 def selfFamily25 : Family :=
@@ -171,6 +181,7 @@ def unsupportedFor (minB : Int) (args : List String) (g : CanonGlobal) : List St
   (if floorBp?.isNone && hhBelow then ["monthly wage calculation uses twelve single-employer months and the minimum base (Zakon o doprinosima arts. 36, 40(1)); rs_workingTimeBp supplies the proportional base under arts. 39, 40(2)-(3); separate employment months and employers are not represented"] else []) ++
   (if floorBp?.isNone && coBelow then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
   (if floorBp?.isNone && selfBelow then ["2300 annual actual-profit calculation uses full-year registration and the annual minimum base, also with wage employment (PIO remains subject to the combined annual cap) (Zakon o doprinosima arts. 22(1)(2), 36); rs_workingTimeBp supplies a shorter operating-period fraction (art. 39); separate registration dates are not represented"] else []) ++
+  (if g.entity != .company && g.household.adults.any (fun a => 0 < a.pension) then ["2200 pension-payer health contribution uses domestic compulsory-insurance pensions (arts. 8(4), 20); foreign/private pension payers and special coverage elections are not represented; monthly maximum uses twelve evenly allocated payments (art. 41)"] else []) ++
   (if hasSelf then ["2300 self-employed SSC assumes book-keeping entrepreneur taxed on actual profit without personal salary (art. 22(1)(2)); lump-sum (paušalno) regime (art. 22(3)) and personal-salary election (lična zarada, art. 22(1)(1)) not modelled"] else []) ++
   (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee monthly ceiling applied to the average wage)"] else [])
 
