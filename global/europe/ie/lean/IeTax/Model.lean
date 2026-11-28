@@ -203,7 +203,12 @@ def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025)
       | some 0 => max (currentCredit (i1 + p1.interest)) retained
       | some 1 => max (currentCredit (i2 + p2.interest)) retained
       | _ => 0
-    else if kids > 0 then currentCredit (min (i1 + p1.interest) (i2 + p2.interest)) else 0
+    -- FA2000 s.12 / TCA466A(1)-(2): actual qualifying care is not proved by
+    -- two earnings amounts. An undeclared household with two earners uses the
+    -- ordinary band; a declared qualifying carer can have earnings. Retain the
+    -- existing sole-earner conditional estimate when a partner has no wages/trade.
+    else if kids > 0 && ((p1.wages == 0 && p1.se == 0) || (p2.wages == 0 && p2.se == 0)) then
+      currentCredit (min (i1 + p1.interest) (i2 + p2.interest)) else 0
   let gB := grossTax y.bandMarried ti
   let tB := applyCredits gB [base + hc] []
   let useB := hc > 0 && tB < tA

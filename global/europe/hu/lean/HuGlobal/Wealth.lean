@@ -64,6 +64,22 @@ def cashAcquisitionScope (g : CanonGlobal) : Bool :=
     (tx.1.relation == .unrelated ||
      (tx.1.relation == .sibling && boolField f "siblingRelationshipDocumented")))
 
+/-- Itv. 11. § (2): "a 150 000 forintot meghaladja"; NAV 38 (2025-09-01;
+2026-10-01): "Ingó: a fizetőeszköz". A stated single domestic cash gift to an
+unrelated recipient needs no separate cash-election flags. -/
+private def ordinaryCashGiftScope (g : CanonGlobal) : Bool :=
+  let rawTransfer := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
+  let statedType : String :=
+    match rawTransfer.getObjVal? "assetType" with
+    | .ok (.str s) => s
+    | _ => ""
+  (g.year == 2025 || g.year == 2026) && g.entity == .household &&
+    boolField g.raw "resident" && g.transfers.length == 1 &&
+    (transfersX g).all (fun tx =>
+      tx.1.kind == .gift && tx.1.relation == .unrelated && tx.1.prior.isEmpty &&
+      ((tx.2.assetKind == some .other && (statedType == "" || statedType == "cash")) ||
+       (tx.2.assetKind == none && statedType == "cash")))
+
 def cashAcquisition (g : CanonGlobal) : List Charge :=
   (transfersX g).zipIdx.map fun (tx, i) =>
     let t := tx.1
@@ -71,13 +87,13 @@ def cashAcquisition (g : CanonGlobal) : List Charge :=
     let base := if t.relation == .sibling then 0 else
       if t.kind == .inheritance then pos (value - 300000) else
       if boolField g.raw "giftInstrumentIssued" || value > 150000 then value else 0
-    charge .estate "Öröklési illeték" value (fun _ => base)
+    charge .estate (if t.kind == .gift then "Ajándékozási illeték" else "Öröklési illeték") value (fun _ => base)
       (fun b => divR .down (1800 * b) BP)
       (event := if t.kind == .gift then s!"gift {i + 1}" else s!"inheritance {i + 1}")
       (statute := "Itv11(2),12(1),16(1)d,j,17(1)w,102(1)c; NAV2025/2026 ordinarycash:150000giftinstrumentthreshold,300000inheritanceexemptportion,18%")
 
 def acquisitionCharges (g : CanonGlobal) : List Charge :=
-  if cashAcquisitionScope g then cashAcquisition g else
+  if cashAcquisitionScope g || ordinaryCashGiftScope g then cashAcquisition g else
   (transfersX g).flatMap fun (t, x) =>
     if x.assetKind == some .home then
       homeAcquisition.charges [t] "Itv. 12(2), 16(1)i-j, 17(1)p,w; residential ownership9%; NAV2025 booklets20/38; https://njt.jog.gov.hu/jogszabaly/1990-93-00-00"
@@ -106,8 +122,8 @@ def notes : List String := ["HU 4300 Öröklési illeték: net.jogtar.hu Hatály
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !cashAcquisitionScope g && (transfersX g).any (fun tx => tx.2.assetKind != some .home) then ["4300 the 300 000 Ft movables exemption (16(1)d) and step-relatives 20 000 000 Ft (16(1)c) remain incomplete"] else [])
-  ++ (if !cashAcquisitionScope g && (transfersX g).any (fun tx => tx.1.kind == .gift && tx.2.assetKind != some .home) then ["4300 non-residential gift duty and instrument facts (Itv11,17) remain incomplete"] else [])
+  (if !(cashAcquisitionScope g || ordinaryCashGiftScope g) && (transfersX g).any (fun tx => tx.2.assetKind != some .home) then ["4300 the 300 000 Ft movables exemption (16(1)d) and step-relatives 20 000 000 Ft (16(1)c) remain incomplete"] else [])
+  ++ (if !(cashAcquisitionScope g || ordinaryCashGiftScope g) && (transfersX g).any (fun tx => tx.1.kind == .gift && tx.2.assetKind != some .home) then ["4300 non-residential gift duty and instrument facts (Itv11,17) remain incomplete"] else [])
 
 #guard p6orokl.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6orokl.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0

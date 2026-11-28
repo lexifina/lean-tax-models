@@ -54,6 +54,18 @@ def senaIcbfAt (monthlyMinimum w : Int) : Int :=
 
 abbrev senaIcbf := senaIcbfAt smmlv
 
+def classifiedEmployerAllocation (record : Lean.Json) : Option (Int × String) := do
+  let payment ← (record.getObjValAs? Int "employerPensionContribution").toOption
+  let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
+  guard (payment > 0 && (treatment == "salary" || treatment == "nonSalary"))
+  return (payment, treatment)
+
+def hasPayrollEvent (g : CanonGlobal) (adult : Adult) (index : Nat) : Bool :=
+  if adult.wages > 0 then true else
+  let record := ((arrField g.household.raw "adults")[index]?).getD Lean.Json.null
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && adult.wages == 0 && adult.pension == 0 &&
+    (classifiedEmployerAllocation record).isSome -- CST arts. 127–128; Ley 1393 art. 30: classified remuneration is an employment event.
+
 def paraFamily (monthlyMinimum : Int) : Family :=
   { name := "3000 aportes parafiscales (Caja, SENA, ICBF)", covers := [.payroll],
     run := fun _ g _ =>
@@ -63,7 +75,7 @@ def paraFamily (monthlyMinimum : Int) : Family :=
          charge .payroll "SENA 2 % and ICBF 3 %" g.company.payroll id (fun _ => payrollAmount (senaIcbfAt monthlyMinimum) g.company)
           (event := "payroll") (bearer := .entity) (statute := "Ley 21 de 1982 art. 12 (2); Ley 89 de 1988 art. 1; ET art. 114-1")]
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, i) =>
+        (g.household.adults.zipIdx.filter fun (a, index) => hasPayrollEvent g a index).flatMap fun (a, i) =>
           [charge .payroll "Caja de compensación familiar 4 %" a.wages id cajaEmp (event := s!"adult {i + 1}")
              (bearer := .employer) (statute := "Ley 21 de 1982 art. 12 (1)"),
            charge .payroll "SENA 2 % and ICBF 3 %" a.wages id (senaIcbfAt monthlyMinimum) (event := s!"adult {i + 1}")
@@ -100,7 +112,7 @@ def legacySscF : Family :=
         [charge .sscEmployer "Pension and health (employer)" g.company.payroll id (fun _ => payrollAmount (fun w => pensionEmp w + healthEmp w + arlEmp w) g.company)
           (event := "payroll") (level := .social) (bearer := .entity) (statute := "Ley 100 arts. 18, 20, 204; ET art. 114-1; Decreto 1772/1994 art. 13 (ARL class I)")]
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, i) =>
+        (g.household.adults.zipIdx.filter fun (a, index) => hasPayrollEvent g a index).flatMap fun (a, i) =>
           [charge .sscEmployer "Pension contribution (employer)" a.wages id pensionEmp (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Ley 100 art. 20 (75 % of 16 %), art. 18 (1-25 SMMLV)"),
            charge .sscEmployer "Health contribution (employer)" a.wages id healthEmp (event := s!"adult {i + 1}") (level := .social)

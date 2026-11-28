@@ -1,7 +1,7 @@
 import BrGlobal.Property
 import BrGlobal.Cover
 
-/-! National year2026 model, State São Paulo domestic ITCMD only.
+/-! National year2026 model, São Paulo and Minas Gerais domestic ITCMD.
 Official source: LeiSP10.705/2000 currentALESP arts6,9,12,13,14,16,34 fetched26November2026.
 SRE15/2025 DOE23December2025: "o valor da UFESP ... para o período de1º de janeiro a31 de dezembro de2026 é de R$38,42 (trinta e oito reais e quarenta e dois centavos)".
 Art6II(a): "cujo valor não ultrapassar2.500 ... UFESPs"; I(a/b/c/d):5000/2500/1500/1000UFESP with the stated full-property/full-estate conditions.
@@ -92,11 +92,80 @@ def charges26 (g : CanonGlobal) : List Charge :=
        (statute := if special then "STF Tema 1214, RE 1.363.013, thesis fixed 13 December 2024: no ITCMD on VGBL/PGBL death benefit paid to the beneficiary; pensionPlan registry fact asserts that contract" else
         "LeiSP10.705/2000 arts6/9/12/13/14/16/34(currentALESP26November2026),4% wholebase; SRE15/2025 DOE23December2025:UFESP1January-31December2026 R$38.42 (trinta e oito reais e quarenta e dois centavos); Decreto46655/2002 arts31 §1 item2 (5% timely inheritance payment),33 (below one UFESP); ordinarySãoPaulodomestictransfer; explicitfull-estate/propertyandqualifyingflags")]
 
+/- Minas Gerais, calendar2026 only. Official SEF/MG consolidations fetched28November2026:
+Lei14941/2003 arts1,3,10,11 (rate5%, three calendar years of gifts);
+https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/leis/l14941_2003.html
+SHA256 1cb72d3c6120b9386d635d7608a5007d19dd4a0766e44b5ced3f865998b034d8.
+Decreto43981/2005 arts6,22,23 §§1-2,23-A,24:
+https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/decretos/d43981_2005.html
+SHA256 ac7eb73b96940a397cdcbcafc016412261b0f58de8a0f1707791ea7fed5c5e85.
+Art6I(a/b): "40.000" UFEMG full residential property; "48.000" UFEMG whole estate;
+art6II(a): gifts "não ultrapasse 10.000" UFEMG; art23: "desconto de 15%" with payment
+and truthful declaration within90days; art23-A: gifts "até 90.000" UFEMG, "desconto de 50%"
+if paid "antes do início da ação fiscal". Art24: "período de três anos civis".
+Res5969/2025 art1, published29November2025: "Ufemg para o exercício de 2026 será de R$ 5,7899".
+https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/resolucoes/2025/rr5969_2025.html
+SHA256 71309612e0b591c92988100a4c8b9cdf7aea413b7afa1d53cbe9e3c01f5261a1.
+Complete2026 facts include2026 valuation/payment and relevant2024-2026 gift history,
+prior amounts at2026UFEMG equivalence and prior principal paid. The2025-specific flags
+cannot establish2026 facts. Domestic nexus, full ownership, homologated market value,
+no other exemption/credit, and qualifying asset facts are explicit inputs; incomplete,
+foreign, usufruct, pension, penalties and interest cases need further rules. -/
+def mgUfemg2026Ticks : Int := 57899
+
+def mgFacts26 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  g.year == 2026 && strField g.raw "region" == "MG"
+  && boolField g.raw "brMgDomesticTaxNexusConfirmed"
+  && boolField j "mgComplete2026TransferFacts"
+  && boolField j "mgHomologatedMarketValueConfirmed"
+  && boolField j "mgPaymentAndValuationIn2026"
+  && boolField j "mgNoOtherExemptionsOrCredits"
+  && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
+  && strField j "assetCountry" == "BR" && (strField j "date").startsWith "2026-"
+  && (strField j "assetKind" == "deposits" || strField j "assetKind" == "home"
+      || strField j "assetKind" == "householdGoods")
+  && (strField j "donorState" == "" || strField j "donorState" == "MG")
+  && t.homeValue == 0 && t.businessValue == 0
+  && (if t.kind == .gift then boolField j "mgCompleteGiftHistory3CalendarYears"
+      && decide (intField j "mgPriorGiftValueAt2026Ufemg" (-1) >= 0)
+      && decide (intField j "mgPriorPrincipalTaxPaid" (-1) >= 0)
+    else t.prior.isEmpty)
+
+def mgDue26 (t : Transfer) (j : Lean.Json) : Int :=
+  let gift := t.kind == .gift
+  let base := pos t.statutoryValue + if gift then pos (intField j "mgPriorGiftValueAt2026Ufemg") else 0
+  let household := strField j "assetKind" == "householdGoods"
+    && boolField j "mgEligibleHouseholdGoodsNoDeclarableOrInsuredArt"
+  let home := !gift && strField j "assetKind" == "home"
+    && boolField j "mgSoleResidentialPropertyInEstate"
+    && decide (intField j "mgWholeResidentialPropertyValue" (-1) >= pos t.statutoryValue)
+    && decide (intField j "mgWholeEstateValueExcludingHouseholdGoods" (-1) >= intField j "mgWholeResidentialPropertyValue")
+    && decide (intField j "mgWholeResidentialPropertyValue" * 10000 <= 40000 * mgUfemg2026Ticks)
+    && decide (intField j "mgWholeEstateValueExcludingHouseholdGoods" * 10000 <= 48000 * mgUfemg2026Ticks)
+  let exempt := household || home || (gift && decide (base * 10000 <= 10000 * mgUfemg2026Ticks))
+  let factor := if gift && decide (base * 10000 <= 90000 * mgUfemg2026Ticks)
+      && boolField j "mgPaidBeforeFiscalAction" then 5000
+    else if !gift && boolField j "mgPaidWithin90Days" && boolField j "mgDeclarationWithin90Days"
+      && boolField j "mgDeclarationTruthful" then 8500 else 10000
+  -- Lei14941 art10: "alíquota de 5% (cinco por cento)"; Decreto43981 arts23/23-A discounts.
+  let principal := if exempt then 0 else divR .down (base * 500 * factor) (BP * BP)
+  pos (principal - if gift then pos (intField j "mgPriorPrincipalTaxPaid") else 0)
+
+def mgCharges26 (g : CanonGlobal) : List Charge :=
+  (g.transfers.zipIdx.filter fun (t,i) => mgFacts26 g t ((arrField g.raw "transfers").getD i Lean.Json.null)).map fun (t,i) =>
+    let j := (arrField g.raw "transfers").getD i Lean.Json.null
+    charge .estate "ITCD (Minas Gerais2026)" (pos t.statutoryValue) id (fun _ => mgDue26 t j)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
+      (statute := "Lei MG14941/2003 arts1-4,10,11; Decreto43981/2005 arts6,22-24; Res5969/2025 art1; qualified2026 market values/history/payment")
+
 def itcmdF : Family :=
-  { name := "4300 ITCMD (São Paulo2026)", covers := [.estate], run := fun _ g _ => charges26 g }
+  { name := "4300 ITCMD (São Paulo and Minas Gerais2026)", covers := [.estate],
+    run := fun _ g _ => charges26 g ++ mgCharges26 g }
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   if g.transfers.isEmpty then BrGlobal.Property.unsupported args g else
+  if strField g.raw "region" == "MG" then
+    ["ITCD Minas Gerais2026: domestic nexus, mgComplete2026TransferFacts, homologated market value and mgPaymentAndValuationIn2026 required; gifts require complete2024-2026 history at2026UFEMG equivalence and prior principal. Residential exemptions use full property/estate values; eligible household goods exclude declarable or insured art. Year2025 fact flags do not assert2026 eligibility; foreign nexus, usufruct, pension, interest and penalties need further rules."] else
     ["ITCMD2026: ordinary São Paulo domestic full-value transfers only; donorStateSP asserts this input convention, other states need separate rules. Property value is at least suppliedIPTU/ITR assessment; suppliedbookValue denotes qualifying unlistedshares. Same-donor/donee annualgiftpriorvalue/priorpayment and whole-estate deposit/property facts are required. householdGoods exemption requires itcmdQualifyingHouseholdGoods asserting art6I(c) goods furnishing a qualifying art6I(a/b) property. Usufruct fractions, foreign nexus, full immunity/classification, valuation timing, penalties and settlement need further facts."] ++
     ["ITCMD2026: pensionPlan asserts a VGBL/PGBL benefit paid to a beneficiary on the holder's death (STF Tema 1214); a lifetime gift is not this benefit"]
 

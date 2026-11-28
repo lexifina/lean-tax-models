@@ -14,8 +14,18 @@ leaving the model's emitted `unsupported` list completely unchanged. -/
 def scopeSocialNote (s : String) : String :=
   if s.startsWith "ubezpieczenie wypadkowe" then "3000 " ++ s else s
 
+/-- PIT art. 12 ust. 1, 2a and SUS art. 18 ust. 1 (Dz.U. 2025 poz. 163, 350):
+the assessed car benefit enters employment revenue and its contribution base. The 2025
+notes below describe unchanged payroll defaults, not uncertainty in the car amount.
+They remain in the emitted unsupported list; this filter applies only to the
+incremental component comparison against the same defaults. -/
+def baselineNoteForProjection (s : String) : Bool :=
+  s.startsWith "FEP not modelled" || s.startsWith "2025 accident insurance:" ||
+    s.startsWith "2025 FP1% and FS1.45%"
+
 def cleanForProjection (m : GlobalModel) : GlobalModel :=
-  { m with unsupported := fun args g => (m.unsupported args g).map scopeSocialNote }
+  { m with unsupported := fun args g =>
+      ((m.unsupported args g).filter (fun s => !baselineNoteForProjection s)).map scopeSocialNote }
 
 def groups (year : Int) : List ComponentProjection.Group :=
   [ { name := "Wykorzystywanie samochodu służbowego do celów prywatnych (PIT)",

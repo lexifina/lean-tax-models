@@ -29,17 +29,21 @@ Source SHA-256: ordonnance 0a8eaa1b6b94ecc3049672919055f908c0ea4b1715afdaf2685eb
 décret c4a41b44f83c001fc11054aafe08ae46a17614530b1ec46d9a246ef72a70b18f;
 arrêté b7ec8e5da07c0ded50cd370193d7196902e39022c253913956973a61074cf3f9. -/
 def selfEmploymentNotes (g : CanonGlobal) : List String :=
-  if g.household.adults.any (·.selfEmployment != 0) then
-    ["1100 selfEmployment: business tax regime requires annual turnover, prior-year and election facts (CGI arts. 34, 45)",
-     "2100 independent social contributions: monthly declared activity income, occupational category and months of affiliation are not supplied; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020 arts. 4-7)"]
-  else []
+  let workers := g.household.adults.filter (·.selfEmployment != 0)
+  let business :=
+    if workers.isEmpty then [] else
+      ["1100 selfEmployment: business tax regime requires annual turnover, prior-year and election facts (CGI arts. 34, 45)"]
+  let social :=
+    if !(rstiNeedsFacts g) then [] else
+      ["2300 independent social contributions: this worker has no assessable declaration; provide rstiCategory merchant, rstiDeclaredMonthlyIncome at least 30000, and rstiAffiliationMonths 1-12; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020 arts. 4-7)"]
+  business ++ social
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   consumptionNotes g ++ corporateNotes g ++ otherNotes g ++ socialNotes g ++ propertyNotes g ++ capitalNotes g ++ transfersNotes g ++ selfEmploymentNotes g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry CiTax.country) with
-    families := [vat, excise, corporate, vignette, contribEmployeur, cnpsRetraite, cnpsPfAt, ipfLet, ipfHome, ipfLand, mutImm, irvmDiv, ircInt, mutGratuit], unsupported, absent := absentList,
+    families := [vat, excise, corporate, vignette, contribEmployeur, cnpsRetraite, cnpsPfAt, rstiMerchant, ipfLet, ipfHome, ipfLand, mutImm, irvmDiv, ircInt, mutGratuit], unsupported, absent := absentList,
     notes := ["Côte d'Ivoire 2025 (R4): Code général des Impôts 2025 (DGI online edition at cgici.com/V2025, the CGI link of dgi.gouv.ci; includes the annexe fiscale 2025, loi n° 2024-1109 du 18 déc. 2024)"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
