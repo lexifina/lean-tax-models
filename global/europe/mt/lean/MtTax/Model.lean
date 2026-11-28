@@ -815,10 +815,13 @@ def euromodOptions (c : Canon) : Options :=
     { o with separate := decide (incomeTax c { o with separate := true } < incomeTax c { o with separate := false }) }
   else o
 
+-- Cap. 318 arts. 5, 7(1), First Schedule Part II item 3: insurability is determined by calendar week.
+def classOneWeeklyEvidenceYear (year : Nat) : Bool := 2022 ≤ year && year ≤ 2026
+
 def soleJobBelowEight (year : Nat) (household : Canon) (index : Nat) : Bool :=
   let person := ((arrField household.raw "adults")[index]?).getD .null
   match (person.getObjVal? "mtSoleJobWeeklyMinutes").bind Lean.Json.getNat? with
-  | .ok minutes => (year == 2025 || year == 2026) && intField person "wages" > 0 && 0 < minutes && minutes < 480
+  | .ok minutes => classOneWeeklyEvidenceYear year && intField person "wages" > 0 && 0 < minutes && minutes < 480
   | .error _ => false
 
 def allowanceAssessment? (household : Canon) : Option (Int × Int) := do
@@ -879,7 +882,7 @@ def annualCoursePayment (household : Canon) (child : Lean.Json) : Int := Id.run 
   return 0
 
 def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Option (Int × Int) := do
-  guard ((year == 2025 || year == 2026) && adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0)
+  guard (classOneWeeklyEvidenceYear year && adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0)
   let person ← (arrField household.raw "adults")[index]?
   guard (intField person "mtDirectorFees" == 0)
   let periods ← ((person.getObjVal? "mtSoleJobPayPeriods").bind Lean.Json.getArr?).toOption
@@ -899,7 +902,7 @@ def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Na
     let minutes ← number "weeklyMinutes"
     let pay ← number "weeklyBasicCents"
     let age ← number "ageDuringWeeks"
-    guard (count > 0 && first > lastWeek && minutes > 0 && minutes ≤ 10080 && pay ≥ 10 &&
+    guard (count > 0 && first > lastWeek && minutes > 0 && minutes ≤ 10080 && pay > 0 && (year < 2025 || pay ≥ 10) &&
       age ≥ lastAge && age ≤ adult.age && adult.age ≤ age + 1 && (scalar.getD 0 == 0 || scalar == some minutes))
     lastWeek := first + count - 1
     lastAge := age
@@ -915,8 +918,8 @@ def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Na
   return (toEuro employee, toEuro employer)
 
 def classOneWeekBasisMissing (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Bool := Id.run do
-  -- Cap.318 art.5, First Schedule II.3 and art.7(1); L.N.342/2024 and S.L.452.139 arts.3–4: test the ordinary full-year projection, not entitlement.
-  unless (year == 2025 || year == 2026) && household.year == year && adult.age ≥ 18 && adult.age < 65 &&
+  -- Cap.318 arts.5,7(1), First Schedule II.3; L.N.462/2021,334/2022 arts.2–3, L.N.287/2023,342/2024 and S.L.452.139 arts.3–4: ordinary full-year projection only.
+  unless classOneWeeklyEvidenceYear year && household.year == year && adult.age ≥ 18 && adult.age < 65 &&
       adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0 do return false
   let some minimum := nmwWeekly18 year | return false
   unless (adult.wages * 100 + 50) * 40 < minimum * 8 * contribWeeks year do return false
@@ -999,7 +1002,7 @@ def outWith (args : List String) (c : Canon) : Out :=
   let belowWeeklyTable := fun (adult : Adult) =>
     (c.year == 2025 || c.year == 2026) && adult.age ≥ 16 && adult.age < 65 &&
     adult.wages > 0 && weeklyCents adult.wages < 10
-  let suppliedPayroll := (c.year == 2025 || c.year == 2026) && (arrField c.raw "adults").any (fun person => (person.getObjVal? "mtSoleJobPayPeriods").isOk && !(arrField person "mtSoleJobPayPeriods").isEmpty)
+  let suppliedPayroll := classOneWeeklyEvidenceYear c.year && (arrField c.raw "adults").any (fun person => (person.getObjVal? "mtSoleJobPayPeriods").isOk && !(arrField person "mtSoleJobPayPeriods").isEmpty)
   let current := c.adults.zipIdx.map fun (adult, index) =>
     if let some (employee, _) := (payrolls[index]?).join then
       { c1 := employee, c2 := 0 : Social }
@@ -1110,11 +1113,11 @@ def outWith (args : List String) (c : Canon) : Out :=
         ["Cap.123 art.14B(1),(3): named schools apportion the capped total between separately living contributors. Other qualifying schools use the claimant's certified payment. If these amounts differ and school-list status is missing or conflicting, the tuition deduction is not determined."] else []) ++
       (if c.year < 2025 then ["income " ++ toString c.year ++ " = YA " ++ toString (c.year + 1) ++ ": art. 56(1) tables in force before Act IX of 2025; Tenth and Fourteenth Schedules of the year (L.N. 232 of 2023 for 2022, L.N. 257 of 2023 for 2023, L.N. 10 of 2025 for 2024); dividend thresholds, PRS and part-time rules as in the 2024-06-30 text"]
        else (if c.year ≥ 2026 then [if statedFamilyScope c then "Income 2026 = YA 2027: Cap.123 art.56(1) as amended by Act III of 2026; the enhanced child schedules have additional conditions."
-                  else "income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++
-         (if suppliedPayroll then ["Cap.318 arts.2,3,5,7,8 and Tenth Schedule I: complete ordinary sole-job payrolls use actual disjoint contribution weeks, effective age, hours and weekly basic pay. Employee and employer sums are rounded separately. Other adults and inconsistent records retain the annual estimate. Special categories, early retirement, concurrent employers and prior welfare means are not reconstructed."]
+                  else "income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else [])) ++
+         (if suppliedPayroll then ["Cap.318 arts.2,3,5,7,8 and Tenth Schedule I: complete ordinary sole-job payrolls use actual disjoint contribution weeks, effective age, hours and weekly basic pay. Employee and employer sums are rounded separately. Inconsistent records do not establish insurable weeks. Special categories, early retirement, concurrent employers and prior welfare means are not reconstructed."]
           else if c.adults.zipIdx.any (fun (_, index) => soleJobBelowEight c.year c index) then
             ["Cap.318 art.5, First Schedule Part II item 3: mtSoleJobWeeklyMinutes is actual work for the sole employer in every calendar week. Under eight hours, no compulsory Class One applies, including when a reduced rate is elected. Class Two status on those wages, voluntary payments and prior means are not determined."]
-          else if elections.any id then ["Class One assumes ordinary insurable work for the full year; special student rates are not modelled. Class Two and Children's Allowance use earlier schedules."] else ["Class One assumes ordinary insurable work for the full year; no special student rate or part-time election. Class Two and Children's Allowance use earlier schedules."])) ++
+          else if c.year < 2025 then [] else if elections.any id then ["Class One assumes ordinary insurable work for the full year; special student rates are not modelled. Class Two and Children's Allowance use earlier schedules."] else ["Class One assumes ordinary insurable work for the full year; no special student rate or part-time election. Class Two and Children's Allowance use earlier schedules."]) ++
       (if (c.year == 2025 || c.year == 2026) && c.adults.any (fun adult => adult.wages > 0 && adult.selfEmployment > 0) then
         ["Cap.318 arts.3,7,10,14: during a full year in ordinary insurable employment, trading profits do not create a concurrent Class Two contribution. An approved substitution, non-overlapping weeks and the claimant's prior-period contributions are not determined. A reduced employee rate requires the actual article 7 election."]
        else if elections.any id && suppliedPayroll then ["Cap.318 art.7(2)(a): for actual payroll periods the employee's election applies only to qualifying part-time employment; the employer pays the ordinary share."]

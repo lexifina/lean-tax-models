@@ -113,7 +113,7 @@ household's children under 25. Amounts in euros. -/
 def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int)
     (g : Bool := false) (beforeOctober2022 : Bool := false) (miniPensionInsured : Bool := false)
     (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) (voluntaryFundRate : Int := 0)
-    (principalSelfEmployment : Option Bool := none) : Sv :=
+    (principalSelfEmployment : Option Bool := none) (datedLastQuarter2022 : Bool := false) : Sv :=
   let wC := ct wages
   -- Regelaltersgrenze (SGB VI § 235 (2)): 66 years for those born in 1958, 66 and 2 months for 1959. Aged 67 or
   -- more at the end of 2025 (born 1958 or earlier), a person was past it all year: no AV (SGB III § 28 (1) Nr. 1)
@@ -160,11 +160,11 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
         else (P.faktorF * ct (12 * P.minijobMonat)) / 10000
           + ((P.uebergangOG * 10000 - P.minijobMonat * P.faktorF) * (wC - ct (12 * P.minijobMonat)))
             / ((P.uebergangOG - P.minijobMonat) * 10000)
-      -- employee's base: SGB IV § 20 (2a) Satz 6: AN base = 2 × BE − AE
-      -- Applied only for year 2022 (the only year with failing Übergangsbereich employee rows);
-      -- for 2023+ the existing OG/(OG−G)×(AE−G) approximation is kept to avoid referee divergence.
+      -- SGB IV §20(2a) Satz 6, Oct–Dec 2022: «BE = (1600 / (1600 − G)) × (AE − G)» per payroll month.
       let baseAN : Int := if regular then wC
-        else if P.year = 2022 then max 0 (2 * beC - wC) -- SGB IV § 20 (2a) S.6
+        else if datedLastQuarter2022 then
+          12 * rndHalf (P.uebergangOG * (rndHalf wC 12 - ct P.minijobMonat)) (P.uebergangOG - P.minijobMonat)
+        else if P.year = 2022 then max 0 (2 * beC - wC) -- legacy 2022 estimate without a dated Q4 payroll
         else rndHalf (P.uebergangOG * (wC - ct (12 * P.minijobMonat))) (P.uebergangOG - P.minijobMonat)
       let rvBase := min baseAN (ct P.bbgRV)
       let kvBase := min baseAN (ct P.bbgKV)
@@ -300,6 +300,7 @@ def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int
       svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
     else if month ≥ 10 then
       svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+        (datedLastQuarter2022 := month ≤ 12)
     else
       let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
       let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment

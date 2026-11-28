@@ -458,12 +458,27 @@ def wrapConsumption (fs : List Family) : List Family :=
       if !(js.any (has · "hotelCity")) || js.length != g.consumption.length then f.run a g p else
       f.run a { g with consumption := ((g.consumption.zip js).filter fun (_, j) => !has j "hotelCity").map (·.1) } p }
 
+/-- N.Y. RPTL 1802(1)-(2), revision 2014-09-22, official copy read for both
+2025/2026: "shall be classified as follows", classes one through four; the
+assessor enters each parcel's class designation. No class or amount inferred. -/
+def unresolvedNycClass (region : String) : Bool :=
+  match region.splitOn ":" with
+  | ["NYC"] => true
+  | "NYC" :: cls :: _ => !(["1", "2", "3", "4"].contains cls)
+  | _ => false
+
+def nycClassNotes (g : CanonGlobal) : List String :=
+  when ((g.year == 2025 || g.year == 2026) &&
+      g.assets.any (fun a => a.kind.isRealEstate && unresolvedNycClass a.region))
+    "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if !keyed g then [] else
-  (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
-  ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
-  when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025 && g.year != 2026) "NYC class rates are modelled only for fiscal years 2025-26 (2025 key) and 2026-27 (2026 key)" ++
-  when ((arr (g.raw.getObjValD "assets")).any nycRegion && (g.year == 2025 || g.year == 2026)) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" 
+  nycClassNotes g ++
+  (if !keyed g then [] else
+    (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
+    ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
+    when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025 && g.year != 2026) "NYC class rates are modelled only for fiscal years 2025-26 (2025 key) and 2026-27 (2026 key)" ++
+    when ((arr (g.raw.getObjValD "assets")).any nycRegion && (g.year == 2025 || g.year == 2026)) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" )
 
 #guard caTax false 100000 > 5700 && caTax false 100000 < 5800
 #guard nyEstateTax 2025 7000000 == 0 && nyEstateTax 2025 8000000 == nyRates.tax {} 8000000
