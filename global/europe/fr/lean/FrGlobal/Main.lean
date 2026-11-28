@@ -45,6 +45,37 @@ def frListedDisposals2024 : Family :=
         (event := "disposals")
         (statute := "CGI arts. 150-0 A I1 and 200 A 1 A2/B1; income 2024; incremental existing household income tax only; other disposal levies unassessed")] }
 
+/-- CGI art. 1657, 1 bis: "ne sont pas mises en recouvrement ... inférieur à 61 €",
+version 2025-02-16, the current non-indexed collection rule for 2025/2026.
+On an ordinary share-only household without credits, use the year's native PIT
+collection result to remove its uncollected nominal PFU from the existing
+combined disposal levy. Other combined-levy calculations are unchanged. -/
+def frWithListedShareCollection (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [{
+      name := "1100 listed-share income-tax collection adjustment"
+      covers := []
+      run := fun args g _ =>
+        if !(g.year == 2025 || g.year == 2026) || g.entity != .household ||
+            g.disposals.isEmpty || !g.incomes.isEmpty || !g.transfers.isEmpty ||
+            !(g.disposals.all (fun d => d.kind == .listedShares && d.listed)) then [] else
+        let c := m.route g
+        if c.gross != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
+            !c.children.isEmpty || boolField c.raw "frCapitalScaleOption" ||
+            boolField c.raw "frTaxFavouredSecuritiesAccount" ||
+            intField c.raw "frCapitalLossCarryForward" != 0 then [] else
+        let netGain := isum (g.disposals.map (·.gain))
+        if netGain <= 0 then [] else
+        let withGain := { c with capitalGains := c.capitalGains + netGain, raw := c.raw.setObjVal! "capitalGains" (toJson (c.capitalGains + netGain)) }
+        let before := m.pit args c
+        let after := m.pit args withGain
+        let nominal := jInt (after.getObjValD "detail") "flatTax" -
+          jInt (before.getObjValD "detail") "flatTax"
+        if jInt before "incomeTax" != 0 || jInt after "incomeTax" != 0 ||
+            jInt (after.getObjValD "detail") "rni" != 0 || nominal <= 0 then [] else
+        [flatCharge .pit "Income-tax collection adjustment on listed-share disposals" (-nominal)
+          (event := "disposals")
+          (statute := "CGI art. 1657 1 bis; 2025/2026 native household collection result; ordinary share-only inputs without credits; uncollected nominal income tax removed, other existing combined levies unchanged")] }] }
+
 /-- CGI art. 200 A, income 2024: expose the existing year-aware legacy PIT.
 Held official text:, version 2020-12-31,
 SHA256 c227d7c05dc46bf01b2bb614429c3769a1ebb4c68c497bee17324ec4eff4e7f4.
@@ -71,5 +102,6 @@ def frLegacy2024 : TaxKernel.Global.GlobalModel :=
 /-- `frglobal`: native legacy mode; dated global mode for 2024, 2025 and 2026. -/
 def main (args : List String) : IO UInt32 :=
   let dated := FrGlobal.ParticipationExpense.dated (FrGlobal.ParticipationLoss.dated (FrGlobal.IncomeCharacterConcepts.dated (FrGlobal.HouseholdConcepts.dated (FrGlobal.CxxConcepts.wrap (FrGlobal.CxeConcepts.wrapD FrGlobal.MF.dated)))))
+  let dated := { dated with base := frWithListedShareCollection dated.base, years := dated.years.map frWithListedShareCollection }
   TaxKernel.Global.datedMain (fun a => legacyMain ("fr" :: a))
     { dated with years := frLegacy2024 :: dated.years } args
