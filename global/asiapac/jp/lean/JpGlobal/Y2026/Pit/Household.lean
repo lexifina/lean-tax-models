@@ -23,7 +23,7 @@ the other spouse's 合計所得金額. Choices made here (each a statutory defau
   `jpDividends: "aggregate"` taxes them with the other income instead (総合課税, with 配当控除); capital gains on listed
   shares are taken to be in a 特定口座 with withholding (措置法第37条の11, 第37条の11の5: 15.315 % + 株式等譲渡所得割 5 %,
   final). No NISA.
-* **Rental income** (net) is split equally between the adults; **charitable** gifts are made by the adult with the larger
+* **Rental income** (net) is attributed to the stated recipient; only unassigned household rent is split equally as an estimate. **Charitable** gifts are made by the adult with the larger
   総所得金額等 and are 特定寄附金 (第78条; e.g. to a 公益社団法人 or 認定NPO法人) not designated by the ward's ordinance, so
   they give no 住民税 credit.
 * **pensionContributions** are iDeCo contributions (小規模企業共済等掛金控除, 第75条), given to the first adult up to its
@@ -38,6 +38,7 @@ structure Adult where
   wages : Int
   selfEmployment : Int
   pension : Int
+  rentalIncome : Int := 0  -- 所得税法12・22(2)・26(2): this adult's separately reported net rent.
   /-- Final employment-insurance business class; independent of health membership. -/
   employmentBusinessClass : String := ""
   /-- Final ordinary employment-insurance membership throughout the calendar year.
@@ -161,7 +162,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     let a := h.adults.getD i default
     { age := a.age, wages := a.wages, business := a.selfEmployment, pension := a.pension,
       retirementForBasic := if n == 1 then h.retirementForBasic else 0,
-      rental := rentals.getD i 0, dividends := divs.getD i 0, ideco := 0, donations := 0,
+      rental := a.rentalIncome + rentals.getD i 0, dividends := divs.getD i 0, ideco := 0, donations := 0,
       socialIns := (socials.getD i default).total + pos (h.socialPaid.getD i 0), childUnder23, singleParent := false,
       singleParentMother := h.singleParentMother, spouse := none, dependants := [],
       sepInterest := sepInts.getD i 0, sepDividends := sepDivs.getD i 0, sepGains := sepGains.getD i 0,

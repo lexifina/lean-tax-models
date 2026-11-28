@@ -44,7 +44,7 @@ def parseHousehold (j : Json) : Household :=
   { id := jStr j "id", year := jInt j "year" 2025,
     adults := (jArr j "adults").toList.map fun a =>
       { age := jInt a "age" 40, wages := jInt a "wages", selfEmployment := jInt a "selfEmployment",
-        pension := jInt a "pension", employmentBusinessClass := jStr a "jpEmploymentBusinessClass",
+        pension := jInt a "pension", rentalIncome := jInt a "rentalIncome", employmentBusinessClass := jStr a "jpEmploymentBusinessClass",
         employmentInsuranceStatus := jStr a "jpEmploymentInsuranceStatus" },
     married := jBool j "married",
     children := (jArr j "children").toList.map fun c => { age := jInt c "age", wages := jInt c "wages" },

@@ -235,7 +235,10 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
     -- certified 38%/50% wage-service pair remains such despite side business.
     -- Official held SHA256 5267a2cdf8e69b42c4db76207ca75aaa0ef972ba42698c5184e6c7a0e1a5eabb.
     g.household.adults.all (fun a => a.wages > 0 && a.pension == 0 &&
-      (pairThirtyEightFifty || a.selfEmployment == 0))
+      -- L29June1981 art.23: a certified single60% occupation retains
+      -- its wage/hour basis when a separate business has profit or loss.
+      (pairThirtyEightFifty || (one && g.household.adults.length == 1) ||
+       a.selfEmployment == 0))
   if !valid then return (0, 1, 0)
   if one && !pair && !fiveSixths && !pairThirtyEightFifty &&
       g.household.adults.length == 1 then
@@ -258,7 +261,11 @@ ONSS2025/1 «11.013,62», «6.943,32»; 2025/2 «11.233,89», «8.400,00»;
 2025/3-4 «11.233,89», «9.360,00». Held official quarter hashes above. -/
 def structuralReductionCents2025DatedService (w num den factor : Int) : Int :=
   let qPay := pos w * 25
-  let s := divR .halfUp (qPay * den) num
+  -- RD16May2003 art.2(2°i): «Le résultat du calcul (13 x U/H) est
+  -- arrondi au second chiffre après la virgule, 0,005 étant arrondi à 0,01»;
+  -- then «S est arrondi au cent le plus proche». Round the hours multiplier first.
+  let hoursRatio := divR .halfUp (100 * den) num
+  let s := divR .halfUp (qPay * hoursRatio) 100
   let q1 := divR .halfUp (14 * pos (1101362 - s)) 100 +
     divR .halfUp (40 * pos (694332 - s)) 100
   let q2 := divR .halfUp (14 * pos (1123389 - s)) 100 +
@@ -406,7 +413,11 @@ published change was assumed. Quarter components and service factor round to
 cents, with RD16May2003 arts2-3 beta conditions quoted above. -/
 def structuralReductionCents2026DatedService (w num den factor : Int) : Int :=
   let qPay := pos w * 25
-  let s := divR .halfUp (qPay * den) num
+  -- RD16May2003 art.2(2°i): «Le résultat du calcul (13 x U/H) est
+  -- arrondi au second chiffre après la virgule, 0,005 étant arrondi à 0,01»;
+  -- then «S est arrondi au cent le plus proche». Round the hours multiplier first.
+  let hoursRatio := divR .halfUp (100 * den) num
+  let s := divR .halfUp (qPay * hoursRatio) 100
   let q1 := divR .halfUp (14 * pos (1145857 - s)) 100 +
     divR .halfUp (15 * pos (954720 - s)) 100
   let q2 := divR .halfUp (14 * pos (1145857 - s)) 100 +

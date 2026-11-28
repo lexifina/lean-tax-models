@@ -98,12 +98,33 @@ def wsibOntarioWork (g : CanonGlobal) (i : Nat) : Bool :=
   else if shared != "" then shared == "ON"
   else strField h "provinceDec31" != "AB"
 
+/-- Ontario WSIB policy 14-02-08, Appendix I, published 2024-12-05; applies to
+2025/2026: "stock options when a taxable benefit" and "before any deductions".
+https://www.wsib.ca/en/operational-policy-manual/determining-insurable-earnings
+Held owncab/wsib_14_02_08.html, SHA256
+4156e8eb5f081453bc4ddac59a4dc7cb94d5671f0333592ac4b4a8ecab289766.
+ITA s.7(1.1) defers the declared CCPC benefit until disposal; s.110(1)(d)
+deductibility does not reduce gross insurable earnings. -/
+def wsibTaxableOption (a : Lean.Json) (key : String) : Int :=
+  if boolField a "stockOptionCcpc" && !boolField a "stockOptionSharesSold" then 0
+  else pos (intField a key)
+
+def wsibEarnings (g : CanonGlobal) (i : Nat) : Int :=
+  let a := (arrField g.household.raw "adults").getD i Lean.Json.null
+  -- The employeeShareBenefit concept adds its amount to stockOptionBenefit once.
+  pos (intField a "wages") + wsibTaxableOption a "stockOptionBenefit"
+
+def wsibHasEarnings (g : CanonGlobal) (i : Nat) : Bool :=
+  let a := (arrField g.household.raw "adults").getD i Lean.Json.null
+  wsibEarnings g i > 0 || wsibTaxableOption a "employeeShareBenefit" > 0
+
 def wsibFor (rateBp cap : Int) (st : String) : Family :=
   { name := "2200 WSIB premiums", covers := [.sscEmployer],
     run := fun args g _ => if g.entity == .company || !(args.contains "--ca-wsib-average-reference") then [] else
-      (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && wsibOntarioWork g i).map fun (a, i) =>
-        flatCharge .sscEmployer "WSIB premium (Ontario)" (wsib rateBp cap a.wages) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := st) (base := min (pos a.wages) cap) }
+      (g.household.adults.zipIdx.filter fun (_, i) => wsibEarnings g i > 0 && wsibOntarioWork g i).map fun (_, i) =>
+        flatCharge .sscEmployer "WSIB premium (Ontario)" (wsib rateBp cap (wsibEarnings g i)) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := st ++ "; WSIB policy 14-02-08 Appendix I: gross taxable stock-option benefits included")
+          (base := min (wsibEarnings g i) cap) }
 
 def wsibF : Family := wsibFor 125 117000 "WSIA 1997 s. 81; WSIB 2025 premium rates: average $1.25 per $100 of insurable earnings to $117,000 (secondary)"
 
@@ -115,9 +136,9 @@ https://www.ontario.ca/laws/statute/97w16; rawSHA256
 WSIB2025/2026 annual pages call their rates "average" and state that the individual
 rate reflects experience. URLs/hashes/conditions: owners/CA/wsib_scope.json. -/
 def wsibNote (y : String) (args : List String) (g : CanonGlobal) : List String :=
-  when (g.entity != .company && g.household.adults.any (·.wages > 0))
+  when (g.entity != .company && (g.household.adults.zipIdx).any (fun (_, i) => wsibHasEarnings g i))
     (if args.contains "--ca-wsib-average-reference" then
-      if (g.household.adults.zipIdx).any (fun (a, i) => a.wages > 0 && wsibOntarioWork g i) then
+      if (g.household.adults.zipIdx).any (fun (_, i) => wsibHasEarnings g i && wsibOntarioWork g i) then
         s!"2200 WSIB premiums {y}: explicitly selected Ontario average-premium reference; employer coverage, class and experience assessment are not inputs, so this is not the employer's statutory liability"
       else s!"2200 WSIB premiums {y}: Ontario employment not indicated; no Ontario average premium charged"
      else s!"2200 WSIB premiums {y}: actual assessment unpriced; WSIA81,82-83,87-88 require employer coverage and annual rate/method facts. The average-premium reference requires --ca-wsib-average-reference (incomplete)")
