@@ -35,7 +35,7 @@ def selfEmploymentNotes (g : CanonGlobal) : List String :=
       ["1100 selfEmployment: business tax regime requires annual turnover, prior-year and election facts (CGI arts. 34, 45)"]
   let social :=
     if !(rstiNeedsFacts g) then [] else
-      ["2300 independent social contributions: this worker has no assessable declaration; provide rstiCategory merchant, rstiDeclaredMonthlyIncome at least 30000, and rstiAffiliationMonths 1-12; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020 arts. 4-7)"]
+      ["2300 independent social contributions: this worker has no assessable declaration; provide rstiCategory merchant or artisan, rstiDeclaredMonthlyIncome at least the category floor, and rstiAffiliationMonths 1-12; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020 arts. 4-7)"]
   business ++ social
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
@@ -43,7 +43,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry CiTax.country) with
-    families := [vat, excise, corporate, vignette, contribEmployeur, cnpsRetraite, cnpsPfAt, rstiMerchant, ipfLet, ipfHome, ipfLand, mutImm, irvmDiv, ircInt, mutGratuit], unsupported, absent := absentList,
+    families := [vat, excise, corporate, vignette, contribEmployeur, cnpsRetraite, cnpsPfAt, rstiDeclared, ipfLet, ipfHome, ipfLand, mutImm, irvmDiv, ircInt, mutGratuit], unsupported, absent := absentList,
     notes := ["Côte d'Ivoire 2025 (R4): Code général des Impôts 2025 (DGI online edition at cgici.com/V2025, the CGI link of dgi.gouv.ci; includes the annexe fiscale 2025, loi n° 2024-1109 du 18 déc. 2024)"] }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

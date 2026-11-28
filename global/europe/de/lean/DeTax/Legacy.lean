@@ -77,8 +77,10 @@ def parseHousehold (j : Json) : Household :=
   let arr (k : String) : Array Json := match j.getObjVal? k with
     | .ok (.arr a) => a | _ => #[]
   let year := match j.getObjVal? "year" with | .ok v => numInt v | _ => 2025
+  let month := match j.getObjVal? "month" with | .ok v => numInt v | _ => 0 -- SGB IV §20(2a): policy-date month
   { id := (match j.getObjVal? "id" with | .ok (.str s) => s | .ok v => v.compress | _ => ""),
     year := year,
+    month := month,
     adults := (arr "adults").toList.map (fun person => parseAdult (GermanMinijob.normalize year person)),
     married := (match j.getObjVal? "married" with | .ok (.bool b) => b | _ => false),
     children := (arr "children").toList.map (fun c => field c "age"),

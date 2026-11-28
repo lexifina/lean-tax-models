@@ -177,7 +177,7 @@ def selfIssue (g : CanonGlobal) : Option String :=
 def mixedEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
-  g.entity == .household && g.year == 2025 && c.adults.length == 1 &&
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
   selfIncome g > 0 && c.rentalIncome > 0 &&
   c.adults.all (fun a => a.wages == 0 && a.pension == 0) &&
   c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
@@ -240,9 +240,11 @@ def mixedCharges (g : CanonGlobal) : List Charge :=
   if !mixedEligible g then [] else
   [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia y arrendamiento)"
     (selfIncome g + g.household.rentalIncome)
-    (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+    (fun x => pos (x - CuTax.minimoExento))
+    (fun b => (if g.year == 2026 then CuTax.sched else selfSchedule25).tax Rule.unitDown b)
     (event := "year self-employment and recurring rental")
-    (statute := "Ley113 arts17(a),(e),20,22,49–52; Ley181/2025 art49.1: 2025 income; " ++
+    (statute := "Ley113 arts17(a),(e),20,22,26(1),49–52; " ++
+      (if g.year == 2026 then "Ley181 art45: 2026 general scale; " else "Ley181 art49.1: 2025 income; ") ++
       "one resident, recurring nonbusiness rent, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")]
 
 def selfCharges (g : CanonGlobal) : List Charge :=
@@ -273,7 +275,7 @@ def privateGiftOnly (g : CanonGlobal) : Bool :=
 def twoSelfEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let adultRaws := (arrField c.raw "adults").toList
-  g.entity == .household && g.year == 2025 && c.adults.length == 2 &&
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 2 &&
   c.adults.all (fun a => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0) &&
   c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
@@ -290,20 +292,24 @@ def twoSelfCharges (g : CanonGlobal) : List Charge :=
   if !twoSelfEligible g then [] else
   g.household.adults.zipIdx.map fun (a, n) =>
     charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" a.selfEmployment
-      (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+      (fun x => pos (x - CuTax.minimoExento))
+      (fun b => (if g.year == 2026 then CuTax.sched else selfSchedule25).tax Rule.unitDown b)
       (event := s!"year self-employment person {n + 1}")
-      (statute := "Ley113 arts16,19,22,49–52; Ley181/2025 art49.1: 2025 income; " ++
+      (statute := "Ley113 arts16,19,22,26(1),49–52; " ++
+        (if g.year == 2026 then "Ley181 art45: 2026 general scale; " else "Ley181 art49.1: 2025 income; ") ++
         "individual resident, zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention")
 
 /-- Ley181/2025 art.49.1: own-account charge of the person distinct from the rental owner. -/
 def distinctTradeCharges (g : CanonGlobal) : List Charge :=
-  if !distinctTradeRental g || g.year != 2025 then [] else
+  if !distinctTradeRental g then [] else
   g.household.adults.zipIdx.filterMap fun (a, n) =>
     if a.selfEmployment <= 0 then none else
     some (charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia)" a.selfEmployment
-      (fun x => pos (x - CuTax.minimoExento)) (fun b => selfSchedule25.tax Rule.unitDown b)
+      (fun x => pos (x - CuTax.minimoExento))
+      (fun b => (if g.year == 2026 then CuTax.sched else selfSchedule25).tax Rule.unitDown b)
       (event := s!"year self-employment person {n + 1}")
-      (statute := "Ley113 arts16,17(a),19,22,49–52; Ley181/2025 art49.1: 2025 income; " ++
+      (statute := "Ley113 arts16,17(a),19,22,26(1),49–52; " ++
+        (if g.year == 2026 then "Ley181 art45: 2026 general scale; " else "Ley181 art49.1: 2025 income; ") ++
         "resident distinct from rental owner; zero deductible costs, taxes paid and advance quotas; whole-CUP floor convention"))
 
 /-- Strict whole-CUP paid amount, used only for explicitly reported payments. -/
@@ -449,12 +455,12 @@ def selfUnsupported (g : CanonGlobal) : List String :=
   else if wageTradeEligible g then
     ["1100 household wage and self-employment: annual charge credits the explicitly retained wage tax already counted; other omitted deductible expenses and paid quotas assumed zero; service tax not separately computed here; legacy PIT line excludes trade"]
   else if distinctTradeRental g then
-    if g.year == 2025 then
-      ["1100 household self-employment: separate recipient charge assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes this income"]
-    else ["1100 household self-employment: 2026 settlement scale not established; not computed"]
+    ["1100 household self-employment: separate recipient charge assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes this income"] ++
+    (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
   else if twoSelfEligible g then
     ["1100 household self-employment: two separate charges assume omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"] ++
-    (if g.transfers.isEmpty then [] else ["1100 household self-employment: stated private gift excluded from trade receipts; gift liability is separate and may be uncomputed"])
+    (if g.transfers.isEmpty then [] else ["1100 household self-employment: stated private gift excluded from trade receipts; gift liability is separate and may be uncomputed"]) ++
+    (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
   else match selfIssue g with
   | some why => [s!"1100 household self-employment: {why}; not computed"]
   | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"] ++
@@ -531,7 +537,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     else if d.proceeds == 0 && d.cost == 0 && d.costs == 0 then []
     else [s!"1100 disposal {n + 1}: personal-income treatment of proceeds/gain/loss not modelled; no tax amount computed"])
   ++ (if mixedEligible g then
-        ["1100 household self-employment and rental: assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"]
+        ["1100 household self-employment and rental: assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes these incomes"] ++
+        (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
       else if lossMixedEligible g then
         ["1100 household self-employment and rental: stated fully allowable net trade loss aggregated with recurring rent; other paid deductions and advance quotas assumed zero; legacy PIT line excludes these incomes"] ++
         (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])

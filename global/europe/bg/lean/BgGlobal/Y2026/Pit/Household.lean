@@ -1,4 +1,5 @@
 import BgGlobal.Y2026.Pit.Benefit
+import BgTax.RentHealth
 
 -- Copied from the vendored 1.x `BgTax/Household.lean` (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -56,7 +57,8 @@ structure HhResult where
 def household (c : Canon) (es : Bool := false) (em : Bool := false) : HhResult :=
   let ps := persons c
   let y := c.year
-  let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em
+  let rentHealth := ((BgRentHealth.rentAssessment? c).map Prod.snd).getD 0
+  let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em rentHealth
   -- Y2026: the 2026 child relief in EUR
   let r := if y = 2026 then childRelief26 (reliefChildren c) else if em then childReliefJ y (reliefChildren c) else childRelief (reliefChildren c)
   let used := match cs with

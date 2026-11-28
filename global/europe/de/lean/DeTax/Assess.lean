@@ -103,6 +103,7 @@ structure Adult where
 structure Household where
   id : String := ""
   year : Int := 2025
+  month : Int := 0 -- 0 = full year (9/3 mix for 2022); 1–9 = pre-Oct rules; 10–12 = post-Oct rules
   adults : List Adult
   married : Bool := false
   children : List Int := []
@@ -483,7 +484,7 @@ def units (o : Opts) (h : Household) : List VUnit :=
     let other := voluntaryGkvOther h a
     let businessPay := if other.isSome && !(o.g || o.gSv) then max 0 a.selfEmployment else a.selfEmployment
     let s := svPerson a.age a.wages businessPay a.pension childless under25 (o.g || o.gSv)
-      h.year a.minijobPensionInsured other a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment
+      h.year a.minijobPensionInsured other a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment h.month -- SGB IV §20(2a) S.6
     let s := if voluntaryGkvPensionCase h a && !(o.g || o.gSv) then
       -- GKV Selbstzahler §9: monthly base-rate rounding; fund supplement on combined base.
       let extra := a.voluntaryGkvFundSupplementBp

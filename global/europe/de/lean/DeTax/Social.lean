@@ -286,25 +286,34 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
     minijob := a.minijob && b.minijob
     kind := if a.kind = b.kind then a.kind else 2 }
 
-/-- Contributions of one adult for year `yr` (2022: January-September and October-December rules, 9 : 3). -/
+/-- Contributions of one adult for year `yr`.
+    2022 with month=0: 9/3 mix (Jan-Sep old, Oct-Dec new).
+    2022 with month 1-9: full-year pre-October rules (SGB IV §20(2) old Gleitzone).
+    2022 with month 10-12: full-year post-October rules (SGB IV §20(2a) new Übergangsbereich). -/
 def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
     (yr : Int := 2025) (miniPensionInsured : Bool := false)
     (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) (voluntaryFundRate : Int := 0)
-    (principalSelfEmployment : Option Bool := none) : Sv :=
+    (principalSelfEmployment : Option Bool := none) (month : Int := 0) : Sv :=
   if yr = 2022 then
-    let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
-    let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
-    -- SGB III §454(2),(3), with historical SGB IV §134 (01Oct2022):
-    -- AV insurance continues for the same employment after September.
-    -- §134 preserves the old 450/1300 base and FÜ=0.7509 in the final quarter.
-    -- Retain the full-year equal-pay employment convention and assume no
-    -- separate AV exemption application. This is independent of RV exemption.
-    -- KV/PV family-insurance and employment-history conditions stay open.
-    -- Official German words, image formula, dates, hashes and conditions:
-    -- owners/DE/AV_CONTINUATION29_LAW_READY.json. No new rate or input flag.
-    let last := if wages > 12 * y2022a.minijobMonat &&
-      wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av, erAv := first.erAv } else last
-    Sv.mix first last 9
+    -- SGB IV §20(2a) S.6: month selects the policy-date period for single-period tests.
+    if month ≥ 1 && month ≤ 9 then
+      svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+    else if month ≥ 10 then
+      svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+    else
+      let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+      let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
+      -- SGB III §454(2),(3), with historical SGB IV §134 (01Oct2022):
+      -- AV insurance continues for the same employment after September.
+      -- §134 preserves the old 450/1300 base and FÜ=0.7509 in the final quarter.
+      -- Retain the full-year equal-pay employment convention and assume no
+      -- separate AV exemption application. This is independent of RV exemption.
+      -- KV/PV family-insurance and employment-history conditions stay open.
+      -- Official German words, image formula, dates, hashes and conditions:
+      -- owners/DE/AV_CONTINUATION29_LAW_READY.json. No new rate or input flag.
+      let last := if wages > 12 * y2022a.minijobMonat &&
+        wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av, erAv := first.erAv } else last
+      Sv.mix first last 9
   else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
 
 end DeTax

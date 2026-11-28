@@ -49,10 +49,10 @@ def familyYear (n : String) : FamilyYear :=
     .same "CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986: plafond retraite 3 375 000 FCFA par mois dès le 1er janvier 2023; SMIG 75 000 en 2025 et 2026 selon les pages gouvernementales datées"
   | "2200 CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 75 000 F a month)" =>
     .same "CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986: plafond des autres branches 75 000 FCFA par mois dès le 1er janvier 2023; SMIG 75 000 en 2025 et 2026 selon les pages gouvernementales datées"
-  | "2300 Independent worker social contributions (merchant declared base)" =>
-    -- Arrêté n° 2020-065/MEPS/CAB arts. 4-7: « Commerçants 30 000 3 600 »;
+  | "2300 Independent worker social contributions (declared category base)" =>
+    -- Arrêté n° 2020-065/MEPS/CAB arts. 4-7: « Artisans 45 000 5 400 »; « Commerçants 30 000 3 600 »;
     -- décret n° 2020-308 art. 6: « fixé à 12% du revenu forfaitaire mensuel déclaré ».
-    .same "2025/2026: merchant declared monthly base and months of affiliation, arrêté 2020-065 arts. 4-7; décret 2020-308 art. 6"
+    .same "2025/2026: merchant or artisan declared monthly base and months of affiliation, arrêté 2020-065 arts. 4-7; décret 2020-308 art. 6"
   | "4100 Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)" => .replace CiGlobal.Y2026.propertyFamilies26
   | "5121 Taxe spécifique sur les boissons et les tabacs" => .replace CiGlobal.Y2026.exciseFamilies26
   | _ => .unknown

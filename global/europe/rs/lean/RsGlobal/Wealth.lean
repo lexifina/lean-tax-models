@@ -70,7 +70,7 @@ def acquisitionCharges25 (g : CanonGlobal) : List Charge :=
 
 /-- General canonical branch for 4300 Porez na nasleđe i poklon (2025 & 2026; ZPI SG RS 26/2001–94/2024, mfin.gov.rs DOCX):
 * čl. 14 st. 6 t. 1: company shares and securities excluded (0).
-* čl. 14 st. 6 t. 3 & st. 7: deposits and taxable used motor vehicles excluded up to 100.000 RSD per calendar
+* čl. 14 st. 6 t. 3 & st. 7: cash (one declared receipt without prior receipts), deposits and taxable used motor vehicles excluded up to 100.000 RSD per calendar
   year from the same person, separately for gifts and inheritances: "новца, права, односно ствари из ст. 2. и 3.";
   "од опорезивања се изузима 100.000 динара". Official Finance Ministry consolidation 94/2024,
   https://www.mfin.gov.rs/upload/media/bxqPJF_675ab24783517.docx (unchanged 2025–2026).
@@ -88,7 +88,11 @@ def generalCharges (g : CanonGlobal) : List Charge :=
       [.spouse, .child, .grandchild, .charity].contains t.relation ||
       (t.kind == .inheritance && t.relation == .parent)
     let exempt := isShareOrSec || isExemptRel
-    let allow : Int := if x.assetKind == some .deposits || x.assetKind == some .vehicle then 100000 else 0
+    -- ZPI чл. 14 ст. 2 т. 1: "готов новац"; ст. 6 т. 3/ст. 7: "од опорезивања се изузима 100.000 динара".
+    -- Cash relief covers one declared receipt with no prior receipts; annual donor aggregation is not represented.
+    let singleCash := g.transfers.length == 1 && t.prior.isEmpty &&
+      strField ((arrField g.raw "transfers").getD i Lean.Json.null) "assetKind" == "cash"
+    let allow : Int := if singleCash || x.assetKind == some .deposits || x.assetKind == some .vehicle then 100000 else 0
     let taxable : Int := if exempt then 0 else pos (val - allow)
     let rateBp : Int :=
       if t.relation == .sibling || t.relation == .nieceNephew || (t.kind == .gift && t.relation == .parent) then 150
@@ -97,7 +101,7 @@ def generalCharges (g : CanonGlobal) : List Charge :=
     let ev := (if t.kind == .gift then "gift " else "inheritance ") ++ toString (i + 1)
     charge .estate "Porez na nasleđe i poklon" val (fun _ => taxable) (fun _ => due)
       (event := ev)
-      (statute := "Zakon o porezima na imovinu čl. 14 st. 6 t. 1 & 3 (shares/securities excluded; 100 000 RSD exclusion for deposits and taxable used motor vehicles), čl. 19 (2nd order 1,5 %, 3rd/unrelated 2,5 %), čl. 21 st. 1 t. 1, 5-5a (1st order, spouse, charity exempt; parent exempt on inheritance only)")
+      (statute := "Zakon o porezima na imovinu čl. 14 st. 6 t. 1 & 3 (shares/securities excluded; 100 000 RSD exclusion for single cash receipt without prior receipts, deposits and taxable used motor vehicles), čl. 19 (2nd order 1,5 %, 3rd/unrelated 2,5 %), čl. 21 st. 1 t. 1, 5-5a (1st order, spouse, charity exempt; parent exempt on inheritance only)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -113,7 +117,7 @@ def notes : List String := ["RS 4300 Porez na nasleđe i poklon: Zakon o porezim
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   []
-  ++ (if !g.transfers.isEmpty && !acquisitionScope25 g then ["4300 čl. 21 tač. 2)-3) (second-order heir: farm assets or one flat after a year in the same household) and same-year multi-transfer aggregation not applied without explicit facts; the base is market value less debts (čl. 14: input value stands in); where assetKind is omitted, čl. 14(6) shares/100 000 RSD monetary exclusions cannot be determined"] else [])
+  ++ (if !g.transfers.isEmpty && !acquisitionScope25 g then ["4300 čl. 21 tač. 2)-3) (second-order heir: farm assets or one flat after a year in the same household) and same-year multi-transfer aggregation not applied without explicit facts; cash monetary relief covers one declared receipt without prior receipts; the base is market value less debts (čl. 14: input value stands in); where assetKind is omitted, čl. 14(6) shares/100 000 RSD monetary exclusions cannot be determined"] else [])
 
 #guard p6nasl.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6nasl.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0

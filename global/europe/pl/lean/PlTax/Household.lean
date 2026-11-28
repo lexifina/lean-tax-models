@@ -41,6 +41,8 @@ structure PersonIn where
   pitOnlyEmploymentBenefit : Int := 0
   /-- Stated taxable termination payment; with zero wages its receipt is treated as one month for PIT art. 22 ust. 2 pkt 1. -/
   hasTerminationPayment : Bool := false
+  /-- Complete equal-month employment-car facts support the Health Act art. 83 monthly check. -/
+  health83MonthlyCarOnly : Bool := false
   se : Int := 0
   seRevenue : Int := 0
   /-- Gross trade receipts must be stated for Health Act art. 82 ust. 8. -/
@@ -145,9 +147,35 @@ def pensionTradeHealthExempt (p : PersonIn) (revenue : Int) : Bool :=
       (p.pension * 100 ≤ 12 * minWageM p.year (i + 1) ∧
        2 * revenue ≤ 12 * lowestPensionM p.year (i + 1)))
 
+/-- Health Act art. 83 ust. 1, 2b (Dz.U. 2025 poz. 1461, in force 2025-2026):
+“składkę obliczoną za poszczególne miesiące obniża się do wysokości tej kwoty”.
+The comparator uses PIT law in force 31 December 2021. PIT art. 22 ust. 2 pkt 1, 3
+(Dz.U. 2021 poz. 1128): “250 zł miesięcznie” ordinary or 300 zł for a commuter;
+art. 32 ust. 1 pkt 1: “17% dochodu uzyskanego w danym miesiącu”. A PIT-2
+reduction requires a statement under art. 32 ust. 3 and is not assumed here. -/
+def healthMonth2021 (commuter : Bool) (pay : Int) : Int × Int :=
+  let soc := pctGr pay eeEmerytalne + pctGr pay eeRentowe + pctGr pay eeChorobowe
+  let rawHealth := pctGr (pos (pay - soc)) healthRate
+  let costs := if commuter then kupCommuterMonthly else kupMonthly
+  let incomeZl := zl (pos (pay - soc - costs))
+  let advance := 100 * zl (incomeZl * 17)
+  (rawHealth, min rawHealth advance)
+
+def employeeHealth83 (wZl : Int) (commuter : Bool) (annualHealth : Int) : Int :=
+  let gross := pos wZl * 100
+  let monthly := gross / 12
+  let months := (List.replicate 11 monthly) ++ [gross - 11 * monthly]
+  let assessed := months.map (healthMonth2021 commuter)
+  let before := (assessed.map (·.1)).foldl (· + ·) 0
+  let after := (assessed.map (·.2)).foldl (· + ·) 0
+  if after < before then after else annualHealth
+
 def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let g := (p.wages + p.pitOnlyEmploymentBenefit) * 100
-  let emp := empSocial p.wages (ceilingY3 p.year)
+  let emp0 := empSocial p.wages (ceilingY3 p.year)
+  let cappedHealth := if p.health83MonthlyCarOnly && (p.year == 2025 || p.year == 2026) then
+    employeeHealth83 p.wages p.commuter emp0.health else emp0.health
+  let emp := { emp0 with health := cappedHealth }
   -- Health Act art. 66 ust. 1 pkt 1 lit. c (Dz.U. 2025 poz. 1461):
   -- "osobami prowadzącymi działalność pozarolniczą ... z wyłączeniem osób, które zawiesiły";
   -- art. 81 ust. 2b retains a minimum base for covered months, including zero receipts (2025/2026).
@@ -380,7 +408,7 @@ def compute (h : Household) : Result :=
     (if h.adults.any (fun p => p.age = 25) then ["art. 21 ust. 1 pkt 148: an adult aged 25 turns 26 during 2025; exemption taken for the whole year"] else []) ++
     (if h.children.any (fun a => a = 17) then ["a child aged 17 turns 18 during 2025: 800+ and art. 27f taken for the whole year"] else []) ++
     (if h.children.any (fun a => 18 ≤ a && a ≤ 24) then ["children aged 18-24 taken to be in school (art. 6 ust. 4c pkt 3); art. 27f ust. 6 relief for them not modelled"] else []) ++
-    (if h.adults.any (fun p => 0 < p.wages && p.wages < 15000) then ["Zdrowotna art. 83 ust. 1 cap of the health contribution at the 2021-law advance not modelled (binds below about 1 250 zł a month)"] else []) ++
+    (if h.adults.any (fun p => 0 < p.wages && p.wages < 15000 && !p.health83MonthlyCarOnly) then ["Zdrowotna art. 83 ust. 1 cap of the health contribution at the 2021-law advance not modelled (binds below about 1 250 zł a month)"] else []) ++
     (if (s2.map (fun x => x.gift)).foldl (· + ·) 0 < gTot then ["charitable gifts above the 6 % limit (or by liniowy/ryczałt taxpayers) not deducted"] else []) ++
     (if (s2.map (fun x => x.ikzeSkala + x.ikzeFlat)).foldl (· + ·) 0 < h.pensionContributions * 100 then ["pensionContributions above the IKZE limits or income not deducted"] else []) ++
     (if h.adults.any (fun p => p.zusAuto && (p.se ≠ 0 || p.seRevenue ≠ 0) && 0 < zusEmploymentMonths p) then ["self-employed social insurance: none for the months in which the employment pays at least the minimum wage (SUS art. 9 ust. 1-1a; voluntary then, not taken); wages taken as paid evenly; plZus overrides"] else []) ++
