@@ -38,10 +38,24 @@ private def charges (args : List String) (g : CanonGlobal) : List Charge :=
    flatCharge .sscSelf "Pojistné na veřejné zdravotní pojištění OSVČ" due
     (level := .social) (statute := "Act 592/1992 §§ 2, 3a; high-base 2026 classification")]
 
+/-- Act 592/1992 § 3b (premium of a person with no income from employment or self-employment and not insured by
+the state: 13,5 % of the minimum wage each month, § 2(1)); the amount is the model's `personalHealth3b`. -/
+private def nonEmployedDue (args : List String) (g : CanonGlobal) : Int :=
+  if g.entity == .company || g.year != 2026 then 0 else
+  let base := CzTax26R.parseHousehold g.household.raw
+  let h := { base with year := 2026, oecd := args.contains "--oecd", june30 := args.contains "--june30", noSkolkovne := args.contains "--no-skolkovne" }
+  ((CzTax26.compute h).persons.map (·.personalHealth3b)).foldl (· + ·) 0
+
+private def nonEmployedCharges (args : List String) (g : CanonGlobal) : List Charge :=
+  let due := nonEmployedDue args g
+  if due <= 0 then [] else
+  [flatCharge .sscSelf "Pojistné na veřejné zdravotní pojištění osoby bez příjmů (§ 3b)" due
+    (level := .social) (statute := "Act 592/1992 §§ 2, 3b; 2026")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2300 self-employed public health premium", covers := [.sscSelf],
-     run := fun args g prev => charges args g }]
+     run := fun args g prev => charges args g ++ nonEmployedCharges args g }]
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || eligible g then [] else

@@ -367,7 +367,8 @@ private def householdPersons (h : Household) : List PersonOut :=
       adult.pension == 0 && adult.dppMonthly == 0 && adult.sroSalary == 0) &&
       h.interest == 0 && h.dividends == 0 && h.capitalGains == 0 && h.shortGains == 0 && h.rentalIncome == 0
     if (h.year == 2025 || h.year == 2026 || (2022 ≤ h.year && h.year ≤ 2024 && wagesOnly)) &&
-        h.married && h.childClaimants.isEmpty &&
+        -- ZDP §35c(1),(9): a child in the common household may be claimed by either parent, married or not
+        h.childClaimants.isEmpty &&
         first.regime == .standard && second.regime == .standard &&
         h.children.all (fun child => decide (0 ≤ child.age ∧ child.age < 18)) &&
         first.tax.childSleva == 0 && first.tax.bonus == 0 && first.tax.bonusLost > 0 then
