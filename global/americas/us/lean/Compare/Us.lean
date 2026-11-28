@@ -455,6 +455,10 @@ def out (c : Canon) : Out :=
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])
       ++ (if c.adults.any employerPlanWithoutCompensation then
             ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: plan exception, correction, trust interest and vesting facts are not modelled (IRC 402(b),83). Pension distributions and portfolio gains are not current employer compensation."] else [])
+      -- IRC 107(2), 1402(a)(8): minister housing alone does not establish clergy eligibility.
+      ++ (if c.adults.any (fun p => !p.x.ministerStatusKnown &&
+            (p.x.ministerHousingAllowance > 0 || p.x.ministerParsonageValue > 0)) then
+            ["IRC 107(2),1402(a)(8): clergy status is incomplete for minister housing input; supply minister as a Boolean. Income-tax exclusion and ministry self-employment tax require that status."] else [])
       -- 26 U.S.C. §§ 1402(a), 183(c)-(d): missing activity purpose leaves classification incomplete.
       ++ (if Compare.Extra.activityPurposeIncomplete c.hx then
             ["IRC 1402(a),183(c)-(d): activity purpose is incomplete; supply activityProfitMotive or qualifying profit history. Self-employment tax and business deductions cannot be determined from activity receipts alone."] else [])

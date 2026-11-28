@@ -66,6 +66,7 @@ structure AdultX where
   iraYearEndBalance : Int := 0
   rothQualifiedDistributions : Int := 0
   minister : Bool := false
+  ministerStatusKnown : Bool := false
   -- IRC 3121(b)(8)(A): only service "in the exercise of his ministry" is excluded.
   -- This amount is the covered nonministerial portion of the existing total `wages`.
   nonministerWages : Int := 0
@@ -117,7 +118,10 @@ def parseAdultX (j : Json) : AdultX :=
     rothConversion := gi j "rothConversion", iraBasis := gi j "iraBasis", iraYearEndBalance := gi j "iraYearEndBalance",
     rothQualifiedDistributions := gi j "rothQualifiedDistributions",
     -- 26 U.S.C. §§ 107(2), 1402(a)(8),(c)(4), 3121(a),(b)(8)(A): clergy status requires explicit `minister` flag
-    minister := gb j "minister", nonministerWages := gi j "nonministerWages",
+    minister := gb j "minister",
+    -- IRC 107(2), 1402(a)(8): eligibility requires a declared clergy status.
+    ministerStatusKnown := (match j.getObjVal? "minister" with | .ok (.bool _) => true | _ => false),
+    nonministerWages := gi j "nonministerWages",
     ministerHousingAfterRetirement := gb j "ministerHousingAfterRetirement",
     ministerHousingAllowance := gi j "ministerHousingAllowance",
     ministerParsonageValue := gi j "ministerParsonageValue",
