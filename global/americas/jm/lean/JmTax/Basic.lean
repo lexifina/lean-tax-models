@@ -71,8 +71,13 @@ def out (c : Canon) : Out :=
     (employeeSocial := sumInts (ps.map (fun p => p.nis + p.nht)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.si))), Out.d "nis" (sumInts (ps.map (·.nis))),
       Out.d "nht" (sumInts (ps.map (·.nht))),
-      Out.dStr "note" "YA 2025 effective threshold 1,774,554 (TAJ: 1,700,088 Jan-Mar, 1,799,376 Apr-Dec); 25 % to 6M of statutory income, 30 % above; NIS 3 % to 5M, NHT 2 %, Education Tax 2.25 % (official secondary)"])
-    (unsupported := unsup ++ ["amounts from TAJ tables (official secondary): the Act's current wording was not reached",
+      Out.dStr "note" "YA 2025 effective threshold 1,774,554 (TAJ: 1,700,088 Jan-Mar, 1,799,376 Apr-Dec); 25 % to 6M of statutory income, 30 % above; NIS 3 % to 5M, NHT 2 %, Education Tax 2.25 % (TAJ table; Income Tax (Amendment) Act 2025 s. 4 bands)"])
+    -- Income Tax (Amendment) Act 2025 s. 4, inserting ITA s. 30(1)(a)(xviii), applies to YA 2025 onward:
+    -- "exceeding $1,700,088.00 but not exceeding $6,000,000.00 ... 25 cents"; "exceeding $6,000,000.00 ... 30 cents".
+    -- Official https://lipj.gov.jm/cms/uploads/No_3_The_Income_Tax_Amendment_Act_2025_bdbb20a1f2.pdf
+    -- Held SHA256 5ae6e4262c0b01b4fd95efe50841a8ee7c76a696f6a06c52e854a6fe5de8e80c.
+    -- TAJ Payroll Taxes and Statutory Contributions (April 2025), Table #2, gives the YA 2025 effective threshold.
+    (unsupported := unsup ++ ["annual threshold from TAJ Table #2; 25/30% bands from Income Tax (Amendment) Act 2025 s. 4; full consolidated Act not checked",
       "age limits for NIS/NHT/Education Tax not read (applied at all ages)", "annual computation with the effective threshold (PAYE is monthly)"])
 
 /- TAJ Illustration 2 (April 2025, 480,000 a month with a 4 % pension contribution: statutory income 448,300 a month),

@@ -7,7 +7,7 @@ import TaxKernel.Global2
 
 Rwanda, Law n° 027/2022 of 20/10/2022 on income tax (`law027_2022.txt`; not amended on these points by Laws 051/2023 and 014/2025).
 
-* Household `interest`, `dividends`: withholding tax of 15 % (art. 60), final for individuals: the model's own `incomes` families, run on the aggregate.
+* Household `interest`, `dividends`: general withholding tax of 15 % (art. 60); declared listed dividends paid by a Rwanda-resident payer to a Rwanda-resident beneficiary use 5 % (art. 60 reduced-rate paragraph 1°). Other aggregates use the model's own `incomes` families.
 * Adults' `selfEmployment`: business profit of an individual taxed at the annual personal income tax rates of art. 12 (0 % to RWF 720,000, 10 % to 1,200,000, 20 % to 2,400,000, 30 % above), per person.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
@@ -62,12 +62,41 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Declared facts apply to the entire dividend scalar. A mixed aggregate cannot select
+this profile. The resident payer, capital-market listing and Rwanda-resident beneficiary
+are separate input conditions; absent, false or malformed facts leave the general rate.
+Law 027/2022 art. 60, OG Special 28/10/2022 p. 83;
+SHA256 e125a5a89e70601ea4d633f1512fdb1660d29d968b1a63c7007e22ba27005848.
+Official record https://apis.amategeko.gov.rw/v1/site/documents-files/4482 .
+2025 RRA Tax Handbook p. 262 confirms the same 5% listed-dividend rule; both year keys
+use this branch. EAC-resident beneficiaries outside Rwanda are not added by this profile. -/
+def listedDividendProfile (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok payers =>
+    match payers.getObjVal? "dividends" with
+    | .ok facts =>
+      ["payerResidentRwanda", "listedOnCapitalMarket", "beneficiaryResidentRwanda"].all fun key =>
+        match facts.getObjVal? key with
+        | .ok (.bool true) => true
+        | _ => false
+    | _ => false
+  | _ => false
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Withholding tax on interest (15 %)" .interest (h.interest) "household interest" else [])
-  ++ (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Withholding tax on dividends (15 %)" .dividend (h.dividends) "household dividends" else [])
+  ++ (if m.year == "2025" || m.year == "2026" then
+        if h.dividends ≤ 0 then [] else
+        if listedDividendProfile g then
+          -- Law 027/2022 art. 60: « cinq pourcent (5%) » for listed securities
+          -- when « le bénéficiaire est un contribuable résident au Rwanda ».
+          [charge .pit "Withholding tax on listed dividends (5 %)" h.dividends.toNat id
+            (fun y => y * 5 / 100) (event := "household dividends")
+            (statute := "Law 027/2022 art. 60, reduced-rate paragraph 1° (Official Gazette Special 28/10/2022 p. 83)")]
+        else viaRecord m args g "1100 Withholding tax on dividends (15 %)" .dividend (h.dividends) "household dividends"
+      else [])
   ++ (if (m.year == "2025" || m.year == "2026") then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Personal income tax on business profit" x id (fun y => (Schedule.ofList [(0, 0), (720000, 1000), (1200000, 2000), (2400000, 3000)]).tax Rule.unitDown y) (event := s!"adult {i + 1}") (statute := "Law 027/2022 art. 12: 0 % to RWF 720,000, 10 % to 1,200,000, 20 % to 2,400,000, 30 % above")) else none)) else [])
 
 set_option linter.unusedVariables false in

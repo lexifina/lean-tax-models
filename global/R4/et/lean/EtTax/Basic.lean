@@ -92,7 +92,9 @@ def out (c : Canon) : Out :=
   -- person's annual gross receipts from goods and services. etCategoryBFirstBandEligible remains
   -- accepted for the first band only. With two adults the confirmation also states that the gross
   -- sales belong to the sole adult with nonzero selfEmployment, and the other adult has no trade.
-  -- Multiple-trader allocation remains unsupported.
+  -- For two traders, each adult must separately supply etCategoryBEligible=true
+  -- and etCategoryBGrossSales; each confirmation covers all art. 50(4) exclusions.
+  -- Other multi-trader attribution and conflicting household flags remain unsupported.
   -- Article 2(11), new art. 23(4), excludes this gross regime from the minimum tax.
   -- The rates apply from 8 July 2025 (art. 4(3)) and in 2026. Federal Negarit Gazette
   -- 1 September 2025, sha256
@@ -106,7 +108,21 @@ def out (c : Canon) : Out :=
   let bSingleTaxpayer := c.adults.length == 1 || (c.adults.length == 2 && (c.adults.filter (fun a => a.selfEmployment != 0)).length == 1)
   let bEligible := (bGeneral || bFirst) && bSingleTaxpayer && decide (0 ≤ bGross ∧ bGross < 2000000) -- 1395/2025 arts. 2(2), 2(15): individual taxpayer.
   let bRate := if bGross ≤ 100000 then 200 else if bGross ≤ 500000 then 300 else if bGross ≤ 1000000 then 500 else if bGross ≤ 1500000 then 700 else 900
-  let busTax := if bEligible then divR .down (bRate * bGross) BP else sumInts (c.adults.map fun a => taxAnnual (pos a.selfEmployment)) -- 1395/2025 art. 2(15), new art. 50(2)-(3).
+  -- 1395/2025 art. 2(15), new art. 50(1)-(4): “የዯረጃ “ሇ” ግብር ከፋዩች ግብር
+  -- የሚከፍለት በጠቅሊሊ የሽያጭ ገቢያቸው ሊይ ይሆናሌ።” Individual taxpayer sales,
+  -- explicit eligible/nonprofessional/non-VAT/no net election facts, and the same
+  -- rates above apply separately in each 2025 and 2026 year key. Source and hash above.
+  let bRawAdults := (arrField c.raw "adults").toList
+  let bPairEligible := c.adults.length == 2 && bRawAdults.length == 2 &&
+    (c.bool? "etCategoryBEligible").isNone && (c.bool? "etCategoryBFirstBandEligible").isNone &&
+    (c.int? "etCategoryBGrossSales").isNone && bRawAdults.all (fun j =>
+      let gross := intField j "etCategoryBGrossSales" (-1)
+      boolField j "etCategoryBEligible" && decide (0 ≤ gross ∧ gross < 2000000))
+  let bPairTax := sumInts (bRawAdults.map fun j =>
+    let gross := intField j "etCategoryBGrossSales" (-1)
+    let rate := if gross ≤ 100000 then 200 else if gross ≤ 500000 then 300 else if gross ≤ 1000000 then 500 else if gross ≤ 1500000 then 700 else 900
+    divR .down (rate * gross) BP)
+  let busTax := if bPairEligible then bPairTax else if bEligible then divR .down (bRate * bGross) BP else sumInts (c.adults.map fun a => taxAnnual (pos a.selfEmployment)) -- 1395/2025 art. 2(15), new art. 50(2)-(3).
   let rentAlreadyNet := (c.bool? "etRentalIncomeIsNet").getD false
   let rentEligible := (c.bool? "etRentalBuilding").getD false && (rentAlreadyNet || (c.bool? "etRentalNotRequiredAndNoBooks").getD false) && c.adults.length == 1
   let rentFees := pos ((c.int? "etRentalGovernmentFees").getD 0)
@@ -115,7 +131,7 @@ def out (c : Canon) : Out :=
   let tax := empTax + busTax + rentTax
   let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
-    (if !bEligible && ((c.adults.map (·.selfEmployment)).any (· ≠ 0) || bFirst || bGeneral || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime without valid eligible sales and single owner, and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
+    (if !bEligible && !bPairEligible && ((c.adults.map (·.selfEmployment)).any (· ≠ 0) || bFirst || bGeneral || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime without valid eligible sales and single owner, and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["Schedule D (other income) not modelled in 1.x PIT"] else []) ++
     (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and either net income or no-required-or-kept-books facts, or single owner, not established; not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
@@ -125,7 +141,7 @@ def out (c : Canon) : Out :=
     (if rentEligible && c.rentalIncome ≠ 0 then [Out.d "rentalIncomeTax" rentTax] else []) ++
     [Out.d "pensionEmployee" pen,
      Out.dStr "year" "Ethiopian fiscal year 2018 E.C. (8 July 2025 - 7 July 2026)",
-     Out.dStr "note" (if bEligible then "monthly art. 11 on gross salary; Category B gross sales under art. 50; private-sector pension 7 %, not deductible" else "monthly art. 11 (Proclamation 1395/2025) on gross salary; Schedule C art. 19(2) on net self-employment; private-sector pension 7 % (Proclamation 1268/2022), not deductible")]
+     Out.dStr "note" (if bEligible || bPairEligible then "monthly art. 11 on gross salary; Category B gross sales under art. 50; private-sector pension 7 %, not deductible" else "monthly art. 11 (Proclamation 1395/2025) on gross salary; Schedule C art. 19(2) on net self-employment; private-sector pension 7 % (Proclamation 1268/2022), not deductible")]
   Out.make c "ET" "ETB" tax (employeeSocial := pen)
     (detail := det)
     (unsupported := unsup ++ ["public servants' pension scheme not modelled (private-sector default)", "regional employment income tax not modelled (federal)",

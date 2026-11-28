@@ -138,8 +138,7 @@ def rentalUnsupported (g : CanonGlobal) : List String :=
   match rentalIssue g with
   | some why => [s!"1100 household rental: {why}; not computed"]
   | none =>
-    ["1100 household rental: separate global charge assumes omitted deductible costs, other taxes paid, withholding, advance payments and early-payment relief are zero; legacy PIT line excludes this income"] ++
-    (if g.household.dividends != 0 then ["1100 household dividends: other recipient's dividend tax not computed"] else [])
+    ["1100 household rental: separate global charge assumes omitted deductible costs, other taxes paid, withholding, advance payments and early-payment relief are zero; legacy PIT line excludes this income"]
 
 /-- Ley181/2025 art49.1: progressive scale explicitly for 2025 income. -/
 def selfSchedule25 : Schedule := Schedule.ofList
@@ -479,6 +478,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       else rentalUnsupported g ++ selfUnsupported g)
   ++ ownSocialUnsupported g
   ++ ordinaryRightsUnsupported g
+  -- Ley113 art.26(2): scalar dividends are not covered by the computed families.
+  ++ (if g.household.dividends != 0 then
+        ["1100 household dividends: personal-income liability not computed; zero is not an exemption"]
+      else [])
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) := rfl
 

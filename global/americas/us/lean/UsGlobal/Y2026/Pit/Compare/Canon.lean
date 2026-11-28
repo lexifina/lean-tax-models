@@ -89,7 +89,7 @@ def parseCanon (j : Json) : Except String Canon := do
          married := boolField h "married" (boolField j "married"),
          children := childrenArr.toList.map fun c => { age := natField c "age" },
          interest := intField h "interest" (intField j "interest"),
-         dividends := intField h "dividends" (intField j "dividends"),
+         dividends := intField h "dividends" (intField h "qualifiedDividends" (intField j "dividends" (intField j "qualifiedDividends"))),  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
          capitalGains := intField h "capitalGains" (intField j "capitalGains"),
          rentalIncome := intField h "rentalIncome" (intField j "rentalIncome"),
          charitable := intField h "charitable" (intField j "charitable"),
