@@ -237,6 +237,23 @@ def efkaAmount (year : Nat) (w : Int) (oecd : Bool := false) (es : Bool := false
     efka2022H1.amount w1 + efka2022H2.amount (w - w1)
   else (efka year).amount w
 
+/-- ν. 5078/2023 art.114, replacing ν.4387/2016 art.20(3)(a),(4):
+«εφτά ... (7,7%) επί των ασφαλιστέων αποδοχών κύριας ασφάλισης» and
+«δύο ... (2,3%) επί των ασφαλιστέων αποδοχών επικουρικής ασφάλισης»;
+annual total «δεν μπορεί να υπερβαίνει το δωδεκαπλάσιο της εθνικής σύνταξης».
+Official FEK A211/20.12.2023 pp.6520-6521: https://api.et.gr/apilaw/1/2023/5078/pdf.
+National-pension amounts: e-ΕΦΚΑ old-age amount FAQ, updated30.01.2026,
+«Από 1/1/2024 ... 426,17€», «Από 1/1/2025 έως 31/12/2025 ... 436,40€»,
+«Από 1/1/2026 ... 446,87€». Held URL, hashes and conditions:
+Amounts below are cents.
+Ordinary full-year insured wages; exceptions are supplied under art.20(5)-(6). -/
+def pensionResource (year : Nat) (w pension : Int) (exempt noSupplementary : Bool) : Int :=
+  let national : Int := if year = 2024 then 42617 else if year = 2025 then 43640 else if year = 2026 then 44687 else 0
+  if pension ≤ 0 || w ≤ 0 || exempt || national = 0 then 0 else
+  let insured := min (pos w) (payments * monthlyCeilingFor year)
+  let rate : Int := if noSupplementary then 770 else 770 + 230
+  min (12 * national) (divR .halfUp (insured * rate) BP)
+
 /-- ΚΦΕ art. 43Α par. 3 (scale as in the codification, the ν. 4472/2017 replacement having been repealed by ν.
 4618/2019 before it applied; codif. fn 316): "0 – 12.000 0% / 12.001 - 20.000 2,20% / 20.001 - 30.000 5,00% /
 30.001 - 40.000 6,50% / 40.001 - 65.000 7,50% / 65.001 - 220.000 9,00% / >220.000 10,00%". -/

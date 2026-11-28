@@ -44,7 +44,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 droits d'enregistrement" =>
     .same "CGI 2025 art. 133-I baseline rates retained; official LF 50-25 art. 7-I / CGI art. 133-III “تخضع لواجب تسجيل إضافي بنسبة 2%” on payment-condition deeds from 2026-07-01 (art. 7 transitional item 15); additional duty not computed without purchase payment facts (B/C)"
   | "1100 IR revenus fonciers, dividendes, profits fonciers" =>
-    .replace [MaGlobal.capitalAtDividendRate 1125 "CGI art. 247-XXXVII-C : 11,25% pour les montants distribués à compter du 1er janvier 2026"]
+    .replace [MaGlobal.capitalAtDividendRate 1125 "CGI art. 247-XXXVII-C : 11,25% pour les montants distribués à compter du 1er janvier 2026" out26]
   | "4300 droits d'enregistrement (donations)" =>
     .same "CGI art. 133 gift duties not amended by LF 50-25; DGI note circulaire 737 (all LF 2026 measures; copy at a consultant site): its article index lists every CGI provision LF 50-25 touches"
   | "5200 taxe spéciale annuelle sur les véhicules" =>

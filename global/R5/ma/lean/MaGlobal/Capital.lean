@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import R5Common
+import MaTax.Basic
 
 /-!
 # Morocco 2025: IR on rents, dividends and real-estate profits (1100, final rates)
@@ -11,8 +12,8 @@ Source: CGI 2025:
 * art. 247-XXXVII-C: dividends ("produits des actions") distributed from 1 January 2025: 12,50 %.
 * art. 73-II-F-6°: 20 % on net real-estate profits (art. 61-II), subject to the minimum of art. 144-II-1° (not read:
   not applied).
-Not modelled (flagged): gains on shares (art. 73-II-C, F), other fixed-income products and RNR/RNS
-beneficiaries (art. 73-II-F-1°, G-3°), main-home exemptions
+Not modelled (flagged): gains on shares (art. 73-II-C, F), other fixed-income products and unallocated
+professional household deposits (art. 73-II-F-1°, G-3°), main-home exemptions
 (art. 63-II).
 -/
 
@@ -41,16 +42,46 @@ def ordinaryBankDeposit (g : CanonGlobal) : Bool :=
   let holder := (arrField g.household.raw "adults").toList.getD 0 Lean.Json.null
   g.entity == .household && boolField holder "resident" true && boolField payer "payerResident" true &&
     boolField payer "beneficiaryResident" true && strField payer "payer" "bank" == "bank" &&
-    strField payer "beneficiaryBusinessRegime" == "" && !boolField payer "exempt" &&
+    !boolField payer "exempt" &&
     ["", "termDeposit", "demandDeposit", "investmentDeposit"].contains (strField payer "instrument")
 
-def fixedIncomeInterest (g : CanonGlobal) : List Charge :=
+/-- CGI arts. 32-I and 73-II-F-1°/G-3°: actual net profit is the ordinary individual business regime;
+either net-profit regime takes the deposit outside the final personal rate. -/
+def netRegimeDeposit (g : CanonGlobal) : Bool :=
+  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let regime := (strField payer "beneficiaryBusinessRegime").toLower
+  ["rnr", "rns"].contains regime || (regime == "" && g.household.adults.zipIdx.any fun (adult, index) =>
+    let holder := (arrField g.household.raw "adults").toList.getD index Lean.Json.null
+    adult.selfEmployment != 0 && !boolField holder "simplifiedRegime")
+
+def finalBankDeposit (g : CanonGlobal) : Bool :=
+  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  ordinaryBankDeposit g && strField payer "beneficiaryBusinessRegime" == "" && !netRegimeDeposit g
+
+def allocatedNetDeposit (g : CanonGlobal) : Bool :=
+  ordinaryBankDeposit g && netRegimeDeposit g && g.household.adults.length == 1
+
+def fixedIncomeInterest (assess : Canon → Out) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
   let gross := pos g.household.interest
   let fees := min gross (pos (intField p "eligibleArticle69Fees"))
   let taxable := gross - fees
-  let deposit := ordinaryBankDeposit g
-  if !(deposit || ordinaryCompanyLoan g) || taxable == 0 then [] else
+  let deposit := finalBankDeposit g
+  if gross == 0 then [] else if allocatedNetDeposit g then
+    let household := g.household
+    let holder := household.adult1
+    let combined := { household with adults := [{ holder with selfEmployment := holder.selfEmployment + taxable }] }
+    let increment := (assess combined).incomeTax - (assess household).incomeTax
+    let settlement := "CGI arts. 14-II, 25, 32-I, 66-I-B, 69, 73-I/II-F-1° et 159 : revenu net au barème ; retenue imputable avec droit à restitution"
+    if fees != 0 then
+      [flatCharge .pit "IR annuel supplémentaire sur intérêts nets" increment (event := "interest") (base := taxable) (statute := settlement)]
+    else
+      let retained := divR .down (2000 * gross) BP
+      [flatCharge .pit "Retenue imputable sur intérêts de dépôt" retained (event := "interest withholding") (base := gross)
+          (statute := "CGI arts. 73-II-F-1° et 159 : F.- 20% ; l’impôt prélevé est imputable sur la cotisation"),
+       charge .pit "Solde d'IR sur intérêts de dépôt" gross (fun _ => taxable) (fun _ => increment)
+          (credit := retained) (refundable := true) (event := "interest") (statute := settlement)]
+  else if !(deposit || ordinaryCompanyLoan g) || taxable == 0 then [] else
     [charge .pit (if deposit then "IR sur intérêts de dépôt bancaire" else "IR sur intérêts de prêt ordinaire") gross (fun _ => taxable)
       (fun x => divR .down (3000 * x) BP) (event := "interest")
       (statute := if deposit then
@@ -60,7 +91,7 @@ def fixedIncomeInterest (g : CanonGlobal) : List Charge :=
        else
         "CGI 2025 arts. 14-III, 66-I-B, 69, 73-II-G-3° and finality paragraph: 30% on taxable ordinary company-loan interest")]
 
-def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) : Family :=
+def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (assess : Canon → Out := MaTax.out) : Family :=
   { name := "1100 IR revenus fonciers, dividendes, profits fonciers", covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
@@ -71,7 +102,7 @@ def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) : Fa
           (statute := "CGI art. 73-II-B-5° (10 % below 120 000), 73-II-C-4° (15 %)")] else [])
       ++ (if div ≠ 0 then [charge .pit "IR produits des actions" div pos (fun x => divR .down (dividendRateBp * x) BP) (event := "dividends")
           (statute := dividendStatute)] else [])
-      ++ fixedIncomeInterest g
+      ++ fixedIncomeInterest assess g
       ++ (props.zipIdx.map fun (d, i) =>
           charge .pit "IR profits fonciers" (d.proceeds - d.cost - d.costs) pos (fun x => divR .down (2000 * x) BP)
             (event := s!"disposal {i + 1}") (statute := "CGI art. 73-II-F-6° (20 %); art. 144-II-1° minimum not applied")) }
@@ -79,7 +110,12 @@ def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) : Fa
 def capital : Family := capitalAtDividendRate 1250 "CGI art. 247-XXXVII-C : 12,50% pour les montants distribués à compter du 1er janvier 2025"
 
 def interestUnsupported (g : CanonGlobal) : List String :=
-  if g.household.interest ≠ 0 && !(ordinaryCompanyLoan g || ordinaryBankDeposit g) then ["other fixed-income-product treatment not modelled"] else []
+  let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  if g.household.interest != 0 && !(ordinaryCompanyLoan g || finalBankDeposit g || allocatedNetDeposit g) then
+    ["other fixed-income-product treatment or recipient allocation not modelled"]
+  else if g.household.interest > 0 && allocatedNetDeposit g && intField payer "eligibleArticle69Fees" > 0 then
+    ["annual IR on net interest included; withholding and settlement not separately itemised with account fees"]
+  else []
 
 def capitalUnsupported (g : CanonGlobal) : List String :=
   (if g.disposals.any (·.kind.isShares) then ["gains on shares (art. 73-II-C, F) not modelled"] else [])

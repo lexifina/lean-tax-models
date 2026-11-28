@@ -82,6 +82,14 @@ structure Person where
   rentNet : Int
   hasIncome : Bool
 
+/-- CGI arts. 157(3), 122 and 16: ordinary deficits are « reporté[s] sur les bénéfices des années
+suivantes jusqu'à la 3ème inclusivement ». Carry-ins are unused losses of this taxpayer's same activity. -/
+def professionalProfit (net : Int) (year : Nat) (losses : Array Lean.Json) : Int :=
+  let carried := losses.foldl (fun balance entry =>
+    let age := (year : Int) - intField entry "year"
+    if 0 < age && age ≤ 3 then balance + pos (intField entry "amount") else balance) (0 : Int)
+  pos (net - carried)
+
 def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let rentalElect := (c.str? "snRental").getD "ir"
@@ -90,8 +98,10 @@ def out (c : Canon) : Out :=
   let n := c.adults.length
   -- rents of a couple split equally between the spouses (reading: joint ownership)
   let rentShare : List Int := if n == 2 then [half1 rentForIr, half2 rentForIr] else [rentForIr]
-  let people : List Person := (c.adults.zip rentShare).map fun (a, r) =>
-    { wages := a.wages, pension := a.pension, se := a.selfEmployment, rentNet := rentalNet r,
+  let adultInputs := arrField c.raw "adults"
+  let people : List Person := (c.adults.zip rentShare).zipIdx.map fun ((a, r), adultIndex) =>
+    let losses := arrField (adultInputs[adultIndex]?.getD .null) "snOrdinaryProfessionalLosses"
+    { wages := a.wages, pension := a.pension, se := professionalProfit a.selfEmployment c.year losses, rentNet := rentalNet r,
       hasIncome := a.wages > 0 || a.pension > 0 || a.selfEmployment > 0 || r > 0 }
   let earners := people.filter (·.hasIncome)
   let married := c.married && n == 2
@@ -123,12 +133,14 @@ def out (c : Canon) : Out :=
   let trimfs := people.map fun p =>
     if p.wages > 0 || p.pension > 0 then trimf (p.wages + p.pension) * (if sole then 2 else 1) else 0
   let trimfT := sumInts trimfs
+  let newLosses := c.adults.zipIdx.filterMap fun (adult, adultIndex) =>
+    if adult.selfEmployment < 0 then some (Out.d s!"snNewProfessionalLossAdult{adultIndex + 1}" (-adult.selfEmployment)) else none
   let unsup :=
     [if c.adults.any (·.wages > 0) then
        "employeeSocial: employee IPRES and IPM contributions are not computed; amounts due are not deducted from net pay"
      else "employeeSocial: employee IPRES and IPM contributions are not computed"] ++
     (if c.capitalGains != 0 then ["capitalGains: plus-values on securities (art. 173 2., 25 % or declared) not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net BNC/BIC income at the barème; CGU, réel simplifié (art. 172) and patente not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: net BNC/BIC result before prior losses. snOrdinaryProfessionalLosses on each adult records remaining ordinary same-activity losses by year and amount. No automatic prior-year ledger or deferred depreciation; CGU, réel simplifié (art. 172) and patente not modelled"] else []) ++
     (if kids > 0 then ["children: counted minors are assumed to have no distinct income (CGI art. 177)"] else []) ++
     (if kids > 0 && n == 2 then ["children: where snDependentAdult1 or snDependentAdult2 is unspecified, dependency defaults to both spouses or to the first unmarried taxpayer (CGI arts. 174 and 177)"] else []) ++
     (if c.children.any (fun child => child.age ≥ childAgeLimit && child.age < 25) then
@@ -136,7 +148,7 @@ def out (c : Canon) : Out :=
     (if c.children.any (fun child => child.age ≥ 25) then
        ["children aged 25 or over: not counted; eligibility through infirmity is not recorded (CGI art. 177)"] else [])
   Out.make c "SN" "XOF" (ir + divT + intT + cgfT) (localIncomeTax := trimfT)
-    (detail := [Out.d "irBareme" ir, Out.d "taxableIncome" taxable, Out.d "dividendTax" divT,
+    (detail := newLosses ++ [Out.d "irBareme" ir, Out.d "taxableIncome" taxable, Out.d "dividendTax" divT,
                 Out.d "interestTax" intT, Out.d "cgf" cgfT, Out.d "trimf" trimfT,
                 Out.dStr "note" "CGI 2012-31 (DGID edition Jan. 2025): wages less 30 % (cap 900 000), barème art. 173 on income rounded to 1 000, family reduction art. 174 by parts; TRIMF art. 282 as local tax; dividends 10 % and bank interest 8 % final"])
     (unsupported := unsup)

@@ -345,8 +345,51 @@ private def confirmedFixedGain (c : Canon) : Int :=
 
 private def gainNote := "capitalGains: unclassified aggregate gains have no determined tax here. Report itemized disposals, or declare one final taxable amount under ET arts. 300 and 314: coTaxableFixedAssetGain with coFixedAssetHeldMonths, or coTaxableFixedLandGain under its land-specific conditions."
 
+private def hasEmployerPlan (c : Canon) : Bool :=
+  (arrField c.raw "adults").any fun adult => intField adult "employerPensionContribution" > 0
+
+private def planNote := "Employer pension allocation: PIT and employee contributions on the allocation are undetermined without its tax and salary facts. coVestedVoluntaryPensionConfirmed certifies one ordinary private employee, twelve full equal periods, additional vested current-year funding to a supervised voluntary individual account, no withdrawal, AFC, other exempt payments or deductions. coPrivatePensionPayTreatment separately classifies the payment as salary or agreed nonSalary remuneration. Unclassified funding is not an exemption."
+
+/-- ET 126-1, 206(10), 336(3): the employer payment is included in labour income;
+the plan exemption and the subsequent wage exemption share one annual ceiling. -/
+private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option Out := do
+  guard ((c.year == 2025 || c.year == 2026) && !args.contains "--oecd" &&
+    (c.bool? "w5Contrib").getD true && !boolField c.raw "coPlanOutsideResidentHousehold" &&
+    residentProfile c.raw && c.adults.length == 1 && c.children.isEmpty &&
+    c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
+    c.charitable == 0 && c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0 &&
+    noItems c.raw "incomes" && noItems c.raw "disposals")
+  let adult ← c.adults.head?
+  let records := arrField c.raw "adults"
+  let record ← records[0]?
+  let paid ← PaidPensionHealth.integerField record "employerPensionContribution"
+  let treatment ← (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
+  guard (records.size == 1 && residentProfile record && boolField record "coVestedVoluntaryPensionConfirmed" &&
+    (treatment == "salary" || treatment == "nonSalary") && paid > 0 && adult.wages > 0 &&
+    adult.selfEmployment == 0 && adult.pension == 0 && !boolField record "coEmployerOldAgePensionCessationConfirmed")
+  let gross := adult.wages + paid
+  let covered := if treatment == "salary" then gross else max adult.wages (gross * 60 / 100) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».
+  let (pension, health) := contributions c.year covered
+  let mandatory := pension + health
+  let uvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
+  let net := pos (gross - mandatory)
+  let fund := min paid (min (gross * 30 / 100) (3800 * uvt)) -- ET 126-1: «treinta por ciento (30%) ... tres mil ochocientas (3.800) UVT».
+  let exempt := min (pos (net - fund) * CoTax.exempt25Rate / BP) (CoTax.exempt25CapUVT * uvt)
+  let limited := min (fund + exempt) (min (net * CoTax.limitRate / BP) (CoTax.limitCapUVT * uvt)) -- ET 336(3): «cuarenta (40%) ... mil trescientas cuarenta (1.340) UVT».
+  let taxable := pos (net - limited)
+  let tax := if c.year == 2026 then CoTax26.tax241Y c.year taxable else tax2412025 taxable
+  let details := [Out.d "incr" mandatory, Out.d "exempt25" exempt, Out.d "limitedExemptAndDeductions" limited,
+    Out.d "taxableIncome" taxable, Out.d "rentaLiquidaCedulaGeneral" taxable,
+    Out.d "grossLabourWithVestedPlan" gross, Out.d "voluntaryPlanExemptionBeforeJointLimit" fund]
+  return { ordinary with
+    incomeTax := tax
+    employeeSocial := mandatory
+    detail := ordinary.detail.filter (fun entry => !(details.any fun item => item.1 == entry.1)) ++ details }
+
 private def assessedOut (args : List String) (c : Canon) : Out :=
-  let ordinary := out args c
+  let wages := out args c
+  let ordinary := if !hasEmployerPlan c then wages else
+    (planOut args c wages).getD { wages with unsupported := wages.unsupported ++ [planNote] }
   if c.capitalGains == 0 then ordinary else
   let gain := confirmedFixedGain c
   let retained := ordinary.unsupported.filter (fun note => !note.startsWith "capitalGains:")
@@ -362,6 +405,10 @@ private def assessedOut (args : List String) (c : Canon) : Out :=
 
 private def landRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let routed := m.route g
+  let routed := if hasEmployerPlan routed && (g.entity != .household || !residentProfile g.raw ||
+      !noItems g.raw "incomes" || !noItems g.raw "disposals" || !g.incomes.isEmpty || !g.disposals.isEmpty ||
+      !declaredYearMatches (g.raw.getObjValD "household") g.year) then
+    { routed with raw := routed.raw.setObjVal! "coPlanOutsideResidentHousehold" (toJson true) } else routed
   if ((routed.raw.getObjVal? landKey).isOk || (routed.raw.getObjVal? fixedGainKey).isOk || (routed.raw.getObjVal? interestPaidKey).isOk ||
       (routed.raw.getObjVal? "homeLoanInterest").isOk) &&
       (g.entity != .household || !residentProfile g.raw ||
