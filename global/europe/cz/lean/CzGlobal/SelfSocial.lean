@@ -23,15 +23,14 @@ open TaxKernel TaxKernel.Global
 
 private def eligible (g : CanonGlobal) : Bool :=
   if g.entity == .company then false else
-  let h := CzTax.parseHousehold g.household.raw
+  let h := _root_.parseHousehold g.household.raw
   match h.adults with
   | [a] => a.regime == .standard && a.selfEmployment > 0 && a.selfReceipts == 0 && a.wages == 0
   | _ => false
 
 private def amount (args : List String) (g : CanonGlobal) : Int :=
-  let h := { CzTax.parseHousehold g.household.raw with year := 2025,
-    oecd := args.contains "--oecd", june30 := args.contains "--june30",
-    noSkolkovne := args.contains "--no-skolkovne" }
+  let base := _root_.parseHousehold g.household.raw
+  let h := { base with year := 2025, oecd := args.contains "--oecd", june30 := args.contains "--june30", noSkolkovne := args.contains "--no-skolkovne" }
   (((CzTax.compute h).persons.head?).map (·.social)).getD 0
 
 private def charges (args : List String) (g : CanonGlobal) : List Charge :=
@@ -50,7 +49,7 @@ def families : List Family :=
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || eligible g then [] else
-  let h := CzTax.parseHousehold g.household.raw
+  let h := _root_.parseHousehold g.household.raw
   if h.adults.any (fun a => a.selfEmployment > 0 || a.selfReceipts > 0) then
     ["2300 social security classification: mixed employment, multiple adults, stated receipts or special regime not classified"]
   else []

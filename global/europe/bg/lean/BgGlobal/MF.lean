@@ -174,12 +174,50 @@ def bookPersonalContributions (m : GlobalModel) (out : Json) : List Charge :=
         (event := s!"adult {index + 1}") (level := .social) (base := jInt person "base")
         (statute := "КСО чл. 4, ал. 3, т. 1 и чл. 6, ал. 8, 9 и 11; ЗЗО чл. 40, ал. 1, т. 2; ЗБДОО чл. 9"))
 
+def traderAccounts (g : CanonGlobal) : List (Json × Nat) :=
+  if g.entity != .household || !(g.year == 2025 || g.year == 2026) then [] else
+    (arrField g.household.raw "adults").toList.zipIdx.filterMap fun (adult, index) =>
+      (adult.getObjVal? "soleTrader").toOption.map fun account => (account, index)
+
+-- BG_nra_zddfl_20260921.docx, 2025/2026. Чл. 26(1) „формираната по реда на Закона за корпоративното
+-- подоходно облагане данъчна печалба“; чл. 26(2) „не се включва счетоводният финансов резултат“ от
+-- алтернативни, патентни и таксиметрови дейности. taxProfit is this separate profit, not freelance receipts.
+def traderCharge (account : Json) (index : Nat) : Option Charge := do
+  guard (!boolField account "farmAidClaimed")
+  let profit ← (account.getObjVal? "taxProfit" >>= Json.getInt?).toOption
+  let own ← (account.getObjVal? "ownMandatory" >>= Json.getInt?).toOption
+  guard (own >= 0)
+  -- Чл. 28(1) „вноските, които самоосигуряващото се лице е задължено да прави ... за своя сметка ...
+  -- както и с внесените в чужбина задължителни осигурителни вноски“ (BG_nra_zddfl_20260921.docx).
+  let firstBase := pos (profit - own - pos (intField account "foreignMandatoryPaid"))
+  -- Чл. 28(2) т.1 „до 10 на сто от годишната данъчна основа по ал. 1“ separately for pension and
+  -- „доброволно здравно осигуряване и премии/вноски по договори за застраховки \"Живот\"“ (same file).
+  let cappedTenths := fun field => min firstBase (10 * pos (intField account field))
+  let netTenths := pos (10 * firstBase - cappedTenths "voluntaryPensionPaid" - cappedTenths "voluntaryHealthLifePaid" -
+    10 * pos (intField account "unusedArt28PersonalReliefs"))
+  -- Чл. 48(2) „годишната данъчна основа по чл. 28, ал. 2 се умножи по данъчна ставка 15 на сто“
+  -- (BG_nra_zddfl_20260921.docx; BGN 2025, EUR 2026). Annual liability before settlement of advances.
+  pure (flatCharge .pit "Данък върху доходите от дейност като едноличен търговец"
+    (15 * netTenths / 1000) (event := s!"adult {index + 1}: trader profit") (base := netTenths / 10)
+    (statute := "ЗДДФЛ чл. 14(2), 26, 28, 29а, 48(2)"))
+
+def traderFamily : Family :=
+  { name := "1100 Годишен данък върху основата по чл. 28", covers := [.pit]
+    run := fun _ g _ => (traderAccounts g).filterMap fun (account, index) => traderCharge account index }
+
+def traderNotes (g : CanonGlobal) : List String :=
+  if (traderAccounts g).isEmpty then [] else
+    ["ЗДДФЛ 26/28: separate Bulgarian-scope tax profit after statutory business adjustments, losses and exclusions; do not duplicate it in selfEmployment. Domestic own contributions required as input, foreign contributions paid and unused eligible personal reliefs are inputs, not assessed here. Agricultural aid claims are not assessed; tax is before payment credits."] ++
+      ((traderAccounts g).filterMap fun (account, index) => if (traderCharge account index).isNone then
+        some s!"ЗДДФЛ 28: adult {index + 1} trader tax not assessed: missing statutory profit or own contributions, invalid contributions, or agricultural aid claim" else none)
+
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
     route := fun g => foldRecords [.dividend, .rent] g (m.route g)
     pit := fun args c => withSelfPaidHealth c (m.pit args c)
     pitCharges := fun out => bookPersonalContributions m out ++ selfPaidHealthCharges out
-    families := m.families.map (wrapCit m) ++ [family m] }
+    families := m.families.map (wrapCit m) ++ [family m, traderFamily]
+    unsupported := fun args g => m.unsupported args g ++ traderNotes g }
 
 -- base: BgGlobal.dated
 def before : DatedModel := BgGlobal.dated
