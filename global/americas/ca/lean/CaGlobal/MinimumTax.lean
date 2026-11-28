@@ -46,7 +46,8 @@ def profile (g : CanonGlobal) : Bool :=
   let zeroFields := ["selfEmployment", "pension"]
   let zeroHouse := ["married", "cohabiting", "children", "interest", "dividends",
     "rentalIncome", "charitable", "pensionContributions"]
-  boolField g.raw "caOrdinaryMinimumReturn" && g.entity == .household
+  -- ITA127.5: the minimum amount applies to every individual (127.55 aside); the declaration adds no fact.
+  (neutral 20 (field g.raw "caOrdinaryMinimumReturn") || boolField g.raw "caOrdinaryMinimumReturn") && g.entity == .household
     && (g.year == 2025 || g.year == 2026) && h.year == g.year
     && h.adults.length == 1 && h.adult1.age >= 25 && h.adult1.age <= 64
     && (field ar "age").getInt?.toOption == some (Int.ofNat h.adult1.age)
@@ -55,7 +56,10 @@ def profile (g : CanonGlobal) : Bool :=
     && zeroFields.all (fun k => neutral 20 (field ar k))
     && zeroHouse.all (fun k => neutral 20 (field hr k))
     && (neutral 20 (field hr "capitalGains") || (field hr "capitalGains").getInt?.toOption == some h.capitalGains)
-    && known ar ["age", "wages", "selfEmployment", "pension"]
+    && known ar ["age", "wages", "selfEmployment", "pension", "taxResident", "yearsResident"]
+    -- ITA2(1),127.5: residence facts; resident individual (taxResident true or absent, years resident >= 1 or absent).
+    && (neutral 20 (field ar "taxResident") || (field ar "taxResident").getBool?.toOption == some true)
+    && (neutral 20 (field ar "yearsResident") || ((field ar "yearsResident").getInt?.toOption.any (· >= 1)))
     -- APITA48(1): full Alberta allocation; Ontario19.2 applies to full Ontario allocation.
     && (neutral 20 (field hr "provinceDec31") || province == "ON" || province == "AB")
     -- ITA38(a): the legacy proposal flag has no tax effect, including under the declared minimum-tax profile.
@@ -124,7 +128,7 @@ def family (pit : List String → Canon → Json) : Family :=
           else "Ontario Taxation Act19.2(3.1),(4),(5),16,23; full Ontario allocation; declared ordinary return")] }
 
 def unsupported (g : CanonGlobal) : List String :=
-  if !declared g then [] else
+  if !(declared g || profile g) then [] else
   if profile g then
     if strField g.household.raw "provinceDec31" == "AB" then
       ["minimum tax: declared ordinary individual Alberta return priced; full Alberta allocation; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
