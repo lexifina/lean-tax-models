@@ -153,6 +153,27 @@ def employerPensionPayrollOnly (g : CanonGlobal) (idx : Nat) : Int :=
   let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
   max 0 (min (intField adult "employerPensionContribution") (intField adult "dePensionPayrollOnly"))
 
+/-- SGB VII §§150(1), 153(1)–(2), 85(2): the employer pays on each insured worker's
+earnings, “bis zur Höhe des Höchstjahresarbeitsverdienstes”: “das Zweifache der ...
+maßgebenden Bezugsgröße”, absent a higher Satzung ceiling. The input is the assessed
+employer rate as a fraction, not a national average. -/
+def accidentCharges (g : CanonGlobal) : List Charge := Id.run do
+  if g.entity != .household then return []
+  let ceiling : Int ← match g.year with
+    | 2025 => pure (2 * 44940) -- SVBezGrV 2025 §1: “44 940 Euro”.
+    | 2026 => pure (2 * 47460) -- SVBezGrV 2026 §1; GKV 2026: “Bezugsgröße - jährlich 47.460,00”.
+    | _ => return []
+  let .num rate := g.household.raw.getObjValD "deAccidentInsuranceRate" | return []
+  if rate.mantissa ≤ 0 then return []
+  let denominator := (10 : Int) ^ rate.exponent
+  return g.household.adults.zipIdx.filterMap fun (member, idx) =>
+    let wage := member.wages + employerPensionPayrollOnly g idx
+    if wage ≤ 0 then none else
+      some (charge .sscEmployer "Gesetzliche Unfallversicherung" wage (min ceiling)
+        (fun base => divR .halfUp (base * rate.mantissa) denominator)
+        (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
+        (statute := "SGB VII §§ 150 Abs. 1, 153 Abs. 1–2, 85 Abs. 2"))
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -266,7 +287,7 @@ def families : List Family :=
          [charge .sscEmployer "EUROMOD DE_2025: Arbeitgeberbeiträge (tscer_s)" wages id comparisonEmployer2025
            (event := "adult 1") (level := .social) (bearer := .employer)
            (statute := "JRC Germany 2025 §2.7.1, tables 2.20–2.21; comparison only, not an SGB VII §153 assessment")]
-       else householdCharges g ++ companyCharges g }]
+       else householdCharges g ++ accidentCharges g ++ companyCharges g }]
 
 def absent : List Absent :=
   []
@@ -275,7 +296,8 @@ def notes : List String := ["DE 2200/3000: 2025 (SVBezGrV 2025, PBAV 2025; SGB t
 
 set_option linter.unusedVariables false in
 private def statutoryUnsupported (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then (if g.year == 2025 then ["Employer KV uses the published 2025 average Zusatzbeitrag 2.5%, shared equally; individual insurer rates, regular-job U1/U2, Unfallversicherung and Sachsen PV split are not modelled. Transitional employment uses SGB IV §20(2a), annual equal pay; apprentices are outside scope."] else ["Employer KV uses the published 2026 average Zusatzbeitrag 2.9% (BMG 7.11.2025), shared equally; individual insurer rates, regular-job U1/U2 (each Krankenkasse's Satzung, AAG §§ 7, 9), Unfallversicherung (Berufsgenossenschaft) and the Sachsen PV split (§ 58 (3)) not modelled"]) else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then (if g.year == 2025 then ["Employer KV uses the published 2025 average Zusatzbeitrag 2.5%, shared equally; individual insurer rates, regular-job U1/U2 and Sachsen PV split are not modelled. Transitional employment uses SGB IV §20(2a), annual equal pay; apprentices are outside scope."] else ["Employer KV uses the published 2026 average Zusatzbeitrag 2.9% (BMG 7.11.2025), shared equally; individual insurer rates, regular-job U1/U2 (each Krankenkasse's Satzung, AAG §§ 7, 9) and the Sachsen PV split (§ 58 (3)) not modelled"]) else [])
+  ++ (if g.entity == .household && g.household.adults.any (fun a => a.wages > 0) then ["Unfallversicherung uses a supplied employer rate and the statutory ceiling for 2025/2026; insurer-specific bylaw limits are not modelled."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["Insolvenzgeldumlage: the employer read as a private business (SGB III § 358 (1) exempts public bodies and private households)"] else [])
 

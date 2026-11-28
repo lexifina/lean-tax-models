@@ -132,7 +132,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
 
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := (DeGlobal.Social.families.head?.map (·.covers)).getD [.sscEmployer],
-     run := fun _ g _ => householdCharges g ++ companyCharges g }]
+     run := fun _ g _ => householdCharges g ++ accidentCharges g ++ companyCharges g }]
 
 -- 2026 values and the boundary: wages 120 000 €: RV 9,3 % × 101 400 = 9 430,20 (2025: × 96 600 = 8 983,80)
 #guard c0.amount 120000 == 9430
