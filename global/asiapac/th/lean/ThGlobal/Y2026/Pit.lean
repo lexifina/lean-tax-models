@@ -29,12 +29,13 @@ def out26 (c : Canon) : Out :=
   -- interest belongs to its recipient, including each equal share. Both2025/2026;
   -- RD5937 version17-11-2026, SHA/source and operative words in owners/TH/FIXES.md.
   let hasIncome (a : Adult) (i : Nat) : Bool := assess a i + pos (interestShare c i) > 0
+  let familyAllowancesClaimed := (c.bool? "thFamilyAllowancesClaimed").getD true -- Revenue Code s. 47(1)(ข)–(ค).
   let person (a : Adult) (i : Nat) : Int × Int :=
     let others := (c.adults.zip idx).filter (fun (_, j) => j ≠ i)
     -- Revenue Code s. 47(1)(ข): "สามีหรือภริยาของผู้มีเงินได้ 60,000 บาท".
     -- Marriage is required in 2025 and 2026 (RD 5937, updated 17-11-2026; owners/TH/FIXES.md).
-    let sp := if c.isCouple ∧ c.married ∧ others.all (fun (b, j) => !hasIncome b j) then spouseAllowance else 0
-    let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2026 (childDeductionExclusions c 2026) (childHigherEducation c) (childCourtCapacity c) else 0
+    let sp := if familyAllowancesClaimed ∧ c.isCouple ∧ c.married ∧ others.all (fun (b, j) => !hasIncome b j) then spouseAllowance else 0
+    let ch := if familyAllowancesClaimed ∧ i = top then childrenAllowance (c.children.map (·.age)) 2026 (childDeductionExclusions c 2026) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
     let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).

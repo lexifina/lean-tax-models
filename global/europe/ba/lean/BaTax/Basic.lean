@@ -47,12 +47,15 @@ def out (c : Canon) : Out :=
   -- Article 24 (4) allocates equally among supporters unless they agree otherwise.
   -- No agreement or share input is available, so the statutory equal default is modelled.
 
+  -- Article 24(2): “mogu odbiti”; explicit false means no dependent deduction is claimed.
+  -- FMF PIT Act consolidation through SN FBiH 65/13, held 2026-11-26; https://www.fmf.gov.ba/Content/Open/102395?n=Zakon_o_porezu_na_dohodak.pdf; SHA-256 65a991eeb42b77c95a4dd1dfb2188451c1241b9056af066f4b95e2eadd582cfc.
+  let claimFamilyDeduction := (c.bool? "baDependantDeductionClaimed").getD true
   let dedFor := fun (share : Nat) (i : Nat) =>
     let own := incomes.getD i 0
     let other := incomes.getD (1 - i) 0
-    let spouse := if c.married && as.length == 2 && other ≤ basicDeduction && own > 0 then
+    let spouse := if claimFamilyDeduction && c.married && as.length == 2 && other ≤ basicDeduction && own > 0 then
       divR .halfUp (basicDeduction * spouseFactor) 1000 else 0
-    let child := if own ≤ 0 && earners > 0 then 0 else
+    let child := if !claimFamilyDeduction then 0 else if own ≤ 0 && earners > 0 then 0 else
       if earners == 2 then
         (if share == 0 then (if i == 0 then half1 cd else half2 cd) else if share == i + 1 then cd else 0)
       else cd
