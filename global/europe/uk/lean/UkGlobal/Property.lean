@@ -118,14 +118,15 @@ def councilTaxCharges (g : CanonGlobal) : List Charge :=
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !councilTaxExcluded25 g a.region).map fun (a, i) =>
     let bandOpt := assetBandIdx g i
     let byScottishAuthority := g.year == 2025 && a.region.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == a.region)
-    let byAuthority := g.year == 2025 && CouncilTaxRates.bandDByONS.any (fun row => row.1 == a.region)
+    let byArea := g.year == 2025 && CouncilTaxRates.isAreaBandD25 a.region
+    let byAuthority := byArea || (g.year == 2025 && CouncilTaxRates.bandDByONS.any (fun row => row.1 == a.region))
     let label := if byScottishAuthority then "Council tax (Scotland authority)"
       else if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)"
     charge .propertyRecurrent label a.statutoryValue (fun v => v) (fun v => councilTaxByBand v bandOpt a.region g.year)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if byScottishAuthority then
         "LGFA 1992 s.74(1)-(2),(5); Scottish Government, Council Tax by Band 2025-26, CTAS 2025"
-        else if byAuthority && (a.region == "E09000001" || a.region == "E06000053") then
+        else if byArea then
           "LGFA 1992 ss. 1(2)(a), 5(1)-(2),(6), 30(1)-(2),(10)-(11), 31A, 36(1), 40; MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
         else if byAuthority then
           "LGFA 1992 ss. 5(1)-(2),(6), 30(1)-(2), 31A, 36(1); MHCLG 2025-26 Tables 8a/8c Band D authority amounts, excluding parish precepts"
@@ -240,7 +241,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard councilTax 88000 "E09000001" 2025 == 1274
 #guard councilTax 88000 "E06000053" 2025 == 1950
 #guard councilTax 88000 "E09000007" 2025 == 1616
-#guard councilTax 88000 "E09000033" 2025 == 527
+#guard councilTax 88000 "E09000033" 2025 == 1019
 #guard scottishBand 27000 == 0
 #guard scottishBand 27001 == 1
 #guard scottishBand 35000 == 1
