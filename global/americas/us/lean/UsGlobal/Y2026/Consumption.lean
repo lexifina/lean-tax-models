@@ -52,7 +52,9 @@ def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
       ++ ((exciseCharges (ca.filter fun e => e.good == .spirits) (UsGlobal.Consumption.californiaSpiritsSpends g)).map fun c => { c with level := .state })
       ++ ((exciseCharges (ca.filter fun e => e.good == .cigarettes) (UsGlobal.Consumption.californiaCigaretteSpends g)).map fun c => { c with level := .state })
       -- AS 43.50.090/190: the same 38 + 62 mills base levy applies in 2026.
-      ++ ((exciseCharges [UsGlobal.Consumption.alaskaCigaretteBase] (UsGlobal.Consumption.alaskaCigaretteSpends g)).map fun c => { c with level := .state }) }
+      ++ ((exciseCharges [UsGlobal.Consumption.alaskaCigaretteBase] (UsGlobal.Consumption.alaskaCigaretteSpends g)).map fun c => { c with level := .state })
+      -- AS43.60.010(a)(3)-(4),43.60.020: unchanged nonindexed rates in 2026.
+      ++ UsGlobal.Consumption.alaskaAlcoholCharges g }
 
 def exciseF : Family :=
   Family.dated "5121 federal and California excises" [.excise]
