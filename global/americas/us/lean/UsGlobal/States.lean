@@ -111,6 +111,65 @@ def gaRetirementExclusion (g : CanonGlobal) : Int :=
     -- Total exclusion is capped at the age-based limit
     min (retIncome + earnedPortion) cap
 
+/-- X-78e8772a: resident single wage/brokerage fixtures with no other adjustments.
+Only the listed fields are priced; unsupported facts retain an unresolved notice. -/
+def mdOnlyKeys (j : Json) (allowed : List String) : Bool :=
+  match j with
+  | .obj kvs => kvs.toList.all (fun (k, _) => allowed.contains k)
+  | _ => false
+
+def mdSimpleScope (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let adults := arr (h.getObjValD "adults")
+  adults.length == 1 && !g.household.married && g.household.children.isEmpty
+    && g.incomes.isEmpty
+    && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "capitalGains", "mdExcludedCapitalGain"]
+    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id"]
+      && intField a "age" >= 18 && intField a "age" < 65)
+
+/-- Md. Tax-General 10-105(a)(1), Ch.604 Sections3,34: single brackets,
+including "4.75% ... $3,001 through $100,000", applicable from taxable2025. -/
+def mdSingleRate : Schedule := Schedule.ofList
+  [(0, 200), (1000, 300), (2000, 400), (3000, 475), (100000, 500),
+   (125000, 525), (150000, 550), (250000, 575), (500000, 625), (1000000, 650)]
+
+/-- 10-211(b)(1),(c)(1): "$3,200 for each exemption", phased to1600/800/0
+above100000/125000/150000 federal AGI. -/
+def mdSingleExemption (agi : Int) : Int :=
+  if agi > 150000 then 0 else if agi > 125000 then 800 else if agi > 100000 then 1600 else 3200
+
+/-- 10-105(a)(3)-(4): "an additional 2%" when federal AGI is "in excess of
+$350,000". Generic direct capitalGains here means ordinary taxable brokerage
+net capital gain. Amounts in the statutory excluded asset classes are declared
+separately as mdExcludedCapitalGain; their factual eligibility is not inferred. -/
+def mdCapitalSurtax (agi gain excluded : Int) : Int :=
+  if agi > 350000 then bp (pos (gain - pos excluded)) 200 else 0
+
+def mdCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if !mdSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+  let agi := gross g
+  let regular := if g.year == 2025 then
+    -- 10-217(b)(1): "the standard deduction is $3,350" for2025.
+    -- 2026 amount is indexed under10-217(c), not read: do not carry3350 forward.
+    let taxable := pos (agi - 3350 - mdSingleExemption agi)
+    [charge .pit "Maryland resident single income tax" agi (fun _ => taxable)
+      (fun b => mdSingleRate.tax {} b) (level := .state)
+      (statute := "Md. Tax-General 10-105(a)(1),10-211(b)(1),(c)(1),10-217(b)(1);2025 Ch.604 Sections3,34: resident single under65, no dependents, wage/brokerage income only, standard deduction3350; state component only")] else []
+  let gain := pos g.household.capitalGains
+  regular ++ (if gain == 0 then [] else
+    [charge .pit "Maryland net capital gain surtax" agi
+      (fun _ => pos (gain - pos (intField h "mdExcludedCapitalGain")))
+      (fun _ => mdCapitalSurtax agi gain (intField h "mdExcludedCapitalGain"))
+      (level := .state)
+      (statute := "Md. Tax-General 10-105(a)(3)(i)-(ii),(4);2025 Ch.604 Sections3,34: additional2% of taxable brokerage net capital gain when federal AGI>350000; excluded statutory asset-class gain declared separately;2025/2026")])
+
+def mdNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "MD" then [] else
+  when (!mdSimpleScope g) "1100 incomplete: Maryland state income tax requires further modelling for the supplied household facts; current resident single calculation covers wage and ordinary brokerage-gain inputs without other adjustments, dependents or age65 relief" ++
+  when (g.year == 2026) "1100 incomplete: Maryland2026 regular state income tax is unresolved: the Comptroller's indexed standard deduction under Tax-General10-217(c) has not been read. The separately priced net-capital-gain surtax is not the complete state tax" ++
+  when (g.year != 2025 && g.year != 2026) "1100 incomplete: Maryland state income tax is read only for2025 and2026" 
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -171,6 +230,7 @@ def statePit (g : CanonGlobal) : List Charge :=
     let lic : Int := licEx * licUnit
     [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
       (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
+  else if st == "MD" then mdCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -506,7 +566,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++
+  nycClassNotes g ++ mdNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
