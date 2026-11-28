@@ -76,7 +76,8 @@ private def hybridTaxInput (year : Nat) (kindKey : String) (record : Lean.Json) 
   match strField record "ignitionType" with
   | "spark" => return record.setObjVal! "fuel" (.str "petrol")
   | "compression" => return record.setObjVal! "fuel" (.str "diesel")
-  | _ => return record
+  -- KraftStG § 9 (1) Nr. 2: hybrid without declared ignition type defaults to Fremdzündung (petrol rates)
+  | _ => return record.setObjVal! "fuel" (.str "petrol")
 
 private def vehicleTaxInput (g : CanonGlobal) : CanonGlobal := Id.run do
   let mut raw := g.raw
