@@ -285,6 +285,55 @@ def iaNotes (g : CanonGlobal) : List String :=
     when (iaSimpleScope g && (g.year == 2025 || g.year == 2026))
       "1100 incomplete: Iowa regular state income tax and personal exemption credit are priced; other credits, local school/emergency surtaxes and adjustments are not modelled"
 
+/-- 68 O.S.2355(C)(1),(D)(1),2358(E)(1)(a),(2)(g)(1).
+Official current Title68 compilation, read2026-11-28, includes HB2764 Section2:
+https://www.oklegislature.gov/OK_Statutes/CompleteTitles/os68.pdf
+Held
+SHA256 bb2890857cdcb6657864ee29fa79eae59966a810563de329932d9a1e5067dadb.
+HB2764 enrolled, effective2025-11-01,2026 brackets first apply tax year2026:
+https://www.oklegislature.gov/cf_pdf/2025-26%20ENR/hB/HB2764%20ENR.PDF
+SHA256 4614fc47b255f1a6fea7982785cf127c269103cdcf7040609fe87ef8784195d1.
+Each band is summed before the interface whole-dollar rounding. -/
+def okSingleTax (year : Nat) (taxable : Int) : Int :=
+  let x := pos taxable
+  let scaled := if year == 2026 then
+    -- 2355(D)(1): "0% tax on first $3,750.00"; "2.5% tax on the next
+    -- $1,150.00"; "3.5% tax on next $2,300.00"; "4.5% tax on the remainder".
+    250 * min (pos (x - 3750)) 1150
+      + 350 * min (pos (x - 4900)) 2300 + 450 * pos (x - 7200)
+  else
+    -- 2355(C)(1),2025: "0.25% tax on first $1,000.00";
+    -- "0.75% tax on next $1,500.00"; "1.75% tax on next $1,250.00";
+    -- "2.75% tax on next $1,150.00"; "3.75% tax on next $2,300.00";
+    -- "4.75% tax on the remainder".
+    25 * min x 1000 + 75 * min (pos (x - 1000)) 1500
+      + 175 * min (pos (x - 2500)) 1250 + 275 * min (pos (x - 3750)) 1150
+      + 375 * min (pos (x - 4900)) 2300 + 475 * pos (x - 7200)
+  divR .halfUp scaled BP
+
+/-- Full-year resident single wage-only facts supplied by X-43f068f8;
+other residency, adjustments, credits, blindness and dependent facts unresolved. -/
+def okSimpleScope (g : CanonGlobal) : Bool :=
+  iaSimpleScope g && !has (hr g) "county"
+
+def okCharges (g : CanonGlobal) : List Charge :=
+  if !okSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
+    let agi := gross g
+    -- 2358(E)(2)(g)(1),both years: "Six Thousand Three Hundred Fifty
+    -- Dollars ($6,350.00) for single";2358(E)(1)(a): "personal exemptions
+    -- of One Thousand Dollars ($1,000.00)".
+    let taxable := pos (agi - 6350 - 1000)
+    [charge .pit "Oklahoma resident single regular income tax" agi (fun _ => taxable)
+      (okSingleTax g.year) (level := .state)
+      (statute := s!"68O.S.2355(C)(1),(D)(1),2358(E)(1)(a),(2)(g)(1);HB2764Section2: {g.year} full-year resident single wage-only aged18-64,6350standard deduction,1000personal exemption,year-specific marginal brackets; regular gross state tax before credits, whole-dollar interface rounding")]
+
+def okNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "OK" then [] else
+    when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
+      "1100 incomplete: Oklahoma state income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
+    when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
+      "1100 incomplete: Oklahoma regular gross state income tax is priced before credits using statutory brackets and whole-dollar interface rounding; state tax-table rounding, credits and other adjustments are not modelled"
+
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
@@ -349,6 +398,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "HI" then hiCharges g
   else if st == "SC" then scCharges g
   else if st == "IA" then iaCharges g
+  else if st == "OK" then okCharges g
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
@@ -847,7 +897,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ iaSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ iaSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
