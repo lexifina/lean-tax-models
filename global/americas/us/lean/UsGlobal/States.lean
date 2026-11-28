@@ -1289,6 +1289,67 @@ def paTruckCharges (g : CanonGlobal) : List Charge :=
               "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (7-25), p. 7, ordinary one-year truck fee (also MV-70S (4-26))"
               else "75 Pa.C.S. §§ 1904(c)(3), 1916(a)(1); PennDOT MV-70S (4-25), p. 7, ordinary one-year truck fee before July 2025")
 
+/-- Maryland Tax-General7-202(a)-(b),7-203(b)(2)(iv),(f),(g),7-204(a)-(b);
+E&T5-601(a),(c). Official MGA text read2026-11-28,nonindexed2025/2026 amounts.
+7-204: "The inheritance tax rate is 10% of the clear value";
+7-203(f): "total value ... does not exceed $1,000"; child exempt7-203(b)(2)(iv).
+Narrow legacy scenario: common resident decedent, two distinct ordinary cash
+beneficiaries (child/unrelated), values are each beneficiary's total clear cash,
+regular estate and no additional relief. Optional confirmations may refine the
+stipulated event; contrary/malformed facts remain unresolved. Sources/hashes:
+-/
+def mdInheritanceFact (h : Json) (key : String) : Bool :=
+  match h.getObjVal? key with
+  | .error _ => true
+  | .ok (.bool value) => value
+  | .ok _ => false
+
+def mdInheritanceKnown (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let ts := arr (g.raw.getObjValD "transfers")
+  (g.year == 2025 || g.year == 2026) && g.entity == .household
+    && strField h "usState" == "MD" && ts.length == 2
+    && mdOnlyKeys g.raw ["id","year","entity","country","household","transfers"]
+    && mdOnlyKeys h ["id","year","usState","adults","mdInheritanceResidentDecedent",
+      "mdInheritanceClearCash","mdInheritanceSameDecedent","mdInheritanceRegularEstate","mdInheritanceNoOtherRelief"]
+    && (arr (h.getObjValD "adults")).length == 1
+    && (arr (h.getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && ["mdInheritanceResidentDecedent","mdInheritanceClearCash","mdInheritanceSameDecedent",
+      "mdInheritanceRegularEstate","mdInheritanceNoOtherRelief"].all (mdInheritanceFact h)
+    && (ts.filter (fun t => strField t "relation" == "child")).length == 1
+    && (ts.filter (fun t => strField t "relation" == "unrelated")).length == 1
+    && ts.all (fun t => strField t "kind" == "inheritance" && strField t "region" == "MD"
+      && (strField t "date").startsWith s!"{g.year}-"
+      && strField t "date" == strField (ts.headD Json.null) "date"
+      && mdOnlyKeys t ["id","kind","region","date","value","relation"]
+      && (match t.getObjValAs? Int "value" with
+        | .ok value => decide (value >= 0)
+        | .error _ => false))
+    -- E&T5-601(a),(c): clear ordinary common-estate cash exceeds50000;
+    -- neither child/unrelated beneficiary is a sole surviving-spouse heir.
+    && ts.foldl (fun acc t => acc + intField t "value") 0 > 50000
+
+def mdInheritanceCharges (g : CanonGlobal) : List Charge :=
+  if !mdInheritanceKnown g then [] else
+    (arr (g.raw.getObjValD "transfers")).zipIdx.map fun (t,i) =>
+      let value := intField t "value"
+      charge .estate "Maryland ordinary inheritance tax" value
+        -- Tax-General7-203(b)(2)(iv),(f): child fully exempt;1000threshold,not allowance.
+        (fun b => if strField t "relation" == "child" || b <= 1000 then 0 else b)
+        -- Tax-General7-204(b): "10% of the clear value"; dollar display only.
+        (fun b => divR .halfUp (b * 1000) BP) (event := s!"transfer {i+1}") (level := .state)
+        (statute := s!"MarylandTax-General7-202(a)-(b),7-203(b)(2)(iv),(f),(g),7-204(a)-(b);E&T5-601(a),(c);{g.year}:conditionalordinary resident common-estate clear-cash scenario,two distinct child/unrelated beneficiaries,regular estate;10percent entire clearvalue above1000 perrecipient;child exempt;recipient liability;integerUSD presentation")
+
+def mdInheritanceNotes (g : CanonGlobal) : List String :=
+  if !(arr (g.raw.getObjValD "transfers")).any (fun t =>
+      strField t "kind" == "inheritance" && strField t "region" == "MD") then [] else
+    if !mdInheritanceKnown g then
+      ["4300 incomplete: Maryland inheritance amount unresolved. Current2025/2026 ordinary common-resident-estate cash scenario needs two distinct child/unrelated beneficiaries,matching dates,total clearcash above50000 and no additional relief/valuation/allocation facts. False or malformed confirmations,other beneficiary/estate classes and other years need their provisions; missing charge does not determine zero liability"]
+    else
+      (arr (g.raw.getObjValD "transfers")).zipIdx.map fun (t,i) =>
+        let taxable := if strField t "relation" == "child" || intField t "value" <= 1000 then 0 else intField t "value"
+        s!"4300 incomplete transfer {i+1}: Maryland inheritance component is conditional on the stipulated common Maryland-resident decedent,ordinary clear cash to two distinct individual beneficiaries,regular estate and no further relief. Confirm mdInheritanceResidentDecedent,mdInheritanceClearCash,mdInheritanceSameDecedent,mdInheritanceRegularEstate,mdInheritanceNoOtherRelief=true. Beneficiary totals,estate valuation,situs and relief are not independently established by the minimal event. Tax-General7-204(b) exact amount {taxable * 10}/100 USD before integerUSD half-up display;statutory settlement rounding unresolved"
+
 /-- CGS12-391(c)(1)(C),(4),(d)(1)(E),(g)(9),(h)(1),2025/2026 ordinary resident estate.
 "12% of the excess over the federal basic exclusion amount"; cap "fifteen million dollars".
 Official2025CGAchapter217 https://www.cga.ct.gov/2025/pub/chap_217.htm,
@@ -1485,7 +1546,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev else statePit g ++ mdInheritanceCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
@@ -1714,7 +1775,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  msPitNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  mdInheritanceNotes g ++ msPitNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
