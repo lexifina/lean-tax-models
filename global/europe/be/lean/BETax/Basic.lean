@@ -371,13 +371,17 @@ def compute (o : Opts) (c : Canon) : Out :=
     ads.length > 0 && ads.length <= 2 && c.nChildren == 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0 &&
       25 * a.wages > 327148 && 75 * a.wages >= 1123389)
-  -- ONSS 2025/3: «S = (W/H) x U» and «P = (H/U) x R» for the
-  -- certified 50% service of both ordinary employees; the Q1-Q4 tables
-  -- apply to their equal monthly pay. This flag is ignored in 2026.
+  -- L29June1981 art.38 §2; ONSS 2025/3 work bonus:
+  -- «S = (W/H) x U» and «P = (H/U) x R» for each ordinary employee.
+  -- Certified half-time service applies to one or two workers; separate
+  -- independent income does not change the wage-service ratio. Each
+  -- month's dated table applies. This 2025 flag remains ignored in 2026.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+  -- SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
   let halfTimeAll := c.year == 2025 && !oneThird &&
     (c.bool? "beStructuralQ32025HalfTimeAllWorkersConfirmed").getD false &&
-    ads.length == 2 &&
-    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+    ads.length > 0 && ads.length <= 2 &&
+    ads.all (fun a => a.wages > 0 && a.pension == 0)
   -- ONSS 2025/3 bonus à l'emploi: «> 3.271,48 | 0,00» and ordinary
   -- category-1 personal rate «13,07 %». This flag certifies a single
   -- ordinary full-time Q3 occupation only, equal pay in July-September,

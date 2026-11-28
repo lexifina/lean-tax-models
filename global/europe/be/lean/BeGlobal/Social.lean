@@ -289,8 +289,13 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (S
     | .ok j => (j.getObjValAs? Bool
         "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false
     | .error _ => false
+  -- RD16May2003 arts.2(2)(g,i),3(2c): the same certified half-time
+  -- service determines S and mu for one or two ordinary wage workers.
+  -- The existing nested confirmation covers each declared occupation;
+  -- use its dated 2025 quarter tables also for a single worker.
   let halfTime := (halfTimeSingle || halfTimeSingleDated ||
-    (g.entity != .company && g.household.adults.length == 2 && nestedHalfTimeAll)) &&
+    (g.entity != .company && g.household.adults.length > 0 &&
+      g.household.adults.length <= 2 && nestedHalfTimeAll)) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
   -- RD16May2003 art3(2°c): «S = W x (13 x U/H)»; a declared one-third
