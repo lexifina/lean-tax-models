@@ -273,7 +273,7 @@ def yp2023 : YP :=
     r20Mid := 0, r20K1 := 114, r20K2 := 0, baseMaxima := 12 * 449550, ssMEI := 10, ssEmployer := 2360 + 550 + 60 + 50,
     annualSmi := eur 15120, -- RD 99/2023 art. 3: “cuantía anual inferior a 15.120 euros.”
     ssMinimumMonthlyByGroup := [162930, 135120, 117540, 116670, 116670, 116670, 116670, 116670, 116670, 116670, 116670], -- Orden PCM/74/2023 art. 3 (`boe_pcm74_2023.html` sha256 f75daef29b8eb3cc): “Bases mínimas – Euros/mes” 1: “1.629,30”, 2: “1.351,20”, 3: “1.175,40”, 4–7: “1.166,70”; 8–11 “38,89” euros/día × 30.
-    ssMinimumHourlyByGroup := [982, 814, 708, 703, 703, 703, 703, 703, 703, 703, 703] } -- Orden PCM/74/2023 art. 37.1: “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; groups 1–11 table rates “9,82; 8,14; 7,08; 7,03” euros/hour, groups 4–11 “7,03”.
+    ssMinimumHourlyByGroup := [1060, 879, 765, 759, 759, 759, 759, 759, 759, 759, 759] } -- PCM/313/2023, art. único.ocho (PCM/74 art. 37.1): «A partir de 1 de enero de 2023», «Base mínima por hora» grupos 1–3 «10,60», «8,79», «7,65»; 4–11 «7,59».
 
 /-- 2022. LIRPF art. 20 version of 5-7-2018 (Ley 6/2018): "inferiores a 16.825 euros ... a) iguales o inferiores a
 13.115 euros: 5.565 euros anuales. b) ... entre 13.115 y 16.825 euros: 5.565 euros menos el resultado de multiplicar por
