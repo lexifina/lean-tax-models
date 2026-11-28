@@ -15,7 +15,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   JpTax26R.resultJson h (JpTax26.compute h)
 
 def pitLine26 (args : List String) (j : Json) : Json :=
-  let h := { JpTax26R.parseHousehold j with oecd := args.contains "--oecd", year := 2026, socialPaid := (arrField j "jpNationalPensionPaidAmounts").toList.map (fun x => (fromJson? x : Except String Int).toOption.getD 0) }
+  let h := { JpTax26R.parseHousehold j with oecd := args.contains "--oecd", year := 2026, ordinaryEmployeeEstimate := false, socialPaid := (arrField j "jpNationalPensionPaidAmounts").toList.map (fun x => (fromJson? x : Except String Int).toOption.getD 0) }
   let h := { h with retirementForBasic := if h.oecd then 0 else Cover.pensionRetirementForBasic j }
   JpTax26R.resultJson h (JpTax26.compute h)
 

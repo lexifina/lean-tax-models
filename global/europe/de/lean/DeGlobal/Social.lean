@@ -95,9 +95,23 @@ statutory euro collection.
 BVV amendments2025I63 Art6b and2025I355 Art23 affect only §8 records, not §1;
 both2025/2026 source/version/condition proof
 Actual monthly payroll and contribution-day facts remain outside this approximation. -/
+def minijobAnnualCents (c : Contribution) (w : Int) : Int :=
+  12 * divR .halfUp (c.ticks w) (12 * (BP / 100))
+
 def minijobAmount (c : Contribution) (w : Int) : Int :=
-  let monthlyCents := divR .halfUp (c.ticks w) (12 * (BP / 100))
-  divR .halfUp (12 * monthlyCents) 100
+  divR .halfUp (minijobAnnualCents c w) 100
+
+/-- BVV §1(1),(2): retain each monthly cent result. For the whole-euro ledger round the worker's
+annual sum once and assign the residual euros to the largest cent remainders, in list order on ties. -/
+def minijobHouseholdCharges (parts : List (Contribution × String)) (wage : Int) (event : String) : List Charge :=
+  let cents := parts.map fun part => minijobAnnualCents part.1 wage
+  let extras := (divR .halfUp (isum (cents.map (· % 100))) 100).toNat
+  let ranked := cents.zipIdx.mergeSort (fun left right => decide (left.1 % 100 ≥ right.1 % 100))
+  let recipients := (ranked.take extras).map (·.2)
+  (parts.zip cents).zipIdx.map fun (((contribution, statute), exact), index) =>
+    let amount := exact / 100 + (if recipients.contains index then 1 else 0)
+    flatCharge .sscEmployer contribution.name amount (base := wage) (event := event) (level := .social)
+      (bearer := .employer) (statute := statute)
 
 /-- BVV §1(1),(2): add equal workers' monthly-cent contributions before
 projecting the company total to the integer ledger. Applied to regular wages. -/
@@ -146,9 +160,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let a : Adult := { member with wages := member.wages + employerPensionPayrollOnly g i }
     if a.wages ≤ 0 then [] else
     if a.wages ≤ minijobAnnual then
-      (minijob.filter (fun (c, _) => c.name != mU1.name || g.year != 2025 || householdU1Applies g i)).map fun (c, st) =>
-        charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := st)
+      minijobHouseholdCharges (minijob.filter (fun (c, _) => c.name != mU1.name || g.year != 2025 || householdU1Applies g i))
+        a.wages s!"adult {i + 1}"
     else
     -- SGB V §5(5), SGB XI §20: the same confirmed principal status
     -- controls employer KV/PV; income equality alone does not decide it.

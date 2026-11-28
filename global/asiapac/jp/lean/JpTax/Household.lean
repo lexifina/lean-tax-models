@@ -73,6 +73,7 @@ structure Household where
   oecd : Bool := false
   healthPrefecture : String := ""
   fullTimeOfficer : Bool := false
+  ordinaryEmployeeEstimate : Bool := true
   /-- Actual deductible pension payments supplied through the explicit Global profile. -/
   socialPaid : List Int := []
   retirementForBasic : Int := 0
@@ -141,7 +142,9 @@ adult (`flip = true`), and the children claimed as 扶養親族 by the larger in
 adult; gifts and the 児童手当 claimant stay with the larger income. -/
 def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Result :=
   let n := h.adults.length
-  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass a.employmentInsuranceStatus
+  let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else
+    social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass
+      a.employmentInsuranceStatus h.ordinaryEmployeeEstimate
   let rentals := splitAmount h.rentalIncome n
   let divs := if h.aggregateDividends then splitAmount h.dividends n else List.replicate n 0
   let declare := !h.aggregateDividends && h.declaredDividends
@@ -208,6 +211,9 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     sepNational := sepN, sepFukko := sepF, sepLocal := sepLocal,
     idecoIgnored := left,
     unsupported :=
+      (if h.ordinaryEmployeeEstimate && !h.oecd && !h.fullTimeOfficer && (h.year == 2025 || h.year == 2026) &&
+          h.adults.any (fun a => a.wages > 0 && a.employmentInsuranceStatus != "insured" && a.employmentInsuranceStatus != "excluded")
+        then ["Ordinary-worker estimate: employment-insurance membership is assumed where no final status is supplied. Wages alone do not establish membership under Employment Insurance Act arts. 4 and 6."] else []) ++
       (if (List.range n).any (fun i =>
             let a := h.adults.getD i default
             !insuredAdult h a && decide (a.wages + a.selfEmployment > 0) && decide (a.age < 60) &&
