@@ -76,8 +76,12 @@ def boxWages (a : Adult) (law : Nat := 0) : Int :=
   a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.excludedDeferrals xP a.age a.x
     - Compare.Extra.hsaExcludedSalary xP a.age a.x + Compare.Extra.pos a.x.ministerHousingAllowance
     - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law
-    -- IRC 402(b)(1), 61(a)(1), 415(c)(1)(B): employer DC with no plan compensation is ordinary income
-    + (if employerPlanWithoutCompensation a then Compare.Extra.pos a.x.employerPlanContributions else 0)
+    -- IRC402(a),(b)(1),83(a): an employer allocation alone is neither an
+    -- "amount actually distributed" nor vested property in a nonexempt trust.
+    -- Official2024Code402 SHA256eaca514317173d22ff550175c117634828dc4cd7b92a0615d7abfc552f6b77c6;
+    -- 83 SHA256cecdf95d9db415339bb823e04e059c582b71211b19c5f92812b2d1fa85eb4cd6,read2026-11-28.
+    -- No current salary or taxable vesting is inferred from missing415 compensation;
+    -- the allocation remains unresolved in both2025 and2026.
 
 /-- Wages for FICA (26 U.S.C. §§ 3101(a)-(b), 3121(a)): elective deferrals stay in (§ 3121(v)(1)(A)), cafeteria-plan HSA contributions do
 not (§ 3121(a)(5)(G)); a minister's pay is not FICA wages (§ 3121(b)(8)(A)), while a non-minister's cash housing allowance is (§ 3121(a)). -/
@@ -89,8 +93,10 @@ def ficaWages (a : Adult) (law : Nat := 0) : Int :=
     - Compare.Extra.hsaExcludedSalary xP a.age a.x)
   else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
     + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law
-    -- IRC 3121(a), 402(b)(1): employer DC with no plan compensation is FICA wages
-    + (if employerPlanWithoutCompensation a then Compare.Extra.pos a.x.employerPlanContributions else 0)
+    -- IRC3121(a),402(b)(1),83(a): no remuneration/vested nonexempt property
+    -- is established solely by the employer allocation; declared salary and
+    -- separately declared taxable section83 vesting remain in the base.
+    -- Official2024Code402/83 hashes cited at boxWages;both2025/2026.
 
 /-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
 def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
@@ -472,7 +478,7 @@ def out (c : Canon) : Out :=
       ++ (if c.adults.any (fun p => p.pension ≠ 0) then
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])
       ++ (if c.adults.any employerPlanWithoutCompensation then
-            ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: plan exception, correction, trust interest and vesting facts are not modelled (IRC 402(b),83). Pension distributions and portfolio gains are not current employer compensation."] else [])
+            ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: funding does not itself establish cash remuneration, an actual distribution, or taxable vested rights in a nonexempt trust under IRC402(a),(b)(1),83(a); no allocation amount is added to wages from the compensation-limit finding alone. Plan exception, correction, trust status and vested rights need further facts Pension distributions and portfolio gains are not current employer compensation."] else [])
       -- IRC 107(2), 1402(a)(8): minister housing alone does not establish clergy eligibility.
       ++ (if c.adults.any (fun p => !p.x.ministerStatusKnown &&
             (p.x.ministerHousingAllowance > 0 || p.x.ministerParsonageValue > 0)) then
