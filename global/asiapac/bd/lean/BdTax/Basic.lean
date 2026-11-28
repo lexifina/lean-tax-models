@@ -185,16 +185,26 @@ def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
         (t.getObjValAs? String "relation").toOption == some "unrelated" &&
         natField t "person" == i then pos (intField t "value") else 0)
 
-def person (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : PersonOut :=
+/-- FA2026s158(b)/ITA SeventhSchedule2(a):
+"স্বাভাবিক ব্যক্তি কর্তৃক অর্জিত লভ্যাংশের উপর ১৫% (পনেরো শতাংশ)".
+FA2026s160(1)-(2) governs annual assessment from AY2026-27 (income key2025);
+its s160(3) separately dates source collection from income year1July2026.
+Official Gazette30June2026 pp20406-20407 (PDF124-125), SHA256
+3063c8b4958d611e8bcaef4557b606167f3b38048ada4ccfa341d1207ab19f11,
+https://nbr.gov.bd/uploads/acts/Finance_Act_2026.pdf.
+The same individual dividend15% rate applies in both annual model keys. -/
+def person (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) : PersonOut :=
   let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"
   let flagB (k : String) := (c.bool? k).getD false
   let lim := exemptLimit a.age female (flagB (if i = 0 then "bdDisabled1" else "bdDisabled2"))
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other + receivedGiftIncome c i -- ITA2023 s66(d), other-source receipts
-  let t := (schedFor lim).tax r331 ti
-  let reb := min t (rebate ti investment)
+  let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other + receivedGiftIncome c i -- ITA2023 s66(d)
+  let dividend := pos dividend
+  let ti := regularTi + dividend
+  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP -- SeventhSchedule2(a): ১৫%
+  let reb := min t (rebate regularTi investment) -- ITA2023s78: reduced-rate income excluded
   let afterReb := t - reb
   let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
   let nw := if i = 0 then (c.int? "bdNetWealth").getD 0 else (c.int? "bdNetWealth2").getD 0
@@ -206,14 +216,14 @@ def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person c i a (share (c.interest + c.dividends + c.rentalIncome + pos c.capitalGains) i)
-      (if i = 0 then c.pensionContributions else 0)
+    person c i a (share (c.interest + c.rentalIncome + pos c.capitalGains) i)
+      (if i = 0 then c.pensionContributions else 0) (share c.dividends i)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "BD" "BDT" (s (·.tax))
     (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
-    (unsupported := ["interest, dividends, rent and gains use regular rates; separate capital-gain rates (Seventh Schedule), rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
+    (unsupported := ["interest, rent and gains use regular rates; natural-person dividends use SeventhSchedule2(a)15%; separate capital-gain rates (Seventh Schedule), rental-income adjustments and source-tax minimum or final liability under the applicable period of s. 163 are not modelled",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)

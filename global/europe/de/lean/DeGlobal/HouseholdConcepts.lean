@@ -569,24 +569,27 @@ def jointCurrentLoss (h : Json) : Bool :=
   let persons := arr h "adults"
   persons.any (fun person => num person "selfEmployment" < 0) && plainCompensationPeople persons
 
-/-- EStG §§8(2),19,26b,34: for the annual compensation comparison only,
-use the same remuneration as the conventional private-use car assessment. -/
-def jointCarAssessment (g : CanonGlobal) : CanonGlobal :=
-  let h := hhJ g
-  let persons := arr h "adults"
-  let price (person : Json) := num person (if has person "carListPrice" then "carListPrice" else "companyCarListPrice")
-  if !(flag h "married") || persons.length != 2 || !(persons.any (fun person => price person > 0)) then g else
-  let ordinary (person : Json) := price person == 0 || (price person > 0 &&
+def ordinaryCarWages? (person : Json) : Option Json :=
+  let price := num person (if has person "carListPrice" then "carListPrice" else "companyCarListPrice")
+  if price == 0 then some person else
+  let ordinary := price > 0 &&
     (!(has person "carListPrice" && has person "companyCarListPrice") || num person "carListPrice" == num person "companyCarListPrice") &&
     ["", "petrol", "diesel"].contains (str person "carFuelType") &&
     (match person with
       | .obj fields => fields.toList.all (fun field => !field.1.startsWith "car" || ["carFuelType", "carListPrice", "carCommuteKm", "carEmployeeContribution"].contains field.1)
-      | _ => false) && num person "carCommuteKm" == 0 && num person "carEmployeeContribution" == 0)
-  if !(persons.all ordinary) then g else
-  let asWages (person : Json) := if price person <= 0 then person else
-    let value := DeGlobal.Cover.carBenefit (setI person "carListPrice" (price person))
-    addI (setI (setI person "carListPrice" 0) "companyCarListPrice" 0) "wages" value
-  withHh g (h.setObjVal! "adults" (.arr ((persons.map asWages).toArray)))
+      | _ => false) && num person "carCommuteKm" == 0 && num person "carEmployeeContribution" == 0
+  if !ordinary then none else
+    let value := DeGlobal.Cover.carBenefit (setI person "carListPrice" price)
+    some (addI (setI (setI person "carListPrice" 0) "companyCarListPrice" 0) "wages" value)
+
+/-- EStG §§8(2),19,26b,34: use the same remuneration in the joint compensation comparison. -/
+def jointCarAssessment (g : CanonGlobal) : CanonGlobal :=
+  let h := hhJ g
+  let persons := arr h "adults"
+  if !(flag h "married") || persons.length != 2 then g else
+  match persons.mapM ordinaryCarWages? with
+  | some adjusted => if adjusted == persons then g else withHh g (h.setObjVal! "adults" (.arr adjusted.toArray))
+  | none => g
 
 def jointTerminationScope (args : List String) (g : CanonGlobal) : Bool :=
   let g := jointCarAssessment g

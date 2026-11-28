@@ -28,7 +28,7 @@ and “месячный расчетный показатель – 4 325 тен
 
 def companyContributions26 (g : CanonGlobal) : List Charge :=
   match KzGlobal.Social.fullYearCompanyMonthlyWage? g with
-  | none => KzGlobal.Social.companyPensionContributions g 350 -- art.251(1): “3,5 процента” from 1 January 2026
+  | none => []
   | some monthly =>
     let employees := g.company.employees
     let annualPay := g.company.payroll

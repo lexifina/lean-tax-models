@@ -37,32 +37,9 @@ def whtFor (co : Company) : Wht :=
 
 def citFamilyFor (selected : Wht) : Family := corpFamily "1200 Impuesto a la renta (tercera categoría)" (fun _ => regime) (fun _ => citStatute) selected (fun _ => [])
 
-/-- BR-PE Convention arts. 11(2), 12(2): "15 por cento do montante bruto".
-    Decreto 7.020/2009; art. 28(2)(a), PE effective 1 January 2010, including 2025/2026.
-    Existing payment `treaty = true` asserts applicable treaty treatment, including residence,
-    beneficial ownership, ordinary agreed amount and absence of the arts. 11/12 exclusions;
-    residence alone does not establish entitlement. Generic services are outside this ceiling.
-    Held official text/hash and condition inventory: ownpe/LAW.md. -/
-def whtForPayment (g : CanonGlobal) (i : Nat) : Wht :=
-  let ordinary := whtFor g.company
-  let facts := paymentXOf g i
-  if g.year >= 2010 && facts.recipientState == "BR" && facts.treaty == some true then
-    { ordinary with rules := ordinary.rules.map fun r =>
-        if r.kind == .interest || r.kind == .royalty then
-          { r with rateBp := min r.rateBp 1500,
-            statute := r.statute ++ "; BR-PE Convention arts. 11(2), 12(2): 15 por cento do montante bruto; art. 28(2)(a), effective 2010, applies 2025/2026; applicable treaty treatment supplied on payment" }
-        else r }
-  else ordinary
-
 def citF : Family :=
   let standard := citFamilyFor wht
-  { standard with run := fun a g p =>
-      let ordinary := (citFamilyFor (whtFor g.company)).run a g p
-      if g.entity == .company then
-        ordinary.filter (fun ch => ch.bearer != .withheld) ++
-          g.company.paymentsAbroad.zipIdx.map (fun (payment, i) =>
-            (whtForPayment g i).chargeOf payment i)
-      else ordinary }
+  { standard with run := fun a g p => (citFamilyFor (whtFor g.company)).run a g p }
 
 def families : List Family := [citF]
 
