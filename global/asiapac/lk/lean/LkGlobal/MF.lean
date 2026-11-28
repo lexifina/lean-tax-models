@@ -8,7 +8,7 @@ import TaxKernel.Global2
 /-!
 # LK: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
 
-LK: `incomes[]` records of the kinds no family of this model reads (interest, rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. No other correction.
+LK: `incomes[]` records of the kinds no family of this model reads (interest, rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. EPF employee and employer applicability follows ss. 8, 10 and 27; the employer contributes 12 % on ordinary covered wages in both year keys.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -76,15 +76,29 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let h := g.household
-  []
+  -- EPF Act No. 15 of 1958 s. 10 (1)-(2), as amended by Act No. 1 of 1985 s. 4.
+  -- Ordinary covered employment is the same default as the existing employee EPF.
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    if a.wages <= 0 then [] else
+    let raw := (arrField g.household.raw "adults").getD i Json.null
+    let covered := (match raw.getObjVal? "lkEpfCovered" with
+      | .ok (.bool false) => false | _ => true) && !boolField raw "lkEpfApprovedFund"
+    let st := "EPF Act No. 15 of 1958 ss. 8, 10 (1)-(2), 27; Act No. 1 of 1985 s. 4"
+    if covered then
+      [charge .sscEmployer "Employer EPF contribution (12 %)" a.wages pos
+        (fun b => divR .halfUp (1200 * b) BP) (event := s!"adult {i + 1}")
+        (level := .social) (bearer := .employer) (statute := st)]
+    else
+      [flatCharge .sscEmployee "Employee EPF applicability adjustment"
+        (-(divR .halfUp (800 * pos a.wages) BP)) (event := s!"adult {i + 1}")
+        (level := .social) (statute := st) (base := a.wages)]
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
 
 def family (m : GlobalModel) : Family :=
-  { name := "statutory corrections (household heads)", covers := [],
+  { name := "statutory corrections (household heads)", covers := [.sscEmployer],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, rent) are the household's
@@ -101,7 +115,13 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.interest, .rent] g (m.route g) }
+  { m with families := m.families ++ [family m],
+    absent := m.absent.filter (fun a => a.oecd != .sscEmployer),
+    route := fun g => foldRecords [.interest, .rent] g (m.route g),
+    unsupported := fun args g => m.unsupported args g ++
+      (if !g.companyOnly && g.household.adults.any (fun a => a.wages > 0) then
+        ["EPF: wages are ordinary total earnings in covered employment unless adult lkEpfCovered=false or lkEpfApprovedFund=true (EPF Act ss. 8, 10, 27); higher elected rates (s. 11), separate earnings components (s. 47), monthly cent rounding (s. 13) and employer ETF contributions are not computed; annual whole-LKR rounding follows the existing employee component"]
+       else []) }
 
 -- base: LkGlobal.dated
 def before : DatedModel := LkGlobal.dated

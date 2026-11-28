@@ -22,7 +22,7 @@ def person26 (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : Person
     (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
     (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
   let sal := a.wages + taxablePension c i a
-  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other
+  let ti := pos (sal - salaryExempt sal) + pos a.selfEmployment + other + receivedGiftIncome c i -- ITA2023 s66(d), other-source receipts
   let t := (schedFor lim).tax r331 ti
   let reb := min t (rebate26 ti investment)
   let afterReb := t - reb

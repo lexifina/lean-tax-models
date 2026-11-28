@@ -130,12 +130,17 @@ def councilTaxCharges (g : CanonGlobal) : List Charge :=
         else if byAuthority then
           "LGFA 1992 ss. 5(1)-(2),(6), 30(1)-(2), 31A, 36(1); MHCLG 2025-26 Tables 8a/8c Band D authority amounts, excluding parish precepts"
         else "LGFA 1992 s. 5 (1), (2), (6); Westminster Band D 2025-26 £1,019.00 (MHCLG Table 9 fallback)")
+/-- LGFA 1988 s. 151(3) (Part III does not extend to Scotland or Northern Ireland) and Sch. 4ZA para. 10(9)-(9A),
+Sch. 7 Pt. A1 para. A1 (English non-domestic rating multipliers apply in relation to England only; Wales uses Sch. 7 Pt. 1). -/
+def isNonEnglandBusinessRateRegion (region : String) : Bool :=
+  isNorthernIrelandRegion region || isWalesRegion region || isScotlandRegion region
+
 def businessRateCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .realEstate && 0 ≤ a.annualValue).map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .realEstate && 0 ≤ a.annualValue && !isNonEnglandBusinessRateRegion a.region).map fun (a, i) =>
     charge .propertyRecurrent "Non-domestic rates (England)" a.annualValue (fun v => v) (fun v => businessRates v)
       (event := s!"asset {i + 1}")
-      (statute := "LGFA 1988 s. 43, Sch. 4ZA paras. 1, 10; SI 2024/111 reg. 2; multipliers 2025-26 55.5p / 49.9p (BRIL 4/2024)")
+      (statute := "LGFA 1988 ss. 43, 151(3), Sch. 4ZA paras. 1, 10(9), Sch. 7 Pt. A1; SI 2024/111 reg. 2; multipliers 2025-26 55.5p / 49.9p (BRIL 4/2024)")
 
 /-- FA 2003 Sch. 4ZA para. 3 (2) (Condition A) and Sch. 9A para. 2 (1) (d), (3) (a): neither the higher rates nor the
 non-resident rates apply where the chargeable consideration is under £40,000. -/
@@ -213,8 +218,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isWalesRegion a.region) then ["4100 council tax: Welsh billing authorities and 9-band A-I scale (LGFA 1992 s. 5(1A), (3)) not modelled"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isScotlandRegion a.region && !(a.region.startsWith "Scotland:" && (if g.year == 2026 then CouncilTaxRates.scotlandTaxByAuthority26 else if g.year == 2025 then CouncilTaxRates.scotlandTaxByAuthority else []).any (fun row => row.1 == a.region))) then ["4100 council tax: Scottish authority not modelled (LGFA 1992 s. 74)"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .realEstate || a.kind == .land) then ["4100 council tax: let or empty dwellings (tenant liability, empty-home premiums) and discounts (single person s. 11, 25 %) not applied"] else [])
-  ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && a.annualValue < 0) then ["4100 business rates: no rateable value (annualValue) given: no charge made"] else [])
-  ++ (if g.entity == .company && g.assets.any (·.kind.isRealEstate) then ["4100 business rates: reliefs (small business rate relief SI 2023/1250, retail/hospitality/leisure, charitable, empty property) not applied"] else [])
+  ++ (if g.entity == .company && g.assets.any (fun a => a.kind == .realEstate && isNonEnglandBusinessRateRegion a.region) then ["4100 business rates: English non-domestic rating multipliers (LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9), Sch. 7 Pt. A1) apply in England only; Scottish, Welsh (Sch. 4ZA para. 10(9A)), and Northern Ireland non-domestic rates not modelled"] else [])
+  ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && !isNonEnglandBusinessRateRegion a.region && a.annualValue < 0) then ["4100 business rates: no rateable value (annualValue) given: no charge made"] else [])
+  ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && !isNonEnglandBusinessRateRegion a.region) then ["4100 business rates: reliefs (small business rate relief SI 2023/1250, retail/hospitality/leisure, charitable, empty property) not applied"] else [])
 
 #guard d0.amount { kind := .home, price := 200000 } == 1500
 #guard d0.amount { kind := .home, price := 2000000 } == 153750
@@ -250,10 +256,15 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard scottishBand 212000 == 6
 #guard scottishBand 212001 == 7
 #guard councilTax 88000 "E09000007" 2024 == 1019
--- SI 2024/111: small business multiplier up to £50,999
+-- SI 2024/111: small business multiplier up to £50,999; LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9)-(9A): England only
 #guard businessRates 50999 == 25448
 #guard businessRates 51000 == 28305
 #guard businessRates 0 == 0
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "E09000001" }] }).map (·.amount) == [28305]
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000 }] }).map (·.amount) == [28305]
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "Scotland" }] }).length == 0
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "Wales" }] }).length == 0
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "Northern Ireland" }] }).length == 0
 -- s. 75ZA: 2 points on every slice of s. 55 Table A (1,500 + 2 % of 200,000)
 #guard sdlt { kind := .home, price := 200000, nonResident := true } == 5500
 -- s. 75ZA (2) (e): Sch. 6ZA Table A 2 % to 300,000 and 7 % to 500,000
