@@ -181,7 +181,8 @@ Held, SHA256
 Family receipts and inheritance are outside this ordinary unrelated branch. -/
 def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
   sumInts ((arrField c.raw "transfers").toList.map fun t =>
-    if strField t "kind" == "gift" && strField t "relation" == "unrelated" &&
+    if (t.getObjValAs? String "kind").toOption == some "gift" &&
+        (t.getObjValAs? String "relation").toOption == some "unrelated" &&
         natField t "person" == i then pos (intField t "value") else 0)
 
 def person (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : PersonOut :=

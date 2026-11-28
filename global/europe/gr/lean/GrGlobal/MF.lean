@@ -170,10 +170,15 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
-  if i == 0 && d == 0 && r == 0 then c else
+  let rents : List Income := if ks.contains .rent then g.incomes.filter (fun x => x.kind == .rent && x.person < c.adults.length) else []
+  if i == 0 && d == 0 && r == 0 && rents.isEmpty then c else
+  -- ΚΦΕ arts.39(1),67(4)(α): «στα εισοδήματα εκάστου συζύγου ... χωριστά».
+  -- Retain each recorded recipient; only the legacy unassigned amount keeps the existing household allocation.
+  let perPerson : List Int := c.adults.zipIdx.map fun (_, ix) => isum ((rents.filter (fun (x : Income) => x.person == ix)).map (fun (x : Income) => x.amount))
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := (((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))).setObjVal!
+             "_gr_recordRentByPerson" (toJson perPerson) }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
 

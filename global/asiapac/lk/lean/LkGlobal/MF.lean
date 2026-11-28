@@ -115,7 +115,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m],
+  { m with
+    families := m.families ++ [family m],
     absent := m.absent.filter (fun a => a.oecd != .sscEmployer),
     route := fun g => foldRecords [.interest, .rent] g (m.route g),
     unsupported := fun args g => m.unsupported args g ++

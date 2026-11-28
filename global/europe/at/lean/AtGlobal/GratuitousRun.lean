@@ -9,17 +9,19 @@ private def annualConfirmationLine (line : String) (lawDate : Option String) (pr
   let home := nested.toOption.getD profile.raw
   let adults := arrField home "adults"
   let hasTrade := adults.any (fun adult => boolField adult "atCombinedSocialCeilingConfirmed")
-  if !boolField home "atRentalCurrentLossOffsetConfirmed" && !hasTrade then line else
+  let hasAnnualAv := adults.any (fun adult => boolField adult "atAvAge63FullYearExempt")
+  if !boolField home "atRentalCurrentLossOffsetConfirmed" && !hasTrade && !hasAnnualAv then line else
   let selected := lineWhen lawDate profile
   let stated := fun (record : Json) => (record.getObjValD "year").getInt?.toOption
   let sameYear := fun (record : Json) => !(record.getObjVal? "year").isOk || stated record == some (selected.year : Int)
-  -- EStG § 2(1),(2); GSVG §§ 35a, 35b: these confirmations concern the stated year only.
+  -- EStG § 2(1),(2); GSVG §§ 35a, 35b; AlVG Art. I § 1(2)(e): confirmations concern the stated year only.
   if selected.year == selected.eventYear && ((stated profile.raw).isSome || (stated home).isSome) &&
       sameYear profile.raw && sameYear home then line else
     let limitedHome := if boolField home "atRentalCurrentLossOffsetConfirmed" then
       home.setObjVal! "atRentalCurrentLossOffsetConfirmed" (.bool false) else home
-    let limitedHome := if !hasTrade then limitedHome else limitedHome.setObjVal! "adults" (.arr (adults.map fun adult =>
-      if boolField adult "atCombinedSocialCeilingConfirmed" then adult.setObjVal! "atCombinedSocialCeilingConfirmed" (.bool false) else adult))
+    let limitedHome := if !hasTrade && !hasAnnualAv then limitedHome else limitedHome.setObjVal! "adults" (.arr (adults.map fun adult =>
+      let adult := if boolField adult "atCombinedSocialCeilingConfirmed" then adult.setObjVal! "atCombinedSocialCeilingConfirmed" (.bool false) else adult
+      if boolField adult "atAvAge63FullYearExempt" then adult.setObjVal! "atAvAge63FullYearExempt" (.bool false) else adult))
     (if nested.isOk then profile.raw.setObjVal! "household" limitedHome else limitedHome).compress
 
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)

@@ -67,6 +67,9 @@ def toPersons (c : Canon) : List Person :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   let kids := dependants c
+  -- ΚΦΕ arts.39(1),67(4)(α): recorded rents belong to the named recipient, for both rule years.
+  let recordRents := (c.raw.getObjValAs? (Array Int) "_gr_recordRentByPerson").toOption.getD #[]
+  let assignedRent := recordRents.foldl (· + ·) 0
   c.adults.zipIdx.map fun (a, i) =>
     let sfx := if i = 0 then "1" else "2"
     let pm := presumedMinimum c i
@@ -79,7 +82,8 @@ def toPersons (c : Canon) : List Person :=
     { wages := eur a.wages, wageBenefit := pos benefit, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
       kids := if n = 2 && !c.married && i ≠ childrenWith c then 0 else kids,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
-      rent := share (eur c.rentalIncome) i, gains := share (eur c.capitalGains) i,
+      rent := share (eur (c.rentalIncome - assignedRent)) i + eur ((recordRents[i]?).getD 0),
+      gains := share (eur c.capitalGains) i,
       substantial := (c.bool? "gr_substantialHolding").getD false,
       art5G := (c.bool? ("gr_art5G" ++ sfx)).getD false,
       cardSpent := (c.int? ("gr_cardSpending" ++ sfx)).map eur,

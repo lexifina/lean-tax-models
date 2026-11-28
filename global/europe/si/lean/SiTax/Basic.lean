@@ -48,6 +48,12 @@ structure Person where
   june30 : Bool := false
   /-- `siEmploymentShare`: percent of full-time insurance covered by employment (-1 = convention, `employmentShare`) -/
   empShare : Int := -1
+  /-- Actual registered activity may have zero income; absence is not activity. -/
+  seActive : Bool := false
+  /-- Explicit percentage of full insured time under the activity, or employment complement. -/
+  seShare : Int := -1
+  /-- Prior assessed pre-contribution profit, cents; absent uses stationary current-profit illustration. -/
+  sePrior : Option Int := none
   deriving Repr, Inhabited
 
 /-- ZDoh-2 čl. 59 (ZDoh-2AB): flat-rate expenses. -/
@@ -103,13 +109,51 @@ also employed: insured as s.p. only for the part of full time the employment doe
 contributions are that share of the full ones; fully insured through employment -> the čl. 20 lump sums. The
 flat-rate path keeps its declared `siNormFullTime` input. Before this fix every s.p. paid the full contributions
 whatever the employment. -/
-def seContrib (p : Person) : Int :=
+def legacySeContrib (p : Person) : Int :=
   let full := pct (clamp seMinBase seMaxBase (pos p.se + normProfit p)) (yp p.year).seRate
   if p.se > 0 then
     let s := employmentShare p
     if s ≥ BP then sideContribYear else divR .halfUp (full * (BP - s)) BP
   else if p.normRev > 0 ∧ p.normFull then full
   else if p.normRev > 0 then sideContribYear else 0
+
+/- Slovenia national, actual-expense activity, 2025/2026.
+ZPIZ-2 13(3), 15(1),(3), 145(2),(4)-(6): "zniža za 25 %", "60 % ...
+preračunane na mesec", "3,5-kratnik". Active work is insured at a loss.
+FURS monthly SZ workbooks and full operative quotations/hashes/conditions:
+owners/SI/work/w_20261128/BUSINESS_SOURCE.md. Contributions round by
+component each month. A prior assessed profit is used when supplied; changing
+assessment dates and prior profits otherwise remain unsupported. -/
+def businessActive (p : Person) : Bool := p.se != 0 || p.seActive
+
+def activityShare (p : Person) : Int :=
+  if p.seShare >= 0 then clamp 0 BP (p.seShare * 100)
+  else BP - employmentShare p
+
+def actualMonthlyBounds (p : Person) (m : Nat) : Int × Int :=
+  let first := p.startOfYear || (!p.june30 && m == 0)
+  if p.year == 2026 then
+    if first then (143695, 838222) else (152162, 887611)
+  else
+    if first then (133257, 777333) else (143695, 838222)
+
+def actualMonthlyProfit (p : Person) : Int :=
+  divR .halfUp (pos (p.sePrior.getD p.se) * 7500) (BP * 12)
+
+def actualContrib (p : Person) (share : Int) : Int :=
+  ((List.range 12).map fun m =>
+    let (lo, hi) := actualMonthlyBounds p m
+    let fullBase := clamp lo hi (actualMonthlyProfit p)
+    let base := divR .halfUp (fullBase * share) BP
+    let ordinary := ([1550, 885, 636, 656, 53, 10, 10, 14, 6].map
+      fun rate => pct base rate).foldl (· + ·) 0
+    let care := if p.year == 2026 || (!p.startOfYear && m >= 6) then pct base 200 else 0
+    ordinary + care).foldl (· + ·) 0
+
+def seContrib (p : Person) : Int :=
+  if p.year < 2025 || !businessActive p then legacySeContrib p
+  else if activityShare p <= 0 then sideContribYear
+  else actualContrib p (activityShare p)
 
 /-- The part of the s.p. contributions deductible in the annual base (actual-expense s.p. only), at most the activity
 income: ZDoh-2 čl. 60(1)-(2) (in force for 2025): "Če je davčna osnova negativna, zavezanec izkaže izgubo. Izgubo lahko
@@ -211,7 +255,7 @@ def ownIncome (p : Person) : Int :=
 
 /-- čl. 115(1): a dependent spouse is not employed, has no activity and own income below 2.838,30. -/
 def isDependentSpouse (p : Person) : Bool :=
-  p.wages == 0 && p.se == 0 && p.normRev == 0 && decide (ownIncome p < (yp p.year).otherDep)
+  p.wages == 0 && p.se == 0 && !p.seActive && p.normRev == 0 && decide (ownIncome p < (yp p.year).otherDep)
 
 /-- Tax of a couple when the first takes `dA` of the child allowances `D` and the second the rest (with the
 spouse allowances `sA`, `sB` already decided). -/
@@ -256,6 +300,12 @@ def persons (c : Canon) : List Person :=
     { age := a.age, wages := eurC a.wages, se := eurC a.selfEmployment, pension := eurC a.pension,
       normRev := eurC (jInt r "siNormRevenue"), normFull := jBool r "siNormFullTime" true,
       empShare := jInt r "siEmploymentShare" (-1),
+      seActive := jBool r "siSelfEmploymentActive" false,
+      seShare := jInt r "siSelfEmploymentShare" (-1),
+      sePrior := (match r.getObjVal? "siPriorContributionProfit" with
+        | .ok Lean.Json.null => none
+        | .ok _ => some (eurC (jInt r "siPriorContributionProfit"))
+        | .error _ => none),
       interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i,
       gains := share (eurC c.capitalGains) i, rent := share (eurC c.rentalIncome) i, year := c.year }
 
@@ -382,7 +432,7 @@ def outWith (args : List String) (c : Canon) : Out :=
     (unsupported := ["withholding (akontacija) and its settlement", "minimum contribution base for employees (60 % PP)",
       "child benefit: previous-year income (ZUPJS čl. 15(2)), the +20 % for a child under 4 not in kindergarten, assets test",
       "student work, special-needs children, parents as dependants", "OZP paid by the state for low-income persons"] ++
-      (if c.adults.any (·.selfEmployment > 0) then ["s.p. alongside employment (ZPIZ-2 čl. 13(2)-(3), čl. 20): working hours are not an input; the employment's share of full-time insurance is siEmploymentShare or wages / (12 x minimum wage) (convention); a pensioner who runs an s.p. is insured under čl. 15 (čl. 116(1)) and pays the full s.p. contributions",
+      (if r.ps.any businessActive then ["actual-business insurance: full-year stationary assessment; siPriorContributionProfit reads assessed pre-contribution profit; prior assessment changes/return dates, first-registration subsidies, pension entitlement and simultaneous actual/flat-expense activity allocation are not computed", "s.p. alongside employment (ZPIZ-2 čl. 13(2)-(3), čl. 20): working hours are not an input; the employment's share of full-time insurance is siEmploymentShare or wages / (12 x minimum wage) (convention); an active actual-expense s.p. is insured at a loss; siSelfEmploymentShare states partial insured time, and siSelfEmploymentActive distinguishes zero-income active trade from absence; payable pension must be supplied after re-entry rules",
       "loss of an actual-expense s.p. (contributions above the activity income) carried forward (ZDoh-2 čl. 60): not modelled, the year only"] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": schedule, general/child/dependant/age/young allowances, employee rate, OZP, s.p. rate and child benefit are year-specific; flat-rate expenses (čl. 59) and the rent rate (čl. 135.č) follow the dated ZDoh-2 versions; pension credit, capital and flat-rate s.p. rates are unchanged from 2025 in those versions; s.p. minimum/maximum bases (60 % / 350 % of the SURS average wage) and the side-occupation lump sums use 2025 values (not cited per year)"] else []) ++
       (if c.year == 2022 && !oecd && !euromod then ["2022: January-February child benefit at the March-2022 amounts (the 2021 table was not fetched)"] else []))
@@ -401,7 +451,7 @@ def country : Country :=
 #guard personTax { age := 67, pension := 1808100 } 0 = 0
 #guard seContrib { wages := 4520300, se := 15100 } = sideContribYear ∧ sideContribYear = 122457
 #guard seContribDeductible { wages := 4520300, se := 15100 } = 15100
-#guard seContrib { se := 1500000 } = 675941
-#guard seContrib { wages := 766632, se := 1500000 } = 337971
+#guard seContrib { se := 1500000 } = 671960
+#guard seContrib { wages := 766632, se := 1500000 } = 335992
 
 end SiTax

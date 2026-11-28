@@ -260,11 +260,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard businessRates 50999 == 25448
 #guard businessRates 51000 == 28305
 #guard businessRates 0 == 0
-#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "E09000001" }] }).map (·.amount) == [28305]
-#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000 }] }).map (·.amount) == [28305]
-#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "Scotland" }] }).length == 0
-#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "Wales" }] }).length == 0
-#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, annualValue := 51000, region := "Northern Ireland" }] }).length == 0
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "E09000001" }] }).map (·.due) == [28305]
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000 }] }).map (·.due) == [28305]
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Scotland" }] }).length == 0
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Wales" }] }).length == 0
+#guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Northern Ireland" }] }).length == 0
 -- s. 75ZA: 2 points on every slice of s. 55 Table A (1,500 + 2 % of 200,000)
 #guard sdlt { kind := .home, price := 200000, nonResident := true } == 5500
 -- s. 75ZA (2) (e): Sch. 6ZA Table A 2 % to 300,000 and 7 % to 500,000
