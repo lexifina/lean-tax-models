@@ -160,9 +160,9 @@ def extraIncomeCharges (args : List String) (g : CanonGlobal) : List Charge :=
           [charge .sscEmployee "საპენსიო შენატანი (დასაქმებული)" amt id (fun _ => penW)
             (event := s!"income {idx + 1} (wages)") (level := .social)
             (statute := "Law on Funded Pensions art. 3(6)(ბ) (2 %); 2025 and 2026"),
-           charge .pit "Income tax on wages (20 %)" amt id (fun b => divR .halfUp (2000 * b) BP)
+           charge .pit "Income tax on wages (20 %)" amt (fun b => pos (b - penW)) (fun b => divR .halfUp (2000 * b) BP)
             (event := s!"income {idx + 1} (wages)")
-            (statute := "Tax Code of Georgia arts. 80(1), 81(1), 101(1), 101(3)(დ): 20 % on wages including employee-funded pension; art. 82(1)(ბ³) exempts account receipt; 2025 and 2026")]
+            (statute := "Tax Code of Georgia art. 80(1), 81(1) (20 %), 82(1)(ბ³) (funded pension exempt); 2025 and 2026")]
         else
           [charge .pit "Income tax on wages (20 %)" amt id (fun b => divR .halfUp (2000 * b) BP)
             (event := s!"income {idx + 1} (wages)")
@@ -284,10 +284,9 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
 #guard (disposalCharge { kind := .business, proceeds := 200000, cost := 100000, heldMonths := 36 } 0).map (·.due) == [20000]
 #guard (extraIncomeCharges [] { id := "t", household := { id := "t" }, incomes := [{ kind := .royalty, amount := 10000, foreign := false }] }).map (·.due) == [2000]
 #guard (extraIncomeCharges [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 10000, foreign := true }] }).map (·.due) == [0]
-#guard (extraIncomeCharges [] { id := "t", year := 2025, household := { id := "t", adults := [{ age := 35 }] }, incomes := [{ kind := .wages, amount := 10000, foreign := false }] }).map (·.due) == [200, 2000]
-#guard (extraIncomeCharges [] { id := "t", year := 2026, household := { id := "t", adults := [{ age := 35 }] }, incomes := [{ kind := .wages, amount := 10000, foreign := false }] }).map (·.due) == [200, 2000]
+#guard (extraIncomeCharges [] { id := "t", year := 2025, household := { id := "t", adults := [{ age := 35 }] }, incomes := [{ kind := .wages, amount := 10000, foreign := false }] }).map (·.due) == [200, 1960]
 #guard (extraIncomeCharges [] { id := "t", year := 2025, household := { id := "t", adults := [{ age := 67 }] }, incomes := [{ kind := .wages, amount := 10000, foreign := false }] }).map (·.due) == [2000]
-#guard (extraIncomeCharges [] { id := "t", year := 2026, household := { id := "t", adults := [{ age := 67 }] }, incomes := [{ kind := .wages, amount := 10000, foreign := false }] }).map (·.due) == [200, 2000]
+#guard (extraIncomeCharges [] { id := "t", year := 2026, household := { id := "t", adults := [{ age := 67 }] }, incomes := [{ kind := .wages, amount := 10000, foreign := false }] }).map (·.due) == [200, 1960]
 #guard (extraIncomeCharges [] { id := "t", household := { id := "t" }, incomes := [{ kind := .selfEmployment, amount := 10000, foreign := false }] }).map (·.due) == [2000]
 #guard (extraIncomeCharges [] { id := "t", household := { id := "t" }, incomes := [{ kind := .pension, amount := 10000, foreign := false }] }).map (·.due) == [0]
 #guard heldOverMonthsDate "2023-07-01" "2025-07-01" 24 == false
