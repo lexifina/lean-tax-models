@@ -32,7 +32,7 @@ def familyYear (n : String) : FamilyYear :=
     -- art. 27(5) and art. 91 separately govern qualifying nonresident income.
     .same "企业所得税法 arts. 3-4 (25 %), 28 and 实施条例 (2024-12-06 version) art. 7 unchanged; resident technology transfer: 企业所得税法 art. 27 (4), 实施条例 art. 90; nonresident income: 企业所得税法 art. 27 (5), 实施条例 art. 91; 公告2023年第12号 runs to 2027-12-31 by its own terms; flk.npc.gov.cn current versions searched 2026-11-22, technology-transfer provisions checked 2026-11-27 (A)"
   | "1100 capital income (final/schedular)" =>
-    .same "个人所得税法 (2018) art. 3 (3) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
+    .same "个人所得税法 (2018) art3(3) ordinary20%; 财税〔2008〕24号 II(1) individual dwelling rent10% remains in force in2026; 公告2021年第24号 VII repeals II(4), not II(1). Held official originals read2026-11-28, sources/conditions HOUSING_RENT_IIT_REVIEW.md; no indexed amount changed."
   | "1100 capital gains" =>
     .same "个人所得税法 (2018) art. 3 (3) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
   | "4100 Shanghai personal housing property tax pilot" =>

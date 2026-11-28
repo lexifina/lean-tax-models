@@ -137,12 +137,18 @@ def ordinaryGift (t : Json) : Int :=
       || (boolField facts "customaryOccasion" && boolField facts "customaryValue") then 0
   else pos (intField t "value")
 
+/-- 90/2003, 7. gr. A 4. tölul.: received gifts are income whether the collection is stated
+at the global level or inside the household. A nonempty global collection is authoritative. -/
+def giftTransfers (g : CanonGlobal) : List Json :=
+  let ts := arrField g.raw "transfers"
+  if ts.isEmpty then (arrField (g.raw.getObjValD "household") "transfers").toList else ts.toList
+
 /-- Route each adult's gift to the existing general-income component which has no wage pension deduction.
 `pension` is used only inside the PIT adapter: the original household, employer charge and gross resources
 remain the actual inputs. Both dated models use their own bands and personal credits. -/
 def foldGifts (g : CanonGlobal) (c : Canon) : Canon :=
   if g.entity == .company then c else
-  let ts := (arrField g.raw "transfers").toList
+  let ts := giftTransfers g -- 90/2003, 7. gr. A 4. tölul.; shared by both dated models.
   let amount (i : Nat) : Int := isum ((ts.filter (fun t => natField t "person" == i)).map ordinaryGift)
   let ads := c.adults.zipIdx.map fun (a, i) =>
     if a.age < 16 then a else { a with pension := a.pension + amount i }
@@ -153,7 +159,7 @@ def foldGifts (g : CanonGlobal) (c : Canon) : Canon :=
   else { c with adults := ads, raw := c.raw.setObjVal! "adults" (Json.arr rawAds.toArray) }
 
 def giftNotes (g : CanonGlobal) : List String :=
-  let ts := (arrField g.raw "transfers").toList
+  let ts := giftTransfers g -- 90/2003, 7. gr. A 4. tölul.; same recipient and exception facts.
   (if ts.any (fun t => ordinaryGift t > 0 && (natField t "person" >= g.household.adults.length
       || ((g.household.adults[natField t "person"]?).getD default).age < 16)) then
     ["1100 gift recipient outside the adult household or below age 16: not computed (90/2003 6. and 64. gr.)"] else [])
