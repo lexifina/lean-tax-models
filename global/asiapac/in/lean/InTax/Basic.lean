@@ -121,7 +121,12 @@ https://egazette.gov.in/WriteReadData/2025/265620.pdf
 SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
 Current-year business loss is limited to available positive ordinary non-salary income here;
 other-source loss keeps its independent sign. Special-rate gains/losses and loss carry-forward
-require separate computations. The 2025 key remains separate pending the governing1961s71(2A) source. -/
+require separate computations. FY2025-26: Income-tax Rules1962 r12/AppendixII, notified FormITR-3 AY2026-27,
+Schedule CYLA row ii "Salaries", column3 "Business Loss (other than speculation loss
+or specified business loss) of the current year set off": that salary cell is disabled.
+G.S.R.228(E), CBDT30March2026, effective31March2026 for returns AY2026-27, PDFp40.
+https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf
+SHA25625ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48. -/
 def personTI (newRegime literal : Bool) (p : PersonIn) (protectSalary : Bool := false) : Int :=
   let sd := if newRegime then (if literal then sdOld else sdNew) else sdOld
   let sal := pos (p.salary - min (pos p.salary) sd)
@@ -130,9 +135,10 @@ def personTI (newRegime literal : Bool) (p : PersonIn) (protectSalary : Bool := 
     p.other + max p.business (-(pos p.other)) else p.business + p.other
   round10 (pos (sal + nonSalary - ded))
 
-def personBest (literal : Bool) (p : PersonIn) (ag : Int := 0) : Bool × Int × Int × Int × Int :=
-  let tn := personTI true literal p
-  let to := personTI false literal p
+def personBest (literal : Bool) (p : PersonIn) (ag : Int := 0) (protectSalary : Bool := false) : Bool × Int × Int × Int × Int :=
+  -- FormITR-3 AY2026-27, r12/AppendixII, CYLA3ii: ordinary business loss excludes salary.
+  let tn := personTI true literal p protectSalary
+  let to := personTI false literal p protectSalary
   let r288B (t : Int × Int × Int) : Int × Int × Int :=
     let tot := t.1 + t.2.1 + t.2.2
     (t.1 + (round10 tot - tot), t.2.1, t.2.2)
@@ -393,13 +399,18 @@ def compute (literal : Bool) (c : Canon) : Out :=
   is needed for this already-assessed value. Explicit inAssessedHousingPerquisiteConfirmed=false
   records incomplete facts. Valuation rules are not derived here;
   employerHousingValue remains annual rental value.
-  The separately governed 2025 key is unchanged. -/
+  FY2025-26: Income-tax Rules1962 r12/AppendixII, FormITR-3 AY2026-27, ScheduleS1b:
+  "Value of perquisites as per section 17(2)" is included in "Gross Salary (1a + 1b + 1c+1d+1e+1f)".
+  G.S.R.228(E), CBDT30March2026, effective31March2026 for returns AY2026-27, PDFp18;
+  https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf
+  SHA25625ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48. -/
   let assessedHousing (i : Nat) : Int :=
     let a := (arrField c.raw "adults").getD i Lean.Json.null
     let supplied := match a.getObjVal? "inAssessedHousingPerquisite" with
       | .ok (.num _) => true | _ => false
-    if c.year == 2026 && supplied &&
-      -- Act2025ss16(e),17(1)(a): the supplied assessed perquisite is salary without a separate election.
+    if (c.year == 2025 || c.year == 2026) && supplied &&
+      -- FY2025 FormITR-3 AY2026-27 S1b (r12): assessed s17(2) perquisite is gross salary.
+      -- FY2026 Act2025ss16(e),17(1)(a): assessed perquisite is salary without an election.
       boolField a "inAssessedHousingPerquisiteConfirmed" true &&
       intField a "inAssessedHousingPerquisite" >= 0 then
       intField a "inAssessedHousingPerquisite" else 0
@@ -505,7 +516,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
       pos (match aj.getObjVal? "agriculturalIncome" with
         | .ok _ => intField aj "agriculturalIncome"
         | _ => intField aj "farmIncome") else 0
-    let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p ag
+    -- FY2025 r12 FormITR-3 AY2026-27 CYLA3ii; FY2026 Act2025s109(1)(a).
+    let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p ag (c.year == 2025)
     -- Act2025s92(2)(a): "any dividend"; FA2026s3(4)(b)Table10(iv)-(v):
     -- "exceeds ₹20000000", "at the rate of 15%"; the limit also applies with no capital gain.
     let dividends := dividendIncome i
@@ -529,12 +541,12 @@ def compute (literal : Bool) (c : Canon) : Out :=
        else []))
     (unsupported := (if interestRequested && !interestValid then
         ["Income-taxAct1961s24(b) for2025 / Income-taxAct2025s22(1)(b) for2026: let-property borrowing interest requires qualifying current-year acquisition/construction facts, one assessed adult and a nonnegative resulting property base; property losses and multiple-owner borrowing are not computed"] else []) ++
-      (if c.year == 2026 && (arrField c.raw "adults").any (fun a =>
+      (if (c.year == 2025 || c.year == 2026) && (arrField c.raw "adults").any (fun a =>
         (match a.getObjVal? "inAssessedHousingPerquisite" with
          | .ok _ => !boolField a "inAssessedHousingPerquisiteConfirmed" true ||
              intField a "inAssessedHousingPerquisite" < 0
          | _ => false)) then
-        ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
+        ["FY2025 FormITR-3 AY2026-27 S1b / FY2026 Act2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
       (if (c.year == 2025 || c.year == 2026) && allocationFlag && !allocated then
         ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household totals;2025 supports only interest investment income without capital gains, agricultural income, business losses or optional other-source adjustments; allocation not applied"] else []) ++
       (if capitalAllocationRequested && !capitalAllocated then
