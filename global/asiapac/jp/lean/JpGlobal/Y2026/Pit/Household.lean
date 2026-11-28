@@ -159,7 +159,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let sepGains := if h.declaredGains then List.replicate n 0 else splitAmount h.capitalGains n
   let declGains := if h.declaredGains then splitAmount h.capitalGains n else List.replicate n 0
   let rels := h.children.map (childRelativeY h.year)
-  let declaredMinors := h.married && n == 2 && (h.year == 2025 || h.year == 2026) &&
+  let declaredMinors := n == 2 && (h.year == 2025 || h.year == 2026) && -- 地方税法23条4項・292条4項: final attribution between eligible taxpayers, not only spouses.
     h.residentTaxClaimants.any Option.isSome
   let childUnder23 := rels.any fun d => decide (d.age < 23) && d.fuyo
   let base : List PersonIn := (List.range n).map fun i =>

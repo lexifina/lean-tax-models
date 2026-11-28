@@ -1,4 +1,5 @@
 import JpGlobal.Property
+import JpGlobal.TokyoLandClass
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -28,7 +29,8 @@ are evaluated independently for fixed and city tax. Annual adjustments and the 1
 half city-tax relief or 20% remission. Per-parcel equivalent amounts use yen
 flooring (remission rounded up), as the authority's published parcel convention;
 this is not an owner's aggregated bill, exemption threshold or bill rounding.
-Absent/zero new fields retain the original family, including its charge metadata.
+Missing/invalid commercial classification now leaves recurrent land tax uncomputed
+with an asset-specific grade-C diagnostic; see TokyoLandClass and its source register.
 -/
 
 namespace JpGlobal.Y2026.TokyoProperty
@@ -40,12 +42,13 @@ def priorEvidence : String :=
 /-- FY2026 supplementary18(4)/25(4): "〇・六以上〇・七以下" retains each
 prior base;18(5)/25(5): "〇・七を超える", "十分の七" caps it at 70%.
 Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_ordinary_area.json. -/
-def eligible (a : Asset) (j : Json) : Bool :=
+def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
   let area := intField j "landAreaM2"
   let fp := intField j "priorFixedAssetTaxBase"
   let cp := intField j "priorCityPlanningTaxBase"
   a.kind == .land && strField j "region" == "Tokyo" && a.statutoryValue > 0 &&
     area > 0 && fp > 0 && cp > 0 &&
+    (boolField j "residential" || TokyoLandClass.commercial g.year j) &&
     (area <= 200 || !(boolField j "residential" || boolField j "smallNonResidentialRelief"))
 
 def annualBase (price prior : Int) (residential city : Bool) : Int :=
@@ -74,9 +77,10 @@ def parcelCharge (a : Asset) (j : Json) (i : Nat) (city : Bool) : Charge :=
 def charges (g : CanonGlobal) (city : Bool) : List Charge :=
   let raw := arrField g.raw "assets"
   let p := if city then Property.prop1 else Property.prop0
-  (g.assets.zipIdx.filter fun (a, _) => p.kinds.contains a.kind).map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, i) => p.kinds.contains a.kind &&
+    !(TokyoLandClass.blocked g.year a (raw[i]?.getD Json.null))).map fun (a, i) =>
     let j := raw[i]?.getD Json.null
-    if eligible a j then parcelCharge a j i city
+    if eligible g a j then parcelCharge a j i city
     else (charge .propertyRecurrent p.name (p.value a) (fun _ => p.base a) (fun _ => p.amount a)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if city then "地方税法 art. 702-4 (max 0.3 %)" else "地方税法 art. 350 (1)")).citeYear 2026 priorEvidence
