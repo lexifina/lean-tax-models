@@ -31,14 +31,14 @@ def amountC (household : Canon) (rate capitalC : Int)
   else
     match household.adults with
     | [adult] =>
-      let covered := (household.bool? "luDependenceCovered").getD (adult.wages > 0 || adult.pension > 0)
+      let covered := (household.bool? "luDependenceCovered").getD (adult.wages > 0 || adult.pension > 0 || adult.selfEmployment != 0) -- CSS art. 1(1) 4): own-account workers insured; art. 352, 378(3)
       if covered && household.interest == 0 then
         let knownDue := dueC rate capitalC (household.rentalIncome * 100)
         if household.capitalGains == 0 || knownDue > 0 then some knownDue else none
       else none
     | [first, second] =>
       let covered := (household.bool? "luDependenceCovered").getD
-        ((first.wages > 0 || first.pension > 0) && (second.wages > 0 || second.pension > 0))
+        ((first.wages > 0 || first.pension > 0 || first.selfEmployment != 0) && (second.wages > 0 || second.pension > 0 || second.selfEmployment != 0))
       let equalOwner := household.bool? "luEqualQualifyingDividends" == some true
       let soleOwner := household.bool? "luSoleQualifyingDividendOwner" == some true
       if household.rentalIncome != 0 || household.interest != 0 || household.capitalGains != 0 then none
