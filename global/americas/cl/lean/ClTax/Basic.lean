@@ -43,7 +43,10 @@ continuation; `clAfcExempt` declares the Ley 19.728 art. 2 classification, exclu
 `clPensionPaidFirstOfMonth` declares that the twelve pension instalments are paid on day one. -/
 def pensionPayroll (raw : Lean.Json) (index : Nat) (pension : Int) : PensionPayroll :=
   let record := (arrField raw "adults").getD index .null
-  let oldAge := pension > 0 && boolField record "clDl3500OldAgePension"
+  -- DL 3.500 art. 69 inc. 1 (LeyChile 1 Jul 2025 and 1 Jan 2026): «El afiliado mayor de sesenta y cinco años de edad si es hombre o mayor de sesenta, si es mujer, ... y continuare trabajando como trabajador dependiente ... estará exento de la obligación de cotizar establecida en el artículo 17».
+  -- No sex input: age >= 66 covers both limbs; a woman aged 61 to 65 is not modelled.
+  let overAge := natField record "age" 40 ≥ 66
+  let oldAge := (pension > 0 && boolField record "clDl3500OldAgePension") || overAge
   { oldAge := oldAge,
     afcExempt := oldAge && boolField record "clAfcExempt" (boolField raw "clAfcExempt"),
     firstOfMonth := boolField record "clPensionPaidFirstOfMonth" }
