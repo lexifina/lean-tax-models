@@ -71,13 +71,15 @@ private def hybridTaxInput (year : Nat) (kindKey : String) (record : Lean.Json) 
   if fuel != .hybrid && fuel != .pluginHybrid then return record
   let vehicle := Vehicle.ofJson record year (kindKey := kindKey)
   if vehicle.kind != "car" || vehicle.firstRegYear == 0 || vehicle.firstRegYear > year then return record
-  if vehicle.firstRegYear == 2008 || (vehicle.firstRegYear == 2009 && vehicle.firstRegMonth < 7) then return record
   -- KraftStG §9(1) Nr.2: the combustion engine's ignition, not the presence of an electric motor, selects the tariff.
-  match strField record "ignitionType" with
-  | "spark" => return record.setObjVal! "fuel" (.str "petrol")
-  | "compression" => return record.setObjVal! "fuel" (.str "diesel")
-  -- KraftStG § 9 (1) Nr. 2: hybrid without declared ignition type defaults to Fremdzündung (petrol rates)
-  | _ => return record.setObjVal! "fuel" (.str "petrol")
+  -- Reclassify hybrid fuel before any early return so pre-2009 hybrids also get correct fuel.
+  let record := match strField record "ignitionType" with
+    | "spark" => record.setObjVal! "fuel" (.str "petrol")
+    | "compression" => record.setObjVal! "fuel" (.str "diesel")
+    -- KraftStG § 9 (1) Nr. 2: hybrid without declared ignition type defaults to Fremdzündung (petrol rates)
+    | _ => record.setObjVal! "fuel" (.str "petrol")
+  if vehicle.firstRegYear == 2008 || (vehicle.firstRegYear == 2009 && vehicle.firstRegMonth < 7) then return record
+  return record
 
 private def vehicleTaxInput (g : CanonGlobal) : CanonGlobal := Id.run do
   let mut raw := g.raw
