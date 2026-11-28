@@ -34,8 +34,10 @@ def person26 (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int)
   let regularTi := pos (sal - salaryExempt sal) + pos a.selfEmployment + other +
     receivedGiftIncome c i + receivedResidentialRent c i -- ITA2023 ss66(d),38(1)(e),39(1)
   let dividend := pos dividend
-  let ti := regularTi + dividend
-  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP -- SeventhSchedule2(a): ১৫%
+  let listedGain := taxableListedGain c i -- SeventhSchedule1(b), SixthScheduleI(36).
+  let ti := regularTi + dividend + listedGain
+  let t := (schedFor lim).tax r331 regularTi + divR .halfUp (1500 * dividend) BP +
+    divR .halfUp (1500 * listedGain) BP -- SeventhSchedule1(b)/2(a): ১৫% each.
   let reb := min t (rebate26 regularTi investment) -- ITA2023s78: reduced-rate income excluded
   let afterReb := t - reb
   let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
@@ -48,14 +50,15 @@ def compute26 (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person26 c i a (share (c.interest + c.rentalIncome + pos c.capitalGains) i)
+    person26 c i a (share (c.interest + c.rentalIncome + pos c.capitalGains -
+      sumInts (classifiedListedGains c)) i)
       (if i = 0 then c.pensionContributions else 0) (share c.dividends i)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "BD" "BDT" (s (·.tax))
     (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
       Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
-    (unsupported := ["interest, rent and gains use regular rates; natural-person dividends use SeventhSchedule2(a)15%; separate capital-gain rates (Seventh Schedule), rental-income adjustments and source-tax refunds or final liability under FA2026 s. 91 / ITA s. 163 are not modelled",
+    (unsupported := ["interest, rent and unclassified gains use regular rates; natural-person dividends and reconciled ordinary resident listed-company share gains use SeventhSchedule2(a)/1(b)15%, with SixthScheduleI(36) qualifying annual gains up to50lakh excluded; other capital-gain treatment and rental-income adjustments and source-tax refunds or final liability under FA2026 s. 91 / ITA s. 163 are not modelled",
       "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
       "no statutory employee social contribution modelled (none located; not searched further)",
       "environmental surcharge is separate from PIT: global vehicle assets support annual assessment; registration/fitness collections and prior-year arrears not modelled"] ++ surchargeFactsUnsupported c ++ pensionFactsUnsupported c ++ lossFactsUnsupported c)

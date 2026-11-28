@@ -52,7 +52,7 @@ def vatStatute : String := "VATCA 2010 s. 46 (1) (a) 23 %, (b) zero (Sch. 2), (c
 /-- VATCA 2010 ss. 37(1), 46(1)(a): "total consideration ... but not including
 value-added tax" and "23 per cent" (standard rate unchanged in 2025 and 2026;
 Finance Act 2012 s. 87, effective 1 January 2012). Tax-inclusive basket amounts
-retain fractional VAT until each goods category's whole-euro output. Invoice cent rounding
+retain fractional VAT until the combined basket's whole-euro output. Invoice cent rounding
 is not represented by the aggregate basket interface. -/
 def addVatFractions (a b : Int × Int) : Int × Int :=
   (a.1 * b.2 + b.1 * a.2, a.2 * b.2)
@@ -62,13 +62,13 @@ def basketVatFraction (v : Vat) (xs : List Spend) : Int × Int :=
     let r := v.rateOf s.good
     addVatFractions acc (pos s.amount * r, BP + r)) (0, 1)
 
-/-- Consolidate repeated records of identical goods before whole-euro conversion.
-VATCA 2010 ss. 37(1), 46(1): each goods category retains its own rate and base.
-The existing separate-category integer representation is retained. -/
+/-- VATCA 2010 ss. 37(1), 46(1): "total consideration ... but not including
+value-added tax"; retain each supply's applicable rate and fractional tax,
+then convert the combined basket once to the existing whole-euro output.
+Standard rate "23 per cent" applies in both 2025 and 2026 (FA2012 s.87). -/
 def basketVatAmount (v : Vat) (xs : List Spend) : Int :=
-  isum (((xs.map (·.good)).eraseDups).map fun good =>
-    let f := basketVatFraction v (xs.filter fun s => s.good == good)
-    divR .down f.1 f.2)
+  let f := basketVatFraction v xs
+  divR .down f.1 f.2
 
 def basketVatCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
   charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => basketVatAmount v xs)
