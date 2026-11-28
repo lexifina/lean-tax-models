@@ -643,15 +643,23 @@ def gaFederalAgi? (g : CanonGlobal) : Option Int :=
   if g.year == 2026 then
     match Compare26.parseCanon g.raw with
     | .error _ => none
-    | .ok c => some (Compare26.Us.compute { c with interest := c.interest + a.interest,
-        dividends := c.dividends + a.dividends, capitalGains := c.capitalGains + a.capitalGains,
-        rentalIncome := c.rentalIncome + a.rentalIncome }).agi
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some ((Compare26.Us.compute c).agi)
   else if g.year == 2025 then
     match Compare.parseCanon g.raw with
     | .error _ => none
-    | .ok c => some (Compare.Us.compute { c with interest := c.interest + a.interest,
-        dividends := c.dividends + a.dividends, capitalGains := c.capitalGains + a.capitalGains,
-        rentalIncome := c.rentalIncome + a.rentalIncome }).agi
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some ((Compare.Us.compute c).agi)
   else none
 
 def gaProof (a : Json) (keys : List String) : Bool :=
