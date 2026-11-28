@@ -943,10 +943,91 @@ def ownerVatFamilies (m : GlobalModel) : List Family :=
           if educationVatActive g || insuranceBroadAmbiguous g || exemptCompanyVat26Active g || oilVatActive g then [] else f.run es g rs }
     else f
 
+/-! Mainland resident private investment shares, 2025 and 2026.
+ITA Cap.332 R.E.2023 s.9(2)(b): "net gains from the realisation of investment
+assets"; First Schedule para.1(2) limits the special portion to domestic
+share/security gains less their losses. Para.1(3) reserves the greater of
+other income or Tshs.3,240,000/= for the ordinary scale, then says "the balance
+of the total income shall be taxed at the rate of ten percent".
+Section 115(10): "An instalment payer shall be entitled to a tax credit".
+Only an actual reported disposal taxPaid is credited; no instalment is inferred.
+The typed unlistedShares category is distinct from s.3(d)'s DSE-listed shares.
+This path requires a resident individual, Mainland, a domestic private-share
+investment, dated acquisition/sale, identified owner and documented nonnegative
+gain. Explicit dealer/business/reorganisation cases, losses and unresolved
+ordinary-income classifications remain uncomputed with a note. Household
+capitalGains retains its existing category; typed gains belong to their owner.
+FA2024 s.46, FA2025 s.60 and FA2026 s.27 do not amend paragraph1's rates.
+Held official The_Income_Tax_Act.pdf, Cap.332 R.E.2023, TRA
+https://www.tra.go.tz/resource-center/8, SHA256
+a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
+-/
+def privateShareLines (g : CanonGlobal) : List Lean.Json :=
+  (arrField g.raw "disposals").toList.filter (fun j => strField j "kind" == "unlistedShares")
+
+def privateShareLineReady (g : CanonGlobal) (j : Lean.Json) : Bool :=
+  let owner := intField j "person" (-1)
+  let cost := intField j "cost" (-1)
+  let proceeds := intField j "proceeds" (-1)
+  let costs := intField j "costs" 0
+  0 <= owner && owner < Int.ofNat g.household.adults.length
+  && strField j "sourceCountry" == "TZ"
+  && !boolField j "listed" false && !boolField j "business" false
+  && !boolField j "dealer" false && !boolField j "reorganisation" false
+  && !boolField j "reorganization" false && !boolField j "foreign" false
+  && 0 <= cost && 0 <= costs && cost + costs <= proceeds
+  && 0 <= intField j "taxPaid" 0 && intField j "withheld" 0 == 0
+  && (isoYmd? (strField j "acquired")).isSome
+  && strField j "acquired" <= strField j "date"
+  && (match isoYmd? (strField j "date") with
+      | some (y, _, _) => y == g.year
+      | none => false)
+
+def privateShareReady (g : CanonGlobal) : Bool :=
+  let lines := privateShareLines g
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && !lines.isEmpty
+  && strField g.raw "region" != "zanzibar" && strField g.household.raw "region" != "zanzibar"
+  && boolField g.raw "taxResident" true && boolField g.household.raw "taxResident" true
+  && lines.all (privateShareLineReady g)
+  && g.incomes.all (fun x => x.kind == .interest || x.kind == .dividend || x.kind == .rent)
+  && (TzGlobal.ResidentInterest.items g).all (fun (x, j, _) =>
+      TzGlobal.ResidentInterest.supported g x && TzGlobal.ResidentInterest.scope x j != 0)
+
+def privateShareFamily : Family :=
+  { name := "1100 Domestic private-share investment gains", covers := [.pit],
+    run := fun _ g _ =>
+      if !privateShareReady g then [] else
+      g.household.adults.zipIdx.flatMap fun (_, i) =>
+        let lines := (privateShareLines g).filter (fun j => intField j "person" (-1) == Int.ofNat i)
+        let gain := isum (lines.map (fun j => intField j "proceeds" 0 - intField j "cost" 0 - intField j "costs" 0))
+        let paid := isum (lines.map (fun j => intField j "taxPaid" 0))
+        let interest := isum ((TzGlobal.ResidentInterest.items g).filterMap fun (x, j, _) =>
+          if x.person == i && TzGlobal.ResidentInterest.scope x j == 1 then some (pos x.amount) else none)
+        let ordinary := TzGlobal.ResidentInterest.ordinaryBase g i + interest
+        let other := TzTax.gainSplit g.household i (TzTax.taxableCapitalGains g.household)
+        let special := TzTax.gainSplit g.household i
+          (min (TzTax.taxableCapitalGains g.household) (pos (intField g.household.raw "tzShareSecurityNetGains" 0)))
+        let gross := TzTax.taxWithGains ordinary (other + gain) (special + gain)
+          - TzTax.taxWithGains ordinary other special
+        let event := s!"private shares adult {i + 1}"
+        if lines.isEmpty then [] else
+        (if paid > 0 then [flatCharge .pit "Share-disposal instalment paid" paid
+          (event := event) (base := gain) (statute := "ITA Cap.332 s.115(1),(10): actual instalment credited")] else []) ++
+        [{ (flatCharge .pit "Domestic private-share gain assessment" (gross - paid)
+          (event := event) (base := gain)
+          (statute := "ITA Cap.332 ss.3,9(2)(b),115(10); First Schedule para.1(1)-(3): ordinary reserve and ten-percent balance"))
+          with gross := gross, credit := paid }] }
+
+def privateShareNotes (g : CanonGlobal) : List String :=
+  if !(privateShareLines g).isEmpty && !privateShareReady g then
+    ["1100 private-share disposal: residence, source, owner, dates, gain basis, ordinary income or tax-payment classification not established"]
+  else []
+
 def withOwner (m : GlobalModel) : GlobalModel :=
   { m with
-    families := ownerExciseFamilies m.year (ownerStampFamilies m.year (ownerSdlFamilies m.year (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily m.year, margarineExciseFamily m.year, ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat, propertyInsuranceVat],
+    families := ownerExciseFamilies m.year (ownerStampFamilies m.year (ownerSdlFamilies m.year (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily m.year, margarineExciseFamily m.year, ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat, propertyInsuranceVat, privateShareFamily],
     unsupported := fun args g =>
+      privateShareNotes g ++
       (if oilVatActive g || educationVatReady g then
         (ordinaryCashNotes26 m args g).filter (fun n =>
           !(n.startsWith "5111 incomplete: qualified Mainland2025" ||

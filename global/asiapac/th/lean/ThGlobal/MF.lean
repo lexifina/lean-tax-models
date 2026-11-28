@@ -89,10 +89,11 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   -- in the routed PIT base; book the additional rent charge only for the old path.
   ++ (if !ThTax.ownedBuildingRentSupported (m.route g) then (let a := ((split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))).map fun (i, x) => (i, pct 7000 x)); if a.any (0 < ·.2) then [flatCharge .pit "ภาษีเงินได้บุคคลธรรมดา เงินได้ค่าเช่า (40 (5))" (stackedFrom m args g "wages" ([]) a) (event := "household rent") (statute := "Revenue Code s. 40 (5) (a), 43 (Royal Decree No. 11: 30 % standard deduction), 48 (1)") (base := sumInts (a.map (·.2)))] else []) else [])
   -- Code40(4)(g): "เฉพาะซึ่งตีราคาเป็นเงินได้เกินกว่าที่ลงทุน".
-  -- 2025/2026 final net gains on the confirmed-rent path preserve supplied wages.
+  -- Code40(4)(g),42bis,47(1)(ฌ),48(1)/(2): gains use the non-employment
+  -- assessment basis, preserving original wages and actual contributions in2025/2026.
   -- Code42bis employment expenses apply to40(1)/(2); RD5937 updated17Nov2026,
   -- SHA25636ca86ae05fded89d4390a352de4f2d056038056f6971164d5f98ea10fe31dc2.
-  ++ (if true then (let a := split g (isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain))); if a.any (0 < ·.2) then [flatCharge .pit "Income tax on gains from unlisted shares (scale)" (stackedFrom m args g (if ThTax.ownedBuildingRentSupported (m.route g) then "selfEmployment" else "wages") (([]) ++ (if !ThTax.ownedBuildingRentSupported (m.route g) then ((split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))).map fun (i, x) => (i, pct 7000 x)) else [])) a) (event := "disposals of unlisted shares") (statute := "Revenue Code s. 40 (4) (g), 48 (1)") (base := sumInts (a.map (·.2)))] else []) else [])
+  ++ (if true then (let a := split g (isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain))); if a.any (0 < ·.2) then [flatCharge .pit "Income tax on gains from unlisted shares (scale)" (stackedFrom m args g "selfEmployment" (([]) ++ (if !ThTax.ownedBuildingRentSupported (m.route g) then ((split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))).map fun (i, x) => (i, pct 7000 x)) else [])) a) (event := "disposals of unlisted shares") (statute := "Revenue Code s. 40 (4) (g), 48 (1)") (base := sumInts (a.map (·.2)))] else []) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

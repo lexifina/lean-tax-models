@@ -162,7 +162,15 @@ def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
-  let stat (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pos (share c.rentalIncome i)
+  -- ITA 1967 s. 44(1)(a), (2), (4)-(5), AGC text as at 2026-01-01:
+  -- "from the aggregate income ... the amount of any adjusted loss from a source
+  -- of his for the basis period for the relevant year". Negative selfEmployment
+  -- supplies that person's current adjusted business loss for the relevant basis
+  -- period; carried-forward losses and overlap apportionment are not supplied here.
+  -- Deduct before clipping total income at zero; shared by YA 2025 and YA 2026.
+  -- Official Act 53 SHA256 a5686ae61b81ce55ef36054149b98ccd1b04f73b937f5e44db8926484795416a
+  -- https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3345910_BI/Act%2053%20%28Online%202026%29.pdf
+  let stat (a : Adult) (i : Nat) : Int := pos (pos a.wages + a.selfEmployment + pos (share c.rentalIncome i))
   let stats := (c.adults.zip idx).map fun (a, i) => stat a i
   let top : Nat := match stats with
     | [x0, x1] => if x1 > x0 then 1 else 0

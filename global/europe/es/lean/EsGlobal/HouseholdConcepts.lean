@@ -552,7 +552,8 @@ private def carCashScope (g : CanonGlobal) : List String :=
     else
       let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD (flag g.raw "esFullYearFullTime")
       if (ESTax.optionalCentsField adult "pension").getD 0 ≤ 0 then
-        if full then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the occupational group and cash remuneration due (incomplete)" else none
+        if flag adult "esFullYearFullTime" then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the occupational group and cash remuneration due (incomplete)"
+        else some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use without a reported cash wage does not establish full-year full-time employment. Confirm employment, period, schedule, group and cash pay due before relying on the contribution estimate (incomplete)"
       else some (if full then -- ET art. 26.1: «ni dar lugar a la minoración de la cuantía íntegra en dinero del salario mínimo interprofesional».
         s!"2100/2200 ET art. 26.1, adult {index + 1}: full-year full-time employment declared with a pension and a car but no cash wage reported. The car cannot replace the statutory cash wage; confirm cash pay due and pension compatibility before treating contributions as final (incomplete)"
       else

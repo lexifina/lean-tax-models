@@ -269,6 +269,31 @@ def avAge63YearOk (g : CanonGlobal) : Bool :=
     (!(explicitYear g.raw) || intField g.raw "year" == (g.year : Int)) &&
     (!(explicitYear h) || intField h "year" == (g.year : Int))
 
+/-- Federal DAG § 1(1),(3), 2025/26: «19,4% der Beitragsgrundlage», if marginal regular payroll
+«das Eineinhalbfache ... übersteigt»; the base is «einschließlich der Sonderzahlungen».
+The dated attestation denotes a single full-year ordinary ASVG marginal job, not B-KUVG,
+with equal § 49 wage instalments. The employer's regular ASVG marginal payroll in cents
+is the actual total in EACH of the twelve months, not an annual average. Charge only the
+part attributable to this worker, in the model's nearest whole euros. -/
+def marginalLevy (args : List String) (g : CanonGlobal) (raw : Lean.Json) (wages : Int)
+    (event : String) : List Charge := Id.run do
+  unless g.entity == .household && avAge63YearOk g &&
+      (raw.getObjValD "atDagOrdinaryAsvgYear").getInt?.toOption == some (g.year : Int) &&
+      (raw.getObjValD "wages").getInt?.toOption == some wages && 0 < wages &&
+      AtTax.deferralUnmixed raw && !boolField raw "atViennaSoleEmployeeFullYear" do return []
+  let some employerCents := (raw.getObjValD "atDagEmployerRegularCentsEachMonth").getInt?.toOption | return []
+  let pay := equalPayments args g
+  if let .ok declared := g.household.raw.getObjVal? "atPayments" then
+    unless declared.getInt?.toOption == some pay do return []
+  if let some requested := (AtTax.parseOpts args).payments then
+    unless requested == pay do return []
+  let limit := (AtTax26.ypOf g.year).geringfuegig
+  let monthly := divR .halfUp (100 * wages) pay
+  unless monthly ≤ limit && monthly ≤ employerCents && 3 * limit < 2 * employerCents do return []
+  return [charge .sscEmployer "Dienstgeberabgabe (anteilig)" wages id
+    (fun base => divR .halfUp (194 * base) 1000) (event := event) (level := .social)
+    (bearer := .employer) (statute := "DAG § 1 Abs. 1, 3: 19,4 % einschließlich Sonderzahlungen")]
+
 /-- AlVG Art. I § 1 Abs. 2 lit. e; IESG § 12 Abs. 2: month-based case. -/
 def avAge63BirthdayMonth (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Int :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
@@ -411,6 +436,7 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
           (bearer := .employer) (statute := st))
       ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
+      ++ marginalLevy args g raw a.wages s!"adult {i + 1}"
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c4.name) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c3.name))).map fun (c, o, st) =>
       let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
@@ -473,7 +499,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household then [(if g.year == 2025 then "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; the KommStG § 9 allowance needs confirmed employer-wide payroll facts; annual ceiling assumes 14 equal salaries" else "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and the AV reductions for older workers not applied; the KommStG § 9 allowance needs confirmed employer-wide payroll facts; annual ceiling assumes 14 equal salaries")] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
-  ++ (if g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then ["monthly equal pay up to 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then ["ASVG §§ 5(2), 53a(1): marginal employment. DAG § 1: the levy attributable to this job is charged to the employer only for a dated ordinary ASVG job with confirmed qualifying marginal payroll in every month."] else [])
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): without an explicit supported 60th-birthday month, the 2025 annual profile treats workers aged60 as exempt all year. The statutory exemption starts the following month. Company age mix, disability relief and most employer-wide small-payroll allowances remain uncomputed."] else [])
   ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(separateCeilingsApply args g (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])

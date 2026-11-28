@@ -186,7 +186,7 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
       charitableCash := gifts + Compare.Extra.easementDeduction hx + Compare.Extra.crtDeduction hx, medicalExpenses := hx.medicalExpenses, childCareExpenses := hx.childCareExpenses,
       qualifiedTuition := (if kids.isEmpty then [] else hx.tuition)
         ++ (if hx.ownQualifiedTuition > 0 then [hx.ownQualifiedTuition] else []),
-      retirementContributions := pc + sumP (fun p => Compare.Extra.excludedDeferrals xP p.age p.x
+      retirementContributions := sumP (fun p => Compare.Extra.excludedDeferrals xP p.age p.x -- IRC §25B(d)(1): only elective deferrals/IRA, not employer DB funding
         + Compare.Extra.pos p.x.rothIraContribution + Compare.Extra.pos p.x.nondeductibleIraContribution
         + Compare.Extra.pos p.x.afterTaxPlanContributions),
       marketplacePremium := hx.marketplacePremium, benchmarkPremium := hx.benchmarkPremium }
