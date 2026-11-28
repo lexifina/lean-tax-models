@@ -72,7 +72,9 @@ def studySocialConfirmedEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
   let wage := intField a "wages"
   let gross := intField a "studyFundEmployer"
   let taxable := intField a "ilStudyFundTaxableEmployer"
-  let dated := c.year == 2026 || (c.year == 2025 && wage + taxable <= 12 * IlTax.reducedBandMonth)
+  let age := ((c.adults[i]?).map (·.age)).getD 0
+  -- NI Law s. 344(a): confirmed employment income is insurable above the reduced band.
+  let dated := c.year == 2026 || (c.year == 2025 && (wage + taxable <= 12 * IlTax.reducedBandMonth || age < 60))
   boolField a "ilOrdinaryEmployeeBelowRetirement" && boolField a "ilStudyFundTaxableConfirmed" &&
     studySocialAgeSupported c i a && dated && wage > 0 && gross > 0 && taxable > 0 &&
     taxable <= gross && taxable == excess a && intField a "employeeShareBenefit" == 0 &&

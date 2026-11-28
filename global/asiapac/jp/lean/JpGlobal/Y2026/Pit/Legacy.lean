@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import JpGlobal.Y2026.Pit.Household
+import JpTax.Legacy
 
 -- Copied from the vendored 1.x `JpTax/Legacy.lean` (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -104,7 +105,8 @@ def resultJson (h : Household) (r : Result) : Json :=
     ("employeeSocial", ji r.employeeSocial),
     ("benefits", ji r.benefits),
     ("detail", Json.mkObj [
-      ("taxYear", Json.str "令和7年分 (2025); 住民税 = 令和8年度 tax on 2025 income, Tokyo special wards"),
+      ("taxYear", Json.str (if h.year == 2026 then "令和8年分 (2026); 住民税 = 令和9年度 tax on 2026 income, Tokyo special wards"
+        else "令和7年分 (2025); 住民税 = 令和8年度 tax on 2025 income, Tokyo special wards")),
       ("persons", Json.arr (r.persons.map (fun (p, o, s) => personJson p o s)).toArray),
       ("separateTaxation", Json.mkObj [
         ("national15pct", ji r.sepNational), ("reconstruction0315pct", ji r.sepFukko), ("local5pct", ji r.sepLocal),
@@ -120,8 +122,12 @@ def runLine (oecd : Bool) (line : String) : String :=
   match Json.parse line with
   | .error e => (Json.mkObj [("error", Json.str e)]).compress
   | .ok j =>
-    let h := { parseHousehold j with oecd := oecd }
-    (resultJson h (compute h)).compress
+    if jInt j "year" == 2026 then -- 所得税法86条1項1号: select the annual household rules (令和8年分「六十二万円」).
+      let h := { parseHousehold j with oecd := oecd }
+      (resultJson h (compute h)).compress
+    else
+      let h := { _root_.parseHousehold j with oecd := oecd }
+      (_root_.resultJson h (JpTax.compute h)).compress
 
 partial def loop (oecd : Bool) (inp : IO.FS.Stream) (out : IO.FS.Stream) : IO Unit := do
   let line ← inp.getLine

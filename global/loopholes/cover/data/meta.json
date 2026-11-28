@@ -807,7 +807,7 @@
 "currency": "ILS",
 "exe": "global/R5/il/lean/.lake/build/bin/ilglobal",
 "fx": 3.55,
-"mtime": 1795825462,
+"mtime": 1795841940,
 "years": [
 2025,
 2026
@@ -907,7 +907,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795840613,
+"mtime": 1795841973,
 "years": [
 2025,
 2026
@@ -1625,7 +1625,7 @@
 "currency": "EUR",
 "exe": "global/europe/si/lean/.lake/build/bin/siglobal",
 "fx": 0.885,
-"mtime": 1795840354,
+"mtime": 1795841844,
 "years": [
 2022,
 2023,
