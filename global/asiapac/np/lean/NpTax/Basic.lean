@@ -112,14 +112,18 @@ SHA256 861063f57916d1c614d78cc83374e74546610d641caa40a533a71cef2511fda1, page 17
 सो रकममा श्रमिकको आधारभूत पारिश्रमिकको २० प्रतिशत रकम थप गरी कुल ३१ प्रतिशत रकम
 कोषमा जम्मा गर्नेछन्". The employee rate is 11 percent of basic remuneration, never
 an inferred share of gross remuneration. npSSF declares participation; npBasicSalary1/2
-give each earner's annual basic remuneration. Missing facts leave this component uncomputed.
+give each earner's annual basic remuneration. When that field is absent, the household
+input convention treats stated wages of an SSF member as wholly basic remuneration.
+This convention changes the represented facts, not the statutory contribution base.
+The current wording is verified for 2026; pre-amendment 2025 wording remains unread.
+The existing employee rate is retained for both keys; only missing-base handling changes.
 Only employee contributions are added to the existing s.63/r.21 retirement deduction;
 pensionContributions remains additional approved retirement contributions. -/
 def ssfEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
   if (c.bool? "npSSF").getD false && a.wages > 0 then
     match c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2") with
     | some basic => divR .down (1100 * min (pos basic) (pos a.wages)) BP
-    | none => 0
+    | none => divR .down (1100 * pos a.wages) BP -- Procedure 2075 s.25: 11 % of basic remuneration; wages denote basic pay here.
   else 0
 
 def compute (c : Canon) : Out :=
@@ -158,14 +162,12 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" ti, Out.dStr "unit" (if useCouple then "couple (s. 50 election)" else "individual")])
     (unsupported := (if c.rentalIncome ≠ 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on non-business taxable assets (para 1 (4): 5 %/7.5 %/10 % by asset and holding) not modelled"] else []) ++
-      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of explicit npBasicSalary1/npBasicSalary2 when npSSF is true; basic remuneration is not inferred from gross; pensionContributions is additional approved retirement contributions"] ++
-      -- Only emit the missing-basic-salary warning when npSSF is true and at least one wage earner lacks explicit basic remuneration.
-      -- Contribution-based Social Security Act 2074 s. 2(छ): "योगदानयोग्य आय" = आधारभूत पारिश्रमिक (basic remuneration before tax);
-      -- Social Security Scheme Operation Procedure 2075 s. 25: employee contributes 11 % of basic remuneration.
-      -- Gross wages are not a statutory default for basic remuneration. Absent npBasicSalary1/npBasicSalary2, no SSF amount is computed.
+      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of basic remuneration when npSSF is true; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise stated wages denote basic remuneration; pensionContributions is additional approved retirement contributions"] ++
+      -- Act 2074 s.2(छ) and Procedure 2075 s.25 retain basic remuneration as the base.
+      -- Household convention: absent explicit basic salary, a member's stated wages are all basic remuneration.
       (if ssf && (c.adults.zipIdx.any fun (a, i) =>
             a.wages > 0 && (c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2")).isNone)
-       then ["SSF basic remuneration must be supplied per earner; missing basic salary gives no computed SSF component, even with npSSF true"]
+       then ["SSF input convention: without npBasicSalary1/npBasicSalary2, stated wages of an enrolled earner are treated as wholly basic remuneration"]
        else []))
 
 def country : Country :=

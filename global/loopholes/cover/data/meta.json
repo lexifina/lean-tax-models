@@ -1371,7 +1371,7 @@
 "currency": "NPR",
 "exe": "global/asiapac/np/lean/.lake/build/bin/npglobal",
 "fx": 138.0,
-"mtime": 1795764106,
+"mtime": 1795853448,
 "years": [
 2025,
 2026
@@ -1914,7 +1914,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795853319,
+"mtime": 1795853413,
 "years": [
 2025,
 2026
