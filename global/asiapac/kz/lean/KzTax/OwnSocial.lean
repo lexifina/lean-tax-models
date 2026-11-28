@@ -17,6 +17,22 @@ def mzp : Int := 85000
 
 def adultRaw (c : Canon) (i : Nat) : Json := (arrField c.raw "adults")[i]?.getD Json.null
 
+/-- Social Code art.207(1), 2025/2026: “мужчинам ... 63 лет”,
+“с 1 января 2023 года ... 61 года” for women. Missing sex at 61-62 is unsupported. -/
+def retirementAge? (a : Adult) (j : Json) : Option Bool :=
+  if a.age >= 63 then some true else
+  if a.age < 61 then some false else
+  match strField j "sex" "" with
+  | "female" => some true
+  | "male" => some false
+  | _ => none
+
+def employeeNotes (c : Canon) : List String :=
+  c.adults.zipIdx.flatMap fun (a, i) =>
+    if a.wages > 0 && (retirementAge? a (adultRaw c i)).isNone then
+      [s!"adult {i + 1}: age 61-62 requires sex female/male for Social Code art.207(1); employee OPV, employer pension/Fund and dependent PIT/payroll tax unsupported"]
+    else []
+
 def months (j : Json) : Int := intField j "kzOwnActiveMonths" 12
 
 def ordinary (a : Adult) (j : Json) : Bool :=

@@ -130,24 +130,27 @@ def householdSocialFundBase25 (annualWage : Int) : Int :=
   companySocialFundBase25 monthly 1 -- art.245(7)(3) excludes TC2017art.484(3)(1) employee OPV
 
 /-- OSMS Law art. 29(3) in 2025: employer object `не должен превышать 10-кратный минимальный размер заработной платы`; the annual cap is 10 × 85,000 × 12. -/
+-- SC243 final paragraph,248(6): statutory retirement age exempts Fund and OPVR.
+-- OSMS26(1)(7),27(3)(1): actual pension recipients exempt from employer medical payment.
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf, .sscEmployee],
     run := fun _ g _ => if g.entity == .company then companyContributions25 g else
-      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+      ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household k) == some false).map fun (a, k) =>
         charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase25 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1),(7)(3); TC2017art.484(3)(1); 2025 5 %, employee OPV excluded, annualized 1-7 MZP monthly base"))
       ++ (if employerPensionEligible g then
-        ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household k) == some false).map fun (a, k) =>
           charge .sscEmployer "ОПВР (employer 2.5 %)" a.wages (fun w => min (max (pos w) (12 * 85000)) opvrCap25) (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 248(6), 251(1)-(2); 2025 2.5 %, 1-50 MZP monthly base, annualized over 12 equal months"))
        else [])
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 10200000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015)"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 && a.pension <= 0).map fun (a, k) =>
+        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 10200000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "OSMS arts.26(1)(7),27(3)(1),29: actual pension recipients exempt; ordinary single-employer medical contribution"))
       ++ KzTax.OwnSocial.charges g }
 
 /-- 2025 Tax Code art. 484(4): the monthly object uses the “14-кратного размера месячного расчетного показателя” floor; Budget Law 141-VIII art. 9: “месячный расчетный показатель – 3 932 тенге”. -/
-def householdSocialTaxBase25 (annualWage : Int) : Int :=
+def householdSocialTaxBase25 (annualWage : Int) (retired : Bool := false) (pensionRecipient : Bool := false) : Int :=
   let monthly : Int := pos annualWage / 12
-  let opvMonthly := divR .down (1000 * min monthly (50 * 85000)) BP
-  let vosmsMonthly := divR .down (200 * min monthly (10 * 85000)) BP
+  -- SC248(3)(1), OSMS26(1)(7),28(7)(1): deduct contributions actually payable.
+  let opvMonthly := if retired then 0 else divR .down (1000 * min monthly (50 * 85000)) BP
+  let vosmsMonthly := if pensionRecipient then 0 else divR .down (200 * min monthly (10 * 85000)) BP
   let opv := 12 * opvMonthly
   let vosms := 12 * vosmsMonthly
   max (pos (annualWage - opv - vosms)) (12 * 14 * 3932)
@@ -155,12 +158,15 @@ def householdSocialTaxBase25 (annualWage : Int) : Int :=
 def householdSocialFundDue25 (annualWage : Int) : Int :=
   divR .down (500 * householdSocialFundBase25 annualWage) BP
 
-def socTax (w : Int) : Int :=
-  pos (divR .down (1100 * householdSocialTaxBase25 w) BP - householdSocialFundDue25 w)
+def socTax (w : Int) (retired : Bool := false) (pensionRecipient : Bool := false) : Int :=
+  -- TC486(3): offset only Fund contributions payable; SC243 exempts retirement age.
+  pos (divR .down (1100 * householdSocialTaxBase25 w retired pensionRecipient) BP -
+    (if retired then 0 else householdSocialFundDue25 w))
 def socTaxF : Family :=
   { name := "3000 social tax", covers := [.payroll],
-    run := fun _ g _ => if g.entity == .company then companySocialTax25 g else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-      charge .payroll "Социальный налог (11 %)" a.wages id socTax (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, OPV-excluded Social Fund offset") }
+    run := fun _ g _ => if g.entity == .company then companySocialTax25 g else (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && (KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).isSome).map fun (a, i) =>
+      charge .payroll "Социальный налог (11 %)" a.wages id (fun w => socTax w
+        ((KzTax.OwnSocial.retirementAge? a (KzTax.OwnSocial.adultRaw g.household i)).getD false) (a.pension > 0)) (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2017 arts. 484(2)-(4), 485(1), 486(3); 2025 rate 11 %, OPV/VOSMS exclusions, one 14-MRP payer floor, OPV-excluded Social Fund offset") }
 
 def families : List Family := [fam0, socTaxF]
 
@@ -169,7 +175,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := companyProfileNotes g ++ (if g.entity == .company then [] else KzTax.OwnSocial.notes g.household)
+def unsupported (_ : List String) (g : CanonGlobal) : List String := companyProfileNotes g ++ (if g.entity == .company then [] else KzTax.OwnSocial.employeeNotes g.household ++ KzTax.OwnSocial.notes g.household)
 
 
 private def hhCategory (w : Int) (category : String) : CanonGlobal :=

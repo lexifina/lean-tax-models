@@ -54,9 +54,10 @@ def charge (w : Wht) (g : CanonGlobal) (p : Payment) (i : Nat) : Charge :=
   let c := w.chargeOf p i
   if !eligible g p i then c else
   let ordinary := intField (factJson g i) "ordinaryRoyaltyAmount"
-  let cap := w.round.ofTicks (1000 * ordinary)
-  let remaining := w.amount { p with amount := p.amount - ordinary }
-  let due := min c.due (cap + remaining)
+  let rate := match w.ruleFor p with | some r => r.rateBp | none => 0
+  -- Art.12(2): "10 per cent of the gross amount of the royalties"; round the payment once.
+  let capped := w.round.ofTicks (1000 * ordinary + rate * pos (p.amount - ordinary))
+  let due := min c.due capped
   { c with gross := due, due := due, statute := c.statute ++ "; Australia-PNG DTA Art.12(1)-(6): 10% cap on confirmed ordinary treaty royalties; domestic tax on excess; current treaty benefit eligibility supplied (MLI Art.7)" }
 
 def charges (w : Wht) (g : CanonGlobal) : List Charge :=
