@@ -3,6 +3,8 @@ import JpGlobal.Corporate
 import JpGlobal.Capital
 import JpGlobal.Social
 import JpGlobal.Property
+import JpGlobal.TokyoOrdinary2025
+-- Scoped generation stage: cover/Y26D/generator_inputs/jp_tokyo_ordinary2025.json
 import JpGlobal.Transfers
 import JpGlobal.Consumption
 import JpGlobal.Other
@@ -15,7 +17,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
-    families := Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Other.families,
+    families := Corporate.families ++ Capital.families ++ Social.families ++ TokyoOrdinary2025.families ++ Transfers.families ++ Consumption.families ++ Other.families,
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Other.notes,
     unsupported := fun args g => Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ Consumption.unsupported args g ++ Other.unsupported args g }
