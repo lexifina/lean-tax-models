@@ -15,8 +15,8 @@ Care rate1.59% (ages40 through64), official effective March2025 publication:
 https://www.kyoukaikenpo.or.jp/about/business/insurance_rate/002
 Payroll withholding uses the official premium-table note:50sen orless down.
 https://www.kyoukaikenpo.or.jp/assets/01hokkaido_7.pdf
-The integer charge interface cannot retain an exact fractional employer half.
-Such an amount is uncomputed, with an explicit coverage note. No inferred rate
+The integer charge interface cannot book an exact fractional employer half.
+The coverage note gives that adult's exact annualised assessment in yen. No inferred rate
 from authority premium amounts is used. PIT retains its calendar-year computation;
 its legacy health/pension summary is replaced by these explicit charges only
 when the monthly-period input contract is supplied. Employment remains legacy.
@@ -37,8 +37,11 @@ def rate (g : CanonGlobal) (age : Int) : Int :=
 def monthlyWithheld (standard bp : Int) : Int :=
   divR .down (standard * bp + 9999) 20000
 
+private def coveredAdults (g : CanonGlobal) :=
+  g.household.adults.zipIdx.filter fun (adult, _) => adult.wages > 0 && adult.age < 70
+
 def charges (g : CanonGlobal) : List Charge :=
-  (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 && a.age < 70).flatMap fun (a, k) =>
+  (coveredAdults g).flatMap fun (a, k) =>
     let hb := 12 * JpTax.kenpoStd a.wages
     let pb := 12 * JpTax.kouseiStd a.wages
     let bp := rate g a.age
@@ -61,7 +64,11 @@ def charges (g : CanonGlobal) : List Charge :=
         (statute := "健康保険法 arts.40,160,161; 協会けんぽR7 table17; care法art.9")])
 
 def unsupported (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => (12 * JpTax.kenpoStd a.wages * rate g a.age) % 20000 != 0) then
-    ["2200 健康保険料 incomplete: exact fractional employer half is not representable in integer XDC"] else [])
+  ((coveredAdults g).filterMap fun (adult, index) =>
+    let numerator := 12 * JpTax.kenpoStd adult.wages * rate g adult.age
+    if numerator % 20000 == 0 then none else
+      -- 健康保険法161条1項「それぞれ保険料額の二分の一」: n / 20000 = (5n) / 10^5 exactly.
+      let assessedYen : JsonNumber := ⟨numerator * 5, 5⟩
+      some s!"2200 健康保険料 incomplete: adult {index + 1}; exact annualised employer half {assessedYen} JPY; not booked in whole yen; not an invoice amount")
   ++ ["R7 monthly-period assessment: ordinary insured status and constant pay, no bonuses; annualised12. PIT and employment retain calendar-year treatment. Employer invoice aggregate rounding and special payroll agreements require separate facts."]
 end JpGlobal.R7Social
