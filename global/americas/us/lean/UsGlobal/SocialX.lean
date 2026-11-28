@@ -23,19 +23,15 @@ def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "min
 
 def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j => Compare.Extra.hasAny j keys
 
--- 26 U.S.C. §§ 3111(a)-(b), 3121(a),(a)(5)(A),(b)(8)(A), 415(c)(1)(B), 402(b)(1): non-minister cash housing allowance and uncompensated nonexempt plan allocations are covered employment wages
+-- IRC 3111(a)-(b),3121(a),(a)(5)(A),(b)(8)(A),402(b)(1),83(a):
+-- plan qualification failure alone does not establish taxable vested pay.
 def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
-  -- IRC 3121(b)(8)(A): ministry exclusion does not remove the same covered job.
+  -- IRC 3121(b)(8)(A): ministry exclusion preserves covered job.
   if x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages a.wages x
     - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x) else
-  let se := a.selfEmployment + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare)
-  -- 26 CFR § 1.415(c)-2(c)(2): unpaid nonqualified deferred compensation (§ 457A) is excluded from § 415(c)(3) compensation
-  let s83 := Compare.Extra.section83Income x law - (if Compare.Extra.preLaw law 2009 then 0 else Compare.Extra.pos x.deferredCompNonqualifiedEntity)
-  let comp := a.wages + x.tips + x.overtimePremium + Compare.Extra.pos x.ministerHousingAllowance + s83 + se
-  let nonex := if x.employerPlanContributions > 0 && comp ≤ 0 then Compare.Extra.pos x.employerPlanContributions else 0
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
-    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law + nonex
+    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law
 
 /-- 26 U.S.C. §§ 3111(a), 3121(a)(1), 3306(b)(1); Cal. UIC § 930: per-employee wage ceilings use explicit worker count when `employees` is 0. -/
 def coEmpCount (g : CanonGlobal) : Nat :=

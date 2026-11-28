@@ -59,18 +59,21 @@ def xP : Compare.Extra.YP := Compare.Extra.yp xYear
 /-- Form W-2 box 1 wages of one adult: wages, tips (§ 3401(f)) and overtime pay, less elective deferrals excluded by
 § 402(g) and § 457(a) and cafeteria-plan HSA contributions (§ 106(d), § 125), plus a minister's rental allowance
 above the § 107 exclusion. Without the optional inputs: `wages`. -/
--- 26 U.S.C. §§ 415(a)(1)(B), 415(c)(1)(B), 402(b)(1), 83(a), 3121(a)(5)(A); 26 CFR § 1.415(c)-2(c)(1): employer DC allocations with zero participant compensation exceed the 100%-of-compensation limit and are includible under § 402(b)(1) and FICA wages under § 3121(a)
-def nonexemptPlanPay (a : Adult) (law : Nat := 0) : Int :=
+-- IRC 415(c)(1)(B),(3)(A): "100 percent of the participant's compensation",
+-- meaning compensation "from the employer for the year". Pension distributions
+-- and section 83 property amounts are excluded by 26 CFR 1.415(c)-2(c)(1)-(2).
+-- IRC 402(b)(1) applies "in accordance with section 83": qualification failure
+-- alone establishes neither vesting nor taxable wages. Same rule in 2025/2026.
+def employerPlanWithoutCompensation (a : Adult) : Bool :=
   let se := a.selfEmployment + a.x.guaranteedPayments + (if a.x.limitedPartner then 0 else a.x.partnershipShare)
-  -- 26 CFR § 1.415(c)-2(c)(2): unpaid nonqualified deferred compensation (§ 457A) is excluded from § 415(c)(3) compensation
-  let s83 := Compare.Extra.section83Income a.x law - (if Compare.Extra.preLaw law 2009 then 0 else Compare.Extra.pos a.x.deferredCompNonqualifiedEntity)
-  let comp := a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance + s83 + se
-  if a.x.employerPlanContributions > 0 && comp ≤ 0 then Compare.Extra.pos a.x.employerPlanContributions else 0
+  let cash := a.wages + a.x.tips + a.x.overtimePremium
+    + Compare.Extra.pos a.x.ministerHousingAllowance - Compare.Extra.ministerExcluded a.x
+  a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
 
 def boxWages (a : Adult) (law : Nat := 0) : Int :=
   a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.excludedDeferrals xP a.age a.x
     - Compare.Extra.hsaExcludedSalary xP a.age a.x + Compare.Extra.pos a.x.ministerHousingAllowance
-    - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law + nonexemptPlanPay a law
+    - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law
 
 /-- Wages for FICA (26 U.S.C. §§ 3101(a)-(b), 3121(a)): elective deferrals stay in (§ 3121(v)(1)(A)), cafeteria-plan HSA contributions do
 not (§ 3121(a)(5)(G)); a minister's pay is not FICA wages (§ 3121(b)(8)(A)), while a non-minister's cash housing allowance is (§ 3121(a)). -/
@@ -79,7 +82,7 @@ def ficaWages (a : Adult) (law : Nat := 0) : Int :=
   if a.x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages a.wages a.x
     - Compare.Extra.hsaExcludedSalary xP a.age a.x)
   else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
-    + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law + nonexemptPlanPay a law
+    + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law
 
 /-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
 def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
@@ -428,6 +431,8 @@ def out (c : Canon) : Out :=
             ["self-employment tax per spouse (the model puts all self-employment income on the head)"] else [])
       ++ (if c.adults.any (fun p => p.pension ≠ 0) then
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])
+      ++ (if c.adults.any employerPlanWithoutCompensation then
+            ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: plan exception, correction, trust interest and vesting facts are not modelled (IRC 402(b),83). Pension distributions and portfolio gains are not current employer compensation."] else [])
       ++ (if c.hx.used then
             ["optional inputs: § 469 passive losses of partnerships and S corporations are not carried forward; § 469(i) modified AGI is AGI before the rental loss; the § 461(l) excess business loss limit, the § 613A(d) 65 % depletion limit, § 1(g) and the AMT treatment of unrecaptured § 1250 gain are not applied; Roth limits ignore compensation below the dollar limit"] else [])
   { id := c.id, country := "US", currency := "USD", incomeTax := r.incomeTax,

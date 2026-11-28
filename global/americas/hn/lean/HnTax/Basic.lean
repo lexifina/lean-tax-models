@@ -109,8 +109,28 @@ def employeePension2025 (ihss : Bool) (annualWage : Int) : Int :=
    SAR withholding workbook 2026 v_12_02_2026: "Pensiones y previsión social
    (Público) anual", deducted in total deductions (AF -> AI -> AN -> AJ).
    Held source URLs, versions and SHA256 are recorded -/
+/- National LISR art. 10(h), SAR consolidation 5 Feb 2025:
+   "Las aportaciones hechas a las correspondientes instituciones ... también
+   serán deducibles de la renta bruta gravable del contribuyente."
+   HN maps an explicitly supplied pensionContributions household total to actual
+   qualifying annual pension payments, including public/private pension institutions
+   for retirement, pensions and survivors' benefits; sickness/maternity and RAP
+   savings are outside this input. The canonical contract permits country mappings
+   and equal household shares (cmp/shared/CONTRACT.md, lines 21-28).
+   Two adults share the amount equally, with the odd unit assigned to adult 1.
+   hnIVMPaid1/2 override individual shares with more specific actual-payment facts.
+   An absent aggregate retains the covered-worker estimate (2025 only); explicit
+   zero declares no qualifying actual payment and leaves employeeSocial liability on.
+   Official annual SAR 2025 AD11/AE11 and 2026 AF11/AG11 label "Pensiones y previsión
+   social (Público) anual" / "(Privado) anual"; total deductions reduce taxable income.
+   Source URLs, versions, hashes and input conditions-/
 def pensionPaidInput (c : Canon) (i : Nat) (fallback : Int) : Int :=
-  pos ((c.int? (if i = 0 then "hnIVMPaid1" else "hnIVMPaid2")).getD fallback)
+  let declared := match c.int? "pensionContributions" with
+    | none => fallback
+    | some total =>
+      let paid := pos total
+      if c.adults.length == 2 then (if i == 0 then half1 paid else half2 paid) else paid
+  pos ((c.int? (if i = 0 then "hnIVMPaid1" else "hnIVMPaid2")).getD declared)
 
 def out (c : Canon) : Out :=
   let n := c.adults.length
@@ -143,7 +163,7 @@ def out (c : Canon) : Out :=
      Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
      Fixed2025/2026 amount confirmed by annual SAR workbooks; full amendment chain unread. -/
   let unsup :=
-    [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; IVM pension deduction estimated for covered workers unless hnIVMPaid1/2 declare qualifying actual annual payments; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
+    [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; pensionContributions declares actual qualifying annual household pension payments shared equally; hnIVMPaid1/2 override adult amounts; absence retains the covered-worker estimate; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
      "Decreto 199-2006 arts. 3, 30(14): resident adults aged 60+ receive the published fixed medical allowance; hnAdultBenefit1/2 declare beneficiary exceptions including recognized retirees; detailed purchase discounts not modelled"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
@@ -152,7 +172,7 @@ def out (c : Canon) : Out :=
     (if c.year != 2025 && c.adults.any (·.pension != 0) then ["pensions: 2026 amendment chain unread"] else [])
   Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
     (employeeSocial := contributions)
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ihssRapEmployee" contributions, Out.d "ivmPensionDeduction" (sumInts pensionPaid)])
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ihssRapEmployee" contributions, Out.d "pensionContributionDeduction" (sumInts pensionPaid), Out.d "ivmPensionDeduction" (sumInts pensionPaid)])
     (unsupported := unsup)
 
 def country : Country :=
