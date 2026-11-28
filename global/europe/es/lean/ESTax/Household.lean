@@ -194,10 +194,14 @@ def HH.biSum (h : HH) : Int := sumL ((List.range h.n).map h.biOf)
 
 def HH.fam2 (h : HH) : Bool := h.kids.length ≥ 2 && h.biSum ≤ h.yp.madFam2Lim
 
+def HH.birthAmount (h : HH) : Int :=
+  sumL ((h.kids.filter (· < 3)).map fun age =>
+    if h.year ≥ 2023 && h.year - age < 2023 then yp2022.madNacimiento else h.yp.madNacimiento) -- Madrid DLeg 1/2010 art. 4.1, DF quinta: «a los hijos nacidos o adoptados a partir de dicha fecha».
+
 /-- Art. 4 for an individual return of adult `i` (prorated "por partes iguales" when both parents live with the
 child); art. 18.1 limits. -/
 def HH.nacInd (h : HH) (i : Nat) : Int :=
-  let full := h.yp.madNacimiento * h.under3
+  let full := h.birthAmount
   if h.biOf i ≤ h.yp.madLimInd && h.biSum ≤ h.yp.madLimUnidad then
     share h.n i full -- Madrid DLeg 1/2010 art. 4.3: «se prorrateará por partes iguales».
   else 0
@@ -205,7 +209,7 @@ def HH.nacInd (h : HH) (i : Nat) : Int :=
 def HH.nacJoint (h : HH) (members : List Member) : Int :=
   let bases := incomeBases h.yp members
   if bases.general + bases.savings ≤ h.yp.madLimConj && h.biSum ≤ h.yp.madLimUnidad then -- Madrid DLeg 1/2010 art. 18.1
-    h.yp.madNacimiento * h.under3
+    h.birthAmount
   else 0
 
 /-! ## The declaraciones -/

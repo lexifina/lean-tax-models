@@ -1,5 +1,6 @@
 import DeGlobal.Y2026.Pit.Social
 import DeTax.CapitalProof
+import DeTax.CompensationTariff
 
 -- Copied from the vendored 1.x `DeTax/Assess.lean` (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -193,6 +194,7 @@ structure Opts where
   gVors : Bool := false
   gAlte : Bool := false
   gSv : Bool := false
+  soleCompensationNetC : Int := 0
   deriving Repr
 
 /-- Children who count (§ 32 (3), (4) Satz 1 Nr. 2 a): under 25. -/
@@ -394,7 +396,8 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
     let combined := x + progression
     if x ≤ 0 || combined ≤ 0 then 0 else x * ordinaryTarif combined / combined
   -- the tariff on an amount in cents: § 32a (1) Satz 1 rounds it down to the euro first (GETTSIM does not)
-  let tarifC (xC : Int) : Int := if o.g || o.gTariff then gettsimTariff (if u.joint then 2 else 1) xC else tarif (euroDown xC)
+  let tarifC (xC : Int) : Int := if o.g || o.gTariff then gettsimTariff (if u.joint then 2 else 1) xC else
+    GermanCompensation.tax (fun amount => tarif (euroDown amount)) o.soleCompensationNetC xC
   -- capital income after the Sparer-Pauschbetrag (§ 20 (9): 1 000 €, 2 000 € jointly)
   let sparer := if u.joint then 2 * P.sparerPausch else P.sparerPausch
   let capNet := pos (u.capital - min (ct sparer) u.capital)

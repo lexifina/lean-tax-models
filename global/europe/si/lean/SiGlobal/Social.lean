@@ -26,13 +26,37 @@ def contribs : List (Contribution × Oecd × String) :=
    (c4, .sscEmployer, "FURS 2025: 0,06 %"),
    (c5, .sscEmployer, "ZDOsk-1; FURS 2025: 1,00 % od 1. julija 2025 (6 of 12 months: 0,50 % of the year's pay)")]
 
+/- Slovenia national, 2025/2026.
+ZPIZ-2 čl. 156, NPB26 (28.12.2023-31.12.2025), NPB27 (from 01.01.2026):
+https://pisrs.si/pregledPredpisa?id=ZAKO6280
+"oproščeni plačila prispevkov delodajalcev v višini 30 % ... ki so dopolnili 60 let starosti".
+FURS employment guidance §7.1 excludes supplementary employment, foreign-employer
+insurance and income outside ordinary employment. Exclusions are asserted by
+siEmployerPizReliefExcluded. At age 60, the eligible wage base must be supplied;
+older ages use ordinary full-year wages. Variable eligible pay can be supplied.
+Held official source hashes
+-/
+def olderEmployeeBase (r : Lean.Json) (age : Nat) (base : Int) : Int :=
+  if age < 60 || boolField r "siEmployerPizReliefExcluded" false then 0 else
+  max 0 (min base (intField r "siEmployerPizReliefBase" (if age > 60 then base else 0)))
+
+/-- ZPIZ-2 čl. 156: "v višini 30 %"; exemption affects employer pension insurance only. -/
+def olderEmployeeAmount (c : Contribution) (eligible base : Int) : Int :=
+  if c.name != c0.name || eligible <= 0 then c.amount base else
+  let grossCents := c.amount (base * 100)
+  let reliefCents := (c.amount (eligible * 100) * 30 + 50) / 100
+  (max 0 (grossCents - reliefCents) + 50) / 100
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    let rawAdult := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+    let eligible := olderEmployeeBase rawAdult a.age a.wages
     contribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+      charge o c.name a.wages id (fun x => olderEmployeeAmount c eligible x)
+        (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st ++ (if c.name == c0.name && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=

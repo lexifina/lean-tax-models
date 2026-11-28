@@ -23,6 +23,28 @@ The original household parser, options, output and stream protocol are reused.
 namespace DeGlobal.LegacyAssessment
 open Lean TaxKernel TaxKernel.Global
 
+private def neutralOutside (record : Json) (keys : List String) : Bool :=
+  match record with
+  | .obj fields => fields.toList.all fun (key, value) => keys.contains key || value == .null ||
+      value == toJson (0 : Int) || value == .bool false || value == .arr #[]
+  | _ => false
+
+private def isolatedTermination (year : Int) (home : Json) : Json × Int :=
+  let unchanged := (home, 0)
+  if !(year == 2025 || year == 2026) || !neutralOutside home ["id", "year", "adults", "rentalIncome"] then unchanged else
+  match Cover.arr home "adults" with
+  | [person] =>
+    let payment := Cover.num person "terminationPayment"
+    let age := Cover.num person "age"
+    if payment ≤ 0 || age < 18 || age ≥ 65 || !neutralOutside person
+        ["id", "age", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief"] then unchanged else
+    -- EStG §§19,24 Nr.1,9a,34(1): sole employee payment, employee allowance once, no payroll on compensation.
+    let paid := Cover.setI person "deOrdinaryTerminationIncome" payment
+    let eligible := Cover.flag person "terminationPaymentQualifiesForRelief" && !Cover.flag person "terminationPaymentNoRelief"
+    let allowance := if year == 2026 then (DeTax26.ypFor year).arbeitnehmerPausch else (DeTax.ypFor year).arbeitnehmerPausch
+    (home.setObjVal! "adults" (.arr #[paid]), if eligible then 100 * max 0 (payment - allowance) else 0)
+  | _ => unchanged
+
 def assessment (args : List String) (j : Json) : Json :=
   let year := (_root_.parseHousehold j).year
   let effective := CapitalElection.argsFor year.toNat args
@@ -32,8 +54,10 @@ def assessment (args : List String) (j : Json) : Json :=
     | .arr persons => j.setObjVal! "adults" (.arr (persons.map fun person => (HouseholdConcepts.ordinaryCarWages? person).getD person))
     | _ => j
     else j
-  if year == 2026 then Y2026.copyLine effective j
-  else _root_.runHousehold (deOpts effective) j
+  let opts := deOpts effective
+  let (j, net) := if opts.g || opts.gTariff then (j, 0) else isolatedTermination year j
+  if year == 2026 then DeTax26R.runHousehold { Y2026.opts26 opts with soleCompensationNetC := net } j
+  else _root_.runHousehold { opts with soleCompensationNetC := net } j
 
 partial def loop (args : List String) (input out : IO.FS.Stream) : IO Unit := do
   let line ← input.getLine

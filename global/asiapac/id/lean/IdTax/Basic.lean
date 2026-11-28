@@ -208,7 +208,7 @@ def out (c : Canon) : Out :=
       pos (a.pension - pensiun a.pension) + a.selfEmployment
   let a1 := c.adult1
   let (t, ti) : Int × Int := match c.adult2? with
-    | none => let ti := pos (netoAdult 0 a1 - ptkp false kids); (taxOn ti, ti)
+    | none => let ti := pos (netoAdult 0 a1 - ptkp c.married kids); (taxOn ti, ti) -- PMK 101/PMK.010/2016 Pasal 1(b): "tambahan untuk Wajib Pajak yang kawin"
     | some a2 =>
       if c.married then
         -- wife (second adult) taxed apart on her employment income with her own PTKP; any other income joined

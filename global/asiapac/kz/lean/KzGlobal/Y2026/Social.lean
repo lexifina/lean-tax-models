@@ -26,6 +26,8 @@ base from one to 50 MZP. OSMS Law art. 27(1), (2-2): “3 процентов” 
 and no social-contribution offset. Budget Law 239-VIII art. 7: “минимальный размер заработной платы – 85 000 тенге”
 and “месячный расчетный показатель – 4 325 тенге”. -/
 
+-- Social Code 2026art245(1) expressly says “минус обязательные пенсионные взносы”.
+-- The ordinary OPV exclusion already applied in 2025 via art245(7)(3)/TC484(3)(1).
 def companyContributions26 (g : CanonGlobal) : List Charge :=
   match KzGlobal.Social.fullYearCompanyMonthlyWage? g with
   | none => []
