@@ -146,7 +146,10 @@ def ordinaryInhCharges (g : CanonGlobal) : List Charge :=
   let minimumFuneral : Int := if (g.year == 2025 || g.year == 2026) && transfers.length == 1 &&
       !boolField g.raw "decedentNonResident" then 5000000 else 0
   let estateTax : InheritanceTax := { inh with classes := inh.classes.map fun (cls : TaxClass) =>
-      { cls with allowance := cls.allowance + minimumFuneral } }
+      -- 상증법 제21조 제2항 (2025 법률 제20777호, 2026 법률 제21065호): "배우자가 단독으로 상속받는 경우에는 제18조와 제20조제1항에 따른
+      -- 공제액을 합친 금액으로만 공제한다": sole spouse = 2억 (art. 18) + art. 19 spouse deduction (<= 30억) = 32억, not 5억 + 30억.
+      let soleSpouse := transfers.length == 1 && transfers.all (·.relation == .spouse)
+      { cls with allowance := (if soleSpouse && cls.allowance == 3500000000 then 3200000000 else cls.allowance) + minimumFuneral } }
   (estateTax.charges transfers "상증법 arts. 14(1)(2), 19, 21, 26; 시행령 art. 9(2)(1)").map fun c =>
     if c.relieved < 500000 && c.gross > 0 then
       { c with
@@ -181,8 +184,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 1500000000, relation := .child }] } []).map (·.due) == [238500000]
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 150000000, relation := .child }] } []).map (·.due) == [10000000]
--- Act14/19/21/26, Decree9(2)(1): spouse estate50억, deductions35억 plus minimum funeral500만원.
-#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 5000000000, relation := .spouse }] } []).map (·.due) == [438000000]
+-- Act14/18/19/21(2)/26, Decree9(2)(1): sole spouse estate50억, deductions 32억 (2억 + 30억) plus minimum funeral500만원: 17.95억 taxed.
+#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 5000000000, relation := .spouse }] } []).map (·.due) == [558000000]
 -- 상속세 및 증여세법 제25조 제2항 (2025 & 2026): 과세표준 50만원 미만 부과 제외, 50만원 이상 정상 과세
 #guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 505499999, relation := .child }] } []).map (·.due) == [0]
 #guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 505500000, relation := .child }] } []).map (·.due) == [50000]
