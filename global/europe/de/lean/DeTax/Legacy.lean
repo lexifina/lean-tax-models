@@ -103,7 +103,7 @@ def svJson (a : Adult) (s : Sv) (m : MemberResult := {}) : Json :=
   Json.mkObj [("age", whole a.age), ("status", .str kind), ("RV", eur s.rv), ("AV", eur s.av), ("KV", eur s.kv),
     ("onPension", eur s.onPension), ("onSelfEmployment", eur s.onSelfEmployment),
     ("onVoluntaryOther", eur s.onVoluntaryOther), ("onAgriculturalPension", eur s.onAgriculturalPension),
-    ("PV", eur s.pv), ("employerRV", eur s.rvEmployer),
+    ("PV", eur (s.pv - s.pvKinderlos)), ("employerRV", eur s.rvEmployer), -- SGB XI §55(3): PV base only, surcharge excluded
     ("employerRV_total", eur s.erRv), ("employerAV", eur s.erAv),
     ("employerKV", eur s.erKv), ("employerPV", eur s.erPv),
     ("employerSocial", eur s.erTotal), ("totalSocial", eur (s.total + s.erTotal)),

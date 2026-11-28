@@ -340,6 +340,23 @@ def pensionDeferralYearOk (g : CanonGlobal) : Bool :=
   | .error _ | .ok Lean.Json.null => true
   | .ok stated => stated.getInt?.toOption == some annual
 
+/-- ASVG §§ 51(6), 53a(1), 54(5): employer accident contributions on marginal pay stop after the 60th-birthday month. -/
+def marginalUvEmployerBase (args : List String) (g : CanonGlobal) (a : Adult) (raw : Lean.Json)
+    (birthday wages : Int) : Int :=
+  if g.year != 2025 && g.year != 2026 then wages
+  else if a.age > 60 then 0
+  else if a.age != 60 || !pensionDeferralYearOk g then wages
+  else if birthday > 0 then flafPayableBase args g raw wages birthday
+  else if (g.household.bool? "atFlafAgeExemptFullYear").getD false &&
+      intField raw "atFlafBirthdayMonth" == 0 && intField raw "atFlafSpecialPaymentMonth1" == 0 &&
+      intField raw "atFlafSpecialPaymentMonth2" == 0 then 0
+  else wages
+
+def marginalUvNotice (args : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .household && g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then
+    ["ASVG §§ 51(6), 53a(1): employer accident contribution on marginal pay ends after the 60th-birthday month. At age 60 without a supported schedule or full-year confirmation the ordinary base is shown. The separate Dienstgeberabgabe requires employer-wide monthly payroll and is not computed."]
+  else []
+
 /-- ASVG § 51 Abs. 7 and § 54 Abs. 3: confirmed qualifying deferral months,
 with 12 equal regular payments and at most two expressly confirmed equal special
 payments; the ordinary and special bases have separate statutory ceilings. -/
@@ -409,8 +426,8 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
       ((contribs.filter (fun (c, o, _) => o == Oecd.payroll && (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0))).map fun (c, o, st) =>
         charge o c.name a.wages (fun x => if smallPayrollEligible args g a i then smallPayrollBase args g a i (c.name == c2.name) x else if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else x) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st))
-      ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
+      ++ [charge .sscEmployer cUV.name a.wages (marginalUvEmployerBase args g a raw birthday) (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := "ASVG §§ 5(2), 51(6), 53a(1), 54(5): Unfallversicherung 1,1% through the 60th-birthday month")]
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c4.name) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c3.name))).map fun (c, o, st) =>
       let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
@@ -473,7 +490,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household then [(if g.year == 2025 then "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; the KommStG § 9 allowance needs confirmed employer-wide payroll facts; annual ceiling assumes 14 equal salaries" else "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and the AV reductions for older workers not applied; the KommStG § 9 allowance needs confirmed employer-wide payroll facts; annual ceiling assumes 14 equal salaries")] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
-  ++ (if g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then ["monthly equal pay up to 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
+  ++ marginalUvNotice args g
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): without an explicit supported 60th-birthday month, the 2025 annual profile treats workers aged60 as exempt all year. The statutory exemption starts the following month. Company age mix, disability relief and most employer-wide small-payroll allowances remain uncomputed."] else [])
   ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(separateCeilingsApply args g (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])
