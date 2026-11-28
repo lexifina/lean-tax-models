@@ -32,9 +32,9 @@ Mapping of the canonical household (stated assumptions):
   between two adults;
 * children under 18, and 18–24 taken to be in education (§ 32 (4) Nr. 2 a), count for Kindergeld and Freibeträge;
   older children do not;
-* joint parents have both child allowances; a separately assessed parent has one share by default (§ 32 (6)).
-  A lone parent can confirm full entitlement for all qualifying children. The § 31 add-back follows the allowance
-  share; this does not reduce the cash Kindergeld paid to the household;
+* joint parents have both child allowances. For a lone parent, `childAllowanceSharesPerChild` is the assessed
+  number of shares for each eligible child (one, or two under § 32 (6)); a missing share retains the legacy
+  full-entitlement assumption. The § 31 add-back follows that share, independently of the cash Kindergeld;
 * the Günstigerprüfung runs child by child, the Freibeträge of each further child tested on the income left after
   the earlier ones (R 31 (1) EStR-reading; see FINDINGS);
 * wages of at most 6 672 € a year are a Minijob taxed at 2 % by the employer (§ 40a (2)) and stay out of the
@@ -114,7 +114,7 @@ structure Household where
   rentalIncome : Int := 0
   charitable : Int := 0
   pensionContributions : Int := 0
-  fullChildAllowancesForAllChildren : Bool := false
+  childAllowanceSharesPerChild : Int := 0
   childDisabilityPauschC : Int := 0 -- EStG §33b(5) transferable child Pauschbetrag (cents)
   deriving Repr
 
@@ -523,7 +523,7 @@ def units (o : Opts) (h : Household) : List VUnit :=
         alleinerziehend := false, yr := h.year, childBehinderungC := h.childDisabilityPauschC / n }
   else
     -- EStG §32(6) S.1–3,6 and §31 S.4: separate assessment uses the parent's allowance share, not the cash share.
-    let divisor : Int := if h.fullChildAllowancesForAllChildren then 1 else 2
+    let divisor : Int := if h.childAllowanceSharesPerChild == 1 then 2 else 1
     let assessedKg := kgL.map (· / divisor)
     svs.map fun m =>
       { members := [m], joint := false, capital := ct capital, rental := ct h.rentalIncome, charitable := ct h.charitable,

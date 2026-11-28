@@ -1,4 +1,5 @@
 import IdGlobal.MF
+import IdGlobal.NonresidentShareIncome
 
 /-!
 Indonesia, national income tax,2025/2026. PMK81/2024 art244:
@@ -85,5 +86,5 @@ def wrap (m : GlobalModel) : GlobalModel :=
     families := m.families.map wrapExistingFamily ++ [family]
     unsupported := fun args g => m.unsupported args g ++ diagnostics g }
 def dated (d : DatedModel) : DatedModel :=
-  { d with base := wrap d.base, years := d.years.map wrap }
+  { d with base := IdGlobal.NonresidentShareIncome.wrap (wrap d.base), years := d.years.map (fun m => IdGlobal.NonresidentShareIncome.wrap (wrap m)) }
 end IdGlobal.ExchangeShareIncome

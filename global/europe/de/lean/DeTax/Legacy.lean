@@ -84,7 +84,7 @@ def parseHousehold (j : Json) : Household :=
     adults := (arr "adults").toList.map (fun person => parseAdult (GermanMinijob.normalize year person)),
     married := (match j.getObjVal? "married" with | .ok (.bool b) => b | _ => false),
     children := (arr "children").toList.map (fun c => field c "age"),
-    fullChildAllowancesForAllChildren := j.getObjValD "fullChildAllowancesForAllChildren" == Json.bool true,
+    childAllowanceSharesPerChild := field j "childAllowanceSharesPerChild",
     interest := field j "interest", dividends := field j "dividends", capitalGains := field j "capitalGains",
     rentalIncome := field j "rentalIncome", charitable := field j "charitable",
     pensionContributions := field j "pensionContributions",
