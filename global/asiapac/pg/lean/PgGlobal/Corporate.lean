@@ -19,7 +19,10 @@ def citStatute : String := "Income Tax Act 1959 / Income Tax (Rates) Act (reside
 def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
       { kind := .dividend, rateBp := 1500, statute := "ITA 1959 s. 189B; Rates Act 1984 s. 10 as replaced by Rates (Amendment) Act 2017 s. 2: dividends (other than unit trust dividends) paid by a resident company, 15 percent" },
-      { kind := .interest, rateBp := 1500, statute := "Div. 11B" },
+      -- ITA 1959 s.186(2); Rates Act 1984 s.10A: "15% of the gross interest income" (resident and non-resident).
+      -- Held 2024-10-27 statutory reproduction:,
+      -- SHA256 839840c58fb0623ae96c3862bda761e809cfcdc656cf83b58781db0ee77186a4; end-2025 consolidation not verified.
+      { kind := .interest, rateBp := 1500, statute := "Income Tax Act 1959 s.186(2); Rates Act 1984 s.10A: 15% of gross interest income for resident and non-resident taxpayers (held statutory reproduction dated 2024-10-27; end-2025 consolidation not verified)" },
       { kind := .royalty, rateBp := 1000, statute := "Div. 11C (non-associates)" },
       { kind := .services, rateBp := 1700, statute := "Income Tax, Dividend (Withholding) Tax and Interest (Withholding) Tax Rates Act 1984 s. 6B (17 % of the gross taxable management fee); ITA 1959 Div. III.14C ss. 196R-196U" }] }
 

@@ -33,6 +33,19 @@ def sched : Schedule :=
 /-- NSSF Act First Schedule: ten cents for every complete shilling of monthly wages. -/
 def nssfMonth (m : Int) : Int := divR .down (10 * pos m) 100
 
+/- NSSF Act Cap.50 R.E.2023, First Schedule (one month):
+"Ten cents for every complete shilling of wages". Retain the cents across
+all twelve monthly contributions; convert to whole output shillings only
+at the end, using the existing downward whole-unit presentation.
+National Mainland Tanzania, private-sector NSSF assumption; both 2025 and
+2026 use this rule. Official held nssf_cap50_re2023.pdf, NSSF Acts index
+https://www.nssf.go.tz/pages/acts, SHA256
+2a820e67ed109cd360595ab9c732b7006e94027e16e5a0d4b751ff5e197bec98.
+The Finance Acts 2024, 2025 and 2026 have no NSSF amendment part.
+-/
+def nssfYear (annual : Int) : Int :=
+  divR .down (perPeriod 12 (fun m => 10 * pos m) (pos annual)) 100
+
 structure Person where
   tax : Int
   total : Int
@@ -40,7 +53,7 @@ structure Person where
 
 def person (a : Adult) : Person :=
   let w := pos a.wages
-  let nssf := perPeriod 12 nssfMonth w
+  let nssf := nssfYear w -- NSSF First Schedule: preserve statutory cents until annual output
   let total := pos (w - nssf) + pos a.pension -- ITA ss.7(2)(d),61: periodic pension; contributions on wages only
   { tax := sched.tax Rule.unitDown total, total := total, nssf := nssf }
 

@@ -64,7 +64,13 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) : Int × Int × 
   let wageBase := pos (w - opv - vosms - ownMedical - stdYear - lf)
   let wageReduction := if w > 0 && w <= 12 * 25 * mrp then pct 9000 wageBase else 0
   let base := pos (w + pos a.selfEmployment - opv - vosms - ownMedical - stdYear - lf - wageReduction)
-  (sched.tax Rule.unitHalfUp base, opv + vosms, base)
+  -- TC2017 arts.353(1),357(1): “налоговым периодом ... является календарный месяц”.
+  -- Apply the existing whole-tenge rounding per source-tax period, then sum twelve equal months.
+  -- Self-assessed entrepreneur income retains its annual computation.
+  let tax := if pos a.selfEmployment == 0 then
+    12 * sched.tax Rule.unitHalfUp (base / 12)
+    else sched.tax Rule.unitHalfUp base
+  (tax, opv + vosms, base)
 
 def out (c : Canon) : Out :=
   let large := c.childrenUnder 18 ≥ 4
@@ -89,8 +95,9 @@ def country : Country := { code := "KZ", name := "Kazakhstan (IIT + OPV + VOSMS)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-/- 300 000 a month: OPV 360 000, VOSMS 72 000, base 3 600 000 - 432 000 - 660 576 = 2 507 424, tax 250 742. -/
-#guard (out { id := "k", adults := [{ wages := 3600000 }] }).incomeTax = 250742
+/- TC2017 arts.353(1),357(1), 300 000/month: annual base 2 507 424;
+   monthly base 208 952, rounded monthly PIT 20 895, annual sum 250 740. -/
+#guard (out { id := "k", adults := [{ wages := 3600000 }] }).incomeTax = 250740
 /- IP income 1 020 000 alone: base 1 020 000 - 71 400 - 660 576 = 288 024, tax 28 802 (was 102 000 without the deduction);
    with wages 10 200: OPV 1 020, VOSMS 204, base 1 030 200 - 1 224 - 71 400 - 660 576 = 297 000, tax 29 700. -/
 #guard (out { id := "k", adults := [{ selfEmployment := 1020000 }] }).incomeTax = 28802

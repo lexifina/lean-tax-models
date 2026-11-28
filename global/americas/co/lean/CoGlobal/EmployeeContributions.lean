@@ -299,7 +299,12 @@ def out (args : List String) (original : Canon) : Out :=
       (if rentalOffset > 0 then [Out.d "currentRentalDeficitAppliedToCapitalIncome" rentalOffset] else []) ++
       (if totalServicePaid > 0 then [Out.d "serviceMandatoryContributionsPaidINCR" totalServicePaid] else []) ++
       (if interestPaid > 0 then [Out.d "bankInterestMandatoryContributionsPaidINCR" interestPaid] else []) ++
-      (if homeInterest > 0 then [Out.d "homeLoanInterestBeforeGeneralLimit" homeInterest] else []) ++
+      (match homePayer with
+       | some payer => if homeInterest > 0 then
+           [Out.d "homeLoanInterestBeforeGeneralLimit" homeInterest,
+            Out.d "homeLoanInterestPayerAdult" (payer + 1)] -- ET art. 119: «intereses que se paguen ... para adquisición de vivienda del contribuyente».
+         else []
+       | none => []) ++
       (if !paidSelected then [] else if paidQualified then
         [Out.d "pensionHealthPaidINCR" ((PaidPensionHealth.paid c).getD 0),
          Out.d "rentaLiquidaCedulaPensiones" (sumInts (ps.map (·.pension)))]
