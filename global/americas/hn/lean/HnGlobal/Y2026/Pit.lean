@@ -35,7 +35,7 @@ def out26 (c : Canon) : Out :=
      Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
      Fixed2025/2026 amount confirmed by annual SAR workbooks; full amendment chain unread. -/
   let unsup :=
-    ["employee contributions (IHSS, RAP): current liability figures unread; employeeSocial = 0; hnIVMPaid1/2 declare qualifying actual annual IVM pension payments for LISR art. 10(h)",
+    ["employee contributions (IHSS, RAP): current liability figures unread; employeeSocial = 0; pensionContributions declares actual qualifying annual household pension payments shared equally; hnIVMPaid1/2 override individual actual IVM payments under LISR art. 10(h)",
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
      "Decreto 199-2006 arts. 3, 30(14): resident adults aged 60+ receive the published fixed medical allowance; hnAdultBenefit1/2 declare beneficiary exceptions including recognized retirees; detailed purchase discounts not modelled",
      "2026: LISR art. 13(a) L40,000 below 65 / L80,000 from 65 confirmed by SAR 2026 AB12; full intervening amendment chain not read"] ++
@@ -44,7 +44,7 @@ def out26 (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
   Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ivmPensionDeduction" (sumInts pensionPaid)])
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "pensionContributionDeduction" (sumInts pensionPaid), Out.d "ivmPensionDeduction" (sumInts pensionPaid)])
     (unsupported := unsup)
 
 def k26 : Country := { HnTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
