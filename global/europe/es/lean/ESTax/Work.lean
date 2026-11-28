@@ -35,12 +35,13 @@ def ssMinimumMonthlyY (yp : YP) (group : Option Nat) : Int :=
     else yp.ssMinimumMonthlyByGroup.getLastD 0
   | none => yp.ssMinimumMonthlyByGroup.getLastD 0
 
-/-- PCM/244 art. 36.2, PCM/74 and PJC/51 art. 37.2, PJC/178 and PJC/297 art. 39.2:
-«multiplicar el número de horas realmente trabajadas por la base mínima horaria». The annualised maximum applies in `ssBaseProfileY`. -/
+/-- Hourly minimums apply to a part-time schedule (`hoursPerWeek` in hundredths of an hour), capped at the annualised
+full-time monthly minimum base (12 × Orden art. 3 “Bases mínimas – Euros/mes”; Orden PCM/244/2022 art. 3 & 36,
+PCM/74/2023 art. 3 & 37, PJC/51/2024 art. 3 & 37, PJC/178/2025 art. 3 & 39). -/
 def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
   let hours := hoursPerWeek.getD (ssEstimatedHoursWeeklyY yp w)
   if hours <= 0 || 4000 <= hours then 0
-  else divR .halfUp (ssMinimumHourlyY yp group * 52 * hours) 100
+  else min (12 * ssMinimumMonthlyY yp group) (divR .halfUp (ssMinimumHourlyY yp group * 52 * hours) 100)
 
 def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
     (fullYearFullTime : Bool := false) : Int :=
