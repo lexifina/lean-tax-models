@@ -378,7 +378,9 @@ def nyEstateTax (y : Nat) (e : Int) : Int :=
 /-! ## Sales and use taxes on purchases -/
 
 def stateRate (st : String) : Int :=
-  if st == "VA" then 530 else if st == "TX" then 625 else if st == "GA" then 400 else if st == "CA" then 725 else 0
+  if st == "VA" then 530 else if st == "TX" then 625 else if st == "GA" then 400 else if st == "CA" then 725
+  -- IowaCode2025/2026,423.2(1): "a tax of six percent";600bp, state retail component only.
+  else if st == "IA" then 600 else 0
 
 def salesExempt (p : Json) (st : String) : Bool :=
   let ex := strField p "exemption"
@@ -390,14 +392,31 @@ def salesExempt (p : Json) (st : String) : Bool :=
   else if st == "CA" && has p "monthsOutsideCA" then intField p "monthsOutsideCA" ≥ 6
   else false
 
+/-- IowaCode2025/2026,423.2(1): "sales of tangible personal property,
+sold at retail in the state to consumers or users except as otherwise provided".
+The ordinary purchase class supplies those facts; special classes/exemptions
+and a nonzero local-rate component are outside this state-only calculation. -/
+def iaSalesKnown (p : Json) (year : Nat) : Bool :=
+  (year == 2025 || year == 2026)
+    && strField p "region" == "IA" && strField p "kind" == "other"
+    && has p "price" && intField p "price" >= 0
+    && strField p "exemption" == "" && intField p "localRateBp" == 0
+    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption"]
+
+def iaSalesNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
+    when (strField p "salesTaxState" == "IA" && !iaSalesKnown p g.year)
+      s!"5112 incomplete purchase {i + 1}: Iowa sales tax is unresolved for the supplied facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail purchases kind=other, region=IA, localRateBp=0. Special goods/services, exemption conditions, nonzero local rates and other years require their applicable provision; no zero-liability determination"
+
 def salesCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
     if !has p "salesTaxState" then none else
     let st := strField p "salesTaxState"
+    if st == "IA" && !iaSalesKnown p g.year then none else
     let r := stateRate st + intField p "localRateBp" 0
     some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => bp b r)
       (event := s!"purchase {i + 1}") (level := .state)
-      (statute := "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+      (statute := if st == "IA" then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
 /-! ## Hotel occupancy -/
 
@@ -827,7 +846,7 @@ def nycClassNotes (g : CanonGlobal) : List String :=
     "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  nycClassNotes g ++ mdNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ iaSalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
