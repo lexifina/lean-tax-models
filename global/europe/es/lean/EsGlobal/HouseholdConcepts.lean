@@ -544,10 +544,13 @@ private def annualCashMinimum? : Nat → Option Int
 `wages` is actual cash paid for the same ordinary full-time job, with uniform monthly settlements. -/
 private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
   let minimum ← annualCashMinimum? year
-  let paid ← (adult.getObjValAs? Int "wages").toOption
+  let car := ESTax.centsField adult "companyCarListPrice" > 0
+  let paid ← match adult.getObjVal? "wages" with
+    | .ok value => value.getInt?.toOption
+    | .error _ => if car then some 0 else none
   let agreed ← match adult.getObjVal? "esOrdinaryContractAnnualCashPay" with
     | .ok value => value.getInt?.toOption
-    | .error _ => if paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40 then some minimum else none -- ET art. 26.1; RD 87/2025 and RD 126/2026 arts. 1, 3.1: the cash minimum is owed even if the contract amount is unknown.
+    | .error _ => if car || (paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40) then some minimum else none -- ET art. 26.1; RD 87/2025 and RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero» for full-time work, even when only car remuneration is reported.
   let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
   let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   let compatible := pension == 0 || (pension > 0 && flag adult "esCompatibleWidowhoodPension") -- LGSS art. 223.1: «compatible con cualesquiera rentas de trabajo».
@@ -563,7 +566,7 @@ private def carCashScope (g : CanonGlobal) : List String :=
     else
       let full := (adult.getObjValAs? Bool "esFullYearFullTime").toOption.getD (flag g.raw "esFullYearFullTime")
       if (ESTax.optionalCentsField adult "pension").getD 0 ≤ 0 then
-        if flag adult "esFullYearFullTime" then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the occupational group and cash remuneration due (incomplete)"
+        if flag adult "esFullYearFullTime" then some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use with no reported cash wage cannot establish lawful all-in-kind pay. Full-year ordinary contributions are a lower bound; confirm the cash remuneration due and the 30% limit on salary in kind (incomplete)"
         else some s!"2100/2200 ET art. 26.1, adult {index + 1}: car use without a reported cash wage does not establish full-year full-time employment. Confirm employment, period, schedule, group and cash pay due before relying on the contribution estimate (incomplete)"
       else some (if full then -- ET art. 26.1: «ni dar lugar a la minoración de la cuantía íntegra en dinero del salario mínimo interprofesional».
         s!"2100/2200 ET art. 26.1, adult {index + 1}: full-year full-time employment declared with a pension and a car but no cash wage reported. The car cannot replace the statutory cash wage; confirm cash pay due and pension compatibility before treating contributions as final (incomplete)"

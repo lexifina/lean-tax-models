@@ -1383,6 +1383,7 @@ Confirmed scope: completed ordinary cash gifts to unrelated natural persons,
 full Zurich liability, donor domiciled Zurich, no earlier acquisitions or
 donor-paid tax. Explicit donorId/recipientId identify each actual legal person.
 Dates and complete-history flags attest supplied current-year completed gifts;
+assessment mode and already-assessed status require separate explicit facts;
 inheritance, special relief, cross-border allocations and earlier gifts are
 outside this branch. OfficialURL/hash/operativewords: ownch/X6f5d712d_ESchG_primary.json. -/
 def zhRepeatedGifts (g : CanonGlobal) : Bool :=
@@ -1390,7 +1391,7 @@ def zhRepeatedGifts (g : CanonGlobal) : Bool :=
   (g.transfers.zipIdx.filter fun (t,i) =>
     t.kind == .gift && eschgZurichRequested g i).length > 1
 
-def zhGiftGroupProfileComplete (g : CanonGlobal) : Bool :=
+def zhGiftGroupFactsComplete (g : CanonGlobal) : Bool :=
   let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
   zhRepeatedGifts g && raw.size == g.transfers.length &&
   (g.transfers.zipIdx.all fun (t,i) =>
@@ -1404,6 +1405,24 @@ def zhGiftGroupProfileComplete (g : CanonGlobal) : Bool :=
     (a.getObjValAs? Bool "zhGiftFullCantonalLiability").toOption == some true &&
     (a.getObjValAs? Int "zhGiftPriorValue").toOption == some 0 &&
     (a.getObjValAs? Bool "zhGiftDonorPaysTax").toOption == some false)
+
+/-- ESchG24(1), both2025/2026: rate uses the combined acquisition.
+The assessment history is a fact, not inferred from completion of the gifts.
+joint declares one joint current assessment and every record not yet assessed;
+separate declares exactly two chronologically ordered records, first already
+separately assessed and second not assessed. No reopening or payment credit
+is computed. The displayed year total includes the first existing liability. -/
+def zhGiftGroupProfileComplete (g : CanonGlobal) : Bool :=
+  let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
+  let first := (raw[0]?).getD Lean.Json.null
+  let second := (raw[1]?).getD Lean.Json.null
+  zhGiftGroupFactsComplete g &&
+    ((strField g.raw "zhGiftAssessmentMode" == "joint" &&
+      raw.all fun a => (a.getObjValAs? Bool "zhGiftAlreadyAssessed").toOption == some false) ||
+     (strField g.raw "zhGiftAssessmentMode" == "separate" && raw.size == 2 &&
+      (first.getObjValAs? Bool "zhGiftAlreadyAssessed").toOption == some true &&
+      (second.getObjValAs? Bool "zhGiftAlreadyAssessed").toOption == some false &&
+      strField first "date" < strField second "date"))
 
 def zhGiftSamePersons (g : CanonGlobal) (i k : Nat) : Bool :=
   let raw := (g.raw.getObjValD "transfers").getArr?.toOption.getD #[]
@@ -1423,6 +1442,27 @@ def zhGiftGroupCharges (g : CanonGlobal) : List Charge :=
         (event := s!"gift {i+1}: donor-recipient aggregate") (level := .state)
         (statute := "ESchG ZH21(3),22(1),23(1)(f),24(1), Nachtrag071 applicable2025/2026: confirmed ordinary completed cash gifts, same legal donor and recipient aggregate; no earlier acquisitions, full cantonal liability, no donor-paid tax; wholeCHF display floor once after multiplier, final payment rounding not certified")
 
+/-- ESchG24(1): "richtet sich der Steuersatz nach dem Gesamtbetrag".
+Keep prior separately assessed acquisition at its original rate; the current
+acquisition uses the cumulative average rate. ESchG22/23 ticks retain the
+fraction until multiplication by current acquisition and final wholeCHF
+display conversion. Original words/URL/hash: ownch/X6f5d712d_ESchG_primary.json;
+official2025 tax-authority reproduction: ownch/Xd7f8cf2c_zh_guide.meta.json. -/
+def zhGiftSeparateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t,i) =>
+    let earlier := (g.transfers.zipIdx.filter fun (_,k) =>
+      k < i && zhGiftSamePersons g i k).foldl
+        (fun amount pair => amount + pair.1.statutoryValue) (0 : Int)
+    let total := earlier + t.statutoryValue
+    let cumulative := { t with value := total, assessed := total }
+    let basis := eschgBase cumulative
+    let ticks := if basis > 1500000 then 600 * basis else grundtarif.ticks basis
+    let factor := ((eschgClass t.relation).getD (0,0)).2
+    charge .estate "Schenkungssteuer Zürich" t.statutoryValue id
+      (fun current => divR .down (factor * ticks * current) (BP * total))
+      (event := s!"gift {i+1}: separate assessment") (level := .state)
+      (statute := "ESchG ZH21(3),22(1),23(1)(f),24(1), Nachtrag071 standing2025/2026: first existing separate assessment retained, current ordinary unrelated cash gift uses rate of combined same-donor/recipient acquisition; no payment credit/reopening; wholeCHF display floor once, final settlement rounding not certified")
+
 def zhGiftAggregationIssues (g : CanonGlobal) : List Lean.Json :=
   if !zhRepeatedGifts g || zhGiftGroupProfileComplete g then [] else
     [Lean.Json.mkObj [
@@ -1430,10 +1470,12 @@ def zhGiftAggregationIssues (g : CanonGlobal) : List Lean.Json :=
       ("inputField", Lean.Json.str "transfers"),
       ("confirmationField", Lean.Json.str "zhGiftAggregationFactsComplete"),
       ("taxHeads", Lean.toJson (["4300"] : List String)),
-      ("reason", Lean.Json.str "Canton Zurich ESchG21(3)/24(1), 2025/2026: repeated gifts require actual legal donor/recipient identities and complete acquisition history, completed dates, ordinary valuation, full cantonal liability and donor-paid-tax facts. Independent gift amounts are conditional estimates; aggregation assessment remains uncomputed.")]]
+      ("reason", Lean.Json.str "Canton Zurich ESchG21(3)/24(1), 2025/2026: repeated gifts require actual legal donor/recipient identities and complete acquisition history, completed dates, ordinary valuation, full cantonal liability and donor-paid-tax facts, plus explicit joint/separate assessment mode and prior separate-assessment status. Independent gift amounts are conditional estimates; aggregation assessment remains uncomputed.")]]
 
 def eschgCharges (g : CanonGlobal) : List Charge :=
-  if zhGiftGroupProfileComplete g then zhGiftGroupCharges g else
+  if zhGiftGroupProfileComplete g then
+    (if strField g.raw "zhGiftAssessmentMode" == "separate" then
+      zhGiftSeparateCharges g else zhGiftGroupCharges g) else
   if grAssessedRequested g then grAssessedCharges25 g else
   if statedVdOrdinaryEstate g then vdOrdinaryEstateCharges g else
   if statedGeEstate g then geEstateCharges g else
