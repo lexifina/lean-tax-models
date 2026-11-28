@@ -1,4 +1,5 @@
 import EsGlobal.Y2026.Pit.Params
+import ESTax.Work
 
 -- Copied from the vendored 1.x `ESTax/Work.lean` (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -59,12 +60,17 @@ def professionalBase (yp : YP) (w common : Int) (hours : Option Int) (group : Op
 
 /-- Each employee contribution, rounded to the cent separately: contingencias comunes, desempleo, formación
 profesional, MEI. -/
-def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
-    (fullYearFullTime : Bool := false) : Int :=
+def ssOrdinaryPartsY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : ESTax.EmployeeOrdinaryParts :=
   let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
   let common := if fullYearFullTime && w > 0 && yp.year == 2026 then max base (12 * ssMinimumMonthlyY yp group) else base -- PJC/297/2026 arts. 3, 4, 16, 33: common contingencies and MEI use the group-specific common base.
   let professional := professionalBase yp w base hoursPerWeek group fullYearFullTime
-  bpOf ssCC common + bpOf ssDesempleo professional + bpOf ssFP professional + bpOf yp.ssMEI common
+  { commonContingencies := bpOf ssCC common, unemployment := bpOf ssDesempleo professional,
+    vocationalTraining := bpOf ssFP professional, mei := bpOf yp.ssMEI common } -- PJC/297/2026 art. 16: «sobre la base de cotización por contingencias comunes».
+
+def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : Int :=
+  (ssOrdinaryPartsY yp w hoursPerWeek group fullYearFullTime).total
 
 def ssOrdinaryY (yp : YP) (w : Int) : Int := ssOrdinaryProfileY yp w none none
 

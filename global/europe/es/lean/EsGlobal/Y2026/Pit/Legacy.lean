@@ -53,6 +53,10 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let schedules := ESTax.scheduleFields c r.ss fun index full =>
     let member := h.member index
     ({member with fullYearFullTime := full} : Member).ss
+  let employeeParts := ESTax.employeeSocialFields c.year h.n fun index =>
+    let member := h.member index
+    (ssOrdinaryPartsY member.yp member.wages member.hoursPerWeek member.contributionGroup member.fullYearFullTime,
+      ssSolidaridadY member.yp member.wages)
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [ESTax.individualFilingNote] else []
@@ -73,7 +77,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
       ("withholding", Json.arr ((List.range h.n).map fun i =>
         let w := withholding (h.whIn i)
         Json.mkObj [("situacion", Json.num ⟨(h.whIn i).sit, 0⟩), ("tipo", jc w.tipoBp), ("importe", jc w.importe)]).toArray),
-      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))] ++ schedules)),
+      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))] ++ schedules ++ employeeParts)),
     ("unsupported", Json.arr ((filingNotes ++ capNotes ++ monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
 
 def runLine (force : Option Filing) (line : String) : String :=
