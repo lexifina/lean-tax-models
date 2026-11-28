@@ -35,7 +35,7 @@ def selfEmploymentNotes (g : CanonGlobal) : List String :=
       ["1100 selfEmployment: business tax regime requires annual turnover, prior-year and election facts (CGI arts. 34, 45)"]
   let social :=
     if !(rstiNeedsFacts g) then [] else
-      ["2300 independent social contributions: this worker has no assessable declaration; provide rstiCategory merchant or artisan, rstiDeclaredMonthlyIncome at least the category floor, and rstiAffiliationMonths 1-12; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020 arts. 4-7)"]
+      ["2300 independent social contributions: exact liability needs rstiCategory merchant or artisan, rstiDeclaredMonthlyIncome at least the category floor, and rstiAffiliationMonths 1-12; a booked statutory minimum may be below actual contributions; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté n° 2020-065/MEPS/CAB du 16 juillet 2020 arts. 4-7)"]
   business ++ social
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=

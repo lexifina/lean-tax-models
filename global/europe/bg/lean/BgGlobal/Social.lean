@@ -36,12 +36,15 @@ def activityInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   let adult ← (arrField g.household.raw "adults")[index]?
   (adult.getObjVal? "bgEconomicActivityCode").toOption
 
-def isActivity71 (code : Lean.Json) : Bool := code == Lean.toJson (71 : Nat) || code == .str "71"
-
-def activity71Risk (year month : Nat) : Int :=
-  -- ЗБДОО чл. 14, прил. № 2/2А: „71 Архитектурни и инженерни дейности; технически изпитвания и анализи“:
+def activityTariff (year : Nat) (code : Lean.Json) : Option (String × (Nat → Int)) :=
+  -- ЗБДОО 2025 и 2026 чл. 14, прил. № 2 и 2А: „62 Дейности в областта на информационните технологии“:
+  -- 2025 „0,4“/„0,4“; 2026 „0,4“/„0.4“.
+  if code == Lean.toJson (62 : Nat) || code == .str "62" then some ("62", fun _ => 40)
+  -- „71 Архитектурни и инженерни дейности; технически изпитвания и анализи“:
   -- 2025 „0,7“/„0,7“; 2026 „0,7“ до юли и „0.5“ от август.
-  if year == 2026 && month >= 7 then 50 else 70
+  else if code == Lean.toJson (71 : Nat) || code == .str "71" then
+    some ("71", fun month => if year == 2026 && month >= 7 then 50 else 70)
+  else none
 
 def declaredBp (raw : Lean.Json) : Option Int := do
   let rate ← raw.getInt?.toOption
@@ -68,18 +71,17 @@ def declaredCharges (g : CanonGlobal) (index : Nat) (wages : Int) (insurable : I
 def activityCharges (g : CanonGlobal) (index : Nat) (wages ordinaryRate : Int)
     (cap : Nat → Int) (basis : String) : Option (List Charge) := do
   let code ← activityInput g index
-  if !isActivity71 code then
-    if (riskInput g index).isSome then none else return []
-  else
+  if let some (division, riskAt) := activityTariff g.year code then
     if let some raw := riskInput g index then
       let some supplied := declaredBp raw | return []
-      if !(List.range 12).all (fun month => activity71Risk g.year month == supplied) then return []
+      if !(List.range 12).all (fun month => riskAt month == supplied) then return []
     let amounts := (BgTax.monthlyParts (wages * 100)).foldl (fun (totals : Int × Int) (month, pay) =>
       let insured := min pay (cap month)
-      (totals.1 + insured, totals.2 + insured * (ordinaryRate - 40 + activity71Risk g.year month))) (0, 0)
+      (totals.1 + insured, totals.2 + insured * (ordinaryRate - 40 + riskAt month))) (0, 0)
     return [charge .sscEmployer c0.name wages (fun _ => amounts.1 / 100)
       (fun _ => c0.round.ofTicks (amounts.2 / 100)) (event := s!"adult {index + 1}")
-      (level := .social) (bearer := .employer) (statute := basis ++ "; ЗБДОО чл. 14, прил. № 2 и 2А: КИД 71")]
+      (level := .social) (bearer := .employer) (statute := basis ++ "; ЗБДОО чл. 14, прил. № 2 и 2А: КИД " ++ division)]
+  else if (riskInput g index).isSome then none else return []
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
@@ -134,11 +136,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ((riskInput g index).map fun raw => (declaredBp raw).isNone).getD false) then
     ["2200: invalid bgWorkAccidentBp; employer charge not computed for that employee (ЗБДОО чл. 14)"] else [])
   ++ (if g.entity != .company && employees.any (fun (_, index) =>
-    (activityInput g index).any (fun code => !isActivity71 code) && (riskInput g index).isNone) then
+    (activityInput g index).any (fun code => (activityTariff g.year code).isNone) && (riskInput g index).isNone) then
     ["2200: economic activity not covered by the dated tariff table; no employer charge for that employee"] else [])
   ++ (if g.entity != .company && employees.any (fun (_, index) =>
-    (activityInput g index).any isActivity71 && ((riskInput g index).bind declaredBp).any
-      (fun supplied => (List.range 12).any (fun month => activity71Risk g.year month != supplied))) then
+    ((activityInput g index).bind (activityTariff g.year)).any (fun tariff =>
+      ((riskInput g index).bind declaredBp).any (fun supplied => (List.range 12).any (fun month => tariff.2 month != supplied)))) then
     ["2200: declared full-year risk rate conflicts with the activity's dated rates; no employer charge for that employee"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 

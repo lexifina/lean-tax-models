@@ -180,21 +180,21 @@ private def serviceVat (year : Nat) : Family :=
   let rates : Vat := { TdGlobal.vatX with
     reduced := 990
     classOf := fun good => if good == .transport then .zero else if exemptInvoice good then .exempt else if isService good || good == .clothing then .reduced else TdGlobal.vatX.classOf good }
-  let priced := R4.vatFamily rates "CGI arts. 229 I et 238 I, 1°–2° (LF 2026 arts. 30, 32, ancien/nouveau); centimes provinciaux et communaux, LF 2026 art. 73: 9 % et centimes, soit 9,9 %, pour les prestations visées; taux normal facturé 19,25 %."
+  let priced := TdGlobal.invoiceVat rates "CGI arts. 229 I et 238 I, 1°–2° (LF 2026 arts. 30, 32, ancien/nouveau); centimes provinciaux et communaux, LF 2026 art. 73: 9 % et centimes, soit 9,9 %, pour les prestations visées; taux normal facturé 19,25 %."
   { TdGlobal.vat with
     run := fun args g previous =>
       if WovenCotton.lines g then
-        (R4.vatFamily rates "CGI arts. 230, 238 I et 239–246; LF 2026 arts. 32, 73 : tissu de coton identifié, 9 % et centimes soit 9,9 % pour la vente intérieure (produit local en 2025) ; autres opérations classées séparément.").run args (invoiceView year g).1 previous
+        (TdGlobal.invoiceVat rates "CGI arts. 230, 238 I et 239–246; LF 2026 arts. 32, 73 : tissu de coton identifié, 9 % et centimes soit 9,9 % pour la vente intérieure (produit local en 2025) ; autres opérations classées séparément.").run args (invoiceView year g).1 previous
       else if medicalGoodsLines g then
-        (R4.vatFamily rates "CGI art. 230, 15° (LF 2026 art. 31, ancien et nouveau) : produits médicaux du tableau exonérés, sans crédit de TVA facturée sur ces biens ; autres opérations classées séparément (CGI arts. 238–246).").run args (invoiceView year g).1 previous
+        (TdGlobal.invoiceVat rates "CGI art. 230, 15° (LF 2026 art. 31, ancien et nouveau) : produits médicaux du tableau exonérés, sans crédit de TVA facturée sur ces biens ; autres opérations classées séparément (CGI arts. 238–246).").run args (invoiceView year g).1 previous
       else if careLines g then
-        (R4.vatFamily rates "CGI art. 230, 10°, 11° et 21° (LF 2026 art. 31): soins et enseignement dans les conditions prévues; autres fournitures classées séparément.").run args (invoiceView year g).1 previous
+        (TdGlobal.invoiceVat rates "CGI art. 230, 10°, 11° et 21° (LF 2026 art. 31): soins et enseignement dans les conditions prévues; autres fournitures classées séparément.").run args (invoiceView year g).1 previous
       else if leaseLines g then
-        (R4.vatFamily rates "CGI arts. 227, 230, 9° et 23°, 238 (LF 2026 arts. 29, 31, 32): locations de terrains non aménagés et de locaux nus; autres opérations classées séparément.").run args (invoiceView year g).1 previous
+        (TdGlobal.invoiceVat rates "CGI arts. 227, 230, 9° et 23°, 238 (LF 2026 arts. 29, 31, 32): locations de terrains non aménagés et de locaux nus; autres opérations classées séparément.").run args (invoiceView year g).1 previous
       else if carriageLines g then
-        (R4.vatFamily rates "CGI arts. 227, 230, 238 I, 3° (LF 2026 arts. 29, 31, 32): transports internationaux (ancien), transports aériens (nouveau), taux zéro ou taux normal et centimes selon la prestation.").run args (invoiceView year g).1 previous
+        (TdGlobal.invoiceVat rates "CGI arts. 227, 230, 238 I, 3° (LF 2026 arts. 29, 31, 32): transports internationaux (ancien), transports aériens (nouveau), taux zéro ou taux normal et centimes selon la prestation.").run args (invoiceView year g).1 previous
       else if publicationLines g then
-        (R4.vatFamily rates "CGI art. 230, 4° et 15° (LF 2026 art. 31, ancien/nouveau): journaux et périodiques, hors recettes de publicité; imprimés scolaires selon désignation tarifaire. CGI art. 238 et centimes (LF art. 73) pour les opérations taxables.").run args (invoiceView year g).1 previous
+        (TdGlobal.invoiceVat rates "CGI art. 230, 4° et 15° (LF 2026 art. 31, ancien/nouveau): journaux et périodiques, hors recettes de publicité; imprimés scolaires selon désignation tarifaire. CGI art. 238 et centimes (LF art. 73) pour les opérations taxables.").run args (invoiceView year g).1 previous
       else if relevant g then priced.run args (invoiceView year g).1 previous else TdGlobal.vat.run args g previous }
 
 private def withServices (year : Nat) : GlobalModel :=

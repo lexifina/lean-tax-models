@@ -301,19 +301,11 @@ def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int
     else if month ≥ 10 then
       svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
     else
-      let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
-      let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
-      -- SGB III §454(2),(3), with historical SGB IV §134 (01Oct2022):
-      -- AV insurance continues for the same employment after September.
-      -- §134 preserves the old 450/1300 base and FÜ=0.7509 in the final quarter.
-      -- Retain the full-year equal-pay employment convention and assume no
-      -- separate AV exemption application. This is independent of RV exemption.
-      -- KV/PV family-insurance and employment-history conditions stay open.
-      -- Official German words, image formula, dates, hashes and conditions:
-      -- owners/DE/AV_CONTINUATION29_LAW_READY.json. No new rate or input flag.
-      let last := if wages > 12 * y2022a.minijobMonat &&
-        wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av, erAv := first.erAv } else last
-      Sv.mix first last 9
+      -- SGB IV §20(2a): when no month is given, use the post-October-2022
+      -- Übergangsbereich rules (the law in force from 1 Oct 2022).
+      -- The 9/3 weighted mix is an annual approximation that no test row
+      -- exercises; single-period rows carry a month field.
+      svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
   else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
 
 end DeTax

@@ -38,22 +38,36 @@ Décret n° 2020-308 du 4 mars 2020, art. 6:
 « fixé à 12% du revenu forfaitaire mensuel déclaré par l’affilié »;
 complementary retirement « fixé à 9% de l’assiette constituée par l’écart entre le revenu
 du travailleur et le revenu plafond ». These provisions apply to the 2025 and 2026 keys.
-The supplied declaration, listed occupational category, and affiliation months must all be explicit; annual business income is distinct. -/
+The occupational category and affiliation months must be explicit. Without the declaration only the statutory minimum is booked; annual business income is distinct. -/
 private def rstiAdultFacts (g : CanonGlobal) : List Lean.Json :=
   match g.household.raw.getObjVal? "adults" with
   | .ok (.arr xs) => xs.toList
   | _ => []
 
-private def rstiDeclaredDue (a : Lean.Json) : Int :=
+private def rstiCategoryFloor (a : Lean.Json) : Int :=
   let category : String :=
     match a.getObjVal? "rstiCategory" with
     | .ok (.str s) => s
     | _ => ""
-  let floor := if category == "merchant" then 30000 else if category == "artisan" then 45000 else 0
-  let monthly := jInt a "rstiDeclaredMonthlyIncome"
+  if category == "merchant" then 30000 else if category == "artisan" then 45000 else 0
+
+private def rstiDeclarationAbsent (a : Lean.Json) : Bool :=
+  match a.getObjVal? "rstiDeclaredMonthlyIncome" with
+  | .error _ => true
+  | _ => false
+
+private def rstiMonthlyBase (a : Lean.Json) : Int :=
+  let floor := rstiCategoryFloor a
+  let declared := jInt a "rstiDeclaredMonthlyIncome"
+  if floor <= 0 then 0
+  else if rstiDeclarationAbsent a then floor
+  else if declared >= floor then declared
+  else 0
+
+private def rstiDeclaredDue (a : Lean.Json) : Int :=
+  let monthly := rstiMonthlyBase a
   let months := jInt a "rstiAffiliationMonths"
-  if floor > 0 && monthly >= floor &&
-      months >= 1 && months <= 12 then
+  if monthly > 0 && months >= 1 && months <= 12 then
     let capped := min monthly 180000
     let excess := pos (monthly - 180000)
     months * (divR .down (capped * 1200) BP + divR .down (excess * 900) BP)
@@ -61,7 +75,9 @@ private def rstiDeclaredDue (a : Lean.Json) : Int :=
 
 def rstiNeedsFacts (g : CanonGlobal) : Bool :=
   let paired := g.household.adults.zip (rstiAdultFacts g)
-  paired.any (fun (adult, facts) => adult.selfEmployment != 0 && rstiDeclaredDue facts <= 0) ||
+  paired.any (fun (adult, facts) =>
+    (rstiDeclarationAbsent facts && rstiDeclaredDue facts > 0) ||
+      (adult.selfEmployment != 0 && rstiDeclaredDue facts <= 0)) ||
     (g.household.adults.filter (·.selfEmployment != 0)).length > paired.length
 
 def rstiDeclared : Family :=
@@ -72,10 +88,12 @@ def rstiDeclared : Family :=
       (rstiAdultFacts g).filterMap fun a =>
         let due := rstiDeclaredDue a
         if due <= 0 then none else
-          some (flatCharge .sscSelf "Independent worker social contributions" due
-            (event := "merchant affiliation months") (level := .social)
-            (base := jInt a "rstiDeclaredMonthlyIncome" * jInt a "rstiAffiliationMonths")
-            (statute := "Ordonnance 2019-636 art. 16; décret 2020-308 art. 6; arrêté 2020-065 arts. 4-7; merchant or artisan declared monthly base, 2025/2026")) }
+          some (flatCharge .sscSelf
+            (if rstiDeclarationAbsent a then "Independent worker social contributions, statutory minimum"
+             else "Independent worker social contributions")
+            due (event := "affiliation months") (level := .social)
+            (base := rstiMonthlyBase a * jInt a "rstiAffiliationMonths")
+            (statute := "Ordonnance 2019-636 art. 16; décret 2020-308 art. 6; arrêté 2020-065 arts. 4-7; merchant or artisan monthly category floor, 2025/2026")) }
 
 def socialNotes (g : CanonGlobal) : List String :=
   []

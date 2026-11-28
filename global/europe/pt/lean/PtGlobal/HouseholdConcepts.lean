@@ -126,6 +126,18 @@ structure DispRule where
 
 def hhJ (g : CanonGlobal) : Json := g.household.raw
 
+def terminationAssessment (adult : Json) : Int × Bool :=
+  let award := pos (num adult "terminationPayment")
+  let ordinary := min award (pos (num adult "terminationOrdinaryTaxablePortion"))
+  if ordinary == award || flag adult "terminationNewLinkWithin24Months" || flag adult "terminationReliefInPrior5Years" then
+    (award, false)
+  else
+    match (adult.getObjValD "terminationPrior12MonthAverage").getInt?.toOption,
+          (adult.getObjValD "serviceYears").getInt?.toOption with
+    | some average, some years =>
+      if average ≥ 0 && years > 0 then (max ordinary (award - average * years), false) else (ordinary, true)
+    | _, _ => (ordinary, true)
+
 def withHh (g : CanonGlobal) (h : Json) : CanonGlobal :=
   match parseCanon h with
   | .ok c => { g with household := c, raw := if has g.raw "household" then g.raw.setObjVal! "household" h else h }
@@ -401,7 +413,13 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else { m with
+    families := m.families ++ [family m rs ds]
+    unsupported := fun args g =>
+      let existing := m.unsupported args g
+      let notice := "CIRS art. 2.º(4)(b): compensação por cessação parcialmente indeterminada sem remuneração média regular tributável dos últimos 12 meses e antiguidade aplicável; apenas a parte certa foi considerada."
+      if g.entity != .company && (arr (hhJ g) "adults").any (fun adult => (terminationAssessment adult).2) && !existing.contains notice then
+        existing ++ [notice] else existing }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -487,8 +505,8 @@ def ptRules (rmmg14 : Int) : List Rule := [
     statute := "CIRS art. 2.º n.º 3 b) 7) e art. 24.º n.º 4 (ganhos derivados de planos de opções, de subscrição ou de atribuição sobre valores mobiliários são rendimentos da categoria A)",
     taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "pt_taxableShareDiscount" .pit] }, -- CRC art. 48.º j); CIRS art. 25.º n.º 2.
   { key := "terminationPayment", who := .adult, name := "IRS: compensação por cessação do contrato acima do limite",
-    statute := "CIRS art. 2.º n.º 4 b) (tributação na parte que exceda o valor médio das remunerações regulares mensais sujeitas a imposto dos últimos 12 meses multiplicado pelo número de anos ou fração de antiguidade)",
-    taxable := fun a _ => pos (num a "terminationPayment" - (num a "wages" / 12) * num a "serviceYears"),
+    statute := "CIRS art. 2.º n.os 4–7: remuneração regular média tributável dos últimos 12 meses × antiguidade; direitos vencidos e remuneração de cargos abrangidos não beneficiam da exclusão; novo vínculo e benefício anterior nos prazos legais determinam tributação integral.",
+    taxable := fun adult _ => (terminationAssessment adult).1, -- CIRS art. 2.º n.º 4 b): «auferidas nos últimos 12 meses».
     acts := [.add "wages" .pit] },
   { key := "companyCarListPrice", who := .adult, name := "IRS: viatura atribuída ao trabalhador",
     statute := "CIRS art. 2.º n.º 3 b) 9) e art. 24.º n.º 5; aproximação sem elementos separados da viatura",
