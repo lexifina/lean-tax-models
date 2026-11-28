@@ -181,6 +181,23 @@ def calendarCappedCoreCents (g : CanonGlobal) (w : Int) : Int × Int :=
   (2 * (divR .halfUp (1988 * first) 10000 + divR .halfUp (1988 * last) 10000),
    2 * (divR .halfUp (512 * first) 10000 + divR .halfUp (512 * last) 10000))
 
+/-- L29.06.1981 art.38 §§1,3bis: the quarterly limit applies to both
+ordinary base and moderation. ONSS2025/3 and2026/3 publish «19,88%» and
+«modération salariale maximale de5,12%» (official sources and hashes above).
+Preserve those separate quarterly cents. In the whole-EUR charge fields,
+assign the rounding remainder so each gross component covers its capped
+component; the difference is then a nonnegative ceiling credit. -/
+def qualifiedCoreBaseGross (g : CanonGlobal) (w : Int) : Int :=
+  let q := pos w * 25
+  let grossBase := 4 * divR .halfUp (1988 * q) 10000
+  let grossModeration := 4 * divR .halfUp (512 * q) 10000
+  let (cappedBase, cappedModeration) := if highBaseCeilingCalendar g then
+      calendarCappedCoreCents g w else q3CappedCoreCents g w
+  let grossWhole := divR .down (grossBase + grossModeration) 100
+  let cappedWhole := divR .down (cappedBase + cappedModeration) 100
+  min (divR .down grossBase 100)
+    (divR .down cappedBase 100 + pos (grossWhole - cappedWhole))
+
 /-- ONSS 2025/1-4 category1 S0 is at most EUR11,233.89 per quarter,
 so a separately certified full-time monthly reference above EUR3,744.63 has
 no structural low-wage complement. ONSS 2025/4 work-bonus instruction says
@@ -554,7 +571,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- then moderation only when eligible; total due remains the amount from
       -- contributionAmounts2025. A false eligibility flag leaves both credits zero.
       let baseGross := if highBaseCeilingCalendar g || highBaseCeilingQ3 g then
-          divR .down (4 * divR .halfUp (1988 * pos a.wages * 25) 10000) 100
+          qualifiedCoreBaseGross g a.wages
         else onssBase a.wages
       -- Certified Q3 fractional-service profiles calculate base and moderation
       -- separately to cents each quarter. Assign their whole-euro aggregation
@@ -641,7 +658,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
       -- Held official SHA256 052965a4ad0baad48d63280d5c0273d2d60d678ce09f55e68ea6c4b7efe33a60.
       let baseGross := if highBaseCeilingCalendar g || highBaseCeilingQ3 g then
-          divR .down (4 * divR .halfUp (1988 * pos a.wages * 25) 10000) 100
+          qualifiedCoreBaseGross g a.wages
         else onssBase a.wages
       let (serviceNum, _, _) := declaredFractionService g i
       let qPay := pos a.wages * 25
