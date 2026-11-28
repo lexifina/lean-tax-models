@@ -13,6 +13,22 @@ open TaxKernel Lean
 
 def jc (c : Int) : Json := Json.num ⟨c, 2⟩
 
+def scheduleFields (c : Canon) (total : Int) (employee : Nat → Bool → Int) : List (String × Json) := Id.run do
+  let adults := rawAdults c
+  let amounts := (List.range adults.length).filterMap fun index => do
+    let adult := adults.getD index Json.null
+    let group := optionalGroupField adult "contributionGroup"
+    guard (ordinaryPlanTaxpayer adult && centsField adult "wages" > 0 && centsField adult "pension" == 0 &&
+      centsField adult "selfEmployment" == 0 && (adult.getObjVal? "hoursPerWeek").isOk == false &&
+      (adult.getObjVal? "esFullYearFullTime").isOk == false &&
+      ((adult.getObjVal? "contributionGroup").isOk == false || group.any (· ≤ 7)))
+    let current := employee index false
+    let full := employee index true
+    guard (current != full)
+    return Json.mkObj [("adultNumber", toJson (index + 1)), ("contributionGroup", toJson group),
+      ("householdEmployeeSocial", jc (total - current + full))] -- Annual contribution orders arts. 2.2 and 3: full-year monthly payroll only; the other adults retain their original schedules.
+  return if amounts.isEmpty then [] else [("employeeSocialIfFullYearFullTime", Json.arr amounts.toArray)]
+
 def jointWorkExpenseFields (assessment : Option JointWorkExpense) (individual : Int) : List (String × Json) :=
   match assessment with
   | none => []
@@ -64,6 +80,9 @@ def compute (force : Option Filing) (c : Canon) : Json :=
   let md := sumL (r.liqs.map Liq.madridTax)
   let familyCredit := sumL (r.liqs.map Liq.famNum)
   let mixedParents := cohabitingJointParents c
+  let schedules := scheduleFields c r.ss fun index full =>
+    let member := h.member index
+    ({member with fullYearFullTime := full} : Member).ss
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [individualFilingNote] else []
@@ -85,7 +104,7 @@ def compute (force : Option Filing) (c : Canon) : Json :=
       ("withholding", Json.arr ((List.range h.n).map fun i =>
         let w := withholding (h.whIn i)
         Json.mkObj [("situacion", Json.num ⟨(h.whIn i).sit, 0⟩), ("tipo", jc w.tipoBp), ("importe", jc w.importe)]).toArray),
-      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))])),
+      ("withholdingTotal", jc (sumL ((List.range h.n).map fun i => (withholding (h.whIn i)).importe)))] ++ schedules)),
     ("unsupported", Json.arr ((filingNotes ++ capNotes ++ monthNotes ++ unsupportedNotes ++ yearNotes c.year).map Json.str).toArray)]
 
 def runLine (force : Option Filing) (line : String) : String :=
