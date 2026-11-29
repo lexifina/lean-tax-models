@@ -148,10 +148,14 @@ private def retirementOnlyReturn (g : CanonGlobal) : Bool :=
     ((person.getObjValAs? Nat "retirementAllowance").toOption.any (· > 0)) &&
     (!has person "terminationPayment" || intField person "terminationPayment" == intField person "retirementAllowance")
   -- 所得税法83,83の2,86,87(2): isolate returns with no other income or competing deductions.
-  (!has g.raw "household" || retirementFields g.raw ["id", "year", "country", "entity", "household"]
+  (!has g.raw "household" || retirementFields g.raw ["id", "year", "country", "entity", "household", "kind", "schema"]
     ["incomes", "assets", "disposals", "transfers", "purchases", "consumption"]) &&
-    retirementFields household ["id", "year", "country", "entity", "adults", "married", "resident", "residence", "jpRetirementSettlement"]
+    (!has g.raw "kind" || strField g.raw "kind" == "household") &&
+    (!has g.raw "schema" || strField g.raw "schema" == "global/2.0") &&
+    retirementFields household ["id", "year", "country", "entity", "adults", "married", "resident", "residence", "jpRetirementSettlement", "kind", "schema"]
       ["children", "interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
+    (!has household "kind" || strField household "kind" == "household") &&
+    (!has household "schema" || strField household "schema" == "global/2.0") &&
     retirementResident g.raw && retirementResident household &&
     (!has household "jpRetirementSettlement" || strField household "jpRetirementSettlement" == "final") &&
     (!has household "married" || (household.getObjValAs? Bool "married").isOk) &&
