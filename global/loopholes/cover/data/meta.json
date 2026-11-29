@@ -829,7 +829,7 @@
 "currency": "INR",
 "exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
 "fx": 86.5,
-"mtime": 1795873053,
+"mtime": 1795916459,
 "years": [
 2025,
 2026
@@ -1069,7 +1069,7 @@
 "currency": "LRD",
 "exe": "global/R4/lr/lean/.lake/build/bin/lrglobal",
 "fx": 199.0,
-"mtime": 1795739785,
+"mtime": 1795916402,
 "years": [
 2025,
 2026
@@ -1232,7 +1232,7 @@
 "currency": "MRU",
 "exe": "global/R4/mr/lean/.lake/build/bin/mrglobal",
 "fx": 39.8,
-"mtime": 1795839349,
+"mtime": 1795916410,
 "years": [
 2025,
 2026
@@ -1252,7 +1252,7 @@
 "currency": "MUR",
 "exe": "global/R4/mu/lean/.lake/build/bin/muglobal",
 "fx": 45.5,
-"mtime": 1795860770,
+"mtime": 1795916419,
 "years": [
 2025,
 2026

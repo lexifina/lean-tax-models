@@ -87,6 +87,11 @@ structure PartRule where
   fromYear : Nat := 0
   /-- the subsidiary's states the rule covers (`[]` = any); read on `company.dividendsReceivedState` when given -/
   area : List String := []
+  /-- 2.21.5: the exempt share is taken of at most `company.dividendsPaid` (a deduction capped by the dividends the
+  company distributes onward) -/
+  capByPaid : Bool := false
+  /-- 2.21.5: dividends from a company abroad qualify too (not left out when no state is given) -/
+  anyOrigin : Bool := false
   statute : String
   deriving Repr, Inhabited
 
@@ -134,10 +139,20 @@ def pyPart : PartRule :=
       "dividendos y las utilidades gravados por el IDU, obtenidos en carácter de accionistas o socios de " ++
       "sociedades constituidas en el país)" }
 
+/-- 2.21.5: IN from 2026 (Income-tax Act 2025, in force for tax years from 1 April 2026; the model's 2025
+lines follow the Income-tax Act 1961, whose s. 80M is not held). -/
+def inPart : PartRule :=
+  { minStakeBp := 0, exemptBp := 10000, fromYear := 2026, capByPaid := true, anyOrigin := true,
+    statute := "Income-tax Act, 2025 (India), s. 148 (1) (a domestic company whose gross total income includes " ++
+      "dividends from any other domestic company, a foreign company or a business trust is allowed a deduction of " ++
+      "so much of them as does not exceed the dividend it distributed at least one month before the due date of " ++
+      "its return; dividendsPaid of the line taken as so distributed)" }
+
 def partOf (code : String) : Option PartRule :=
   if code == "CF" then some cfPart else if code == "TD" then some tdPart
   else if code == "CM" then some cmPart else if code == "ML" then some mlPart
   else if code == "PY" then some pyPart
+  else if code == "IN" then some inPart
   else none
 
 def psdStatute : String :=
@@ -272,7 +287,10 @@ def partLine (on : Bool) (t out : String) : Option (String × String) :=
       let st := jStr co "dividendsReceivedState"
       let fd := jInt co "foreignDividendsReceived"
       -- 2.21.2: with no state given, only the dividends not booked as from a company abroad
-      let d := if st != "" then d0 else d0 - (if fd > 0 then fd else 0)
+      let d1 := if st != "" || r.anyOrigin then d0 else d0 - (if fd > 0 then fd else 0)
+      -- 2.21.5: a deduction capped by the dividends the company distributes (IN s. 148)
+      let dp := jInt co "dividendsPaid"
+      let d := if r.capByPaid then (if d1 ≤ dp then d1 else (if dp > 0 then dp else 0)) else d1
       if jStr ij "entity" != "company" || !jBool ij "resident" true || d ≤ 0 ||
           !decide (r.minStakeBp ≤ jInt co "participationBp") || lineYear ij < r.fromYear ||
           (st != "" && !r.area.isEmpty && !r.area.contains st) then none else
