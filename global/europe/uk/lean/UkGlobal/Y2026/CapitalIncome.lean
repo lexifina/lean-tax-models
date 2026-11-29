@@ -37,6 +37,7 @@ def chargesOf26 (args : List String) (g : CanonGlobal) : List Charge :=
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 capital income (incomes[] records, stacked on the 1.x model)", covers := [],
-     run := fun args g _ => chargesOf26 args g }]
+     -- OWN2 2026-11-29: ITTOIA 2005 ss. 383 (1), 268: charged once; see UkGlobal.CapitalIncome.withTransfer.
+     run := fun args g _ => UkGlobal.CapitalIncome.withTransfer (chargesOf26 args g) }]
 
 end UkGlobal.Y2026.CapitalIncome

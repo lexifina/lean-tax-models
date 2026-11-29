@@ -52,10 +52,24 @@ def chargesOf (args : List String) (g : CanonGlobal) : List Charge :=
       "ITTOIA 2005 Part 3 and ss. 783BF-783BG (property income allowance £1,000: no liability when gross rent does not exceed £1,000); rates of the 1.x model"
       { rentalIncome := rentBase } rentBase).toList
 
+/-- OWN2 2026-11-29. ITTOIA 2005 s. 383 (1) (legislation.gov.uk, LH19/law/UK): "Income tax is charged on dividends and other
+distributions of a UK resident company"; s. 268 (legislation.gov.uk 2025-07-01, OWN2/law/UK): "Income tax is charged on the
+profits of a property business". The income is charged once. MF.withMF's route folds every dividend and rent record into the
+household aggregates (MF.foldRecords), so the 1.x income-tax head already includes them, and the charges above re-book that
+increment under their own names. This line takes the re-booked amount out of the 1.x head (statute "1.x model"), so the total
+counts each record once; interest records are not folded when itemized (MF.itemizedInterest) and are not moved. -/
+def withTransfer (cs : List Charge) : List Charge :=
+  let folded := cs.filter (fun c => c.tax == "Income tax on dividend income (stacked on the 1.x model)" ||
+    c.tax == "Income tax on property income (stacked on the 1.x model; exempt when gross rent does not exceed £1,000)")
+  let moved := isum (folded.map (·.due))
+  if moved == 0 then cs else
+  cs ++ [flatCharge .pit "incomeTax: dividend and rent records re-booked under their own charges" (-moved)
+    (event := "household") (statute := "1.x model")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 capital income (incomes[] records, stacked on the 1.x model)", covers := [],
-     run := fun args g _ => chargesOf args g }]
+     run := fun args g _ => withTransfer (chargesOf args g) }]
 
 def absent : List Absent := []
 
