@@ -29,6 +29,10 @@ def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := arrField c.raw "adults"
                   if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+def withZeroedSE (c : Canon) (i : Nat) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := 0 } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (0 : Int)))) else c.raw }
 def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
@@ -200,7 +204,7 @@ def currentBusinessLossOffset (c : Canon) : Canon :=
       intField raw "employeeShareBenefit" == 0 && intField raw "terminationPayment" == 0
     if ok then
       let net := c.capitalGains + a.selfEmployment
-      { c with capitalGains := net, raw := c.raw.setObjVal! "capitalGains" (toJson net) }
+      withZeroedSE { c with capitalGains := net, raw := c.raw.setObjVal! "capitalGains" (toJson net) } 0
     else c
   | _ => c
 
@@ -231,7 +235,7 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
   let c := g.household
   let eligible := currentWageLossEligible c && g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty
   let loss := if eligible then ((c.adults[0]?).map (·.selfEmployment)).getD 0 else 0
-  let g2 := { g with household := if loss < 0 then withWages c 0 loss else c }
+  let g2 := { g with household := if loss < 0 then withZeroedSE (withWages c 0 loss) 0 else c }
   wageCharge pit args g2 adds "Income tax: study fund deposit above the ceiling"
     "Income Tax Ordinance ss. 3(e), 9(16a), 28(a)"
 
@@ -240,8 +244,8 @@ employment insurance on the separate gross employment income. -/
 def lossOffsetPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   if !currentWageLossEligible c then seniorSocialPit m args (currentBusinessLossOffset c) else
   let loss := ((c.adults[0]?).map (·.selfEmployment)).getD 0
-  let gross := seniorSocialPit m args c
-  let base := seniorSocialPit m args (withWages c 0 loss)
+  let gross := seniorSocialPit m args (withZeroedSE c 0)
+  let base := seniorSocialPit m args (withZeroedSE (withWages c 0 loss) 0)
   let gd := match gross.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
   let detail := match base.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
   let detail := detail.setObjVal! "nationalInsurance" (toJson (jInt gd "nationalInsurance"))

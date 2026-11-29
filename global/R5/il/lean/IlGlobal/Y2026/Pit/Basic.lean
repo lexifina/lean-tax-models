@@ -47,19 +47,40 @@ def employeeContrib (wage : Int) : Int × Int :=
     min x reducedBandMonth * healthLowcBp + pos (x - reducedBandMonth) * (if i == 0 then healthHighJancBp else healthHighcBp))
   (divR .halfUp ni (BP * 100), divR .halfUp he (BP * 100))
 
+/-- ITO s. 28(a),(c): a current-year business or profession loss (`se < 0`) may be set off against
+    the same person's total taxable income from other sources in the same tax year, allocated from
+    highest marginal rate to lowest so tax is minimised. -/
+def offsetBusinessLoss (exertion0 int0 divGains0 loss0 : Int) : Int × Int × Int :=
+  if loss0 <= 0 then (exertion0, int0, divGains0) else
+  let eHigh := pos (exertion0 - 228000)
+  let u1 := min loss0 eHigh
+  let r1 := loss0 - u1
+  let u2 := min r1 divGains0
+  let r2 := r1 - u2
+  let eMid := min (pos (exertion0 - 120720)) (228000 - 120720)
+  let u3 := min r2 eMid
+  let r3 := r2 - u3
+  let u4 := min r3 int0
+  let r4 := r3 - u4
+  let eLow := min exertion0 120720
+  let u5 := min r4 eLow
+  (exertion0 - u1 - u3 - u5, int0 - u4, divGains0 - u2)
+
 def person (female single : Bool) (kids : List Nat) (wage se pension interest dividends gains : Int) : Person :=
-  let exertion := pos wage + pos se + pos pension
-  let capital := pos interest + pos dividends + pos gains
+  let exertion0 := pos wage + pos se + pos pension
+  let loss0 := pos (-se)
+  let (exertion, netInt, netDivGains) := offsetBusinessLoss exertion0 (pos interest) (pos dividends + pos gains) loss0
+  let capital := netInt + netDivGains
   let t0 := exertionScale.tax Rule.unitHalfUp exertion
   let q := residentQuarters + (if female then womanQuarters else 0) + childQuarters female single kids
   let cr := quartersValue q
-  let incomeTax := pos (t0 - cr)
-  let capTax := divR .halfUp (pos interest * interestRate) BP + divR .halfUp ((pos dividends + pos gains) * dividendRate) BP
+  let capTax := divR .halfUp (netInt * interestRate) BP + divR .halfUp (netDivGains * dividendRate) BP
+  let grossTax := t0 + capTax
   let sur := divR .halfUp (pos (exertion + capital - surtaxThreshold) * surtaxRate) BP +
     divR .halfUp (pos (capital - surtaxThreshold) * surtaxCapitalRate) BP
   let (ni, he) := employeeContrib wage
-  { exertion, capital, taxBefore := t0, quarters := q, credit := min cr t0, capitalTax := capTax, surtax := sur,
-    tax := incomeTax + capTax, ni, health := he }
+  { exertion, capital, taxBefore := t0, quarters := q, credit := min cr grossTax, capitalTax := capTax, surtax := sur,
+    tax := pos (grossTax - cr), ni, health := he }
 
 def sexOf (c : Canon) (k : Nat) (n : Nat) : Bool :=
   let key := if k == 0 then "adult1Sex" else "adult2Sex"
