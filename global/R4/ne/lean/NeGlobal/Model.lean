@@ -15,11 +15,11 @@ namespace NeGlobal
 open TaxKernel TaxKernel.Global
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  consumptionNotes g ++ corporateNotes g ++ propertyNotes g ++ capitalNotes g ++ transfersNotes g ++ otherNotes g ++ socialNotes g
+  consumptionNotes g ++ corporateNotes g ++ isbIndividualNotes g ++ propertyNotes g ++ capitalNotes g ++ transfersNotes g ++ otherNotes g ++ socialNotes g
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry NeTax.country) with
-    families := [vat, excise, corporate, regImm, irbh, irvmDiv, ircInt, pvTitres, pvImm, mutGratuit, taxePro, vignette, ta, cnss], unsupported, absent := absentList,
+    families := [vat, excise, corporate, isbIndividual, regImm, irbh, irvmDiv, ircInt, pvTitres, pvImm, mutGratuit, taxePro, vignette, ta, cnss], unsupported, absent := absentList,
     notes := ["Niger 2025 (R4): CGI MAJ LF 2022 + LF 2025"] } : GlobalModel).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
