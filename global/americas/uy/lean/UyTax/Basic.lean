@@ -203,24 +203,26 @@ def hasOwnSnis (a : Adult) (bonus : Int) : Bool :=
 -- and "1ª) Once veces la Base Ficta de Contribución". Official text
 -- https://www.impo.com.uy/bases/leyes/16713-1995, SHA-256
 -- df086c23f7a76bf013ba57ad4415a7042363851a55d267e4b81fcf256e901689.
--- The flag asserts BPS industry-and-commerce affiliation, registered nondependent status,
--- no dependent staff, first fictive-pay category, and activity for all twelve months.
-def adultBpsFirstCategoryFullYear (raw : Json) (i : Nat) : Bool :=
+-- By default an adult with positive selfEmployment and no wages or pension is modelled
+-- as a full-year BPS first-category nondependent worker without staff (11 BFC/month).
+-- An explicit boolean adults[i].uyBpsFirstCategoryFullYear overrides this default
+-- (false for non-BPS/Caja Profesional regimes; true to opt in when also earning wages).
+def adultBpsFirstCategoryFullYear (raw : Json) (a : Adult) (i : Nat) : Bool :=
   match raw.getObjVal? "adults" with
   | .ok (.arr as) =>
     match as[i]? with
     | some aj =>
       match aj.getObjVal? "uyBpsFirstCategoryFullYear" with
-      | .ok (.bool true) => true
-      | _ => false
+      | .ok (.bool b) => b
+      | _ => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0
     | none => false
-  | _ => false
+  | _ => a.selfEmployment > 0 && a.wages == 0 && a.pension == 0
 
 -- Ley 16.713 arts. 155, 173 and 181: first category = 11 BFC/month;
 -- "la tasa de aportación personal jubilatoria ... será del 15%" (2025 and 2026).
-def independentPensionFor (year : Nat) (raw : Json) (i : Nat) : Int :=
+def independentPensionFor (year : Nat) (raw : Json) (a : Adult) (i : Nat) : Int :=
   let cents := bfcCents year
-  if cents > 0 && adultBpsFirstCategoryFullYear raw i then
+  if cents > 0 && adultBpsFirstCategoryFullYear raw a i then
     divR .halfUp (11 * 12 * cents * montepioRate) (100 * BP)
   else 0
 
@@ -335,6 +337,48 @@ def serviceHealthWithMinimumFor (year : Nat) (yrBpc receipts : Int) : Int :=
   let secondNumerator := max annualNumerator (12 * secondCpe * minimumPercent * BP)
   divR .halfUp (6 * firstNumerator + 6 * secondNumerator) (12 * 100 * BP)
 
+-- Ley 18.211 arts. 61, 66 and 70 (in force 2025 and 2026):
+-- art. 61: "3%" (<= 2.5 BPC/mo), "4,5%" (> 2.5 BPC/mo without minor children),
+-- "6%" (> 2.5 BPC/mo with minor children), held impo_ley18211_art61.html, SHA-256
+-- d3004839e5266eec1b21305ef246c962047f3bcebe39dc3a33d4260d3e553122.
+-- art. 66: "que tengan cónyuge o concubino a cargo, aportarán un 2% (dos por ciento) adicional",
+-- held impo_ley18211_art66.html, SHA-256
+-- 3587a78719803177d870ec5d413827dbf01a4686d11282670ae65b271e28beaa.
+-- art. 70: 70 % of monthly receipts; "Las alícuotas referidas precedentemente se aplicarán
+-- de acuerdo con lo establecido en los artículos 61 y 66"; receipts <= 30 BPC lose SNIS
+-- benefits "a partir del ejercicio fiscal siguiente" (current-year full-year providers remain
+-- covered and pay the monthly CPE minimum: 100 % in 2025; 75 % in 2026 under Decreto 221/011
+-- art. 24, wording Decreto 25/026 art. 1). Annual refund ceiling is 125 % of annual CPE
+-- times covered beneficiaries (self + dependent spouse + minor children).
+def serviceHealthRate (yrBpc receipts : Int) (hasMinorChildren depSpouse : Bool) : Int :=
+  let baseHundredths := pos receipts * 70
+  let baseRate :=
+    if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow
+    else if hasMinorChildren then fonasaChildren
+    else fonasaNoChildren
+  baseRate + (if depSpouse then fonasaSpouse else 0)
+
+def serviceHealthWithinAnnualCeilingForFamily (year : Nat) (yrBpc receipts : Int)
+    (minorChildren : Nat) (hasMinorChildren depSpouse : Bool) : Bool :=
+  let (annualCpe, _) := serviceHealthCpe year
+  let baseHundredths := pos receipts * 70
+  let rate := serviceHealthRate yrBpc receipts hasMinorChildren depSpouse
+  let beneficiaries : Int :=
+    1 + (if depSpouse then 1 else 0) + (if hasMinorChildren then (minorChildren : Int) else 0)
+  annualCpe > 0 && receipts > 0 &&
+    4 * baseHundredths * rate ≤ 5 * annualCpe * beneficiaries * 100 * BP
+
+def serviceHealthWithMinimumForFamily (year : Nat) (yrBpc receipts : Int)
+    (hasMinorChildren depSpouse : Bool) : Int :=
+  let (firstCpe, secondCpe) := serviceHealthMonthlyCpe year
+  let minimumPercent : Int := if year == 2026 then 75 else 100
+  let baseHundredths := pos receipts * 70
+  let rate := serviceHealthRate yrBpc receipts hasMinorChildren depSpouse
+  let annualNumerator := baseHundredths * rate
+  let firstNumerator := max annualNumerator (12 * firstCpe * minimumPercent * BP)
+  let secondNumerator := max annualNumerator (12 * secondCpe * minimumPercent * BP)
+  divR .halfUp (6 * firstNumerator + 6 * secondNumerator) (12 * 100 * BP)
+
 -- Decreto 221/011 art. 41 (27.06.2011), in force for 2025 and 2026:
 -- "las sumas mensuales del costo promedio equivalente ... incrementados en un 25%";
 -- "aportes personales ... en su caracter de trabajador dependiente";
@@ -369,38 +413,14 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
   let useFrl := (c.bool? "uyFrl").getD true
   let bonuses := (List.range n).map (adultBonus c.raw)
   let anyBonus := bonuses.any (· > 0)
-  let ownPensions := c.adults.zipIdx.map fun (_, idx) => independentPensionFor c.year c.raw idx
-  let ownHealth := c.adults.zipIdx.map fun (a, idx) =>
-    -- Ley 18.211 art. 70, current text (Ley 18.922 art. 2), 2025 and 2026:
-    -- "o que obteniendo otros ingresos estos no les generen cobertura del Seguro
-    -- Nacional de Salud" defines the minimum-supplement condition, not an exemption
-    -- from service contributions. Art. 62 coverage and the art. 70 no-refund facts
-    -- are explicit inputs here; see the official URLs and hashes above.
-    -- Ley 18.211 arts. 61 and 70 apply to each provider. For ordinary full-year
-    -- BPS first-category IRPF service providers, sum the monthly minimum/percentage
-    -- payments under art. 24; the published art. 41 bound excludes annual refunds.
-    if !c.married && c.children.isEmpty && a.wages == 0 && a.pension == 0 &&
-        adultBpsFirstCategoryFullYear c.raw idx &&
-        serviceHealthWithinAnnualCeiling c.year yrBpc a.selfEmployment then
-      serviceHealthWithMinimumFor c.year yrBpc a.selfEmployment
-    else if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
-        (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw idx)) &&
-        adultIrpfServicesNoFonasaRefund c.raw idx then
-      independentFonasaFor yrBpc a.selfEmployment
-    else 0
-  let ps := c.adults.zipIdx.map fun (a, idx) =>
-    let b := bonuses[idx]?.getD 0
-    let depSpouse :=
-      if c.married && n == 2 then
-        let othIdx := 1 - idx
-        match c.adults[othIdx]? with
-        | some oth => !hasOwnSnis oth (bonuses[othIdx]?.getD 0)
-        | none => false
-      else false
-    let childShare : Int :=
-      match childElection with
-      | some elected => if (idx : Int) == elected then 10 else 0
-      | none => share
+  let depSpouseFor (idx : Nat) : Bool :=
+    if c.married && n == 2 then
+      let othIdx := 1 - idx
+      match c.adults[othIdx]? with
+      | some oth => !hasOwnSnis oth (bonuses[othIdx]?.getD 0)
+      | none => false
+    else false
+  let healthChildrenEligibleFor (idx : Nat) : Bool :=
     -- Decreto 2/008 art. 14, wording Decreto 518/009 art. 4 (09.11.2009),
     -- applicable in 2025/2026: stepchildren qualify "exclusivamente en caso
     -- de que ambos padres biológicos o adoptivos de dichos hijos carezcan de
@@ -413,7 +433,35 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
     let otherCoveredParent := c.adults.zipIdx.any fun (other, otherIdx) =>
       otherIdx != idx && adultParentOfChildren c.raw otherIdx &&
         (other.wages > 0 || (bonuses[otherIdx]?.getD 0) > 0)
-    let healthChildrenEligible := adultParentOfChildren c.raw idx || !otherCoveredParent
+    adultParentOfChildren c.raw idx || !otherCoveredParent
+  let ownPensions := c.adults.zipIdx.map fun (a, idx) => independentPensionFor c.year c.raw a idx
+  let ownHealth := c.adults.zipIdx.map fun (a, idx) =>
+    -- Ley 18.211 arts. 61, 66 and 70, current text (Ley 18.922 art. 2), 2025 and 2026:
+    -- For ordinary full-year BPS first-category IRPF service providers without wages or
+    -- pension, apply arts. 61 and 66 rates to 70 % of receipts with the monthly CPE minimum
+    -- (100 % in 2025; 75 % in 2026 under Decreto 221/011 art. 24, wording Decreto 25/026 art. 1).
+    -- Current-year full-year providers remain covered even at <= 30 BPC (loss of coverage
+    -- starts in the following fiscal year); the art. 41 bound excludes annual refunds.
+    let depSpouse := depSpouseFor idx
+    let hasMinorChildren := kids > 0 && healthChildrenEligibleFor idx
+    if a.wages == 0 && a.pension == 0 &&
+        adultBpsFirstCategoryFullYear c.raw a idx &&
+        serviceHealthWithinAnnualCeilingForFamily c.year yrBpc a.selfEmployment
+          kids hasMinorChildren depSpouse then
+      serviceHealthWithMinimumForFamily c.year yrBpc a.selfEmployment hasMinorChildren depSpouse
+    else if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
+        (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw idx)) &&
+        adultIrpfServicesNoFonasaRefund c.raw idx then
+      independentFonasaFor yrBpc a.selfEmployment
+    else 0
+  let ps := c.adults.zipIdx.map fun (a, idx) =>
+    let b := bonuses[idx]?.getD 0
+    let depSpouse := depSpouseFor idx
+    let childShare : Int :=
+      match childElection with
+      | some elected => if (idx : Int) == elected then 10 else 0
+      | none => share
+    let healthChildrenEligible := healthChildrenEligibleFor idx
     personFor yrBpc yrJanuaryCap yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
       (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0) monthlyAdvance healthChildrenEligible
   -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
@@ -554,5 +602,16 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard serviceHealthWithMinimumFor 2026 bpc26 2959200 == 93215
 #guard !serviceHealthWithinAnnualCeiling 2025 bpc (30 * bpc)
 #guard !serviceHealthWithinAnnualCeiling 2025 bpc 2959200
+
+-- Guards for Ley 18.211 arts. 61, 66, 70 family service health (2025 and 2026)
+#guard serviceHealthWithinAnnualCeilingForFamily 2025 bpc 191885 0 false true
+#guard serviceHealthWithinAnnualCeilingForFamily 2025 bpc 1479600 0 false true
+#guard serviceHealthWithMinimumForFamily 2025 bpc 191885 false true == 57390
+#guard serviceHealthWithMinimumForFamily 2025 bpc 1479600 false true == 67322
+#guard serviceHealthWithMinimumForFamily 2025 bpc 191885 false false == 57390
+#guard serviceHealthWithMinimumForFamily 2025 bpc 1479600 false false == 57390
+#guard serviceHealthWithMinimumForFamily 2026 bpc26 191885 false true == 60980
+#guard serviceHealthWithMinimumForFamily 2026 bpc26 1479600 false true == 67322
+#guard serviceHealthWithMinimumForFamily 2025 bpc 1479600 true false == 62143
 
 end UyTax
