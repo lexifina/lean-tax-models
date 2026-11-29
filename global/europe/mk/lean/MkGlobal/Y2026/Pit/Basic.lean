@@ -28,8 +28,17 @@ def contribH2 (w : Int) : Int :=
 
 -- Y2026: the year's pay taken as earned evenly: half (rounded down) January-June at the 2025 rates,
 -- the rest July-December at the 148/2026 rates
+/-- OWN4 2026-11-29 (LR5 REVIEW bd2a45aacf9e). Закон за придонеси член 16 (1) (UJP consolidated text 07/2026, held
+): «Највисока месечна основица ... е износот од шеснаесет просечни
+плати». UJP notice of 22.01.2026 (ujp.gov.mk/mk/javnost/soopstenija/pogledni/1187, held
+sha256 ea8d78087d113e62...): «Највисока основица за пресметка на
+придонесите за 2026 година за примањата од работен однос ... изнесува 1.106.256,00 денари (16 x 69.141,00)», for the
+pay of January to December 2026. Each half of the year's pay (taken as earned evenly) is capped at 6 months of it. The
+minimum base (член 15) is still not applied. -/
+def maxBaseHalf26 : Int := 6 * 1106256
+
 def contrib26 (w : Int) : Int :=
-  if w ≤ 0 then 0 else contrib (w / 2) + contribH2 (w - w / 2)
+  if w ≤ 0 then 0 else contrib (min (w / 2) maxBaseHalf26) + contribH2 (min (w - w / 2) maxBaseHalf26)
 
 def taxOf (x : Int) : Int := divR .halfUp (schedule.ticks (pos x)) BP
 
@@ -43,7 +52,7 @@ def out (c : Canon) : Out :=
   let capT := taxOf (pos c.dividends + pos c.capitalGains)
   let rentT := taxOf (pos c.rentalIncome - divR .halfUp (pos c.rentalIncome * rentCosts) BP)
   let unsup :=
-    ["contributions: the 2026 minimum and maximum bases (член 15-16, average wage of January 2026) were not reached; not applied"] ++
+    ["contributions: the 2026 maximum base (член 16 (1): 1.106.256 a month, UJP 22.01.2026) applies to each half of the year's pay taken as earned evenly; the minimum base (член 15) is not applied"] ++
     -- Y2026: the July-December 2026 rates and the split of the year's pay
     (if ws.any (· > 0) then ["contributions 2026: the year's pay is taken as earned evenly over the months: half (rounded down) at the January-June rates (28 %), the rest at the rates Службен весник 148/2026 член 5 sets for pay of July-December 2026 (32 %: pension and disability 19,9 %, disability and injury at work 4 %, health 7,5 %, additional health 0,5 %, unemployment 0,1 %)"] else []) ++
     (if c.interest != 0 then ["interest: taken as deposit interest, not taxed (член 12 (1) 37), член 116); other interest (10 %) not distinguished"] else []) ++
