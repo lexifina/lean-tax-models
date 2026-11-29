@@ -100,16 +100,27 @@ def householdEmployerImss (g : CanonGlobal) (ordinary : Int → Int)
     let declared := declaredMonthlyImssCdmx g.year raw
     let equity := if declared then pos (intField raw "mxImssEquitySbcPesos") else 0
     if adult.wages ≤ 0 && equity == 0 then none else
-    let dailyDivisor := 360 * 365
-    let dailyPay := pos adult.wages * 100 * 365 + equity * 100 * 360
-    let dailyBase := max (dailyMinimum * dailyDivisor) dailyPay
     let rate := rateSbc - 54355 + initialRiskRate g
-    let base := if declared then divR .down (dailyBase * 365) (dailyDivisor * 100) else adult.wages
-    let due := if declared then employerImssDaily dailyBase dailyDivisor rate januaryUma laterUma
-      else ordinary adult.wages
+    let (base, due) :=
+      if declared then
+        let dailyDivisor := 360 * 365
+        let dailyPay := pos adult.wages * 100 * 365 + equity * 100 * 360
+        let dailyBase := max (dailyMinimum * dailyDivisor) dailyPay
+        (divR .down (dailyBase * 365) (dailyDivisor * 100),
+         employerImssDaily dailyBase dailyDivisor rate januaryUma laterUma)
+      else
+        -- LSS art. 28: «como límite inferior el salario mínimo general del área geográfica respectiva»
+        -- (CONASAMI general daily minimum: MXN 278.80 for 2025, MXN 315.04 for 2026).
+        let dailyBaseOrd := max (dailyMinimum * 365) (pos adult.wages * 100)
+        if dailyBaseOrd == pos adult.wages * 100 then
+          (adult.wages, ordinary adult.wages)
+        else
+          (divR .down dailyBaseOrd 100,
+           employerImssDaily dailyBaseOrd 365 rate januaryUma laterUma)
     some (charge .sscEmployer "IMSS cuotas patronales" base id (fun _ => due)
       (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
-      (statute := statute ++ (if declared then "; LSS arts. 27–30: declared monthly CDMX employment" else "")))
+      (statute := statute ++ (if declared then "; LSS arts. 27–30: declared monthly CDMX employment"
+        else "; LSS art. 28: salario mínimo general como límite inferior")))
 
 /-- LSS arts. 28, 29(III), 37 and 106(I)–(II), transitory XIX: «Por cada asegurado se pagará
 mensualmente una cuota diaria patronal». For one ordinarily insured worker in Ciudad de México,
