@@ -8,7 +8,7 @@ have personal-exertion income, and either may ask for it, (1א)). Per person:
 * personal-exertion income (wages, self-employment; pensions on the same scale, flagged) on the s. 121 scale;
 * less credit points × 2.904 NIS (non-refundable): 2 (s. 34) + ¼ (s. 36) + ½ for a woman (s. 36א) + children
   (s. 66(ג)(4) for the mother, (5) for the father; a single adult with children gets the mother's schedule, s. 40(ב)(1));
-* capital income: dividends 25 % (s. 125ב(1)); interest and capital gains at 25 % (sections not read, flagged);
+* capital income: dividends 25 % (s. 125ב(1)); unindexed interest 15 % (s. 125ג(ג)(1), assessed on the registered spouse under s. 65); capital gains at 25 % (s. 91 not read, flagged);
 * surtax s. 121ב: 3 % of taxable income above 721.560, and 2 % of capital income above it.
 The canonical household has no sex: optional fields `adult1Sex` / `adult2Sex` ("F"/"M"); defaults: a single adult
 "M", a couple "M" then "F" (detail.sexes).
@@ -53,7 +53,7 @@ def person (female single : Bool) (kids : List Nat) (wage se pension interest di
   let q := residentQuarters + (if female then womanQuarters else 0) + childQuarters female single kids + additionalQuarters
   let cr := quartersValue q
   let incomeTax := pos (t0 - cr)
-  let capTax := divR .halfUp (capital * dividendRate) BP
+  let capTax := divR .halfUp (pos interest * interestRate) BP + divR .halfUp ((pos dividends + pos gains) * dividendRate) BP
   let sur := divR .halfUp (pos (exertion + capital - surtaxThreshold) * surtaxRate) BP +
     divR .halfUp (pos (capital - surtaxThreshold) * surtaxCapitalRate) BP
   let (ni, he) := employeeContrib wage
@@ -78,8 +78,16 @@ def compulsoryCredit2025 (wage : Int) : Int :=
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  -- ITO ss. 64ב, 65, 66(א)-(ב) (Amendment 147 ss. 12-13, Sefer HaChukim 2023, 10 Aug 2005, p. 773): non-exertion
+  -- interest is assessed on the registered spouse (s. 66(ב) separate-property attribution not an input flag).
+  let ish := match c.adults with
+    | [a0, a1] =>
+      let e0 := pos a0.wages + pos a0.selfEmployment + pos a0.pension
+      let e1 := pos a1.wages + pos a1.selfEmployment + pos a1.pension
+      if e0 >= e1 then [c.interest, 0] else [0, c.interest]
+    | _ => sh c.interest
   let ages := c.children.map (·.age)
-  let rows := (((c.adults.zip (sh c.interest)).zip (sh c.dividends)).zip (sh c.capitalGains))
+  let rows := (((c.adults.zip ish).zip (sh c.dividends)).zip (sh c.capitalGains))
   -- OECD Israel2025 section8.1.4: one additional non-refundable point for a single parent.
   -- The canonical household states an unmarried sole adult with a resident minor child.
   let singleParent := c.year == 2025 && n == 1 && !c.married && ages.any (fun age => age < 18)
@@ -96,7 +104,8 @@ def out (c : Canon) : Out :=
   let schoolGrant := if c.year == 2025 && n == 1 && !c.married then schoolChildren * 1176 else 0
   let unsup :=
     [(if schoolGrant > 0 then "child allowance: residents' children under 18 (NI Law s. 65-68), the household's children counted in age order; NII school grant included for dependent children aged 6-16; other eligibility categories and means-tested additions not modelled" else "child allowance: residents' children under 18 (NI Law s. 65-68), the household's children counted in age order; the study grant (מענק לימודים) and other means-tested additions not modelled")] ++
-    (if c.interest != 0 || c.capitalGains != 0 then ["interest/capitalGains: taxed at 25 % (s. 125ב rate used; s. 91 and 125ג not read)"] else []) ++
+    (if c.interest != 0 then ["interest: taxed at 15 % unindexed rate (ITO s. 125ג(ג)(1)); CPI-linked 25 % track (s. 125ג(ב)), s. 125ג(ד) exceptions, s. 125ד-125ה deductions and s. 66(ב) separate-property attribution not modelled"] else []) ++
+    (if c.capitalGains != 0 then ["capitalGains: taxed at 25 % (s. 125ב rate used; s. 91 not read)"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: residential rent tracks (exemption / 10 %) not modelled; not taxed"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: s. 9א exemption not modelled; taxed on the exertion scale; NI/health on pensions not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net personal-exertion income; NI/health of the self-employed not modelled"] else []) ++
