@@ -1,4 +1,5 @@
 import CnGlobal.Model
+import CnGlobal.Capital
 import CnGlobal.Y2026.Model
 import CnGlobal.Cover
 import CnGlobal.CxeConcepts
@@ -100,8 +101,18 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
+/-- Route paid non-home rental property tax (国税函〔2009〕639号 III(1), (4)) into `Canon.raw`
+so `CnTax.out` deducts it before the IIT art. 6(1)(4) statutory rental allowance in both
+2025 (`base`) and 2026 (`years`). Sources. -/
+def routeNonHomeRentalPropTax (g : CanonGlobal) (c : Canon) : Canon :=
+  match CnGlobal.Capital.nonHomeRentalTaxDedBase g c.rentalIncome with
+  | none => c
+  | some (_, propDue) =>
+    { c with raw := c.raw.setObjVal! "_cnNonHomeRentalPropTaxDue" (toJson propDue) }
+
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.rent] g (m.route g) }
+  { m with families := m.families ++ [family m],
+           route := fun g => routeNonHomeRentalPropTax g (foldRecords [.rent] g (m.route g)) }
 
 -- base: CnGlobal.Cover.dated
 def before : DatedModel := CnGlobal.Cover.dated

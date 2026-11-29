@@ -623,10 +623,26 @@ def homeLoanWarnings (c : Canon) : List String :=
   | none => ["1100 incomplete: home-loan-interest record has missing/unsupported household, loan, full-claimant, period, prior-loan or rental-claim facts; no deduction from this record, including unsupported half-share or complex histories"]
   | some (who, amount) => [s!"1100 adult {who + 1}: home-loan-interest annual deduction {amount};1000 monthly within240-month same-loan period, explicit full annual claimant and no other-loan/rental claims; actual first-home rate, property, borrower, period/history/evidence supplied; dates,50%+50% elections and complex histories not reconstructed"]
 
+/-- 国税函〔2009〕639号 III(1), (4): paid property tax on leased property is deducted before
+the IIT Law art. 6(1)(4) / Implementing Regulations art. 14(2) statutory expense allowance
+(800 yuan per monthly assessment when <= 4,000 yuan, or 20% when > 4,000 yuan), taxed at
+20% under IIT Law art. 3(3). Preserves ordinary monthly calculation when `propTaxDue <= 0`.
+Both 2025 and 2026. Sources/conditions: owners/CN/COMMERCIAL_RENT_IIT_DEDUCTION_REVIEW.md. -/
+def rentalTaxWithPropDed (rent propTaxDue : Int) : Int :=
+  if propTaxDue <= 0 then
+    12 * divR .down (flatRate * rentTaxable (divR .down rent 12)) BP
+  else
+    let net := pos (rent - propTaxDue)
+    let adjustedBase :=
+      if net <= 0 then 0
+      else if net <= 48000 then pos (net - 9600)
+      else net - divR .down (2000 * net) BP
+    divR .down (flatRate * adjustedBase) BP
+
 /-- One person: (综合所得 tax, 经营所得 tax, 20 % taxes, comprehensive taxable income). `extra` = the person's
 专项附加扣除 for the year; a person with no 综合所得 deducts it from 经营所得 (实施条例 art. 15: "应当减除费用6万元、专项扣除、
 专项附加扣除以及依法确定的其他扣除"). -/
-def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : Int := 0) (deductionOverride : Option Int := none) (otherComp : Int := 0) (hasOtherComp : Bool := false) (businessPension : Int := 0) (businessDonations : Int := 0) (individualBusiness : Bool := false) : Int × Int × Int × Int :=
+def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : Int := 0) (deductionOverride : Option Int := none) (otherComp : Int := 0) (hasOtherComp : Bool := false) (businessPension : Int := 0) (businessDonations : Int := 0) (individualBusiness : Bool := false) (rentPropTaxDue : Int := 0) : Int × Int × Int × Int :=
   let comp := a.wages + otherComp
   let hasComp := comp > 0 || hasOtherComp
   let ti0 := pos (comp - basicDeduction - deductionOverride.getD (specialDeduction sp a.wages) - extra)
@@ -636,7 +652,7 @@ def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : 
   let bizBeforeDonation := pos (bizTI0 - businessPension)
   let bizDonation := min (pos businessDonations) (divR .down (donationPct * bizBeforeDonation) BP)
   let bizTI := bizBeforeDonation - bizDonation
-  let rentTax := 12 * divR .down (flatRate * rentTaxable (divR .down rent 12)) BP
+  let rentTax := rentalTaxWithPropDed rent rentPropTaxDue
   let flat := divR .down (flatRate * (pos div + pos gains)) BP + rentTax
   -- 财政部 税务总局公告2023年第12号 I: "不超过200万元的部分，减半征收".
   -- National2023-2027; caller checks year and registered个体工商户 status, both2025/2026.
@@ -665,8 +681,9 @@ def out (c : Canon) : Out :=
   1 = second, 2 = halves) fixes it instead. -/
   let alloc (k : Nat) (i : Nat) : Int :=
     if n = 1 then kids else if k = 2 then (if i = 0 then half1 kids else half2 kids) else if k = i then kids else 0
+  let rentPropDue : Int := if n = 1 then pos ((c.int? "_cnNonHomeRentalPropTaxDue").getD 0) else 0
   let run (k : Nat) := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person sp a (share c.dividends i) (share c.capitalGains i) (share c.rentalIncome i) (share c.charitable i) (alloc k i + medicalSelfClaim ((arrField c.raw "adults").getD i Lean.Json.null) + medicalFamilyDeduction c i + continuingDegreeDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + continuingCertificateDeduction c.year ((arrField c.raw "adults").getD i Lean.Json.null) + elderSupportDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + homeLoanDeduction c i) (some (payrollContribution c sp a.wages true i + personalPensionComprehensive ((arrField c.raw "adults").getD i Lean.Json.null))) (otherComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)) (otherComprehensivePresent ((arrField c.raw "adults").getD i Lean.Json.null)) (personalPensionBusiness ((arrField c.raw "adults").getD i Lean.Json.null)) (netBusinessDonation ((arrField c.raw "adults").getD i Lean.Json.null)) (c.year >= 2023 && c.year <= 2027 && boolField ((arrField c.raw "adults").getD i Lean.Json.null) "individualBusiness")
+    person sp a (share c.dividends i) (share c.capitalGains i) (share c.rentalIncome i) (share c.charitable i) (alloc k i + medicalSelfClaim ((arrField c.raw "adults").getD i Lean.Json.null) + medicalFamilyDeduction c i + continuingDegreeDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + continuingCertificateDeduction c.year ((arrField c.raw "adults").getD i Lean.Json.null) + elderSupportDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + homeLoanDeduction c i) (some (payrollContribution c sp a.wages true i + personalPensionComprehensive ((arrField c.raw "adults").getD i Lean.Json.null))) (otherComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)) (otherComprehensivePresent ((arrField c.raw "adults").getD i Lean.Json.null)) (personalPensionBusiness ((arrField c.raw "adults").getD i Lean.Json.null)) (netBusinessDonation ((arrField c.raw "adults").getD i Lean.Json.null)) (c.year >= 2023 && c.year <= 2027 && boolField ((arrField c.raw "adults").getD i Lean.Json.null) "individualBusiness") (rentPropTaxDue := rentPropDue)
   let total (rs : List (Int × Int × Int × Int)) : Int := sumInts (rs.map fun r => r.1 + r.2.1 + r.2.2.1)
   let opts : List Nat := if n = 1 ∨ kids = 0 then [0] else if c.married then [0, 1, 2] else [0, 1]
   let rs := match c.int? "cnChildAlloc" with

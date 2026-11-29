@@ -342,9 +342,9 @@ Law art. 3(3). Applies in both 2025 and 2026 for a single-adult full-year
 urban non-home operating lease matching CnGlobal.Property ordinary rental tax.
 Sources, original words, hashes and coverage:
 owners/CN/COMMERCIAL_RENT_IIT_DEDUCTION_REVIEW.md. -/
-def nonHomeRentalTaxDedBase (g : CanonGlobal) : Option (Int × Int) :=
+def nonHomeRentalTaxDedBase (g : CanonGlobal) (annualRent : Int := g.household.rentalIncome) : Option (Int × Int) :=
   if g.entity != .household || g.household.adults.length != 1 ||
-      !(g.year == 2025 || g.year == 2026) || g.household.rentalIncome <= 0 then none else
+      !(g.year == 2025 || g.year == 2026) || annualRent <= 0 then none else
   let leases := g.assets.zipIdx.filter fun (_, i) =>
     CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)
   match leases with
@@ -357,36 +357,19 @@ def nonHomeRentalTaxDedBase (g : CanonGlobal) : Option (Int × Int) :=
         !CnGlobal.Property.ordinaryRentalPropertyPlace g a raw ||
         CnGlobal.Property.companyHomeArea raw == "rural" ||
         !CnGlobal.Property.companyHomeTaxArea raw ||
-        intField raw "cnPropertyRentExVat" != g.household.rentalIncome then none
+        intField raw "cnPropertyRentExVat" != annualRent then none
     else
-      let annual := g.household.rentalIncome
+      let annual := annualRent
       let propDue := CnGlobal.Property.personalRentalPropertyDue g (divR .down (1200 * annual) BP)
       if propDue <= 0 then none else some (annual, propDue)
   | _ => none
-
-def nonHomeRentalTaxDedCharges (g : CanonGlobal) : List Charge :=
-  match nonHomeRentalTaxDedBase g with
-  | none => []
-  | some (annual, propDue) =>
-    let monthlyBase := CnTax.rentTaxable (divR .down annual 12)
-    let ordinary := 12 * divR .down (CnTax.flatRate * monthlyBase) BP
-    let net := pos (annual - propDue)
-    let adjustedBase :=
-      if net <= 0 then 0
-      else if net <= 48000 then pos (net - 9600)
-      else net - divR .down (2000 * net) BP
-    let adjusted := divR .down (CnTax.flatRate * adjustedBase) BP
-    if adjusted == ordinary then [] else
-    [flatCharge .pit "个人所得税 (财产租赁已纳房产税税前扣除调整)" (adjusted - ordinary)
-      (base := adjustedBase)
-      (statute := "国税函〔2009〕639号 III(1), (4); 个人所得税法 arts. 3(3), 6(1)(4); 个人所得税法实施条例 art. 14(2); 房产税暂行条例 arts. 1-4, 7, 9; 财政部税务总局公告2023年第12号 II, IV")]
 
 def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         dividendCharge g i k)
-      ++ ordinaryInterestCharges companyInterest g ++ ordinaryInterestCharges individualInterest g ++ institutionalLoanCharges g ++ nationalBondCharges g ++ personalPensionDistributionCharges g ++ lotteryCharges g ++ housingRentRateCharges g ++ nonHomeRentalTaxDedCharges g }
+      ++ ordinaryInterestCharges companyInterest g ++ ordinaryInterestCharges individualInterest g ++ institutionalLoanCharges g ++ nationalBondCharges g ++ personalPensionDistributionCharges g ++ lotteryCharges g ++ housingRentRateCharges g }
 
 /-- IITLaw arts2(8),3(3),6(5): “财产转让所得”, “税率为百分之二十”,
 “减除财产原值和合理费用后的余额”. National ordinary home-transfer charge, both2025/2026.
