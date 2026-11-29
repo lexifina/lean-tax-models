@@ -31,8 +31,15 @@ Source: Codul fiscal (Legea 227/2015), text via copy of 2025-05-02.
 namespace RoGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
+/-- OWN3 2026-11-29. Codul fiscal art. 31 (legislatie.just.ro 171282, captured 2025-05-02; as amended by OUG 115/2023 from
+01-01-2024): (1) «Pierderile fiscale anuale ... începând cu anul 2024 ... se recuperează din profiturile impozabile realizate, în
+limita a 70% inclusiv, în următorii 5 ani consecutivi»; (7) losses of the years before 2024 «se recuperează din profiturile
+impozabile realizate începând cu anul 2024, în limita a 70% din profiturile impozabile respective»; (8) «pentru aplicarea limitei
+de 70%, aceste pierderi se cumulează». So `lossesForward` offsets at most 70 % of the taxable profit, whatever the loss year.
+The 5- and 7-year windows need the loss years, which the line does not carry. The 2026 key uses this family; its 2026 text
+was not read (carried from the 2025 text). -/
 def cit : CorpRegime :=
-  { name := "Impozit pe profit",   sched := Schedule.flat 1600 }
+  { name := "Impozit pe profit",   sched := Schedule.flat 1600, lossFull := 0, lossExcessBp := 7000 }
 
 def citStatute : String := "Codul fiscal (Legea nr. 227/2015) art. 17 (16 %)"
 
