@@ -35,7 +35,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["NE 2026: kernel 2.10.0 dated model; family statuses in NeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => NeGlobal.isbIndividualNotes g ++ droppedNotes args g }
 
 def model : GlobalModel := NeGlobal.model.forYear plan
 
