@@ -22,7 +22,8 @@ def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "min
   "employerPlanContributions"]
 
 def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j =>
-  Compare.Extra.hasAny j keys || Compare.Extra.employerPlanCorrectionInTrust (Compare.Extra.parseAdultX j)
+  let x := Compare.Extra.parseAdultX j
+  Compare.Extra.hasAny j keys || Compare.Extra.employerPlanCorrectionInTrust x || x.employerPlanVestedNonexempt
 
 -- IRC 3111(a)-(b),3121(a),(a)(5)(A),(b)(8)(A),402(b)(1),83(a):
 -- plan qualification failure alone does not establish taxable vested pay.
@@ -41,6 +42,7 @@ def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
     - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x) else
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
     + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law
+    + Compare.Extra.nonexemptEmployerPlan (Compare.Extra.yp year) a.wages a.selfEmployment x
 
 -- Level: Federal (social) | Years in force: 2025 and 2026
 -- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapB-sec3111.htm, sha256=0c9979c8f3b95c9b642eac2dbebffce687aed3634e9bbef03ff49a059fb50757):

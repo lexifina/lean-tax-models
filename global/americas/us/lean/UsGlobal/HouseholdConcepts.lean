@@ -512,7 +512,7 @@ def rules25 : List Rule := [
     statute := "26 U.S.C. §§ 402 (a), 408 (d) (1) (distributions are income when received), § 72 (t) (additional tax before age 59 1/2)",
     taxable := fun a _ => num a "retirementLumpSum", acts := [.alias "iraDistributions"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a defined contribution plan",
-    statute := "26 U.S.C. §§402(a),(b)(1),83(a),3121(a),(a)(5),(v)(2)(A),415(c)(1)(B): employer funding is copied as a plan-allocation fact;actual distribution/nonexempt taxable vesting and current remuneration require separate facts;the compensation-limit finding creates no wage inclusion",
+    statute := "26 U.S.C. §§ 402(a), (b)(1), 83(a), 3121(a), (a)(5)(A), 415(c)(1)(A)-(B): employer funding is copied as a plan-allocation fact; when employerPlanVestedNonexempt is true and not corrected in trust, excess above the § 415(c) limit is included in income and FICA wages under §§ 402(b)(1), 83(a), 3121(a); otherwise no wage inclusion is inferred without separate distribution/vesting facts",
     -- IRS Rev.Proc.2021-30 section6.06(2): "placed in a separate account ... not allocated ... any participant".
     -- The flag declares an eligible completed pure-employer correction, with no employee-source distribution.
     taxable := fun a _ => if flag a "employerPlanExcessCorrectedInTrust"
