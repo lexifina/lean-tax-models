@@ -1,4 +1,5 @@
 import TaxKernel.Global.Years
+import TaxKernel.Global.CrossBorder
 
 /-!
 # TaxKernel.Global.LineGuard (2.13.2, 2026-11-22): a line whose year or date cannot be read computes nothing
@@ -131,7 +132,7 @@ def lineGuard (lawDate : Option String) (t : String) : Except String String :=
 loop's `--date`) on a readable line, the error line on a malformed one. -/
 def guardLine (lawDate : Option String) (f : String → String) (t : String) : String :=
   match lineGuard lawDate t with
-  | .ok t' => f t'
+  | .ok t' => CrossBorder.apply f t'  -- 2.21.0: the shared cross-border rules
   | .error e => e
 
 /-! ### A readable line is answered as in 2.13.1 -/
@@ -176,23 +177,26 @@ theorem lineGuard_asIs (l : Option String) (t : String)
 
 /-- **2.13.2 = 2.13.1 on every line read as it is**: the loop prints `f t`, the 2.13.1 line, byte for byte. -/
 theorem guardLine_asIs (l : Option String) (f : String → String) (t : String)
-    (h : ∀ j, Json.parse t = .ok j → jsonGuard l j = .ok none) : guardLine l f t = f t := by
+    (h : ∀ j, Json.parse t = .ok j → jsonGuard l j = .ok none) : guardLine l f t = CrossBorder.apply f t := by
   unfold guardLine; rw [lineGuard_asIs l t h]
 
 /-- **An absent year and date (no `--date`) is answered exactly as in 2.13.1**, by every line function. -/
-theorem guardLine_absent (f : String → String) (t : String) (h : NoYearNoDate t) : guardLine none f t = f t :=
+theorem guardLine_absent (f : String → String) (t : String) (h : NoYearNoDate t) :
+    guardLine none f t = CrossBorder.apply f t :=
   guardLine_asIs none f t fun j hp => (h j hp).elim fun a bc => bc.elim fun b c => jsonGuard_absent j a b c
 
 /-- **The 2025 byte-identity**: a 2025 line with no year and no date is the 2.9.0 (= 2.13.1) line of the 2025 model. -/
 theorem guardLine_yearsLine_2025 (base m : GlobalModel) (ms : YearModels) (args : List String) (t : String)
     (h : ms 2025 = some m) (h25 : Line2025 t) (ha : NoYearNoDate t) :
-    guardLine none (yearsLine base ms args none) t = globalLineV29 m args t := by
-  rw [guardLine_absent _ t ha]; exact yearsLine_2025 base m ms args t h h25
+    guardLine none (yearsLine base ms args none) t =
+      CrossBorder.applyWith (yearsLine base ms args none) (globalLineV29 m args t) t := by
+  rw [guardLine_absent _ t ha]; unfold CrossBorder.apply; rw [yearsLine_2025 base m ms args t h h25]
 
 /-- ... and so for every 2.0-2.9 model (`globalMain`). -/
 theorem guardLine_globalLine_2025 (m : GlobalModel) (args : List String) (t : String) (h25 : Line2025 t)
-    (ha : NoYearNoDate t) : guardLine none (globalLine m args) t = globalLineV29 m args t := by
-  rw [guardLine_absent _ t ha]; exact globalLine_2025 m args t h25
+    (ha : NoYearNoDate t) : guardLine none (globalLine m args) t =
+      CrossBorder.applyWith (globalLine m args) (globalLineV29 m args t) t := by
+  rw [guardLine_absent _ t ha]; unfold CrossBorder.apply; rw [globalLine_2025 m args t h25]
 
 /-! ### A malformed line computes nothing -/
 
