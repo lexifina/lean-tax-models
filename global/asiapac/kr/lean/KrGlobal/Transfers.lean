@@ -82,6 +82,16 @@ def cashGiftCharges25 (g : CanonGlobal) : List Charge :=
     (fun _ => cashGiftTax25 t raw) (event := "gift 1")
     (statute := s!"상증법 dated{g.year} arts53/55/56/26/57/68/69; stated complete resident cash-gift facts")
 
+/-- OWN3 2026-11-29. The categories of 상증법 제53조: 1호 배우자 (6억원), 2호 직계존속 (the donee is the donor's child or
+grandchild: 5천만원, 미성년자 2천만원), 3호 직계비속 (the donee is the donor's parent: 5천만원), 4호 4촌 이내의 혈족·3촌 이내의
+인척 (1천만원); 0: no deduction. -/
+def giftCat53 : Relation → Nat
+  | .spouse => 1
+  | .child | .grandchild => 2
+  | .parent => 3
+  | .unrelated | .charity => 0
+  | _ => 4
+
 /-- Ordinary gifts: Act20777 (2025) and Act21065 (2026), arts53(2),55(2).
 "미성년자가 직계존속으로부터 증여를 받은 경우에는 2천만원";
 "과세표준이 50만원 미만이면 증여세를 부과하지 아니한다".
@@ -108,6 +118,15 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
       t.recipientAge < 19 && !marriedAdult && !boolField raw "giftRecipientMarried" &&
       strField raw "giftRecipientMinorStatus" != "adult"
     let it := if minor then { gift with extraAllowance := fun _ => -30000000 } else gift
+    -- OWN3 2026-11-29: 상속세 및 증여세법 제53조 (version in force 2026-01-02, same text since 2025. 3. 14.):
+    -- 「그 증여세 과세가액에서 공제받을 금액과 수증자가 그 증여를 받기 전 10년 이내에 공제받은 금액 … 을 합한 금액이 다음 각 호의
+    -- 구분에 따른 금액을 초과하는 경우에는 그 초과하는 부분은 공제하지 아니한다」: one cap per donee and category, so the gifts
+    -- earlier in this line to the same person in the same category use it up first, whoever the donor is (both keys).
+    let cat := giftCat53 t.relation
+    let cap := (it.classFor t).allowance + it.extraAllowance t
+    let earlier := (ts.take i).filter (fun e => e.person == t.person && giftCat53 e.relation == cat)
+    let used := if cat == 0 then 0 else earlier.foldl (fun u e => u + min (max 0 (cap - u)) (max 0 e.statutoryValue)) 0
+    let it := if used == 0 then it else { it with extraAllowance := fun x => it.extraAllowance x - used }
     -- Act47(2), BOTH2025/2026: "해당 증여일 전 10년 이내 ... 1천만원 이상".
     -- Kernel y < lookbackYears: 11 includes supplied tenth-year gifts.
     -- Extend only ordinary classes with qualifying same-donor prior value; retain historical deduction calculation.
