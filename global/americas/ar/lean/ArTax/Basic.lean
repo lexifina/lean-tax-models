@@ -140,6 +140,45 @@ def wageContribWithPartner (wages excludedSipaWages : Int) (w5 : Bool) : Int :=
   let other := pos (wages - min (pos wages) (pos excludedSipaWages))
   divR .halfUp ((contribRate - 1100) * base wages + 1100 * base other) (12 * BP)
 
+/- National level, 2025 and 2026: Ley 24.018 arts. 8 and 31, substituted by
+Ley 27.546 arts. 1 and 6 (enacted text 2020, Senate PDF pp. 1, 4):
+https://www.senado.gob.ar/parlamentario/parlamentaria/73706/LEY%20%20%28Texto%20Sancionado%29%20-%20Ley%20Nro.%2027546/descargarPdfParla
+Held
+SHA256 8733073a53da08a4b19c81d478189e8fbf511724343162a08215adf96d3ee4c9.
+Art. 8: "comprende exclusivamente a los magistrados y funcionarios del Poder Judicial de
+la Nación y del Ministerio Público de la Nación que desempeñen los cargos comprendidos
+en el Anexo I". Art. 31: "incrementada en siete (7) puntos porcentuales, sobre la
+remuneración total percibida en el desempeño de sus funciones".
+Ley 24.241 art. 2 ("mayores de dieciocho (18) años de edad") and art. 11 ("once por ciento
+(11 %)" personal pension): https://www.argentina.gob.ar/normativa/nacional/ley-24241-639/actualizacion
+Held
+SHA256 a7273aa5b4ddcdc6619cf475bf1de7b6109187e017a086491f8801c884f2a455.
+Combined personal pension rate: 11% + 7% = 18% (non-indexed) on uncapped judicial remuneration.
+Conditions: age >= 18 (modelled); national Annex I coverage (default true when judicialSalary > 0,
+opt-out via arLaw24018=false for provincial or non-Annex-I posts); additional vs wage-subset pay
+(arJudicialSalaryAdditional overrides; when omitted, subset if judgeAppointedYear is supplied and
+judicialSalary <= wages, otherwise additional). PIT interaction and health regimes are separate. -/
+def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
+  let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let a := rawAdults.getD i Lean.Json.null
+  let ad := c.adults.getD i default
+  let rawSal := pos ((a.getObjValAs? Int "judicialSalary").toOption.getD 0)
+  if ad.age < 18 || rawSal == 0 ||
+      !(a.getObjValAs? Bool "arLaw24018").toOption.getD true then 0 else
+  let additional : Bool := match a.getObjValAs? Bool "arJudicialSalaryAdditional" with
+    | .ok b => b
+    | .error _ => !((a.getObjVal? "judgeAppointedYear").isOk && rawSal <= pos ad.wages)
+  if additional then
+    divR .halfUp (1800 * rawSal * 100) BP
+  else
+    let salary := min rawSal (pos ad.wages)
+    let partnerPay := excludedPartnerWages c i
+    let ordBase := fun wages =>
+      let rem := pos (wages - partnerPay)
+      if w5 then sipaBaseTwelfths (rem * 100) else 12 * rem * 100
+    let replaced := 1100 * (ordBase (pos ad.wages) - ordBase (pos ad.wages - salary))
+    divR .halfUp (1800 * salary * 1200 - replaced) (12 * BP)
+
 def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false)
     (excludedSipaWages : Int := 0) : Int × Int × Int :=
   let w := wages * 100
