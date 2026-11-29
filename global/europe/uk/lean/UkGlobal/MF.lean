@@ -129,6 +129,22 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
+/-- OWN3 2026-11-29. ITTOIA 2005 s. 579 (1) (legislation.gov.uk, revised text): «Income tax is charged on royalties and other
+income from intellectual property.» It is not savings income (ITA 2007 s. 18 (3) lists only ITTOIA Part 4 Chapters 2, 7, 8 and
+ITA Part 12 Chapter 2) nor dividend income, so it is charged at the non-savings rates; it is neither employment income nor
+trading profit, so it bears no Class 1 or Class 4 contributions. The 1.x model has no head for it: each `royalty` record is added to
+its person's `pension` (a person outside `adults` to the first adult), the 1.x non-savings head that bears no contributions, so it
+is charged once, inside the 1.x income tax (both year keys: `withMF` wraps every key). -/
+def foldRoyalties (g : CanonGlobal) (c : Canon) : Canon :=
+  let recs := g.incomes.filter (·.kind == .royalty)
+  let rawAdults := (arrField c.raw "adults").toList
+  if recs.isEmpty || c.adults.isEmpty || rawAdults.length != c.adults.length then c else
+  let n := c.adults.length
+  let amt := fun (i : Nat) => isum ((recs.filter (fun r => (if r.person < n then r.person else 0) == i)).map (·.amount))
+  { c with adults := c.adults.zipIdx.map (fun (a, i) => { a with pension := a.pension + amt i }),
+           raw := c.raw.setObjVal! "adults"
+             (Json.arr (rawAdults.zipIdx.map (fun (j, i) => j.setObjVal! "pension" (toJson (intField j "pension" + amt i)))).toArray) }
+
 /-- ITA 2007 s. 18 and ITTOIA 2005 ss. 369–370: the capital-income family charges itemized interest once.
 Later income and gains use the household including that interest, without adding that charge to baseline PIT. -/
 def itemizedInterest (g : CanonGlobal) : Bool :=
@@ -148,7 +164,7 @@ def withInterestContext (f : Family) : Family :=
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
-    route := fun g => foldRecords (if itemizedInterest g then [.dividend, .rent] else [.interest, .dividend, .rent]) g (m.route g),
+    route := fun g => foldRoyalties g (foldRecords (if itemizedInterest g then [.dividend, .rent] else [.interest, .dividend, .rent]) g (m.route g)),
     families := (m.families.map (wrapCit m)).map withInterestContext ++ [family m] }
 
 -- base: UkGlobal.Cover.dated
