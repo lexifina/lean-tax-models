@@ -24,7 +24,9 @@ namespace UkGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Value added tax", standard := 2000, reduced := 500, threshold := 90000,
+  { deMinimisShareBp := 5000,  -- VAT Regulations 1995 reg. 106 (1) (ii): "does not exceed one half of all his input tax" (OWN1, 2026-11-29)
+    deMinimis := 7500,  -- VAT Regulations 1995 reg. 106 (1): relevant input tax "(i) does not amount to more than £625 per month on average, and (ii) does not exceed one half of all his input tax for the period concerned, all such input tax in that period shall be treated as attributable to taxable supplies" (12 x 625 pounds a year) (OWN1, 2026-11-29)
+    name := "Value added tax", standard := 2000, reduced := 500, threshold := 90000,
     classOf := fun gd => match gd with
       | .electricity | .gas => .reduced
       | .food | .water | .books | .newspapers | .transport | .medicines => .zero
