@@ -81,7 +81,13 @@ def acquisitionCharges (g : CanonGlobal) : List Charge :=
       categoryCCashGift.charges [{ t with assessed := -1 }] "Ν. 5219/2025 arts. 78(1), 98(2): Category C monetary gift, 40% of the amount received"
     else if t.kind == .gift && (t.relation == .sibling || t.relation == .nieceNephew) && transferIsCash g i then
       categoryBCashGift.charges [{ t with assessed := -1 }] "Ν.5219/2025 arts.78(1),98(2): Category B monetary gift, 20% of the amount received"
-    else if t.kind == .gift && x.assetKind == some .home && p6grKlirClass t.relation == 0 then
+    -- OWN2 2026-11-29: ν. 5219/2025 art. 98 (1) (ΦΕΚ Α' 130/18.07.2025, held in LH13/law/GR/kfp5219.txt): «Ειδικά η γονική παροχή ή η δωρεά
+    -- προς τα πρόσωπα που υπάγονται στην Α’ κατηγορία της παρ. 1 του άρθρου 78 οποιουδήποτε περιουσιακού στοιχείου, καθώς και η γονική
+    -- παροχή ή η δωρεά χρηματικών ποσών προς τα ως άνω πρόσωπα, η οποία διενεργείται με μεταφορά χρημάτων μέσω χρηματοπιστωτικών ιδρυμάτων,
+    -- υπόκεινται σε φόρο, ο οποίος υπολογίζεται με συντελεστή δέκα τοις εκατό (10%), μετά την αφαίρεση εφάπαξ αφορολογήτου ποσού
+    -- οκτακοσίων χιλιάδων (800.000) ευρώ». Any asset given to a Category A person, not only a home; deposits pass through a bank. A gift
+    -- stated as `cash` keeps its former treatment (whether it went through a bank is not in the input; art. 98 (2) otherwise). 2025 and 2026.
+    else if t.kind == .gift && p6grKlirClass t.relation == 0 && !transferIsCash g i then
       groupAHomeGift.charges [t] "Law5219/2025Arts78(1),98(1); categoryAordinarypropertygift10%above800000EUR; no priorgift or additional relief applied; https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2025/20250100130.pdf"
     else
       p6grKlir.charges [t] "Law2961/2001 historical inheritance classes; other gift-property and lifetime facts remain incomplete"
@@ -98,7 +104,7 @@ def absent : List Absent :=
 def notes : List String := ["GR 4300 Φόρος κληρονομιών και δωρεών: PwC Worldwide Tax Summaries, Greece, Individual - Other taxes, last reviewed 4 March 2025 (copy of 2025-06-17)", "GR 4200: cited absence withdrawn (OECD Revenue Statistics book revenue under 4200)"]
 
 def transferUnsupported (g : CanonGlobal) : List String :=
-  (if (transfersX g).any (fun tx => tx.1.kind == .gift && tx.1.relation == .child && tx.2.assetKind != some .home) then ["4300 parental grant (γονική παροχή, parent to child): EUR 800 000 tax-free with the category A' rates above it; the scale above the 800 000 is not stated clearly enough to compute, so a gift to a child is charged 0 here (incomplete)"] else [])
+  (if ((transfersX g).zipIdx).any (fun (tx, i) => tx.1.kind == .gift && tx.1.relation == .child && transferIsCash g i) then ["4300 parental grant (γονική παροχή, parent to child): EUR 800 000 tax-free with the category A' rates above it; the scale above the 800 000 is not stated clearly enough to compute, so a gift to a child is charged 0 here (incomplete)"] else [])
   ++ (if g.transfers.any (fun t => t.relation == .charity) then ["4300 ν. 5219/2025 arts. 75(3), 79(4): 'charity' lacks art. 75(3) qualification for the 0.5 % autonomous rate: not charged"] else [])
   ++ (if g.transfers.any (fun t => t.relation == .otherRelative) then ["4300 ν. 2961/2001 art. 29 par. 1(β): 'otherRelative' modelled as Category Β' (allowance EUR 30,000; rates 5/10/20 %); actual degree (Category Β' vs Γ') is not in the input"] else [])
   ++ (if !g.transfers.isEmpty then ["4300 earlier gifts and parental grants from the same person, which the act adds to the later acquisition, are not looked back on; real estate at its objective value is not in the input (the value given stands in); disability reliefs not applied"] else [])
