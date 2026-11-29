@@ -265,12 +265,25 @@ year acquired (`acquiredYear`) are counted from it to the disposal's `date` (els
 year), and the rules keyed to the acquisition date apply. A line without the key is returned unchanged. -/
 def acqAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
   let ra := (arrField g.raw "disposals").toList
-  if !(ra.any fun r => (optStr r ["acquisitionDate"]).isSome) then g else
+  -- Kernel contract 2.0+ (API.md, "disposals"[i]): `acquired` ("YYYY-MM-DD": the acquisition date) is read as
+  -- `acquisitionDate`. EStG § 23 Abs. 1 S. 1 Nr. 2 (BMF-Schreiben 6.3.2025, Rn. 53): a private sale «wenn der Zeitraum
+  -- zwischen der Anschaffung und der Veräußerung nicht mehr als ein Jahr beträgt» (Nr. 1: zehn Jahre for land).
+  -- Only `acquiredYear` (no date, no heldMonths): the period held is more than 12 × (sale year − year acquired − 1)
+  -- months, and heldMonths takes that plus one, so a rule "at most 12 n months" is decided only where the year alone
+  -- settles it (OWN5, 29 Nov 2026, inbox DE_20261129T0516Z_lh26_0).
+  let acqOf (r : Json) : Option String := optStr r ["acquisitionDate"] <|> optStr r ["acquired"]
+  let yearOnly (r : Json) : Bool := (acqOf r).isNone && (optInt r ["heldMonths"]).isNone && (optInt r ["acquiredYear"]).isSome
+  if !(ra.any fun r => (acqOf r).isSome || yearOnly r) then g else
   let year : Int := (optInt g.raw ["year"]).getD ((optInt g.household.raw ["year"]).getD 2025)
   let lineDate := (optStr g.raw ["date"]).getD s!"{year}-07-01"
   let one (d : Disposal) (r : Json) : Disposal × Json :=
-    match optStr r ["acquisitionDate"] with
-    | none => (d, r)
+    match acqOf r with
+    | none =>
+      if yearOnly r then
+        let ay : Int := (optInt r ["acquiredYear"]).getD 0
+        let saleYear : Int := ((((optStr r ["date"]).getD lineDate).take 4).toString.toInt?).getD year
+        ({ d with heldMonths := (max 0 (12 * (saleYear - ay - 1) + 1)).toNat }, r)
+      else (d, r)
     | some a =>
       let sold := (optStr r ["date"]).getD lineDate
       let hm := if (optInt r ["heldMonths"]).isSome then d.heldMonths else monthsBetween a sold
