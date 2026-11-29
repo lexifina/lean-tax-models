@@ -94,7 +94,9 @@ def personSocial (nat lawYear : String) (a : Adult) (privateDue : Option Int) : 
 
 def out (c : Canon) : Out :=
   let nat := nationality c
-  let lawYear := (c.str? "aePensionLaw").getD "2023"
+  -- FDL 57/2023 arts. 2(2)(a), 20(5): one insured, one law. Without aePensionLaw the employee share follows a supplied
+  -- gpssaScheme ("7" = FL 7/1999), the classification the employer share (AeGlobal.gpssaScheme) reads (OWN5, 29 Nov 2026).
+  let lawYear := (c.str? "aePensionLaw").getD (if c.str? "gpssaScheme" == some "7" then "1999" else "2023")
   let adultsRaw := arrField c.raw "adults"
   let profiles := c.adults.zipIdx.map fun (adult, index) =>
     (adult, if c.str? "emirate" == some "abudhabi" then none
