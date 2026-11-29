@@ -29,6 +29,13 @@ def absentOrFalse (j : Lean.Json) (k : String) : Bool :=
   | .ok (.bool false) => true
   | _ => false
 
+def absentOrAllowed (j : Lean.Json) (k : String) (allowed : List String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | .ok (.str s) => allowed.contains s
+  | _ => false
+
+/-- Absent or explicitly true boolean fact. -/
 def absentOrTrue (j : Lean.Json) (k : String) : Bool :=
   match j.getObjVal? k with
   | .error _ => true
@@ -165,12 +172,6 @@ def dividendUnsupported (g : CanonGlobal) : List String :=
   | some why => [s!"1100 household dividends: {why}; personal-income liability not computed; zero is not an exemption"]
   | none =>
     ["1100 household dividends: separate global charge applies Ley 113 art.26(2) (DL 93/2024) scale assuming domestic MIPYME/company payer, omitted social-security deduction, withholding and early-payment relief are zero; legacy PIT line excludes this income"]
-
-def absentOrAllowed (j : Lean.Json) (k : String) (allowed : List String) : Bool :=
-  match j.getObjVal? k with
-  | .error _ => true
-  | .ok (.str s) => allowed.contains s
-  | _ => false
 
 /-- Ley 113 art.18(i): aggregate personal interest from a Cuban bank savings account. -/
 def householdSavingsInterest (c : Canon) : Bool :=
@@ -683,7 +684,6 @@ def selfUnsupported (g : CanonGlobal) : List String :=
   | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"] ++
     (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
 
-/-- Absent or explicitly true boolean fact. -/
 /-- Ley113 arts.17(f),19,20,21,22,26(1),41,42,48: ordinary sale of rights or shares.
 Unrelated negative trade or rental results are not deductible costs of disposing of rights. -/
 def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
