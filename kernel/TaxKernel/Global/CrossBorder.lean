@@ -51,6 +51,10 @@ optional `company.dividendsReceivedState` outside the rule's area turns the rule
   subsidiary held at least 10 %, both seated in the UEMOA and liable to IS, kept two years in registered form, is
   deducted less a 5 % share of costs: 95 % exempt. Its last paragraph (non-eligible participations taxed on "au moins
   40 %") is not modelled.
+* 2.21.2: with no `dividendsReceivedState`, the dividends the line books as
+  `company.foreignDividendsReceived` (dividends from a company abroad) are left out of the exempt share: every
+  listed rule needs the subsidiary seated in its area, and a company abroad is not shown to be. Found by gate.py on CM
+  (a US subsidiary was exempted on top of the model's own answer).
 -/
 
 namespace TaxKernel.Global.CrossBorder
@@ -254,15 +258,18 @@ def partLine (on : Bool) (t out : String) : Option (String × String) :=
     | none => none
     | some r =>
       let co := match ij.getObjVal? "company" with | .ok c => c | .error _ => Json.null
-      let d := jInt co "dividendsReceived"
+      let d0 := jInt co "dividendsReceived"
       let st := jStr co "dividendsReceivedState"
+      let fd := jInt co "foreignDividendsReceived"
+      -- 2.21.2: with no state given, only the dividends not booked as from a company abroad
+      let d := if st != "" then d0 else d0 - (if fd > 0 then fd else 0)
       if jStr ij "entity" != "company" || !jBool ij "resident" true || d ≤ 0 ||
           !decide (r.minStakeBp ≤ jInt co "participationBp") || lineYear ij < r.fromYear ||
           (st != "" && !r.area.isEmpty && !r.area.contains st) then none else
       let e := d * r.exemptBp / 10000
       let co' := setInt co "exemptIncome" (jInt co "exemptIncome" + e)
       some ((ij.setObjVal! "company" co').compress,
-        s!"{kernelVersionXB} shared rule: {e} of dividendsReceived {d} treated as exempt income: {r.statute}")
+        s!"{kernelVersionXB} shared rule: {e} of dividendsReceived {d0} treated as exempt income: {r.statute}")
   | _, _ => none
 
 /-- Add `note` to the answer's `notes` (the answer unchanged when it has none). -/
