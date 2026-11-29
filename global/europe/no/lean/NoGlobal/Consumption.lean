@@ -14,7 +14,8 @@ namespace NoGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Merverdiavgift", standard := 2500, reduced := 1500, reduced2 := 1200, threshold := 50000,
+  { proRataFullFromBp := 9500,  -- merverdiavgiftsloven § 8-2 (4): "er det full fradragsrett dersom den delen av en virksomhets omsetning som er unntatt fra loven, normalt ikke overstiger fem prosent av virksomhetens samlede omsetning" (OWN1, 2026-11-29)
+    name := "Merverdiavgift", standard := 2500, reduced := 1500, reduced2 := 1200, threshold := 50000,
     classOf := fun gd => match gd with
       | .health | .education | .financial | .insurance | .rent => .exempt
       | .food | .nonAlcoholic => .reduced

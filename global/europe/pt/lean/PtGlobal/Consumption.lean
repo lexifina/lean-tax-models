@@ -31,7 +31,8 @@ namespace PtGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Imposto sobre o valor acrescentado", standard := 2300, reduced := 1300, superReduced := 600, threshold := 0,
+  { proRataStepBp := 100,  -- CIVA art. 23.º n.º 8: "Para determinação da percentagem de dedução, o quociente da fracção é arredondado para a centésima imediatamente superior." (OWN1, 2026-11-29)
+    name := "Imposto sobre o valor acrescentado", standard := 2300, reduced := 1300, superReduced := 600, threshold := 0,
     classOf := fun gd => match gd with
       | .food | .water | .books | .newspapers | .medicines | .hotels | .transport => .superReduced
       | .restaurants => .reduced

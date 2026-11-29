@@ -37,7 +37,8 @@ namespace SkGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Daň z pridanej hodnoty", standard := 2300, reduced := 1900, superReduced := 500, threshold := 50000,
+  { proRataStepBp := 100,  -- zákon 222/2004 Z. z. § 50 (1): "koeficientu vypočítaného podľa odseku 2 a zaokrúhleného na dve desatinné miesta nahor" (two decimals of the coefficient up = whole percent up) (OWN1, 2026-11-29)
+    name := "Daň z pridanej hodnoty", standard := 2300, reduced := 1900, superReduced := 500, threshold := 50000,
     classOf := fun gd => match gd with
       | .medicines | .hotels => .superReduced
       | .electricity => .reduced
