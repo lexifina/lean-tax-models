@@ -266,11 +266,27 @@ structure Spend where
   abvBp : Int := 0
   deriving Repr, Inhabited
 
+/-- What a purchase is used for, for the deduction of its input VAT (2.22.0; EU VAT Directive 2006/112/EC arts 168
+and 173 (1), CZ zákon 235/2004 Sb. § 72 (8) and § 76 (1), UK VATA 1994 s. 26): `taxable` wholly for supplies that give
+a right of deduction (taxable, zero-rated, exported), `exempt` wholly for supplies without it, `mixed` for both. The
+input's `"use"`: `"taxable"`, `"exempt"`; anything else or none is `mixed`, apportioned by the pro rata, which was every
+input's treatment before 2.22.0. Sales ignore it. -/
+inductive InputUse where
+  | mixed | taxable | exempt
+  deriving Repr, DecidableEq, Inhabited
+
+def InputUse.ofString : String → InputUse
+  | "taxable" => .taxable
+  | "exempt" => .exempt
+  | _ => .mixed
+
 /-- A supply made or bought by a business, **net of VAT**. -/
 structure Supply where
   good : Good
   net : Int
   exported : Bool := false
+  /-- inputs only (2.22.0): what the purchase is used for (the line's `"use"`) -/
+  inputUse : InputUse := .mixed
   deriving Repr, Inhabited
 
 /-- A payment by the company to a non-resident (withholding at source). -/
@@ -401,7 +417,8 @@ def parseSpend (j : Json) : Spend :=
     abvBp := intField j "abvBp" }
 
 def parseSupply (j : Json) : Supply :=
-  { good := Good.ofString (strField j "good"), net := intField j "net", exported := boolField j "export" }
+  { good := Good.ofString (strField j "good"), net := intField j "net", exported := boolField j "export",
+    inputUse := InputUse.ofString (strField j "use") }
 
 def parsePayment (j : Json) : Payment :=
   { kind := IncomeKind.ofString (strField j "kind"), amount := intField j "amount",

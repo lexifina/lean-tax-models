@@ -387,7 +387,7 @@ partial def headingsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (headingsLine base ms ps hs args lawDate) t)  -- 2.13.2: LineGuard
+    o.putStrLn (guardLine lawDate (headingsLine base ms ps hs args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
   headingsLoop base ms ps hs args lawDate h o
 
 /-- `periodsRun` with heading periods; `--years` also prints them. -/

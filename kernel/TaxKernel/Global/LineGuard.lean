@@ -111,6 +111,40 @@ def jsonGuard (lawDate : Option String) (j : Json) : Except String (Option Json)
               | some y => j1.setObjVal! "household" ((householdOf j).setObjVal! "year" (toJson y))
               | none => j1))
 
+/-- 2.22.0, the off switch of input VAT attribution: every company input of the line read as `"mixed"` (the rule before
+2.22.0). A line that is not a JSON object with a `"company"` object holding an `"inputs"` array comes back as it is. -/
+def mixInputs (t : String) : String :=
+  match Json.parse t with
+  | .error _ => t
+  | .ok j =>
+    match j.getObjVal? "company" with
+    | .ok c =>
+      match c.getObjVal? "inputs" with
+      | .ok (.arr xs) =>
+        let ys := xs.map fun x => match x with
+          | .obj _ => x.setObjVal! "use" (Json.str "mixed")
+          | _ => x
+        (j.setObjVal! "company" (c.setObjVal! "inputs" (Json.arr ys))).compress
+      | _ => t
+    | _ => t
+
+/-- 2.22.0: the switch is off when `VAT_INPUT_USE` is `0` or `off`, or the file
+exists. -/
+def inputUseOff : IO Bool := do
+  match ← IO.getEnv "VAT_INPUT_USE" with
+  | some v => if v == "0" || v == "off" then return true
+  | none => pure ()
+  match ← IO.getEnv "HOME" with
+  | some h => System.FilePath.pathExists (System.FilePath.mk h / "cmp20/global/household/TOOLING/VAT_INPUT_USE_OFF")
+  | none => return false
+
+/-- 2.22.0: the line every `--global` loop hands on. A line with no `"use"` key is the same string, whatever the switch;
+with the switch off, a line with one has every company input read as `"mixed"` (`mixInputs`). -/
+def inputUseLine (t : String) : IO String := do
+  if (t.splitOn "\"use\"").length ≤ 1 then return t
+  if (← inputUseOff) then return mixInputs t
+  return t
+
 /-- The id of a line as the 2.0 error lines give it. -/
 def lineId (j : Json) : String :=
   match j.getObjVal? "id" with

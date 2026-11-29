@@ -34,7 +34,7 @@ partial def globalLoop (m : GlobalModel) (args : List String) (h o : IO.FS.Strea
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine none (globalLine m args) t)  -- 2.13.2: LineGuard
+    o.putStrLn (guardLine none (globalLine m args) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
   globalLoop m args h o
 
 partial def yearsLoop (base : GlobalModel) (ms : YearModels) (args : List String) (lawDate : Option String)
@@ -43,7 +43,7 @@ partial def yearsLoop (base : GlobalModel) (ms : YearModels) (args : List String
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (yearsLine base ms args lawDate) t)  -- 2.13.2: LineGuard
+    o.putStrLn (guardLine lawDate (yearsLine base ms args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
   yearsLoop base ms args lawDate h o
 
 /-- `--date D` / `--date=D`: the date, and the options without it. -/

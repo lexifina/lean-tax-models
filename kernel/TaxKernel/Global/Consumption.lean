@@ -15,6 +15,22 @@ Directive art. 173-174), nothing due at or below the registration/small-business
     net VAT = 0                                         if turnover ≤ threshold
             = Σ output − Σ input × pro-rata             otherwise          (negative: a refund)
 
+**Input VAT by use (2.22.0).** The sum above is the rule for inputs used for both kinds of supply. An input tagged
+`"use": "taxable"` (used wholly for supplies with a right of deduction) is deducted in full, one tagged `"exempt"`
+(wholly for exempt supplies) not at all, and a `"mixed"` or untagged input by the pro rata (EU VAT Directive arts 168,
+173 (1); CZ zákon 235/2004 Sb. § 72 (8), § 75 (1), § 76 (1)-(2); UK VATA 1994 s. 26 (1)-(3)):
+
+    deductible = Σ input(taxable) + Σ input(mixed) × pro-rata
+
+Per model (defaults = the rule before 2.22.0): `attributeInputs := false` (one pro rata over every input, whatever its
+use), `proRataStepBp` (pro rata rounded up to a multiple: 100 = whole percent, Directive art. 175 (1), CZ § 76 (3), UK
+VAT Regulations 1995 reg. 101 (5) (a)), `proRataFullFromBp` (a pro rata at or above it counts as 100 %, CZ § 76 (5):
+9500), `deMinimis` / `deMinimisShareBp` (all input VAT deductible when the part not deductible is at most that annual
+amount and that share of all input VAT; UK reg. 106 (1): £625 a month on average and one half). `Vat.net_untagged`:
+with no input tagged and the defaults, `net` is `netPooled` (the rule before 2.22.0) on every company. Off switch
+(no rebuild): `VAT_INPUT_USE=0` (or `off`) or the makes
+every `--global` loop read every input as `"mixed"` (`LineGuard.inputUseLine`).
+
 **Excises.** Per good: a specific duty per unit (num/den money per canonical unit; or per unit of pure alcohol), an
 ad valorem share of the retail price, and a minimum per unit (EU cigarettes, Directive 2011/64/EU art. 7-8); the
 duty is the larger of (specific + ad valorem) and the minimum.
@@ -23,7 +39,8 @@ duty is the larger of (specific + ad valorem) and the minimum.
 under 2200 with bearer `employer`; payroll taxes on the employer's wage bill with a threshold (allowance or
 all-or-nothing) under 3000.
 
-Theorems: `embedded_le`, `embedded_nonneg`, `Vat.net_below_threshold`, `ExciseRate.duty_ge_min`,
+Theorems: `embedded_le`, `embedded_nonneg`, `Vat.net_below_threshold`, `Vat.net_untagged`, `Vat.usedFor_nil_of_mixed`,
+`Vat.usedFor_mixed_of_mixed`, `ExciseRate.duty_ge_min`,
 `ExciseRate.duty_ge_mixed`, `PayrollTax.ticks_nonneg`.
 -/
 
@@ -44,6 +61,18 @@ structure Vat where
   /-- turnover at or below which a business is not liable (0: none) -/
   threshold : Int := 0
   round : Rule := {}
+  /-- 2.22.0: input VAT attributed by `Supply.inputUse` (Directive arts 168, 173 (1)); `false`: one pro rata over every
+  input, whatever its use (the rule before 2.22.0) -/
+  attributeInputs : Bool := true
+  /-- 2.22.0: the pro rata rounded up to a multiple of this many bp (100: the next whole percent, Directive art. 175 (1),
+  CZ § 76 (3), UK reg. 101 (5) (a)); 1 or less: to the bp (before 2.22.0) -/
+  proRataStepBp : Int := 1
+  /-- 2.22.0: a pro rata at or above this (bp) counts as 100 % (CZ § 76 (5): 9500); 0: none -/
+  proRataFullFromBp : Int := 0
+  /-- 2.22.0: de minimis, annual amount (Directive art. 173 (2) (e); UK reg. 106 (1): £625 a month): when the input VAT
+  not deductible is at most this and at most `deMinimisShareBp` of all input VAT, all of it is deductible; 0: none -/
+  deMinimis : Int := 0
+  deMinimisShareBp : Int := 5000
 
 namespace Vat
 def rate (v : Vat) : RateClass → Int
@@ -74,9 +103,37 @@ def proRataBp (v : Vat) (sales : List Supply) : Int :=
   let taxable := isum ((sales.filter fun s => s.exported || v.classOf s.good != .exempt).map (·.net))
   if total ≤ 0 then BP else divR .up (BP * taxable) total
 
-def net (v : Vat) (co : Company) : Int :=
+/-- 2.22.0: the inputs tagged with one use. -/
+def usedFor (u : InputUse) (xs : List Supply) : List Supply := xs.filter fun s => s.inputUse == u
+
+/-- 2.22.0: the pro rata of the law: `proRataBp` rounded up to a multiple of `proRataStepBp` (at most 100 %), and
+100 % from `proRataFullFromBp`. With the defaults it is `proRataBp`. -/
+def proRataLawBp (v : Vat) (sales : List Supply) : Int :=
+  let p := v.proRataBp sales
+  let s := if v.proRataStepBp ≤ 1 then p else min BP (v.proRataStepBp * divR .up p v.proRataStepBp)
+  if 0 < v.proRataFullFromBp && v.proRataFullFromBp ≤ s then BP else s
+
+/-- 2.22.0: input VAT deductible: inputs used wholly for taxable supplies in full, wholly for exempt supplies not at
+all, mixed (and untagged) inputs by the pro rata; with `attributeInputs := false`, every input by the pro rata. -/
+def deductible (v : Vat) (co : Company) : Int :=
+  let pr := v.proRataLawBp co.sales
+  if !v.attributeInputs then divR .down (v.inputTax co.inputs * pr) BP
+  else
+    let t := v.inputTax (usedFor .taxable co.inputs)
+    let e := v.inputTax (usedFor .exempt co.inputs)
+    let m := v.inputTax (usedFor .mixed co.inputs)
+    let d := t + divR .down (m * pr) BP
+    let all := t + e + m
+    if 0 < v.deMinimis && all - d ≤ v.deMinimis && (all - d) * BP ≤ v.deMinimisShareBp * all then all else d
+
+/-- The rule before 2.22.0: one pro rata over every input. -/
+def netPooled (v : Vat) (co : Company) : Int :=
   if co.turnover ≤ v.threshold then 0
   else v.outputTax co.sales - divR .down (v.inputTax co.inputs * v.proRataBp co.sales) BP
+
+def net (v : Vat) (co : Company) : Int :=
+  if co.turnover ≤ v.threshold then 0
+  else v.outputTax co.sales - v.deductible co
 
 def businessCharge (v : Vat) (co : Company) (statute : String) : Charge :=
   charge .vat v.name (isum (co.sales.map (·.net))) id (fun _ => v.net co) (event := "supplies") (bearer := .consumer)
@@ -101,6 +158,37 @@ theorem embedded_le (v : Vat) (s : Spend) (hr : 0 ≤ v.rateOf s.good) : v.embed
 
 theorem Vat.net_below_threshold (v : Vat) (co : Company) (h : co.turnover ≤ v.threshold) : v.net co = 0 := by
   unfold Vat.net; simp [h]
+
+theorem Vat.usedFor_nil_of_mixed {u : InputUse} (hu : u ≠ .mixed) {xs : List Supply}
+    (h : ∀ s ∈ xs, s.inputUse = .mixed) : Vat.usedFor u xs = [] := by
+  unfold Vat.usedFor
+  rw [List.filter_eq_nil_iff]
+  intro s hs
+  rw [h s hs]
+  cases u <;> simp_all <;> decide
+
+theorem Vat.usedFor_mixed_of_mixed {xs : List Supply} (h : ∀ s ∈ xs, s.inputUse = .mixed) :
+    Vat.usedFor .mixed xs = xs := by
+  unfold Vat.usedFor
+  rw [List.filter_eq_self]
+  intro s hs
+  rw [h s hs]
+  decide
+
+/-- 2.22.0 changes nothing for a company whose inputs carry no use (every input `mixed`), when the model keeps the
+default pro rata and no de minimis: `net` is the rule before 2.22.0, on every company. -/
+theorem Vat.net_untagged (v : Vat) (co : Company) (h : ∀ s ∈ co.inputs, s.inputUse = .mixed)
+    (hs : v.proRataStepBp ≤ 1) (hf : v.proRataFullFromBp = 0) (hd : v.deMinimis = 0) :
+    v.net co = v.netPooled co := by
+  have hp : v.proRataLawBp co.sales = v.proRataBp co.sales := by
+    unfold Vat.proRataLawBp
+    simp [hs, hf]
+  have hT : Vat.usedFor .taxable co.inputs = [] := Vat.usedFor_nil_of_mixed (by decide) h
+  have hE : Vat.usedFor .exempt co.inputs = [] := Vat.usedFor_nil_of_mixed (by decide) h
+  have hM : Vat.usedFor .mixed co.inputs = co.inputs := Vat.usedFor_mixed_of_mixed h
+  unfold Vat.net Vat.netPooled Vat.deductible
+  simp only [hp, hT, hE, hM, hd]
+  by_cases hA : v.attributeInputs <;> simp [hA, Vat.inputTax, isum]
 
 /-! ## Excises -/
 
