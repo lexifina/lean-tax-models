@@ -20,6 +20,8 @@ private def ordinaryRecord (record : Json) (fields zeroFields : List String) : B
       (key == "children" && value == Json.arr #[]) ||
       (key == "married" && value == Json.bool false) ||
       (key == "resident" && value == Json.bool true) ||
+      (key == "kind" && value == toJson "household") ||
+      (key == "schema" && value == toJson "global/2.0") ||
       (["country", "residence"].contains key && value == toJson "JP")
   | _ => false
 
@@ -32,7 +34,7 @@ def pensionRetirementForBasic (household : Json) : Int := Id.run do
       ordinaryRecord adult ["age", "pension", "retirementAllowance", "terminationPayment", "retirementLumpSum", "serviceYears", "officer"]
         ["wages", "selfEmployment"] && intField adult "pension" > 0 &&
       ((adult.getObjValAs? Nat "serviceYears").toOption.any (· > 0)) &&
-      (adult.getObjValAs? Bool "officer").toOption == some false do return 0
+      ((adult.getObjVal? "officer").toOption.isNone || (adult.getObjValAs? Bool "officer").toOption == some false) do return 0
   let payments := ["retirementAllowance", "terminationPayment", "retirementLumpSum"].filterMap fun key =>
     (adult.getObjValAs? Nat key).toOption.filter (· > 0)
   let [payment] := payments.eraseDups | return 0
