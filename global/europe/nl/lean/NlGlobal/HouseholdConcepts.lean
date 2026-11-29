@@ -525,7 +525,8 @@ def pensionCashWagesCents (a h : Json) : Int :=
   let cents := fun k => match a.getObjValD k with
     | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
     | _ => (0 : Int)
-  if !(year == 2025 || year == 2026) then 0
+  if flag a "_pensionCashWagesIncluded" then 0
+  else if !(year == 2025 || year == 2026) then 0
   else if flag a "pensionFundingFromCollectibleWages" then
     pos (cents "employerPensionContribution")
   else if flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay" then
