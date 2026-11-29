@@ -1,0 +1,281 @@
+import Lean.Data.Json
+
+/-!
+# TaxKernel.Global.CrossBorder (2.21.0, 2026-11-29, engine seat): shared cross-border rules on every line
+
+The cross-border faults found by the loophole reviews (LH4, LH5) were the same in country after country, so they are
+fixed here once, for every `--global` exe, instead of in each model. `guardLine` (LineGuard 2.13.2), through which every
+`--global` loop answers a readable line (the kernel's five loops and the countries' own loops alike), answers it with
+`CrossBorder.apply f t = post xbEnabled t (f t)`: the line function's answer, corrected by the rules of the answer's
+`"country"`.
+
+* **No rule applies** (a country with no rule; a line with no `"paymentsAbroad"`; a household; a payment no rule
+  covers; an answer that is not an object with `"taxes"`): the answer is `f t`, byte for byte (`post` returns `out`
+  itself; `post_noPayments`).
+* **The off switch**: the environment variable `TK_XB_RULES=0`, or the file `kernel/XB_RULES_OFF`,
+  read once when the exe starts, makes every exe built on this kernel answer `f t` (`post_off`).
+
+## Rule 1 (2.21.0): a dividend paid to a qualifying parent company abroad bears no withholding (`ParentRule`)
+A charge of the payer's answer whose `event` is `payment <i+1> (dividend)` and whose bearer is `withheld`, for a
+payment `i` of `company.paymentsAbroad` with `kind = "dividend"`, `toCompany` (default true) and `stakeBp >=
+minStakeBp`, keeps its base and gets `relieved = gross = credit = due = 0`; the provision is added to its `statute`.
+`byOecd`, `total` and `borne.withheld` drop by the amount removed; `net` is unchanged (the charge is withheld from the
+recipient, not borne by the entity). The recipient's `recipientState` must not be the payer's country; with
+`euParent` it must be ANOTHER EU member state (a payment without `recipientState` is then left as it was).
+
+* every EU member: Council Directive 2011/96/EU art. 5 with art. 3(1)(a) (10 % holding). A national holding period
+  (at most 2 uninterrupted years, art. 3(2)(b)) is taken as met: the input contract has no holding period, and a
+  standing subsidiary is the ordinary state of the facts.
+* SE, any foreign company: kupongskattelag (1970:624) 4 § sjätte och sjunde styckena (a share that is a näringsbetingad
+  andel, IL 24 kap. 33 § första stycket 1 eller 2: every unlisted share, a listed one at 10 % of the votes; held at
+  least one year). Read here as stake >= 10 %, which qualifies listed or not.
+
+## Rule 2 (2.21.0): dividends a holding company receives from a qualifying subsidiary (`PartRule`)
+A company line (not `"resident": false`) of a listed country, of a tax year >= `fromYear`, with `dividendsReceived` D > 0
+and `participationBp >= minStakeBp`, is answered as the model answers the same line with `company.exemptIncome`
+raised by `exemptBp` x D / 10000 (rounded down); a note naming the provision is added to `notes`. Only countries whose
+model reads `exemptIncome` and has no participation relief of its own are listed. A subsidiary's state is not in the
+input contract: the subsidiary is taken to be local (the ordinary state of a holding chain in one country); an
+optional `company.dividendsReceivedState` outside the rule's area turns the rule off for the line.
+
+* BT is NOT listed: its 2026 model already exempts dividends received (Income Tax Act of Bhutan 2025, Schedule 3,
+  paragraph 12), and listing it would exempt them twice; its 2025 lines (Income Tax Act 2001) are not established.
+* CF: Code général des impôts (édition officielle 2023), art. 143: the net income of shares of a subsidiary held at
+  least 50 %, both seated in the CEMAC, held two years in registered form, is deducted less a 10 % share of costs:
+  90 % exempt.
+* TD: Code général des impôts 2025, art. 145 VI et VII: the same rule (50 %, CEMAC, two years, 10 % share of costs).
+-/
+
+namespace TaxKernel.Global.CrossBorder
+open Lean
+
+def kernelVersionXB : String := "TaxKernel 2.21.0 (2026-11-29)"
+
+def euMembers : List String :=
+  ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT",
+   "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
+
+/-- A withholding exemption for a dividend paid to a qualifying parent company abroad. -/
+structure ParentRule where
+  /-- the recipient's stake in the payer, bp, at least -/
+  minStakeBp : Int
+  /-- the recipient must be a company of another EU member state -/
+  euParent : Bool
+  statute : String
+  deriving Repr, Inhabited
+
+/-- A participation exemption: a share of the dividends a company receives from a qualifying subsidiary is exempt. -/
+structure PartRule where
+  minStakeBp : Int
+  /-- bp of the dividends received that are exempt -/
+  exemptBp : Int
+  /-- first tax year the rule applies to -/
+  fromYear : Nat := 0
+  /-- the subsidiary's states the rule covers (`[]` = any); read on `company.dividendsReceivedState` when given -/
+  area : List String := []
+  statute : String
+  deriving Repr, Inhabited
+
+structure Rules where
+  parent : List ParentRule := []
+  part : Option PartRule := none
+  deriving Repr, Inhabited
+
+def Rules.isEmpty (r : Rules) : Bool := r.parent.isEmpty && r.part.isNone
+
+def cemac : List String := ["CM", "CF", "CG", "GA", "GQ", "TD"]
+
+def btPart : PartRule :=
+  { minStakeBp := 1, exemptBp := 10000, fromYear := 2026,
+    statute := "Income Tax Act of Bhutan 2025, Schedule 3, paragraph 12 (participation exemption: dividends " ++
+      "received or paid by a resident company in respect of shareholding in another company)" }
+
+def cfPart : PartRule :=
+  { minStakeBp := 5000, exemptBp := 9000, area := cemac,
+    statute := "Code général des impôts (RCA, édition officielle 2023), art. 143 (régime des sociétés mères et " ++
+      "filiales: 50 % du capital, sièges dans la Communauté, deux années; quote-part de frais et charges 10 %)" }
+
+def tdPart : PartRule :=
+  { minStakeBp := 5000, exemptBp := 9000, area := cemac,
+    statute := "Code général des impôts 2025 (Tchad), art. 145 VI et VII (sociétés mères et filiales: 50 % du " ++
+      "capital, sièges dans un État de la CEMAC, deux années; quote-part de frais et charges 10 %)" }
+
+def partOf (code : String) : Option PartRule :=
+  if code == "CF" then some cfPart else if code == "TD" then some tdPart
+  else none
+
+def psdStatute : String :=
+  "Council Directive 2011/96/EU art. 5 (profits a subsidiary distributes to its parent company are exempt from " ++
+  "withholding tax) with art. 3(1)(a) (a company of another Member State holding at least 10 % of the capital)"
+
+def psd : ParentRule := { minStakeBp := 1000, euParent := true, statute := psdStatute }
+
+def seForeign : ParentRule :=
+  { minStakeBp := 1000, euParent := false,
+    statute := "kupongskattelag (1970:624) 4 § sjätte stycket (no kupongskatt for a foreign company equivalent to " ++
+      "a Swedish AB on a näringsbetingad andel, IL 24 kap. 33 § första stycket 1 eller 2) and sjunde stycket (the " ++
+      "dividend would be exempt under IL 24 kap. 35-42 §§ were the parent Swedish; held at least one year)" }
+
+/-- The countries whose answers are corrected, and by which rules. Every other country: none. -/
+def rulesFor (code : String) : Rules :=
+  if code == "SE" then { parent := [psd, seForeign] }
+  else if euMembers.contains code then { parent := [psd] }
+  else { part := partOf code }
+
+def jStr (j : Json) (k : String) (d : String := "") : String :=
+  match j.getObjVal? k with
+  | .ok (.str s) => s
+  | _ => d
+
+def jBool (j : Json) (k : String) (d : Bool) : Bool :=
+  match j.getObjVal? k with
+  | .ok (.bool b) => b
+  | _ => d
+
+def jInt? (j : Json) (k : String) : Option Int :=
+  match j.getObjValAs? Int k with
+  | .ok n => some n
+  | .error _ => none
+
+def jInt (j : Json) (k : String) : Int := (jInt? j k).getD 0
+
+/-- Rule `r` of a payer in `code` covers payment `p`. -/
+def ParentRule.applies (code : String) (r : ParentRule) (p : Json) : Bool :=
+  let st := jStr p "recipientState"
+  jStr p "kind" == "dividend" && jBool p "toCompany" true && decide (r.minStakeBp ≤ jInt p "stakeBp") &&
+  st != code && (!r.euParent || euMembers.contains st)
+
+/-- The events `payment <i+1> (dividend)` of the exempt payments, each with its rule's statute. -/
+def exemptEvents (code : String) (r : Rules) (input : Json) : List (String × String) :=
+  let co := match input.getObjVal? "company" with | .ok c => c | .error _ => Json.null
+  let ps := match co.getObjVal? "paymentsAbroad" with | .ok (.arr a) => a.toList | _ => []
+  ps.zipIdx.filterMap fun (p, i) =>
+    match r.parent.find? (·.applies code p) with
+    | some rule => some (s!"payment {i + 1} (dividend)", rule.statute)
+    | none => none
+
+def setInt (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
+
+/-- One charge exempted: the amount removed and the charge. -/
+def exemptCharge (evs : List (String × String)) (c : Json) : Int × Json :=
+  match evs.find? (·.1 == jStr c "event") with
+  | some (_, st) =>
+    let due := jInt c "due"
+    if jStr c "bearer" == "withheld" && due != 0 then
+      let c1 := setInt (setInt (setInt (setInt c "relieved" 0) "gross" 0) "credit" 0) "due" 0
+      (due, c1.setObjVal! "statute" (Json.str (jStr c "statute" ++ " | exempt, " ++ kernelVersionXB ++
+        " shared rule: " ++ st)))
+    else (0, c)
+  | none => (0, c)
+
+/-- Subtract `d` from the integer field `k` of the object field `obj` (left as it is when absent). -/
+def subIn (j : Json) (obj k : String) (d : Int) : Json :=
+  match j.getObjVal? obj with
+  | .ok o =>
+    match jInt? o k with
+    | some v => j.setObjVal! obj (setInt o k (v - d))
+    | none => j
+  | .error _ => j
+
+def sumInts (xs : List Int) : Int := xs.foldl (· + ·) 0
+
+/-- The answer `out` with the exempt payments' withholding removed, or `none` when nothing changes. -/
+def applyParent (code : String) (r : Rules) (input out : Json) : Option Json :=
+  let evs := exemptEvents code r input
+  if evs.isEmpty then none else
+  match out.getObjVal? "taxes" with
+  | .ok (.arr cs) =>
+    let rs := cs.toList.map (exemptCharge evs)
+    let removed := rs.filter (·.1 != 0)
+    if removed.isEmpty then none else
+    let o1 := out.setObjVal! "taxes" (Json.arr (rs.map (·.2)).toArray)
+    let o2 := removed.foldl (fun o (d, c) => subIn o "byOecd" (jStr c "oecd") d) o1
+    let tot := sumInts (removed.map (·.1))
+    let o3 := match jInt? o2 "total" with | some v => setInt o2 "total" (v - tot) | none => o2
+    some (subIn o3 "borne" "withheld" tot)
+  | _ => none
+
+/-- The line `t` names a payment abroad (else no rule can apply). -/
+def namesPayments (t : String) : Bool := (t.splitOn "\"paymentsAbroad\"").length > 1
+
+/-- The answer `out` to line `t`, corrected by the shared rules of the answer's country. -/
+def post (on : Bool) (t out : String) : String :=
+  if !on || !namesPayments t then out else
+  match Json.parse t, Json.parse out with
+  | .ok ij, .ok oj =>
+    let code := jStr oj "country"
+    let r := rulesFor code
+    if r.isEmpty || jStr ij "entity" != "company" then out else
+    match applyParent code r ij oj with
+    | some o => o.compress
+    | none => out
+  | _, _ => out
+
+theorem post_off (t out : String) : post false t out = out := by simp [post]
+
+theorem post_noPayments (on : Bool) (t out : String) (h : namesPayments t = false) : post on t out = out := by
+  simp [post, h]
+
+/-! ### Rule 2: the line answered again with the exempt share as exempt income -/
+
+def namesPart (t : String) : Bool :=
+  (t.splitOn "\"dividendsReceived\"").length > 1 && (t.splitOn "\"participationBp\"").length > 1
+
+def lineYear (j : Json) : Int := (jInt? j "year").getD 2025
+
+/-- The line with the exempt share added to `company.exemptIncome`, and the note, or `none`. -/
+def partLine (on : Bool) (t out : String) : Option (String × String) :=
+  if !on || !namesPart t then none else
+  match Json.parse t, Json.parse out with
+  | .ok ij, .ok oj =>
+    match (rulesFor (jStr oj "country")).part with
+    | none => none
+    | some r =>
+      let co := match ij.getObjVal? "company" with | .ok c => c | .error _ => Json.null
+      let d := jInt co "dividendsReceived"
+      let st := jStr co "dividendsReceivedState"
+      if jStr ij "entity" != "company" || !jBool ij "resident" true || d ≤ 0 ||
+          !decide (r.minStakeBp ≤ jInt co "participationBp") || lineYear ij < r.fromYear ||
+          (st != "" && !r.area.isEmpty && !r.area.contains st) then none else
+      let e := d * r.exemptBp / 10000
+      let co' := setInt co "exemptIncome" (jInt co "exemptIncome" + e)
+      some ((ij.setObjVal! "company" co').compress,
+        s!"{kernelVersionXB} shared rule: {e} of dividendsReceived {d} treated as exempt income: {r.statute}")
+  | _, _ => none
+
+/-- Add `note` to the answer's `notes` (the answer unchanged when it has none). -/
+def addNote (note out : String) : String :=
+  match Json.parse out with
+  | .ok oj =>
+    match oj.getObjVal? "notes" with
+    | .ok (.arr ns) => (oj.setObjVal! "notes" (Json.arr (ns.push (Json.str note)))).compress
+    | _ => out
+  | .error _ => out
+
+/-- The off switch: `TK_XB_RULES=0` or the file `kernel/XB_RULES_OFF`. -/
+def enabledIO : IO Bool := do
+  if (← IO.getEnv "TK_XB_RULES") == some "0" then return false
+  if (← System.FilePath.pathExists "kernel/XB_RULES_OFF") then return false
+  return true
+
+private unsafe def xbEnabledImpl : Bool :=
+  unsafeBaseIO (enabledIO.catchExceptions (fun _ => pure true))
+
+/-- The switch as the exe read it when it started. -/
+@[implemented_by xbEnabledImpl] opaque xbEnabled : Bool
+
+/-- The shared rules on the answer `out = f t` to line `t` (Rule 2 answers a changed line again with `f`). -/
+def applyWith (f : String → String) (out t : String) : String :=
+  let out' := match partLine xbEnabled t out with
+    | some (t2, note) => addNote note (f t2)
+    | none => out
+  post xbEnabled t out'
+
+/-- The line function with the shared rules. -/
+def apply (f : String → String) (t : String) : String := applyWith f (f t) t
+
+theorem applyWith_noRule (f : String → String) (out t : String) (h1 : namesPart t = false)
+    (h2 : namesPayments t = false) : applyWith f out t = out := by
+  simp [applyWith, partLine, h1, h2, post_noPayments]
+
+end TaxKernel.Global.CrossBorder
