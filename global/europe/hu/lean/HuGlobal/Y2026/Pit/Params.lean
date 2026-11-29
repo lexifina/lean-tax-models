@@ -106,7 +106,7 @@ f) 17 000 forint. -/
 def cspCouple : List Int := [12200, 13300, 16000]
 def cspSingle : List Int := [13700, 14800, 17000]
 
-/-- Kata tv. 8. § (NAV 99 § 4.1): "havi 50 ezer forint tételes adót"; 7. § (4)-(5) (NAV 99 § 4.2): 40 % on revenue
+/-- Kata tv. 7. § (1) (2022. évi XIII. tv., njt.hu): "A tételes adó mértéke havonta 50 ezer forint."; 7. § (4)-(5): 40 % on revenue
 above 18 million forint a year, pro rata 1.5 million per month of liability. -/
 def kataMonthly : Int := 50000
 def kataRevenuePerMonth : Int := 1500000

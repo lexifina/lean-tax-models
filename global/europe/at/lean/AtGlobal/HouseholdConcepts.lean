@@ -521,16 +521,20 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if pensionSplitYearOk g && (arr (hhJ g) "adults").any (fun a => pensionSplitValid a &&
           num a "atPensionConvertedWages" < num a "employerPensionContribution") then
         ["EStG § 26 Z 7 lit. a: only the separately identified wage-funded payment is assessed; the remaining pension contribution is not classified or assessed"] else []) ++
-      -- EStG § 26 Z 7 lit. a: a declared fund payment can be outside the assessment scope without its classification being missing.
+      -- EStG § 26 Z 7 lit. a: a declared fund payment with zero wages or explicit opt-out is not added to wages.
       (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0 &&
-          a.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Json.bool true) then
+          a.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Json.bool true &&
+          (pos (num a "wages") == 0 || a.getObjValD "atPensionWageConversionTaxable" == Json.bool false)) then
         ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionAdditionalDomesticFundConfirmed" &&
           !(additionalPensionEligible args g a)) then
         ["EStG § 26 Z 7 lit. a; ASVG § 49 Abs. 3 Z 18 lit. b: additional domestic pension fund payment outside the confirmed ordinary wage and payment scope"] else []) ++
       (if (arr (hhJ g) "adults").length >= 2 && num (hhJ g) "rentalIncome" != 0 &&
           !(AtTax.rentalSoleRecipientValid (hhJ g) || AtTax.rentalEqualSharesValid (hhJ g)) then
-        ["EStG §§ 2, 28; ABGB § 1237: rental income is allocated equally between the first two adults; individual entitlement is not confirmed"] else []) ++
+        [if g.year == 2025 || g.year == 2026 then
+          "EStG §§ 2, 28; ABGB § 1237: household rental income is allocated to the first adult; set atRentalEqualSharesConfirmed for equal co-ownership (ABGB § 839) or atRentalSoleRecipientConfirmed with atRentalRecipient"
+        else
+          "EStG §§ 2, 28; ABGB § 1237: rental income is allocated equally between the first two adults; individual entitlement is not confirmed"] else []) ++
       (if flag (hhJ g) "atRentalLoanInterestConfirmed" && pos (num (hhJ g) "investmentLoanInterest") > pos (num (hhJ g) "rentalIncome") &&
           !(rentalLossRouteOk g && AtTax.rentalLossInterest g.year (hhJ g) > 0) then
         ["Rental borrowing interest exceeding rental income: expense and resulting loss are not computed"] else []) }
@@ -641,8 +645,15 @@ def atRules (hbgl : Int) : List Rule := [
   { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
     itemizeEmployer := true, -- ASVG § 51 Abs. 3: distinguish each employer contribution on the restored wage.
     statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
-    -- Attests prior entitlement, no § 68 exception, and exclusion from the wages input.
-    taxable := fun a _ => if flag a "atPensionWageConversionTaxable" && !(a.getObjVal? "atPensionConvertedWages").isOk
+    -- EStG § 26 Z 7 lit. a; ASVG § 49 Abs. 1, Abs. 3 Z 18 lit. b: contributions in lieu of wages
+    -- without a § 68 Abs. 5 Z 1-6 provision remain taxable/insurable wages unless confirmed as an
+    -- additional qualifying domestic fund contribution (atPensionAdditionalDomesticFundConfirmed).
+    taxable := fun a _ =>
+      if !(a.getObjVal? "atPensionConvertedWages").isOk &&
+          (flag a "atPensionWageConversionTaxable" ||
+            (a.getObjValD "atPensionWageConversionTaxable" != Json.bool false &&
+              pos (num a "wages") > 0 &&
+              a.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Json.bool true))
       then pos (num a "employerPensionContribution") else 0,
     acts := [.add "wages" .income] },
   { key := "atPensionConvertedWages", who := .adult, name := "Gesondert bezifferter Arbeitslohn für Pensionskassenbeiträge",
