@@ -15,7 +15,7 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime := { LtGlobal.Corporate.cit with sched := Schedule.flat 1700 }
 
 /-- VMI 2026 PMĮ 5 str. table: 7 %, revenue ≤ EUR 300000; employee condition removed. -/
-def smallCit : CorpRegime := { cit with sched := Schedule.flat 700 }
+def smallCit : CorpRegime := { cit with sched := Schedule.flat 700, lossFull := -1 } -- OWN3 2026-11-29: PMĮ 30 str. 4 d. (2025-01-01 text): small-rate units are outside the 70 % limit
 
 def smallEligible (co : Company) : Bool :=
   co.turnover > 0 && co.turnover ≤ 300000 && !co.flags.contains "smallRateExcluded"
