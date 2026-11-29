@@ -41,15 +41,21 @@ def eeSocialMonthY (y : Nat) (vz : Int) : Int :=
 
 def eeSocialYearY (y : Nat) (w : Int) : Int := 11 * eeSocialMonthY y (w / 12) + eeSocialMonthY y (w - 11 * (w / 12))
 
-/-- Actual statutory pension category already awarded at income-year start, continuing
-through ordinary employment. Annual pension amount/age alone does not establish this fact.
+/-- Statutory old-age or early old-age pension already awarded at income-year start, continuing
+through ordinary employment. Reads explicit `skStatutoryPensionAtYearStart` ("oldAge"/"earlyOldAge",
+or any other string to exclude non-old-age/midyear pension classes); when omitted, canonical
+`pension > 0` represents statutory old-age pension at year start consistently with ZDP § 11 ods. 6
+and ZZP § 13b.
 ZSP§19(3)(b): "starobný dôchodok, predčasný starobný dôchodok"; §128(4)2025/§128(3)2026:
 "Poistné na invalidné poistenie neplatí poistenec ... po priznaní starobného dôchodku alebo
 predčasného starobného dôchodku". Full official versions/hashes: ownsk/old-age-employee-law.json. -/
 def statutoryOldAgeAtYearStart (r : Lean.Json) : Bool :=
   match r.getObjVal? "skStatutoryPensionAtYearStart" with
   | .ok (.str s) => s == "oldAge" || s == "earlyOldAge"
-  | _ => false
+  | _ =>
+    match r.getObjVal? "pension" with
+    | .ok (.num n) => 0 < n.mantissa
+    | _ => false
 
 /-- ZSP§19(3)(b),§128(4)2025/§128(3)2026: retain ordinary illness/old-age premiums;
 disability and unemployment do not apply to this actual already-awarded pension class.
