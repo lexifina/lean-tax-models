@@ -1277,7 +1277,11 @@ def withMF (m : GlobalModel) : GlobalModel :=
         (if m.year == "2026" then TrGlobal.ktDividendScopeNotes g else []) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++
         tradeNotes ++
-        standaloneDomesticCashDividendNotes m g ++
+        -- OWN3 2026-11-29: a named-payer line takes the same defaults as in `charges` (withDividendPayerDefaults), so it
+        -- shows the same md. 121 note as a stated line. GVK 193 md. 121 (2): «Mahsubu yapılan miktar (...) Gelir Vergisinden fazla
+        -- olduğu takdirde aradaki fark vergi dairesince mükellefe bildirilir ve mükellefin tebliğ tarihinden itibaren bir yıl içinde
+        -- müracaatı üzerine kendisine ret ve iade olunur.»
+        standaloneDomesticCashDividendNotes m (withDividendPayerDefaults g) ++
         domesticDividendRentalLossNotes m (standaloneDividendRecipient (domesticRentalDividendScenario g) true) ++
         privateListedShareAndRentNotes g ++ separateDepositDividendNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
