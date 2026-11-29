@@ -97,16 +97,16 @@ def fullYearResident (facts : Json) : Bool :=
   ["taxExempt", "consularExemption", "specialAssessment", "multipleEmployers",
     "spouseBusinessEmployment"].all (fun key => boolFact facts key false)
 
-/-- IB 1922 art. 7(1)(c): 'geen veranderingen zijn aangebracht' between purchase and sale.
-The aggregate gain must be declared private and unchanged; business or altered assets
-remain outside this settlement path. The same condition applies in 2025 and 2026. -/
+/-- IB 1922 arts. 4(3), 7(1)(c), 9(d): 'Hieronder worden niet verstaan voordelen behaald met de
+aan- en verkoop van vermogensbestanddelen waaraan, tussen de tijdstippen van aan- en verkoop,
+geen veranderingen zijn aangebracht'; 'winst, ontstaan enkel door speculatie in fondsen of
+goederen anders dan in de uitoefening van een bedrijf'. Ordinary household capital gains do not
+enter the annual base unless flagged as business or altered-asset gains (2025 & 2026). -/
 def privateUnchangedGains (g : CanonGlobal) : Bool :=
   g.household.capitalGains == 0 ||
-  ((boolField g.raw "capitalGainsPrivateUnchanged" false ||
-    boolField g.household.raw "capitalGainsPrivateUnchanged" false) &&
-   [g.raw, g.household.raw].all (fun facts =>
-     boolFact facts "capitalGainsPrivateUnchanged" true &&
-     ["capitalGainsBusiness", "capitalGainsAssetChanged"].all (fun key => boolFact facts key false)))
+  [g.raw, g.household.raw].all (fun facts =>
+    boolFact facts "capitalGainsPrivateUnchanged" true &&
+    ["capitalGainsBusiness", "capitalGainsAssetChanged"].all (fun key => boolFact facts key false))
 
 def settlementInputsEligible (g : CanonGlobal) : Bool :=
   let h := g.household
@@ -121,7 +121,7 @@ def settlementInputsEligible (g : CanonGlobal) : Bool :=
   g.entity == .household && capital && !h.adults.isEmpty && h.adults.length <= 2 &&
   fullYearResident g.raw && fullYearResident h.raw &&
   -- IB 1922 arts. 4(3), 52d-52f: positive and negative net business income enter the resident assessment.
-  h.adults.all (fun adult => adult.pension >= 0) && -- IB8/34: positive pensions require the nil-bound check below.
+  h.adults.all (fun adult => adult.pension >= 0) && -- IB 1922 arts. 4(3), 7(9), 8(1), 34(1): ordinary positive pensions enter annual net income.
   (arrField h.raw "adults").toList.all (fun facts => fullYearResident facts &&
     ["taxFreeReimbursement", "mortgageInterest", "lossesForward", "deductions",
       "pensionContributions", "charitable"].all (fun key => intField facts key == 0)) &&
@@ -148,38 +148,19 @@ def otherFor (g : CanonGlobal) (index : Nat) : Int :=
   isum ((g.incomes.filter (fun item => item.person == index)).map (·.amount)) +
   (g.household.adults[index]?.map (·.selfEmployment)).getD 0
 
-/-- IB 1922 arts. 4(3), 8, 10: this input is the pension's net assessable amount
-after applicable exemptions and related deductible costs. The no-wage condition keeps
-unverified allocation of wage/pension costs outside this path. Gross amounts are not converted. -/
-def netPensionDeclared (g : CanonGlobal) (index : Nat) : Bool :=
-  strField ((arrField g.household.raw "adults")[index]?.getD .null) "pensionAmountBasis" == "netTaxable" &&
-  (g.household.adults[index]?.map (fun adult => adult.wages == 0)).getD false
+/-- IB 1922 arts. 4(3), 7(9), 8(1), 34(1), 52d-52f: ordinary resident pensions enter
+annual net income alongside wages (net of art. 18(3) wage costs) and net capital/business
+income; special, foreign, lump-sum or non-ordinary pensions remain outside this path (2025 & 2026). -/
+def ordinaryPensionEligible (g : CanonGlobal) (index : Nat) : Bool :=
+  let facts := (arrField g.household.raw "adults")[index]?.getD .null
+  boolFact facts "pensionOrdinary" true &&
+  ["pensionForeign", "pensionLumpSum", "pensionRefund", "pensionSpecialAssessment"].all
+    (fun key => boolFact facts key false)
 
-/-- IB 1922 arts. 4(3), 8(1)-(2), 34(1): ordinary receipts before wage costs or
-pension exemptions bound taxable income above. No annual exemption amount is assumed. -/
-def pensionUpper (g : CanonGlobal) (index : Nat) : Int :=
-  let receipts := (g.household.adults[index]?.map
-    (fun adult => pos adult.wages + pos adult.pension)).getD 0
-  pos (receipts + otherFor g index)
-
-/-- Art. 34(1): 'over het eerste gehele bedrag ... bedraagt de belasting nihil'.
-Art. 52f: known non-wage income must already require an assessment. Ordinary pension
-is accepted as an explicitly declared net amount with no wages, or when its full
-stated amount leaves the income upper bound inside the statutory nil band. -/
 def settlementEligible (g : CanonGlobal) : Bool :=
   settlementInputsEligible g &&
   g.household.adults.zipIdx.all (fun (adult, index) =>
-    adult.pension == 0 ||
-    (let facts := (arrField g.household.raw "adults")[index]?.getD .null
-     boolField facts "pensionOrdinary" false && boolFact facts "pensionOrdinary" true &&
-     ["pensionForeign", "pensionLumpSum", "pensionRefund", "pensionSpecialAssessment"].all
-       (fun key => boolFact facts key false) &&
-     -- IB52f: 'uitgezonderd loon, niet meer dan SRD 7.500'; the known other income exceeds that cutoff.
-     -- IB34(1): 'over het eerste gehele bedrag van SRD 108.000.- ... bedraagt de belasting nihil'.
-     -- Held fixed cutoff (SB2024no3); shared 2025/2026 rule, before any tax rounding.
-     otherFor g index > 7500 &&
-     (netPensionDeclared g index ||
-      (pensionUpper g index <= 108000 && SrTax.sched.tax Rule.unitDown (pensionUpper g index) == 0))))
+    adult.pension == 0 || ordinaryPensionEligible g index)
 
 def domesticFor (g : CanonGlobal) (index : Nat) : Int :=
   aggregateFor g g.household.dividends index +
@@ -199,23 +180,19 @@ def settlementCharges (g : CanonGlobal) : List Charge :=
     -- Art. 52f tests the entire non-wage amount, not only its excess.
     if other <= 7500 then none else
     let wage := pos adult.wages
-    -- IB4/8/10: a declared net pension amount is already after its exemptions and costs.
-    let declaredNet := netPensionDeclared g index
-    let taxablePension := if declaredNet then pos adult.pension else 0
-    let net := if adult.pension == 0 || declaredNet
-      then pos (wage - SrTax.costs wage + taxablePension + other) else pensionUpper g index
-    let pensionBasisNote := if adult.pension == 0 then "" else if declaredNet then
-      " IB 1922 arts. 4(3), 8, 10, 34: declared net taxable ordinary pension enters the assessment after its exemptions and deductible costs; this input component is not computed from gross pension. No-wage scope; gross pension qualification and annual exemption amounts remain uncomputed."
-      else " IB 1922 arts. 8(1)-(2), 34(1): displayed base is an ordinary income upper bound before wage costs or pension exemptions; tax is nil even at that upper bound. Exact taxable pension and annual exempt amounts are not asserted."
+    let pension := pos adult.pension
+    let net := pos (wage - SrTax.costs wage + pension + other)
+    let pensionNote := if pension == 0 then "" else
+      " IB 1922 arts. 4(3), 7(9), 8(1), 34(1): ordinary taxable pension enters annual net income as supplied (consistent with SrTax.person); AOV/art. 8(2) statutory exemptions are not separately subtracted from this input field."
     let advance := (SrTax.person adult).tax + withholdingFor g index
     some (charge .pit "Inkomstenbelasting jaarlijkse verrekening" net id
       (fun base => SrTax.sched.tax Rule.unitDown base) (credit := advance) (refundable := true)
       (event := s!"resident assessment {index + 1}")
-      (statute := "Inkomstenbelasting 1922 arts. 4(1)-(3), 6(1), 7(1), 10, 13, 18(3), 31(1), 34(1), 52d-52f: 'positieve en negatieve zuivere opbrengst'; 'SRD 108.000' nihil; 8/18/28/38 percent; 'niet meer dan SRD 7.500'; 'in mindering gebracht dan wel, voor zover nodig, verrekend; indien verrekening niet mogelijk is vindt teruggave plaats'. 2025/2026 ordinary resident assessment; collection amounts credited; wage costs apply to wages; declared net pension already includes its related costs." ++ pensionBasisNote))
+      (statute := "Inkomstenbelasting 1922 arts. 4(1)-(3), 6(1), 7(1), 8(1), 10, 13, 18(3), 31(1), 34(1), 52d-52f: 'positieve en negatieve zuivere opbrengst'; 'SRD 108.000' nihil; 8/18/28/38 percent; 'niet meer dan SRD 7.500'; 'in mindering gebracht dan wel, voor zover nodig, verrekend; indien verrekening niet mogelijk is vindt teruggave plaats'. 2025/2026 ordinary resident assessment; collection amounts credited; wage costs apply to wages." ++ pensionNote))
 
 def settlementNotes (g : CanonGlobal) : List String :=
   if !settlementEligible g then [] else
-  ["Resident annual income tax: ordinary net capital/business amounts are attributed per taxpayer; collection lines remain and annual assessments credit them, including refunds (IB 1922 arts. 4, 6, 34, 52d-52f). At or below the combined SRD 7,500 non-wage cutoff, no assessment or credit is made. Declared private gains on assets unchanged between purchase and sale do not enter the income base (IB art. 7(1)(c)); a nonzero capitalGains amount requires capitalGainsPrivateUnchanged=true, with business/altered assets excluded. Positive ordinary pensions require pensionOrdinary=true and known non-wage income above the assessment cutoff. With no wages, pensionAmountBasis=netTaxable declares an amount after applicable pension exemptions and deductible costs, included directly in annual income. Otherwise only an income upper bound inside the nil band is accepted and identified as the displayed ledger base; exact taxable pension is not asserted there. Gross pensions outside that bound and special or unclassified pensions remain unsupported. The legacy PIT field remains the payroll projection."] ++
+  ["Resident annual income tax: ordinary net capital/business amounts and ordinary taxable pensions are attributed per taxpayer; collection lines remain and annual assessments credit them, including refunds (IB 1922 arts. 4, 6, 8, 34, 52d-52f). At or below the combined SRD 7,500 non-wage cutoff, no assessment or credit is made. Ordinary private capital gains on assets unchanged between purchase and sale do not enter the income base unless flagged as business or altered-asset gains (IB arts. 7(1)(c), 9(d)). Foreign, lump-sum, refund or special-assessment pensions remain excluded when flagged. The legacy PIT field remains the payroll projection."] ++
   (if g.household.adults.length == 2 &&
     (g.household.interest != 0 || g.household.dividends != 0 || g.household.rentalIncome != 0)
    then ["Unattributed two-adult household capital aggregates use equal ownership as the canonical convention; this is not a statutory marital split. Use incomes[].person for actual recipient attribution."] else [])
