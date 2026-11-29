@@ -55,6 +55,9 @@ optional `company.dividendsReceivedState` outside the rule's area turns the rule
   `company.foreignDividendsReceived` (dividends from a company abroad) are left out of the exempt share: every
   listed rule needs the subsidiary seated in its area, and a company abroad is not shown to be. Found by gate.py on CM
   (a US subsidiary was exempted on top of the model's own answer).
+* PY (2.21.3): Ley N° 6380/2019 (texto vigente, DNIT), art. 25 numeral 1 inciso c): dividends and profits
+  taxed by the IDU, received as shareholder or partner of a company constituted in Paraguay, are exempt from the
+  IRE: any stake, 100 % exempt, area PY (a dividend booked as from abroad is left out, as above).
 -/
 
 namespace TaxKernel.Global.CrossBorder
@@ -125,9 +128,16 @@ def mlPart : PartRule :=
       "capital, sièges dans un État membre de l'UEMOA, passibles de l'IS, titres nominatifs conservés deux " ++
       "années; quote-part de frais et charges 5 %)" }
 
+def pyPart : PartRule :=
+  { minStakeBp := 1, exemptBp := 10000, area := ["PY"],
+    statute := "Ley N° 6380/2019 (Paraguay, texto vigente), art. 25 numeral 1 inciso c) (exoneradas del IRE: los " ++
+      "dividendos y las utilidades gravados por el IDU, obtenidos en carácter de accionistas o socios de " ++
+      "sociedades constituidas en el país)" }
+
 def partOf (code : String) : Option PartRule :=
   if code == "CF" then some cfPart else if code == "TD" then some tdPart
   else if code == "CM" then some cmPart else if code == "ML" then some mlPart
+  else if code == "PY" then some pyPart
   else none
 
 def psdStatute : String :=
