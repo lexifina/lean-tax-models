@@ -471,7 +471,24 @@ def compute (literal : Bool) (c : Canon) : Out :=
     else if i == gainOwner then c.capitalGains else 0
   let capitalOwnersResident := (List.range n).all (fun i => assignedGain i == 0 ||
     boolField ((arrField c.raw "adults").getD i Lean.Json.null) "resident" true)
-  let listedConfirmed := c.year == 2026 && capitalOwnerValid && c.capitalGains > 0 &&
+  /- FY2025 (AY2026-27) listed-equity LTCG u/s 112A under default regime s.115BAC(1A) (national India):
+  - Rate 12.5% above Rs 1,25,000: CBDT Notified ITR-3 G.S.R. 228(E), 30 March 2026, Schedule SI
+    "Long Term Capital Gain chargeable @ 12.5% u/s 112A"
+    (https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf,
+    SHA256 25ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48);
+    CBDT AY2026-27 individual help page "Capital Gain income u/s 112 A (Income Tax Act,1961) up to ₹ 1,25,000" /
+    "exceeding ₹1,25,000" and "the maximum rate of surcharge on tax payable on such incomes shall be 15%"
+    (https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1,
+    SHA256 3e208695b9c199627a7789617f018504271830f920ae589632df265bdfe2f9f8).
+  - Slabs & rebate: Finance Bill 2025 cl.24 (s.115BAC(1A)(iii)) and cl.20 (s.87A second proviso caps rebate at
+    ordinary s.115BAC(1A) tax) (https://www.indiabudget.gov.in/budget2025-26/doc/Finance_Bill.pdf,
+    SHA256 78458589dca5ad3152ae4e493cede2215678860c0af01578cb221f60eb355602).
+  - Surcharge, marginal relief & 4% cess for AY2026-27: Finance Act 2026 s.2(3), s.2(4)(b) Table Sl. No. 10,
+    s.2(5)-(6), Gazette 30 March 2026 (https://egazette.gov.in/WriteReadData/2026/271439.pdf,
+    SHA256 f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f).
+  Conditions: year in {2025, 2026} (modelled; --sd-literal stays on old path), resident owner (input flag),
+  long-term >12 months listed equity with STT paid on acquisition and transfer (input flags/defaults). -/
+  let listedConfirmed := (c.year == 2026 || (c.year == 2025 && !literal)) && capitalOwnerValid && c.capitalGains > 0 &&
     boolField c.raw "inListedShareLongTermCompleteFacts" true &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "listedShares" | .error _ => true) &&
