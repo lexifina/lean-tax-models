@@ -41,10 +41,10 @@ def giftCharges25 (g : CanonGlobal) : List Charge :=
     ([Relation.spouse, .child, .grandchild, .parent].contains t.relation))
     "Boafgiftsloven §§ 22–23; 2025 annual allowance DKK 76 900; spouse exempt"
 
-/-- SL § 4(1)(c), cf. § 5(1)(b): `taxableCashGift` declares a received ordinary cash gift outside gift duty and exemptions. -/
+/-- SL § 4(1)(c), cf. § 5(1)(b): ordinary gifts from unrelated donors enter personal income unless `taxableCashGift` is explicitly `false`. -/
 def declaredCashGift (global : CanonGlobal) (transfer : Transfer) (raw : Json) : Bool :=
   transfer.kind == .gift && strField raw "relation" == "unrelated" && transfer.value > 0 &&
-    boolField raw "taxableCashGift" && global.entity != .company &&
+    raw.getObjValD "taxableCashGift" != Json.bool false && global.entity != .company &&
     (match (arrField global.household.raw "adults")[transfer.person]? with
      | some adult => adult.getObjValD "taxResident" != Json.bool false
      | none => false)
