@@ -87,10 +87,23 @@ Eligibility only; does not add child income. Missing means unassessed. Compare t
 decimal exactly so an amount below30000 is not rounded across the eligibility limit.
 Source/hash and remaining conditions: owners/TH/FIXES.md TH08. -/
 def childIncomeExclusions (c : Canon) : List Bool :=
+  -- OWN4 2026-11-29 (inbox ad989fad_TH_20261129T0429Z_lh24_0). Revenue Code s. 47 (1) (ค), last paragraph, as amended
+  -- by Act No. 44 B.E. 2560 (rd.go.th/5937.html, updated 17-11-2026
+  -- adj39_th_revenue_code_5937.html, sha256 36ca86ae05fded89...): «แต่มิให้หักลดหย่อนสำหรับบุตรดังกล่าวที่มีเงินได้พึงประเมินใน
+  -- ปีภาษีที่ล่วงมาแล้วตั้งแต่ 30,000 บาทขึ้นไป โดยเงินได้พึงประเมินนั้นไม่เข้าลักษณะตามมาตรา 42». In force for 2025 and 2026
+  -- (both keys call this: ThTax/Basic.lean 2025, ThGlobal/Y2026/Pit.lean 2026). Without the TH figure
+  -- thChildNonExemptAssessableIncome, the child's own contract income counts: childInvestmentIncome (s. 40 (4) (a)) and
+  -- childEarnings (s. 40 (1)), which this model already charges in full as the child's assessable income
+  -- (ThGlobal/HouseholdConcepts.lean). Conditions: 30,000 or more, modelled; not s. 42 income, input (only through
+  -- thChildNonExemptAssessableIncome; s. 42 exempt parts of the contract fields are not modelled).
+  let micro : Lean.Json → String → Int := fun j k =>
+    match j.getObjVal? k with
+    | .ok (.num n) => n.mantissa * (10 : Int) ^ 6 / (10 : Int) ^ n.exponent
+    | _ => 0
   (arrField c.raw "children").toList.map fun j =>
     match j.getObjVal? "thChildNonExemptAssessableIncome" with
     | .ok (.num n) => decide (n.mantissa ≥ 30000 * (10 : Int) ^ n.exponent)
-    | _ => false
+    | _ => decide (micro j "childInvestmentIncome" + micro j "childEarnings" ≥ 30000 * (10 : Int) ^ 6)
 
 /- Section47(1)(ค), both2025/2026, RD5937 updated17November2026.
 Qualifying supported legitimate child still in university/higher education this year;
