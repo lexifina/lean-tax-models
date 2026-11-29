@@ -22,6 +22,7 @@ private def ordinaryRecord (record : Json) (fields zeroFields : List String) : B
       (key == "resident" && value == Json.bool true) ||
       (key == "kind" && value == toJson "household") ||
       (key == "schema" && value == toJson "global/2.0") ||
+      (key == "jpSG1AnnualDeclaredShareRouteVerified" && value == Json.null) ||
       (["country", "residence"].contains key && value == toJson "JP")
   | _ => false
 

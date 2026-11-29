@@ -909,7 +909,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795989171,
+"mtime": 1795990042,
 "years": [
 2025,
 2026
@@ -1830,7 +1830,7 @@
 "currency": "TRY",
 "exe": "global/R5/tr/lean/.lake/build/bin/trglobal",
 "fx": 39.5,
-"mtime": 1795989501,
+"mtime": 1795972391,
 "years": [
 2022,
 2023,
