@@ -4,7 +4,7 @@ import Compare.Extra
 /-!
 # United States: valuation of gifts by rule and the generation-skipping transfer tax (both years)
 
-A line whose `transfers` carry none of `keys` is computed by the 4300 family exactly as before (`valued g = g`, no
+A line whose `transfers` carry none of `keys` is computed by the 4300 family at each transfer's market value (OWN3: `assessed` set aside), no
 GST charge). With them, the gift's statutory value (`assessed`) is computed here and the 4300 family taxes it:
 * § 2702 (a) (2) (A), (b): a retained interest in a trust for family members is valued at zero unless it is a
   qualified annuity interest ("annuity": the annuity's present value under § 7520 at the month's rate, term
@@ -37,7 +37,7 @@ def ji (j : Json) (k : String) (d : Int := 0) : Int := Compare.Extra.gi j k d
 
 /-- The statutory value of one transfer. -/
 def xValue (t : Transfer) (j : Json) : Int :=
-  let v := t.statutoryValue
+  let v := t.value -- OWN3 2026-11-29: 26 U.S.C. § 2512 (a) / § 2031 (a): the value at the date of the gift / at death
   let r := ji j "section7520RateBp"
   let n := (ji j "termYears").toNat
   let ri := Compare.Extra.gs j "retainedInterest"
@@ -48,10 +48,16 @@ def xValue (t : Transfer) (j : Json) : Int :=
   let v2 := v1 * (10000 - min 10000 (pos (ji j "minorityDiscountBp"))) / 10000
   pos (v2 - pos (ji j "consideration"))
 
+/-- OWN3 2026-11-29. 26 U.S.C. § 2031 (a) (govinfo.gov, USCODE-2023 title 26): «the value at the time of his death of all
+property, real or personal, tangible or intangible, wherever situated»; § 2512 (a): «If the gift is made in property, the value
+thereof at the date of the gift shall be considered the amount of the gift.» The federal 4300 family therefore values a
+transfer at its market value (`value`), never at a supplied `assessed` value (a property-tax or other assessment). The § 2032A
+special-use value (an election for qualified farm or business real property) is not modelled. Both year keys use this. -/
 def valued (g : CanonGlobal) : CanonGlobal :=
-  if !(rawTransfers g).any (Compare.Extra.hasAny · keys) then g else
-  { g with transfers := (g.transfers.zip (rawTransfers g)).map fun (t, j) =>
-      if Compare.Extra.hasAny j keys then { t with assessed := xValue t j } else t }
+  let raws := rawTransfers g
+  { g with transfers := g.transfers.zipIdx.map fun (t, i) =>
+      let j := raws.getD i Json.null
+      if Compare.Extra.hasAny j keys then { t with assessed := xValue t j } else { t with assessed := -1 } }
 
 def gstExemption (year : Nat) : Int := if year ≥ 2026 then 15000000 else 13990000
 
