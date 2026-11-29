@@ -236,6 +236,13 @@ def paymentWithholding (g : CanonGlobal) : List Charge :=
     ({ wht with rules := documented ++ rules ++ wht.rules } : Wht).chargeOf payment idx
 
 def cit : CorpRegime := { name := "法人税 (corporation tax)", sched := Schedule.flat 2320 }
+/-- OWN3 2026-11-29. 法人税法57条1項ただし書 (e-Gov, asof 2025-07-01 and 2026-04-01, revision 20260401_508AC0000000012):
+「当該欠損金額に相当する金額が損金算入限度額（…当該各事業年度の所得の金額の百分の五十に相当する金額をいう。）…を超える場合は、
+その超える部分の金額については、この限りでない。」 57条11項1号: for 中小法人等 (イ 普通法人 with 「資本金の額若しくは出資金の額が一億円以下
+であるもの（第六十六条第五項第二号又は第三号…に掲げる法人に該当するもの及び…大通算法人を除く。）」) the limit reads 「所得の金額」.
+The size test is the one `citOf` already uses (`sme` without `nationalSmallExcluded`); 57条11項2号・3号 (更生・再生, the first seven
+years after establishment) need facts the line does not carry and are listed in `unsupported`. Both year keys. -/
+def citLarge : CorpRegime := { cit with lossFull := 0, lossExcessBp := 5000 }
 def citSme : CorpRegime := { name := "法人税 (中小法人)", sched := Schedule.ofList [(0, 1500), (8000000, 2320)] }
 /-- 法人税法66(4), 租特42-3-2(3): prorate the reduced band for a short business year. -/
 def corporateMonths (co : Company) : Int :=
@@ -243,7 +250,7 @@ def corporateMonths (co : Company) : Int :=
     (f.drop 22).toString.toInt? else none).getD 12
 
 def citOf (co : Company) : CorpRegime :=
-  if !co.flags.contains "sme" || co.flags.contains "nationalSmallExcluded" then cit else
+  if !co.flags.contains "sme" || co.flags.contains "nationalSmallExcluded" then citLarge else
   let rate := if co.flags.contains "reducedRateIneligible" then 1900
     else if co.flags.contains "reducedRateHighIncome" then 1700 else 1500
   { citSme with sched := Schedule.ofList [(0, rate), (8000000 * corporateMonths co / 12, 2320)] }
@@ -406,6 +413,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  (if g.company.lossesForward > 0 && (citOf (corporationFacts g)).lossFull == 0 then ["1200 法人税法57条: brought-forward losses limited to 50 % of income (57条1項ただし書); the full deduction of 57条11項2号・3号 (更生・再生, first seven years after establishment) is not assessed: the line carries no such facts"] else []) ++
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
   ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])

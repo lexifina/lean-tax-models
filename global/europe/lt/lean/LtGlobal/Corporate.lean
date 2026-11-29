@@ -22,11 +22,17 @@ Source: Pelno mokesčio įstatymas, e-TAR redakcija nuo 2025-01-01.
 namespace LtGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
+/-- OWN3 2026-11-29. PMĮ 30 str. 4 d. (redakcija nuo 2025-01-01, as amended by XIV-2774): «Šioje dalyje nurodytų perkeliamų
+atskaitomų mokestinių nuostolių, išskyrus mokestinius nuostolius vienetų, kurių apmokestinamasis pelnas pagal šio Įstatymo 5 straipsnio
+2 dalies nuostatas apmokestinamas taikant 6 procentų mokesčio tarifą, suma negali būti didesnė kaip 70 procentų mokesčio mokėtojo
+mokestinio laikotarpio pajamų, apskaičiuotų iš pajamų atėmus neapmokestinamąsias pajamas, leidžiamus atskaitymus ir ribojamų dydžių
+leidžiamus atskaitymus, išskyrus ankstesnių metų mokestinių laikotarpių nuostolius.» The small-rate units (`smallCit`) keep the full
+deduction. The 2026 key inherits this; its 2026 edition was not read (403). -/
 def cit : CorpRegime :=
-  { name := "Pelno mokestis",   sched := Schedule.flat 1600 }
+  { name := "Pelno mokestis",   sched := Schedule.flat 1600, lossFull := 0, lossExcessBp := 7000 }
 
 /-- PMĮ 5 str. 2-3 d.: established independent small unit; related-unit exclusion is explicit. -/
-def smallCit : CorpRegime := { cit with sched := Schedule.flat 600 }
+def smallCit : CorpRegime := { cit with sched := Schedule.flat 600, lossFull := -1 } -- PMĮ 30 str. 4 d.: the 6 % units are outside the 70 % limit
 
 def smallEligible (co : Company) : Bool :=
   co.turnover > 0 && co.turnover ≤ 300000 && co.employees ≤ 10 && !co.flags.contains "smallRateExcluded"
