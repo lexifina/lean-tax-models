@@ -65,11 +65,11 @@ def independentJub : Family :=
     run := fun _ g _ =>
       let cents := UyTax.bfcCents g.household.year
       let annualBaseCents := 11 * 12 * cents
-      let annualBase := divR .down annualBaseCents 100
-      let due := divR .down (annualBaseCents * 750) (100 * BP)
+      let annualBase := divR .halfUp annualBaseCents 100
+      let due := divR .halfUp (annualBaseCents * 750) (100 * BP)
       if g.entity == .company || cents == 0 then [] else
-        (g.household.adults.zipIdx.filter fun (_, i) =>
-          UyTax.adultBpsFirstCategoryFullYear g.household.raw i).map fun (_, i) =>
+        (g.household.adults.zipIdx.filter fun (a, i) =>
+          UyTax.adultBpsFirstCategoryFullYear g.household.raw a i).map fun (_, i) =>
           charge .sscEmployer "Aporte jubilatorio patronal no dependiente" annualBase id
             (fun _ => due) (event := s!"adult {i + 1}") (level := .social)
             (bearer := .employer) (statute := "Ley 16.713 art. 173; Ley 18.083 art. 87") }
@@ -89,5 +89,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard frl.amount 1000000 == 1000
 #guard fgclAmount 1000000 == 250
 #guard fgclAmount 1359072 == 339
+
+
+#guard divR .halfUp (11 * 12 * UyTax.bfcCents 2025 * 750) (100 * BP) == 17270
+#guard divR .halfUp (11 * 12 * UyTax.bfcCents 2026 * 750) (100 * BP) == 18295
 
 end UyGlobal.Social
