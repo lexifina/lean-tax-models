@@ -37,7 +37,8 @@ namespace HrGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Porez na dodanu vrijednost", standard := 2500, reduced := 1300, superReduced := 500, threshold := 60000,
+  { proRataStepBp := 100,  -- Zakon o PDV-u čl. 62 (4): "Dio pretporeza koji se može odbiti utvrđuje se na godišnjoj razini kao postotak i zaokružuje se naviše do sljedećeg cijelog broja." (the 2026 key uses this Vat) (OWN1, 2026-11-29)
+    name := "Porez na dodanu vrijednost", standard := 2500, reduced := 1300, superReduced := 500, threshold := 60000,
     classOf := fun gd => match gd with
       | .health | .education | .financial | .insurance | .rent => .exempt
       | .food | .books | .medicines | .gas => .superReduced

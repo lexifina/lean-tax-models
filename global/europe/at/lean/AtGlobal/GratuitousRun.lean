@@ -33,7 +33,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
     let parsed := (Json.parse t >>= parseGlobal).toOption
     let selected := (parsed.map (Gratuitous.selectParsed dm lawDate)).getD dm
     let scopedLine := (parsed.map (annualConfirmationLine t lawDate)).getD t
-    let result := guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) scopedLine
+    let result := guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine scopedLine)
     o.putStrLn (match parsed with
       | some profile => HealthSettlement.supplement lawDate profile (EmployerDz.supplement args lawDate profile result)
       | none => result)

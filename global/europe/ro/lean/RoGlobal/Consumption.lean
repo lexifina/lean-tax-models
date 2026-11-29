@@ -26,7 +26,8 @@ open TaxKernel TaxKernel.Global
 
 /-- Codul fiscal art. 291 to 31 July 2025: 19 %, 9 % (2), 5 % (3). -/
 def vat1 : Vat :=
-  { name := "Taxa pe valoarea adăugată", standard := 1900, reduced := 900, reduced2 := 500,
+  { proRataStepBp := 100,  -- Codul fiscal art. 300 alin. (8): "Pro rata definitivă se determină procentual și se rotunjește până la cifra unităților imediat următoare." (OWN1, 2026-11-29)
+    name := "Taxa pe valoarea adăugată", standard := 1900, reduced := 900, reduced2 := 500,
     classOf := fun gd => match gd with
       | .food | .water | .medicines | .hotels | .restaurants => .reduced
       | .books | .newspapers => .reduced2
@@ -35,7 +36,8 @@ def vat1 : Vat :=
 
 /-- Codul fiscal art. 291 from 1 August 2025 (Legea 141/2025 art. II pct. 42): 21 %, 11 %. -/
 def vat2 : Vat :=
-  { name := "Taxa pe valoarea adăugată", standard := 2100, reduced := 1100,
+  { proRataStepBp := 100,  -- Codul fiscal art. 300 alin. (8): "Pro rata definitivă se determină procentual și se rotunjește până la cifra unităților imediat următoare." (roVat26 uses vat2) (OWN1, 2026-11-29)
+    name := "Taxa pe valoarea adăugată", standard := 2100, reduced := 1100,
     classOf := fun gd => match gd with
       | .food | .water | .medicines | .hotels | .restaurants | .books | .newspapers => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
