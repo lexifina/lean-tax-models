@@ -126,6 +126,35 @@ def wageContribWithPartner (wages excludedSipaWages : Int) (w5 : Bool) : Int :=
   let other := pos (wages - min (pos wages) (pos excludedSipaWages))
   divR .halfUp ((contribRate - 1100) * base wages + 1100 * base other) (12 * BP)
 
+/-- Ley 24.018 arts. 8, 31 (substituted by Ley 27.546 arts. 1, 6, B.O. 06/04/2020; held official Senate
+enacted text senate_27546_enacted.pdf, SHA256 8733073a53da08a4b19c81d478189e8fbf511724343162a08215adf96d3ee4c9)
+and Ley 24.241 art. 11: "El aporte personal de los magistrados y funcionarios ... será del dieciocho por
+ciento (18%), sobre el total de sus remuneraciones" (uncapped, replacing ordinary 11% SIPA when included in
+wages; full 18% when additional judicial remuneration). Applies in 2026 to adults age >= 18 with
+judicialSalary > 0 unless opted out via arLaw24018=false (provincial/non-Annex-I posts);
+arJudicialSalaryAdditional overrides additional vs wage-subset classification (when omitted, subset if
+judgeAppointedYear is supplied and judicialSalary <= wages, otherwise additional). -/
+def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
+  let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let a := rawAdults.getD i Lean.Json.null
+  let ad := c.adults.getD i default
+  let rawSal := pos ((a.getObjValAs? Int "judicialSalary").toOption.getD 0)
+  if ad.age < 18 || rawSal == 0 ||
+      !(a.getObjValAs? Bool "arLaw24018").toOption.getD true then 0 else
+  let additional : Bool := match a.getObjValAs? Bool "arJudicialSalaryAdditional" with
+    | .ok b => b
+    | .error _ => !((a.getObjVal? "judgeAppointedYear").isOk && rawSal <= pos ad.wages)
+  if additional then
+    divR .halfUp (1800 * rawSal * 100) BP
+  else
+    let salary := min rawSal (pos ad.wages)
+    let partnerPay := ArTax.excludedPartnerWages c i
+    let ordBase := fun wages =>
+      let rem := pos (wages - partnerPay)
+      if w5 then sipaBaseTwelfths (rem * 100) else 12 * rem * 100
+    let replaced := 1100 * (ordBase (pos ad.wages) - ordBase (pos ad.wages - salary))
+    divR .halfUp (1800 * salary * 1200 - replaced) (12 * BP)
+
 def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false)
     (excludedSipaWages : Int := 0) : Int × Int × Int :=
   let w := wages * 100
@@ -159,15 +188,19 @@ def out (c : Canon) : Out :=
     | none => false
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
     personTax a.wages a.selfEmployment (share (if rentTaxable c then c.rentalIncome else 0) i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5 (ArTax.excludedPartnerWages c i)
+  let judCents := sumInts ((List.range n).map fun i => judicialContribCents c i w5)
+  let empSocCents := sumInts (rs.map (·.2.2)) + judCents
   let toP (x : Int) := divR .halfUp x 100
-  Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP (sumInts (rs.map (·.2.2))))
-    (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))])
+  Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP empSocCents)
+    (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))] ++
+      (if judCents > 0 then [Out.d "judicialEmployeeSocial" (toP judCents)] else []))
     (unsupported := ["2026: art. 30 amounts of ARCA período anual 2026 (MNI 6.019.671,36); the SIPA monthly maxima of 2026 from ANSES's resolutions for enero-noviembre (Res. 381/2025 ... 304/2026, art. 3; diciembre = noviembre until ANSES sets it; monitor MB5)", "2026 art.94 annual scale and printed fixed sums read directly in ARCA annual2026 table; centavo arithmetic, whole-peso output",
       (if w5 then "maximum base (Ley 24.241 art. 9, ANSES 2026 monthly values, diciembre = noviembre until set) applied to SIPA 11 %, INSSJP 3 % and obra social 3 % (Decreto 1448/2008 art. 1); SAC cap and minimum base not applied" else "maximum contribution base (Ley 24.241 art. 9) not applied: contributions overstated above it"),
       "rental income of the household: rent of a dwelling let as casa habitación is exempt from 1.1.2026 (LIG art. 26 n), Ley 27.802 art. 192); this line cannot read the let property's use and leaves the rent out, the stacked family 1100 taxes it when the property use field says the property is not residential",
       "interest, dividends and capital gains (impuesto cedular, arts. 95-99) not modelled; excluded",
       "pensions (art. 82 (c), specific deduction of 8 haberes mínimos) not modelled",
-      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"] ++ ArTax.partnerSipaNotes c)
+      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"] ++ ArTax.partnerSipaNotes c ++
+      (if judCents > 0 then ["Ley 24.018 arts. 8, 31 (Ley 27.546 arts. 1, 6); Ley 24.241 art. 11: 18% personal pension on uncapped national Annex I judicial remuneration included in employeeSocial (opt out via arLaw24018=false for provincial/non-Annex-I posts; arJudicialSalaryAdditional overrides additional vs wage-subset classification)"] else []))
 
 def country : Country := { code := "AR", name := "Argentina (ganancias, cuarta categoría)", currency := "ARS", year := "2026", compute := out }
 

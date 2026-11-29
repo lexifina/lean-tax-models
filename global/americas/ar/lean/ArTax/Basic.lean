@@ -210,13 +210,18 @@ def out (c : Canon) : Out :=
     | none => false
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
     personTax a.wages a.selfEmployment (share c.rentalIncome i) (spouseLow (1 - i)) (if i = 0 then c.childrenUnder 18 else 0) w5 (excludedPartnerWages c i)
+  let judCents := sumInts ((List.range n).map fun i => judicialContribCents c i w5)
+  let empSocCents := sumInts (rs.map (·.2.2)) + judCents
   let toP (x : Int) := divR .halfUp x 100
-  Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP (sumInts (rs.map (·.2.2))))
-    (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))])
+  Out.make c "AR" "ARS" (toP (sumInts (rs.map (·.1)))) (employeeSocial := toP empSocCents)
+    (detail := [Out.d "taxableIncome" (toP (sumInts (rs.map (·.2.1))))] ++
+      (if judCents > 0 then [Out.d "judicialEmployeeSocial" (toP judCents)] else []))
     (unsupported := [(if w5 then "maximum base (Ley 24.241 art. 9, ANSES 2025 monthly values) applied to SIPA 11 %, INSSJP 3 % and obra social 3 % (Decreto 1448/2008 art. 1); SAC cap and minimum base not applied" else "maximum contribution base (Ley 24.241 art. 9) not applied: contributions overstated above it"),
       "interest, dividends and capital gains (impuesto cedular, arts. 95-99) not modelled; excluded",
       "pensions (art. 82 (c), specific deduction of 8 haberes mínimos) not modelled",
-      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"] ++ partnerSipaNotes c)
+      "self-employed: deducción especial art. 30 (c) 1 and autonomous contributions not modelled"] ++
+      partnerSipaNotes c ++
+      (if judCents > 0 then ["Ley 24.018 arts. 8, 31 (Ley 27.546 arts. 1, 6); Ley 24.241 art. 11: 18% personal pension on uncapped national Annex I judicial remuneration included in employeeSocial (opt out via arLaw24018=false for provincial/non-Annex-I posts; arJudicialSalaryAdditional overrides additional vs wage-subset classification)"] else []))
 
 def country : Country := { code := "AR", name := "Argentina (ganancias, cuarta categoría)", currency := "ARS", year := "2025", compute := out }
 
