@@ -503,7 +503,13 @@ def mxRules (umaC umaA : Int) : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employeeShareBenefit", who := .adult, name := "Ingreso por acciones o títulos otorgados por el empleador",
     statute := "LISR art. 94 fr. VII (diferencia entre el valor de mercado y el precio pagado al ejercer la opción)",
-    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .pit] } ]
+    -- OWN3 2026-11-29: the benefit is pay for work, so it also enters the contribution and payroll-tax bases (heads 2100,
+    -- 2200, 3000), both keys. LSS art. 27 (DOF consolidation to 07-06-2024, diputados.gob.mx via copy of 2025-06-21): «El salario
+    -- base de cotización se integra con los pagos hechos en efectivo …, prestaciones en especie y cualquiera otra cantidad o
+    -- prestación que se entregue al trabajador por su trabajo»; its exclusions I-IX name no share or option plan. Código Fiscal de
+    -- la Ciudad de México art. 156 (copy of 2025-08-06): «erogaciones en dinero o en especie por concepto de remuneración al trabajo
+    -- personal subordinado, independientemente de la designación que se les otorgue»; art. 157 I-XV name no such plan.
+    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .income] } ]
 
 def rules25 : List Rule := mxRules 11314 41274
 def rules26 : List Rule := mxRules 11731 42795
