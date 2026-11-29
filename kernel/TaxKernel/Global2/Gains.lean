@@ -193,7 +193,7 @@ partial def annualGainsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (annualGainsLine base ms ps hs gs args lawDate) t)  -- 2.13.2: LineGuard
+    o.putStrLn (guardLine lawDate (annualGainsLine base ms ps hs gs args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
   annualGainsLoop base ms ps hs gs args lawDate h o
 
 /-- `headingsRun` with listed gain families; `--years` also prints them. -/

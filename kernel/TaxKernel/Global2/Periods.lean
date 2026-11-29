@@ -301,7 +301,7 @@ partial def periodsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (a
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (periodsLine base ms ps args lawDate) t)  -- 2.13.2: LineGuard
+    o.putStrLn (guardLine lawDate (periodsLine base ms ps args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
   periodsLoop base ms ps args lawDate h o
 
 /-- `yearsRun` with periods; `--years` also prints the periods. -/
