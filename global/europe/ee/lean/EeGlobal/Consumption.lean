@@ -35,7 +35,8 @@ namespace EeGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Käibemaks", standard := 2400, reduced := 1300, reduced2 := 900, threshold := 40000,
+  { proRataStepBp := 100,  -- käibemaksuseadus § 32 (1): "Maksustatava käibe ja kogu käibe suhe ümardatakse ülespoole sajandikeni ehk täisprotsendini." (vatH1 and the 2026 vatDated26 use this Vat) (OWN1, 2026-11-29)
+    name := "Käibemaks", standard := 2400, reduced := 1300, reduced2 := 900, threshold := 40000,
     classOf := fun gd => match gd with
       | .hotels => .reduced
       | .books | .medicines | .newspapers => .reduced2
