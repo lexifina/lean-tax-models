@@ -44,6 +44,13 @@ optional `company.dividendsReceivedState` outside the rule's area turns the rule
   least 50 %, both seated in the CEMAC, held two years in registered form, is deducted less a 10 % share of costs:
   90 % exempt.
 * TD: Code général des impôts 2025, art. 145 VI et VII: the same rule (50 %, CEMAC, two years, 10 % share of costs).
+* CM (2.21.1): Code général des impôts, éditions 2024 et 2026 (DGI), art. 13, word for word the same in both:
+  the net income of registered shares of a subsidiary held at least 25 %, both seated in the CEMAC, kept two years,
+  is deducted less a 10 % share of costs: 90 % exempt.
+* ML (2.21.1): Code général des impôts (dgi.gouv.ml), art. 87 (Loi n°10-014): the gross income of a
+  subsidiary held at least 10 %, both seated in the UEMOA and liable to IS, kept two years in registered form, is
+  deducted less a 5 % share of costs: 95 % exempt. Its last paragraph (non-eligible participations taxed on "au moins
+  40 %") is not modelled.
 -/
 
 namespace TaxKernel.Global.CrossBorder
@@ -85,6 +92,8 @@ def Rules.isEmpty (r : Rules) : Bool := r.parent.isEmpty && r.part.isNone
 
 def cemac : List String := ["CM", "CF", "CG", "GA", "GQ", "TD"]
 
+def uemoa : List String := ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"]
+
 def btPart : PartRule :=
   { minStakeBp := 1, exemptBp := 10000, fromYear := 2026,
     statute := "Income Tax Act of Bhutan 2025, Schedule 3, paragraph 12 (participation exemption: dividends " ++
@@ -100,8 +109,21 @@ def tdPart : PartRule :=
     statute := "Code général des impôts 2025 (Tchad), art. 145 VI et VII (sociétés mères et filiales: 50 % du " ++
       "capital, sièges dans un État de la CEMAC, deux années; quote-part de frais et charges 10 %)" }
 
+def cmPart : PartRule :=
+  { minStakeBp := 2500, exemptBp := 9000, area := cemac,
+    statute := "Code général des impôts (Cameroun, éditions 2024 et 2026, DGI), art. 13 (sociétés mères et " ++
+      "filiales: 25 % du capital, sièges dans un État de la CEMAC, titres nominatifs conservés deux années; " ++
+      "quote-part de frais et charges 10 %)" }
+
+def mlPart : PartRule :=
+  { minStakeBp := 1000, exemptBp := 9500, area := uemoa,
+    statute := "Code général des impôts (Mali), art. 87 (Loi n°10-014; sociétés mères et filiales: 10 % du " ++
+      "capital, sièges dans un État membre de l'UEMOA, passibles de l'IS, titres nominatifs conservés deux " ++
+      "années; quote-part de frais et charges 5 %)" }
+
 def partOf (code : String) : Option PartRule :=
   if code == "CF" then some cfPart else if code == "TD" then some tdPart
+  else if code == "CM" then some cmPart else if code == "ML" then some mlPart
   else none
 
 def psdStatute : String :=
