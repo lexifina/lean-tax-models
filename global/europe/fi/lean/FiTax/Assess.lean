@@ -77,13 +77,18 @@ Only the owned2025/2026 keys; earlier business-input conventions are unchanged. 
 def entrepreneurDed (p : Person) : Int :=
   if p.taxYear == 2025 || p.taxYear == 2026 then pctOf 500 (pos p.selfEmp) else 0 -- "viisi prosenttia";2025/2026.
 
-def Person.work (p : Person) : Int := p.wages + p.selfEmp - entrepreneurDed p + p.earnedDiv
+-- TVL (1535/1992, finlex) 119 § 1 mom.: «Elinkeinotoiminnan ja maatalouden verovuoden
+-- tappio vähennetään elinkeinotoiminnan ja maatalouden tuloksesta seuraavan 10 verovuoden aikana sitä mukaa kuin tuloa
+-- syntyy»; 2 mom.: a natural person's loss so far as it was not claimed from capital income in the loss year (59 §). A
+-- business loss (negative selfEmployment) is therefore not deducted from wages or other earned income; the carry-forward
+-- and the 59 § claim are not modelled (note) (OWN5, 29 Nov 2026, LR7 REVIEW 0d3c796a880f; the 2026 copy has the same change).
+def Person.work (p : Person) : Int := p.wages + pos p.selfEmp - entrepreneurDed p + p.earnedDiv
 
 /-- TVL 95 § 1 mom 1 k: 750 €, at most the wages. -/
 def expenseDed (p : Person) : Int := min (pos p.wages) expenseDeduction
 
 /-- Net earned income, puhdas ansiotulo (TVL 30 §; no actual expenses claimed). -/
-def netEarned (p : Person) : Int := p.wages - expenseDed p + p.selfEmp - entrepreneurDed p + p.pension + p.earnedDiv -- TVL30a(4); dailyBase retains gross business income.
+def netEarned (p : Person) : Int := p.wages - expenseDed p + pos p.selfEmp - entrepreneurDed p + p.pension + p.earnedDiv -- TVL30a(4); dailyBase retains gross business income.
 
 /-! ## Employee contributions (deductible, TVL 96 §) -/
 

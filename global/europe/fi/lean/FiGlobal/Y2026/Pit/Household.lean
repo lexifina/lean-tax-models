@@ -291,7 +291,7 @@ def out (c : Canon) : Out :=
       ++ (if (ypFor c.year).isSome && c.year != 2026 then ["tax years 2022-2024: the deficit credit's first-home increase (131 §, until 2024) "
         ++ "follow the 2025 rules; capital income tax (124 § 2 mom, 785/2012) and eläketulon lisävero (124 § 4 mom, "
         ++ "1510/2016) are the same wording in all four years"] else []) ++ (if c.adults.any (fun a => a.selfEmployment ≠ 0) then
-        ["selfEmployment: taxed as earned income from work; YEL contributions and the business-income split are not modelled"]
+        ["selfEmployment: taxed as earned income from work; YEL contributions and the business-income split are not modelled; a business loss (negative selfEmployment) is not deducted from earned income (TVL 119 §: carried forward against business income for 10 years, or on claim from capital income under 59 §; neither modelled)"]
       else []) ++
       (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then
         ["charitable / pensionContributions: not deductible in this model (TVL 98 a § gifts to universities only)"]
