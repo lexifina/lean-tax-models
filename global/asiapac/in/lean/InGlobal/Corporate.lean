@@ -138,11 +138,30 @@ def inTax (x : Int) : Int := let t := divR .down (2200 * x) BP; let s := t / 10;
 def citIn (co : Company) : Charge :=
   charge .cit "Income-tax (s. 115BAA) + surcharge + cess" (cit.beforeLosses co) (fun _ => cit.taxableProfit co) inTax (statute := "ITA 1961 s. 115BAA (2); Finance Act 2025 (surcharge 10 %, cess 4 %)")
 
+/-- OWN2 2026-11-29. Income-tax Act 1961 s. 80M (1) (CBDT site, Year 2025 page): "a deduction of
+ an amount equal to so much of the amount of income by way of dividends received from such other domestic company or foreign company
+ or business trust as does not exceed the amount of dividend distributed by it on or before the due date"; s. 115BAA (2) (i) denies
+ Chapter VI-A deductions "other than the provisions of section 80JJAA or section 80M". Tax year 2025 only: from 2026 the shared kernel
+ Rule 2 gives the Income-tax Act 2025 deduction, so it is never given twice. `dividendsPaid` is taken as distributed by the due date
+ (as Rule 2 does); dividends received are `dividendsReceived` plus `company.foreignDividendsReceived`; the deduction never exceeds
+ the total income. Not modelled: s. 80M (2), an amount already deducted in an earlier year (the line does not state it). -/
+def s80M (g : CanonGlobal) : Int :=
+  if g.year ≥ 2026 then 0 else
+  let foreign := intField (g.raw.getObjValD "company") "foreignDividendsReceived" 0
+  min (pos (g.company.dividendsReceived + foreign)) (pos g.company.dividendsPaid)
+
+def citIn80M (g : CanonGlobal) : Charge :=
+  let co := g.company
+  let d := s80M g
+  if d == 0 then citIn co else
+  charge .cit "Income-tax (s. 115BAA) + surcharge + cess" (cit.beforeLosses co) (fun _ => pos (cit.taxableProfit co - d)) inTax
+    (statute := "ITA 1961 s. 115BAA (2); Finance Act 2025 (surcharge 10 %, cess 4 %); s. 80M (1): dividends received deducted up to the dividends distributed")
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        withholdingCharges g
-       ++ [citIn g.company] }]
+       ++ [citIn80M g] }]
 
 def absent : List Absent :=
   []
