@@ -59,7 +59,7 @@ partial def wealthScopedLoop (dm : TaxKernel.Global.DatedModel) (args : List Str
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (TaxKernel.Global.guardLine lawDate (wealthScopedLine dm args lawDate) t)
+    o.putStrLn (TaxKernel.Global.guardLine lawDate (wealthScopedLine dm args lawDate) (← TaxKernel.Global.inputUseLine t))
   wealthScopedLoop dm args lawDate h o
 
 /-- National ordinary retail cigarettes: original Loi17decembre2010 art8(2)-(4),(9)
