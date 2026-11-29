@@ -59,7 +59,7 @@ def fatherChildQuarters (age : Nat) : Int :=
 
 /-- ITO s. 125ב(1) (Amendment 187, Sefer HaChukim 2324, 6 Dec 2011, p. 46;
 https://fs.knesset.gov.il/18/law/18_lsr_301335.pdf, sha256 fdeffa92f617be0ac388c142627431e7b8f51c1e2524c5043ed6876fbf822b82;
-in force 2026): "דיבידנד בידי יחיד – 25%". s. 91 (capital gains) was not read: 25 % is applied (flagged in `unsupported`). -/
+in force 2026): "דיבידנד בידי יחיד – 25%"; ITO s. 91(ב)(1) (Amendment 187, same law): real capital gain of a non-substantial individual capped at 25 % ("בשיעור שלא יעלה על 25%"). -/
 def dividendRate : Int := 2500
 
 /-- ITO s. 125ג(ג)(1) (Amendment 147, Sefer HaChukim 2023, 10 Aug 2005, s. 42, pp. 800-801;
