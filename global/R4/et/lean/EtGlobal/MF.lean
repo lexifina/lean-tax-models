@@ -52,6 +52,21 @@ Rules modelled on both year keys (2025 and 2026):
     in 2025, the aggregate is not silently zeroed: it is reported in `unsupported` as `1100 ... (incomplete)`.
   - Key 2026 (`y26 = true`): every calendar-2026 payment is after 7 August 2025, so all resident `0 < aggDiv` bears 15 %
     under Proclamation 979/2016 art. 57(1) as replaced by Proclamation 1395/2025 art. 2(20).
+* Household `capitalGains` aggregate (Schedule D final tax, art. 64(2), when no typed `disposals[]` records are present so
+  disposals governed by `EtGlobal.shareGainFamily` are never double-counted or bypassed):
+  - Proclamation 979/2016 art. 59 as replaced by Proclamation 1395/2025 art. 2(23), new art. 61(2),(3),(7) (effective
+    7 August 2025 per art. 4(2)): "(2) The rate of income tax under Sub-Article (1) of this Article shall be 15% (Fifteen
+    percent)." ("በዚህ አንቀጽ ንዐስ አንቀጽ (፩) መሰረት በሚከፈሇው ግብር ሊይ ተፈጻሚ የሚሆነው መጣኔ 15% (አስራ አምስት በመቶ) ይሆናሌ።").
+  - Conditions: resident household (`!g.companyOnly && g.entity != .company`: modelled); taxable gain after statutory
+    basis adjustment represented in `household.capitalGains` (`pos g.household.capitalGains`: modelled); no typed
+    `disposals[]` present (`!EtGlobal.shareGainEligible g && g.disposals.isEmpty`: modelled); exempt residential building
+    disposal / share reorganization exemptions (art. 61(7)(a)-(b), art. 35): not modelled separately for the aggregate
+    field (assumed already excluded from taxable `capitalGains`). Independent of marital status and adult count (flat 15 %).
+  - Key 2025 (`y26 = false`): explicit disposal date on or after `2025-08-07` (`incomePayers.capitalGains.date`,
+    `household.date`, or top-level `date`) bears uniform 15 %. Undated or pre-`2025-08-07` 2025 aggregates are reported
+    in `unsupported` with `(incomplete)` because Proclamation 979/2016 art. 59(2) distinguished Class A (15 %) and Class B (30 %).
+  - Key 2026 (`y26 = true`): every calendar-2026 disposal is after 7 August 2025, so all `0 < aggCg` bears 15 %
+    (unchanged for 2026 per MoR proclamation register archived 22.10.2026).
 -/
 
 namespace EtGlobal.MF
@@ -118,6 +133,12 @@ def netAggDiv (g : CanonGlobal) : Int :=
   let recDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (fun x => pos x.amount))
   pos (g.household.dividends - recDiv)
 
+/-- Household aggregate `capitalGains` when no typed `disposals` records are present (preventing
+double counting or bypassing eligibility checks in `EtGlobal.shareGainFamily`). -/
+def netAggCapGain (g : CanonGlobal) : Int :=
+  if EtGlobal.shareGainEligible g || !g.disposals.isEmpty then 0
+  else pos g.household.capitalGains
+
 def charges (y26 : Bool) (g : CanonGlobal) : List Charge :=
   if g.companyOnly || g.entity == .company then [] else
   let aggInt := netAggInt g
@@ -160,18 +181,36 @@ def charges (y26 : Bool) (g : CanonGlobal) : List Charge :=
             (event := "household dividends")
             (statute := "Federal Income Tax Proclamation No. 979/2016 art. 57(1) as replaced by Proclamation No. 1395/2025 art. 2(20) (15 % of gross dividend, effective 7 August 2025 per art. 4(2)), final under art. 64(2)")]
       | none => []
-  intC ++ divC
+  let aggCg := netAggCapGain g
+  let cgFromAug7 := match aggDay g "capitalGains" with | some d => decide (aug7_2025 ≤ d) | none => false
+  let cgC :=
+    if aggCg ≤ 0 then []
+    else if y26 then
+      [charge .pit "Schedule D capital gains tax (15 %, final)" aggCg id (fun y => pct 1500 y)
+        (event := "household capital gains")
+        (statute := "Federal Income Tax Proclamation No. 979/2016 art. 59 as replaced by Proclamation No. 1395/2025 art. 2(23), new art. 61(1)-(3),(7) (15 % on taxable gain after statutory adjustment, effective 7 August 2025 per art. 4(2)), final under art. 64(2); 2026: unchanged per MoR proclamation register archived 22.10.2026")]
+    else if cgFromAug7 then
+      [charge .pit "Schedule D capital gains tax (15 %, from 7 August 2025, final)" aggCg id (fun y => pct 1500 y)
+        (event := "household capital gains")
+        (statute := "Federal Income Tax Proclamation No. 979/2016 art. 59 as replaced by Proclamation No. 1395/2025 art. 2(23), new art. 61(1)-(3),(7) (15 % on taxable gain after statutory adjustment, effective 7 August 2025 per art. 4(2)), final under art. 64(2)")]
+    else []
+  intC ++ divC ++ cgC
 
 def mfUnsupported (y26 : Bool) (g : CanonGlobal) : List String :=
   if g.companyOnly || g.entity == .company || y26 then [] else
   let aggInt := netAggInt g
   let aggDiv := netAggDiv g
+  let aggCg := netAggCapGain g
   let intFromAug7 := match aggDay g "interest" with | some d => decide (aug7_2025 ≤ d) | none => false
+  let cgFromAug7 := match aggDay g "capitalGains" with | some d => decide (aug7_2025 ≤ d) | none => false
   (if 0 < aggInt && !otherPayer g "interest" && !intFromAug7 && !earlySavingsAggregate g then
     ["1100 Schedule D interest income tax (household aggregate): undated or before 7 August 2025 without non-bank payer (Proclamation 979/2016 art. 56(1)(a) 5 % on savings deposits vs 10 % other before 7 August 2025; 10 % from 7 August 2025 under Proclamation 1395/2025 art. 58(1), art. 4(2)): not computed (incomplete)"]
    else []) ++
   (if 0 < aggDiv && (aggDay g "dividends").isNone then
     ["1100 Schedule D dividend income tax (household aggregate): payment date not given in 2025 and the rate changed on 7 August 2025 (10 % before 7 August 2025 under Proclamation 979/2016 art. 55(1); 15 % from 7 August 2025 under Proclamation 1395/2025 art. 2(20), new art. 57(1), art. 4(2)): not computed (incomplete)"]
+   else []) ++
+  (if 0 < aggCg && !cgFromAug7 then
+    ["1100 Schedule D capital gains tax (household aggregate): disposal date not given or before 7 August 2025 in 2025, when the rate depended on asset class (15 % Class A buildings vs 30 % Class B shares/bonds under Proclamation 979/2016 art. 59(2)(a)-(b); uniform 15 % from 7 August 2025 under Proclamation 1395/2025 art. 2(23), new art. 61(2), art. 4(2)) (incomplete)"]
    else [])
 
 /-- Domestic intercompany dividends excluded from corporate profit when the recipient company holds a controlling share
@@ -239,5 +278,14 @@ def unsupOf (m : GlobalModel) (s : String) : List String :=
 -- 4. No double counting when both `incomes` and `household.dividends` carry the same dividend
 #guard nonZeroDues m26 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"h\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000},\"incomes\":[{\"kind\":\"dividend\",\"amount\":1176000}]}" == [176400]
 #guard nonZeroDues m25 "{\"id\":\"h\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"date\":\"2025-08-07\",\"household\":{\"id\":\"h\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"dividends\":1176000},\"incomes\":[{\"kind\":\"dividend\",\"amount\":1176000,\"date\":\"2025-08-07\"}]}" == [176400]
+
+-- 5. Household capital gains aggregate (Proclamation 1395/2025 art. 2(23), new art. 61(2), 15 % from 7 August 2025 and 2026)
+#guard nonZeroDues m25 "{\"id\":\"cg1\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"date\":\"2025-08-07\",\"household\":{\"id\":\"cg1\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0,\"selfEmployment\":210000}],\"capitalGains\":630000}}" == [48900, 94500]
+#guard nonZeroDues m26 "{\"id\":\"cg2\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"cg2\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0,\"selfEmployment\":210000}],\"capitalGains\":630000}}" == [48900, 94500]
+#guard nonZeroDues m25 "{\"id\":\"cg3\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"date\":\"2025-08-07\",\"household\":{\"id\":\"cg3\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"capitalGains\":630000}}" == [94500]
+#guard nonZeroDues m26 "{\"id\":\"cg4\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"cg4\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0,\"selfEmployment\":21000}],\"capitalGains\":63000}}" == [9450]
+#guard nonZeroDues m26 "{\"id\":\"cg5\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"household\":{\"id\":\"cg5\",\"year\":2026,\"married\":true,\"adults\":[{\"age\":40,\"wages\":0,\"selfEmployment\":210000},{\"age\":38,\"wages\":0}],\"capitalGains\":630000}}" == [48900, 94500]
+#guard nonZeroDues m25 "{\"id\":\"cg6\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"household\":{\"id\":\"cg6\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"capitalGains\":630000}}" == []
+#guard (unsupOf m25 "{\"id\":\"cg6\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2025,\"household\":{\"id\":\"cg6\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"capitalGains\":630000}}").any (fun s => (s.splitOn "incomplete").length > 1)
 
 end EtGlobal.MF
