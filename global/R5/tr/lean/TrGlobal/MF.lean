@@ -459,13 +459,18 @@ def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (
       else if recordedTrade then some (dividendScenario, false) else none
     else if recordedTrade then some (dividendScenario, false)
     else
-      let gross := standaloneDomesticCashDividendGross dividendScenario
-      let grossPay := adult.wages + pos (intField facts "terminationPayment")
+      let divScenario :=
+        if dividendScenario.household.dividends > 0 &&
+            dividendScenario.household.dividends ≤ 2 * domesticDividendLimit m then
+          domesticAggregateDividendScenario dividendScenario
+        else dividendScenario
+      let gross := standaloneDomesticCashDividendGross divScenario
+      let grossPay := adult.wages + housing + pos (intField facts "terminationPayment")
       -- GVK art. 86(1)(c): include even the potentially exempt pay in this upper bound.
-      if housing == 0 && g.household.dividends == 0 && g.incomes.all (fun item => item.kind == .dividend) &&
+      if divScenario.household.dividends == 0 && divScenario.incomes.all (fun item => item.kind == .dividend) &&
           gross > 0 then
-        if 2 * grossPay + gross ≤ 2 * domesticDividendLimit m then some (dividendScenario, true)
-        else if projectDomesticCashDividendWithholding dividendScenario then some (dividendScenario, false)
+        if 2 * grossPay + gross ≤ 2 * domesticDividendLimit m then some (divScenario, true)
+        else if projectDomesticCashDividendWithholding divScenario then some (divScenario, false)
         else none
       else none
   | _, _ => none
@@ -878,6 +883,7 @@ def projectedShortTryDepositWithholding (g : CanonGlobal) : Option (Int × Int) 
   some (gross, tax)
 
 def homeRentBankDepositBase (m : GlobalModel) (g : CanonGlobal) : Option (Nat × Int) := do
+  let g := bankDepositScenario g
   let household := g.household
   let adults := TrGlobal.Cover.adultsJ g
   let rent := household.rentalIncome
@@ -1276,7 +1282,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
         if let some loss := commercialRentalOperatingLoss g then
           let household := addSE (m.route g) 0 loss
           { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
-        else if (homeRentDividendAmounts m g).isSome || (homeRentBankDepositBase m g).isSome ||
+        else if (homeRentDividendAmounts m (withDividendPayerDefaults g)).isSome || (homeRentBankDepositBase m g).isSome ||
             (homeRentProfessionalLossBase g).isSome then
           let household := m.route g
           { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
