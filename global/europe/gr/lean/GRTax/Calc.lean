@@ -116,8 +116,12 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   { efka := e + pensionHealth + resource, employeeContributionsDeducted := eDeduct, pensionResource := resource, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
     wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
-    divTax := divR .halfUp (p.dividends * dividendRate) BP,
-    intTax := divR .halfUp (p.interest * interestRate) BP,
+    -- ΚΦΕ (ν. 4172/2013, ΦΕΚ Α 167/2013, api.et.gr) art. 40 par. 1 «Τα μερίσματα φορολογούνται με συντελεστή» and par. 2
+    -- «Οι τόκοι φορολογούνται με συντελεστή δεκαπέντε τοις εκατό (15%)»: a tax on dividends and interest received, taxed
+    -- apart from the scale; a negative amount gives no tax and no offset against the scale tax (OWN5, 29 Nov 2026,
+    -- LR7 REVIEW 712a0c463f46; the 2026 copy GrGlobal/Y2026/Pit/Calc.lean has the same change).
+    divTax := divR .halfUp (pos p.dividends * dividendRate) BP,
+    intTax := divR .halfUp (pos p.interest * interestRate) BP,
     gainTax := if p.substantial then divR .halfUp (p.gains * gainRate) BP else 0,
     solidarity := solidarity year ((if p.publicSector then wt else 0) + pensionNet) }
 
