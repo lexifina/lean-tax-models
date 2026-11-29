@@ -38,7 +38,7 @@ def absentOrAllowed (j : Lean.Json) (k : String) (allowed : List String) : Bool 
 /-- Ley 113 art.18(i): aggregate personal interest from a Cuban bank savings account. -/
 def householdSavingsInterest (c : Canon) : Bool :=
   c.interest > 0 && strField c.raw "cuInterestSource" == "bankSavings" &&
-  strField c.raw "cuAccountType" "savings" == "savings" &&
+  ["savings", "bankSavings"].contains (strField c.raw "cuAccountType" "savings") &&
   (strField c.raw "cuBankCountry").toUpper == "CU" &&
   (strField c.raw "sourceCountry" "CU").toUpper == "CU" &&
   strField c.raw "currency" "CUP" == "CUP" &&
@@ -95,9 +95,13 @@ def rentalIssue (g : CanonGlobal) : Option String :=
       | .error _ => true
       | _ => owner == some 0
     else c.adults.length == 2 && owner.isSome
+  let noDeductibleTradeLoss :=
+    ([g.raw, c.raw] ++ (arrField c.raw "adults").toList).all (fun j => absentOrFalse j "cuSelfEmploymentLossFullyDeductible")
+  let separateTradeLoss :=
+    c.adults.length == 1 && c.adults.all (fun a => a.selfEmployment <= 0) && noDeductibleTradeLoss
   if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
   else if c.adults.any (fun a => a.wages != 0) ||
-      (c.adults.any (fun a => a.selfEmployment != 0) && !distinctTradeRental g) ||
+      (c.adults.any (fun a => a.selfEmployment != 0) && !distinctTradeRental g && !separateTradeLoss) ||
       (c.interest != 0 && !householdSavingsInterest c) || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
       c.dividends < 0 ||
       !g.incomes.isEmpty || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
@@ -479,37 +483,64 @@ def selfUnsupported (g : CanonGlobal) : List String :=
   | none => ["1100 household self-employment: separate global charge assumes omitted deductible expenses, taxes, rental payments, advance quotas, withholding and early-payment relief are zero; legacy PIT line excludes this income"] ++
     (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
 
-/-- Ley113 arts.17(f),19,20,22,26(1),41,42,48: ordinary sale of rights.
-The explicit taxable-net fact asserts that any documented acquisition cost is allowable. -/
+/-- Absent or explicitly true boolean fact. -/
+def absentOrTrue (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | .ok (.bool true) => true
+  | _ => false
+
+/-- Ley113 arts.17(f),19,20,21,22,26(1),41,42,48: ordinary sale of rights or shares.
+Unrelated negative trade or rental results are not deductible costs of disposing of rights. -/
 def ordinaryRightsGain (g : CanonGlobal) : Option Int :=
   let c := g.household
   let a := c.adults.headD {}
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
   let otherAdult := ((arrField c.raw "adults")[1]?).getD Lean.Json.null
   let j := ((arrField g.raw "disposals")[0]?).getD Lean.Json.null
+  let hhDisps := arrField c.raw "disposals"
+  let hj := (hhDisps[0]?).getD Lean.Json.null
   -- Ley113 arts.16,19: the extra adult has no taxable income; the sale is attributed.
   let ownerScope := c.adults.length == 1 ||
-    (c.adults.length == 2 && g.disposals.length == 1 && c.capitalGains == 0 &&
-      paidWhole j "person" == some 0 &&
+    (c.adults.length == 2 && c.capitalGains == 0 &&
+      ((g.disposals.length == 1 && paidWhole j "person" == some 0) ||
+       (g.disposals.isEmpty && hhDisps.size == 1 && paidWhole hj "person" == some 0)) &&
       c.adults.all (fun x => x.wages == 0 && x.selfEmployment == 0 && x.pension == 0))
   if !(g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-      ownerScope && a.wages == 0 && a.selfEmployment == 0 && a.pension >= 0 &&
+      ownerScope && a.wages == 0 && a.selfEmployment <= 0 && a.pension >= 0 &&
       (a.pension == 0 || c.str? "cuPensionSource" == some "socialSecurity") &&
       -- Ley113 art.18(i): only classified Cuban-bank savings interest is exempt.
-      (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 && c.rentalIncome == 0 && c.charitable == 0 &&
+      (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 && c.rentalIncome <= 0 && c.charitable == 0 &&
       c.pensionContributions == 0 && g.incomes.isEmpty && g.transfers.isEmpty &&
-      strField c.raw "cuCapitalGainNature" == "ordinaryRights" &&
-      boolField c.raw "cuCapitalGainTaxableNet" &&
-      ([g.raw, c.raw, adult, j] ++ (if c.adults.length == 2 then [otherAdult] else [])).all (fun x =>
+      ([g.raw, c.raw, adult, j, hj] ++ (if c.adults.length == 2 then [otherAdult] else [])).all (fun x =>
         absentOrFalse x "nonResident" && absentOrFalse x "cuCapitalGainSpecialTreatment" &&
         absentOrFalse x "cuCapitalGainPromptPayment" &&
+        absentOrFalse x "cuSelfEmploymentLossFullyDeductible" &&
         absentOrAllowed x "cuResidence" ["", "permanentResident"] &&
+        absentOrAllowed x "cuCapitalGainNature" ["", "ordinaryRights"] &&
+        absentOrAllowed x "cuRentalActivity" ["", "nonbusiness"] &&
+        absentOrTrue x "cuCapitalGainTaxableNet" &&
         absentOrAllowed x "currency" ["", "CUP"] &&
         ["cuCapitalGainTaxesPaid", "cuCapitalGainWithheld", "foreignTaxPaid", "cuCapitalGainOtherDeductions", "cuCapitalGainAdvancePaid"].all (absentOrZero x))) then none
   else match g.disposals with
-  | [] => if c.capitalGains > 0 then some c.capitalGains else none
+  | [] =>
+    if c.capitalGains > 0 && hhDisps.isEmpty then some c.capitalGains
+    else if c.capitalGains == 0 && hhDisps.size == 1 then
+      let hk := strField hj "kind"
+      let hProc := intField hj "proceeds"
+      let hCost := intField hj "cost"
+      let hCosts := intField hj "costs"
+      let hGain := match hj.getObjVal? "gain" with
+        | .error _ => hProc - hCost - hCosts
+        | _ => intField hj "gain"
+      if ["listedShares", "unlistedShares", "shares"].contains hk &&
+         VehicleSales.wholeCount hj "person" (some 0) == some 0 &&
+         VehicleSales.validDate g hj && hProc > 0 && hCost >= 0 &&
+         hCost <= hProc && hCosts == 0 && hGain == hProc - hCost && hGain > 0 then some hGain else none
+    else none
   | [d] =>
-    if c.capitalGains == 0 && d.kind == .listedShares && d.person == 0 &&
+    if c.capitalGains == 0 && hhDisps.isEmpty &&
+       (d.kind.isShares || strField j "kind" == "shares") && d.person == 0 &&
        VehicleSales.wholeCount j "person" (some 0) == some 0 &&
        VehicleSales.validDate g j && d.proceeds > 0 && d.cost >= 0 &&
        d.cost <= d.proceeds && d.costs == 0 && d.gain > 0 then some d.gain else none
@@ -522,12 +553,52 @@ def ordinaryRightsCharges (g : CanonGlobal) : List Charge :=
     [charge .pit "Impuesto sobre Ingresos Personales (venta de derechos)" amount
       (fun x => pos (x - CuTax.minimoExento)) (fun b => CuTax.sched.tax Rule.unitDown b)
       (event := "year ordinary rights sale")
-      (statute := "Ley113 arts17(f),19,20,22,26(1),41,42,48; " ++
+      (statute := "Ley113 arts17(f),19,20,21,22,26(1),41,42,48; " ++
         (if g.year == 2026 then "Ley181 (2026) art45" else "Ley174 (2025) art61") ++
-        "; ordinary rights sale, declared allowable net amount; whole-CUP floor convention")]
+        "; ordinary rights or shares sale, allowable net gain; whole-CUP floor convention")]
+
+/-- Ley113 arts.17(a),(e),(f),20,22,26(1),49–52: sole resident own-account worker declaring
+additional art.17 ordinary rights-sale gain (and any nonbusiness rental result) on one annual return. -/
+def selfRightsEligible (g : CanonGlobal) : Bool :=
+  let c := g.household
+  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
+  selfIncome g > 0 && c.capitalGains > 0 && c.rentalIncome <= 0 &&
+  selfIncome g + c.capitalGains + c.rentalIncome > 0 &&
+  c.adults.all (fun a => a.wages == 0 && a.pension >= 0) &&
+  (c.adults.all (fun a => a.pension == 0) || c.str? "cuPensionSource" == some "socialSecurity") &&
+  (c.interest == 0 || householdSavingsInterest c) && c.dividends == 0 &&
+  c.charitable == 0 && c.pensionContributions == 0 &&
+  g.incomes.isEmpty && g.disposals.isEmpty && (arrField c.raw "disposals").isEmpty && g.transfers.isEmpty &&
+  ([g.raw, c.raw, adult].all fun j =>
+    absentOrFalse j "nonResident" && absentOrFalse j "cuSelfEmploymentPromptPayment" &&
+    absentOrFalse j "cuRentalPromptPayment" && absentOrFalse j "cuCapitalGainSpecialTreatment" &&
+    absentOrFalse j "cuCapitalGainPromptPayment" &&
+    absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+    absentOrAllowed j "cuSelfEmploymentRegime" ["", "ordinary"] &&
+    absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
+    absentOrAllowed j "cuCapitalGainNature" ["", "ordinaryRights"] &&
+    absentOrAllowed j "cuPensionSource" ["", "socialSecurity"] &&
+    absentOrTrue j "cuCapitalGainTaxableNet" &&
+    absentOrAllowed j "currency" ["", "CUP"] &&
+    ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid",
+     "cuSelfEmploymentExpenses", "cuSelfEmploymentTaxesPaid", "cuSelfEmploymentRentPaid",
+     "cuSelfEmploymentAdvancePaid", "cuSelfEmploymentWithheld", "cuSelfEmploymentOtherDeductions", "cuSelfSocialContributionPaid",
+     "cuCapitalGainTaxesPaid", "cuCapitalGainWithheld", "foreignTaxPaid", "cuCapitalGainOtherDeductions", "cuCapitalGainAdvancePaid"].all (absentOrZero j))
+
+def selfRightsCharges (g : CanonGlobal) : List Charge :=
+  if !selfRightsEligible g then [] else
+  [charge .pit "Impuesto sobre Ingresos Personales (trabajo por cuenta propia y venta de derechos)"
+    (selfIncome g + g.household.capitalGains + g.household.rentalIncome)
+    (fun x => pos (x - CuTax.minimoExento))
+    (fun b => (if g.year == 2026 then CuTax.sched else selfSchedule25).tax Rule.unitDown b)
+    (event := "year self-employment and ordinary rights sale")
+    (statute := "Ley113 arts17(a),(e),(f),18(f),(i),20,22,26(1),49–52; " ++
+      (if g.year == 2026 then "Ley181 art45: 2026 general scale; " else "Ley181 art49.1: 2025 income; ") ++
+      "one resident, consolidated art.50 annual return with ordinary rights sale and nonbusiness rental result; other deductions and paid quotas zero; whole-CUP floor convention")]
 
 def ordinaryRightsUnsupported (g : CanonGlobal) : List String :=
-  if g.entity != .household then [] else
+  if g.entity != .household || selfRightsEligible g then [] else
   if (ordinaryRightsGain g).isSome then
     ["1100 household rights sale: asserted net amount and deductible acquisition cost accepted; omitted other deductions, advance payments, withholding, foreign tax credits and early-payment relief assumed zero; legacy PIT line excludes this income"]
   else if g.household.capitalGains != 0 then
@@ -537,7 +608,7 @@ def ordinaryRightsUnsupported (g : CanonGlobal) : List String :=
 /-- Compatibility family identity; scoped sales/prizes, bank savings and personal income. -/
 def capF : Family :=
   { name := "1100 capital income and gains stacked on the 1.x model", covers := [.sscSelf],
-    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ lossMixedCharges g ++ twoSelfCharges g ++ distinctTradeCharges g ++ wageTradeCharges g ++ ownSocialCharges g ++ paidSelfCharges g ++ ordinaryRightsCharges g }
+    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g ++ selfCharges g ++ mixedCharges g ++ lossMixedCharges g ++ twoSelfCharges g ++ distinctTradeCharges g ++ wageTradeCharges g ++ ownSocialCharges g ++ paidSelfCharges g ++ ordinaryRightsCharges g ++ selfRightsCharges g }
 
 def families : List Family := [capF]
 def absent : List Absent := []
@@ -561,6 +632,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       else if lossMixedEligible g then
         ["1100 household self-employment and rental: stated fully allowable net trade loss aggregated with recurring rent; other paid deductions and advance quotas assumed zero; legacy PIT line excludes these incomes"] ++
         (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
+      else if selfRightsEligible g then
+        ["1100 household self-employment and rights sale: consolidated art.50 annual return with ordinary rights sale and nonbusiness rental result; other omitted deductions and paid quotas assumed zero; legacy PIT line excludes these incomes"] ++
+        (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
       else rentalUnsupported g ++ selfUnsupported g)
   ++ ownSocialUnsupported g
   ++ ordinaryRightsUnsupported g
@@ -573,6 +647,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         ["1100 household interest: bank-savings exemption under Ley 113 art.18(i) not established; personal-income liability on interest not computed; zero is not an exemption"]
       else [])
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ lossMixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) := rfl
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ lossMixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) ++ selfRightsCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital
