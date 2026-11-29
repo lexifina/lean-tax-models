@@ -81,7 +81,19 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       [charge .sscEmployer "Solidaritātes nodoklis (darba devējs)" solidBase id
         (fun base => contribution.round.ofTicks (base * (2500 - employeeRate adult input)))
         (event := event) (level := .social) (bearer := .employer)
-        (statute := "Solidaritātes nodokļa likums 3., 5., 6.1 un 6.2 pants: 25 % less the employee's contribution rate")]
+        (statute := "Solidaritātes nodokļa likums 3., 5., 6.1 un 6.2 pants: 25 % less the employee's contribution rate")] ++
+      -- OWN3 2026-11-29: the employee's share, tax year 2025. Solidaritātes nodokļa likums (likumi.lv 278636, redakcija
+      -- 2025-07-01) 5. pants: «Nodokļa maksātāji ir darba devēji, darba ņēmēji ...»; 6.2 pants (1): «Nodokļa objektam taksācijas
+      -- periodā piemēro tādu pašu valsts sociālās apdrošināšanas obligāto iemaksu likmi ... kā obligāto iemaksu objektam»;
+      -- (3): «Pārmaksātā nodokļa atmaksa tiek veikta tikai darba devējam». The 1.x 2025 line computes this share
+      -- (`solidarityTaxEmployee`, already in its IIN deductions) but leaves it out of `employeeSocial`; the 2026 key has it
+      -- in `employeeSocial` (Y2026/Pit/Basic.lean), so it is charged here for 2025 only.
+      (if g.year == 2025 then
+        [charge .sscEmployee "Solidaritātes nodoklis (darba ņēmējs)" solidBase id
+          (fun base => contribution.round.ofTicks (base * employeeRate adult input))
+          (event := event) (level := .social)
+          (statute := "Solidaritātes nodokļa likums 3., 5., 6.1 un 6.2 pants (1), (3): the employee keeps the contribution rate on income above the maximum object")]
+      else [])
     let gap := minimumShortfall g adult input
     if gap ≤ 0 then ordinary :: solid else
       ordinary :: solid ++ [charge .sscEmployer "Minimālās obligātās iemaksas" gap id
@@ -110,7 +122,7 @@ def notes : List String := ["LV 2200/3000: VSAOI likums (2025 redaction, via the
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  minimumScope g ++ (if g.household.adults.any (fun a => 105300 < a.wages) then ["solidarity tax on wages above 105 300 euro (Solidaritātes nodokļa likums) not modelled"] else [])
+  minimumScope g ++ (if g.household.adults.any (fun a => 105300 < a.wages) then ["solidarity tax on wages above 105 300 euro (Solidaritātes nodokļa likums): wages of one adult only; other VSAOI objects of the same person (self-employment) are not added to the maximum object"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 11795
