@@ -19,11 +19,15 @@ def cnssPfAt : Family :=
 def cnssPfAtT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 14400000, employees := 1 } }
 #guard ((cnssPfAt.run [] cnssPfAtT []).map (·.due)) == [884160]
 
+/-- OD-CG-1 (owner decision 29 Nov 2026): the CAMU employer contribution has NO ceiling. Décret n° 2024-133 du 27 mars 2024 art. 2:
+employers pay « 4,55% de la masse salariale brute »; Loi n° 47-2024 (LF 2025) art. 9: CAMU employer 4,55 %, no ceiling stated.
+The earlier 600 000 F a month ceiling (CLEISS 2023) is not in the decree. The name of the family is kept unchanged (the 2026 model
+matches families by it). -/
 def camu : Family :=
-  R4.payrollCapFamily .sscEmployer "CAMU (universal health insurance) employer contribution (4,55 %, up to 600 000 F a month)" 455 (7200000) "Loi n° 47-2024 (LF 2025) art. 9 (rate); ceiling 600 000 FCFA a month from CLEISS (2023)" (level := .social)
+  R4.payrollCapFamily .sscEmployer "CAMU (universal health insurance) employer contribution (4,55 %, up to 600 000 F a month)" 455 (-1) "Décret n° 2024-133 art. 2 (4,55 % de la masse salariale brute, no ceiling); Loi n° 47-2024 (LF 2025) art. 9 (rate)" (level := .social)
 
 def camuT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 14400000, employees := 1 } }
-#guard ((camu.run [] camuT []).map (·.due)) == [327600]
+#guard ((camu.run [] camuT []).map (·.due)) == [655200]
 
 def cnssPension : Family :=
   R4.payrollCapFamily .sscEmployer "CNSS pensions, employer share (8 %, up to 1 200 000 F a month)" 800 (14400000) "Loi n° 47-2024 (LF 2025) art. 9; ceiling from CLEISS 'Les cotisations au Congo' (2023)" (level := .social)
