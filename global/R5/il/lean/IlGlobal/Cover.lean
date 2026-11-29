@@ -7,9 +7,9 @@ import TaxKernel.Global2
 A line without these keys computes exactly as before: the corporate family runs on the unchanged entity and the added
 family books nothing.
 
-* **Income Tax Ordinance s. 3 (e)**: an employer's study-fund contribution above the applicable limits is employment
-  income when paid. An explicitly confirmed taxable part may also enter the employment insurance calculation; the
-  salary-dependent income-tax calculation retains its separately documented limitations.
+* **Income Tax Ordinance s. 3 (e); National Insurance Law s. 344 (a)**: an employer's study-fund contribution above the
+  applicable limits is employment income when paid and enters the insurable employment base for supported employee
+  categories; the salary-dependent income-tax calculation retains its separately documented limitations.
 -/
 
 namespace IlGlobal.Cover
@@ -59,10 +59,21 @@ def studySocialAgeSupported (c : Canon) (i : Nat) (a : Json) : Bool :=
   -- NI Law s. 344(a); NII 2025 reduced-band and 2026 ordinary employee tables.
   let aged := (c.year == 2026 && age >= 60 && (age < 62 || (age < 67 && (man || beforeRetirement)))) ||
     (c.year == 2025 && age >= 60 && age < 67 && beforeRetirement &&
-      pos (intField a "studyFundEmployer") <= 12 * IlTax.reducedBandMonth)
+      pos (intField a "wages") + excess a <= 12 * IlTax.reducedBandMonth)
   (age >= 18 && age < 60) ||
     (aged && intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0 &&
-      intField a "selfEmployment" == 0)
+      intField a "selfEmployment" <= 0)
+
+/-- ITO s. 3(e), NI Law s. 344(a): employer study-fund contributions above
+7.5% of determining salary up to the s. 3(e) ceiling (excess a; the entire
+payment when cash wages are zero) are employment income when paid to the fund
+and enter the monthly s. 2(2) insurable employment base. -/
+def studySocialCovered (c : Canon) (i : Nat) (a : Json) : Bool :=
+  studySocialAgeSupported c i a &&
+    (intField a "wages" == 0 ||
+      ((c.year == 2025 || c.year == 2026) && intField a "wages" > 0 &&
+        intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0 &&
+        intField a "selfEmployment" <= 0))
 
 /-- ITO s. 3(e), NI Law s. 344(a): a separately confirmed taxable part
 of an actual fund payment is employment income. The assertion supplies the
@@ -80,14 +91,14 @@ def studySocialConfirmedEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
     taxable <= gross && taxable == excess a && intField a "employeeShareBenefit" == 0 &&
     intField a "terminationPayment" == 0 && intField a "selfEmployment" == 0
 
-/-- ITO s. 3(e), NI Law s. 344(a): with zero cash wage the entire payment
-is employment income; with cash wage only the explicitly confirmed, consistent
-excess is added. Annual inputs represent twelve equal monthly payments. -/
+/-- ITO s. 3(e), NI Law s. 344(a): add the taxable employer study-fund
+excess to insurable wages (with zero cash wage, the full payment is taxable).
+Annual inputs represent twelve equal monthly payments. -/
 def studySocialAdds (c : Canon) : List (Nat × Int) :=
   ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
-    (i, if studySocialAgeSupported c i a && intField a "wages" == 0
-      then pos (intField a "studyFundEmployer")
-      else if studySocialConfirmedEligible c i a then intField a "ilStudyFundTaxableEmployer" else 0)
+    (i, if studySocialCovered c i a then
+      (if intField a "wages" == 0 then pos (intField a "studyFundEmployer") else excess a)
+    else 0)
 
 /-- ITO s. 102(c), NI Law s. 344(a): assessed nontrustee shares are
 insured employment income. NII 2026: ordinary employees under 62 and
@@ -348,8 +359,8 @@ def withCover (m : GlobalModel) : GlobalModel :=
              (if g.companyOnly then [] else
               if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (a, i) =>
                    intField a "studyFundEmployer" > 0 &&
-                   ((intField a "wages" != 0 && !studySocialConfirmedEligible g.household i a) ||
-                    intField a "selfEmployment" != 0 || !studySocialAgeSupported g.household i a))
+                   ((intField a "wages" != 0 && !studySocialCovered g.household i a) ||
+                    intField a "selfEmployment" > 0 || !studySocialAgeSupported g.household i a))
               then ["Insurance on study-fund payments with cash wages, self-employment, other employment benefits or other insured age categories may be incomplete"] else []) ++
              (if (arrField g.household.raw "adults").toList.any (fun a =>
                    boolField a "ilCurrentBusinessLossOffsetConfirmed" && intField a "selfEmployment" < 0) then
