@@ -43,6 +43,16 @@ def perHeir (ts : List Transfer) : List Transfer :=
                  homeValue := u.homeValue + t.homeValue, businessValue := u.businessValue + t.businessValue } else u
     else acc ++ [t]) []
 
+/-- OWN3 2026-11-29. D.Lgs. 346/1990 art. 57 c. 1 (as recast by D.Lgs. 139/2024, normattiva text in force from 3-10-2024 to
+31-12-2026, effective for gifts from 1 January 2025 under its art. 9 c. 3; LH13/law/IT/art57_v3.html): «Il valore delle quote
+spettanti o dei beni e diritti attribuiti a ciascun donatario è maggiorato, ai soli fini delle franchigie di cui all'articolo 56,
+di un importo pari al valore delle donazioni a lui anteriormente fatte dal donante ... Per valore delle donazioni anteriori si
+intende il valore attuale dei beni e dei diritti donati». The earlier gifts only use up the franchigia: with a flat rate above it,
+the kernel's look-back (tax on prior + current less tax on prior) gives exactly that. No time limit is stated, so every `prior`
+gift of a gift counts; an inheritance keeps no look-back (the article speaks of donatario and donante). Both year keys. -/
+def p6succ57 : InheritanceTax := { p6succ with lookbackYears := 1000 }
+def coacervo57 (ts : List Transfer) : List Transfer := ts.map fun t => if t.kind == .gift then t else { t with prior := [] }
+
 /-- TUS 346/1990 arts. 7 (2), 56 (2), effective 1 January 2025
 under D.Lgs. 139/2024 art. 9 (3): EUR 1,500,000 allowance for a
 beneficiary whose severe disability is recognised under L. 104/1992 art. 3 (3).
@@ -187,7 +197,7 @@ def families : List Family :=
          businessTransferTax25.charges g.transfers ("D.Lgs. 346/1990 art. 3 (4-ter); D.Lgs. 139/2024 art. 9 (3); one complete " ++ toString g.year ++ " domestic business/company transfer to descendant or spouse, statutory five-year condition and contemporaneous undertaking confirmed; no subsequent recapture event")
        else if severeCashEnabled g then
          severeCashTax.charges g.transfers "D.Lgs. 346/1990 arts. 7 (1)-(2), 56 (1)-(2), 57; D.Lgs. 139/2024 art. 9 (3); confirmed L. 104/1992 art. 3 (3); EUR 1500000 allowance, one complete cash beneficiary"
-       else p6succ.charges (perHeir g.transfers) "D.Lgs. 346/1990 art. 7 c. 1 lett. a)-d) (4 % above EUR 1 000 000 per beneficiary; 6 % above EUR 100 000; 6 %; 8 %); the franchigia on each beneficiary's whole share" },
+       else p6succ57.charges (coacervo57 (perHeir g.transfers)) "D.Lgs. 346/1990 art. 57 c. 1 (D.Lgs. 139/2024): earlier gifts from the donor to the donee added for the franchigia, no time limit;D.Lgs. 346/1990 art. 7 c. 1 lett. a)-d) (4 % above EUR 1 000 000 per beneficiary; 6 % above EUR 100 000; 6 %; 8 %); the franchigia on each beneficiary's whole share" },
    { name := "4200 IVIE (immobili all'estero)", covers := [.wealth],
      run := fun args g prev => ivieCharges g.assets ++ ivieLuxuryHomeCharges g }]
 
@@ -200,7 +210,7 @@ def notes : List String := ["IT 4200 IVIE: DL 201/2011 art. 19 cc. 13–16; L. 2
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.transfers.any (·.kind == .gift) && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 gifts: art. 56 (same letters a)-d), cited through art. 56-bis c. 2) not read; the art. 7 rates and franchigie are applied; the coacervo of earlier gifts (art. 57) is not applied"] else [])
+  (if g.transfers.any (·.kind == .gift) && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 gifts: art. 56 (same letters a)-d), cited through art. 56-bis c. 2) not read; the art. 7 rates and franchigie are applied; the earlier gifts of art. 57 c. 1 are the transfer's `prior` records, taken at the values given (their current value) and as ordinary taxable donations (the exclusions of art. 1 c. 4 and of gifts registered free or at a fixed tax, arts. 55 and 59, are not identified)"] else [])
   ++ (if !g.transfers.isEmpty && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 imposte ipotecaria e catastale (2 % + 1 %) on inherited real estate, the disabled-beneficiary franchigia (art. 7 c. 2), exempt beneficiaries (art. 3: public bodies, ONLUS) and reductions (arts. 25-26) not modelled"] else [])
   ++ (if g.assets.any ivieAsset then ["4200 IVIE: ownership share and months of possession are assumed full-year/full-share; the L. 228/2012 art. 1 c. 518 foreign-property-tax credit under c. 16 is not represented by Asset; where no statutory assessed value is supplied, market value stands in for acquisition cost or local cadastral value"] else [])
   ++ ivieLuxuryUnsupported g
