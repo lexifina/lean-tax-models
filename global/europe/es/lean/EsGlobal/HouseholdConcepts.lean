@@ -145,9 +145,13 @@ def deltaWhere (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (sele
   let a := (chargesOf m args g').filter select
   let b := (chargesOf m args g).filter select
   let keys := ((a ++ b).map (fun c => (c.oecd, c.bearer, c.level))).eraseDups
-  keys.filterMap fun (o, br, lv) =>
-    let d := sumOf a o br lv - sumOf b o br lv
-    if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
+  keys.flatMap fun (o, br, lv) =>
+    let sb := sumOf b o br lv
+    let d := sumOf a o br lv - sb
+    if d == 0 then []
+    else if sb == 0 && (o == .sscEmployer || o == .sscEmployee) then
+      a.filter (fun c => c.oecd == o && c.bearer == br && c.level == lv)
+    else [flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base)]
 
 def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Heads) (name statute : String)
     (base : Int) : List Charge :=
@@ -260,9 +264,13 @@ def soloLine (g : CanonGlobal) (ad : Json) : CanonGlobal :=
 /-- Charges `a` less charges `b`, heading by heading. -/
 def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Charge :=
   let keys := ((a ++ b).map (fun c => (c.oecd, c.bearer, c.level))).eraseDups
-  keys.filterMap fun (o, br, lv) =>
-    let d := sumOf a o br lv - sumOf b o br lv
-    if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
+  keys.flatMap fun (o, br, lv) =>
+    let sb := sumOf b o br lv
+    let d := sumOf a o br lv - sb
+    if d == 0 then []
+    else if sb == 0 && (o == .sscEmployer || o == .sscEmployee) then
+      a.filter (fun c => c.oecd == o && c.bearer == br && c.level == lv)
+    else [flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base)]
 
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
@@ -550,7 +558,7 @@ private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
     | .error _ => if car then some 0 else none
   let agreed ← match adult.getObjVal? "esOrdinaryContractAnnualCashPay" with
     | .ok value => value.getInt?.toOption
-    | .error _ => if car || (paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40) then some minimum else none -- ET art. 26.1; RD 87/2025 and RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero» for full-time work, even when only car remuneration is reported.
+    | .error _ => if paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40 then some minimum else none -- ET art. 26.1; LGSS art. 147.1; RD 87/2025 and RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero»; car-only pay without cash wage enters the statutory group minimum base once via companyCarListPrice.
   let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
   let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   let compatible := pension == 0 || (pension > 0 && flag adult "esCompatibleWidowhoodPension") -- LGSS art. 223.1: «compatible con cualesquiera rentas de trabajo».

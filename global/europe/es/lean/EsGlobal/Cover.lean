@@ -301,11 +301,21 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
     else some (business + pension, 0) -- LIRPF art. 93.2(b)–(e), TRLIRNR art. 24: declared taxable receipts, no eligible costs or other income.
   else if !others.isEmpty then none
   else
-    if !g.incomes.isEmpty || !g.disposals.isEmpty ||
-        (["selfEmployment", "pension", "terminationPayment", "employerPensionContribution", "companyCarListPrice",
-          "employeeShareBenefit"].any fun key => ESTax.centsField adult key != 0) ||
-        (["interest", "dividends", "capitalGains", "rentalIncome"].any fun key => ESTax.centsField household key != 0)
-      then none else some (pos (ESTax.centsField adult "wages"), 0)
+    if !g.incomes.isEmpty || !g.disposals.isEmpty || !g.assets.isEmpty || !g.transfers.isEmpty ||
+        (["terminationPayment", "employerPensionContribution", "companyCarListPrice",
+          "employeeShareBenefit"].any fun key => ESTax.centsField adult key != 0)
+      then none
+    else
+      let wages := ESTax.centsField adult "wages"
+      let business := ESTax.centsField adult "selfEmployment"
+      let pension := ESTax.centsField adult "pension"
+      let rent := ESTax.centsField household "rentalIncome"
+      let interest := ESTax.centsField household "interest"
+      let dividends := ESTax.centsField household "dividends"
+      let capitalGains := ESTax.centsField household "capitalGains"
+      if wages < 0 || business < 0 || pension < 0 || rent < 0 || interest < 0 || dividends < 0 || capitalGains < 0
+        then none
+      else some (wages + business + pension + rent, interest + dividends + capitalGains) -- LIRPF arts. 17.2(a)(1.ª), 93.1(b)(3.º), 93.2(c)–(e); TRLIRNR arts. 13.1, 24.1, 25.1(f)
 
 def art93Due (general savings : Int) : Int :=
   let generalScaled := min general 60000000 * 2400 + pos (general - 60000000) * 4700 -- LIRPF art. 93.2.e).1.º
