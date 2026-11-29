@@ -125,7 +125,12 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
     + (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf p.rentRateBp (pos p.rent))
   let workGross := ordinaryWages + bReceipts + bProfit + pos p.pension
-  let rb := workGross + otherServiceReceipts + p.interest + p.dividends + pos p.gains + pos p.rent
+  -- OWN4 2026-11-29 (LR4 REVIEW d1cb6461a7c4, 423b17dcd5c5). CIRS art. 70.º n.º 5 a) (held
+  --): «Rendimentos brutos», a soma de todos os rendimentos do ano ...
+  -- declarados na declaração a que se refere o artigo 57.º»; interest and dividends at the art. 71 taxa liberatória
+  -- that are not englobed are not declared and leave rb (n.º 4 b) counts them apart, sumLib). Same change as the 2025 key.
+  let rb := workGross + otherServiceReceipts + (if e.capital || y.year == 2022 then p.interest + p.dividends else 0)
+    + pos p.gains + pos p.rent
   { ss, exempt := exTotal, dedEsp := deA + (bReceipts + otherServiceReceipts + bProfit - bTax) + deH,
     netWork, englobed := eCap + eG + eF,
     rb, liberatoria := lib, autonomous := auto,
