@@ -31,7 +31,8 @@ namespace EsGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Impuesto sobre el Valor Añadido", standard := 2100, reduced := 1000, superReduced := 400, threshold := 0,
+  { proRataStepBp := 100,  -- Ley 37/1992 art. 104 Dos: "La prorrata de deducción resultante de la aplicación de los criterios anteriores se redondeará en la unidad superior." (OWN1, 2026-11-29)
+    name := "Impuesto sobre el Valor Añadido", standard := 2100, reduced := 1000, superReduced := 400, threshold := 0,
     classOf := fun gd => match gd with
       | .food | .water | .transport | .hotels | .restaurants => .reduced
       | .books | .newspapers | .medicines => .superReduced

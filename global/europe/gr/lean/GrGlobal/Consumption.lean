@@ -29,7 +29,8 @@ namespace GrGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Φόρος προστιθέμενης αξίας", standard := 2400, reduced := 1300, superReduced := 600, threshold := 10000,
+  { proRataStepBp := 100,  -- Κώδικας ΦΠΑ (ν. 5144/2024) άρθρο 36 παρ. 2: "Το δεκαδικό μέρος του ποσοστού που προκύπτει από το κλάσμα της παρ. 1 στρογγυλοποιείται στην αμέσως μεγαλύτερη ακέραια μονάδα." (OWN1, 2026-11-29)
+    name := "Φόρος προστιθέμενης αξίας", standard := 2400, reduced := 1300, superReduced := 600, threshold := 10000,
     classOf := fun gd => match gd with
       | .health | .education | .financial | .insurance | .rent => .exempt
       | .food | .nonAlcoholic | .water | .transport | .hotels | .restaurants => .reduced

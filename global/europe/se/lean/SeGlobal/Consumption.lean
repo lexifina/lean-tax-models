@@ -36,7 +36,8 @@ namespace SeGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Mervärdesskatt", standard := 2500, reduced := 1200, superReduced := 600, threshold := 120000,
+  { proRataFullFromBp := 9501,  -- ML (2023:200) 13 kap. 30 § 1: "får hela den ingående skatten för ett visst förvärv eller en viss import ändå dras av, om 1. förvärvet eller importen till mer än 95 procent görs för de transaktioner som medför rätt till avdrag" (vatApr, 2026, copies this Vat) (OWN1, 2026-11-29)
+    name := "Mervärdesskatt", standard := 2500, reduced := 1200, superReduced := 600, threshold := 120000,
     classOf := fun gd => match gd with
       | .food | .nonAlcoholic | .hotels | .restaurants => .reduced
       | .books | .newspapers | .transport => .superReduced

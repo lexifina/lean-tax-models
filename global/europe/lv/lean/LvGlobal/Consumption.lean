@@ -36,7 +36,9 @@ namespace LvGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Pievienotās vērtības nodoklis", standard := 2100, reduced := 1200, superReduced := 500, threshold := 50000,
+  { proRataFullFromBp := 9501,  -- PVN likums 98. pants (6): darījumu vērtība "ir lielāka par 95 procentiem no kopējo darījumu vērtības, tam ir tiesības atskaitīt nodokli ... pilnā apmērā" (strictly above 95 %) (OWN1, 2026-11-29)
+    proRataStepBp := 100,  -- PVN likums 98. pants (9): proporciju "nosaka katru gadu procentu veidā, to noapaļojot līdz skaitlim, kas nepārsniedz nākamo veselo skaitli" (the 2026 key uses this Vat) (OWN1, 2026-11-29)
+    name := "Pievienotās vērtības nodoklis", standard := 2100, reduced := 1200, superReduced := 500, threshold := 50000,
     classOf := fun gd => match gd with
       | .medicines | .transport | .hotels => .reduced
       | .books | .newspapers => .superReduced

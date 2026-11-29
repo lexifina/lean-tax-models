@@ -93,7 +93,7 @@ partial def pensionAssessmentLoop (dm : DatedModel) (args : List String)
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (pensionAssessmentLine dm args lawDate) t)
+    o.putStrLn (guardLine lawDate (pensionAssessmentLine dm args lawDate) (← inputUseLine t))
   pensionAssessmentLoop dm args lawDate h o
 
 end ChGlobal

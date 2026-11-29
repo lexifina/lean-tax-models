@@ -30,7 +30,9 @@ namespace CzGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Daň z přidané hodnoty", standard := 2100, reduced := 1200, threshold := 2000000,
+  { proRataFullFromBp := 9500,  -- zákon 235/2004 Sb. § 76 (5): "Je-li koeficient vypočtený podle odstavce 3 roven nebo vyšší než 95 %, považuje se za roven 100 %." (OWN1, 2026-11-29)
+    proRataStepBp := 100,  -- zákon 235/2004 Sb. § 76 (3): "Vypočtený koeficient se zaokrouhlí na celé procento nahoru." (vatForYear copies this Vat) (OWN1, 2026-11-29)
+    name := "Daň z přidané hodnoty", standard := 2100, reduced := 1200, threshold := 2000000,
     classOf := fun gd => match gd with
       | .food | .nonAlcoholic | .water | .medicines | .hotels | .restaurants | .transport => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
