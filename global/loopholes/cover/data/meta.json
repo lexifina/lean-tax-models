@@ -308,7 +308,7 @@
 "currency": "XAF",
 "exe": "global/R4/cf/lean/.lake/build/bin/cfglobal",
 "fx": 580.0,
-"mtime": 1795741275,
+"mtime": 1795912560,
 "years": [
 2025,
 2026
@@ -1242,7 +1242,7 @@
 "currency": "EUR",
 "exe": "global/europe/mt/lean/.lake/build/bin/mtglobal",
 "fx": 0.885,
-"mtime": 1795841149,
+"mtime": 1795913091,
 "years": [
 2025,
 2026
@@ -1640,7 +1640,7 @@
 "currency": "EUR",
 "exe": "global/europe/sk/lean/.lake/build/bin/skglobal",
 "fx": 0.885,
-"mtime": 1795842837,
+"mtime": 1795913119,
 "years": [
 2025,
 2026
