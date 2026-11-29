@@ -40,7 +40,7 @@ def householdSavingsInterest (c : Canon) : Bool :=
   c.interest > 0 && strField c.raw "cuInterestSource" == "bankSavings" &&
   strField c.raw "cuAccountType" "savings" == "savings" &&
   (strField c.raw "cuBankCountry").toUpper == "CU" &&
-  (strField c.raw "sourceCountry").toUpper == "CU" &&
+  (strField c.raw "sourceCountry" "CU").toUpper == "CU" &&
   strField c.raw "currency" "CUP" == "CUP" &&
   absentOrZero c.raw "cuInterestWithheld" && absentOrZero c.raw "cuInterestForeignTaxPaid"
 
@@ -89,12 +89,6 @@ def rentalIssue (g : CanonGlobal) : Option String :=
       if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
       else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
     | _ => none
-  -- Ley 113 arts.16,19: identify any different dividend recipient.
-  let dividendOwner := match c.raw.getObjVal? "cuDividendOwnerAdult" with
-    | .ok (.num n) =>
-      if n.exponent == 0 && n.mantissa == 1 then some (0 : Nat)
-      else if n.exponent == 0 && n.mantissa == 2 then some (1 : Nat) else none
-    | _ => none
   let eligible :=
     if c.adults.length == 1 then
       match c.raw.getObjVal? "cuRentalSoleOwnerAdult" with
@@ -105,8 +99,7 @@ def rentalIssue (g : CanonGlobal) : Option String :=
   else if c.adults.any (fun a => a.wages != 0) ||
       (c.adults.any (fun a => a.selfEmployment != 0) && !distinctTradeRental g) ||
       (c.interest != 0 && !householdSavingsInterest c) || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
-      (c.dividends != 0 && !(c.dividends > 0 && c.adults.length == 2 && owner.isSome &&
-        dividendOwner.isSome && owner != dividendOwner)) ||
+      c.dividends < 0 ||
       !g.incomes.isEmpty || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
   -- Ley 113 art.18(f): only an identified social-security pension is exempt.
   else if c.adults.any (fun a => a.pension < 0) ||
@@ -160,7 +153,7 @@ def selfIssue (g : CanonGlobal) : Option String :=
   if g.entity != .household || c.adults.length != 1 then some "self-employment recipient outside one-person scope"
   else if g.year != 2025 && g.year != 2026 then some "self-employment settlement scale for this income year not established"
   else if c.adults.any (fun a => a.wages != 0) ||
-      (c.interest != 0 && !householdSavingsInterest c) || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
+      c.interest < 0 || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0 ||
       c.charitable != 0 || c.pensionContributions != 0 || !g.incomes.isEmpty || !g.disposals.isEmpty then
     some "self-employment combined with other income or deductions"
   -- Ley 113 art.18(f): only an identified social-security pension is exempt.
@@ -332,17 +325,24 @@ def absentOrPaid (j : Lean.Json) (k : String) (amount : Int) : Bool :=
   | .ok (.num n) => n.exponent == 0 && n.mantissa == amount
   | _ => false
 
-/-- Ley113 arts.20,38,49–52: aggregate an ordinary wage and own-account income in 2025. -/
+/-- Ley113 arts.20,26(1),38,49–52; Ley181/2025 arts.20.3,45,49.1,51.1:
+aggregate ordinary wages and own-account income in 2025 and 2026;
+omitted wage CESS and monthly wage withholding default to the statutory Res.41/2023 amounts. -/
 def wageTradeEligible (g : CanonGlobal) : Bool :=
   let c := g.household
   let a := c.adults.headD {}
   let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
-  let servicePaid := (paidWhole c.raw "cuSelfEmploymentTaxesPaid").getD (-1)
-  let wageCessPaid := (paidWhole c.raw "cuWageSpecialContributionPaid").getD (-1)
-  let wageWithheld := (paidWhole c.raw "cuWageIncomeTaxWithheld").getD (-1)
-  let annual := selfSchedule25.tax Rule.unitDown
+  let optPaid (k : String) (dflt : Int) : Int :=
+    match c.raw.getObjVal? k with
+    | .error _ => dflt
+    | .ok _ => (paidWhole c.raw k).getD (-1)
+  let servicePaid := optPaid "cuSelfEmploymentTaxesPaid" 0
+  let wageCessPaid := optPaid "cuWageSpecialContributionPaid" (CuTax.cessAnnual a.wages)
+  let wageWithheld := optPaid "cuWageIncomeTaxWithheld" (CuTax.monthlyPerson a).tax
+  let sched := if g.year == 2026 then CuTax.sched else selfSchedule25
+  let annual := sched.tax Rule.unitDown
     (pos (a.wages + a.selfEmployment - CuTax.minimoExento - servicePaid - wageCessPaid))
-  g.entity == .household && g.year == 2025 && c.adults.length == 1 &&
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && c.adults.length == 1 &&
   a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 &&
   c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
   c.charitable == 0 && c.pensionContributions == 0 &&
@@ -367,15 +367,17 @@ def wageTradeCharges (g : CanonGlobal) : List Charge :=
   let c := g.household
   let a := c.adults.headD {}
   let servicePaid := (paidWhole c.raw "cuSelfEmploymentTaxesPaid").getD 0
-  let wageCessPaid := (paidWhole c.raw "cuWageSpecialContributionPaid").getD 0
-  let wageWithheld := (paidWhole c.raw "cuWageIncomeTaxWithheld").getD 0
+  let wageCessPaid := (paidWhole c.raw "cuWageSpecialContributionPaid").getD (CuTax.cessAnnual a.wages)
+  let wageWithheld := (paidWhole c.raw "cuWageIncomeTaxWithheld").getD (CuTax.monthlyPerson a).tax
+  let sched := if g.year == 2026 then CuTax.sched else selfSchedule25
   [charge .pit "Impuesto sobre Ingresos Personales (salario y trabajo por cuenta propia)"
     (a.wages + a.selfEmployment)
     (fun x => pos (x - CuTax.minimoExento - servicePaid - wageCessPaid))
-    (fun b => pos (selfSchedule25.tax Rule.unitDown b - wageWithheld))
+    (fun b => pos (sched.tax Rule.unitDown b - wageWithheld))
     (event := "year wage and self-employment")
-    (statute := "Ley113 arts5(x),17(a),(g),20,22,38,49–52; Ley181/2025 art49.1: 2025 income; " ++
-      "actual paid service tax and wage contribution; ordinary wage withholding already counted; other paid quotas and deductions zero; whole-CUP floor convention")]
+    (statute := "Ley113 arts5(x),17(a),(g),20,22,26(1),38,49–52; " ++
+      (if g.year == 2026 then "Ley181/2025 art45: 2026 general scale; " else "Ley181/2025 art49.1: 2025 income; ") ++
+      "actual or statutory paid service tax and wage contribution; ordinary wage withholding already counted; other paid quotas and deductions zero; whole-CUP floor convention")]
 
 /-- DL92/2024 art.9.1 and Res271/2024 art.12: contribution on the selected base. -/
 def ownSocialEligible (g : CanonGlobal) : Bool :=
@@ -463,7 +465,8 @@ def selfUnsupported (g : CanonGlobal) : List String :=
     ["1100 household self-employment: stated paid activity tax and social contribution deducted; other omitted costs and paid quotas assumed zero; legacy PIT line excludes this income"] ++
     (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
   else if wageTradeEligible g then
-    ["1100 household wage and self-employment: annual charge credits the explicitly retained wage tax already counted; other omitted deductible expenses and paid quotas assumed zero; service tax not separately computed here; legacy PIT line excludes trade"]
+    ["1100 household wage and self-employment: annual charge credits the statutory or explicitly retained wage tax already counted; other omitted deductible expenses and paid quotas assumed zero; service tax not separately computed here; legacy PIT line excludes trade"] ++
+    (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
   else if distinctTradeRental g then
     ["1100 household self-employment: separate recipient charge assumes omitted deductible costs, taxes paid and advance quotas are zero; legacy PIT line excludes this income"] ++
     (if g.year == 2026 then ["1100 household self-employment: 2026 general scale in force; later settlement-year legislation may change this amount"] else [])
@@ -564,6 +567,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   -- Ley113 art.26(2): scalar dividends are not covered by the computed families.
   ++ (if g.household.dividends != 0 then
         ["1100 household dividends: personal-income liability not computed; zero is not an exemption"]
+      else [])
+  -- Ley113 art.18(i): non-exempt or unclassified scalar interest is not covered by the computed families.
+  ++ (if g.household.interest != 0 && !householdSavingsInterest g.household then
+        ["1100 household interest: bank-savings exemption under Ley 113 art.18(i) not established; personal-income liability on interest not computed; zero is not an exemption"]
       else [])
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ lossMixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) := rfl
