@@ -291,6 +291,81 @@ def addNote (note out : String) : String :=
     | _ => out
   | .error _ => out
 
+/-! ### Rule 3 (2.21.4, 2026-11-29, engine seat): a household's dividends from a payer outside the case
+
+A household line of a listed country with `household.dividends` D > 0 and no `incomePayers.dividends` (the payer is not
+named: in a search case, a payer outside the case), no `incomes` list, and no root, household or adult `resident` /
+`taxResident` false, is answered as the model answers the same line with
+`incomePayers.dividends = {"payer": "company", "payerResident": true}`: the dividends are read as paid by a resident
+company, the ordinary payer of a household's dividends and the reading every model that taxes a bare dividend line
+already makes. A note naming the provision is added to `notes`. Only models that answer 0 on a bare dividend line
+(input absent) and charge the domestic tax once the resident-company payer is named are listed; the tax is the model's
+own. A dividend from a company abroad, or a non-resident household, is left as the model answers it.
+
+* TR: Gelir Vergisi Kanunu (193) md. 94 (6) (b) (i) (full-taxpayer corporations withhold on the dividends they
+  distribute to full-taxpayer individuals, against their income tax) and md. 22 (3) (half of the dividends from
+  full-taxpayer corporations exempt; the tax withheld credited on the annual return). 2025 and 2026.
+* PG: Income Tax Act 2025 (certified, commencing 2026) s. 151 (1) and Schedule 1 Part I item 15 (dividend
+  withholding tax on dividends paid to a resident individual, 15 %). From 2026 only: the 2025 rule (Income Tax Act
+  1959 s. 189B) is not held from an official host.
+-/
+
+def payerKernelVersion : String := "TaxKernel 2.21.4 (2026-11-29)"
+
+/-- A household's dividends with no payer named are read as from a resident company. -/
+structure PayerRule where
+  /-- first tax year the rule applies to -/
+  fromYear : Nat := 0
+  statute : String
+  deriving Repr, Inhabited
+
+def trPayer : PayerRule :=
+  { statute := "Gelir Vergisi Kanunu (193) md. 94 (6) (b) (i) (tam mükellef kurumlar tarafından tam mükellef " ++
+      "gerçek kişilere dağıtılan kâr paylarından tevkifat) ve md. 22 (3) (tam mükellef kurumlardan elde edilen kâr " ++
+      "paylarının yarısı gelir vergisinden müstesna; tevkif edilen vergi yıllık beyanname üzerinden mahsup edilir)" }
+
+def pgPayer : PayerRule :=
+  { fromYear := 2026,
+    statute := "Income Tax Act 2025 (Papua New Guinea, certified), s. 151 (1) and Schedule 1 Part I item 15 " ++
+      "(dividend withholding tax on dividends paid to a resident individual: 15 %)" }
+
+def payerOf (code : String) : Option PayerRule :=
+  if code == "TR" then some trPayer else if code == "PG" then some pgPayer else none
+
+def namesDividends (t : String) : Bool := (t.splitOn "\"dividends\"").length > 1
+
+/-- Neither the line, its household nor any adult is stated non-resident. -/
+def residentLine (ij : Json) : Bool :=
+  let hh := match ij.getObjVal? "household" with | .ok h => h | .error _ => Json.null
+  let ads := match hh.getObjVal? "adults" with | .ok (.arr a) => a.toList | _ => []
+  jBool ij "resident" true && jBool hh "resident" true &&
+    ads.all (fun a => jBool a "resident" true && jBool a "taxResident" true)
+
+/-- The household line with `incomePayers.dividends` set to a resident company, and the note, or `none`. -/
+def payerLine (on : Bool) (t out : String) : Option (String × String) :=
+  if !on || !namesDividends t then none else
+  match Json.parse t, Json.parse out with
+  | .ok ij, .ok oj =>
+    match payerOf (jStr oj "country") with
+    | none => none
+    | some r =>
+      let hh := match ij.getObjVal? "household" with | .ok h => h | .error _ => Json.null
+      let d := jInt hh "dividends"
+      let ip := match ij.getObjVal? "incomePayers" with | .ok p => p | .error _ => Json.null
+      let named := match ip.getObjVal? "dividends" with | .ok _ => true | .error _ => false
+      let hasIncomes := match ij.getObjVal? "incomes" with | .ok _ => true | .error _ => false
+      if jStr ij "entity" != "household" || d ≤ 0 || named || hasIncomes || !residentLine ij ||
+          lineYear ij < r.fromYear then none else
+      let ip0 := match ip with | .obj _ => ip | _ => Json.mkObj []
+      let ip' := ip0.setObjVal! "dividends"
+        (Json.mkObj [("payer", Json.str "company"), ("payerResident", Json.bool true)])
+      some ((ij.setObjVal! "incomePayers" ip').compress,
+        s!"{payerKernelVersion} shared rule: household.dividends {d} read as dividends from a resident company " ++
+        s!"(no incomePayers.dividends: the payer is outside the case): {r.statute}")
+  | _, _ => none
+
+theorem payerLine_off (t out : String) : payerLine false t out = none := by simp [payerLine]
+
 /-- The off switch: `TK_XB_RULES=0` or the file `kernel/XB_RULES_OFF`. -/
 def enabledIO : IO Bool := do
   if (← IO.getEnv "TK_XB_RULES") == some "0" then return false
@@ -307,14 +382,18 @@ private unsafe def xbEnabledImpl : Bool :=
 def applyWith (f : String → String) (out t : String) : String :=
   let out' := match partLine xbEnabled t out with
     | some (t2, note) => addNote note (f t2)
-    | none => out
+    | none =>
+      -- 2.21.4 (Rule 3): a household's dividends from a payer outside the case
+      match payerLine xbEnabled t out with
+      | some (t3, note) => addNote note (f t3)
+      | none => out
   post xbEnabled t out'
 
 /-- The line function with the shared rules. -/
 def apply (f : String → String) (t : String) : String := applyWith f (f t) t
 
 theorem applyWith_noRule (f : String → String) (out t : String) (h1 : namesPart t = false)
-    (h2 : namesPayments t = false) : applyWith f out t = out := by
-  simp [applyWith, partLine, h1, h2, post_noPayments]
+    (h2 : namesPayments t = false) (h3 : namesDividends t = false) : applyWith f out t = out := by
+  simp [applyWith, partLine, payerLine, h1, h2, h3, post_noPayments]
 
 end TaxKernel.Global.CrossBorder
