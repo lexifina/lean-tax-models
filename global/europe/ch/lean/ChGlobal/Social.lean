@@ -67,7 +67,10 @@ def employerAhvBasis (g : CanonGlobal) (i : Nat) (a : Adult) : Int :=
   -- Complete employer details override the representative estimate.
   let hasDetails := (raw.getObjVal? "chAhvEmployers").isOk ||
     (raw.getObjVal? "chAhvEmployerFactsComplete").isOk
-  let ordinarySingle := g.household.adults.length == 1 && a.age >= 66 && !hasDetails &&
+  -- OWN2 2026-11-29: AHVV Art. 6quater Abs. 1 (fedlex 20250101 SHA256 1e221d63..., 20260101 SHA256 0326786b...): "nur für den Teil Beiträge erhoben, der je Arbeitgeber den Freibetrag von 16 800 Franken im Jahr übersteigt".
+  -- The allowance is per worker and per employer; the household's size is not a condition. The same default profile
+  -- (one employer, full year, no election) now applies to each adult aged 66+, as the employee share already does.
+  let ordinarySingle := a.age >= 66 && !hasDetails &&
     (raw.getObjValAs? Bool "chAhvInsured").toOption.getD true &&
     (raw.getObjValAs? Bool "chAhvFullYear").toOption.getD true &&
     (raw.getObjValAs? Bool "chAhvEmployerOrdinaryWages").toOption.getD true &&
