@@ -64,7 +64,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   if !t.isEmpty then
     let selected := CashReliefs.select dm lawDate t
     o.putStrLn (homeValuationCoverage t (NLTax.DirectorProfile.coverage t
-      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t))))
+      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine t)))))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

@@ -103,7 +103,7 @@ partial def loop (dm dmProj : DatedModel) (args : List String) (lawDate : Option
   let line ← h.getLine
   if line.isEmpty then return
   let t := line.trimAscii.toString
-  if !t.isEmpty then o.putStrLn (guardLine lawDate (valueLine dm dmProj args lawDate) t)
+  if !t.isEmpty then o.putStrLn (guardLine lawDate (valueLine dm dmProj args lawDate) (← inputUseLine t))
   loop dm dmProj args lawDate h o
 
 def main (legacy : List String → IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do

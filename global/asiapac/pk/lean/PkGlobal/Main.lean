@@ -72,7 +72,7 @@ partial def pkPeriodsLoop (dm : TaxKernel.Global.DatedModel) (args : List String
   let text := line.trimAscii.toString
   if !text.isEmpty then
     -- Keep the shared year/date guard before the country input normalization.
-    o.putStrLn (TaxKernel.Global.guardLine lawDate (pkPeriodsLine dm args lawDate) text)
+    o.putStrLn (TaxKernel.Global.guardLine lawDate (pkPeriodsLine dm args lawDate) (← TaxKernel.Global.inputUseLine text))
   pkPeriodsLoop dm args lawDate h o
 
 /- Pakistan federal income tax, nationwide, normal TY2026 and TY2027:
