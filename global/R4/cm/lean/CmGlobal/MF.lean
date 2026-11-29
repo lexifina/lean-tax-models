@@ -165,12 +165,68 @@ def businessCharges (g : CanonGlobal) : List Charge :=
         (event := s!"business income adult {i + 1}") (level := .local)
         (statute := "Law 2024/020 arts. C38-C40, C42 (2025); CGI 2026 arts. C38-C40, 93 quater, 93 quinquies: commercial or craft single establishment, outside real regime, no CGA membership"))
 
+/-- OWN4 2026-11-29 (inbox CM_20261129T0438Z_lh23b_0). Contribution des patentes on an individual's business.
+CGI édition 2026 (DGI), Livre II, art. C 8: «Toute personne physique ou
+morale de nationalité camerounaise ou étrangère, qui exerce dans une commune une activité économique, commerciale ou
+industrielle, ou toute autre profession non comprise dans les exemptions déterminées par la présente loi, est assujettie
+à la contribution des patentes»; art. C 10 (1): «La contribution des patentes est assise sur le chiffre d'affaires du
+dernier exercice clos déclaré par le redevable»; art. C 11: «Ne sont pas assujettis à la contribution des patentes :
+... 9) les cultivateurs, les planteurs et/ou éleveurs réalisant un chiffre d'affaires inférieur à 50 millions de FCFA
+... 15) les personnes assujetties à l'impôt général synthétique»; art. C 13 (nouveau): the tariff, the same figures as
+the company family `patente` (Other.lean). 2025: CGI 2024 edition C 8, C 10 (1), C 13 read (same words); the IGS
+exemption is carried from the 2026 text (the 2024 edition's C 11 15) names the impôt libératoire, which Law 2024/020
+replaced by the IGS). Conditions: an activity carried on (C 8, C 9), a supplied turnover, modelled; the turnover of
+the last closed year, input adults[i].selfEmploymentBusiness.turnover (absent: no figure, an unsupported note with the
+lower bound on a turnover of at least the profit); IGS (C 11 15)), modelled (igsTurnover?); farmers below 50 m
+(C 11 9)), modelled on activity "agropastoral"; the other C 11 exemptions and the 12 months of a new business (C 12),
+not modelled. Premises and centimes: C 13 (2) folds them into the rate. -/
+def patenteTariff : R4.Licence :=
+  { tiers := [{ ceil := 49999999, ppm := 4940, floor := 50000, cap := 140000, add := 0 },
+              { ceil := 2999999999, ppm := 2830, floor := 141500, cap := 4500000, add := 0 }],
+    top := { ceil := 0, ppm := 1590, floor := 5000000, cap := 2500000000, add := 0 } }
+
+def patenteDue (turnover : Int) : Int :=
+  sumInts ((patenteTariff.parts turnover 0 false 0).map (·.2.2))
+
+#guard [patenteDue 3000000000, patenteDue 12000000000, patenteDue 1000000000, patenteDue 20000000] ==
+  [5000000, 19080000, 2830000, 98800]
+
+def seBusinessFacts? (g : CanonGlobal) (i : Nat) : Option Json :=
+  let adults := arrField g.household.raw "adults"
+  if i >= adults.size then none else (adults[i]!.getObjVal? "selfEmploymentBusiness").toOption
+
+def seTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
+  (seBusinessFacts? g i).bind fun f => let t := intField f "turnover" (-1); if 0 < t then some t else none
+
+def patenteExempt (g : CanonGlobal) (i : Nat) (t : Int) : Bool :=
+  let agro := match (seBusinessFacts? g i).map (fun f => f.getObjVal? "activity") with
+    | some (.ok (.str s)) => s == "agropastoral"
+    | _ => false
+  (igsTurnover? g i).isSome || (agro && t < 50000000)
+
+def patenteCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  g.household.adults.zipIdx.filterMap fun (_, i) =>
+    (seTurnover? g i).bind fun t =>
+      if patenteExempt g i t then none else
+      some (flatCharge .useOfGoods "Contribution des patentes (individual's business)" (patenteDue t)
+        (event := s!"business adult {i + 1}") (level := .local) (base := t)
+        (statute := "CGI 2026 Livre II art. C 8, C 10 (1), C 11 (9) (15), C 13 (2025: CGI 2024 edition, same words): rate on the last closed year's turnover"))
+
+def patenteNotes (g : CanonGlobal) : List String :=
+  if g.companyOnly || g.entity == .company then [] else
+  g.household.adults.zipIdx.filterMap fun (a, i) =>
+    if (seTurnover? g i).isNone && 0 < a.selfEmployment then
+      some s!"Contribution des patentes (CGI Livre II art. C 8, C 10 (1), C 13) on adult {i + 1}'s business not computed: the last closed year's turnover is not given (adults[{i}].selfEmploymentBusiness.turnover); on a turnover at least equal to the profit it is at least {patenteDue a.selfEmployment} XAF"
+    else none
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   rentalCharges g
   ++ businessCharges g
+  ++ patenteCharges g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -180,7 +236,9 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [family m],
+           unsupported := fun args g => m.unsupported args g ++ patenteNotes g }
 
 -- base: CmGlobal.dated
 def before : DatedModel := CmGlobal.dated
