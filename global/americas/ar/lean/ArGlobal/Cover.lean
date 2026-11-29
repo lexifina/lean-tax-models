@@ -198,10 +198,10 @@ def januaryAutonomosF : Family :=
       (List.range g.household.adults.length).filterMap fun i =>
         let adult := g.household.adults.getD i default
         let a := (adultsOf g.household).getD i Json.null
-        let explicit := a.getObjValAs? Bool "arAutonomosJanuaryOrdinary"
-        let optedOut := explicit == .ok false || (a.getObjValAs? Bool "arAutonomosOrdinary") == .ok false
+        let explicit := (a.getObjValAs? Bool "arAutonomosJanuaryOrdinary").toOption
+        let optedOut := explicit == some false || (a.getObjValAs? Bool "arAutonomosOrdinary").toOption == some false
         let concurrentDefault := !optedOut && adult.age >= 18 && adult.wages > 0 && adult.selfEmployment > 0
-        let explicitJan := explicit == .ok true && adult.age >= 21 && adult.wages > 0
+        let explicitJan := explicit == some true && adult.age >= 21 && adult.wages > 0
         if !(concurrentDefault || explicitJan) then none else
         let rawCat := intField a "arAutonomosJanuaryCategory"
         let cat := if adult.age < 21 then 1 else if rawCat >= 1 && rawCat <= 5 then rawCat else if concurrentDefault && rawCat == 0 then 1 else 0
