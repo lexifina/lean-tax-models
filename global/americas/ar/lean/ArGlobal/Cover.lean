@@ -192,28 +192,34 @@ def januaryAutonomosCents (year category : Int) : Int :=
   (table[(category - 1).toNat]?).getD 0
 
 def januaryAutonomosF : Family :=
-  { name := "2300 aportes autonomos concurrentes (enero declarado)", covers := [.sscSelf],
+  { name := "2300 aportes autonomos concurrentes (enero)", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.entity == .company then [] else
       (List.range g.household.adults.length).filterMap fun i =>
         let adult := g.household.adults.getD i default
         let a := (adultsOf g.household).getD i Json.null
-        if adult.age < 21 || adult.wages <= 0 ||
-           !(a.getObjValAs? Bool "arAutonomosJanuaryOrdinary").toOption.getD false then none else
-        let cents := januaryAutonomosCents g.year (intField a "arAutonomosJanuaryCategory")
+        let explicit := a.getObjValAs? Bool "arAutonomosJanuaryOrdinary"
+        let optedOut := explicit == .ok false || (a.getObjValAs? Bool "arAutonomosOrdinary") == .ok false
+        let concurrentDefault := !optedOut && adult.age >= 18 && adult.wages > 0 && adult.selfEmployment > 0
+        let explicitJan := explicit == .ok true && adult.age >= 21 && adult.wages > 0
+        if !(concurrentDefault || explicitJan) then none else
+        let rawCat := intField a "arAutonomosJanuaryCategory"
+        let cat := if adult.age < 21 then 1 else if rawCat >= 1 && rawCat <= 5 then rawCat else if concurrentDefault && rawCat == 0 then 1 else 0
+        let cents := januaryAutonomosCents g.year cat
         if cents == 0 then none else
-        some (charge .sscSelf "Aportes autonomos: mensualidad de enero declarada" (divR .halfUp cents 100) id id
+        some (charge .sscSelf "Aportes autonomos: mensualidad de enero" (divR .halfUp cents 100) id id
           (event := s!"adult {i + 1}, enero") (level := .social)
-          (statute := s!"Ley24.241 arts2(b),5,8; ARCA Valores vigentes a partir de enero {g.year}, tabla A categorias I-V; una mensualidad declarada")) }
+          (statute := s!"Ley 24.241 arts. 2(b), 5, 8; ARCA Valores vigentes a partir de enero {g.year}, tabla A categorias I-V (menores de 21: tabla D = cat I); mensualidad de enero")) }
 
 def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [judgeF pitOf, judicialPensionF, judicialEmployerPensionF, januaryAutonomosF],
-           notes := m.notes ++ ["OECD2300: the January autonomous family computes one declared monthly component; its coverage marker does not establish a complete annual contribution total."],
+  { m with families := m.families ++ [judgeF pitOf, judicialEmployerPensionF, januaryAutonomosF],
+           notes := m.notes ++ ["OECD2300: the January autonomous family computes the published January monthly autonomous contribution for concurrent wage+self-employment (defaulting to category I, or table D for ages 18-20, opt-out via arAutonomosOrdinary=false) or explicit arAutonomosJanuaryOrdinary; its coverage marker does not establish a complete annual contribution total."],
            unsupported := fun a g => m.unsupported a g ++
              (if keyed g then ["judicialSalary defaults to a wage subset for the appointment-date PIT rule; separately declared judicial remuneration is not added to PIT by the pension family"] else []) ++
              (if (adultsOf g.household).any (fun j => has j "judicialSalary") then
-               ["Federal judicial pension: arLaw24018 declares current national Annex I coverage; arJudicialSalaryAdditional declares pay outside wages, otherwise judicialSalary is a wage subset. Ordinary pension on included pay is replaced under the existing annual base convention. National employer pension16% requires additional judicial pay and arJudicialEmployerBaseConfirmed (art6/9 contributory remuneration, monthly minimum/period facts resolved); employer treatment of included pay, other public-employer components, health-regime differences and PIT interactions are unrepresented."] else []) ++
-             (if (adultsOf g.household).any (fun a => has a "arAutonomosJanuaryOrdinary") then
-               ["Ordinary autonomous contribution concurrent with wages: arAutonomosJanuaryOrdinary declares one applicable full monthly obligation under the published January table A; arAutonomosJanuaryCategory declares I-V as1-5. Age21+ only, no differential/retired/voluntary/reduced or simplified profile. Only January is computed; other months, category determination, exemptions and PIT deductions remain unrepresented."] else []) }
+               ["Federal judicial pension: 18% personal contribution is included in employeeSocial (Ley 24.018 arts. 8, 31; Ley 27.546 arts. 1, 6; opt out via arLaw24018=false); arJudicialSalaryAdditional overrides additional vs wage-subset classification. National employer 16% contribution applies when employerSsc is active and arLaw24018 is set; provincial regimes, health/INSSJP differences and PIT interaction are not modelled."] else []) ++
+             (if (adultsOf g.household).any (fun a => has a "arAutonomosJanuaryOrdinary") ||
+                 g.household.adults.any (fun ad => ad.age >= 18 && ad.wages > 0 && ad.selfEmployment > 0) then
+               ["Ordinary autonomous contribution concurrent with wages (Ley 24.241 arts. 2(b), 5, 8): January published schedule applied by default for adults age >= 18 with wages > 0 and selfEmployment > 0 (defaults to category I / table D if age 18-20; arAutonomosJanuaryCategory sets I-V as 1-5; opt out via arAutonomosOrdinary=false or arAutonomosJanuaryOrdinary=false for Monotributo or exempt cases). Only the published January monthly amount is computed (not x12); differential/retired/voluntary/reduced regimes are not modelled."] else []) }
 
 end ArGlobal.Cover
