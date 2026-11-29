@@ -413,8 +413,36 @@ def imssEquityFamily (m : GlobalModel) : Family :=
           charges.filter (fun charge => charge.oecd == .sscEmployee)
         else charges }
 
+/-- LISR art. 94 fr. VII, LSS art. 27 (Cámara de Diputados DOF 07-06-2024 and 15-01-2026), and
+Código Fiscal de la Ciudad de México arts. 156 and 158 (SCJN consolidations 01-01-2025 and
+09-10-2026): employer-granted share benefits (`employeeShareBenefit`) are remuneration for
+subordinate personal work («prestaciones en especie y cualquiera otra cantidad o prestación
+que se entregue al trabajador por su trabajo»; «erogaciones en dinero o en especie por concepto
+de remuneración al trabajo personal subordinado») and enter the wage, IMSS contribution-salary
+(SBC), and CDMX payroll-tax bases before the tax model runs. -/
+def integrateShareBenefit (g : CanonGlobal) : CanonGlobal :=
+  if g.entity == .company then g else
+  let h := hhJ g
+  let adults := arr h "adults"
+  if !adults.any (fun a => num a "employeeShareBenefit" > 0) then g else
+  let adults' := adults.map fun a =>
+    let b := pos (num a "employeeShareBenefit")
+    if b == 0 then a else setI (addI a "wages" b) "employeeShareBenefit" 0
+  withHh g (h.setObjVal! "adults" (Json.arr adults'.toArray))
+
+def preTransform (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => m.route (integrateShareBenefit g),
+    families := m.families.map fun f =>
+      { f with run := fun args g prev => f.run args (integrateShareBenefit g) prev },
+    unsupported := fun args g => m.unsupported args (integrateShareBenefit g) }
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds, imssEquityFamily m] }
+  let m' := preTransform m
+  if rs.isEmpty && ds.isEmpty then m' else
+  { m' with families := m'.families ++ [
+      { family m' rs ds with run := fun args g prev => (family m' rs ds).run args (integrateShareBenefit g) prev },
+      { imssEquityFamily m' with run := fun args g prev => (imssEquityFamily m').run args (integrateShareBenefit g) prev } ] }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -500,16 +528,7 @@ def mxRules (umaC umaA : Int) : List Rule := [
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
   { key := "childEarnings", who := .child, name := "ISR del hijo sobre salarios",
     statute := "LISR art. 1, art. 94",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
-  { key := "employeeShareBenefit", who := .adult, name := "Ingreso por acciones o títulos otorgados por el empleador",
-    statute := "LISR art. 94 fr. VII (diferencia entre el valor de mercado y el precio pagado al ejercer la opción)",
-    -- OWN3 2026-11-29: the benefit is pay for work, so it also enters the contribution and payroll-tax bases (heads 2100,
-    -- 2200, 3000), both keys. LSS art. 27 (DOF consolidation to 07-06-2024, diputados.gob.mx via copy of 2025-06-21): «El salario
-    -- base de cotización se integra con los pagos hechos en efectivo …, prestaciones en especie y cualquiera otra cantidad o
-    -- prestación que se entregue al trabajador por su trabajo»; its exclusions I-IX name no share or option plan. Código Fiscal de
-    -- la Ciudad de México art. 156 (copy of 2025-08-06): «erogaciones en dinero o en especie por concepto de remuneración al trabajo
-    -- personal subordinado, independientemente de la designación que se les otorgue»; art. 157 I-XV name no such plan.
-    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .income] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
 def rules25 : List Rule := mxRules 11314 41274
 def rules26 : List Rule := mxRules 11731 42795
