@@ -1272,7 +1272,7 @@
 "currency": "MWK",
 "exe": "global/R4/mw/lean/.lake/build/bin/mwglobal",
 "fx": 1735.0,
-"mtime": 1795765389,
+"mtime": 1795916474,
 "years": [
 2025,
 2026
@@ -1292,7 +1292,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1795839688,
+"mtime": 1795916483,
 "years": [
 2025,
 2026
@@ -1302,7 +1302,7 @@
 "currency": "MZN",
 "exe": "global/R4/mz/lean/.lake/build/bin/mzglobal",
 "fx": 63.9,
-"mtime": 1795774930,
+"mtime": 1795916501,
 "years": [
 2025,
 2026
@@ -1332,7 +1332,7 @@
 "currency": "NGN",
 "exe": "global/R4/ng/lean/.lake/build/bin/ngglobal",
 "fx": 1550.0,
-"mtime": 1795822739,
+"mtime": 1795916510,
 "years": [
 2025,
 2026
@@ -1780,7 +1780,7 @@
 "currency": "TJS",
 "exe": "global/asiapac/tj/lean/.lake/build/bin/tjglobal",
 "fx": 10.3,
-"mtime": 1795775877,
+"mtime": 1795916533,
 "years": [
 2025,
 2026
@@ -1873,7 +1873,7 @@
 "currency": "TZS",
 "exe": "global/R4/tz/lean/.lake/build/bin/tzglobal",
 "fx": 2550.0,
-"mtime": 1795900341,
+"mtime": 1795916551,
 "years": [
 2025,
 2026
@@ -2025,7 +2025,7 @@
 "currency": "ZAR",
 "exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
 "fx": 18.1,
-"mtime": 1795832911,
+"mtime": 1795916563,
 "years": [
 2025,
 2026
@@ -2045,7 +2045,7 @@
 "currency": "ZWG",
 "exe": "global/R4/zw/lean/.lake/build/bin/zwglobal",
 "fx": 27.0,
-"mtime": 1795745163,
+"mtime": 1795916586,
 "years": [
 2025,
 2026
