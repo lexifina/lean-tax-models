@@ -2364,7 +2364,9 @@ def supply_flow(D, sc, i, f, P, R, Y, date, notes, fcc=None):
     if P is not None and P.treat in ("opaque", "model", "pe", "nowhere"):
         P.addv("profit", -ap)
         if not cross:
-            P.inputs.append({"good": good, "net": ap})
+            # SHIP1 29 Nov 2026 (part 1): the purchase's use goes onto the input; a flow without a use gives the
+            # untagged (mixed) input of before, byte for byte
+            P.inputs.append({"good": good, "net": ap, **({"use": f["use"]} if f.get("use") in ("taxable", "exempt") else {})})
         else:
             notes.append(f"flow {i}: import by a business: reverse charge (output and input) nets to nil")
     elif P is not None and P.treat == "transparent":
