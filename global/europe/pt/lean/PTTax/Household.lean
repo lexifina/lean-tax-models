@@ -119,7 +119,15 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
     + (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf rateRentHousing (pos p.rent))
   let workGross := ordinaryWages + bReceipts + bProfit + pos p.pension
-  let rb := workGross + otherServiceReceipts + p.interest + p.dividends + pos p.gains + pos p.rent
+  -- OWN4 2026-11-29 (LR4 REVIEW d1cb6461a7c4, 423b17dcd5c5). CIRS art. 70.º n.º 5 a) (Portal das Finanças CIRS
+  -- republicado, sha256 3edc2a5207885ff0): «Rendimentos brutos», a soma
+  -- de todos os rendimentos do ano, ainda que isentos ou excluídos de tributação, de todas as categorias, declarados na
+  -- declaração a que se refere o artigo 57.º»; n.º 4 b) treats the «rendimentos não englobados e tributados a taxas
+  -- liberatórias» apart (sumLib below). Interest and dividends at the art. 71 taxa liberatória that are not englobed are
+  -- not declared, so they leave rb; englobed (e.capital) they stay. Wording of Lei 24-D/2022 (from 2023): the 2022 key
+  -- keeps the old sum. Both 2025 and 2026 keys (the 2026 copy has the same line).
+  let rb := workGross + otherServiceReceipts + (if e.capital || y.year == 2022 then p.interest + p.dividends else 0)
+    + pos p.gains + pos p.rent
   { ss, exempt := exTotal, dedEsp := deA + (bReceipts + otherServiceReceipts + bProfit - bTax) + deH,
     netWork, englobed := eCap + eG + eF,
     rb, liberatoria := lib, autonomous := auto,
