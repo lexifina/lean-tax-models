@@ -303,11 +303,26 @@ def selfAmount2025 (g : CanonGlobal) (profit : Int) : Int :=
   if b < 10100 && !minimumPaid then 530
   else divR .down (b * selfRate2025 b) 100000
 
+/-- OWN4 2026-11-29 (LR7 REVIEW 08bedfabeaea, 0a3841b7b519). AHVV (SR 831.101) Art. 19, fedlex consolidation of
+2026-01-01 (quality/OWN4/law/CH/ahvv_20260101.html, sha256 0326786b15dff881...): «Vom Einkommen aus einer
+nebenberuflich ausgeübten selbstständigen Erwerbstätigkeit, das 2500 Franken im Kalenderjahr nicht übersteigt, werden die
+Beiträge nur auf Verlangen des Versicherten erhoben», in this wording since 1 Jan 2025 (V vom 28. Aug. 2024, AS 2024
+462; footnote 92), so for 2025 and 2026 (the 2026 key runs this family as 2025). Conditions: income of the
+self-employment at most 2500 (a loss included), modelled; the self-employment is a side activity, modelled as wages
+above the self-employment income when the line does not state chSelfAncillaryExempt (stated: the owner's rule below
+applies); a request by the insured, not modelled (none taken). -/
+def art19Default (g : CanonGlobal) (a : Adult) : Bool :=
+  let net := selfDeclaredNet2025 g
+  let relevant := if net > 0 then net else a.selfEmployment
+  (g.raw.getObjValAs? Bool "chSelfAncillaryExempt").toOption.isNone &&
+    0 < a.wages && a.selfEmployment < a.wages && relevant ≤ 2500
+
 def selfFamily2025 : Family :=
   { name := "2300 AHV/IV/EO self-employed", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.year != 2025 || g.entity == .company then [] else
-      (g.household.adults.zipIdx.filter fun (a, i) => selfActive g i a && a.age >= 18 && a.age < 64).map fun (a,i) =>
+      (g.household.adults.zipIdx.filter fun (a, i) => selfActive g i a && a.age >= 18 && a.age < 64 &&
+          !art19Default g a).map fun (a,i) =>
         charge .sscSelf "AHV/IV/EO Selbstständigerwerbende" a.selfEmployment
           (selfBasis2025 g) (fun _ => selfAmount2025 g a.selfEmployment)
           (event := s!"adult {i + 1}") (level := .social) (bearer := .entity)
