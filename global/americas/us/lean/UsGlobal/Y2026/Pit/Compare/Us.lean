@@ -70,12 +70,13 @@ def employerPlanWithoutCompensation (a : Adult) : Bool :=
   let cash := a.wages + a.x.tips + a.x.overtimePremium
     + Compare.Extra.pos a.x.ministerHousingAllowance - Compare.Extra.ministerExcluded a.x
   -- IRS Rev.Proc.2021-30 section6.06(2): a certified employer allocation corrected in trust is not paid cash.
-  !Compare.Extra.employerPlanCorrectionInTrust a.x && a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
+  !Compare.Extra.employerPlanCorrectionInTrust a.x && !a.x.employerPlanVestedNonexempt && a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
 
 def boxWages (a : Adult) (law : Nat := 0) : Int :=
   a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.excludedDeferrals xP a.age a.x
     - Compare.Extra.hsaExcludedSalary xP a.age a.x + Compare.Extra.pos a.x.ministerHousingAllowance
     - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law
+    + Compare.Extra.nonexemptEmployerPlan xP a.wages a.selfEmployment a.x
     -- IRC402(a),(b)(1),83(a): an employer allocation alone is neither an
     -- "amount actually distributed" nor vested property in a nonexempt trust.
     -- Official2024Code402 SHA256eaca514317173d22ff550175c117634828dc4cd7b92a0615d7abfc552f6b77c6;
@@ -93,6 +94,7 @@ def ficaWages (a : Adult) (law : Nat := 0) : Int :=
     - Compare.Extra.hsaExcludedSalary xP a.age a.x)
   else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
     + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law
+    + Compare.Extra.nonexemptEmployerPlan xP a.wages a.selfEmployment a.x
     -- IRC3121(a),402(b)(1),83(a): no remuneration/vested nonexempt property
     -- is established solely by the employer allocation; declared salary and
     -- separately declared taxable section83 vesting remain in the base.
@@ -105,7 +107,8 @@ def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
   if a.x.minister then a.wages + a.x.tips + a.x.overtimePremium
     - Compare.Extra.ministerCoveredWages (a.wages + a.x.tips + a.x.overtimePremium) a.x
     + Compare.Extra.ministerActiveHousing a.x
-    + Compare.Extra.section83Income a.x law else 0
+    + Compare.Extra.section83Income a.x law
+    + Compare.Extra.nonexemptEmployerPlan xP a.wages a.selfEmployment a.x else 0
 
 /-- Self-employment income: a general partner's distributive share and guaranteed payments are net earnings from
 self-employment; a limited partner's share is not (§ 1402(a)(13)); an S corporation share never is. -/

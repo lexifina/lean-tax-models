@@ -54,6 +54,7 @@ structure AdultX where
   deferrals457b : Int := 0
   employerPlanContributions : Int := 0
   employerPlanExcessCorrectedInTrust : Bool := false
+  employerPlanVestedNonexempt : Bool := false
   afterTaxPlanContributions : Int := 0
   activePlanParticipant : Bool := false
   hsaContributions : Int := 0
@@ -119,6 +120,7 @@ def parseAdultX (j : Json) : AdultX :=
     iraDistributions := gi j "iraDistributions", deferrals401k := gi j "deferrals401k",
     deferrals457b := gi j "deferrals457b", employerPlanContributions := gi j "employerPlanContributions" (gi j "employerPensionContribution"),  -- §402(b)(1),415(c)(1)(B): canonical alias
     employerPlanExcessCorrectedInTrust := gb j "employerPlanExcessCorrectedInTrust",
+    employerPlanVestedNonexempt := gb j "employerPlanVestedNonexempt",
     afterTaxPlanContributions := gi j "afterTaxPlanContributions",
     activePlanParticipant := gb j "activePlanParticipant",
     hsaContributions := gi j "hsaContributions", hsaSalaryReduction := gi j "hsaSalaryReduction",
@@ -660,6 +662,35 @@ def irmaaMonthly (year : Nat) (joint : Bool) (magi : Int) : Int :=
 #guard conversionTaxable { rothConversion := 7000, nondeductibleIraContribution := 7000, iraYearEndBalance := 63000 } == 6300
 #guard excludedDeferrals (yp 2025) 45 { deferrals401k := 30000, deferrals457b := 23500 } == 47000
 #guard excludedDeferrals (yp 2026) 61 { deferrals401k := 40000 } == 35750
+/-! ## § 402(b)(1), § 83(a), § 415(c)(1)(B), § 3121(a)(5)(A): vested employer contributions above § 415(c) in a nonexempt trust -/
+-- Level: Federal | Years in force: 2025 and 2026
+-- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapD-partI-subpartB-sec415.htm, sha256=2e6417b4aa6fe0cf7df984d680939f2920c7fc18869045a0df323192043619b1):
+--   26 U.S.C. § 415(c)(1): "contributions and other additions with respect to a participant exceed the limitation of this subsection if, when expressed as an annual addition (within the meaning of paragraph (2)) to the participant's account, such annual addition is greater than the lesser of (A) $40,000 [indexed: $70,000 for 2025 per IRS Notice 2024-80; $72,000 for 2026 per IRS Notice 2025-67], or (B) 100 percent of the participant's compensation."
+-- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapD-partI-subpartA-sec402.htm, sha256=eaca514317173d22ff550175c117634828dc4cd7b92a0615d7abfc552f6b77c6):
+--   26 U.S.C. § 402(b)(1): "Contributions to an employees' trust made by an employer during a taxable year of the employer which ends with or within a taxable year of the trust for which the trust is not exempt from tax under section 501(a) shall be included in the gross income of the employee in accordance with section 83 (relating to property transferred in connection with performance of services)".
+-- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partII-sec83.htm, sha256=cecdf95d9db415339bb823e04e059c582b71211b19c5f92812b2d1fa85eb4cd6):
+--   26 U.S.C. § 83(a): included in gross income in the first taxable year in which rights "are transferable or are not subject to a substantial risk of forfeiture".
+-- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapC-sec3121.htm, sha256=17bef9602497afdf4c0792de0d89c81f417fee1a71e292f4e7dbc76d380903ab):
+--   26 U.S.C. § 3121(a)(5)(A): excludes only payments "from or to a trust described in section 401(a) which is exempt from tax under section 501(a)"; nonexempt vested employer contributions are FICA wages under § 3121(a).
+-- Conditions: (1) § 415(c)(1)(A)-(B) dollar and 100%-of-compensation ceiling [modelled]; (2) § 415(c)(3) participant compensation [modelled from cash wages, tips, overtime, taxable housing, self-employment]; (3) nonexempt trust & substantially vested interest under § 402(b)(1)/§ 83(a) [input flag employerPlanVestedNonexempt]; (4) EPCRS in-trust correction [input flag employerPlanExcessCorrectedInTrust]; (5) § 402(b)(4) HCE vested-accrued-benefit inclusion and § 415(c)(3)(C) permanent-disability election [not modelled].
+def comp415 (wages se : Int) (x : AdultX) : Int :=
+  pos (wages + x.tips + x.overtimePremium
+    + pos x.ministerHousingAllowance - ministerExcluded x)
+  + pos (se + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare))
+
+def employerPlanExcess415 (p : YP) (wages se : Int) (x : AdultX) : Int :=
+  let limit415 := min p.annualAdditions (comp415 wages se x)
+  let emp := pos x.employerPlanContributions
+  let d401 := min (pos x.deferrals401k) p.deferral
+  let totalExcess := pos (d401 + emp + pos x.afterTaxPlanContributions - limit415)
+  let afterDeferralReturn := pos (totalExcess - excessAnnualAdditions p x)
+  min emp afterDeferralReturn
+
+def nonexemptEmployerPlan (p : YP) (wages se : Int) (x : AdultX) : Int :=
+  if x.employerPlanVestedNonexempt && !employerPlanCorrectionInTrust x then
+    employerPlanExcess415 p wages se x
+  else 0
+
 #guard excessAnnualAdditions (yp 2025) { employerPlanContributions := 100000 } == 0
 #guard excessAnnualAdditions (yp 2026) { employerPlanContributions := 100000 } == 0
 #guard excessAnnualAdditions (yp 2025) { deferrals401k := 20000, employerPlanContributions := 60000 } == 10000
@@ -673,5 +704,14 @@ def irmaaMonthly (year : Nat) (joint : Bool) (magi : Int) : Int :=
 #guard exemptInterest { taxExemptInterest := 1000, bondPrivateBusinessUseBp := 9000, bondPrivateSecurityBp := 0 } == 1000
 #guard exemptInterest { taxExemptInterest := 1000, bondPrivateBusinessUseBp := 9000, bondPrivateSecurityBp := 9000 } == 0
 #guard oilGasNet { oilGasGross := 100000, oilGasCosts := 20000, oilGasIdc := 50000 } == 15000
+
+#guard nonexemptEmployerPlan (yp 2025) 0 0 { employerPlanContributions := 70000 } == 0
+#guard nonexemptEmployerPlan (yp 2025) 0 0 { employerPlanContributions := 70000, employerPlanVestedNonexempt := true } == 70000
+#guard nonexemptEmployerPlan (yp 2026) 0 0 { employerPlanContributions := 72000 } == 0
+#guard nonexemptEmployerPlan (yp 2026) 0 0 { employerPlanContributions := 72000, employerPlanVestedNonexempt := true } == 72000
+#guard nonexemptEmployerPlan (yp 2026) 100000 0 { employerPlanContributions := 50000, employerPlanVestedNonexempt := true } == 0
+#guard nonexemptEmployerPlan (yp 2026) 40000 0 { employerPlanContributions := 60000, employerPlanVestedNonexempt := true } == 20000
+#guard nonexemptEmployerPlan (yp 2025) 100000 0 { employerPlanContributions := 80000, employerPlanVestedNonexempt := true } == 10000
+#guard nonexemptEmployerPlan (yp 2026) 0 0 { employerPlanContributions := 72000, employerPlanVestedNonexempt := true, employerPlanExcessCorrectedInTrust := true } == 0
 
 end Compare.Extra
