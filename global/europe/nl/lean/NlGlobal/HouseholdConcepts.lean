@@ -554,8 +554,50 @@ def pensionCashWagesCents (a h : Json) : Int :=
         min (pos (cents "pensionInspectorQualifiedContribution")) allowance
       else 0
     pos (contribution - qualified)
+  -- Level: National Netherlands (Rijksbelastingen).
+  -- Held official law:
+  --   2025 Wet LB 1964 (https://wetten.overheid.nl/BWBR0002471/2025-01-01, in force 2025-01-01,
+  --, SHA256 db093fd2d04a7154c1e814de49f88cdb17e2ff7e5baede06f2a701ab11c9aa4f)
+  --   2026 Wet LB 1964 (https://wetten.overheid.nl/BWBR0002471/2026-01-01, in force 2026-01-01,
+  --, SHA256 516964643282c05b3eeb9d242dc32f3aff26744d59cb0e1aed4a51e0a83d9671;
+  --     indexed by Bijstellingsregeling directe belastingen 2026, Stcrt. 2025, 40487, art. II(C))
+  --   2025 UR LB 2011 (https://wetten.overheid.nl/BWBR0028236/2025-01-01, in force 2025-01-01,
+  --, SHA256 0da7d15682336f97bb74395eab754ea85a446465df93fc6e4c1cda0727de6606)
+  --   2026 UR LB 2011 (https://wetten.overheid.nl/BWBR0028236/2026-01-01, in force 2026-01-01,
+  --, SHA256 3ed78ee01351ca7db31ab3413d7f79ced5709e8ef55271754a04aaee2b5884a5)
+  --   Wfsv art. 16(1) 2025 (
+  --     SHA256 59b4fa26ce46d43ba855e8a3a14124fb1a1caf2013a4aa0fce7b7c4dd54aec6c) and
+  --   2026 (global/owners/NL/wfsv-2026.html, SHA256 b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99):
+  --     "het loon en de gage overeenkomstig de Wet op de loonbelasting 1964."
+  -- Operative wording: Wet LB 1964 art. 10(2) ("Tot het loon behoren aanspraken om na verloop van
+  --   tijd of onder een voorwaarde een of meer uitkeringen of verstrekkingen te ontvangen"),
+  --   art. 11(1)(c) ("Tot het loon behoren niet: ... c. aanspraken ingevolge een pensioenregeling,
+  --   een en ander volgens de in of krachtens hoofdstuk IIB gestelde normeringen en beperkingen"),
+  --   art. 18(3) ("voorzover blijkt dat zij blijft binnen de in of krachtens dit hoofdstuk opgenomen
+  --   begrenzingen"), art. 18a(1)-(3) ("ten hoogste 30% van de pensioengrondslag"; franchise 2025
+  --   "EUR 18.475", 2026 "EUR 19.172"), art. 18ga(1) ("ten hoogste EUR 137.800" in 2025 and 2026),
+  --   and UR LB 2011 art. 3.12(1) ("wordt gesteld op de bedragen die bij een derde worden gestort
+  --   teneinde de aanspraken te dekken").
+  -- Conditions: employerPensionContribution > 0 (modelled); pensionQualifiedExemptRight override
+  --   and specific split/third-party flags (input flags); ordinary Chapter IIB 30% annual ceiling on
+  --   current-service remuneration up to EUR 137,800 (modelled); past-service reserve catch-up under
+  --   art. 18a(4)/(5) or transitional art. 38r without pensionQualifiedExemptRight (not modelled).
+  else if !(flag a "pensionQualifiedExemptRight") && cents "employerPensionContribution" > 0 then
+    let contribution := pos (cents "employerPensionContribution")
+    let payBase := if has a "pensionableAnnualPay" then pos (cents "pensionableAnnualPay")
+      else pos (cents "wages" + cents "bonus" + cents "taxableBenefits" + contribution)
+    pos (contribution - ordinaryPensionAllowanceCents year payBase)
   else 0
 
+#guard pensionCashWagesCents
+  (Json.mkObj [("wages", toJson (8628 : Int)), ("employerPensionContribution", toJson (345140 : Int))])
+  (Json.mkObj [("year", toJson (2025 : Int))]) == 30934250
+#guard pensionCashWagesCents
+  (Json.mkObj [("wages", toJson (19415 : Int)), ("employerPensionContribution", toJson (6471 : Int))])
+  (Json.mkObj [("year", toJson (2026 : Int))]) == 445680
+#guard pensionCashWagesCents
+  (Json.mkObj [("wages", toJson (60000 : Int)), ("employerPensionContribution", toJson (8000 : Int))])
+  (Json.mkObj [("year", toJson (2026 : Int))]) == 0
 #guard ordinaryPensionAllowanceCents 2025 41416800 == 3579750
 #guard ordinaryPensionAllowanceCents 2026 4206300 == 686730
 
