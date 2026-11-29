@@ -65,8 +65,12 @@ def profile (g : CanonGlobal) : Bool :=
     -- ITA38(a): the legacy proposal flag has no tax effect, including under the declared minimum-tax profile.
     && (neutral 20 (field hr "inclusionRateProposal2024") ||
       (field hr "inclusionRateProposal2024").getBool?.toOption.isSome)
-    && known hr ["id", "year", "adults", "capitalGains", "provinceDec31", "inclusionRateProposal2024"]
-    && known g.raw ["id", "schema", "year", "date", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
+    && (neutral 20 (field hr "country") || (field hr "country").getStr?.toOption == some "CA")
+    && (neutral 20 (field hr "kind") || (field hr "kind").getStr?.toOption == some "household")
+    && known hr ["id", "year", "country", "kind", "adults", "capitalGains", "provinceDec31", "inclusionRateProposal2024"]
+    && (neutral 20 (field g.raw "country") || (field g.raw "country").getStr?.toOption == some "CA")
+    && (neutral 20 (field g.raw "kind") || (field g.raw "kind").getStr?.toOption == some "household")
+    && known g.raw ["id", "schema", "year", "date", "country", "kind", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
     && ((field g.raw "entity").getStr?.toOption == some "household" || neutral 20 (field g.raw "entity"))
     && g.incomes.isEmpty && g.disposals.all (fun d => !d.mainHome && d.gain >= 0)
     && (arrField g.raw "disposals").all (fun d =>
