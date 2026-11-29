@@ -1158,6 +1158,24 @@ def domesticRentalDividendScenario (g : CanonGlobal) : CanonGlobal :=
   let scenario := domesticAggregateDividendScenario g
   if (domesticDividendRentalLossInputs (standaloneDividendRecipient scenario true)).isSome then scenario else g
 
+/-- OD-TR-1 (owner decision 29 Nov 2026). GVK 193 md. 121 (2): the part of the tax withheld at source that exceeds the annual
+tax «aradaki fark vergi dairesince mükellefe bildirilir ve mükellefin tebliğ tarihinden itibaren bir yıl içinde müracaatı
+üzerine kendisine ret ve iade olunur». The default stays: the projected 15 % withholding is credited and the excess is not
+refunded. The adult's `article121DividendRefundApplied: true` states that the taxpayer applied: the projected annual balance
+then credits the whole projected withholding and the excess comes back as a negative balance. Absent or false: no change.
+Only the projected balance (statutory withholding assumed) is touched; the recorded settlement keeps
+`article121DividendRefundConfirmed`. -/
+def projectedRefundMarker : String := "projected annual balance assuming statutory withholding"
+
+def applyProjectedDividendRefund (g : CanonGlobal) (cs : List Charge) : List Charge :=
+  if !domesticDividendFlag g "article121DividendRefundApplied" then cs else
+  let withheld := isum ((cs.filter (fun c => c.event == "dividend withholding" && (c.tax.splitOn "hesaplanan").length > 1)).map (·.due))
+  cs.map fun c =>
+    if (c.statute.splitOn projectedRefundMarker).length > 1 && withheld > 0 then
+      { c with credit := withheld, due := c.gross - withheld,
+               statute := c.statute ++ "; excess refunded on the taxpayer's application (GVK art. 121 (2))" }
+    else c
+
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let g := withDividendPayerDefaults g
@@ -1166,8 +1184,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let dividends := match homeRentDividendAmounts m g with
     | some (gross, rent, netRent) => homeRentDividendCharges m g gross rent netRent
     | none => domesticDividendCharges m args dividend
-  dividends ++ domesticDividendRentalLossCharges m rental ++
-    domesticDividendRentalLossProjectedCharges m rental ++ ordinaryLoanInterestCharges m args g ++
+  applyProjectedDividendRefund g (dividends ++ domesticDividendRentalLossCharges m rental ++
+    domesticDividendRentalLossProjectedCharges m rental) ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
       separateDepositDividendCharges m g ++ homeRentBankDepositCharges m g ++
       homeRentProfessionalLossCharges m g ++
