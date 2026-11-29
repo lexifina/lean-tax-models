@@ -34,11 +34,27 @@ def nonRes : Wht :=
     rules := [{ kind := .royalty, rateBp := 1600, statute := "CGI art. 47-48 (16 %)" },
               { kind := .services, rateBp := 1600, statute := "CGI art. 47-48 (16 %)" }] }
 
+/-- OWN5 2026-11-29 (LR8 REVIEW 0a3cdc72b164, the dividend part). CGI 2025 (DGI Niger, consolidated with LF 2025; held
+impots.gouv.ne) art. 21: «Le bénéfice imposable des
+personnes morales est obtenu en déduisant du bénéfice net total déterminé, comme il est dit aux articles précédents :
+1) Les produits bruts des participations d'une société mère dans le capital d'une société filiale, déduction faite d'une
+quote-part de 5% représentative des frais et charges», when four conditions are met, among them «les actions ou parts
+d'intérêts possédées par la première société représentent au moins10% du capital de la seconde société. Ce pourcentage
+s'apprécie à la date de mise en paiement des produits de participations»; otherwise «la société participante n'est
+soumise à l'impôt sur les bénéfices sur lesdits produits que sur une part représentative d'au moins 40% du produit des
+participations». Conditions: a stake of at least 10 % (company.participationBp), modelled; both companies SA or SARL,
+seated in UEMOA and liable to the ISB, and the shares subscribed or allotted at issue and registered in the parent's
+name or kept two years in registered form, not modelled (taken as met at a stake of 10 % or more; note). Dividends
+received at a smaller or unknown stake: 40 % taxed, 60 % deducted. 2025 text; the 2026 key carries the 2025 rule (.same). -/
+def art21Deduction (co : Company) : Int :=
+  divR .down ((if 1000 ≤ co.participationBp then 9500 else 6000) * pos co.dividendsReceived) BP
+
 def corporate : Family :=
   { name := "1200 impôt sur les bénéfices", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      [R4.citCharge isb (imfOf g.company) g.company "CGI art. 27 (30 %, rounded down to 1 000 F), art. 37 (LF 2025) (IMF 2,5 %; 0,75 % industry)" (step := 1000)]
+      [R4.citCharge isb (imfOf g.company) { g.company with exemptIncome := g.company.exemptIncome + art21Deduction g.company }
+        "CGI art. 21 1) (dividends received: 95 % deducted at a stake of 10 % or more, else 60 %), art. 27 (30 %, rounded down to 1 000 F), art. 37 (LF 2025) (IMF 2,5 %; 0,75 % industry)" (step := 1000)]
       ++ ircm.charges g.company ++ nonRes.charges g.company }
 
 /-- OWN4 2026-11-29 (LR8 REVIEW 0a3cdc72b164). ISB on an individual's business profit. CGI 2025 (DGI Niger, consolidated
@@ -80,7 +96,9 @@ def isbIndividualNotes (g : CanonGlobal) : List String :=
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["withholding: LF 2023-2024 not held (art. 48, 80 as in the 2022 update and LF 2025)",
-   "IMF on gross margin (5 % / 15 %) for traders and hydrocarbon marketers: not modelled"]
+   "IMF on gross margin (5 % / 15 %) for traders and hydrocarbon marketers: not modelled"] ++
+  (if g.company.dividendsReceived > 0 then
+    ["CGI art. 21 1): dividends received deducted at 95 % for a stake of at least 10 %; the other conditions (both companies SA or SARL, seated in UEMOA and liable to the ISB, shares registered or kept two years) are taken as met; below 10 % or without the stake, 60 % deducted (40 % taxed)"] else [])
 
 #guard R4.corpTax isb (imfOf {}) { profit := 10000999, turnover := 100000000 } 1000 == 3000000
 #guard R4.corpTax isb (imfOf {}) { profit := 0, turnover := 100000000 } 1000 == 2500000
