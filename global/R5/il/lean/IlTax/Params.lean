@@ -53,9 +53,19 @@ def fatherChildQuarters (age : Nat) : Int :=
   if age == 0 then 10 else if age ≤ 2 then 18 else if age == 3 then 14 else if age ≤ 5 then 10
   else if age ≤ 17 then 4 else 0
 
-/-- ITO s. 125ב(1): "דיבידנד בידי יחיד – 25%". s. 91 (capital gains) and 125ג (interest) were not read: the same
-25 % is applied to them (flagged in `unsupported`). -/
+/-- ITO s. 125ב(1) (Amendment 187, Sefer HaChukim 2324, 6 Dec 2011, p. 46;
+https://fs.knesset.gov.il/18/law/18_lsr_301335.pdf, sha256 fdeffa92f617be0ac388c142627431e7b8f51c1e2524c5043ed6876fbf822b82;
+in force 2025): "דיבידנד בידי יחיד – 25%". s. 91 (capital gains) was not read: 25 % is applied (flagged in `unsupported`). -/
 def dividendRate : Int := 2500
+
+/-- ITO s. 125ג(ג)(1) (Amendment 147, Sefer HaChukim 2023, 10 Aug 2005, s. 42, pp. 800-801;
+https://fs.knesset.gov.il/16/law/16_lsr_299994.pdf, sha256 9f668be84bb82f9a7afbf67ef669fc146d68627c493de6375e3a48424b6146db;
+left at 15 % when Amendment 187 s. 1(12) raised s. 125ג(ב) from 20 % to 25 %; in force 2025):
+"על אף האמור בסעיף קטן (ב), שולמה הריבית על נכס שאינו צמוד למדד, או שהוא צמוד בחלקו לשיעור עליית המדד, כולו או חלקו,
+או שאינו צמוד למדד עד לפדיון או עד להחזר, תחויב הכנסתו של היחיד מריבית במס בשיעור של 15%."
+Conditions: individual non-business unindexed NIS interest modelled; CPI-linked 25 % track (s. 125ג(ב)), s. 125ג(ד)(1)-(6)
+exceptions, and s. 125ד-125ה deductions have no canonical input flags (not modelled). -/
+def interestRate : Int := 1500
 
 /-! ## National insurance and health insurance (employee) -/
 
