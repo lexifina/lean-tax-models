@@ -414,6 +414,13 @@ def ppkStatedRemuneration (a : Json) : Int :=
   pos (num a "wages") + pos (num a "employerHousingValue") +
     (if flag a "employeeShareScheme" then 0 else pos (num a "employeeShareBenefit")) + car
 
+/-- Qualified statutory employer PPK contribution bounded by the 4% statutory maximum
+(1,5 % basic + up to 2,5 % additional) of assessable remuneration under PPK Act art. 2 ust. 1 pkt 40
+and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192). Unclassified amounts above 4%
+are flagged in `ppkScopeNotes` and not booked as qualified PPK or assumed to be ordinary wages. -/
+def ppkQualifiedContribution (a : Json) : Int :=
+  min (pos (num a "employerPensionContribution")) (ppkStatedRemuneration a / 25)
+
 def ppkScopeNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   if (arr (hhJ g) "adults").any (fun a =>
@@ -539,8 +546,8 @@ def plRules (ryczLim : Int) : List Rule := [
     -- PIT art. 12 ust. 1, art. 22 ust. 2 pkt 1 and art. 27 ust. 1 (Dz.U. 2025 poz. 163; 2026 poz. 592): employment PIT base, not a direct PIT charge.
     acts := [.alias "plPitOnlyEmploymentBenefit"] },
   { key := "employerPensionContribution", who := .adult, name := "PIT od wpłaty pracodawcy do PPK",
-    statute := "updof art. 12 ust. 1 (wpłata podstawowa i dodatkowa finansowana przez pracodawcę do PPK jest przychodem pracownika); ustawa o PPK art. 26 ust. 5; ustawa o PPE art. 24 ust. 5; updof art. 26 ust. 1 pkt 2 (odliczenie składek faktycznie potrąconych ze środków podatnika)",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "plPitOnlyEmploymentBenefit"] },
+    statute := "updof art. 12 ust. 1 (wpłata podstawowa i dodatkowa finansowana przez pracodawcę do PPK do 4 % wynagrodzenia jest przychodem pracownika); ustawa o PPK art. 2 ust. 1 pkt 40 i art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192); ustawa o PPE art. 24 ust. 2, 5; updof art. 26 ust. 1 pkt 2",
+    taxable := fun a _ => ppkQualifiedContribution a, acts := [.alias "plPitOnlyEmploymentBenefit"] },
   { key := "companyCarListPrice", who := .adult, name := "Wykorzystywanie samochodu służbowego do celów prywatnych",
     statute := "updof art. 12 ust. 2a (250 zł miesięcznie dla silnika o mocy do 60 kW oraz pojazdów elektrycznych i napędzanych wodorem, 400 zł dla pozostałych); podstawa składek",
     taxable := fun a _ => plCar a,
