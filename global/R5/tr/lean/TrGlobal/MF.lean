@@ -131,24 +131,13 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
 def domesticAggregateDividendScenario (g : CanonGlobal) : CanonGlobal :=
   let gross := g.household.dividends
   let facts := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
-  -- OWN2 2026-11-29: GVK 193 md. 94 (6) (b) (i): tevkifat on «Tam mükellef kurumlar tarafından; tam mükellef gerçek kişilere ... dağıtılan ... kâr paylarından»;
-  -- md. 86 (1) (c): «Vergiye tâbi gelir toplamının ... 103 üncü maddede yazılı tarifenin ikinci gelir diliminde yer alan tutarı aşmaması koşuluyla,
-  -- Türkiye'de tevkifata tâbi tutulmuş olan; ... menkul sermaye iratları» need no annual return; CK 9286 (RG 22.12.2024 no. 32760):
-  -- «(6) numaralı bendinde yer alan “% 10” ibareleri “% 15” şeklinde değiştirilmiştir» (2025 and 2026). A dividend that a named resident company
-  -- pays to a resident household is such a distribution: when the line does not state recipientResident it follows the line's residency
-  -- (resident unless the line or its adult says "resident": false), and when it does not state regularDomesticCashDividend it is an ordinary
-  -- distribution. A fact stated false is kept.
-  let notNonResident := fun (j : Json) => !(TrGlobal.Cover.has j "resident" && !boolField j "resident")
-  let recipientResident := if TrGlobal.Cover.has facts "recipientResident" then boolField facts "recipientResident"
-    else notNonResident g.raw && notNonResident g.household.raw && (TrGlobal.Cover.adultsJ g).all notNonResident
-  let regularCash := if TrGlobal.Cover.has facts "regularDomesticCashDividend" then boolField facts "regularDomesticCashDividend" else true
   let paid := intField facts "withheld" (-1)
   if gross ≤ 0 || !g.incomes.isEmpty || !g.disposals.isEmpty ||
       strField facts "payer" != "company" || !boolField facts "payerResident" ||
-      !recipientResident || !regularCash ||
+      !boolField facts "recipientResident" || !boolField facts "regularDomesticCashDividend" ||
       (TrGlobal.Cover.has facts "withheld" && (paid < 0 || paid > gross)) then g
   else
-    let record := ((((facts.setObjVal! "recipientResident" (toJson recipientResident)).setObjVal! "regularDomesticCashDividend" (toJson regularCash)).setObjVal! "kind" (toJson "dividend")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
+    let record := ((facts.setObjVal! "kind" (toJson "dividend")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
     let household := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
     let raw := g.raw.setObjVal! "incomes" (toJson [record])
     { g with household := household, incomes := [{ kind := .dividend, person := 0, amount := gross, withheld := pos paid }], raw := raw }
@@ -1145,6 +1134,25 @@ def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
        (base := TrTax.toTL (isum (TrTax.months.map gap))) (event := s!"adult {index + 1}") (level := .social) (bearer := .employer)
        (statute := "5510 art. 82(3), provisional art. 14(a): employer bears the 7.5% employee share on the declared insured-day floor shortfall")]
 
+/-- OWN2 2026-11-29. GVK 193 md. 94 (6) (b) (i): tevkifat on «Tam mükellef kurumlar tarafından; tam mükellef gerçek kişilere ...
+ dağıtılan ... kâr paylarından»; md. 86 (1) (c): «Vergiye tâbi gelir toplamının [(a) ve (b) bentlerinde belirtilenler hariç] 103 üncü
+ maddede yazılı tarifenin ikinci gelir diliminde yer alan tutarı aşmaması koşuluyla, Türkiye'de tevkifata tâbi tutulmuş olan; ...
+ menkul sermaye iratları» need no annual return; CK 9286 (RG 22.12.2024 no. 32760): «(6) numaralı bendinde yer alan “% 10”
+ ibareleri “% 15” şeklinde değiştirilmiştir» (2025 and 2026). A dividend that a named resident company (`incomePayers.dividends`
+ `{payer: company, payerResident: true}`) pays to a resident household is such a distribution. When the line does not state
+ `recipientResident`, it follows the line's own residency (resident unless the line or its adult says `"resident": false`);
+ when it does not state `regularDomesticCashDividend`, the payment is an ordinary distribution. A fact stated false is kept. -/
+def withDividendPayerDefaults (g : CanonGlobal) : CanonGlobal :=
+  let ip := g.raw.getObjValD "incomePayers"
+  let facts := ip.getObjValD "dividends"
+  if g.household.dividends ≤ 0 || strField facts "payer" != "company" || !boolField facts "payerResident" then g else
+  let notNonResident := fun (j : Json) => !(TrGlobal.Cover.has j "resident" && !boolField j "resident")
+  let resident := notNonResident g.raw && notNonResident g.household.raw && (TrGlobal.Cover.adultsJ g).all notNonResident
+  let facts := if TrGlobal.Cover.has facts "recipientResident" then facts else facts.setObjVal! "recipientResident" (toJson resident)
+  let facts := if TrGlobal.Cover.has facts "regularDomesticCashDividend" then facts
+    else facts.setObjVal! "regularDomesticCashDividend" (toJson true)
+  { g with raw := g.raw.setObjVal! "incomePayers" (ip.setObjVal! "dividends" facts) }
+
 def domesticRentalDividendScenario (g : CanonGlobal) : CanonGlobal :=
   if g.household.dividends <= 0 then g else
   let scenario := domesticAggregateDividendScenario g
@@ -1152,6 +1160,7 @@ def domesticRentalDividendScenario (g : CanonGlobal) : CanonGlobal :=
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
+  let g := withDividendPayerDefaults g
   let dividend := domesticRentalDividendScenario g
   let rental := standaloneDividendRecipient dividend true
   let dividends := match homeRentDividendAmounts m g with
