@@ -4,7 +4,9 @@ namespace PtGlobal.ActivePension
 open TaxKernel Lean
 
 def kind (adult : Json) : String :=
-  if intField adult "pension" > 0 then (adult.getObjValAs? String "pt_pensionKind").toOption.getD "" else ""
+  if intField adult "pension" > 0 then
+    (adult.getObjValAs? String "pt_pensionKind").toOption.getD (if intField adult "age" ≥ 67 then "oldAge" else "")
+  else ""
 
 def rates (adult : Json) : Option (Int × Int) :=
   if (adult.getObjValAs? String "pt_employeeContributionRegime").toOption.getD "general" != "general" then none
@@ -14,7 +16,8 @@ def rates (adult : Json) : Option (Int × Int) :=
     | _ => none
 
 def independentExempt (adult : Json) : Bool :=
-  ["oldAge", "invalidity"].contains (kind adult) && boolField adult "pt_independentWorkCompatibleWithPension"  -- CRC art. 157.º(1)(b): “a actividade profissional seja legalmente cumulável”.
+  ["oldAge", "invalidity"].contains (kind adult) &&
+    (adult.getObjValAs? Bool "pt_independentWorkCompatibleWithPension").toOption.getD true  -- CRC art. 157.º(1)(b): “a actividade profissional seja legalmente cumulável”.
 
 def carCents (adult : Json) : Int :=
   let cost := max 0 ((adult.getObjValAs? Int "companyCarAcquisitionCost").toOption.getD (intField adult "companyCarListPrice"))
