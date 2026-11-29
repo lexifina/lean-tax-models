@@ -58,8 +58,17 @@ def isNational (g : CanonGlobal) : Bool :=
     | .ok s => s == "national"
     | .error _ => true
 
-/-- "7" (default: insured under Federal Law 7/1999) or "57" (first employed from 31/10/2023: FDL 57/2023) -/
-def gpssaScheme (g : CanonGlobal) : String := (g.str? "gpssaScheme").getD ((g.household.str? "gpssaScheme").getD "7")
+/-- "7" (insured under Federal Law 7/1999) or "57" (first employed from 31/10/2023: FDL 57/2023). One insured is under
+one law only: FDL 57/2023 art. 2(2)(a) «The provisions of this legal decree do not apply to the following categories:
+a. The insured covered by the provisions of the aforementioned Federal Law No (7) of 1999» and art. 20(5) «The provisions
+of Law No (7). of 1999, as referred to previously, do not apply to individuals covered by the provisions of this legal
+decree» (GPSSA English text). Without `gpssaScheme`, the employer share follows
+the classification the employee share uses (`aePensionLaw`, AeTax.out: "1999" = FL 7/1999, otherwise FDL 57/2023, its
+default), so the two shares never come from different laws (OWN5, 29 Nov 2026; both keys, the 2026 key is .same). -/
+def gpssaScheme (g : CanonGlobal) : String :=
+  match g.str? "gpssaScheme" <|> g.household.str? "gpssaScheme" with
+  | some s => s
+  | none => if (g.str? "aePensionLaw" <|> g.household.str? "aePensionLaw") == some "1999" then "7" else "57"
 
 /-- FL 7/1999 art. 1, GPSSA Arabic scan (2022), p. 8: private contract salary, «(1000) ألف درهم شهرياً»
 and «(50,000) خمسين ألف درهم شهرياً». Later ministerial instruments are not verified. -/
@@ -129,8 +138,8 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   else if isNational g && g.household.adults.any (·.wages > 0) then
     ["GPSSA: private-sector employer assumed (government employers 15 %); Abu Dhabi pension fund not modelled"]
     ++ (if gpssaScheme g == "57" then gpssa57Unresolved else [])
-    ++ (if (g.str? "gpssaScheme").isNone && (g.household.str? "gpssaScheme").isNone then
-      ["GPSSA: insured taken under Federal Law 7/1999; an Emirati first employed from 31/10/2023 needs gpssaScheme \"57\" (15 % from AED 20,000 a month)"] else [])
+    ++ (if (g.str? "gpssaScheme").isNone && (g.household.str? "gpssaScheme").isNone && (g.str? "aePensionLaw").isNone && (g.household.str? "aePensionLaw").isNone then
+      ["GPSSA: insured taken under FDL 57/2023 (first employed from 31/10/2023), employee and employer shares alike (FDL 57/2023 arts. 2(2)(a), 20(5)); an Emirati insured under Federal Law 7/1999 needs gpssaScheme \"7\" or aePensionLaw \"1999\""] else [])
   else []
 
 #guard gpssaRate "57" 300000 == 1500
