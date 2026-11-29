@@ -69,7 +69,20 @@ def parseAdult (j : Json) : Adult :=
   { age := natField j "age" 40, wages := intField j "wages", selfEmployment := intField j "selfEmployment",
     pension := intField j "pension", x := Compare.Extra.parseAdultX j }
 
--- 26 U.S.C. §§ 61(a)(3)-(5), (7), (10): read nested global-mode j["household"] fields when present so gross income items are not dropped
+-- Level: Federal (central) | Years in force: 2025 and 2026
+-- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap1-subchapB-partI-sec61.htm, sha256=cacb490fcdcc1bc7a0679d236431a9af9ebc40da8c40f933e282c2153ee47686):
+--   26 U.S.C. § 61(a): "gross income means all income from whatever source derived, including ... (3) Gains derived from dealings in property; (4) Interest; (5) Rents; ... (7) Dividends; (8) Annuities; ... (10) Pensions".
+-- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleA-chap2A-sec1411.htm, sha256=57eb2f33a690a2853493b8e7e55db44bab5053c928cbcfadcfbdc6dd3fe9e9f5) & us_usc163_2024.html (sha256=ee043cb7e04c0214f0b9232d14987b56d71af1e5d0c275937a1f2b3fbab83f53).
+-- Conditions: kind-tagged incomes array entries [modelled]; annuity exclusion ratio [not modelled, taxable amount read]; investment interest cap § 163(d)(1) [modelled via hx.investmentInterestPaid].
+def sumIncomes (j h : Json) (kind : String) : Int :=
+  let a := arrField j "incomes"
+  let arr := if a.isEmpty then arrField h "incomes" else a
+  arr.foldl (fun acc e =>
+    match e.getObjVal? "kind" with
+    | .ok (.str k) => if k == kind then acc + intField e "amount" else acc
+    | _ => acc) 0
+
+-- 26 U.S.C. §§ 61(a)(3)-(5), (7), (8), (10): read nested global-mode j["household"] and entity incomes[] entries in 2026 matching 2025 Canon
 def parseCanon (j : Json) : Except String Canon := do
   let (hasH, h) := match j.getObjVal? "household" with
     | .ok o@(.obj _) => (true, o)
@@ -85,20 +98,27 @@ def parseCanon (j : Json) : Except String Canon := do
   let adults := adultsArr.toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
   let childrenArr := let c := arrField h "children"; if c.isEmpty then arrField j "children" else c
+  let incomesInterest := sumIncomes j h "interest"      -- 26 U.S.C. § 61(a)(4)
+  let incomesDividend := sumIncomes j h "dividend"      -- 26 U.S.C. § 61(a)(7)
+  let incomesRent     := sumIncomes j h "rent"          -- 26 U.S.C. § 61(a)(5)
+  let incomesCapGains := sumIncomes j h "capitalGain"   -- 26 U.S.C. § 61(a)(3)
+  let incomesAnnuity  := sumIncomes j h "annuity"       -- 26 U.S.C. § 61(a)(8)
+  let hx0 := Compare.Extra.parseHouseX (match hasH, j, h with
+    | true, .obj kvs, .obj _ => kvs.toList.foldl (fun acc (k, v) =>
+        if k != "household" then match acc.getObjVal? k with | .ok _ => acc | .error _ => acc.setObjVal! k v else acc) h
+    | _, _, _ => h)
+  let hx := if hx0.annuityIncome == 0 && incomesAnnuity != 0 then { hx0 with annuityIncome := incomesAnnuity } else hx0
   pure { id, year := natField j "year" (natField h "year" 2025), adults,
          married := boolField h "married" (boolField j "married"),
          children := childrenArr.toList.map fun c => { age := natField c "age" },
-         interest := intField h "interest" (intField j "interest"),
-         dividends := intField h "dividends" (intField h "qualifiedDividends" (intField j "dividends" (intField j "qualifiedDividends"))),  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
-         capitalGains := intField h "capitalGains" (intField j "capitalGains"),
-         rentalIncome := intField h "rentalIncome" (intField j "rentalIncome"),
+         interest := intField h "interest" (intField j "interest") + incomesInterest,  -- 26 U.S.C. § 61(a)(4)
+         dividends := intField h "dividends" (intField h "qualifiedDividends" (intField j "dividends" (intField j "qualifiedDividends"))) + incomesDividend,  -- 26 U.S.C. § 61(a)(7): qualified dividends are gross income; accept either field name
+         capitalGains := intField h "capitalGains" (intField j "capitalGains") + incomesCapGains,  -- 26 U.S.C. § 61(a)(3)
+         rentalIncome := intField h "rentalIncome" (intField j "rentalIncome") + incomesRent,  -- 26 U.S.C. § 61(a)(5)
          charitable := intField h "charitable" (intField j "charitable"),
          pensionContributions := intField h "pensionContributions" (intField j "pensionContributions"),
-         -- 26 U.S.C. §§ 1(h), 61(a)(3)-(5),(7),(10), 163(d), 1411(c)(1): merge top-level household fields with nested j["household"]
-         hx := Compare.Extra.parseHouseX (match hasH, j, h with
-           | true, .obj kvs, .obj _ => kvs.toList.foldl (fun acc (k, v) =>
-               if k != "household" then match acc.getObjVal? k with | .ok _ => acc | .error _ => acc.setObjVal! k v else acc) h
-           | _, _, _ => h) }
+         -- 26 U.S.C. §§ 1(h), 61(a)(3)-(5),(7),(8),(10), 163(d), 1411(c)(1): merge top-level household fields with nested j["household"]
+         hx }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
 def Canon.gross (c : Canon) : Int :=
