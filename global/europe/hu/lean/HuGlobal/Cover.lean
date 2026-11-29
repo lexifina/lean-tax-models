@@ -6,7 +6,7 @@ import HuGlobal.Corporate
 
 | Key (adult) | Provision |
 |---|---|
-| `kataRevenue`, `kataBusinessClients`, `kataRulesBefore2022` | Katv. (2022. évi XIII. tv.) §§ 2-3 (only sole traders selling to private individuals), § 7 (1), (4)-(5) (HUF 50,000 a month, 40 % on revenue above HUF 18 million); `kataRulesBefore2022` applies the rule in force before 1 September 2022 (2012. évi CXLVII. tv.: business clients allowed, 40 % tax on the payer above HUF 3 million a year from one taxpayer, § 8 (6)) |
+| `kataRevenue`, `kataBusinessClients`, `kataRulesBefore2022` | Kata tv. (2022. évi XIII. tv.) §§ 2-3 (only sole traders selling to private individuals), § 7 (1), (4)-(5) (HUF 50,000 a month, 40 % on revenue above HUF 18 million); `kataRulesBefore2022` applies the rule in force before 1 September 2022 (2012. évi CXLVII. tv.: business clients allowed, 40 % tax on the payer above HUF 3 million a year from one taxpayer, § 8 (6)) |
 
 A line without these keys gives the same output as before (compat evidence: cover/WA/compat/HU.txt). "As if" amounts
 are the released model's own total on the line with the stated change, less its total on the line as given.
@@ -101,7 +101,7 @@ def coverF (m : GlobalModel) : Family :=
         else
           let payer := if old && boolField a "kataBusinessClients" then bp (pos (r - 3000000)) 4000 else 0
           some (flatCharge .pit "Kisadózó vállalkozások tételes adója" (600000 + bp (pos (r - 18000000)) 4000 + payer) (event := s!"adult {i + 1}")
-            (statute := "Katv. § 7 (1) HUF 50,000 a month, (4)-(5) 40 % above HUF 18 million" ++ (if old then "; before 1.9.2022 (2012. évi CXLVII. tv. § 8 (6)): 40 % on the payer above HUF 3 million a year" else ""))) }
+            (statute := "Kata tv. (2022. évi XIII. tv.) § 7 (1) HUF 50,000 a month, (4)-(5) 40 % above HUF 18 million" ++ (if old then "; before 1.9.2022 (2012. évi CXLVII. tv. § 8 (6)): 40 % on the payer above HUF 3 million a year" else ""))) }
 
 def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [coverF m] }
 

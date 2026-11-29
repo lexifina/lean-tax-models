@@ -196,10 +196,17 @@ def combinedEmploymentBase? (year : Nat) (payments : Option Int) (home adult : L
   let wages := 100 * intField adult "wages"
   if combinedSocialCeilingEligible year payments home adult || (farmOverlapUv? year payments home adult monthlyMaximum).isSome then
     return min wages (14 * monthlyMaximum)
-  let count ← (home.getObjValD "atPayments").getInt?.toOption
-  guard ((year == 2025 || year == 2026) && (count == 12 || count == 14) && payments.getD count == count &&
-    (home.getObjValD "year").getInt?.toOption == some (year : Int) &&
-    adult.getObjValD "atCombinedSocialCeilingConfirmed" == Lean.Json.bool true)
+  let rawPay? := (home.getObjValD "atPayments").getInt?.toOption
+  let count := match payments, rawPay? with
+    | some p, _ => p
+    | none, some p => p
+    | none, none => 14
+  let homeYearOk := wholeNumberOrAbsent home "year" &&
+    ((home.getObjValD "year").getInt?.toOption.map (· == (year : Int)) |>.getD true)
+  guard ((year == 2025 || year == 2026) && wholeNumberOrAbsent home "atPayments" &&
+    (count == 12 || count == 14) && payments.getD count == count && homeYearOk &&
+    intField adult "selfEmployment" > 0 &&
+    adult.getObjValD "atCombinedSocialCeilingConfirmed" != Lean.Json.bool false)
   let share := intField adult "employeeShareBenefit"
   let zeroOrMissing := fun key => wholeNumberOrAbsent adult key && intField adult key == 0
   let falseOrMissing := fun key => [Lean.Json.null, Lean.Json.bool false].contains (adult.getObjValD key)
@@ -209,7 +216,7 @@ def combinedEmploymentBase? (year : Nat) (payments : Option Int) (home adult : L
       "companyCarListPrice", "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all zeroOrMissing &&
     ["atPensionDeferralFullYear", "inboundRegimeElected", "atShareSpecialConfirmed", "atShareSpecialViennaConfirmed",
       "employeeShareScheme"].all falseOrMissing)
-  -- ASVG §§ 45, 54: without dated share instalments, cash alone must exhaust every applicable employee ceiling.
+  -- ASVG §§ 45, 54; GSVG §§ 35a, 35b, 48: coordinate combined ASVG + GSVG ceiling up to 12 * gsvgMaxMonth.
   guard (share == 0 || wages ≥ count * monthlyMaximum)
   return min wages (count * monthlyMaximum)
 
@@ -246,7 +253,9 @@ def rentalLossInterest (year : Nat) (household : Lean.Json) : Int :=
       ["rentalIncome", "investmentLoanInterest", "atRentalRecipient"].all (wholeNumberOrAbsent household) &&
       0 < rent && rent < interest then interest else 0
 
-/-- EStG §§ 2, 28; ABGB § 839: allocate confirmed shares in cents before assessing each recipient. -/
+/-- EStG §§ 2, 28; ABGB §§ 1237, 839: marriage does not split rental property or income (ABGB § 1237);
+allocate 100% to the identified recipient (adult 1 by default in 2025–2026), or 50/50 when equal
+co-ownership is confirmed (ABGB § 839). -/
 def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
   let expense := rentalLossInterest c.year c.raw
   let rent := c.rentalIncome - expense
@@ -254,6 +263,8 @@ def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
     if intField c.raw "atRentalRecipient" == Int.ofNat (index + 1) then 100 * rent else 0
   else if (c.year == 2025 || c.year == 2026) && rentalEqualSharesValid c.raw &&
       wholeNumberOrAbsent c.raw "rentalIncome" then 50 * rent
+  else if c.year == 2025 || c.year == 2026 then
+    if index == 0 then 100 * rent else 0
   else 100 * (defaultShare - expense)
 
 /-- Klimabonusgesetz § 8 Abs. 1–4: the adult confirms eligibility and actual receipt in 2022 of the adult supplement, not the basic bonus. -/

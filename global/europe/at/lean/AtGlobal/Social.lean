@@ -152,7 +152,11 @@ def regularPayFor (args : List String) (g : CanonGlobal) (wages : Int) : Int :=
 /-- ASVG §§ 45, 54: a confirmed, separately assessed special share award does
 not increase the contribution ceiling on the twelve regular payments. -/
 def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Json) : Bool :=
-  let confirmed := boolField raw "atPensionWageConversionTaxable" &&
+  let wageConv := boolField raw "atPensionWageConversionTaxable" ||
+    (raw.getObjValD "atPensionWageConversionTaxable" != Lean.Json.bool false &&
+      intField raw "wages" > 0 &&
+      raw.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Lean.Json.bool true)
+  let confirmed := wageConv &&
     (!(raw.getObjVal? "atPensionConvertedWages").isOk ||
       (HouseholdConcepts.pensionSplitYearOk g && HouseholdConcepts.pensionSplitValid raw))
   -- ASVG §§ 45, 49 Abs. 3 Z 18 lit. b, 54: an excluded employer payment is not a special wage payment.
@@ -360,6 +364,7 @@ def unsupportedCombinedSocial (args : List String) (g : CanonGlobal) : List Stri
       let h := if !(g.household.raw.getObjVal? "atPayments").isOk && payments.isNone then
         g.household.raw.setObjVal! "atPayments" (Lean.toJson (14 : Int)) else g.household.raw
       intField raw "selfEmployment" > 0 && !(boolField raw "atCombinedSocialCeilingConfirmed") && avAge63YearOk g &&
+        (AtTax.combinedEmploymentBase? g.year payments g.household.raw raw (AtTax26.ypOf g.year).hbglMonth).isNone &&
         (AtTax.combinedEmploymentBase? g.year payments h (raw.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool true))
           (AtTax26.ypOf g.year).hbglMonth).isSome) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling is not computed without full-year confirmation"] else []

@@ -454,7 +454,7 @@ end HuGlobal.HouseholdConcepts
 namespace HuGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-/-! ## Hungary (1995. évi CXVII. törvény (Szja tv.); 2012. évi CXLVII. törvény (Katv.); njt.hu) -/
+/-! ## Hungary (1995. évi CXVII. törvény (Szja tv.); 2022. évi XIII. törvény (Kata tv.); 2012. évi CXLVII. törvény (Katv.); njt.hu) -/
 
 /-- Szja tv. § 65 (1) a): “jóváírt és/vagy tőkésített kamat”; § 67/B (5) a):
 “nulla százalék az ötéves lekötési időszak utolsó napjára”. The qualified return
@@ -476,7 +476,7 @@ def rules25 : List Rule := [
     statute := "Szja tv. 24. § (1) a) (nem önálló tevékenységből származó jövedelem, a végkielégítés is); Tbj. 27. § (1) (járulékalap); Szja tv. 29/F. § (2) b) (a törvényes végkielégítést meghaladó rész nem jogosult a fiatalok kedvezményére)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .income] },
   { key := "businessRevenue", who := .adult, name := "Kisadózó vállalkozók tételes adója",
-    statute := "2022. évi XIII. törvény 2-3. § (kisadózó), 8. § (1), (4) (havi 50 000 Ft; 18 millió Ft feletti bevétel 40 %-a)",
+    statute := "2022. évi XIII. törvény 2-3. § (kisadózó), 7. § (1), (4)-(5) (havi 50 000 Ft; 18 millió Ft feletti bevétel 40 %-a)",
     taxable := fun a _ => if flag a "simplifiedRegime" then num a "businessRevenue" else 0, acts := [.alias "kataRevenue"] },
   { key := "businessRevenue", who := .adult, name := "Egyéni vállalkozói jövedelem (vállalkozói kivét)",
     statute := "Szja tv. 49/A-49/C. § (vállalkozói kivét, 9%-os vállalkozói jövedelemadó és vállalkozói osztalékalap külön kezelendő; a native selfEmployment átalányadózást használ)",
