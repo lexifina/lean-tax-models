@@ -96,18 +96,27 @@ def donorTransferCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.
 def datedDonorTransferCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := donorTransferCoverage d.base, years := d.years.map donorTransferCoverage }
 
-/-- ITO39/85: flat global household receipts need the same typed transfer and resource contract
-as a household object. Normalization changes transport shape, not statutory receipt eligibility.
-The shared parser is unchanged; company, already wrapped and transfer-free inputs are unchanged. -/
+/-- ITO39/85: flat global household receipts and nested household.transfers records need the same
+typed transfer and resource contract as a household object with top-level transfers. Normalization
+changes transport shape, not statutory receipt eligibility. The shared parser is unchanged;
+company, already top-level wrapped and transfer-free inputs are unchanged. -/
 def normalizeFlatTransfers (line : String) : String :=
   match Lean.Json.parse line with
   | .error _ => line
   | .ok input =>
-    if ((input.getObjValAs? String "entity").toOption.getD "") != "company" &&
-       (input.getObjVal? "household").toOption.isNone &&
-       !(TaxKernel.arrField input "transfers").isEmpty then
-      (input.setObjVal! "household" input).compress
-    else line
+    if ((input.getObjValAs? String "entity").toOption.getD "") == "company" then line
+    else
+      match (input.getObjVal? "household").toOption with
+      | none =>
+        if !(TaxKernel.arrField input "transfers").isEmpty then
+          (input.setObjVal! "household" input).compress
+        else line
+      | some (hh@(.obj _)) =>
+        if (TaxKernel.arrField input "transfers").isEmpty &&
+           !(TaxKernel.arrField hh "transfers").isEmpty then
+          (input.setObjVal! "transfers" (Lean.Json.arr (TaxKernel.arrField hh "transfers"))).compress
+        else line
+      | some _ => line
 
 /-- ITO ss.9-11,39,56: income heads, receipt attribution and eligible losses are needed
 for the stated household calculations. Aggregate people/total/years records alone do not supply them. -/
