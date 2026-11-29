@@ -51,7 +51,7 @@ private partial def ukGainsLoop (dm : TaxKernel.Global.DatedModel) (rest : List 
   let t := line.trimAscii.toString
   if !t.isEmpty then
     o.putStrLn (TaxKernel.Global.guardLine lawDate
-      (fun s => TaxKernel.Global.annualGainsLine dm.base dm.forYear UkGlobal.periods UkGlobal.headings UkGlobal.gains rest lawDate (normPrimaryHousehold s)) t)
+      (fun s => TaxKernel.Global.annualGainsLine dm.base dm.forYear UkGlobal.periods UkGlobal.headings UkGlobal.gains rest lawDate (normPrimaryHousehold s)) (← TaxKernel.Global.inputUseLine t))
   ukGainsLoop dm rest lawDate h o
 
 def main (args : List String) : IO UInt32 := do

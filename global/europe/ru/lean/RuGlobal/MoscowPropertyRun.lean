@@ -9,7 +9,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let t := line.trimAscii.toString
   if !t.isEmpty then
     let selected := MoscowProperty.select dm lawDate t
-    o.putStrLn (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t)
+    o.putStrLn (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine t))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

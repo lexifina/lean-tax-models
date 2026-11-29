@@ -55,7 +55,8 @@ namespace PlGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat :=
-  { name := "Podatek od towarów i usług", standard := 2300, reduced := 800, superReduced := 500, threshold := 200000,
+  { proRataStepBp := 100,  -- ustawa o VAT art. 90 ust. 4: "Proporcję tę zaokrągla się w górę do najbliższej liczby całkowitej." (PlGlobal/Y2026/Consumption.lean copies this Vat) (OWN1, 2026-11-29)
+    name := "Podatek od towarów i usług", standard := 2300, reduced := 800, superReduced := 500, threshold := 200000,
     classOf := fun gd => match gd with
       | .food | .books => .superReduced
       | .medicines | .hotels | .restaurants | .transport | .water | .newspapers => .reduced
