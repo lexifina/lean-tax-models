@@ -78,10 +78,14 @@ def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
     "0-24,000 0%", "24,001-48,000 15%", "48,001-84,000 20%", "84,001-120,000 25%", "120,001-168,000 30%",
     "Over 168,000 35%"; Federal Negarit Gazette 1 September 2025, SHA-256
     aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
-    https://www.mor.gov.et/domestic-proclamations. `etRentalBuilding` confirms ordinary building rent rather than a
-    statutory exclusion; `etRentalNotRequiredAndNoBooks` confirms both facts for the gross-rent method.
-    `etRentalIncomeIsNet` confirms the input is already taxable rent after allowed expenses under art. 15(1)
-    ("ለግብር ከፋዩ የተፈቀደው ጠቅላላ ወጪ ተቀናሽ ተደርጎ"), so no deduction is repeated.
+    https://www.mor.gov.et/domestic-proclamations. Under Proclamation 1395/2025 art. 2(2), new art. 3(1)(a)-(b),
+    and art. 2(30), new art. 86(3), an individual whose annual turnover is less than Birr 2,000,000
+    ("አመታዊ ጠቅሊሊ ገቢው ከብር ፪ ሚሉዮን (ሁሇት ሚሉዮን ብር) የሚያንስ ሰው ነው") is Category B and not required to keep books of
+    account, whereas annual turnover of Birr 2,000,000 or more is Category A (required to keep books, barring art. 15(5)
+    under art. 15(6)). `etRentalBuilding` defaults to true (ordinary building/residential rent under art. 15(8); set false
+    for statutory exclusions); `etRentalNotRequiredAndNoBooks` defaults to true when gross rent is below Birr 2,000,000
+    (set false if books are kept). `etRentalIncomeIsNet` confirms the input is already taxable rent after allowed expenses
+    under art. 15(1) ("ለግብር ከፋዩ የተፈቀደው ጠቅላላ ወጪ ተቀናሽ ተደርጎ"), so no deduction is repeated.
     `etRentalGovernmentFees` gives other deductible government fees for gross rent only and defaults to zero.
     Multi-adult allocation and other cases remain unsupported. -/
 def out (c : Canon) : Out :=
@@ -149,8 +153,10 @@ def out (c : Canon) : Out :=
     decide (0 ≤ bMinTurnover) && (c.adults.all fun a => decide (0 ≤ a.selfEmployment))
   let bMinimum := divR .down (250 * pos bMinTurnover) BP
   let busTax := if bPairEligible then bPairTax else if bEligible then divR .down (bRate * bGross) BP else if bMinEligible then max bNetTax bMinimum else bNetTax -- 1395/2025 arts. 2(11),2(15), new arts. 23,50.
+  let rentBuilding := (c.bool? "etRentalBuilding").getD true
   let rentAlreadyNet := (c.bool? "etRentalIncomeIsNet").getD false
-  let rentEligible := (c.bool? "etRentalBuilding").getD false && (rentAlreadyNet || (c.bool? "etRentalNotRequiredAndNoBooks").getD false) && c.adults.length == 1
+  let rentNotBooks := (c.bool? "etRentalNotRequiredAndNoBooks").getD true && decide (pos c.rentalIncome < 2000000) -- Proclamation 1395/2025 arts. 2(2), 2(30), new arts. 3(1)(b), 86(3); 979/2016 art. 15(6).
+  let rentEligible := rentBuilding && (rentAlreadyNet || rentNotBooks) && c.adults.length == 1
   let rentFees := pos ((c.int? "etRentalGovernmentFees").getD 0)
   let rentBase := if rentAlreadyNet then pos c.rentalIncome else pos (divR .down (pos c.rentalIncome) 2 - rentFees) -- Proclamation 979/2016 art. 15(1),(5).
   let rentTax := if rentEligible then taxAnnual rentBase else 0 -- Proclamation 979/2016 art. 15(5); 1395/2025 art. 2(8).
@@ -187,5 +193,9 @@ theorem schedAnnual_progressive : schedAnnual.progressive = true := by decide
 #guard taxAnnual 25220 = 183 ∧ pensionAnnual 10260 = 718
 /- The 2025 reform: 10,000 birr a month cost 2,045 under the old table and 1,650 under the new one. -/
 #guard sched979.tax Rule.unitDown 10000 = 2045 ∧ taxMonth 10000 = 1650
+/- Schedule B single-adult default building rent (< 2,000,000 Birr Cat B -> 50% allowance; >= 2,000,000 Cat A -> books required). -/
+#guard (out { id := "r1", adults := [{ age := 40, wages := 0 }], rentalIncome := 618188 }).incomeTax == 83582
+#guard (out { id := "r2", adults := [{ age := 60, wages := 0 }], rentalIncome := 624094 }).incomeTax == 84616
+#guard (out { id := "r3", adults := [{ age := 40, wages := 0 }], rentalIncome := 2000000 }).incomeTax == 0
 
 end EtTax
