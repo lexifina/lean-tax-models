@@ -384,6 +384,86 @@ def payerLine (on : Bool) (t out : String) : Option (String × String) :=
 
 theorem payerLine_off (t out : String) : payerLine false t out = none := by simp [payerLine]
 
+/-! ### Rule 3, interest (2.21.6, 2026-11-29, engine seat): a household's interest from a payer outside the case
+
+A household line of a listed country with `household.interest` I > 0 and no `incomePayers.interest` (the payer is not
+named: in a search case, a payer outside the case), no `incomes` list, and no root, household or adult `resident` /
+`taxResident` false, is answered as the model answers the same line with
+`incomePayers.interest = {"payer": <the country's default>, "payerResident": true}`. The default is the ordinary state
+of the facts: a household's interest is deposit interest from a resident bank. A note naming the provision is added
+to `notes`. The tax is the model's own. Only countries whose model answers a bare interest line differently from the
+same line with the default payer named, and whose rule for that payer was read, are listed; a model that already reads
+an unnamed payer as a bank (the bare line equals the bank line) is not. A country listed here and in `payerOf` would
+have its dividends rule applied first and its interest left unnamed: no country is in both lists.
+
+* TZ: Income Tax Act Cap. 332 R.E. 2023 s. 105 (1) and First Schedule para. 4 (b) (ii) (10 % withheld on interest
+  paid to a resident withholdee) and s. 111 (1) (b) (interest paid by a financial institution to a resident
+  individual on a deposit held with it is a final withholding payment). 2025 and 2026.
+* BW: Income Tax Act No. 13 of 2026 (commencement 1 July 2026) s. 133 (2), Schedule 1 Part I para. 7 (b) (10 %) and
+  s. 140 (c) (final charge on interest paid to a resident individual by a banking institution or building society).
+  From 2026: the model's 2025 line already charges a bare interest line as the bank line.
+* CN: 个人所得税法 (2018) art. 2 (6) and art. 3 (3) (interest 20 %); 财税〔2008〕132号 (savings-deposit interest
+  accruing from 9 October 2008 temporarily exempt). 2025 and 2026: the tax stays 0; the line is no longer answered as
+  `input absent`.
+-/
+
+def interestKernelVersion : String := "TaxKernel 2.21.6 (2026-11-29)"
+
+/-- A household's interest with no payer named is read as from a resident `payer`. -/
+structure InterestPayerRule where
+  /-- first tax year the rule applies to -/
+  fromYear : Nat := 0
+  /-- the payer class an unnamed payer is taken to be (the ordinary state of the facts) -/
+  payer : String := "bank"
+  statute : String
+  deriving Repr, Inhabited
+
+def tzInterest : InterestPayerRule :=
+  { statute := "Income Tax Act Cap. 332 R.E. 2023 (Tanzania), s. 105 (1) and First Schedule para. 4 (b) (ii) " ++
+      "(10 % withheld on interest paid to a resident withholdee) and s. 111 (1) (b) (interest paid by a financial " ++
+      "institution to a resident individual on a deposit held with it is a final withholding payment)" }
+
+def bwInterest : InterestPayerRule :=
+  { fromYear := 2026,
+    statute := "Income Tax Act No. 13 of 2026 (Botswana, commencement 1 July 2026), s. 133 (2) and Schedule 1 " ++
+      "Part I para. 7 (b) (10 % withheld on interest paid to a resident) and s. 140 (c) (final charge on interest " ++
+      "paid to a resident individual by a banking institution or building society)" }
+
+def cnInterest : InterestPayerRule :=
+  { statute := "中华人民共和国个人所得税法 (2018) 第二条 (六)、第三条 (三) (利息所得 20 %); 财税〔2008〕132号 " ++
+      "(储蓄存款在2008年10月9日后孳生的利息所得，暂免征收个人所得税)" }
+
+def interestPayerOf (code : String) : Option InterestPayerRule :=
+  if code == "TZ" then some tzInterest else if code == "BW" then some bwInterest
+  else if code == "CN" then some cnInterest else none
+
+def namesInterest (t : String) : Bool := (t.splitOn "\"interest\"").length > 1
+
+/-- The household line with `incomePayers.interest` set to the default resident payer, and the note, or `none`. -/
+def interestLine (on : Bool) (t out : String) : Option (String × String) :=
+  if !on || !namesInterest t then none else
+  match Json.parse t, Json.parse out with
+  | .ok ij, .ok oj =>
+    match interestPayerOf (jStr oj "country") with
+    | none => none
+    | some r =>
+      let hh := match ij.getObjVal? "household" with | .ok h => h | .error _ => Json.null
+      let i := jInt hh "interest"
+      let ip := match ij.getObjVal? "incomePayers" with | .ok p => p | .error _ => Json.null
+      let named := match ip.getObjVal? "interest" with | .ok _ => true | .error _ => false
+      let hasIncomes := match ij.getObjVal? "incomes" with | .ok _ => true | .error _ => false
+      if jStr ij "entity" != "household" || i ≤ 0 || named || hasIncomes || !residentLine ij ||
+          lineYear ij < r.fromYear then none else
+      let ip0 := match ip with | .obj _ => ip | _ => Json.mkObj []
+      let ip' := ip0.setObjVal! "interest"
+        (Json.mkObj [("payer", Json.str r.payer), ("payerResident", Json.bool true)])
+      some ((ij.setObjVal! "incomePayers" ip').compress,
+        s!"{interestKernelVersion} shared rule: household.interest {i} read as deposit interest from a resident " ++
+        s!"{r.payer} (no incomePayers.interest: the payer is outside the case): {r.statute}")
+  | _, _ => none
+
+theorem interestLine_off (t out : String) : interestLine false t out = none := by simp [interestLine]
+
 /-- The off switch: `TK_XB_RULES=0` or the file `kernel/XB_RULES_OFF`. -/
 def enabledIO : IO Bool := do
   if (← IO.getEnv "TK_XB_RULES") == some "0" then return false
@@ -404,14 +484,19 @@ def applyWith (f : String → String) (out t : String) : String :=
       -- 2.21.4 (Rule 3): a household's dividends from a payer outside the case
       match payerLine xbEnabled t out with
       | some (t3, note) => addNote note (f t3)
-      | none => out
+      | none =>
+        -- 2.21.6 (Rule 3, interest): a household's interest from a payer outside the case
+        match interestLine xbEnabled t out with
+        | some (t4, note) => addNote note (f t4)
+        | none => out
   post xbEnabled t out'
 
 /-- The line function with the shared rules. -/
 def apply (f : String → String) (t : String) : String := applyWith f (f t) t
 
 theorem applyWith_noRule (f : String → String) (out t : String) (h1 : namesPart t = false)
-    (h2 : namesPayments t = false) (h3 : namesDividends t = false) : applyWith f out t = out := by
-  simp [applyWith, partLine, payerLine, h1, h2, h3, post_noPayments]
+    (h2 : namesPayments t = false) (h3 : namesDividends t = false) (h4 : namesInterest t = false) :
+    applyWith f out t = out := by
+  simp [applyWith, partLine, payerLine, interestLine, h1, h2, h3, h4, post_noPayments]
 
 end TaxKernel.Global.CrossBorder
