@@ -507,7 +507,16 @@ def inRules (y26 : Bool) : List Rule := [
         if num a "companyCarListPrice" ≤ 0 then 0
         else if str a "carFuelType" == "electric" || num a "companyCarEngineCc" ≤ 1600 then 60000 else 84000
       else
-        if num a "companyCarEngineCc" > 1600 then 28800 else 21600,
+        -- Income-tax Act 1961 s.17(2)(iii); Income-tax Rules 1962 r.3(2), Table II Sl. No. (1)(c)(i) (FY2025-26,
+        -- national India); CBDT Notified ITR-3 AY2026-27 G.S.R. 228(E), 30 March 2026, Schedule S 1b
+        -- "Value of perquisites as per section 17(2)"
+        -- (https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf,
+        -- SHA256 25ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48).
+        -- Nonpositive list price represents absence of an employer-provided motor car (no perquisite);
+        -- conditions: employer-provided mixed-use motor car with employer-met expenses (input flag: listPrice > 0),
+        -- engine cubic capacity <= 1600cc vs > 1600cc (input flag), no chauffeur (not modelled).
+        if num a "companyCarListPrice" ≤ 0 then 0
+        else if num a "companyCarEngineCc" > 1600 then 28800 else 21600,
     acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Specified security allotted by the employer (perquisite)",
     statute := inCite y26 "Income-tax Act s. 17 (2) (vi) (fair market value on exercise less the amount paid)"
