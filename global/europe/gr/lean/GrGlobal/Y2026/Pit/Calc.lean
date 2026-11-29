@@ -117,8 +117,10 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   { efka := e + pensionHealth + resource, employeeContributionsDeducted := eDeduct, pensionResource := resource, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
     wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
-    divTax := divR .halfUp (p.dividends * dividendRate) BP,
-    intTax := divR .halfUp (p.interest * interestRate) BP,
+    -- ΚΦΕ art. 40 par. 1, 2 (as in GRTax/Calc.lean; OWN5, 29 Nov 2026, LR7 REVIEW 712a0c463f46): a negative dividend or
+    -- interest amount gives no tax and no offset against the scale tax.
+    divTax := divR .halfUp (pos p.dividends * dividendRate) BP,
+    intTax := divR .halfUp (pos p.interest * interestRate) BP,
     gainTax := if p.substantial then divR .halfUp (p.gains * gainRate) BP else 0,
     solidarity := solidarity year ((if p.publicSector then wt else 0) + pensionNet) }
 

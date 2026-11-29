@@ -11,8 +11,12 @@ def registered? (household : Canon) (eligible : Nat) : Option (Nat × Nat) := do
   if firstCount + secondCount ≤ eligible && (secondCount == 0 || household.adults.length == 2) then
     some (firstCount, secondCount) else none -- IIN 13(1)(1): “vienam no apgādniekiem”; 14(1): “pierādāmas dokumentāri”
 
+/-- IIN 13. panta 1. daļas 1) punkts (likumi.lv, redakcija 2025-07-01; 2026-01-01 the same): the relief goes «vienam no
+apgādniekiem»; 13. panta 3.2 daļa: where the parents «kopīgi īsteno aizgādību», to the parent they agree on (else the
+one the bāriņtiesa names). Marriage plays no part, so the estimate used without lvRegisteredChildReliefs is the same for
+married and unmarried two-wage parents (OWN5, 29 Nov 2026, LR7 REVIEW a658844bd59d; both keys use this file). -/
 def ordinaryWageParents (household : Canon) : Bool :=
-  household.married && household.adults.length == 2 &&
+  household.adults.length == 2 &&
   household.adults.all (fun adult => 0 < adult.wages && adult.selfEmployment == 0 && adult.pension == 0) &&
   !(household.bool? "lvPensioner").getD false && household.interest == 0 && household.dividends == 0 &&
   household.capitalGains == 0 && household.rentalIncome == 0 && household.charitable == 0 && household.pensionContributions == 0
