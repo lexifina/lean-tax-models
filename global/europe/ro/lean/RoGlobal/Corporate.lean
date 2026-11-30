@@ -43,6 +43,43 @@ def cit : CorpRegime :=
 
 def citStatute : String := "Codul fiscal (Legea nr. 227/2015) art. 17 (16 %)"
 
+/- G-gfmt-RO (30 Nov 2026). Codul fiscal art. 18^1 (in force from 1 Jan 2024, OUG 115/2023; the same words as in force on
+30 Jun 2026 after OUG 89/2025 and OUG 8/2026, legislatie.just.ro DetaliiDocument/171282 and 307010):
+(1) "Contribuabilii, alții decât cei prevăzuți la art. 15, care înregistrează în anul precedent o cifră de afaceri de
+peste 50.000.000 euro și care în anul de calcul determină un impozit pe profit ... mai mic decât impozitul minim pe cifra
+de afaceri stabilit potrivit prevederilor alin. (3), sunt obligați la plata impozitului pe profit la nivelul impozitului
+minim pe cifra de afaceri. Cursul de schimb pentru determinarea echivalentului în euro a cifrei de afaceri este cel valabil
+la închiderea exercițiului financiar în care s-au înregistrat veniturile."
+(3) "IMCA = 1% x (VT - Vs - I - A)".
+Read here: the previous year's turnover is `company.priorYearRevenue`, a fact the line must state (absent: no minimum,
+and a note when this year's turnover is above the limit); VT - Vs is this year's turnover; I and A (assets in progress and depreciation of assets acquired from 2024) are not in the input (0). The euro
+rate is `company.imcaEurRate` (RON per EUR x 10000), else 4.9741 (BNR at the end of 2024, as the micro-enterprise test of
+`Cover.lean`); the end-2025 rate for 2026 is not held. Years 2024 to 2026 only. -/
+
+def imcaEurRate (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "imcaEurRate" 49741
+
+/-- art. 18^1 (1): the previous year's turnover above 50 000 000 euro. -/
+def imcaApplies (g : CanonGlobal) : Bool :=
+  decide (2024 ≤ g.year) && decide (g.year ≤ 2026)
+    && decide (intField (g.raw.getObjValD "company") "priorYearRevenue" (-1) * 10000 > 50000000 * imcaEurRate g)
+
+/-- This year's turnover is above the art. 18^1 limit but the previous year's is not stated. -/
+def imcaUnknown (g : CanonGlobal) : Bool :=
+  decide (2024 ≤ g.year) && decide (g.year ≤ 2026) && decide (intField (g.raw.getObjValD "company") "priorYearRevenue" (-1) < 0)
+    && decide (g.company.turnover * 10000 > 50000000 * imcaEurRate g)
+
+/-- The profit tax with the art. 18^1 minimum: the higher of 16 % of the taxable profit and 1 % of the turnover. -/
+def citFor (g : CanonGlobal) : CorpRegime :=
+  if imcaApplies g then { cit with minBp := 100 } else cit
+
+def citStatuteFor (g : CanonGlobal) : String :=
+  if imcaApplies g && decide (cit.regularTax g.company < (citFor g).minimumTax g.company) then
+    "Codul fiscal art. 18^1 alin. (1), (3) (impozit minim pe cifra de afaceri: 1 % of turnover, previous-year turnover above 50 000 000 euro)"
+  else citStatute
+
+def imcaNote : String :=
+  "art. 18^1 IMCA: previous-year turnover from priorYearRevenue, euro at imcaEurRate (else 4.9741, BNR end-2024); Vs beyond turnover, I and A, the art. 15 exclusion and the sponsorship and other adjustments of alin. (5) are not distinguished"
+
 /-- Codul fiscal art. 223-224 -/
 def p8wht : Wht :=
   { name := "Impozit pe veniturile nerezidenților", rules := [
@@ -85,7 +122,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Impozit pe profit", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
+       (if g.entity == .company then [(citFor g).citCharge g.company (citStatuteFor g)] else []) },
    { name := "1200 Impozit pe veniturile obținute din România de nerezidenți (9)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then sourceWhtCharges p10roSw g else []) }]
@@ -98,6 +135,8 @@ def notes : List String := ["RO 1200: art. 17 as in force 2025-03-01 (unchanged 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  ++ (if g.entity == .company && imcaApplies g then [imcaNote] else [])
+  ++ (if g.entity == .company && imcaUnknown g then ["art. 18^1 IMCA (1 % of turnover) is due if the previous year's turnover was above 50 000 000 euro: state company.priorYearRevenue; not applied"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: wholly foreign performance (roPerformancePlace=whollyAbroad) of an ordinary corporate service (roServiceNature=ordinary or serviceCategory=teachingOnly) is outside art. 223 (1) i), k). Conflicting service or source facts do not establish that treatment; management/consultancy remains Romanian-source. Mixed locations, international transport and individual service exceptions are not distinguished."] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => !p.toCompany) then ["1200 withholding: the 10% rate for individuals resident in the EU or a treaty state (art. 224 (4) c^1)) is not applied: the input does not give the recipient's state"] else [])
@@ -106,6 +145,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 16000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 160000
+-- art. 18^1 (3): 1 % of a 300 000 000 RON turnover is above 16 % of a 100 000 RON profit
+#guard ({ cit with minBp := 100 } : CorpRegime).citTax { profit := 100000, turnover := 300000000 } == 3000000
 #guard p8wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 10000
 #guard p8wht.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } == 10000
 #guard p8wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 16000

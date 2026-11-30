@@ -65,13 +65,24 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- An adult stated as not resident (`adults[i].resident = false`). -/
+def nrAdult (g : CanonGlobal) (i : Nat) : Bool := (adultNationality g i).resident == some false
+
+/-- The part of a household total that belongs to non-resident adults (the kernel's split). From 2026 that part bears
+the non-resident final withholding rates the GRA lists (Withholding Tax page, official secondary; Act 896 First Schedule
+para 8 scan not read): "Non-residential Person Income Rate% Dividends 8 ... Royalties, natural resources payments and
+rents 15 ... Interest income (excluding individuals) 8". Dividends are 8 % for both, so only rent and interest move. -/
+def nrPart (g : CanonGlobal) (x : Int) : Int := sumInts (((split g x).filter (fun (i, _) => nrAdult g i)).map (·.2))
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on dividends paid by resident companies (8 %)" .dividend (h.dividends) "household dividends" else [])
-  ++ (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on rent paid to a resident individual for residential property (8 %)" .rent (h.rentalIncome) "household rent" else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then ((let x := h.interest; let p := payerOf g "interest"; if 0 < x && (p == "company" || p == "individual" || p == "fund" || p == "other") then [charge .pit "Final withholding tax on interest paid to a resident individual (8 %)" x id (fun y => pct 800 y) (event := "household interest") (statute := "Act 896 s. 115, First Schedule para 8 (1) (b) (8 %, final); interest from resident financial institutions and government securities exempt (s. 7)")] else [])) else [])
+  ++ (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on rent paid to a resident individual for residential property (8 %)" .rent (h.rentalIncome - (if m.year == "2026" then nrPart g h.rentalIncome else 0)) "household rent" else [])
+  ++ (if m.year == "2026" then (let y := nrPart g h.rentalIncome; if 0 < y then [charge .pit "Final withholding tax on rent paid to a non-resident person (15 %)" y id (fun z => pct 1500 z) (event := "household rent") (statute := "GRA Withholding Tax page (non-residential person: rents 15 %, final); Act 896 s. 115, First Schedule para 8")] else []) else [])
+  ++ (if m.year == "2026" then (let y := nrPart g h.interest; if 0 < y && payerOf g "interest" != "individual" then [charge .pit "Final withholding tax on interest paid to a non-resident person (8 %)" y id (fun z => pct 800 z) (event := "household interest") (statute := "GRA Withholding Tax page (non-residential person: interest income, excluding interest paid by individuals, 8 %, final); Act 896 s. 115, First Schedule para 8")] else []) else [])
+  ++ (if (m.year == "2025" || m.year == "2026") then ((let x := h.interest - (if m.year == "2026" then nrPart g h.interest else 0); let p := payerOf g "interest"; if 0 < x && (p == "company" || p == "individual" || p == "fund" || p == "other") then [charge .pit "Final withholding tax on interest paid to a resident individual (8 %)" x id (fun y => pct 800 y) (event := "household interest") (statute := "Act 896 s. 115, First Schedule para 8 (1) (b) (8 %, final); interest from resident financial institutions and government securities exempt (s. 7)")] else [])) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

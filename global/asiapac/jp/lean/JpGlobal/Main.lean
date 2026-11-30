@@ -14,6 +14,7 @@ import JpGlobal.CxeConcepts
 import JpGlobal.MF
 import JpGlobal.ThresholdAssessmentConcepts
 import JpGlobal.AssetTreatmentConcepts
+import JpGlobal.OwnerLoans
 -- statutory corrections (cover/MF): JpGlobal.MF.dated wraps JpGlobal.Cover.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (JpGlobal.HouseholdConcepts.dated (JpGlobal.CxxConcepts.wrap (JpGlobal.CxeConcepts.wrapD JpGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -36,4 +37,4 @@ def modelWithStatutoryCompanyFacts : TaxKernel.Global.DatedModel :=
 -- residence (G-gfr2-JP, 2026-11-30): JpGlobal.Residence.dated is the outermost layer (非居住者, 所得税法 第百六十四条)
 def main (args : List String) : IO UInt32 :=
   let householdMain := if args.contains "--oecd" || args.contains "--premium" then legacyMain else JpTax26R.legacyMain
-  TaxKernel.Global.datedMain householdMain (JpGlobal.Residence.dated (JpGlobal.AnnualDeclaredShareIncome.dated args (JpGlobal.AnnualShareBalance.dated (JpGlobal.DepartureAssetScope.dated (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts)))))) args
+  TaxKernel.Global.datedMain householdMain (JpGlobal.OwnerLoans.wrapDated JpGlobal.OwnerLoans.params JpGlobal.OwnerLoans.params26 (JpGlobal.Residence.dated (JpGlobal.AnnualDeclaredShareIncome.dated args (JpGlobal.AnnualShareBalance.dated (JpGlobal.DepartureAssetScope.dated (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts))))))) args

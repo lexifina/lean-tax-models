@@ -186,7 +186,11 @@ def personAdj (g : CanonGlobal) (p : Nat) : Int × Int × Int :=
   let frNo := sumI (fr.filter (fun x => !(frankAllowed g p x))) (fun x => pos (intField x "amount"))
   -- ITAA 1936 s. 23L(1): a s. 30 living-away fringe benefit is not employee assessable income,
   -- including when the FBTAA s. 31B full-value rule applies (no valuation concession).
-  (inc + frNo - ded, 0, frOk)
+  -- ITAA 1997 s. 328-365 (1) (a) (GFL 30 Nov 2026): net small business income is assessable income "to the extent
+  -- that it relates to the entity carrying on a business": a Division 7A dividend, interest and a dividend whose
+  -- franking is not allowed are not, so they enter as wages (income tax and Medicare levy, no small business income
+  -- tax offset of s. 328-355), not as self-employment income; the deductions stay against self-employment
+  (0 - ded, inc + frNo, frOk)
 
 def nAdults (g : CanonGlobal) : Nat := (arrField (hhRaw g) "adults").size
 
