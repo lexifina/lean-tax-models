@@ -51,9 +51,28 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 Assurance maladie obligatoire (employer share)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
+/-- CGI arts. 14-16, 74, 77 (OTR consolidation 2025; loi n° 2025-002 art. 21 leaves them unchanged for
+2026): rent of built property is property income (art. 14); art. 16 deducts a standard 50 % of the gross rent (and the
+property tax paid, unless real expenses are elected: neither is an input here); art. 77 applies the art. 74 barème to the net
+property income, as its own category, as the model taxes wages and pensions each on its own base (base rounded down to the
+thousand, tax to the ten: `TgTax.taxOnBase`). A couple's household rent is split half each (kernel convention). -/
+def rentFamily : Family :=
+  { name := "1100 IRPP revenus fonciers (CGI arts. 14-16, 74, 77)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company || g.household.rentalIncome ≤ 0 then [] else
+      let r := g.household.rentalIncome
+      let shares : List Int := if 2 ≤ g.household.adults.length then [half1 r, half2 r] else [r]
+      shares.zipIdx.filterMap fun (x, i) =>
+        let base := x / 2
+        let t := TgTax.taxOnBase base
+        if t ≤ 0 then none else
+        some (flatCharge .pit "IRPP revenus fonciers" t (event := s!"adult {i + 1} rent") (base := base)
+          (statute := "CGI arts. 14, 16 (forfait 50 %), 74 (barème), 77; property tax paid and the real-expense election not input")) }
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
+    extra := [rentFamily],
     pit := .same "OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. IRPP scale and salary rules not amended. New in LF 2026 (not modelled): gambling gains above 500 000 F per gain are BNC taxed by a 5 % final withholding (CGI arts. 35-37, LPF 99 bis). | earlier: not read. Unlock: Loi de finances gestion 2026 (Togo)",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). (apply_same)" }],

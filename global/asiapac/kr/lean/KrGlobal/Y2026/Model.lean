@@ -4,6 +4,7 @@ import KrGlobal.Y2026.Other
 import KrGlobal.Y2026.PitLine
 import KrGlobal.Y2026.Social
 import KrGlobal.Y2026.Capital
+import KrGlobal.Y2026.WageWithholding
 
 /-!
 # Korea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -78,10 +79,10 @@ def plan : YearPlan :=
     pit := .line (fun args c => KrGlobal.Y2026.pitLine26 args c) KrGlobal.Y2026.evidence,
     families := familyYear,
     absent := [],
-    extra := [Other.nhisEmployee],
+    extra := [Other.nhisEmployee, KrGlobal.Y2026.WageWithholding.family],
     notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => Corporate.unsupported args g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
+    unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
 
 def model : GlobalModel := KrGlobal.model.forYear plan
 

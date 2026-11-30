@@ -414,9 +414,12 @@ def miCompute (g : CanonGlobal) : Option MiR := do
   let taxable0 := evalOpt best
   -- (5), 206.51: a nonresident's Michigan income less the Michigan share of the exemptions
   let nonres := nonresident h
+  -- 206.110 (1), (2) and 206.30 (5): a part-year resident's income while resident plus Michigan-source income while
+  -- nonresident, given as miSourceIncome / miSourceWages; exemptions in the same share (homestead credit as for a resident)
+  let pyMi := partYearAny h && anyKey h ["miSourceIncome", "miSourceWages"]
   let src := srcOrWages h ["miSourceIncome", "miSourceWages"] (wagesSeAll g)
   let exAll := (if exOk then personalEx else 0) + specialEx
-  let taxable := if nonres && agi > 0 then pos (min src (pos agi) - divR .down (exAll * min src (pos agi)) agi) else taxable0
+  let taxable := if (nonres || pyMi) && agi > 0 then pos (min src (pos agi) - divR .down (exAll * min src (pos agi)) agi) else taxable0
   let tax := divR .halfUp (taxable * miRateBp) BP
   -- 206.272 (1) (d): 30 % of the federal earned income credit
   let eitc := divR .down (f.eitc * 30) 100
@@ -443,7 +446,7 @@ def miCharges (g : CanonGlobal) : List Charge :=
 def miNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "MI" then [] else
-  partYearNoteFor h "Michigan" "miSourceIncome" ++
+  (if anyKey h ["miSourceIncome", "miSourceWages"] then [] else partYearNoteFor h "Michigan" "miSourceIncome") ++
   (if nonresident h && !anyKey h ["miSourceIncome", "miSourceWages"] then
     ["1100 incomplete: Michigan nonresident with no miSourceIncome / miSourceWages: wages and self-employment income read as Michigan-source (MCL 206.51)"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Michigan income tax is read only for 2025 and 2026"] else

@@ -65,6 +65,16 @@ read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
   paid under Chapter 52 (ст. 518) does not meet it (the 2017 Code's art. 779 п. 4 подп. 2) cited the import rules), so
   the model charges ст. 827 VAT on such goods and notes the import VAT, which the basket does not hold.
 
+* **Налог на имущество юридических лиц (4100)**, ст. 590-592: base the average annual book value of the taxable
+  objects (ст. 591 п. 1, 3: one thirteenth of the values on the first day of each month and of the next period); rate
+  (ст. 592) 1,5 % (п. 1); 0,5 % for individual entrepreneurs, the simplified-declaration regime and social
+  entrepreneurs (п. 2); 0,1 % for the organisations of п. 3 (non-profit organisations, social-sphere organisations,
+  organisations of persons with disabilities, libraries, state reservoirs, irrigation works, drinking water, runways
+  and airport terminals outside Astana and Almaty, technology parks, the international exhibition organiser), but
+  1,5 % on objects leased out except for п. 3 подп. 1)-3), 10) (п. 4); 0 % (п. 5) for the legal persons of "подпунктом
+  9) пункта 2 статьи 15" (autonomous educational organisations; the Kazakh text cites a non-existent подп. 19)), SEZ
+  participants, investment-agreement holders, the official development assistance operator and SEZ managers.
+
 ## Inputs (all in the line's `company` object unless said otherwise; absent = no change to any line)
 * `nbkMortgageRefinancingDepositInterest` (KZT): ст. 337 п. 2 подп. 13) deposit interest (the payer is the National
   Bank's stability organisation).
@@ -81,6 +91,10 @@ read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
   `eptLossCarryforward` (ст. 802 п. 2), `eptContractCit` (ст. 805; default the company's CIT for the company object,
   20 % of the EPT taxable income for a listed contract), `eptPeNetIncomeTax` (ст. 806; default the PE charge for the
   company object).
+* Property tax of a legal person: `propertyTaxBase` (KZT, average annual book value, ст. 591), `propertyTaxCategory`
+  (entrepreneur | simplified | socialEntrepreneur | npo | socialSphere | disabledOrg | library | reservoir |
+  irrigation | drinkingWater | runway | techPark | expo | autonomousEducation | sez | investmentAgreement | odaOperator |
+  sezManager), `propertyLeasedOut` (bool, ст. 592 п. 4).
 * Foreign e-commerce: a `consumption` item with `foreignEcom: true` (bought electronically from a foreign company),
   optionally `customsCombinedPaymentPaid: true` (ст. 826 п. 4 подп. 1)), `eaeuImportVatPaid: true` and
   `eaeuImportVatArt509: true` (подп. 2) as written).
@@ -388,10 +402,40 @@ def consumption26 : Family :=
 
 def consFamilies : List Family := [consumption26]
 
+/-! ## Налог на имущество юридических лиц, ст. 590-592 -/
+
+def propCat (g : CanonGlobal) : String := strField (cj g) "propertyTaxCategory"
+
+/-- ст. 592: the rate (bp) for the category. -/
+def propRateBp (g : CanonGlobal) : Int :=
+  let c := propCat g
+  let leased := boolField (cj g) "propertyLeasedOut"
+  if ["autonomousEducation", "sez", "investmentAgreement", "odaOperator", "sezManager"].contains c then 0
+  else if ["npo", "socialSphere", "disabledOrg", "expo"].contains c then 10
+  else if ["library", "reservoir", "irrigation", "drinkingWater", "runway", "techPark"].contains c then
+    (if leased then 150 else 10)
+  else if ["entrepreneur", "simplified", "socialEntrepreneur"].contains c then 50
+  else 150
+
+def propBase (g : CanonGlobal) : Int := if g.entity != .company then 0 else pos (intField (cj g) "propertyTaxBase")
+
+def propName : String := "Налог на имущество юридических лиц"
+
+def propCharges (g : CanonGlobal) : List Charge :=
+  if propBase g == 0 then [] else
+  let r := propRateBp g
+  [charge .propertyRecurrent propName (propBase g) id (fun b => divR .halfUp (r * b) BP) (level := .local)
+    (statute := s!"Налоговый кодекс 2025 ст. 590, 591 п. 1, 3 (среднегодовая балансовая стоимость), ст. 592 ({r} bp" ++
+      (if propCat g == "" then ", п. 1" else s!", category {propCat g}") ++ ")")]
+
+def propertyTax : Family :=
+  { name := "4100 налог на имущество юридических лиц (2026)", covers := [],
+    run := fun _ g _ => propCharges g }
+
 /-! ## Wiring -/
 
 /-- The new 2026 families (after the 2025 families, so that the EPT sees the CIT). -/
-def extra : List Family := [met, ept, bulkWine, envFee]
+def extra : List Family := [met, ept, bulkWine, envFee, propertyTax]
 
 def unsupported (g : CanonGlobal) : List String :=
   (if (metContracts g).isEmpty then [] else
@@ -408,6 +452,8 @@ def unsupported (g : CanonGlobal) : List String :=
     ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 2) as written covers only taxable import under ст. 509 (offset method) not refundable under Chapter 51; EAEU import VAT paid under Chapter 52 (ст. 518) does not meet it, so ст. 827 VAT is charged; the import VAT paid by the importer is not in the basket"] else [])
   ++ (if (rawCons g).any (fun j => isEcom j && boolField j "customsCombinedPaymentPaid") then
     ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 1): no ст. 827 VAT on the part covered by the combined customs payment; that payment is not modelled"] else [])
+  ++ (if propBase g != 0 && propCat g != "" && propRateBp g == 150 && !boolField (cj g) "propertyLeasedOut" then
+    [s!"4100 налог на имущество: category {propCat g} not read: ст. 592 п. 1 rate 1,5 % applied"] else [])
   ++ ((envItems g).filter (fun j => (envRate j).isNone)).map (fun j =>
       s!"5200 плата за эмиссии: pollutant {strField j "pollutant"} ({strField j "medium"}) not modelled (flares ст. 639 п. 5, mobile sources п. 6, waste п. 10-12, sulphur п. 13 and other pollutants)")
 
@@ -434,5 +480,9 @@ def unsupported (g : CanonGlobal) : List String :=
 -- ст. 827: 116 000 holds 16 000; medicines bought from a foreign platform 105 000 hold 14 482 (5 000 domestically)
 #guard divR .down (116000 * 1600) (BP + 1600) == 16000
 #guard divR .down (105000 * 1600) (BP + 1600) == 14482
+
+-- property tax: 1 bn average book value: 1,5 % 15 m; simplified 0,5 % 5 m; NPO 0,1 % 1 m; autonomous education 0
+#guard divR .halfUp (150 * 1000000000) BP == 15000000
+#guard divR .halfUp (10 * 1000000000) BP == 1000000
 
 end KzGlobal.Y2026.Subsoil
