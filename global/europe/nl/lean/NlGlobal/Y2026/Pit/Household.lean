@@ -54,6 +54,8 @@ structure PIn where
   winst : Int
   uren : Bool
   controllingDirector : Bool := false
+  /-- gfr1b: the heffingskorting voor de inkomstenbelasting this person gets (`ibKortingScopeOf`). -/
+  ibKortingScope : Nat := 2
   deriving Repr
 
 def PIn.loon (p : PIn) : Int := p.wages - p.pensionContrib
@@ -180,7 +182,12 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let ok := if aowAged then ofPcm (okNum vi y) else 0
   let aok := if aowAged && single then y.aokAmount else 0
   let s := split (ahk + ak + ik) (ok + aok) (!aowAged) y
-  let (td, pd) := setOff (t1 + t2 + t3) prem s.ib s.prem
+  -- gfr1b: Wet IB 2001 art. 2.7 lid 1 for a buitenlandse belastingplichtige (`ibKortingScopeOf`).
+  let kIb := match p.ibKortingScope with
+    | 2 => s.ib
+    | 1 => (split (ak + ik) 0 (!aowAged) y).ib
+    | _ => 0
+  let (td, pd) := setOff (t1 + t2 + t3) prem kIb s.prem
   { za, mkb, belWinst := bw, box1, box2 := b2, box3 := b3, pga, vi, ai, t1, t2, t3, prem, zvw, ahk, ak, iack := ik,
     ok, aok, split := s, taxDue := td, premDue := pd }
 
@@ -258,6 +265,27 @@ def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
     | none => eur a.wages
   | _ => eur a.wages
 
+/-- gfr1b (2026-11-30): which heffingskorting voor de inkomstenbelasting an adult gets, Wet IB 2001 art. 2.7 lid 1
+(text in force 1 January 2025, no change for 2026): the tax is reduced by "het bedrag van de heffingskorting voor de
+inkomstenbelasting (artikel 8.3)" only "Voor belastingplichtigen die ... binnenlandse belastingplichtige of
+kwalificerende buitenlandse belastingplichtige als bedoeld in artikel 7.8 zijn"; for "andere buitenlandse
+belastingplichtigen die inwoner zijn van een andere lidstaat van de Europese Unie, een staat die partij is bij de
+Overeenkomst betreffende de Europese Economische Ruimte, Zwitserland of de BES eilanden" only "voor zover dat betrekking
+heeft op de arbeidskorting of op de inkomensafhankelijke combinatiekorting"; other non-residents get none. The premium
+part (art. 8.4-8.6) is unchanged: an employee working in the Netherlands stays insured. Art. 7.8 lid 6: a kwalificerende
+buitenlandse belastingplichtige is an EU/EEA/Swiss/BES resident whose income is "geheel of nagenoeg geheel in Nederland
+... onderworpen" (with an inkomensverklaring): all income this model reads is Dutch, so an adult with such a
+`residenceCountry` is taken as qualifying unless `nlQualifyingNonResident` is false.
+2 = all, 1 = the arbeidskorting and IACK part only, 0 = none. Input: `resident` or `taxResident` false. -/
+def ibKortingScopeOf (a : Json) : Nat :=
+  let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
+    (a.getObjValAs? Bool "taxResident").toOption == some false
+  if !nr then 2 else
+  let rc := ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
+  let eu := ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LV", "LT",
+    "LU", "MT", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "CH", "BQ"].contains rc
+  if !eu then 0 else if (a.getObjValAs? Bool "nlQualifyingNonResident").toOption == some false then 1 else 2
+
 /-- The person inputs from the household. -/
 def people (o : Opts) (c : Canon) : List PIn :=
   let rawAdults := (TaxKernel.arrField c.raw "adults").toList
@@ -272,7 +300,8 @@ def people (o : Opts) (c : Canon) : List PIn :=
       else if totalW > 0 then eur pc * w / totalW else 0
     { age := a.age, wages := w, pensionContrib := contrib, pension := eur a.pension,
       winst := eur a.selfEmployment, uren,
-      controllingDirector := NLTax.DirectorProfile.eligible c.year c.raw (rawAdults.getD i Json.null) }
+      controllingDirector := NLTax.DirectorProfile.eligible c.year c.raw (rawAdults.getD i Json.null),
+      ibKortingScope := ibKortingScopeOf (rawAdults.getD i Json.null) }
 
 /-- Art. 6.39 lid 1, 4: deductible andere giften (cents) given the (joint) verzamelinkomen before the
 persoonsgebonden aftrek. -/
@@ -409,6 +438,8 @@ def outJson (o : Opts) (c : Canon) : Json :=
   let soc := rows.foldl (fun a (r, pay) => a + r.premDue + r.zvw - (payoutParts r pay y).2) 0
   let ben := h.kb + h.kgb
   let unsup : List String :=
+    (if (TaxKernel.arrField c.raw "adults").toList.any (fun a => ibKortingScopeOf a != 2) then
+      ["non-resident adult (Wet IB 2001 art. 2.7 lid 1): no heffingskorting voor de inkomstenbelasting, or only its arbeidskorting/IACK part for an EU/EEA/Swiss/BES resident who is not kwalificerend; premium part kept; art. 7.6 box 3 scope and final dividendbelasting not read"] else []) ++
     (if c.interest + c.dividends + c.capitalGains + c.rentalIncome ≠ 0 && (c.int? "nlBank").isNone
         && (c.int? "nlOtherAssets").isNone then
       ["box 3 taxes a deemed return on wealth at 1 January (Wet IB art. 5.2), not interest/dividends/gains/rent: "

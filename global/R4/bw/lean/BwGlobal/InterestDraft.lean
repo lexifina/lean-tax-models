@@ -101,14 +101,16 @@ def note (p : Parts) (excess : Bool) : List String :=
   (if p.missingPaid then ["Actual withholding on non-bank interest is unknown; no withholding credit is claimed"] else []) ++
   (if excess then ["Non-bank interest with excess withholding credit is unsupported pending clarification of the statutory cross-reference"] else [])
 
+/-- The 2026/27 PIT before the interest split: `BwGlobal.Y2026.pit26` is `BwTax.out` for residents and taxes a
+non-resident adult (`resident = false`) at the Income Tax Act 2026 Schedule 1 Part I para 1 non-resident table. -/
 def out (c : Canon) : Out :=
-  if c.interest == 0 then BwTax.out c else
+  if c.interest == 0 then BwGlobal.Y2026.pit26 c else
   let p := rawParts c
-  if !p.unknown && p.ordinary.isEmpty && p.bank == c.interest then BwTax.out c else
+  if !p.unknown && p.ordinary.isEmpty && p.bank == c.interest then BwGlobal.Y2026.pit26 c else
   let excessive := excessivePeople c p
   let excess := !excessive.isEmpty
   let ordinary := p.ordinary.filter fun part => !(excessive.contains part.1)
-  let taxed := BwTax.out (withOrdinary c ordinary)
+  let taxed := BwGlobal.Y2026.pit26 (withOrdinary c ordinary)
   let paid := sumInts ((p.paidBy.filter fun part => !(excessive.contains part.1)).map (·.2))
   let final := divR .down (1000 * (c.dividends + p.bank)) BP
   { taxed with

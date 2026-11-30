@@ -1,3 +1,4 @@
+import TwGlobal.Residence
 import TwGlobal.Model
 import TwGlobal.CxxConcepts
 import TwGlobal.Y2026.Model
@@ -23,5 +24,6 @@ def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glob
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
+-- residence (G-gfr2-TW, 2026-11-30): TwGlobal.Residence.dated is the outermost layer (非居住者, 所得稅法 第七十三條)
 def main (args : List String) : IO UInt32 :=
-  TwGlobal.Property2025Run.main legacyMain (TwGlobal.AssetTreatmentConcepts.dated (datedBusinessDisposalCoverage (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD (TwGlobal.EstateFamily.dated (TwGlobal.NhiSupplement.dated (TwGlobal.Retirement.dated TwGlobal.MF.dated)))))))) args
+  TwGlobal.Property2025Run.main legacyMain (TwGlobal.Residence.dated (TwGlobal.AssetTreatmentConcepts.dated (datedBusinessDisposalCoverage (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD (TwGlobal.EstateFamily.dated (TwGlobal.NhiSupplement.dated (TwGlobal.Retirement.dated TwGlobal.MF.dated))))))))) args
