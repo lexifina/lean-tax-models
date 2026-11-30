@@ -36,8 +36,14 @@ def out26 (c : Canon) : Out :=
     -- Marriage is required in 2025 and 2026 (RD 5937, updated 17-11-2026; owners/TH/FIXES.md).
     let sp := if familyAllowancesClaimed ∧ c.isCouple ∧ c.married ∧ others.all (fun (b, j) => !hasIncome b j) then spouseAllowance else 0
     let ch := if familyAllowancesClaimed ∧ i = top then childrenAllowance (c.children.map (·.age)) 2026 (childDeductionExclusions c 2026) (childHigherEducation c) (childCourtCapacity c) else 0
-    let employmentIncome := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
-    let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
+    let employmentIncome0 := pos a.wages + pension40_1 c a i + separation40_1 c i -- Code40(1),42bis; Code47(1)(ฌ) contribution basis unchanged.
+    -- opusB 30 Nov 2026: MR126 cl. 2 (72) (กฎกระทรวง ฉบับที่ 257): income received in the
+    -- tax year by a resident aged 65 or more is exempt up to 190,000 baht; taken from section 40(1) income first, then the rest.
+    let elder : Int := if a.age ≥ 65 then 190000 else 0
+    let exE := min elder employmentIncome0
+    let employmentIncome := employmentIncome0 - exE
+    let seAfter := pos a.selfEmployment - min (elder - exE) (pos a.selfEmployment)
+    let base := employmentIncome - expenseDeduction employmentIncome + seAfter + ownedBuildingRentNet c
     let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.

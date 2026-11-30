@@ -109,7 +109,7 @@ second spouse's earned income; § 42 (1) a 8 100 per child, b 2 000 per child un
 50 400 (§ 57 (1) tariff) or 80 700 (§ 57 (2) tariff) less the Reineinkommen; § 57 tariffs (`Cover.luIncomeTicks26`,
 2026 table), taxable income rounded down to 100; units 2026: Kanton 1.45, Stadt Luzern 1.45 (Horw 1058: 1.40), as in
 `Cover.incomeAssessment26`; § 232 Personalsteuer 50 per household (§ 230 (2)-(3)). Not modelled for LU: self-employment,
-unmarried couples (two returns), church tax, qualifying-dividend partial taxation, capital benefits (§ 58).
+unmarried couples (two returns), church tax, qualifying-dividend partial taxation. § 58 capital benefits: `luCapital`.
 
 **SG** (sGS 811.1 Art. 52): capital benefits from pension
 provision (`capitalWithdrawal`) taxed separately: simple tax 2.2 % (2.0 % married or with children, Art. 52 (3)), no
@@ -179,14 +179,31 @@ def sgCapital (g : CanonGlobal) : Int :=
 def regionalRoute (args : List String) (g : CanonGlobal) : Bool :=
   ChGlobal.Cover.incomeAssessment26 2026 args g.household
 
+/-- StG LU § 58 (2) (version in force since 1.1.2025, G 2024-074): capital benefits from pension provision taxed
+separately, per unit 0.5 % on the first 40,000 and 1 % above; no § 42 social deductions (§ 58 (3)); units 2026 Kanton 1.45
++ Gemeinde (Luzern 1.45, Horw 1.40). (The ESTV 2026 table prints 1.4 % above 40,000; the statute's 1 % is used.) -/
+def luCapital (g : CanonGlobal) : Int :=
+  let cap := pos (intField g.household.raw "capitalWithdrawal")
+  if cap == 0 then 0 else
+  let perUnitTicks := min cap 40000 * 50 + pos (cap - 40000) * 100   -- francs x bp
+  let city : Int := if strField g.household.raw "municipality" == "1058" || strField g.raw "municipality" == "1058" then 140 else 145
+  divR .halfUp (perUnitTicks * (145 + city)) 1000000
+
 /-- The canton's own cantonal and communal tax for 2026 (francs), where modelled. -/
 def ownIncomeTax (cc : String) (args : List String) (g : CanonGlobal) (_prev : List Charge) : List Charge :=
-  if cc == "LU" && luSupported g && !regionalRoute args g then
-    let r := luIncome args g
-    [flatCharge .pit "Staats- und Gemeindesteuer Luzern (Einkommen)" r.tax (level := .local) (base := r.taxable)
-      (statute := s!"StG LU (SRL 620) §§ 33, 40 (1) d, f, g, 40 (2), 42 (1) a, b, e, f, 57; Reineinkommen {r.reinEinkommen}, steuerbares Einkommen {r.taxable}; einfache Steuer x (Kanton 1.45 + Gemeinde) Einheiten 2026"),
-     flatCharge .pit "Personalsteuer Luzern" r.personal (level := .local)
-      (statute := "StG LU §§ 230, 232 (1): 50 Franken, Ehegatten zusammen einmal")]
+  if cc == "LU" then
+    (if luSupported g && !regionalRoute args g then
+      let r := luIncome args g
+      [flatCharge .pit "Staats- und Gemeindesteuer Luzern (Einkommen)" r.tax (level := .local) (base := r.taxable)
+        (statute := s!"StG LU (SRL 620) §§ 33, 40 (1) d, f, g, 40 (2), 42 (1) a, b, e, f, 57; Reineinkommen {r.reinEinkommen}, steuerbares Einkommen {r.taxable}; einfache Steuer x (Kanton 1.45 + Gemeinde) Einheiten 2026"),
+       flatCharge .pit "Personalsteuer Luzern" r.personal (level := .local)
+        (statute := "StG LU §§ 230, 232 (1): 50 Franken, Ehegatten zusammen einmal")]
+     else [])
+    ++ (if luCapital g > 0 then
+      [flatCharge .pit "Kapitalleistungssteuer Luzern (Staat und Gemeinde)" (luCapital g) (level := .local)
+        (base := pos (intField g.household.raw "capitalWithdrawal"))
+        (statute := "StG LU (SRL 620) § 58 (1)-(3): je Einheit 0,5 % für die ersten 40 000 Franken und 1 % darüber, gesondert, ohne Sozialabzüge; Einheiten 2026 Kanton 1.45 + Gemeinde")]
+      else [])
   else if cc == "SG" && sgCapital g > 0 then
     [flatCharge .pit "Kapitalleistungssteuer St. Gallen (Staat und Stadt)" (sgCapital g) (level := .local)
       (base := pos (intField g.household.raw "capitalWithdrawal"))
@@ -211,7 +228,7 @@ def unsupported (g : CanonGlobal) : List String :=
   if !isOther g then [] else
   let cc := canton g
   (if cc == "LU" && luSupported g then
-    ["Canton LU 2026: ordinary cantonal and communal income tax (Stadt Luzern, or Horw with municipality 1058) and Personalsteuer computed; travel and meal costs not claimed, church tax, qualifying-dividend partial taxation and capital benefits (§ 58) not modelled; children under 25 counted as in education"]
+    ["Canton LU 2026: ordinary cantonal and communal income tax (Stadt Luzern, or Horw with municipality 1058) and Personalsteuer computed; travel and meal costs not claimed, church tax and qualifying-dividend partial taxation not modelled; capital benefits (capitalWithdrawal) taxed separately under § 58; children under 25 counted as in education"]
    else if cc == "SG" then
     [s!"Canton SG: ordinary cantonal and communal income tax not modelled (the Zürich tax is removed); the separate tax on pension capital benefits (capitalWithdrawal, StG SG Art. 52) is computed for the City of St. Gallen"]
    else
@@ -256,5 +273,8 @@ private def luLine : CanonGlobal := lineOf "{\"id\":\"x\",\"year\":2026,\"schema
 -- SG capital benefit CHF 20 000, single: 2.2 % x 243 % = 1 069.20 -> 1 069; married 2.0 %: 972
 private def sgCap (m : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"SG\",\"capitalWithdrawal\":20000" ++ m ++ ",\"adults\":[{\"age\":64}]}}")
 #guard sgCapital (sgCap "") == 1069 && sgCapital (sgCap ",\"married\":true") == 972
+-- LU capital benefit CHF 20 000: 0.5 % x 2.90 = 290; CHF 100 000: (200 + 600) x 2.90 = 2 320
+private def luCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"LU\",\"capitalWithdrawal\":" ++ v ++ ",\"adults\":[{\"age\":64}]}}")
+#guard luCapital (luCap "20000") == 290 && luCapital (luCap "100000") == 2320
 
 end ChGlobal.Y2026.Cantons
