@@ -71,6 +71,24 @@ def fedEitc? (g : CanonGlobal) (raw : Json) : Option Int :=
       some (Compare.Us.compute { c with interest := i, dividends := d, capitalGains := cg, rentalIncome := r }).eitc
   else none
 
+/-- The federal EIC the filer would have with every adult's age set into the federal range (25 to 64): used for the
+NJEITC of filers without a qualifying child who meet every federal requirement but the age (NJ-1040 line 58). -/
+def fedEitcAgeMet? (g : CanonGlobal) (raw : Json) : Option Int :=
+  let a := routedAdd g
+  let fix := fun (ad : Compare26.Adult) => if ad.age < 25 || ad.age > 64 then { ad with age := 30 } else ad
+  if g.year == 2026 then
+    match Compare26.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        adults := c.adults.map fix
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some (Compare26.Us.compute c).eitc
+  else none
+
 def charges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let hh := g.household
@@ -133,14 +151,18 @@ def charges (g : CanonGlobal) : List Charge :=
   -- $40,000, $600 to $50,000, $400 to $60,000, $200 to $80,000; not for married filing separately). Both lines are
   -- payments (line 66), so refundable. 2026: the same figures (carried from the 2025 form; 2026 form not read).
   let fedE : Int := if mfs then 0 else pos ((fedEitc? g g.raw).getD 0)
-  let njEitc : Int := divR .down (fedE * 40) 100
+  -- line 58: no qualifying child, at least 18, all federal requirements met except the age: "enter $260"
+  -- (2025 figure; 2026 carried from the 2025 form)
+  let ageOnly : Bool := !mfs && !boolField h "claimedAsDependent" && fedE == 0 && hh.children.isEmpty && filers.all (fun a => a.age ≥ 18)
+    && filers.any (fun a => a.age < 25 || a.age > 64) && pos ((fedEitcAgeMet? g g.raw).getD 0) > 0
+  let njEitc : Int := if ageOnly then 260 else divR .down (fedE * 40) 100
   let nYoung : Int := (hh.children.filter (fun c => c.age ≤ 5)).length
   let ctcPer : Int := if ti ≤ 30000 then 1000 else if ti ≤ 40000 then 800 else if ti ≤ 50000 then 600
     else if ti ≤ 60000 then 400 else if ti ≤ 80000 then 200 else 0
   let njCtc : Int := if mfs || y < 2025 then 0 else nYoung * ctcPer
   [charge .pit "New Jersey gross income tax" gross (fun _ => ti) (fun _ => tax)
     (credit := min tax osCr + ptCredit + careCr + njEitc + njCtc) (refundable := true) (level := .state)
-    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only). NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); not modelled: NJEITC for filers without a federal EIC (age 18-24, $260), separated married filing separately, college deductions and exemptions added after the 2021 text")]
+    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only). NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); NJEITC $260 for filers without a qualifying child who fail only the federal age test; not modelled: separated married filing separately, college deductions and exemptions added after the 2021 text")]
 
 /-- New Jersey sales tax (N.J.S. 54:32B) on purchases[] with `salesTaxState` "NJ": 54:32B-3 6.625 % from 2018;
 54:32B-8.2 food and food ingredients sold for consumption off the premises exempt, but not candy or soft drinks

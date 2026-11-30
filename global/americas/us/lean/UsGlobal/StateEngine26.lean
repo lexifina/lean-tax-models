@@ -43,6 +43,7 @@ structure Credit26 where
   rows : List (Int × Int × Int) := []   -- table: (state AGI up to, single amount, mfj amount)
   cap : Int := 0                    -- pct_federal_eitc: the credit is at most this (0 = no limit)
   plusIfChildren : Int := 0         -- pct_federal_eitc: added when the credit is positive and a child under 19 lives in the household
+  pctByKids : List Int := []        -- pct_federal_eitc: rate (bp) for 1, 2, 3, ... children (last entry for more); none = 0 without children; replaces pctBp when set
   deriving Inhabited
 
 structure StateParams where
@@ -305,7 +306,11 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       if c.kind == "per_dependent" then c.amount * nKids
       else if c.kind == "per_person" then c.amount * filers.length
       else if c.kind == "pct_federal_eitc" then
-        let b := divR .halfUp (f.eitc * c.pctBp) BP
+        let rate : Int :=
+          if c.pctByKids.isEmpty then c.pctBp
+          else if nKids ≤ 0 then 0
+          else (c.pctByKids.drop (min (nKids.toNat - 1) (c.pctByKids.length - 1))).headD 0
+        let b := divR .halfUp (f.eitc * rate) BP
         let b := if c.cap > 0 then min c.cap b else b
         b + (if b > 0 && kids.any (fun k => k.age < 19) then c.plusIfChildren else 0)
       else if c.kind == "pct_lower_earner" then
