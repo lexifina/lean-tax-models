@@ -32,7 +32,7 @@ otherwise):
 
 namespace UsGlobal.StatePitB3
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
-open UsGlobal.StatePitB (arr hr hhAdultSum nonresidentAny anyKey srcOrWages)
+open UsGlobal.StatePitB (arr hr hhAdultSum nonresidentAny anyKey srcOrWages partYearAny partYearNoteFor)
 open UsGlobal.StatePitB2 (hasKey zeroKeys)
 
 /-- The federal figures the states start from: the matching year's Form 1040 model with the routed extra incomes. -/

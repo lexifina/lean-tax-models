@@ -100,6 +100,11 @@ structure Adult where
   tariffInterest : Int := 0 -- net capital income governed by EStG §32d(2)(1), euros
   disabilityDegree : Int := 0 -- EStG §33b(2),(3), Grad der Behinderung
   helplessOrBlind : Bool := false -- EStG §33b(3)S3, hilflos/blind/taubblind
+  /-- opusB (30 Nov 2026): the deductible Vorsorgeaufwendungen (EStG § 10 (1) Nr. 2, 3, 3a after (3), (4)) this adult
+  states as paid (adult key `vorsorgeaufwendungen`, euros; 0 = none paid), cents. § 10 (1) deducts the contributions
+  actually paid ("Beiträge ... geleistet"): a privately insured person or a civil servant pays other amounts than the
+  statutory employee contributions the model otherwise assumes. `none` = not stated (the model's own computation). -/
+  vorsorgeStatedC : Option Int := none
   deriving Repr
 
 structure Household where
@@ -429,7 +434,9 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
   let alte := (per.map (·.alte)).foldl (· + ·) 0
   let gdE := summe - alte - eab
   let behTotalC := (per.map (·.behinderung33b)).foldl (· + ·) 0 + u.childBehinderungC
-  let vors := if o.g || o.gVors then vorsorgeGettsimC u else vorsorgeC u
+  let statedV := u.members.map fun (a, _) => a.vorsorgeStatedC
+  let vors := if !statedV.isEmpty && statedV.all Option.isSome then (statedV.map (·.getD 0)).foldl (· + ·) 0
+    else if o.g || o.gVors then vorsorgeGettsimC u else vorsorgeC u
   -- § 10b (1): within 20 % of the Gesamtbetrag; § 10c: at least 36 € a person (72 € jointly)
   let spenden := min u.charitable (pos (gdE * P.spendenQuoteBp / 10000))
   let saOther := max (ct (P.sonderausgabenPausch * n)) spenden

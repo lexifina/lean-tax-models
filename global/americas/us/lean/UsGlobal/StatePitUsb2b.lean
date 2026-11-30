@@ -32,7 +32,7 @@ Ohio (R.C. Chapter 5747), household keys (all optional; amounts are parts of fed
 
 namespace UsGlobal.StatePitB2
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
-open UsGlobal.StatePitB (arr hr fedAgiEitc? hhAdultSum zeroAdultKeys ohRetirementCredit nonresidentAny anyKey srcOrWages)
+open UsGlobal.StatePitB (arr hr fedAgiEitc? hhAdultSum zeroAdultKeys ohRetirementCredit nonresidentAny anyKey srcOrWages partYearAny partYearNoteFor)
 
 def hasKey (j : Json) (k : String) : Bool := (j.getObjVal? k).toOption.isSome
 

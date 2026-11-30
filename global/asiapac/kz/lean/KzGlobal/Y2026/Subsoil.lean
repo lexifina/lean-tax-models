@@ -55,7 +55,17 @@ read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
   natural-monopoly utilities and power producers 0,3 (п. 4) and 0,43 (п. 9); otherwise 1. Not modelled (noted): flares
   (п. 5), mobile sources (п. 6), waste burial (п. 10-12), sulphur (п. 13), radioactive waste (ст. 640 п. 7).
 
-## Inputs (all in the line's `company` object; absent = no change to any line)
+* **НДС при электронной торговле иностранной компании физическим лицам (5111)**, ст. 826-827: the foreign company
+  computes VAT "путем применения ставки налога, установленной пунктом 1 статьи 503" (16 %) to the value of goods and
+  services sold electronically to individuals (ст. 827 п. 1), whatever the domestic rate of the good (medicines 5 %
+  domestically, ст. 503 п. 2). Not computed (ст. 826 п. 4): 1) the part above the customs value or weight norm on which
+  customs duties and taxes were paid as the combined customs payment; 2) where the value "включена в размер облагаемого
+  импорта, определяемый в соответствии со статьей 509 ... и не подлежит возврату в соответствии с главой 51". As
+  written, п. 4 подп. 2) covers only imports taxed under ст. 509 (EAEU import VAT by offset, Chapter 51); import VAT
+  paid under Chapter 52 (ст. 518) does not meet it (the 2017 Code's art. 779 п. 4 подп. 2) cited the import rules), so
+  the model charges ст. 827 VAT on such goods and notes the import VAT, which the basket does not hold.
+
+## Inputs (all in the line's `company` object unless said otherwise; absent = no change to any line)
 * `nbkMortgageRefinancingDepositInterest` (KZT): ст. 337 п. 2 подп. 13) deposit interest (the payer is the National
   Bank's stability organisation).
 * `nonResidentPe` (bool, or the company flag `nonResidentPe`): the company is a non-resident's permanent establishment;
@@ -71,6 +81,9 @@ read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
   `eptLossCarryforward` (ст. 802 п. 2), `eptContractCit` (ст. 805; default the company's CIT for the company object,
   20 % of the EPT taxable income for a listed contract), `eptPeNetIncomeTax` (ст. 806; default the PE charge for the
   company object).
+* Foreign e-commerce: a `consumption` item with `foreignEcom: true` (bought electronically from a foreign company),
+  optionally `customsCombinedPaymentPaid: true` (ст. 826 п. 4 подп. 1)), `eaeuImportVatPaid: true` and
+  `eaeuImportVatArt509: true` (подп. 2) as written).
 * Bulk wine: a `consumption` item, or a `company.sales` item, with `"good": "wineBulk"` (or `"wineMaterial"`),
   `quantity` in thousandths of a litre, and `forAlcoholProduction: true` for row 11.
 * Environmental fee: `envEmissions`: [{`medium`: "air" | "water", `pollutant`: key below, `kg`: kilograms (or
@@ -335,6 +348,46 @@ def envFee : Family :=
   { name := "5200 плата за негативное воздействие на окружающую среду (2026)", covers := [],
     run := fun _ g _ => envCharges g }
 
+/-! ## НДС при электронной торговле иностранной компании физическим лицам, ст. 826-827 -/
+
+def rawCons (g : CanonGlobal) : List Lean.Json := (arrField g.raw "consumption").toList
+
+def isEcom (j : Lean.Json) : Bool := boolField j "foreignEcom"
+
+def hasEcom (g : CanonGlobal) : Bool := (rawCons g).any isEcom
+
+/-- ст. 826 п. 4: not computed on the combined customs payment part, or (as written) on art. 509 taxable import. -/
+def ecomExcluded (j : Lean.Json) : Bool :=
+  boolField j "customsCombinedPaymentPaid" || (boolField j "eaeuImportVatPaid" && boolField j "eaeuImportVatArt509")
+
+def ecomName : String := "НДС при электронной торговле товарами, оказании услуг в электронной форме физическим лицам (иностранная компания)"
+
+/-- ст. 827 п. 1: 16 % (ст. 503 п. 1) on the value; the household's tax-inclusive amount holds 16/116. -/
+def ecomCharges (g : CanonGlobal) : List Charge :=
+  let items := (g.consumption.zip (rawCons g)).filter fun (_, j) => isEcom j
+  if items.isEmpty then [] else
+  let base := isum (items.map fun (s, _) => s.amount)
+  let due := isum (items.map fun (s, j) => if ecomExcluded j then 0 else divR .down (pos s.amount * 1600) (BP + 1600))
+  [charge .vat ecomName base id (fun _ => due) (event := "foreign e-commerce") (bearer := .consumer)
+    (statute := "Налоговый кодекс 2025 ст. 826 п. 1-2, 4; ст. 827 п. 1 (ставка ст. 503 п. 1, 16 %)")]
+
+/-- The 2026 consumption family: as `Y2026.Consumption.consumption`, with foreign e-commerce items taken out of the
+domestic basket and charged under ст. 827 (excises unchanged, on every item). -/
+def consumption26 : Family :=
+  { name := "5111 НДС, 5121 акцизы", covers := [.vat, .excise],
+    run := fun args g prev =>
+      if !hasEcom g || g.consumption.length != (rawCons g).length then
+        KzGlobal.Y2026.Consumption.consumption.run args g prev
+      else
+        let keep := (g.consumption.zip (rawCons g)).filter fun (_, j) => !isEcom j
+        let g' := { g with consumption := keep.map (·.1),
+                           raw := g.raw.setObjVal! "consumption" (Lean.Json.arr (keep.map (·.2)).toArray) }
+        ((KzGlobal.Y2026.Consumption.consumption.run args g' prev).filter fun c => c.oecd != .excise)
+        ++ ecomCharges g
+        ++ KzGlobal.Y2026.Consumption.excise26.charges g.consumption }
+
+def consFamilies : List Family := [consumption26]
+
 /-! ## Wiring -/
 
 /-- The new 2026 families (after the 2025 families, so that the EPT sees the CIT). -/
@@ -351,6 +404,10 @@ def unsupported (g : CanonGlobal) : List String :=
     ["1200 налог на сверхприбыль: the contract is taken as subject to EPT (ст. 799 п. 2 exclusions: PSA contracts of ст. 755 п. 1, solid minerals, groundwater, underground structures are the input's)"])
   ++ (if isPe g && g.entity == .company then
     ["1200 ПУ нерезидента: the PE's aggregate annual income (ст. 688 п. 2) is the profit input; ст. 690 withholding on head-office income and treaty attribution are not modelled"] else [])
+  ++ (if (rawCons g).any (fun j => isEcom j && boolField j "eaeuImportVatPaid" && !boolField j "eaeuImportVatArt509") then
+    ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 2) as written covers only taxable import under ст. 509 (offset method) not refundable under Chapter 51; EAEU import VAT paid under Chapter 52 (ст. 518) does not meet it, so ст. 827 VAT is charged; the import VAT paid by the importer is not in the basket"] else [])
+  ++ (if (rawCons g).any (fun j => isEcom j && boolField j "customsCombinedPaymentPaid") then
+    ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 1): no ст. 827 VAT on the part covered by the combined customs payment; that payment is not modelled"] else [])
   ++ ((envItems g).filter (fun j => (envRate j).isNone)).map (fun j =>
       s!"5200 плата за эмиссии: pollutant {strField j "pollutant"} ({strField j "medium"}) not modelled (flares ст. 639 п. 5, mobile sources п. 6, waste п. 10-12, sulphur п. 13 and other pollutants)")
 
@@ -373,5 +430,9 @@ def unsupported (g : CanonGlobal) : List String :=
 -- environmental fee: 1 tonne SOx 20 МРП = 86 500; x2 for a top-50 emitter; 1 tonne of oil products discharged 536 МРП
 #guard divR .halfUp (100 * 2000 * mrp26 * 1000) (100 * 100 * 1000) == 86500
 #guard divR .halfUp (100 * 53600 * mrp26 * 1000) (100 * 100 * 1000) == 2318200
+
+-- ст. 827: 116 000 holds 16 000; medicines bought from a foreign platform 105 000 hold 14 482 (5 000 domestically)
+#guard divR .down (116000 * 1600) (BP + 1600) == 16000
+#guard divR .down (105000 * 1600) (BP + 1600) == 14482
 
 end KzGlobal.Y2026.Subsoil
