@@ -12,9 +12,14 @@ cent of the amount represented by “C”; (b) “B” represents the corporate 
 cost incurred per annum or N$50 000, whichever is the lesser. (4) ... proportionate to the number of months ... (5) An
 employer shall not claim an internship allowance for an internship period that exceeds 36 months of internship."
 
-As written the formula multiplies C by itself: with B the rate per cent (30 for a company, Sch. 4 para. 3 (1) (a) (ii);
-37,5 mining, 55 diamond mining by `company.sector`), an intern costing N$50 000 gives (25 000 / 30) x 50 000 - 50 000 =
-N$41 616 667. The model applies the text as written (the intended reading is not in the text) and says so on the line.
+Reading. Taken literally (A = C / 2) the formula multiplies C by itself: one intern costing N$40 000 would give an
+allowance of N$26.6 million, so a single intern would wipe out the tax of almost any employer. That is not the meaning of
+an allowance capped by a N$50 000 cost. Read in context and for its purpose, "A" is the rate 50 per cent and "B" the
+corporate rate per cent: (A/B) x C - C = C x (50 - B) / B, so that the ordinary deduction of the cost plus the allowance
+saves the employer half the intern's cost (at 30 %: allowance 2/3 of C, deduction 5/3 of C, saving 50 % of C). The
+Ministry of Finance has indicated this reading (A = 50 %; PwC Namibia, Tax First Alert and tax summary, 2025); no
+corrected text is gazetted (Gazette lists read to No. 9067). The model applies this reading and says so on the line.
+B by `company.sector`: 30 (Sch. 4 para. 3 (1) (a) (ii)), 37,5 mining, 55 diamond mining (above 50: no allowance).
 
 Input (company): `naInterns` [{`cost` (N$ a year), `months` (in this year, default 12), `priorMonths` (internship months
 already claimed, default 0)}]. Absent: every line unchanged.
@@ -36,18 +41,19 @@ def rateH (g : CanonGlobal) : Int :=
   let s := strField (cj g) "sector" ""
   if s == "diamondMining" then 5500 else if s == "mining" then 3750 else 3000
 
-/-- s. 17E (3)-(5) for one intern, as written: (A / B) x C - C with A = C / 2, prorated by months, within 36 months. -/
+/-- s. 17E (3)-(5) for one intern, A read as 50 per cent: (50 / B) x C - C = C x (50 - B) / B, C at most N$50 000,
+prorated by months, within 36 months. -/
 def allowanceOf (bH : Int) (j : Lean.Json) : Int :=
   let c := min (pos (intField j "cost")) 50000
   let months := min 12 (pos (intField j "months" 12))
   let allowed := min months (pos (36 - pos (intField j "priorMonths")))
-  let full := pos (divR .down (50 * c * c) bH - c)
+  let full := pos (divR .down (c * (5000 - bH)) bH)
   divR .down (full * allowed) 12
 
 def allowance (g : CanonGlobal) : Int := (interns g).foldl (fun s j => s + allowanceOf (rateH g) j) 0
 
 def note (a : Int) : String :=
-  s!"; ITA s. 17E (Act 4 of 2024): internship allowance {a} by the formula as written, (A/B) x C - C with A = C/2 and B the rate per cent (the formula squares C)"
+  s!"; ITA s. 17E (Act 4 of 2024): internship allowance {a} = (A/B) x C - C with A read as 50 per cent and B the rate per cent (C at most N$50 000), so the cost deduction plus the allowance saves half the intern cost; the printed A = 50 per cent of C would square C, a reading the purpose excludes"
 
 /-- The 2026 company family: the 2025 one on the company less the allowance. -/
 def family : Family :=
@@ -62,11 +68,15 @@ def family : Family :=
 private def i1 (cost : Int) (m : Int := 12) (pm : Int := 0) : Lean.Json :=
   Lean.Json.mkObj [("cost", Lean.toJson cost), ("months", Lean.toJson m), ("priorMonths", Lean.toJson pm)]
 
--- C 50 000: 50 x 50 000² / 3000 - 50 000 = 41 616 666; C 40 000: 26 626 666; 6 months: half; 30 months before: 6 of 12
-#guard allowanceOf 3000 (i1 50000) == 41616666
-#guard allowanceOf 3000 (i1 40000) == 26626666
-#guard allowanceOf 3000 (i1 40000 6) == 13313333
-#guard allowanceOf 3000 (i1 40000 12 30) == 13313333
+-- at 30 %: C 50 000 -> 33 333; C 40 000 -> 26 666; C 60 000 capped at 50 000; 6 months: half; 30 months before: 6 of 12
+#guard allowanceOf 3000 (i1 50000) == 33333
+#guard allowanceOf 3000 (i1 40000) == 26666
+#guard allowanceOf 3000 (i1 60000) == 33333
+#guard allowanceOf 3000 (i1 40000 6) == 13333
+#guard allowanceOf 3000 (i1 40000 12 30) == 13333
 #guard allowanceOf 3000 (i1 40000 12 36) == 0
+-- mining 37,5 %: C/3; diamond mining 55 %: none
+#guard allowanceOf 3750 (i1 40000) == 13333
+#guard allowanceOf 5500 (i1 40000) == 0
 
 end NaGlobal.Y2026.Interns

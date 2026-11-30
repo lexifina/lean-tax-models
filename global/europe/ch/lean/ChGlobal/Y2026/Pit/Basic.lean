@@ -209,8 +209,14 @@ def out (o : Opts) (c : Canon) : Out :=
   let s (f : Result → Int) := sumInts (res.map f)
   -- capital withdrawal (adult 1), separate annual tax
   let cap := (c.int? "capitalWithdrawal").getD 0
-  let capFedRp := fedCapitalRp c.married cap c.year
-  let capSimple := zhCapitalSimpleRp c.married cap c.year
+  -- DBG Art. 38 Abs. 2 ("zu einem Fünftel der Tarife nach Artikel 36 Absätze 1, 2 und 2bis erster
+  -- Satz") and StG ZH § 37 Abs. 1 with § 35 Abs. 2 (Verheiratetentarif for a single person living with children): an
+  -- unmarried adult 1 who supports the children (alone, or the higher earner of an unmarried pair, as the returns above)
+  -- takes the married tariff on the capital benefit; from 2026
+  let capParent : Bool := decide (c.year ≥ 2026) && !c.married && decide (n > 0) &&
+    (match ps with | [a, b] => decide (a.wage + a.self + a.pension ≥ b.wage + b.self + b.pension) | _ => true)
+  let capFedRp := fedCapitalRp (c.married || capParent) cap c.year
+  let capSimple := zhCapitalSimpleRp (c.married || capParent) cap c.year
   let capLocalRp := multRp (fedFor c.year).zhCanton capSimple + (if o.cantonOnly then 0 else multRp (if c.year == 2026 then zhCity2026 else zhCityMult) capSimple)
     + (match churchMult church with | some m => multRp m capSimple | none => 0)
   let fedRp := s (·.fedRp) + capFedRp
