@@ -51,8 +51,9 @@ summan av de skattesatser för kommunal skatt och regionskatt som genomsnittligt
 32,38 %, SCB, as `Pit/Params.lean`). The household is taken to choose the lower of the two. No begravningsavgift
 (begravningslagen 9 kap. 1 §: "Den som är folkbokförd i Sverige") and no public service-avgift (lag 2018:1893 3 §:
 "Den som är obegränsat skattskyldig"). The allmän pensionsavgift (lag 1994:1744 3 §, on inkomst av anställning) is
-kept on both routes. Applied when every adult is non-resident (`resident` or `taxResident` false); SINK only when no
-adult has self-employment or pension income (SINK 5 § 4 pension threshold not read). -/
+kept on both routes. Applied when every adult is non-resident (`resident` or `taxResident` false); SINK only when the
+household has pay alone (no self-employment, pension or capital income; SINK 5 § 4 pension threshold, kupongskatt and
+the non-resident's capital income not modelled: such a household takes the IL route as given). -/
 
 def adultNonresidentSe (a : Json) : Bool :=
   (a.getObjValAs? Bool "resident").toOption == some false ||
@@ -75,8 +76,14 @@ def nrLine (args : List String) (j out : Json) : Json :=
   | .error _ => out
   | .ok c =>
     let il := copyLine args (j.setObjVal! "seKommunBp" (toJson avgKommunBp))
-    let ilTax := jsonIncomeTax il + jIntField il "localIncomeTax"
-    let sinkOk := c.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0)
+    -- the line's incomeTax holds the local tax and the surtaxes (begravningsavgift, public service-avgift) too
+    -- `jsonIncomeTax` sums incomeTax, localIncomeTax and the surtaxes
+    let fees := jIntField (il.getObjValD "surtaxes") "begravningsavgift" +
+      jIntField (il.getObjValD "surtaxes") "publicServiceAvgift"
+    let ilTax := jsonIncomeTax il - fees
+    -- SINK route only for pay alone: a non-resident's capital income (kupongskatt, interest, rent) is not modelled here
+    let sinkOk := c.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0) && c.interest == 0 &&
+      c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0
     let sink := c.adults.foldl (fun s a => s + max 0 a.wages * sinkRateBp / 10000) 0
     let useSink := sinkOk && decide (sink < ilTax)
     let base := if useSink then (il.setObjVal! "incomeTax" (toJson sink)).setObjVal! "localIncomeTax" (toJson (0 : Int))

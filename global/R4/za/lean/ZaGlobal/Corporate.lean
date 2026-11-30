@@ -31,12 +31,71 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000, toCompany := true } == 0
+/- G-gft2-ZA (30 Nov 2026). Small business corporations and micro businesses.
+Rates and Monetary Amounts and Amendment of Revenue Laws Act 3 of 2026 (Gazette 54446, 1 April 2026; held
+) Schedule I para 5: "The rate of tax referred to in section 2(1) to be levied in respect
+of the taxable income of any company, which qualifies as a small business corporation as defined in section 12E of the
+Income Tax Act, 1962, in respect of any year of assessment ending on or after 1 April 2025, subject to paragraph 10, is
+set out in the table below: Not exceeding R95 750 0 per cent of taxable income; Exceeding R95 750 but not exceeding
+R365 000 7 per cent of amount by which taxable income exceeds R95 750; Exceeding R365 000 but not exceeding R550 000
+R18 848 plus 21 per cent of amount by which taxable income exceeds R365 000; Exceeding R550 000 R57 698 plus 27 per cent
+of amount by which taxable income exceeds R550 000". Act 19 of 2023 para 5 prints the same table for years ending on or
+after 1 April 2023.
+Income Tax Act 1962 s. 12E (4) (a) (i) (as substituted by Act 23 of 2013 s. 7 (1), from 1 April 2013; the consolidated
+s. 12E is not held: read from a consolidated copy): a small business corporation is one whose "gross income for the
+year of assessment does not exceed an amount equal to R20 million". Turnover is read as that gross income.
+Conditions (ii)-(iv) (shareholders natural persons holding no other shares, investment and personal-service income at
+most 20 %, not a personal service provider) are facts the input does not carry: the rates apply only when
+`company.flags` holds "smallBusinessCorporation" (those conditions attested), and then only while the turnover is not
+above R20 million. The table's rounded R18 848 is 50 cents above 7 % of R269 250, so above R365 000 the
+bands below give 50 cents less than the table.
+Act 3 of 2026 para 8: "The rate of tax referred to in section 2(2) to be levied in respect of the taxable turnover of a
+person that is a registered micro business as defined in paragraph 1 of the Sixth Schedule ... in respect of any year
+of assessment commencing on or after 1 March 2025": 0 % to R335 000; 1 % above R335 000 to R500 000; R1 650 plus 2 %
+above R500 000 to R750 000; R6 650 plus 3 % above R750 000. Registration is an election (Sixth Schedule para 4), for a
+qualifying turnover not above R1 million (para 2, not held): applied only when `company.flags` holds
+"smallBusinessElected" and the turnover is within R1 million, in place of the income tax on taxable income. -/
+
+def sbcSched : Schedule := Schedule.ofList [(0, 0), (95750, 700), (365000, 2100), (550000, 2700)]
+
+/-- s. 12E (4) (a): conditions (ii)-(iv) attested by the flag; (i) gross income (turnover) not above R20 million. -/
+def isSbc (g : CanonGlobal) : Bool :=
+  decide (2023 ≤ g.year) && g.company.flags.contains "smallBusinessCorporation"
+    && decide (g.company.turnover ≤ 20000000)
+
+def citFor (g : CanonGlobal) : CorpRegime :=
+  if isSbc g then { citR with name := "Corporate income tax (small business corporation)", sched := sbcSched } else citR
+
+def turnoverTaxSched : Schedule := Schedule.ofList [(0, 0), (335000, 100), (500000, 200), (750000, 300)]
+
+/-- Sixth Schedule: a registered micro business (elected), turnover not above R1 million. -/
+def microElected (g : CanonGlobal) : Bool :=
+  decide (2025 ≤ g.year) && g.company.flags.contains "smallBusinessElected"
+    && decide (0 < g.company.turnover) && decide (g.company.turnover ≤ 1000000)
+
+def turnoverTaxCharge (g : CanonGlobal) : Charge :=
+  charge .cit "Turnover tax (registered micro business)" g.company.turnover id (fun x => turnoverTaxSched.tax {} x)
+    (statute := "Income Tax Act 1962 s. 2 (2), Sixth Schedule; Act 3 of 2026 Schedule I para 8 (0 % to R335 000, 1 %, R1 650 plus 2 %, R6 650 plus 3 % above R750 000)")
+
+def citStatuteFor (g : CanonGlobal) : String :=
+  if isSbc g then "Income Tax Act 1962 s. 12E (4) (a) (gross income not above R20 million); Act 3 of 2026 Schedule I para 5 (years ending on or after 1 April 2025); Act 19 of 2023 para 5 (small business corporation: 0 %, 7 %, 21 %, 27 %)"
+  else "Income Tax Act 1962 s. 5 (2); Rates and Monetary Amounts and Amendment of Revenue Laws Act 3 of 2026 Schedule I para 3 (a) (27 %, years of assessment ending on or after 1 April 2025); Act 19 of 2023 Schedule para 3 (a) (27 %, years ending on or after 1 April 2023)"
+
+#guard ({ citR with sched := sbcSched } : CorpRegime).citTax { profit := 95750 } == 0
+#guard ({ citR with sched := sbcSched } : CorpRegime).citTax { profit := 105750 } == 700
+#guard turnoverTaxSched.tax {} 500000 == 1650 && turnoverTaxSched.tax {} 750000 == 6650 && turnoverTaxSched.tax {} 1000000 == 14150
+
 def corporate : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Income Tax Act 1962 s. 5 (2); Rates and Monetary Amounts and Amendment of Revenue Laws Act 3 of 2026 Schedule I para 3 (a) (27 %, years of assessment ending on or after 1 April 2025); Act 19 of 2023 Schedule para 3 (a) (27 %, years ending on or after 1 April 2023)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else
+      (if microElected g then [turnoverTaxCharge g] else [R4.citCharge (citFor g) minT g.company (citStatuteFor g) (step := 1)])
+      ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["small business corporations (para 5, 0-27 % bands), gold mining formula and long-term insurers' funds (para 3 (b)-(d)) not modelled; assessed losses are carried forward under s. 20 (80 % limit above R1 million from 2023, not modelled)", "South Africa: dividends, interest and royalty withholding continue under their own rules. Ordinary service fees to non-resident companies: no general withholding following Act 15 of 2016 s. 60; normal-tax assessment and special payment categories are separate."]
+  ["gold mining formula and long-term insurers' funds (para 3 (b)-(d)) not modelled; assessed losses are carried forward under s. 20 (80 % limit above R1 million from 2023, not modelled)", "South Africa: dividends, interest and royalty withholding continue under their own rules. Ordinary service fees to non-resident companies: no general withholding following Act 15 of 2016 s. 60; normal-tax assessment and special payment categories are separate."]
+  ++ (if isSbc g then ["small business corporation (s. 12E, Act 3 of 2026 para 5): turnover taken as gross income; the shareholder, other-shares, 20 % investment and personal-service and personal-service-provider conditions attested by the flag smallBusinessCorporation"] else [])
+  ++ (if !isSbc g && decide (2023 ≤ g.year) && decide (0 < g.company.turnover) && decide (g.company.turnover ≤ 20000000) then ["turnover within the R20 million of s. 12E (4) (a) (i): the small business corporation rates (Act 3 of 2026 para 5) apply if conditions (ii)-(iv) are met; state them with company.flags smallBusinessCorporation (not applied)"] else [])
+  ++ (if microElected g then ["turnover tax (Sixth Schedule, elected): turnover taken as taxable turnover; replaces the income tax on taxable income; the exclusions of para 3 not distinguished"] else [])
 
 end ZaGlobal
