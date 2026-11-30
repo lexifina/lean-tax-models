@@ -175,6 +175,18 @@ def r_21df6a5d (g : CanonGlobal) : List Charge :=
     [charge .estate s!"Pennsylvania active-duty inheritance tax" (pos base) id (fun x => x * rateBp / 10000)
        (level := .state) (statute := s!"72 P.S. § 9111(u); 72 P.S. § 9116; {g.year}")]
 
+-- snippet 22a92cf2
+-- USC-US-SD-22a92cf2 | 32 V.S.A. § 5402(a)(1)
+def r_22a92cf2 (g : CanonGlobal) : List Charge :=
+  match input g "vtNonhomesteadEduTax2026" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let claBp := if intField o "townClaBp" <= 0 then 10000 else intField o "townClaBp"
+    [charge .propertyRecurrent s!"Vermont nonhomestead education property tax" (pos (intField o "assessmentValue")) id
+       (fun x => x * 1643 * 7033 / (100000 * claBp))
+       (level := .state) (statute := s!"32 V.S.A. § 5402(a)(1); {g.year}")]
+
 -- snippet 2582172b
 -- USC-SD-2582172b | S.D. Codified Laws § 10-45-8; 2023 S.D. Sess. Laws ch. 32, §§ 7, 19
 def r_2582172b (g : CanonGlobal) : List Charge :=
@@ -234,6 +246,17 @@ def r_300a5812 (g : CanonGlobal) : List Charge :=
     [charge .cit s!"New Mexico unitary combined corporate income tax" (pos base) id
        (fun x => x * 590 / 10000)
        (level := .state) (statute := s!"NMSA 1978 § 7-2A-8.3(A); § 7-2A-5; {g.year}")]
+
+-- snippet 318754c5
+-- USC-US-SD-318754c5 | 32 V.S.A. § 6068(b)
+def r_318754c5 (g : CanonGlobal) : List Charge :=
+  match input g "vtPropertyTaxCreditLate" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if !boolField o "filedLate" then [] else
+    [charge .other s!"Vermont property tax credit late fee" (pos (intField o "claims")) id (fun x => x * 150)
+       (level := .state) (statute := s!"32 V.S.A. § 6068(b); {g.year}")]
 
 -- snippet 32f359bb
 -- USC-ID-32f359bb | Idaho Code §§ 63-3619, 63-3621
@@ -390,6 +413,17 @@ def r_526fc495 (g : CanonGlobal) : List Charge :=
     [charge .cit s!"Idaho corporate minimum tax" (pos (intField o "corporations")) id
        (fun x => if boolField o "nonproductiveMining" && intField o "otherIncome" <= 0 then 0 else x * 20)
        (level := .state) (statute := s!"Idaho Code §§ 63-3025, 63-3025A; {g.year}")]
+
+-- snippet 563e22b7
+-- USC-US-SD-563e22b7 | 32 V.S.A. § 5402(a)
+def r_563e22b7 (g : CanonGlobal) : List Charge :=
+  match input g "vtNonhomesteadEduTax2025" with
+  | none => []
+  | some o =>
+    if g.year != 2025 then [] else
+    [charge .propertyRecurrent s!"Vermont nonhomestead education property tax" (pos (intField o "assessmentValue")) id
+       (fun x => x * 1703 / 100000)
+       (level := .state) (statute := s!"32 V.S.A. § 5402(a); {g.year}")]
 
 -- snippet 58db4aa1
 -- USC-PA-58db4aa1 | 72 P.S. § 7902; 40 P.S. § 991.1621
@@ -571,6 +605,19 @@ def r_7241fb81 (g : CanonGlobal) : List Charge :=
     if days <= 0 || days >= 30 then [] else
     [charge .excise s!"Pennsylvania hotel occupancy tax" (pos (intField o "hotelCharges")) id (fun x => x * 600 / 10000)
        (level := .state) (statute := s!"72 P.S. § 7210; {g.year}")]
+
+-- snippet 781805a2
+-- USC-US-SD-781805a2 | 32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b)
+def r_781805a2 (g : CanonGlobal) : List Charge :=
+  match input g "vtHomesteadEduTax2026" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let distRate := pos (intField o "districtRatePer10k")
+    let claBp := if intField o "townClaBp" <= 0 then 10000 else intField o "townClaBp"
+    [charge .propertyRecurrent s!"Vermont homestead education property tax" (pos (intField o "assessmentValue")) id
+       (fun x => x * distRate * 7033 / (1000000 * claBp))
+       (level := .state) (statute := s!"32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b); {g.year}")]
 
 -- snippet 7a327d2d
 -- USC-MT-7a327d2d | Mont. Code Ann. § 15-68-102(1)(b), (3)(b)
@@ -1252,6 +1299,16 @@ def r_f45dd514 (g : CanonGlobal) : List Charge :=
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-93(A)-(B); § 7-9-4(A)(2); {g.year}")]
 
+-- snippet f56b0831
+-- USC-US-SD-f56b0831 | Iowa Code § 257.3(1)
+def r_f56b0831 (g : CanonGlobal) : List Charge :=
+  match input g "iaSchoolFoundationLevy" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Iowa school district foundation levy" (pos (intField o "assessmentValue")) id (fun x => bpOf x 54)
+       (level := .local) (statute := s!"Iowa Code § 257.3(1); {g.year}")]
+
 -- snippet fd609209
 -- USC-MT-fd609209 | Mont. Code Ann. § 15-31-121(1)-(2)
 def r_fd609209 (g : CanonGlobal) : List Charge :=
@@ -1299,67 +1356,108 @@ def r_ff70e7a3 (g : CanonGlobal) : List Charge :=
        (fun x => x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Dep't of Revenue Sales & Use Tax; {g.year}")]
 
--- snippet 22a92cf2
--- USC-US-SD-22a92cf2 | 32 V.S.A. § 5402(a)(1)
-def r_22a92cf2 (g : CanonGlobal) : List Charge :=
-  match input g "vtNonhomesteadEduTax2026" with
-  | none => []
-  | some o =>
-    if g.year != 2026 then [] else
-    let claBp := if intField o "townClaBp" <= 0 then 10000 else intField o "townClaBp"
-    [charge .propertyRecurrent s!"Vermont nonhomestead education property tax" (pos (intField o "assessmentValue")) id
-       (fun x => x * 1643 * 7033 / (100000 * claBp))
-       (level := .state) (statute := s!"32 V.S.A. § 5402(a)(1); {g.year}")]
-
--- snippet 318754c5
--- USC-US-SD-318754c5 | 32 V.S.A. § 6068(b)
-def r_318754c5 (g : CanonGlobal) : List Charge :=
-  match input g "vtPropertyTaxCreditLate" with
+-- snippet 023eb6ff
+-- USC-US-ST-023eb6ff | Tex. Tax Code §§ 151.0242, 151.051
+def r_023eb6ff (g : CanonGlobal) : List Charge :=
+  match input g "txMarketplaceProviderSales" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    if !boolField o "filedLate" then [] else
-    [charge .other s!"Vermont property tax credit late fee" (pos (intField o "claims")) id (fun x => x * 150)
-       (level := .state) (statute := s!"32 V.S.A. § 6068(b); {g.year}")]
+    let combined := max (intField o "txMarketplaceSales") 0 + max (intField o "txDirectSales") 0
+    if !boolField o "isMarketplaceProvider" || combined < 500000 then [] else
+    [charge .salesTax s!"Texas marketplace provider state sales tax" (pos (intField o "txMarketplaceSales")) id
+       (fun x => bpOf x 625)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 151.0242, 151.051; {g.year}")]
 
--- snippet 563e22b7
--- USC-US-SD-563e22b7 | 32 V.S.A. § 5402(a)
-def r_563e22b7 (g : CanonGlobal) : List Charge :=
-  match input g "vtNonhomesteadEduTax2025" with
-  | none => []
-  | some o =>
-    if g.year != 2025 then [] else
-    [charge .propertyRecurrent s!"Vermont nonhomestead education property tax" (pos (intField o "assessmentValue")) id
-       (fun x => x * 1703 / 100000)
-       (level := .state) (statute := s!"32 V.S.A. § 5402(a); {g.year}")]
-
--- snippet 781805a2
--- USC-US-SD-781805a2 | 32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b)
-def r_781805a2 (g : CanonGlobal) : List Charge :=
-  match input g "vtHomesteadEduTax2026" with
-  | none => []
-  | some o =>
-    if g.year != 2026 then [] else
-    let distRate := pos (intField o "districtRatePer10k")
-    let claBp := if intField o "townClaBp" <= 0 then 10000 else intField o "townClaBp"
-    [charge .propertyRecurrent s!"Vermont homestead education property tax" (pos (intField o "assessmentValue")) id
-       (fun x => x * distRate * 7033 / (1000000 * claBp))
-       (level := .state) (statute := s!"32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b); {g.year}")]
-
--- snippet f56b0831
--- USC-US-SD-f56b0831 | Iowa Code § 257.3(1)
-def r_f56b0831 (g : CanonGlobal) : List Charge :=
-  match input g "iaSchoolFoundationLevy" with
+-- snippet 4206e84f
+-- USC-US-ST-4206e84f | N.Y. Tax Law §§ 1101(e), 1105, 1131(1)
+def r_4206e84f (g : CanonGlobal) : List Charge :=
+  match input g "nyMarketplaceProviderSales" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Iowa school district foundation levy" (pos (intField o "assessmentValue")) id (fun x => bpOf x 54)
-       (level := .local) (statute := s!"Iowa Code § 257.3(1); {g.year}")]
+    let combined := max (intField o "facilitatedSales") 0 + max (intField o "directSales") 0
+    if combined <= 500000 || intField o "transactions" <= 100 then [] else
+    [charge .salesTax s!"New York marketplace provider state sales tax" (pos (intField o "facilitatedSales")) id
+       (fun x => bpOf x 400)
+       (level := .state) (statute := s!"N.Y. Tax Law §§ 1101(e), 1105, 1131(1); {g.year}")]
+
+-- snippet 47fcfa1c
+-- USC-US-ST-47fcfa1c | Tex. Tax Code §§ 151.051, 151.107(d); 34 TAC § 3.286(b)(2)
+def r_47fcfa1c (g : CanonGlobal) : List Charge :=
+  match input g "txRemoteSellerSafeHarbor" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if intField o "txRemoteRevenue12Mo" < 500000 then [] else
+    [charge .salesTax s!"Texas remote seller state use tax" (pos (intField o "sales")) id
+       (fun x => bpOf x 625)
+       (level := .state) (statute := s!"Tex. Tax Code § 151.107(d); 34 TAC § 3.286(b)(2); {g.year}")]
+
+-- snippet 8331c4f2
+-- USC-US-ST-8331c4f2 | 20 NYCRR § 526.10(a)(6); N.Y. Tax Law §§ 1101(b)(8), 1105
+def r_8331c4f2 (g : CanonGlobal) : List Charge :=
+  match input g "nyOwnVehicleDeliverySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if intField o "deliveries" < 12 then [] else
+    [charge .salesTax s!"New York own-vehicle vendor state sales tax" (pos (intField o "nyRemoteSales")) id
+       (fun x => bpOf x 400)
+       (level := .state) (statute := s!"20 NYCRR § 526.10(a)(6); N.Y. Tax Law §§ 1101(b)(8), 1105; {g.year}")]
+
+-- snippet 91c976de
+-- USC-US-ST-91c976de | Tex. Tax Code §§ 151.303(c), 151.051
+def r_91c976de (g : CanonGlobal) : List Charge :=
+  match input g "txReciprocalUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let credit := if boolField o "reciprocalState" then max (intField o "outOfStateSalesTaxPaid") 0 else 0
+    [charge .salesTax s!"Texas state use tax net of reciprocal credit" (pos (intField o "purchasePrice")) id
+       (fun x => max (bpOf x 625 - credit) 0)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 151.303(c), 151.051; {g.year}")]
+
+-- snippet 953cc964
+-- USC-US-ST-953cc964 | S.D. Codified Laws § 10-64-2
+def r_953cc964 (g : CanonGlobal) : List Charge :=
+  match input g "sdRemoteSellerSalesNexus" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if intField o "sdRemoteSales" <= 100000 && intField o "priorYearSdSales" <= 100000 then [] else
+    [charge .salesTax s!"South Dakota remote seller state sales tax" (pos (intField o "sdRemoteSales")) id
+       (fun x => bpOf x 420)
+       (level := .state) (statute := s!"S.D. Codified Laws § 10-64-2; {g.year}")]
+
+-- snippet 9c0dbedb
+-- USC-US-ST-9c0dbedb | N.Y. Tax Law §§ 1110, 1118(7)
+def r_9c0dbedb (g : CanonGlobal) : List Charge :=
+  match input g "nyReciprocalUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let credit := if boolField o "reciprocalState" then max (intField o "outOfStateSalesTaxPaid") 0 else 0
+    [charge .salesTax s!"New York state use tax net of reciprocal credit" (pos (intField o "purchasePrice")) id
+       (fun x => max (bpOf x 400 - credit) 0)
+       (level := .state) (statute := s!"N.Y. Tax Law §§ 1110, 1118(7); {g.year}")]
+
+-- snippet c28689d7
+-- USC-US-ST-c28689d7 | Tex. Tax Code § 151.0595; 34 TAC § 3.286(b)(3)
+def r_c28689d7 (g : CanonGlobal) : List Charge :=
+  match input g "txSingleLocalRateElection" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if !boolField o "singleLocalRateElection" || intField o "txRemoteRevenue12Mo" < 500000 then [] else
+    [charge .salesTax s!"Texas remote seller single uniform local use tax" (pos (intField o "sales")) id
+       (fun x => bpOf x 175)
+       (level := .local) (statute := s!"Tex. Tax Code § 151.0595; 34 TAC § 3.286(b)(3); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4710cd12 g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526fc495 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_22a92cf2 g ++ r_318754c5 g ++ r_563e22b7 g ++ r_781805a2 g ++ r_f56b0831 g }
+    run := fun _ g _ => r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4710cd12 g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526fc495 g ++ r_563e22b7 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_023eb6ff g ++ r_4206e84f g ++ r_47fcfa1c g ++ r_8331c4f2 g ++ r_91c976de g ++ r_953cc964 g ++ r_9c0dbedb g ++ r_c28689d7 g }
 
 def families : List Family := [family]
 

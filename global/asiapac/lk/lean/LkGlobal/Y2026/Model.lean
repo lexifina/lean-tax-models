@@ -1,6 +1,7 @@
 import LkGlobal.Model
 import LkGlobal.Y2026.Pit
 import LkGlobal.Y2026.Customs
+import LkGlobal.Y2026.Req18VatFinServ
 
 /-!
 # Sri Lanka: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -47,7 +48,9 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g ++ LkGlobal.Consumption.unsupported args g }
 
-def model : GlobalModel := LkGlobal.model.forYear plan
+def model : GlobalModel :=
+  let m := LkGlobal.model.forYear plan
+  { m with families := m.families ++ LkGlobal.Y2026.Req18VatFinServ.families }
 
 #guard (LkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

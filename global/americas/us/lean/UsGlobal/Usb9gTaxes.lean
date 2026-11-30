@@ -33,6 +33,18 @@ def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 
 /-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb9g/ -/
 
+-- snippet 06d6595c
+-- USC-HI-06d6595c | HRS § 235-71(e)
+def r_06d6595c (g : CanonGlobal) : List Charge :=
+  match input g "hiElectiveCorpGrossSales" with
+  | none => []
+  | some o =>
+    if !yearOk g || !boolField o "noPropertyInState" then [] else
+    let sales := pos (intField o "grossSalesHI")
+    if sales == 0 || sales > 100000 then [] else
+    [charge .cit s!"Hawaii elective corporate gross sales tax" sales id (fun x => bpOf x 50)
+       (level := .state) (statute := s!"HRS § 235-71(e): 0.5% gross sales tax election for <=$100k HI sales; {g.year}")]
+
 -- snippet 1cad1e64
 -- USC-NM-1cad1e64 | NMSA 1978 § 7-13A-3(A)-(C)
 def r_1cad1e64 (g : CanonGlobal) : List Charge :=
@@ -42,6 +54,16 @@ def r_1cad1e64 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .excise s!"New Mexico petroleum products loading fee" (pos (intField o "loads")) id (fun x => x * 150)
        (level := .state) (statute := s!"NMSA 1978 § 7-13A-3(A)-(C): $150 per 8,000-gallon load; {g.year}")]
+
+-- snippet 1ff3286a
+-- USC-DE-1ff3286a | 30 Del. C. § 4302(a)
+def r_1ff3286a (g : CanonGlobal) : List Charge :=
+  match input g "deEquipmentLeaseUse" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Delaware equipment lease use tax" (pos (intField o "leasePayments")) id (fun x => x * 19914 / 1000000)
+       (level := .state) (statute := s!"30 Del. C. § 4302(a): 1.9914% use tax on tangible personal property leases; {g.year}")]
 
 -- snippet 25924b60
 -- USC-NM-25924b60 | NMSA 1978 § 7-14-4
@@ -53,6 +75,27 @@ def r_25924b60 (g : CanonGlobal) : List Charge :=
     let netPrice := pos (pos (intField o "vehiclePrice") - pos (intField o "tradeInValue"))
     [charge .excise s!"New Mexico motor vehicle excise tax" netPrice id (fun x => bpOf x 400)
        (level := .state) (statute := s!"NMSA 1978 § 7-14-4: 4% of purchase price less trade-in; {g.year}")]
+
+-- snippet 273d3d20
+-- USC-DE-273d3d20 | 30 Del. C. § 4302(b)
+def r_273d3d20 (g : CanonGlobal) : List Charge :=
+  match input g "deVehicleLeaseUse" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Delaware motor vehicle lease use tax" (pos (intField o "leasePayments")) id (fun x => x * 19914 / 1000000)
+       (level := .state) (statute := s!"30 Del. C. § 4302(b): 1.9914% use tax on motor vehicle leases; {g.year}")]
+
+-- snippet 2a3c94d5
+-- USC-DE-2a3c94d5 | 30 Del. C. §§ 5401(5), 5402(d)
+def r_2a3c94d5 (g : CanonGlobal) : List Charge :=
+  match input g "deLongTermLeaseTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g || intField o "leaseTermYears" <= 5 then [] else
+    let rateBp := if boolField o "hasLocalRtt" then 250 else 300
+    [charge .transactions s!"Delaware long-term lease realty transfer tax" (pos (intField o "annualRent")) id (fun x => bpOf x rateBp)
+       (level := .state) (statute := s!"30 Del. C. §§ 5401(5), 5402(d): 3%/2.5% realty transfer tax on leases over 5 years; {g.year}")]
 
 -- snippet 30b435f8
 -- USC-NM-30b435f8 | NMSA 1978 § 7-12A-3(A)-(E)
@@ -101,6 +144,21 @@ def r_4b517c63 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"New Mexico oil and gas severance, conservation, and emergency school tax" (pos (intField o "oilTaxableValue")) id (fun x => bpOf x 709)
        (level := .state) (statute := s!"NMSA 1978 §§ 7-29-4(A) (3.75%), 7-30-4(A) (0.19%), 7-31-4(A) (3.15%); {g.year}")]
 
+-- snippet 4bbfca43
+-- USC-HI-4bbfca43 | HRS § 237-13(1)-(10)
+def r_4bbfca43 (g : CanonGlobal) : List Charge :=
+  match input g "hiGeneralExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let retail := pos (intField o "grossReceiptsRetail")
+    let wholesale := pos (intField o "grossReceiptsWholesale")
+    let insComm := pos (intField o "insuranceCommissions")
+    let totalBase := retail + wholesale + insComm
+    if totalBase == 0 then [] else
+    [charge .salesTax s!"Hawaii general excise tax" totalBase id (fun _ => bpOf retail 400 + bpOf wholesale 50 + bpOf insComm 15)
+       (level := .state) (statute := s!"HRS § 237-13(1)-(10): 4% retail/services/rentals, 0.5% wholesale/mfg, 0.15% insurance commissions; {g.year}")]
+
 -- snippet 56185600
 -- USC-NM-56185600 | NMSA 1978 § 7-25-4(A); § 7-25-5(A)
 def r_56185600 (g : CanonGlobal) : List Charge :=
@@ -142,6 +200,26 @@ def r_612025ca (g : CanonGlobal) : List Charge :=
     [charge .excise s!"New Mexico liquor excise tax" (spirits + beer + wine + fort) id (fun _ => cents / 100)
        (level := .state) (statute := s!"NMSA 1978 § 7-17-5(A)(1)-(9): spirits $1.60/L, beer $0.41/gal, wine $0.45/L, fortified $1.50/L; {g.year}")]
 
+-- snippet 6257726e
+-- USC-DE-6257726e | 30 Del. C. § 1902(a)
+def r_6257726e (g : CanonGlobal) : List Charge :=
+  match input g "deCorporateIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Delaware corporate income tax" (pos (intField o "taxableIncome")) id (fun x => bpOf x 870)
+       (level := .state) (statute := s!"30 Del. C. § 1902(a): 8.7% corporate income tax; {g.year}")]
+
+-- snippet 667ee21a
+-- USC-HI-667ee21a | HRS § 237-8.6, § 46-16.8
+def r_667ee21a (g : CanonGlobal) : List Charge :=
+  match input g "hiCountyGetSurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Hawaii county GET surcharge (Honolulu, Kauai, Hawaii, Maui)" (pos (intField o "grossReceiptsRetail")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"HRS § 237-8.6, § 46-16.8: 0.5% county GET surcharge (all 4 counties); {g.year}")]
+
 -- snippet 6d4512b8
 -- USC-NM-6d4512b8 | NMSA 1978 § 7-14A-3(A); § 7-14A-3.1(A)
 def r_6d4512b8 (g : CanonGlobal) : List Charge :=
@@ -153,6 +231,28 @@ def r_6d4512b8 (g : CanonGlobal) : List Charge :=
     let days := pos (intField o "leaseDays")
     [charge .excise s!"New Mexico leased vehicle gross receipts tax and surcharge" receipts id (fun x => bpOf x 500 + days * 2)
        (level := .state) (statute := s!"NMSA 1978 §§ 7-14A-3(A) (5%), 7-14A-3.1(A) ($2/day); {g.year}")]
+
+-- snippet 7313751c
+-- USC-HI-7313751c | HRS § 46-16.8, § 237-8.6
+def r_7313751c (g : CanonGlobal) : List Charge :=
+  match input g "hiFourCountyGetSurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Hawaii four-county GET surcharge (Honolulu, Kauai, Hawaii, Maui)" (pos (intField o "grossReceiptsRetail")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"HRS § 46-16.8, § 237-8.6: 0.5% county GET surcharge in Honolulu, Kauai, Hawaii, and Maui counties; {g.year}")]
+
+-- snippet 75293e85
+-- USC-DE-75293e85 | 30 Del. C. §§ 5401(9), 5402(f)
+def r_75293e85 (g : CanonGlobal) : List Charge :=
+  match input g "deConstructionRtt" with
+  | none => []
+  | some o =>
+    if !yearOk g || !boolField o "withinOneYearOfLandTransfer" then [] else
+    let price := pos (intField o "price")
+    if price <= 10000 then [] else
+    [charge .transactions s!"Delaware construction contract realty transfer tax" price id (fun x => bpOf x 200)
+       (level := .state) (statute := s!"30 Del. C. §§ 5401(9), 5402(f): 2% RTT on construction contracts over $10,000 within 1 year; {g.year}")]
 
 -- snippet 7e0de1c5
 -- USC-NM-7e0de1c5 | NMSA 1978 § 7-42-3(B)-(C)
@@ -211,6 +311,16 @@ def r_9ca9417f (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Oregon forestland fire protection surcharge" (imp + minL + graz) id (fun _ => cents / 100)
        (level := .state) (statute := s!"ORS 477.277; Or. Laws 2025, ch. 13 (HB 3940); {g.year}")]
 
+-- snippet a299c1ef
+-- USC-DE-a299c1ef | 30 Del. C. § 1909(b)-(c)
+def r_a299c1ef (g : CanonGlobal) : List Charge :=
+  match input g "deNonresidentCorpRealty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Delaware nonresident corporate realty gain tax" (pos (intField o "nonresidentRealtyGain")) id (fun x => bpOf x 870)
+       (level := .state) (statute := s!"30 Del. C. § 1909(b)-(c): 8.7% estimated gain tax at deed recording; {g.year}")]
+
 -- snippet b5864b8b
 -- USC-OR-b5864b8b | ORS 320.410; OR DMV Handbook; OR DOR
 def r_b5864b8b (g : CanonGlobal) : List Charge :=
@@ -230,126 +340,6 @@ def r_c380ae4b (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .excise s!"Oregon health insurer assessment" (pos (intField o "grossPremiums")) id (fun x => bpOf x 200)
        (level := .state) (statute := s!"Or. Laws 2025, ch. 4 (HB 2010): 2% of gross premiums; {g.year}")]
-
--- snippet ebc1ea48
--- USC-NM-ebc1ea48 | NMSA 1978 § 7-13-3(B)
-def r_ebc1ea48 (g : CanonGlobal) : List Charge :=
-  match input g "nmGasolineExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"New Mexico gasoline excise tax" (pos (intField o "gallons")) id (fun x => x * 17 / 100)
-       (level := .state) (statute := s!"NMSA 1978 § 7-13-3(B): $0.17 per gallon; {g.year}")]
-
--- snippet 06d6595c
--- USC-HI-06d6595c | HRS § 235-71(e)
-def r_06d6595c (g : CanonGlobal) : List Charge :=
-  match input g "hiElectiveCorpGrossSales" with
-  | none => []
-  | some o =>
-    if !yearOk g || !boolField o "noPropertyInState" then [] else
-    let sales := pos (intField o "grossSalesHI")
-    if sales == 0 || sales > 100000 then [] else
-    [charge .cit s!"Hawaii elective corporate gross sales tax" sales id (fun x => bpOf x 50)
-       (level := .state) (statute := s!"HRS § 235-71(e): 0.5% gross sales tax election for <=$100k HI sales; {g.year}")]
-
--- snippet 1ff3286a
--- USC-DE-1ff3286a | 30 Del. C. § 4302(a)
-def r_1ff3286a (g : CanonGlobal) : List Charge :=
-  match input g "deEquipmentLeaseUse" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Delaware equipment lease use tax" (pos (intField o "leasePayments")) id (fun x => x * 19914 / 1000000)
-       (level := .state) (statute := s!"30 Del. C. § 4302(a): 1.9914% use tax on tangible personal property leases; {g.year}")]
-
--- snippet 273d3d20
--- USC-DE-273d3d20 | 30 Del. C. § 4302(b)
-def r_273d3d20 (g : CanonGlobal) : List Charge :=
-  match input g "deVehicleLeaseUse" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Delaware motor vehicle lease use tax" (pos (intField o "leasePayments")) id (fun x => x * 19914 / 1000000)
-       (level := .state) (statute := s!"30 Del. C. § 4302(b): 1.9914% use tax on motor vehicle leases; {g.year}")]
-
--- snippet 2a3c94d5
--- USC-DE-2a3c94d5 | 30 Del. C. §§ 5401(5), 5402(d)
-def r_2a3c94d5 (g : CanonGlobal) : List Charge :=
-  match input g "deLongTermLeaseTransfer" with
-  | none => []
-  | some o =>
-    if !yearOk g || intField o "leaseTermYears" <= 5 then [] else
-    let rateBp := if boolField o "hasLocalRtt" then 250 else 300
-    [charge .transactions s!"Delaware long-term lease realty transfer tax" (pos (intField o "annualRent")) id (fun x => bpOf x rateBp)
-       (level := .state) (statute := s!"30 Del. C. §§ 5401(5), 5402(d): 3%/2.5% realty transfer tax on leases over 5 years; {g.year}")]
-
--- snippet 4bbfca43
--- USC-HI-4bbfca43 | HRS § 237-13(1)-(10)
-def r_4bbfca43 (g : CanonGlobal) : List Charge :=
-  match input g "hiGeneralExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let retail := pos (intField o "grossReceiptsRetail")
-    let wholesale := pos (intField o "grossReceiptsWholesale")
-    let insComm := pos (intField o "insuranceCommissions")
-    let totalBase := retail + wholesale + insComm
-    if totalBase == 0 then [] else
-    [charge .salesTax s!"Hawaii general excise tax" totalBase id (fun _ => bpOf retail 400 + bpOf wholesale 50 + bpOf insComm 15)
-       (level := .state) (statute := s!"HRS § 237-13(1)-(10): 4% retail/services/rentals, 0.5% wholesale/mfg, 0.15% insurance commissions; {g.year}")]
-
--- snippet 6257726e
--- USC-DE-6257726e | 30 Del. C. § 1902(a)
-def r_6257726e (g : CanonGlobal) : List Charge :=
-  match input g "deCorporateIncome" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Delaware corporate income tax" (pos (intField o "taxableIncome")) id (fun x => bpOf x 870)
-       (level := .state) (statute := s!"30 Del. C. § 1902(a): 8.7% corporate income tax; {g.year}")]
-
--- snippet 667ee21a
--- USC-HI-667ee21a | HRS § 237-8.6, § 46-16.8
-def r_667ee21a (g : CanonGlobal) : List Charge :=
-  match input g "hiCountyGetSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Hawaii county GET surcharge (Honolulu, Kauai, Hawaii, Maui)" (pos (intField o "grossReceiptsRetail")) id (fun x => bpOf x 50)
-       (level := .local) (statute := s!"HRS § 237-8.6, § 46-16.8: 0.5% county GET surcharge (all 4 counties); {g.year}")]
-
--- snippet 7313751c
--- USC-HI-7313751c | HRS § 46-16.8, § 237-8.6
-def r_7313751c (g : CanonGlobal) : List Charge :=
-  match input g "hiFourCountyGetSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Hawaii four-county GET surcharge (Honolulu, Kauai, Hawaii, Maui)" (pos (intField o "grossReceiptsRetail")) id (fun x => bpOf x 50)
-       (level := .local) (statute := s!"HRS § 46-16.8, § 237-8.6: 0.5% county GET surcharge in Honolulu, Kauai, Hawaii, and Maui counties; {g.year}")]
-
--- snippet 75293e85
--- USC-DE-75293e85 | 30 Del. C. §§ 5401(9), 5402(f)
-def r_75293e85 (g : CanonGlobal) : List Charge :=
-  match input g "deConstructionRtt" with
-  | none => []
-  | some o =>
-    if !yearOk g || !boolField o "withinOneYearOfLandTransfer" then [] else
-    let price := pos (intField o "price")
-    if price <= 10000 then [] else
-    [charge .transactions s!"Delaware construction contract realty transfer tax" price id (fun x => bpOf x 200)
-       (level := .state) (statute := s!"30 Del. C. §§ 5401(9), 5402(f): 2% RTT on construction contracts over $10,000 within 1 year; {g.year}")]
-
--- snippet a299c1ef
--- USC-DE-a299c1ef | 30 Del. C. § 1909(b)-(c)
-def r_a299c1ef (g : CanonGlobal) : List Charge :=
-  match input g "deNonresidentCorpRealty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Delaware nonresident corporate realty gain tax" (pos (intField o "nonresidentRealtyGain")) id (fun x => bpOf x 870)
-       (level := .state) (statute := s!"30 Del. C. § 1909(b)-(c): 8.7% estimated gain tax at deed recording; {g.year}")]
 
 -- snippet c70ff929
 -- USC-HI-c70ff929 | HRS § 235-71(a)-(d)
@@ -376,6 +366,16 @@ def r_d4918092 (g : CanonGlobal) : List Charge :=
     let rateBp := if boolField o "pre1987" then 308 else 400
     [charge .cit s!"Hawaii corporate capital gains alternative tax" (pos (intField o "longTermCapitalGains")) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"HRS § 235-71.5: corporate alternative tax on net capital gain (3.08% pre-1987 / 4%); {g.year}")]
+
+-- snippet ebc1ea48
+-- USC-NM-ebc1ea48 | NMSA 1978 § 7-13-3(B)
+def r_ebc1ea48 (g : CanonGlobal) : List Charge :=
+  match input g "nmGasolineExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"New Mexico gasoline excise tax" (pos (intField o "gallons")) id (fun x => x * 17 / 100)
+       (level := .state) (statute := s!"NMSA 1978 § 7-13-3(B): $0.17 per gallon; {g.year}")]
 
 -- snippet f0ecac40
 -- USC-DE-f0ecac40 | 30 Del. C. §§ 3004(a), 3005(a)
@@ -414,10 +414,64 @@ def r_ffe191fc (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Delaware motor vehicle lessor gross receipts tax" taxable id (fun x => x * 2987 / 1000000)
        (level := .state) (statute := s!"30 Del. C. § 4305(b): 0.2987% over $300,000 quarterly exclusion; {g.year}")]
 
+-- snippet 30b58c8b
+-- USC-DE-30b58c8b | 30 Del. C. §§ 5401(8), 5402(a)
+def r_30b58c8b (g : CanonGlobal) : List Charge :=
+  match input g "deEntityRealtyTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g || boolField o "publiclyTraded" || intField o "retainedBeneficialPct" >= 80 then [] else
+    let rateBp := if boolField o "hasLocalRtt" then 250 else 300
+    [charge .transactions s!"Delaware indirect entity realty transfer tax" (pos (intField o "price")) id (fun x => bpOf x rateBp)
+       (level := .state) (statute := s!"30 Del. C. §§ 5401(8), 5402(a): 2.5%/3% RTT on entity interest transfer (<80% retained); {g.year}")]
+
+-- snippet 72db56a3
+-- USC-DE-72db56a3 | 30 Del. C. ch. 21-29; §§ 2902(c), 2905(b), 2906(c), 2908(c)
+def r_72db56a3 (g : CanonGlobal) : List Charge :=
+  match input g "deGrossReceipts" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let retail := pos (intField o "retailReceipts")
+    let wholesale := pos (intField o "wholesaleReceipts")
+    let restaurant := pos (intField o "restaurantReceipts")
+    let grocery := pos (intField o "groceryReceipts")
+    let total := retail + wholesale + restaurant + grocery
+    if total == 0 then [] else
+    let tax := (retail * 7468 + wholesale * 3983 + restaurant * 6472 + grocery * 3267) / 1000000
+    [charge .salesTax s!"Delaware gross receipts tax" total id (fun _ => tax)
+       (level := .state) (statute := s!"30 Del. C. §§ 2902(c), 2905(b), 2906(c), 2908(c): seller gross receipts tax; {g.year}")]
+
+-- snippet 96b47587
+-- USC-DE-96b47587 | 30 Del. C. § 3002(a), (c)
+def r_96b47587 (g : CanonGlobal) : List Charge :=
+  match input g "deVehicleDocFee" with
+  | none => []
+  | some o =>
+    if !yearOk g || boolField o "forResale" || boolField o "sameOwnerRenewal" || boolField o "outOfStateTaxPaidWithin90Days" then [] else
+    let price := pos (intField o "price")
+    if price == 0 then [] else
+    let fee :=
+      if price < 400 then 8
+      else if price <= 500 then 13
+      else (1375 + ((price - 500 + 99) / 100) * 525) / 100
+    [charge .excise s!"Delaware motor vehicle document fee" price id (fun _ => fee)
+       (level := .state) (statute := s!"30 Del. C. § 3002(a), (c): $8 (<$400), $13.75 ($400-$500), +$5.25/$100 over $500; {g.year}")]
+
+-- snippet e258342e
+-- USC-DE-e258342e | 30 Del. C. §§ 1905, 1158(a), 1102(a)(14)
+def r_e258342e (g : CanonGlobal) : List Charge :=
+  match input g "deSCorpNonresidentShareTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .pit s!"Delaware S corporation nonresident shareholder tax" (pos (intField o "nonresidentShareholderIncome")) id (fun x => bpOf x 660)
+       (level := .state) (statute := s!"30 Del. C. §§ 1905, 1158(a), 1102(a)(14): 6.6% estimated PIT on nonresident shares; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb9g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_1cad1e64 g ++ r_25924b60 g ++ r_30b435f8 g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6d4512b8 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_ebc1ea48 g ++ r_06d6595c g ++ r_1ff3286a g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_4bbfca43 g ++ r_6257726e g ++ r_667ee21a g ++ r_7313751c g ++ r_75293e85 g ++ r_a299c1ef g ++ r_c70ff929 g ++ r_d4918092 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g }
+    run := fun _ g _ => r_06d6595c g ++ r_1cad1e64 g ++ r_1ff3286a g ++ r_25924b60 g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_30b435f8 g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_4bbfca43 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6257726e g ++ r_667ee21a g ++ r_6d4512b8 g ++ r_7313751c g ++ r_75293e85 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_a299c1ef g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_c70ff929 g ++ r_d4918092 g ++ r_ebc1ea48 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g ++ r_30b58c8b g ++ r_72db56a3 g ++ r_96b47587 g ++ r_e258342e g }
 
 def families : List Family := [family]
 
