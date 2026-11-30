@@ -59,6 +59,9 @@ structure PersonIn where
   noGfb : Bool := false
   noVfb : Bool := false
   noRegel : Bool := false
+  /-- gfr1b (2026-11-30): EStG § 102 Abs. 3, the amount added to the Einkommen of an assessed beschränkt
+  Steuerpflichtiger (cents; 0 otherwise; `AtTax26.nrAddOf`). -/
+  nrAdd : Int := 0
   /-- tax year (2022-2025; `Params.ypOf`) -/
   year : Nat := 2025
   deriving Repr, Inhabited
@@ -161,7 +164,9 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let selfE := if p.self = 0 ∧ p.farm = 0 ∧ gsvgC = 0 then 0 else gewinn - (if p.noGfb then 0 else grundfreibetrag allowanceBase y)
   let capital := p.interest + p.other27
   let other := selfE + p.rental
-  let vfbUsed := if wageL + penL > 0 ∧ other > 0 ∧ ¬ p.noVfb then vfbAmount other else 0
+  -- gfr1b: § 102 Abs. 2 Z 3 ("Die §§ 34, 35, 38, 41 und 105 sind nicht anwendbar"): no § 41 Abs. 3 Freibetrag
+  -- when a beschränkt Steuerpflichtiger is assessed (`nrAdd` > 0).
+  let vfbUsed := if wageL + penL > 0 ∧ other > 0 ∧ ¬ p.noVfb ∧ p.nrAdd = 0 then vfbAmount other else 0
   let einkuenfte := nsa + szExcess + selfE + p.rental + (if regel then capital else 0)
   let gde := einkuenfte - vfbUsed
   let spenden := min (pos p.charitable) (r2 (spendenCap * pos gde))
@@ -230,7 +235,9 @@ structure PTax where
 /-- Steps 5-6 for a computed `Base`. -/
 def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   let y := ypOf p.year
-  let t1 := tariffTax b.einkommen y
+  -- gfr1b: § 102 Abs. 3: "Die Einkommensteuer ist bei beschränkt Steuerpflichtigen gemäß § 33 Abs. 1 mit der
+  -- Maßgabe zu berechnen, dass dem Einkommen ein Betrag von 10 888 Euro hinzuzurechnen ist" (2026: 11 077 EUR).
+  let t1 := tariffTax (b.einkommen + p.nrAdd) y
   let fbpUsed := min (pos cl.fbp) (pos t1)
   -- § 33 Abs. 5: Verkehrsabsetzbetrag "bei Einkünften aus einem bestehenden Dienstverhältnis" + Zuschlag (Z 3)
   let vabC := if b.wageL > 0 then y.vab + (if cl.wh then 0 else y.zuschlag.amount b.einkommen) else 0

@@ -23,10 +23,11 @@ flagged `mainHome` that meets the ownership test -/
 def homeTestsMet (d : Disposal) : Bool := d.mainHome && d.kind == .home && decide (d.heldMonths ≥ 24)
 def gainAfterHome (d : Disposal) : Int := if homeTestsMet d then pos (d.gain - homeExcl) else d.gain
 -- 26 U.S.C. §§ 61(a)(8), 72(e)(2)(B)(i), 1411(c)(1)(A)(i): nonqualified annuity income in top-level incomes[] is ordinary investment income stacked alongside interest (2025 & 2026).
+-- 26 U.S.C. § 61 (a) (G-gfr2b-US, 2026-11-30): top-level records also stated in the household's own `incomes` (which the 1.x line already includes) are stacked once only (`CapitalX.routedOnce`, `CapitalX.annuityOnce`).
 def addAll (g : CanonGlobal) : HouseholdAdd :=
-  { routedAdd g with
+  { CapitalX.routedOnce g with
     capitalGains := pos (isum ((g.disposals.filter fun d => decide (d.heldMonths > 12)).map gainAfterHome)),
-    interest := (routedAdd g).interest + pos (isum ((g.disposals.filter fun d => decide (d.heldMonths ≤ 12)).map gainAfterHome)) + CapitalX.annuityIncomes g }
+    interest := (CapitalX.routedOnce g).interest + pos (isum ((g.disposals.filter fun d => decide (d.heldMonths ≤ 12)).map gainAfterHome)) + CapitalX.annuityOnce g }
 def capF : Family :=
   { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
     run := fun args g _ =>

@@ -197,12 +197,44 @@ def hasUntaxedIncome (g : CanonGlobal) : Bool :=
           k != "interest" && k != "dividend" && k != "rent" && k != "annuity"
   | _ => g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent
 
+/-! ### One route for an income stated twice (G-gfr2b-US, 2026-11-30; tax years 2025 and 2026)
+
+26 U.S.C. § 61 (a): "gross income means all income from whatever source derived, including ... (4) Interest; (5) Rents;
+... (7) Dividends; (8) Annuities": each item of income enters gross income once. The 1.x adapter (`Compare.parseCanon`,
+both years' copies) adds the household's own `incomes` records of kinds `interest`, `dividend`, `rent` and `annuity`
+(the last only when no `annuityIncome` key is given) to the household line the PIT is computed on, and this family
+stacks the line's top-level `incomes` records on that PIT. A line stating the same records in both places had them in
+the base twice (9,990 USD extra on 22,056 of dividends and 14,704 each of interest and rent with 73,520 of wages, 2026).
+The top-level records are now stacked only beyond what the household's copy already brought into the line; a line with
+records in one place only is computed as before. -/
+
+/-- What the 1.x line already took from the household's own `incomes` records of a kind (the adapter's `sumIncomes`:
+exact kind, amounts as given). -/
+def lineTaken (g : CanonGlobal) (kind : String) : Int :=
+  (arrField g.household.raw "incomes").foldl (fun acc e => if js e "kind" == kind then acc + ji e "amount" else acc) 0
+
+/-- The top-level amount of a kind, less what the household's copy already brought into the line. -/
+def once (top taken : Int) : Int := if taken == 0 then top else pos (top - taken)
+
+/-- `routedAdd` with interest, dividends and rent each counted once. -/
+def routedOnce (g : CanonGlobal) : HouseholdAdd :=
+  let r := routedAdd g
+  { r with interest := once r.interest (lineTaken g "interest"), dividends := once r.dividends (lineTaken g "dividend"),
+           rentalIncome := once r.rentalIncome (lineTaken g "rent") }
+
+/-- Top-level annuity records, less the household's `annuity` records the adapter took (it takes them only when the
+household gives no `annuityIncome`, `nonqualifiedAnnuityIncome` or `contractEarnings`). -/
+def annuityOnce (g : CanonGlobal) : Int :=
+  let h := g.household.raw
+  once (annuityIncomes g)
+    (if ji h "annuityIncome" (ji h "nonqualifiedAnnuityIncome" (ji h "contractEarnings")) == 0 then pos (lineTaken g "annuity") else 0)
+
 def xAdd (year : Nat) (g : CanonGlobal) : List (String × Int) :=
   let ps := parts year g
-  let r := routedAdd g
+  let r := routedOnce g
   [("capitalGains", isum (ps.map (·.lt))), ("shortTermGains", isum (ps.map (·.st))),
    ("unrecaptured1250Gain", isum (ps.map (·.u1250))),
-   ("interest", r.interest + isum (ps.map (·.ordinary)) + annuityIncomes g), ("dividends", r.dividends + isum (ps.map (·.div))),
+   ("interest", r.interest + isum (ps.map (·.ordinary)) + annuityOnce g), ("dividends", r.dividends + isum (ps.map (·.div))),
    ("rentalIncome", r.rentalIncome)]
 
 /-- The PIT with amounts added to the household line, less the PIT without them. -/
@@ -246,5 +278,12 @@ def note : String :=
   (Json.mkObj [("qofReinvested", Json.num 400000)])).lt == 0
 #guard (treat 2025 { kind := .realEstate, proceeds := 1000000, cost := 600000, heldMonths := 120 }
   (Json.mkObj [("depreciationTaken", Json.num 200000)])).u1250 == 200000
+
+private def gfrRec (k : String) (a : Int) : Json := Json.mkObj [("kind", Json.str k), ("amount", Lean.toJson a)]
+private def gfrLine (inHh : Bool) : CanonGlobal :=
+  { id := "g", household := { id := "g", raw := if inHh then Json.mkObj [("incomes", Json.arr #[gfrRec "dividend" 100, gfrRec "rent" 40])] else Json.null },
+    incomes := [{ kind := .dividend, amount := 100 }, { kind := .rent, amount := 40 }, { kind := .interest, amount := 7 }] }
+#guard (routedOnce (gfrLine true)).dividends == 0 && (routedOnce (gfrLine true)).rentalIncome == 0 && (routedOnce (gfrLine true)).interest == 7
+#guard (routedOnce (gfrLine false)).dividends == 100 && (routedOnce (gfrLine false)).rentalIncome == 40
 
 end UsGlobal.CapitalX

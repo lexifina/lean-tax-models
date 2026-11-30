@@ -89,12 +89,35 @@ def cit (co : Company) : CorpRegime :=
 
 def citStatute : String := "ITA2023; FA2026 s160(1)-(2), Schedule2 Part1 ঘ(1)(ক)-(ঘ): ordinary/public, bank/finance, tobacco-manufacturing and mobile-operator company classes; assessment years2026-27 through2030-31; annual declared taxable profit"
 
+/- G-gft2-BD (30 Nov 2026). Finance Act 2026 (Act 96 of 2026, 30 June 2026) s. 91 substitutes ITA 2023 s. 163
+("অগ্রিম কর, চূড়ান্ত কর এবং টার্নওভার ট্যাক্স"; bdlaws.minlaw.gov.bd).
+s. 163 (6): "যেকোনো ব্যক্তির ব্যবসা বা পেশা হইতে আয়ের উপর প্রদেয় কর, নিম্নবর্ণিত সারণিতে উল্লিখিত টার্নওভার কর (turnover tax)
+অপেক্ষা কম হইলে, মুনাফা বা লোকসান নির্বিশেষে, ব্যবসা বা পেশার গ্রস প্রাপ্তির উপর, নিম্নবর্ণিত সারণিতে উল্লিখিত হারে টার্নওভার কর
+(turnover tax) প্রযোজ্য হইবে": tobacco products manufacturer 3 %, carbonated or sweetened beverage manufacturer 2.5 %,
+mobile phone operator 1.5 %, other cases "গ্রস প্রাপ্তির ১ % ( এক শতাংশ )". Gross receipts (ব্যাখ্যা): receipts from goods
+sold or services rendered excluding VAT and supplementary duty: read as `company.turnover`. Applied on both keys, as
+the Schedule 2 rates of the same Act (assessment years 2026-27 and 2027-28). Not distinguished: the excluded businesses
+(commission, delivery order, money exchange, gold and jewellery trade, state imports of fertiliser, seed or essentials),
+0.2 % for a manufacturer's first 3 years, the carry-forward of the excess against later years' tax, and the
+proportionate reduction for exempt receipts. Flags: tobaccoManufacturer, beverageManufacturer, mobileOperator. -/
+def turnoverTaxBp (co : Company) : Int :=
+  if co.flags.contains "tobaccoManufacturer" then 300
+  else if co.flags.contains "beverageManufacturer" then 250
+  else if co.flags.contains "mobileOperator" then 150
+  else 100
+
+def turnoverTax (co : Company) : Int := divR .halfUp (turnoverTaxBp co * pos co.turnover) BP
+
+def turnoverTaxStatute : String :=
+  "ITA2023 s163(6) as substituted by FA2026 (Act 96 of 2026) s91: turnover tax on gross receipts (other cases 1 %; tobacco 3 %, beverages 2.5 %, mobile operator 1.5 %) where the tax on business income is lower, irrespective of profit or loss"
+
 /-- Annual company assessment on declared taxable profit; both dated year keys. -/
 def citAnnual (co : Company) : Charge :=
   let ti := (cit co).taxableProfit co
   charge .cit "Income tax on companies: annual assessment" ti id
-    (fun x => divR .halfUp (rateOf co * pos x) BP)
-    (statute := if privateEducation co then "FA2026 s160(1)-(2), Schedule2 Part1 ঘ(6): specified private university/college income5%; IT college must teach only information technology; assessment years2026-27 through2030-31; separate ITA income schedules retained" else citStatute)
+    (fun x => max (divR .halfUp (rateOf co * pos x) BP) (turnoverTax co))
+    (statute := if decide (divR .halfUp (rateOf co * pos ti) BP < turnoverTax co) then turnoverTaxStatute
+      else if privateEducation co then "FA2026 s160(1)-(2), Schedule2 Part1 ঘ(6): specified private university/college income5%; IT college must teach only information technology; assessment years2026-27 through2030-31; separate ITA income schedules retained" else citStatute)
 
 /-- FA2026 s160(1), Schedule2 Part1 ঘ(1)(ক)(আ), AY2026-27/2027-28:
 "১০% এর কম শেয়ার" through IPO/Direct Listing/Right Issue/RPO, "উক্ত আয়ের ২৫%";
@@ -260,7 +283,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   assessmentUnsupported g ++
   (if privateEducation g.company then ["specified private education institution: Part2 খ(2) accessibility surcharge is not modelled; legal accessibility compliance and its separate income base are not established; no complete institutional tax liability is claimed"] else []) ++
-  ["annual company rates applied to declared taxable profit; minimum tax (s. 163), merchant-bank rates, mobile-operator transfer-year IPO rebate, and sector surcharges including the separate tobacco-business-income surcharge not modelled; the declared bank/insurer/finance-company class uses calendar income years; subsidiary status, short accounting periods and approved alternative accounting years are not modelled"]
+  (if decide (0 < g.company.turnover) then ["s163(6) turnover tax (FA2026 s91): turnover read as gross receipts; the excluded businesses, the 0.2 % rate for a manufacturer's first 3 years, the carry-forward of the excess and the reduction for exempt receipts are not distinguished"] else []) ++
+  ["annual company rates applied to declared taxable profit; merchant-bank rates, mobile-operator transfer-year IPO rebate, and sector surcharges including the separate tobacco-business-income surcharge not modelled; the declared bank/insurer/finance-company class uses calendar income years; subsidiary status, short accounting periods and approved alternative accounting years are not modelled"]
 
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := false } == 300
 #guard wht.amount { kind := .interest, amount := 1000 } == 200
@@ -270,5 +294,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (citAnnual { profit := 1000000, flags := ["listed", "cashless"] }).due == 200000
 #guard (citAnnual { profit := 1000000, flags := ["bank"] }).due == 400000
 #guard (citAnnual { profit := 1000000, flags := ["bank", "listed"] }).due == 375000
+#guard (citAnnual { profit := 1000000, turnover := 10000000 }).due == 275000
+#guard (citAnnual { profit := 100000, turnover := 50000000 }).due == 500000
 
 end BdGlobal.Corporate

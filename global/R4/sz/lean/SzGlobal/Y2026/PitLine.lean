@@ -23,10 +23,36 @@ def origLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (SzTax.country.computeWith args c).toJson
 
+/-- Non-resident individual (in force throughout 2026/27). Income Tax Order 1975 Third Schedule Part I para 2, as
+replaced by Act 20 of 2023 s. 39 (the 2013 text, para 1 (c), is the same rule): "In the case of a person (other than a
+company or trust) who, during the year of assessment was not resident in Eswatini, the rate of tax to be levied shall
+not reduce the total tax payable below an amount equal — (a) to 10 per cent (10%) for each Lilangeni of taxable
+income". An adult with `resident = false` pays at least 10 % of taxable income (the rebate cannot take the tax lower);
+an adult with a pension (3 % on that part) is left as computed and flagged. -/
+def nrFloorExtra (c : Canon) : Int :=
+  let js := arrField c.raw "adults"
+  let n : Int := c.adults.length
+  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  let w5 := (c.bool? "w5Contrib").getD true
+  let annualCap := (c.bool? "szEnpfAnnualCap").getD false
+  let fund (a : Adult) : Int :=
+    if w5 then (if annualCap then SzTax26.enpf.amount a.wages else SzTax26.enpfMonthly a.wages) else 0
+  let nr (i : Nat) : Bool := match js[i]? with
+    | some j => (match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
+    | none => false
+  sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
+    if !(nr i) || a.pension != 0 then 0 else
+    let ti := pos (a.wages - fund a + a.selfEmployment + a.pension + share c.rentalIncome i)
+    pos (divR .down (1000 * ti) BP - SzTax26.personTax a.age ti))
+
 def copy26 (args : List String) (j : Json) : Json :=
   match parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
-  | .ok c => (SzTax26.country.computeWith args c).toJson
+  | .ok c =>
+    let o := SzTax26.country.computeWith args c
+    let x := nrFloorExtra c
+    let u := o.unsupported ++ ["non-resident individual: tax not below 10 % of taxable income (Third Schedule Part I para 2); non-resident dividend and interest rates not separated"]
+    (if x == 0 then o else { o with incomeTax := o.incomeTax + x, unsupported := u }).toJson
 
 def copyLine (args : List String) (j : Json) : Json :=
   match parseCanon j with

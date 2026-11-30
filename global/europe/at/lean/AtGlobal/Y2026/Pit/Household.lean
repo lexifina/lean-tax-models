@@ -107,6 +107,27 @@ def viennaWbfEligible (household adult : Lean.Json) (payments : Int) : Bool :=
     ["atWbfViennaOegkCoveredYear", "wages"].all (AtTax.wholeNumberOrAbsent adult) &&
     divR .halfUp (100 * intField adult "wages") 12 > yp2026.geringfuegig && AtTax.deferralUnmixed adult
 
+/-- gfr1b (2026-11-30): EStG 1988 (RIS, Fassung 1 July 2025, note "gemäß BGBl. II Nr. 191/2025 für 2026: 11 077 €").
+§ 102 Abs. 1: a beschränkt Steuerpflichtiger (§ 1 Abs. 3) is assessed on income with no withholding (Z 1: rent, business
+income), and his wages with it when that other income exceeds 730 EUR (Z 2 lit. b); wages alone bear the § 70 Abs. 2
+Z 1 Lohnsteuer as a final tax (an assessment only on application, Z 3), which for a single person without children is
+the resident's. § 102 Abs. 3: "dem Einkommen ein Betrag von 10 888 Euro (2026: 11 077 €) hinzuzurechnen". § 1 Abs. 4:
+nationals of an EU or EEA state with at least 90 % of their income taxed in Austria are treated as unbeschränkt
+steuerpflichtig on application (all income this model reads is Austrian, so an EU/EEA `nationality`, or `national`
+true, keeps the resident's tax). Input: `resident` or `taxResident` false. Not read: the Absetzbeträge that § 70 Abs. 2
+Z 1 leaves out (AVAB, AEAB, Familienbonus), an assessment of other income of at most 730 EUR, and KESt on a
+non-resident's interest. -/
+def nrAddOf (c : Canon) (i : Nat) (hasWage : Bool) (otherCents : Int) : Int :=
+  let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+  let nr := (raw.getObjValAs? Bool "resident").toOption == some false ||
+    (raw.getObjValAs? Bool "taxResident").toOption == some false
+  let nat := ((raw.getObjValAs? String "nationality").toOption.getD "").toUpper
+  let eea := (raw.getObjValAs? Bool "national").toOption == some true ||
+    ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LV", "LT", "LU",
+     "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains nat
+  if !nr || eea || otherCents ≤ 0 || (hasWage && otherCents ≤ 73000) then 0
+  else if c.year == 2026 then 1107700 else if c.year == 2025 then 1088800 else 0
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -147,6 +168,8 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       rental := AtTax.rentalShareCents c i (sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
+      nrAdd := nrAddOf c i (a.wages > 0 || a.pension > 0)
+        (AtTax.rentalShareCents c i (sel c.rentalIncome) + 100 * a.selfEmployment),
       -- EStG § 27a Abs. 5: a person must apply; otherwise use § 27a Abs. 1 rates.
       noRegel := o.noRegel || !(o.regel || boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atRegelbesteuerung"), year := c.year }
 
