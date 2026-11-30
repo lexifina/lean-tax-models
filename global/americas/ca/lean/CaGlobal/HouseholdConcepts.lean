@@ -253,21 +253,54 @@ SHA256
 37b032d8b3d213542f2fd530899249ba2decd27ebfca801e04618fd1c7754af0.
 Keep the premium component named when the option alias books a combined PIT change;
 reclassify that component without changing the total, even if the combined change is zero. -/
-def optionHealthPremium (m : GlobalModel) (args : List String) (r : Rule)
+def ohpOf (m : GlobalModel) (args : List String) (g : CanonGlobal) : Int :=
+  isum (((chargesOf m args g).filter fun c => c.oecd == .pit && c.tax == "OntarioHealthPremium").map (·.due))
+
+def hhCanonGlobal (c : Canon) : CanonGlobal :=
+  { id := c.id, year := c.year, entity := .household, household := c, raw := c.raw }
+
+def hasOptionAlias (r : Rule) : Bool :=
+  r.who == .adult && r.acts.any (fun a => match a with | .alias "stockOptionBenefit" => true | _ => false)
+
+def withOptionAliasAdults (rs : List Rule) (c : Canon) (upTo : Option Nat := none) : Json :=
+  let h0 := c.raw
+  let optRules := rs.filter hasOptionAlias
+  optRules.foldl (fun h r =>
+    (arr h0 "adults").zipIdx.foldl (fun h (p, i) =>
+      let take := match upTo with | none => true | some k => i < k
+      if !take || !has p r.key then h else
+      let x := r.taxable p h0
+      if x == 0 then h else mapIdx h "adults" i (fun a => addI a "stockOptionBenefit" x)) h) h0
+
+def optionOhpPitDelta (m : GlobalModel) (args : List String) (rs : List Rule) (c : Canon) (adultIdx : Option Nat := none) : Int :=
+  match adultIdx with
+  | none =>
+    let h1 := withOptionAliasAdults rs c none
+    if h1 == c.raw then 0 else
+    let g0 := hhCanonGlobal c
+    ohpOf m args (withHh g0 h1) - ohpOf m args g0
+  | some idx =>
+    let h0 := withOptionAliasAdults rs c (some idx)
+    let h1 := withOptionAliasAdults rs c (some (idx + 1))
+    if h1 == h0 then 0 else
+    let gBase := hhCanonGlobal c
+    ohpOf m args (withHh gBase h1) - ohpOf m args (withHh gBase h0)
+
+def optionHealthPremium (m : GlobalModel) (args : List String) (c0 : Canon) (r : Rule) (i : Nat)
     (g g' : CanonGlobal) (x : Int) (ds : List Charge) : List Charge :=
-  let premium (gg : CanonGlobal) :=
-    isum (((chargesOf m args gg).filter fun c => c.oecd == .pit && c.tax == "OntarioHealthPremium").map (·.due))
-  let dPremium := premium g' - premium g
-  if dPremium == 0 then ds else
+  let dPremium := ohpOf m args g' - ohpOf m args g
+  let dPit := optionOhpPitDelta m args [r] c0 (some i)
+  let remPremium := dPremium - dPit
+  if dPremium == 0 && remPremium == 0 then ds else
     let central (c : Charge) := c.oecd == .pit && c.level == .central && c.bearer == .entity
     let ordinary := isum ((ds.filter central).map (·.due)) - dPremium
     (if ordinary == 0 then [] else [flatCharge .pit r.name ordinary
       (level := .central) (bearer := .entity) (statute := r.statute) (base := x)])
     ++ (ds.filter fun c => !central c)
-    ++ [flatCharge .pit "OntarioHealthPremium" dPremium
-      (statute := "Ontario province: Taxation Act, 2007 s.24(0.1),(2); premium on taxable income including the taxable security-option benefit") (base := x)]
+    ++ (if remPremium == 0 then [] else [flatCharge .pit "OntarioHealthPremium" remPremium
+      (statute := "Ontario province: Taxation Act, 2007 s.24(0.1),(2); premium on taxable income including the taxable security-option benefit") (base := x)])
 
-def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
+def runAct (m : GlobalModel) (args : List String) (c0 : Canon) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
@@ -334,7 +367,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let g' := withHh g h'
     let ds := delta m args g g' .every r.name r.statute x
     -- Ontario s.24: preserve the named premium on the option's taxable-income change.
-    let ds := if key == "stockOptionBenefit" then optionHealthPremium m args r g g' x ds else ds
+    let ds := if key == "stockOptionBenefit" then optionHealthPremium m args c0 r i g g' x ds else ds
     { st with g := g', out := st.out ++ ds }
   | .copy field =>
     let h' := if r.who == .household then h.setObjVal! field (h.getObjValD r.key)
@@ -368,11 +401,11 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
-def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
+def runRule (m : GlobalModel) (args : List String) (c0 : Canon) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let x := r.taxable p h0
-    if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
+    if x == 0 then st else r.acts.foldl (runAct m args c0 r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
 
@@ -427,7 +460,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g }
-  let st := rs.foldl (runRule m args (hhJ g)) st
+  let st := rs.foldl (runRule m args g.household (hhJ g)) st
   (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
 
 def familyName : String := "household concepts (optional inputs)"
@@ -442,7 +475,19 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+  { m with
+    pit := fun args c =>
+      let j := m.pit args c
+      let dPit := optionOhpPitDelta m args rs c none
+      if dPit == 0 then j else
+      match j.getObjVal? "surtaxes" with
+      | .ok (.obj _) =>
+        let s := j.getObjValD "surtaxes"
+        let cur := intField s "OntarioHealthPremium"
+        j.setObjVal! "surtaxes" (s.setObjVal! "OntarioHealthPremium" (toJson (cur + dPit)))
+      | _ => j
+    families := m.families ++ [family m rs ds] }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
