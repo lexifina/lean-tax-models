@@ -1,0 +1,116 @@
+import UsGlobal.Pit
+import UsGlobal.Y2026.Pit.Compare.Us
+import UsGlobal.IncomePaymentFacts
+
+/-!
+# New Jersey gross income tax (residents), tax years 2025 and 2026
+
+N.J.S. 54A (New Jersey Statutes official text; record of 2021-09-22 to 2026-10-25). Called from
+`UsGlobal.States.statePit` for household `usState` "NJ".
+
+Optional household keys (absent: no effect):
+| key | provision |
+|---|---|
+| `filingStatus` "MFS" | 54A:2-1 b., 2-4 c. |
+| `contrib403b` (403(b), 457, other non-401(k) deferrals left out of the wages given) | 54A:5-1 a. (only 401(k) deferrals stay out, 54A:6-21) |
+| `blind`, `disabled`, `spouseBlind`, `veteran` | 54A:3-1 (b) 5.-7. |
+| `medicalExpenses` | 54A:3-3 (a) (over 2 % of gross income) |
+| `propertyTaxPaid` | 54A:3A-17 a. (deduction to $15,000) or 54A:3A-20 a. ($50 credit instead, refundable), whichever is worth more |
+| `otherStateTaxPaid`, `otherStateIncome` | 54A:4-1 (a), (b) |
+| `childCareExpenses` | 54A:4-17 (refundable share of the IRC § 21 credit by NJ taxable income, to $150,000) |
+Social Security benefits are not gross income (54A:6-2); no key is read for them.
+-/
+
+namespace UsGlobal.NjPit
+open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
+
+def hr (g : CanonGlobal) : Json := g.household.raw
+
+/-- 54A:2-1 a. (7) (joint, head of household, surviving spouse) and b. (7) (single, separate), taxable years from 2020:
+rows (over, tax at that point in cents, rate in thousandths of a per cent). Result in cents. -/
+def njTaxCents (joint : Bool) (ti : Int) : Int :=
+  let rows : List (Int × Int × Int) :=
+    if joint then [(0, 0, 1400), (20000, 28000, 1750), (50000, 80500, 2450), (70000, 129550, 3500), (80000, 164500, 5525),
+      (150000, 551250, 6370), (500000, 2780750, 8970), (1000000, 7265750, 10750)]
+    else [(0, 0, 1400), (20000, 28000, 1750), (35000, 54250, 3500), (40000, 71750, 5525), (75000, 265125, 6370),
+      (500000, 2972375, 8970), (1000000, 7457375, 10750)]
+  let x := pos ti
+  let r := (rows.filter (fun (lo, _, _) => lo ≤ x)).getLastD (0, 0, 0)
+  r.2.1 + divR .down ((x - r.1) * r.2.2) 1000
+
+def njTax (joint : Bool) (ti : Int) : Int := divR .down (njTaxCents joint ti) 100
+
+/-- IRC § 21 (a) (2), (c) as applicable for the year (2026: Pub. L. 119-21 § 70405 (b)): the federal credit allowed. -/
+def fedCareCredit (y : Nat) (married : Bool) (agi expenses : Int) (nQual : Nat) (lowEarn : Int) : Int :=
+  let s1 := (pos (agi - 15000) + 1999) / 2000
+  let pct : Int :=
+    if y ≥ 2026 then
+      let p1 := max 35 (50 - s1)
+      let thr : Int := if married then 150000 else 75000
+      let w : Int := if married then 4000 else 2000
+      max 20 (p1 - (pos (agi - thr) + w - 1) / w)
+    else max 20 (35 - s1)
+  let cap : Int := if nQual ≥ 2 then 6000 else if nQual == 1 then 3000 else 0
+  divR .down (min (pos expenses) (min cap lowEarn) * pct) 100
+
+def charges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let hh := g.household
+  let y := g.year
+  let mfs : Bool := strField h "filingStatus" == "MFS" || (hh.married && hh.adults.length < 2)
+  let married : Bool := hh.married && !mfs
+  let hoh : Bool := !married && !mfs && !hh.children.isEmpty
+  let joint : Bool := married || hoh
+  let filers := if married then hh.adults.take 2 else hh.adults.take 1
+  let inc (p : IncomeKind → Bool) : Int := isum ((g.incomes.filter (fun i => p i.kind)).map (·.amount))
+  -- 54A:5-1: categories; a net loss in one category is not set against another
+  let wages : Int := isum (hh.adults.map (·.wages)) + pos (intField h "contrib403b") + inc (fun k => k == IncomeKind.wages)
+  let profits : Int := isum (hh.adults.map (fun a => pos a.selfEmployment)) + pos (inc (fun k => k == IncomeKind.selfEmployment || k == IncomeKind.services))
+  let gains : Int := pos hh.capitalGains
+  let rents : Int := pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
+  let intDiv : Int := pos (hh.interest + inc (fun k => k == IncomeKind.interest)) + pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
+  let pensions : Int := isum (hh.adults.map (·.pension)) + pos (intField h "retirementIncome") + pos (inc (fun k => k == IncomeKind.pension))
+  let gross0 : Int := pos wages + profits + gains + rents + intDiv + pos pensions
+  -- 54A:6-10 b. (1), (2): pension exclusion at 62 or over (or disabled), by gross income
+  let elig : Int := isum ((filers.filter (fun a => a.age ≥ 62 || boolField h "disabled")).map (fun a => pos a.pension))
+    + (if filers.any (fun a => a.age ≥ 62) then pos (intField h "retirementIncome") else 0)
+  let pensionExcl : Int :=
+    if gross0 ≤ 100000 then min elig (if married then 100000 else if mfs then 50000 else 75000)
+    else if gross0 ≤ 125000 then divR .down (elig * (if married then 5000 else if mfs then 2500 else 3750)) 10000
+    else if gross0 ≤ 150000 then divR .down (elig * (if married then 2500 else if mfs then 1250 else 1875)) 10000
+    else 0
+  let gross := gross0 - pensionExcl
+  -- 54A:2-4: no tax at or below $10,000 (single, separate) or $20,000 (joint, head of household)
+  let exempt : Bool := gross ≤ (if joint then 20000 else 10000)
+  -- 54A:3-1 (a), (b)
+  let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
+  let nBlind : Int := (if boolField h "blind" || boolField h "disabled" then 1 else 0) + (if married && boolField h "spouseBlind" then 1 else 0)
+  let exemptions : Int := 1000 + (if married then 1000 else 0) + 1500 * hh.children.length + 1000 * nSen + 1000 * nBlind
+    + (if boolField h "veteran" then 6000 else 0)
+  let medical : Int := pos (pos (intField h "medicalExpenses") - divR .down (gross * 2) 100)
+  let ptPaid : Int := pos (intField h "propertyTaxPaid")
+  let tiNoPt := pos (gross - exemptions - medical)
+  let tiPt := pos (tiNoPt - min ptPaid 15000)
+  let taxNoPt := if exempt then 0 else njTax joint tiNoPt
+  let taxPt := if exempt then 0 else njTax joint tiPt
+  -- 54A:3A-20 a.: the $50 credit may be taken instead of the deduction
+  let useCredit : Bool := ptPaid > 0 && taxNoPt - taxPt < 50
+  let ti := if ptPaid > 0 && !useCredit then tiPt else tiNoPt
+  let tax := if useCredit then taxNoPt else taxPt
+  let ptCredit : Int := if useCredit then (if mfs then 25 else 50) else 0
+  -- 54A:4-1 (b)
+  let osInc := min (pos (intField h "otherStateIncome" gross)) (pos gross)
+  let osCr : Int := if gross ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (tax * osInc) gross)
+  -- 54A:4-17
+  let nQual : Nat := (hh.children.filter (fun c => c.age < 13)).length
+  let earns : List Int := filers.map (fun a => pos (a.wages + a.selfEmployment))
+  let lowEarn : Int := earns.foldl min (earns.headD 0)
+  let fedCare := fedCareCredit y married (gross0 - pos (intField h "contrib403b")) (intField h "childCareExpenses") nQual lowEarn
+  let careShare : Int := if ti ≤ 30000 then 50 else if ti ≤ 60000 then 40 else if ti ≤ 90000 then 30
+    else if ti ≤ 120000 then 20 else if ti ≤ 150000 then 10 else 0
+  let careCr : Int := if mfs then 0 else divR .down (fedCare * careShare) 100
+  [charge .pit "New Jersey gross income tax" gross (fun _ => ti) (fun _ => tax)
+    (credit := min tax osCr + ptCredit + careCr) (refundable := true) (level := .state)
+    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only). Not modelled: EITC (54A:4-7), child tax credit (54A:4-15.1), college deductions and exemptions added after the 2021 text")]
+
+end UsGlobal.NjPit
