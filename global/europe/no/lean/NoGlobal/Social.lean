@@ -214,16 +214,16 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let rawAdult := adults[idx]?.getD Lean.Json.null
     let inbound := inboundPostingApplies g.year rawAdult
     let ep := assessEmployerPension g.year rawAdult
-    let unresolvedEp := match ep with | some a => a.outcome == .unresolved | none => false
+    let unresolvedEp := match ep with | some a => a.outcome == EmployerPensionExcessOutcome.unresolved | none => false
     let excessWages := match ep with
-      | some a => if a.outcome == .paidOrAvailable then a.excess else 0
+      | some a => if a.outcome == EmployerPensionExcessOutcome.paidOrAvailable then a.excess else 0
       | none => 0
     let wages := pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages rawAdult) + excessWages
     let refund := qualifyingPayRefund g.year rawAdult wages
     let childcare := privateChildcarePay g.year rawAdult wages
     let pension := if declared || inbound then
       match ep with
-      | some a => if a.outcome == .unresolved then 0 else pos a.qualifying
+      | some a => if a.outcome == EmployerPensionExcessOutcome.unresolved then 0 else pos a.qualifying
       | none => pos (intField rawAdult "employerPensionContribution")
       else 0
     let annual := charitableEmployeeAnnualPay rawAdult

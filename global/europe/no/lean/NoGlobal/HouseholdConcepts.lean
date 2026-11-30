@@ -460,7 +460,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Norway (skatteloven, lov 26. mars 1999 nr. 14; folketrygdloven; lovdata.no) -/
 
-def rules25 : List Rule := [
+private def rulesFor (year : Nat) : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Fordel ved opsjoner og aksjer i arbeidsforhold",
     statute := "skatteloven § 5-14 (1) (fordel ved innløsning av opsjon er arbeidsinntekt), § 5-14 (2) (opsjoner i selskap i oppstarts- og vekstfasen: skattlegges ikke ved innløsning)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then 0 else x, acts := [.add "wages" .income] },
@@ -471,8 +471,11 @@ def rules25 : List Rule := [
     statute := "skatteloven § 5-10 (fordel vunnet ved arbeid, herunder sluttvederlag), § 12-2 a; folketrygdloven § 23-2 (arbeidsgiveravgift)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .income] },
   { key := "employerPensionContribution", who := .adult, name := "Arbeidsgiveravgift på tilskudd til pensjonsordning",
-    statute := "Folketrygdloven § 23-2 fjerde ledd; FOR-2024-12-13-3204 § 3 (1) og FOR-2025-12-18-2748 § 3 (1) (sone I, 14,1 pst.)",
-    taxable := fun a _ => num a "employerPensionContribution",
+    statute := "Folketrygdloven § 23-2 fjerde ledd; Tjenestepensjonsloven § 4-7 (1); FOR-2024-12-13-3204 § 3 (1) og FOR-2025-12-18-2748 § 3 (1) (sone I, 14,1 pst.)",
+    taxable := fun a _ =>
+      match NoGlobal.Social.assessEmployerPension year a with
+      | some ep => if ep.outcome == NoGlobal.Social.EmployerPensionExcessOutcome.unresolved then 0 else ep.qualifying
+      | none => num a "employerPensionContribution",
     applies := fun g => !NoGlobal.Social.hasDeclaredEmployerScope g,
     appliesTo := fun g adult => !NoGlobal.Social.inboundPostingApplies g.year adult,
     acts := [.levy .sscEmployer .employer .social "Arbeidsgiveravgift på tilskudd til pensjonsordning" 1410] },
@@ -501,7 +504,9 @@ def rules25 : List Rule := [
     statute := "skatteloven § 10-21 (2)-(4) (dividends on qualifying shares in the account are exempt when received; interest cannot accrue in the account; withdrawals above contributions are taxable)",
     taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "dividends")), acts := [.add "dividends" .income] } ]
 
-def rules26 : List Rule := rules25
+def rules25 : List Rule := rulesFor 2025
+
+def rules26 : List Rule := rulesFor 2026
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Inngangsverdi ved arv og gave (kontinuitet)",
@@ -527,59 +532,105 @@ private def privatePensionDeposit (minimumG : Int) (adult : Json) (index : Nat) 
     some (Json.mkObj [("adult", toJson (index + 1)), ("pensionableWages", toJson wages),
       ("grossDeposit", Json.num ⟨wages * 2, 2⟩)])
 
-private def employerPensionContributionStatus (minimumG : Int) (adult : Json) (index : Nat) : Option (Json × Bool) := do
-  let contribution ← (adult.getObjValAs? Int "employerPensionContribution").toOption
-  if contribution <= 0 then none else
-    let wages := num adult "wages"
-    let verifiedOrdinary := flag adult "noVerifiedOrdinaryCurrentHybridSaving" &&
-      (adult.getObjValAs? Int "wages").toOption == some wages
-    let fields := [("adult", toJson (index + 1)), ("reportedContribution", toJson contribution),
-      ("statute", toJson "Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1) og (2)")]
-    if wages == 0 then
-      let verified := verifiedOrdinary || flag adult "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
-      let status := if verified then "incompatibleWithZeroPensionableSalary" else "eligibilityNotEstablished"
-      let ceiling := if verified then [("pensionableWages", toJson wages),
-        ("ordinaryAnnualContributionCeiling", toJson (0 : Int))] else [] -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
-      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson status)] ++ ceiling), verified)
-    else if verifiedOrdinary && minimumG > 0 && wages > 0 && 10 * wages <= 71 * minimumG then
-      let exceeds := 100 * contribution > 7 * wages -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
-      let status := if exceeds then "exceedsOrdinaryAnnualContributionLimit" else "withinOrdinaryAnnualContributionLimit"
-      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson status),
-        ("pensionableWages", toJson wages), ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * wages, 2⟩)]), exceeds)
-    else none
+private def employerPensionContributionStatus (year : Nat) (adult : Json) (index : Nat) : Option (Json × Bool) := do
+  let ep ← NoGlobal.Social.assessEmployerPension year adult
+  let fields := [("adult", toJson (index + 1)), ("reportedContribution", toJson ep.reported),
+    ("statute", toJson "Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1) og (2)")]
+  if ep.wages == 0 then
+    if !ep.verified then
+      some (Json.mkObj (fields ++ [("ordinaryHybridPlanStatus", toJson "eligibilityNotEstablished")]), false)
+    else
+      -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
+      let (status, unresolved) := match ep.outcome with
+        | .paidOrAvailable => ("excessTaxedAsEmploymentIncome", false)
+        | .rejectedOrReturned => ("excessRejectedOrReturnedToSponsor", false)
+        | _ => ("incompatibleWithZeroPensionableSalary", true)
+      some (Json.mkObj (fields ++ [
+        ("ordinaryHybridPlanStatus", toJson status),
+        ("pensionableWages", toJson ep.wages),
+        ("ordinaryAnnualContributionCeiling", toJson (0 : Int)),
+        ("qualifyingEmployerPensionContribution", toJson ep.qualifying),
+        ("excessContributionAboveCeiling", toJson ep.excess)]), unresolved)
+  else if ep.verified then
+    -- Tjenestepensjonsloven § 4-7 (1): «7 prosent av medlemmets samlede lønn».
+    let (status, unresolved) := match ep.outcome with
+      | .none => ("withinOrdinaryAnnualContributionLimit", false)
+      | .paidOrAvailable => ("excessTaxedAsEmploymentIncome", false)
+      | .rejectedOrReturned => ("excessRejectedOrReturnedToSponsor", false)
+      | .unresolved => ("exceedsOrdinaryAnnualContributionLimit", true)
+    let extra := if ep.exceeds then [
+        ("qualifyingEmployerPensionContribution", toJson ep.qualifying),
+        ("excessContributionAboveCeiling", toJson ep.excess)]
+      else []
+    some (Json.mkObj (fields ++ [
+      ("ordinaryHybridPlanStatus", toJson status),
+      ("pensionableWages", toJson ep.wages),
+      ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * ep.wages, 2⟩)] ++ extra), unresolved)
+  else none
 
-private def employerPensionStatuses (minimumG : Int) (c : Canon) : List (Json × Bool) :=
+private def employerPensionStatuses (year : Nat) (c : Canon) : List (Json × Bool) :=
   (arr c.raw "adults").zipIdx.filterMap fun (adult, index) =>
-    employerPensionContributionStatus minimumG adult index
+    employerPensionContributionStatus year adult index
+
+/-- Skatteloven §§ 5-10 a, 14-3 (1): where an employer pension contribution above the
+statutory ceiling under Tjenestepensjonsloven § 4-7 (1) is paid or made available to the
+employee, the excess forms taxable employment income in the year of receipt/availability. -/
+private def addPaidExcessWages (year : Nat) (c : Canon) : Canon :=
+  let rawAdults := arr c.raw "adults"
+  let deltas := rawAdults.map fun rawAdult =>
+    match NoGlobal.Social.assessEmployerPension year rawAdult with
+    | some ep => if ep.outcome == NoGlobal.Social.EmployerPensionExcessOutcome.paidOrAvailable && ep.excess > 0 then ep.excess else 0
+    | none => 0
+  if deltas.all (· == 0) then c else
+    let adults' := c.adults.zipIdx.map fun (a, i) =>
+      let d := deltas[i]?.getD 0
+      if d == 0 then a else { a with wages := a.wages + d }
+    let rawAdults' := rawAdults.zipIdx.map fun (ra, i) =>
+      let d := deltas[i]?.getD 0
+      if d == 0 then ra else addI ra "wages" d
+    let raw' := if has c.raw "adults" then c.raw.setObjVal! "adults" (Json.arr rawAdults'.toArray) else c.raw
+    { c with adults := adults', raw := raw' }
 
 private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
-  let minimumG : Int := if m.year == "2025" then 124028 else if m.year == "2026" then 130160 else 0
+  let yearNat : Nat := m.year.toNat?.getD 2025
+  let minimumG : Int := if yearNat == 2025 then 124028 else if yearNat == 2026 then 130160 else 0
   { m with
     unsupported := fun args g =>
       m.unsupported args g ++
-        (if !g.companyOnly && (employerPensionStatuses minimumG (m.route g)).any Prod.snd then
-          ["Personal tax and employee contributions are partial: treatment of reported employer pension funding is unresolved (Tjenestepensjonsloven § 4-7 (1); skatteloven §§ 5-10 a, 14-3 (1))."]
+        (if !g.companyOnly && (employerPensionStatuses yearNat (m.route g)).any Prod.snd then
+          ["Personal tax, employee contributions, and employer contributions are unresolved: disposition of reported employer pension contribution exceeding the statutory ceiling is not established (Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1); skatteloven §§ 5-10 a, 14-3 (1); folketrygdloven § 23-2 (1), (4))."]
          else []),
+    pitCharges := fun pj =>
+      if (pj.getObjValAs? String "status").toOption == some "incompleteAssessment" then []
+      else m.pitCharges pj,
     pit := fun args c =>
-      let line := m.pit args c
       let indexedAdults := (arr c.raw "adults").zipIdx
       let deposits := indexedAdults.filterMap fun (adult, index) =>
         privatePensionDeposit minimumG adult index
-      let statuses := employerPensionStatuses minimumG c
-      if deposits.isEmpty && statuses.isEmpty then line else
-        match line.getObjVal? "detail" with
-        | .ok (.obj detail) =>
-          let fields := Json.obj detail
-          let fields := if deposits.isEmpty then fields else
-            fields.setObjVal! "noPrivateEmployerPensionDeposits" (Json.arr deposits.toArray)
-          let fields := if statuses.isEmpty then fields else
-            fields.setObjVal! "noEmployerPensionContributionStatus" (Json.arr (statuses.map Prod.fst).toArray)
-          let fields := if statuses.any Prod.snd then
-            -- Tjenestepensjonsloven § 4-7 (1) og skatteloven §§ 5-10 a, 14-3 (1): grensen fastslår ikke mottatt lønn.
-            fields.setObjVal! "noPersonalAssessmentStatus" (toJson "incompleteEmployerPensionContributionTreatment")
-            else fields
-          line.setObjVal! "detail" fields
-        | _ => line }
+      let statuses := employerPensionStatuses yearNat c
+      if statuses.any Prod.snd then
+        -- Tjenestepensjonsloven § 4-7 (1) og skatteloven §§ 5-10 a, 14-3 (1): overskytende beløp kan ikke
+        -- behandles verken som skattefritt pensjonstilskudd eller som fastslått lønn uten opplysning om disposisjon.
+        let detailFields : List (String × Json) :=
+          (if deposits.isEmpty then [] else [("noPrivateEmployerPensionDeposits", Json.arr deposits.toArray)]) ++
+          [("noEmployerPensionContributionStatus", Json.arr (statuses.map Prod.fst).toArray),
+           ("noPersonalAssessmentStatus", toJson "incompleteEmployerPensionContributionTreatment")]
+        Json.mkObj [
+          ("id", toJson c.id),
+          ("status", toJson "incompleteAssessment"),
+          ("detail", Json.mkObj detailFields)]
+      else
+        let line := m.pit args (addPaidExcessWages yearNat c)
+        if deposits.isEmpty && statuses.isEmpty then line else
+          match line.getObjVal? "detail" with
+          | .ok (.obj detail) =>
+            let fields := Json.obj detail
+            let fields := if deposits.isEmpty then fields else
+              fields.setObjVal! "noPrivateEmployerPensionDeposits" (Json.arr deposits.toArray)
+            let fields := if statuses.isEmpty then fields else
+              fields.setObjVal! "noEmployerPensionContributionStatus" (Json.arr (statuses.map Prod.fst).toArray)
+            line.setObjVal! "detail" fields
+          | _ => line }
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapDated rules25 rules26 disp25 disp26 d
