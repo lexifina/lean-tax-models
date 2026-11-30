@@ -313,11 +313,44 @@ def fedDistOk (g : CanonGlobal) : Bool :=
     - (if pre g 1997 then 0 else min (pos c.dividendsPaid) (pos (ci g "fastPayPreferredDividends")))
   cb g "distributionTestMet" true && 10 * dpd ≥ 9 * ti
 
-/-- Cal. R&TC §§ 23101 (a)-(b), 23151 (a): California franchise tax applies to a corporation doing business in California
-(stated California region or positive California sales, throwback, property, payroll, water's-edge, or PTET election). -/
+/-- Cal. R&TC § 23101 (b) (2)-(4), (c) (1): factor-presence amounts as revised annually by the Franchise Tax Board
+("exceed the lesser of five hundred thousand dollars ($500,000) or 25 percent ..."; "fifty thousand dollars ($50,000)";
+"The Franchise Tax Board shall annually revise the amounts"). Source: FTB "Doing business in California" table
+(ftb.ca.gov/file/business/doing-business-in-california.html, updated 11/07/2025) and FTB 2025 Form 100 booklet
+("exceed the lesser of $757,070 or 25 percent of the taxpayer's total sales"). Returns (sales, property, payroll).
+2026: the FTB had not published the revised amounts when read; the 2025 amounts are carried (logged as unread for 2026). -/
+def caFactorPresence (y : Nat) : Int × Int × Int :=
+  if y ≥ 2025 then (757070, 75707, 75707)
+  else if y == 2024 then (735019, 73502, 73502)
+  else if y == 2023 then (711538, 71154, 71154)
+  else if y == 2022 then (690144, 69015, 69015)
+  else if y == 2021 then (637252, 63726, 63726)
+  else if y == 2020 then (610395, 61040, 61040)
+  else if y == 2019 then (601967, 60197, 60197)
+  else if y == 2018 then (583867, 58387, 58387)
+  else if y == 2017 then (561951, 56195, 56195)
+  else if y == 2016 then (547711, 54771, 54771)
+  else if y == 2015 then (536446, 53644, 53644)
+  else (529562, 52956, 52956)
+
+/-- § 23101 (b) (2)-(4): "exceed the lesser of [amount] or 25 percent of the taxpayer's total [sales/property/
+compensation]"; without a stated total only the amount applies. -/
+def caFactorExceeds (inCa total amount : Int) : Bool :=
+  let lim := if total > 0 then min amount (total / 4) else amount
+  inCa > 0 && inCa > lim
+
+/-- Cal. R&TC §§ 23101 (a)-(b), 23151 (a): California franchise tax applies to a corporation doing business in California.
+Conditions: (a) "actively engaging in any transaction for the purpose of financial gain or profit" in California: input
+flag `caActivelyEngaged`; (b) (1) organized or commercially domiciled in California: stated California region;
+(b) (2) sales (California sales plus sales thrown back), (b) (3) real and tangible property, (b) (4) compensation, each
+over the year's amount or 25 % of the total: modelled; a water's-edge or PTET election presupposes a California return. -/
 def hasCaNexus (g : CanonGlobal) : Bool :=
+  let (sA, pA, wA) := caFactorPresence g.year
   Corporate.inCalifornia g.company
-    || pos (ci g "salesCalifornia") + pos (ci g "salesThrowback") + pos (ci g "propertyCalifornia") + pos (ci g "payrollCalifornia") > 0
+    || cb g "caActivelyEngaged"
+    || caFactorExceeds (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")) (pos (ci g "salesEverywhere")) sA
+    || caFactorExceeds (pos (ci g "propertyCalifornia")) (pos (ci g "propertyEverywhere")) pA
+    || caFactorExceeds (pos (ci g "payrollCalifornia")) (pos (ci g "payrollEverywhere")) wA
     || cb g "watersEdgeElection" || cb g "ptetElected"
 
 /-- R&TC §§ 25120, 25128 (a), (b), 25128.7, 25135, 25110: the California share of the business income: single sales
