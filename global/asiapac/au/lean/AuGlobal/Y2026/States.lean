@@ -1,0 +1,265 @@
+import AuGlobal.Y2026.Duty
+
+/-!
+# Australia 2026: the state of the land, vehicle or employer (opusB, 30 Nov 2026)
+
+The model's state taxes are those of New South Wales: transfer duty (Duties Act 1997 (NSW)), land tax (Land Tax Act 1956
+(NSW)), motor vehicle registration duty and payroll tax (Payroll Tax Act 2007 (NSW)). A State taxes land in that State,
+vehicles registered there and wages paid there; NSW's Acts reach only NSW. Before this file a line that put a purchase,
+an asset or the household in another State (`region: "QLD"`) got the NSW figure.
+
+For an item in another State or Territory this family removes each charge that names NSW and
+- adds that State's own transfer duty on a home, real estate or land purchase, for QLD, VIC, WA, SA, TAS and NT, from
+  the statute as in force for 2025-26 and 2026-27 (read 30 Nov 2026):
+  * QLD Duties Act 2001 (current as at 22 Oct 2026, legislation.qld.gov.au act-2001-071): Sch. 3 general rate; s. 91 home
+    concession ($1 per $100 or part to $350,000; above, $3,500 + Sch. 3 duty less Sch. 3 duty on $350,000); s. 92 + Sch. 4A
+    first home other than a new home; s. 92A first new home and s. 92B first-home vacant land (duty less duty on the land:
+    nil for a purchase of the home or land alone);
+  * VIC Duties Act 2000 (authorised version 141, 2026): s. 28 general rate; s. 57J PPR concession to $550,000; s. 57JA
+    first home buyer exemption to $600,000 and concession B x (A - 600 000) / 150 000 to $750,000; nearest dollar, 50 c down;
+  * WA Duties Act 2008 (version in force 20 June 2025): Sch. 2 Div. 1 general rate; Div. 2 s. 147 residential concession
+    to $200,000 and s. 143 first home owners (metropolitan/Peel: nil to $500,000, $13.63 per $100 to $700,000; elsewhere
+    nil to $500,000, $11.89 per $100 to $750,000; vacant land nil to $350,000, $15.39 per $100 to $450,000);
+  * SA Stamp Duties Act 1923 (version 15.9.2026) Sch. 2 cl. 3 (1)(b); s. 71DD (2)(b) new home or land for a home, contract
+    on or after 6 June 2024: no duty;
+  * TAS Duties Act 2001 s. 29 general rate; s. 57G first home buyer exemption for an established home to $750,000 in the
+    eligible period 18 February 2024 to 30 June 2026 (s. 57A);
+  * NT Stamp Duty Act 1978 Sch. 1 cl. 1 (2): D = 0.06571441 V^2 + 15 V (V = value / 1 000) to $525,000, then 4.95 %,
+    5.75 % from $3,000,000 and 5.95 % from $5,000,000;
+- and lists as not modelled the ACT's transfer duty (its rates are set by determination, not read), and every other
+  State's land tax, vehicle duty, payroll tax and foreign-purchaser surcharges (no figure, never NSW's).
+
+`home` is read as the purchaser's home (principal place of residence: QLD s. 91, VIC s. 57I, WA s. 147), as the model
+reads it; `firstHome` as all purchasers being first home buyers; `newHome` (new key, purchase record) as a new home; WA
+`waOutsideMetro` (new key) for land outside the metropolitan and Peel regions.
+Input keys read: `purchases[].region|newHome|waOutsideMetro|date`, `assets[].region`, line/household `region` or `state`,
+`company.region`. A line with no State other than NSW changes nothing. Wired in the 2026 model only.
+-/
+
+namespace AuGlobal.Y2026.States
+open TaxKernel TaxKernel.Global Lean
+
+def codes : List String := ["NSW", "VIC", "QLD", "WA", "SA", "TAS", "ACT", "NT"]
+def names : List (String × String) :=
+  [("NEW SOUTH WALES", "NSW"), ("VICTORIA", "VIC"), ("QUEENSLAND", "QLD"), ("WESTERN AUSTRALIA", "WA"),
+   ("SOUTH AUSTRALIA", "SA"), ("TASMANIA", "TAS"), ("AUSTRALIAN CAPITAL TERRITORY", "ACT"),
+   ("NORTHERN TERRITORY", "NT"), ("AU-NSW", "NSW"), ("AU-VIC", "VIC"), ("AU-QLD", "QLD"), ("AU-WA", "WA"),
+   ("AU-SA", "SA"), ("AU-TAS", "TAS"), ("AU-ACT", "ACT"), ("AU-NT", "NT")]
+
+def codeOf (s : String) : String :=
+  let u := s.toUpper
+  if codes.contains u then u else (names.lookup u).getD ""
+
+/-- The State of the line (household or line `region`/`state`); "" when none is stated. -/
+def lineState (g : CanonGlobal) : String :=
+  let cands := [strField g.raw "region", strField g.household.raw "region", strField g.raw "state",
+    strField g.household.raw "state"]
+  ((cands.map codeOf).find? (· != "")).getD ""
+
+def itemState (g : CanonGlobal) (arr : String) (i : Nat) : String :=
+  let s := codeOf (strField ((arrField g.raw arr).getD i Json.null) "region")
+  if s != "" then s else lineState g
+
+def purState (g : CanonGlobal) (i : Nat) : String := itemState g "purchases" i
+def assetState (g : CanonGlobal) (i : Nat) : String := itemState g "assets" i
+def companyState (g : CanonGlobal) : String :=
+  let s := codeOf g.company.region
+  if s != "" then s else lineState g
+
+def other (s : String) : Bool := s != "" && s != "NSW"
+
+def contains (s pat : String) : Bool := (s.splitOn pat).length > 1
+
+/-- The number after `word` in an event ("purchase 2" → 2, "vehicle 1 (asset 3)" with "asset " → 3); 0 if none. -/
+def numAfter (ev word : String) : Nat :=
+  match ev.splitOn word with
+  | _ :: rest :: _ => (String.ofList (rest.toList.takeWhile Char.isDigit)).toNat?.getD 0
+  | _ => 0
+
+def landIdx (g : CanonGlobal) : List Nat :=
+  (List.range g.assets.length).filter fun i => (g.assets.getD i default).kind.isRealEstate
+
+/-- A NSW charge that the item's State does not owe. -/
+def outOfNsw (g : CanonGlobal) (c : Charge) : Bool :=
+  if !contains c.tax "NSW" then false
+  else if c.oecd == .transactions then
+    let n := numAfter c.event "purchase "
+    if n == 0 then other (lineState g) else other (purState g (n - 1))
+  else if contains c.event "(asset " then other (assetState g (numAfter c.event "(asset " - 1))
+  else if c.oecd == .propertyRecurrent then (landIdx g).any (fun i => other (assetState g i))
+  else if c.oecd == .payroll then other (companyState g)
+  else other (lineState g)
+
+/-! ## The States' transfer duty (whole dollars) -/
+
+/-- `base + rate × ceil((v − lower)/100)` with `rate` in cents per $100 "or part": brackets `(lower, base, cents)`. -/
+def per100 (bs : List (Int × Int × Int)) (v : Int) : Int :=
+  match (bs.filter fun (l, _, _) => l ≤ v).getLast? with
+  | none => 0
+  | some (l, b, r) => b + (r * ((v - l + 99) / 100) + 50) / 100
+
+/-- Half-down rounding of `n / d` to the nearest whole number (VIC s. 28 (1): "if that amount is an amount of dollars and
+fifty cents, to the nearest whole dollar below"). -/
+def roundHalfDown (n d : Int) : Int := (2 * n + d - 1) / (2 * d)
+
+-- QLD Duties Act 2001 Sch. 3
+def qldGeneral (v : Int) : Int :=
+  per100 [(0, 0, 0), (5000, 0, 150), (75000, 1050, 350), (540000, 17325, 450), (1000000, 38025, 575)] v
+-- s. 91 (3)/(5): home concession
+def qldHome (v : Int) : Int :=
+  if v ≤ 350000 then (v + 99) / 100 else 3500 + qldGeneral v - qldGeneral 350000
+-- Sch. 4A concession amount
+def qldSch4A (v : Int) : Int :=
+  if v < 710000 then 17350 else if v ≥ 800000 then 0 else 17350 - 1735 * (1 + (v - 710000) / 10000)
+def qldFirstHome (v : Int) : Int := pos (qldHome v - qldSch4A v)
+
+-- VIC Duties Act 2000 s. 28 (basis points of the value, then rounding)
+def vicGeneral (v : Int) : Int :=
+  -- in 1/10 000 of a dollar: the rate in basis points times the value
+  let u : Int :=
+    if v ≤ 25000 then v * 140
+    else if v ≤ 130000 then 3500000 + (v - 25000) * 240
+    else if v ≤ 960000 then 28700000 + (v - 130000) * 600
+    else if v ≤ 2000000 then v * 550
+    else 1100000000 + (v - 2000000) * 650
+  roundHalfDown u 10000
+-- s. 57J PPR concession (value up to $550,000)
+def vicPpr (v : Int) : Int :=
+  if v > 550000 then vicGeneral v else
+  let u : Int :=
+    if v ≤ 25000 then v * 140
+    else if v ≤ 130000 then 3500000 + (v - 25000) * 240
+    else if v ≤ 440000 then 28700000 + (v - 130000) * 500
+    else 183700000 + (v - 440000) * 600
+  roundHalfDown u 10000
+-- s. 57JA first home buyer (PPR)
+def vicFirstHome (v : Int) : Int :=
+  if v ≤ 600000 then 0 else if v ≤ 750000 then roundHalfDown (vicPpr v * (v - 600000)) 150000 else vicPpr v
+
+-- WA Duties Act 2008 Sch. 2 (dutiable value rounded down to the whole dollar)
+def waGeneral (v : Int) : Int :=
+  per100 [(0, 0, 190), (120000, 2280, 285), (150000, 3135, 380), (360000, 11115, 475), (725000, 28453, 515)] v
+def waResidential (v : Int) : Int :=
+  if v ≤ 200000 then per100 [(0, 0, 150), (120000, 1800, 404)] v else waGeneral v
+def waFirstHome (v : Int) (outside land : Bool) : Int :=
+  if land then (if v ≤ 350000 then 0 else if v ≤ 450000 then per100 [(350000, 0, 1539)] v else waGeneral v)
+  else if outside then (if v ≤ 500000 then 0 else if v ≤ 750000 then per100 [(500000, 0, 1189)] v else waGeneral v)
+  else (if v ≤ 500000 then 0 else if v ≤ 700000 then per100 [(500000, 0, 1363)] v else waGeneral v)
+
+-- SA Stamp Duties Act 1923 Sch. 2 cl. 3 (1)(b)
+def saGeneral (v : Int) : Int :=
+  per100 [(0, 0, 100), (12000, 120, 200), (30000, 480, 300), (50000, 1080, 350), (100000, 2830, 400),
+    (200000, 6830, 425), (250000, 8955, 475), (300000, 11330, 500), (500000, 21330, 550)] v
+
+-- TAS Duties Act 2001 s. 29 (1)
+def tasGeneral (v : Int) : Int :=
+  if v ≤ 0 then 0 else if v ≤ 3000 then 50 else
+  per100 [(3000, 50, 175), (25000, 435, 225), (75000, 1560, 350), (200000, 5935, 400), (375000, 12935, 425),
+    (725000, 27810, 450)] v
+
+-- NT Stamp Duty Act 1978 Sch. 1 cl. 1 (2), half up to the dollar
+def ntGeneral (v : Int) : Int :=
+  if v ≤ 0 then 0
+  else if v ≤ 525000 then (6571441 * v * v + 1500000000000 * v + 50000000000000) / 100000000000000
+  else if v < 3000000 then (v * 495 + 50) / 10000
+  else if v < 5000000 then (v * 575 + 50) / 10000
+  else (v * 595 + 50) / 10000
+
+def rawPur (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "purchases").getD i Json.null
+
+/-- Duty and statute for purchase `i` in State `s`; `none` when not modelled. -/
+def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (Int × String) :=
+  let v := p.price
+  let home := p.kind == .home
+  let land := p.kind == .land
+  let newHome := boolField (rawPur g i) "newHome"
+  let day := (AuGlobal.Property.purDay g i).getD (AuGlobal.Property.ordinaryDay g p)
+  if !(p.kind == .home || p.kind == .realEstate || p.kind == .land) then none else
+  match s with
+  | "QLD" =>
+    if home && p.firstHome && newHome then some (0, "Duties Act 2001 (Qld) s. 92A (3): first home, new home (duty less duty on the residential land: nil)")
+    else if land && p.firstHome then some (0, "Duties Act 2001 (Qld) s. 92B (3): first home, vacant land (duty less duty on the land: nil)")
+    else if home && p.firstHome then some (qldFirstHome v, "Duties Act 2001 (Qld) s. 92 (2) and Sch. 4A: s. 91 home duty less the first-home concession amount")
+    else if home then some (qldHome v, "Duties Act 2001 (Qld) s. 91 (3)/(5): home concession ($1 per $100 or part to $350,000; $3,500 + Sch. 3 duty less Sch. 3 duty on $350,000 above)")
+    else some (qldGeneral v, "Duties Act 2001 (Qld) s. 24 (2), Sch. 3 general rate")
+  | "VIC" =>
+    if home && p.firstHome then some (vicFirstHome v, "Duties Act 2000 (Vic) s. 57JA (1)-(3): first home buyer exemption to $600,000, concession to $750,000 (duty on the PPR transfer x (A - 600 000) / 150 000)")
+    else if home then some (vicPpr v, "Duties Act 2000 (Vic) s. 57J PPR concession to $550,000, s. 28 general rate above")
+    else some (vicGeneral v, "Duties Act 2000 (Vic) s. 28 (1) general rate")
+  | "WA" =>
+    let outside := boolField (rawPur g i) "waOutsideMetro"
+    if p.firstHome && (home || land) then some (waFirstHome v outside land, "Duties Act 2008 (WA) s. 143, Sch. 2 Div. 2 first home owner rate (version in force 20 June 2025); general rate (Sch. 2 Div. 1) above the cap")
+    else if home then some (waResidential v, "Duties Act 2008 (WA) s. 147, Sch. 2 Div. 2 residential concessional rate to $200,000; Sch. 2 Div. 1 general rate above")
+    else some (waGeneral v, "Duties Act 2008 (WA) Sch. 2 Div. 1 general rate")
+  | "SA" =>
+    if p.firstHome && newHome && (home || land) && day ≥ 20240606 then some (0, "Stamp Duties Act 1923 (SA) s. 71DD (2)(b): first home buyer, new home or land for a home, contract on or after 6 June 2024: no duty")
+    else some (saGeneral v, "Stamp Duties Act 1923 (SA) Sch. 2 cl. 3 (1)(b)")
+  | "TAS" =>
+    if home && p.firstHome && !newHome && v ≤ 750000 && 20240218 ≤ day && day ≤ 20260630 then
+      some (0, "Duties Act 2001 (Tas) s. 57G: first home buyer, established home to $750,000, eligible period 18.2.2024 to 30.6.2026 (s. 57A)")
+    else some (tasGeneral v, "Duties Act 2001 (Tas) s. 29 (1) general rate")
+  | "NT" => some (ntGeneral v, "Stamp Duty Act 1978 (NT) Sch. 1 cl. 1 (2)")
+  | _ => none
+
+def ownDuty (g : CanonGlobal) : List Charge :=
+  (List.range g.purchases.length).filterMap fun i =>
+    let p := g.purchases.getD i default
+    let s := purState g i
+    if !other s then none else
+    (stateDuty g i p s).map fun (d, st) =>
+      flatCharge .transactions s!"Transfer duty ({s})" d (event := s!"purchase {i + 1}") (level := .state)
+        (statute := st) (base := p.price)
+
+def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
+  out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
+      (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
+  ++ ownDuty g
+
+def family : Family :=
+  { name := "4100/4400/5200/3000 State other than NSW (opusB)", covers := [], run := charges }
+
+def unsupported (g : CanonGlobal) : List String :=
+  let purs := (List.range g.purchases.length).filterMap fun i =>
+    let p := g.purchases.getD i default
+    let s := purState g i
+    if !other s then none
+    else if (stateDuty g i p s).isNone && (p.kind == .home || p.kind == .realEstate || p.kind == .land) then
+      some s!"purchase {i + 1} ({s}): {s} transfer duty not modelled (ACT rates are set by determination, not read); NSW duty removed"
+    else if (stateDuty g i p s).isNone then some s!"purchase {i + 1} ({s}): duty on this kind of purchase in {s} not modelled; NSW duty removed"
+    else if p.nonResident then some s!"purchase {i + 1} ({s}): foreign-purchaser additional duty of {s} not modelled"
+    else none
+  let land := if (landIdx g).any (fun i => other (assetState g i)) then
+    ["land tax: land in a State other than NSW: that State's land tax not modelled; NSW land tax removed"] else []
+  let veh := if (List.range g.assets.length).any (fun i => (g.assets.getD i default).kind == .vehicle && other (assetState g i)) then
+    ["vehicle registration duty of a State other than NSW not modelled; NSW duty removed"] else []
+  let pay := if g.entity == .company && other (companyState g) then
+    [s!"payroll tax of {companyState g} not modelled; NSW payroll tax removed"] else []
+  purs ++ land ++ veh ++ pay
+
+/-! Guards: hand figures from the statutes -/
+-- QLD: $10,000 home 100 (s. 91 (3)); $600,000 home 3,500 + (17,325 + 4.5 x 600) - 10,675 = 12,850; general 600,000 = 20,025
+#guard qldHome 10000 == 100 && qldGeneral 350000 == 10675 && qldHome 600000 == 12850 && qldGeneral 600000 == 20025
+#guard qldGeneral 10000 == 75 && qldFirstHome 600000 == 0 && qldFirstHome 750000 == pos (qldHome 750000 - 8675)
+-- VIC: $500,000 PPR 18,370 + 6 % x 60,000 = 21,970; general 2,870 + 6 % x 370,000 = 25,070; FHB $700,000: 37,070 x 2/3 = 24,713
+#guard vicPpr 500000 == 21970 && vicGeneral 500000 == 25070 && vicGeneral 1000000 == 55000 && vicFirstHome 700000 == 24713
+-- WA: $500,000 general 11,115 + 4.75 x 1,400 = 17,765; FHO metro $600,000: 13.63 x 1,000 = 13,630
+#guard waGeneral 500000 == 17765 && waFirstHome 600000 false false == 13630 && waResidential 150000 == 3012
+-- SA: $500,000 21,330; $10,000 100
+#guard saGeneral 500000 == 21330 && saGeneral 10000 == 100
+-- TAS: $500 = 50; $500,000 12,935 + 4.25 x 1,250 = 18,247.50 → 18,248
+#guard tasGeneral 500 == 50 && tasGeneral 500000 == 18248
+-- NT: $500,000: V = 500: 0.06571441 x 250000 + 7500 = 23,928.60 → 23,929; $600,000 4.95 % = 29,700
+#guard ntGeneral 500000 == 23929 && ntGeneral 600000 == 29700
+
+private def lineOf (s : String) : CanonGlobal :=
+  match Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def qldLine : CanonGlobal := lineOf "{\"id\":\"a\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"a\",\"adults\":[{\"age\":45}]},\"purchases\":[{\"kind\":\"home\",\"price\":10000,\"region\":\"QLD\",\"date\":\"2025-09-15\"}]}"
+private def nswLine : CanonGlobal := lineOf "{\"id\":\"a\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"a\",\"adults\":[{\"age\":45}]},\"purchases\":[{\"kind\":\"home\",\"price\":10000,\"date\":\"2025-09-15\"}]}"
+private def prevNsw : List Charge := [flatCharge .transactions "Transfer duty (NSW)" 125 (event := "purchase 1") (level := .state)]
+#guard (charges [] qldLine prevNsw).map (·.due) == [-125, 100]
+#guard (charges [] nswLine prevNsw).isEmpty
+
+end AuGlobal.Y2026.States

@@ -3,6 +3,7 @@ import KzGlobal.Y2026.Capital
 import KzGlobal.Y2026.Consumption
 import KzGlobal.Y2026.Pit
 import KzGlobal.Y2026.Social
+import KzGlobal.Y2026.Subsoil
 
 /-!
 # Kazakhstan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -20,6 +21,7 @@ import KzGlobal.Y2026.Social
 | 5121 акцизы | changed: ст. 537 п. 6 spirits 2 805, wine 38, beer 99, filter cigarettes 18 051 per 1000 | `Y2026.Consumption` |
 | 1200 withholding | changed: ст. 682 п. 1 interest 10 %, dividends to >= 25 % holders 5 % to 230 000 МРП | `Y2026.Consumption` |
 | 2200 employer contributions | changed: ОПВР 3.5 % (Social Code art. 251), СО and ОСМС unchanged | `Y2026.Social` |
+| 1200, 5120, 5121, 5200 additions | opusA 30 Nov 2026: oil MET (ст. 778 п. 1 подп. 1)), excess profit tax (ст. 800-808), ст. 337 п. 2 подп. 13), PE net-income tax (ст. 689), bulk wine (ст. 537 п. 6 стр. 10-11), environmental fee (ст. 639-640), on their inputs only | `Y2026.Subsoil` |
 -/
 
 namespace KzGlobal.Y2026
@@ -38,7 +40,7 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 НДС, 5121 акцизы" => .replace Consumption.families
-  | "1200 corporate income tax and withholding" => .replace Consumption.corpFamilies
+  | "1200 corporate income tax and withholding" => .replace Subsoil.corpFamilies
   | "1100 capital income (final/schedular)" => .replace KzGlobal.Y2026.capitalFamilies26
   | "2200 employer social contributions" => .replace KzGlobal.Y2026.Social.families26
   | "3000 social tax" => .replace [KzGlobal.Y2026.Social.socTaxF26]
@@ -54,12 +56,13 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
+    extra := Subsoil.extra,
     absent := [{ oecd := .wealth, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
                { oecd := .estate, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
                { oecd := .transactions, why := "Taxes on property transfers: not levied in 2026: Налоговый кодекс РК (2025) ст. 22 п. 2 and ст. 201 п. 1 (taxes: CIT, PIT, VAT, excise, export rent tax, subsoil-user taxes, social, vehicle, land, property, gambling business). The state duty for notarising contracts alienating real estate or vehicles (Tax Code 2025 art. 667 (1) 1)-3), e.g. \"другим лицам – 7 МРП;\") and the registration fees (art. 615 (1): \"Ставки регистрационных сборов определяются в размере, кратном месячному расчетному показателю (далее по тексту настоящей главы – МРП)\") are fixed amounts in MRP per act, not set by the transaction value (one step at a value of 30 MRP): charges for a service, not taxes in the OECD sense (a fee is a tax only when clearly out of proportion to the service), so heading 4400 holds no tax (old.adilet.zan.kz text)" }],
     notes := ["Kazakhstan 2026: kernel 2.10.0 dated model; family statuses in KzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => Consumption.unsupported args g ++ KzGlobal.Y2026.Social.notes26 g }
+    unsupported := fun args g => Consumption.unsupported args g ++ KzGlobal.Y2026.Social.notes26 g ++ Subsoil.unsupported g }
 
 def model : GlobalModel := KzGlobal.model.forYear plan
 
