@@ -139,6 +139,9 @@ def pteEntityEval (g : CanonGlobal) : Except String (Option PteEntityResult) := 
     throw (String.intercalate "; " (v.issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
   if !(UsGlobal.CorpX.isS g || UsGlobal.CorpX.isPass g) then
     throw "passThroughTaxElection requires a qualifying partnership, LLC taxed as partnership, or S corporation (not a publicly traded partnership)"
+  -- Cal. R&TC § 19900 (b) (2025) / § 19910 (2026); FTB PTE guidance (updated 04/23/2026): a qualified entity
+  -- "does not include: Publicly traded partnerships", also where § 7704 (c) keeps it a partnership.
+  if UsGlobal.CorpX.cb g "publiclyTraded" then return none
   if intField js "taxYear" != Int.ofNat g.year then
     throw "passThroughTaxElection.taxYear must match the line's year"
   let jDate := strField js "june15PaymentDate"
