@@ -77,13 +77,21 @@ def feiTaxable (g : CanonGlobal) (a : Json) : Int :=
     if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)
   else if a.getObjValD "taxResident" == toJson false then f
   else pos (intField a "wagesForWorkAbroad") + pos (intField a "foreignEmploymentIncome") -- Income Tax Act s. 1, gross income
-/-- Route taxable foreign employment remuneration into the adult's ordinary-income base
-(`selfEmployment` in the 1.x model, so normal tax and taxable income include it without creating
-UIF salary charges; Income Tax Act s. 1, gross income, and s. 10 (1) (o) (ii)). -/
+/-- `terminationPayment` is an employer or associated-institution lump sum in respect of the end or change of
+employment, excluding retirement lump sums and s. 23(p) amounts. `zaSeveranceAlternativeEligible` declares that the
+facts satisfy s. 1(1) definition of severance benefit para. (b) or (c), including the applicable shareholding restriction. -/
+def zaSeveranceEligible (adult : Json) : Bool :=
+  decide (intField adult "age" ≥ 55) || boolField adult "zaSeveranceAlternativeEligible" -- s. 1 (1): "attained the age of 55 years"
+def ordinaryTerminationTaxable (adult : Json) : Int :=
+  if zaSeveranceEligible adult then 0 else pos (intField adult "terminationPayment") -- Income Tax Act s. 1 (1) gross income para. (d)
+/-- Route taxable foreign employment remuneration and nonqualifying termination remuneration into
+the adult's ordinary-income base (`selfEmployment` in the 1.x model, so normal tax and taxable
+income include them without creating UIF salary charges; Income Tax Act s. 1 (1) gross income
+para. (d), definition of severance benefit, and s. 10 (1) (o) (ii); Rates Act 19 of 2023 Schedule I para. 1). -/
 def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
   if g.companyOnly then c else
-  let adds := (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a))
+  let adds := (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a + ordinaryTerminationTaxable a))
   if adds.all (·.2 == 0) then c else
   adds.foldl (fun acc (i, d) => if d == 0 then acc else withSE acc i d) c
 def wageAdds (g : CanonGlobal) : List (Nat × Int) :=
