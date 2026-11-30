@@ -11,6 +11,30 @@ namespace UsGlobal.SalesParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.SalesEngine26
 
+def pAL : SalesParams :=
+  { state := "AL",
+    stateName := "Alabama",
+    goods := [{ good := "food", rateE8 := 2000000 }, { good := "nonAlcoholic", rateE8 := 2000000 }, { good := "beer", rateE8 := 4000000 }, { good := "wine", rateE8 := 4000000 }, { good := "spirits", rateE8 := 4000000 }, { good := "cigarettes", rateE8 := 4000000 }, { good := "tobaccoOther", rateE8 := 4000000 }, { good := "clothing", rateE8 := 4000000 }, { good := "medicines", rateE8 := 0 }, { good := "electricity", rateE8 := 4000000 }, { good := "gas", rateE8 := 4000000 }, { good := "heatingOil", rateE8 := 4000000 }, { good := "petrol", rateE8 := 0 }, { good := "diesel", rateE8 := 0 }, { good := "restaurants", rateE8 := 4000000 }, { good := "hotels", rateE8 := 4000000 }, { good := "communication", rateE8 := 6000000 }, { good := "books", rateE8 := 4000000 }, { good := "recreation", rateE8 := 4000000 }, { good := "other", rateE8 := 4000000 }],
+    localUniformE8 := 0,
+    salesCite := "Ala. Code §§ 40-23-2, 40-23-4, 40-23-4.1, 40-21-82, 40-21-121, 40-26-1",
+    vehE8 := 2000000,
+    vehMax := 0,
+    vehFlat := 0,
+    vehCite := "Ala. Code §§ 40-23-2(4), 40-23-61(c), 40-23-101",
+    vehAnnualE8 := 97500,
+    vehAnnualAge := [],
+    vehAnnualFlat := 23,
+    vehAnnualCite := "Ala. Code §§ 40-8-1(a) (15% Class IV), 40-8-3 (6.5 mills = 0.65%), 40-12-242(a)(1) ($13), 40-12-273(a) ($10)",
+    deedUnit := 500,
+    deedUnitRate := 500000,
+    deedPayer := "buyer",
+    deedCite := "Ala. Code § 40-22-1(c) ($0.50 per $500 or fraction thereof paid prior to offering for record)",
+    mortE8 := 150000,
+    mortCite := "Ala. Code § 40-22-2(1)a ($0.15 per $100 of initial indebtedness)",
+    deferKeys := [],
+    cites := "Ala. Code §§ 40-23-2, 40-23-61, 40-21-82, 40-21-121, 40-26-1; Ala. Code §§ 40-23-4, 40-23-4.1; Ala. Code §§ 40-23-2(1), 40-23-61(a); Ala. Act 2026-604; Ala. Code §§ 40-8-1, 40-12-242, 40-12-273, 40-22-1, 40-22-2, 40-23-4; Ala. Code §§ 40-8-1(a), 40-8-3; Ala. Code §§ 40-12-242, 40-12-273; Ala. Code §§ 40-22-1, 40-22-2; Ala. Code §§ 40-23-2, 40-23-4, 40-23-4.1, 40-21-82, 40-21-121, 40-26-1; Ala. Code §§ 40-23-2(4), 40-23-61(c), 40-23-101; Ala. Code §§ 40-8-1(a) (15% Class IV), 40-8-3 (6.5 mills = 0.65%), 40-12-242(a)(1) ($13), 40-12-273(a) ($10); Ala. Code § 40-22-1(c) ($0.50 per $500 or fraction thereof paid prior to offering for record); Ala. Code § 40-22-2(1)a ($0.15 per $100 of initial indebtedness)",
+    notModelled := ["county and municipal sales, use, lodgings, and motor-fuel taxes (administered via ONE SPOT or locally; USC-AL-b05bc60a, USC-AL-52724c1f, USC-AL-97371df9)", "Act 2026-604 temporary 2-month suspension of the 2% state grocery sales and use tax (May 1 – June 30, 2026); 2% rate applies Jan-Apr and July-Dec 2026", "hot or prepared non-alcoholic beverages taxed at 4% (only SNAP-eligible food/beverages for home consumption are 2%); food sold through vending machines taxed at 3% (§ 40-23-2(5))", "Utility Gross Receipts Tax (§ 40-21-82(a)) tiered monthly brackets above $40,000 (3% on $40,000-$60,000, 2% over $60,000) and 2.2% Utility License Tax (§ 40-21-53)", "5% state lodgings tax rate in the 16-county Alabama Mountain Lakes Area (§ 40-26-1; rest of state is 4%)", "dealer motor vehicle trade-in value deduction (§ 40-23-2(4)); heavy trucks/truck-tractors over 8,000 lbs and EV registration surcharges ($203 BEV / $103 PHEV under § 40-12-242(b)-(c)); local property-tax millages", "deed tax deduction for indebtedness on which § 40-22-2 mortgage tax was paid (§ 40-22-1(c)) and $100 fraction rounding on mortgage tax (§ 40-22-2(1)a)", "specific per-unit excise taxes (motor fuel $0.30/$0.31/gal, cigarettes $0.675/pack, alcoholic beverage markups/excises)"] }
+
 def pMN : SalesParams :=
   { state := "MN",
     stateName := "Minnesota",
@@ -49,6 +73,24 @@ def pMO : SalesParams :=
     cites := "RSMo 144.020; Mo. Const. art. IV, §§ 43(a), 47(a); RSMo 144.020; RSMo 144.014; RSMo 144.030.2(1), (18), (23); RSMo 144.070; RSMo 301.055; Mo. Const. art. X, § 26; RSMo 144.014, 144.020, 144.030; Mo. Const. art. IV, §§ 43(a), 47(a); RSMo 144.020.1(9), 144.070",
     notModelled := ["local sales taxes (county, city, district), including local reimposition on domestic utilities under RSMo 144.032", "vehicle trade-in and manufacturer rebate allowance under RSMo 144.025", "annual passenger vehicle registration fee under RSMo 301.055 (tiered by taxable horsepower $18-$51, not weight or value)", "local personal property tax on motor vehicles", "college textbooks exemption under RSMo 144.517", "no state real-estate transfer tax (prohibited by Mo. Const. art. X, § 26) or state mortgage recording tax (county recorder per-page fees under RSMo 59.310 only)"] }
 
+def pOH : SalesParams :=
+  { state := "OH",
+    stateName := "Ohio",
+    goods := [{ good := "food", rateE8 := 0 }, { good := "nonAlcoholic", rateE8 := 5750000 }, { good := "beer", rateE8 := 5750000 }, { good := "wine", rateE8 := 5750000 }, { good := "spirits", rateE8 := 5750000 }, { good := "cigarettes", rateE8 := 5750000 }, { good := "tobaccoOther", rateE8 := 5750000 }, { good := "clothing", rateE8 := 5750000 }, { good := "medicines", rateE8 := 0 }, { good := "electricity", rateE8 := 0 }, { good := "gas", rateE8 := 0 }, { good := "heatingOil", rateE8 := 5750000 }, { good := "petrol", rateE8 := 0 }, { good := "diesel", rateE8 := 0 }, { good := "restaurants", rateE8 := 5750000 }, { good := "hotels", rateE8 := 5750000 }, { good := "communication", rateE8 := 5750000 }, { good := "books", rateE8 := 5750000 }, { good := "recreation", rateE8 := 5750000 }, { good := "other", rateE8 := 5750000 }, { good := "newspapers", rateE8 := 0 }],
+    localUniformE8 := 0,
+    salesCite := "Ohio Rev. Code §§ 5739.01(B), (CCC), 5739.02(A)(1), (B)(2), (B)(4), (B)(6)-(7), (B)(18), 5741.02(A)(1)",
+    vehE8 := 5750000,
+    vehMax := 0,
+    vehFlat := 0,
+    vehCite := "Ohio Rev. Code §§ 5739.02(A)(1), 5739.02(B)(8), 5741.02(A)(1), 4505.06(B)",
+    vehAnnualE8 := 0,
+    vehAnnualAge := [],
+    vehAnnualFlat := 44,
+    vehAnnualCite := "Ohio Rev. Code §§ 4503.02, 4503.038(A), 4503.04(B), 4503.10(C)(1)(a), (D), 4503.102(G) ($20 base + $16 BMV fee eff. Jan 1, 2026 + $8 service fee)",
+    deferKeys := ["ohStateSalesTax"],
+    cites := "Ohio Rev. Code §§ 5739.02, 5741.02; Ohio Rev. Code § 5739.02(A)(1), (B)(2), (B)(4), (B)(6)-(8), (B)(18); Ohio Rev. Code § 5739.01(B), (H), (CCC); Ohio Rev. Code § 5741.02(A)(1); Ohio Rev. Code § 4505.06(B); Ohio Rev. Code §§ 4503.02, 4503.04(B); Ohio Rev. Code § 4503.10(C)(1)(a), (D); Ohio Rev. Code §§ 4503.038(A), 4503.102(G); Ohio Rev. Code §§ 319.54(G)(3), 322.02(A); Ohio Rev. Code §§ 5739.01(B), (CCC), 5739.02(A)(1), (B)(2), (B)(4), (B)(6)-(7), (B)(18), 5741.02(A)(1); Ohio Rev. Code §§ 5739.02(A)(1), 5739.02(B)(8), 5741.02(A)(1), 4505.06(B); Ohio Rev. Code §§ 4503.02, 4503.038(A), 4503.04(B), 4503.10(C)(1)(a), (D), 4503.102(G) ($20 base + $16 BMV fee eff. Jan 1, 2026 + $8 service fee)",
+    notModelled := ["county and transit authority permissive sales and use taxes (Ohio Rev. Code §§ 5739.021, 5739.023)", "nonAlcoholic excludes soft drinks from exempt food; unsweetened beverages, milk/milk substitutes, and >50% fruit/vegetable juices qualify as exempt food (Ohio Rev. Code § 5739.01(CCC))", "August sales tax holiday under Ohio Rev. Code §§ 5739.02(B)(55), (B)(64), 5739.41", "exemptions for feminine hygiene products, children's diapers/wipes, and car seats (Ohio Rev. Code § 5739.02(B)(48), (60)-(62)), and prescribed DME/mobility equipment (Ohio Rev. Code § 5739.02(B)(19))", "sales tax on motor fuel refunded for non-highway use (Ohio Rev. Code § 5739.02(B)(6)(a))", "new motor vehicle trade-in allowance when trading to a licensed new motor vehicle dealer (Ohio Rev. Code § 5739.01(H)(2)) and vehicle lease taxation", "fractional annual plate/sticker fees ($0.25 reflectorized plate + $0.25 county sticker under § 4503.10(C)(2)), additional annual EV/hybrid fees ($100 hybrid, $150 plug-in hybrid, $200 battery electric under § 4503.10(C)(3)), and permissive county/municipal motor vehicle license taxes (Ohio Rev. Code ch. 4504)", "no state real-estate transfer tax (county auditor fee § 319.54(G)(3) and permissive county transfer tax § 322.02 are county taxes) and no state mortgage recording tax"] }
+
 def pVT : SalesParams :=
   { state := "VT",
     stateName := "Vermont",
@@ -71,7 +113,7 @@ def pVT : SalesParams :=
     cites := "32 V.S.A. § 9771; 32 V.S.A. § 9741; 32 V.S.A. §§ 9701(31), (54), 9741(2), (13), (45); 32 V.S.A. §§ 9771, 9773; 32 V.S.A. §§ 9202, 9241; 32 V.S.A. § 8903(a)(1), (b)(1); 32 V.S.A. § 8903; 23 V.S.A. § 361; 3 V.S.A. § 2822; 32 V.S.A. §§ 9602, 9602a; 32 V.S.A. §§ 9603, 9604; 32 V.S.A. §§ 9771, 9741, 9241; 23 V.S.A. § 361; 3 V.S.A. § 2822 (VT DMV 1-yr ICE auto fee); 32 V.S.A. §§ 9602, 9602a, 9604",
     notModelled := ["1% municipal local option tax on sales, meals, alcohol, and rooms in adopting towns (not statewide) under 24 V.S.A. § 138; municipal meals/rooms taxes in Burlington, Rutland, St. Albans", "nonAlcoholic beverages that are not soft drinks (e.g., milk, >50% fruit/vegetable juice, water without sweeteners) are exempt food under 32 V.S.A. § 9741(13)", "alcoholic beverages served for immediate consumption are taxed at 10% under the Meals and Rooms Tax (32 V.S.A. § 9241) rather than 6% sales tax (retail sealed containers are 6%)", "tobacco wholesale excise taxes (32 V.S.A. ch. 205) are separate from retail sales tax; cigarette-tobacco/rates page on 2026-11-30", "clothing accessories, protective equipment, and sports/recreational equipment are taxable at 6% under 32 V.S.A. § 9741(45)", "nonresidential electricity, gas, and fuel are taxable at 6% under 32 V.S.A. § 9771(2); Weatherization Fuel Assistance Tax (33 V.S.A. § 2503: $0.02/gal heating oil, 0.75% natural gas, 0.5% electricity) also applies", "motor fuel highway per-gallon assessments (23 V.S.A. ch. 28) are excluded", "3% short-term rental surcharge under 32 V.S.A. § 9241(c) on top of 9% rooms tax", "newspapers are exempt under 32 V.S.A. § 9741(15), whereas books are taxable", "PHEV ($135.50/yr) and BEV ($178.00/yr) annual registration infrastructure fees vs $91.00 ICE annual auto fee", "vehicle purchase tax $2,486 cap for trucks >= 10,100 lbs and other vehicles under 32 V.S.A. § 8903(a)(2); 9% short-term vehicle rental tax", "property transfer tax non-principal-residence rates (3.62% on year-round fit non-long-term rental; 1.47% on long-term rental/unfit) and $250,000 VHFA/CVTF/USDA threshold", "Land Gains Tax (32 V.S.A. ch. 236, USC-VT-16d903e2) on subdivided Vermont land held less than 6 years (legislature.vermont.gov reset connection)"] }
 
-def enabled : List (String × SalesParams) := [("MN", pMN), ("MO", pMO), ("VT", pVT)]
+def enabled : List (String × SalesParams) := [("AL", pAL), ("MN", pMN), ("MO", pMO), ("OH", pOH), ("VT", pVT)]
 
 def family : Family :=
   { name := "5112/5200/4400 state sales, vehicle and transfer taxes (SalesEngine26)", covers := [.salesTax, .useOfGoods, .transactions],

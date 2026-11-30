@@ -11,8 +11,36 @@ namespace UsGlobal.PropertyParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.PropertyEngine26
 
+def pGA : PropertyParams :=
+  { state := "GA",
+    stateName := "Georgia",
+    ratioRes := 4000,
+    ratioLand := 4000,
+    ratioCite := "O.C.G.A. § 48-5-7(a)",
+    hsAmount := 2000,
+    hsPctBp := 0,
+    hsMax := 0,
+    hsMin := 0,
+    hsCite := "O.C.G.A. § 48-5-44",
+    stateE8 := 0,
+    stateCite := "O.C.G.A. § 48-5-8",
+    deferKeys := [],
+    cites := "O.C.G.A. § 48-5-7(a); O.C.G.A. §§ 48-5-40, 48-5-44; O.C.G.A. § 48-5-44; O.C.G.A. § 48-5-8; GA DOR 2025 Annual Report; O.C.G.A. § 36-89-1 et seq.",
+    notModelled := ["average_effective_rate omitted: GA DOR publishes county and school average millage rates separately, not a statewide average effective rate on residential market value", "senior and disabled exemptions omitted: state 65+ $4,000 (O.C.G.A. § 48-5-47) and 62+ educational $10,000 (§ 48-5-52) are income-tested and/or school/county-only; veteran/peace-officer exemptions (§§ 48-5-48, 48-5-48.4) require veteran/surviving-spouse status", "HB 581 (2024) statewide floating homestead exemption (O.C.G.A. § 48-5-44.2) effective 2026 depends on base-year value, CPI-U, and local opt-out", "HB 439 (2026) one-time Property Tax Relief Grant ($18,000 assessed value reduction, O.C.G.A. § 36-89-1 et seq.) applies only to non-bond, non-TAD, pre-2004 district millage", "Special current-use / preferential agricultural (30%) and conservation-use assessment covenants (§ 48-5-7.1, § 48-5-7.4)", "Business personal property valuation and 45-day appeal window (USC-GA-c6852142, out of real-estate engine scope)"] }
 
-def enabled : List (String × PropertyParams) := []
+def pMA : PropertyParams :=
+  { state := "MA",
+    stateName := "Massachusetts",
+    ratioRes := 10000,
+    ratioLand := 10000,
+    ratioCite := "M.G.L. c. 59, § 38: full and fair cash valuation (100%)",
+    stateE8 := 0,
+    stateCite := "M.G.L. c. 59, §§ 2, 38: property tax is levied by cities and towns; no state levy",
+    deferKeys := [],
+    cites := "M.G.L. c. 59, § 38; M.G.L. c. 59, § 5C; M.G.L. c. 59, § 5; M.G.L. c. 59, § 2; MA DLS (/202); M.G.L. c. 59, § 38: full and fair cash valuation (100%); M.G.L. c. 59, §§ 2, 38: property tax is levied by cities and towns; no state levy",
+    notModelled := ["no official statewide average effective residential rate read (USC-MA-933022ac)", "homestead omitted: no unconditional statewide homestead exemption; M.G.L. c. 59, § 5C is local-option (up to 35% of average Class One residential assessed value, 10% taxable floor) (USC-MA-ed654716)", "senior and disabled exemptions omitted: M.G.L. c. 59, § 5 cls. 17/17C/17D, 22, 37/37A, 41/41B/41C/41C1/2 are means-tested (gross receipts and whole estate limits), fixed tax-amount abatements, veteran-status, and/or local-option (USC-MA-eade8825)", "Municipal classification split tax rates across Class 1-4 (M.G.L. c. 40, § 56; c. 59, §§ 2A, 38; USC-MA-de598303)", "Local tax on non-exempt business tangible personal property and unregistered vehicles (M.G.L. c. 59, §§ 2, 18; USC-MA-d474abda)", "Community Preservation Act optional local surcharge up to 3% of real estate tax (M.G.L. c. 44B, § 3; USC-MA-cb26485a)"] }
+
+def enabled : List (String × PropertyParams) := [("GA", pGA), ("MA", pMA)]
 
 def family : Family :=
   { name := "4100 state and local property tax on household real estate (PropertyEngine26)", covers := [.propertyRecurrent],

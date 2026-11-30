@@ -45,6 +45,14 @@ def pCA : PayrollParams :=
     cites := "Cal. UIC §§ 977(c), 982(b); Senate Bill 951; CA EDD DE 3395 (2026 row); Cal. UIC § 982(b); CA EDD DE 231Z; DOL Significant Provisions Jan 2026; Cal. UIC §§ 930, 977, 982(b); CA EDD 2026 Rates & Withholding / DE 3395; DOL Significant Provisions Jan 2026; Cal. UIC §§ 930, 976.6; CA EDD 2026 Rates & Withholding / DE 3395 / DE 231Z; Senate Bill 951 (removing wage limit from 2024); CA EDD 2026 Rates & Withholding / DE 3395",
     notModelled := ["experience-rated employer UI Schedule F+ (1.5%-6.2%, plus +2% SUTA dumping penalty under Cal. UIC § 977(c)): employer assigned rate is an input (stateUiRatePct); 3.4% new-employer rate used by default (Cal. UIC § 982(b))", "Employment Training Tax (ETT) exemption for employers with a negative June 30 UI reserve account balance or reimbursable financing (CA EDD DE 231Z)", "SDI voluntary plans and religious/ministerial or public-entity exclusions (handled when CA defer_keys are supplied to the existing California rules)"] }
 
+def pCO : PayrollParams :=
+  { state := "CO",
+    stateName := "Colorado",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 1530000, wageBase := 30600, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "C.R.S. §§ 8-70-103(6), 8-76-102.5 (cited via 7 CCR 1101-2 and DOL Significant Provisions Jan 2026: $30,600 wage base, 1.53% new-employer rate)" }],
+    deferKeys := [],
+    cites := "DOL Significant Provisions Jan 2026; 7 CCR 1101-2; 7 CCR 1107-1; C.R.S. § 8-13.3-507; C.R.S. § 8-13.3-507; C.R.S. §§ 8-70-103(6), 8-76-102.5 (cited via 7 CCR 1101-2 and DOL Significant Provisions Jan 2026: $30,600 wage base, 1.53% new-employer rate)",
+    notModelled := ["Colorado FAMLI paid family and medical leave premiums (C.R.S. § 8-13.3-507; 7 CCR 1107-1): omitted because the 2026 premium rate could not be verified from an official source (7 CCR 1107-1 eff. 01/01/2026 sets the 10+ employee rule and OASDI wage-cap structure without publishing the 2026 rate)", "employer UI experience-rated schedule and any separate UI support/solvency surcharge (C.R.S. § 8-76-102.5): experience-rated employer UI rate is an input via stateUiRatePct, and whether an additional statewide surcharge applies to new employers in 2026 could not be verified due on cdle.colorado.gov on advance.lexis.com"] }
+
 def pCT : PayrollParams :=
   { state := "CT",
     stateName := "Connecticut",
@@ -371,7 +379,7 @@ def pWV : PayrollParams :=
     cites := "US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate); W. Va. Code ch. 21A; US DOL ETA, Significant Provisions of State Unemployment Insurance Laws, effective January 2026 (Taxes: Wages Subject to Tax; New Employer Rate)",
     notModelled := ["experience-rated employer UI schedule: the employer's assigned rate is an input (stateUiRatePct)", "statute section not read: the wage base and the new-employer rate are the US DOL January 2026 table figures", "no employee UI contribution and no state disability / paid leave contribution in this state (none shown for 2026)"] }
 
-def enabled : List (String × PayrollParams) := [("AL", pAL), ("AR", pAR), ("AZ", pAZ), ("CA", pCA), ("CT", pCT), ("DE", pDE), ("FL", pFL), ("HI", pHI), ("IA", pIA), ("ID", pID), ("IN", pIN), ("KS", pKS), ("KY", pKY), ("MA", pMA), ("MD", pMD), ("ME", pME), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("NC", pNC), ("ND", pND), ("NE", pNE), ("NH", pNH), ("NJ", pNJ), ("NV", pNV), ("NY", pNY), ("OK", pOK), ("OR", pOR), ("PA", pPA), ("PR", pPR), ("RI", pRI), ("SC", pSC), ("SD", pSD), ("TN", pTN), ("TX", pTX), ("VA", pVA), ("VI", pVI), ("WA", pWA), ("WI", pWI), ("WV", pWV)]
+def enabled : List (String × PayrollParams) := [("AL", pAL), ("AR", pAR), ("AZ", pAZ), ("CA", pCA), ("CO", pCO), ("CT", pCT), ("DE", pDE), ("FL", pFL), ("HI", pHI), ("IA", pIA), ("ID", pID), ("IN", pIN), ("KS", pKS), ("KY", pKY), ("MA", pMA), ("MD", pMD), ("ME", pME), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("NC", pNC), ("ND", pND), ("NE", pNE), ("NH", pNH), ("NJ", pNJ), ("NV", pNV), ("NY", pNY), ("OK", pOK), ("OR", pOR), ("PA", pPA), ("PR", pPR), ("RI", pRI), ("SC", pSC), ("SD", pSD), ("TN", pTN), ("TX", pTX), ("VA", pVA), ("VI", pVI), ("WA", pWA), ("WI", pWI), ("WV", pWV)]
 
 def family : Family :=
   { name := "2100/2200 state payroll contributions (PayrollEngine26)", covers := [.sscEmployee, .sscEmployer, .payroll],
