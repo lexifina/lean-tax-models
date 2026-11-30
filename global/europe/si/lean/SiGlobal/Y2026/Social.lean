@@ -53,7 +53,7 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["the minimum contribution base (60 % of the average wage) not applied"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["employer minimum base defaults to full-time 12-month pay (prorate with siEmploymentShare, disable with siEmployeeMinimumAnnual=false); employee parental/unemployment shortfall is not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 -- the changed value: 1,00 % in 2026, 0,50 % (half the year) in the 2025 definition

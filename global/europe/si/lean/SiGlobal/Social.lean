@@ -55,22 +55,22 @@ Official FURS monthly workbooks: "Povprečna mesečna bruto plača za leto 2023
 (PP): 2.220,95 EUR"; "... za leto 2024 ... 2.394,92 EUR";
 "... za leto 2025 ... 2.536,03 EUR". Values are cents below.
 URLs, periods and hashes: jobs/ownsi/employer_minimum_sources.json.
-siEmploymentShare supplies actual insured hours as percent of full time.
-For this annual ordinary-employment profile, explicit insured share uses
-twelve evenly paid periods unless siEmployeeMinimumAnnual is false;
-siEmployeeMinimumAnnual=false selects a different period/insurance profile.
-Without explicit insured share no minimum is inferred.
+siEmploymentShare supplies actual insured hours as percent of full time (0-100 %).
+For this annual ordinary-employment profile, twelve evenly paid periods are used
+with full-time (100 %) default when siEmploymentShare is omitted or negative;
+explicit 0-100 % prorates the floor, and siEmployeeMinimumAnnual=false disables it.
 -/
 def minimumProfile (r : Lean.Json) (y : Nat) : Bool :=
-  -- ZPIZ-2 čl. 144(4), FURS §5.2.1: minimum applies to declared insured hours.
-  boolField r "siEmployeeMinimumAnnual" true &&
-    intField r "siEmploymentShare" (-1) >= 0 && (y == 2025 || y == 2026)
+  -- ZPIZ-2 čl. 144(4), FURS §5.2.1: minimum applies to ordinary full-time employment (100 % default),
+  -- prorated when siEmploymentShare is given (0-100 %), or disabled when siEmployeeMinimumAnnual is false.
+  boolField r "siEmployeeMinimumAnnual" true && (y == 2025 || y == 2026)
 
 def employeeMinimumMonth (r : Lean.Json) (y month : Nat) : Int :=
   let pp : Int := if y == 2025 then (if month < 2 then 222095 else 239492)
                   else (if month < 2 then 239492 else 253603)
   let full := (pp * 60 + 50) / 100  -- čl. 144(4): "60 %"
-  let share := max 0 (min 100 (intField r "siEmploymentShare" 0))
+  let rawShare := intField r "siEmploymentShare" (-1)
+  let share := if rawShare < 0 then 100 else min 100 rawShare
   (full * share + 50) / 100
 
 def equalMonthlyPay (base : Int) (month : Nat) : Int :=
@@ -174,7 +174,7 @@ def notes : List String := ["SI 2200/3000: FURS brochure, 2025 (long-term care f
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["employer minimum base requires siEmployeeMinimumAnnual and siEmploymentShare; employee parental/unemployment shortfall is not modelled; long-term care taken as 1 % on half the year's pay (evenly paid)"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["employer minimum base defaults to full-time 12-month pay (prorate with siEmploymentShare, disable with siEmployeeMinimumAnnual=false); employee parental/unemployment shortfall is not modelled; long-term care taken as 1 % on half the year's pay (evenly paid)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 4425
