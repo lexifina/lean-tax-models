@@ -74,6 +74,19 @@ def r_01ad5350 (g : CanonGlobal) : List Charge :=
        (fun (x : Int) => ((x + 99) / 100) * rateCents / 100)
        (level := .state) (statute := s!"Fla. Stat. §§ 201.02(1)(a), 201.031(1); {g.year}")]
 
+-- snippet 05f35b92
+-- USC-WA-05f35b92 | RCW 82.38.030(1)-(9), (12)
+def r_05f35b92 (g : CanonGlobal) : List Charge :=
+  match input g "waMotorFuelExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateTenthsCent :=
+      if g.year == 2025 then (if boolField o "onOrAfterJul1" then 554 else 494)
+      else (if boolField o "onOrAfterJul1" then 565 else 554)
+    [charge .excise s!"Washington motor fuel excise tax" (pos (intField o "gasolineGallons")) id (fun x => x * rateTenthsCent / 1000)
+       (level := .state) (statute := s!"RCW 82.38.030(1)-(9), (12); {g.year}")]
+
 -- snippet 12c93a19
 -- USC-FL-12c93a19 | Fla. Stat. § 212.055(1),(12)
 def r_12c93a19 (g : CanonGlobal) : List Charge :=
@@ -87,6 +100,26 @@ def r_12c93a19 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Florida county discretionary sales surtax" (pos (intField o "taxableSales")) id (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"Fla. Stat. § 212.055(1),(12); {g.year}")]
 
+-- snippet 225b1abe
+-- USC-WA-225b1abe | RCW 84.55.010
+def r_225b1abe (g : CanonGlobal) : List Charge :=
+  match input g "waPropertyLevyLimit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Washington regular property levy growth limit" (pos (intField o "priorDistrictLevy")) id (fun x => x * 101 / 100 + pos (intField o "newConstructionLevy"))
+       (level := .local) (statute := s!"RCW 84.55.010; {g.year}")]
+
+-- snippet 26cb1217
+-- USC-WA-26cb1217 | RCW 82.45.180
+def r_26cb1217 (g : CanonGlobal) : List Charge :=
+  match input g "waReetTechFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Washington REET technology transaction fee" (pos (intField o "affidavits")) id (fun x => if boolField o "exemptTransfer" then max (x * 5) 10 else x * 5)
+       (level := .state) (statute := s!"RCW 82.45.180; {g.year}")]
+
 -- snippet 2f627631
 -- USC-FL-2f627631 | Fla. Stat. § 212.05(1)(a)1.b.
 def r_2f627631 (g : CanonGlobal) : List Charge :=
@@ -96,6 +129,18 @@ def r_2f627631 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"Florida new mobile home sales tax" (pos (intField o "newMobileHomePurchase")) id (fun x => x * 300 / 10000)
        (level := .state) (statute := s!"Fla. Stat. § 212.05(1)(a)1.b.; {g.year}")]
+
+-- snippet 301db128
+-- USC-WA-301db128 | RCW 84.04.080; RCW 84.36.070; RCW 84.36.110
+def r_301db128 (g : CanonGlobal) : List Charge :=
+  match input g "waBusinessPersonalProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := if boolField o "soleProprietor" then 15000 else 0
+    let rateBp := min (if intField o "levyRateBp" > 0 then intField o "levyRateBp" else 100) 100
+    [charge .propertyRecurrent s!"Washington business personal property tax" (pos (intField o "businessPersonalPropertyValue")) id (fun x => max (x - exempt) 0 * rateBp / 10000)
+       (level := .state) (statute := s!"RCW 84.04.080; RCW 84.36.070; RCW 84.36.110; {g.year}")]
 
 -- snippet 31868a85
 -- USC-FL-31868a85 | Fla. Stat. § 201.02(2),(4)
@@ -107,6 +152,60 @@ def r_31868a85 (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Florida cooperative and land trust transfer tax" (pos (intField o "consideration")) id
        (fun (x : Int) => ((x + 99) / 100) * 70 / 100)
        (level := .state) (statute := s!"Fla. Stat. § 201.02(2),(4); {g.year}")]
+
+-- snippet 31a1002f
+-- USC-WA-31a1002f | RCW 46.17.323; RCW 46.17.324
+def r_31a1002f (g : CanonGlobal) : List Charge :=
+  match input g "waEvHybridRegFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let hybrids := pos (intField o "hybridVehicles")
+    [charge .other s!"Washington electric and hybrid vehicle registration fee" (pos (intField o "electricVehicles")) id (fun x => x * 225 + hybrids * 75)
+       (level := .state) (statute := s!"RCW 46.17.323; RCW 46.17.324; {g.year}")]
+
+-- snippet 3a251a63
+-- USC-WA-3a251a63 | RCW 82.29A.030
+def r_3a251a63 (g : CanonGlobal) : List Charge :=
+  match input g "waLeaseholdExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Washington leasehold excise tax" (pos (intField o "publicPropertyLeaseRent")) id (fun x => x * 1284 / 10000)
+       (level := .state) (statute := s!"RCW 82.29A.030; {g.year}")]
+
+-- snippet 3b3e179f
+-- USC-WA-3b3e179f | Wash. Const. art. VII, § 2; RCW 84.52.050
+def r_3b3e179f (g : CanonGlobal) : List Charge :=
+  match input g "waRegularPropertyCap" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let reqBp := if intField o "requestedRateBp" > 0 then intField o "requestedRateBp" else 100
+    [charge .propertyRecurrent s!"Washington regular property tax cap" (pos (intField o "assessedValue")) id (fun x => x * min reqBp 100 / 10000)
+       (level := .state) (statute := s!"Wash. Const. art. VII, § 2; RCW 84.52.050; {g.year}")]
+
+-- snippet 3d6b85e4
+-- USC-WA-3d6b85e4 | RCW 82.14B.030; RCW 82.86.020
+def r_3d6b85e4 (g : CanonGlobal) : List Charge :=
+  match input g "waTelecomLineExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let months := max (pos (intField o "months")) 1
+    [charge .excise s!"Washington 911 and 988 line excise tax" (pos (intField o "wirelessLines")) id (fun x => x * months * 65 / 100)
+       (level := .state) (statute := s!"RCW 82.14B.030; RCW 82.86.020; {g.year}")]
+
+-- snippet 3dc8490a
+-- USC-WA-3dc8490a | RCW 82.04.440
+def r_3dc8490a (g : CanonGlobal) : List Charge :=
+  match input g "waMultipleActivitiesBno" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let sellTax := pos (intField o "sellingBnoDue")
+    [charge .cit s!"Washington B&O tax after multiple activities credit" (pos (intField o "manufacturingBnoDue")) id (fun x => x + sellTax - min x sellTax)
+       (level := .state) (statute := s!"RCW 82.04.440; {g.year}")]
 
 -- snippet 3fc819bd
 -- USC-WA-3fc819bd | RCW 82.08.0293; RCW 82.12.0293
@@ -122,6 +221,17 @@ def r_3fc819bd (g : CanonGlobal) : List Charge :=
        (fun x => x * 650 / 10000)
        (level := .state) (statute := s!"RCW 82.08.0293; RCW 82.12.0293; {g.year}")]
 
+-- snippet 464b10d9
+-- USC-WA-464b10d9 | RCW 82.04.299(1)
+def r_464b10d9 (g : CanonGlobal) : List Charge :=
+  match input g "waAdvancedComputingSurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := if g.year == 2025 then 122 else 750
+    [charge .cit s!"Washington select advanced computing B&O surcharge" (pos (intField o "advancedComputingReceipts")) id (fun x => min (x * rateBp / 10000) 75000000)
+       (level := .state) (statute := s!"RCW 82.04.299(1); {g.year}")]
+
 -- snippet 48c9fd98
 -- USC-FL-48c9fd98 | Fla. Stat. § 201.02(8),(9),(11)
 def r_48c9fd98 (g : CanonGlobal) : List Charge :=
@@ -136,6 +246,60 @@ def r_48c9fd98 (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Florida short sale and foreclosure deed tax" gross (fun _ => base)
        (fun (x : Int) => ((x + 99) / 100) * 70 / 100)
        (level := .state) (statute := s!"Fla. Stat. § 201.02(8),(9),(11); {g.year}")]
+
+-- snippet 4fb09101
+-- USC-WA-4fb09101 | RCW 82.45.060(1)(c); Laws 2026 ch. 171 § 1
+def r_4fb09101 (g : CanonGlobal) : List Charge :=
+  match input g "waAgTimberReet" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Washington agricultural and timberland REET" (pos (intField o "realEstateSalePrice")) id (fun x => x * 128 / 10000)
+       (level := .state) (statute := s!"RCW 82.45.060(1)(c); Laws 2026 ch. 171 § 1; {g.year}")]
+
+-- snippet 5eaf7d69
+-- USC-WA-5eaf7d69 | RCW 82.38.030(10)
+def r_5eaf7d69 (g : CanonGlobal) : List Charge :=
+  match input g "waDieselFuelExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateTenthsCent :=
+      if g.year == 2025 then (if boolField o "onOrAfterJul1" then 584 else 494)
+      else (if boolField o "onOrAfterJul1" then 595 else 584)
+    [charge .excise s!"Washington special fuel diesel excise tax" (pos (intField o "dieselGallons")) id (fun x => x * rateTenthsCent / 1000)
+       (level := .state) (statute := s!"RCW 82.38.030(10); {g.year}")]
+
+-- snippet 62aed482
+-- USC-WA-62aed482 | RCW 83.100.040(2)(b)
+def r_62aed482 (g : CanonGlobal) : List Charge :=
+  match input g "waEstateApportioned" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let calcEstate := fun (t : Int) =>
+      if boolField o "jul2025ToJun2026" then
+        min t 1000000 * 1000 / 10000 +
+        min (max (t - 1000000) 0) 1000000 * 1500 / 10000 +
+        min (max (t - 2000000) 0) 1000000 * 1700 / 10000 +
+        min (max (t - 3000000) 0) 1000000 * 1900 / 10000 +
+        min (max (t - 4000000) 0) 2000000 * 2300 / 10000 +
+        min (max (t - 6000000) 0) 1000000 * 2600 / 10000 +
+        min (max (t - 7000000) 0) 2000000 * 3000 / 10000 +
+        max (t - 9000000) 0 * 3500 / 10000
+      else
+        min t 1000000 * 1000 / 10000 +
+        min (max (t - 1000000) 0) 1000000 * 1400 / 10000 +
+        min (max (t - 2000000) 0) 1000000 * 1500 / 10000 +
+        min (max (t - 3000000) 0) 1000000 * 1600 / 10000 +
+        min (max (t - 4000000) 0) 2000000 * 1800 / 10000 +
+        min (max (t - 6000000) 0) 1000000 * 1900 / 10000 +
+        min (max (t - 7000000) 0) 2000000 * 1950 / 10000 +
+        max (t - 9000000) 0 * 2000 / 10000
+    let waProp := pos (intField o "waPropertyValue")
+    let gross := pos (intField o "grossEstateValue")
+    [charge .estate s!"Washington apportioned estate tax" (pos (intField o "waTaxableEstate")) id (fun x => if gross > 0 then calcEstate x * min waProp gross / gross else calcEstate x)
+       (level := .state) (statute := s!"RCW 83.100.040(2)(b); {g.year}")]
 
 -- snippet 63e4f159
 -- USC-WA-63e4f159 | RCW 82.08.0281; RCW 82.12.0275
@@ -164,6 +328,16 @@ def r_6a3600ab (g : CanonGlobal) : List Charge :=
     let rateBp := pos (intField o "millageBp")
     [charge .propertyRecurrent s!"Florida damaged homestead property tax" assessed (fun x => max (x - ex) 0) (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"Fla. Stat. § 196.031(7); {g.year}")]
+
+-- snippet 7065277f
+-- USC-WA-7065277f | Laws 2025 ch. 420 § 201 (Chapter 82.04 RCW)
+def r_7065277f (g : CanonGlobal) : List Charge :=
+  match input g "waHighGrossBnoSurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Washington high gross income B&O surcharge" (pos (intField o "waTaxableGrossReceipts")) id (fun x => if g.year >= 2026 then max (x - 250000000) 0 * 50 / 10000 else 0)
+       (level := .state) (statute := s!"Laws 2025 ch. 420 § 201; {g.year}")]
 
 -- snippet 728f9ef9
 -- USC-WA-728f9ef9 | RCW 82.08.020(2)(a)
@@ -204,6 +378,31 @@ def r_87816dd5 (g : CanonGlobal) : List Charge :=
     if base == 0 then [] else
     [charge .salesTax s!"Washington state use tax" base id (fun x => x * 650 / 10000)
        (level := .state) (statute := s!"RCW 82.12.020; {g.year}")]
+
+-- snippet 8b81fcda
+-- USC-WA-8b81fcda | RCW 82.08.150(1)-(2), (5)-(6)
+def r_8b81fcda (g : CanonGlobal) : List Charge :=
+  match input g "waSpiritsExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let isLic := boolField o "isLicensee"
+    let pctBp := if isLic then 1370 else 2050
+    let literRate := if isLic then 24408 else 37708
+    let liters := pos (intField o "spiritsLiters")
+    [charge .excise s!"Washington spirits retail and liter tax" (pos (intField o "spiritsRetailPrice")) id (fun x => (x * pctBp + liters * literRate) / 10000)
+       (level := .state) (statute := s!"RCW 82.08.150(1)-(2), (5)-(6); {g.year}")]
+
+-- snippet 8e13b331
+-- USC-WA-8e13b331 | RCW 84.38.030
+def r_8e13b331 (g : CanonGlobal) : List Charge :=
+  match input g "waSeniorPropertyDeferral" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let eqCap := pos (intField o "equityValue") * 80 / 100
+    [charge .propertyRecurrent s!"Washington property tax after senior deferral" (pos (intField o "annualPropertyTax")) id (fun x => if boolField o "eligibleSeniorOrDisabled" then max (x - min x eqCap) 0 else x)
+       (level := .state) (statute := s!"RCW 84.38.030; {g.year}")]
 
 -- snippet 91a0b9aa
 -- USC-FL-91a0b9aa | Fla. Stat. § 196.031(8)
@@ -260,6 +459,47 @@ def r_9fd25119 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Florida Save Our Homes property tax" justVal (fun _ => cappedAssessed) (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"Fla. Stat. § 193.155; {g.year}")]
 
+-- snippet ab9e893b
+-- USC-WA-ab9e893b | RCW 84.33.041
+def r_ab9e893b (g : CanonGlobal) : List Charge :=
+  match input g "waTimberExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let countyCred := pos (intField o "countyCredit")
+    [charge .excise s!"Washington timber excise tax" (pos (intField o "harvestedTimberStumpageValue")) id (fun x => x * 500 / 10000 - min countyCred (x * 400 / 10000))
+       (level := .state) (statute := s!"RCW 84.33.041; {g.year}")]
+
+-- snippet ad5eb678
+-- USC-WA-ad5eb678 | RCW 83.100.047
+def r_ad5eb678 (g : CanonGlobal) : List Charge :=
+  match input g "waEstateQtipDeduction" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let calcEstate := fun (t : Int) =>
+      if boolField o "jul2025ToJun2026" then
+        min t 1000000 * 1000 / 10000 +
+        min (max (t - 1000000) 0) 1000000 * 1500 / 10000 +
+        min (max (t - 2000000) 0) 1000000 * 1700 / 10000 +
+        min (max (t - 3000000) 0) 1000000 * 1900 / 10000 +
+        min (max (t - 4000000) 0) 2000000 * 2300 / 10000 +
+        min (max (t - 6000000) 0) 1000000 * 2600 / 10000 +
+        min (max (t - 7000000) 0) 2000000 * 3000 / 10000 +
+        max (t - 9000000) 0 * 3500 / 10000
+      else
+        min t 1000000 * 1000 / 10000 +
+        min (max (t - 1000000) 0) 1000000 * 1400 / 10000 +
+        min (max (t - 2000000) 0) 1000000 * 1500 / 10000 +
+        min (max (t - 3000000) 0) 1000000 * 1600 / 10000 +
+        min (max (t - 4000000) 0) 2000000 * 1800 / 10000 +
+        min (max (t - 6000000) 0) 1000000 * 1900 / 10000 +
+        min (max (t - 7000000) 0) 2000000 * 1950 / 10000 +
+        max (t - 9000000) 0 * 2000 / 10000
+    let qtip := pos (intField o "stateQtipElection")
+    [charge .estate s!"Washington estate tax after QTIP election" (pos (intField o "waTaxableEstateBeforeQtip")) id (fun x => calcEstate (max (x - qtip) 0))
+       (level := .state) (statute := s!"RCW 83.100.047; {g.year}")]
+
 -- snippet ade92848
 -- USC-FL-ade92848 | Fla. Stat. § 212.05
 def r_ade92848 (g : CanonGlobal) : List Charge :=
@@ -273,6 +513,20 @@ def r_ade92848 (g : CanonGlobal) : List Charge :=
        (fun _ => min (purchase * 600 / 10000) 18000 + min (repair * 600 / 10000) 60000)
        (level := .state) (statute := s!"Fla. Stat. § 212.05; {g.year}")]
 
+-- snippet af31cd4f
+-- USC-WA-af31cd4f | RCW 82.16.020(1)
+def r_af31cd4f (g : CanonGlobal) : List Charge :=
+  match input g "waPublicUtilityTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let water := pos (intField o "waterRevenue")
+    let gas := pos (intField o "gasRevenue")
+    let transit := pos (intField o "urbanTransitRevenue")
+    let other := pos (intField o "otherUtilityRevenue")
+    [charge .excise s!"Washington public utility gross-revenue tax" (pos (intField o "electricUtilityGrossRevenue")) id (fun x => (x * 38734 + water * 50290 + gas * 38520 + transit * 6420 + other * 19260) / 1000000)
+       (level := .state) (statute := s!"RCW 82.16.020(1); {g.year}")]
+
 -- snippet b12854a2
 -- USC-WA-b12854a2 | RCW 82.08.020(4)
 def r_b12854a2 (g : CanonGlobal) : List Charge :=
@@ -284,6 +538,31 @@ def r_b12854a2 (g : CanonGlobal) : List Charge :=
     if base == 0 then [] else
     [charge .salesTax s!"Washington additional recreational vessel sales tax" base id (fun x => x * 50 / 10000)
        (level := .state) (statute := s!"RCW 82.08.020(4); {g.year}")]
+
+-- snippet b9c2e464
+-- USC-WA-b9c2e464 | RCW 69.50.535
+def r_b9c2e464 (g : CanonGlobal) : List Charge :=
+  match input g "waCannabisExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Washington retail cannabis excise tax" (pos (intField o "cannabisRetailAmount")) id (fun x => x * 3700 / 10000)
+       (level := .state) (statute := s!"RCW 69.50.535; {g.year}")]
+
+-- snippet bc1f03cb
+-- USC-WA-bc1f03cb | RCW 84.34.060; RCW 84.34.108
+def r_bc1f03cb (g : CanonGlobal) : List Charge :=
+  match input g "waCurrentUseProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := min (if intField o "levyRateBp" > 0 then intField o "levyRateBp" else 100) 100
+    let mkt := pos (intField o "marketValue")
+    [charge .propertyRecurrent s!"Washington current-use property and rollback tax" (pos (intField o "farmCurrentUseValue")) id (fun x =>
+      let curTax := x * rateBp / 10000
+      let rollback := if boolField o "withdrawn" then (7 * (max (mkt - x) 0 * rateBp / 10000)) * 120 / 100 else 0
+      curTax + rollback)
+       (level := .local) (statute := s!"RCW 84.34.060; RCW 84.34.108; {g.year}")]
 
 -- snippet c2b7469f
 -- USC-FL-c2b7469f | Fla. Stat. § 201.02(1)(a)
@@ -333,322 +612,6 @@ def r_ddb7da6b (g : CanonGlobal) : List Charge :=
        (fun (x : Int) => ((x + 99) / 100) * 70 / 100)
        (level := .state) (statute := s!"Fla. Stat. § 201.02(1)(c); {g.year}")]
 
--- snippet e82128da
--- USC-FL-e82128da | Fla. Stat. § 201.08(1)
-def r_e82128da (g : CanonGlobal) : List Charge :=
-  match input g "flMortgageStamp" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Florida mortgage documentary stamp tax" (pos (intField o "mortgageAmount")) id
-       (fun (x : Int) => ((x + 99) / 100) * 35 / 100)
-       (level := .state) (statute := s!"Fla. Stat. § 201.08(1); {g.year}")]
-
--- snippet e99260fe
--- USC-FL-e99260fe | Fla. Stat. § 201.02(5)
-def r_e99260fe (g : CanonGlobal) : List Charge :=
-  match input g "flPartnershipRealtyDist" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let base := if boolField o "nonContributingPartner" then pos (intField o "consideration") else pos (intField o "nonRecourseMortgage")
-    if base == 0 then [] else
-    [charge .transactions s!"Florida partnership realty conveyance tax" base id
-       (fun (x : Int) => ((x + 99) / 100) * 70 / 100)
-       (level := .state) (statute := s!"Fla. Stat. § 201.02(5); {g.year}")]
-
--- snippet f75142ee
--- USC-FL-f75142ee | Fla. Stat. § 196.031(6)
-def r_f75142ee (g : CanonGlobal) : List Charge :=
-  match input g "flHomesteadDualResidency" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let assessed := pos (intField o "assessedValue")
-    let ex := if boolField o "otherStateHomesteadExemption" then 0 else pos (intField o "homesteadExemption")
-    let rateBp := pos (intField o "millageBp")
-    [charge .propertyRecurrent s!"Florida homestead property tax" assessed (fun x => max (x - ex) 0) (fun x => x * rateBp / 10000)
-       (level := .local) (statute := s!"Fla. Stat. § 196.031(6); {g.year}")]
-
--- snippet 05f35b92
--- USC-WA-05f35b92 | RCW 82.38.030(1)-(9), (12)
-def r_05f35b92 (g : CanonGlobal) : List Charge :=
-  match input g "waMotorFuelExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateTenthsCent :=
-      if g.year == 2025 then (if boolField o "onOrAfterJul1" then 554 else 494)
-      else (if boolField o "onOrAfterJul1" then 565 else 554)
-    [charge .excise s!"Washington motor fuel excise tax" (pos (intField o "gasolineGallons")) id (fun x => x * rateTenthsCent / 1000)
-       (level := .state) (statute := s!"RCW 82.38.030(1)-(9), (12); {g.year}")]
-
--- snippet 225b1abe
--- USC-WA-225b1abe | RCW 84.55.010
-def r_225b1abe (g : CanonGlobal) : List Charge :=
-  match input g "waPropertyLevyLimit" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Washington regular property levy growth limit" (pos (intField o "priorDistrictLevy")) id (fun x => x * 101 / 100 + pos (intField o "newConstructionLevy"))
-       (level := .local) (statute := s!"RCW 84.55.010; {g.year}")]
-
--- snippet 26cb1217
--- USC-WA-26cb1217 | RCW 82.45.180
-def r_26cb1217 (g : CanonGlobal) : List Charge :=
-  match input g "waReetTechFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .transactions s!"Washington REET technology transaction fee" (pos (intField o "affidavits")) id (fun x => if boolField o "exemptTransfer" then max (x * 5) 10 else x * 5)
-       (level := .state) (statute := s!"RCW 82.45.180; {g.year}")]
-
--- snippet 301db128
--- USC-WA-301db128 | RCW 84.04.080; RCW 84.36.070; RCW 84.36.110
-def r_301db128 (g : CanonGlobal) : List Charge :=
-  match input g "waBusinessPersonalProperty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let exempt := if boolField o "soleProprietor" then 15000 else 0
-    let rateBp := min (if intField o "levyRateBp" > 0 then intField o "levyRateBp" else 100) 100
-    [charge .propertyRecurrent s!"Washington business personal property tax" (pos (intField o "businessPersonalPropertyValue")) id (fun x => max (x - exempt) 0 * rateBp / 10000)
-       (level := .state) (statute := s!"RCW 84.04.080; RCW 84.36.070; RCW 84.36.110; {g.year}")]
-
--- snippet 31a1002f
--- USC-WA-31a1002f | RCW 46.17.323; RCW 46.17.324
-def r_31a1002f (g : CanonGlobal) : List Charge :=
-  match input g "waEvHybridRegFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let hybrids := pos (intField o "hybridVehicles")
-    [charge .other s!"Washington electric and hybrid vehicle registration fee" (pos (intField o "electricVehicles")) id (fun x => x * 225 + hybrids * 75)
-       (level := .state) (statute := s!"RCW 46.17.323; RCW 46.17.324; {g.year}")]
-
--- snippet 3a251a63
--- USC-WA-3a251a63 | RCW 82.29A.030
-def r_3a251a63 (g : CanonGlobal) : List Charge :=
-  match input g "waLeaseholdExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Washington leasehold excise tax" (pos (intField o "publicPropertyLeaseRent")) id (fun x => x * 1284 / 10000)
-       (level := .state) (statute := s!"RCW 82.29A.030; {g.year}")]
-
--- snippet 3b3e179f
--- USC-WA-3b3e179f | Wash. Const. art. VII, § 2; RCW 84.52.050
-def r_3b3e179f (g : CanonGlobal) : List Charge :=
-  match input g "waRegularPropertyCap" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let reqBp := if intField o "requestedRateBp" > 0 then intField o "requestedRateBp" else 100
-    [charge .propertyRecurrent s!"Washington regular property tax cap" (pos (intField o "assessedValue")) id (fun x => x * min reqBp 100 / 10000)
-       (level := .state) (statute := s!"Wash. Const. art. VII, § 2; RCW 84.52.050; {g.year}")]
-
--- snippet 3d6b85e4
--- USC-WA-3d6b85e4 | RCW 82.14B.030; RCW 82.86.020
-def r_3d6b85e4 (g : CanonGlobal) : List Charge :=
-  match input g "waTelecomLineExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let months := max (pos (intField o "months")) 1
-    [charge .excise s!"Washington 911 and 988 line excise tax" (pos (intField o "wirelessLines")) id (fun x => x * months * 65 / 100)
-       (level := .state) (statute := s!"RCW 82.14B.030; RCW 82.86.020; {g.year}")]
-
--- snippet 3dc8490a
--- USC-WA-3dc8490a | RCW 82.04.440
-def r_3dc8490a (g : CanonGlobal) : List Charge :=
-  match input g "waMultipleActivitiesBno" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let sellTax := pos (intField o "sellingBnoDue")
-    [charge .cit s!"Washington B&O tax after multiple activities credit" (pos (intField o "manufacturingBnoDue")) id (fun x => x + sellTax - min x sellTax)
-       (level := .state) (statute := s!"RCW 82.04.440; {g.year}")]
-
--- snippet 464b10d9
--- USC-WA-464b10d9 | RCW 82.04.299(1)
-def r_464b10d9 (g : CanonGlobal) : List Charge :=
-  match input g "waAdvancedComputingSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateBp := if g.year == 2025 then 122 else 750
-    [charge .cit s!"Washington select advanced computing B&O surcharge" (pos (intField o "advancedComputingReceipts")) id (fun x => min (x * rateBp / 10000) 75000000)
-       (level := .state) (statute := s!"RCW 82.04.299(1); {g.year}")]
-
--- snippet 4fb09101
--- USC-WA-4fb09101 | RCW 82.45.060(1)(c); Laws 2026 ch. 171 § 1
-def r_4fb09101 (g : CanonGlobal) : List Charge :=
-  match input g "waAgTimberReet" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .transactions s!"Washington agricultural and timberland REET" (pos (intField o "realEstateSalePrice")) id (fun x => x * 128 / 10000)
-       (level := .state) (statute := s!"RCW 82.45.060(1)(c); Laws 2026 ch. 171 § 1; {g.year}")]
-
--- snippet 5eaf7d69
--- USC-WA-5eaf7d69 | RCW 82.38.030(10)
-def r_5eaf7d69 (g : CanonGlobal) : List Charge :=
-  match input g "waDieselFuelExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateTenthsCent :=
-      if g.year == 2025 then (if boolField o "onOrAfterJul1" then 584 else 494)
-      else (if boolField o "onOrAfterJul1" then 595 else 584)
-    [charge .excise s!"Washington special fuel diesel excise tax" (pos (intField o "dieselGallons")) id (fun x => x * rateTenthsCent / 1000)
-       (level := .state) (statute := s!"RCW 82.38.030(10); {g.year}")]
-
--- snippet 62aed482
--- USC-WA-62aed482 | RCW 83.100.040(2)(b)
-def r_62aed482 (g : CanonGlobal) : List Charge :=
-  match input g "waEstateApportioned" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let calcEstate := fun (t : Int) =>
-      if boolField o "jul2025ToJun2026" then
-        min t 1000000 * 1000 / 10000 +
-        min (max (t - 1000000) 0) 1000000 * 1500 / 10000 +
-        min (max (t - 2000000) 0) 1000000 * 1700 / 10000 +
-        min (max (t - 3000000) 0) 1000000 * 1900 / 10000 +
-        min (max (t - 4000000) 0) 2000000 * 2300 / 10000 +
-        min (max (t - 6000000) 0) 1000000 * 2600 / 10000 +
-        min (max (t - 7000000) 0) 2000000 * 3000 / 10000 +
-        max (t - 9000000) 0 * 3500 / 10000
-      else
-        min t 1000000 * 1000 / 10000 +
-        min (max (t - 1000000) 0) 1000000 * 1400 / 10000 +
-        min (max (t - 2000000) 0) 1000000 * 1500 / 10000 +
-        min (max (t - 3000000) 0) 1000000 * 1600 / 10000 +
-        min (max (t - 4000000) 0) 2000000 * 1800 / 10000 +
-        min (max (t - 6000000) 0) 1000000 * 1900 / 10000 +
-        min (max (t - 7000000) 0) 2000000 * 1950 / 10000 +
-        max (t - 9000000) 0 * 2000 / 10000
-    let waProp := pos (intField o "waPropertyValue")
-    let gross := pos (intField o "grossEstateValue")
-    [charge .estate s!"Washington apportioned estate tax" (pos (intField o "waTaxableEstate")) id (fun x => if gross > 0 then calcEstate x * min waProp gross / gross else calcEstate x)
-       (level := .state) (statute := s!"RCW 83.100.040(2)(b); {g.year}")]
-
--- snippet 7065277f
--- USC-WA-7065277f | Laws 2025 ch. 420 § 201 (Chapter 82.04 RCW)
-def r_7065277f (g : CanonGlobal) : List Charge :=
-  match input g "waHighGrossBnoSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Washington high gross income B&O surcharge" (pos (intField o "waTaxableGrossReceipts")) id (fun x => if g.year >= 2026 then max (x - 250000000) 0 * 50 / 10000 else 0)
-       (level := .state) (statute := s!"Laws 2025 ch. 420 § 201; {g.year}")]
-
--- snippet 8b81fcda
--- USC-WA-8b81fcda | RCW 82.08.150(1)-(2), (5)-(6)
-def r_8b81fcda (g : CanonGlobal) : List Charge :=
-  match input g "waSpiritsExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let isLic := boolField o "isLicensee"
-    let pctBp := if isLic then 1370 else 2050
-    let literRate := if isLic then 24408 else 37708
-    let liters := pos (intField o "spiritsLiters")
-    [charge .excise s!"Washington spirits retail and liter tax" (pos (intField o "spiritsRetailPrice")) id (fun x => (x * pctBp + liters * literRate) / 10000)
-       (level := .state) (statute := s!"RCW 82.08.150(1)-(2), (5)-(6); {g.year}")]
-
--- snippet 8e13b331
--- USC-WA-8e13b331 | RCW 84.38.030
-def r_8e13b331 (g : CanonGlobal) : List Charge :=
-  match input g "waSeniorPropertyDeferral" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let eqCap := pos (intField o "equityValue") * 80 / 100
-    [charge .propertyRecurrent s!"Washington property tax after senior deferral" (pos (intField o "annualPropertyTax")) id (fun x => if boolField o "eligibleSeniorOrDisabled" then max (x - min x eqCap) 0 else x)
-       (level := .state) (statute := s!"RCW 84.38.030; {g.year}")]
-
--- snippet ab9e893b
--- USC-WA-ab9e893b | RCW 84.33.041
-def r_ab9e893b (g : CanonGlobal) : List Charge :=
-  match input g "waTimberExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let countyCred := pos (intField o "countyCredit")
-    [charge .excise s!"Washington timber excise tax" (pos (intField o "harvestedTimberStumpageValue")) id (fun x => x * 500 / 10000 - min countyCred (x * 400 / 10000))
-       (level := .state) (statute := s!"RCW 84.33.041; {g.year}")]
-
--- snippet ad5eb678
--- USC-WA-ad5eb678 | RCW 83.100.047
-def r_ad5eb678 (g : CanonGlobal) : List Charge :=
-  match input g "waEstateQtipDeduction" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let calcEstate := fun (t : Int) =>
-      if boolField o "jul2025ToJun2026" then
-        min t 1000000 * 1000 / 10000 +
-        min (max (t - 1000000) 0) 1000000 * 1500 / 10000 +
-        min (max (t - 2000000) 0) 1000000 * 1700 / 10000 +
-        min (max (t - 3000000) 0) 1000000 * 1900 / 10000 +
-        min (max (t - 4000000) 0) 2000000 * 2300 / 10000 +
-        min (max (t - 6000000) 0) 1000000 * 2600 / 10000 +
-        min (max (t - 7000000) 0) 2000000 * 3000 / 10000 +
-        max (t - 9000000) 0 * 3500 / 10000
-      else
-        min t 1000000 * 1000 / 10000 +
-        min (max (t - 1000000) 0) 1000000 * 1400 / 10000 +
-        min (max (t - 2000000) 0) 1000000 * 1500 / 10000 +
-        min (max (t - 3000000) 0) 1000000 * 1600 / 10000 +
-        min (max (t - 4000000) 0) 2000000 * 1800 / 10000 +
-        min (max (t - 6000000) 0) 1000000 * 1900 / 10000 +
-        min (max (t - 7000000) 0) 2000000 * 1950 / 10000 +
-        max (t - 9000000) 0 * 2000 / 10000
-    let qtip := pos (intField o "stateQtipElection")
-    [charge .estate s!"Washington estate tax after QTIP election" (pos (intField o "waTaxableEstateBeforeQtip")) id (fun x => calcEstate (max (x - qtip) 0))
-       (level := .state) (statute := s!"RCW 83.100.047; {g.year}")]
-
--- snippet af31cd4f
--- USC-WA-af31cd4f | RCW 82.16.020(1)
-def r_af31cd4f (g : CanonGlobal) : List Charge :=
-  match input g "waPublicUtilityTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let water := pos (intField o "waterRevenue")
-    let gas := pos (intField o "gasRevenue")
-    let transit := pos (intField o "urbanTransitRevenue")
-    let other := pos (intField o "otherUtilityRevenue")
-    [charge .excise s!"Washington public utility gross-revenue tax" (pos (intField o "electricUtilityGrossRevenue")) id (fun x => (x * 38734 + water * 50290 + gas * 38520 + transit * 6420 + other * 19260) / 1000000)
-       (level := .state) (statute := s!"RCW 82.16.020(1); {g.year}")]
-
--- snippet b9c2e464
--- USC-WA-b9c2e464 | RCW 69.50.535
-def r_b9c2e464 (g : CanonGlobal) : List Charge :=
-  match input g "waCannabisExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Washington retail cannabis excise tax" (pos (intField o "cannabisRetailAmount")) id (fun x => x * 3700 / 10000)
-       (level := .state) (statute := s!"RCW 69.50.535; {g.year}")]
-
--- snippet bc1f03cb
--- USC-WA-bc1f03cb | RCW 84.34.060; RCW 84.34.108
-def r_bc1f03cb (g : CanonGlobal) : List Charge :=
-  match input g "waCurrentUseProperty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateBp := min (if intField o "levyRateBp" > 0 then intField o "levyRateBp" else 100) 100
-    let mkt := pos (intField o "marketValue")
-    [charge .propertyRecurrent s!"Washington current-use property and rollback tax" (pos (intField o "farmCurrentUseValue")) id (fun x =>
-      let curTax := x * rateBp / 10000
-      let rollback := if boolField o "withdrawn" then (7 * (max (mkt - x) 0 * rateBp / 10000)) * 120 / 100 else 0
-      curTax + rollback)
-       (level := .local) (statute := s!"RCW 84.34.060; RCW 84.34.108; {g.year}")]
-
 -- snippet df95a441
 -- USC-WA-df95a441 | RCW 83.100.046
 def r_df95a441 (g : CanonGlobal) : List Charge :=
@@ -679,6 +642,30 @@ def r_df95a441 (g : CanonGlobal) : List Charge :=
     [charge .estate s!"Washington estate tax after farm deduction" (pos (intField o "waTaxableEstateBeforeFarm")) id (fun x => calcEstate (max (x - farmDed) 0))
        (level := .state) (statute := s!"RCW 83.100.046; {g.year}")]
 
+-- snippet e82128da
+-- USC-FL-e82128da | Fla. Stat. § 201.08(1)
+def r_e82128da (g : CanonGlobal) : List Charge :=
+  match input g "flMortgageStamp" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Florida mortgage documentary stamp tax" (pos (intField o "mortgageAmount")) id
+       (fun (x : Int) => ((x + 99) / 100) * 35 / 100)
+       (level := .state) (statute := s!"Fla. Stat. § 201.08(1); {g.year}")]
+
+-- snippet e99260fe
+-- USC-FL-e99260fe | Fla. Stat. § 201.02(5)
+def r_e99260fe (g : CanonGlobal) : List Charge :=
+  match input g "flPartnershipRealtyDist" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let base := if boolField o "nonContributingPartner" then pos (intField o "consideration") else pos (intField o "nonRecourseMortgage")
+    if base == 0 then [] else
+    [charge .transactions s!"Florida partnership realty conveyance tax" base id
+       (fun (x : Int) => ((x + 99) / 100) * 70 / 100)
+       (level := .state) (statute := s!"Fla. Stat. § 201.02(5); {g.year}")]
+
 -- snippet eaed4fdc
 -- USC-WA-eaed4fdc | RCW 82.24.020; RCW 82.26.020; RCW 82.25.010
 def r_eaed4fdc (g : CanonGlobal) : List Charge :=
@@ -691,6 +678,19 @@ def r_eaed4fdc (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Washington cigarette and vapor excise tax" (pos (intField o "cigarettePacks")) id (fun x => (x * 3025 + openMl * 90 + closedMl * 270) / 1000)
        (level := .state) (statute := s!"RCW 82.24.020; RCW 82.26.020; RCW 82.25.010; {g.year}")]
 
+-- snippet f75142ee
+-- USC-FL-f75142ee | Fla. Stat. § 196.031(6)
+def r_f75142ee (g : CanonGlobal) : List Charge :=
+  match input g "flHomesteadDualResidency" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let assessed := pos (intField o "assessedValue")
+    let ex := if boolField o "otherStateHomesteadExemption" then 0 else pos (intField o "homesteadExemption")
+    let rateBp := pos (intField o "millageBp")
+    [charge .propertyRecurrent s!"Florida homestead property tax" assessed (fun x => max (x - ex) 0) (fun x => x * rateBp / 10000)
+       (level := .local) (statute := s!"Fla. Stat. § 196.031(6); {g.year}")]
+
 -- snippet fa26c536
 -- USC-WA-fa26c536 | RCW 82.04.29004
 def r_fa26c536 (g : CanonGlobal) : List Charge :=
@@ -702,10 +702,311 @@ def r_fa26c536 (g : CanonGlobal) : List Charge :=
     [charge .cit s!"Washington specified financial institution B&O surtax" (pos (intField o "financialInstServiceReceipts")) id (fun x => if intField o "consolidatedNetIncome" >= 1000000000 then x * rateBp / 10000 else 0)
        (level := .state) (statute := s!"RCW 82.04.29004; {g.year}")]
 
+-- snippet 01feb8bd
+-- USC-AR-01feb8bd | Ark. Code §§ 26-52-457, 26-52-317, 26-53-145 (Act 1008 of 2025)
+def r_01feb8bd (g : CanonGlobal) : List Charge :=
+  match input g "arFoodAct1008Exemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if g.year >= 2026 then [] else
+    [charge .salesTax s!"Arkansas statutory food sales tax" (pos (intField o "grocerySales")) id (fun x => x * 1375 / 100000)
+       (level := .state) (statute := s!"Ark. Code §§ 26-52-457, 26-52-317, 26-53-145 (Act 1008 of 2025): 1.375% in 2025, 0% in 2026; {g.year}")]
+
+-- snippet 0e9ebe50
+-- USC-IA-0e9ebe50 | Iowa Code § 422.33
+def r_0e9ebe50 (g : CanonGlobal) : List Charge :=
+  match input g "iaCorporateIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Iowa corporate income tax" (pos (intField o "taxableIncome")) id (fun x =>
+      min x 100000 * 550 / 10000 + max (x - 100000) 0 * 710 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 422.33: 5.5% up to $100,000 and 7.1% over $100,000; {g.year}")]
+
+-- snippet 1477f01c
+-- USC-AR-1477f01c | Ark. Code § 26-51-205(a)(5), (b)(5)
+def r_1477f01c (g : CanonGlobal) : List Charge :=
+  match input g "arCorporateIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Arkansas corporate income tax" (pos (intField o "netIncome")) id (fun x =>
+      let b1 := min x 3000 * 100 / 10000
+      let b2 := min (max (x - 3000) 0) 3000 * 200 / 10000
+      let b3 := min (max (x - 6000) 0) 5000 * 300 / 10000
+      let b4 := max (x - 11000) 0 * 430 / 10000
+      b1 + b2 + b3 + b4)
+       (level := .state) (statute := s!"Ark. Code § 26-51-205(a)(5), (b)(5): 1%/2%/3%/4.3% corporate income tax; {g.year}")]
+
+-- snippet 20b5c1be
+-- USC-IA-20b5c1be | Iowa Code ch. 453A (Tobacco)
+def r_20b5c1be (g : CanonGlobal) : List Charge :=
+  match input g "iaTobaccoProductsExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let otp := pos (intField o "wholesalePrice")
+    let snuffOz := pos (intField o "snuffOunces")
+    let cigarVal := pos (intField o "cigarWholesalePrice")
+    let cigarCnt := pos (intField o "cigarCount")
+    let base := otp + snuffOz + cigarVal
+    if base == 0 then [] else
+    let cigarCents := if cigarCnt > 0 then min (cigarVal * 50) (cigarCnt * 50) else cigarVal * 50
+    [charge .excise s!"Iowa tobacco products excise tax" base id (fun _ => (otp * 50 + snuffOz * 119 + cigarCents) / 100)
+       (level := .state) (statute := s!"Iowa Code ch. 453A: 50% wholesale, snuff $1.19/oz, cigars capped $0.50/cigar; {g.year}")]
+
+-- snippet 243d057a
+-- USC-AR-243d057a | Ark. Code § 26-52-323 (Act 1008 of 2025)
+def r_243d057a (g : CanonGlobal) : List Charge :=
+  match input g "arCandySoftDrinkSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arkansas candy and soft drinks sales tax" (pos (intField o "candySales")) id (fun x => x * 650 / 10000)
+       (level := .state) (statute := s!"Ark. Code § 26-52-323 (Act 1008 of 2025): 6.5% state tax on candy and soft drinks; {g.year}")]
+
+-- snippet 2447c8b1
+-- USC-WA-2447c8b1 | RCW 82.46.010; RCW 82.46.035
+def r_2447c8b1 (g : CanonGlobal) : List Charge :=
+  match input g "waLocalReet" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := 25 + (if boolField o "gmaReet2" then 25 else 0)
+    [charge .transactions s!"Washington local real estate excise tax" (pos (intField o "realEstateSalePrice")) id (fun x => x * rateBp / 10000)
+       (level := .local) (statute := s!"RCW 82.46.010 (0.25% REET 1); RCW 82.46.035 (0.25% GMA REET 2); {g.year}")]
+
+-- snippet 549a3bf2
+-- USC-AR-549a3bf2 | Ark. Code §§ 26-52-317(c)(1), 26-53-145(c)(1) (pre-Act 1008)
+def r_549a3bf2 (g : CanonGlobal) : List Charge :=
+  match input g "arFoodStatutorySales2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if g.year != 2025 then [] else
+    [charge .salesTax s!"Arkansas reduced food sales tax" (pos (intField o "grocerySales")) id (fun x => x * 1375 / 100000)
+       (level := .state) (statute := s!"Ark. Code §§ 26-52-317(c)(1), 26-53-145(c)(1): 1.375% statutory food tax (2025); {g.year}")]
+
+-- snippet 56d1bc23
+-- USC-IA-56d1bc23 | Iowa Code § 423.2(5)-(6)
+def r_56d1bc23 (g : CanonGlobal) : List Charge :=
+  match input g "iaEnumeratedServicesSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa enumerated services sales tax" (pos (intField o "servicePrice")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(5)-(6): 6% sales tax on enumerated services; {g.year}")]
+
+-- snippet 65f769d5
+-- USC-IA-65f769d5 | Iowa Code ch. 453A (Cigarette)
+def r_65f769d5 (g : CanonGlobal) : List Charge :=
+  match input g "iaCigaretteExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let p20 := pos (intField o "packs20")
+    let p25 := pos (intField o "packs25")
+    let totalPacks := p20 + p25
+    if totalPacks == 0 then [] else
+    [charge .excise s!"Iowa cigarette excise tax" totalPacks id (fun _ => (p20 * 136 + p25 * 170) / 100)
+       (level := .state) (statute := s!"Iowa Code ch. 453A: $1.36 per 20-pack and $1.70 per 25-pack; {g.year}")]
+
+-- snippet 7a1561ec
+-- USC-IA-7a1561ec | Iowa Code § 423.2(8)
+def r_7a1561ec (g : CanonGlobal) : List Charge :=
+  match input g "iaBundledTransactionSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa bundled transactions sales tax" (pos (intField o "bundledPrice")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(8): 6% sales tax on bundled transactions; {g.year}")]
+
+-- snippet 7e89d578
+-- USC-AR-7e89d578 | DFA Sales & Use Tax FAQs
+def r_7e89d578 (g : CanonGlobal) : List Charge :=
+  match input g "arCombinedSalesUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arkansas combined state sales and use tax" (pos (intField o "taxableSales")) id (fun x => x * 650 / 10000)
+       (level := .state) (statute := s!"DFA Sales & Use Tax FAQs: 6.5% combined state sales and use tax; {g.year}")]
+
+-- snippet a2a92fbb
+-- USC-WA-a2a92fbb | RCW 36.73.065
+def r_a2a92fbb (g : CanonGlobal) : List Charge :=
+  match input g "waTbdVehicleFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if !(boolField o "vehicleRegisteredInTbd") then [] else
+    let rawFee := intField o "annualFeeDollars"
+    let fee := if rawFee > 0 then min (max rawFee 20) 50 else 50
+    let rawCount := pos (intField o "vehicleCount")
+    let n := if rawCount > 0 then rawCount else 1
+    [charge .excise s!"Washington transportation benefit district vehicle fee" n id (fun x => x * fee)
+       (level := .local) (statute := s!"RCW 36.73.065: local TBD annual vehicle license fee ($20-$50, Seattle $50); {g.year}")]
+
+-- snippet a7c0feb4
+-- USC-IA-a7c0feb4 | Iowa Code ch. 423C
+def r_a7c0feb4 (g : CanonGlobal) : List Charge :=
+  match input g "iaAutoRentalExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let days := intField o "rentalDays"
+    if days > 60 then [] else
+    [charge .excise s!"Iowa automobile rental excise tax" (pos (intField o "rentalPrice")) id (fun x => x * 500 / 10000)
+       (level := .state) (statute := s!"Iowa Code ch. 423C: 5% automobile rental excise tax (60 days or less); {g.year}")]
+
+-- snippet af2076dd
+-- USC-IA-af2076dd | Iowa Code § 423.2(9)
+def r_af2076dd (g : CanonGlobal) : List Charge :=
+  match input g "iaMobileTelecomSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa mobile telecommunications sales tax" (pos (intField o "telecomCharges")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(9): 6% sales tax on mobile telecommunications; {g.year}")]
+
+-- snippet b87ce879
+-- USC-AR-b87ce879 | Ark. Code § 26-52-301
+def r_b87ce879 (g : CanonGlobal) : List Charge :=
+  match input g "arBaseSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arkansas state gross receipts sales tax" (pos (intField o "taxableSales")) id (fun x => x * 300 / 10000)
+       (level := .state) (statute := s!"Ark. Code § 26-52-301: 3% base gross receipts tax; {g.year}")]
+
+-- snippet bd8982f2
+-- USC-IA-bd8982f2 | Iowa Code § 423.2(3)
+def r_bd8982f2 (g : CanonGlobal) : List Charge :=
+  match input g "iaAdmissionsSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa admissions sales tax" (pos (intField o "admissionsAmount")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(3): 6% sales tax on admissions and club sports fees; {g.year}")]
+
+-- snippet be709aff
+-- USC-IA-be709aff | Iowa Code § 423.2(4)(a)-(b)
+def r_be709aff (g : CanonGlobal) : List Charge :=
+  match input g "iaAmusementGamesSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa amusement devices sales tax" (pos (intField o "grossReceipts")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(4)(a)-(b): 6% sales tax on amusement devices and games; {g.year}")]
+
+-- snippet c1f71dca
+-- USC-IA-c1f71dca | Iowa Code § 423.2(7)(a)-(b)
+def r_c1f71dca (g : CanonGlobal) : List Charge :=
+  match input g "iaSolidWasteSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if boolField o "recycling85PctExempt" then [] else
+    [charge .salesTax s!"Iowa commercial solid waste sales tax" (pos (intField o "solidWasteCharges")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(7)(a)-(b): 6% sales tax on commercial solid waste; {g.year}")]
+
+-- snippet c766973b
+-- USC-IA-c766973b | Iowa Code § 423.2(10)
+def r_c766973b (g : CanonGlobal) : List Charge :=
+  match input g "iaDigitalProductsSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa digital products sales tax" (pos (intField o "digitalPrice")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.2(10): 6% sales tax on specified digital products; {g.year}")]
+
+-- snippet ceec3089
+-- USC-IA-ceec3089 | Iowa Code § 423.5
+def r_ceec3089 (g : CanonGlobal) : List Charge :=
+  match input g "iaStateUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Iowa state use tax" (pos (intField o "purchasePrice")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"Iowa Code § 423.5: 6% state use tax; {g.year}")]
+
+-- snippet d6c27402
+-- USC-WA-d6c27402 | RCW 81.104.160(1); RCW 82.49.010
+def r_d6c27402 (g : CanonGlobal) : List Charge :=
+  match input g "waRtaMvetWatercraft" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let mvetBase := if boolField o "rtaDistrict" then pos (intField o "depreciatedMsrp") else 0
+    let boatBase := pos (intField o "watercraftValue")
+    (if mvetBase > 0 then
+      [charge .excise s!"Washington Sound Transit RTA motor vehicle excise tax" mvetBase id (fun x => x * 110 / 10000)
+         (level := .local) (statute := s!"RCW 81.104.160(1): 1.1% RTA MVET; {g.year}")]
+     else []) ++
+    (if boatBase > 0 then
+      [charge .excise s!"Washington watercraft excise tax" boatBase id (fun x => x * 50 / 10000)
+         (level := .state) (statute := s!"RCW 82.49.010: 0.5% watercraft excise tax; {g.year}")]
+     else [])
+
+-- snippet d7b18c23
+-- USC-AR-d7b18c23 | DFA Sales & Use Tax FAQs
+def r_d7b18c23 (g : CanonGlobal) : List Charge :=
+  match input g "arConsumerUseCredit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let credit := pos (intField o "otherStateTaxPaid")
+    [charge .salesTax s!"Arkansas consumer use tax" (pos (intField o "outOfStatePurchases")) id (fun x => max (x * 650 / 10000 - credit) 0)
+       (level := .state) (statute := s!"DFA Sales & Use Tax FAQs: 6.5% consumer use tax less credit for out-of-state tax paid; {g.year}")]
+
+-- snippet d8f82cb9
+-- USC-AR-d8f82cb9 | Ark. Code § 26-52-302(a)(1), (b)(1), (c)(1), (d)(1)
+def r_d8f82cb9 (g : CanonGlobal) : List Charge :=
+  match input g "arAdditionalSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arkansas additional state sales tax" (pos (intField o "taxableSales")) id (fun x => x * 2875 / 100000)
+       (level := .state) (statute := s!"Ark. Code § 26-52-302(a)(1), (b)(1), (c)(1), (d)(1): 2.875% additional levies; {g.year}")]
+
+-- snippet e6122e5d
+-- USC-AR-e6122e5d | Ark. Code §§ 26-52-317(d)(1)-(2), 26-53-145(d)(1)-(2)
+def r_e6122e5d (g : CanonGlobal) : List Charge :=
+  match input g "arFoodConservationTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let localBp := pos (intField o "localRateBp")
+    [charge .salesTax s!"Arkansas food conservation sales tax" (pos (intField o "grocerySales")) id (fun x => x * (125 + localBp * 10) / 100000)
+       (level := .state) (statute := s!"Ark. Code §§ 26-52-317(d)(1)-(2), 26-53-145(d)(1)-(2): 0.125% Amend. 75 food tax; {g.year}")]
+
+-- snippet ec751eed
+-- USC-AR-ec751eed | Ark. Code §§ 26-53-106(a), 26-53-107(a)-(d)
+def r_ec751eed (g : CanonGlobal) : List Charge :=
+  match input g "arStatutoryUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arkansas state compensating use tax" (pos (intField o "outOfStatePurchases")) id (fun x => x * 5875 / 100000)
+       (level := .state) (statute := s!"Ark. Code §§ 26-53-106(a), 26-53-107(a)-(d): 5.875% statutory compensating use tax; {g.year}")]
+
+-- snippet ecf33a96
+-- USC-AR-ecf33a96 | Ark. Code § 26-54-104 / SOS BCS Annual Reports
+def r_ecf33a96 (g : CanonGlobal) : List Charge :=
+  match input g "arPartnershipAnnualReport" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cnt := pos (intField o "partnershipCount")
+    let n := if cnt > 0 then cnt else (if boolField o "activePartnership" then 1 else 0)
+    if n == 0 then [] else
+    [charge .other s!"Arkansas partnership annual report fee" n id (fun x => x * 15)
+       (level := .state) (statute := s!"Ark. Code § 26-54-104: $15 LP/LLP/LLLP annual report filing fee; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb7g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_12c93a19 g ++ r_2f627631 g ++ r_31868a85 g ++ r_3fc819bd g ++ r_48c9fd98 g ++ r_63e4f159 g ++ r_6a3600ab g ++ r_728f9ef9 g ++ r_7b9c38a0 g ++ r_87816dd5 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_ade92848 g ++ r_b12854a2 g ++ r_c2b7469f g ++ r_d125f390 g ++ r_d797d414 g ++ r_ddb7da6b g ++ r_e82128da g ++ r_e99260fe g ++ r_f75142ee g ++ r_05f35b92 g ++ r_225b1abe g ++ r_26cb1217 g ++ r_301db128 g ++ r_31a1002f g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_464b10d9 g ++ r_4fb09101 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_7065277f g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_ab9e893b g ++ r_ad5eb678 g ++ r_af31cd4f g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_df95a441 g ++ r_eaed4fdc g ++ r_fa26c536 g }
+    run := fun _ g _ => r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_05f35b92 g ++ r_12c93a19 g ++ r_225b1abe g ++ r_26cb1217 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_6a3600ab g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7b9c38a0 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_ab9e893b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_c2b7469f g ++ r_d125f390 g ++ r_d797d414 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_f75142ee g ++ r_fa26c536 g ++ r_01feb8bd g ++ r_0e9ebe50 g ++ r_1477f01c g ++ r_20b5c1be g ++ r_243d057a g ++ r_2447c8b1 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_65f769d5 g ++ r_7a1561ec g ++ r_7e89d578 g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_af2076dd g ++ r_b87ce879 g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c766973b g ++ r_ceec3089 g ++ r_d6c27402 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_e6122e5d g ++ r_ec751eed g ++ r_ecf33a96 g }
 
 def families : List Family := [family]
 

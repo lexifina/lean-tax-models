@@ -35,16 +35,6 @@ def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 
 /-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb6g/ -/
 
--- snippet 7e2bbc98
--- USC-MD-7e2bbc98 | Md. Code, Tax-Gen. § 11-104(a)(1)-(2)
-def r_7e2bbc98 (g : CanonGlobal) : List Charge :=
-  match input g "mdSalesUseTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Maryland sales and use tax" (pos (intField o "taxablePrice")) id (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(a)(1)-(2); {g.year}")]
-
 -- snippet 00bd70cc
 -- USC-MD-00bd70cc | Md. Code, Tax-Gen. § 12-105(b)(2)(i)-(iii)
 def r_00bd70cc (g : CanonGlobal) : List Charge :=
@@ -149,6 +139,16 @@ def r_4d9f675f (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Maryland vending machine sales tax" (pos (intField o "vendingGrossReceipts" * 945 / 1000)) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(b); {g.year}")]
 
+-- snippet 7e2bbc98
+-- USC-MD-7e2bbc98 | Md. Code, Tax-Gen. § 11-104(a)(1)-(2)
+def r_7e2bbc98 (g : CanonGlobal) : List Charge :=
+  match input g "mdSalesUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maryland sales and use tax" (pos (intField o "taxablePrice")) id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(a)(1)-(2); {g.year}")]
+
 -- snippet 8659776e
 -- USC-MD-8659776e | Md. Code, Tax-Gen. § 11-214.1(b)(1)-(2)
 def r_8659776e (g : CanonGlobal) : List Charge :=
@@ -219,10 +219,35 @@ def r_dc0f6b27 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Maryland cigarette tobacco tax" (packs + extra) id (fun _ => packs * 5 + extra * 25 / 100)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 12-105(a)(1)-(2); {g.year}")]
 
+-- snippet 451fbbb5
+-- USC-MD-451fbbb5 | Md. Code, Tax-Gen. § 11-206(g)
+def r_451fbbb5 (g : CanonGlobal) : List Charge :=
+  match input g "mdVendingSnackSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let afterJun30 := g.year >= 2026 || boolField o "afterJun30"
+    let gross := pos (intField o "vendingSnackSales" - pos (intField o "exemptMilkFruitVegYogurt"))
+    let base := if afterJun30 then gross * 945 / 1000 else 0
+    [charge .salesTax s!"Maryland vending machine snack food sales tax" base id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-206(g); {g.year}")]
+
+-- snippet a258ae01
+-- USC-MD-a258ae01 | Md. Code, Tax-Gen. § 11-219(b)
+def r_a258ae01 (g : CanonGlobal) : List Charge :=
+  match input g "mdCustomSoftwareSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let afterJun30 := g.year >= 2026 || boolField o "afterJun30"
+    let base := if !afterJun30 || boolField o "optionalMaintenanceContract" then 0 else pos (intField o "customSoftwarePurchase")
+    [charge .salesTax s!"Maryland custom computer software sales tax" base id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-219(b); {g.year}")]
+
 def family : Family :=
   { name := "1200 usb6g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_7e2bbc98 g ++ r_00bd70cc g ++ r_054a6cc1 g ++ r_1467edce g ++ r_25af3e8d g ++ r_29d7f44b g ++ r_2ff19b09 g ++ r_34583a56 g ++ r_3669851a g ++ r_4d9f675f g ++ r_8659776e g ++ r_8fb2eab5 g ++ r_bb563f08 g ++ r_bbb2c2c6 g ++ r_bc6dac28 g ++ r_dc0f6b27 g }
+    run := fun _ g _ => r_00bd70cc g ++ r_054a6cc1 g ++ r_1467edce g ++ r_25af3e8d g ++ r_29d7f44b g ++ r_2ff19b09 g ++ r_34583a56 g ++ r_3669851a g ++ r_4d9f675f g ++ r_7e2bbc98 g ++ r_8659776e g ++ r_8fb2eab5 g ++ r_bb563f08 g ++ r_bbb2c2c6 g ++ r_bc6dac28 g ++ r_dc0f6b27 g ++ r_451fbbb5 g ++ r_a258ae01 g }
 
 def families : List Family := [family]
 

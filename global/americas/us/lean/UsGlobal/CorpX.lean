@@ -61,7 +61,10 @@ def companyKeys : List String :=
    "foreignDerivedDeductionEligibleIncome", "fdiiQbai", "ercQualifiedWages", "ercEmployees", "ercEligible",
    "ercClaimFiled", "salesEverywhere", "salesCalifornia", "salesThrowback", "treasuryReceipts",
    "qualifiedBusinessActivity", "propertyCalifornia", "propertyEverywhere", "payrollCalifornia", "payrollEverywhere",
-   "unitaryForeignIncome", "unitaryForeignSales", "watersEdgeElection", "ptetElected", "ptetQualifiedShareBp",
+   "unitaryForeignIncome", "unitaryForeignSales", "watersEdgeElection", "pl86272SolicitationOnly",
+   "independentContractorSolicitationCA", "partnershipCaSalesShare", "partnershipCaPropertyShare",
+   "partnershipCaPayrollShare", "agriculturalGrossReceiptsPct", "qualifiedActivityGrossReceiptsPct",
+   "serviceBenefitInCA", "foreignAffiliateIncome", "ptetElected", "ptetQualifiedShareBp",
    "publiclyTraded", "qualifyingIncomeBp", "taxExemptUseLeaseDeductions", "taxExemptUseLeaseIncome",
    "accruedNotEconomicallyPerformed", "spinoffBuiltInGain", "planAcquisitionBp", "investmentAssetsBp",
    "liquidationFromSubsidiary80", "premiumsToForeignInsurers", "reinsurancePremiumsToForeign",
@@ -348,9 +351,13 @@ def hasCaNexus (g : CanonGlobal) : Bool :=
   let (sA, pA, wA) := caFactorPresence g.year
   Corporate.inCalifornia g.company
     || cb g "caActivelyEngaged"
-    || caFactorExceeds (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")) (pos (ci g "salesEverywhere")) sA
-    || caFactorExceeds (pos (ci g "propertyCalifornia")) (pos (ci g "propertyEverywhere")) pA
-    || caFactorExceeds (pos (ci g "payrollCalifornia")) (pos (ci g "payrollEverywhere")) wA
+    -- § 23101 (d): "The sales, property, and payroll of the taxpayer include the taxpayer's pro rata or distributive
+    -- share of pass-through entities" (partnership or S corporation); § 25136 (a) (1): service sales are in this state
+    -- "to the extent the purchaser of the service received the benefit of the services in this state" (2025, 2026)
+    || caFactorExceeds (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback") + pos (ci g "serviceBenefitInCA")
+         + pos (ci g "partnershipCaSalesShare")) (pos (ci g "salesEverywhere")) sA
+    || caFactorExceeds (pos (ci g "propertyCalifornia") + pos (ci g "partnershipCaPropertyShare")) (pos (ci g "propertyEverywhere")) pA
+    || caFactorExceeds (pos (ci g "payrollCalifornia") + pos (ci g "partnershipCaPayrollShare")) (pos (ci g "payrollEverywhere")) wA
     || cb g "watersEdgeElection" || cb g "ptetElected"
 
 /-- R&TC §§ 25120, 25128 (a), (b), 25128.7, 25135, 25110: the California share of the business income: single sales
@@ -360,18 +367,33 @@ receipts, § 25120 (f) (2)); a qualified business activity uses property, payrol
 election (§ 25110) leaves them out. Without `salesEverywhere` or California factors the whole profit is Californian. -/
 def caShare (g : CanonGlobal) (income : Int) : Int :=
   let se0 := pos (ci g "salesEverywhere")
-  if se0 == 0 || !Compare.Extra.hasAny (coJ g) ["salesCalifornia", "salesThrowback", "propertyCalifornia", "payrollCalifornia"] then
+  if se0 == 0 || !Compare.Extra.hasAny (coJ g) ["salesCalifornia", "salesThrowback", "propertyCalifornia", "payrollCalifornia", "serviceBenefitInCA"] then
     income
   else
   -- Cal. R&TC § 25120 (f) (1): "Sales" means all gross receipts of the taxpayer (at least stated turnover and California sales)
-  let se := max se0 (max (pos g.company.turnover) (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")))
+  let caS := pos (ci g "salesCalifornia") + pos (ci g "salesThrowback") + pos (ci g "serviceBenefitInCA")
+  let se := max se0 (max (pos g.company.turnover) caS)
   let we := cb g "watersEdgeElection"
-  let inc := income + (if we then 0 else ci g "unitaryForeignIncome")
+  -- `foreignAffiliateIncome` read as the foreign unitary affiliates' income when `unitaryForeignIncome` is not stated
+  let ufi := if Compare.Extra.hasAny (coJ g) ["unitaryForeignIncome"] then ci g "unitaryForeignIncome" else ci g "foreignAffiliateIncome"
+  let inc := income + (if we then 0 else ufi)
   let denom := pos (se - (if pre g 2011 then 0 else pos (ci g "treasuryReceipts")) + (if we then 0 else pos (ci g "unitaryForeignSales")))
   -- each factor's numerator is part of its denominator (§§ 25129, 25132, 25134): no factor above 100 %
-  let num := min (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")) denom
+  let num := min caS denom
   if denom == 0 then 0 else
-  if cb g "qualifiedBusinessActivity" || (cs g "apportionmentElection" == "threeFactor" && pre g 2013) then
+  -- § 25128 (b): "more than 50 percent of its 'gross business receipts' from conducting one or more qualified business
+  -- activities" (agricultural, extractive, savings and loan, banking, (c)): "the property factor plus the payroll factor
+  -- plus the sales factor, and the denominator of which is three" (all years, 2025 and 2026 included)
+  let qba := cb g "qualifiedBusinessActivity" || ci g "agriculturalGrossReceiptsPct" > 50
+    || ci g "qualifiedActivityGrossReceiptsPct" > 50
+  if qba then
+    let pe := pos (ci g "propertyEverywhere")
+    let pa := pos (ci g "payrollEverywhere")
+    let fp := if pe == 0 then 0 else 1000000 * min (pos (ci g "propertyCalifornia")) pe / pe
+    let fw := if pa == 0 then 0 else 1000000 * min (pos (ci g "payrollCalifornia")) pa / pa
+    let fs := 1000000 * num / denom
+    inc * ((fp + fw + fs) / 3) / 1000000
+  else if cs g "apportionmentElection" == "threeFactor" && pre g 2013 then
     let pe := pos (ci g "propertyEverywhere")
     let pa := pos (ci g "payrollEverywhere")
     let fp := if pe == 0 then 0 else 1000000 * min (pos (ci g "propertyCalifornia")) pe / pe
@@ -465,6 +487,17 @@ def caCharges (g : CanonGlobal) : List Charge :=
     [flatCharge .cit "California annual tax and LLC fee" (800 + (if kind g == "llc" then llcFee (pos c.turnover) else 0))
       (level := .state) (statute := statuteCa)] ++ ptet
   else if !hasCaNexus g then []
+  -- 15 U.S.C. § 381 (a): no net income tax where the only business activity in the state is "the solicitation of
+  -- orders ... for sales of tangible personal property ... filled by shipment or delivery from a point outside the
+  -- State"; (c): sales or solicitation by independent contractors do not count; (b) (1): not for "any corporation which
+  -- is incorporated under the laws of such State". Inputs: `pl86272SolicitationOnly`,
+  -- `independentContractorSolicitationCA`, `incorporatedState`, stated California region. R&TC § 23153 (a), (b) (3),
+  -- (d) (1): "Every corporation that is doing business in this state" pays "a minimum franchise tax of eight hundred
+  -- dollars ($800)" (a franchise tax, not a net income tax). 2025, 2026. Not modelled: § 23153 (f) first-year exemption.
+  else if (cb g "pl86272SolicitationOnly" || cb g "independentContractorSolicitationCA")
+      && !Corporate.inCalifornia c && cs g "incorporatedState" != "CA" then
+    [flatCharge .cit "California corporation franchise tax (minimum tax, R&TC § 23153)" 800 (level := .state)
+      (statute := "15 U.S.C. § 381 (a)-(c); Cal. R&TC § 23153 (a), (b) (3), (d) (1)")]
   else
     -- Cal. R&TC § 23151 (a) (corporation doing business within California); R&TC §§ 24870-24872: the deduction is given to a REIT or regulated investment company qualified under the IRC,
     -- i.e. meeting the federal distribution test (§§ 857 (a) (1), 852 (a) (1))
