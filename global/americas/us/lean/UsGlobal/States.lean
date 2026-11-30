@@ -184,7 +184,7 @@ def stPartYearFact (g : CanonGlobal) : Bool :=
     || !(boolField a "resident" true) || !(boolField a "taxResident" true))
 
 def stPartYearNote (g : CanonGlobal) (state : String) : List String :=
-  when (stPartYearFact g && (g.year == 2025 || g.year == 2026))
+  when (stPartYearFact g && g.year == 2025)  -- 2026: the note comes from StateEngine26.engineNotes
     s!"1100 incomplete: {state} part-year/nonresident filer: the state-source allocation (income earned while resident or from sources in the state, and any proration) is not modelled; the tax is computed as for a full-year resident on all the income"
 
 def mdSimpleScope (g : CanonGlobal) : Bool :=
