@@ -11,6 +11,45 @@ namespace UsGlobal.PayrollParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.PayrollEngine26
 
+def pDE : PayrollParams :=
+  { state := "DE",
+    stateName := "Delaware",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 1000000, wageBase := 14500, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "19 Del. C. §§ 3302(28)(A)(viii), 3348(n); DE DOL 2026 Merit Rate Table; DOL Significant Provisions Jan 2026" },
+      { name := "counseling, training and placement assessment (employer)", program := "training", employer := true, oecd := "3000", rateE8 := 110000, wageBase := 14500, maxCents := 0, minEmployees := 0, rateKey := "", cite := "19 Del. C. § 3401(a)(3)" },
+      { name := "paid leave medical (employer share)", program := "medical_leave", employer := true, oecd := "", rateE8 := 200000, wageBase := 184500, maxCents := 0, minEmployees := 25, rateKey := "", cite := "19 Del. C. §§ 3701(7)a.2., (24), 3705(b)(1)a., (d); IRS Topic 751 (2026 OASDI base $184,500)" },
+      { name := "paid leave medical (employee share)", program := "medical_leave", employer := false, oecd := "", rateE8 := 200000, wageBase := 184500, maxCents := 0, minEmployees := 0, rateKey := "", cite := "19 Del. C. §§ 3701(24), 3705(b)(1)a., (d); IRS Topic 751 (2026 OASDI base $184,500)" },
+      { name := "paid leave family caregiving (employer share)", program := "family_leave", employer := true, oecd := "", rateE8 := 40000, wageBase := 184500, maxCents := 0, minEmployees := 25, rateKey := "", cite := "19 Del. C. §§ 3701(7)a.2., (24), 3705(b)(2)a., (e); IRS Topic 751 (2026 OASDI base $184,500)" },
+      { name := "paid leave family caregiving (employee share)", program := "family_leave", employer := false, oecd := "", rateE8 := 40000, wageBase := 184500, maxCents := 0, minEmployees := 0, rateKey := "", cite := "19 Del. C. §§ 3701(24), 3705(b)(2)a., (e); IRS Topic 751 (2026 OASDI base $184,500)" },
+      { name := "paid leave parental (employer share)", program := "family_leave", employer := true, oecd := "", rateE8 := 160000, wageBase := 184500, maxCents := 0, minEmployees := 10, rateKey := "", cite := "19 Del. C. §§ 3701(7)a.1., (24), 3705(b)(3)a., (f); IRS Topic 751 (2026 OASDI base $184,500)" },
+      { name := "paid leave parental (employee share)", program := "family_leave", employer := false, oecd := "", rateE8 := 160000, wageBase := 184500, maxCents := 0, minEmployees := 0, rateKey := "", cite := "19 Del. C. §§ 3701(24), 3705(b)(3)a., (f); IRS Topic 751 (2026 OASDI base $184,500)" }],
+    deferKeys := [],
+    cites := "19 Del. C. §§ 3302(28)(A)(viii), 3348(n); 19 Del. C. §§ 3302(28)(A)(viii), 3348(n), 3401(a)(3); 19 Del. C. § 3302(28)(A)(viii); 19 Del. C. §§ 3348(n), 3350B; 19 Del. C. § 3401(a)(3); 19 Del. C. §§ 3701(7),(24), 3705(b),(d)-(f); 19 Del. C. §§ 3701(7), 3705(d)-(f); 19 Del. C. § 3701(24); 26 U.S.C. Ch. 21; 19 Del. C. §§ 3302(28)(A)(viii), 3348(n); DE DOL 2026 Merit Rate Table; DOL Significant Provisions Jan 2026; 19 Del. C. §§ 3701(7)a.2., (24), 3705(b)(1)a., (d); IRS Topic 751 (2026 OASDI base $184,500); 19 Del. C. §§ 3701(24), 3705(b)(1)a., (d); IRS Topic 751 (2026 OASDI base $184,500); 19 Del. C. §§ 3701(7)a.2., (24), 3705(b)(2)a., (e); IRS Topic 751 (2026 OASDI base $184,500); 19 Del. C. §§ 3701(24), 3705(b)(2)a., (e); IRS Topic 751 (2026 OASDI base $184,500); 19 Del. C. §§ 3701(7)a.1., (24), 3705(b)(3)a., (f); IRS Topic 751 (2026 OASDI base $184,500); 19 Del. C. §§ 3701(24), 3705(b)(3)a., (f); IRS Topic 751 (2026 OASDI base $184,500)",
+    notModelled := ["experience-rated employer UI schedule (19 Del. C. § 3350, 0.3%-5.4% incl. 0.2% Op & Tech): the employer's assigned rate is an input (stateUiRatePct)", "0.2% operations and technology assessment on rated employers (19 Del. C. § 3350B(a)-(b)(1); new employers exempt in 2026 under § 3348(o)(5))", "employer size exemptions (<10 exempt; 10-24 parental leave only) on the Paid Leave employee shares (19 Del. C. § 3701(7); min_employees applies only to employer shares in this schema)", "employer election to pay more than 50% of Paid Leave contributions (19 Del. C. § 3705(d)-(f)), approved private plans (§ 3716), seasonal closure exemptions (§ 3701(7)b.3.), and reimbursable employers (§ 3345(b))"] }
+
+def pFL : PayrollParams :=
+  { state := "FL",
+    stateName := "Florida",
+    contribs := [{ name := "reemployment tax (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2700000, wageBase := 7000, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Fla. Stat. §§ 443.1217(2), 443.131(2)(a); FL DOR Reemployment Tax Rate Information; DOL Significant Provisions Jan & Jul 2026" }],
+    deferKeys := [],
+    cites := "Fla. Stat. §§ 443.1217(2), 443.131(2)(a); Fla. Stat. § 443.131; Fla. Stat. § 443.1217(2); Fla. Stat. § 443.131(2)(a); DOL Significant Provisions Jan & Jul 2026; Fla. Stat. §§ 443.1217(2), 443.131(2)(a); FL DOR Reemployment Tax Rate Information; DOL Significant Provisions Jan & Jul 2026",
+    notModelled := ["experience-rated employer reemployment tax schedule 0.1% to 5.4% (Fla. Stat. § 443.131(3)): employer's assigned rate is an input (stateUiRatePct)", "additional rate for interest on federal advances if triggered (Fla. Stat. § 443.131(5)): not listed as active in 2026 FL DOR or DOL Jan/Jul 2026", "no employee UI or state paid family/medical leave, disability, or LTC payroll tax in Florida"] }
+
+def pIN : PayrollParams :=
+  { state := "IN",
+    stateName := "Indiana",
+    contribs := [{ name := "unemployment insurance (employer, standard new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2500000, wageBase := 9500, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Ind. Code Title 22, Art. 4; IN DWD Rate Computation; DOL Significant Provisions Jan & July 2026" }],
+    deferKeys := [],
+    cites := "Ind. Code Title 22, Art. 4; IN DWD Rate Computation; IN DWD New Employer Premium Rate; IN DWD State Premium Rate Computation; DOL Significant Provisions Jan 2026; DOL Significant Provisions July 2026; DOL Comparison of State UI Laws; Ind. Code Title 22, Art. 4; IN DWD Rate Computation; DOL Significant Provisions Jan & July 2026",
+    notModelled := ["experience-rated merit schedule 0.50% to 7.40% and 2.00% delinquency penalty (9.40% max delinquent rate) and 1.6% governmental new-employer rate (Ind. Code Art. 22-4-11): employer's assigned rate is an input (stateUiRatePct)", "employer solvency surcharge (new employers are exempt per IN DWD State Premium Rate Computation)", "Indiana DOR income tax withholding and general Title 22 schedules (row USC-IN-6bf2691c kept open)", "no employee UI tax and no state PFML/SDI/LTC payroll contribution in IN in 2026"] }
+
+def pNC : PayrollParams :=
+  { state := "NC",
+    stateName := "North Carolina",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 1000000, wageBase := 34200, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "N.C. Gen. Stat. §§ 96-9.2(b), 96-9.3; NC DES Tax Rate Information; DOL Significant Provisions Jan 2026" }],
+    deferKeys := [],
+    cites := "N.C. Gen. Stat. §§ 96-9.2(b), 96-9.3; DOL Significant Provisions Jan 2026; N.C. Gen. Stat. ch. 96; N.C. Gen. Stat. §§ 96-9.2(b), 96-9.3; NC DES Tax Rate Information; DOL Significant Provisions Jan 2026",
+    notModelled := ["experience-rated employer UI schedule 0.06% to 5.76% (N.C. Gen. Stat. § 96-9.2(c)): employer's assigned rate is an input (stateUiRatePct)", "20% UI Trust Fund surtax (N.C. Gen. Stat. § 96-9.7(b)): applies only when UI Trust Fund is below $1 billion; not imposed in 2026 per DES rate table", "rates and statutory section citations verified via NC DES official pages"] }
+
 def pNJ : PayrollParams :=
   { state := "NJ",
     stateName := "New Jersey",
@@ -25,7 +64,64 @@ def pNJ : PayrollParams :=
     cites := "N.J.S.A. 43:21-7; N.J.A.C. 12:16-4.8; N.J.S.A. 43:21-25 et seq.; N.J.S.A. 43:21-7(c); DOL Significant Provisions Jan 2026; N.J.S.A. 43:21-7(c); NJDOL Rate Information (2026); DOL Significant Provisions Jan 2026; N.J.S.A. 43:21-7; NJDOL Rate Information (2026); NJDOL Explanation of Unemployment Rate; N.J.S.A. 43:21-25 et seq.; NJDOL Rate Information (2026); NJDOL MyLeaveBenefits (2026); N.J.S.A. 43:21-7; NJDOL Rate Information (2026)",
     notModelled := ["experience-rated employer UI schedule (N.J.S.A. 43:21-7(c)): employer assigned rate is an input (stateUiRatePct); new-employer UI rate (2.6825% plus 0.1175% WF/SWF = 2.80%) used by default", "experience-rated employer TDI schedule (0.10%-0.75% on $44,800; new-employer rate 0.50% used)", "governmental reimbursable employer worker UI rate (0.0825%) and approved private/voluntary TDI or FLI plans"] }
 
-def enabled : List (String × PayrollParams) := [("NJ", pNJ)]
+def pNY : PayrollParams :=
+  { state := "NY",
+    stateName := "New York",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 4025000, wageBase := 17600, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "N.Y. Lab. Law §§ 518, 570, 581; NY DOL 2026 UI Rates; DOL Significant Provisions Jan 2026" },
+      { name := "re-employment service fund (employer)", program := "ui_surcharge", employer := true, oecd := "3000", rateE8 := 75000, wageBase := 17600, maxCents := 0, minEmployees := 0, rateKey := "", cite := "N.Y. Lab. Law § 581-b; NY DOL 2026 UI Rates & Rate Tables" },
+      { name := "disability benefits (DBL, employee)", program := "disability", employer := false, oecd := "", rateE8 := 500000, wageBase := 0, maxCents := 3120, minEmployees := 0, rateKey := "", cite := "N.Y. Workers' Comp. Law § 209; NY WCB Disability Benefits; NYSIF 2026 Rates" },
+      { name := "paid family leave (PFL, employee)", program := "family_leave", employer := false, oecd := "", rateE8 := 432000, wageBase := 0, maxCents := 41191, minEmployees := 0, rateKey := "", cite := "N.Y. Workers' Comp. Law § 209(3)(b); NYSIF 2026 PFL Rate" }],
+    deferKeys := [],
+    cites := "N.Y. Lab. Law §§ 570, 581, 581-b; N.Y. Lab. Law § 518(1); N.Y. Lab. Law § 581-b; N.Y. Lab. Law §§ 518, 570, 581-b; DOL Significant Provisions Jan 2026; N.Y. Workers' Comp. Law § 209; N.Y. Workers' Comp. Law § 209; 2026 DFS PFL Rate; N.Y. Workers' Comp. Law § 209(3)(b); N.Y. Lab. Law §§ 518, 570, 581; NY DOL 2026 UI Rates; DOL Significant Provisions Jan 2026; N.Y. Lab. Law § 581-b; NY DOL 2026 UI Rates & Rate Tables; N.Y. Workers' Comp. Law § 209; NY WCB Disability Benefits; NYSIF 2026 Rates; N.Y. Workers' Comp. Law § 209(3)(b); NYSIF 2026 PFL Rate",
+    notModelled := ["experience-rated employer UI schedule (N.Y. Lab. Law § 581): assigned rate is an input (stateUiRatePct); 2026 new-employer UI rate (4.025% normal+subsidiary plus 0.075% Re-Employment Service Fund = 4.10%) used by default", "employer statutory Disability Benefits Law (DBL) premiums (N.Y. Workers' Comp. Law § 211): carrier-insured or self-insured without a fixed statutory payroll rate (e.g. NYSIF standard rate $0.10 per $100 capped at $17.68/yr, $60 min)", "weekly DBL $0.60/week cap is annualised to $31.20/yr assuming wages are paid evenly across 52 weeks", "2025 historical UI wage base ($12,800) and non-profit reimbursable employer options"] }
+
+def pOR : PayrollParams :=
+  { state := "OR",
+    stateName := "Oregon",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2400000, wageBase := 56700, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "ORS 657.095, 657.435; OED Current Tax and Contribution Rates (2026 Schedule 3); DOL Significant Provisions Jan 2026 (includes special payroll tax offset per OED/DOR)" },
+      { name := "paid leave (employer share)", program := "family_leave", employer := true, oecd := "", rateE8 := 400000, wageBase := 184500, maxCents := 0, minEmployees := 25, rateKey := "", cite := "ORS 657B.150(1)-(2), (4); Paid Leave Oregon Employers Overview & OED Current Tax and Contribution Rates (2026)" },
+      { name := "paid leave (employee share)", program := "family_leave", employer := false, oecd := "", rateE8 := 600000, wageBase := 184500, maxCents := 0, minEmployees := 0, rateKey := "", cite := "ORS 657B.150(1)-(2); Paid Leave Oregon Employers Overview & OED Current Tax and Contribution Rates (2026)" }],
+    deferKeys := [],
+    cites := "ORS 657.095, 657.435, 657B.150; ORS 657B.150(1)-(2), (4); ORS 657.095, 657.439, 657.463, 657B.150, 320.550; ORS 657.095, 657.435; ORS 657.095, 657.435; OED Current Tax and Contribution Rates (2026 Schedule 3); DOL Significant Provisions Jan 2026 (includes special payroll tax offset per OED/DOR); ORS 657B.150(1)-(2), (4); Paid Leave Oregon Employers Overview & OED Current Tax and Contribution Rates (2026); ORS 657B.150(1)-(2); Paid Leave Oregon Employers Overview & OED Current Tax and Contribution Rates (2026)",
+    notModelled := ["Oregon Statewide Transit Tax (ORS 320.550, 0.1% employee tax on wages): already modelled in UsGlobal/LocalTaxes.lean (orTransitCharges)", "experience-rated employer UI schedule (ORS 657.462, 0.9%-5.4% under 2026 Schedule 3; special payroll tax offset 0.135% under ORS 657.439/657.463 is included in the UI rate): employer assigned rate is an input (stateUiRatePct)", "Workers' Benefit Fund assessment (ORS 656.605, $0.018 per hour worked in 2026 split 50/50 employer/employee): hourly workers' compensation assessment outside wage-based payroll contributions", "local transit district taxes (TriMet 0.8237%, Lane Transit District 0.80%) and Paid Leave Oregon equivalent plans / <25-employee assistance grants (ORS 657B.200, 657B.210)"] }
+
+def pTN : PayrollParams :=
+  { state := "TN",
+    stateName := "Tennessee",
+    contribs := [{ name := "unemployment insurance (employer, standard new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2700000, wageBase := 7000, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Tenn. Code Ann. §§ 50-7-213(a), 50-7-403(b)(1)(A); DOL Significant Provisions Jan & July 2026" }],
+    deferKeys := [],
+    cites := "DOL Significant Provisions Jan 2026; DOL Significant Provisions July 2026; DOL Comparison of State UI Laws (Financing); DOL Comparison of State UI Laws (TDI); Tenn. Code Ann. §§ 50-7-213(a), 50-7-403(b)(1)(A); DOL Significant Provisions Jan & July 2026",
+    notModelled := ["official Tennessee state websites/(tn.gov/workforce/.../premium-rate-tables.html; tax-rates.html SSL timeout); 2026 figures rely on US DOL Significant Provisions Jan & July 2026", "new-employer industry-specific higher UI rates for negative-reserve sectors such as construction and mining (Tenn. Code Ann. § 50-7-403(b)(1)(B); row USC-TN-d766cf21 kept open)", "experience-rated employer UI rate schedule 0.01% to 10.00% (Tenn. Code Ann. § 50-7-403(g); DOL Jan & July 2026): employer's assigned rate is an input (stateUiRatePct); rows USC-TN-13ee974c and USC-TN-f97d9df9 kept open", "no employee UI tax and no state PFML/SDI/LTC payroll contribution in TN in 2026"] }
+
+def pTX : PayrollParams :=
+  { state := "TX",
+    stateName := "Texas",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2700000, wageBase := 9000, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Tex. Lab. Code §§ 201.082(1), 204.006(a); DOL Significant Provisions Jan & Jul 2026" }],
+    deferKeys := [],
+    cites := "DOL Significant Provisions Jan 2026; DOL Significant Provisions Jul 2026; Tex. Lab. Code § 201.082(1); Tex. Lab. Code §§ 201.082(1), 204.006(a); DOL Significant Provisions Jan & Jul 2026",
+    notModelled := ["experience-rated employer UI rates (Tex. Lab. Code §§ 204.041-204.066): employer's assigned rate is an input (stateUiRatePct)", "industry-specific new-employer UI rate where NAICS average exceeds 2.7% (Tex. Lab. Code § 204.006(a)): 2026 TWC table unavailable (statutes.capitol.texas.gov LA.204)", "Employment and Training Investment Assessment (ETIA, Tex. Lab. Code § 204.123, historically 0.1% in DOL 2023 Comparison): omittedand 2026 applicability could not be verified on an official 2026 state page", "no employee UI or state paid family/medical leave, disability, or LTC payroll tax in Texas"] }
+
+def pVA : PayrollParams :=
+  { state := "VA",
+    stateName := "Virginia",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2500000, wageBase := 8000, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Va. Code Ann. §§ 60.2-229(B)(1), 60.2-526(B); DOL Significant Provisions Jan 2026" }],
+    deferKeys := [],
+    cites := "Va. Code Ann. §§ 60.2-229(B)(1), 60.2-526(B); DOL Significant Provisions Jan 2026; Va. Code Ann. Title 60.2; Va. Code Ann. §§ 60.2-229(B)(1), 60.2-526(B); DOL Significant Provisions Jan 2026",
+    notModelled := ["experience-rated employer UI rate schedule 0.10% to 6.20% (Va. Code Ann. § 60.2-531; DOL Jan 2026) and foreign contractor maximum rate (§ 60.2-527): employer's assigned rate is an input (stateUiRatePct)", "2026 pool cost charge (Va. Code Ann. § 60.2-532) and 0.2% fund building rate (§ 60.2-533(C)): unread for 2026", "row USC-VA-281dd451 kept open"] }
+
+def pWA : PayrollParams :=
+  { state := "WA",
+    stateName := "Washington",
+    contribs := [{ name := "unemployment insurance (employer, new-employer override slot)", program := "ui", employer := true, oecd := "", rateE8 := 0, wageBase := 78200, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "RCW 50.24.010; RCW 50.29.025(1)(d); WAC 192-320-025; DOL Significant Provisions Jan 2026" },
+      { name := "employment administration fund (employer)", program := "ui_surcharge", employer := true, oecd := "3000", rateE8 := 20000, wageBase := 78200, maxCents := 0, minEmployees := 0, rateKey := "", cite := "RCW 50.24.014(1)(a); WA ESD How we determine tax rates" },
+      { name := "paid family and medical leave (employer share)", program := "family_leave", employer := true, oecd := "", rateE8 := 322841, wageBase := 184500, maxCents := 0, minEmployees := 50, rateKey := "", cite := "RCW 50A.10.030; WA Paid Leave Employer Toolkit v25.1 (2026)" },
+      { name := "paid family and medical leave (employee share)", program := "family_leave", employer := false, oecd := "", rateE8 := 807159, wageBase := 184500, maxCents := 0, minEmployees := 0, rateKey := "", cite := "RCW 50A.10.030; WA Paid Leave Employer Toolkit v25.1 (2026)" },
+      { name := "long-term care insurance (employee)", program := "long_term_care", employer := false, oecd := "", rateE8 := 580000, wageBase := 0, maxCents := 0, minEmployees := 0, rateKey := "", cite := "RCW 50B.04.080(1); WA Paid Leave Employer Toolkit v25.1 (2026)" }],
+    deferKeys := ["waEmployeePremiums"],
+    cites := "DOL Significant Provisions Jan 2026; RCW 50.24.010; RCW 50.24.014; RCW 50.29.025(1)(d); WAC 192-320-025; RCW 50.24.014(1)(a)-(b); RCW 50A.10.030; RCW 50A.10.030; RCW 50B.04.080(1); RCW 50.24.010; RCW 50.29.025(1)(d); WAC 192-320-025; DOL Significant Provisions Jan 2026; RCW 50.24.014(1)(a); WA ESD How we determine tax rates; RCW 50A.10.030; WA Paid Leave Employer Toolkit v25.1 (2026); RCW 50B.04.080(1); WA Paid Leave Employer Toolkit v25.1 (2026)",
+    notModelled := ["employer UI experience and social tax (RCW 50.29.025(1)(d); WAC 192-320-025): WA has no single flat statewide new-employer rate (nonqualified employers pay 115% of 4-digit NAICS industry average experience rate, min 1.00%, plus social rate); the employer's assigned rate is an input via stateUiRatePct on the $78,200 base", "additional 0.01% employment administration fund surcharge (RCW 50.24.014(1)(b)) applies only to qualified employers below rate class 20/40 and not to new employers", "mandatory state-fund workers' compensation hourly premiums (RCW 51.16.035)", "WA Cares employee exemptions and small-employer (<50 employees) PFML employer-size determination under WAC 192-510-025"] }
+
+def enabled : List (String × PayrollParams) := [("DE", pDE), ("FL", pFL), ("IN", pIN), ("NC", pNC), ("NJ", pNJ), ("NY", pNY), ("OR", pOR), ("TN", pTN), ("TX", pTX), ("VA", pVA), ("WA", pWA)]
 
 def family : Family :=
   { name := "2100/2200 state payroll contributions (PayrollEngine26)", covers := [.sscEmployee, .sscEmployer, .payroll],

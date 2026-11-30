@@ -343,6 +343,17 @@ def r_3c60ed83 (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "isResidential" then 0 else x * 3 / 100)
        (level := .state) (statute := s!"Wis. Stat. § 77.9972(1): 3 cents/kWh; {g.year}")]
 
+-- snippet 401c9328
+-- USC-US-CNTY-401c9328 | Md. Code, Tax-Prop. § 9-105(n)(1)-(2)
+def r_401c9328 (g : CanonGlobal) : List Charge :=
+  match input g "mdHomesteadCreditRecapture" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Maryland county homestead credit recapture and penalty" (pos (intField o "creditAmount")) id
+       (fun x => x + if boolField o "willful" then bpOf x 2500 else 0)
+       (level := .local) (statute := s!"Md. Code, Tax-Prop. § 9-105(n)(1)-(2): 100% recapture plus 25% willful penalty; {g.year}")]
+
 -- snippet 40e158c1
 -- USC-SD-40e158c1 | S.D. Codified Laws § 10-43-4
 def r_40e158c1 (g : CanonGlobal) : List Charge :=
@@ -1555,21 +1566,52 @@ def r_ffaae218 (g : CanonGlobal) : List Charge :=
        (fun x => min (max (if boolField o "isSCorp" then bpOf x 20 else bpOf (bpOf x 790) 300) 25) 9800)
        (level := .state) (statute := s!"Wis. Stat. §§ 77.93(1),(4), 77.94; {g.year}")]
 
--- snippet 401c9328
--- USC-US-CNTY-401c9328 | Md. Code, Tax-Prop. § 9-105(n)(1)-(2)
-def r_401c9328 (g : CanonGlobal) : List Charge :=
-  match input g "mdHomesteadCreditRecapture" with
+-- snippet 28725cfa
+-- USC-AL-28725cfa | Ala. Code § 40-23-62
+def r_28725cfa (g : CanonGlobal) : List Charge :=
+  match input g "alUseTaxExemptions" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Maryland county homestead credit recapture and penalty" (pos (intField o "creditAmount")) id
-       (fun x => x + if boolField o "willful" then bpOf x 2500 else 0)
-       (level := .local) (statute := s!"Md. Code, Tax-Prop. § 9-105(n)(1)-(2): 100% recapture plus 25% willful penalty; {g.year}")]
+    let exempt := boolField o "salesTaxPaid" || boolField o "nonresidentTempUse" || boolField o "religiousPublication" || boolField o "exemptStatute"
+    [charge .salesTax s!"Alabama use tax with exemptions" (pos (intField o "price")) id
+       (fun x => if exempt then 0 else x * 400 / 10000)
+       (level := .state) (statute := s!"Ala. Code § 40-23-62; {g.year}")]
+
+-- snippet 5beab348
+-- USC-AL-5beab348 | Ala. Code §§ 40-23-1(a)(20), 40-23-60 (HB479)
+def r_5beab348 (g : CanonGlobal) : List Charge :=
+  match input g "alSnapFoodGroceryTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Alabama SNAP-eligible food grocery tax" (pos (intField o "price")) id
+       (fun x =>
+         let suspended := g.year == 2026 && (intField o "month" == 5 || intField o "month" == 6)
+         let rate :=
+           if !boolField o "snapEligible" then 400
+           else if suspended then 0
+           else if g.year == 2025 && intField o "month" < 9 then 300
+           else 200
+         x * rate / 10000)
+       (level := .state) (statute := s!"Ala. Code §§ 40-23-1(a)(20), 40-23-60; {g.year}")]
+
+-- snippet fabd73c3
+-- USC-AL-fabd73c3 | Ala. Code § 40-23-4
+def r_fabd73c3 (g : CanonGlobal) : List Charge :=
+  match input g "alSalesTaxExemptions" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "prescriptionDrug" || boolField o "gasolineMotorOil" || boolField o "agInput" || boolField o "governmentSale" || boolField o "snapPurchase"
+    [charge .salesTax s!"Alabama sales tax with exemptions" (pos (intField o "price")) id
+       (fun x => if exempt then 0 else x * 400 / 10000)
+       (level := .state) (statute := s!"Ala. Code § 40-23-4; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb2g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_172e917b g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_3c60ed83 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_48d1c2d0 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_59b3cd7e g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_845f17d8 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_8999e2f4 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_96046175 g ++ r_966dba00 g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_c93e0e12 g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d0a7a071 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e9af0d3b g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f06fc7bc g ++ r_f137c2a1 g ++ r_f2b4162a g ++ r_f340030d g ++ r_f49b3836 g ++ r_f7454539 g ++ r_ffaae218 g ++ r_401c9328 g }
+    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_172e917b g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_3c60ed83 g ++ r_401c9328 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_48d1c2d0 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_59b3cd7e g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_845f17d8 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_8999e2f4 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_96046175 g ++ r_966dba00 g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_c93e0e12 g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d0a7a071 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e9af0d3b g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f06fc7bc g ++ r_f137c2a1 g ++ r_f2b4162a g ++ r_f340030d g ++ r_f49b3836 g ++ r_f7454539 g ++ r_ffaae218 g ++ r_28725cfa g ++ r_5beab348 g ++ r_fabd73c3 g }
 
 def families : List Family := [family]
 

@@ -56,6 +56,19 @@ def r_06732cce (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Mississippi manufacturing machinery sales tax" (pos (intField o "amount")) id (fun x => bpOf x 150)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(e)-(f); {g.year}")]
 
+-- snippet 0936d55e
+-- USC-IL-0936d55e | 35 ILCS 200/15-170
+def r_0936d55e (g : CanonGlobal) : List Charge :=
+  match input g "ilSeniorHomestead" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois property tax after senior homestead exemption" (pos (intField o "eav")) id
+       (fun x =>
+         let ex := if !(boolField o "primaryResidence" && intField o "age" >= 65) then 0 else if (boolField o "cookCounty" || boolField o "contiguousToCook") then 8000 else 5000
+         bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"35 ILCS 200/15-170; {g.year}")]
+
 -- snippet 0a1402fc
 -- USC-AK-0a1402fc | AS 43.52.200; AS 43.52.210; AS 43.52.255
 def r_0a1402fc (g : CanonGlobal) : List Charge :=
@@ -145,6 +158,17 @@ def r_10ca8284 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Mississippi commercial utility and telecommunications sales tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-19; {g.year}")]
 
+-- snippet 15a02b86
+-- USC-IL-15a02b86 | 35 ILCS 105/3-10
+def r_15a02b86 (g : CanonGlobal) : List Charge :=
+  match input g "ilUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Illinois use tax" (pos (intField o "purchaseAmount")) id
+       (fun x => bpOf x (if boolField o "qualifyingMedical" then 100 else if boolField o "grocery" then (if g.year == 2025 then 100 else 0) else 625))
+       (level := .state) (statute := s!"35 ILCS 105/3-10; {g.year}")]
+
 -- snippet 15a926a5
 -- USC-AK-15a926a5 | AS 43.50.200
 def r_15a926a5 (g : CanonGlobal) : List Charge :=
@@ -211,6 +235,19 @@ def r_21604bb2 (g : CanonGlobal) : List Charge :=
        (fun x => x * 107 / 100)
        (level := .state) (statute := s!"AS 43.60.010(a)(1): $1.07 per gallon; {g.year}")]
 
+-- snippet 220a846f
+-- USC-IL-220a846f | 35 ILCS 200/15-175
+def r_220a846f (g : CanonGlobal) : List Charge :=
+  match input g "ilGeneralHomestead" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois property tax after general homestead exemption" (pos (intField o "eav")) id
+       (fun x =>
+         let ex := if !boolField o "primaryResidence" then 0 else if boolField o "cookCounty" then 10000 else if boolField o "contiguousToCook" then 8000 else 6000
+         bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"35 ILCS 200/15-175; {g.year}")]
+
 -- snippet 26de87fa
 -- USC-AK-26de87fa | AS 43.60.010(a)(2)
 def r_26de87fa (g : CanonGlobal) : List Charge :=
@@ -263,6 +300,17 @@ def r_2b4e806e (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .transactions s!"Illinois Chicago CTA residential transfer tax" (pos (intField o "price")) id (fun x => if boolField o "ownerOccupied" && x <= 250000 then 0 else ((x + 499) / 500) * 150 / 100)
        (level := .local) (statute := s!"Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19; {g.year}")]
+
+-- snippet 2f23ed5b
+-- USC-IL-2f23ed5b | 415 ILCS 5/55.8
+def r_2f23ed5b (g : CanonGlobal) : List Charge :=
+  match input g "ilTireUserFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Illinois tire user fee" (pos (intField o "tiresSold")) id
+       (fun x => divR .halfUp (x * 250) 100)
+       (level := .state) (statute := s!"415 ILCS 5/55.8; {g.year}")]
 
 -- snippet 37617a77
 -- USC-OH-37617a77 | Ohio Rev. Code § 5743.02
@@ -826,6 +874,17 @@ def r_9782fd9f (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Missouri cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * 17 / 100)
        (level := .state) (statute := s!"RSMo § 149.015.1; {g.year}")]
 
+-- snippet 9a4276d6
+-- USC-IL-9a4276d6 | 35 ILCS 120/2, 105/3 (P.A. 103-0592)
+def r_9a4276d6 (g : CanonGlobal) : List Charge :=
+  match input g "ilLeaseSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Illinois lease sales tax" (pos (intField o "leasePayment")) id
+       (fun x => bpOf x (if boolField o "excludedTitledProperty" then 0 else 625))
+       (level := .state) (statute := s!"35 ILCS 120/2, 105/3 (P.A. 103-0592); {g.year}")]
+
 -- snippet 9fc30710
 -- USC-MO-9fc30710 | RSMo § 137.115.1
 def r_9fc30710 (g : CanonGlobal) : List Charge :=
@@ -1132,6 +1191,17 @@ def r_e2d9b4f4 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Mississippi state use tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-67-5; {g.year}")]
 
+-- snippet e66bfcf9
+-- USC-IL-e66bfcf9 | 35 ILCS 120/2(b), (c)
+def r_e66bfcf9 (g : CanonGlobal) : List Charge :=
+  match input g "ilRemoteRetailerTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Illinois remote retailer sales tax" (pos (intField o "remoteSales")) id
+       (fun x => bpOf x (if (intField o "grossReceipts" >= 100000) || (g.year == 2025 && intField o "transactions" >= 200) then 625 else 0))
+       (level := .state) (statute := s!"35 ILCS 120/2(b), (c); {g.year}")]
+
 -- snippet ec992b82
 -- USC-AK-ec992b82 | AS 43.56.010(a)
 def r_ec992b82 (g : CanonGlobal) : List Charge :=
@@ -1238,80 +1308,39 @@ def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
 
--- snippet 0936d55e
--- USC-IL-0936d55e | 35 ILCS 200/15-170
-def r_0936d55e (g : CanonGlobal) : List Charge :=
-  match input g "ilSeniorHomestead" with
+-- snippet 96685c78
+-- USC-IL-96685c78 | 35 ILCS 5/207 (P.A. 103-0592)
+def r_96685c78 (g : CanonGlobal) : List Charge :=
+  match input g "ilCorpNldCap" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois property tax after senior homestead exemption" (pos (intField o "eav")) id
+    let nol := pos (intField o "nolCarryforward")
+    [charge .cit s!"Illinois corporate income tax after NLD cap" (pos (intField o "netIncome")) id
        (fun x =>
-         let ex := if !(boolField o "primaryResidence" && intField o "age" >= 65) then 0 else if (boolField o "cookCounty" || boolField o "contiguousToCook") then 8000 else 5000
-         bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
-       (level := .local) (statute := s!"35 ILCS 200/15-170; {g.year}")]
+         let nld := min x (min nol 500000)
+         bpOf (pos (x - nld)) 700)
+       (level := .state) (statute := s!"35 ILCS 5/207 (P.A. 103-0592), 5/201(b)(8); {g.year}")]
 
--- snippet 15a02b86
--- USC-IL-15a02b86 | 35 ILCS 105/3-10
-def r_15a02b86 (g : CanonGlobal) : List Charge :=
-  match input g "ilUseTax" with
+-- snippet ed8a8291
+-- USC-IL-ed8a8291 | 35 ILCS 5/304(h)
+def r_ed8a8291 (g : CanonGlobal) : List Charge :=
+  match input g "ilApportionedCit" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Illinois use tax" (pos (intField o "purchaseAmount")) id
-       (fun x => bpOf x (if boolField o "qualifyingMedical" then 100 else if boolField o "grocery" then (if g.year == 2025 then 100 else 0) else 625))
-       (level := .state) (statute := s!"35 ILCS 105/3-10; {g.year}")]
-
--- snippet 220a846f
--- USC-IL-220a846f | 35 ILCS 200/15-175
-def r_220a846f (g : CanonGlobal) : List Charge :=
-  match input g "ilGeneralHomestead" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois property tax after general homestead exemption" (pos (intField o "eav")) id
+    let ilS := pos (intField o "ilSales")
+    let totS := pos (intField o "totalSales")
+    [charge .cit s!"Illinois apportioned corporate income tax" (pos (intField o "baseIncome")) id
        (fun x =>
-         let ex := if !boolField o "primaryResidence" then 0 else if boolField o "cookCounty" then 10000 else if boolField o "contiguousToCook" then 8000 else 6000
-         bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
-       (level := .local) (statute := s!"35 ILCS 200/15-175; {g.year}")]
-
--- snippet 2f23ed5b
--- USC-IL-2f23ed5b | 415 ILCS 5/55.8
-def r_2f23ed5b (g : CanonGlobal) : List Charge :=
-  match input g "ilTireUserFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Illinois tire user fee" (pos (intField o "tiresSold")) id
-       (fun x => divR .halfUp (x * 250) 100)
-       (level := .state) (statute := s!"415 ILCS 5/55.8; {g.year}")]
-
--- snippet 9a4276d6
--- USC-IL-9a4276d6 | 35 ILCS 120/2, 105/3 (P.A. 103-0592)
-def r_9a4276d6 (g : CanonGlobal) : List Charge :=
-  match input g "ilLeaseSalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Illinois lease sales tax" (pos (intField o "leasePayment")) id
-       (fun x => bpOf x (if boolField o "excludedTitledProperty" then 0 else 625))
-       (level := .state) (statute := s!"35 ILCS 120/2, 105/3 (P.A. 103-0592); {g.year}")]
-
--- snippet e66bfcf9
--- USC-IL-e66bfcf9 | 35 ILCS 120/2(b), (c)
-def r_e66bfcf9 (g : CanonGlobal) : List Charge :=
-  match input g "ilRemoteRetailerTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Illinois remote retailer sales tax" (pos (intField o "remoteSales")) id
-       (fun x => bpOf x (if (intField o "grossReceipts" >= 100000) || (g.year == 2025 && intField o "transactions" >= 200) then 625 else 0))
-       (level := .state) (statute := s!"35 ILCS 120/2(b), (c); {g.year}")]
+         let app := if totS == 0 then 0 else divR .halfUp (x * ilS) totS
+         bpOf app 700)
+       (level := .state) (statute := s!"35 ILCS 5/304(h), 5/201(b)(8); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_9782fd9f g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_ec992b82 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_0936d55e g ++ r_15a02b86 g ++ r_220a846f g ++ r_2f23ed5b g ++ r_9a4276d6 g ++ r_e66bfcf9 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_96685c78 g ++ r_ed8a8291 g }
 
 def families : List Family := [family]
 
