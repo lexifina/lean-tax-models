@@ -2,7 +2,7 @@ import TaxKernel.Global
 import TaxKernel.Global2
 
 /-!
-# DZ: an adult with no fiscal domicile in Algeria (`resident: false` or `taxResident: false`) (G-gfr2c-DZ)
+# DZ: an adult with no fiscal domicile in Algeria (`resident: false`) (G-gfr2c-DZ)
 
 CIDTA art. 93 1): "Les revenus de source algérienne des personnes qui n'ont pas leur domicile fiscal en Algérie sont
 déterminés selon les règles applicables aux revenus de même nature perçus par les personnes qui ont leur domicile
@@ -15,7 +15,8 @@ que les revenus assimilés, visés aux articles 45 à 48". LF 2026 art. 11 lower
 to 10 % libératoire from 2026; the 15 % for a non-domiciled person stands. For 2025 both rates are 15 % and nothing
 changes.
 
-Scope (anything else is computed as before): one adult stated non-resident, every `incomes` record paid from
+Scope (anything else is computed as before): one adult stated non-resident by `resident: false` (with
+`taxResident: false` the CXX concept layer already charges a non-resident), every `incomes` record paid from
 Algeria, domestic dividends. The model's dividend withholding line is reversed and 15 % charged, only where the two
 differ.
 -/
@@ -25,10 +26,12 @@ open TaxKernel TaxKernel.Global Lean
 
 def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
 
-/-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it). -/
+/-- One adult stated non-resident by `resident: false`. `taxResident: false` is read by `DzGlobal.CxxConcepts`
+already (its own non-resident lines: dividends 15 % under art. 104 III, deposit interest 10 %), so this layer leaves
+that input to it and does not act a second time. -/
 def nonResAdult (hh : Json) : Bool :=
   (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+    !(boolField (adult0 hh) "resident" true) && boolField (adult0 hh) "taxResident" true
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
   if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"

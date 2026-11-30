@@ -30,7 +30,50 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## Non-resident worker: kildeskatt på lønn (gfr1c, 2026-11-30)
+Skatteloven kap. 20 (lovdata.no, read 30 Nov 2026 by gfr1b): § 20-2 "Det gis ingen fradrag i inntekt som skattlegges
+etter bestemmelsene i dette kapittel"; § 20-3 above a fixed income cap ordinary rules apply to the whole income; § 20-6
+"Skattyter kan i stedet velge å bli skattlagt etter skattelovens alminnelige regler". Skatteetaten, Forskuddsutskrivingen
+2026 (statement for the income year 2026): "For 2026 er satsen 25 prosent for skattepliktige mellom 17 og 69 år. For
+skattepliktige under 17 eller over 69 år er satsen 22,5 prosent ... For 2026 tilsvarer grensen trinnskattens trinn 3,
+725 050 kroner" (25 % = "Kildeskatt lønn", 17,4 % without trygdeavgift, so trygdeavgift is inside the 25 %). So a single
+adult declared non-resident (`resident` or `taxResident` false) with pay alone (no self-employment, pension or capital
+income) of at most 725 050 kroner pays the lower of the flat rate on gross pay and the ordinary tax (income tax,
+municipal tax and trygdeavgift): when the flat rate is lower, incomeTax becomes the flat amount less the line's
+trygdeavgift (employeeSocial, unchanged) and localIncomeTax 0. Taken as a member of folketrygden (employed in Norway).
+Not computed: couples, pay above the cap (ordinary rules, as the line), the proportional deductions of a part-year
+liability (§ 6-71 not read). -/
+
+def numCentsNo (j : Json) : Int :=
+  match j with
+  | .num n => if n.exponent ≤ 2 then n.mantissa * (10 : Int) ^ (2 - n.exponent)
+              else n.mantissa / (10 : Int) ^ (n.exponent - 2)
+  | _ => 0
+
+def nrLineNo (j out : Json) : Json :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  match adults, out with
+  | [a], .obj _ =>
+    let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
+      (a.getObjValAs? Bool "taxResident").toOption == some false
+    let age := (a.getObjValAs? Int "age").toOption.getD 40
+    let w := numCentsNo (a.getObjValD "wages")
+    let other := numCentsNo (a.getObjValD "selfEmployment") != 0 || numCentsNo (a.getObjValD "pension") != 0 ||
+      ["interest", "dividends", "rentalIncome", "capitalGains"].any (fun k => numCentsNo (j.getObjValD k) != 0)
+    if !nr || other || w ≤ 0 || w > 72505000 then out else
+    let rate : Int := if 17 ≤ age && age ≤ 69 then 2500 else 2250
+    let flat := w * rate / 10000
+    let it := numCentsNo (out.getObjValD "incomeTax")
+    let lit := numCentsNo (out.getObjValD "localIncomeTax")
+    let es := numCentsNo (out.getObjValD "employeeSocial")
+    if flat ≥ it + lit + es then out else
+    let notes := match out.getObjVal? "unsupported" with | .ok (.arr x) => x | _ => #[]
+    ((out.setObjVal! "incomeTax" (Json.num ⟨flat - es, 2⟩)).setObjVal! "localIncomeTax" (Json.num ⟨0, 0⟩)).setObjVal!
+      "unsupported" (Json.arr (notes.push (Json.str
+        s!"non-resident worker (skatteloven kap. 20; 2026 kildeskatt {rate / 100} % on gross pay): flat {flat / 100} below ordinary {(it + lit + es) / 100}; incomeTax = flat less trygdeavgift, localIncomeTax 0")))
+  | _, _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLineNo (at2026 j) (copyLine args (at2026 j))
 
 /-! Guards (PATTERN.md § 7): an employee aged 40 by annual wages, inntektsåret 2026 against 2025. -/
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]

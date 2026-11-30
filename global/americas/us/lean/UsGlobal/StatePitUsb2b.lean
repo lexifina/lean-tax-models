@@ -36,6 +36,12 @@ open UsGlobal.StatePitB (arr hr fedAgiEitc? hhAdultSum zeroAdultKeys ohRetiremen
 
 def hasKey (j : Json) (k : String) : Bool := (j.getObjVal? k).toOption.isSome
 
+/-- The input line with the given adult keys set to zero, whether the adults sit in the line's `household` object
+(global/2.0 lines) or at its top. -/
+def zeroKeys (keys : List String) (j : Json) : Json :=
+  if hasKey j "household" then UsGlobal.StatePitB.setKey j "household" (zeroAdultKeys keys (j.getObjValD "household"))
+  else zeroAdultKeys keys j
+
 /-! ## Ohio -/
 
 /-- R.C. 5747.025 (A), 5747.05 (E) (2): exemptions and the joint filing credit only below MAGI $750,000 (2025),
@@ -81,8 +87,8 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
   let y := g.year
   guard (y == 2025 || y == 2026)
   let (agi0, eitc) ← fedAgiEitc? g g.raw
-  let (agiNoSs, _) ← fedAgiEitc? g (zeroAdultKeys ["socialSecurity"] g.raw)
-  let (agiNoSsSe, _) ← fedAgiEitc? g (zeroAdultKeys ["socialSecurity", "selfEmployment"] g.raw)
+  let (agiNoSs, _) ← fedAgiEitc? g (zeroKeys ["socialSecurity"] g.raw)
+  let (agiNoSsSe, _) ← fedAgiEitc? g (zeroKeys ["socialSecurity", "selfEmployment"] g.raw)
   let married := g.household.married
   let filers := if married then g.household.adults.take 2 else g.household.adults.take 1
   let nonres := (h.getObjValD "resident") == Json.bool false
@@ -199,5 +205,113 @@ def ohNotes (g : CanonGlobal) : List String :=
     ["1100 incomplete: Ohio nonresident with no Ohio-source key (ohSourceIncome, ohWages, ohBusinessIncome): all income read as allocable to Ohio, no 5747.05 (A) credit"] else []) ++
   (if intField h "oh529Contribution" > 4000 * max 1 (intField h "oh529Beneficiaries" 1) then
     ["1100 incomplete: Ohio 529 contributions above $4,000 a beneficiary carry forward (R.C. 5747.70 (A)); later years are not modelled"] else [])
+
+/-! ## North Carolina (G.S. 105-153.4 to 105-153.9), tax years 2025 and 2026
+
+Read from archived copies of the ncleg.gov section pages. "Code" is the Internal
+Revenue Code as enacted as of 1 January 2023 (G.S. 105-228.90 (b) (7)), so IRC 164 real property taxes are capped
+at $10,000 (IRC 164 (b) (6) as then enacted). Household keys (optional): `nonNcMuniInterest`,
+`municipalBondInterestOutOfState` ((c) (1)); `usTreasuryInterest`, `usBondInterest` ((b) (1) a); adults[]
+`socialSecurity` ((b) (3)); `baileyVested` or `baileyPension` ((b) (5)); `militaryRetirement` / `militaryPension`
+((b) (5a)); `bonusDepreciation`, `sec179Expense`, `sec179Investment`, `ncAddbackPrior5y` (105-153.6); `mortgageInterest`,
+`realEstateTax` / `propertyTaxPaid`, `charitable` / `charitableContributions`, `medicalExpenses`,
+`claimOfRightRepayment` ((a) (2)); `nonresidentAlien` ((a) (1)); `resident` = false or `nonresident` with
+`ncSourceIncome` / `ncSourceWages` (105-153.4 (b)); `otherStateTaxPaid` / `otherStateTax`, `otherStateIncome`
+(105-153.9). -/
+
+/-- G.S. 105-153.7 (a): 4.25 % for taxable years beginning in 2025, 3.99 % after 2025 (in basis points); the
+(a1) revenue trigger first acts on taxable years beginning in 2027. -/
+def ncRateBp (y : Nat) : Int := if y == 2025 then 425 else 399
+
+/-- G.S. 105-153.5 (a1): deduction a qualifying child by federal AGI and filing status. -/
+def ncChildDeduction (status : String) (agi : Int) : Int :=
+  let steps : List Int :=
+    if status == "mfj" then [40000, 60000, 80000, 100000, 120000, 140000]
+    else if status == "hoh" then [30000, 45000, 60000, 75000, 90000, 105000]
+    else [20000, 30000, 40000, 50000, 60000, 70000]
+  (((steps.zip [3000, 2500, 2000, 1500, 1000, 500]).find? (fun p => agi ≤ p.1)).map (·.2)).getD 0
+
+structure NcR where
+  agi : Int
+  modAgi : Int
+  deduction : Int
+  childDed : Int
+  ncti : Int
+  tax : Int
+  credit : Int
+  deriving Inhabited
+
+def ncCompute (g : CanonGlobal) : Option NcR := do
+  let h := hr g
+  let y := g.year
+  guard (y == 2025 || y == 2026)
+  let (agi, _) ← fedAgiEitc? g g.raw
+  let (agiNoSs, _) ← fedAgiEitc? g (zeroKeys ["socialSecurity"] g.raw)
+  let married := g.household.married
+  let status := if married then "mfj" else if g.household.children.isEmpty then "single" else "hoh"
+  -- (c) (1): other states' obligations' interest; 105-153.6 (a): 85 % of IRC 168(k)/(n); (c): 85 % of IRC 179
+  -- expense above the $25,000 dollar limit, reduced by investment over $200,000; 20 % of each add-back deducted in
+  -- each of the five following years
+  let nonNcMuni := pos (intField h "nonNcMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+  let addBonus := divR .halfUp (hhAdultSum h "bonusDepreciation" * 85) 100
+  let s179 := hhAdultSum h "sec179Expense"
+  let s179Inv := if hasKey h "sec179Investment" then pos (intField h "sec179Investment") else s179
+  let add179 := divR .halfUp (pos (s179 - pos (25000 - pos (s179Inv - 200000))) * 85) 100
+  let priorAdd := divR .down (pos (intField h "ncAddbackPrior5y")) 5
+  -- (b) (3) social security and railroad retirement; (b) (1) a U.S. obligations' interest
+  let ssIncl := pos (agi - agiNoSs)
+  let usOblig := min (pos (intField h "usTreasuryInterest") + pos (intField h "usBondInterest")) (pos agi)
+  -- (b) (5) Bailey/Emory/Patton vested government pensions; (b) (5a) uniformed services retirement pay (20 years
+  -- or medically retired), not both for one amount
+  let pensions := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome") + pos (intField h "pensionIncome")
+  let bailey := if hasKey h "baileyPension" then min (pos (intField h "baileyPension")) pensions
+    else if boolField h "baileyVested" then pensions else 0
+  let milRet := min (hhAdultSum h "militaryRetirement" + hhAdultSum h "militaryPension") (pos (pensions - bailey))
+  let modAgi := agi + nonNcMuni + addBonus + add179 - priorAdd - ssIncl - usOblig - bailey - milRet
+  -- (a) (1) standard deduction (none for a person not eligible under IRC 63, e.g. a nonresident alien; no amount
+  -- for age or blindness); (a) (2) itemized: IRC 163(h) interest + IRC 164 real property tax at most $20,000,
+  -- IRC 170, IRC 213 (over 7.5 % of AGI), claim-of-right repayments
+  let std : Int := if boolField h "nonresidentAlien" then 0 else if married then 25500 else if status == "hoh" then 19125 else 12750
+  let propTax := min (pos (intField h "realEstateTax") + pos (intField h "propertyTaxPaid")) 10000
+  let mortProp := min 20000 (pos (intField h "mortgageInterest") + propTax)
+  let charity := min (hhAdultSum h "charitable" + pos (intField h "charitableContributions")) (divR .down (pos agi * 60) 100)
+  let medical := pos (pos (intField h "medicalExpenses") - divR .down (pos agi * 75) 1000)
+  let rep := pos (intField h "claimOfRightRepayment")
+  let claim := if rep > 3000 then rep else pos (rep - divR .down (pos agi * 2) 100)
+  let deduction := max std (mortProp + charity + medical + claim)
+  -- (a1): each child for whom the IRC 24 credit is allowed (under 17)
+  let kids := (g.household.children.filter (fun c => c.age < 17)).length
+  let childDed := ncChildDeduction status agi * kids
+  let ncti0 := pos (modAgi - deduction - childDed)
+  -- 105-153.4 (b): a nonresident's NC taxable income times NC-source gross income over gross income (as modified)
+  let nonres := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
+  let src := pos (intField h "ncSourceIncome") + pos (intField h "ncSourceWages")
+  let ncti := if nonres && modAgi > 0 then divR .halfUp (ncti0 * min src modAgi) modAgi else ncti0
+  let tax := divR .halfUp (ncti * ncRateBp y) BP
+  -- 105-153.9 (a) (2): residents, the smaller of tax x (income taxed elsewhere / gross income as modified) and the tax
+  -- paid to the other state
+  let otherTax := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")
+  let otherInc := if hasKey h "otherStateIncome" then pos (intField h "otherStateIncome") else pos modAgi
+  let credit := if !nonres && otherTax > 0 && modAgi > 0 then min tax (min otherTax (divR .halfUp (tax * min otherInc modAgi) modAgi)) else 0
+  pure { agi, modAgi, deduction, childDed, ncti, tax, credit }
+
+def ncCharges (g : CanonGlobal) : List Charge :=
+  match ncCompute g with
+  | none => []
+  | some r =>
+    [charge .pit "North Carolina income tax" r.modAgi (fun _ => r.ncti) (fun _ => r.tax)
+      (credit := r.credit) (level := .state)
+      (statute := s!"G.S. 105-153.4 (federal AGI {r.agi}; nonresident share (b)), 105-153.5 (b), (c), 105-153.6 (AGI as modified {r.modAgi}), 105-153.5 (a) (standard $12,750/$19,125/$25,500 or itemized; {r.deduction}), (a1) (child deduction {r.childDed}), 105-153.7 (a) ({ncRateBp g.year} bp on {r.ncti}), 105-153.9 (other states {r.credit}); tax years 2025, 2026")]
+
+def ncNotes (g : CanonGlobal) : List String :=
+  let h := hr g
+  if strField h "usState" != "NC" then [] else
+  if g.year != 2025 && g.year != 2026 then ["1100 incomplete: North Carolina income tax is read only for 2025 and 2026"] else
+  (if g.household.married && boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately" then
+    ["1100 incomplete: North Carolina married filing separately ($12,750, none when the spouse itemizes; $20,000 interest and property tax cap shared) is not modelled: the federal model files married couples jointly"] else []) ++
+  (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
+    ["1100 incomplete: North Carolina estates and trusts (G.S. 105-160 to 105-161.1) are not modelled for a household line"] else []) ++
+  (if (pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")) > 0 && !hasKey h "otherStateIncome" then
+    ["1100 incomplete: North Carolina credit for tax paid to another state without otherStateIncome: all income read as taxed there (G.S. 105-153.9 (a) (2) fraction)"] else [])
 
 end UsGlobal.StatePitB2
