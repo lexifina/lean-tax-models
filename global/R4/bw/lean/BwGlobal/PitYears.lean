@@ -24,8 +24,22 @@ URL: https://www.burs.org.bw/index.php/tax/tax-laws-2026?download=954:income-tax
 Version: Gazette1July2026; PDF SHA256:
 8fb24f6a111dd07ad858c3fa36c814695797715a49f368b08051f0266672aede.
 
+Income Tax Act Cap. 52:01 s. 39(3): "Subject to this Act, where such assessable
+income accrues in respect of more than one source of gross income, the
+expenditure incurred by that person and any other deductions to which he or she
+may be entitled under this Part in relation to each such source shall be
+deducted only from that part of the assessable income which accrues from that
+source." Section 46(1)-(2): assessed business losses are carried forward against
+chargeable income from a business in subsequent tax years (up to 5 years, except
+farming, mining or prospecting).
+URL: https://www.burs.org.bw/?option=com_phocadownload&view=category&download=18:cap-52-01-income-tax-act-&id=73:revenue-laws&Itemid=156
+PDF SHA256: f102e95d1c1fba3305008e5e6808eacf0af5b9f541b61183dd68ed4ef55d1ff7.
+
 Domain: resident individuals, ordinary taxable income, national Botswana.
-The existing taxable-income calculation is retained. Pension-fund approval,
+Each ordinary income source (employment, business/self-employment, pension,
+rental) is floored at zero so a loss in one source does not reduce another
+source's assessable income (Cap. 52:01 s. 39(3)). Multi-year business loss
+carry-forward (s. 46), the s. 48 farming-loss election, pension-fund approval,
 old s.51(3) exceptions and exclusion of investment income from its deduction
 base are not fully represented.2025/26 net aggregate gains and investment
 withholding figures have not been refreshed; their existing lines are retained
@@ -42,7 +56,7 @@ def out25 (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n == 1 then x else if i == 0 then half1 x else half2 x
   let incomes := (c.adults.zip (List.range c.adults.length)).map fun (a,i) =>
-    BwTax.personTI (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i)
+    BwTax.personTI (pos a.wages + pos a.selfEmployment + pos a.pension + pos (share c.rentalIncome i))
       (share c.pensionContributions i)
   let it := sumInts (incomes.map fun ti => sched25.tax Rule.unitDown (pos ti))
   let before := BwTax.out c
@@ -71,5 +85,8 @@ def legacyMain (args : List String) : IO UInt32 := worldMain country args
 /-- The global 2025 key uses its own rate schedule; the separate 2026 model is retained. -/
 def dated (d : DatedModel) : DatedModel :=
   { d with base := { d.base with pit := fun args c => (country25.computeWith args c).toJson } }
+
+#guard (out25 { id := "g1", year := 2025, adults := [{ wages := 54600, selfEmployment := -15600 }] }).incomeTax == 330
+#guard (out25 { id := "g2", year := 2025, adults := [{ wages := 179400, selfEmployment := -62400 }, { wages := 117000 }] }).incomeTax == 24825
 
 end BwGlobal.PitYears
