@@ -154,5 +154,10 @@ def hh (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults 
 #guard ((VnGlobal.Social.fam0).run [] (hh 1200000000) []).map (·.due) == [115128000, 11904000]
 -- BHTN cap: 1 500 m (125 m a month) -> 12 x 106.2 m x 1 % = 12,744,000
 #guard (socialF26.run [] (hh 1500000000) []).map (·.due) == [119802000, 12744000]
+-- Pensioner with wages: 2025 employer H1 HI only (1,012,500), 2026 employer SSC = 0
+private def hhPen (y : Nat) (w p : Int) : CanonGlobal :=
+  { id := "tp", year := y, household := { id := "tp", year := y, adults := [{ age := 40, wages := w, pension := p }] } }
+#guard ((VnGlobal.Social.fam0).run [] (hhPen 2025 67500000 202500000) []).map (·.due) == [1012500]
+#guard (socialF26.run [] (hhPen 2026 67500000 202500000) []).map (·.due) == []
 
 end VnGlobal.Y2026

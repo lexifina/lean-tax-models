@@ -543,7 +543,12 @@ def vnSeparateRevenue (a : Json) : Option Int :=
   match (a.getObjValAs? Int "businessRevenue").toOption,
         (a.getObjValAs? Int "vnSeparateSelfEmploymentRevenue").toOption with
   | some r, some s => if r >= 0 && s >= 0 then some s else none
-  | _, _ => none
+  | _, some _ => none
+  | some r, none =>
+    let s := num a "selfEmployment"
+    let c := pos (num a "businessCosts")
+    if r >= 0 && s > 0 && s > pos (r - c) && vnClass a != "" then some s else none
+  | none, none => none
 
 def vnRevenue (a : Json) : Int :=
   num a "businessRevenue" + (vnSeparateRevenue a).getD 0
@@ -635,5 +640,22 @@ def dated (d : DatedModel) : DatedModel :=
     years := (d'.years).map (fun m => withInputNotes ((m.year.toNat?.getD 2026) >= 2026) m) }
 
 def model (m : GlobalModel) : GlobalModel := withInputNotes false (wrap rules25 disp25 m)
+
+-- Separate selfEmployment > (businessRevenue - businessCosts) in stated activity class (2025 & 2026)
+private def testSepA : Json :=
+  Json.mkObj [("businessActivity", Json.str "services"), ("businessRevenue", Json.num 270000000),
+              ("businessCosts", Json.num 0), ("selfEmployment", Json.num 810000000)]
+private def testSepASimp : Json :=
+  Json.mkObj [("businessActivity", Json.str "services"), ("businessRevenue", Json.num 270000000),
+              ("businessCosts", Json.num 0), ("selfEmployment", Json.num 810000000),
+              ("simplifiedRegime", Json.bool true)]
+private def testProfitOnlyA : Json :=
+  Json.mkObj [("businessActivity", Json.str "services"), ("businessRevenue", Json.num 1000000000),
+              ("businessCosts", Json.num 200000000), ("selfEmployment", Json.num 800000000)]
+#guard vnRevenue testSepA == 1080000000
+#guard vnRevenue testProfitOnlyA == 1000000000
+#guard bp (vnRevenue testSepA) (vnRate25 testSepA) == 21600000
+#guard bp (pos (vnRevenue testSepA - num testSepA "businessCosts")) (vn26ProfitRate (vnRevenue testSepA)) == 162000000
+#guard vn26Turnover testSepASimp && bp (pos (vnRevenue testSepASimp - 1000000000)) (vnRate26 testSepASimp) == 1600000
 
 end VnGlobal.HouseholdConcepts

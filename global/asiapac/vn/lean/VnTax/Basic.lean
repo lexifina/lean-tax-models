@@ -109,17 +109,22 @@ def contributoryWages (c : Canon) (i : Nat) (w : Int) : Int :=
   let base := (a.getObjValAs? Int "vnContributoryWages").toOption.getD w
   if 0 ≤ base && base ≤ w then base else w
 
-/-- Declared Vietnamese Social Insurance Fund old-age pension in payment for
-all twelve months. A pension amount or age alone does not establish this fact.
-Law58/2014 art123(9): "không thuộc đối tượng tham gia bảo hiểm xã hội bắt buộc";
-Law41/2024 art2(7)(a) applies from 1 July 2025. EmploymentLaw38/2013 art43(2)
-and Law74/2025 art31(2), from 1 January 2026, exclude pensioners from UI.
-Only the explicit per-adult eligibility declaration is used. -/
+/-- Vietnamese Social Insurance Fund old-age pension in payment for all twelve months.
+`out` treats `a.pension` as an exempt Social Insurance Fund pension (PIT Law 103/VBHN-VPQH
+art. 4(10); Law 109/2025 art. 4(9)), so a positive `pension` identifies a pensioner unless
+`vnSifOldAgePensionAllYear` explicitly overrides it.
+Compulsory SI exclusion: Law 58/2014/QH13 art. 123(9) ("Người hưởng lương hưu, trợ cấp bảo
+hiểm xã hội, trợ cấp hàng tháng mà đang giao kết hợp đồng lao động thì không thuộc đối tượng
+tham gia bảo hiểm xã hội bắt buộc", Jan-Jun 2025); Law 41/2024/QH15 art. 2(7)(a) (from 1 Jul 2025).
+UI exclusion: Employment Law 38/2013/QH13 art. 43(2) ("đang hưởng lương hưu ... thì không phải
+tham gia bảo hiểm thất nghiệp", 2025); Employment Law 74/2025/QH15 art. 31(2) (from 1 Jan 2026). -/
 def statutoryOldAgePensionAllYear (c : Canon) (i : Nat) : Bool :=
   let adults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := (adults[i]?).getD Lean.Json.null
   (c.year == 2025 || c.year == 2026) &&
-    ((a.getObjValAs? Bool "vnSifOldAgePensionAllYear").toOption.getD false)
+    match (a.getObjValAs? Bool "vnSifOldAgePensionAllYear").toOption with
+    | some b => b
+    | none => match c.adults[i]? with | some ad => decide (ad.pension > 0) | none => false
 
 def siForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else siWith p w
@@ -182,5 +187,11 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "VN", name := "Viet Nam", currency := "VND", year := "2025", compute := out }
 
 theorem sched_progressive : sched.progressive = true := by decide
+
+-- Pensioner with wages in 2025: SI=0, UI=0, HI=506,250 (Jan-Jun 2025 only)
+private def pensioner25 : Canon :=
+  { id := "t25", year := 2025, adults := [{ age := 40, wages := 67500000, pension := 202500000 }] }
+#guard statutoryOldAgePensionAllYear pensioner25 0 == true
+#guard (out pensioner25).employeeSocial == 506250
 
 end VnTax
