@@ -1,0 +1,240 @@
+import UsGlobal.StatePitUsb2c
+
+/-!
+# United States: the 2026 state income tax parameter engine (30 Nov 2026)
+
+`engineCharges p g` computes one state's 2026 resident income tax from a `StateParams` record (schema in
+`uscov/stateparams/SCHEMA.md`; records are generated into `UsGlobal/StateParams26.lean` by `gen.py`).
+Order of the steps, each in whole dollars:
+
+1. filing status: married = `mfj`; one adult with a child under 19 = `hoh`; else `single`.
+2. start: federal AGI, federal taxable income, or gross income (wages, business, pensions, interest, dividends,
+   gains, rent; no Social Security), plus the additions, less the exclusions (Social Security, pension, capital gain
+   percentage, U.S. obligation interest).
+3. standard deduction (amounts, the federal one, or none; skipped when the start is federal taxable income), or the
+   household's `itemizedDeductions` when larger and allowed; exemptions as a deduction (after the standard one).
+4. brackets (marginal, basis points) or the flat rate, rounded half up to the dollar.
+5. exemption credits, then the credits in the listed order: non-refundable ones at most the tax left, refundable ones
+   in full.
+
+Household keys read: `usBondInterest`/`usTreasuryInterest`, `otherStateMuniInterest`/`municipalBondInterestOutOfState`,
+`itemizedDeductions`, adults' `blind`, `retirementIncome`.
+Engine reading of the schema where it is silent: `per_person` credits count the filer(s) only (taxpayer and spouse);
+`per_dependent` counts every child; an exemption phase-out takes `per` dollars off the exemption total for each
+`step` dollars, or part of one, of state AGI above `start` (single/hoh/mfs use the single start); `table` credits take
+the first row whose bound is at least state AGI (`mfj` column for married, else the `single` one); `marriage =
+"mfj_double_single"` taxes half the taxable income on the single schedule and doubles it; `separate_combined` splits
+the base between the spouses in proportion to their own earnings, gives each the `mfs` (else `single`) standard
+deduction and schedule, and the dependents' exemptions to the higher earner (personal ones to each).
+-/
+
+namespace UsGlobal.StateEngine26
+open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
+open UsGlobal.StatePitB (arr hr)
+open UsGlobal.StatePitB2 (zeroKeys)
+open UsGlobal.StatePitB3 (adultBool)
+
+structure Credit26 where
+  name : String
+  kind : String                     -- per_dependent | per_person | pct_federal_eitc | flat | table
+  amount : Int := 0
+  pctBp : Int := 0
+  refundable : Bool := false
+  rows : List (Int × Int × Int) := []   -- table: (state AGI up to, single amount, mfj amount)
+  deriving Inhabited
+
+structure StateParams where
+  state : String
+  stateName : String
+  start : String                    -- federal_agi | federal_taxable_income | gross_income
+  addMuni : Bool := false
+  brSingle : List (Int × Int) := []   -- (upper bound of taxable income, marginal rate in bp)
+  brMfj : List (Int × Int) := []
+  brHoh : List (Int × Int) := []
+  brMfs : List (Int × Int) := []
+  flat : Bool := false
+  flatBp : Int := 0
+  stdRule : String := "amounts"     -- amounts | federal | none
+  stdSingle : Int := 0
+  stdMfj : Int := 0
+  stdHoh : Int := 0
+  stdMfs : Int := 0
+  itemizedAllowed : Bool := false
+  exTaxpayer : Int := 0
+  exSpouse : Int := 0
+  exDependent : Int := 0
+  exAge65 : Int := 0
+  exBlind : Int := 0
+  exCredit : Bool := false          -- exemptions are a credit against the tax
+  phStartSingle : Int := 0
+  phStartMfj : Int := 0
+  phPer : Int := 0
+  phStep : Int := 0
+  ssRule : String := "federal"      -- full | federal | agi_below
+  ssBelowSingle : Int := 0
+  ssBelowMfj : Int := 0
+  penHas : Bool := false
+  penMax : Int := 0
+  penCapped : Bool := false
+  penAgeMin : Nat := 0
+  penPerPerson : Bool := true
+  cgPct : Int := 0
+  usOblig : Bool := true
+  credits : List Credit26 := []
+  marriage : String := "joint"      -- joint | separate_combined | mfj_double_single
+  cites : String := ""
+  notModelled : List String := []
+  deriving Inhabited
+
+/-- Federal figures of the 2026 Form 1040 model with the routed extra incomes. -/
+structure Fed26 where
+  agi : Int
+  ti : Int
+  eitc : Int
+  std : Int
+  itemized : Int
+
+def fed26? (g : CanonGlobal) (raw : Json) : Option Fed26 :=
+  let a := routedAdd g
+  match Compare26.parseCanon raw with
+  | .error _ => none
+  | .ok c =>
+    let c := { c with
+      interest := c.interest + a.interest
+      dividends := c.dividends + a.dividends
+      capitalGains := c.capitalGains + a.capitalGains
+      rentalIncome := c.rentalIncome + a.rentalIncome }
+    let r := Compare26.Us.compute c
+    some { agi := r.agi, ti := r.ti, eitc := r.eitc, std := r.std, itemized := r.itemized }
+
+/-- Marginal tax in 1/10000 dollar on `x`: each band `(upper, bp)` taxes the part of `x` between the previous bound and
+`upper`. -/
+def bracketBp (bs : List (Int × Int)) (x : Int) : Int :=
+  (bs.foldl (fun (acc : Int × Int) (b : Int × Int) =>
+    (acc.1 + pos (min x b.1 - acc.2) * b.2, max acc.2 b.1)) (0, 0)).1
+
+def ceilDiv (a b : Int) : Int := if b ≤ 0 then 0 else (pos a + b - 1) / b
+
+structure Eng where
+  filing : String
+  fedAgi : Int
+  stAgi : Int            -- the starting figure after additions and exclusions
+  deductions : Int       -- standard or itemized
+  exemptions : Int       -- exemption total (a deduction, or a credit when `exCredit`)
+  taxable : Int
+  gross : Int            -- tax before credits
+  credit : Int           -- credits applied (refundable ones in full)
+  deriving Inhabited
+
+def schedule (p : StateParams) (filing : String) : List (Int × Int) :=
+  let b := if filing == "mfj" then p.brMfj else if filing == "hoh" then p.brHoh else if filing == "mfs" then p.brMfs else p.brSingle
+  if b.isEmpty then p.brSingle else b
+
+def taxBp (p : StateParams) (filing : String) (x : Int) : Int :=
+  if p.flat then pos x * p.flatBp else bracketBp (schedule p filing) (pos x)
+
+def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
+  guard (g.year == 2026)
+  let h := hr g
+  let f ← fed26? g g.raw
+  let fNoSs ← fed26? g (zeroKeys ["socialSecurity"] g.raw)
+  let married := g.household.married
+  let adults := g.household.adults
+  let filers := if married then adults.take 2 else adults.take 1
+  let kids := g.household.children
+  let filing := if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
+  let ra := routedAdd g
+  -- starting figure
+  let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
+  let retInc := pos (intField h "retirementIncome")
+  let grossInc := isum (filers.map earnedOf) + retInc + g.household.interest + g.household.dividends
+    + g.household.capitalGains + g.household.rentalIncome + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
+  let start0 := if p.start == "federal_taxable_income" then f.ti else if p.start == "gross_income" then grossInc else f.agi
+  let ssIncl := if p.start == "gross_income" then 0 else pos (f.agi - fNoSs.agi)
+  let ssBelow := if filing == "mfj" then p.ssBelowMfj else p.ssBelowSingle
+  let ssEx := if p.ssRule == "full" then ssIncl else if p.ssRule == "agi_below" && f.agi < ssBelow then ssIncl else 0
+  -- additions and exclusions
+  let addMuni := if p.addMuni then pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState") else 0
+  let interest := pos (g.household.interest + ra.interest)
+  let usEx := if p.usOblig then min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest else 0
+  let pensionOf := fun (i : Nat) => ((adults.drop i).head?.map (fun a => pos a.pension)).getD 0 + (if i == 0 then retInc else 0)
+  let idx := List.range filers.length
+  let capOf := fun (x : Int) => if p.penCapped then min p.penMax x else x
+  let eligible := fun (i : Nat) => ((adults.drop i).head?.map (fun a => decide (a.age ≥ p.penAgeMin))).getD false
+  let penEx :=
+    if !p.penHas then 0
+    else if p.penPerPerson then isum (idx.map (fun i => if eligible i then capOf (pensionOf i) else 0))
+    else if idx.any eligible then capOf (isum (idx.map pensionOf)) else 0
+  let gain := pos (g.household.capitalGains + ra.capitalGains)
+  let cgEx := divR .halfUp (gain * p.cgPct) BP
+  let stAgi := start0 + addMuni - ssEx - penEx - cgEx - usEx
+  -- standard or itemized deduction
+  let stdAmt :=
+    if p.start == "federal_taxable_income" then 0
+    else if p.stdRule == "federal" then f.std
+    else if p.stdRule == "none" then 0
+    else if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle
+  let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" && (h.getObjVal? "itemizedDeductions").toOption.isSome
+    then pos (intField h "itemizedDeductions") else 0
+  let ded := max stdAmt itemAmt
+  -- exemptions
+  let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
+  let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
+  let nKids : Int := kids.length
+  let exRaw := p.exTaxpayer + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind
+  let phStart := if filing == "mfj" then p.phStartMfj else p.phStartSingle
+  let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
+  let exTot := pos (exRaw - phRed)
+  let exDed := if p.exCredit then 0 else exTot
+  let taxable := pos (stAgi - ded - exDed)
+  -- tax
+  let gross :=
+    if married && p.marriage == "separate_combined" && filers.length == 2 then
+      let a0 := adults.headD default
+      let a1 := (adults.drop 1).headD default
+      let e0 := pos (earnedOf a0)
+      let e1 := pos (earnedOf a1)
+      let b0 := if e0 + e1 > 0 then divR .halfUp (stAgi * e0) (e0 + e1) else divR .halfUp stAgi 2
+      let b1 := stAgi - b0
+      let sd := if p.stdRule == "federal" then divR .halfUp f.std 2
+        else if p.stdRule == "none" || p.start == "federal_taxable_income" then 0
+        else (if p.stdMfs > 0 then p.stdMfs else p.stdSingle)
+      let hi0 := e0 ≥ e1
+      let own := fun (a : Adult) => p.exTaxpayer + (if a.age ≥ 65 then p.exAge65 else 0)
+      let x0 := if p.exCredit then 0 else own a0 + (if hi0 then p.exDependent * nKids else 0)
+      let x1 := if p.exCredit then 0 else own a1 + (if hi0 then 0 else p.exDependent * nKids)
+      divR .halfUp (taxBp p "mfs" (b0 - sd - x0) + taxBp p "mfs" (b1 - sd - x1)) BP
+    else if married && p.marriage == "mfj_double_single" then
+      divR .halfUp (2 * taxBp p "single" (taxable / 2)) BP
+    else divR .halfUp (taxBp p filing taxable) BP
+  -- credits in order: the exemption credit first
+  let take := fun (rem c : Int) => min (pos rem) (pos c)
+  let ex0 := if p.exCredit then take gross exTot else 0
+  let step := fun (acc : Int × Int) (c : Credit26) =>   -- (tax left, credit applied)
+    let amt : Int :=
+      if c.kind == "per_dependent" then c.amount * nKids
+      else if c.kind == "per_person" then c.amount * filers.length
+      else if c.kind == "pct_federal_eitc" then divR .halfUp (f.eitc * c.pctBp) BP
+      else if c.kind == "flat" then c.amount
+      else if c.kind == "table" then
+        match c.rows.find? (fun r => stAgi ≤ r.1) with
+        | some r => if filing == "mfj" then r.2.2 else r.2.1
+        | none => 0
+      else 0
+    if c.refundable then (acc.1, acc.2 + pos amt) else (acc.1 - take acc.1 amt, acc.2 + take acc.1 amt)
+  let r := p.credits.foldl step (gross - ex0, ex0)
+  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 }
+
+def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
+  match engineCompute p g with
+  | none => []
+  | some r =>
+    [charge .pit s!"{p.stateName} income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
+      (credit := r.credit) (refundable := true) (level := .state)
+      (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]
+
+def engineNotes (p : StateParams) (g : CanonGlobal) : List String :=
+  if g.year != 2026 || p.notModelled.isEmpty then [] else
+  [s!"1100 incomplete: {p.stateName} 2026 income tax is computed by the parameter engine (UsGlobal/StateEngine26.lean); not modelled: " ++ "; ".intercalate p.notModelled]
+
+end UsGlobal.StateEngine26
