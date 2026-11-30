@@ -67,4 +67,18 @@ def consumption26Of (f : Family) : Family :=
 #guard (capital26.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [0]
 #guard (KgGlobal.Capital.fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [0]
 
+/-- Tax Code 2022 (kyrgyzstan-law ed. 44293) art. 189
+ч. 1 п. 3: the aggregate annual income includes "стоимость безвозмездно полученного актива"; art. 191 ч. 5 п. 3 exempts
+"стоимость имущества, работ, услуг, полученных физическим лицом от близких родственников в порядке наследования или
+дарения" (art. 3 п. 4: spouses, adoptive parents/children, guardians, parents, children, siblings, grandparents,
+grandchildren); art. 197 ч. 1: 10 %. A gift (`transfers`, kind gift) from an unrelated person or a niece/nephew is taxed
+at 10 % of its value (assessed value where given); otherRelative (degree not stated) and close relatives are not. -/
+def gift26 : Family :=
+  { name := "1100 подоходный налог: безвозмездно полученные активы (2026)", covers := [],
+    run := fun _ g _ => if g.entity == .company then [] else
+      (g.transfers.zipIdx.filter fun (t, _) => t.kind == .gift && (t.relation == .unrelated || t.relation == .nieceNephew)).map fun (t, k) =>
+        charge .pit "Подоходный налог: безвозмездно полученный актив (10 %)" (pos t.statutoryValue) id
+          (fun b => divR .down (1000 * b) BP) (event := s!"transfer {k + 1}") (level := .central)
+          (statute := "Tax Code 2022 arts. 189(1)(3), 191(5)(3), 197(1) (2026): gift from a person who is not a close relative (art. 3 п. 4)") }
+
 end KgGlobal.Y2026.Families

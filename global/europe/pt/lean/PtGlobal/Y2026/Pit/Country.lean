@@ -80,10 +80,46 @@ def englobFrom (args : List String) (c : Canon) : List Englob :=
     englobOptions.filter fun election => election.capital == capital &&
       (!explicitElections || (election.gains == gains && election.rent == rent))
 
+/-! opusA2 (30 Nov 2026): DLR n.º 2/99/A (Açores) art. 4.º n.º 3 "Relativamente ao rendimento das categorias referidas
+nos artigos 4.º e 5.º do CIRS, aplica-se o disposto no artigo 6.º"; art. 6.º n.º 1 "podem deduzir à colecta, até ao limite
+da mesma, os lucros comerciais, industriais e agrícolas reinvestidos na importância correspondente a: a) 20 % ... São
+Miguel e Terceira, que terão ainda uma majoração de 25 % nos ... concelhos de Nordeste, Povoação e Praia da Vitória; b) 30%
+... São Jorge, Faial e Pico; c) 40% ... Santa Maria, Graciosa, Flores e Corvo"; n.º 4 the sectors are set each year in the
+regional budget (input `sectorListed`; the 2026 budget's list is not held). Input (household): `ptAzoresReinvestment`
+{`amount` (€), `island`, `municipality`, `sectorListed`}; for a resident with categoria B income (`selfEmployment`). -/
+def azoresReinvestPct (island municipality : String) : Int :=
+  let i := island.toLower; let m := municipality.toLower
+  if ["são miguel", "sao miguel", "saomiguel", "terceira"].contains i then
+    (if ["nordeste", "povoação", "povoacao", "praia da vitória", "praia da vitoria"].contains m then 2500 else 2000)
+  else if ["são jorge", "sao jorge", "saojorge", "faial", "pico"].contains i then 3000
+  else if ["santa maria", "santamaria", "graciosa", "flores", "corvo"].contains i then 4000
+  else 0
+
+def azoresReinvestDeduction (c : Canon) (y : YP) (decls : List DeclCalc) : Int :=
+  if y.year != 2026 || regionKey (c.str? "region") != "azores" || !c.adults.any (·.selfEmployment > 0) then 0 else
+  match c.raw.getObjVal? "ptAzoresReinvestment" with
+  | .ok j =>
+    if !boolField j "sectorListed" then 0 else
+    let pct := azoresReinvestPct ((j.getObjValAs? String "island").toOption.getD "")
+      ((j.getObjValAs? String "municipality").toOption.getD "")
+    let d := divR .down (eur (max 0 (intField j "amount")) * pct) 10000
+    let lim := (decls.map fun x => max 0 (x.coleta68 + x.solidarity - x.deductions)).foldl (· + ·) 0
+    min d lim
+  | .error _ => 0
+
+#guard azoresReinvestPct "Terceira" "Praia da Vitória" == 2500 && azoresReinvestPct "Pico" "" == 3000
+
+/-- The unsupported line on regions (unchanged for the mainland and other years). -/
+def regionNote (c : Canon) (y : YP) : String :=
+  let k := regionKey (c.str? "region")
+  if y.year != 2026 || k == "" then "Azores/Madeira regional rates"
+  else if k == "madeira" then "Madeira 2026: DLR 3/2001/M art. 2.º table (DLR 8/2025/M) and art. 2.º-A applied; art. 4.º (30 % off the art. 71.º taxas liberatórias) not applied"
+  else "Açores 2026: DLR 2/99/A art. 4.º n.º 1 (national art. 68.º and 68.º-A rates less 30 %) applied; the autonomous rates of arts. 71.º-72.º are not reduced in this model; art. 6.º reinvestment deduction only on ptAzoresReinvestment with sectorListed (art. 6.º n.º 4 list for 2026 not held)"
+
 def out (args : List String) (c : Canon) : Out :=
   -- `--start-of-year` (Eurostat earn_net ESMS 3.4): the tax parameters in force on 1 January; for 2025 the art. 68
   -- table before Lei 55-A/2025 (the only mid-year change to a 2025 tax or contribution parameter in this model)
-  let y := if args.contains "--start-of-year" && c.year = 2025 then y2025start else ypFor c.year
+  let y := if args.contains "--start-of-year" && c.year = 2025 then y2025start else regionalYP (regionKey (c.str? "region")) (ypFor c.year)
   let persons := toPersons c
   let ages := c.children.map (·.age)
   -- `--taxben-despesas-gerais` (convention, round 2): TaxBEN assumes every taxpayer has enough e-fatura general
@@ -107,7 +143,10 @@ def out (args : List String) (c : Canon) : Out :=
   let unmarriedInterest := PtGlobal.HomeLoan.unmarriedPayments c.raw homeLoanInterest
   let cands := availableUnits.flatMap fun u => (englobFrom args c).map fun e =>
     houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention homeLoanInterest unmarriedInterest
-  let h := bestOf cands
+  let h0 := bestOf cands
+  -- opusA2: DLR 2/99/A art. 4.º n.º 3, art. 6.º n.º 1 (Açores, reinvested profits of categoria B)
+  let azD := azoresReinvestDeduction c y h0.decls
+  let h := if azD == 0 then h0 else { h0 with irs := h0.irs - azD }
   let bestOfUnit (u : String) : Option HouseCalc :=
     let l := cands.filter (·.unit == u); if l.isEmpty then none else some (bestOf l)
   let mono := persons.length == 1 && !ages.isEmpty
@@ -130,6 +169,7 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "taxYear" (y.year : Int), Out.dBool "abonoModelled" y.abono,
      Out.d "abonoEscalao" esc,
      Out.d "firstDeclColetavel_cents" d0.coletavel]
+    ++ (if azD == 0 then [] else [Out.d "azoresReinvestmentDeduction_cents" azD])
     ++ (if persons.any (·.finalWageTax.isSome) then
         [Out.d "nonresidentWageWithholding_cents" ((persons.map fun person => person.finalWageTax.getD 0).sum),
          Out.d (if serviceKnown then "nonresidentServiceWithholding_cents" else "knownNonresidentServiceWithholding_cents") ((persons.map (·.finalServiceTax)).sum),
@@ -149,7 +189,7 @@ def out (args : List String) (c : Canon) : Out :=
     (unsupported := ["deduções à coleta that need invoices (saúde, educação, habitação, lares, IVA) and despesas "
       ++ "gerais unless pt_despesasGerais is given", "PPR and other EBF benefits (pensionContributions, charitable)",
       "municipal IRS participation (RFALEI art. 26: 0-5 % returned by the município)",
-      "Azores/Madeira regional rates", "categoria B other than art. 151 professional services; organised accounts",
+      regionNote c y, "categoria B other than art. 151 professional services; organised accounts",
       "abono: garantia para a infância complement, bonificação por deficiência"]
       ++ PtGlobal.NonresidentIncome.residenceNotes c
       ++ PtGlobal.NonresidentIncome.serviceNotes c

@@ -314,6 +314,22 @@ def r_95456d3b (g : CanonGlobal) : List Charge :=
     [charge .excise s!"New Mexico special fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 21 / 100)
        (level := .state) (statute := s!"NMSA 1978 § 7-16A-3(B): $0.21 per gallon; {g.year}")]
 
+-- snippet 96b47587
+-- USC-DE-96b47587 | 30 Del. C. § 3002(a), (c)
+def r_96b47587 (g : CanonGlobal) : List Charge :=
+  match input g "deVehDocFee3002" with
+  | none => []
+  | some o =>
+    if !yearOk g || boolField o "forResale" || boolField o "sameOwnerRenewal" || boolField o "outOfStateTaxPaidWithin90Days" then [] else
+    let price := pos (intField o "price")
+    if price == 0 then [] else
+    let fee :=
+      if price < 400 then 8
+      else if price <= 500 then 13
+      else (1375 + ((price - 500 + 99) / 100) * 525) / 100
+    [charge .excise s!"Delaware motor vehicle document fee" price id (fun _ => fee)
+       (level := .state) (statute := s!"30 Del. C. § 3002(a), (c): $8 (<$400), $13.75 ($400-$500), +$5.25/$100 over $500; {g.year}")]
+
 -- snippet 9c6e2950
 -- USC-OR-9c6e2950 | Or. Laws 2025, ch. 13 (HB 3940)
 def r_9c6e2950 (g : CanonGlobal) : List Charge :=
@@ -405,6 +421,25 @@ def r_e258342e (g : CanonGlobal) : List Charge :=
     [charge .pit s!"Delaware S corporation nonresident shareholder tax" (pos (intField o "nonresidentShareholderIncome")) id (fun x => bpOf x 660)
        (level := .state) (statute := s!"30 Del. C. §§ 1905, 1158(a), 1102(a)(14): 6.6% estimated PIT on nonresident shares; {g.year}")]
 
+-- snippet e57def79
+-- USC-NM-e57def79 | NMSA 1978 § 7-15-3.1
+def r_e57def79 (g : CanonGlobal) : List Charge :=
+  match input g "nmCommercialTripTax" with
+  | none => []
+  | some o =>
+    let gvw := pos (intField o "gvw")
+    let miles := pos (intField o "nmMiles")
+    if !yearOk g || gvw <= 12000 || miles == 0 then [] else
+    let rateCents :=
+      if gvw <= 26000 then 7
+      else if gvw <= 54000 then 12
+      else if gvw <= 72000 then 15
+      else 16
+    let raw := miles * rateCents / 100
+    let tax := if boolField o "prepaidPermit" then max 50 raw else raw
+    [charge .excise s!"New Mexico commercial motor carrier trip tax" miles id (fun _ => tax)
+       (level := .state) (statute := s!"NMSA 1978 § 7-15-3.1(B),(D): $0.07-$0.16/mi trip tax (>12,000 lbs); {g.year}")]
+
 -- snippet ebc1ea48
 -- USC-NM-ebc1ea48 | NMSA 1978 § 7-13-3(B)
 def r_ebc1ea48 (g : CanonGlobal) : List Charge :=
@@ -452,45 +487,28 @@ def r_ffe191fc (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Delaware motor vehicle lessor gross receipts tax" taxable id (fun x => x * 2987 / 1000000)
        (level := .state) (statute := s!"30 Del. C. § 4305(b): 0.2987% over $300,000 quarterly exclusion; {g.year}")]
 
--- snippet 96b47587
--- USC-DE-96b47587 | 30 Del. C. § 3002(a), (c)
-def r_96b47587 (g : CanonGlobal) : List Charge :=
-  match input g "deVehDocFee3002" with
+-- snippet 06f7a1e7
+-- USC-UT-06f7a1e7 | Utah Form TC-40 Line 31
+def r_06f7a1e7 (g : CanonGlobal) : List Charge :=
+  match input g "utIndividualUseTax" with
   | none => []
   | some o =>
-    if !yearOk g || boolField o "forResale" || boolField o "sameOwnerRenewal" || boolField o "outOfStateTaxPaidWithin90Days" then [] else
-    let price := pos (intField o "price")
-    if price == 0 then [] else
-    let fee :=
-      if price < 400 then 8
-      else if price <= 500 then 13
-      else (1375 + ((price - 500 + 99) / 100) * 525) / 100
-    [charge .excise s!"Delaware motor vehicle document fee" price id (fun _ => fee)
-       (level := .state) (statute := s!"30 Del. C. § 3002(a), (c): $8 (<$400), $13.75 ($400-$500), +$5.25/$100 over $500; {g.year}")]
-
--- snippet e57def79
--- USC-NM-e57def79 | NMSA 1978 § 7-15-3.1
-def r_e57def79 (g : CanonGlobal) : List Charge :=
-  match input g "nmCommercialTripTax" with
-  | none => []
-  | some o =>
-    let gvw := pos (intField o "gvw")
-    let miles := pos (intField o "nmMiles")
-    if !yearOk g || gvw <= 12000 || miles == 0 then [] else
-    let rateCents :=
-      if gvw <= 26000 then 7
-      else if gvw <= 54000 then 12
-      else if gvw <= 72000 then 15
-      else 16
-    let raw := miles * rateCents / 100
-    let tax := if boolField o "prepaidPermit" then max 50 raw else raw
-    [charge .excise s!"New Mexico commercial motor carrier trip tax" miles id (fun _ => tax)
-       (level := .state) (statute := s!"NMSA 1978 § 7-15-3.1(B),(D): $0.07-$0.16/mi trip tax (>12,000 lbs); {g.year}")]
+    if !yearOk g then [] else
+    let purchases := pos (intField o "untaxedPurchases")
+    let grocery := pos (intField o "groceryPurchases")
+    let rawRate := intField o "rateBp"
+    let rateBp := if rawRate > 0 then rawRate else 845
+    let credit := pos (intField o "otherStateTaxPaid")
+    let gross := bpOf purchases rateBp + bpOf grocery 300
+    let tax := max (gross - credit) 0
+    if purchases == 0 && grocery == 0 then [] else
+    [charge .salesTax s!"Utah individual use tax" (purchases + grocery) id (fun _ => tax)
+       (level := .state) (statute := s!"Utah Form TC-40 Line 31 (6.35%-10.05%, SLC 8.45%; 3% grocery); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb9g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_06d6595c g ++ r_1cad1e64 g ++ r_1ff3286a g ++ r_25924b60 g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_30b435f8 g ++ r_30b58c8b g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_4bbfca43 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6257726e g ++ r_667ee21a g ++ r_6d4512b8 g ++ r_72db56a3 g ++ r_7313751c g ++ r_75293e85 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_a299c1ef g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_c70ff929 g ++ r_d4918092 g ++ r_e258342e g ++ r_ebc1ea48 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g ++ r_96b47587 g ++ r_e57def79 g }
+    run := fun _ g _ => r_06d6595c g ++ r_1cad1e64 g ++ r_1ff3286a g ++ r_25924b60 g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_30b435f8 g ++ r_30b58c8b g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_4bbfca43 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6257726e g ++ r_667ee21a g ++ r_6d4512b8 g ++ r_72db56a3 g ++ r_7313751c g ++ r_75293e85 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_96b47587 g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_a299c1ef g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_c70ff929 g ++ r_d4918092 g ++ r_e258342e g ++ r_e57def79 g ++ r_ebc1ea48 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g ++ r_06f7a1e7 g }
 
 def families : List Family := [family]
 

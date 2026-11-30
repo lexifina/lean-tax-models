@@ -443,6 +443,19 @@ def r_372dd3c3 (g : CanonGlobal) : List Charge :=
        (fun _ => bpOf amuse 900 + bottles * 5 / 100 + tires)
        (level := .local) (statute := s!"Chicago Mun. Code Titles 3 & 4: 9% amusement, $0.05/bottle water, $1.00/tire; {g.year}")]
 
+-- snippet 466b74bb
+-- USC-US-CITY-466b74bb | LAMC §§ 21.9.14, 21.9.15
+def r_466b74bb (g : CanonGlobal) : List Charge :=
+  match input g "laUlaExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "affordableHousing" || boolField o "governmentTransferee" ||
+      (boolField o "nonprofit501c3" && intField o "yearsExisted" >= 10 && intField o "assets" < 1000000000)
+    if !exempt then [] else
+    [charge .transactions s!"Los Angeles Measure ULA exemption" (pos (intField o "salePrice")) id (fun _ => 0)
+       (level := .local) (statute := s!"LAMC §§ 21.9.14, 21.9.15; {g.year}")]
+
 -- snippet 4b5afb91
 -- USC-CT-4b5afb91 | Conn. Gen. Stat. §§ 12-640, 12-642(a)(11), 12-643(3)(B)
 def r_4b5afb91 (g : CanonGlobal) : List Charge :=
@@ -1513,23 +1526,96 @@ def r_ff2b6012 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Nevada tire surcharge fee" (pos (intField o "tiresSold")) id (fun x => x)
        (level := .state) (statute := s!"NRS ch. 444A: $1.00 per new vehicle tire (12 in. or larger); {g.year}")]
 
--- snippet 466b74bb
--- USC-US-CITY-466b74bb | LAMC §§ 21.9.14, 21.9.15
-def r_466b74bb (g : CanonGlobal) : List Charge :=
-  match input g "laUlaExemption" with
+-- snippet 23670df9
+-- USC-MN-23670df9 | Minn. Stat. § 291.03 subd. 1, 1d
+def r_23670df9 (g : CanonGlobal) : List Charge :=
+  match input g "mnEstateApportionment" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let exempt := boolField o "affordableHousing" || boolField o "governmentTransferee" ||
-      (boolField o "nonprofit501c3" && intField o "yearsExisted" >= 10 && intField o "assets" < 1000000000)
-    if !exempt then [] else
-    [charge .transactions s!"Los Angeles Measure ULA exemption" (pos (intField o "salePrice")) id (fun _ => 0)
-       (level := .local) (statute := s!"LAMC §§ 21.9.14, 21.9.15; {g.year}")]
+    [charge .estate s!"Minnesota estate tax"
+       (pos ((intField o "federalTaxableEstate") - (pos (intField o "mnQtip")) - 3000000)) id
+       (fun x =>
+         (bpOf (min x 7100000) 1300
+          + bpOf (min (max (x - 7100000) 0) 1000000) 1360
+          + bpOf (min (max (x - 8100000) 0) 1000000) 1440
+          + bpOf (min (max (x - 9100000) 0) 1000000) 1520
+          + bpOf (max (x - 10100000) 0) 1600)
+         * (min (pos (intField o "mnGrossWithGifts")) (pos (intField o "fedGrossWithGifts")))
+         / (max (pos (intField o "fedGrossWithGifts")) 1))
+       (level := .state) (statute := s!"Minn. Stat. § 291.03 subd. 1, 1d; {g.year}")]
+
+-- snippet 4548fba7
+-- USC-MN-4548fba7 | Minn. Stat. § 291.016 subd. 2(1)-(3)
+def r_4548fba7 (g : CanonGlobal) : List Charge :=
+  match input g "mnEstateAdditions" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .estate s!"Minnesota estate tax"
+       (pos ((intField o "federalTaxableEstate") + (pos (intField o "stateDeathTaxes")) + (pos (intField o "foreignDeathTaxes")) + (pos (intField o "giftsWithin3Years")) - 3000000)) id
+       (fun x =>
+         bpOf (min x 7100000) 1300
+         + bpOf (min (max (x - 7100000) 0) 1000000) 1360
+         + bpOf (min (max (x - 8100000) 0) 1000000) 1440
+         + bpOf (min (max (x - 9100000) 0) 1000000) 1520
+         + bpOf (max (x - 10100000) 0) 1600)
+       (level := .state) (statute := s!"Minn. Stat. § 291.016 subd. 2(1)-(3); {g.year}")]
+
+-- snippet 64f52735
+-- USC-MN-64f52735 | Minn. Stat. § 291.03 subd. 1(b)
+def r_64f52735 (g : CanonGlobal) : List Charge :=
+  match input g "mnEstateBrackets" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .estate s!"Minnesota estate tax" (pos (intField o "taxableEstate")) id
+       (fun x =>
+         bpOf (min x 7100000) 1300
+         + bpOf (min (max (x - 7100000) 0) 1000000) 1360
+         + bpOf (min (max (x - 8100000) 0) 1000000) 1440
+         + bpOf (min (max (x - 9100000) 0) 1000000) 1520
+         + bpOf (max (x - 10100000) 0) 1600)
+       (level := .state) (statute := s!"Minn. Stat. § 291.03 subd. 1(b); {g.year}")]
+
+-- snippet 6b115fab
+-- USC-MN-6b115fab | Minn. Stat. § 291.016 subd. 3(a)(2), (b)(4)
+def r_6b115fab (g : CanonGlobal) : List Charge :=
+  match input g "mnEstateFarmSub" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .estate s!"Minnesota estate tax"
+       (pos ((intField o "grossEstate") - 3000000 - min (pos (intField o "qualifiedFarmProperty")) 2000000)) id
+       (fun x =>
+         bpOf (min x 7100000) 1300
+         + bpOf (min (max (x - 7100000) 0) 1000000) 1360
+         + bpOf (min (max (x - 8100000) 0) 1000000) 1440
+         + bpOf (min (max (x - 9100000) 0) 1000000) 1520
+         + bpOf (max (x - 10100000) 0) 1600)
+       (level := .state) (statute := s!"Minn. Stat. § 291.016 subd. 3(a)(2), (b)(4); {g.year}")]
+
+-- snippet e5306ad3
+-- USC-US-CITY-e5306ad3 | Culver City Mun. Code § 3.08.400 (Measure RE)
+def r_e5306ad3 (g : CanonGlobal) : List Charge :=
+  match input g "culverCityRptt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Culver City real property transfer tax" (pos (intField o "price")) id
+       (fun x =>
+         if boolField o "nonprofitAffordable" then bpOf x 45
+         else
+           bpOf (min x 1500000) 45
+           + bpOf (min (max (x - 1500000) 0) 1500000) 150
+           + bpOf (min (max (x - 3000000) 0) 7000000) 300
+           + bpOf (max (x - 10000000) 0) 400)
+       (level := .local) (statute := s!"Culver City Mun. Code § 3.08.400(A)-(C); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb1g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_466b74bb g }
+    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_23670df9 g ++ r_4548fba7 g ++ r_64f52735 g ++ r_6b115fab g ++ r_e5306ad3 g }
 
 def families : List Family := [family]
 

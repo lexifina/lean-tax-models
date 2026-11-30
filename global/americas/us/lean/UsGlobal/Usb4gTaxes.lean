@@ -477,6 +477,28 @@ def r_563e22b7 (g : CanonGlobal) : List Charge :=
        (fun x => x * 1703 / 100000)
        (level := .state) (statute := s!"32 V.S.A. § 5402(a); {g.year}")]
 
+-- snippet 57adca30
+-- USC-ME-57adca30 | 36 M.R.S. § 4103(2)
+def r_57adca30 (g : CanonGlobal) : List Charge :=
+  match input g "meEstateOtherStateCredit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let excl := if g.year == 2025 then 7000000 else 7160000
+    let taxable := max (intField o "meTaxableEstate") 0
+    let gross := max (intField o "adjustedFederalGrossEstate") 0
+    let outProp := min (max (intField o "outOfStateRealAndTangibleProperty") 0) gross
+    let otherTax := max (intField o "otherStateDeathTax") 0
+    let excess := max (taxable - excl) 0
+    let meTax := bpOf (min excess 3000000) 800
+      + bpOf (min (max (excess - 3000000) 0) 3000000) 1000
+      + bpOf (max (excess - 6000000) 0) 1200
+    let creditCap := if gross > 0 then meTax * outProp / gross else 0
+    let credit := min otherTax creditCap
+    [charge .estate s!"Maine estate tax net of other-state death tax credit" (pos meTax) id
+       (fun t => max (t - credit) 0)
+       (level := .state) (statute := s!"36 M.R.S. § 4103(2); {g.year}")]
+
 -- snippet 58db4aa1
 -- USC-PA-58db4aa1 | 72 P.S. § 7902; 40 P.S. § 991.1621
 def r_58db4aa1 (g : CanonGlobal) : List Charge :=
@@ -658,6 +680,25 @@ def r_7241fb81 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Pennsylvania hotel occupancy tax" (pos (intField o "hotelCharges")) id (fun x => x * 600 / 10000)
        (level := .state) (statute := s!"72 P.S. § 7210; {g.year}")]
 
+-- snippet 7479f2bb
+-- USC-ME-7479f2bb | 36 M.R.S. § 4103(1)
+def r_7479f2bb (g : CanonGlobal) : List Charge :=
+  match input g "meResidentEstateApportionment" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let excl := if g.year == 2025 then 7000000 else 7160000
+    let taxable := max (intField o "meTaxableEstate") 0
+    let gross := max (intField o "adjustedFederalGrossEstate") 0
+    let num := min (max (intField o "meAndIntangibleProperty") 0) gross
+    let excess := max (taxable - excl) 0
+    let baseTax := bpOf (min excess 3000000) 800
+      + bpOf (min (max (excess - 3000000) 0) 3000000) 1000
+      + bpOf (max (excess - 6000000) 0) 1200
+    [charge .estate s!"Maine resident estate tax (apportioned)" (pos baseTax) id
+       (fun t => if gross > 0 then t * num / gross else 0)
+       (level := .state) (statute := s!"36 M.R.S. § 4103(1); {g.year}")]
+
 -- snippet 781805a2
 -- USC-US-SD-781805a2 | 32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b)
 def r_781805a2 (g : CanonGlobal) : List Charge :=
@@ -693,6 +734,27 @@ def r_7b06b719 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"New Mexico gross receipts tax net of prescription drug deduction" (pos taxable) id
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-73.2(A); § 7-9-4(A)(2); {g.year}")]
+
+-- snippet 7b89d722
+-- USC-ME-7b89d722 | 36 M.R.S. § 4102(4), (6), (7)(A)-(B)
+def r_7b89d722 (g : CanonGlobal) : List Charge :=
+  match input g "meEstateQtipElection" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let meExcl := if g.year == 2025 then 7000000 else 7160000
+    let fedExcl := if g.year == 2025 then 13990000 else 15000000
+    let maxQtip := max (fedExcl - meExcl) 0
+    let fedTaxable := max (intField o "federalTaxableEstate") 0
+    let qtipDed := if boolField o "maineQtipElection" then min (max (intField o "maineQtipProperty") 0) maxQtip else 0
+    let survivorAdd := max (intField o "maineElectiveProperty") 0
+    let meTaxable := max (fedTaxable + survivorAdd - qtipDed) 0
+    let excess := max (meTaxable - meExcl) 0
+    [charge .estate s!"Maine estate tax with Maine QTIP election" (pos excess) id
+       (fun e => bpOf (min e 3000000) 800
+         + bpOf (min (max (e - 3000000) 0) 3000000) 1000
+         + bpOf (max (e - 6000000) 0) 1200)
+       (level := .state) (statute := s!"36 M.R.S. § 4102(4), (6), (7)(A)-(B); {g.year}")]
 
 -- snippet 7ce0b4da
 -- USC-NM-7ce0b4da | NMSA 1978 § 7-9-95(A)-(C)
@@ -1160,6 +1222,22 @@ def r_c6a60080 (g : CanonGlobal) : List Charge :=
        (fun x => x * 50)
        (level := .state) (statute := s!"Mont. Code Ann. § 15-31-121(3); {g.year}")]
 
+-- snippet c9b6a4f8
+-- USC-ME-c9b6a4f8 | 36 M.R.S. § 4102(1), (7)(C)
+def r_c9b6a4f8 (g : CanonGlobal) : List Charge :=
+  match input g "meEstateOneYearGiftAddback" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let excl := if g.year == 2025 then 7000000 else 7160000
+    let meTaxable := max (intField o "federalTaxableEstate") 0 + max (intField o "giftsWithin1Year") 0
+    let excess := max (meTaxable - excl) 0
+    [charge .estate s!"Maine estate tax with one-year gift add-back" (pos excess) id
+       (fun e => bpOf (min e 3000000) 800
+         + bpOf (min (max (e - 3000000) 0) 3000000) 1000
+         + bpOf (max (e - 6000000) 0) 1200)
+       (level := .state) (statute := s!"36 M.R.S. § 4102(1), (7)(C); {g.year}")]
+
 -- snippet ca1dd799
 -- USC-NM-ca1dd799 | NMSA 1978 § 7-9-54(A)
 def r_ca1dd799 (g : CanonGlobal) : List Charge :=
@@ -1494,88 +1572,47 @@ def r_ff70e7a3 (g : CanonGlobal) : List Charge :=
        (fun x => x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Dep't of Revenue Sales & Use Tax; {g.year}")]
 
--- snippet 57adca30
--- USC-ME-57adca30 | 36 M.R.S. § 4103(2)
-def r_57adca30 (g : CanonGlobal) : List Charge :=
-  match input g "meEstateOtherStateCredit" with
+-- snippet 2f9be387
+-- USC-ND-2f9be387 | N.D.C.C. §§ 57-39.2-02.2, 57-39.2-14
+def r_2f9be387 (g : CanonGlobal) : List Charge :=
+  match input g "ndRemoteSellerCollectionStart" with
   | none => []
   | some o =>
-    if !yearOk g then [] else
-    let excl := if g.year == 2025 then 7000000 else 7160000
-    let taxable := max (intField o "meTaxableEstate") 0
-    let gross := max (intField o "adjustedFederalGrossEstate") 0
-    let outProp := min (max (intField o "outOfStateRealAndTangibleProperty") 0) gross
-    let otherTax := max (intField o "otherStateDeathTax") 0
-    let excess := max (taxable - excl) 0
-    let meTax := bpOf (min excess 3000000) 800
-      + bpOf (min (max (excess - 3000000) 0) 3000000) 1000
-      + bpOf (max (excess - 6000000) 0) 1200
-    let creditCap := if gross > 0 then meTax * outProp / gross else 0
-    let credit := min otherTax creditCap
-    [charge .estate s!"Maine estate tax net of other-state death tax credit" (pos meTax) id
-       (fun t => max (t - credit) 0)
-       (level := .state) (statute := s!"36 M.R.S. § 4103(2); {g.year}")]
+    if !yearOk g || !boolField o "remoteSeller" then [] else
+    let dutyActive := boolField o "priorYearExceeded" ||
+      (intField o "ndTaxableSales" > 100000 && intField o "daysSinceThreshold" >= 60)
+    if !dutyActive then [] else
+    [charge .salesTax s!"North Dakota remote seller sales tax (60-day or next-year rule)"
+       (pos (intField o "ndTaxableSales")) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2, 57-39.2-14; {g.year}")]
 
--- snippet 7479f2bb
--- USC-ME-7479f2bb | 36 M.R.S. § 4103(1)
-def r_7479f2bb (g : CanonGlobal) : List Charge :=
-  match input g "meResidentEstateApportionment" with
+-- snippet d015bfdb
+-- USC-US-ST-d015bfdb | 47 U.S.C. § 151 note (Internet Tax Freedom Act § 1101(a))
+def r_d015bfdb (g : CanonGlobal) : List Charge :=
+  match input g "usItfaInternetAccess" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let excl := if g.year == 2025 then 7000000 else 7160000
-    let taxable := max (intField o "meTaxableEstate") 0
-    let gross := max (intField o "adjustedFederalGrossEstate") 0
-    let num := min (max (intField o "meAndIntangibleProperty") 0) gross
-    let excess := max (taxable - excl) 0
-    let baseTax := bpOf (min excess 3000000) 800
-      + bpOf (min (max (excess - 3000000) 0) 3000000) 1000
-      + bpOf (max (excess - 6000000) 0) 1200
-    [charge .estate s!"Maine resident estate tax (apportioned)" (pos baseTax) id
-       (fun t => if gross > 0 then t * num / gross else 0)
-       (level := .state) (statute := s!"36 M.R.S. § 4103(1); {g.year}")]
+    [charge .salesTax s!"Federal ITFA barred internet access tax" (pos (intField o "internetAccessFee")) id (fun _ => 0)
+       (level := .state) (statute := s!"47 U.S.C. § 151 note (ITFA § 1101(a)); {g.year}")]
 
--- snippet 7b89d722
--- USC-ME-7b89d722 | 36 M.R.S. § 4102(4), (6), (7)(A)-(B)
-def r_7b89d722 (g : CanonGlobal) : List Charge :=
-  match input g "meEstateQtipElection" with
+-- snippet ea314a7b
+-- USC-ND-ea314a7b | N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2
+def r_ea314a7b (g : CanonGlobal) : List Charge :=
+  match input g "ndRemoteSellerSales" with
   | none => []
   | some o =>
-    if !yearOk g then [] else
-    let meExcl := if g.year == 2025 then 7000000 else 7160000
-    let fedExcl := if g.year == 2025 then 13990000 else 15000000
-    let maxQtip := max (fedExcl - meExcl) 0
-    let fedTaxable := max (intField o "federalTaxableEstate") 0
-    let qtipDed := if boolField o "maineQtipElection" then min (max (intField o "maineQtipProperty") 0) maxQtip else 0
-    let survivorAdd := max (intField o "maineElectiveProperty") 0
-    let meTaxable := max (fedTaxable + survivorAdd - qtipDed) 0
-    let excess := max (meTaxable - meExcl) 0
-    [charge .estate s!"Maine estate tax with Maine QTIP election" (pos excess) id
-       (fun e => bpOf (min e 3000000) 800
-         + bpOf (min (max (e - 3000000) 0) 3000000) 1000
-         + bpOf (max (e - 6000000) 0) 1200)
-       (level := .state) (statute := s!"36 M.R.S. § 4102(4), (6), (7)(A)-(B); {g.year}")]
-
--- snippet c9b6a4f8
--- USC-ME-c9b6a4f8 | 36 M.R.S. § 4102(1), (7)(C)
-def r_c9b6a4f8 (g : CanonGlobal) : List Charge :=
-  match input g "meEstateOneYearGiftAddback" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let excl := if g.year == 2025 then 7000000 else 7160000
-    let meTaxable := max (intField o "federalTaxableEstate") 0 + max (intField o "giftsWithin1Year") 0
-    let excess := max (meTaxable - excl) 0
-    [charge .estate s!"Maine estate tax with one-year gift add-back" (pos excess) id
-       (fun e => bpOf (min e 3000000) 800
-         + bpOf (min (max (e - 3000000) 0) 3000000) 1000
-         + bpOf (max (e - 6000000) 0) 1200)
-       (level := .state) (statute := s!"36 M.R.S. § 4102(1), (7)(C); {g.year}")]
+    if !yearOk g || !boolField o "remoteSeller" then [] else
+    let sales := intField o "ndTaxableSales"
+    let prior := intField o "priorYearNdTaxableSales"
+    if sales <= 100000 && prior <= 100000 then [] else
+    [charge .salesTax s!"North Dakota remote seller sales tax" (pos sales) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"N.D.C.C. §§ 57-39.2-02.1, 57-39.2-02.2; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_57adca30 g ++ r_7479f2bb g ++ r_7b89d722 g ++ r_c9b6a4f8 g }
+    run := fun _ g _ => r_023eb6ff g ++ r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_22a92cf2 g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_318754c5 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4206e84f g ++ r_4710cd12 g ++ r_47fcfa1c g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526bf25c g ++ r_526fc495 g ++ r_563e22b7 g ++ r_57adca30 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7479f2bb g ++ r_781805a2 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7b89d722 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8331c4f2 g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_91c976de g ++ r_953cc964 g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9c0dbedb g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_a923cbc3 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c28689d7 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_c9b6a4f8 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_f56b0831 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_2f9be387 g ++ r_d015bfdb g ++ r_ea314a7b g }
 
 def families : List Family := [family]
 

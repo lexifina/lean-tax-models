@@ -378,7 +378,7 @@
 "currency": "HKD",
 "exe": "global/asiapac/cn-hk/lean/.lake/build/bin/cnhkglobal",
 "fx": 7.8,
-"mtime": 1795747775,
+"mtime": 1796076854,
 "years": [
 2025,
 2026
@@ -929,7 +929,7 @@
 "currency": "KGS",
 "exe": "global/asiapac/kg/lean/.lake/build/bin/kgglobal",
 "fx": 87.3,
-"mtime": 1795915918,
+"mtime": 1796076718,
 "years": [
 2025,
 2026
@@ -1486,7 +1486,7 @@
 "currency": "EUR",
 "exe": "global/europe/pt/lean/.lake/build/bin/ptglobal",
 "fx": 0.885,
-"mtime": 1795994293,
+"mtime": 1796076628,
 "years": [
 2025,
 2026
