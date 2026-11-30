@@ -529,6 +529,16 @@ def r_67338eb9 (g : CanonGlobal) : List Charge :=
        (fun x => (min x 400000000) * 600 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 10-43-4(1); {g.year}")]
 
+-- snippet 68312f20
+-- USC-AZ-68312f20 | A.R.S. § 42-5155
+def r_68312f20 (g : CanonGlobal) : List Charge :=
+  match input g "azUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arizona state use tax" (pos (intField o "outOfStatePurchases")) id (fun x => bpOf x 560)
+       (level := .state) (statute := s!"A.R.S. § 42-5155: 5.6% use tax; {g.year}")]
+
 -- snippet 684b69fb
 -- USC-WI-684b69fb | Wis. Stat. §§ 77.9961(1m), 77.9962
 def r_684b69fb (g : CanonGlobal) : List Charge :=
@@ -552,6 +562,16 @@ def r_68d51045 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"Arizona general classification TPT" (pos (intField o "grossIncome")) id (fun x => x * 500 / 10000)
        (level := .state) (statute := s!"A.R.S. § 42-5010(A)(1)(a)-(k): 5.0% base TPT; {g.year}")]
+
+-- snippet 69e419e2
+-- USC-AZ-69e419e2 | A.R.S. § 42-5010.01(A)
+def r_69e419e2 (g : CanonGlobal) : List Charge :=
+  match input g "azEducationTpt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arizona education TPT increment" (pos (intField o "taxableSales")) id (fun x => bpOf x 60)
+       (level := .state) (statute := s!"A.R.S. § 42-5010.01(A): 0.6% education TPT; {g.year}")]
 
 -- snippet 6aa05ce0
 -- USC-AL-6aa05ce0 | Ala. Code § 40-23-2(3)
@@ -1274,6 +1294,24 @@ def r_1c1cf914 (g : CanonGlobal) : List Charge :=
        (fun x => bpOf x (if boolField o "moistSnuff" then 10000 else 7100))
        (level := .state) (statute := s!"Wis. Stat. § 139.76(1); {g.year}")]
 
+-- snippet 23c70b55
+-- USC-GA-23c70b55 | O.C.G.A. § 48-9-3
+def r_23c70b55 (g : CanonGlobal) : List Charge :=
+  match input g "gaMotorFuel" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gasRate := if g.year == 2025 then 331 else 333
+    let dieselRate := if g.year == 2025 then 371 else 373
+    [charge .excise s!"Georgia gasoline excise tax" (pos (intField o "gasolineGallons")) id (fun x => x * gasRate / 1000)
+       (level := .state) (statute := s!"O.C.G.A. § 48-9-3: $0.{gasRate}/gal; {g.year}"),
+     charge .excise s!"Georgia diesel excise tax" (pos (intField o "dieselGallons")) id (fun x => x * dieselRate / 1000)
+       (level := .state) (statute := s!"O.C.G.A. § 48-9-3: $0.{dieselRate}/gal; {g.year}"),
+     charge .excise s!"Georgia aviation gasoline excise tax" (pos (intField o "aviationGallons")) id (fun x => x / 100)
+       (level := .state) (statute := s!"O.C.G.A. § 48-9-3: $0.010/gal; {g.year}"),
+     charge .excise s!"Georgia LPG excise tax" (pos (intField o "lpgGallons")) id (fun x => x * gasRate / 1000)
+       (level := .state) (statute := s!"O.C.G.A. § 48-9-3: $0.{gasRate}/gal; {g.year}")]
+
 -- snippet 3c60ed83
 -- USC-WI-3c60ed83 | Wis. Stat. § 77.9972
 def r_3c60ed83 (g : CanonGlobal) : List Charge :=
@@ -1306,25 +1344,40 @@ def r_453c432e (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Oregon cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * 333 / 100)
        (level := .state) (statute := s!"ORS 323.030, 323.031: $3.33 per pack; {g.year}")]
 
--- snippet 68312f20
--- USC-AZ-68312f20 | A.R.S. § 42-5155
-def r_68312f20 (g : CanonGlobal) : List Charge :=
-  match input g "azUseTax" with
+-- snippet 4fa45807
+-- USC-GA-4fa45807 | O.C.G.A. § 48-6-60 et seq.
+def r_4fa45807 (g : CanonGlobal) : List Charge :=
+  match input g "gaIntangibleRecording" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Arizona state use tax" (pos (intField o "outOfStatePurchases")) id (fun x => bpOf x 560)
-       (level := .state) (statute := s!"A.R.S. § 42-5155: 5.6% use tax; {g.year}")]
+    let term := intField o "termYears"
+    let amt := if term > 0 then if term <= 3 then 0 else pos (intField o "noteAmount") else pos (intField o "noteAmount")
+    [charge .transactions s!"Georgia intangible recording tax" amt id
+       (fun x => if x > 0 then min (((x + 499) / 500) * 3 / 2) 25000 else 0)
+       (level := .state) (statute := s!"O.C.G.A. § 48-6-60 et seq.: $1.50 per $500, $25,000 max; {g.year}")]
 
--- snippet 69e419e2
--- USC-AZ-69e419e2 | A.R.S. § 42-5010.01(A)
-def r_69e419e2 (g : CanonGlobal) : List Charge :=
-  match input g "azEducationTpt" with
+-- snippet 5f8247c2
+-- USC-VA-5f8247c2 | Va. Code Ann. Title 58.1, Ch. 10 & Ch. 22
+def r_5f8247c2 (g : CanonGlobal) : List Charge :=
+  match input g "vaExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Arizona education TPT increment" (pos (intField o "taxableSales")) id (fun x => bpOf x 60)
-       (level := .state) (statute := s!"A.R.S. § 42-5010.01(A): 0.6% education TPT; {g.year}")]
+    let gasExcise := if g.year == 2025 then 317 else 326
+    let gasWholesale := if g.year == 2025 then 93 else 96
+    [charge .excise s!"Virginia cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * 60 / 100)
+       (level := .state) (statute := s!"Va. Code Ann. § 58.1-1001: $0.60/pack; {g.year}"),
+     charge .excise s!"Virginia heated tobacco excise tax" (pos (intField o "heatedPacks")) id (fun x => x * 45 / 100)
+       (level := .state) (statute := s!"Va. Code Ann. § 58.1-1001: $0.45/pack; {g.year}"),
+     charge .excise s!"Virginia moist snuff excise tax" (pos (intField o "snuffOunces")) id (fun x => x * 36 / 100)
+       (level := .state) (statute := s!"Va. Code Ann. § 58.1-1021.02: $0.36/oz; {g.year}"),
+     charge .excise s!"Virginia other tobacco products excise tax" (pos (intField o "otpWholesale")) id (fun x => bpOf x 2000)
+       (level := .state) (statute := s!"Va. Code Ann. § 58.1-1021.02: 20% wholesale; {g.year}"),
+     charge .excise s!"Virginia liquid nicotine excise tax" (pos (intField o "vapeMl")) id (fun x => x * 11 / 100)
+       (level := .state) (statute := s!"Va. Code Ann. § 58.1-1021.02: $0.11/mL; {g.year}"),
+     charge .excise s!"Virginia motor fuel excise tax" (pos (intField o "gasGallons")) id (fun x => x * (gasExcise + gasWholesale) / 1000)
+       (level := .state) (statute := s!"Va. Code Ann. §§ 58.1-2217, 58.1-2295; {g.year}")]
 
 -- snippet 96046175
 -- USC-WI-96046175 | Wis. Stat. § 139.02
@@ -1415,7 +1468,7 @@ def r_ffaae218 (g : CanonGlobal) : List Charge :=
 def family : Family :=
   { name := "1200 usb2g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_1b0b0099 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_40e158c1 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_48d1c2d0 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_534df339 g ++ r_586edd4f g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_684b69fb g ++ r_68d51045 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_8999e2f4 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a8715716 g ++ r_a9129306 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e6031356 g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f06fc7bc g ++ r_f2b4162a g ++ r_f49b3836 g ++ r_f7454539 g ++ r_1c1cf914 g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_68312f20 g ++ r_69e419e2 g ++ r_96046175 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_c93e0e12 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ffaae218 g }
+    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_1b0b0099 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_40e158c1 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_48d1c2d0 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_534df339 g ++ r_586edd4f g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_8999e2f4 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a8715716 g ++ r_a9129306 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e6031356 g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f06fc7bc g ++ r_f2b4162a g ++ r_f49b3836 g ++ r_f7454539 g ++ r_1c1cf914 g ++ r_23c70b55 g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_4fa45807 g ++ r_5f8247c2 g ++ r_96046175 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_c93e0e12 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ffaae218 g }
 
 def families : List Family := [family]
 
