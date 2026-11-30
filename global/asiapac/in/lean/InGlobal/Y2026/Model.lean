@@ -23,13 +23,43 @@ namespace InGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 
+/-- Income-tax Act 2025 (in force 1.4.2026; india-law tag income-tax-act/2026-04-01) s. 196 (2) and
+s. 198 (3): a resident's short-term (s. 196, 20 %) and long-term (s. 198, 12.5 % above 1,25,000) listed-equity gains are
+reduced by the part of the basic exemption (s. 202 (1) new regime: 4,00,000) that the other total income leaves unused;
+s. 156: the rebate is tested on the total income including these gains and limited to the tax on the other income
+(s. 156 (3), the 1.x `personListedNew2026` reading). The 2025 typed-disposal family charged 20 % / 12.5 % on the whole
+gain and left the PIT line's rebate, tested on the other income alone, in place; here the rebate it no longer allows is
+added to the gains charge. Applied to a one-adult resident household on the new regime (the PIT line's `regime`) without
+the household `capitalGains` route; other lines keep the 2025 family. -/
+def cgF26 : Family :=
+  { InGlobal.Capital.cgF with
+    run := fun args g prev =>
+      let base := InGlobal.Capital.cgF.run args g prev
+      if g.entity == .company || base.isEmpty || g.household.adults.length != 1 || g.household.capitalGains != 0 ||
+         !(boolField g.raw "resident" true) then base else
+      let d := (InGlobal.model.pit (args.filter (fun a => a != "--sd-literal")) g.household).getObjValD "detail"
+      if strField d "regime" != "new(115BAC)" then base else
+      let ds := g.disposals.filter (·.kind == .listedShares)
+      let st := pos (isum ((ds.filter fun x => x.heldMonths ≤ 12).map (·.gain)))
+      let lt := pos (isum ((ds.filter fun x => x.heldMonths > 12).map (·.gain)))
+      let tio := intField d "taxableIncome"
+      let short := pos (400000 - tio)
+      let st' := pos (st - short)
+      let lt' := pos (lt - 125000 - pos (short - st))
+      let gainTax := divR .down (2000 * st') BP + divR .down (1250 * lt') BP
+      let taxO := InTax.sched.tax Rule.unitDown tio
+      let without := InTax.rebateNew tio taxO
+      let withG := min taxO (InTax.rebateNew (tio + st + lt) (taxO + gainTax))
+      let t := gainTax + pos (without - withG)
+      [charge .pit "Tax on listed-equity gains (s. 111A 20 %, s. 112A 12.5 %, cess 4 %)" (st + lt) id (fun _ => t + t * 4 / 100)
+        (statute := "Income-tax Act 2025 ss. 196 (1)-(2), 198 (2)-(3) (gains less the unused 4,00,000 basic exemption of s. 202 (1)), s. 156 (rebate tested on the total income including the gains, at most the tax on the other income; the rebate the PIT line gave on the other income alone is withdrawn here); cess 4 % (Finance Act 2026 s. 3 (15))")] }
+
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "4400 securities transaction tax" =>
     .same "STT on the sale of equity shares in delivery (0.1 %) not touched by the Finance Bill 2026 (cl. 143 raises only the derivative rates from 2026-04-01); enacted Act not read"
-  | "1100 capital gains on listed equity (s. 111A, 112A)" =>
-    .same "Income-tax Act 2025 (india-law tag income-tax-act/2026-04-01) s. 196 STT-paid short-term equity gains 20 %, s. 198 long-term equity gains above Rs 1,25,000 12.5 %: equal to ss. 111A, 112A (B: FA 2026 amendments to ss. 196-198 not checked; cess 4 % per the Finance Bill 2026 First Schedule)"
+  | "1100 capital gains on listed equity (s. 111A, 112A)" => .replace [cgF26]
   | "1200 corporate income tax and withholding" =>
     .same "Income-tax Act 2025 s. 207 (20 % on non-residents) and s. 200 (22 % domestic companies) as in force 1.4.2026, equal to the 2025 rules (A for the sections); surcharge and cess from the Finance Bill 2026, enacted text not read"
   | "4400 transfer duties on property" =>

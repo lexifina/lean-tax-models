@@ -66,11 +66,40 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 Droit de timbre (Z1)" => .same "Official Ministry CGI, March 2023 (LFI 2020 wording), arts. 364-366; SHA-256 2972be620009381468a05ee21295c8b5b01cdebc15e4a7692c1fcdf861edd71f. LF 2025 Art. 362 changes the scope, not the rates. Initial and rectifying 2024-26 fiscal texts show no later tariff change."
   | _ => .unknown
 
+/-- impôt sur les bénéfices d'affaires of individuals, CGI (Ministry edition, March 2023, held
+pp. 36-37; LF 2025 and LF 2026 rewrite other articles):
+* art. 81 (1): "Le régime du forfait s'applique aux personnes physiques dont le chiffre d'affaires annuel hors taxes est
+  strictement inférieur à trois millions (3.000.000) d'Ouguiya"; art. 88: the tax "est égal à 3 % du chiffre d'affaires";
+* art. 77 (1): réel intermédiaire for a turnover "compris entre trois millions (3.000.000) et cinq millions (5.000.000)",
+  réel normal above; art. 87 (1)-(2): "30 % du bénéfice net imposable ... ou à 2,5 % des produits imposables ... si ce
+  dernier montant est supérieur au premier"; art. 87 (5): minimum 125,000 (réel normal) and 75,000 (réel intermédiaire).
+Each adult's positive `selfEmployment` is the net profit; the turnover is the adult's `businessRevenue` when given (at
+least the profit), else the profit itself (a business without costs). Importers (art. 81 (2)), options (arts. 79, 82)
+and the transport and fuel rules (art. 87 (3)-(4)) are not inputs. -/
+def bicTax (turnover profit : Int) : Int :=
+  if turnover < 3000000 then turnover * 3 / 100
+  else max (max (profit * 30 / 100) (turnover * 25 / 1000)) (if turnover ≤ 5000000 then 75000 else 125000)
+
+#guard bicTax 405000 405000 = 12150 && bicTax 67500 67500 = 2025
+#guard bicTax 4000000 1000000 = 300000 && bicTax 4000000 100000 = 100000 && bicTax 3000000 0 = 75000 && bicTax 6000000 0 = 150000
+
+def business26 : Family :=
+  { name := "1100 Impôt sur les bénéfices d'affaires des personnes physiques (2026)", covers := [],
+    run := fun _ g _ => if g.entity == .company then [] else
+      let js := arrField g.household.raw "adults"
+      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0).map fun (a, i) =>
+        let rev := intField (js.getD i Lean.Json.null) "businessRevenue"
+        let t := if rev > 0 then max rev a.selfEmployment else a.selfEmployment
+        flatCharge .pit "Impôt sur les bénéfices d'affaires (personne physique)" (bicTax t a.selfEmployment)
+          (event := s!"adult {i + 1}") (base := t)
+          (statute := "CGI (Ministry edition, March 2023) arts. 77, 81, 87, 88: forfait 3 % of turnover below 3,000,000; réel 30 % of profit or 2.5 % of turnover if higher, minimum 75,000 (to 5,000,000) / 125,000; turnover = businessRevenue, else the profit") }
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .same "complete screen of the 47 Journal officiel issues of 2025-2026 on msgg.gov.mr (n 1573 to 1616): tax acts are LF 2025 (Loi 2025-001: registration, stamp, land-registry articles 297-405 and LPF) and LF 2026 (Loi 2026-001, read: art. 3.1 amends only CGI art. 278 and adds the TTE; art. 3.2 customs and petroleum excise); the other laws are ratifications, codes (investment 2025-006, customs 2026-015) and statutes. The LFR 2025 (Loi 2025-040 of 21.8.2025, cited by LF 2026) is not among the listed issues and was not read. ITS and IRCM not amended in LF 2025 or LF 2026. | earlier: not read. Unlock: Loi de finances 2026 (Mauritania)",
     families := familyYear,
+    extra := [business26],
     absent := [{ oecd := .wealth, why := "complete screen of the 47 Journal officiel issues of 2025-2026 on msgg.gov.mr (n 1573 to 1616): tax acts are LF 2025 (Loi 2025-001: registration, stamp, land-registry articles 297-405 and LPF) and ... (apply_same)" }],
     notes := ["MR 2026: kernel 2.10.0 dated model; family statuses in MrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
