@@ -123,11 +123,13 @@ private def retaAnnualMinimum (year : String) (household : Canon) (adultIndex : 
   let regular := (year == "2025" || year == "2026") && confirmedRetaMinimum household adultIndex &&
     (adult.getObjValAs? Bool "esRetaFullYearOrdinaryRegularisationConfirmed").toOption.getD false && receipts.isSome
   let rate : Int := if year == "2026" then 3150 else 3140
-  let monthly := if regular then
-      retaMonthlyMinimum (pos (receipts.getD 0) * 93 * 30) (100 * 365) -- RD 2064/1995 arts. 44.2, 46.2.2.ª: «se dividirá entre el número de días en situación de alta ... y se multiplicará por 30».
+  let profitCents := receipts.getD (pos profit * 100)
+  let monthly := if year == "2025" || year == "2026" then
+      retaMonthlyMinimum (pos profitCents * 93 * 30) (100 * 365) -- RD 2064/1995 arts. 44.2, 46.2.2.ª: «se dividirá entre el número de días en situación de alta ... y se multiplicará por 30».
     else retaMonthlyMinimum (pct 9300 (pos profit) * 100 / 12) 1
   let annualCents := monthly * 12
-  if regular then ⟨divR .halfUp annualCents 100, divR .halfUp (annualCents * rate) 1000000, true⟩
+  if year == "2025" || year == "2026" then
+    ⟨divR .halfUp annualCents 100, divR .halfUp (annualCents * rate) 1000000, regular⟩
   else ⟨annualCents / 100, pct rate (annualCents / 100), false⟩ -- RD 2064/1995 art. 46.2: una estimación sin los días de alta no es una regularización.
 
 private def unresolvedRetaCoverage (g : CanonGlobal) (adultIndex : Nat) : Bool :=

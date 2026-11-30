@@ -36,14 +36,18 @@ structure Member where
   contributionGroup : Option Nat := none
   /-- Ordinary General-Regime employee in the declared group for all twelve months. -/
   fullYearFullTime : Bool := false
+  /-- Annual Social Security contribution base override in cents when cash-pay shortfall applies (LGSS art. 147.1). -/
+  sscWages : Option Int := none
   workContributionsPaid : Option Int := none
   /-- ejercicio (round 5): selects the `YP` record -/
   year : Nat := 2025
   deriving Repr, Inhabited
 
 def Member.yp (m : Member) : YP := ypFor m.year
+def Member.sscBase (m : Member) : Int :=
+  if m.fullYearFullTime then m.sscWages.getD m.wages else m.wages
 def Member.ss (m : Member) : Int :=
-  ssEmployeeProfileY m.yp m.wages m.hoursPerWeek m.contributionGroup m.fullYearFullTime
+  ssEmployeeProfileY m.yp m.sscBase m.hoursPerWeek m.contributionGroup m.fullYearFullTime
 def Member.rit (m : Member) : Int := m.wages + m.pension
 /-- Rendimiento neto for art. 20 (after art. 19.2 a)-e); here only a), the contributions). -/
 def Member.deductibleSSC (m : Member) : Int := m.workContributionsPaid.getD m.ss -- LIRPF art. 19.2(a): «Las cotizaciones a la Seguridad Social».

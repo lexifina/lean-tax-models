@@ -53,6 +53,35 @@ def ordinaryPlanTaxpayer (adult : Json) : Bool :=
 def employerPlanCents (year : Nat) (adult : Json) : Int :=
   if (year == 2025 || year == 2026) && ordinaryPlanTaxpayer adult then pos (centsField adult "employerPensionContribution") else 0
 
+def annualCashMinimum? : Nat → Option Int
+  | 2025 => some 16576 -- RD 87/2025 arts. 1, 3.1: «únicamente la retribución en dinero»; «16 576 euros».
+  | 2026 => some 17094 -- RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero»; «17 094 euros».
+  | _ => none
+
+/-- Annual cash-pay shortfall in cents when an ordinary full-year full-time group 4–7 employee reports
+cash wages below the applicable annual cash minimum (LGSS art. 147.1; ET art. 26.1; RD 87/2025 and
+RD 126/2026 arts. 1, 3.1). -/
+def cashPayShortfallCents? (year : Nat) (adult : Json) : Option Int := do
+  let minimum ← annualCashMinimum? year
+  let car := centsField adult "companyCarListPrice" > 0
+  let paid ← match adult.getObjVal? "wages" with
+    | .ok value => value.getInt?.toOption
+    | .error _ => if car then some 0 else none
+  let agreed ← match adult.getObjVal? "esOrdinaryContractAnnualCashPay" with
+    | .ok value => value.getInt?.toOption
+    | .error _ => if paid > 0 && (adult.getObjValAs? Nat "hoursPerWeek").toOption == some 40 then some minimum else none
+  let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
+  let pension ← if (adult.getObjVal? "pension").isOk then optionalCentsField adult "pension" else some 0
+  let compatible := pension == 0 || (pension > 0 && adult.getObjValD "esCompatibleWidowhoodPension" == Json.bool true)
+  if adult.getObjValD "esFullYearFullTime" != Json.bool true || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
+      centsField adult "selfEmployment" != 0 || !compatible then none
+  else some (pos (max agreed minimum - paid) * 100)
+
+/-- Annual company car benefit in kind in cents (LIRPF art. 43.1.1.º(b); RIRPF art. 48 bis; LGSS art. 147.1). -/
+def companyCarBenefitCents (adult : Json) : Int :=
+  bpOf (if (adult.getObjValAs? String "carFuelType").toOption == some "electric" then 1400 else 2000)
+    (centsField adult "companyCarListPrice")
+
 def paidWorkContributions (year : Nat) (adult : Json) : Option Int := do
   guard ((year == 2025 || year == 2026) && ordinaryPlanTaxpayer adult)
   let wages := centsField adult "wages"
@@ -159,6 +188,7 @@ structure HH where
   /-- optional Social Security contribution group (1–11) per adult -/
   contributionGroup : List (Option Nat) := []
   fullYearFullTime : List Bool := []
+  sscWages : List (Option Int) := []
   employerPlans : List Int := []
   workContributionsPaid : List (Option Int) := []
   familyContributions : List (Option Int) := []
@@ -202,8 +232,15 @@ def toHH (c : Canon) : HH :=
     | some 2 => (if n == 2 then 1 else 0)
     | _ => (if n == 2 then 1 else 0)
   let employerPlans := (List.range n).map fun index => employerPlanCents c.year (ra.getD index Json.null)
-  { ages, wages := (fld "wages").zipWith (· + ·) employerPlans, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
-    hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
+  let wages := (fld "wages").zipWith (· + ·) employerPlans
+  let sscWages := (List.range n).map fun i =>
+    let adult := ra.getD i Json.null
+    match cashPayShortfallCents? c.year adult with
+    | some shortfall =>
+        if shortfall > 0 then some (wages.getD i 0 + shortfall + companyCarBenefitCents adult) else none
+    | none => none
+  { ages, wages, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
+    hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full, sscWages,
     workContributionsPaid := ra.map (paidWorkContributions c.year),
     familyContributions := ra.map workerFamilyContributions,
     declaredFamilyParts := largeFamilyParts c,
@@ -238,6 +275,7 @@ def HH.member (h : HH) (i : Nat) : Member :=
     hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
     workContributionsPaid := h.workContributionsPaid.getD i none,
     fullYearFullTime := h.fullYearFullTime.getD i false,
+    sscWages := h.sscWages.getD i none,
     year := h.year }
 
 /-! ## Mínimos -/
