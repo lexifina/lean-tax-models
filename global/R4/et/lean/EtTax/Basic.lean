@@ -106,18 +106,50 @@ def out (c : Canon) : Out :=
   -- https://www.mor.gov.et/domestic-proclamations. Art. 50(3) gross annual sales:
   -- "0 – 100,000 2%", "100,001 – 500,000 3%", "500,001 – 1,000,000 5%",
   -- "1,000,001 – 1,500,000 7%", "1,500,001 – 2,000,000 በታች 9%".
+  let hasKey (j : Lean.Json) (k : String) : Bool :=
+    match j.getObjVal? k with | .ok _ => true | _ => false
+  let hasAdultB (j : Lean.Json) : Bool :=
+    hasKey j "etCategoryBEligible" || hasKey j "etCategoryBFirstBandEligible" || hasKey j "etCategoryBGrossSales"
+  let adultGross? (j : Lean.Json) : Option Int :=
+    if hasKey j "etCategoryBGrossSales" then some (intField j "etCategoryBGrossSales" (-1)) else none
+  let adultElig? (j : Lean.Json) : Option Bool :=
+    if hasKey j "etCategoryBEligible" then some (boolField j "etCategoryBEligible") else none
+  let adultFirst? (j : Lean.Json) : Option Bool :=
+    if hasKey j "etCategoryBFirstBandEligible" then some (boolField j "etCategoryBFirstBandEligible") else none
+  let optAgree {α : Type} [BEq α] (a b : Option α) : Bool :=
+    match a, b with
+    | some x, some y => x == y
+    | _, _ => true
   let bRawAdults := (arrField c.raw "adults").toList
-  -- Article 50: incomplete per-person gross or eligibility facts cannot establish
-  -- either the individual gross charge or a valid household-level allocation.
-  let bPersonFacts := bRawAdults.any (fun j =>
-    (match j.getObjVal? "etCategoryBEligible" with | .ok _ => true | _ => false) ||
-    (match j.getObjVal? "etCategoryBGrossSales" with | .ok _ => true | _ => false))
-  let bGross := (c.int? "etCategoryBGrossSales").getD (-1)
-  let bGeneral := (c.bool? "etCategoryBEligible").getD false
-  let bFirst := (c.bool? "etCategoryBFirstBandEligible").getD false && decide (bGross ≤ 100000)
-  let bSingleTaxpayer := c.adults.length == 1 || (c.adults.length == 2 && (c.adults.filter (fun a => a.selfEmployment != 0)).length == 1)
-  let bEligible := (bGeneral || bFirst) && bSingleTaxpayer &&
-    !(c.adults.length == 2 && bPersonFacts) && decide (0 ≤ bGross ∧ bGross < 2000000) -- 1395/2025 arts. 2(2), 2(15): individual taxpayer.
+  -- Article 50: individual taxpayer gross-sales regime (Proclamation 1395/2025 arts. 2(2), 2(15)).
+  -- For a single adult or a two-adult household with a single trading adult, Category B facts may
+  -- be supplied on the trading adult, on the household, or consistently on both. Any conflict
+  -- between adult and household facts, or Category B facts on a non-trading spouse, remains unsupported.
+  let bPersonFacts := bRawAdults.any hasAdultB
+  let (bSingleTaxpayer, bTraderRaw?, bOtherHasB) : Bool × Option Lean.Json × Bool :=
+    match c.adults, bRawAdults with
+    | [_], [j0] => (true, some j0, false)
+    | [_], _ => (true, none, false)
+    | [a0, a1], [j0, j1] =>
+      if a0.selfEmployment != 0 && a1.selfEmployment == 0 then (true, some j0, hasAdultB j1)
+      else if a1.selfEmployment != 0 && a0.selfEmployment == 0 then (true, some j1, hasAdultB j0)
+      else if a0.selfEmployment == 0 && a1.selfEmployment == 0 && hasAdultB j0 && !hasAdultB j1 then (true, some j0, false)
+      else if a0.selfEmployment == 0 && a1.selfEmployment == 0 && !hasAdultB j0 && hasAdultB j1 then (true, some j1, false)
+      else (false, none, false)
+    | [a0, a1], _ =>
+      ((a0.selfEmployment != 0 && a1.selfEmployment == 0) || (a1.selfEmployment != 0 && a0.selfEmployment == 0), none, bPersonFacts)
+    | _, _ => (false, none, false)
+  let hhGross? := c.int? "etCategoryBGrossSales"
+  let hhElig? := c.bool? "etCategoryBEligible"
+  let hhFirst? := c.bool? "etCategoryBFirstBandEligible"
+  let aGross? := bTraderRaw?.bind adultGross?
+  let aElig? := bTraderRaw?.bind adultElig?
+  let aFirst? := bTraderRaw?.bind adultFirst?
+  let bFactsConsistent := !bOtherHasB && optAgree aGross? hhGross? && optAgree aElig? hhElig? && optAgree aFirst? hhFirst?
+  let bGross := match aGross?, hhGross? with | some g, _ => g | none, some g => g | none, none => -1
+  let bGeneral := match aElig?, hhElig? with | some e, _ => e | none, some e => e | none, none => false
+  let bFirst := (match aFirst?, hhFirst? with | some f, _ => f | none, some f => f | none, none => false) && decide (bGross ≤ 100000)
+  let bEligible := (bGeneral || bFirst) && bSingleTaxpayer && bFactsConsistent && decide (0 ≤ bGross ∧ bGross < 2000000) -- 1395/2025 arts. 2(2), 2(15): individual taxpayer.
   let bRate := if bGross ≤ 100000 then 200 else if bGross ≤ 500000 then 300 else if bGross ≤ 1000000 then 500 else if bGross ≤ 1500000 then 700 else 900
   -- 1395/2025 art. 2(15), new art. 50(1)-(4): “የዯረጃ “ሇ” ግብር ከፋዩች ግብር
   -- የሚከፍለት በጠቅሊሊ የሽያጭ ገቢያቸው ሊይ ይሆናሌ።” Individual taxpayer sales,
