@@ -11,6 +11,17 @@ namespace UsGlobal.EstateParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.EstateEngine26
 
+def pHI : EstateParams :=
+  { state := "HI",
+    stateName := "Hawaii",
+    estateMode := "excess",
+    exclusion := 5490000,
+    estateBands := [{ upTo := 1000000, rateE8 := 10000000 }, { upTo := 2000000, rateE8 := 11000000 }, { upTo := 3000000, rateE8 := 12000000 }, { upTo := 4000000, rateE8 := 13000000 }, { upTo := 5000000, rateE8 := 14000000 }, { upTo := 10000000, rateE8 := 15700000 }, { upTo := 0, rateE8 := 20000000 }],
+    estateCite := "HRS §§ 236E-6(a), 236E-8(b)",
+    deferKeys := [],
+    cites := "HRS ch. 236E; HRS §§ 236E-6, 236E-7, 236E-8; HRS §§ 236E-6, 236E-8(b); HRS §§ 236E-6(a), 236E-8(b)",
+    notModelled := ["Hawaii generation-skipping transfer (GST) tax (HRS § 236E-17; USC-HI-b6f43ad8 covers both Hawaii estate tax, modelled here, and GST tax, which is outside the estate engine)", "Exclusion reduction for lifetime taxable gifts reducing the federal applicable exclusion amount and federal return unified credit rules (HRS § 236E-6(a)(2)-(3))", "DSUE / portability rules and Hawaii civil union spousal treatment (HRS § 236E-2, DOTAX 2026 Outline)", "Add-back of IRC sec. 2058 state death tax deduction and federal deductions beyond spouse/charity (HRS § 236E-7(1))", "Nonresident and nonresident noncitizen Hawaii-situs property apportionment fractions (HRS §§ 236E-6(b), 236E-7(2)-(3), 236E-8(a)(2))", "Credit for death taxes paid to another state on non-reciprocal property (HRS § 236E-8(c))", "QDOT and federal installment deferral provisions (HRS § 236E-9(e))"] }
+
 def pIL : EstateParams :=
   { state := "IL",
     stateName := "Illinois",
@@ -40,7 +51,25 @@ def pOR : EstateParams :=
     cites := "ORS 118.010; ORS 118.010(4)",
     notModelled := ["Natural resource and agricultural/forestland property exemption (ORS 118.140, 118.145; Or. Laws 2025 ch. 577 & ch. 595, USC-OR-3960adab)", "Oregon special marital property election and survivor inclusion (ORS 118.010(3)(a)(B), 118.013, 118.016) and separate state elections (ORS 118.010(8))", "Add-back of IRC sec. 2058 state death tax deduction and federal deductions beyond spouse/charity (ORS 118.010(3))", "Out-of-state property apportionment ratio for resident decedents (ORS 118.010(5)) and nonresident apportionment (ORS 118.010(6))", "Qualified family-owned business interest additional tax (ORS 118.120)"] }
 
-def enabled : List (String × EstateParams) := [("IL", pIL), ("ME", pME), ("OR", pOR)]
+def pRI : EstateParams :=
+  { state := "RI",
+    stateName := "Rhode Island",
+    deferKeys := [],
+    cites := "R.I. Gen. Laws § 44-22-1.1(a)(4); R.I. Gen. Laws Ch. 44-22; R.I. Gen. Laws § 44-22-1(g)(7)",
+    notModelled := ["Rhode Island estate tax (R.I. Gen. Laws § 44-22-1.1(a)(4)): omitted because the 2026 CPI-U-adjusted Rhode Island credit amount (indexed annually from the $64,400 base in 2015, rounded up to the nearest $5 increment) could not be read from an official source. Official Division of Taxation(https://tax.ri.gov/tax-sections/estate-tax, https://dor.ri.gov/, https://omb.ri.gov/), https://rules.sos.ri.gov/ presented a login page (and /organizations/280)", "Under R.I. Gen. Laws § 44-22-1.1(a)(4), the estate tax for deaths on or after Jan 1, 2015 equals the maximum 26 U.S.C. § 2011 state death tax credit (as in effect Jan 1, 2001, computed on the federal taxable estate less $60,000) minus the CPI-U-indexed Rhode Island credit.", "Situs apportionment for estates with property having a tax situs outside Rhode Island (R.I. Gen. Laws § 44-22-1.1(b), (e))"] }
+
+def pVT : EstateParams :=
+  { state := "VT",
+    stateName := "Vermont",
+    estateMode := "excess",
+    exclusion := 5000000,
+    estateBands := [{ upTo := 0, rateE8 := 16000000 }],
+    estateCite := "32 V.S.A. § 7442a(b)",
+    deferKeys := ["vtEstate", "vtEstateThreshold", "vtEstateTax", "vtEstateTwoYearGifts"],
+    cites := "32 V.S.A. §§ 7402, 7442a; 32 V.S.A. § 7442a(b)",
+    notModelled := ["Add-back of federal taxable gifts made within two years of death and foreign death tax deduction (32 V.S.A. § 7402(8); Form EST-191 Lines 2b, 3)", "Apportionment ratio for real and tangible personal property located outside Vermont and nonresident estates (32 V.S.A. § 7442a(c); Form EST-191 Lines 8-16)"] }
+
+def enabled : List (String × EstateParams) := [("HI", pHI), ("IL", pIL), ("ME", pME), ("OR", pOR), ("RI", pRI), ("VT", pVT)]
 
 def family : Family :=
   { name := "4300 state estate and inheritance taxes (EstateEngine26)", covers := [.estate],
