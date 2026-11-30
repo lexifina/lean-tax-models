@@ -139,6 +139,16 @@ def r_16e42f2f (g : CanonGlobal) : List Charge :=
        (fun x => x * 400 / 10000)
        (level := .state) (statute := s!"Ala. Code § 40-23-61(a); {g.year}")]
 
+-- snippet 172e917b
+-- USC-US-CNTY-172e917b | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
+def r_172e917b (g : CanonGlobal) : List Charge :=
+  match input g "msDesotoCountyLevy2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"DeSoto County, MS FY2025-26 general ad valorem levy" (pos (intField o "assessedValue")) id (fun x => x * 3425 / 100000)
+       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
+
 -- snippet 1b0b0099
 -- USC-AL-1b0b0099 | Ala. Code § 40-23-2(6) (HB386)
 def r_1b0b0099 (g : CanonGlobal) : List Charge :=
@@ -322,6 +332,17 @@ def r_38d87882 (g : CanonGlobal) : List Charge :=
        (fun x => (min (max (x - 500000000) 0) 100000000) * 100 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 10-43-4(6); {g.year}")]
 
+-- snippet 3c60ed83
+-- USC-WI-3c60ed83 | Wis. Stat. § 77.9972
+def r_3c60ed83 (g : CanonGlobal) : List Charge :=
+  match input g "wiEvChargingExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Wisconsin EV charging tax" (pos (intField o "evChargingKwh")) id
+       (fun x => if boolField o "isResidential" then 0 else x * 3 / 100)
+       (level := .state) (statute := s!"Wis. Stat. § 77.9972(1): 3 cents/kWh; {g.year}")]
+
 -- snippet 40e158c1
 -- USC-SD-40e158c1 | S.D. Codified Laws § 10-43-4
 def r_40e158c1 (g : CanonGlobal) : List Charge :=
@@ -390,6 +411,26 @@ def r_48d1c2d0 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .cit s!"Georgia corporate income tax" (pos (intField o "gaTaxableNetIncome")) id (fun x => x * 499 / 10000)
        (level := .state) (statute := s!"O.C.G.A. § 48-7-21: 4.99% corporate income tax; {g.year}")]
+
+-- snippet 4972e175
+-- USC-US-CNTY-4972e175 | Wake County, NC FY2027 Budget Ord. § 2(B); N.C. Gen. Stat. ch. 105, art. 40
+def r_4972e175 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeArt40SalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wake County, NC Article 40 local sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"Wake County, NC FY2027 Budget Ord. § 2(B); N.C. Gen. Stat. ch. 105, art. 40; {g.year}")]
+
+-- snippet 4c7a91a6
+-- USC-US-CNTY-4c7a91a6 | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
+def r_4c7a91a6 (g : CanonGlobal) : List Charge :=
+  match input g "msDesotoEduLevy2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"DeSoto County, MS FY2025-26 education mills levy" (pos (intField o "assessedValue")) id (fun x => x * 4649 / 100000)
+       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
 
 -- snippet 4d0b1f5d
 -- USC-SD-4d0b1f5d | S.D. Codified Laws §§ 10-46-69, 10-46-69.1, 10-46-69.2
@@ -484,6 +525,16 @@ def r_586edd4f (g : CanonGlobal) : List Charge :=
         min (pos (intField o "zeroLiabilityDaysLate") * 10) 250 +
         pos (intField o "lateK1Count") * 10)
        (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties: 10% estimated underpayment, $10/form info return, pass-through late penalties; {g.year}")]
+
+-- snippet 59b3cd7e
+-- USC-US-CNTY-59b3cd7e | Wake County, NC FY2027 Solid Waste Operating Fund Ord. § 1
+def r_59b3cd7e (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeWasteFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Wake County, NC Residential Waste Reduction fee" (pos (intField o "households")) id (fun x => x * 20)
+       (level := .local) (statute := s!"Wake County, NC FY2027 Solid Waste Operating Fund Ord. § 1; {g.year}")]
 
 -- snippet 5a2201b0
 -- USC-ND-5a2201b0 | N.D.C.C. Ch. 57-38.1
@@ -829,6 +880,16 @@ def r_8105a514 (g : CanonGlobal) : List Charge :=
        (fun x => if x <= 0 then 0 else (max (intField o "badChecks") 0) * 35 + (max (intField o "dealerRegistrations") 0) * 25)
        (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties; {g.year}")]
 
+-- snippet 845f17d8
+-- USC-US-CNTY-845f17d8 | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
+def r_845f17d8 (g : CanonGlobal) : List Charge :=
+  match input g "msDesotoFireLevy2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"DeSoto County, MS fire district ad valorem levy" (pos (intField o "assessedValue")) id (fun x => x * 275 / 100000)
+       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
+
 -- snippet 867e4967
 -- USC-AZ-867e4967 | A.R.S. § 42-3052(5)
 def r_867e4967 (g : CanonGlobal) : List Charge :=
@@ -930,6 +991,27 @@ def r_93cf6a4c (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Arizona wine luxury tax" (pos (intField o "gallons")) id (fun x => if intField o "abvPercent" > 24 then x * 4 else x * 84 / 100)
        (level := .state) (statute := s!"A.R.S. § 42-3052(2)-(3): $0.84/gal <=24% ABV, $0.25/8oz >24% ABV; {g.year}")]
 
+-- snippet 96046175
+-- USC-WI-96046175 | Wis. Stat. § 139.02
+def r_96046175 (g : CanonGlobal) : List Charge :=
+  match input g "wiMaltBeverageExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Wisconsin fermented malt beverage tax" (pos (intField o "maltBeverageBarrels")) id
+       (fun x => if boolField o "smallProducer" then (min x 50000) + (max (x - 50000) 0) * 2 else x * 2)
+       (level := .state) (statute := s!"Wis. Stat. § 139.02(1)-(2); {g.year}")]
+
+-- snippet 966dba00
+-- USC-US-CNTY-966dba00 | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
+def r_966dba00 (g : CanonGlobal) : List Charge :=
+  match input g "msDesotoCombinedLevy2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"DeSoto County, MS combined county-wide ad valorem tax" (pos (intField o "assessedValue")) id (fun x => x * 8074 / 100000)
+       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
+
 -- snippet 9b935761
 -- USC-IN-9b935761 | IN BMV Excise Tax Information (Flat Rate $12)
 def r_9b935761 (g : CanonGlobal) : List Charge :=
@@ -1025,6 +1107,26 @@ def r_a9129306 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"Arizona retail TPT" (pos (intField o "taxableSales")) id (fun x => x * 500 / 10000)
        (level := .state) (statute := s!"A.R.S. § 42-5010(A)(1)(l): 5.0% base retail TPT; {g.year}")]
+
+-- snippet a9445f38
+-- USC-WI-a9445f38 | Wis. Stat. § 71.27
+def r_a9445f38 (g : CanonGlobal) : List Charge :=
+  match input g "wiCorpIncomeFranchise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Wisconsin corporate income and franchise tax" (pos (intField o "corpNetIncome")) id (fun x => bpOf x 790)
+       (level := .state) (statute := s!"Wis. Stat. § 71.27(1)-(2): 7.9%; {g.year}")]
+
+-- snippet aa8b7e82
+-- USC-WI-aa8b7e82 | Wis. Stat. § 139.03
+def r_aa8b7e82 (g : CanonGlobal) : List Charge :=
+  match input g "wiIntoxicatingLiquor" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Wisconsin intoxicating liquor tax" (pos (intField o "liquorLiters")) id (fun x => x * 8586 / 10000)
+       (level := .state) (statute := s!"Wis. Stat. § 139.03(2m): 85.86 cents/L; {g.year}")]
 
 -- snippet ababad05
 -- USC-IN-ababad05 | DOR Rates, Fees & Penalties (Aircraft Reg/Transfer)
@@ -1149,6 +1251,17 @@ def r_c4b39fad (g : CanonGlobal) : List Charge :=
       else x * 700 / 10000)
        (level := .state) (statute := s!"O.C.G.A. § 48-5C-1(d): TAVT veteran, military, and $50,000 first responder exemptions; {g.year}")]
 
+-- snippet c93e0e12
+-- USC-WI-c93e0e12 | Wis. Stat. § 139.31
+def r_c93e0e12 (g : CanonGlobal) : List Charge :=
+  match input g "wiCigaretteOccTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Wisconsin cigarette occupational tax" (pos (intField o "cigarettePacks")) id
+       (fun x => x * (if boolField o "overThreeLbsPerThousand" then 504 else 252) / 100)
+       (level := .state) (statute := s!"Wis. Stat. § 139.31(1)(a)-(b); {g.year}")]
+
 -- snippet cbcb6622
 -- USC-AZ-cbcb6622 | A.R.S. § 42-5010(A)(3)
 def r_cbcb6622 (g : CanonGlobal) : List Charge :=
@@ -1187,6 +1300,16 @@ def r_cfdaa5e0 (g : CanonGlobal) : List Charge :=
          let t5 := max (x - 40000000) 0
          (t1 * 18 + t2 * 16 + t3 * 14 + t4 * 12 + t5 * 10) / 10000)
        (level := .state) (statute := s!"Va. Code Ann. § 58.1-803(E)(1); {g.year}")]
+
+-- snippet d0a7a071
+-- USC-US-CNTY-d0a7a071 | DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1
+def r_d0a7a071 (g : CanonGlobal) : List Charge :=
+  match input g "msDesotoEduLevy2026" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"DeSoto County, MS education ad valorem tax" (pos (intField o "assessedValue")) id (fun x => x * 4649 / 100000)
+       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1; {g.year}")]
 
 -- snippet d27db66d
 -- USC-WI-d27db66d | Wis. Stat. ch. 341
@@ -1298,6 +1421,17 @@ def r_e6031356 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Arizona minimum vehicle license tax" (pos (intField o "assessedValue")) id (fun x => max (x * 289 / 10000) 10)
        (level := .state) (statute := s!"A.R.S. § 28-5801(B)(3): $10 minimum annual VLT; {g.year}")]
 
+-- snippet e9af0d3b
+-- USC-NE-e9af0d3b | Neb. Rev. Stat. § 77-2734.02(1)(f)-(h)
+def r_e9af0d3b (g : CanonGlobal) : List Charge :=
+  match input g "neCorpIncomeTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Nebraska corporate income tax" (pos (intField o "corporateIncome")) id
+       (fun x => if boolField o "isSCorp" then 0 else bpOf x (if g.year == 2025 then 520 else 455))
+       (level := .state) (statute := s!"Neb. Rev. Stat. § 77-2734.02(1)(f)-(h); {g.year}")]
+
 -- snippet e9f6dd70
 -- USC-VA-e9f6dd70 | Va. Code Ann. § 58.1-801(A)
 def r_e9f6dd70 (g : CanonGlobal) : List Charge :=
@@ -1358,6 +1492,16 @@ def r_f06fc7bc (g : CanonGlobal) : List Charge :=
       else max (x * 1000 / 10000) 5)
        (level := .state) (statute := s!"IN DOR Rates, Fees & Penalties: 10% late payment penalty ($5 min), 20% DOR-prepared, 100% fraud; {g.year}")]
 
+-- snippet f137c2a1
+-- USC-US-CNTY-f137c2a1 | DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1
+def r_f137c2a1 (g : CanonGlobal) : List Charge :=
+  match input g "msDesotoCountyLevy2026" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"DeSoto County, MS county-wide ad valorem levy" (pos (intField o "assessedValue")) id (fun x => x * 3425 / 100000)
+       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1; {g.year}")]
+
 -- snippet f2b4162a
 -- USC-SD-f2b4162a | S.D. Codified Laws § 32-5B-20
 def r_f2b4162a (g : CanonGlobal) : List Charge :=
@@ -1368,6 +1512,16 @@ def r_f2b4162a (g : CanonGlobal) : List Charge :=
     [charge .excise s!"South Dakota rental vehicle gross receipts tax" (pos (intField o "price")) id
        (fun x => if intField o "rentalDays" > 28 && !boolField o "heavyTrailerUnder6Mo" then 0 else x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 32-5B-20; {g.year}")]
+
+-- snippet f340030d
+-- USC-US-CNTY-f340030d | Wake County, NC FY2027 Fire Tax District Budget Ord. § 1
+def r_f340030d (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeFireTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Wake County, NC Special Fire Tax District property tax" (pos (intField o "assessedValue")) id (fun x => x * 1225 / 1000000)
+       (level := .local) (statute := s!"Wake County, NC FY2027 Fire Tax District Budget Ord. § 1; {g.year}")]
 
 -- snippet f49b3836
 -- USC-GA-f49b3836 | O.C.G.A. § 48-8-3(95)
@@ -1390,160 +1544,6 @@ def r_f7454539 (g : CanonGlobal) : List Charge :=
        (fun x => (min (max (x - 600000000) 0) 600000000) * 50 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 10-43-4(7); {g.year}")]
 
--- snippet 172e917b
--- USC-US-CNTY-172e917b | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
-def r_172e917b (g : CanonGlobal) : List Charge :=
-  match input g "msDesotoCountyLevy2025" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"DeSoto County, MS FY2025-26 general ad valorem levy" (pos (intField o "assessedValue")) id (fun x => x * 3425 / 100000)
-       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
-
--- snippet 3c60ed83
--- USC-WI-3c60ed83 | Wis. Stat. § 77.9972
-def r_3c60ed83 (g : CanonGlobal) : List Charge :=
-  match input g "wiEvChargingExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Wisconsin EV charging tax" (pos (intField o "evChargingKwh")) id
-       (fun x => if boolField o "isResidential" then 0 else x * 3 / 100)
-       (level := .state) (statute := s!"Wis. Stat. § 77.9972(1): 3 cents/kWh; {g.year}")]
-
--- snippet 4972e175
--- USC-US-CNTY-4972e175 | Wake County, NC FY2027 Budget Ord. § 2(B); N.C. Gen. Stat. ch. 105, art. 40
-def r_4972e175 (g : CanonGlobal) : List Charge :=
-  match input g "ncWakeArt40SalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Wake County, NC Article 40 local sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
-       (level := .local) (statute := s!"Wake County, NC FY2027 Budget Ord. § 2(B); N.C. Gen. Stat. ch. 105, art. 40; {g.year}")]
-
--- snippet 4c7a91a6
--- USC-US-CNTY-4c7a91a6 | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
-def r_4c7a91a6 (g : CanonGlobal) : List Charge :=
-  match input g "msDesotoEduLevy2025" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"DeSoto County, MS FY2025-26 education mills levy" (pos (intField o "assessedValue")) id (fun x => x * 4649 / 100000)
-       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
-
--- snippet 59b3cd7e
--- USC-US-CNTY-59b3cd7e | Wake County, NC FY2027 Solid Waste Operating Fund Ord. § 1
-def r_59b3cd7e (g : CanonGlobal) : List Charge :=
-  match input g "ncWakeWasteFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Wake County, NC Residential Waste Reduction fee" (pos (intField o "households")) id (fun x => x * 20)
-       (level := .local) (statute := s!"Wake County, NC FY2027 Solid Waste Operating Fund Ord. § 1; {g.year}")]
-
--- snippet 845f17d8
--- USC-US-CNTY-845f17d8 | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
-def r_845f17d8 (g : CanonGlobal) : List Charge :=
-  match input g "msDesotoFireLevy2025" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"DeSoto County, MS fire district ad valorem levy" (pos (intField o "assessedValue")) id (fun x => x * 275 / 100000)
-       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
-
--- snippet 96046175
--- USC-WI-96046175 | Wis. Stat. § 139.02
-def r_96046175 (g : CanonGlobal) : List Charge :=
-  match input g "wiMaltBeverageExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Wisconsin fermented malt beverage tax" (pos (intField o "maltBeverageBarrels")) id
-       (fun x => if boolField o "smallProducer" then (min x 50000) + (max (x - 50000) 0) * 2 else x * 2)
-       (level := .state) (statute := s!"Wis. Stat. § 139.02(1)-(2); {g.year}")]
-
--- snippet 966dba00
--- USC-US-CNTY-966dba00 | DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b
-def r_966dba00 (g : CanonGlobal) : List Charge :=
-  match input g "msDesotoCombinedLevy2025" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"DeSoto County, MS combined county-wide ad valorem tax" (pos (intField o "assessedValue")) id (fun x => x * 8074 / 100000)
-       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 2, 2025 Item G.1.b; {g.year}")]
-
--- snippet a9445f38
--- USC-WI-a9445f38 | Wis. Stat. § 71.27
-def r_a9445f38 (g : CanonGlobal) : List Charge :=
-  match input g "wiCorpIncomeFranchise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Wisconsin corporate income and franchise tax" (pos (intField o "corpNetIncome")) id (fun x => bpOf x 790)
-       (level := .state) (statute := s!"Wis. Stat. § 71.27(1)-(2): 7.9%; {g.year}")]
-
--- snippet aa8b7e82
--- USC-WI-aa8b7e82 | Wis. Stat. § 139.03
-def r_aa8b7e82 (g : CanonGlobal) : List Charge :=
-  match input g "wiIntoxicatingLiquor" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Wisconsin intoxicating liquor tax" (pos (intField o "liquorLiters")) id (fun x => x * 8586 / 10000)
-       (level := .state) (statute := s!"Wis. Stat. § 139.03(2m): 85.86 cents/L; {g.year}")]
-
--- snippet c93e0e12
--- USC-WI-c93e0e12 | Wis. Stat. § 139.31
-def r_c93e0e12 (g : CanonGlobal) : List Charge :=
-  match input g "wiCigaretteOccTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Wisconsin cigarette occupational tax" (pos (intField o "cigarettePacks")) id
-       (fun x => x * (if boolField o "overThreeLbsPerThousand" then 504 else 252) / 100)
-       (level := .state) (statute := s!"Wis. Stat. § 139.31(1)(a)-(b); {g.year}")]
-
--- snippet d0a7a071
--- USC-US-CNTY-d0a7a071 | DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1
-def r_d0a7a071 (g : CanonGlobal) : List Charge :=
-  match input g "msDesotoEduLevy2026" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"DeSoto County, MS education ad valorem tax" (pos (intField o "assessedValue")) id (fun x => x * 4649 / 100000)
-       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1; {g.year}")]
-
--- snippet e9af0d3b
--- USC-NE-e9af0d3b | Neb. Rev. Stat. § 77-2734.02(1)(f)-(h)
-def r_e9af0d3b (g : CanonGlobal) : List Charge :=
-  match input g "neCorpIncomeTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Nebraska corporate income tax" (pos (intField o "corporateIncome")) id
-       (fun x => if boolField o "isSCorp" then 0 else bpOf x (if g.year == 2025 then 520 else 455))
-       (level := .state) (statute := s!"Neb. Rev. Stat. § 77-2734.02(1)(f)-(h); {g.year}")]
-
--- snippet f137c2a1
--- USC-US-CNTY-f137c2a1 | DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1
-def r_f137c2a1 (g : CanonGlobal) : List Charge :=
-  match input g "msDesotoCountyLevy2026" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"DeSoto County, MS county-wide ad valorem levy" (pos (intField o "assessedValue")) id (fun x => x * 3425 / 100000)
-       (level := .local) (statute := s!"DeSoto County, MS Board Minutes Sep. 8, 2026 Item G.1; {g.year}")]
-
--- snippet f340030d
--- USC-US-CNTY-f340030d | Wake County, NC FY2027 Fire Tax District Budget Ord. § 1
-def r_f340030d (g : CanonGlobal) : List Charge :=
-  match input g "ncWakeFireTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Wake County, NC Special Fire Tax District property tax" (pos (intField o "assessedValue")) id (fun x => x * 1225 / 1000000)
-       (level := .local) (statute := s!"Wake County, NC FY2027 Fire Tax District Budget Ord. § 1; {g.year}")]
-
 -- snippet ffaae218
 -- USC-WI-ffaae218 | Wis. Stat. §§ 77.93(1),(4), 77.94
 def r_ffaae218 (g : CanonGlobal) : List Charge :=
@@ -1555,10 +1555,21 @@ def r_ffaae218 (g : CanonGlobal) : List Charge :=
        (fun x => min (max (if boolField o "isSCorp" then bpOf x 20 else bpOf (bpOf x 790) 300) 25) 9800)
        (level := .state) (statute := s!"Wis. Stat. §§ 77.93(1),(4), 77.94; {g.year}")]
 
+-- snippet 401c9328
+-- USC-US-CNTY-401c9328 | Md. Code, Tax-Prop. § 9-105(n)(1)-(2)
+def r_401c9328 (g : CanonGlobal) : List Charge :=
+  match input g "mdHomesteadCreditRecapture" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Maryland county homestead credit recapture and penalty" (pos (intField o "creditAmount")) id
+       (fun x => x + if boolField o "willful" then bpOf x 2500 else 0)
+       (level := .local) (statute := s!"Md. Code, Tax-Prop. § 9-105(n)(1)-(2): 100% recapture plus 25% willful penalty; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb2g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_48d1c2d0 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_8999e2f4 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f06fc7bc g ++ r_f2b4162a g ++ r_f49b3836 g ++ r_f7454539 g ++ r_172e917b g ++ r_3c60ed83 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_59b3cd7e g ++ r_845f17d8 g ++ r_96046175 g ++ r_966dba00 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_c93e0e12 g ++ r_d0a7a071 g ++ r_e9af0d3b g ++ r_f137c2a1 g ++ r_f340030d g ++ r_ffaae218 g }
+    run := fun _ g _ => r_00320039 g ++ r_01934b2c g ++ r_07426512 g ++ r_07bb53a0 g ++ r_0adf8649 g ++ r_0d335b5b g ++ r_12a66952 g ++ r_1659ce54 g ++ r_16e42f2f g ++ r_172e917b g ++ r_1b0b0099 g ++ r_1c1cf914 g ++ r_1cb7d160 g ++ r_1d1ce27b g ++ r_22361f17 g ++ r_23c506e9 g ++ r_23c70b55 g ++ r_24b28815 g ++ r_257647af g ++ r_259e150a g ++ r_30516870 g ++ r_341c22ea g ++ r_35048821 g ++ r_35453454 g ++ r_38d87882 g ++ r_3c60ed83 g ++ r_40e158c1 g ++ r_4131d3f7 g ++ r_4134eca2 g ++ r_41e65a78 g ++ r_453c432e g ++ r_48d1c2d0 g ++ r_4972e175 g ++ r_4c7a91a6 g ++ r_4d0b1f5d g ++ r_4e4a563b g ++ r_4e548cad g ++ r_4ee4a41c g ++ r_4fa45807 g ++ r_534df339 g ++ r_586edd4f g ++ r_59b3cd7e g ++ r_5a2201b0 g ++ r_5b7441d8 g ++ r_5d8aec68 g ++ r_5f2bda7f g ++ r_5f8247c2 g ++ r_61ba9b27 g ++ r_61dffcc9 g ++ r_6204c465 g ++ r_66a0c4f8 g ++ r_67338eb9 g ++ r_68312f20 g ++ r_684b69fb g ++ r_68d51045 g ++ r_69e419e2 g ++ r_6aa05ce0 g ++ r_6b33e3ca g ++ r_6b8962f8 g ++ r_6e3a95fb g ++ r_6e724e1f g ++ r_719aa5d7 g ++ r_72f8e7c4 g ++ r_78928401 g ++ r_7a8e0f68 g ++ r_7aa0d0a1 g ++ r_7b2dfc33 g ++ r_7bef53ec g ++ r_7c286cbf g ++ r_7cd945b7 g ++ r_8105a514 g ++ r_845f17d8 g ++ r_867e4967 g ++ r_8701a4b5 g ++ r_8703eccf g ++ r_873ce667 g ++ r_8999e2f4 g ++ r_8c025e99 g ++ r_8d69262c g ++ r_8e430fc2 g ++ r_93cf6a4c g ++ r_96046175 g ++ r_966dba00 g ++ r_9b935761 g ++ r_9bb28c04 g ++ r_9c48b2a6 g ++ r_a40a199e g ++ r_a6ae318c g ++ r_a7fea2ec g ++ r_a8715716 g ++ r_a9129306 g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_ababad05 g ++ r_ad17a58e g ++ r_b1ecc655 g ++ r_b328cea5 g ++ r_b56a1def g ++ r_b9f259df g ++ r_bd4cd222 g ++ r_c0dac692 g ++ r_c14ea034 g ++ r_c3788936 g ++ r_c4b39fad g ++ r_c93e0e12 g ++ r_cbcb6622 g ++ r_ccb58704 g ++ r_cfdaa5e0 g ++ r_d0a7a071 g ++ r_d27db66d g ++ r_d3111154 g ++ r_d40ee7bc g ++ r_d8e1feef g ++ r_dd891282 g ++ r_e111c22b g ++ r_e49f1208 g ++ r_e4db53b9 g ++ r_e4ee5dce g ++ r_e6031356 g ++ r_e9af0d3b g ++ r_e9f6dd70 g ++ r_ea7926f4 g ++ r_ee60bfae g ++ r_efe8fe8a g ++ r_f06fc7bc g ++ r_f137c2a1 g ++ r_f2b4162a g ++ r_f340030d g ++ r_f49b3836 g ++ r_f7454539 g ++ r_ffaae218 g ++ r_401c9328 g }
 
 def families : List Family := [family]
 

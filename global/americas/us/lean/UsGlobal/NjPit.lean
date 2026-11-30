@@ -13,12 +13,16 @@ Optional household keys (absent: no effect):
 |---|---|
 | `filingStatus` "MFS" | 54A:2-1 b., 2-4 c. |
 | `contrib403b` (403(b), 457, other non-401(k) deferrals left out of the wages given) | 54A:5-1 a. (only 401(k) deferrals stay out, 54A:6-21) |
-| `blind`, `disabled`, `spouseBlind`, `veteran` | 54A:3-1 (b) 5.-7. |
+| `blind`, `disabled`, `spouseBlind`, `veteran`, `spouseVeteran` (joint, NJ-1040 line 9) | 54A:3-1 (b) 5.-7. |
+| `njCollegeStudents` (dependants meeting the line 12 tests) | 54A:3-1 (b) ($1,000 each) |
+| `njbestContrib`, `njclassPaid`, `njTuitionPaid` | 54A:3-10 to 3-12 (gross income to $200,000; $10,000, $2,500, $10,000) |
 | `medicalExpenses` | 54A:3-3 (a) (over 2 % of gross income) |
 | `propertyTaxPaid` | 54A:3A-17 a. (deduction to $15,000) or 54A:3A-20 a. ($50 credit instead, refundable), whichever is worth more |
 | `otherStateTaxPaid`, `otherStateIncome` | 54A:4-1 (a), (b) |
 | `childCareExpenses` | 54A:4-17 (refundable share of the IRC § 21 credit by NJ taxable income, to $150,000) |
-Social Security benefits are not gross income (54A:6-2); no key is read for them.
+Social Security benefits and United States military pensions and survivor's benefits are not gross income (54A:6-2;
+NJ-1040 instructions 2025, list of exempt income); keys `militaryPension`,
+`militaryRetirement` (household or adult) mark the part of the pensions given that is military and is left out.
 -/
 
 namespace UsGlobal.NjPit
@@ -106,6 +110,12 @@ def charges (g : CanonGlobal) : List Charge :=
   let rents : Int := pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
   let intDiv : Int := pos (hh.interest + inc (fun k => k == IncomeKind.interest)) + pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
   let pensions : Int := isum (hh.adults.map (·.pension)) + pos (intField h "retirementIncome") + pos (inc (fun k => k == IncomeKind.pension))
+  -- United States military pensions and survivor's benefit payments are exempt (NJ-1040 instructions 2025, exempt
+  -- income list): keys `militaryPension` / `militaryRetirement` (household or adult), within the pensions given
+  let milKey := fun (k : String) => pos (intField h k) + (match h.getObjValD "adults" with
+    | .arr a => isum (a.toList.map (fun x => pos (intField x k))) | _ => 0)
+  let milPen : Int := min (milKey "militaryPension" + milKey "militaryRetirement") (pos pensions)
+  let pensions := pensions - milPen
   let gross0 : Int := pos wages + profits + gains + rents + intDiv + pos pensions
   -- 54A:6-10 b. (1), (2): pension exclusion at 62 or over (or disabled), by gross income
   let elig : Int := isum ((filers.filter (fun a => a.age ≥ 62 || boolField h "disabled")).map (fun a => pos a.pension))
@@ -122,10 +132,18 @@ def charges (g : CanonGlobal) : List Charge :=
   let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (if boolField h "blind" || boolField h "disabled" then 1 else 0) + (if married && boolField h "spouseBlind" then 1 else 0)
   let exemptions : Int := 1000 + (if married then 1000 else 0) + 1500 * hh.children.length + 1000 * nSen + 1000 * nBlind
-    + (if boolField h "veteran" then 6000 else 0)
+    + (if boolField h "veteran" then 6000 else 0) + (if married && boolField h "spouseVeteran" then 6000 else 0)
+    -- NJ-1040 instructions 2025 line 12: "an additional $1,000 exemption for each dependent student" (under 22,
+    -- full time, part of five months at an accredited school, half the costs paid): key `njCollegeStudents` (number)
+    + 1000 * min (pos (intField h "njCollegeStudents")) hh.children.length
   let medical : Int := pos (pos (intField h "medicalExpenses") - divR .down (gross * 2) 100)
   let ptPaid : Int := pos (intField h "propertyTaxPaid")
-  let tiNoPt := pos (gross - exemptions - medical)
+  -- NJ-1040 instructions 2025 lines 37a-37c: "If your gross income was $200,000 or less": NJBEST contributions to
+  -- $10,000, NJCLASS principal and interest to $2,500, New Jersey tuition to $10,000 (keys `njbestContrib`,
+  -- `njclassPaid`, `njTuitionPaid`; 2026 carried from the 2025 form)
+  let college : Int := if gross > 200000 then 0 else
+    min (pos (intField h "njbestContrib")) 10000 + min (pos (intField h "njclassPaid")) 2500 + min (pos (intField h "njTuitionPaid")) 10000
+  let tiNoPt := pos (gross - exemptions - medical - college)
   let tiPt := pos (tiNoPt - min ptPaid 15000)
   let taxNoPt := if exempt then 0 else njTax joint tiNoPt
   let taxPt := if exempt then 0 else njTax joint tiPt
@@ -162,7 +180,7 @@ def charges (g : CanonGlobal) : List Charge :=
   let njCtc : Int := if mfs || y < 2025 then 0 else nYoung * ctcPer
   [charge .pit "New Jersey gross income tax" gross (fun _ => ti) (fun _ => tax)
     (credit := min tax osCr + ptCredit + careCr + njEitc + njCtc) (refundable := true) (level := .state)
-    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only). NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); NJEITC $260 for filers without a qualifying child who fail only the federal age test; not modelled: separated married filing separately, college deductions and exemptions added after the 2021 text")]
+    (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only), 54A:3-10 to 3-12 (college deductions), 54A:3-1 (b) college-student exemption. NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); NJEITC $260 for filers without a qualifying child who fail only the federal age test; not modelled: separated married filing separately, other exemptions added after the 2021 text")]
 
 /-- New Jersey sales tax (N.J.S. 54:32B) on purchases[] with `salesTaxState` "NJ": 54:32B-3 6.625 % from 2018;
 54:32B-8.2 food and food ingredients sold for consumption off the premises exempt, but not candy or soft drinks
