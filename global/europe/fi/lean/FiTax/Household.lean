@@ -128,6 +128,32 @@ def unemploymentBaseOf (c : Canon) (i : Nat) : Option Int :=
   let employeeBase := centsField j "fiEmployeeUnemploymentInsuranceAssessmentBase" 0
   if base > 0 then some base else if employeeBase > 0 then some employeeBase else none
 
+/-- National Finland, 2025/2026. Sairausvakuutuslaki (1224/2004) 18:15 (12.4.2019/535),
+18:17 (22.12.2005/1113, 20.8.2010/700), 18:18 (22.12.2006/1264):
+- 18:15: "Sairausvakuutuksen päivärahamaksu määrätään vakuutetun veronalaisen palkkatulon ja
+  yrittäjätulon perusteella, ellei tässä laissa toisin säädetä."
+  "Päivärahamaksua ei peritä, jos vuotuisen palkka- ja yrittäjätulon yhteismäärä alittaa
+  14 000 euroa. Tuloraja tarkistetaan kalenterivuosittain työntekijän eläkelain 96 §:n
+  1 momentissa tarkoitetulla palkkakertoimella."
+- 18:17: "Tuloverolain 77 §:ssä tarkoitetusta ulkomaantyöskentelystä saatu ennakkoperintälain
+  13 §:ssä tarkoitettu ennakonpidätyksen alainen palkka otetaan huomioon sairausvakuutuksen
+  sairaanhoito- ja päivärahamaksun perusteeksi pantavaa tulon yhteismäärää vahvistettaessa".
+- 18:18: "käytetään ulkomaantyötulon sijasta työeläkelaeissa tarkoitettua vakuutuspalkkaa".
+Official https://www.finlex.fi/fi/lainsaadanto/2004/1224, fetched 2026-11-30,
+SHA256 ff0bc051871889a0250600462a46a8ecf5135ddb90aaf1c0c3761fa25f82f7b1.
+Vero official social-insurance-contributions table (updated 2025-12-08,
+SHA256 903fade62184ccf744fcef422d6a515f8c9732952001875980d63a314f7f4b51):
+2025 daily allowance 0.84% (floor 16,862 EUR); 2026 daily allowance 0.88% (floor 17,255 EUR).
+Conditions: Finnish health-insurance coverage is an input fact (confirmed positive
+socialContributionAssessmentBase or fiEmployeeHealthInsuranceAssessmentBase); age < 68
+and annual threshold modelled in Assess.dailyAllowance; TVL 96(1) deduction retained. -/
+def dailyBaseOf (c : Canon) (i : Nat) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let j := ((rawAdults c)[i]?).getD Json.null
+  let base := centsField j "socialContributionAssessmentBase" 0
+  let employeeBase := centsField j "fiEmployeeHealthInsuranceAssessmentBase" 0
+  if base > 0 then some base else if employeeBase > 0 then some employeeBase else none
+
 /-- SVL 1224/2004 18:13, 18:15 and 11:4: confirmed YEL work income;
 not trading profit. This input profile covers a constant full insured year,
 first adult, no separate employment wages. Partial-year/change-of-base and
@@ -157,6 +183,7 @@ def persons (c : Canon) : List Person :=
       yleExcludedInterest := 0, --TVL139 already removes source interest from capital;484/2012 section2(1).
       pensionWages := pensionBaseOf c i,
       unemploymentWages := unemploymentBaseOf c i, --555/1998 section19;TVL96(1).
+      dailyWages := dailyBaseOf c i, -- SVL 1224/2004 18:15, 17-18; TVL 96(1).
       yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year, taxYear := c.year }
 
 /-- One person without a spouse: the deficit credit against their own taxes. -/

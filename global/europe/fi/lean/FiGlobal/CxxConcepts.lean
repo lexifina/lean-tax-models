@@ -32,6 +32,12 @@ def optStr (j : Json) (ks : List String) : Option String :=
   ks.findSome? fun k => match j.getObjVal? k with
     | .ok (.str s) => some s
     | _ => none
+def optPosNum (j : Json) (ks : List String) : Bool :=
+  ks.any fun k => match j.getObjVal? k with
+    | .ok (.num n) => n.mantissa > 0
+    | _ => false
+def jsonEmployeeSocial (j : Json) : Int :=
+  isum (((legacyCharges j).filter (·.oecd == .sscEmployee)).map (·.due))
 def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 
@@ -194,7 +200,8 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | none => []
   | some f =>
     let c := g.household
-    let adds := (adultsJ g).zipIdx.filterMap fun (a, i) =>
+    let as := adultsJ g
+    let adds := as.zipIdx.filterMap fun (a, i) =>
       match optInt a ["wagesForWorkAbroad"] with
       | none => none
       | some fw => if fw == 0 then none else
@@ -203,9 +210,33 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
         let ex := if f.cap < 0 then ex0 else min ex0 f.cap
         some (i, max 0 fw - ex)
     if adds.isEmpty then [] else
+    let pitBase := pit args c
     let c' := adds.foldl (fun acc (i, d) => withWages acc i d) c
-    [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
-      (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
+    let pitC' := pit args c'
+    let pitCharge := flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
+      (jsonIncomeTax pitC' - jsonIncomeTax pitBase) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)
+    -- National Finland, 2025/2026. Sairausvakuutuslaki (1224/2004) 18:14 § (22.12.2005/1113):
+    -- "Sairausvakuutuksen sairaanhoitomaksu määrätään vakuutetun kunnallisverotuksen verotettavan tulon perusteella,
+    --  ellei tässä laissa toisin säädetä." Official https://www.finlex.fi/fi/lainsaadanto/2004/1224,
+    -- fetched 2026-11-30, SHA256 ff0bc051871889a0250600462a46a8ecf5135ddb90aaf1c0c3761fa25f82f7b1.
+    -- Conditions: (1) insured in Finland for health insurance: input flag (confirmed positive
+    -- fiForeignHealthInsuranceWages, fiEmployeeHealthInsuranceAssessmentBase, or socialContributionAssessmentBase);
+    -- (2) taxable foreign wages included in municipal taxable income (d > 0, i.e. < 183 days under TVL 77 §):
+    -- modelled via stacked employee social-contribution delta (daily/TyEL/unemployment bases are fixed before
+    -- stacking, so the delta is the medical-contribution increment);
+    -- (3) TVL 77 § exempt-income vakuutuspalkka medical base (SVL 18:18 §, d = 0): not modelled here.
+    let healthAdds := adds.filter fun (i, d) =>
+      d > 0 && optPosNum (as.getD i Json.null)
+        ["fiForeignHealthInsuranceWages", "fiEmployeeHealthInsuranceAssessmentBase", "socialContributionAssessmentBase"]
+    if (c.year != 2025 && c.year != 2026) || healthAdds.isEmpty then [pitCharge] else
+    let pitMed' := if healthAdds == adds then pitC' else
+      pit args (healthAdds.foldl (fun acc (i, d) => withWages acc i d) c)
+    let dSoc := jsonEmployeeSocial pitMed' - jsonEmployeeSocial pitBase
+    if dSoc == 0 then [pitCharge] else
+    [pitCharge,
+     flatCharge .sscEmployee "Sairausvakuutuksen sairaanhoitomaksu (SVL 18:14): remuneration for work abroad (insured in Finland)"
+       dSoc (base := healthAdds.foldl (fun s (_, d) => s + d) 0) (level := .social)
+       (statute := "Sairausvakuutuslaki 1224/2004 18:14 (22.12.2005/1113)")]
 
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with

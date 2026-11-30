@@ -35,8 +35,24 @@ fiEmployeeUnemploymentInsuranceAssessmentBase.555/1998 section19(3):
 olisi maksettava." Official https://www.finlex.fi/fi/lainsaadanto/1998/555,
 version2026-01-16, fetched2026-11-27, SHA256
 ba3ac70a41efb283ae23a9b4a5a9cf0ff1bf260e3cd353a8578b4cda1edd0b8a.
-Positive common assessments take precedence. Employee daily/medical foreign
-bases and applicable-legislation determination are not added here.
+Positive common assessments take precedence.
+Employee health insurance (daily-allowance and medical contributions) uses the
+independent confirmed foreign-only fiForeignHealthInsuranceWages and employee-only
+aggregate fiEmployeeHealthInsuranceAssessmentBase.
+Sairausvakuutuslaki (1224/2004) 18:14-15, 17-18 (22.12.2005/1113, 22.12.2006/1264,
+20.8.2010/700, 12.4.2019/535):
+- 18:14: "Sairausvakuutuksen sairaanhoitomaksu määrätään vakuutetun kunnallisverotuksen
+  verotettavan tulon perusteella, ellei tässä laissa toisin säädetä."
+- 18:15: "Sairausvakuutuksen päivärahamaksu määrätään vakuutetun veronalaisen palkkatulon
+  ja yrittäjätulon perusteella, ellei tässä laissa toisin säädetä."
+- 18:17: "Tuloverolain 77 §:ssä tarkoitetusta ulkomaantyöskentelystä saatu
+  ennakkoperintälain 13 §:ssä tarkoitettu ennakonpidätyksen alainen palkka otetaan
+  huomioon sairausvakuutuksen sairaanhoito- ja päivärahamaksun perusteeksi pantavaa
+  tulon yhteismäärää vahvistettaessa, jollei tämän luvun 18 §:n 1 momentista muuta johdu."
+- 18:18: "käytetään ulkomaantyötulon sijasta työeläkelaeissa tarkoitettua vakuutuspalkkaa".
+Official https://www.finlex.fi/fi/lainsaadanto/2004/1224, fetched 2026-11-30,
+SHA256 ff0bc051871889a0250600462a46a8ecf5135ddb90aaf1c0c3761fa25f82f7b1.
+Applicable-legislation determination (Reg. 883/2004) is an input fact, not modelled here.
 -/
 namespace FiGlobal.ForeignPension
 open TaxKernel TaxKernel.Global Lean
@@ -51,10 +67,15 @@ def unemploymentEligibleAdult (j : Json) : Bool :=
   FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0 &&
   FiTax.centsField j "fiEmployeeUnemploymentInsuranceAssessmentBase" 0 <= 0
 
+def healthEligibleAdult (j : Json) : Bool :=
+  FiTax.centsField j "fiForeignHealthInsuranceWages" 0 > 0 &&
+  FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0 &&
+  FiTax.centsField j "fiEmployeeHealthInsuranceAssessmentBase" 0 <= 0
+
 def markCanon (c : Canon) : Canon :=
   if c.year != 2025 && c.year != 2026 then c else
   let js := (arrField c.raw "adults").toList
-  if !js.any (fun j => eligibleAdult j || unemploymentEligibleAdult j) then c else
+  if !js.any (fun j => eligibleAdult j || unemploymentEligibleAdult j || healthEligibleAdult j) then c else
   let marked := js.zipIdx.map fun (j, i) =>
     let fallback := 100 * ((c.adults[i]?).map (fun a => a.wages)).getD 0
     let wages := pos (FiTax.centsField j "wages" fallback)
@@ -62,10 +83,14 @@ def markCanon (c : Canon) : Canon :=
       let foreign := pos (FiTax.centsField j "fiForeignPensionInsuranceWages" 0)
       j.setObjVal! "fiEmployeePensionInsuranceAssessmentBase"
         (.num { mantissa := wages + foreign, exponent := 2 }) -- TyEL72;TVL96(1).
-    if !unemploymentEligibleAdult j then pensionMarked else
+    let unempMarked := if !unemploymentEligibleAdult j then pensionMarked else
       let foreign := pos (FiTax.centsField j "fiForeignUnemploymentInsuranceWages" 0)
       pensionMarked.setObjVal! "fiEmployeeUnemploymentInsuranceAssessmentBase"
         (.num { mantissa := wages + foreign, exponent := 2 }) --555/1998 section19(3);TVL96(1).
+    if !healthEligibleAdult j then unempMarked else
+      let foreign := pos (FiTax.centsField j "fiForeignHealthInsuranceWages" 0)
+      unempMarked.setObjVal! "fiEmployeeHealthInsuranceAssessmentBase"
+        (.num { mantissa := wages + foreign, exponent := 2 }) -- SVL 1224/2004 18:15,17-18; TVL 96(1).
   { c with raw := c.raw.setObjVal! "adults" (.arr marked.toArray) }
 
 def markGlobal (g : CanonGlobal) : CanonGlobal :=

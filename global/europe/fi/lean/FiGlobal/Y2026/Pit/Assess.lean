@@ -59,6 +59,9 @@ structure Person where
   /-- Confirmed unemployment-insurance salary in cents,555/1998 section19;
   TVL96(1) deducts the statutory contribution. See Household.unemploymentBaseOf. -/
   unemploymentWages : Option Int := none
+  /-- Confirmed daily-allowance-insurance wages in cents, SVL 1224/2004 18:15, 17-18;
+  TVL 96(1) deducts the statutory contribution. See Household.dailyBaseOf. -/
+  dailyWages : Option Int := none
   deriving Repr, Inhabited
 
 /-- Rates that depend on the municipality and congregation. -/
@@ -106,8 +109,8 @@ def tyel (p : Person) : Int :=
 def unemployment (p : Person) : Int :=
   if p.yel || p.age < 18 || p.age ≥ 65 then 0 else (flatContribution "työttömyysvakuutusmaksu" unemploymentRate).amount (p.unemploymentWages.getD p.wages) --555/1998 section19;2025/2026.
 
-/-- The daily-allowance base: wages and self-employment income (sairausvakuutuslaki 18:15). -/
-def dailyBase (p : Person) : Int := pos p.wages + pos p.selfEmp
+/-- The daily-allowance base: wages (or confirmed insured wages) and self-employment income (SVL 18:15, 17-18). -/
+def dailyBase (p : Person) : Int := pos (p.dailyWages.getD p.wages) + pos p.selfEmp
 
 /-- Päivärahamaksu 0,84 % of the whole base, nothing below 16 862 €: a kernel `Contribution` with an
 all-or-nothing floor (a notch: `Theorems.daily_notch`). -/
@@ -119,7 +122,7 @@ def dailyContribution : Contribution :=
 The covered full-year proprietor uses confirmed work income, independently of trading profit.
 Keep dailyBase for the existing medical assessment; that separate base is outside this rule. -/
 def dailyInsuranceBase (p : Person) : Int :=
-  if p.yel then pos p.wages + pos (p.yelWorkIncome.getD p.selfEmp) else dailyBase p
+  if p.yel then pos (p.dailyWages.getD p.wages) + pos (p.yelWorkIncome.getD p.selfEmp) else dailyBase p
 
 /-- SVL 18:13: "Yrittäjän lisärahoitusosuutta peritään päivärahamaksun lisäksi
 vakuutetulta, jolla on voimassa ... vakuutus." No ordinary daily-allowance floor.
