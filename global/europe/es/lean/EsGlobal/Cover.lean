@@ -311,8 +311,8 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
   let domestic := boolField adult "esArt93DomesticReceiptsConfirmed" -- LIRPF art. 93.2(b)–(e); TRLIRNR arts. 13, 24, 25.1(f): sole recipient, fully taxable Spanish ordinary pension, property rent and ordinary interest, no deductible costs, other income, credits or payments on account.
   let classified := has adult generalKey && has adult savingsKey
   let ownerKey := "esArt93DomesticReceiptsOwner"
-  let receiptKeys := if domestic then ["rentalIncome", "interest", ownerKey] ++ (if others.isEmpty then [] else ["filing"])
-    else if others.isEmpty && classified then ["rentalIncome", "interest"] else []
+  let receiptKeys := if domestic then ["rentalIncome", "interest", "dividends", ownerKey] ++ (if others.isEmpty then [] else ["filing"])
+    else if others.isEmpty && classified then ["rentalIncome", "interest", "dividends"] else []
   if !others.isEmpty || qualifiedReceipts || domestic then
     if others.length > 1 || (!others.isEmpty && !boolField household "married") ||
         others.any (fun spouse => !onlyReceiptFields spouse identity) ||
@@ -333,14 +333,16 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
     let wages ← amount adult "wages"
     let rent ← amount household "rentalIncome"
     let interest ← amount household "interest"
-    if has household ownerKey || (!others.isEmpty && (rent != 0 || interest != 0)) then
+    let dividends ← amount household "dividends"
+    if has household ownerKey || (!others.isEmpty && (rent != 0 || interest != 0 || dividends != 0)) then
       let owner ← (household.getObjValAs? Nat ownerKey).toOption
       guard ((adultsOf g)[owner]? == some adult) -- LIRPF art. 11.3: «titulares de los elementos patrimoniales».
     let general := wages + business + pension + rent -- LIRPF arts. 17, 93.2(b)–(e); RIRPF art. 114.2(a): taxable Spanish employment and pension, including only receipts in scope.
-    if wages < 0 || business < 0 || pension < 0 || rent < 0 || interest < 0 || (business > 0 && !qualifiedReceipts) then none
+    let savings := interest + dividends -- LIRPF art. 93.2(e).2.º; TRLIRNR arts. 13.1(f).1.º–2.º and 25.1(f).1.º–2.º.
+    if wages < 0 || business < 0 || pension < 0 || rent < 0 || interest < 0 || dividends < 0 || (business > 0 && !qualifiedReceipts) then none
     else if (has adult generalKey || has adult savingsKey) &&
-      (ESTax.optionalCentsField adult generalKey != some general || ESTax.optionalCentsField adult savingsKey != some interest) then none
-    else some (general, interest) -- LIRPF art. 93.2(e).2.º; TRLIRNR arts. 13.1(f).2.º and 25.1(f).2.º.
+      (ESTax.optionalCentsField adult generalKey != some general || ESTax.optionalCentsField adult savingsKey != some savings) then none
+    else some (general, savings) -- LIRPF art. 93.2(e).2.º; TRLIRNR arts. 13.1(f).1.º–2.º and 25.1(f).1.º–2.º.
   else if has adult generalKey || has adult savingsKey then
     let general ← ESTax.optionalCentsField adult generalKey
     let savings ← ESTax.optionalCentsField adult savingsKey

@@ -65,6 +65,7 @@ structure HH where
   /-- optional Social Security contribution group (1–11) per adult -/
   contributionGroup : List (Option Nat) := []
   fullYearFullTime : List Bool := []
+  sscWages : List (Option Int) := []
   employerPlans : List Int := []
   workContributionsPaid : List (Option Int) := []
   familyContributions : List (Option Int) := []
@@ -107,8 +108,15 @@ def toHH (c : Canon) : HH :=
     | some 2 => (if n == 2 then 1 else 0)
     | _ => (if n == 2 then 1 else 0)
   let employerPlans := (List.range n).map fun index => ESTax.employerPlanCents c.year (ra.getD index Json.null)
-  { ages, wages := (fld "wages").zipWith (· + ·) employerPlans, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
-    hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
+  let wages := (fld "wages").zipWith (· + ·) employerPlans
+  let sscWages := (List.range n).map fun i =>
+    let adult := ra.getD i Json.null
+    match ESTax.cashPayShortfallCents? c.year adult with
+    | some shortfall =>
+        if shortfall > 0 then some (wages.getD i 0 + shortfall + ESTax.companyCarBenefitCents adult) else none
+    | none => none
+  { ages, wages, employerPlans, pensions := fld "pension", selfEmp := fld "selfEmployment", -- LIRPF art. 17.1(e): «contribuciones o aportaciones satisfechas por los promotores».
+    hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full, sscWages,
     workContributionsPaid := ra.map (ESTax.paidWorkContributions c.year),
     familyContributions := ra.map ESTax.workerFamilyContributions,
     declaredFamilyParts := ESTax.largeFamilyParts c,
@@ -137,6 +145,7 @@ def HH.member (h : HH) (i : Nat) : Member :=
     hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
     workContributionsPaid := h.workContributionsPaid.getD i none,
     fullYearFullTime := h.fullYearFullTime.getD i false,
+    sscWages := h.sscWages.getD i none,
     year := h.year }
 
 /-! ## Mínimos -/

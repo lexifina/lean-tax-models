@@ -95,8 +95,8 @@ def compute (force : Option Filing) (c : Canon) : Json :=
     ({member with fullYearFullTime := full} : Member).ss
   let employeeParts := employeeSocialFields c.year h.n fun index =>
     let member := h.member index
-    (ssOrdinaryPartsY member.yp member.wages member.hoursPerWeek member.contributionGroup member.fullYearFullTime,
-      ssSolidaridadY member.yp member.wages)
+    (ssOrdinaryPartsY member.yp member.sscBase member.hoursPerWeek member.contributionGroup member.fullYearFullTime,
+      ssSolidaridadY member.yp member.sscBase)
   let mixedTotal := if h.under3 == 0 then some r.sepTotal else none
   let mixedParent := if force == some .joint && mixedTotal.isSome then mixedParents.head? else none
   let filingNotes := if h.memberFiledIndividually && mixedParents.isEmpty then [individualFilingNote] else []

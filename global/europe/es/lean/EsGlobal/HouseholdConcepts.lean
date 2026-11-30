@@ -219,13 +219,16 @@ structure St where
   pool : List (Nat × Int × Rule) := []
 
 def rewriteIncome (m : GlobalModel) (args : List String) (r : Rule) (amount : Int) (st : St)
-    (hd : Heads) (rewrite : CanonGlobal → CanonGlobal) : St :=
+    (hd : Heads) (rewrite : CanonGlobal → CanonGlobal) (skipEmpSsc : Bool := false) : St :=
   let incomeBase := if hd == .ssc then st.g else rewrite st.g
   let contributionBase := if hd == .pit then st.sscBase else rewrite st.sscBase
   let income := if hd == .ssc then [] else
     deltaWhere m args st.g incomeBase (fun tax => hd.sel tax && !Heads.ssc.sel tax) r.name r.statute amount
-  let contributions := if hd == .pit then [] else
-    delta m args st.sscBase contributionBase .ssc r.name r.statute amount
+  let contributions := if hd == .pit then []
+    else if skipEmpSsc then
+      deltaWhere m args st.sscBase contributionBase (fun tax => Heads.ssc.sel tax && tax.oecd != .sscEmployee) r.name r.statute amount
+    else
+      delta m args st.sscBase contributionBase .ssc r.name r.statute amount
   { st with g := incomeBase, sscBase := contributionBase, out := st.out ++ income ++ contributions }
 
 /-- The child's own return: the child as the only person of a household (same year, date, region). -/
@@ -279,14 +282,16 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let adult := if r.who == .child && adultFields.contains field then 0 else ai
-    rewriteIncome m args r x st hd (fun basis => withHh basis (addTo (hhJ basis) adult field x))
+    let skipEmpSsc := r.key == "esFullYearFullTime" && (ESTax.cashPayShortfallCents? st.g.year person).getD 0 > 0
+    rewriteIncome m args r x st hd (fun basis => withHh basis (addTo (hhJ basis) adult field x)) skipEmpSsc
   | .pensionPayroll =>
     rewriteIncome m args r x st .ssc fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
       let gross := ESTax.centsField adult "wages" + ESTax.centsField adult r.key
       (adult.setObjVal! r.key (toJson 0)).setObjVal! "wages" (.num ⟨gross, 2⟩)) -- LGSS art. 147.1: the same remuneration enters the contribution base once.
   | .wagesCents =>
-    rewriteIncome m args r (divR .halfUp x 100) st .income fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
-      adult.setObjVal! "wages" (.num ⟨ESTax.centsField adult "wages" + x, 2⟩)) -- LIRPF art. 43.1.1.º(b): retain the assessed private-use value in the recipient's pay.
+    let skipEmpSsc := (ESTax.cashPayShortfallCents? st.g.year person).getD 0 > 0
+    rewriteIncome m args r (divR .halfUp x 100) st .income (fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
+      adult.setObjVal! "wages" (.num ⟨ESTax.centsField adult "wages" + x, 2⟩))) skipEmpSsc -- LIRPF art. 43.1.1.º(b): retain the assessed private-use value in the recipient's pay.
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
