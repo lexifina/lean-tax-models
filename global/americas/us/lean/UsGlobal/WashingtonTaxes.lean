@@ -107,7 +107,107 @@ def family : Family :=
   { name := "1100 Washington capital gains excise tax (RCW 82.87, stated amounts)", covers := [.pit],
     run := fun _ g _ => charges g }
 
-def families : List Family := [family]
+/-! ## Business and occupation tax on stated gross amounts (company `waBo`)
+
+RCW 82.04.250(1) (retailing 0.471 %), 82.04.270 (wholesaling 0.484 %), 82.04.240 (manufacturing 0.484 %),
+82.04.230 (extracting 0.484 %), 82.04.290(1) (qualifying international investment management 0.275 %),
+82.04.290(2)(a) as amended by 2025 c 420 s 109 (in force October 1, 2025): 1.5 % below $1,000,000 of prior-year
+service gross income, 1.75 % from $1,000,000 to below $5,000,000, 2.1 % otherwise, affiliated groups aggregated.
+The service rates before October 1, 2025 were not read: a 2025 line taxes services only with `fromOct2025` true.
+Keys: `retailing`, `wholesaling`, `manufacturing`, `extracting`, `intlInvestmentMgmt`, `services`,
+`priorYearServiceGross`, `affiliatedPriorYearServiceGross` (the group's aggregate, when affiliated), `fromOct2025`.
+No credits (small business credit, multiple activities credit) and no surcharges are applied. -/
+
+def boRate (key : String) : Int :=
+  if key == "retailing" then 471 else if key == "intlInvestmentMgmt" then 275 else 484
+
+/-- RCW 82.04.290(2)(a)(i)-(iii), rate in hundred-thousandths, as written: (ii)(B) 1.5 % when the person's own
+prior-year amount is below $1,000,000 (and an affiliated group's aggregate too); (i) 1.75 % when the own amount is
+from $1,000,000 to below $5,000,000 (and the group's below $5,000,000); otherwise (iii) 2.1 % (so an own amount
+below $1,000,000 in a group of $1,000,000 or more falls under (iii) as the text reads). -/
+def serviceRate (prior group : Int) : Int :=
+  if prior < 1000000 && group < 1000000 then 1500
+  else if prior ≥ 1000000 && prior < 5000000 && group < 5000000 then 1750 else 2100
+
+def boCharges (g : CanonGlobal) : List Charge :=
+  let c := g.raw.getObjValD "company"
+  if g.entity != .company || !has c "waBo" || !(g.year == 2025 || g.year == 2026) then [] else
+  let o := c.getObjValD "waBo"
+  let cls := ["retailing", "wholesaling", "manufacturing", "extracting", "intlInvestmentMgmt"].filter (has o ·)
+  (cls.map fun k =>
+    let b := pos (intField o k)
+    charge .other s!"Washington B&O tax ({k})" b id (fun x => divR .halfUp (x * boRate k) 100000) (level := .state)
+      (statute := s!"RCW {if k == "retailing" then "82.04.250(1)" else if k == "wholesaling" then "82.04.270" else if k == "manufacturing" then "82.04.240" else if k == "extracting" then "82.04.230" else "82.04.290(1)"}: {boRate k}/100000 of gross; {g.year}"))
+  ++ (if !has o "services" || (g.year == 2025 && !boolField o "fromOct2025") then [] else
+    let prior := pos (intField o "priorYearServiceGross")
+    let group := if has o "affiliatedPriorYearServiceGross" then pos (intField o "affiliatedPriorYearServiceGross") else prior
+    let r := serviceRate prior group
+    [charge .other "Washington B&O tax (service and other activities)" (pos (intField o "services")) id
+      (fun x => divR .halfUp (x * r) 100000) (level := .state)
+      (statute := s!"RCW 82.04.290(2)(a)(i)-(iii) (2025 c 420 s 109, from October 1, 2025): {r}/100000 on prior-year service gross {prior} (group {group}); {g.year}")])
+
+def boFamily : Family :=
+  { name := "6000 Washington business and occupation tax (stated gross amounts)", covers := [.other],
+    run := fun _ g _ => boCharges g }
+
+/-! ## WA Cares and paid family and medical leave premiums on stated wages
+
+Household `waEmployeePremiums` {`wages`, `waCaresExempt`, `pfmlTotalRateBp`, `pfmlFamilyShareBp`}; company `waPfml`
+{`wages`: [per employee], `employeesInWa`, `pfmlTotalRateBp`, `pfmlFamilyShareBp`}.
+RCW 50B.04.080(1): ".58 percent of the individual's wages", from 2026 set by the pension funding council "at a rate
+no greater than .58 percent" (applied: 0.58 %, or `waCaresRateBp` when stated), no wage cap.
+RCW 50A.10.030(2)-(6): the total premium rate is set by the commissioner each year (stated input); wages subject up
+to the social security maximum (2025 $176,100, 2026 $184,500); the employee bears up to the family premium plus
+45 % of the medical premium; employers with fewer than 50 employees in the state owe no employer portion. -/
+
+def ssWageBase (year : Nat) : Int := if year ≥ 2026 then 184500 else 176100
+
+/-- Employee and employer shares of the PFML premium (whole dollars, half up). -/
+def pfmlShares (year : Nat) (wages rateBp familyBp : Int) : Int × Int :=
+  let w := min (pos wages) (ssWageBase year)
+  let total := w * rateBp                    -- in units of 1/10000 dollar
+  let family := divR .halfUp (total * familyBp) BP
+  let medical := total - family
+  let employee := family + divR .halfUp (medical * 45) 100
+  (divR .halfUp employee BP, divR .halfUp (total - employee) BP)
+
+def premiumCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) then [] else
+  let h := g.household.raw
+  let hh := if g.entity != .company && has h "waEmployeePremiums" then
+    let o := h.getObjValD "waEmployeePremiums"
+    let w := pos (intField o "wages")
+    let careBp := if has o "waCaresRateBp" then intField o "waCaresRateBp" else 58
+    (if boolField o "waCaresExempt" then [] else
+      [charge .sscEmployee "WA Cares long-term services premium (employee)" w id (fun b => divR .halfUp (b * careBp) BP)
+        (level := .state) (statute := s!"RCW 50B.04.080(1): {careBp} bp of all wages, no cap; {g.year}")])
+    ++ (if !has o "pfmlTotalRateBp" then [] else
+      let (emp, _) := pfmlShares g.year w (intField o "pfmlTotalRateBp") (intField o "pfmlFamilyShareBp")
+      [flatCharge .sscEmployee "Washington paid family and medical leave premium (employee)" emp (level := .state)
+        (base := min w (ssWageBase g.year))
+        (statute := s!"RCW 50A.10.030(2)-(4): stated total rate {intField o "pfmlTotalRateBp"} bp, family share {intField o "pfmlFamilyShareBp"} bp; employee: family + 45 % of medical; wages to {ssWageBase g.year}")])
+  else []
+  let c := g.raw.getObjValD "company"
+  let co := if g.entity == .company && has c "waPfml" then
+    let o := c.getObjValD "waPfml"
+    if intField o "employeesInWa" < 50 then [] else
+    let ws := (arr (o.getObjValD "wages")).map (fun w => match w with | .num n => numToInt n | _ => 0)
+    let er := ws.foldl (fun s w => s + (pfmlShares g.year w (intField o "pfmlTotalRateBp") (intField o "pfmlFamilyShareBp")).2) 0
+    [flatCharge .sscEmployer "Washington paid family and medical leave premium (employer)" er (level := .state)
+      (bearer := .employer) (statute := s!"RCW 50A.10.030(3), (5)(a): employer pays the medical premium not deducted (55 %); 50 or more employees in the state; {g.year}")]
+  else []
+  hh ++ co
+
+def premiumFamily : Family :=
+  { name := "2100 WA Cares and Washington paid family and medical leave premiums (stated wages)",
+    covers := [.sscEmployee, .sscEmployer], run := fun _ g _ => premiumCharges g }
+
+def families : List Family := [family, boFamily, premiumFamily]
+
+#guard serviceRate 6000000 6000000 == 2100
+#guard serviceRate 500000 500000 == 1500
+#guard serviceRate 2000000 2000000 == 1750
+#guard pfmlShares 2025 100000 92 4822 == (658, 262)
 
 -- hand figures from the statute
 #guard taxOn 322000 == 22540

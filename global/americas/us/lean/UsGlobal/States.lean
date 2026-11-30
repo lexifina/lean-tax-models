@@ -8,6 +8,7 @@ import UsGlobal.OregonVehicle
 import UsGlobal.WashingtonTaxes
 import UsGlobal.FloridaTaxes
 import UsGlobal.CaPit
+import UsGlobal.NyPit
 import UsGlobal.StatePitUsb2
 
 /-!
@@ -724,6 +725,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   if st == "CA" then
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
     CaPit.charges g caBase
+  else if st == "NY" then NyPit.charges g x  -- usb1 30 Nov 2026: UsGlobal/NyPit.lean (Tax Law art. 22)
   else if st == "GA" then
     if !(y == 2025 || y == 2026) || (gaFederalAgi? g).isNone then [] else
     let x := (gaFederalAgi? g).getD 0
@@ -770,6 +772,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "MT" then mtCharges g
   else if st == "DE" then deCharges g
   else if st == "IL" then UsGlobal.StatePitB.ilCharges g  -- usb2 30 Nov: Illinois moved to UsGlobal/StatePitUsb2.lean
+  else if st == "OH" then UsGlobal.StatePitB.ohCharges g  -- usb2 30 Nov: Ohio in UsGlobal/StatePitUsb2.lean
   else if noWageTax.contains st && has h "caSourceIncome" then
     let src := pos (intField h "caSourceIncome")
     let t := caTax married x
@@ -2483,7 +2486,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  UsGlobal.StatePitB.ilNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB.ohNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++

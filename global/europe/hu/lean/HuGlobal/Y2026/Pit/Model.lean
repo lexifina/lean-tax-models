@@ -125,6 +125,12 @@ structure Person where
   eeaRegulatedDividend : Bool := false
   /-- Szocho tv. § 1 (5) (d) covers Szja § 67 gains, not controlled Szja § 67/A gains. -/
   controlledMarketGain : Bool := false
+  /-- Szocho tv. (2018. évi LII., njt.jog.gov.hu) 5. § (6): "A Tbj. szerint külföldinek minősülő személy által megszerzett
+  a) az 1. § (5) bekezdés a)–d), f) és g) pontja szerinti jövedelmet ... nem terheli adófizetési kötelezettség" (dividends,
+  gains, interest); Tbj. (2019. évi CXXII.) 4. § 12. pont: "Külföldi: az a természetes személy, aki nem minősül
+  belföldinek" (1. pont: belföldi = a citizen with a registered Hungarian domicile, a holder of a long-term residence
+  right, an EEA person residing with a registered domicile, a refugee or a stateless person). gfr1c, 2026-11-30. -/
+  szochoForeign : Bool := false
   /-- tax year (minimum-wage-based amounts, `minWageFor`) -/
   year : Nat := 2025
   /-- months of at least 36-hour-a-week employment (`huFullTimeMonths`; -1 = the convention of `notFullTimeShare`) -/
@@ -228,6 +234,7 @@ def kataTax (p : Person) : Int :=
 (§ 2 (2)). -/
 def capitalSzja (p : Person) : Int := pct pitRate (p.interest + p.dividends + p.gains)
 def capitalSzocho (p : Person) (s : Stage1) : Int :=
+  if p.szochoForeign then 0 else
   let used := p.wages + (if p.atalany > 0 then s.atTaxable else 0)
   let room := pos (szochoCapitalCeilingFor p.year - used)
   -- Szocho tv. §§ 1 (5) (d), 5 (3): qualifying controlled-market gains and EEA-listed dividends are outside this charge.
