@@ -69,7 +69,11 @@ structure P where
   deemedAs : String := ""
   /-- ... unless repaid within this many months after the year end (-1: no such relief) -/
   deemedReliefMonths : Int := -1
+  /-- ... only the part of the loans to the owner (together) above this amount -/
+  deemedThreshold : Int := 0
   deemedStatute : String := ""
+  /-- adult keys set (when absent) on an adult to whom an `adult:<key>` income is added -/
+  adultSet : List (String × Int) := []
   /-- owner: a benefit on a loan to the owner at less than this rate: the difference for the months outstanding -/
   bikRateBp : Int := -1
   /-- no benefit where the principal (all loans together) is at most this -/
@@ -147,13 +151,17 @@ def companyCharges (m : GlobalModel) (p : P) (args : List String) (g : CanonGlob
 def withRaw (g : CanonGlobal) (r : Json) : CanonGlobal :=
   match parseGlobal r with | .ok g' => g' | .error _ => g
 
-/-- add `x` of income of kind `k` to adult `i`: wages on the adult, other kinds as an `incomes` record -/
-def addInc (r : Json) (i : Nat) (k : String) (x : Int) : Json :=
+/-- add `x` of income of kind `k` to adult `i`: wages, pension, selfEmployment and `adult:<key>` on the adult (with
+the defaults `dflt` where absent), other kinds as an `incomes` record -/
+def addInc (dflt : List (String × Int)) (r : Json) (i : Nat) (k : String) (x : Int) : Json :=
   if x == 0 || k == "" then r else
-  if k == "wages" then
+  let isAd := k.startsWith "adult:"
+  if k == "wages" || k == "pension" || k == "selfEmployment" || isAd then
+    let f := if isAd then (k.drop 6).toString else k
     let h := r.getObjValD "household"
     let ads := (arrField h "adults").toList
-    let ads' := ads.zipIdx.map (fun (a, n) => if n == i then a.setObjVal! "wages" (toJson (intField a "wages" + x)) else a)
+    let setD := fun (a : Json) => if isAd then dflt.foldl (fun a (dk, dv) => if has a dk then a else a.setObjVal! dk (toJson dv)) a else a
+    let ads' := ads.zipIdx.map (fun (a, n) => if n == i then setD (a.setObjVal! f (toJson (intField a f + x))) else a)
     r.setObjVal! "household" (h.setObjVal! "adults" (Json.arr ads'.toArray))
   else
     let rec0 := Json.mkObj ([("kind", toJson k), ("amount", toJson x), ("person", toJson i)] ++
@@ -167,8 +175,9 @@ def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List St
   ads.zipIdx.foldl (fun (acc : List (Nat × String × Int) × List String) (a, i) =>
     let ls := loansIn a
     if ls.isEmpty then acc else
-    let dm := if p.deemedAs == "" then 0 else
+    let dm := if p.deemedAs == "" then 0 else pos (
       isum ((ls.filter (fun l => l.toOwner && !l.writtenOff && !(settledWithin l p.deemedReliefMonths false))).map (·.principal))
+      - p.deemedThreshold)
     let bk := bikOf p ls
     let tot := isum ((ls.filter (! ·.toOwner)).map (·.principal))
     let im := if decide (p.imputedRateBp < 0) || decide (tot ≤ p.imputedThreshold) then 0 else
@@ -182,7 +191,7 @@ def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List St
 def ownerCharges (m : GlobalModel) (p : P) (args : List String) (g : CanonGlobal) : List Charge :=
   let (adds, sts) := ownerAdds p g
   if adds.isEmpty then [] else
-  let r := adds.foldl (fun r (i, k, x) => addInc r i k x) g.raw
+  let r := adds.foldl (fun r (i, k, x) => addInc p.adultSet r i k x) g.raw
   delta m args g (withRaw g r) p.ownHeads "Loans between the owner and the company: owner"
     (String.intercalate "; " sts.eraseDups) (isum (adds.map (·.2.2)))
 
@@ -220,8 +229,14 @@ def wrapDated (p25 p26 : P) (d : DatedModel) : DatedModel :=
 * ITTOIA 2005 s. 415 (1): "Income tax is charged if (a) a company is or was chargeable to tax under section 455 of
   CTA 2010 ... and (b) the company releases or writes off the whole or part of the debt"; the amount is dividend
   income (ITA 2007 s. 19).
-* Not wired: ITEPA 2003 s. 175 (benefit of a taxable cheap loan, threshold s. 180 £10,000) and Class 1A on it: the
-  official rate of interest (s. 181, FA 1989 s. 178 regulations) is not held as an official text here. -/
+* ITEPA 2003 s. 175 (1): "The cash equivalent of the benefit of the loan is to be treated as earnings from the
+  employee's employment for the tax year"; s. 180 (1)-(2): not where the amount outstanding does not exceed £10,000 at
+  all times in the year; s. 182: interest at the official rate on the average amount outstanding, times the whole months
+  outstanding over 12, less the interest paid; the official rate (s. 181, set under FA 1989 s. 178; HMRC table of actual
+  official rates) is 3.75 % from 6 April 2025 and from 6 April 2026. Income tax only (no Class 1 on a benefit);
+  SSCBA 1992 s. 10 (1), (4), (5): Class 1A on the cash equivalent at the secondary percentage of s. 9 (2), 15 %,
+  borne by the company.
+* A loan from the owner to the company: no UK rule beyond the interest itself (taxed as the owner's savings income). -/
 
 /-- 2025-26 -/
 def params : P :=
@@ -229,6 +244,10 @@ def params : P :=
     chargeStatute := "CTA 2010 s. 455 (2) (dividend upper rate of ITA 2007 s. 8 (2), 33.75 % for 2025-26), s. 455 (3) (due nine months and one day after the end of the accounting period), s. 458 (relief where the loan is repaid, released or written off)",
     writeOffAs := "dividend",
     writeOffStatute := "ITTOIA 2005 s. 415 (1) (release or write-off of a loan within CTA 2010 s. 455: income tax charged on the amount as dividend income, ITA 2007 s. 19)",
+    bikRateBp := 375, bikThreshold := 10000, bikAs := "wages",
+    bikStatute := "ITEPA 2003 s. 175 (1), s. 180 (1)-(2) (threshold £10,000), s. 182 (official rate 3.75 % for 2025-26, s. 181, on the amount outstanding for the whole months outstanding, less the interest paid)",
+    coBikContribBp := 1500, coBikContribTax := "Class 1A National Insurance contributions (cheap loan)",
+    coBikContribStatute := "SSCBA 1992 s. 10 (1), (4), (5) with s. 9 (2) (Class 1A at the secondary percentage, 15 %, on the cash equivalent of ITEPA 2003 s. 175)",
     ownHeads := [.pit] }
 
 /-- 2026-27 (the dividend upper rate of ITA 2007 s. 8 (2) as the model's 2026 key reads it: 35.75 %) -/
@@ -237,10 +256,16 @@ def params26 : P :=
     chargeStatute := "CTA 2010 s. 455 (2) (dividend upper rate of ITA 2007 s. 8 (2) as amended by FA 2026, 35.75 % for 2026-27), s. 455 (3), s. 458",
     writeOffAs := "dividend",
     writeOffStatute := "ITTOIA 2005 s. 415 (1) (release or write-off of a loan within CTA 2010 s. 455: income tax charged on the amount as dividend income, ITA 2007 s. 19)",
+    bikRateBp := 375, bikThreshold := 10000, bikAs := "wages",
+    bikStatute := "ITEPA 2003 s. 175 (1), s. 180 (1)-(2) (threshold £10,000), s. 182 (official rate 3.75 % from 6 April 2026, s. 181)",
+    coBikContribBp := 1500, coBikContribTax := "Class 1A National Insurance contributions (cheap loan)",
+    coBikContribStatute := "SSCBA 1992 s. 10 (1), (4), (5) with s. 9 (2) (Class 1A at the secondary percentage, 15 %)",
     ownHeads := [.pit] }
 
 #guard (loansIn (Json.mkObj [("ownerLoans", Json.arr #[Json.mkObj [("direction", toJson "toOwner"), ("principal", toJson (50000 : Int))]])])).length == 1
 #guard settledWithin (Loan.mk true 1 0 12 9 false) 9 == true
 #guard settledWithin (Loan.mk true 1 0 12 10 false) 9 == false
+#guard bikOf params [Loan.mk true 50000 0 12 (-1) false] == 1875
+#guard bikOf params [Loan.mk true 10000 0 12 (-1) false] == 0
 
 end UkGlobal.OwnerLoans

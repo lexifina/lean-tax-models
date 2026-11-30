@@ -52,6 +52,9 @@ structure Person where
   uscFullMedicalCardEligible : Option Bool := none
   /-- Actual valid claim and qualifying payments apportioned to this year, cents. -/
   rentQualifyingPayments : Option Int := none
+  /-- gfr1b (2026-11-30): a non-resident with no claim under TCA 1997 s. 1032(2)/(3): no personal tax credits
+  (`IeTax26.ieNoCredits`). -/
+  noCredits : Bool := false
   deriving Repr, Inhabited
 
 /-- PAYE emoluments (s. 472 "emoluments": income under the PAYE system): wages and occupational pension. -/
@@ -156,13 +159,15 @@ def singleIT (p : Person) (spcc : Bool) (kids : Nat) (y : YP := yp2025) : ITResu
   let band := if spcc then y.bandSPCC else y.bandSingle
   let ti := p.totalIncome
   let g := grossTax band ti
-  let cr := y.basicCreditSingle + (if spcc then y.spccCredit else 0) + p.ownCredits y
+  -- gfr1b: TCA 1997 s. 1032(1): a non-resident is not entitled to the personal allowances, credits and reliefs of
+  -- the table to s. 458 (basic, employee, earned income, age, SPCC and rent credits) unless s. 1032(2)/(3) applies.
+  let cr := if p.noCredits then 0 else y.basicCreditSingle + (if spcc then y.spccCredit else 0) + p.ownCredits y
     + (if p.age ≥ ageCreditAge then ageCreditSingle else 0)
   let t0 := applyCredits g [cr] []
   -- TCA473B(2)/(13), FA2024s5: individual specified amount "€5,000",
   -- cap "€1,000"; appropriate percentage is the standard rate.
   -- Revenue15-01-11A examples15/16: after all other credits/reliefs/allowances.
-  let rcCap := standardRate * min (eur 5000) (p.rentPayment y) / BP
+  let rcCap := if p.noCredits then 0 else standardRate * min (eur 5000) (p.rentPayment y) / BP
   let (netTax, netDirt, rc) := applyAgeExemptionAndDirt (p.age ≥ ageCreditAge)
     (ageExemptSingle + ageChildIncrease kids) ti p.interest g cr t0 (dirt p) rcCap
   { tax := netTax, grossTax := g, credits := cr + rc, band, taxable := ti, rentCredit := rc, dirtNet := netDirt,
