@@ -1,3 +1,4 @@
+import JpGlobal.Residence
 import JpGlobal.DepartureAssetScope
 import JpGlobal.AnnualDeclaredShareIncome
 import JpGlobal.AnnualShareBalance
@@ -32,6 +33,7 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
 def modelWithStatutoryCompanyFacts : TaxKernel.Global.DatedModel :=
   (JpGlobal.SmallCorporations.dated (JpGlobal.AssetTreatmentConcepts.dated (JpGlobal.ThresholdAssessmentConcepts.dated (datedBusinessDisposalCoverage (JpGlobal.HouseholdConcepts.dated (JpGlobal.CxxConcepts.wrap (JpGlobal.CxeConcepts.wrapD JpGlobal.MF.dated)))))))
 
+-- residence (G-gfr2-JP, 2026-11-30): JpGlobal.Residence.dated is the outermost layer (非居住者, 所得税法 第百六十四条)
 def main (args : List String) : IO UInt32 :=
   let householdMain := if args.contains "--oecd" || args.contains "--premium" then legacyMain else JpTax26R.legacyMain
-  TaxKernel.Global.datedMain householdMain (JpGlobal.AnnualDeclaredShareIncome.dated args (JpGlobal.AnnualShareBalance.dated (JpGlobal.DepartureAssetScope.dated (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts))))) args
+  TaxKernel.Global.datedMain householdMain (JpGlobal.Residence.dated (JpGlobal.AnnualDeclaredShareIncome.dated args (JpGlobal.AnnualShareBalance.dated (JpGlobal.DepartureAssetScope.dated (JpGlobal.DepartureResidenceScope.dated (JpGlobal.DepartureTaxPrecision.dated modelWithStatutoryCompanyFacts)))))) args

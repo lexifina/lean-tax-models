@@ -1,4 +1,5 @@
 import RuGlobal.Pit
+import RuGlobal.NonResident
 import RuGlobal.Corporate
 
 /-!
@@ -72,6 +73,8 @@ def wrapFam (f : Family) : Family :=
   if f.covers.contains .cit then { f with run := fun a g p => if itEligible g then (f.run a g p).filter (fun ch => ch.oecd != .cit) else f.run a g p }
   else f
 
-def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrapFam ++ [coverF] }
+/-- gfr1 (2026-11-30): also the PIT of a household of non-resident adults (НК РФ ст. 224 п. 3; `NonResident.lean`). -/
+def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map wrapFam ++ [coverF], pit := RuGlobal.NonResident.wrapPit m.pit }
 
 end RuGlobal.Cover

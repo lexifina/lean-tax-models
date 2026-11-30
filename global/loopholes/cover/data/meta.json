@@ -909,7 +909,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795990042,
+"mtime": 1796038541,
 "years": [
 2025,
 2026
@@ -1546,7 +1546,7 @@
 "currency": "RUB",
 "exe": "global/europe/ru/lean/.lake/build/bin/ruglobal",
 "fx": 85.0,
-"mtime": 1795917835,
+"mtime": 1796038498,
 "years": [
 2025,
 2026
@@ -1904,7 +1904,7 @@
 "currency": "GBP",
 "exe": "global/europe/uk/lean/.lake/build/bin/ukglobal",
 "fx": 0.76,
-"mtime": 1796038042,
+"mtime": 1796038507,
 "years": [
 2024,
 2025,
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796038260,
+"mtime": 1796038558,
 "years": [
 2025,
 2026
@@ -2025,7 +2025,7 @@
 "currency": "ZAR",
 "exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
 "fx": 18.1,
-"mtime": 1796036322,
+"mtime": 1796038550,
 "years": [
 2025,
 2026

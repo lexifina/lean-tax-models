@@ -9,6 +9,7 @@ import UkGlobal.HouseholdConcepts
 import UkGlobal.CxeConcepts
 import UkGlobal.MF
 import UkGlobal.AssetTreatmentConcepts
+import UkGlobal.OwnerLoans
 -- statutory corrections (cover/MF): UkGlobal.MF.dated wraps UkGlobal.Cover.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (UkGlobal.HouseholdConcepts.dated (UkGlobal.CxxConcepts.wrap (UkGlobal.CxeConcepts.wrapD UkGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -55,9 +56,10 @@ private partial def ukGainsLoop (dm : TaxKernel.Global.DatedModel) (rest : List 
   ukGainsLoop dm rest lawDate h o
 
 def main (args : List String) : IO UInt32 := do
-  let dm := UkGlobal.AugmentedProfits.dated (UkGlobal.AssetTreatmentConcepts.dated
+  -- GFL 30 Nov 2026: loans between the owner and the company (ownerLoans), outermost
+  let dm := UkGlobal.OwnerLoans.wrapDated UkGlobal.OwnerLoans.params UkGlobal.OwnerLoans.params26 (UkGlobal.AugmentedProfits.dated (UkGlobal.AssetTreatmentConcepts.dated
     (UkGlobal.ConsumptionTaxConcepts.dated 90000 true (UkGlobal.HouseholdConcepts.dated
-      (UkGlobal.CxxConcepts.wrap (UkGlobal.CxeConcepts.wrapD UkGlobal.MF.dated)))))
+      (UkGlobal.CxxConcepts.wrap (UkGlobal.CxeConcepts.wrapD UkGlobal.MF.dated))))))
   if args.contains "--global" && !args.contains "--version" && !args.contains "--years" then
     let (lawDate, rest) := TaxKernel.Global.dateArg (args.filter (· != "--global"))
     let o ← IO.getStdout
