@@ -79,6 +79,17 @@ def intTaxT (s : String) : CanonGlobal :=
 -- dated 2025-08-07: 10 %
 #guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"incomes\":[{\"kind\":\"interest\",\"amount\":1000000,\"date\":\"2025-08-07\"}]}") []).map (·.due)) == [100000]
 
+/-- Raw `disposals` array from either top-level `g.raw` or nested `g.household.raw`
+    (top-level takes precedence when non-empty). -/
+def rawDisposals (g : CanonGlobal) : List Lean.Json :=
+  let top := (arrField g.raw "disposals").toList
+  if !top.isEmpty then top else (arrField g.household.raw "disposals").toList
+
+/-- Parsed `disposals` list from either top-level `g.disposals` or nested `g.household.raw`. -/
+def allDisposals (g : CanonGlobal) : List Disposal :=
+  if !g.disposals.isEmpty then g.disposals
+  else (arrField g.household.raw "disposals").toList.map parseDisposal
+
 /-- Federal Income Tax Proclamation 979/2016 art. 59(1),(4),(6), as amended by
     Proclamation 1395/2025 art. 2(23), renumbered art. 61(2),(3),(7): an individual
     taxable share gain is taxed at "15% (አስራ አምስት በመቶ)"; the gain includes
@@ -99,17 +110,6 @@ def intTaxT (s : String) : CanonGlobal :=
     composition remains explicitly unpriced. Unequal aggregates, company reorganizations,
     other assets, unconfirmed basis, multiple disposals and losses are not computed.
     The ordinary household input is an individual's own listed shares. -/
-/-- Raw `disposals` array from either top-level `g.raw` or nested `g.household.raw`
-    (top-level takes precedence when non-empty). -/
-def rawDisposals (g : CanonGlobal) : List Lean.Json :=
-  let top := (arrField g.raw "disposals").toList
-  if !top.isEmpty then top else (arrField g.household.raw "disposals").toList
-
-/-- Parsed `disposals` list from either top-level `g.disposals` or nested `g.household.raw`. -/
-def allDisposals (g : CanonGlobal) : List Disposal :=
-  if !g.disposals.isEmpty then g.disposals
-  else (arrField g.household.raw "disposals").toList.map parseDisposal
-
 def shareGainEarly (g : CanonGlobal) : Bool :=
   let rawDisposal := (rawDisposals g).headD Lean.Json.null
   g.year == 2025 && match R4.recordDayOr g rawDisposal with

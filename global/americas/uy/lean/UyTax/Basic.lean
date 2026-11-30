@@ -229,19 +229,46 @@ def independentPensionFor (year : Nat) (raw : Json) (a : Adult) (i : Nat) : Int 
 -- Ley 18.211 art. 62, in force in 2025 and 2026: "Los trabajadores dependientes y no
 -- dependientes incorporados al Seguro Nacional de Salud que se acojan al beneficio de la
 -- jubilación, continuarán amparados por el mismo y realizando los aportes sobre el total
--- de haberes jubilatorios". Official https://www.impo.com.uy/bases/leyes/18211-2007/62,
--- fetched 2026-11-27, SHA-256 e2904925f86fc0c7771ea2ae3d143db34857d44949e024fbd1116e7e50f1a304.
--- The flag records prior SNIS incorporation and qualifying retirement for this adult.
-def adultRetireeContinuedSnis (raw : Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
-  | .ok (.arr as) =>
-    match as[i]? with
-    | some aj =>
-      match aj.getObjVal? "uyRetireeContinuedSnis" with
-      | .ok (.bool true) => true
-      | _ => false
-    | none => false
-  | _ => false
+-- de haberes jubilatorios por los cuales se jubila, determinados en los artículos 61 y 66
+-- de la presente ley, según corresponda a la estructura de su núcleo familiar."
+-- Official https://www.impo.com.uy/bases/leyes/18211-2007/62,
+-- SHA-256 e2904925f86fc0c7771ea2ae3d143db34857d44949e024fbd1116e7e50f1a304.
+-- Ley 18.731 art. 1 literal E and art. 2 (in force 2025 and 2026; since 1 July 2016):
+-- "A partir del 1° de julio de 2016, se incorporarán los jubilados y pensionistas que no
+-- hayan quedado comprendidos en los literales anteriores" and "Los cónyuges o concubinos a
+-- cargo de los jubilados y pensionistas amparados por el Seguro Nacional de Salud a que
+-- refiere el artículo 1° de la presente ley, se incorporarán a dicho seguro a partir del
+-- 1° de julio de 2016", excepting Ley 18.211 art. 63, Ley 16.713 art. 187, Armed Forces and
+-- Police regimes. Official https://www.impo.com.uy/bases/leyes/18731-2011/1
+-- (SHA-256 eaa382f847a7a409f8ba1220f3f9dcab4d4a4e109ee9d8fbe2d1851976e548e0) and /2
+-- (SHA-256 f6957fa458abb96ddb1cf1acb0e6a0ebe92b5325753073f12bc3fa7cda0f8453).
+-- Default is true when pension > 0; explicit adults[i].uyRetireeContinuedSnis = false
+-- marks an excluded pension regime.
+def adultRetireeContinuedSnis (raw : Json) (a : Adult) (i : Nat) : Bool :=
+  let explicit : Option Bool :=
+    match raw.getObjVal? "adults" with
+    | .ok (.arr as) =>
+      match as[i]? with
+      | some aj =>
+        match aj.getObjVal? "uyRetireeContinuedSnis" with
+        | .ok (.bool b) => some b
+        | _ => none
+      | none => none
+    | _ => none
+  explicit.getD (a.pension > 0)
+
+-- Ley 18.211 arts. 61 (A 6%, B 4,5%, C 3% around 2,5 BPC/month = 30 BPC/year), 62 and 66
+-- (+2% for dependent spouse/partner), in force 2025 and 2026.
+def retireeFonasaRateFor (yrBpc annualPension : Int) (hasMinorChildren depSpouse : Bool) : Int :=
+  (if annualPension ≤ 30 * yrBpc then fonasaLow
+   else if hasMinorChildren then fonasaChildren else fonasaNoChildren) +
+  (if depSpouse then fonasaSpouse else 0)
+
+def retireeFonasaFor (yrBpc annualPension : Int) (hasMinorChildren depSpouse : Bool) : Int :=
+  let pension := pos annualPension
+  if pension > 0 then
+    divR .halfUp (pension * retireeFonasaRateFor yrBpc pension hasMinorChildren depSpouse) BP
+  else 0
 
 -- Ley 18.211 art. 70: "aplicando la tasa que corresponda al 70% (setenta por ciento)
 -- de los ingresos mensuales gravados"; Decreto 221/011 art. 22(a) repeats the 70%
@@ -450,7 +477,7 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
           kids hasMinorChildren depSpouse then
       serviceHealthWithMinimumForFamily c.year yrBpc a.selfEmployment hasMinorChildren depSpouse
     else if n == 1 && !c.married && kids == 0 && a.wages == 0 &&
-        (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw idx)) &&
+        (a.pension == 0 || (a.pension > 0 && adultRetireeContinuedSnis c.raw a idx)) &&
         adultIrpfServicesNoFonasaRefund c.raw idx then
       independentFonasaFor yrBpc a.selfEmployment
     else 0
@@ -464,18 +491,17 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
     let healthChildrenEligible := healthChildrenEligibleFor idx
     personFor yrBpc yrJanuaryCap yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
       (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0) monthlyAdvance healthChildrenEligible
-  -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
-  -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
-  -- for a person without dependent children. The annual pension represents twelve equal
-  -- monthly payments here. Other family structures require their own coverage facts.
+  -- Ley 18.211 arts. 61 (3% / 4,5% / 6% around 2,5 BPC monthly), 62 and 66 (+2% dependent
+  -- spouse), and Ley 18.731 arts. 1-2 (in force 2025 and 2026). The annual pension represents
+  -- twelve equal monthly payments; adults[i].uyRetireeContinuedSnis = false opts out for
+  -- excluded regimes (Ley 18.211 art. 63, Ley 16.713 art. 187, Armed Forces, Police).
   let retireeFonasa :=
-    if n == 1 && !c.married && kids == 0 then
-      sumInts (c.adults.zipIdx.map fun (a, i) =>
-        let pension := pos a.pension
-        if adultRetireeContinuedSnis c.raw i && pension > 0 then
-          let rate := if pension ≤ 30 * yrBpc then fonasaLow else fonasaNoChildren
-          divR .halfUp (pension * rate) BP else 0)
-    else 0
+    sumInts (c.adults.zipIdx.map fun (a, idx) =>
+      if adultRetireeContinuedSnis c.raw a idx && a.pension > 0 then
+        let depSpouse := depSpouseFor idx
+        let hasMinorChildren := kids > 0 && healthChildrenEligibleFor idx
+        retireeFonasaFor yrBpc a.pension hasMinorChildren depSpouse
+      else 0)
   -- Art. 41: restrict this estimate to one beneficiary and the entered employment.
   -- Full-year coverage and regular equal monthly pay follow the payroll profile.
   let singleEmployeeSettlement := n == 1 && !c.married && c.children.isEmpty && !anyBonus &&
@@ -518,8 +544,8 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
      else
       ["nucleo familiar elections (art. 48 B/C) not modelled; child deduction shared equally between two parents (Decreto 148/007 art. 57 default)"]) ++
     (if c.adults.any (·.pension != 0) then ["pensions: taxed by the IASS (Ley 18.314), not by the IRPF: not modelled in 1.x line"] else []) ++
-    (if c.adults.any (·.pension != 0) && retireeFonasa == 0 then
-      ["retiree FONASA: Ley 18.211 arts. 61-62 requires prior SNIS coverage and family facts; modelled only for one unmarried adult without dependent children when adults[i].uyRetireeContinuedSnis is true, with pension in twelve equal monthly payments"]
+    (if c.adults.any (·.pension != 0) then
+      ["retiree FONASA: Ley 18.211 arts. 61, 62, 66 and Ley 18.731 arts. 1-2 applied assuming twelve equal monthly pension payments and SNIS coverage (set adults[i].uyRetireeContinuedSnis = false for excluded regimes)"]
      else []) ++
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
@@ -613,5 +639,18 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard serviceHealthWithMinimumForFamily 2026 bpc26 191885 false true == 60980
 #guard serviceHealthWithMinimumForFamily 2026 bpc26 1479600 false true == 67322
 #guard serviceHealthWithMinimumForFamily 2025 bpc 1479600 true false == 62143
+
+-- Guards for Ley 18.211 arts. 61, 62, 66 & Ley 18.731 arts. 1-2 retiree FONASA (2025 and 2026)
+#guard retireeFonasaFor bpc 123553 false false == 3707
+#guard retireeFonasaFor bpc26 123553 false false == 3707
+#guard retireeFonasaFor bpc 197280 false false == 5918
+#guard retireeFonasaFor bpc 197281 false false == 8878
+#guard retireeFonasaFor bpc 197281 true false == 11837
+#guard retireeFonasaFor bpc 197281 false true == 12823
+#guard retireeFonasaFor bpc26 205920 false false == 6178
+#guard retireeFonasaFor bpc26 205921 false false == 9266
+#guard retireeFonasaFor bpc26 205921 true false == 12355
+#guard retireeFonasaFor bpc26 205921 false true == 13385
+#guard retireeFonasaFor bpc26 123553 false true == 6178
 
 end UyTax
