@@ -193,10 +193,40 @@ def r_f8be7ed9 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Nevada statewide sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 685)
        (level := .state) (statute := s!"NRS 372 / NRS 374: 6.85% statewide base rate; {g.year}")]
 
+-- snippet 5c7d9dc4
+-- USC-WV-5c7d9dc4 | W. Va. Code § 16A-9-1
+def r_5c7d9dc4 (g : CanonGlobal) : List Charge :=
+  match input g "wvCannabisDispensary" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"West Virginia cannabis dispensary tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 1000)
+       (level := .state) (statute := s!"W. Va. Code § 16A-9-1: 10% medical cannabis gross receipts; {g.year}")]
+
+-- snippet d2e96998
+-- USC-WV-d2e96998 | W. Va. Code § 8-1-5a
+def r_d2e96998 (g : CanonGlobal) : List Charge :=
+  match input g "wvMunicipalSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"West Virginia municipal sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 100)
+       (level := .local) (statute := s!"W. Va. Code § 8-1-5a: 1% municipal sales and use tax; {g.year}")]
+
+-- snippet ec71404c
+-- USC-WV-ec71404c | W. Va. Code § 11-10-18
+def r_ec71404c (g : CanonGlobal) : List Charge :=
+  match input g "wvCorpLateFiling" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"West Virginia corporate late filing addition to tax" (pos (intField o "taxDue")) id (fun x => bpOf x (min (pos (intField o "monthsLate") * 500) 2500))
+       (level := .state) (statute := s!"W. Va. Code § 11-10-18: 5% per month, max 25%; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb8g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_2d84ac9b g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_604ec918 g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_db97f622 g ++ r_f624b9ea g ++ r_f8be7ed9 g }
+    run := fun _ g _ => r_2d84ac9b g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_604ec918 g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_db97f622 g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_5c7d9dc4 g ++ r_d2e96998 g ++ r_ec71404c g }
 
 def families : List Family := [family]
 

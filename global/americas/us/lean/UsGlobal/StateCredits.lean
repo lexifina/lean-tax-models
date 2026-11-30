@@ -20,6 +20,7 @@ namespace UsGlobal.StateCredits
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def hr (g : CanonGlobal) : Json := g.household.raw
+def has (h : Json) (k : String) : Bool := (h.getObjVal? k).toOption.isSome
 def yearOk (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 /-- § 58.1-332 A limit: min(tax paid, tax × other-state income / Virginia taxable income), at most the tax. -/
@@ -34,12 +35,20 @@ def vaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   match prev.find? (fun c => c.tax == "Virginia income tax") with
   | none => []
   | some c =>
-    let paid := pos (intField h "otherStateTaxPaid")
-    let inc := pos (intField h "otherStateIncome")
+    -- § 58.1-332 C 2: pass-through entity tax paid under a law of another state substantially similar to
+    -- § 58.1-390.3 is deemed paid by the owners in proportion to ownership (input: the owner's share).
+    let ptet := if boolField h "otherStatePtetNotSimilar" then 0 else pos (intField h "otherStatePtetPaid")
+    let paid := pos (intField h "otherStateTaxPaid") + ptet
+    let inc := pos (intField h "otherStateIncome") + (if has h "otherStateIncome" then 0 else pos (intField h "otherStateSourceIncome"))
     let cr := vaCredit paid inc (pos c.due) c.relieved
-    if cr == 0 then [] else
+    -- § 58.1-390.3 E: owner's pro rata share of the Virginia entity tax, credited and refundable (§ 58.1-499)
+    let own := pos (intField h "vaPtetCreditShare")
+    (if cr == 0 then [] else
     [flatCharge .pit "Virginia credit for income tax paid to another state" (0 - cr) (level := .state) (base := inc)
-      (statute := s!"Va. Code § 58.1-332 A (min of tax paid {paid} and Virginia tax {c.due} × {inc} / Virginia taxable income {c.relieved}); {g.year}")]
+      (statute := s!"Va. Code § 58.1-332 A, C 2 (min of tax paid {paid}, of which pass-through entity tax {ptet}, and Virginia tax {c.due} × {inc} / Virginia taxable income {c.relieved}); {g.year}")]) ++
+    (if own == 0 then [] else
+    [flatCharge .pit "Virginia pass-through entity tax owner credit" (0 - own) (level := .state) (base := own)
+      (statute := s!"Va. Code § 58.1-390.3 E (owner's pro rata share {own} of the 5.75 % entity tax; excess over the § 58.1-320 tax refundable under § 58.1-499); {g.year}")])
 
 def family : Family :=
   { name := "1310 US rules between states (Virginia § 58.1-332 credit)",

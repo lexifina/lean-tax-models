@@ -229,10 +229,22 @@ def r_ebc1ea48 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"New Mexico gasoline excise tax" (pos (intField o "gallons")) id (fun x => x * 17 / 100)
        (level := .state) (statute := s!"NMSA 1978 § 7-13-3(B): $0.17 per gallon; {g.year}")]
 
+-- snippet 6d4512b8
+-- USC-NM-6d4512b8 | NMSA 1978 § 7-14A-3(A); § 7-14A-3.1(A)
+def r_6d4512b8 (g : CanonGlobal) : List Charge :=
+  match input g "nmLeasedVehicle" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let receipts := pos (intField o "leaseReceipts")
+    let days := pos (intField o "leaseDays")
+    [charge .excise s!"New Mexico leased vehicle gross receipts tax and surcharge" receipts id (fun x => bpOf x 500 + days * 2)
+       (level := .state) (statute := s!"NMSA 1978 §§ 7-14A-3(A) (5%), 7-14A-3.1(A) ($2/day); {g.year}")]
+
 def family : Family :=
   { name := "1200 usb9g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_1cad1e64 g ++ r_25924b60 g ++ r_30b435f8 g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_ebc1ea48 g }
+    run := fun _ g _ => r_1cad1e64 g ++ r_25924b60 g ++ r_30b435f8 g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_ebc1ea48 g ++ r_6d4512b8 g }
 
 def families : List Family := [family]
 

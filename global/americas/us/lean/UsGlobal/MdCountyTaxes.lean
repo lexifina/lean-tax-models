@@ -100,8 +100,10 @@ def countyCharges (g : CanonGlobal) : List Charge :=
       if (boolField h "partYear" || !resident) && agi > 0 then divR .down (x * pos (intField h "mdAgi" agi)) agi else x
     let pov := if boolField h "mdPovertyEligible" then min (tax - eicCr) (fracNr (mulR earned r)) else 0
     -- § 10-703(d),(e): county part = credit at state + county rates less credit at the state rate only
-    let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax")
-    let x := min ti (pos (intField h "otherStateIncome"))
+    -- § 10-703(d)(2): a member's pro rata share of pass-through entity tax paid to another state
+    -- (`otherStatePteTax`, alias `otherStatePtetPaid`)
+    let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid")
+    let x := min ti (if has h "otherStateIncome" then pos (intField h "otherStateIncome") else pos (intField h "otherStateSourceIncome"))
     let oth :=
       if !resident || paid == 0 || x == 0 || !(single g || has h "mdTaxableIncome") then 0 else
       let st : Int → Int := fun b => mdStateRate.tax {} b
