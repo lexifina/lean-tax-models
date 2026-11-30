@@ -96,7 +96,9 @@ def countyCharges (g : CanonGlobal) : List Charge :=
     let eicRef := if resident && boolField h "mdCountyRefundableEic" then pos (divR .down (eic * 5 * r) 10000 - tax) else 0
     -- § 10-709(d)
     let earned := g.household.gross
-    let pov := if boolField h "mdPovertyEligible" then min (tax - eicCr) (frac (mulR earned r)) else 0
+    let fracNr : Int → Int := fun x =>
+      if (boolField h "partYear" || !resident) && agi > 0 then divR .down (x * pos (intField h "mdAgi" agi)) agi else x
+    let pov := if boolField h "mdPovertyEligible" then min (tax - eicCr) (fracNr (mulR earned r)) else 0
     -- § 10-703(d),(e): county part = credit at state + county rates less credit at the state rate only
     let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax")
     let x := min ti (pos (intField h "otherStateIncome"))

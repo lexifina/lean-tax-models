@@ -30,14 +30,68 @@ def input (g : CanonGlobal) (k : String) : Option Json :=
     let c := g.raw.getObjValD "company"
     if has c k then some (c.getObjValD k) else none
 
-/-! ## Rules: add one `def <x>Charges (g : CanonGlobal) : List Charge` per tax (pattern: UsGlobal/TennesseeTaxes.lean
-lines 114-290), then list them in `family` below and uncomment it, and set `families := [family]`. -/
+/-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb3g/ -/
 
--- def family : Family :=
---   { name := "1200 <state> <taxes> (stated amounts)",
---     covers := [.salesTax],
---     run := fun _ g _ => myCharges g }
+-- snippet 9ee483fa
+-- USC-TN-9ee483fa | Tenn. Code Ann. § 67-4-409(a)(6)
+def r_9ee483fa (g : CanonGlobal) : List Charge :=
+  match input g "tnQuitclaimTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Tennessee quitclaim deed transfer tax" (pos (intField o "actualConsideration")) id
+       (fun x => x * 37 / 10000)
+       (level := .state) (statute := s!"Tenn. Code Ann. § 67-4-409(a)(6); {g.year}")]
 
-def families : List Family := []
+-- snippet aefba536
+-- USC-TN-aefba536 | Tenn. Code Ann. § 55-4-116(a)(1)(A)-(B)
+def r_aefba536 (g : CanonGlobal) : List Charge :=
+  match input g "tnEvSupplementalFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"Tennessee electric vehicle supplemental fee" (pos (intField o "vehicles")) id
+       (fun n => n * (if g.year == 2025 then 200 else 274))
+       (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-116(a)(1)(A)-(B); {g.year}")]
+
+-- snippet b07012a9
+-- USC-TN-b07012a9 | Tenn. Code Ann. § 67-7-203
+def r_b07012a9 (g : CanonGlobal) : List Charge :=
+  match input g "tnMineralSeverance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Tennessee county mineral severance tax" (pos (intField o "tons")) id
+       (fun x => x * min (pos (intField o "centsPerTon")) 15 / 100)
+       (level := .local) (statute := s!"Tenn. Code Ann. § 67-7-203; {g.year}")]
+
+-- snippet d99885dc
+-- USC-TN-d99885dc | Tenn. Code Ann. §§ 55-4-111(a)(1), 55-4-103
+def r_d99885dc (g : CanonGlobal) : List Charge :=
+  match input g "tnPassengerVehicleReg" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"Tennessee passenger vehicle registration fee" (pos (intField o "vehicles")) id
+       (fun n => n * 2650 / 100)
+       (level := .state) (statute := s!"Tenn. Code Ann. §§ 55-4-111(a)(1), 55-4-103; {g.year}")]
+
+-- snippet e020b50a
+-- USC-TN-e020b50a | Tenn. Code Ann. § 55-4-111(a)(1) Class (A)
+def r_e020b50a (g : CanonGlobal) : List Charge :=
+  match input g "tnMotorcycleReg" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"Tennessee motorcycle registration fee" (pos (intField o "vehicles")) id
+       (fun n => n * 1675 / 100)
+       (level := .state) (statute := s!"Tenn. Code Ann. § 55-4-111(a)(1) Class (A); {g.year}")]
+
+def family : Family :=
+  { name := "1200 usb3g rules (stated amounts)",
+    covers := [],
+    run := fun _ g _ => r_9ee483fa g ++ r_aefba536 g ++ r_b07012a9 g ++ r_d99885dc g ++ r_e020b50a g }
+
+def families : List Family := [family]
 
 end UsGlobal.Usb3gTaxes
