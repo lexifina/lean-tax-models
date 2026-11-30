@@ -77,7 +77,7 @@ def numAfter (ev word : String) : Nat :=
   | _ => 0
 
 def landIdx (g : CanonGlobal) : List Nat :=
-  (List.range g.assets.length).filter fun i => (g.assets.getD i default).kind.isRealEstate
+  (List.range g.assets.length).filter fun i => let k := (g.assets.getD i default).kind; k == .land || k == .realEstate
 
 /-- A NSW charge that the item's State does not owe. -/
 def outOfNsw (g : CanonGlobal) (c : Charge) : Bool :=
@@ -256,11 +256,44 @@ def ownVehicleDuty (g : CanonGlobal) (out : List Charge) : List Charge :=
       flatCharge .useOfGoods s!"Motor vehicle registration duty ({s})" d (event := c.event) (level := .state)
         (statute := st) (base := pos (intField (assetJ g n) "value"))
 
+/-! ## Land tax on land in VIC and TAS (real estate and land other than the home, as the NSW rule takes it)
+
+* VIC Land Tax Act 2005 (authorised version 086, 2026) Sch. 1 Part 1 cl. 1.6, Table 1.6 (each year 2024-2033): nil below
+  $50,000; $500 to $100,000; $975 to $300,000; $1,350 + 0.3 % above $300,000; $2,250 + 0.6 % above $600,000; $4,650 +
+  0.9 % above $1,000,000; $11,850 + 1.65 % above $1,800,000; $31,650 + 2.65 % above $3,000,000 (general rates; trusts,
+  absentee owners and the vacant residential land tax not modelled).
+* TAS Land Tax Rating Act 2000 Sch. 1 (as amended by No. 5 of 2024, from 1 July 2024): nil below $125,000; $50 + 0.45 %
+  above $125,000; $1,737.50 + 1.5 % above $500,000.
+The value is the asset's statutory value (`assessed`, the land or site value, else the market value). Other States:
+not modelled (SA thresholds are set by Gazette notice; QLD, WA, ACT not read). -/
+
+def vicLandTax (v : Int) : Int :=
+  if v < 50000 then 0 else if v < 100000 then 500 else if v < 300000 then 975
+  else if v < 600000 then 1350 + (v - 300000) * 30 / 10000
+  else if v < 1000000 then 2250 + (v - 600000) * 60 / 10000
+  else if v < 1800000 then 4650 + (v - 1000000) * 90 / 10000
+  else if v < 3000000 then 11850 + (v - 1800000) * 165 / 10000
+  else 31650 + (v - 3000000) * 265 / 10000
+
+def tasLandTax (v : Int) : Int :=
+  if v < 125000 then 0 else if v < 500000 then 50 + (v - 125000) * 45 / 10000
+  else (173750 + (v - 500000) * 15 / 10) / 100
+
+def ownLandTax (g : CanonGlobal) : List Charge :=
+  let valueIn := fun (s : String) => isum (((landIdx g).filter (fun i => assetState g i == s)).map
+    (fun i => (g.assets.getD i default).statutoryValue))
+  let vic := valueIn "VIC"
+  let tas := valueIn "TAS"
+  (if vic > 0 then [flatCharge .propertyRecurrent "Land tax (VIC)" (vicLandTax vic) (level := .state) (base := vic)
+      (statute := "Land Tax Act 2005 (Vic) s. 35, Sch. 1 Part 1 cl. 1.6 Table 1.6 (2024-2033 general rates)")] else [])
+  ++ (if tas > 0 then [flatCharge .propertyRecurrent "Land tax (TAS)" (tasLandTax tas) (level := .state) (base := tas)
+      (statute := "Land Tax Rating Act 2000 (Tas) s. 6, Sch. 1 (from 1 July 2024)")] else [])
+
 def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
-  ++ ownDuty g ++ ownVehicleDuty g out
+  ++ ownDuty g ++ ownVehicleDuty g out ++ ownLandTax g
 
 def family : Family :=
   { name := "4100/4400/5200/3000 State other than NSW (opusB)", covers := [], run := charges }
@@ -276,7 +309,7 @@ def unsupported (g : CanonGlobal) : List String :=
     else if p.nonResident then some s!"purchase {i + 1} ({s}): foreign-purchaser additional duty of {s} not modelled"
     else none
   let land := if (landIdx g).any (fun i => other (assetState g i)) then
-    ["land tax: land in a State other than NSW: that State's land tax not modelled; NSW land tax removed"] else []
+    ["land tax: land outside NSW: VIC (Table 1.6) and TAS (Sch. 1) general rates computed on the assets' statutory value (give `assessed` = site/land value); other States not modelled; NSW land tax removed (also for any NSW land held together with land elsewhere)"] else []
   let veh := if (List.range g.assets.length).any (fun i => (g.assets.getD i default).kind == .vehicle && other (assetState g i)) then
     ["vehicle registration duty outside NSW: computed for TAS (s. 197) and QLD (s. 383, Sch. 4C; needs cylinders unless electric or hybrid) where the model charged a registration; other States not modelled; NSW duty removed"] else []
   let pay := if g.entity == .company && other (companyState g) then
@@ -313,6 +346,10 @@ private def car (v : Nat) (extra : String := "") : Json :=
   | .ok j => j | .error _ => Json.null
 #guard (vehicleDuty "TAS" (car 500)).map (·.1) == some 20 && (vehicleDuty "TAS" (car 30000)).map (·.1) == some 900
 #guard (vehicleDuty "TAS" (car 38000)).map (·.1) == some 1380 && (vehicleDuty "TAS" (car 50000)).map (·.1) == some 2000
+-- VIC land: $250,000 -> 975; $800,000 -> 2,250 + 1,200 = 3,450; $2,000,000 -> 11,850 + 3,300 = 15,150
+#guard vicLandTax 250000 == 975 && vicLandTax 800000 == 3450 && vicLandTax 2000000 == 15150 && vicLandTax 40000 == 0
+-- TAS land: $300,000 -> 50 + 787.50 = 837; $600,000 -> 1,737.50 + 1,500 = 3,237
+#guard tasLandTax 300000 == 837 && tasLandTax 600000 == 3237 && tasLandTax 100000 == 0
 -- QLD: $30,000, 4 cylinders: 900; $120,000, 6 cylinders: (3.50 + 2) x 1,200 = 6,600; electric $50,000: 1,000; no cylinders: none
 #guard (vehicleDuty "QLD" (car 30000 ",\"cylinders\":4")).map (·.1) == some 900
 #guard (vehicleDuty "QLD" (car 120000 ",\"cylinders\":6")).map (·.1) == some 6600
