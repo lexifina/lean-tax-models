@@ -308,6 +308,7 @@ def ncCharges (g : CanonGlobal) : List Charge :=
 def ncNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "NC" then [] else
+  partYearNoteFor h "North Carolina" "ncSourceIncome" ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: North Carolina income tax is read only for 2025 and 2026"] else
   (if nonresidentAny h && !anyKey h ["ncSourceIncome", "ncSourceWages"] then
     ["1100 incomplete: North Carolina nonresident with no ncSourceIncome / ncSourceWages: wages and self-employment income read as NC-source (105-153.4 (b))"] else []) ++

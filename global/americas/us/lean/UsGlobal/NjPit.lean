@@ -178,6 +178,24 @@ def charges (g : CanonGlobal) : List Charge :=
   let ctcPer : Int := if ti ≤ 30000 then 1000 else if ti ≤ 40000 then 800 else if ti ≤ 50000 then 600
     else if ti ≤ 60000 then 400 else if ti ≤ 80000 then 200 else 0
   let njCtc : Int := if mfs || y < 2025 then 0 else nYoung * ctcPer
+  -- NJ-1040NR instructions 2025 (nj.gov/treasury/taxation/pdf/current/1040nri.pdf, sha256 53c2f31419964229), nonresident:
+  -- column A "income from everywhere", column B "income from New Jersey sources"; line 41 "Divide the amount on line 29,
+  -- column B by the amount on line 29, column A. Carry your result to four decimal places"; line 42 "Multiply the amount
+  -- on line 40 by the income percentage". Lines 30-38 carry no property tax deduction; lines 43-45 (sheltered workshop,
+  -- Gold Star counseling, organ donor employer) are the only credits, not modelled. Filing threshold on line 29, column A.
+  -- Keys `njSourceIncome` / `njSourceWages`; absent: wages and self-employment income are read as New Jersey source.
+  -- 2026: carried from the 2025 form. Part-year residents not modelled.
+  let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  let resident : Bool := boolField h "njResident" (boolField h "resident" true) && !boolField h "nonresident"
+    && (a0.getObjValD "resident") != Json.bool false && (a0.getObjValD "taxResident") != Json.bool false
+  let srcDefault : Int := isum (hh.adults.map (fun a => a.wages + a.selfEmployment))
+  let src : Int := pos (intField h "njSourceIncome" (intField h "njSourceWages" srcDefault))
+  let pct : Int := if gross ≤ 0 then 0 else divR .halfUp (src * 10000) gross
+  let nrTax : Int := if exempt then 0 else divR .down (njTax joint tiNoPt * pct) 10000
+  if !resident then
+  [charge .pit "New Jersey gross income tax (nonresident)" gross (fun _ => tiNoPt) (fun _ => nrTax) (level := .state)
+    (statute := "NJ-1040NR instructions 2025 lines 39-42 (statute text of 54A:5-8 not held) (tax on taxable income from everywhere times the income percentage, New Jersey-source gross income over gross income, four decimals); 54A:2-1 rates; 54A:2-4 threshold on income from everywhere; resident credits not allowed; not modelled: part-year residents, lines 43-45 credits")]
+  else
   [charge .pit "New Jersey gross income tax" gross (fun _ => ti) (fun _ => tax)
     (credit := min tax osCr + ptCredit + careCr + njEitc + njCtc) (refundable := true) (level := .state)
     (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only), 54A:3-10 to 3-12 (college deductions), 54A:3-1 (b) college-student exemption. NJEITC 40 % of federal EIC (NJ-1040 line 58), child tax credit by taxable income to $80,000 (line 65); NJEITC $260 for filers without a qualifying child who fail only the federal age test; not modelled: separated married filing separately, other exemptions added after the 2021 text")]

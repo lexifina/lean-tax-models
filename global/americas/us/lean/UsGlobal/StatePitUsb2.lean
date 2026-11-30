@@ -105,6 +105,18 @@ def nonresidentAny (h : Json) : Bool :=
   (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
     || (a.getObjValD "resident") == Json.bool false || (a.getObjValD "taxResident") == Json.bool false
 
+/-- A part-year line: an adult carries `arrivalDate` or `departureDate` (a change of residence in the year) and
+the line is not read as nonresident. -/
+def partYearAny (h : Json) : Bool :=
+  !nonresidentAny h && (arr (h.getObjValD "adults")).any (fun a =>
+    (a.getObjVal? "arrivalDate").toOption.isSome || (a.getObjVal? "departureDate").toOption.isSome)
+
+/-- Incomplete note for a part-year line where the state's part-year allocation is not modelled. -/
+def partYearNoteFor (h : Json) (state : String) (keys : String) : List String :=
+  if partYearAny h then
+    [s!"1100 incomplete: {state} part-year resident (arrivalDate / departureDate): the part-year allocation (income while resident plus {state}-source income while nonresident) is not modelled; the tax is computed as for a full-year resident on all the income ({keys} not read for a part-year line)"]
+  else []
+
 /-- Whether the line carries any of the given source keys. -/
 def anyKey (h : Json) (ks : List String) : Bool := ks.any (fun k => (h.getObjVal? k).toOption.isSome)
 
@@ -211,6 +223,7 @@ def ilCharges (g : CanonGlobal) : List Charge :=
 def ilNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "IL" then [] else
+  partYearNoteFor h "Illinois" "ilSourceIncome" ++
   (if nonresidentAny h && !anyKey h ["ilSourceIncome", "ilSourceWages"] then
     ["1100 incomplete: Illinois nonresident with no ilSourceIncome / ilSourceWages: wages and self-employment income read as allocable to Illinois (35 ILCS 5/302, 304 not checked against the place of work)"] else []) ++
   (if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Illinois income tax is read only for 2025 and 2026"] else []) ++

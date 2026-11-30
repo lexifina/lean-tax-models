@@ -2,6 +2,7 @@ import ChGlobal.Model
 import ChGlobal.Y2026.Corporate
 import ChGlobal.Y2026.Wealth
 import ChGlobal.Y2026.PitLine
+import ChGlobal.Y2026.Cantons
 
 /-!
 # Switzerland: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -61,10 +62,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "DBG Art. 36 (1) 2026 limits (AS 2025 579, A; bases derived by the table rule); StG ZH § 35 tariffs 2026, § 34 Kinderabzug 9 400, § 31 (2) 6 200, Steuerfuss Kanton 95 % (VO kalte Progression ab 1.1.2026); 1.x copy ChGlobal/Y2026/Pit (fed2026); DBG Art. 36 (2) married tariff 2026 (switzerland-law 642.11/art-036.md HEAD, A), Elternabzug 263 unchanged; City of Zürich Steuerfuss 119% for2026 (GR2025/391, council decision 11December2025, Ziffer3); BVG2026 monetary limits confirmed (BVG Arts.7-9; AHV/IV-BSV-SECO January2026); contribution allocation and eligibility not verified, so B",
     families := familyYear,
+    extra := [ChGlobal.Y2026.Cantons.family],
     absent := [{ oecd := .transactions, why := "StG ZH Nachtrag 132 (current; Stand 1.4.2026) read: § 1 state taxes are income and wealth, profit and capital, and withholding taxes" }] ++ [{ oecd := .propertyRecurrent, why := "4100: no recurrent property tax in the canton and city of Zürich in 2026: StG ZH Nachtrag 132 (Stand 1.4.2026) § 1, § 205 unchanged" }],
     notes := ["Switzerland 2026: kernel 2.10.0 dated model; family statuses in ChGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => ChGlobal.K3Records17.notes26 g ++ ChGlobal.Consumption.unsupported args g ++ ChGlobal.Capital.unsupported args g ++ ChGlobal.Corporate.unsupported args g ++ ChGlobal.Social.unsupported args g ++ ChGlobal.Y2026.Wealth.unsupported g ++ (if g.household.adults.any (·.selfEmployment > 0) then ["Self-employment2026AHV/IV/EO:leaflet2.02rates/minimumread; ordinaryfull-yearage18..63/zeroequityprofile retained. Originalincome/addback/CHF100rounding carried forward,2026unverified; age64+/partialperiods/FAK/administrationfees notpriced."] else []) }
+    unsupported := fun args g => ChGlobal.K3Records17.notes26 g ++ ChGlobal.Consumption.unsupported args g ++ ChGlobal.Capital.unsupported args g ++ ChGlobal.Corporate.unsupported args g ++ ChGlobal.Social.unsupported args g ++ ChGlobal.Y2026.Wealth.unsupported g ++ (if g.household.adults.any (·.selfEmployment > 0) then ["Self-employment2026AHV/IV/EO:leaflet2.02rates/minimumread; ordinaryfull-yearage18..63/zeroequityprofile retained. Originalincome/addback/CHF100rounding carried forward,2026unverified; age64+/partialperiods/FAK/administrationfees notpriced."] else []) ++ ChGlobal.Y2026.Cantons.unsupported g }
 
 def model : GlobalModel := ChGlobal.Cover.wrapModel 2026 (ChGlobal.model0.forYear plan)
 
