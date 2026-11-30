@@ -867,7 +867,11 @@ def stateRate (st : String) : Int :=
 def salesExempt (p : Json) (st : String) : Bool :=
   let ex := strField p "exemption"
   if ex == "dataCenter" then
-    (st == "VA" && intField p "investment" ≥ 150000000 && intField p "newJobs" ≥ 50)
+    -- Va.Code58.1-609.3(18)(a), in force 2026 (through June 30,2035): "at least $150 million" and "at least 50 new jobs";
+    -- "reduced to 10 new jobs if the data center is located in a distressed locality" and "$150 million ... reduced to $70 million".
+    -- Input flags: exemption=dataCenter asserts computer equipment/enabling software, MOU with VEDP, 1.5x wage; distressedLocality per (18)(b).
+    (st == "VA" && (if boolField p "distressedLocality" then intField p "investment" ≥ 70000000 && intField p "newJobs" ≥ 10
+                    else intField p "investment" ≥ 150000000 && intField p "newJobs" ≥ 50))
     || (st == "TX" && intField p "investment" ≥ 200000000 && intField p "newJobs" ≥ 20)
     || (st == "GA" && intField p "investment" ≥ 100000000)
   else if ex == "agriculture" then boolField p "registered" true

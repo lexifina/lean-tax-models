@@ -36,6 +36,40 @@ def salaryTaxWithPen (w pen : Int) : Int :=
 
 def salaryTax (w : Int) : Int := salaryTaxWithPen w 0
 
+/-! ## Y2026 (opusA2, 30 Nov 2026): новонастањени обвезник, ЗПДГ чл. 15в and Закон о доприносима чл. 15а
+
+ЗПДГ чл. 15в ст. 1 (Сл. гласник РС 138/2022, in force 1.1.2026; global-law serbia zakon/2001/24-1 clan-015-03): the salary
+tax base of a newly settled taxpayer employed indefinitely by a qualified employer "чини основица из члана 15а став 2.
+овог закона умањена за 70%"; ст. 4: 1) not predominantly in Serbia in the 24 months before the contract, or 2) under 40
+and abroad for study in the 12 months before; ст. 5: the job conditions are met for 1) when the monthly wage "већа од
+439.692 динара", ст. 6: for 2) "већа од 293.128 динара"; ст. 8: five years from the contract. Закон о доприносима чл. 15а
+ст. 1: the contribution base (employees and employers) "је зарада умањена за 70%" (minimum and maximum bases as for any
+wage). Input (adult): `rs_newlySettled` (the conditions of ст. 1-4, 7-9 met), `rs_newlySettledCategory` 1 | 2 (ст. 4,
+default 1); the ст. 5 / ст. 6 wage test is applied to each of the twelve months. -/
+def adultRaw (c : Canon) (i : Nat) : Lean.Json := (arrField c.raw "adults").toList.getD i Lean.Json.null
+
+def newlySettledJ (j : Lean.Json) (w : Int) : Bool :=
+  boolField j "rs_newlySettled" &&
+    (let thr : Int := if intField j "rs_newlySettledCategory" 1 == 2 then 293128 else 439692
+     0 < w && months.all fun m => thr < monthOf w m)
+
+def newlySettled (c : Canon) (i : Nat) (w : Int) : Bool := newlySettledJ (adultRaw c i) w
+
+/-- 30 % of an amount (the 70 % reduction), half up. -/
+def thirty (x : Int) : Int := divR .halfUp (3000 * x) BP
+
+def salaryTaxNsWithPen (w pen : Int) : Int :=
+  if w ≤ 0 then 0 else sumInts (months.map fun m =>
+    let g := monthOf w m
+    let penEx := min (pensionCapMonth m) (pos (monthOf (pos pen) m))
+    divR .halfUp (pos (thirty (pos (g - monthlyNonTaxable)) - penEx) * wageRate) BP)
+
+/-- The salary tax of adult `i` (чл. 15в when it applies). -/
+def salaryTaxFor (c : Canon) (i : Nat) (w pen : Int) : Int :=
+  if newlySettled c i w then salaryTaxNsWithPen w pen else salaryTaxWithPen w pen
+
+#guard salaryTaxNsWithPen 5300000 0 == 146676
+
 /-- Allocate household `pensionContributions` across wage-earning adults (ZPDG art. 21a(1)(2) applies only to payroll-withheld contributions from wages). -/
 def penForAdult (c : Canon) (i : Nat) : Int :=
   let p := pos c.pensionContributions
@@ -66,6 +100,12 @@ def contribMonth (floorBp? : Option Int) (g : Int) : Int :=
 def contrib (floorBp? : Option Int) (w : Int) : Int :=
   if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth floorBp? (monthOf w m))
 
+/-- Y2026 (opusA2): employee contributions of adult `i` (Закон о доприносима чл. 15а: 30 % of the wage when чл. 15в applies). -/
+def contribFor (floorBp? : Option Int) (c : Canon) (i : Nat) (w : Int) : Int :=
+  if w ≤ 0 then 0 else
+  if newlySettled c i w then sumInts (months.map fun m => contribMonth floorBp? (thirty (monthOf w m)))
+  else contrib floorBp? w
+
 def belowFloor (w : Int) : Bool :=
   0 < w && months.any (fun m => monthOf w m < minMonthlyBase)
 
@@ -93,8 +133,8 @@ def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : In
     else (if i == 0 then rentNetTotal else 0)
   let perAdult := c.adults.zipIdx.map fun (a, i) =>
     let seTax := divR .halfUp (pos a.selfEmployment * selfRate) BP
-    let salA := salaryTaxWithPen a.wages (penForAdult c i)
-    let earnedNet := pos (a.wages - salA - contrib floorBp? a.wages) + pos (pos a.selfEmployment - seTax)
+    let salA := salaryTaxFor c i a.wages (penForAdult c i)
+    let earnedNet := pos (a.wages - salA - contribFor floorBp? c i a.wages) + pos (pos a.selfEmployment - seTax)
     let otherNet := rentFor i
     (i, earnedNet, otherNet, decide (a.age < 40), annualForTax A earnedNet otherNet (decide (a.age < 40)))
   let depIdx : Nat := (perAdult.foldl (fun best row => if row.2.2.2.2 > best.2 then (row.1, row.2.2.2.2) else best) (0, 0)).1
@@ -105,8 +145,8 @@ def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : In
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let floorBp? := workingTimeBp? c
-  let sal := sumInts (c.adults.zipIdx.map fun (a, i) => salaryTaxWithPen a.wages (penForAdult c i))
-  let soc := sumInts (ws.map (contrib floorBp?))
+  let sal := sumInts (c.adults.zipIdx.map fun (a, i) => salaryTaxFor c i a.wages (penForAdult c i))
+  let soc := sumInts (c.adults.zipIdx.map fun (a, i) => contribFor floorBp? c i a.wages)
   let selfT := sumInts (c.adults.map fun a => divR .halfUp (pos a.selfEmployment * selfRate) BP)
   let capT := divR .halfUp ((pos c.interest + pos c.dividends + pos c.capitalGains) * capitalRate) BP
   let rentT := divR .halfUp (pos c.rentalIncome * (BP - rentCosts) * rentRate) (BP * BP)
