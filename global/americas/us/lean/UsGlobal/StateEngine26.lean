@@ -36,7 +36,7 @@ open UsGlobal.StatePitB3 (adultBool)
 
 structure Credit26 where
   name : String
-  kind : String                     -- per_dependent | per_person | pct_federal_eitc | flat | table
+  kind : String                     -- per_dependent | per_person | pct_federal_eitc | pct_federal_cdcc | flat | table
   amount : Int := 0
   pctBp : Int := 0
   refundable : Bool := false
@@ -59,6 +59,11 @@ structure StateParams where
   stdMfj : Int := 0
   stdHoh : Int := 0
   stdMfs : Int := 0
+  stdExtra65Single : Int := 0      -- addition per filer aged 65 or more (unmarried filer)
+  stdExtra65Mfj : Int := 0         -- addition per spouse aged 65 or more (married filers)
+  stdExtraBlindSingle : Int := 0   -- addition per blind filer (unmarried)
+  stdExtraBlindMfj : Int := 0      -- addition per blind spouse (married)
+  itemizedFederal : Bool := false  -- itemized deductions equal the federal Schedule A total
   itemizedAllowed : Bool := false
   exTaxpayer : Int := 0
   exSpouse : Int := 0
@@ -169,17 +174,21 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let cgEx := divR .halfUp (gain * p.cgPct) BP
   let stAgi := start0 + addMuni - ssEx - penEx - cgEx - usEx
   -- standard or itemized deduction
+  let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
+  let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
   let stdAmt :=
     if p.start == "federal_taxable_income" then 0
     else if p.stdRule == "federal" then f.std
     else if p.stdRule == "none" then 0
-    else if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle
-  let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" && (h.getObjVal? "itemizedDeductions").toOption.isSome
-    then pos (intField h "itemizedDeductions") else 0
+    else (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle)
+      + (if married then p.stdExtra65Mfj * n65 + p.stdExtraBlindMfj * nBlind
+         else p.stdExtra65Single * n65 + p.stdExtraBlindSingle * nBlind)
+  let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" then
+      (if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions")
+       else if p.itemizedFederal then pos f.itemized else 0)
+    else 0
   let ded := max stdAmt itemAmt
   -- exemptions
-  let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
-  let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
   let nKids : Int := kids.length
   let exRaw := p.exTaxpayer + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind
   let phStart := if filing == "mfj" then p.phStartMfj else p.phStartSingle
@@ -199,15 +208,24 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let sd := if p.stdRule == "federal" then divR .halfUp f.std 2
         else if p.stdRule == "none" || p.start == "federal_taxable_income" then 0
         else (if p.stdMfs > 0 then p.stdMfs else p.stdSingle)
+      let sdx := fun (i : Nat) (a : Adult) => if p.stdRule != "amounts" || p.start == "federal_taxable_income" then 0
+        else (if a.age ≥ 65 then p.stdExtra65Mfj else 0) + (if adultBool h i "blind" then p.stdExtraBlindMfj else 0)
       let hi0 := e0 ≥ e1
       let own := fun (a : Adult) => p.exTaxpayer + (if a.age ≥ 65 then p.exAge65 else 0)
       let x0 := if p.exCredit then 0 else own a0 + (if hi0 then p.exDependent * nKids else 0)
       let x1 := if p.exCredit then 0 else own a1 + (if hi0 then 0 else p.exDependent * nKids)
-      divR .halfUp (taxBp p "mfs" (b0 - sd - x0) + taxBp p "mfs" (b1 - sd - x1)) BP
+      divR .halfUp (taxBp p "mfs" (b0 - sd - sdx 0 a0 - x0) + taxBp p "mfs" (b1 - sd - sdx 1 a1 - x1)) BP
     else if married && p.marriage == "mfj_double_single" then
       divR .halfUp (2 * taxBp p "single" (taxable / 2)) BP
     else divR .halfUp (taxBp p filing taxable) BP
   -- credits in order: the exemption credit first
+  -- 26 U.S.C. 21 (2026 percentages, OBBBA): the federal child and dependent care credit before the 26 limit,
+  -- from the household's care expenses, for credits stated as a percentage of the federal credit
+  let kids13 := (kids.filter (fun c => c.age < 13)).length
+  let eh := (filers.head?.map (fun a => a.wages + a.selfEmployment)).getD 0
+  let es := ((filers.drop 1).head?.map (fun a => a.wages + a.selfEmployment)).getD 0
+  let fFiling : TaxCode.Individual.Filing := if married then .mfj else if filing == "hoh" then .hoh else .single
+  let fedCdcc := TaxCode.Individual.D.cdcc2026 fFiling kids13 (UsGlobal.StatePitB.hhAdultSum h "childCareExpenses") 0 eh es f.agi
   let take := fun (rem c : Int) => min (pos rem) (pos c)
   let ex0 := if p.exCredit then take gross exTot else 0
   let step := fun (acc : Int × Int) (c : Credit26) =>   -- (tax left, credit applied)
@@ -215,6 +233,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       if c.kind == "per_dependent" then c.amount * nKids
       else if c.kind == "per_person" then c.amount * filers.length
       else if c.kind == "pct_federal_eitc" then divR .halfUp (f.eitc * c.pctBp) BP
+      else if c.kind == "pct_federal_cdcc" then divR .halfUp (fedCdcc * c.pctBp) BP
       else if c.kind == "flat" then c.amount
       else if c.kind == "table" then
         match c.rows.find? (fun r => stAgi ≤ r.1) with

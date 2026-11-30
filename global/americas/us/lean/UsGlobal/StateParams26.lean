@@ -10,6 +10,38 @@ namespace UsGlobal.StateParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.StateEngine26
 
+def pCT : StateParams :=
+  { state := "CT",
+    stateName := "Connecticut",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(10000, 200), (50000, 450), (100000, 550), (200000, 600), (250000, 650), (500000, 690), (1000000000000, 699)],
+    brMfj := [(20000, 200), (100000, 450), (200000, 550), (400000, 600), (500000, 650), (1000000, 690), (1000000000000, 699)],
+    brHoh := [(16000, 200), (80000, 450), (160000, 550), (320000, 600), (400000, 650), (800000, 690), (1000000000000, 699)],
+    brMfs := [(10000, 200), (50000, 450), (100000, 550), (200000, 600), (250000, 650), (500000, 690), (1000000000000, 699)],
+    stdRule := "none",
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    exTaxpayer := 15000,
+    exSpouse := 9000,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    phStartSingle := 30000,
+    phStartMfj := 48000,
+    phPer := 1000,
+    phStep := 1000,
+    ssRule := "agi_below",
+    ssBelowSingle := 75000,
+    ssBelowMfj := 100000,
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "Connecticut Earned Income Tax Credit (CT EITC)", kind := "pct_federal_eitc", refundable := true, pctBp := 4000 }],
+    marriage := "joint",
+    cites := "Conn. Gen. Stat. §§ 12-700(a)(9), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e",
+    notModelled := ["Table A HOH ($19,000 phasing out $1,000/$1,000 over $38,000) and MFS ($12,000 phasing out $1,000/$1,000 over $24,000) personal exemptions (Conn. Gen. Stat. § 12-702; 2026 Form CT-1040ES Table A)", "Table C 2% phase-out add-back ($25-$250 Single >$56,500; $50-$500 MFJ >$100,500; $40-$400 HOH >$78,500; $25-$250 MFS >$50,250) (Conn. Gen. Stat. § 12-700(a)(9)(B); 2026 Form CT-1040ES Table C)", "Table D tax recapture (>$105,000 Single/MFS up to $3,150; >$210,000 MFJ up to $6,300; >$168,000 HOH up to $5,040) (Conn. Gen. Stat. § 12-700(a)(9)(C); 2026 Form CT-1040ES Table D)", "Table E personal tax credits (75% down to 1% of initial tax by AGI; phased out above $64,500 Single / $100,500 MFJ / $78,500 HOH / $52,500 MFS) (Conn. Gen. Stat. § 12-703; 2026 Form CT-1040ES Table E)", "Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x))", "Pension, annuity, and IRA 100% subtraction for AGI < $75,000 Single/HOH/MFS or < $100,000 MFJ, phasing out to $100,000/$150,000 (Conn. Gen. Stat. § 12-701(a)(20)(B)(xx) & (xxv); 2026 Form CT-1040ES)", "CT EITC additional $250 credit for taxpayers with at least one qualifying child (Conn. Gen. Stat. § 12-704e; Form CT-1040 Instructions)", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)"] }
+
 def pKY : StateParams :=
   { state := "KY",
     stateName := "Kentucky",
@@ -23,6 +55,7 @@ def pKY : StateParams :=
     stdHoh := 3360,
     stdMfs := 3360,
     itemizedAllowed := true,
+    itemizedFederal := false,
     exTaxpayer := 0,
     exSpouse := 0,
     exDependent := 0,
@@ -43,7 +76,7 @@ def pKY : StateParams :=
     notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Child and Dependent Care Credit: 20% of federal Form 2441 credit (KRS 141.067).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069)."] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY)]
+  [("KY", pKY), ("KY", pKY), ("CT", pCT)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
