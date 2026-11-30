@@ -88,17 +88,32 @@ structure ReturnOut where
   tax : Int
   sstAmt : Int
 
+/-- Head-loss ring-fencing, FY 2081/82 (year key 2025) and FY 2082/83 (year key 2026):
+Income Tax Act 2058 (consolidated through Finance Act 2082, IRD official PDF
+https://ird.gov.np/content/13405/income-tax-act--2058--as-amended-by/, copy
+ird_ita2058_fa2082.pdf SHA256 8a1ca760b1a0bd02de293edeb31c2ab111c9c1f151841e27164cf55081d4a7b0),
+s. 5 & s. 6 (p. 19: separate heads "(क) व्यवसाय, (ख) रोजगारी, (ग) लगानी, र (घ) आकस्मिक लाभ") and
+s. 20(1) (pp. 40–41: "२०. व्यवसाय वा लगानीबाट नोक्सानीः (१) कुनै व्यक्तिले कुनै आय वर्षमा कुनै व्यवसाय वा
+लगानीबाट भएको आय गणना गर्ने प्रयोजनको लागि देहायका नोक्सानी कट्टी गर्न पाउनेछः (क) सो व्यक्तिले अन्य कुनै
+व्यवसायबाट ब्यहोर्नु परेको सो वर्षको कुनै कट्टी हुन नपाएको नोक्सानी").
+An unrelieved business loss is deductible only in computing income from a business or investment,
+never against employment income (s. 8, "रोजगारीको आय"). Non-negative head floors (`pos`) apply to each
+head (`emp`, `bus`, `pension`); for a couple electing under s. 50, `r.bus` is combined business net
+before `pos`, allowing intra-head business offset while preventing deduction against employment. -/
 def taxReturn (r : ReturnIn) : ReturnOut :=
-  let assess := r.emp + r.bus + r.pension
+  let emp := pos r.emp
+  let bus := pos r.bus
+  let pen := pos r.pension
+  let assess := emp + bus + pen
   let ret := min r.retirement (retirementCap assess)
   let adj := pos (assess - ret)
   let don := min r.donation (donationCap adj)
-  let pd := pensionDeduction r.isCouple r.pension
+  let pd := pensionDeduction r.isCouple pen
   let ti := pos (adj - don - pd)
-  let empTI := min ti (pos (r.emp - ret))
+  let empTI := min ti (pos (emp - ret))
   let s := if r.isCouple then couple else single
   let main := s.tax roundR ti
-  let soc := sst empTI (firstBand r.isCouple) (r.ssf || (r.emp = 0 && r.pension > 0))
+  let soc := sst empTI (firstBand r.isCouple) (r.ssf || (emp = 0 && pen > 0))
   -- Para 1 (11): a resident woman earning only remuneration gets a 10 % rebate of the tax (applied to both parts).
   let reb (x : Int) : Int := if r.womanOnlyRemuneration && r.bus = 0 then x - divR .halfUp (x * 1000) BP else x
   { ti, tax := reb main + reb soc, sstAmt := reb soc }
@@ -197,5 +212,9 @@ def country : Country :=
 
 theorem sched_progressive : single.progressive = true := by decide
 abbrev sched : Schedule := single
+
+-- ITA 2058 ss. 6, 20(1): business loss does not reduce employment assessable/taxable income.
+#guard (let o := taxReturn { isCouple := false, emp := 7500000, bus := -5000000, pension := 0, retirement := 0, donation := 0, ssf := false, womanOnlyRemuneration := false }; (o.ti, o.tax, o.sstAmt) == (7500000, 2440000, 5000))
+#guard (let o := taxReturn { isCouple := false, emp := 750000, bus := -500000, pension := 0, retirement := 0, donation := 0, ssf := false, womanOnlyRemuneration := false }; (o.ti, o.tax, o.sstAmt) == (750000, 35000, 5000))
 
 end NpTax
