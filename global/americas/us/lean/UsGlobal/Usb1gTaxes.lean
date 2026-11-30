@@ -627,6 +627,16 @@ def r_f4fd18e8 (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "collectorVehicle" then 150 else if boolField o "olderPassengerAuto" then 10 else x * 6875 / 100000)
        (level := .state) (statute := s!"Minn. Stat. § 297B.02: 6.875% motor vehicle sales tax; {g.year}")]
 
+-- snippet f53730a3
+-- USC-VT-f53730a3 | 32 V.S.A. § 5832
+def r_f53730a3 (g : CanonGlobal) : List Charge :=
+  match input g "vtCorpIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Vermont corporate income tax" (pos (intField o "netIncome")) id (fun x => max (bpOf (min x 10000) 600 + bpOf (min (max (x - 10000) 0) 15000) 700 + bpOf (max (x - 25000) 0) 850) (if boolField o "smallFarm" then 75 else if !(pos (intField o "grossReceipts" - 300000000) == 0) then 100000 else if !(pos (intField o "grossReceipts" - 5000000) == 0) then 6000 else if !(pos (intField o "grossReceipts" - 1000000) == 0) then 2000 else if !(pos (intField o "grossReceipts" - 499999) == 0) then 500 else 100))
+       (level := .state) (statute := s!"32 V.S.A. § 5832; {g.year}")]
+
 -- snippet f5c0a26b
 -- USC-MN-f5c0a26b | Minn. Stat. § 297A.62 subd. 1, 1a
 def r_f5c0a26b (g : CanonGlobal) : List Charge :=
@@ -667,20 +677,117 @@ def r_fd259c27 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"North Dakota state use tax" (pos (intField o "purchasePrice")) id (fun x => bpOf x (if boolField o "manufacturedHome" then 300 else 500))
        (level := .state) (statute := s!"N.D.C.C. § 57-40.2-02.1; {g.year}")]
 
--- snippet f53730a3
--- USC-VT-f53730a3 | 32 V.S.A. § 5832
-def r_f53730a3 (g : CanonGlobal) : List Charge :=
-  match input g "vtCorpIncome" with
+-- snippet 0f08c33c
+-- USC-CT-0f08c33c | Conn. Gen. Stat. §§ 12-296, 12-330c
+def r_0f08c33c (g : CanonGlobal) : List Charge :=
+  match input g "ctTobaccoExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Vermont corporate income tax" (pos (intField o "netIncome")) id (fun x => max (bpOf (min x 10000) 600 + bpOf (min (max (x - 10000) 0) 15000) 700 + bpOf (max (x - 25000) 0) 850) (if boolField o "smallFarm" then 75 else if !(pos (intField o "grossReceipts" - 300000000) == 0) then 100000 else if !(pos (intField o "grossReceipts" - 5000000) == 0) then 6000 else if !(pos (intField o "grossReceipts" - 1000000) == 0) then 2000 else if !(pos (intField o "grossReceipts" - 499999) == 0) then 500 else 100))
-       (level := .state) (statute := s!"32 V.S.A. § 5832; {g.year}")]
+    let packs := pos (intField o "cigarettePacks")
+    let wholesale := pos (intField o "wholesaleValue")
+    let snuffOz := pos (intField o "snuffOunces")
+    let modRisk := boolField o "modifiedRisk"
+    let cigCents := if modRisk then packs * 435 / 2 else packs * 435
+    let base := packs + wholesale + snuffOz
+    [charge .excise s!"Connecticut cigarette and tobacco products tax" base id
+       (fun _ => (cigCents + snuffOz * 300) / 100 + bpOf wholesale 5000)
+       (level := .state) (statute := s!"Conn. Gen. Stat. §§ 12-296, 12-330c: $4.35/pack cigarettes, 50% wholesale tobacco, $3.00/oz snuff; {g.year}")]
+
+-- snippet 4ef90765
+-- USC-CT-4ef90765 | Conn. Gen. Stat. § 12-458
+def r_4ef90765 (g : CanonGlobal) : List Charge :=
+  match input g "ctMotorFuelExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gas := pos (intField o "gasolineGallons")
+    let diesel := pos (intField o "dieselGallons")
+    let alt := pos (intField o "altFuelGallons")
+    let base := gas + diesel + alt
+    [charge .excise s!"Connecticut motor vehicle fuels tax" base id
+       (fun _ => (gas * 250 + diesel * 499 + alt * 260) / 1000)
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-458: $0.25/gal gasoline, $0.499/gal diesel, $0.26/gal alternative fuel; {g.year}")]
+
+-- snippet 52b14a49
+-- USC-CT-52b14a49 | Conn. Gen. Stat. §§ 12-408(1)(B), 12-330ll
+def r_52b14a49 (g : CanonGlobal) : List Charge :=
+  match input g "ctOccupancyExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let lodging := pos (intField o "lodgingAmount")
+    let isBnb := boolField o "bedAndBreakfast"
+    let cannabis := pos (intField o "cannabisReceipts")
+    let lodgingRate := if isBnb then 1100 else 1500
+    let base := lodging + cannabis
+    [charge .excise s!"Connecticut room occupancy and cannabis tax" base id
+       (fun _ => bpOf lodging lodgingRate + bpOf cannabis 1075)
+       (level := .state) (statute := s!"Conn. Gen. Stat. §§ 12-408(1)(B), 12-330ll: 15% lodging (11% B&B), 10.75% cannabis; {g.year}")]
+
+-- snippet a1409efd
+-- USC-CT-a1409efd | Conn. Gen. Stat. § 12-214(a)-(b)
+def r_a1409efd (g : CanonGlobal) : List Charge :=
+  match input g "ctCorpIncomeTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netInc := pos (intField o "netIncome")
+    let fedGross := pos (intField o "federalGrossIncome")
+    let baseTax := bpOf netInc 750
+    let surtax := if baseTax > 250 && fedGross >= 100000000 then bpOf baseTax 1000 else 0
+    [charge .cit s!"Connecticut corporation business income tax" netInc id
+       (fun _ => max (baseTax + surtax) 250)
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-214(a)-(b): 7.5% net income, 10% surtax if >= $100M gross income, $250 minimum; {g.year}")]
+
+-- snippet c62e0d7d
+-- USC-ME-c62e0d7d | 36 M.R.S. § 4365
+def r_c62e0d7d (g : CanonGlobal) : List Charge :=
+  match input g "meCigaretteExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Maine cigarette excise tax" (pos (intField o "cigarettePacks")) id
+       (fun x => if g.year == 2025 then x * 2 else x * 350 / 100)
+       (level := .state) (statute := s!"36 M.R.S. § 4365 (PL 2025 c. 388 Pt. E § 1); {g.year}")]
+
+-- snippet f1fb9893
+-- USC-CT-f1fb9893 | Conn. Gen. Stat. § 12-219(a)
+def r_f1fb9893 (g : CanonGlobal) : List Charge :=
+  match input g "ctCorpCapitalTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let capBase := pos (intField o "capitalBase")
+    let netInc := pos (intField o "netIncome")
+    let capTax := min (bpOf capBase 21) 1000000
+    let incTax := bpOf netInc 750
+    [charge .cit s!"Connecticut corporation capital base tax" capBase id
+       (fun _ => max (max capTax incTax) 250)
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-219(a): 2.1 mills/$1 capital base capped at $1,000,000, $250 minimum; {g.year}")]
+
+-- snippet fd93f3cc
+-- USC-CT-fd93f3cc | Conn. Gen. Stat. § 12-435
+def r_fd93f3cc (g : CanonGlobal) : List Charge :=
+  match input g "ctAlcoholExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let beer := pos (intField o "beerGallons")
+    let cider := pos (intField o "ciderGallons")
+    let stillWine := pos (intField o "stillWineGallons")
+    let sparklingWine := pos (intField o "sparklingWineGallons")
+    let liquor := pos (intField o "liquorGallons")
+    let coolers := pos (intField o "coolerGallons")
+    let base := beer + cider + stillWine + sparklingWine + liquor + coolers
+    [charge .excise s!"Connecticut alcoholic beverages excise tax" base id
+       (fun _ => (beer * 20 + cider * 26 + stillWine * 79 + sparklingWine * 198 + liquor * 594 + coolers * 271) / 100)
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-435: beer $0.20/gal, cider $0.26/gal, still wine $0.79/gal, sparkling $1.98/gal, liquor $5.94/gal, coolers $2.71/gal; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb1g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03553f83 g ++ r_0f869291 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_247b6e14 g ++ r_24ebaace g ++ r_27fa344c g ++ r_284348ff g ++ r_36f68967 g ++ r_589c0dc3 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_796a01c0 g ++ r_809b27be g ++ r_851a493b g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_946def7f g ++ r_968e6ee0 g ++ r_997cbdb6 g ++ r_9b06828c g ++ r_a4f10e2a g ++ r_a7a279e3 g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_da97ea48 g ++ r_e4ce8ba6 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_ee5342ba g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_f53730a3 g }
+    run := fun _ g _ => r_03553f83 g ++ r_0f869291 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_247b6e14 g ++ r_24ebaace g ++ r_27fa344c g ++ r_284348ff g ++ r_36f68967 g ++ r_589c0dc3 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_796a01c0 g ++ r_809b27be g ++ r_851a493b g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_946def7f g ++ r_968e6ee0 g ++ r_997cbdb6 g ++ r_9b06828c g ++ r_a4f10e2a g ++ r_a7a279e3 g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_da97ea48 g ++ r_e4ce8ba6 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_ee5342ba g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_0f08c33c g ++ r_4ef90765 g ++ r_52b14a49 g ++ r_a1409efd g ++ r_c62e0d7d g ++ r_f1fb9893 g ++ r_fd93f3cc g }
 
 def families : List Family := [family]
 
