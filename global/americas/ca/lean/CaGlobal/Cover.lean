@@ -631,23 +631,38 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
   let b := (adultsOf g.household).getD 1 Json.null
   let (_, deduction) := stockOption a
   let known := CaGlobal.MinimumTax.known
+  let neutral := CaGlobal.MinimumTax.neutral
+  let field := CaGlobal.MinimumTax.field
   let province := strField h "provinceDec31"
   let single := g.household.adults.length == 1 && !boolField h "married"
   -- ITA s.118(1)(a): the supported spouse's zero-income ordinary credit is
   -- included by the household PIT and one-half is retained by s.127.531(a).
   let supportedCouple := g.household.adults.length == 2 && boolField h "married"
     && intField b "age" >= 25 && intField b "age" <= 64
-    && intField b "wages" == 0 && known b ["age", "wages"]
+    && intField b "wages" == 0
+    && (neutral 20 (field b "taxResident") || (field b "taxResident").getBool?.toOption == some true)
+    && (neutral 20 (field b "yearsResident") || ((field b "yearsResident").getInt?.toOption.any (· >= 1)))
+    && known b ["age", "wages", "taxResident", "yearsResident"]
   (y == 2025 || y == 2026) && g.entity == .household
     && g.year == y && g.household.year == y
     && (single || supportedCouple) && g.household.adult1.age >= 25
     && g.household.adult1.age <= 64 && (province == "" || province == "ON")
     && intField a "wages" == 0 && intField a "stockOptionBenefit" > 0
+    -- HouseholdConcepts maps employeeShareBenefit into stockOptionBenefit while retaining the alias field.
+    && (neutral 20 (field a "employeeShareBenefit")
+      || (field a "employeeShareBenefit").getInt?.toOption.any (fun v => v >= 0 && v <= intField a "stockOptionBenefit"))
+    -- ITA ss. 2(1), 127.5: resident individual throughout the year (true/absent; yearsResident >= 1 or absent).
+    && (neutral 20 (field a "taxResident") || (field a "taxResident").getBool?.toOption == some true)
+    && (neutral 20 (field a "yearsResident") || ((field a "yearsResident").getInt?.toOption.any (· >= 1)))
     && deduction > 0 && boolField a "stockOptionPriceAtFmv"
     && boolField a "stockOptionDeductionConditionsMet"
-    && known a ["age", "wages", "stockOptionBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet"]
-    && known h ["id", "year", "adults", "provinceDec31", "married"]
-    && known g.raw ["id", "schema", "year", "date", "entity", "household", "caOrdinaryMinimumReturn", "transfers"]
+    && known a ["age", "wages", "stockOptionBenefit", "employeeShareBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet", "taxResident", "yearsResident"]
+    && (neutral 20 (field h "country") || (field h "country").getStr?.toOption == some "CA")
+    && (neutral 20 (field h "kind") || (field h "kind").getStr?.toOption == some "household")
+    && known h ["id", "year", "country", "kind", "adults", "provinceDec31", "married"]
+    && (neutral 20 (field g.raw "country") || (field g.raw "country").getStr?.toOption == some "CA")
+    && (neutral 20 (field g.raw "kind") || (field g.raw "kind").getStr?.toOption == some "household")
+    && known g.raw ["id", "schema", "year", "date", "country", "kind", "entity", "household", "caOrdinaryMinimumReturn", "transfers"]
     && g.incomes.isEmpty && g.disposals.isEmpty && optionNeutralCashTransfers g
 
 def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
