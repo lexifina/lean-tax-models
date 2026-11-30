@@ -107,8 +107,20 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       includedLivingAwayAllowance := if (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
           getB a "taxResident" true && getB a "lafhaIncludedInWages" then
         min (pos (getI a "wages")) (pos (getI a "lafhaAllowance")) else 0,
-      pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
-      seniorRebateEntitled := getB a "seniorRebateEntitled",
+      pension := getI a "pension",
+      -- ITAA1997 s.301-10 ("If you are 60 years or over when you receive a superannuation benefit,
+      -- the benefit is not assessable income and is not exempt income"): FY2024-25 and FY2025-26
+      -- default treats adult pension as a taxed-source superannuation income stream (explicit false opts out);
+      -- assessablePension enforces age >= 60.
+      taxedAccountBasedPension := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        getB a "taxedAccountBasedPension" true else getB a "taxedAccountBasedPension",
+      -- MLA1986 ss.3(1)(a),7(1) ("for a person who is entitled to a rebate under section 160AAAA
+      -- of the Assessment Act—$43,020" FY2024-25; "$44,268" FY2025-26) and ITAA1936 s.160AAAA(1)-(3),
+      -- SSA1991 s.23(5A)-(5D) (age-pension age 67): FY2024-25 and FY2025-26 default resident age >= 67
+      -- (explicit false opts out; saptoAmountC phases out above the statutory threshold).
+      seniorRebateEntitled := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        getB a "seniorRebateEntitled" ((getI a "age" 40).toNat ≥ 67 && getB a "taxResident" true)
+        else getB a "seniorRebateEntitled",
       -- ITAA1936s102AC/ITRA1986s13: qualified resident prescribedperson, bothkeys.
       prescribedMinor := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
         getB a "taxResident" true && getB a "prescribedMinor",
@@ -127,9 +139,15 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       -- ITAA1997s207-75(2): qualified attributable Australian permanent-establishment distribution.
       frankingAustralianPermanentEstablishment := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
         getB a "frankingAustralianPermanentEstablishment",
+      -- ITAA1997 Subdiv 328-F ss.328-355,328-357 ("aggregated turnover ... is less than $5 million"),
+      -- 328-360 (16% up to $1,000), 328-365 (excludes net capital gains), 328-375 (age >= 18):
+      -- FY2024-25 and FY2025-26 default uses selfEmployment when > 0 and < $5,000,000 (explicit key overrides).
       netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
         | .ok (.num _) => some (getI a "netSmallBusinessIncome")
-        | _ => none,
+        | _ =>
+          let se := pos (getI a "selfEmployment")
+          if (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) && se > 0 && se < 5000000 then
+            some se else none,
       adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
       exemptForeignIncome := share (getI j "exemptForeignIncome") n k + getI a "exemptForeignIncome",
       targetForeignIncome := share (getI j "targetForeignIncome") n k + getI a "targetForeignIncome",
