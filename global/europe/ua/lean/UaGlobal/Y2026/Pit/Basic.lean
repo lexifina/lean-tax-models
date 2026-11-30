@@ -157,9 +157,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- Law 2464-VI art. 4(6), Act 4536-IX II(2)(3): any employer paying >= 2026 minimum exempts own ESV. -/
 #guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }] }).employeeSocial = 0
 #guard (out { id := "u", adults := [{ wages := 0, selfEmployment := 271528 }] }).employeeSocial = 59736
-#guard (out { id := "u", adults := [{ wages := 120000, selfEmployment := 271528 }],
-  raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaNonPrimaryEmployment", Lean.Json.bool true)]])] }).employeeSocial = 0
-#guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }],
-  raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaEmployerPaidMinimum", Lean.Json.bool false)]])] }).employeeSocial = 59736
+#guard (out { id := "u", adults := [{ wages := 120000, selfEmployment := 271528 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaNonPrimaryEmployment", Lean.Json.bool true)]])] }).employeeSocial = 0
+#guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaEmployerPaidMinimum", Lean.Json.bool false)]])] }).employeeSocial = 59736
 
 end UaTax26
