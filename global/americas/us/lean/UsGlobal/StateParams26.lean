@@ -112,6 +112,32 @@ def pIA : StateParams :=
     cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance",
     notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Child and Dependent Care Credit sliding scale (Iowa Code 422.12C(1)): refundable 75%/65%/55%/50%/40%/30% of federal CDCC for net income < $90,000, or Early Childhood Development Credit (Iowa Code 422.12C(2))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
 
+def pID : StateParams :=
+  { state := "ID",
+    stateName := "Idaho",
+    start := "federal_taxable_income",
+    addMuni := true,
+    flat := true,
+    flatBp := 530,
+    stdRule := "federal",
+    itemizedAllowed := true,
+    itemizedFederal := true,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "full",
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "Idaho grocery credit (filers)", kind := "per_person", refundable := true, amount := 155 }, { name := "Idaho grocery credit (dependents)", kind := "per_dependent", refundable := true, amount := 155 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "Idaho Code 63-3024; Idaho Code 63-3024A; Idaho Code 63-3022, 63-3022A, 63-3022H, 63-3029L; IDAPA 35.01.01",
+    notModelled := ["Zero-bracket threshold (Idaho Code 63-3024(1)-(3), am. 2025 ch. 13 sec. 3): 5.3% rate applies only to taxable income exceeding the annually CPI-indexed threshold (base $2,500 single/MFS, $5,000 MFJ/HoH/QSS from 1998 base); 2026 published threshold at tax.idaho.gov/indrate truncated on fetch, so flat_tax_bp 530 is recorded without the zero bracket and cases/ID.jsonl is omitted rather than inventing the 2026 threshold", "Idaho Child Tax Credit (Idaho Code 63-3029L; IDAPA 35.01.01 Rule 799.02.n): nonrefundable per-child credit; current 2026 statutory text not read", "Optional receipt-based grocery credit election (Idaho Code 63-3024A(9)): resident may elect actual sales tax paid on SNAP-eligible Idaho food up to $250/person with receipts in lieu of the flat $155 credit", "Qualifying public/military retirement benefits deduction (Idaho Code 63-3022A; IDAPA 35.01.01 Rule 130): limited to CSRS, military, and Idaho police/firefighter retirees aged 65+ (or 62+ disabled), reduced by Social Security benefits; does not cover private pensions", "Idaho capital gains deduction (Idaho Code 63-3022H; IDAPA 35.01.01 Rules 170-171): limited to Idaho-situs qualifying real/tangible/agricultural/timber property; excludes intangible property such as stocks", "Addback of state/local income or general sales taxes when itemizing (Idaho Code 63-3022; IDAPA 35.01.01 Rule 121.02), household/dependent care expense deduction (Idaho Code 63-3022D; Rule 254.06), and $1,000 deduction for dependents aged 65+ or with developmental disabilities (Idaho Code 63-3022E; Rule 254.08)"] }
+
 def pKY : StateParams :=
   { state := "KY",
     stateName := "Kentucky",
@@ -203,6 +229,42 @@ def pMT : StateParams :=
     cites := "MCA 15-30-2103, 15-30-2318; MCA 15-30-2120; MCA 15-30-2120(3)(g), (7)",
     notModelled := ["Age 65+ additional subtraction (MCA 15-30-2120(3)(g) and (7)): statutory base $5,500 per taxpayer aged 65 or older, multiplied by annual inflation factor by November 1 and rounded to nearest $10; 2026 published indexed amount was not retrieved, so omitted rather than invented (cases/MT.jsonl omitted because Cases 5 and 6 depend on this 2026 indexed amount)", "Preferential net long-term capital gains rate schedule (MCA 15-30-2103(2), HB 337 Sec. 1, eff. 2026-01-01): 3.0% on net LTCG up to $47,500 single/MFS ($71,250 HoH, $95,000 MFJ) less nonqualified taxable income, and 4.1% on net LTCG above that threshold (also affects Case 7; schema has no separate preferential LTCG rate brackets)", "IRC 199A qualified business income deduction add-back (MCA 15-30-2120(2)(i)) and state income tax itemized deduction add-back capped at excess over federal standard deduction (MCA 15-30-2120(2)(j))", "Partial military pension / retirement subtraction (MCA 15-30-2120(3)(n), (8), (9)): lesser of Montana-source wage income or 50% of military pension/retirement, plus up to 50% of military survivor benefits", "Other specific MCA 15-30-2120 subtractions: railroad retirement (3)(b)(ii), active-duty military/National Guard pay (3)(c), Montana medical care savings account (3)(d), 529 contributions up to $4,500/$9,000 (5)(a), ABLE contributions up to $3,000/$6,000 (6)(a), volunteer firefighter/emergency care $3,000 indexed subtraction (3)(o)/(7)"] }
 
+def pNE : StateParams :=
+  { state := "NE",
+    stateName := "Nebraska",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(4130, 246), (24760, 351), (39900, 455), (1000000000000, 455)],
+    brMfj := [(8250, 246), (49530, 351), (79800, 455), (1000000000000, 455)],
+    brHoh := [(7700, 246), (39620, 351), (59160, 455), (1000000000000, 455)],
+    brMfs := [(4130, 246), (24760, 351), (39900, 455), (1000000000000, 455)],
+    stdRule := "amounts",
+    stdSingle := 8850,
+    stdMfj := 17700,
+    stdHoh := 12950,
+    stdMfs := 8850,
+    stdExtra65Single := 2050,
+    stdExtra65Mfj := 1700,
+    stdExtraBlindSingle := 2050,
+    stdExtraBlindMfj := 1700,
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    exTaxpayer := 176,
+    exSpouse := 176,
+    exDependent := 176,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := true,
+    ssRule := "full",
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "Nebraska Earned Income Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1000 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "Neb. Rev. Stat. 77-2715.03(2)(c)(v), 77-2716.01; Neb. Rev. Stat. 77-2715, 77-2715.07, 77-2716",
+    notModelled := ["Nebraska itemized deductions equal federal Schedule A minus state and local income taxes (Neb. Rev. Stat. 77-2716.01(2); Form 1040N Line 13)", "Military retirement benefit 100% exclusion (Neb. Rev. Stat. 77-2716(17); Schedule I Line 32); Nebraska has no general civilian pension exclusion", "Nebraska Child and Dependent Care Credit: refundable 30%-100% of federal CDCC if federal AGI <= $29,000 (Form 1040N Line 48), or nonrefundable 25% of federal CDCC if federal AGI > $29,000 (Form 1040N Line 23; Neb. Rev. Stat. 77-2715.07(2)(b)-(c))", "Nebraska credit for the elderly or disabled (100% of federal Schedule R credit; Form 1040N Line 20; Neb. Rev. Stat. 77-2715.07(1))", "Special capital gains/extraordinary dividend election for qualified Nebraska employer stock (Neb. Rev. Stat. 77-2715.09) and gold/silver bullion capital gain exclusion (Neb. Rev. Stat. 77-2716(23))", "Relocation Incentive Act wage exclusion (Neb. Rev. Stat. 77-2716(24)), Nebraska Community College Property Tax Credit (Form PTC), School Readiness, Volunteer Emergency Responder, Stillborn Child, and Child Care refundable credits (Form 7203)"] }
+
 def pNM : StateParams :=
   { state := "NM",
     stateName := "New Mexico",
@@ -232,6 +294,71 @@ def pNM : StateParams :=
     marriage := "joint",
     cites := "NMSA 1978 §§ 7-2-2, 7-2-5.2, 7-2-5.8, 7-2-5.13, 7-2-5.14, 7-2-7, 7-2-14, 7-2-18.1, 7-2-18.15, 7-2-18.34, 7-2-34, 7-2-39; NMSA 1978 §§ 7-2-5.2, 7-2-5.8, 7-2-5.14, 7-2-14",
     notModelled := ["NMSA 1978 § 7-2-39 (amended Laws 2025, ch. 130, § 51, eff. Jan 1, 2026): $4,000 deduction per dependent beyond the first for MFJ and HoH while federal IRC § 151 exemption amount is zero", "NMSA 1978 § 7-2-5.8: low- and middle-income exemption of $2,500 per federal exemption (taxpayer, spouse, dependents), phased out at 15% over $20,000 AGI (zero at $36,667) single, 10% over $30,000 (zero at $55,000) MFJ/HoH/QSS, and 20% over $15,000 (zero at $27,500) MFS", "NMSA 1978 § 7-2-5.2: age 65+ or blind tiered income exemption of up to $8,000 per qualifying individual, phased down by AGI tier (zero above $28,500 single, $51,000 MFJ/HoH, $25,500 MFS)", "NMSA 1978 § 7-2-5.14(A)-(B): Social Security exemption AGI ceiling is $150,000 for HoH/QSS and $75,000 for MFS (schema agi_below only accepts single and mfj keys)", "NMSA 1978 § 7-2-5.13: armed forces retirement pay exemption of $30,000", "NMSA 1978 § 7-2-34 (amended Laws 2024, ch. 67): net capital gain deduction equal to the greater of $2,500 or 40% of net capital gain from sale of a business (capped at $1,000,000)", "NMSA 1978 § 7-2-18.34: refundable Child Income Tax Credit ($25 to $600 base per qualifying child by AGI band, indexed annually for CPI starting 2024; 2026 CPI-adjusted schedule not retrieved)", "NMSA 1978 § 7-2-14: Low-Income Comprehensive Tax Rebate (LICTR, indexed annually for CPI starting 2023; 2026 CPI-adjusted table not retrieved)", "NMSA 1978 § 7-2-18.1: refundable child day care credit (up to 40% of compensation paid, capped at $480 per child / $1,200 total, AGI <= $30,160)", "NMSA 1978 § 7-2-18.15(A)-(B): Working Families Tax Credit expansion to ITIN filers and childless filers ages 18-24", "NMSA 1978 § 7-2-2(N)(2): itemized deduction exclusion subtracts state and local income and sales taxes included in federal itemized deductions", "NMSA 1978 § 7-2-2(B)(2)(b) & § 7-2-7(D): pass-through entity credit add-back and 5-year lump-sum distribution averaging"] }
+
+def pOH : StateParams :=
+  { state := "OH",
+    stateName := "Ohio",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(26050, 0), (1000000000000, 275)],
+    brMfj := [(26050, 0), (1000000000000, 275)],
+    brHoh := [(26050, 0), (1000000000000, 275)],
+    brMfs := [(26050, 0), (1000000000000, 275)],
+    stdRule := "none",
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "full",
+    cgPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [[(26050, 0, 0, 0, 0), (1000000000000, 332, 332, 332, 332)]],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "ORC § 5747.02(A)(3)(c), (A)(5); ORC § 5747.025(A)-(C); ORC § 5747.01(A)(1), (A)(3), (A)(5)(a); Ohio Dept. of Taxation",
+    notModelled := ["Personal exemptions (ORC § 5747.025(A)-(C), as amended by HB 96): 3-tier MAGI step schedule ($2,350 / $2,100 / $1,850 statutory bases for MAGI <= $40,000 / $40,001-$80,000 / $80,001-$499,999, $0 at MAGI >= $500,000 in 2026) indexed annually in August by BEA GDP deflator; omitted because schema lacks 3-tier MAGI step exemptions and the Tax Commissioner's 2026 indexed personal exemption table was not published on fetched official pages.", "Base-tax cliff base (ORC § 5747.02(A)(3)): the $26,050 threshold for the $332 base tax legally applies to Ohio AGI less taxable business income and personal exemptions, whereas add_tables keys on state AGI (differs only when OAGI > $26,050 >= OAGI - exemptions).", "Annual August GDP-deflator indexing of the $26,050 threshold and $332 base tax (ORC § 5747.02(A)(5)): statutory HB 96 2026 figures ($26,050 and $332) are used because tax.ohio.gov/individual/file-now/annual-tax-rates stopped at 2025.", "Ohio income tax credits not fetched or not expressible in schema: Joint Filing Credit (ORC § 5747.05), Retirement Income Credit and $50 Senior Citizen Credit (ORC § 5747.055), $20 Personal Exemption Credit (ORC § 5747.022), Ohio EITC (ORC § 5747.71), and Child and Dependent Care Credit (ORC § 5747.054).", "Business Income Deduction (ORC § 5747.01(A)(28)) and 3% flat tax on taxable business income (ORC § 5747.02(A)(4)).", "Other OAGI adjustments under ORC § 5747.01(A) including disability/survivor benefits ((A)(4)), 529 contributions ((A)(9)), and medical care/health insurance deductions ((A)(10))."] }
+
+def pOK : StateParams :=
+  { state := "OK",
+    stateName := "Oklahoma",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(3750, 0), (4900, 250), (7200, 350), (1000000000000, 450)],
+    brMfj := [(7500, 0), (9800, 250), (14400, 350), (1000000000000, 450)],
+    brHoh := [(7500, 0), (9800, 250), (14400, 350), (1000000000000, 450)],
+    brMfs := [(3750, 0), (4900, 250), (7200, 350), (1000000000000, 450)],
+    stdRule := "amounts",
+    stdSingle := 6350,
+    stdMfj := 12700,
+    stdHoh := 9350,
+    stdMfs := 6350,
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    exTaxpayer := 1000,
+    exSpouse := 1000,
+    exDependent := 1000,
+    exAge65 := 0,
+    exBlind := 1000,
+    exCredit := false,
+    ssRule := "full",
+    penHas := true,
+    penCapped := true,
+    penMax := 10000,
+    penAgeMin := 0,
+    penPerPerson := true,
+    cgPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "68 O.S. § 2355(D) (eff. TY 2026); 68 O.S. §§ 2358(A), 2358(E)(1)-(3), (8), (9), (13), 2358(F), 2357(B)(2), 2357.43",
+    notModelled := ["Additional $1,000 age 65+ exemption subject to FAGI thresholds ($15,000 single, $25,000 MFJ, $19,000 HOH, $12,500 MFS) (68 O.S. § 2358(E)(1)(c))", "Itemized deduction cap of $17,000 excluding charitable contributions and medical expenses (68 O.S. § 2358(E)(3)(b))", "Oklahoma-situs capital gains deduction for qualifying Oklahoma real/tangible property or Oklahoma company stock held 3-5 years (68 O.S. § 2358(F))", "Oklahoma Earned Income Tax Credit: 5% of federal EITC computed under 2020 IRC rules (nonrefundable/refundable per 68 O.S. § 2357.43)", "Child care / child tax credit: greater of 20% of federal CDCC or 5% of federal CTC if federal AGI <= $100,000 (68 O.S. § 2357(B)(2))", "100% military retirement exclusion (68 O.S. § 2358(E)(15))"] }
 
 def pOR : StateParams :=
   { state := "OR",
@@ -393,7 +520,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
