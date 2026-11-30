@@ -1187,8 +1187,61 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
       (event := s!"purchase {i + 1}") (level := if st == "WA" then .local else .state)
       (statute := if st == "WA" then "RCW82.08.054:local input-rate component,rounded aggregate state/local cents less state cents;local ordinance/rate not determined" else if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention" else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
+/-! ### Virginia additional sales taxes by locality (2025/2026)
+Va. Code § 58.1-603.1 A-B (text of 11/30/2026): "a retail sales tax at the rate of 0.70 percent" in each county
+and city of Planning Districts 8, 23 and 15; § 58.1-603.2 B: "there is hereby levied and imposed in the Historic
+Triangle a retail sales tax at the rate of one percent" ("all of the City of Williamsburg and the Counties of James
+City and York"); § 58.1-605.1 A: optional local school capital tax "not to exceed one percent". Both are not
+levied on "food purchased for human consumption and essential personal hygiene products" (§ 58.1-611.1).
+Locality lists and adopted 1 % rates: Virginia Tax, Retail Sales and Use Tax page, "Rates" (fetched 30 Nov 2026):
+7 % James City County, Williamsburg, York County; 6.3 % Charlotte, Danville, Gloucester, Halifax, Henry,
+Northampton, Patrick, Pittsylvania; 6 % Central Virginia, Hampton Roads, Northern Virginia.
+Input: purchases[].county (or locality, else the household county) naming the Virginia county or city; a bare name
+shared by a county and a city of different status (Franklin, Richmond) needs "City"/"County". -/
+def vaLocNorm (s : String) : String :=
+  let t := s.toLower
+  if t.startsWith "city of " then String.ofList (t.toList.drop 8) ++ " city" else t
+
+def vaInList (t : String) (bases : List String) : Bool :=
+  bases.any fun b => t == b || t == b ++ " county" || t == b ++ " city"
+
+/-- Planning District 8 (Northern Virginia), 23 (Hampton Roads) or 15 (Central Virginia). -/
+def vaPd603 (t : String) : Bool :=
+  vaInList t ["alexandria", "arlington", "fairfax", "falls church", "loudoun", "manassas", "manassas park", "prince william"]
+  || vaInList t ["chesapeake", "hampton", "isle of wight", "newport news", "norfolk", "poquoson", "portsmouth",
+       "southampton", "suffolk", "virginia beach", "james city", "williamsburg", "york"]
+  || t == "franklin city" || t == "richmond city"
+  || vaInList t ["charles city", "chesterfield", "goochland", "hanover", "henrico", "new kent", "powhatan"]
+
+def vaHistoric (t : String) : Bool := vaInList t ["james city", "williamsburg", "york"]
+
+def vaSchool605 (t : String) : Bool :=
+  vaInList t ["charlotte", "danville", "gloucester", "halifax", "henry", "northampton", "patrick", "pittsylvania"]
+
+def vaFoodOrHygiene (p : Json) : Bool :=
+  let k := strField p "kind"
+  k == "food" || k == "groceries" || k == "hygiene" || k == "essentialPersonalHygiene"
+
+def vaAddCharges (g : CanonGlobal) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) then [] else
+  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
+    if strField p "salesTaxState" != "VA" || vaFoodOrHygiene p || salesExempt p "VA" then [] else
+    let loc := vaLocNorm (if has p "county" then strField p "county" else if has p "locality" then strField p "locality"
+      else if strField g.raw "usState" == "VA" then strField g.raw "county" else "")
+    let b := pos (intField p "price")
+    let stBp : Int := (if vaPd603 loc then 70 else 0) + (if vaHistoric loc then 100 else 0)
+    (if stBp == 0 then [] else
+      [charge .salesTax "Virginia regional state sales tax" b id (fun x => divR .halfUp (x * stBp) BP)
+        (event := s!"purchase {i + 1}") (level := .state)
+        (statute := s!"Va.Code58.1-603.1(A)-(C) 0.70percent Planning Districts 8/23/15; 58.1-603.2(B) one percent Historic Triangle;{g.year};locality={loc};food/essential hygiene excluded")])
+    ++ (if vaSchool605 loc then
+      [charge .salesTax "Virginia local school capital sales tax" b id (fun x => divR .halfUp (x * 100) BP)
+        (event := s!"purchase {i + 1}") (level := .local)
+        (statute := s!"Va.Code58.1-605.1(A)(1)(a) local rate not to exceed one percent, adopted 1 percent per Virginia Tax rates page;{g.year};locality={loc}")]
+      else [])
+
 def salesCharges (g : CanonGlobal) : List Charge :=
-  waSalesCharges g ++ salesOtherCharges g ++ MaEstate.salesCharges g ++ NjPit.salesCharges g
+  waSalesCharges g ++ salesOtherCharges g ++ vaAddCharges g ++ MaEstate.salesCharges g ++ NjPit.salesCharges g
 
 /-! ## Hotel occupancy -/
 
@@ -1315,7 +1368,9 @@ def tnMetroRate (j : Json) : Int :=
 
 def tnMetroKnown (j : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026) && strField j "propertyState" == "TN"
-    && strField j "kind" == "realEstate"
+    -- BL2026-1378 s.1: the levy is on "all property, real, tangible personal, intangible
+    -- personal and mixed"; the assessed value of each class is a supplied input.
+    && ["realEstate", "tangiblePersonal"].contains (strField j "kind")
     && ["TN-Davidson-GSD", "TN-Davidson-USD"].contains (strField j "region")
     && has j "assessmentValue" && intField j "assessmentValue" >= 0
     && mdOnlyKeys j ["id", "region", "kind", "value", "propertyState", "assessmentValue"]
