@@ -99,19 +99,30 @@ def intTaxT (s : String) : CanonGlobal :=
     composition remains explicitly unpriced. Unequal aggregates, company reorganizations,
     other assets, unconfirmed basis, multiple disposals and losses are not computed.
     The ordinary household input is an individual's own listed shares. -/
+/-- Raw `disposals` array from either top-level `g.raw` or nested `g.household.raw`
+    (top-level takes precedence when non-empty). -/
+def rawDisposals (g : CanonGlobal) : List Lean.Json :=
+  let top := (arrField g.raw "disposals").toList
+  if !top.isEmpty then top else (arrField g.household.raw "disposals").toList
+
+/-- Parsed `disposals` list from either top-level `g.disposals` or nested `g.household.raw`. -/
+def allDisposals (g : CanonGlobal) : List Disposal :=
+  if !g.disposals.isEmpty then g.disposals
+  else (arrField g.household.raw "disposals").toList.map parseDisposal
+
 def shareGainEarly (g : CanonGlobal) : Bool :=
-  let rawDisposal := ((arrField g.raw "disposals").toList).headD Lean.Json.null
+  let rawDisposal := (rawDisposals g).headD Lean.Json.null
   g.year == 2025 && match R4.recordDayOr g rawDisposal with
     | some d => R4.inWin "2025-07-08" "2025-08-07" d
     | none => false
 
 def shareGainEligible (g : CanonGlobal) : Bool :=
-  let rawDisposal := ((arrField g.raw "disposals").toList).headD Lean.Json.null
+  let rawDisposal := (rawDisposals g).headD Lean.Json.null
   let basisSupplied := match rawDisposal.getObjVal? "indexBp" with | .ok _ => true | _ => false
   let afterChange := match R4.recordDayOr g rawDisposal with
     | some d => R4.inWin "2025-08-07" "" d
     | none => false
-  match g.disposals with
+  match allDisposals g with
   | [d] =>
     let early := shareGainEarly g
     let factor : Int := if early then 10000 else 13000
@@ -135,7 +146,7 @@ def shareGainFamily : Family :=
   { name := "1100 Schedule D individual listed-share gain", covers := [],
     run := fun _ g _ =>
       if shareGainEligible g then
-        let d := g.disposals.headD default
+        let d := (allDisposals g).headD default
         let early := shareGainEarly g
         let basisBp : Int := if early then 10000 else 13000
         let rateBp : Int := if early then 3000 else 1500
@@ -148,7 +159,7 @@ def shareGainFamily : Family :=
 
 def shareGainNotes (g : CanonGlobal) : List String :=
   if !g.companyOnly && g.entity != .company &&
-      g.disposals.any (fun d => d.kind == .listedShares) then
+      (allDisposals g).any (fun d => d.kind == .listedShares) then
     if !shareGainEligible g then
       ["1100 Schedule D listed-share disposal: date, adjusted basis, individual ownership, loss or multiple-disposal facts outside modelled scope (incomplete)"]
     else if g.household.capitalGains != 0 then
