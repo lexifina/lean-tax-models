@@ -33,14 +33,23 @@ def input (g : CanonGlobal) (k : String) : Option Json :=
 /-- `x` times a rate in basis points (100 = 1 %), rounded half up; negative bases count as 0. -/
 def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 
-/-! ## Rules: add one `def <x>Charges (g : CanonGlobal) : List Charge` per tax (pattern: UsGlobal/TennesseeTaxes.lean
-lines 114-290), then list them in `family` below and uncomment it, and set `families := [family]`. -/
+/-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb6g/ -/
 
--- def family : Family :=
---   { name := "1200 <state> <taxes> (stated amounts)",
---     covers := [.salesTax],
---     run := fun _ g _ => myCharges g }
+-- snippet 7e2bbc98
+-- USC-MD-7e2bbc98 | Md. Code, Tax-Gen. § 11-104(a)(1)-(2)
+def r_7e2bbc98 (g : CanonGlobal) : List Charge :=
+  match input g "mdSalesUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maryland sales and use tax" (pos (intField o "taxablePrice")) id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(a)(1)-(2); {g.year}")]
 
-def families : List Family := []
+def family : Family :=
+  { name := "1200 usb6g rules (stated amounts)",
+    covers := [],
+    run := fun _ g _ => r_7e2bbc98 g }
+
+def families : List Family := [family]
 
 end UsGlobal.Usb6gTaxes
