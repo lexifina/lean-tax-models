@@ -21,7 +21,32 @@ def relabel (lbl : String) (o : Out) : Out :=
 def label26 : String := "year of income 2025/26 (1 July 2025 - 30 June 2026)"
 def label27 : String := "year of income 2026/27 (1 July 2026 - 30 June 2027)"
 
-def out26 (c : Canon) : Out := relabel label26 (UgTax.out c)
+/-- Non-resident individuals, year of income 2025/26 (the same table stood before 1 July 2025). Income Tax Act Cap. 338
+(ULII revised edition 2024-12-23) Schedule 4 Part I para 2: "The income tax rates applicable to non-resident
+individuals are— Chargeable income Rate of tax Not exceeding Ushs. 4,020,000 10% Exceeding Ushs. 4,020,000 but not
+exceeding Ushs. 4,920,000 Ushs. 402,000 plus 20% of the amount by which chargeable income exceeds Ushs. 4,020,000.
+Exceeding Ushs. 4,920,000 (a) Ushs. 582,000 plus 30% ... and (b) ... an additional 10% charged on the amount by which
+chargeable income exceeds Ushs. 120,000,000." The URA Guide FY2025/26 prints the same table. Input `resident = false`;
+the chargeable income is the resident computation's (wages and assessable interest). -/
+def schedNR : Schedule :=
+  Schedule.ofList [(0, 1000), (4020000, 2000), (4920000, 3000), (120000000, 4000)]
+
+#guard schedNR.tax Rule.unitDown 4020000 = 402000
+#guard schedNR.tax Rule.unitDown 4920000 = 582000
+
+def adultNonResident (j : Lean.Json) : Bool :=
+  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+
+def out26 (c : Canon) : Out :=
+  let o := relabel label26 (UgTax.out c)
+  let js := arrField c.raw "adults"
+  let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
+  if !(c.adults.zipIdx.any fun (_, i) => nr i) then o else
+  let t := sumInts (c.adults.zipIdx.map fun (a, i) =>
+    let ci := pos a.wages + pos (UgTax.interestShare c i)
+    if nr i then schedNR.tax Rule.unitDown ci else UgTax.sched.tax Rule.unitDown ci)
+  Out.make c "UG" "UGX" t (employeeSocial := o.employeeSocial) (detail := o.detail)
+    (unsupported := o.unsupported ++ ["non-resident individual: Schedule 4 Part I para 2 rates; the tax on international payments to a non-resident (15 %) on interest, dividends and rent is not separated from the resident treatment"])
 
 def k26 : Country := { UgTax.country with year := "2025/26", compute := out26, computeWith := fun _ c => out26 c }
 
@@ -60,6 +85,10 @@ def evidence27 : String :=
 def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 7200000 }] }
 #guard (k26.computeWith [] h1).incomeTax == 12 * 82000
 #guard (k26.computeWith [] h1).incomeTax == (UgTax.country.computeWith [] h1).incomeTax
+-- non-resident, 7,200,000 a year: 582,000 + 30 % x 2,280,000 = 1,266,000 (resident 984,000: 282,000 less)
+def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
+def h1NR : Canon := { id := "a", adults := [{ age := 40, wages := 7200000 }], raw := rawNR }
+#guard (k26.computeWith [] h1NR).incomeTax == 1266000
 -- 2026/27: 33,750 + 115,000 x 30 % = 68,250 a month
 #guard (k27.computeWith [] h1).incomeTax == 12 * 68250
 #guard (k27.computeWith [] h1).employeeSocial == (UgTax.country.computeWith [] h1).employeeSocial

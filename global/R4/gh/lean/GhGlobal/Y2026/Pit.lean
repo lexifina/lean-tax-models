@@ -52,14 +52,32 @@ def person26 (chain : Bool) (a : Adult) (relief : Int) : Person :=
 /- Act 766 s. 3(1) (2026): “contribution of an amount equal to five and half per centum of salary for the period.” On the same DEV annual-wage input GHS5,166, the 2026 MIE is not reached and the whole-GHS output is GHS284. The case amount is not a statutory figure. -/
 #guard (person26 false { age := 34, wages := 5166 } 0).ssnit = 284
 
+/-- Non-resident individual (in force for the whole of 2026). Act 896 First Schedule para 1 (2), as substituted by Act
+1094 s. 13: "the chargeable income of a non-resident individual for a year of assessment is taxed at the rate of
+twenty-five per cent" (GRA PAYE page, year of assessment 2026: "The chargeable income of non-resident individuals is
+generally taxed at a flat rate of 25%."). The personal reliefs are for residents (GRA Personal Tax Relief page: "A
+relief is an allowance given to a resident individual to reduce his or her tax burden."). Input `resident = false`. -/
+def nrRate : Int := 2500
+
+def adultNonResident (j : Lean.Json) : Bool :=
+  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+
+def personNR26 (a : Adult) : Person :=
+  let w := pos a.wages
+  let ssnit := pct ssnitRate (min w (12 * mie26))
+  let ci := pos (w + a.selfEmployment - ssnit)
+  { tax := pct nrRate ci, chargeable := ci, ssnit := ssnit, relief := 0 }
+
 def out26 (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (min ((c.int? "childrenInSchool").getD 0).toNat reliefEducationMax)
   let r1 := GhTax.familyReliefFor c + reliefEducation * inSchool +
             (if c.adult1.age ≥ 60 then reliefAged else 0)
-  let p1 := person26 chain c.adult1 r1
+  let js := arrField c.raw "adults"
+  let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
+  let p1 := if nr 0 then personNR26 c.adult1 else person26 chain c.adult1 r1
   let ps := p1 :: (match c.adult2? with
-    | some b => [person26 chain b (if b.age ≥ 60 then reliefAged else 0)]
+    | some b => [if nr 1 then personNR26 b else person26 chain b (if b.age ≥ 60 then reliefAged else 0)]
     | none => [])
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: final withholding not modelled"] else []) ++
@@ -103,5 +121,9 @@ def mieAbove : Adult := { age := 40, wages := 12 * 70000 }
 #guard (person26 false mieAbove 0).ssnit = 45540
 #guard (GhTax.person false { age := 40, wages := 12 * 61000 } 0).ssnit = 40260
 #guard (GhTax.person false mieAbove 0).ssnit = 40260
+/- First Schedule para 1 (2): a non-resident with GHS 50 000 of business income pays 25 % = 12 500 (resident: 7 706). -/
+def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
+def h1NR : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }], raw := rawNR }
+#guard (k26.computeWith [] h1NR).incomeTax = 12500
 
 end GhGlobal.Y2026.Pit
