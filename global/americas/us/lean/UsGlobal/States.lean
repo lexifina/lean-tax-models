@@ -5,6 +5,10 @@ import UsGlobal.FloridaHomestead
 import UsGlobal.DelawareTransfer
 import UsGlobal.IndianaVehicle
 import UsGlobal.OregonVehicle
+import UsGlobal.WashingtonTaxes
+import UsGlobal.FloridaTaxes
+import UsGlobal.CaPit
+import UsGlobal.StatePitUsb2
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -718,31 +722,8 @@ def statePit (g : CanonGlobal) : List Charge :=
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
   let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
   if st == "CA" then
-    -- R&TC §§ 17041(a),(c),(h), 17042, 17043, 17052, 17052.1, 17054(a)-(d), 17054.1, 17073.5 (2025 Form 540 & 3514 Booklets; FTB Oct 2026 Tax News)
-    let hh := g.household
-    let hoh : Bool := !married && !hh.children.isEmpty
-    let stdDed : Int := if y ≥ 2026 then (if married || hoh then 11800 else 5900) else (if married || hoh then 11412 else 5706)
-    let taxable := pos (caBase - stdDed)
-    let grossTax := caTaxYear y married hoh taxable
-    let filers := if married then hh.adults.take 2 else hh.adults.take 1
-    let nPers : Int := if married then 2 else 1
-    let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
-    let nDep : Int := hh.children.length
-    let unitCr : Int := if y ≥ 2026 then 158 else 153
-    let depUnitCr : Int := if y ≥ 2026 then 491 else 475
-    let agiLim : Int := if married then 504411 else if hoh then 378310 else 252203
-    let steps : Int := (pos (caBase - agiLim) + 2499) / 2500
-    let exemptCr : Int := pos ((nPers + nSen) * unitCr - (nPers + nSen) * 6 * steps) + pos (nDep * depUnitCr - nDep * 6 * steps)
-    let earned : Int := isum (hh.adults.map (fun a => a.wages + a.selfEmployment))
-    let invInc : Int := pos hh.interest + pos hh.dividends + pos hh.capitalGains + pos hh.rentalIncome + pos (isum (g.incomes.map (·.amount)))
-    let ageOk : Bool := !hh.children.isEmpty || filers.any (fun a => a.age ≥ 18)
-    let eitcElig : Bool := invInc ≤ 4814 && caBase ≤ 32900 && earned ≤ 32900
-    let calEitc : Int := if eitcElig && ageOk && earned > 0 then caCalEitc2025 hh.children.length earned else 0
-    let yctc : Int := if eitcElig && caBase ≥ -35640 then caYctc2025 (hh.children.any (fun c => c.age < 6)) earned else 0
-    let calRef : Int := calEitc + yctc
-    [charge .pit "California personal income tax" caBase (fun _ => taxable) (fun _ => grossTax)
-      (credit := min grossTax exemptCr + calRef) (refundable := true) (level := .state)
-      (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %, 2025 Form 540 & 2026 FTB Oct 2026 Tax News Schedules X/Y/Z), 17042 (HOH), 17043 (1 % above $1M), 17052 (refundable CalEITC, 2025 Form 3514), 17052.1 (refundable YCTC), 17054(a)-(d) (personal, senior age 65+, dependent exemption credits), 17054.1 (AGI exemption phaseout), 17073.5 (standard deduction), 17014, 17082")]
+    -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
+    CaPit.charges g caBase
   else if st == "GA" then
     if !(y == 2025 || y == 2026) || (gaFederalAgi? g).isNone then [] else
     let x := (gaFederalAgi? g).getD 0
@@ -788,12 +769,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "KS" then ksCharges g
   else if st == "MT" then mtCharges g
   else if st == "DE" then deCharges g
-  else if st == "IL" then
-    let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
-    let n : Int := g.household.adults.length
-    let c529 := min (pos (intField h "il529Contribution")) (10000 * n)
-    [charge .pit "Illinois income tax" x (fun b => pos (b - ret - c529 - 2850 * n)) (fun b => bp b 495) (level := .state)
-      (statute := "35 ILCS 5/201 (b) (5.4) (4.95 %), 5/203 (a) (2) (F) (retirement income, IRA distributions and conversions subtracted), (Y) (contributions to the Illinois 529 plans to $10,000 a person), 5/204 ($2,850 exemption)")]
+  else if st == "IL" then UsGlobal.StatePitB.ilCharges g  -- usb2 30 Nov: Illinois moved to UsGlobal/StatePitUsb2.lean
   else if noWageTax.contains st && has h "caSourceIncome" then
     let src := pos (intField h "caSourceIncome")
     let t := caTax married x
@@ -2463,7 +2439,7 @@ def waMotorSaleNotes (g : CanonGlobal) : List String :=
     else
       [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
 
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -2507,7 +2483,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  UsGlobal.StatePitB.ilNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++

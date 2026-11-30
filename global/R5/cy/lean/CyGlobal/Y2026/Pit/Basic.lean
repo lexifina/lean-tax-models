@@ -185,8 +185,24 @@ def people (c : Canon) : List Person :=
       g := share "capitalGains" idx, c := share "charitable" idx, pc := share "pensionContributions" idx,
       ex := strOf a "cyFirstEmployment" }
 
+/-- Non-resident household (gfr1c, 2026-11-30). SDC Law 117(I)/2002 (cylaw consolidation as of 2025-11-07) art. 2:
+«κάτοικος της Δημοκρατίας» for an individual "σημαίνει άτομο που είναι κάτοικος της Δημοκρατίας, όπως ορίζεται από τις
+διατάξεις του περί Φορολογίας του Εισοδήματος Νόμου, το οποίο επιπλέον έχει κατοικία (domicile) στη Δημοκρατία";
+art. 3(2)(α) charges "Κάθε πρόσωπο που είναι κάτοικος στη Δημοκρατία" on dividends and (β) "κάθε πρόσωπο που είναι
+κάτοικος στη Δημοκρατία" on interest. A household whose every adult is declared non-resident (`resident` or
+`taxResident` false) therefore pays no SDC, as with `cyNonDom`. Income tax is unchanged (wages and Cyprus rent are
+taxed on the same scale; dividends and interest are exempt for everyone, ITL art. 8). GESY on a non-resident's rent,
+interest and dividends (GHS Law 89(I)/2001 art. 19(1)(ζ)) is kept as for a resident: that law's text was not held. -/
+def allNonResidentCy (raw : Json) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr a) => a.size > 0 && a.all fun x =>
+      (x.getObjValAs? Bool "resident").toOption == some false ||
+        (x.getObjValAs? Bool "taxResident").toOption == some false
+  | _ => false
+
 def optsOf (args : List String) (c : Canon) : Opts :=
-  { statuteSI := args.contains "--statute-si", nonDom := args.contains "--non-dom" || boolOf c.raw "cyNonDom",
+  { statuteSI := args.contains "--statute-si",
+    nonDom := args.contains "--non-dom" || boolOf c.raw "cyNonDom" || allNonResidentCy c.raw,
     -- Y2026
     year := if (c.year ≥ 2022 && c.year ≤ 2024) || c.year == 2026 then c.year else 2025 }
 
