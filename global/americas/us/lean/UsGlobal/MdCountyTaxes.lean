@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.StatePitUsbA2
 /-!
 # Maryland county income tax (usbaws1, 30 Nov 2026)
 
@@ -27,7 +28,8 @@ Official text read (mgaleg.maryland.gov, Statutes Text, Tax-General, fetched 202
   "For each calendar year, the tax rate is 3.2% of an individual's Maryland taxable income" (2025 and 2026).
   Other county rates were not reachable (marylandtaxes.gov rate tables 404 / script only): input `mdCountyRateBp`.
 
-Maryland taxable income: input `mdTaxableIncome`; otherwise, for 2025 only and a single filer without dependants,
+Maryland taxable income: input `mdTaxableIncome`; otherwise, for a resident in 2025 or 2026, the taxable income of
+UsGlobal/StatePitUsbA2.lean (all filing statuses; usbaws3, 30 Nov 2026); otherwise, for 2025 only and a single filer without dependants,
 federal AGI - 3,350 (§ 10-217(b)(1)) - the § 10-211 exemption (3,200, phased 1,600 / 800 / 0 above 100,000 /
 125,000 / 150,000), as UsGlobal/States.lean mdCharges. The 2026 standard deduction is indexed (§ 10-217(c)) and not read.
 
@@ -92,14 +94,18 @@ def lowestCountyBp : Int := 225
 def rateBp (g : CanonGlobal) (resident : Bool) : Option Int :=
   let h := hr g
   if !resident then some (intField h "mdLowestCountyRateBp" lowestCountyBp)
-  else if has h "mdCountyRateBp" then some (intField h "mdCountyRateBp")
+  -- § 10-106 (a): "at least 2.25% but not more than 3.30%"
+  else if has h "mdCountyRateBp" then some (max 225 (min 330 (intField h "mdCountyRateBp")))
   else if isBaltCity (strField h "county") then some 320
   else alertRateBp g.year (strField h "county")
 
 def taxableIncome (g : CanonGlobal) (agi : Int) : Option Int :=
   let h := hr g
   if has h "mdTaxableIncome" then some (pos (intField h "mdTaxableIncome"))
-  else if g.year == 2025 && single g then some (pos (agi - 3350 - mdExemption agi)) else none
+  else match UsGlobal.StatePitA2.compute g with
+    -- resident, 2025 or 2026, any filing status: the State model's Maryland taxable income (§ 10-103 base)
+    | some r => some r.taxable
+    | none => if g.year == 2025 && single g then some (pos (agi - 3350 - mdExemption agi)) else none
 
 def mulR (x r : Int) : Int := divR .down (x * r) 10000
 
