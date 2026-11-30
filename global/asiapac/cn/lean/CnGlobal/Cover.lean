@@ -69,7 +69,8 @@ income/assessment combinations retain the explicit deduction-sequencing limitati
 Source hashes, operative text and conditions: owners/CN/BUSINESS_BASIC_REVIEW.md. -/
 def soleBasicReady (g : CanonGlobal) : Bool :=
   g.entity == .household && (jArr g.household.raw "adults").length == 1 &&
-  g.household.adults.length == 1 && (incomesOf g "soleProprietorRevenue").length == 1 &&
+  -- one or more actual-accounting records of the one owner (two or more are combined in `soleCombined`).
+  g.household.adults.length == 1 && 1 ≤ (incomesOf g "soleProprietorRevenue").length &&
   g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0) &&
   (jArr g.household.raw "adults").all (fun a => intField a "annualBonus" == 0 && intField a "employeeShareBenefit" == 0 && !CnTax.otherComprehensivePresent a) &&
   (jArr g.raw "incomes").all (fun j => if strField j "kind" == "cnLotteryPrize" then
@@ -101,7 +102,7 @@ def solePensionReady (g : CanonGlobal) : Bool :=
     ["interest", "dividend", "dividends", "rent", "rentalIncome", "cnPersonalPensionDistribution"].contains (strField j "kind")) &&
   (incomesOf g "soleProprietorRevenue").all (fun j => !boolField j "deemed" && intField j "person" == 0)
 
-def soleCharges (g : CanonGlobal) : List Charge :=
+def soleChargesEach (g : CanonGlobal) : List Charge :=
   (incomesOf g "soleProprietorRevenue").zipIdx.flatMap fun (j, i) =>
     let rev := pos (intField j "amount")
     -- Art15: “专项附加扣除在办理汇算清缴时减除”; existing declared child claim, both years.
@@ -127,6 +128,39 @@ def soleCharges (g : CanonGlobal) : List Charge :=
        (statute := "个人所得税法 3条, 附表二; 国税发〔2000〕16号 7条 (核定征收); 财政部 税务总局公告 2023年第12号 (个体工商户 halved)" ++ (if soleBasicReady g then "; 个人所得税法实施条例15条 (annual basic deduction CNY60000)" else "") ++ (if childDed > 0 then "; 国发〔2018〕41号 arts5-7/25/30; 国发〔2022〕8号; 国发〔2023〕13号 (declared child deduction)" else "") ++ (if medicalDed > 0 then (if CnTax.medicalFamilyDeduction g.household 0 > 0 then "; 国发〔2018〕41号 arts11-13/25/29/30; 实施条例15条 (explicit medical claimant, separate patient threshold15000/cap80000, annual expenses after reimbursement)" else "; 国发〔2018〕41号 arts11-13/25/30; 实施条例15条 (own-patient annual medical expenses after reimbursement, self claim, threshold15000/cap80000)") else "") ++ (if degreeDed > 0 then "; 国发〔2018〕41号 arts8-9/25/30; 实施条例15条 (continuing-degree own claim, China study,400 monthly with48-month period ceiling)" else "") ++ (if certificateDed > 0 then "; 国发〔2018〕41号 arts8/10/25/30; 实施条例15条 (own qualifying continuing-education certificate,3600 in award year)" else "") ++ (if elderDed > 0 then "; 国发〔2018〕41号 arts22-23/25/29/30; 国发〔2023〕13号 III-V; 实施条例15条 (elderly support,3000 monthly total/1500 shared-person ceiling)" else "") ++ (if loanDed > 0 then "; 国发〔2018〕41号 arts14-16/20/25/30; 实施条例15条 (one full home-loan claimant,1000 monthly within240 months, no rental claim)" else "") ++ (if donationDed > 0 then "; 财政部 税务总局公告2019年第99号 III/VI; 实施条例19条 (ordinary annual business charitable deduction)" else "") ++ (if pensionDed > 0 then "; 财政部 税务总局公告2024年第21号 I-II (actual personal-pension contribution selected for business income, annual personal limit12000)" else "")),
      flatCharge .vat s!"增值税 (小规模纳税人, business {i + 1})" vat (base := rev)
        (statute := "财政部 税务总局公告 2023年第19号 (1 %), 2023年第1号 (monthly 100,000)")]
+
+/-- 国家税务总局公告2023年第12号 二: "若个体工商户从两处以上取得经营所得，需在办理年度汇总纳税申报时，合并
+个体工商户经营所得年应纳税所得额，重新计算减免税额，多退少补" (with 财政部 税务总局公告2023年第12号 一: the part up to
+2,000,000 halved); 个人所得税法 附表二 and 实施条例 15条 (one 60,000 deduction): a person's two or more actual-accounting
+`soleProprietorRevenue` records are one annual taxable income, one ladder, one 2,000,000 halving limit (the 个体工商户
+records' share of the combined net income). Deemed (核定) records stay per record; the pension and donation deductions
+are not applied to a combined income. VAT stays per record (each registered business is its own small-scale taxpayer). -/
+def soleCombined (g : CanonGlobal) (p : Int) : List Charge :=
+  let recs := ((incomesOf g "soleProprietorRevenue").zipIdx).filter (fun (j, _) => !boolField j "deemed" && intField j "person" == p)
+  if recs.length < 2 then [] else
+  let netOf := fun (j : Json) => pos (intField j "amount") - intField j "costs"
+  let net := sumI (recs.map (·.1)) netOf
+  let ibNet := sumI ((recs.filter (fun (j, _) => boolField j "individualBusiness")).map (·.1)) netOf
+  let a0 := (arrField g.household.raw "adults").getD 0 Json.null
+  let ded := if soleBasicReady g then 60000 + CnTax.childAnnual g.household + CnTax.medicalSelfClaim a0 +
+      CnTax.medicalFamilyDeduction g.household 0 + CnTax.continuingDegreeDeduction a0 +
+      CnTax.continuingCertificateDeduction g.year a0 + CnTax.elderSupportDeduction a0 + CnTax.homeLoanDeduction g.household 0
+    else 0
+  let taxable := pos (net - ded)
+  let t0 := bizTax taxable
+  let relief := if 0 < net && 0 < ibNet then (bizTax (min taxable 2000000) * min ibNet net / net + 1) / 2 else 0
+  let names := String.intercalate ", " (recs.map (fun (_, i) => toString (i + 1)))
+  [flatCharge .pit s!"经营所得 (businesses {names} combined)" (t0 - relief) (base := taxable)
+    (statute := "个人所得税法 3条, 附表二; 实施条例15条; 国家税务总局公告2023年第12号 二 (两处以上 合并 重新计算减免税额); 财政部 税务总局公告2023年第12号 一 (个体工商户 不超过200万元 减半)")]
+
+def soleCharges (g : CanonGlobal) : List Charge :=
+  let recs := (incomesOf g "soleProprietorRevenue").zipIdx
+  let nd := recs.filter (fun (j, _) => !boolField j "deemed")
+  let multiP : List Int := ((nd.map (fun (j, _) => intField j "person")).eraseDups).filter
+    (fun p => 2 ≤ (nd.filter (fun (j, _) => intField j "person" == p)).length)
+  let multiIdx : List Nat := (nd.filter (fun (j, _) => multiP.contains (intField j "person"))).map (·.2)
+  let each := (soleChargesEach g).filter (fun c => !(multiIdx.any (fun i => c.tax == s!"经营所得 (business {i + 1})")))
+  each ++ multiP.flatMap (soleCombined g)
 
 def personalLine (j : Json) : Bool := boolField j "personalLuggage" || boolField j "crossBorderEcommerce"
 

@@ -158,6 +158,65 @@ def pKY : ExciseParams :=
     cites := "KRS 138.140, 365.390; KRS 138.140(1)-(2); KRS 365.390; KRS 243.720, 243.884; KRS 243.720(1)-(4); KRS 243.884(1)(c); KRS 138.220, 138.228, 224.60-145; KRS 138.220; KRS 224.60-145(1),(4); KRS 218B.155; KRS 138.140(1)(a)-(c) ($0.03 excise + $1.06 surtax + $0.01 cancer research surtax = $1.10 per pack of 20); KRS 243.720(3)(a) ($2.50 per 31-gallon barrel of malt beverages); KRS 243.720(2) ($0.50 per gallon of wine); KRS 243.720(1)(a)-(b) ($0.25/gal on distilled spirits <=6% ABV in retail containers; $1.92/gal otherwise); KRS 138.220, 138.228 (25.0c eff. Jul 1 2025; reduced to 15.0c eff. May 11 2026 by May 5 2026 Executive Order; 25.0c eff. Jul 1 2026) + KRS 224.60-145(4) (1.4c Petroleum Environmental Assurance Fee); KRS 138.220, 138.228 (22.0c special fuels eff. Jul 1 2025; reduced to 12.0c eff. May 11 2026 by May 5 2026 Executive Order; 22.0c eff. Jul 1 2026) + KRS 224.60-145(4) (1.4c Petroleum Environmental Assurance Fee); KRS 138.140(2)(a)4 (15% of actual price for which the distributor sells tobacco products other than snuff, chewing tobacco, and from Jul 1 2026 premium cigars)",
     notModelled := ["Cigarette enforcement and administration fee: KRS 365.390 levies $0.003 per pack of 20 cigarettes on licensed wholesalers as an additional cost in the basic cost of cigarettes (KRS 365.270); excluded from the $1.10/pack excise tax (KRS 138.140(1)).", "Other tobacco products and vapor splits: KRS 138.140(2)(a) taxes snuff at $0.19 per 1.5 oz, chewing tobacco at $0.19/single unit, $0.40/half-pound, or $0.65/pound (+$0.19 per 4 oz >16 oz), closed vapor cartridges at $1.50/cartridge, open vaping systems at 15% of distributor price, and premium cigars at 15% prior to Jul 1, 2026 and 6% beginning Jul 1, 2026 (KRS 138.140(2)(a)3); only the general 15% wholesale OTP rate is modelled.", "Alcohol wholesale sales tax, container minimums, and brewer credit: Kentucky is a license (non-control) state. In addition to gallonage/barrelage excise (KRS 243.720), KRS 243.884 imposes a wholesale sales tax of 11% on distilled spirits and cannabis-infused beverages and 10% on wine and malt beverages (exempting the first 50,000 gal/yr of small farm winery wine). Also unmodelled: KRS 243.720(1)(a) $0.12 minimum per 1/2-pint container of spirits, KRS 243.720(2) $0.04 minimum per retail container of wine, KRS 243.720(3)(b) 50% small-brewer credit up to 300,000 bbl/yr, and KRS 243.720(4) cannabis-infused beverages ($1.92/gal).", "Motor fuels mid-year 2026 reduction: KY DOR archived snapshots (2026-01-25, 2026-05-15, 2026-07-13) and live page confirm 25.0c gasoline / 22.0c diesel (+1.4c PEAF) from Jan 1, 2026; a temporary Executive Order reduction to 15.0c gasoline / 12.0c diesel (+1.4c PEAF) from May 11 through Jun 30, 2026; and restoration to 25.0c gasoline / 22.0c diesel (+1.4c PEAF) from Jul 1, 2026.", "Adult-use cannabis: Kentucky has no legalized adult-use cannabis retail excise tax, so cannabis is omitted (medical cannabis under KRS Ch. 218B is exempt from KRS 138.870-138.889 controlled substance tax per KRS 218B.155)."] }
 
+def pLA : ExciseParams :=
+  { state := "LA",
+    stateName := "Louisiana",
+    cigPack := 1080000,
+    cigCite := "La. R.S. 47:841(B)(1)-(7) (5.4 cents per cigarette x 20)",
+    beer := [{ maxAbvBp := 0, rateMicro := 12500000, perGallons := 31, proof := false }],
+    beerCite := "La. R.S. 26:341(A)(4), 26:342",
+    wine := [{ maxAbvBp := 1400, rateMicro := 757082, perGallons := 1, proof := false }, { maxAbvBp := 2400, rateMicro := 1324894, perGallons := 1, proof := false }, { maxAbvBp := 0, rateMicro := 2081976, perGallons := 1, proof := false }],
+    wineCite := "La. R.S. 26:341(A)(3)",
+    spirits := [{ maxAbvBp := 0, rateMicro := 3028329, perGallons := 1, proof := false }],
+    spiritsCite := "La. R.S. 26:341(A)(1)",
+    gasoline := [{ fromKey := 20260101, rateMicro := 201250 }],
+    gasCite := "La. R.S. 47:818.12 (16c) + La. R.S. 47:820.1 (4c) + La. R.S. 3:4684 (0.125c inspection fee)",
+    diesel := [{ fromKey := 20260101, rateMicro := 201250 }],
+    dieselCite := "La. R.S. 47:818.12 (16c) + La. R.S. 47:820.1 (4c) + La. R.S. 3:4684 (0.125c inspection fee)",
+    deferKeys := [],
+    cites := "La. R.S. 47:841; La. R.S. 26:341; La. R.S. 26:342; La. R.S. 26:341, 26:342; La. R.S. 26:341(A)(2)-(3); La. R.S. 47:818.12; La. R.S. 47:820.1; La. R.S. 3:4684; La. R.S. 47:841(B)(1)-(7) (5.4 cents per cigarette x 20); La. R.S. 26:341(A)(4), 26:342; La. R.S. 26:341(A)(3); La. R.S. 26:341(A)(1); La. R.S. 47:818.12 (16c) + La. R.S. 47:820.1 (4c) + La. R.S. 3:4684 (0.125c inspection fee)",
+    notModelled := ["Wine and spirits statutory per-litre rates converted exactly to per-gallon (x 3.785411784): still wine <=14% ABV $0.20/L = $0.7570823568/gal, >14%-24% $0.35/L = $1.3248941244/gal, >24% $0.55/L = $2.0819764812/gal; spirits $0.80/L = $3.0283294272/gal.", "Sparkling wines taxed at $0.55/L regardless of ABV (La. R.S. 26:341(A)(2)) and beverages of low alcoholic content <=6% ABV taxed at $12.50/barrel (La. R.S. 26:342).", "Motor Fuels Underground Storage Tank Trust Fund bulk withdrawal fee (La. R.S. 30:2195.3, up to $72 per 9,000 gal = 0.8c/gal max, rate set by LDEQ under La. R.S. 30:2195.8(A)) omittedand LDR motor fuel pages list only the 20c/gal tax + 0.125c/gal inspection fee.", "Other tobacco products omitted: La. R.S. 47:841 taxes smoking tobacco (33%) and smokeless tobacco (20%) on manufacturer's net invoice price rather than wholesale price, cigars by bracketed invoice price / $0.50 per cigar >=$2,500 per 1,000 (Jan 1 2026-Dec 31 2027), and vapor products at $0.15/mL.", "Louisiana levies no adult-use cannabis retail excise tax."] }
+
+def pMA : ExciseParams :=
+  { state := "MA",
+    stateName := "Massachusetts",
+    cigPack := 3510000,
+    cigCite := "M.G.L. c. 64C, §§ 6 (150.5 mills/cig), 7A (12.5 mills/cig), 7C (12.5 mills/cig) = 175.5 mills/cig x 20 = $3.51/pack",
+    beer := [{ maxAbvBp := 0, rateMicro := 3300000, perGallons := 31, proof := false }],
+    beerCite := "M.G.L. c. 138, § 21(a) ($3.30 per 31-gallon barrel of malt beverages)",
+    wine := [{ maxAbvBp := 0, rateMicro := 550000, perGallons := 1, proof := false }],
+    wineCite := "M.G.L. c. 138, § 21(c) (still wine, including vermouth, $0.55 per wine gallon)",
+    spirits := [{ maxAbvBp := 1500, rateMicro := 1100000, perGallons := 1, proof := false }, { maxAbvBp := 5000, rateMicro := 4050000, perGallons := 1, proof := false }, { maxAbvBp := 0, rateMicro := 4050000, perGallons := 1, proof := true }],
+    spiritsCite := "M.G.L. c. 138, § 21(e)-(g) (all other alcoholic beverages: <=15% ABV $1.10/wine gal, >15%-50% ABV $4.05/wine gal, >50% ABV $4.05/proof gal)",
+    gasoline := [{ fromKey := 20260101, rateMicro := 240000 }],
+    gasCite := "M.G.L. c. 64A, §§ 1, 4 (24 cents per gallon)",
+    diesel := [{ fromKey := 20260101, rateMicro := 240000 }],
+    dieselCite := "M.G.L. c. 64E, § 4 (special fuels taxed at rate determined under c. 64A: 24 cents per gallon)",
+    cannabisE8 := 10750000,
+    cannabisCite := "M.G.L. c. 64N, § 2 (10.75% of total sales price)",
+    otpE8 := 40000000,
+    otpCite := "M.G.L. c. 64C, § 7B(b) (cigars and smoking tobacco at 40% of wholesale price)",
+    deferKeys := [],
+    cites := "M.G.L. c. 64C, § 6; M.G.L. c. 64C, § 7A; M.G.L. c. 64C, § 7C; M.G.L. c. 64C, § 7B; M.G.L. c. 64C, § 7E; M.G.L. c. 138, § 21; M.G.L. c. 64A, §§ 1, 4; M.G.L. c. 64E, § 4; M.G.L. c. 21J, § 2; M.G.L. c. 64N, § 2; M.G.L. c. 64C, §§ 6 (150.5 mills/cig), 7A (12.5 mills/cig), 7C (12.5 mills/cig) = 175.5 mills/cig x 20 = $3.51/pack; M.G.L. c. 138, § 21(a) ($3.30 per 31-gallon barrel of malt beverages); M.G.L. c. 138, § 21(c) (still wine, including vermouth, $0.55 per wine gallon); M.G.L. c. 138, § 21(e)-(g) (all other alcoholic beverages: <=15% ABV $1.10/wine gal, >15%-50% ABV $4.05/wine gal, >50% ABV $4.05/proof gal); M.G.L. c. 64A, §§ 1, 4 (24 cents per gallon); M.G.L. c. 64E, § 4 (special fuels taxed at rate determined under c. 64A: 24 cents per gallon); M.G.L. c. 64N, § 2 (10.75% of total sales price); M.G.L. c. 64C, § 7B(b) (cigars and smoking tobacco at 40% of wholesale price)",
+    notModelled := ["wine: sparkling wine/champagne ($0.70/wine gal, M.G.L. c. 138, § 21(d)) and hard cider >3% to <=8.5% ABV ($0.03/wine gal, § 21(b)) not modelled separately from still wine ($0.55/wine gal)", "gasoline/diesel: M.G.L. c. 21J, § 2 UST petroleum dispensing facility delivery fee ($50/delivery statutory base adjusted by CPI and board regulation under 503 CMR 4.03) not included because it is imposed per delivery rather than per gallon by statute and the 2026 adjusted fee could not be read (sec.state.ma.us 503 CMR 4.00 PDF); aviation fuel (7.5% avg price, min 10c/gal, c. 64A § 1) and liquified gas (19.1% avg price, c. 64E § 4) not modelled", "cannabis: general 6.25% sales tax (M.G.L. c. 64H, § 2) and optional local marijuana tax up to 3% (c. 64N, § 3) excluded", "tobacco_other: smokeless tobacco (210% of wholesale price: 160% c. 64C § 6 + 25% § 7A + 25% § 7C) and electronic nicotine delivery systems (75% of wholesale price, c. 64C § 7E(b)) differ from cigars/smoking tobacco (40%, c. 64C § 7B(b)) and are not modelled separately", "no open rows file (rows/MA.tsv does not exist)"] }
+
+def pMD : ExciseParams :=
+  { state := "MD",
+    stateName := "Maryland",
+    cigPack := 5000000,
+    cigCite := "Md. Code, Tax-Gen. § 12-105(a)(1)",
+    beer := [{ maxAbvBp := 0, rateMicro := 90000, perGallons := 1, proof := false }],
+    beerCite := "Md. Code, Tax-Gen. § 5-105(c)",
+    wine := [{ maxAbvBp := 0, rateMicro := 400000, perGallons := 1, proof := false }],
+    wineCite := "Md. Code, Tax-Gen. § 5-105(b)",
+    spirits := [{ maxAbvBp := 0, rateMicro := 1500000, perGallons := 1, proof := false }],
+    spiritsCite := "Md. Code, Tax-Gen. § 5-105(a)(1)",
+    otpE8 := 60000000,
+    otpCite := "Md. Code, Tax-Gen. § 12-105(b)(1)",
+    deferKeys := ["mdCigaretteExcise", "mdOtpExcise"],
+    cites := "Md. Code, Tax-Gen. § 12-105; Md. Code, Tax-Gen. § 5-105; Md. Code, Tax-Gen. § 11-104(k)(2); Md. Code, Tax-Gen. §§ 9-305, 9-306; Md. Code, Tax-Gen. § 12-105(a)(1); Md. Code, Tax-Gen. § 5-105(c); Md. Code, Tax-Gen. § 5-105(b); Md. Code, Tax-Gen. § 5-105(a)(1); Md. Code, Tax-Gen. § 12-105(b)(1)",
+    notModelled := ["Gasoline and diesel motor fuel taxes (Md. Code, Tax-Gen. §§ 9-305, 9-306: base 23.5c gasoline / 24.25c special fuel + July 1 CPI-U adjustment + 5% sales/use tax equivalent) omitted because the Comptroller's published 2026 cents-per-gallon rates (services.marylandcomptroller.gov KB0010163) are behind ServiceNow authentication and could not be read; open row USC-MD-73562f05 left unclosed.", "Distilled spirits additional 1.5 cents per gallon for each 1 proof over 100 proof (Md. Code, Tax-Gen. § 5-105(a)(2)).", "Cigarettes in packages of more than 20 cigarettes taxed at 25 cents per cigarette (Md. Code, Tax-Gen. § 12-105(a)(2)).", "Separate OTP rates: cigars 70% wholesale, premium cigars 15% wholesale/actual price, pipe tobacco 30% wholesale/actual price (Md. Code, Tax-Gen. § 12-105(b)(2)).", "Adult-use cannabis is subject to a 12% sales and use tax for FY2026+ (Md. Code, Tax-Gen. § 11-104(k)(2)), not an excise tax.", "Digital advertising gross revenues tax (Md. Code, Tax-Gen. § 7.5-102, open row USC-MD-dd7e5fd8) is a business gross revenues tax, not a household consumption excise."] }
+
 def pMI : ExciseParams :=
   { state := "MI",
     stateName := "Michigan",
@@ -218,6 +277,27 @@ def pNC : ExciseParams :=
     deferKeys := [],
     cites := "N.C. Gen. Stat. § 105-449.80; S.L. 2026-62; N.C. Gen. Stat. § 119-18; N.C. Gen. Stat. §§ 105-113.5, 105-113.36A; N.C. Gen. Stat. ch. 105, Art. 2A; N.C. Gen. Stat. § 105-113.80; N.C. Gen. Stat. § 18B-101(7), (9), (15); N.C. Gen. Stat. § 105-113.5 (2.25 cents per cigarette x 20); N.C. Gen. Stat. § 105-113.80(a) (61.71 cents per gallon); N.C. Gen. Stat. §§ 105-113.80(b), 18B-101(7), (15); N.C. Gen. Stat. §§ 105-449.80 (41.0c excise), 119-18 (0.25c/$0.0025 inspection tax); S.L. 2026-62 (excise suspended Oct 10-Nov 30, 2026); N.C. Gen. Stat. § 105-113.36A(a)(2), (5) (12.8% of cost price on cigars and other tobacco products)",
     notModelled := ["wine: statutory rates 26.34 cents/L (unfortified <=16% ABV) and 29.34 cents/L (fortified >16% ABV) converted x 3.785411784 L/gal to $0.997077/gal and $1.110640/gal", "spirits: NC is a control state (ABC boards) and G.S. 105-113.80(c) levies a 30% ad valorem excise tax on the ABC price (distiller price + ABC freight/bailment + local ABC markup), not a per-gallon or per-proof-gallon rate; local ABC markup and 30% tax not modelled", "gasoline/diesel: NCDOR rate notice says '0.0025 cents per gallon' as a text typo, whereas Form GAS-1202 Line 17 confirms G.S. 119-18 inspection tax is $0.0025/gal (0.25 cents/gal); included in 41.25c and 0.25c totals", "cannabis: adult-use cannabis is not legalized in NC and no adult-use retail cannabis excise tax is levied (G.S. 105-113.107 unauthorized substances tax not modelled)", "tobacco_other: 30 cents per cigar cap (G.S. 105-113.36A(a)(2)), vapor products 5 cents/mL, snuff 40 cents/oz, and alternative nicotine products 10 cents/container (<=20 units) or 0.5 cents/unit (>20 units) not modelled", "rows/NC.tsv row USC-NC-be7241a9 is insurance gross premiums tax (G.S. 105-228.5), outside excise scope", "statutory citations verified via NCDOR bulletins and NC ABC Commission pages"] }
+
+def pNJ : ExciseParams :=
+  { state := "NJ",
+    stateName := "New Jersey",
+    cigPack := 3000000,
+    cigCite := "P.L. 2025, c. 68 (eff. Aug. 1, 2025); NJ Division of Taxation Excise Rates ($3.00 per pack of 20 cigarettes)",
+    beer := [{ maxAbvBp := 0, rateMicro := 120000, perGallons := 1, proof := false }],
+    beerCite := "N.J.S.A. 54:43-1 et seq.; NJ Division of Taxation Excise Rates ($0.12 per gallon)",
+    wine := [{ maxAbvBp := 0, rateMicro := 875000, perGallons := 1, proof := false }],
+    wineCite := "N.J.S.A. 54:43-1 et seq.; NJ Division of Taxation Excise Rates ($0.875 per gallon)",
+    spirits := [{ maxAbvBp := 0, rateMicro := 5500000, perGallons := 1, proof := false }],
+    spiritsCite := "N.J.S.A. 54:43-1 et seq.; NJ Division of Taxation Excise Rates (Liquor $5.50 per gallon)",
+    gasoline := [{ fromKey := 20260101, rateMicro := 491000 }],
+    gasCite := "N.J.S.A. 54:39-101 et seq. (10.5c/gal Motor Fuels Tax) + N.J.S.A. 54:15B-1 et seq. (38.6c/gal PPGRT for all four quarters of 2026)",
+    diesel := [{ fromKey := 20260101, rateMicro := 561000 }],
+    dieselCite := "N.J.S.A. 54:39-101 et seq. (13.5c/gal Motor Fuels Tax) + N.J.S.A. 54:15B-1 et seq. (42.6c/gal PPGRT for all four quarters of 2026)",
+    otpE8 := 30000000,
+    otpCite := "N.J.S.A. 54:40B-1 et seq.; Form TPT-10 rev 8/25 and NJ Excise Rates (30% on wholesale price)",
+    deferKeys := [],
+    cites := "N.J.S.A. 54:40A-1 et seq., 54:40B-1 et seq., 54:43-1 et seq., 54:39-101 et seq., 54:47F-1; P.L. 2025, c. 68; N.J.S.A. 54:15B-1 et seq.; N.J.S.A. 54:40B-1 et seq.; N.J.S.A. 54:47F-1; N.J.S.A. 54:32B-3(a); P.L. 2025, c. 68 (eff. Aug. 1, 2025); NJ Division of Taxation Excise Rates ($3.00 per pack of 20 cigarettes); N.J.S.A. 54:43-1 et seq.; NJ Division of Taxation Excise Rates ($0.12 per gallon); N.J.S.A. 54:43-1 et seq.; NJ Division of Taxation Excise Rates ($0.875 per gallon); N.J.S.A. 54:43-1 et seq.; NJ Division of Taxation Excise Rates (Liquor $5.50 per gallon); N.J.S.A. 54:39-101 et seq. (10.5c/gal Motor Fuels Tax) + N.J.S.A. 54:15B-1 et seq. (38.6c/gal PPGRT for all four quarters of 2026); N.J.S.A. 54:39-101 et seq. (13.5c/gal Motor Fuels Tax) + N.J.S.A. 54:15B-1 et seq. (42.6c/gal PPGRT for all four quarters of 2026); N.J.S.A. 54:40B-1 et seq.; Form TPT-10 rev 8/25 and NJ Excise Rates (30% on wholesale price)",
+    notModelled := ["wine: hard apple cider ($0.15/gal per NJ Excise Rates) not modelled separately from wine ($0.875/gal)", "gasoline/diesel: totals combine Motor Fuels Tax (10.5c gas, 13.5c diesel) and PPGRT (38.6c gas, 42.6c diesel, fixed across all four 2026 quarters on NJ Taxation PPGRT rates table); Spill Compensation and Control Tax ($0.023/barrel on major facilities) not modelled", "cannabis: NJ imposes 6.625% Sales and Use Tax (N.J.S.A. 54:32B-3(a), excluded per schema), optional local municipal cannabis transfer tax up to 2%, and Social Equity Excise Fee ($2.50/oz in 2026, N.J.S.A. 54:47F-1, weight-based cultivator fee not a retail % excise)", "tobacco_other: moist snuff ($0.75/oz), liquid nicotine ($0.30/mL per P.L. 2025, c. 68), and container e-liquid (30% of listed retail sale price per P.L. 2025, c. 68) not modelled", "no open rows file (rows/NJ.tsv does not exist)"] }
 
 def pNY : ExciseParams :=
   { state := "NY",
@@ -318,6 +398,25 @@ def pTX : ExciseParams :=
     cites := "Tex. Tax Code § 154.021; Tex. Tax Code §§ 155.021, 155.0211; Tex. Tax Code § 162.202; Tex. Alco. Bev. Code §§ 201.03, 201.04, 203.01; Tex. Tax Code § 154.021(b); Tex. Tax Code §§ 162.102, 162.202; Tex. Alco. Bev. Code §§ 201.03, 201.04; Tex. Alco. Bev. Code § 203.01; Tex. Tax Code § 154.021(b)(1) ($70.50 per 1,000 cigarettes weighing <=3 lbs/1,000 = $1.41 per pack of 20); Tex. Alco. Bev. Code § 203.01 ($6.00 per 31-gallon barrel of malt beverages); Tex. Alco. Bev. Code § 201.04(a)-(b) ($0.204/gal <=14% ABV; $0.408/gal >14% ABV); Tex. Alco. Bev. Code § 201.03(a) ($2.40 per gallon of distilled spirits); Tex. Tax Code § 162.102 ($0.20 per gallon gasoline tax); Tex. Tax Code § 162.202 ($0.20 per gallon diesel fuel tax)",
     notModelled := ["Heavy cigarettes weighing >3 lbs per 1,000: $72.60 per 1,000 ($1.452/pack of 20) under Tex. Tax Code § 154.021(b)(2); schema models standard <=3 lbs/1,000 pack rate ($1.41).", "Sparkling and artificially carbonated vinous liquor: $0.516 per gallon under Tex. Alco. Bev. Code § 201.04(c); schema tiers are by ABV only.", "Distilled spirits minimum tax: $0.05 on each package containing 2 ounces or less under Tex. Alco. Bev. Code § 201.03(b); schema uses per-gallon rate ($2.40/gal).", "Cigars and other tobacco products: Texas taxes cigars by weight and factory price ($0.01 per 10 small cigars; $7.50, $11.00, or $15.00 per 1,000 large cigars, Tex. Tax Code § 155.021) and chewing/snuff/pipe tobacco by weight ($1.22 per oz with 1.2 oz minimum, § 155.0211), not as a percentage of wholesale price; Texas levies no state vapor products excise.", "Adult-use recreational cannabis excise: omitted because adult-use cannabis is not legalized or taxed in Texas.", "Petroleum Products Delivery Fee (Tex. Water Code § 26.3574): bracketed per-cargo-tank fee on bulk withdrawals (e.g., $1.75 to $3.75 or $7.50 per load depending on tank capacity), not a uniform per-gallon retail motor fuel tax; aviation fuels are exempt from ch. 162.", "Mixed beverage taxes (Tex. Tax Code ch. 183: 6.7% mixed beverage gross receipts tax and 8.25% mixed beverage sales tax on on-premise hospitality) and state/local sales taxes excluded."] }
 
+def pVA : ExciseParams :=
+  { state := "VA",
+    stateName := "Virginia",
+    cigPack := 600000,
+    cigCite := "Va. Code § 58.1-1001(A)(1) (3 cents per cigarette x 20)",
+    beer := [{ maxAbvBp := 0, rateMicro := 256500, perGallons := 1, proof := false }],
+    beerCite := "Va. Code § 4.1-236(A)(1) (25.65 cents per gallon per barrel)",
+    wine := [{ maxAbvBp := 0, rateMicro := 1514165, perGallons := 1, proof := false }],
+    wineCite := "Va. Code § 4.1-234(A) (40 cents per liter x 3.785411784 L/gal)",
+    gasoline := [{ fromKey := 20260101, rateMicro := 416000 }, { fromKey := 20260701, rateMicro := 424000 }],
+    gasCite := "Va. Code §§ 58.1-2217 (31.7c/32.6c excise), 62.1-44.34:13 (0.6c/0.2c storage tank fee), 58.1-2295 (9.3c/9.6c statewide wholesale sales tax)",
+    diesel := [{ fromKey := 20260101, rateMicro := 427000 }, { fromKey := 20260701, rateMicro := 435000 }],
+    dieselCite := "Va. Code §§ 58.1-2217 (32.7c/33.6c excise), 62.1-44.34:13 (0.6c/0.2c storage tank fee), 58.1-2295 (9.4c/9.7c statewide wholesale sales tax)",
+    otpE8 := 20000000,
+    otpCite := "Va. Code § 58.1-1021.02 (10% doubled by Virginia Health Care Fund = 20% of manufacturer's sales price)",
+    deferKeys := [],
+    cites := "Va. Code § 58.1-1001(A)(1); Va. Code § 58.1-1001; Va. Code § 58.1-1021.02; Va. Code § 4.1-236(A)(1); Va. Code § 4.1-234(A)-(B); Va. Code §§ 58.1-2217, 62.1-44.34:13; Va. Code § 58.1-2295; Va. Code § 58.1-2295(A)-(B); Va. CCA FAQ; Va. Code § 58.1-1001(A)(1) (3 cents per cigarette x 20); Va. Code § 4.1-236(A)(1) (25.65 cents per gallon per barrel); Va. Code § 4.1-234(A) (40 cents per liter x 3.785411784 L/gal); Va. Code §§ 58.1-2217 (31.7c/32.6c excise), 62.1-44.34:13 (0.6c/0.2c storage tank fee), 58.1-2295 (9.3c/9.6c statewide wholesale sales tax); Va. Code §§ 58.1-2217 (32.7c/33.6c excise), 62.1-44.34:13 (0.6c/0.2c storage tank fee), 58.1-2295 (9.4c/9.7c statewide wholesale sales tax); Va. Code § 58.1-1021.02 (10% doubled by Virginia Health Care Fund = 20% of manufacturer's sales price)",
+    notModelled := ["cigarettes: heated cigarettes (2.25 cents/stick = $0.45/pack, Va. Code § 58.1-1001(A)(2)), roll-your-own tobacco (10% of manufacturer's sales price), and local/regional cigarette taxes not modelled", "beer: statutory bottle rates under Va. Code § 4.1-236(A)(2)-(4) (2 cents/<=7 oz, 2.65 cents/7-12 oz, 2.22 mills/oz >12 oz) not modelled; barrel-gallon rate 25.65 cents/gal used", "wine: statutory rate 40 cents/L converted x 3.785411784 L/gal to $1.514165/gal (exact $1.5141647136/gal); vermouth and farm winery wines sold by ABC Board (4% of price charged, Va. Code § 4.1-234(A)) and wine coolers (taxed under § 4.1-236) not modelled", "spirits: VA is an ABC control state and Va. Code § 4.1-234(B) levies a 20% ad valorem tax on the ABC Board price (including state ABC markup), not a per-gallon or per-proof-gallon rate; omitted", "gasoline/diesel: each period combines Va. Code § 58.1-2217 excise + § 62.1-44.34:13 storage tank fee (0.6c Jan-Jun, 0.2c Jul-Dec) + § 58.1-2295 statewide Motor Vehicle Fuels Sales Tax levied in every locality (9.3c/9.6c gas, 9.4c/9.7c diesel)", "cannabis: adult-use retail marijuana sales have not begun in 2026 (Virginia CCA FAQ states sales cannot begin until July 1, 2027); omitted", "tobacco_other: loose leaf tobacco (42c/<=4 oz, 80c/4-8 oz, $1.40/8-24 oz, +42c/4 oz >24 oz), moist snuff (36c/oz), liquid nicotine (11c/mL), and RYO tobacco (10%) not modelled", "alcohol rates verified from Va. Code §§ 4.1-234 and 4.1-236"] }
+
 def pWA : ExciseParams :=
   { state := "WA",
     stateName := "Washington",
@@ -341,7 +440,7 @@ def pWA : ExciseParams :=
     cites := "RCW 82.24.020, 82.24.026; RCW 66.24.290(1)(a), (2), (3)(a); RCW 66.24.210(1)-(4), RCW 82.02.030; RCW 82.08.150(3)-(7); RCW 82.08.150(1)-(2), (4); RCW 82.38.030(1)-(10); RCW 82.38.030(12); RCW 82.23A.020; RCW 69.50.535; RCW 82.26.020(1)(b); RCW 82.24.020 (12.125 cents/cig) + RCW 82.24.026 (3 cents/cig) = 15.125 cents/cig = $3.025/pack of 20; RCW 66.24.290(1)(a), (2), (3)(a): $1.30 + $2.00 + $4.78 = $8.08 per 31-gallon barrel; RCW 66.24.210(1)-(4), RCW 82.02.030 (7%): <=14% ABV $0.229175/L; >14%-24% ABV $0.453575/L; >24% ABV taxed as spirits at $3.7708/L (RCW 66.04.010, 82.08.150); RCW 82.08.150(3)-(7): $3.7708/L retail spirits liter tax converted to per gallon ($3.7708 * 3.785411784); RCW 82.38.030(1)-(9), (12): $0.554/gal eff. 2026-01-01; $0.565/gal eff. 2026-07-01 (2% annual inflation increase); RCW 82.38.030(1)-(10), (12): $0.554 + $0.030 diesel surcharge = $0.584/gal eff. 2026-01-01; $0.565 + $0.030 = $0.595/gal eff. 2026-07-01; RCW 69.50.535: 37% of the selling price on retail sales of cannabis products; RCW 82.26.020(1)(b): 95% of taxable sales price of tobacco products (includes synthetic nicotine eff. 2026-01-01)",
     notModelled := ["Wine and spirits per-litre rates converted exactly via * 3.785411784: wine <=14% ABV ($0.229175/L -> $0.867522/gal), fortified wine >14%-24% ABV ($0.453575/L -> $1.716968/gal), spirits / >24% ABV ($3.7708/L -> $14.274031/gal).", "Spirits retail sales tax of 20.5% of selling price (RCW 82.08.150(1)-(2), (4)) and on-premises spirits rates ($2.4408/L and 13.7% sales tax).", "Beer reduced rate of $4.782/barrel on first 60,000 barrels for small brewers (RCW 66.24.290(3)(a)-(b)).", "Wine cider <=8.5% ABV ($0.081413/L) and >14% ABV unfortified/cork-aged >=2 years exemption from fortified surtax (RCW 66.24.210(4), (5)).", "Petroleum Products Tax 0.3% of wholesale value (RCW 82.23A.020), Coastal Protection Fund $0.01/gal marine refund deduction, and aircraft fuel ($0.180/$0.250/gal).", "Cannabis medical marijuana patient exemption (RCW 69.50.535(2)).", "Other tobacco sub-rates: cigars capped at $0.65/cigar, little cigars ($3.025/20), moist snuff ($2.526 or $2.105 per 1.2 oz), vapor products ($0.09/$0.27 per mL)."] }
 
-def enabled : List (String × ExciseParams) := [("AL", pAL), ("CA", pCA), ("FL", pFL), ("GA", pGA), ("IL", pIL), ("IN", pIN), ("KY", pKY), ("MI", pMI), ("MO", pMO), ("NC", pNC), ("NY", pNY), ("OR", pOR), ("SC", pSC), ("TN", pTN), ("TX", pTX), ("WA", pWA)]
+def enabled : List (String × ExciseParams) := [("AL", pAL), ("CA", pCA), ("FL", pFL), ("GA", pGA), ("IL", pIL), ("IN", pIN), ("KY", pKY), ("LA", pLA), ("MA", pMA), ("MD", pMD), ("MI", pMI), ("MO", pMO), ("NC", pNC), ("NJ", pNJ), ("NY", pNY), ("OR", pOR), ("SC", pSC), ("TN", pTN), ("TX", pTX), ("VA", pVA), ("WA", pWA)]
 
 def family : Family :=
   { name := "5121 state excises on consumption (ExciseEngine26)", covers := [.excise],

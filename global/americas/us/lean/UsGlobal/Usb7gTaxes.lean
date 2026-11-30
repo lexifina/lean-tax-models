@@ -1560,21 +1560,137 @@ def r_ff119083 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Florida retail sales and use tax" (pos (intField o "salesPrice")) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"Fla. Stat. § 212.05(1)(a)1.a: 6% retail sales and use tax; {g.year}")]
 
+-- snippet 502e875e
+-- USC-WA-502e875e | RCW 82.45.010(2)(a)
+def r_502e875e (g : CanonGlobal) : List Charge :=
+  match input g "waControllingInterestReet" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let pct := pos (intField o "controllingInterestTransferredPct")
+    if pct < 50 || !boolField o "within36Months" then [] else
+    let calcReet := fun (x : Int) =>
+      min x 525000 * 110 / 10000 +
+      min (max (x - 525000) 0) 1000000 * 128 / 10000 +
+      min (max (x - 1525000) 0) 1500000 * 275 / 10000 +
+      max (x - 3025000) 0 * 300 / 10000
+    [charge .transactions s!"Washington controlling interest real estate excise tax" (pos (intField o "entityWaRealPropertyValue")) id calcReet
+       (level := .state) (statute := s!"RCW 82.45.010(2)(a); RCW 82.45.060; {g.year}")]
+
+-- snippet 553aab79
+-- USC-WA-553aab79 | RCW 82.12.020; RCW 82.12.818
+def r_553aab79 (g : CanonGlobal) : List Charge :=
+  match input g "waMotorVehicleUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let baseRate := if g.year == 2025 then 680 else 700
+    let luxThresh := if boolField o "julToDec2026" then 102000 else 100000
+    [charge .salesTax s!"Washington motor vehicle use tax" (pos (intField o "vehicleValue")) id
+       (fun x => x * baseRate / 10000 + (if g.year >= 2026 then max (x - luxThresh) 0 * 800 / 10000 else 0))
+       (level := .state) (statute := s!"RCW 82.12.020(4); RCW 82.12.818; {g.year}")]
+
+-- snippet 5ea837fd
+-- USC-WA-5ea837fd | RCW 82.45.010(3)
+def r_5ea837fd (g : CanonGlobal) : List Charge :=
+  match input g "waReetStatutoryExemptions" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := pos (intField o "exemptTransferValue")
+    let taxable := pos (intField o "nonExemptRealEstateValue")
+    if taxable == 0 then [] else
+    let calcReet := fun (x : Int) =>
+      min x 525000 * 110 / 10000 +
+      min (max (x - 525000) 0) 1000000 * 128 / 10000 +
+      min (max (x - 1525000) 0) 1500000 * 275 / 10000 +
+      max (x - 3025000) 0 * 300 / 10000
+    [charge .transactions s!"Washington real estate excise tax net of statutory exemptions" (exempt + taxable) (fun _ => taxable) calcReet
+       (level := .state) (statute := s!"RCW 82.45.010(3); RCW 82.45.060; {g.year}")]
+
+-- snippet 8110f23f
+-- USC-WA-8110f23f | RCW 67.28.180; RCW 67.28.181
+def r_8110f23f (g : CanonGlobal) : List Charge :=
+  match input g "waLocalLodgingTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let capSpecial := if boolField o "seattleKingCounty" then 400 else 200
+    let rawBasic := pos (intField o "basicRateBp")
+    let rawSpecial := pos (intField o "specialRateBp")
+    let basicBp := if rawBasic == 0 && rawSpecial == 0 then 200 else min rawBasic 200
+    let specialBp := if rawBasic == 0 && rawSpecial == 0 then capSpecial else min rawSpecial capSpecial
+    let rateBp := basicBp + specialBp
+    [charge .excise s!"Washington local transient lodging excise tax" (pos (intField o "hotelRoomCharge")) id (fun x => x * rateBp / 10000)
+       (level := .local) (statute := s!"RCW 67.28.180(1); RCW 67.28.181(1),(2)(c); {g.year}")]
+
+-- snippet 8357eece
+-- USC-WA-8357eece | RCW 46.17.350(1)(j); RCW 46.17.365(1)
+def r_8357eece (g : CanonGlobal) : List Charge :=
+  match input g "waPassengerVehicleWeightFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let wt := pos (intField o "passengerVehicleScaleWeightLb")
+    if wt == 0 then [] else
+    let weightFee :=
+      if g.year == 2025 then
+        if wt <= 4000 then 25 else if wt <= 6000 then 45 else if wt <= 8000 then 65 else 72
+      else
+        if wt <= 4000 then 35 else if wt <= 6000 then 65 else if wt <= 8000 then 82 else 96
+    [charge .other s!"Washington passenger vehicle registration and weight fee" wt id (fun _ => 30 + weightFee)
+       (level := .state) (statute := s!"RCW 46.17.350(1)(j); RCW 46.17.365(1); {g.year}")]
+
+-- snippet bfe9c471
+-- USC-WA-bfe9c471 | RCW 83.100.048
+def r_bfe9c471 (g : CanonGlobal) : List Charge :=
+  match input g "waEstateQfobiDeduction" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let newRates := g.year >= 2026 || boolField o "postJun2025"
+    let calcEstate := fun (t : Int) =>
+      if newRates then
+        min t 1000000 * 1000 / 10000 +
+        min (max (t - 1000000) 0) 1000000 * 1500 / 10000 +
+        min (max (t - 2000000) 0) 1000000 * 1700 / 10000 +
+        min (max (t - 3000000) 0) 1000000 * 1900 / 10000 +
+        min (max (t - 4000000) 0) 2000000 * 2300 / 10000 +
+        min (max (t - 6000000) 0) 1000000 * 2600 / 10000 +
+        min (max (t - 7000000) 0) 2000000 * 3000 / 10000 +
+        max (t - 9000000) 0 * 3500 / 10000
+      else
+        min t 1000000 * 1000 / 10000 +
+        min (max (t - 1000000) 0) 1000000 * 1400 / 10000 +
+        min (max (t - 2000000) 0) 1000000 * 1500 / 10000 +
+        min (max (t - 3000000) 0) 1000000 * 1600 / 10000 +
+        min (max (t - 4000000) 0) 2000000 * 1800 / 10000 +
+        min (max (t - 6000000) 0) 1000000 * 1900 / 10000 +
+        min (max (t - 7000000) 0) 2000000 * 1950 / 10000 +
+        max (t - 9000000) 0 * 2000 / 10000
+    let taxableBefore := pos (intField o "waTaxableEstateBeforeQfobi")
+    let qfobiVal := pos (intField o "qfobiValue")
+    let cap := if g.year == 2025 then (if boolField o "postJun2025" then 3000000 else 2500000) else 3076000
+    let eligible := boolField o "ownsAndParticipates5Of8Yrs" && qfobiVal <= 6000000 && qfobiVal * 2 > taxableBefore
+    let ded := if eligible then min qfobiVal cap else 0
+    [charge .estate s!"Washington estate tax after QFOBI deduction" taxableBefore id (fun x => calcEstate (max (x - ded) 0))
+       (level := .state) (statute := s!"RCW 83.100.048; {g.year}")]
+
 -- snippet c62e0d7d
 -- USC-ME-c62e0d7d | 36 M.R.S. ch. 703 (§§ 4361-4384)
 def r_c62e0d7d (g : CanonGlobal) : List Charge :=
-  match input g "meCigaretteExcise" with
+  match input g "meCigExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let centsPerPack := if g.year == 2025 then 200 else 350
-    [charge .excise s!"Maine cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * centsPerPack / 100)
+    [charge .excise s!"Maine cigarette excise tax" (pos (intField o "packs")) id (fun x => x * centsPerPack / 100)
        (level := .state) (statute := s!"36 M.R.S. § 4365; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb7g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00a78183 g ++ r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_1951992e g ++ r_1ff35952 g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_25d69258 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_371f5d17 g ++ r_3729ae98 g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48247610 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_50a60a28 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5b820a9b g ++ r_5cafcbc0 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7296f7e4 g ++ r_741b2363 g ++ r_75981087 g ++ r_76e74df0 g ++ r_7a1561ec g ++ r_7ab4a23b g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_82f53233 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_a0bf199b g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_acddcf0b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c30ebb3e g ++ r_c50ee372 g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_ed3a7c3d g ++ r_f40286c4 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_c62e0d7d g }
+    run := fun _ g _ => r_00a78183 g ++ r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_1951992e g ++ r_1ff35952 g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_25d69258 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_371f5d17 g ++ r_3729ae98 g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48247610 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_50a60a28 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5b820a9b g ++ r_5cafcbc0 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7296f7e4 g ++ r_741b2363 g ++ r_75981087 g ++ r_76e74df0 g ++ r_7a1561ec g ++ r_7ab4a23b g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_82f53233 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_a0bf199b g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_acddcf0b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c30ebb3e g ++ r_c50ee372 g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_ed3a7c3d g ++ r_f40286c4 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_502e875e g ++ r_553aab79 g ++ r_5ea837fd g ++ r_8110f23f g ++ r_8357eece g ++ r_bfe9c471 g ++ r_c62e0d7d g }
 
 def families : List Family := [family]
 

@@ -45,6 +45,46 @@ def pAL : StateParams :=
     cites := "Ala. Code § 40-18-5; Ala. Code § 40-18-15(a), (b)(4), (d), (e)(3)",
     notModelled := ["Federal income tax paid or accrued deduction (Ala. Code § 40-18-15(c); engine has no federal-tax-paid deduction).", "Qualified overtime compensation deduction up to $1,000 per taxpayer for tax years beginning on or after October 1, 2026 through 2028 (Ala. Code § 40-18-15(a)(29), as amended by 2026RS HB 527 Enrolled).", "Personal exemptions and AGI-tiered dependent exemptions (Ala. Code § 40-18-19; official statutory text not read, and engine does not support AGI-tiered dependent exemption tables).", "Defined-benefit retirement plan exclusion, age-65+ retirement income exclusion, Social Security statutory citation, and other gross income exclusions, adjustments, and tax credits (Ala. Code §§ 40-18-14, 40-18-14.2, 40-18-19, 40-18-20; official text not read; Social Security is excluded from the gross_income base)."] }
 
+def pAR : StateParams :=
+  { state := "AR",
+    stateName := "Arkansas",
+    start := "gross_income",
+    addMuni := false,
+    brSingle := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
+    brMfj := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
+    brHoh := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
+    brMfs := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
+    stdRule := "amounts",
+    stdSingle := 2470,
+    stdMfj := 4940,
+    stdHoh := 2470,
+    stdMfs := 2470,
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    itemizedLessStateTax := false,
+    exTaxpayer := 29,
+    exSpouse := 29,
+    exDependent := 29,
+    exAge65 := 29,
+    exBlind := 29,
+    exTaxpayerHoh := 58,
+    exCredit := true,
+    ssRule := "full",
+    penHas := true,
+    penCapped := true,
+    penMax := 6000,
+    penAgeMin := 0,
+    penPerPerson := true,
+    cgPct := 0,
+    divPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "separate_combined",
+    cites := "Ark. Code Ann. § 26-51-201(a)(4); Ark. Code Ann. §§ 26-51-430, 26-51-501; Ark. Code Ann. §§ 26-51-404(b)(3), 26-51-307, 26-51-404(b)(1)",
+    notModelled := ["Two-bracket rate schedule for net taxable income over $94,700 (2% on first $4,700, 3.7% over $4,700) and $94,701-$97,600 bracket adjustment ($290/$190/$90 step-down) (Ark. Code Ann. § 26-51-201(a)(4)(B)-(C))", "Filing Status 2 married filing jointly election ($4,940 joint standard deduction, beneficial for single-earner couples) vs Filing Status 4 married filing separately on the same return", "Low-Income Tax Tables (Ark. Code Ann. § 26-51-301)", "Net capital gain 50% exclusion and 100% exclusion above $10,000,000 (Ark. Code Ann. § 26-51-815)", "Child care / early childhood credit (Form AR2441, Ark. Code Ann. § 26-51-502)", "Deaf ($29) and 65 Special ($29) additional personal credits (Ark. Code Ann. § 26-51-501)", "Full exemption of U.S. military retirement benefits (Ark. Code Ann. § 26-51-307(e))", "Addition of out-of-state municipal bond interest (Ark. Code Ann. § 26-51-404(b)(5))"] }
+
 def pCT : StateParams :=
   { state := "CT",
     stateName := "Connecticut",
@@ -88,6 +128,49 @@ def pCT : StateParams :=
     marriage := "joint",
     cites := "Conn. Gen. Stat. §§ 12-700(a)(10), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e; Conn. Gen. Stat. §§ 12-700(a)(10), 12-701(a)(20)(B), 12-702, 12-703, 12-704e; Conn. Gen. Stat. §§12-701(a)(20)(B)(xxi)-(xxii), 12-702(b), 12-704e(b)",
     notModelled := ["Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold — engine social_security.agi_below supports only single/mfj all-or-nothing threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x)(III)-(IV))", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)", "Table A MFS personal exemption ($12,000 phasing out over $24,000; Conn. Gen. Stat. § 12-702(a)) - engine files no MFS returns", "IRA distribution subtraction (Conn. Gen. Stat. §12-701(a)(20)(B)(xxviii)-(xxix)) beyond the pension and annuity schedule of (xxi)-(xxii)"] }
+
+def pDE : StateParams :=
+  { state := "DE",
+    stateName := "Delaware",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
+    brMfj := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
+    brHoh := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
+    brMfs := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
+    stdRule := "amounts",
+    stdSingle := 3250,
+    stdMfj := 6500,
+    stdHoh := 3250,
+    stdMfs := 3250,
+    stdExtra65Single := 2500,
+    stdExtra65Mfj := 2500,
+    stdExtraBlindSingle := 2500,
+    stdExtraBlindMfj := 2500,
+    itemizedAllowed := true,
+    itemizedFederal := true,
+    itemizedLessStateTax := true,
+    exTaxpayer := 110,
+    exSpouse := 110,
+    exDependent := 110,
+    exAge65 := 110,
+    exBlind := 0,
+    exCredit := true,
+    ssRule := "full",
+    penHas := true,
+    penCapped := true,
+    penMax := 12500,
+    penAgeMin := 60,
+    penPerPerson := true,
+    cgPct := 0,
+    divPct := 0,
+    usOblig := true,
+    credits := [{ name := "Delaware child and dependent care credit", kind := "pct_federal_cdcc", refundable := false, pctBp := 5000 }, { name := "Delaware earned income tax credit (20% nonrefundable option)", kind := "pct_federal_eitc", refundable := false, pctBp := 2000 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "separate_combined",
+    cites := "30 Del. C. §§ 1102(a)(14), 1105, 1106, 1108, 1109, 1110, 1114, 1117; 30 Del. C. §§ 1102(a)(14), 1106(b)(3)-(4); 30 Del. C. §§ 1105, 1109",
+    notModelled := ["City of Wilmington local earned income tax (1.25%)", "Filing Status 2 married filing jointly election ($6,500 joint standard deduction for single-earner couples) vs Filing Status 4 married filing combined separate", "Additional $110 personal credit for individuals aged 60 to 64 (30 Del. C. § 1110(b)(2); engine applies age-65+ threshold)", "Under-60 pension exclusion ($2,000, or $12,500 for U.S. military pensions) and inclusion of dividends, interest, capital gains, and net rental income within the $12,500 age-60+ eligible retirement income cap (30 Del. C. § 1106(b)(3)b)", "$2,000 ($4,000 MFJ) exclusion for age 60+ or totally disabled taxpayers with earned income under $2,500/$5,000 and AGI under $10,000/$20,000 (30 Del. C. § 1106(b)(2))", "Alternative 4.5% refundable EITC election instead of 20% nonrefundable EITC (30 Del. C. § 1117(a)(2)b)", "Itemized deduction additions for volunteer firefighter mileage and self-employed health insurance (30 Del. C. § 1109(a)(2))", "Volunteer Firefighter, Fire Auxiliary and Rescue Squad Credit ($1,000) (30 Del. C. § 1113)"] }
 
 def pHI : StateParams :=
   { state := "HI",
@@ -811,7 +894,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AL", pAL), ("OR", pOR), ("AL", pAL), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AL", pAL), ("OR", pOR), ("AL", pAL), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MO", pMO), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("AR", pAR), ("DE", pDE), ("ID", pID), ("MT", pMT), ("NM", pNM), ("UT", pUT)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
