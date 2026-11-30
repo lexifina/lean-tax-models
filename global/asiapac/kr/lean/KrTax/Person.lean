@@ -57,10 +57,17 @@ structure PersonIn where
   hiredBefore65 : Bool := false
   /-- 국민건강보험법 시행령 §41①3: 과세대상 부동산임대 사업소득 (소득세법 §19①12, 비과세 1주택 ≤ 12억 제외) -/
   nhiRent : Int := 0
-  /-- 국민건강보험법 시행령 제41조 제3항 제1호·제2호 (held `nhis_decree_2026_body.html.gz`, sha256 `28937f350331e061`, 2025 & 2026):
-      optional `(T-2, T-1)` assessed income snapshots `(wages, biz+rent, pension, interest, dividends)` for Jan-Oct (T-2, T-1 pension) and Nov-Dec (T-1).
-      When `none`, current-year incomes serve as steady-state proxy. -/
+  /-- 국민건강보험법 시행령 제41조 제3항 제1호·제2호 (2025: 대통령령 제35054호, sha256 `fecf52ad088f7e0d`;
+      2026: 대통령령 제35931호/제36675호, sha256 `3c5e775cf9ba0206`):
+      "1. 매년 1월부터 10월까지의 소득월액 산정 시: 소득월액보험료가 부과되는 연도의 전전년도 자료. 다만, 제1항제5호의 연금소득 자료는 ... 전년도 자료로 한다.
+       2. 매년 11월 및 12월의 소득월액 산정 시: ... 전년도 자료".
+      Optional `(T-2, T-1)` assessed income snapshots `(wages, biz+rent, pension, interest, dividends)`.
+      When `none` and `nhiCurrentAdjust = false`, current-year T income does not enter year-T 소득월액. -/
   nhiHistory : Option ((Int × Int × Int × Int × Int) × (Int × Int × Int × Int × Int)) := none
+  /-- 국민건강보험법 시행령 제41조의2 제1항·제2항 (2025 & 2026):
+      "소득월액보험료가 부과되는 시점의 사업소득등 자료를 소득월액 산정에 반영하여 조정해 줄 것을 공단에 신청할 수 있다."
+      When `true`, current-year income enters year-T 소득월액 under a §41조의2 adjustment application. -/
+  nhiCurrentAdjust : Bool := false
   /-- tax year (2024 or 2025; tests round 2) -/
   year : Int := 2025
   deriving Repr, Inhabited
@@ -108,9 +115,13 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let emp0 := if !p.oecdSocial && eiExempt65 p.year p.age p.hiredBefore65 then 0 else soc0.employment
   let nhiBiz := pos p.biz + (if p.year = 2025 || p.year = 2026 then pos p.nhiRent else 0)
   let regFn (b : Int) : Int := if p.year = 2025 then healthSelfRegional2025 b else healthSelf b
-  -- 국민건강보험법 시행령 제41조 제3항 제1호(1-10월: 전전년도, 단 연금은 전년도)·제2호(11-12월: 전년도)
+  -- 국민건강보험법 시행령 제41조 제3항 제1호(1-10월: 전전년도, 단 연금은 전년도)·제2호(11-12월: 전년도) 및 제41조의2(조정 신청 시 해당 연도 소득 반영)
   let (regHealth, empOther) := match p.nhiHistory with
-    | none => (regFn (nhiRegionalIncome p.wages nhiBiz p.pension finNhi), healthOnOtherAssessed (nhiEmployeeOtherBase nhiBiz p.pension finNhi))
+    | none =>
+      if p.nhiCurrentAdjust || p.oecdSocial || (p.year != 2025 && p.year != 2026) then
+        (regFn (nhiRegionalIncome p.wages nhiBiz p.pension finNhi), healthOnOtherAssessed (nhiEmployeeOtherBase nhiBiz p.pension finNhi))
+      else
+        (regFn 0, 0)
     | some ((w2, b2, _p2, i2, d2), (w1, b1, p1, i1, d1)) =>
       let f2 := finNhiOf i2 d2
       let f1 := finNhiOf i1 d1
