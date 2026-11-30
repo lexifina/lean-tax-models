@@ -29,6 +29,80 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## A non-resident adult (gfr1b, 2026-11-30)
+EStG (gesetze-im-internet.de, text in force 2026) for a beschränkt Steuerpflichtiger (§ 1 Abs. 4) with German wages
+(§ 49 Abs. 1 Nr. 4), rent from German property (Nr. 6), dividends from German companies (Nr. 5 a) and interest:
+* § 50 Abs. 2 S. 1: "Die Einkommensteuer für Einkünfte, die dem Steuerabzug vom Arbeitslohn oder vom Kapitalertrag ...
+  unterliegen, gilt bei beschränkt Steuerpflichtigen durch den Steuerabzug als abgegolten": the wages bear the wage tax
+  (taken as this model's tax on the wages alone) and the dividends the 25 % Kapitalertragsteuer (§ 43a Abs. 1 S. 1
+  Nr. 1) plus 5,5 % Solidaritätszuschlag, with no Sparer-Pauschbetrag; an assessment of the wages on application
+  (S. 2 Nr. 4 b) is not modelled.
+* the rent is assessed apart: § 50 Abs. 1 S. 2: "§ 32a Absatz 1 ist mit der Maßgabe anzuwenden, dass das zu
+  versteuernde Einkommen um den Grundfreibetrag des § 32a Absatz 1 Satz 2 Nummer 1 erhöht wird" (2026: 12 348 EUR):
+  the tax (and Soli) this model gives a person with rent + 12 348 and nothing else.
+* interest: § 49 Abs. 1 Nr. 5 c) aa) makes interest German income only where "das Kapitalvermögen durch inländischen
+  Grundbesitz ... gesichert ist": bank interest is not taxed.
+Applied to a single adult without children, declared non-resident (`resident` or `taxResident` false), with no
+self-employment, pension or capital gains (otherwise the line is unchanged, with a note). Not read: the § 1 Abs. 3
+application for unlimited liability, church tax, and the Sonderausgaben-Pauschbetrag the model gives the rent
+assessment. -/
+
+def adultNonresidentDe (a : Json) : Bool :=
+  (a.getObjValAs? Bool "resident").toOption == some false ||
+  (a.getObjValAs? Bool "taxResident").toOption == some false
+
+/-- § 32a Abs. 1 S. 2 Nr. 1, 2026 (`Pit/Tariff.lean`). -/
+def gfb2026 : Int := 12348
+
+/-- A money field of the line, in cents. -/
+def centsOfNum (j : Json) : Int :=
+  match j with
+  | .num n => if n.exponent ≤ 2 then n.mantissa * (10 : Int) ^ (2 - n.exponent)
+              else n.mantissa / (10 : Int) ^ (n.exponent - 2)
+  | _ => 0
+
+def addNoteDe (o : Json) (s : String) : Json :=
+  match o with
+  | .obj _ =>
+    let notes := match o.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    o.setObjVal! "unsupported" (Json.arr (notes.push (Json.str s)))
+  | _ => o
+
+def nrLineDe (args : List String) (j out : Json) : Json :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if adults.length != 1 || !adults.all adultNonresidentDe then out else
+  match parseCanon j with
+  | .error _ => out
+  | .ok c =>
+    match c.adults with
+    | [a] =>
+      if !c.children.isEmpty || a.selfEmployment != 0 || a.pension != 0 || c.capitalGains != 0 then
+        addNoteDe out "non-resident adult: EStG §§ 49, 50 regime not applied (only a single adult without children with wages, rent, dividends and interest); taxed as a resident"
+      else
+      let z : Json := toJson (0 : Int)
+      let strip (h : Json) : Json :=
+        (((h.setObjVal! "interest" z).setObjVal! "dividends" z).setObjVal! "capitalGains" z).setObjVal! "rentalIncome" z
+      let oW := copyLine args (strip j)
+      let rent := max 0 c.rentalIncome
+      let oR := if rent == 0 then Json.null else
+        copyLine args (((strip j).setObjVal! "adults" (Json.arr #[Json.mkObj [("age", toJson a.age)]])).setObjVal!
+          "rentalIncome" (toJson (rent + gfb2026)))
+      let tax0 (o : Json) : Int := centsOfNum (o.getObjValD "incomeTax")
+      let soli0 (o : Json) : Int := centsOfNum ((o.getObjValD "surtaxes").getObjValD "Soli")
+      let kap := max 0 c.dividends * 100 * 2500 / 10000
+      let soliK := kap * 550 / 10000
+      let tax := tax0 oW + tax0 oR + kap
+      let soli := soli0 oW + soli0 oR + soliK
+      match out with
+      | .obj _ =>
+        let sur := match out.getObjVal? "surtaxes" with
+          | .ok (.obj _) => (out.getObjValD "surtaxes").setObjVal! "Soli" (Json.num ⟨soli, 2⟩)
+          | _ => Json.mkObj [("Soli", Json.num ⟨soli, 2⟩)]
+        addNoteDe ((out.setObjVal! "incomeTax" (Json.num ⟨tax, 2⟩)).setObjVal! "surtaxes" sur)
+          s!"non-resident adult (EStG § 50 Abs. 1 S. 2, Abs. 2 S. 1; § 49 Abs. 1 Nr. 5 c): wage tax final {tax0 oW / 100}, rent assessed apart with the Grundfreibetrag added {tax0 oR / 100}, KapESt 25 % on dividends {kap / 100}, bank interest not German income"
+      | _ => out
+    | _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLineDe args (at2026 j) (copyLine args (at2026 j))
 
 end DeGlobal.Y2026
