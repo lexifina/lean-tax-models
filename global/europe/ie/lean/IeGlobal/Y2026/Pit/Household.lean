@@ -106,6 +106,27 @@ def aggregateCapitalGainsUnsupported (c : Canon) : List String :=
   if c.year == 2026 && c.capitalGains > 0 then
     ["2026 aggregate capital-gains rate: Revenue's current guidance differs from the inherited rate for some disposal types; the later amending statutory provision is not verified. The inherited calculation is retained conditionally. Actual disposal date, type and relief facts are needed."] else []
 
+/-- gfr1b (2026-11-30): TCA 1997 s. 1032 (Revenue Notes for Guidance, Part 45, Finance Act 2025 edition): "In general,
+non-resident individuals are not entitled to any of the normal personal allowances, deductions and reliefs (as set out
+in the table to section 458)"; s. 1032(2): a portion, "determined by the ratio of Irish sourced income to total income",
+where the individual is "an Irish citizen", "an EU citizen or a UK citizen" (or non-resident for health reasons, or
+within section 10 of the Aliens Act 1935: not read); s. 1032(3): "In the case of an EU resident or a UK resident all
+personal allowances, reliefs, etc. are available if the Irish sourced income is 75% or more of the total income".
+All income this model reads is Irish, so the portion is the whole: an adult declared non-resident (`resident` or
+`taxResident` false) loses every credit only when neither the `nationality` (or `national` true) nor the
+`residenceCountry` (ISO alpha-2) is Irish, an EU state's or the UK's. -/
+def ieNoCredits (c : Canon) (i : Nat) : Bool :=
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let a := adults[i]?.getD Json.null
+  let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
+    (a.getObjValAs? Bool "taxResident").toOption == some false
+  let up (k : String) : String := ((a.getObjValAs? String k).toOption.getD "").toUpper
+  let euUk := ["IE", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IT", "LV",
+    "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GB", "UK"]
+  let s1032 := (a.getObjValAs? Bool "national").toOption == some true || euUk.contains (up "nationality") ||
+    euUk.contains (up "residenceCountry")
+  nr && !s1032
+
 /-- Actual birth year, only for the researched rule years. -/
 def prsiBirthYear (c : Canon) (i : Nat) : Option Nat :=
   if c.year != 2025 && c.year != 2026 then none else
@@ -182,7 +203,7 @@ def mkHH (c : Canon) (args : List String := []) : HH :=
        prsiBirthYear := prsiBirthYear c i,
        statePensionContributoryAwarded := statePensionContributoryAwarded c i,
        uscFullMedicalCardEligible := uscFullMedicalCardEligible c i,
-       rentQualifyingPayments := rentQualifyingPayments c i } : Person)
+       rentQualifyingPayments := rentQualifyingPayments c i, noCredits := ieNoCredits c i } : Person)
   -- pension contributions: adult 1 up to the limit, the rest to adult 2
   let pc := toCents (pos c.pensionContributions)
   let limit (p : Person) : Int := pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP
@@ -359,7 +380,9 @@ def outOf (args : List String) (c : Canon) : Out :=
       (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []) ++
        (match childCore with | some amount => [Out.d "euromodChildCoreCents" amount] | none => []) ++
        (match employerProfile with | some amount => [Out.d "euromodEmployerCents" amount] | none => []))
-    (unsupported := uns ++ rentTaxCreditUnsupported c ++ uscMedicalCardUnsupported c ++ euromodEmployerUnsupported args c ++ euromodChildCoreUnsupported args c ++ euromodPrsiUnsupported args c ++ classJUnsupported c ++ continuingPrsiUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
+    (unsupported := uns ++ (if c.adults.zipIdx.any (fun (_, i) => ieNoCredits c i) then
+        ["non-resident adult with no s. 1032(2)/(3) claim (no Irish/EU/UK nationality or EU/UK residenceCountry): no personal tax credits (TCA 1997 s. 1032); applied on single assessment only, joint assessment unchanged; the s. 188 age exemption, DIRT on a non-resident's deposits (s. 263 declaration) and DWT on dividends not changed"] else []) ++
+      rentTaxCreditUnsupported c ++ uscMedicalCardUnsupported c ++ euromodEmployerUnsupported args c ++ euromodChildCoreUnsupported args c ++ euromodPrsiUnsupported args c ++ classJUnsupported c ++ continuingPrsiUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
       ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=

@@ -39,7 +39,62 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## Non-resident adults (gfr1b, 2026-11-30)
+Lag (1991:586) om särskild inkomstskatt för utomlands bosatta (SINK; riksdagen text incl. SFS 2025:1355): 3 §
+"Skattskyldiga är fysiska personer som är bosatta utomlands och uppbär inkomst som är skattepliktig enligt denna lag";
+5 § 2 wages for work in Sweden; 7 § (in force to 2026-12-31) "Särskild inkomstskatt tas ut med 22,5 procent av
+skattepliktig inkomst ... Öretal som uppkommer vid beräkning av skatten bortfaller"; 4 § "Från skattskyldighet enligt
+3 § undantas den som begär att vara skattskyldig enligt inkomstskattelagen". On that request IL applies with the
+grundavdrag (63 kap. 2 §) and jobbskatteavdrag (67 kap. 5 §) when the income is "uteslutande eller så gott som
+uteslutande" Swedish (all income this model reads is), and 65 kap. 4 § andra stycket: "den kommunala inkomstskatten
+summan av de skattesatser för kommunal skatt och regionskatt som genomsnittligt tillämpas för beskattningsåret" (2026:
+32,38 %, SCB, as `Pit/Params.lean`). The household is taken to choose the lower of the two. No begravningsavgift
+(begravningslagen 9 kap. 1 §: "Den som är folkbokförd i Sverige") and no public service-avgift (lag 2018:1893 3 §:
+"Den som är obegränsat skattskyldig"). The allmän pensionsavgift (lag 1994:1744 3 §, on inkomst av anställning) is
+kept on both routes. Applied when every adult is non-resident (`resident` or `taxResident` false); SINK only when no
+adult has self-employment or pension income (SINK 5 § 4 pension threshold not read). -/
+
+def adultNonresidentSe (a : Json) : Bool :=
+  (a.getObjValAs? Bool "resident").toOption == some false ||
+  (a.getObjValAs? Bool "taxResident").toOption == some false
+
+/-- SINK 7 § (Lag 2025:1355), 2026: 22,5 %. -/
+def sinkRateBp : Int := 2250
+/-- IL 65 kap. 4 § andra stycket: the average total municipal rate, 2026 (SCB OE0101 region 00: 32,38 %). -/
+def avgKommunBp : Int := 3238
+
+def jIntField (j : Json) (k : String) : Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => numToInt n
+  | _ => 0
+
+def nrLine (args : List String) (j out : Json) : Json :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if adults.isEmpty || !adults.all adultNonresidentSe then out else
+  match parseCanon j with
+  | .error _ => out
+  | .ok c =>
+    let il := copyLine args (j.setObjVal! "seKommunBp" (toJson avgKommunBp))
+    let ilTax := jsonIncomeTax il + jIntField il "localIncomeTax"
+    let sinkOk := c.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0)
+    let sink := c.adults.foldl (fun s a => s + max 0 a.wages * sinkRateBp / 10000) 0
+    let useSink := sinkOk && decide (sink < ilTax)
+    let base := if useSink then (il.setObjVal! "incomeTax" (toJson sink)).setObjVal! "localIncomeTax" (toJson (0 : Int))
+      else il
+    let base := match base.getObjVal? "surtaxes" with
+      | .ok (.obj _) =>
+        let s := base.getObjValD "surtaxes"
+        base.setObjVal! "surtaxes" ((s.setObjVal! "begravningsavgift" (toJson (0 : Int))).setObjVal!
+          "publicServiceAvgift" (toJson (0 : Int)))
+      | _ => base
+    let notes := match base.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    match base with
+    | .obj _ => base.setObjVal! "unsupported" (Json.arr (notes.push (Json.str (if useSink
+        then s!"every adult non-resident: SINK (lag 1991:586 3, 5, 7 §§) 22,5 % of wages = {sink}, lower than IL tax at the average municipal rate ({ilTax}; SINK 4 §); no begravningsavgift or public service-avgift; pensionsavgift kept"
+        else s!"every adult non-resident: IL tax on request (SINK 4 §) at the average municipal rate 32,38 % (IL 65 kap. 4 §), {ilTax}, lower than SINK 22,5 % ({sink}); no begravningsavgift or public service-avgift"))))
+    | _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLine args (at2026 j) (copyLine args (at2026 j))
 
 /-! Guards (PATTERN.md § 7): an employee aged 40 in Stockholm by annual wages, inkomstår 2026 against 2025. -/
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
@@ -53,6 +108,9 @@ def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 def hh70 (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (70 : Nat)), ("wages", w)]])]
 #guard [300000, 600000].map (fun w => jsonIncomeTax (pitLine26 [] (hh70 w))) == [1298, 49308]
 #guard [300000, 600000].map (fun w => jsonIncomeTax (origLine [] (hh70 w))) == [1367, 54743]
+-- gfr1b: a non-resident employee on 1 500 000: SINK 22,5 % = 337 500 (lag 1991:586 7 §), below IL tax
+def hhNr (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w), ("resident", false)]])]
+#guard jsonIncomeTax (pitLine26 [] (hhNr 1500000)) == 337500
 -- no income: equal in both years
 #guard jsonIncomeTax (pitLine26 [] (hh 0)) == jsonIncomeTax (origLine [] (hh 0))
 

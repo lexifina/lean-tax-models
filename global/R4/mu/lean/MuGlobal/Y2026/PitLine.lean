@@ -11,7 +11,25 @@ Schedule dependent deductions retained; NSF cap updated to29,710 for1July2026 fr
 namespace MuGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
-def k26 : Country := { MuTax26.country with year := "2026-27", name := "Mauritius (income year 2026-27)" }
+/-- ITA 1995 s. 27 (1) (MRA consolidation): "No person shall be entitled to personal reliefs, deductions and
+allowances under Sub-part C, D or E of Part III unless he is resident in Mauritius in the income year in which the
+income is derived." The dependents deduction (s. 27 (2), Third Schedule; Sub-part C) is claimed by the first adult in
+this model, so a first adult with `resident = false` gets none (as with `muDependentDeductionClaimed = false`). The
+First Schedule rate bands (0 % band included) are rates, not reliefs, and stay the same. -/
+def noReliefsIfNonResident (c : Canon) : Canon :=
+  match (arrField c.raw "adults")[0]? with
+  | some j =>
+    match j.getObjVal? "resident" with
+    | .ok (.bool false) => { c with raw := c.raw.setObjVal! "muDependentDeductionClaimed" (Lean.Json.bool false) }
+    | _ => c
+  | none => c
+
+def k26 : Country :=
+  { MuTax26.country with
+    year := "2026-27"
+    name := "Mauritius (income year 2026-27)"
+    compute := fun c => MuTax26.country.compute (noReliefsIfNonResident c)
+    computeWith := fun a c => MuTax26.country.computeWith a (noReliefsIfNonResident c) }
 
 def evidence : String :=
   "income year 2026-27: FA 2026 s. 7 (v) First Schedule Part I 0/10/20/35 % (35 % above Rs 12 m), s. 7 (b) no individual FSC (A); CSG untouched (s. 18); dependent deductions not re-read; NSF cap29,710 from MRA1July2026 table and statutory ages18-64; 1.x copy MuTax26 +"

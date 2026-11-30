@@ -47,10 +47,40 @@ def familyYear (n : String) : FamilyYear :=
     .same "EAC CET: the URA FY 2026/27 booklet's EAC FY 2026/27 decisions touch no modelled line"
   | _ => .unknown
 
+/-- Non-resident employee, 2026. TRA, Taxes and Duties at a Glance 2025/2026 (official secondary; the Act's text is
+not held): "Remunerations paid to a non-resident employee of a resident employer is subject to withholding tax of
+15%."; "The total income of non-resident individual is chargeable at the rate of 30%"; "A non-resident individual
+whose income for the year of income consists exclusively of income from employment is exempted to file a return of
+income." A single adult with `resident = false` and no business, pension or taxable gain pays 15 % of wages, final;
+otherwise (a couple, or other ordinary income: the 30 % rule and the credit for the 15 % are not resolved) the
+resident computation is kept and flagged. -/
+def nrEmploymentRate : Int := 1500
+
+def adultNonResident (j : Lean.Json) : Bool :=
+  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+
+def pit26 (c : Canon) : Out :=
+  let o := TzTax.out c
+  let js := arrField c.raw "adults"
+  let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
+  if !((List.range c.adults.length).any nr) then o else
+  match c.adults with
+  | [a] =>
+    if a.selfEmployment == 0 && a.pension == 0 && c.capitalGains ≤ 0 then
+      let t := divR .down (nrEmploymentRate * pos a.wages) BP
+      let u := o.unsupported ++ ["non-resident employee: 15 % final withholding on wages (TRA 2025/26 guide); NSSF kept"]
+      { o with incomeTax := t, unsupported := u }
+    else { o with unsupported := o.unsupported ++ ["non-resident individual with income other than employment: 30 % rate not applied (credit for the 15 % withholding not resolved)"] }
+  | _ => { o with unsupported := o.unsupported ++ ["non-resident adult in a couple: 15 % / 30 % non-resident rates not applied"] }
+
+def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
+def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 12000000 }], raw := rawNR }
+#guard (pit26 hNR).incomeTax = 1800000
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "ITA Cap. 332 First Schedule para 1 (1) (resident individual rates): untouched by Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) Part IX (A); NSSF 10 % employee share unchanged (no NSSF Act part in FA 2026); year of income = calendar year 2026",
+    pit := .line (fun args c => (pit26 c).toJson) "ITA Cap. 332 First Schedule para 1 (1) (resident individual rates): untouched by Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) Part IX (A); NSSF 10 % employee share unchanged (no NSSF Act part in FA 2026); year of income = calendar year 2026",
     families := familyYear,
     absent := [],
     notes := ["Tanzania 2026: kernel 2.10.0 dated model; family statuses in TzGlobal/Y2026/Model.lean"],

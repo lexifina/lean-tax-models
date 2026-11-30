@@ -6,6 +6,7 @@ import AtGlobal.HouseholdConcepts
 import AtGlobal.MF
 import AtGlobal.IncomeCharacterConcepts
 import AtGlobal.GratuitousRun
+import AtGlobal.OwnerLoans
 -- statutory corrections (cover/MF6): AtGlobal.MF.dated wraps AtGlobal.dated; concept layers build on it (MF3 order)
 
 /-- `atglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
@@ -21,4 +22,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  AtGlobal.GratuitousRun.main legacyMain (AtGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (AtGlobal.HouseholdConcepts.dated (AtGlobal.CxxConcepts.wrap (AtGlobal.CxeConcepts.wrapD AtGlobal.MF.dated))))) args
+  AtGlobal.GratuitousRun.main legacyMain (AtGlobal.OwnerLoans.wrapDated AtGlobal.OwnerLoans.params AtGlobal.OwnerLoans.params26 (AtGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (AtGlobal.HouseholdConcepts.dated (AtGlobal.CxxConcepts.wrap (AtGlobal.CxeConcepts.wrapD AtGlobal.MF.dated)))))) args
