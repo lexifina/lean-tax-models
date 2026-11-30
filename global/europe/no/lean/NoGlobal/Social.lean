@@ -136,10 +136,74 @@ private def fishingCrewStatute (year : Nat) (excluded : Bool) : String :=
   if year == 2025 then "Folketrygdloven § 23-5; Stortingsvedtak 13. desember 2024 nr. 120 VI bokstav b; "
   else "Folketrygdloven § 23-5; FOR-2025-12-18-2751 bokstav b; "
 
+/-- Treatment of a reported employer pension contribution exceeding the statutory
+ceiling under Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1) and 4-7 (1):
+* `none`: within ceiling or statutory scope not verified;
+* `unresolved`: exceeds the 7 % ceiling (or zero-salary ceiling) and disposition is not established;
+* `paidOrAvailable`: excess paid or made available to the employee (skatteloven §§ 5-10 a, 14-3 (1); folketrygdloven § 23-2 (1));
+* `rejectedOrReturned`: excess rejected or returned to the employer (not pensionable deposit or wages). -/
+inductive EmployerPensionExcessOutcome where
+  | none
+  | unresolved
+  | paidOrAvailable
+  | rejectedOrReturned
+  deriving BEq, DecidableEq
+
+structure EmployerPensionAssessment where
+  reported : Int
+  qualifying : Int
+  excess : Int
+  wages : Int
+  verified : Bool
+  exceeds : Bool
+  outcome : EmployerPensionExcessOutcome
+
+/-- Tjenestepensjonsloven §§ 4-3 (1), 4-5 (1), 4-7 (1):
+«Foretakets innskudd etter § 4-5 første ledd kan i pensjonsplanen ikke settes høyere
+enn 7 prosent av medlemmets samlede lønn inntil 12 G i det enkelte år.»
+Uses the annual basic amount (G) floor: 124,028 NOK (2025) and 130,160 NOK (2026)
+for the ordinary band up to 7.1 G. -/
+def assessEmployerPension (year : Nat) (adult : Lean.Json) : Option EmployerPensionAssessment := do
+  let contribution ← (adult.getObjValAs? Int "employerPensionContribution").toOption
+  if contribution <= 0 then none else
+    let minimumG : Int := if year == 2025 then 124028 else if year == 2026 then 130160 else 0
+    let wages := intField adult "wages"
+    let hasIntWages := (adult.getObjValAs? Int "wages").toOption == some wages
+    let flagBool (k : String) : Bool := (adult.getObjValAs? Bool k).toOption.getD false
+    let verifiedOrdinary := flagBool "noVerifiedOrdinaryCurrentHybridSaving" && hasIntWages
+    let treatment := match adult.getObjValAs? String "noEmployerPensionExcessTreatment" with
+      | .ok t => t
+      | _ => ""
+    let outcomeOf (exceeds : Bool) : EmployerPensionExcessOutcome :=
+      if !exceeds then .none
+      else if treatment == "paidOrAvailable" then .paidOrAvailable
+      else if treatment == "rejectedOrReturned" then .rejectedOrReturned
+      else .unresolved
+    if wages == 0 then
+      let verified := verifiedOrdinary || flagBool "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
+      let exceeds := verified
+      let qualifying := if verified then 0 else contribution
+      let excess := if verified then contribution else 0
+      some { reported := contribution, qualifying, excess, wages, verified, exceeds, outcome := outcomeOf exceeds }
+    else if verifiedOrdinary && minimumG > 0 && wages > 0 && 10 * wages <= 71 * minimumG then
+      let exceeds := 100 * contribution > 7 * wages
+      let cap := (7 * wages) / 100
+      let qualifying := if exceeds then cap else contribution
+      let excess := if exceeds then contribution - cap else 0
+      some { reported := contribution, qualifying, excess, wages, verified := true, exceeds, outcome := outcomeOf exceeds }
+    else none
+
 /-- Section 23-2 fourth paragraph: «Det skal betales arbeidsgiveravgift av
 arbeidsgiveres … tilskott til livrente- og pensjonsordninger». A declared
 ordinary zone applies to both wages and the employer's separately given
-reportable pension contribution; neither is allocated to a second employer. -/
+reportable pension contribution; neither is allocated to a second employer.
+When a verified ordinary hybrid pension contribution exceeds the statutory ceiling
+under Tjenestepensjonsloven § 4-7 (1):
+* if disposition is unresolved, employer contribution for that adult is withheld as unresolved;
+* if the excess is paid or made available to the employee, the excess is included in
+  reportable wages under folketrygdloven § 23-2 (1) and only the qualifying deposit
+  remains under § 23-2 (4);
+* if rejected or returned, only the qualifying deposit remains under § 23-2 (4). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let declared := hasDeclaredEmployerScope g
@@ -149,19 +213,28 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   let entries := g.household.adults.zipIdx.map fun (adult, idx) =>
     let rawAdult := adults[idx]?.getD Lean.Json.null
     let inbound := inboundPostingApplies g.year rawAdult
-    let wages := pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages rawAdult)
+    let ep := assessEmployerPension g.year rawAdult
+    let unresolvedEp := match ep with | some a => a.outcome == .unresolved | none => false
+    let excessWages := match ep with
+      | some a => if a.outcome == .paidOrAvailable then a.excess else 0
+      | none => 0
+    let wages := pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages rawAdult) + excessWages
     let refund := qualifyingPayRefund g.year rawAdult wages
     let childcare := privateChildcarePay g.year rawAdult wages
     let pension := if declared || inbound then
-      pos (intField rawAdult "employerPensionContribution") else 0
+      match ep with
+      | some a => if a.outcome == .unresolved then 0 else pos a.qualifying
+      | none => pos (intField rawAdult "employerPensionContribution")
+      else 0
     let annual := charitableEmployeeAnnualPay rawAdult
     let cashExempt : Bool := homePayExempt || nonmemberForeignWagesExempt g.year rawAdult ||
       qualifyingPostingWagesExempt g.year rawAdult ||
       (charitableEmployer && decide (0 < annual && wages <= annual && annual <= 80000))
     let cashBeforeHire := if cashExempt then 0 else wages - refund - childcare
     let crewHire := if inbound then 0 else verifiedFishingCrewHire g.year rawAdult cashBeforeHire
-    (cashBeforeHire - crewHire + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt),
-      inbound, decide (crewHire > 0))
+    let totalBase := if unresolvedEp then 0 else cashBeforeHire - crewHire + pension
+    (totalBase, idx, decide (!unresolvedEp && pension > 0), decide (!unresolvedEp && refund > 0 && !cashExempt),
+      inbound, decide (!unresolvedEp && crewHire > 0))
   let (inbound, ordinary) := entries.partition fun (_, _, _, _, applies, _) => applies
   let inboundCharges := (inbound.filter fun (base, _, _, _, _, _) => base > 0).map fun (base, idx, pension, refund, _, _) =>
     charge .sscEmployer "Arbeidsgiveravgift (særskilt sats)" base id (fun amount => divR .down (700 * amount) BP)
