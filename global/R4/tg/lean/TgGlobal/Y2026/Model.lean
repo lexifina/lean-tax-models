@@ -1,4 +1,5 @@
 import TgGlobal.Model
+import TgGlobal.Y2026.FolleEnchere
 
 /-!
 # TG: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -38,7 +39,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 Taxes foncières" =>
     .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Taxes foncieres arts. 275-276 (7,5 % built on the revenu net cadastral, 0,5 % unbuilt) not amended."
   | "4400 Droits d'enregistrement et d'immatriculation (ventes d'immeubles)" =>
-    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate)."
+    .replace [FolleEnchere.family.reuse 2026 "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate)."]
   | "4300 Droits de mutation à titre gratuit (successions, donations)" =>
     .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Arts. 414, 419, 420 not amended."
   | "5200 Patente (rate of the turnover bracket on the whole turnover; commerce column)" =>
