@@ -139,26 +139,32 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   ++ (let prsi := if Y.y ≥ 2026 then IeGlobal.Y2026.Social.prsiEmployer else IeGlobal.Social.prsiEmployer
       -- SWCA2005 s.13(2)(d): "reckonable earnings in that week"; Revenue
       -- Pensions Manual ch.24 Example6 (May2025): "final employer payroll tax return".
-      -- Actual final weekly other reckonable pay and its month must both be supplied.
-      -- SW(AERS)A2025 s.2: substitute "€552" for "€527", from1January2026.
+      -- Mirrors employee Class A final-week profile: equal weekly other pay and
+      -- December year-end return unless employerPrsaFinalPayrollWeekCents or
+      -- employerPrsaFinalPayrollMonth declare actual final-payroll facts.
+      -- SW(AERS)A2025 s.2: substitute "€552" for "€527", from 1 January 2026.
       -- https://www.irishstatutebook.ie/pdf/2025/en.act.2025.0019.pdf
-      -- SW(MP)A2024 s.3(1)-(3), Table items2/3: October2024 "7.9 per cent"/"10.15 per cent",
-      -- October2025 "8 per cent"/"10.25 per cent", October2026 "8.15 per cent"/"10.4 per cent".
+      -- SW(MP)A2024 s.3(1)-(3), Table items 2/3: October 2024 "7.9 per cent"/"10.15 per cent",
+      -- October 2025 "8 per cent"/"10.25 per cent", October 2026 "8.15 per cent"/"10.4 per cent".
       -- https://www.irishstatutebook.ie/eli/2024/act/24/section/3/enacted/en/html
       let er := isum (xs.map (fun (a, i) =>
         let annual := prsi (num a "wages" + excess a) - prsi (num a "wages")
         match parseCanon h with
         | .error _ => annual
         | .ok c =>
-          match (IeTax.mkHH c args).persons[i]?,
-              (a.getObjValAs? Int "employerPrsaFinalPayrollWeekCents").toOption with
-          | some p, some cash =>
+          match (IeTax.mkHH c args).persons[i]? with
+          | some p =>
+            let benefit := excess a
+            if benefit <= 0 then 0 else
+            if p.age < 16 || (p.age >= 66 && !p.prsiContinuing) ||
+                p.director || p.prsiClassJ then annual else
+            let cash := match (a.getObjValAs? Int "employerPrsaFinalPayrollWeekCents").toOption with
+              | some v => if v >= 0 then v else pos p.wages / 52
+              | none => pos p.wages / 52
             let month := num a "employerPrsaFinalPayrollMonth"
-            if cash < 0 || month < 1 || month > 12 || p.age < 16 ||
-                (p.age >= 66 && !p.prsiContinuing) || p.director || p.prsiClassJ then annual else
+            let early := month >= 1 && month < 10
             let threshold := 100 * (if Y.y >= 2026 then
               IeGlobal.Y2026.Social.prsiThresholdYear / 52 else IeGlobal.Social.prsiThresholdYear / 52)
-            let early := month < 10
             let low := if Y.y >= 2026 then (if early then 800 else 815)
               else (if early then 790 else 800)
             let high := if Y.y >= 2026 then (if early then 1025 else 1040)
@@ -166,8 +172,8 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
             let scaled := fun cents : Int => cents * (if cents <= threshold then low else high)
             -- Preserve the employer charge's whole-euro output convention. The entire
             -- week's pay changes rate when the added benefit crosses the statutory band.
-            (scaled (cash + 100 * excess a) - scaled cash) / 1000000
-          | _, _ => annual))
+            (scaled (cash + 100 * benefit) - scaled cash) / 1000000
+          | none => annual))
       if er == 0 then [] else
       [flatCharge .sscEmployer "Employer PRSI on employer PRSA contributions above emoluments" er
         (bearer := .employer) (level := .social) (base := isum (xs.map (fun (a, _) => excess a)))
@@ -228,7 +234,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
            families := m.families.map overrideF ++ [extraFamily Y]
            unsupported := fun args g => m.unsupported args g ++
              (if (arr (hh g) "adults").any (fun a => num a "employerPrsaContribution" > 0) then
-               ["Taxable employer PRSA excess: employee Class A uses the final weekly payroll (Revenue Pensions Manual ch.24 Example6; SWCA13). The annual interface supplies equal weekly other pay and a December final return unless employerPrsaFinalPayrollWeekCents and employerPrsaFinalPayrollMonth declare actual facts. Employer PRSI uses the actual final weekly other reckonable pay and month when both employerPrsaFinalPayrollWeekCents and employerPrsaFinalPayrollMonth are valid and the ordinary Class A conditions hold; otherwise its annual profile remains conditional. Monthly/other pay periods and earlier cessation need their actual period calculation. Director/Class J/age eligibility retains the original rules. The prior-year emoluments exception requires facts outside the ordinary-year cap. terminationPaymentOtherEmployer=true identifies severance paid by another employer; it remains taxable but does not increase this contributor's limit. employerPrsaSameEmployerEmoluments can state actual taxable emoluments from the contributing employer when there are several payers; it excludes the PRSA excess itself."] else []) }
+               ["Taxable employer PRSA excess: employee Class A uses the final weekly payroll (Revenue Pensions Manual ch.24 Example6; SWCA13). The annual interface supplies equal weekly other pay and a December final return unless employerPrsaFinalPayrollWeekCents and employerPrsaFinalPayrollMonth declare actual facts. Employer Class A PRSI uses the same final weekly payroll profile (equal weekly other pay and December final return unless employerPrsaFinalPayrollWeekCents or employerPrsaFinalPayrollMonth declare actual facts). Monthly/other pay periods and earlier cessation need their actual period calculation. Director/Class J/age eligibility retains the original rules. The prior-year emoluments exception requires facts outside the ordinary-year cap. terminationPaymentOtherEmployer=true identifies severance paid by another employer; it remains taxable but does not increase this contributor's limit. employerPrsaSameEmployerEmoluments can state actual taxable emoluments from the contributing employer when there are several payers; it excludes the PRSA excess itself."] else []) }
 
 def y25 : Yr := { y := 2025, pit := lineOf IeGlobal.model }
 def y26 : Yr := { y := 2026, pit := lineOf IeGlobal.Y2026.model }

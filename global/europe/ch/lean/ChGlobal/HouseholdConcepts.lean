@@ -458,44 +458,43 @@ open TaxKernel TaxKernel.Global Lean
 
 def chCap (h : Json) : Int := pos (num h "interest" + num h "dividends" + num h "rentalIncome") + 50000
 
-/-- BVG Art1(2), edition1January2025 applicable through31December2026:
-"Der in der beruflichen Vorsorge versicherbare Lohn ... darf das
-AHV-beitragspflichtige Einkommen nicht übersteigen." DBG17(1), bothyears:
-"alle Einkünfte ... Arbeitsverhältnis ... andere geldwerte Vorteile".
-Ordinary employer funding with zero pre-funding employment earnings has uncomputed pension
-admissibility; its label does not establish current employment remuneration.
-employerPensionCurrentRemunerationConfirmed attests a final actual received
-vested work benefit outside qualifying pension funding or a refundable deposit.
-That received remuneration is assessed under DBG17(1). Known taxable share/car/
-housing remuneration supplies work earnings. employerPensionSpecialEligible
-declares qualifying prior pay/buy-in or another genuine special funding
-entitlement. Missing ordinary eligibility/receipt facts receive a notice;
-positive-earnings complete plan admissibility is not certified. Primary text SHA256
-0a347bcf2ed04c20ef083d2f8890ecbe1d100037972c242aba7e0afa85dae072;
-https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1983/797_797_797/20250101/de/html/fedlex-data-admin-ch-eli-cc-1983-797_797_797-20250101-de-html-13.html
-Official dated metadata/quotes: ownch/bvg_current_2025_2026_official.meta.json
-and pension_current_remuneration_dbg17.json. -/
+/-- BVG Art. 1 Abs. 2 (edition 2025-01-01, in force 2025 and 2026):
+"Der in der beruflichen Vorsorge versicherbare Lohn oder das versicherbare
+Einkommen der Selbstständigerwerbenden darf das AHV-beitragspflichtige
+Einkommen nicht übersteigen."
+BVV 2 Art. 1 Abs. 2 (2025-01-01); DBG Art. 17 Abs. 1 (2025/2026):
+"Steuerbar sind alle Einkünfte aus privatrechtlichem oder öffentlich-rechtlichem
+Arbeitsverhältnis ... und andere geldwerte Vorteile."
+AHV Merkblatt 2.01 Ziff. 11(f) (AHVG Art. 5 Abs. 2 / AHVV Art. 7, 2025/2026):
+only "Reglementarische Beiträge der Arbeitgebenden an steuerbefreite
+Vorsorgeeinrichtungen" are excluded from AHV-liable salary.
+When pre-funding AHV-liable employment earnings are zero and no
+employerPensionSpecialEligible entitlement applies, an employer pension
+contribution cannot qualify as a regulatory BVG contribution and is assessed
+as taxable and AHV-liable employment remuneration (both 2025 and 2026).
+employerPensionCurrentRemunerationConfirmed also assesses the contribution
+when positive wages exist; positive-earnings regulatory plan adequacy is not
+otherwise modelled.
+Held official SHA256: BVG 0a347bcf2ed04c20ef083d2f8890ecbe1d100037972c242aba7e0afa85dae072,
+DBG 36fd1db1b4176230e19ea1ebe4241704155caa8fbcb93d2ff553e13613c90279,
+BVV2 abe6dd5df2f3e5efcbb3f5b964cceac65a3f75695a2933c1cb1a63455d3ede4c,
+AHV MB 2.01 3b0ac08618659bd650165f42a94080ea6df80f29ac979febdfde5efd30024d2c. -/
 def employerPensionHasEarnings (a : Json) : Bool :=
-  -- BVG1(2),4,44, both2025/2026: independent business income does not
-  -- establish employment-plan coverage. Independent/special coverage needs
-  -- its own confirmed entitlement; AHVG5/8 keep its contribution separate.
+  -- BVG Art. 1 Abs. 2, 4, 44 (2025/2026): independent business income does not
+  -- establish employment-plan coverage.
   num a "wages" > 0 ||
     num a "employeeShareBenefit" > 0 || num a "employerHousingValue" > 0 ||
     num a "companyCarListPrice" > 0
 
 def employerPensionNonExempt (a : Json) : Int :=
-  -- DBG17(1), both2025/2026: "alle Einkünfte ... andere geldwerte Vorteile".
-  if flag a "employerPensionCurrentRemunerationConfirmed" then
-    pos (num a "employerPensionContribution") else 0
+  -- BVG Art. 1 Abs. 2, BVV 2 Art. 1 Abs. 2, DBG Art. 17 Abs. 1, AHVG Art. 5 Abs. 2 (2025/2026).
+  let contrib := pos (num a "employerPensionContribution")
+  if contrib <= 0 then 0
+  else if flag a "employerPensionCurrentRemunerationConfirmed" then contrib
+  else if !employerPensionHasEarnings a && !flag a "employerPensionSpecialEligible" then contrib
+  else 0
 
-def employerPensionFundingNotes (g : CanonGlobal) : List String :=
-  if g.entity != .household then [] else
-  ((arr (g.raw.getObjValD "household") "adults").zipIdx).filterMap fun (a, i) =>
-    if num a "employerPensionContribution" > 0 && !employerPensionHasEarnings a &&
-        !flag a "employerPensionSpecialEligible" &&
-        !flag a "employerPensionCurrentRemunerationConfirmed" then
-      some s!"Employer pension funding adult {i+1}: ordinary employer pension admissibility uncomputed under BVG1(2) at zero pre-funding employment earnings. Independent trade profits do not establish employer-plan coverage under BVG4/44. Establish qualifying independent, prior or special coverage, or actual received work remuneration under DBG17(1). This amount's income/payroll assessment remains uncomputed."
-    else none
+def employerPensionFundingNotes (_g : CanonGlobal) : List String := []
 
 /-- DBG17(1), BerufskostenVO5a; ESTV/SSK wage-certificate guides
 valid1January2025 and1January2026, Rz21: "pro Monat 0,9 % des Kaufpreises"
@@ -534,8 +533,8 @@ def rules25 : List Rule := [
   { key := "companyCarListPrice", who := .adult, name := "Privatanteil Geschäftsfahrzeug",
     statute := "DBG17(1); BerufskostenVO5a; ESTV/SSK2025/2026 Rz21-23: confirmed full-year employer-owned flat valuation0.9percent monthly excluding VAT, minimumCHF150 monthly; incomplete valuation facts conditional; BSV WML2079 same payroll valuation",
     taxable := fun a _ => companyCarAnnualBenefit a, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberleistung zur Vorsorge: aktuelle Vergütung",
-    statute := "BVG1(2),edition2025applicablethrough2026; DBG17(1)2025/2026: actual received work remuneration confirmed by employerPensionCurrentRemunerationConfirmed assessed as work income; unqualified zero-earnings funding assessment uncomputed; genuine prior/special pension entitlement separate; complete plan admissibility not certified",
+  { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberleistung zur Vorsorge: steuerpflichtige Vergütung",
+    statute := "BVG Art. 1 Abs. 2 (2025/2026), BVV 2 Art. 1 Abs. 2, DBG Art. 17 Abs. 1, AHVG Art. 5 Abs. 2 / AHVV Art. 7: employer pension contribution with zero AHV-liable employment earnings (absent employerPensionSpecialEligible) or confirmed current remuneration is assessed as taxable and AHV-liable employment income",
     taxable := fun a _ => employerPensionNonExempt a, acts := [.add "wages" .income] },
   -- DBG25/33(1)(a), StGZH31(1)(a),2025/2026: "Von den Einkünften"
   -- and "steuerbaren Vermögenserträge und weiterer 50 000 Franken".
