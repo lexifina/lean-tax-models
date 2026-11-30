@@ -1,5 +1,6 @@
 import MtGlobal.Model
 import MtGlobal.Y2026.Social
+import MtGlobal.Y2026.Childcare
 import TaxKernel.Global2
 
 /-!
@@ -11,7 +12,7 @@ import TaxKernel.Global2
 |---|---|
 | VAT | unchanged (consolidation to Act III of 2026) | |
 | excise | unchanged (TEDB) | |
-| CIT | unchanged | |
+| CIT | unchanged; art. 14 (1) (n) childcare cap on `employerChildcareFees` (opusA2, 30 Nov) | `Y2026.Childcare` |
 | PIT | art. 56 (1) tables of Act III of 2026 transcribed (NVG, 2026-11-25); contributions and allowance at 2025 values (B) | |
 | others | unknown | |
 -/
@@ -26,7 +27,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 Value Added Tax" =>
     .same "VAT Act Cap. 406 art. 19 (18 %) and Eighth Schedule as in the legislation.mt consolidation listing amendments up to Act III of 2026; TEDB VAT MT 2026 categories unchanged; excise: TEDB MT situation 1. 7. 2026 rate values identical to 1. 7. 2025 (tobacco 4134 only derived shares moved; alcohol, energy unchanged) (B)"
   | "1200 Income tax (companies)" =>
-    .same "ITA Cap. 123 art. 56 (1) (c): 35 %; TEDB CIT MT 2026 rate section unchanged"
+    .replace [Childcare.family.reuse 2026 "ITA Cap. 123 art. 56 (1) (c): 35 %; TEDB CIT MT 2026 rate section unchanged"]
   | "5200 Annual circulation licence fee" => .same "Cap. 368 Fourth Schedule items 1A, 1B and 2 as consolidated through Act III of 2026 (legislation.mt, read 2026-11-22): Act III of 2026 art. 38 (a), (b) only add caravans and motor homes to the headings of items 1A and 2 and replace item 3; the M1 amounts are those of 2025 (research entry 7)"
   | "1200 Withholding on services paid abroad (none)" => .same "no withholding on fees for services paid to non-residents in 2026: malta-law HEAD (2026-11-16) versions of Cap. 372 (to 10.3.2026), Cap. 123 (to 10.3.2026) and S.L. 372.14 (to 1.1.2026) searched: FSS rule 2 (emoluments only), Cap. 372 art. 5 (research entry 5)"
   | "1200 Withholding on payments abroad (interest, royalties) (8)" =>
