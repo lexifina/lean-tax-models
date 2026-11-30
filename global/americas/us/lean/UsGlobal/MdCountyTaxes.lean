@@ -67,11 +67,34 @@ def isBaltCity (c : String) : Bool := (["Baltimore City", "Baltimore city", "Cit
 
 def single (g : CanonGlobal) : Bool := !g.household.married && g.household.children.isEmpty
 
+/-- Comptroller of Maryland, Tax Alert "Changes to Standard and Itemized Deductions and to State and Local
+Income Tax Rates from the 2025 Legislative Session" (revised December 22, 2025; marylandcomptroller.gov
+/content/dam/mdcomp/tax/legal-publications/alerts/tax-alert-changes-to-standard-and-itemized-deductions-and-
+to-state-and-local-income-tax-rates-from-the-2025-legislative-session.pdf, sha256 55c38bf15260bd5c...):
+II.A "counties with changed local income tax rates for tax years beginning after December 31, 2024":
+Calvert 3.20%, Cecil 2.74%, Dorchester 3.30%, St. Mary's 3.20% (Anne Arundel is bracketed: input);
+II.B for tax years beginning after December 31, 2025: "Allegany 3.03% (TY 2025) 3.20% (TY 2026)",
+"Kent 3.20% (TY 2025) 3.30% (TY 2026)". Counties not listed: input `mdCountyRateBp`. -/
+def alertRateBp (year : Int) (c : String) : Option Int :=
+  if c == "Calvert" || c == "Calvert County" then some 320
+  else if c == "Cecil" || c == "Cecil County" then some 274
+  else if c == "Dorchester" || c == "Dorchester County" then some 330
+  else if c == "St. Mary's" || c == "St. Mary's County" || c == "Saint Mary's" then some 320
+  else if c == "Allegany" || c == "Allegany County" then some (if year == 2026 then 320 else 303)
+  else if c == "Kent" || c == "Kent County" then some (if year == 2026 then 330 else 320)
+  else none
+
+/-- § 10-106.1 lowest county rate. Same Tax Alert III.C: PTE rate for individual members "is the sum of
+the highest marginal State income tax rate and the lowest county income tax rate" = "8.75 percent", the top
+State rate being "6.50%" (> $1,000,000): lowest county rate 8.75 - 6.50 = 2.25% (2025, 2026). -/
+def lowestCountyBp : Int := 225
+
 def rateBp (g : CanonGlobal) (resident : Bool) : Option Int :=
   let h := hr g
-  if !resident then (if has h "mdLowestCountyRateBp" then some (intField h "mdLowestCountyRateBp") else none)
+  if !resident then some (intField h "mdLowestCountyRateBp" lowestCountyBp)
   else if has h "mdCountyRateBp" then some (intField h "mdCountyRateBp")
-  else if isBaltCity (strField h "county") then some 320 else none
+  else if isBaltCity (strField h "county") then some 320
+  else alertRateBp g.year (strField h "county")
 
 def taxableIncome (g : CanonGlobal) (agi : Int) : Option Int :=
   let h := hr g
@@ -124,4 +147,6 @@ def families : List Family := [family]
 
 -- hand figures: Baltimore City single wages 60,000 (2025): TI 53,450, tax 1,710
 #guard mulR 53450 320 == 1710
+#guard alertRateBp 2026 "Kent" == some 330
+#guard alertRateBp 2025 "Allegany" == some 303
 end UsGlobal.MdCountyTaxes
