@@ -177,8 +177,12 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let base := agi + additions - retSs - usOblig - military - c529 - able - zSub
   -- 204 (a), Article 3: a nonresident's base income allocable to Illinois
   let nonres := nonresidentAny h
+  -- 301 (b): a part-year resident's items while resident plus Article 3 items while nonresident, given as
+  -- ilSourceIncome / ilSourceWages; 204 (a) and 212 the same share (credits of 208 and 201 (m) kept as for a resident)
+  let pyIl := partYearAny h && anyKey h ["ilSourceIncome", "ilSourceWages"]
+  let alloc := nonres || pyIl
   let src := srcOrWages h ["ilSourceIncome", "ilSourceWages"] (wages + hhAdultSum h "selfEmployment")
-  let allocable := if nonres then min src (pos base) else base
+  let allocable := if alloc then min src (pos base) else base
   -- 204 (b), (c): basic amount for the taxpayer and each further exemption under IRC 151 (spouse, dependents)
   let basic := ilBasicAmount y
   let dependentFiler := boolField h "claimedAsDependent"
@@ -189,7 +193,7 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let nBlind : Int := (filersJ.filter (fun a => boolField a "blind")).length
     + (if filersJ.all (fun a => !boolField a "blind") && boolField h "blind" then 1 else 0)
   let fullEx := if agi > ilAgiCap married then 0 else basicPart + 1000 * (nAged + nBlind)
-  let exemption := if nonres then (if base ≤ 0 then 0 else (fullEx * allocable) / base) else fullEx
+  let exemption := if alloc then (if base ≤ 0 then 0 else (fullEx * allocable) / base) else fullEx
   let net := pos (allocable - exemption)
   -- 201 (b) (5.4): 4.95 %
   let tax := divR .down (net * 495) BP
@@ -207,7 +211,7 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let noKids := g.household.children.isEmpty
   let eitcAgeFree ← if noKids then (fedAgiEitc? g (eitcAges g.raw)).map (·.2) else some eitc
   let eic0 := divR .down (eitcAgeFree * 20) 100
-  let eic := if nonres then (if base ≤ 0 then 0 else (eic0 * allocable) / base) else eic0
+  let eic := if alloc then (if base ≤ 0 then 0 else (eic0 * allocable) / base) else eic0
   -- 244: 40 % of the 212 credit (2025 on) with a qualifying child under 12 at year end, refundable
   let ctc := if g.household.children.any (fun c => c.age < 12) then divR .down (eic * 40) 100 else 0
   pure { agi, base, allocable, exemption, net, tax, nonref, eic, ctc }
@@ -223,7 +227,7 @@ def ilCharges (g : CanonGlobal) : List Charge :=
 def ilNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "IL" then [] else
-  partYearNoteFor h "Illinois" "ilSourceIncome" ++
+  (if anyKey h ["ilSourceIncome", "ilSourceWages"] then [] else partYearNoteFor h "Illinois" "ilSourceIncome") ++
   (if nonresidentAny h && !anyKey h ["ilSourceIncome", "ilSourceWages"] then
     ["1100 incomplete: Illinois nonresident with no ilSourceIncome / ilSourceWages: wages and self-employment income read as allocable to Illinois (35 ILCS 5/302, 304 not checked against the place of work)"] else []) ++
   (if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Illinois income tax is read only for 2025 and 2026"] else []) ++

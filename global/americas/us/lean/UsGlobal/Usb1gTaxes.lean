@@ -45,6 +45,20 @@ def r_03553f83 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"New York MCTD sales tax surcharge" (pos (intField o "retailPurchase")) id (fun x => x * 375 / 100000)
        (level := .local) (statute := s!"N.Y. Tax Law §§ 1109, 1210: 0.375% MCTD sales tax surcharge; {g.year}")]
 
+-- snippet 044753d1
+-- USC-CA-044753d1 | Cal. Pub. Res. Code §§ 42464, 42464.3
+def r_044753d1 (g : CanonGlobal) : List Charge :=
+  match input g "caEwasteFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ewaste := pos (intField o "smallCount") * 4 + pos (intField o "mediumCount") * 5 + pos (intField o "largeCount") * 6
+    let cbePrice := pos (intField o "cbeRetailPrice")
+    let cbeCount := max (pos (intField o "cbeCount")) (if cbePrice > 0 then 1 else 0)
+    let cbe := if g.year >= 2026 then min (bpOf cbePrice 150) (15 * cbeCount) else 0
+    [charge .excise s!"California electronic waste and battery-embedded recycling fee" (ewaste + cbe) id id
+       (level := .state) (statute := s!"Cal. Pub. Res. Code §§ 42464, 42464.3; {g.year}")]
+
 -- snippet 04e81bb6
 -- USC-NV-04e81bb6 | Nev. Rev. Stat. ch. 363D
 def r_04e81bb6 (g : CanonGlobal) : List Charge :=
@@ -150,6 +164,17 @@ def r_15e2843e (g : CanonGlobal) : List Charge :=
        (fun x => x * millHundredths / 100000)
        (level := .local) (statute := s!"Conn. Gen. Stat. § 12-71e: 32.46 mill motor vehicle property tax cap; {g.year}")]
 
+-- snippet 162630b2
+-- USC-CA-162630b2 | Cal. Rev. & Tax. Code §§ 30123(b), 30130.51(b), 30131.2(b)
+def r_162630b2 (g : CanonGlobal) : List Charge :=
+  match input g "caOtherTobacco" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"California other tobacco products excise tax" (pos (intField o "wholesaleCost")) id
+       (fun x => bpOf x (if g.year == 2025 then (if boolField o "firstHalf" then 5292 else 5427) else (if boolField o "firstHalf" then 5427 else 5108)))
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 30123(b), 30130.51(b), 30131.2(b); {g.year}")]
+
 -- snippet 1791bd05
 -- USC-NV-1791bd05 | Nev. Rev. Stat. § 363A.130
 def r_1791bd05 (g : CanonGlobal) : List Charge :=
@@ -164,6 +189,37 @@ def r_1791bd05 (g : CanonGlobal) : List Charge :=
     let taxable := max (branches - counties) 0
     [charge .excise s!"Nevada bank branch excise tax" taxable id (fun x => x * quarters * 1750)
        (level := .state) (statute := s!"NRS 363A.130: $1,750 per additional branch per quarter; {g.year}")]
+
+-- snippet 179c73b7
+-- USC-CT-179c73b7 | Conn. Gen. Stat. §§ 12-494(a)-(b), 12-498(a)(1)-(22)
+def r_179c73b7 (g : CanonGlobal) : List Charge :=
+  match input g "ctConveyanceExempt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let c := pos (intField o "consideration")
+    let ex := c < 2000 || boolField o "exemptDeed"
+    let nonres := boolField o "nonresidential"
+    let stateTax :=
+      if nonres then bpOf c 125
+      else bpOf (min c 800000) 75 + bpOf (min (pos (c - 800000)) 1700000) 125 + bpOf (pos (c - 2500000)) 225
+    let muniTax := bpOf c 25
+    [charge .transactions s!"Connecticut conveyance tax with exemptions" (if ex then 0 else c) id
+       (fun _ => if ex then 0 else stateTax + muniTax)
+       (level := .state) (statute := s!"Conn. Gen. Stat. §§ 12-494(a)-(b), 12-498(a)(1)-(22); {g.year}")]
+
+-- snippet 189ded73
+-- USC-US-CITY-189ded73 | Juneau Code § 69.05.040(44)-(45) (Oct 2025 Prop 2)
+def r_189ded73 (g : CanonGlobal) : List Charge :=
+  match input g "akJuneauSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let total := pos (intField o "totalAmount")
+    let exempt := pos (intField o "essentialFoodAmount") + pos (intField o "residentialUtilityAmount")
+    let taxable := pos (total - exempt)
+    [charge .salesTax s!"Juneau municipal sales tax" taxable id (fun x => bpOf x 500)
+       (level := .local) (statute := s!"Juneau Code § 69.05.040(44)-(45): 5% sales tax, 0% essential food and residential utilities; {g.year}")]
 
 -- snippet 18bd2ade
 -- USC-KY-18bd2ade | KRS 138.460
@@ -307,6 +363,38 @@ def r_29102169 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Kentucky motor vehicle rental excise tax" (pos (intField o "vehicleRentalReceipts")) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"KRS 138.462: 6% of gross receipts; {g.year}")]
 
+-- snippet 3077c02c
+-- USC-CT-3077c02c | Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9)
+def r_3077c02c (g : CanonGlobal) : List Charge :=
+  match input g "ctResidentEstateCredit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let estateVal := pos (intField o "taxableEstate")
+    let post2005 := pos (intField o "priorCtGiftTaxPost2005")
+    let post2016 := pos (intField o "priorCtGiftTaxPost2016")
+    let excl := if g.year == 2025 then 13990000 else 15000000
+    let cap := pos (15000000 - post2016)
+    let preCredit := min (bpOf (pos (estateVal - excl)) 1200) cap
+    [charge .estate s!"Connecticut resident estate tax with gift credit" estateVal id
+       (fun _ => pos (preCredit - post2005))
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9); {g.year}")]
+
+-- snippet 31503366
+-- USC-CT-31503366 | Conn. Gen. Stat. § 12-391(f)(1)-(2)
+def r_31503366 (g : CanonGlobal) : List Charge :=
+  match input g "ctEstateQtip" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gross := pos (intField o "grossEstate")
+    let qtip := pos (intField o "ctQtipElection")
+    let taxable := pos (gross - qtip)
+    let excl := if g.year == 2025 then 13990000 else 15000000
+    [charge .estate s!"Connecticut estate tax after CT QTIP election" taxable id
+       (fun x => min (bpOf (pos (x - excl)) 1200) 15000000)
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(f)(1)-(2); {g.year}")]
+
 -- snippet 35dcf15c
 -- USC-CT-35dcf15c | Conn. Gen. Stat. § 12-408(1)(B)-(I)
 def r_35dcf15c (g : CanonGlobal) : List Charge :=
@@ -339,6 +427,35 @@ def r_36f68967 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"Guam use tax" (pos (intField o "landedValue")) id (fun x => bpOf x 400)
        (level := .state) (statute := s!"11 GCA §§ 28103, 28104, 28105; {g.year}")]
+
+-- snippet 372dd3c3
+-- USC-US-CITY-372dd3c3 | Chicago Mun. Code Titles 3 & 4
+def r_372dd3c3 (g : CanonGlobal) : List Charge :=
+  match input g "ilChicagoLocalExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let amuse := pos (intField o "amusementReceipts")
+    let bottles := pos (intField o "waterBottles")
+    let tires := pos (intField o "tires")
+    let base := amuse + bottles + tires
+    [charge .excise s!"Chicago local amusement, bottled water, and tire taxes" base id
+       (fun _ => bpOf amuse 900 + bottles * 5 / 100 + tires)
+       (level := .local) (statute := s!"Chicago Mun. Code Titles 3 & 4: 9% amusement, $0.05/bottle water, $1.00/tire; {g.year}")]
+
+-- snippet 4b5afb91
+-- USC-CT-4b5afb91 | Conn. Gen. Stat. §§ 12-640, 12-642(a)(11), 12-643(3)(B)
+def r_4b5afb91 (g : CanonGlobal) : List Charge :=
+  match input g "ctNonresidentGift" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let val := pos (intField o "giftValue")
+    let taxable := if boolField o "ctSitusRealOrTangible" then pos (val - 19000) else 0
+    let excl := if g.year == 2025 then 13990000 else 15000000
+    [charge .estate s!"Connecticut nonresident gift tax" taxable id
+       (fun x => min (bpOf (pos (x - excl)) 1200) 15000000)
+       (level := .state) (statute := s!"Conn. Gen. Stat. §§ 12-640, 12-642(a)(11), 12-643(3)(B); {g.year}")]
 
 -- snippet 4ef90765
 -- USC-CT-4ef90765 | Conn. Gen. Stat. § 12-458
@@ -433,6 +550,18 @@ def r_5bd50e40 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"North Dakota retail sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x (if boolField o "manufacturedHome" then 300 else 500))
        (level := .state) (statute := s!"N.D.C.C. § 57-39.2-02.1; {g.year}")]
 
+-- snippet 61620e44
+-- USC-KY-61620e44 | KRS 139.310; KRS 139.330
+def r_61620e44 (g : CanonGlobal) : List Charge :=
+  match input g "kyConsumerUse" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gross := bpOf (pos (intField o "outOfStatePurchases")) 600
+    let credit := pos (intField o "otherStateTaxPaid")
+    [charge .salesTax s!"Kentucky consumer use tax" (max (gross - credit) 0) id id
+       (level := .state) (statute := s!"KRS 139.310; KRS 139.330; {g.year}")]
+
 -- snippet 63207aa0
 -- USC-CT-63207aa0 | Hartford FY27 Tax Levy Ordinance
 def r_63207aa0 (g : CanonGlobal) : List Charge :=
@@ -468,6 +597,30 @@ def r_64ec197a (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"California Prop 19 base transfer property tax" taxable id (fun x => bpOf x 100)
        (level := .local) (statute := s!"Cal. Const. Art. XIII A § 2.1(b); Cal. Rev. & Tax. Code § 69.6: 1% on transferred base value; {g.year}")]
 
+-- snippet 6712f184
+-- USC-CT-6712f184 | Conn. Gen. Stat. § 12-63(b)(7)(A)-(B); P.A. 26-114 § 11
+def r_6712f184 (g : CanonGlobal) : List Charge :=
+  match input g "ctMv20PlusProperty" with
+  | none => []
+  | some o =>
+    if g.year < 2026 then [] else
+    let msrp := pos (intField o "vehicleMsrp")
+    let age := pos (intField o "vehicleAgeYears")
+    let opt := boolField o "optionalSchedule"
+    let pct :=
+      if age >= 20 then (if opt then 15 else 10)
+      else if age <= 1 then (if opt then 90 else 85)
+      else if age <= 14 then (if opt then 95 else 90) - 5 * age
+      else if opt then 20 else 15
+    let assessed :=
+      if msrp == 0 then 0
+      else if age <= 19 then max (bpOf msrp (pct * 100)) 500
+      else min (bpOf msrp (pct * 100)) 500
+    let millHundredths := min (pos (intField o "localMillRateHundredths")) 3246
+    [charge .propertyRecurrent s!"Connecticut 20-plus year motor vehicle property tax" assessed id
+       (fun x => x * millHundredths / 100000)
+       (level := .local) (statute := s!"Conn. Gen. Stat. § 12-63(b)(7)(A)-(B); P.A. 26-114 § 11; {g.year}")]
+
 -- snippet 69136ba2
 -- USC-CA-69136ba2 | Cal. Rev. & Tax. Code §§ 6201, 6275
 def r_69136ba2 (g : CanonGlobal) : List Charge :=
@@ -499,6 +652,18 @@ def r_6dffba4a (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Minnesota deed tax" (pos (intField o "netConsideration")) id
        (fun x => if boolField o "designatedTransfer" || x <= 3000 then 1 else x * 33 / 10000)
        (level := .state) (statute := s!"Minn. Stat. § 287.21 subd. 1(b): 0.0033 of net consideration over 3000; {g.year}")]
+
+-- snippet 727d7a26
+-- USC-CA-727d7a26 | Cal. Rev. & Tax. Code § 40016; Cal. Pub. Util. Code § 890
+def r_727d7a26 (g : CanonGlobal) : List Charge :=
+  match input g "caEnergySurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let elec := pos (intField o "electricityKwh") * 3 / 10000
+    let gas := pos (intField o "gasTherms") * (if g.year == 2025 then 14324 else 12103) / 100000
+    [charge .excise s!"California electrical energy and natural gas surcharge" (elec + gas) id id
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code § 40016; Cal. Pub. Util. Code § 890; {g.year}")]
 
 -- snippet 72ec0f8d
 -- USC-NE-72ec0f8d | Neb. Rev. Stat. ch. 66, art. 4
@@ -637,6 +802,37 @@ def r_8fb4312c (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"North Dakota farm machinery gross receipts tax" (pos (intField o "grossReceipts")) id (fun x => if boolField o "usedEquipment" then 0 else bpOf x 300)
        (level := .state) (statute := s!"N.D.C.C. § 57-39.5-02; {g.year}")]
 
+-- snippet 9285c92a
+-- USC-CT-9285c92a | Conn. Gen. Stat. §§ 12-494(a)(1), (b), 12-498(b)(1)-(3)
+def r_9285c92a (g : CanonGlobal) : List Charge :=
+  match input g "ctConveyanceStateExempt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let c := pos (intField o "consideration")
+    let underMin := c < 2000
+    let stateEx := boolField o "stateOnlyExempt"
+    let nonres := boolField o "nonresidential"
+    let stateTax :=
+      if stateEx then 0
+      else if nonres then bpOf c 125
+      else bpOf (min c 800000) 75 + bpOf (min (pos (c - 800000)) 1700000) 125 + bpOf (pos (c - 2500000)) 225
+    let muniTax := bpOf c 25
+    [charge .transactions s!"Connecticut municipal conveyance tax on state-exempt deed" (if underMin then 0 else c) id
+       (fun _ => if underMin then 0 else stateTax + muniTax)
+       (level := .local) (statute := s!"Conn. Gen. Stat. §§ 12-494(a)(1), (b), 12-498(b)(1)-(3); {g.year}")]
+
+-- snippet 92b6aa53
+-- USC-CA-92b6aa53 | Cal. Rev. & Tax. Code §§ 41020, 41028, 42010
+def r_92b6aa53 (g : CanonGlobal) : List Charge :=
+  match input g "caPhoneSurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"California 911 and 988 telephone surcharge" (pos (intField o "accessLines")) id
+       (fun x => x * (if g.year == 2025 then 49 else 46) / 100)
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 41020, 41028, 42010; {g.year}")]
+
 -- snippet 946def7f
 -- USC-SC-946def7f | S.C. Code Title 12 Ch. 20
 def r_946def7f (g : CanonGlobal) : List Charge :=
@@ -659,6 +855,25 @@ def r_968e6ee0 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"California homeowners exemption property tax" taxable id (fun x => bpOf x 100)
        (level := .local) (statute := s!"Cal. Const. Art. XIII § 3(k); Cal. Rev. & Tax. Code § 218: 1% after $7,000 homeowners exemption; {g.year}")]
 
+-- snippet 985267a4
+-- USC-CT-985267a4 | Conn. Gen. Stat. § 12-646a(a)-(b)
+def r_985267a4 (g : CanonGlobal) : List Charge :=
+  match input g "ctFarmLandGift" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let fmv := pos (intField o "fairMarketValue")
+    let farm := pos (intField o "farmUseValue")
+    let lin := boolField o "linealDescendant"
+    let recapture := boolField o "soldWithin10Years"
+    let excl := if g.year == 2025 then 13990000 else 15000000
+    let fmvTax := min (bpOf (pos (pos (fmv - 19000) - excl)) 1200) 15000000
+    let farmTax := min (bpOf (pos (pos (farm - 19000) - excl)) 1200) 15000000
+    let due := if lin && !recapture then farmTax else if lin && recapture then pos (fmvTax - farmTax) else fmvTax
+    [charge .estate s!"Connecticut farm land gift tax" fmv id
+       (fun _ => due)
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-646a(a)-(b): farm use valuation and 10-year recapture; {g.year}")]
+
 -- snippet 997cbdb6
 -- USC-SC-997cbdb6 | S.C. Code Title 12 Ch. 36
 def r_997cbdb6 (g : CanonGlobal) : List Charge :=
@@ -670,6 +885,22 @@ def r_997cbdb6 (g : CanonGlobal) : List Charge :=
        (pos (intField o "rentalReceipts" + intField o "communicationsReceipts" + intField o "leaseReceipts")) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"S.C. Code Title 12 Ch. 36: 6% tax on rentals, leases, communications; {g.year}")]
 
+-- snippet 9a281933
+-- USC-CT-9a281933 | Conn. Gen. Stat. § 12-391(d)(2), (g)(9)
+def r_9a281933 (g : CanonGlobal) : List Charge :=
+  match input g "ctResidentEstateApportioned" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gross := pos (intField o "grossEstate")
+    let outState := min (pos (intField o "outOfStateRealAndTangible")) gross
+    let excl := if g.year == 2025 then 13990000 else 15000000
+    let preCredit := min (bpOf (pos (gross - excl)) 1200) 15000000
+    let reduction := if gross > 0 then preCredit * outState / gross else 0
+    [charge .estate s!"Connecticut resident estate tax with out-of-state property reduction" gross id
+       (fun _ => pos (preCredit - reduction))
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(d)(2), (g)(9); {g.year}")]
+
 -- snippet 9b06828c
 -- USC-NY-9b06828c | N.Y. Tax Law art. 28 (§ 1105)
 def r_9b06828c (g : CanonGlobal) : List Charge :=
@@ -679,6 +910,22 @@ def r_9b06828c (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"New York state sales and use tax" (pos (intField o "retailPurchase")) id (fun x => bpOf x 400)
        (level := .state) (statute := s!"N.Y. Tax Law § 1105: 4% state sales and use tax; {g.year}")]
+
+-- snippet 9fd13651
+-- USC-NY-9fd13651 | N.Y. Tax Law art. 29 (§§ 1201-1210)
+def r_9fd13651 (g : CanonGlobal) : List Charge :=
+  match input g "nyLocalSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let amt := pos (intField o "retailPurchase")
+    let num :=
+      if boolField o "isNycOrYonkers" then 4875
+      else if boolField o "isErie" then 4750
+      else if boolField o "isSaratogaWarrenWashington" then 3000
+      else 4000
+    [charge .salesTax s!"New York local county and city sales tax" amt id (fun x => x * num / 100000)
+       (level := .local) (statute := s!"N.Y. Tax Law §§ 1201-1210; NY DTF Pub 718 (2/25); {g.year}")]
 
 -- snippet a1409efd
 -- USC-CT-a1409efd | Conn. Gen. Stat. § 12-214(a)-(b)
@@ -727,6 +974,23 @@ def r_a7a279e3 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Kentucky state real property tax" (pos (intField o "assessedValue")) id (fun x => x * 109 / 100000)
        (level := .state) (statute := s!"KRS 132.020(1)(a): 10.9 cents per 100; {g.year}")]
 
+-- snippet aa14208b
+-- USC-CT-aa14208b | Conn. Gen. Stat. § 12-391(e)(1)(D), (g)(9)
+def r_aa14208b (g : CanonGlobal) : List Charge :=
+  match input g "ctNonresidentEstate" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gross := pos (intField o "grossEstate")
+    let ctSitus := min (pos (intField o "ctSitusProperty")) gross
+    let priorGift := pos (intField o "priorCtGiftTaxPost2005")
+    let excl := if g.year == 2025 then 13990000 else 15000000
+    let preCredit := min (bpOf (pos (gross - excl)) 1200) 15000000
+    let apportioned := if gross > 0 then preCredit * ctSitus / gross else 0
+    [charge .estate s!"Connecticut nonresident estate tax" ctSitus id
+       (fun _ => pos (apportioned - priorGift))
+       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(e)(1)(D), (g)(9); {g.year}")]
+
 -- snippet ab9f54cb
 -- USC-VT-ab9f54cb | 32 V.S.A. Ch. 231
 def r_ab9f54cb (g : CanonGlobal) : List Charge :=
@@ -746,6 +1010,24 @@ def r_b046da6f (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .transactions s!"Guam realty conveyance documents tax" (pos (intField o "netConsideration")) id (fun x => if x == 0 then 0 else ((x + 999) / 1000) * 5 / 2)
        (level := .state) (statute := s!"11 GCA §§ 20101, 20103, 20104; {g.year}")]
+
+-- snippet b4b9d1b3
+-- USC-CA-b4b9d1b3 | Cal. Rev. & Tax. Code §§ 38115, 47010; Cal. Health & Safety Code § 25215.25
+def r_b4b9d1b3 (g : CanonGlobal) : List Charge :=
+  match input g "caResourceExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let timber := bpOf (pos (intField o "timberStumpageValue")) 290
+    let battery := pos (intField o "leadAcidBatteries") * 2 + pos (intField o "leadAcidBatteriesMfr") * 2
+    let ust := pos (intField o "ustGallons") * 2 / 100
+    let mt := pos (intField o "lithiumMetricTons")
+    let r1 := if g.year == 2025 then 413 else 425
+    let r2 := if g.year == 2025 then 620 else 638
+    let r3 := if g.year == 2025 then 826 else 851
+    let lithium := min mt 20000 * r1 + min (max (mt - 20000) 0) 10000 * r2 + max (mt - 30000) 0 * r3
+    [charge .excise s!"California timber, battery, UST, and lithium excise" (timber + battery + ust + lithium) id id
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 38115, 47010; Cal. Health & Safety Code § 25215.25; {g.year}")]
 
 -- snippet b738c2eb
 -- USC-CT-b738c2eb | Hartford FY26 & FY27 Tax Levy Ordinances
@@ -797,6 +1079,28 @@ def r_bc0ac61d (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Iowa utilities and communications sales tax" (pos (intField o "price")) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"Iowa Code § 423.2(2): 6% utilities and communications sales tax; {g.year}")]
 
+-- snippet bd67e25a
+-- USC-CT-bd67e25a | Conn. Gen. Stat. § 12-63(b)(7)(A); P.A. 25-2 § 2
+def r_bd67e25a (g : CanonGlobal) : List Charge :=
+  match input g "ctDefaultMvProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let msrp := pos (intField o "vehicleMsrp")
+    let age := pos (intField o "vehicleAgeYears")
+    let pct :=
+      if age <= 1 then 85
+      else if age <= 14 then 90 - 5 * age
+      else 15
+    let assessed :=
+      if msrp == 0 then 0
+      else if g.year <= 2025 || age <= 19 then max (bpOf msrp (pct * 100)) 500
+      else min (bpOf msrp 1000) 500
+    let millHundredths := min (pos (intField o "localMillRateHundredths")) 3246
+    [charge .propertyRecurrent s!"Connecticut default motor vehicle property tax" assessed id
+       (fun x => x * millHundredths / 100000)
+       (level := .local) (statute := s!"Conn. Gen. Stat. § 12-63(b)(7)(A); P.A. 25-2 § 2; {g.year}")]
+
 -- snippet c1780e5e
 -- USC-NV-c1780e5e | Nev. Rev. Stat. § 369.330
 def r_c1780e5e (g : CanonGlobal) : List Charge :=
@@ -839,6 +1143,29 @@ def r_c4570196 (g : CanonGlobal) : List Charge :=
     let taxable := if boolField o "childOccupies" then base + max (mkt - base - 1044586) 0 else mkt
     [charge .propertyRecurrent s!"California Prop 19 parent-child property tax" taxable id (fun x => bpOf x 100)
        (level := .local) (statute := s!"Cal. Const. Art. XIII A § 2.1(c); Cal. Rev. & Tax. Code § 63.2: 1% on Prop 19 taxable value; {g.year}")]
+
+-- snippet c4b78aa2
+-- USC-CT-c4b78aa2 | Conn. Gen. Stat. § 12-63(b)(7)(B); Hartford Mun. Code § 32-29
+def r_c4b78aa2 (g : CanonGlobal) : List Charge :=
+  match input g "ctOptionalMvProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let msrp := pos (intField o "vehicleMsrp")
+    let age := pos (intField o "vehicleAgeYears")
+    let pct :=
+      if age <= 1 then 90
+      else if age <= 14 then 95 - 5 * age
+      else 20
+    let assessed :=
+      if msrp == 0 then 0
+      else if g.year <= 2025 || age <= 19 then max (bpOf msrp (pct * 100)) 500
+      else min (bpOf msrp 1500) 500
+    let rawMill := pos (intField o "localMillRateHundredths")
+    let millHundredths := if rawMill == 0 then 3246 else min rawMill 3246
+    [charge .propertyRecurrent s!"Connecticut optional motor vehicle property tax" assessed id
+       (fun x => x * millHundredths / 100000)
+       (level := .local) (statute := s!"Conn. Gen. Stat. § 12-63(b)(7)(B); Hartford Mun. Code § 32-29; {g.year}")]
 
 -- snippet c62e0d7d
 -- USC-ME-c62e0d7d | 36 M.R.S. § 4365
@@ -1186,109 +1513,6 @@ def r_ff2b6012 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Nevada tire surcharge fee" (pos (intField o "tiresSold")) id (fun x => x)
        (level := .state) (statute := s!"NRS ch. 444A: $1.00 per new vehicle tire (12 in. or larger); {g.year}")]
 
--- snippet 044753d1
--- USC-CA-044753d1 | Cal. Pub. Res. Code §§ 42464, 42464.3
-def r_044753d1 (g : CanonGlobal) : List Charge :=
-  match input g "caEwasteFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let ewaste := pos (intField o "smallCount") * 4 + pos (intField o "mediumCount") * 5 + pos (intField o "largeCount") * 6
-    let cbePrice := pos (intField o "cbeRetailPrice")
-    let cbeCount := max (pos (intField o "cbeCount")) (if cbePrice > 0 then 1 else 0)
-    let cbe := if g.year >= 2026 then min (bpOf cbePrice 150) (15 * cbeCount) else 0
-    [charge .excise s!"California electronic waste and battery-embedded recycling fee" (ewaste + cbe) id id
-       (level := .state) (statute := s!"Cal. Pub. Res. Code §§ 42464, 42464.3; {g.year}")]
-
--- snippet 162630b2
--- USC-CA-162630b2 | Cal. Rev. & Tax. Code §§ 30123(b), 30130.51(b), 30131.2(b)
-def r_162630b2 (g : CanonGlobal) : List Charge :=
-  match input g "caOtherTobacco" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"California other tobacco products excise tax" (pos (intField o "wholesaleCost")) id
-       (fun x => bpOf x (if g.year == 2025 then (if boolField o "firstHalf" then 5292 else 5427) else (if boolField o "firstHalf" then 5427 else 5108)))
-       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 30123(b), 30130.51(b), 30131.2(b); {g.year}")]
-
--- snippet 179c73b7
--- USC-CT-179c73b7 | Conn. Gen. Stat. §§ 12-494(a)-(b), 12-498(a)(1)-(22)
-def r_179c73b7 (g : CanonGlobal) : List Charge :=
-  match input g "ctConveyanceExempt" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let c := pos (intField o "consideration")
-    let ex := c < 2000 || boolField o "exemptDeed"
-    let nonres := boolField o "nonresidential"
-    let stateTax :=
-      if nonres then bpOf c 125
-      else bpOf (min c 800000) 75 + bpOf (min (pos (c - 800000)) 1700000) 125 + bpOf (pos (c - 2500000)) 225
-    let muniTax := bpOf c 25
-    [charge .transactions s!"Connecticut conveyance tax with exemptions" (if ex then 0 else c) id
-       (fun _ => if ex then 0 else stateTax + muniTax)
-       (level := .state) (statute := s!"Conn. Gen. Stat. §§ 12-494(a)-(b), 12-498(a)(1)-(22); {g.year}")]
-
--- snippet 189ded73
--- USC-US-CITY-189ded73 | Juneau Code § 69.05.040(44)-(45) (Oct 2025 Prop 2)
-def r_189ded73 (g : CanonGlobal) : List Charge :=
-  match input g "akJuneauSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let total := pos (intField o "totalAmount")
-    let exempt := pos (intField o "essentialFoodAmount") + pos (intField o "residentialUtilityAmount")
-    let taxable := pos (total - exempt)
-    [charge .salesTax s!"Juneau municipal sales tax" taxable id (fun x => bpOf x 500)
-       (level := .local) (statute := s!"Juneau Code § 69.05.040(44)-(45): 5% sales tax, 0% essential food and residential utilities; {g.year}")]
-
--- snippet 3077c02c
--- USC-CT-3077c02c | Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9)
-def r_3077c02c (g : CanonGlobal) : List Charge :=
-  match input g "ctResidentEstateCredit" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let estateVal := pos (intField o "taxableEstate")
-    let post2005 := pos (intField o "priorCtGiftTaxPost2005")
-    let post2016 := pos (intField o "priorCtGiftTaxPost2016")
-    let excl := if g.year == 2025 then 13990000 else 15000000
-    let cap := pos (15000000 - post2016)
-    let preCredit := min (bpOf (pos (estateVal - excl)) 1200) cap
-    [charge .estate s!"Connecticut resident estate tax with gift credit" estateVal id
-       (fun _ => pos (preCredit - post2005))
-       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9); {g.year}")]
-
--- snippet 31503366
--- USC-CT-31503366 | Conn. Gen. Stat. § 12-391(f)(1)-(2)
-def r_31503366 (g : CanonGlobal) : List Charge :=
-  match input g "ctEstateQtip" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let gross := pos (intField o "grossEstate")
-    let qtip := pos (intField o "ctQtipElection")
-    let taxable := pos (gross - qtip)
-    let excl := if g.year == 2025 then 13990000 else 15000000
-    [charge .estate s!"Connecticut estate tax after CT QTIP election" taxable id
-       (fun x => min (bpOf (pos (x - excl)) 1200) 15000000)
-       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(f)(1)-(2); {g.year}")]
-
--- snippet 372dd3c3
--- USC-US-CITY-372dd3c3 | Chicago Mun. Code Titles 3 & 4
-def r_372dd3c3 (g : CanonGlobal) : List Charge :=
-  match input g "ilChicagoLocalExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let amuse := pos (intField o "amusementReceipts")
-    let bottles := pos (intField o "waterBottles")
-    let tires := pos (intField o "tires")
-    let base := amuse + bottles + tires
-    [charge .excise s!"Chicago local amusement, bottled water, and tire taxes" base id
-       (fun _ => bpOf amuse 900 + bottles * 5 / 100 + tires)
-       (level := .local) (statute := s!"Chicago Mun. Code Titles 3 & 4: 9% amusement, $0.05/bottle water, $1.00/tire; {g.year}")]
-
 -- snippet 466b74bb
 -- USC-US-CITY-466b74bb | LAMC §§ 21.9.14, 21.9.15
 def r_466b74bb (g : CanonGlobal) : List Charge :=
@@ -1302,234 +1526,10 @@ def r_466b74bb (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Los Angeles Measure ULA exemption" (pos (intField o "salePrice")) id (fun _ => 0)
        (level := .local) (statute := s!"LAMC §§ 21.9.14, 21.9.15; {g.year}")]
 
--- snippet 4b5afb91
--- USC-CT-4b5afb91 | Conn. Gen. Stat. §§ 12-640, 12-642(a)(11), 12-643(3)(B)
-def r_4b5afb91 (g : CanonGlobal) : List Charge :=
-  match input g "ctNonresidentGift" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let val := pos (intField o "giftValue")
-    let taxable := if boolField o "ctSitusRealOrTangible" then pos (val - 19000) else 0
-    let excl := if g.year == 2025 then 13990000 else 15000000
-    [charge .estate s!"Connecticut nonresident gift tax" taxable id
-       (fun x => min (bpOf (pos (x - excl)) 1200) 15000000)
-       (level := .state) (statute := s!"Conn. Gen. Stat. §§ 12-640, 12-642(a)(11), 12-643(3)(B); {g.year}")]
-
--- snippet 61620e44
--- USC-KY-61620e44 | KRS 139.310; KRS 139.330
-def r_61620e44 (g : CanonGlobal) : List Charge :=
-  match input g "kyConsumerUse" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let gross := bpOf (pos (intField o "outOfStatePurchases")) 600
-    let credit := pos (intField o "otherStateTaxPaid")
-    [charge .salesTax s!"Kentucky consumer use tax" (max (gross - credit) 0) id id
-       (level := .state) (statute := s!"KRS 139.310; KRS 139.330; {g.year}")]
-
--- snippet 6712f184
--- USC-CT-6712f184 | Conn. Gen. Stat. § 12-63(b)(7)(A)-(B); P.A. 26-114 § 11
-def r_6712f184 (g : CanonGlobal) : List Charge :=
-  match input g "ctMv20PlusProperty" with
-  | none => []
-  | some o =>
-    if g.year < 2026 then [] else
-    let msrp := pos (intField o "vehicleMsrp")
-    let age := pos (intField o "vehicleAgeYears")
-    let opt := boolField o "optionalSchedule"
-    let pct :=
-      if age >= 20 then (if opt then 15 else 10)
-      else if age <= 1 then (if opt then 90 else 85)
-      else if age <= 14 then (if opt then 95 else 90) - 5 * age
-      else if opt then 20 else 15
-    let assessed :=
-      if msrp == 0 then 0
-      else if age <= 19 then max (bpOf msrp (pct * 100)) 500
-      else min (bpOf msrp (pct * 100)) 500
-    let millHundredths := min (pos (intField o "localMillRateHundredths")) 3246
-    [charge .propertyRecurrent s!"Connecticut 20-plus year motor vehicle property tax" assessed id
-       (fun x => x * millHundredths / 100000)
-       (level := .local) (statute := s!"Conn. Gen. Stat. § 12-63(b)(7)(A)-(B); P.A. 26-114 § 11; {g.year}")]
-
--- snippet 727d7a26
--- USC-CA-727d7a26 | Cal. Rev. & Tax. Code § 40016; Cal. Pub. Util. Code § 890
-def r_727d7a26 (g : CanonGlobal) : List Charge :=
-  match input g "caEnergySurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let elec := pos (intField o "electricityKwh") * 3 / 10000
-    let gas := pos (intField o "gasTherms") * (if g.year == 2025 then 14324 else 12103) / 100000
-    [charge .excise s!"California electrical energy and natural gas surcharge" (elec + gas) id id
-       (level := .state) (statute := s!"Cal. Rev. & Tax. Code § 40016; Cal. Pub. Util. Code § 890; {g.year}")]
-
--- snippet 9285c92a
--- USC-CT-9285c92a | Conn. Gen. Stat. §§ 12-494(a)(1), (b), 12-498(b)(1)-(3)
-def r_9285c92a (g : CanonGlobal) : List Charge :=
-  match input g "ctConveyanceStateExempt" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let c := pos (intField o "consideration")
-    let underMin := c < 2000
-    let stateEx := boolField o "stateOnlyExempt"
-    let nonres := boolField o "nonresidential"
-    let stateTax :=
-      if stateEx then 0
-      else if nonres then bpOf c 125
-      else bpOf (min c 800000) 75 + bpOf (min (pos (c - 800000)) 1700000) 125 + bpOf (pos (c - 2500000)) 225
-    let muniTax := bpOf c 25
-    [charge .transactions s!"Connecticut municipal conveyance tax on state-exempt deed" (if underMin then 0 else c) id
-       (fun _ => if underMin then 0 else stateTax + muniTax)
-       (level := .local) (statute := s!"Conn. Gen. Stat. §§ 12-494(a)(1), (b), 12-498(b)(1)-(3); {g.year}")]
-
--- snippet 92b6aa53
--- USC-CA-92b6aa53 | Cal. Rev. & Tax. Code §§ 41020, 41028, 42010
-def r_92b6aa53 (g : CanonGlobal) : List Charge :=
-  match input g "caPhoneSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"California 911 and 988 telephone surcharge" (pos (intField o "accessLines")) id
-       (fun x => x * (if g.year == 2025 then 49 else 46) / 100)
-       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 41020, 41028, 42010; {g.year}")]
-
--- snippet 985267a4
--- USC-CT-985267a4 | Conn. Gen. Stat. § 12-646a(a)-(b)
-def r_985267a4 (g : CanonGlobal) : List Charge :=
-  match input g "ctFarmLandGift" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let fmv := pos (intField o "fairMarketValue")
-    let farm := pos (intField o "farmUseValue")
-    let lin := boolField o "linealDescendant"
-    let recapture := boolField o "soldWithin10Years"
-    let excl := if g.year == 2025 then 13990000 else 15000000
-    let fmvTax := min (bpOf (pos (pos (fmv - 19000) - excl)) 1200) 15000000
-    let farmTax := min (bpOf (pos (pos (farm - 19000) - excl)) 1200) 15000000
-    let due := if lin && !recapture then farmTax else if lin && recapture then pos (fmvTax - farmTax) else fmvTax
-    [charge .estate s!"Connecticut farm land gift tax" fmv id
-       (fun _ => due)
-       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-646a(a)-(b): farm use valuation and 10-year recapture; {g.year}")]
-
--- snippet 9a281933
--- USC-CT-9a281933 | Conn. Gen. Stat. § 12-391(d)(2), (g)(9)
-def r_9a281933 (g : CanonGlobal) : List Charge :=
-  match input g "ctResidentEstateApportioned" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let gross := pos (intField o "grossEstate")
-    let outState := min (pos (intField o "outOfStateRealAndTangible")) gross
-    let excl := if g.year == 2025 then 13990000 else 15000000
-    let preCredit := min (bpOf (pos (gross - excl)) 1200) 15000000
-    let reduction := if gross > 0 then preCredit * outState / gross else 0
-    [charge .estate s!"Connecticut resident estate tax with out-of-state property reduction" gross id
-       (fun _ => pos (preCredit - reduction))
-       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(d)(2), (g)(9); {g.year}")]
-
--- snippet 9fd13651
--- USC-NY-9fd13651 | N.Y. Tax Law art. 29 (§§ 1201-1210)
-def r_9fd13651 (g : CanonGlobal) : List Charge :=
-  match input g "nyLocalSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let amt := pos (intField o "retailPurchase")
-    let num :=
-      if boolField o "isNycOrYonkers" then 4875
-      else if boolField o "isErie" then 4750
-      else if boolField o "isSaratogaWarrenWashington" then 3000
-      else 4000
-    [charge .salesTax s!"New York local county and city sales tax" amt id (fun x => x * num / 100000)
-       (level := .local) (statute := s!"N.Y. Tax Law §§ 1201-1210; NY DTF Pub 718 (2/25); {g.year}")]
-
--- snippet aa14208b
--- USC-CT-aa14208b | Conn. Gen. Stat. § 12-391(e)(1)(D), (g)(9)
-def r_aa14208b (g : CanonGlobal) : List Charge :=
-  match input g "ctNonresidentEstate" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let gross := pos (intField o "grossEstate")
-    let ctSitus := min (pos (intField o "ctSitusProperty")) gross
-    let priorGift := pos (intField o "priorCtGiftTaxPost2005")
-    let excl := if g.year == 2025 then 13990000 else 15000000
-    let preCredit := min (bpOf (pos (gross - excl)) 1200) 15000000
-    let apportioned := if gross > 0 then preCredit * ctSitus / gross else 0
-    [charge .estate s!"Connecticut nonresident estate tax" ctSitus id
-       (fun _ => pos (apportioned - priorGift))
-       (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(e)(1)(D), (g)(9); {g.year}")]
-
--- snippet b4b9d1b3
--- USC-CA-b4b9d1b3 | Cal. Rev. & Tax. Code §§ 38115, 47010; Cal. Health & Safety Code § 25215.25
-def r_b4b9d1b3 (g : CanonGlobal) : List Charge :=
-  match input g "caResourceExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let timber := bpOf (pos (intField o "timberStumpageValue")) 290
-    let battery := pos (intField o "leadAcidBatteries") * 2 + pos (intField o "leadAcidBatteriesMfr") * 2
-    let ust := pos (intField o "ustGallons") * 2 / 100
-    let mt := pos (intField o "lithiumMetricTons")
-    let r1 := if g.year == 2025 then 413 else 425
-    let r2 := if g.year == 2025 then 620 else 638
-    let r3 := if g.year == 2025 then 826 else 851
-    let lithium := min mt 20000 * r1 + min (max (mt - 20000) 0) 10000 * r2 + max (mt - 30000) 0 * r3
-    [charge .excise s!"California timber, battery, UST, and lithium excise" (timber + battery + ust + lithium) id id
-       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 38115, 47010; Cal. Health & Safety Code § 25215.25; {g.year}")]
-
--- snippet bd67e25a
--- USC-CT-bd67e25a | Conn. Gen. Stat. § 12-63(b)(7)(A); P.A. 25-2 § 2
-def r_bd67e25a (g : CanonGlobal) : List Charge :=
-  match input g "ctDefaultMvProperty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let msrp := pos (intField o "vehicleMsrp")
-    let age := pos (intField o "vehicleAgeYears")
-    let pct :=
-      if age <= 1 then 85
-      else if age <= 14 then 90 - 5 * age
-      else 15
-    let assessed :=
-      if msrp == 0 then 0
-      else if g.year <= 2025 || age <= 19 then max (bpOf msrp (pct * 100)) 500
-      else min (bpOf msrp 1000) 500
-    let millHundredths := min (pos (intField o "localMillRateHundredths")) 3246
-    [charge .propertyRecurrent s!"Connecticut default motor vehicle property tax" assessed id
-       (fun x => x * millHundredths / 100000)
-       (level := .local) (statute := s!"Conn. Gen. Stat. § 12-63(b)(7)(A); P.A. 25-2 § 2; {g.year}")]
-
--- snippet c4b78aa2
--- USC-CT-c4b78aa2 | Conn. Gen. Stat. § 12-63(b)(7)(B); Hartford Mun. Code § 32-29
-def r_c4b78aa2 (g : CanonGlobal) : List Charge :=
-  match input g "ctOptionalMvProperty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let msrp := pos (intField o "vehicleMsrp")
-    let age := pos (intField o "vehicleAgeYears")
-    let pct :=
-      if age <= 1 then 90
-      else if age <= 14 then 95 - 5 * age
-      else 20
-    let assessed :=
-      if msrp == 0 then 0
-      else if g.year <= 2025 || age <= 19 then max (bpOf msrp (pct * 100)) 500
-      else min (bpOf msrp 1500) 500
-    let rawMill := pos (intField o "localMillRateHundredths")
-    let millHundredths := if rawMill == 0 then 3246 else min rawMill 3246
-    [charge .propertyRecurrent s!"Connecticut optional motor vehicle property tax" assessed id
-       (fun x => x * millHundredths / 100000)
-       (level := .local) (statute := s!"Conn. Gen. Stat. § 12-63(b)(7)(B); Hartford Mun. Code § 32-29; {g.year}")]
-
 def family : Family :=
   { name := "1200 usb1g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03553f83 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_1791bd05 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_946def7f g ++ r_968e6ee0 g ++ r_997cbdb6 g ++ r_9b06828c g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_044753d1 g ++ r_162630b2 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_3077c02c g ++ r_31503366 g ++ r_372dd3c3 g ++ r_466b74bb g ++ r_4b5afb91 g ++ r_61620e44 g ++ r_6712f184 g ++ r_727d7a26 g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_985267a4 g ++ r_9a281933 g ++ r_9fd13651 g ++ r_aa14208b g ++ r_b4b9d1b3 g ++ r_bd67e25a g ++ r_c4b78aa2 g }
+    run := fun _ g _ => r_03553f83 g ++ r_044753d1 g ++ r_04e81bb6 g ++ r_092ac73d g ++ r_0e7c551c g ++ r_0f08c33c g ++ r_0f869291 g ++ r_142cd310 g ++ r_144d0de5 g ++ r_14b4ddb4 g ++ r_15e2843e g ++ r_162630b2 g ++ r_1791bd05 g ++ r_179c73b7 g ++ r_189ded73 g ++ r_18bd2ade g ++ r_1a3e5e99 g ++ r_1b00884d g ++ r_1ba85d5a g ++ r_1bf2d154 g ++ r_1e474c84 g ++ r_23c6042f g ++ r_247b6e14 g ++ r_24ebaace g ++ r_26886a39 g ++ r_27fa344c g ++ r_284348ff g ++ r_29102169 g ++ r_3077c02c g ++ r_31503366 g ++ r_35dcf15c g ++ r_36f68967 g ++ r_372dd3c3 g ++ r_4b5afb91 g ++ r_4ef90765 g ++ r_4f8ed043 g ++ r_52b14a49 g ++ r_55e48f20 g ++ r_589c0dc3 g ++ r_5965d8c6 g ++ r_5a4a485b g ++ r_5bd50e40 g ++ r_61620e44 g ++ r_63207aa0 g ++ r_648bedb8 g ++ r_64ec197a g ++ r_6712f184 g ++ r_69136ba2 g ++ r_6a308214 g ++ r_6dffba4a g ++ r_727d7a26 g ++ r_72ec0f8d g ++ r_796a01c0 g ++ r_809b27be g ++ r_815c39bd g ++ r_82d7bfad g ++ r_851a493b g ++ r_85aae615 g ++ r_86318630 g ++ r_86b7d30b g ++ r_8c44b805 g ++ r_8d62d0a8 g ++ r_8dfe9f46 g ++ r_8fb4312c g ++ r_9285c92a g ++ r_92b6aa53 g ++ r_946def7f g ++ r_968e6ee0 g ++ r_985267a4 g ++ r_997cbdb6 g ++ r_9a281933 g ++ r_9b06828c g ++ r_9fd13651 g ++ r_a1409efd g ++ r_a4f10e2a g ++ r_a64ba0f1 g ++ r_a7a279e3 g ++ r_aa14208b g ++ r_ab9f54cb g ++ r_b046da6f g ++ r_b4b9d1b3 g ++ r_b738c2eb g ++ r_b86f3d97 g ++ r_ba39040d g ++ r_bba2e57b g ++ r_bc0ac61d g ++ r_bd67e25a g ++ r_c1780e5e g ++ r_c2a5a15b g ++ r_c4570196 g ++ r_c4b78aa2 g ++ r_c62e0d7d g ++ r_c75b1509 g ++ r_c7ec450a g ++ r_c8568e0e g ++ r_cdc677aa g ++ r_d08c2418 g ++ r_d31e4953 g ++ r_d5a80f16 g ++ r_d7a7cf47 g ++ r_da97ea48 g ++ r_db93460c g ++ r_e26da004 g ++ r_e4ce8ba6 g ++ r_e6f68742 g ++ r_e73b9bb4 g ++ r_e889d009 g ++ r_e8dcb535 g ++ r_ee188a1f g ++ r_ee5342ba g ++ r_f07aada5 g ++ r_f1fb9893 g ++ r_f23ca0c2 g ++ r_f4fd18e8 g ++ r_f53730a3 g ++ r_f5c0a26b g ++ r_f5e50761 g ++ r_f8c94f40 g ++ r_fd259c27 g ++ r_fd93f3cc g ++ r_ff1a39d9 g ++ r_ff2b6012 g ++ r_466b74bb g }
 
 def families : List Family := [family]
 

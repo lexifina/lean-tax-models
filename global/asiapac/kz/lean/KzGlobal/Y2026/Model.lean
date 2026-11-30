@@ -21,7 +21,7 @@ import KzGlobal.Y2026.Subsoil
 | 5121 акцизы | changed: ст. 537 п. 6 spirits 2 805, wine 38, beer 99, filter cigarettes 18 051 per 1000 | `Y2026.Consumption` |
 | 1200 withholding | changed: ст. 682 п. 1 interest 10 %, dividends to >= 25 % holders 5 % to 230 000 МРП | `Y2026.Consumption` |
 | 2200 employer contributions | changed: ОПВР 3.5 % (Social Code art. 251), СО and ОСМС unchanged | `Y2026.Social` |
-| 1200, 5120, 5121, 5200 additions | opusA 30 Nov 2026: oil MET (ст. 778 п. 1 подп. 1)), excess profit tax (ст. 800-808), ст. 337 п. 2 подп. 13), PE net-income tax (ст. 689), bulk wine (ст. 537 п. 6 стр. 10-11), environmental fee (ст. 639-640), foreign e-commerce VAT (ст. 826-827), on their inputs only | `Y2026.Subsoil` |
+| 1200, 4100, 5111, 5120, 5121, 5200 additions | opusA 30 Nov 2026: oil MET (ст. 778 п. 1 подп. 1)), excess profit tax (ст. 800-808), ст. 337 п. 2 подп. 13), PE net-income tax (ст. 689), bulk wine (ст. 537 п. 6 стр. 10-11), environmental fee (ст. 639-640), foreign e-commerce VAT (ст. 826-827), legal persons' property tax (ст. 590-592), on their inputs only | `Y2026.Subsoil` |
 -/
 
 namespace KzGlobal.Y2026

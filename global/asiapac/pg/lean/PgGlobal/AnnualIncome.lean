@@ -104,10 +104,20 @@ def otherIncome (c : Canon) (a : Adult) (i : Nat) : Int :=
   (if boolField (adultJson c i) "smallBusinessTaxApplies" then 0 else a.selfEmployment) + rentShare c i +
     intField (adultJson c i) "annualRecordInterest"
 
+/-- an adult declared non-resident (`resident` or `taxResident` false). -/
+def nonResident (j : Json) : Bool := !boolField j "resident" true || !boolField j "taxResident" true
+
+/-- ITA 2025 Sch.1 Part I(2) (certified print p.100): "The rates of income tax applicable to a
+non-resident individual" are the resident rates of Part I(1) except "The part of taxable income that does not exceed K20,000"
+at 22% (resident 0%); Part I(4) gives the same for a non-resident employee's salary and wages tax. So a non-resident pays
+22% of the first K20,000 on top of the resident scale. Whole kina, down. -/
+def nrBand (x : Int) : Int := min (pos x) 20000 * 22 / 100
+
 def needsAssessment (c : Canon) : Bool :=
   c.adults.zipIdx.any fun (a, i) => a.pension != 0 || a.selfEmployment != 0 ||
     rentShare c i != 0 || intField (adultJson c i) "annualRecordInterest" != 0 ||
-    intField (adultJson c i) "annualSalaryTaxPaid" != 0
+    intField (adultJson c i) "annualSalaryTaxPaid" != 0 ||
+    (c.year == 2026 && nonResident (adultJson c i))
 
 /-- One combined liability per person, not the wage-only liability plus a second full scale. -/
 def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
@@ -120,13 +130,18 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
     let mut notes : List String := []
     for (a, i) in c.adults.zipIdx do
       let j := adultJson c i
-      if !boolField j "resident" true then
+      let nr := m.year == "2026" && nonResident j
+      if !nr && !boolField j "resident" true then
         notes := notes ++ [s!"adult {i + 1}: non-resident individual assessment not computed by the resident annual family"]
       else
         let employment := pos a.wages + taxablePension a j
-        let wageTax := PgTax.swt employment
-        let other := otherIncome c a i
-        let gross := if other == 0 then wageTax else PgTax.table1.tax Rule.unitDown (pos (employment + other))
+        let wageTax := PgTax.swt employment + (if nr then nrBand employment else 0)
+        -- a non-resident's PNG interest and dividends bear the final non-resident tax (s.14), not this assessment
+        let other := if nr then otherIncome c a i - intField j "annualRecordInterest" else otherIncome c a i
+        let gross := if other == 0 then wageTax else
+          PgTax.table1.tax Rule.unitDown (pos (employment + other)) + (if nr then nrBand (employment + other) else 0)
+        if nr then
+          notes := notes ++ [s!"adult {i + 1}: non-resident individual: ITA 2025 Sch.1 Part I(2)/(4) rates (22% on the first K20,000); final non-resident tax on PNG dividends and interest (s.14) not computed here"]
         let paid := pos (intField j "annualSalaryTaxPaid")
         -- ITA 2025 s.160(2): credit "against the income tax ... liability of the taxpayer"; actual withholding only.
         let interestPaid := pos (intField j "annualInterestTaxPaid")

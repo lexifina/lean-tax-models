@@ -1,6 +1,7 @@
 import CyGlobal.Model
 import CyGlobal.Y2026.Families
 import CyGlobal.Y2026.Consumption
+import CyGlobal.Y2026.Gratuity
 
 /-!
 # Cyprus: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -35,10 +36,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => CyGlobal.Y2026.pitLine26 args c.raw) CyGlobal.Y2026.evidence,
     families := familyYear,
+    extra := [CyGlobal.Y2026.Gratuity.family],
     absent := [],
     notes := ["Stamp duty: carried forward, 2026 unverified (primary repeal text unread)", "Cyprus 2026: kernel 2.10.0 dated model; family statuses in CyGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g }
+    unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g ++ CyGlobal.Y2026.Gratuity.unsupported g }
 
 def model : GlobalModel := CyGlobal.model.forYear plan
 
