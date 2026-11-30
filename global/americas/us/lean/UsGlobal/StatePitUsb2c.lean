@@ -619,8 +619,14 @@ def vaCharges (g : CanonGlobal) : List Charge :=
   match vaCompute g with
   | none => []
   | some r =>
+    -- 58.1-390.3 E: an eligible owner's credit = "pro rata share of the tax paid under this section" (household key
+    -- `vaPtetCredit`, input); the excess over the 58.1-320 tax "shall be treated as an overpayment and refundable".
+    -- Condition "taxable income has been adjusted to add back any deduction for state and local income taxes paid by
+    -- the pass-through entity": input flag `vaPtetAddback` (false: no credit).
+    let pt := if boolField (hr g) "vaPtetAddback" true then pos (intField (hr g) "vaPtetCredit") else 0
+    let own := if r.refundable > 0 then r.credit else min (pos r.credit) (pos r.tax)
     [charge .pit "Virginia income tax" r.vagi (fun _ => r.taxable) (fun _ => r.tax)
-      (credit := r.credit) (refundable := decide (r.refundable > 0)) (level := .state)
+      (credit := (if pt > 0 then own + pt else r.credit)) (refundable := decide (r.refundable > 0) || pt > 0) (level := .state)
       (statute := s!"Va. Code 58.1-322 (federal AGI {r.agi}), 58.1-322.02 1, 3, 4, 8, 15, 17, 18 (Virginia AGI {r.vagi}), 58.1-322.03 1 (standard $8,750/$17,500 or itemized less income taxes), 2 a, b ($930, $800), 3, 4, 5 ($12,000 age deduction), 7, 58.1-321 A ($11,950/$23,900), 58.1-320 (2/3/5/5.75 % on {r.taxable}), 58.1-324 B, 58.1-339.8 ({r.credit}); {r.how}; tax years 2025, 2026")]
 
 def vaNotes (g : CanonGlobal) : List String :=
@@ -717,8 +723,13 @@ def azCharges (g : CanonGlobal) : List Charge :=
   match azCompute g with
   | none => []
   | some r =>
+    -- 43-1077 B: "the portion of the tax paid by the partnership or S corporation under section 43-1014 that is
+    -- attributable to the partner's or shareholder's share" (household key `azPtetCredit`, input); C: the unused part
+    -- "may be carried forward for not more than five consecutive taxable years" (`azPtetCreditCarryforward`, the
+    -- amount brought from those years, input); not refundable.
+    let pt := pos (intField (hr g) "azPtetCredit") + pos (intField (hr g) "azPtetCreditCarryforward")
     [charge .pit "Arizona income tax" r.azAgi (fun _ => r.taxable) (fun _ => r.tax)
-      (credit := r.credit) (level := .state)
+      (credit := min r.tax (r.credit + pt)) (level := .state)
       (statute := s!"A.R.S. 43-1022 10 (federal AGI {r.agi} less social security; Arizona income {r.azAgi}), 43-1041 A, H, I 2 (standard deduction {r.deduction}; federal standard {r.fedStd}), 43-1023 (exemptions {r.exemptions}), 43-1011 A 9 (2.5 % on {r.taxable}), 43-1073.01 (dependent credit {r.credit}); tax years 2025, 2026")]
 
 def azNotes (g : CanonGlobal) : List String :=

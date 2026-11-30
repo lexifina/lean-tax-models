@@ -28,6 +28,26 @@ def pGA : PropertyParams :=
     cites := "O.C.G.A. § 48-5-7(a); O.C.G.A. §§ 48-5-40, 48-5-44; O.C.G.A. § 48-5-44; O.C.G.A. § 48-5-8; GA DOR 2025 Annual Report; O.C.G.A. § 36-89-1 et seq.",
     notModelled := ["average_effective_rate omitted: GA DOR publishes county and school average millage rates separately, not a statewide average effective rate on residential market value", "senior and disabled exemptions omitted: state 65+ $4,000 (O.C.G.A. § 48-5-47) and 62+ educational $10,000 (§ 48-5-52) are income-tested and/or school/county-only; veteran/peace-officer exemptions (§§ 48-5-48, 48-5-48.4) require veteran/surviving-spouse status", "HB 581 (2024) statewide floating homestead exemption (O.C.G.A. § 48-5-44.2) effective 2026 depends on base-year value, CPI-U, and local opt-out", "HB 439 (2026) one-time Property Tax Relief Grant ($18,000 assessed value reduction, O.C.G.A. § 36-89-1 et seq.) applies only to non-bond, non-TAD, pre-2004 district millage", "Special current-use / preferential agricultural (30%) and conservation-use assessment covenants (§ 48-5-7.1, § 48-5-7.4)", "Business personal property valuation and 45-day appeal window (USC-GA-c6852142, out of real-estate engine scope)"] }
 
+def pIA : PropertyParams :=
+  { state := "IA",
+    stateName := "Iowa",
+    ratioRes := 4569,
+    ratioLand := 4569,
+    ratioCite := "Iowa DOR 2026 Assessment Limitations Order (Nov. 1, 2026); Iowa Code § 441.21",
+    hsAmount := 0,
+    hsPctBp := 1000,
+    hsMax := 20000,
+    hsMin := 5500,
+    hsCite := "Iowa Code § 425.1A(1A) (2026 Iowa Acts, SF 2472, Div. 20); Iowa DOR Form 54-028a (05/22/2026)",
+    senAge := 65,
+    senAmount := 6500,
+    senCite := "Iowa Code § 425.1A(1)(b)",
+    stateE8 := 0,
+    stateCite := "Iowa Code ch. 441; Iowa DOM Citizen Property Tax Guide (local taxing authorities only; no state property tax levy)",
+    deferKeys := [],
+    cites := "Iowa DOR 2026 Assessment Limitations Order (Iowa Code § 441.21); Iowa Code § 441.21; 2026 Iowa Acts, SF 2472, Div. 20; Iowa Code ch. 425; Iowa DOR Form 54-028a (05/22/2026); Iowa Code § 425.1A(1)(b); Iowa DOM Citizen Property Tax Guide; Iowa DOR 2026 Assessment Limitations Order (Nov. 1, 2026); Iowa Code § 441.21; Iowa Code § 425.1A(1A) (2026 Iowa Acts, SF 2472, Div. 20); Iowa DOR Form 54-028a (05/22/2026); Iowa Code ch. 441; Iowa DOM Citizen Property Tax Guide (local taxing authorities only; no state property tax levy)",
+    notModelled := ["average_effective_rate omitted: neither Iowa DOR nor Iowa DOM publishes a statewide average effective property tax rate on residential market value", "2026 residential rollback 45.6926% is converted by the engine schema to integer basis points (4569 = 45.69%) when computing assessed value", "2025 parameters omitted as superseded for 2026: 2025 residential rollback 44.5345% (USC-IA-84aa732d) and 2025 $4,850 homestead credit (USC-IA-d318a0e1)", "Agricultural land rollback (61.2546% on productivity value) and commercial/industrial/railroad tiered rollback (45.6926% on first $150,000, 90.0000% above $150,000; USC-IA-4d24ddf7)", "Odd-year reassessment cycle (Jan. 1, 2025 valuation carried into 2026 absent qualifying changes; Iowa Code § 441.21)", "Military service exemption ($4,000 taxable value, Iowa Code § 426A.11) and 100% disabled veteran homestead credit (§ 425.15; USC-IA-b943706f)", "Low-income senior (70+) and disabled property tax credit (<250% FPL, Iowa Code ch. 425 subch. II)"] }
+
 def pMA : PropertyParams :=
   { state := "MA",
     stateName := "Massachusetts",
@@ -40,7 +60,91 @@ def pMA : PropertyParams :=
     cites := "M.G.L. c. 59, § 38; M.G.L. c. 59, § 5C; M.G.L. c. 59, § 5; M.G.L. c. 59, § 2; MA DLS (/202); M.G.L. c. 59, § 38: full and fair cash valuation (100%); M.G.L. c. 59, §§ 2, 38: property tax is levied by cities and towns; no state levy",
     notModelled := ["no official statewide average effective residential rate read (USC-MA-933022ac)", "homestead omitted: no unconditional statewide homestead exemption; M.G.L. c. 59, § 5C is local-option (up to 35% of average Class One residential assessed value, 10% taxable floor) (USC-MA-ed654716)", "senior and disabled exemptions omitted: M.G.L. c. 59, § 5 cls. 17/17C/17D, 22, 37/37A, 41/41B/41C/41C1/2 are means-tested (gross receipts and whole estate limits), fixed tax-amount abatements, veteran-status, and/or local-option (USC-MA-eade8825)", "Municipal classification split tax rates across Class 1-4 (M.G.L. c. 40, § 56; c. 59, §§ 2A, 38; USC-MA-de598303)", "Local tax on non-exempt business tangible personal property and unregistered vehicles (M.G.L. c. 59, §§ 2, 18; USC-MA-d474abda)", "Community Preservation Act optional local surcharge up to 3% of real estate tax (M.G.L. c. 44B, § 3; USC-MA-cb26485a)"] }
 
-def enabled : List (String × PropertyParams) := [("GA", pGA), ("MA", pMA)]
+def pNC : PropertyParams :=
+  { state := "NC",
+    stateName := "North Carolina",
+    ratioRes := 10000,
+    ratioLand := 10000,
+    ratioCite := "N.C. Gen. Stat. § 105-283",
+    stateE8 := 0,
+    stateCite := "N.C. Gen. Stat. § 105-289",
+    deferKeys := [],
+    cites := "N.C. Gen. Stat. § 105-283; N.C. Gen. Stat. § 105-289; N.C. Gen. Stat. §§ 105-277.1, 105-277.1B, 105-277.1C; NCDOR Local Government Division (2025-2026)",
+    notModelled := ["average_effective_rate omitted: NCDOR 2025-2026 Tax Rates and Effective Tax Rates workbook reports county and municipal effective rates separately (excluding special districts), with no statewide average effective rate", "No unconditional statewide homestead exemption in North Carolina", "Elderly or Disabled Homestead Exclusion (N.C. Gen. Stat. § 105-277.1; USC-NC-0d4d0f0b, USC-NC-a4e86afc): greater of $25,000 or 50% of appraised value for age 65+ or totally/permanently disabled is income-tested (2026 prior-year income limit $38,800 per Form AV-9)", "Disabled Veteran Exclusion (N.C. Gen. Stat. § 105-277.1C; USC-NC-08bbe7f5): up to $45,000 of appraised value requires disabled veteran or unremarried surviving spouse status", "Circuit Breaker Property Tax Deferment (N.C. Gen. Stat. § 105-277.1B; USC-NC-3e88caef): caps tax at 4% (income <= $38,800) or 5% ($38,800 < income <= $58,200) for 2026 for 5-year owners age 65+ or disabled, with excess deferred as a lien", "Present-use value agricultural/horticultural/forestland assessment (N.C. Gen. Stat. § 105-277.2; USC-NC-0ec1b246), business inventories/intangibles (USC-NC-e5aa81f0, USC-NC-306b27fd), and public service companies (USC-NC-dbcfeb30)", "statutory parameters for 2026 verified via NCDOR Form AV-9 (2026) and NCDOR publications"] }
+
+def pNE : PropertyParams :=
+  { state := "NE",
+    stateName := "Nebraska",
+    ratioRes := 10000,
+    ratioLand := 10000,
+    ratioCite := "Neb. Rev. Stat. § 77-201(1): all real property not expressly exempt valued at 100% of actual value (non-agricultural land 100%; agricultural/horticultural land 75% under § 77-201(2))",
+    stateE8 := 0,
+    stateCite := "Neb. Const. art. VIII, § 1A: the state is prohibited from levying a property tax for state purposes",
+    defaultEffE8 := 1724400,
+    defaultCite := "NE DOR PAD 2024 & 2025 Comparison of Value & Tax (CompVT, CTL reports, 94 STATE TOTAL COUNTY): 2025 Residential average rate 1.7244% ($3,002,965,751 / $174,143,060,386 at 100% actual value; latest statewide residential figure published for 2026 reference, before state tax credits)",
+    deferKeys := [],
+    cites := "Neb. Const. art. VIII, § 1A; Neb. Rev. Stat. § 77-201(1)-(3); Neb. Rev. Stat. § 77-201; Neb. Rev. Stat. §§ 77-3501 to 77-3529; Neb. Rev. Stat. §§ 77-3507, 77-3508; Neb. Rev. Stat. §§ 77-3506, 77-3507, 77-3508; NE DOR PAD CompVT 2025 CTL; Neb. Rev. Stat. §§ 77-4209 to 77-4212; §§ 77-7301 to 77-7305; Neb. Rev. Stat. § 77-201(1): all real property not expressly exempt valued at 100% of actual value (non-agricultural land 100%; agricultural/horticultural land 75% under § 77-201(2)); Neb. Const. art. VIII, § 1A: the state is prohibited from levying a property tax for state purposes; NE DOR PAD 2024 & 2025 Comparison of Value & Tax (CompVT, CTL reports, 94 STATE TOTAL COUNTY): 2025 Residential average rate 1.7244% ($3,002,965,751 / $174,143,060,386 at 100% actual value; latest statewide residential figure published for 2026 reference, before state tax credits)",
+    notModelled := ["homestead, senior, and disabled exemptions omitted: no unconditional general homestead exemption; Categories 1 (age 65+), 2, 3, 6 (disabled) are income-tested (100%-10% sliding scale up to $54,300 single / $64,500 married for 65+ and $59,000 / $68,700 for disabled in 2026) and capped by county-specific average residential value (Neb. Rev. Stat. §§ 77-3506.02, 77-3506.03, 77-3507, 77-3508); Categories 4V/4S/5/7 are restricted to 100% service-connected disabled veterans and surviving spouses (§ 77-3506) (USC-NE-39c175c6)", "2026 state-funded property tax credits applied after levy on tax statements: Real Property Tax Credit of $118.87 per $100,000 non-agland taxable value ($142.64 per $100,000 agland) and School District Property Tax Relief Credit ($809,538,045 statewide, Neb. Rev. Stat. §§ 77-7301 to 77-7305) (USC-NE-f6f06d24)", "Agricultural and horticultural land special valuation at 75% of actual value, or 50% for certain post-2022 school bond levies (Neb. Rev. Stat. § 77-201(2)-(3))", "Tangible personal property tax (USC-NE-edc501a7) and renewable energy nameplate capacity tax (USC-NE-e3275fd8)"] }
+
+def pNJ : PropertyParams :=
+  { state := "NJ",
+    stateName := "New Jersey",
+    ratioRes := 10000,
+    ratioLand := 10000,
+    ratioCite := "N.J. Const. art. VIII, § 1, para. 1; N.J.S.A. 54:4-2.25; NJ Division of Taxation (genlpt.shtml): all 21 counties have chosen 100% of true value",
+    deferKeys := [],
+    cites := "N.J. Const. art. VIII, § 1, para. 1; N.J.S.A. 54:4-1 et seq.; N.J.S.A. 54:4-2.25; N.J.S.A. 54:4-1 et seq.; N.J.S.A. 54:4-8.10 et seq.; 54:4-8.40 et seq.; N.J.S.A. 54:4-8.41; N.J.S.A. 54:4-8.41; 54:4-8.11; 54:4-3.30; NJ Division of Taxation Property Administration; NJ Division of Taxation; N.J. Const. art. VIII, § 1, para. 1; N.J.S.A. 54:4-2.25; NJ Division of Taxation (genlpt.shtml): all 21 counties have chosen 100% of true value",
+    notModelled := ["average_effective_rate omitted: NJ Division of Taxation publishes General Tax Rates and Effective Tax Rates by county and municipality (2025taxrates.pdf, GTRhistory.xlsx, statdata.shtml), with no published statewide average effective property tax rate", "No state property tax levy in New Jersey (genlpt.shtml: the State does not receive any of the property taxes collected)", "No general statewide homestead exemption off assessed value in New Jersey", "Senior Citizen or Disabled Person Property Tax Deduction (N.J.S.A. 54:4-8.41): $250 annual credit deducted from real property taxes (not an exemption off assessed value) and income-tested ($10,000 income limit excluding Social Security/certain pensions)", "Veterans Property Tax Deduction ($250 deduction off taxes, N.J.S.A. 54:4-8.11) and 100% Disabled Veteran Property Tax Exemption (total exemption for honorably discharged veterans with 100% permanent service-connected disability or surviving spouses, N.J.S.A. 54:4-3.30)", "State property tax relief programs (ANCHOR, Senior Freeze / Property Tax Reimbursement, Stay NJ) are direct state payments/reimbursements rather than exemptions off assessed value", "Municipal assessment-to-true-value ratios (Director's Ratio / Chapter 123 common level ranges) when a parcel has not undergone recent revaluation: use the optional 'assessed' field when assessed value differs from 100% of market value", "Farmland assessment (Farmland Assessment Act, N.J.S.A. 54:4-23.1 et seq.) and local county/municipal/school rates supplied via localRatePct"] }
+
+def pNV : PropertyParams :=
+  { state := "NV",
+    stateName := "Nevada",
+    ratioRes := 3500,
+    ratioLand := 3500,
+    ratioCite := "NRS 361.225: all taxable property assessed at 35% of taxable value (NV Dept. of Taxation Elements p. 24 & FY 2026-27 Redbook Glossary p. II)",
+    stateE8 := 170000,
+    stateCite := "FY 2026-2027 Redbook Intro & p. 4: $0.17 per $100 of assessed value ($0.15 + $0.02 under SB 502 (2025, 35th Spec. Sess.))",
+    deferKeys := [],
+    cites := "NRS ch. 361; NRS 361.225; NRS 361.080-361.091; NRS 361.736-361.7398; NRS 361.0445; SB 502 (2025, 35th Spec. Sess.); NRS 361.080, 361.085, 361.090, 361.091; NRS 361.225: all taxable property assessed at 35% of taxable value (NV Dept. of Taxation Elements p. 24 & FY 2026-27 Redbook Glossary p. II); FY 2026-2027 Redbook Intro & p. 4: $0.17 per $100 of assessed value ($0.15 + $0.02 under SB 502 (2025, 35th Spec. Sess.))",
+    notModelled := ["average_effective_rate omitted: FY 2026-27 Redbook publishes a countywide average nominal rate of $3.1086 per $100 of assessed value across all property (including net proceeds of minerals, centrally assessed property, and the $0.17 state rate), not a published residential average effective rate on market value", "No statewide residential homestead property tax exemption in Nevada (NRS ch. 115 is creditor/equity protection)", "No general statewide senior exemption; county-administered senior property tax postponement/deferral (NRS 361.736-361.7398) depends on income, equity, and interest-bearing lien", "No general statewide disability exemption: FY 2026-27 CPI-adjusted assessed-value exemptions are limited to certified blind persons ($5,460, NRS 361.085), surviving spouses ($1,820, NRS 361.080), veterans ($3,640, NRS 361.090), disabled veterans ($18,200/$27,300/$36,400 for 60%/80%/100%, NRS 361.091), and disability accessibility improvements (NRS 361.087)", "Annual tax bill abatement caps (NRS 361.4722-361.4724: 3% primary residence/qualifying rental, up to 8% other property) depend on prior-year tax liability", "Improvements taxable value is replacement cost new less depreciation up to full cash value (NRS 361.227); agricultural/open-space valuation (NRS 361A), centrally assessed and personal property (NRS 361.320, 361.227), and net proceeds of minerals (NRS 362.100) are out of real-estate engine scope; direct www.leg.state.nv.us/NRS/NRS-361.html"] }
+
+def pOH : PropertyParams :=
+  { state := "OH",
+    stateName := "Ohio",
+    ratioRes := 3500,
+    ratioLand := 3500,
+    ratioCite := "Ohio Rev. Code § 5715.01(A); Ohio Admin. Code 5703-25-05(B)",
+    stateE8 := 0,
+    stateCite := "ODT FY 2025 Annual Report pp. 130, 133: no state real property tax levy since 1968",
+    deferKeys := [],
+    cites := "Ohio Rev. Code § 5715.01(A); Ohio Admin. Code 5703-25-05(B); ODT Property Tax Guide; ODT FY 2025 Annual Report; ODT Table PR-6 (CY 2026); Ohio Rev. Code § 323.152(A); Ohio Rev. Code §§ 319.302, 323.152(B); Ohio Rev. Code § 5715.01(A); Ohio Admin. Code 5703-25-05(B); ODT FY 2025 Annual Report pp. 130, 133: no state real property tax levy since 1968",
+    notModelled := ["average_effective_rate omitted: ODT publishes Class I average effective tax rates exclusively in mills on 35% taxable value (52.44 mills TY 2024 in FY 2025 Annual Report Table 46; 52.668585 mills net in CY 2026 Table PR-6), not as a percent of residential market value", "No unconditional statewide homestead, senior, or disability exemption in Ohio", "Senior (65+) and permanently/totally disabled homestead exemption (ORC § 323.152(A)(1); USC-OH-e8f40ae1): TY 2026 exemption of $29,700 market value is means-tested (Ohio MAGI limit $41,000 for TY 2026, except pre-2014 grandfathered recipients)", "Enhanced homestead exemption for 100% service-connected disabled veterans and surviving spouses of disabled veterans or line-of-duty public service officers (ORC § 323.152(A)(2); USC-OH-b5d79149): $59,400 market value for TY 2026 requires veteran/line-of-duty status", "10% nonbusiness credit (ORC § 319.302; USC-OH-cf4a22ff) and 2.5% owner-occupied rollback (ORC § 323.152(B); USC-OH-8e128227) apply only to pre-Sept. 29, 2013 qualifying and renewed levies", "H.B. 920 Class I/Class II tax reduction factors and 20-mill school floor (ORC § 319.301; USC-OH-d47b4f96), and sexennial reappraisal / triennial update cycle (ORC § 5713.01)", "Current Agricultural Use Value (CAUV) farmland valuation and 3-year recoupment (ORC §§ 5713.30-5713.36; USC-OH-ef1e0f42)", "Public utility tangible personal property assessment percentages (ORC § 5727.111; USC-OH-6503c389; general business tangible personal property repealed)"] }
+
+def pSD : PropertyParams :=
+  { state := "SD",
+    stateName := "South Dakota",
+    ratioRes := 8500,
+    ratioLand := 8500,
+    ratioCite := "SDCL 10-6-119 (fair market / full and true value) and SDCL 10-13-37 (equalized median level of assessment at 85% of market value; DOR Property Tax 101: Full and True Value x 0.85 = Taxable Value)",
+    stateE8 := 0,
+    stateCite := "DOR Property Tax overview & Property Tax 101: South Dakota collects and spends $0 state property tax (SDCL 10-12-1 to 10-12-3 authorize up to 2 mills only if needed, currently unlevied)",
+    deferKeys := [],
+    cites := "SDCL 10-6-119, 10-13-37, 10-12-1; SDCL 10-6-105, 10-6-154, 10-13-37; SDCL 10-4-40, 10-4-24.10, 10-4-24.11, 10-6A-2, 10-6B, 10-6C, 43-31-1; SDCL 10-13-39, 10-12-42; DOR Statistical Report p. 6; SDCL 10-13-37, 10-6-119, 10-12-1; SDCL 10-6-119 (fair market / full and true value) and SDCL 10-13-37 (equalized median level of assessment at 85% of market value; DOR Property Tax 101: Full and True Value x 0.85 = Taxable Value); DOR Property Tax overview & Property Tax 101: South Dakota collects and spends $0 state property tax (SDCL 10-12-1 to 10-12-3 authorize up to 2 mills only if needed, currently unlevied)",
+    notModelled := ["average_effective_rate omitted: DOR 2024 Property Tax Statistical Report (p. 6) publishes effective tax rates for 27 specific jurisdictions only, and the 2025 Recap (taxes payable 2026) lists county and district levies without a statewide average effective residential rate", "No general statewide homestead exemption off taxable value; SDCL 43-31-1 and 10-6C provide an interest-bearing property tax deferral (10% or 4% interest, age 70+, value/income limits) rather than an exemption", "Owner-occupied single-family dwelling classification (SDCL 10-13-39) reduces only the school district general fund maximum levy (SDCL 10-12-42), not the taxable valuation or non-school levies", "Disabled veteran exemption (SDCL 10-4-40: first $200,000 of full and true value for permanently and totally disabled veterans) and paraplegic veteran exemption (SDCL 10-4-24.10) are veteran-restricted; paraplegic reduction (SDCL 10-4-24.11) is income-tested", "Senior and disabled citizen assessment freeze (SDCL 10-6A-2: 2026 household income < $56,595 single / < $66,885 multiple, home < $514,500) is income-limited and freezes prior-year value; Rapid City municipal reduction (SDCL 10-6B) is local and income-limited", "Agricultural land productivity-formula valuation (SDCL 10-6-127), centrally assessed utility/railroad/airline property, and Tax Increment Financing districts (SDCL ch. 11-9) are out of scope"] }
+
+def pTN : PropertyParams :=
+  { state := "TN",
+    stateName := "Tennessee",
+    ratioRes := 2500,
+    ratioLand := 2500,
+    ratioCite := "Tenn. Const. art. II, § 28 (Comptroller DPA How to Figure Your Tax Bill & Assessment vs Taxation): Residential 25%, Farm 25%; vacant/unused land classified by immediate most suitable use (Glossary)",
+    stateE8 := 0,
+    stateCite := "Comptroller DPA Understanding Tennessee Property Assessments & Assessment vs Taxation: property tax rates are set and collected solely at the local level (County Commission and city governing bodies); no state property tax",
+    deferKeys := [],
+    cites := "Tenn. Const. art. II, § 28; T.C.A. §§ 67-5-702, 67-5-703, 67-5-704; T.C.A. §§ 67-5-702 to 67-5-704; T.C.A. § 67-5-705; T.C.A. §§ 67-5-1001 to 67-5-1011; Tenn. Const. art. II, § 28 (Comptroller DPA How to Figure Your Tax Bill & Assessment vs Taxation): Residential 25%, Farm 25%; vacant/unused land classified by immediate most suitable use (Glossary); Comptroller DPA Understanding Tennessee Property Assessments & Assessment vs Taxation: property tax rates are set and collected solely at the local level (County Commission and city governing bodies); no state property tax",
+    notModelled := ["average_effective_rate omitted: Comptroller/SBOE 2025 Tax Aggregate Report (Tables VI and VII) publishes county and municipal actual and effective tax rates by jurisdiction, with no statewide total or statewide average effective residential rate", "No general statewide homestead exemption off assessed value in Tennessee", "Property Tax Relief (T.C.A. §§ 67-5-702 to 67-5-704; USC-TN-affbbcb8) is a state reimbursement rather than an exemption off assessed value, and for elderly (65+) and disabled homeowners is income-tested (2026 max 2025 income $38,470, relief on up to $33,600 market value; disabled veteran up to $175,000 market value)", "Property Tax Freeze (T.C.A. § 67-5-705; USC-TN-e02d5667) is local-option and income-tested (2026 limit $63,470 in most adopting counties/cities, $38,470 in Lexington/Henderson County)", "Commercial/industrial real property is assessed at 40%, public utility property at 55%, and business personal property at 30%; vacant land whose immediate most suitable use is commercial/industrial is assessed at 40%", "Greenbelt present-use valuation for agricultural, forest, and open-space land with 3-year rollback (T.C.A. §§ 67-5-1001 to 67-5-1011; USC-TN-fe991787)", "Local county, municipal, and special district rates such as Nashville GSD $2.782/$100 (USC-TN-0da903f7) and USD +$0.032/$100 ($2.814 combined, USC-TN-96a232b4) under Metro Ord. BL2026-1378 §§ 1-2 are supplied via localRatePct on the asset rather than hardcoded per jurisdiction"] }
+
+def enabled : List (String × PropertyParams) := [("GA", pGA), ("IA", pIA), ("MA", pMA), ("NC", pNC), ("NE", pNE), ("NJ", pNJ), ("NV", pNV), ("OH", pOH), ("SD", pSD), ("TN", pTN)]
 
 def family : Family :=
   { name := "4100 state and local property tax on household real estate (PropertyEngine26)", covers := [.propertyRecurrent],
