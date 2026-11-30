@@ -66,16 +66,16 @@ def wageYear26 (wTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmp
     taxGross := sumInts (ms.map (·.taxGross)), exempt := sumInts (ms.map (·.exempt)),
     tax := sumInts (ms.map fun x => pos (x.taxGross - x.exempt)), stamp := sumInts (ms.map (·.stamp)) }
 
-def rentNet26 (rentTL grossTL : Int) : Int :=
+def rentNet26 (rentTL grossTL : Int) (seFiler : Bool := false) : Int :=
   if rentTL ≤ 0 then 0 else
-  let ex := if grossTL ≤ rentExemptLimitTL26 then min rentTL rentExemptTL26 else 0
+  let ex := if !seFiler && grossTL ≤ rentExemptLimitTL26 then min rentTL rentExemptTL26 else 0
   let taxable := (rentTL - ex) * KR
   taxable - divR .down (taxable * rentLumpRate) BP
 
 def person26 (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmployee) : Person :=
   let wy := wageYear26 wTL housingTL employeeRate
   let gross := wTL + housingTL + seTL + rentTL
-  let rn := rentNet26 rentTL gross
+  let rn := rentNet26 rentTL gross (seTL != 0)
   let se := pos seTL * KR
   let other := rn + se
   let decl := wy.base > wageDeclLimitTL26 * KR
@@ -141,5 +141,12 @@ def hRent : Canon := { id := "a", adults := [{ age := 60 }], rentalIncome := 580
 def hSe : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 1000000 }] }
 #guard (k26.computeWith [] hSe).incomeTax = 232500
 #guard (TrTax.country.computeWith [] hSe).incomeTax = 255000
+/- GVK arts. 21(2), 74(3), 85(2), 103: self-employment return bars residential rent exemption (670 000 TL base),
+while standalone residential rent below the art. 103 wage bracket 3 limit keeps the exemption. -/
+def hSeRent : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 500000 }], rentalIncome := 200000 }
+#guard (k26.computeWith [] hSeRent).incomeTax = 143400
+#guard (TrTax.country.computeWith [] hSeRent).incomeTax = 149900
+def hRentOnly200k : Canon := { id := "a", adults := [{ age := 45 }], rentalIncome := 200000 }
+#guard (k26.computeWith [] hRentOnly200k).incomeTax = 18105
 
 end TrGlobal.Y2026.Pit
