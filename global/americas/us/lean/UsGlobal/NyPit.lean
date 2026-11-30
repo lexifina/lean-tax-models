@@ -245,4 +245,38 @@ def art9aCharges (g : CanonGlobal) : List Charge :=
 
 def companyCharges (g : CanonGlobal) : List Charge := mctmtEmployerCharges g ++ ptetCharges g ++ art9aCharges g
 
+/-- Tax Law art. 31 real estate transfer taxes on a household's conveyance: purchases[] with `kind` "realEstate", `region`
+"NY" or "NYC" (a city of one million or more), `amount` (consideration), `residential`, `nyRole` ("grantee", the default,
+or "grantor"). § 1402 (a) (grantor): $2 for each $500 or fractional part when the consideration exceeds $500, plus (2)
+$1.25 for each $500 in the city when residential consideration is $3,000,000 or more or other $2,000,000 or more.
+§ 1402-a (grantee): 1 % of residential consideration of $1,000,000 or more. § 1402-b (grantee, city): 0.25 % / 0.5 % /
+1.25 % / 2.25 % / 2.5 % / 2.75 % / 2.9 % of residential consideration of 2, 3, 5, 10, 15, 20, 25 million or more. REIT
+transfers (§ 1402 (b)) and the lien exclusion are not modelled. -/
+def transferCharges (g : CanonGlobal) : List Charge :=
+  let ps : List Json := match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => []
+  ps.zipIdx.flatMap fun (p, i) =>
+    let reg := strField p "region"
+    if strField p "kind" != "realEstate" || !(reg == "NY" || reg == "NYC") then [] else
+    let c := pos (intField p "amount")
+    let city := reg == "NYC"
+    let res := boolField p "residential"
+    let units := (c + 499) / 500
+    if strField p "nyRole" == "grantor" then
+      let add : Bool := city && ((res && c ≥ 3000000) || (!res && c ≥ 2000000))
+      let t := if c ≤ 500 then 0 else divR .down (units * (200 + (if add then 125 else 0))) 100
+      [charge .transactions "New York real estate transfer tax (grantor)" c id (fun _ => t) (event := s!"purchase {i + 1}") (level := .state)
+        (statute := s!"N.Y. Tax Law § 1402 (a) (1){if add then ", (2)" else ""}: per $500 or fractional part of consideration {c}")]
+    else
+      let mansion : Int := if res && c ≥ 1000000 then divR .down (c * 100) BP else 0
+      let supBp : Int := if !(city && res) || c < 2000000 then 0 else if c < 3000000 then 25 else if c < 5000000 then 50
+        else if c < 10000000 then 125 else if c < 15000000 then 225 else if c < 20000000 then 250
+        else if c < 25000000 then 275 else 290
+      let sup : Int := divR .down (c * supBp) BP
+      (if mansion == 0 then [] else
+        [charge .transactions "New York additional (mansion) tax (grantee)" c id (fun _ => mansion) (event := s!"purchase {i + 1}") (level := .state)
+          (statute := "N.Y. Tax Law § 1402-a (a), (b): 1 % of residential consideration of $1,000,000 or more, paid by the grantee")])
+      ++ (if sup == 0 then [] else
+        [charge .transactions "New York City supplemental transfer tax (grantee)" c id (fun _ => sup) (event := s!"purchase {i + 1}") (level := .state)
+          (statute := s!"N.Y. Tax Law § 1402-b (a), (b): {supBp} bp of residential consideration in a city of one million or more, paid by the grantee")])
+
 end UsGlobal.NyPit
