@@ -30,6 +30,9 @@ def input (g : CanonGlobal) (k : String) : Option Json :=
     let c := g.raw.getObjValD "company"
     if has c k then some (c.getObjValD k) else none
 
+/-- `x` times a rate in basis points (100 = 1 %), rounded half up; negative bases count as 0. -/
+def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
+
 /-! ## Rules: add one `def <x>Charges (g : CanonGlobal) : List Charge` per tax (pattern: UsGlobal/TennesseeTaxes.lean
 lines 114-290), then list them in `family` below and uncomment it, and set `families := [family]`. -/
 
