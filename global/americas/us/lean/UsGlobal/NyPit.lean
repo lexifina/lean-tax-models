@@ -50,6 +50,54 @@ def nyTax (y : Nat) (status : String) (ti : Int) : Int :=
         (215400, 12356, 685), (1077550, 71413, 965), (5000000, 449929, 1030), (25000000, 2509929, 1090)]
   tbl rows (pos ti)
 
+/-- § 606 (b) (2) (A), (B): household credit by household gross income (federal AGI) and federal exemptions (§ 151 (b), (c)). -/
+def householdCredit (joint : Bool) (nEx : Int) (hgi : Int) : Int :=
+  let k := nEx - 1
+  if !joint then
+    if hgi ≤ 5000 then 75 else if hgi ≤ 6000 then 60 else if hgi ≤ 7000 then 50 else if hgi ≤ 20000 then 45
+    else if hgi ≤ 25000 then 40 else if hgi ≤ 28000 then 20 else 0
+  else
+    if hgi ≤ 5000 then 90 + 15 * k else if hgi ≤ 6000 then 75 + 15 * k else if hgi ≤ 7000 then 65 + 15 * k
+    else if hgi ≤ 20000 then 60 + 15 * k else if hgi ≤ 22000 then 60 + 10 * k else if hgi ≤ 25000 then 50 + 10 * k
+    else if hgi ≤ 28000 then 40 + 5 * k else if hgi ≤ 32000 then 20 + 5 * k else 0
+
+/-- IRC § 21 credit as § 606 (c) (1), (1-b) read it for 2025: 35 % less 1 point per $2,000 or fraction over $15,000 (not
+below 20 %) of expenses up to $3,000 / $6,000 ($7,500 / $8,500 / $9,000 for three / four / five or more). -/
+def fedCare2025 (agi expenses : Int) (nQual : Nat) (lowEarn : Int) : Int :=
+  let pct := max 20 (35 - (pos (agi - 15000) + 1999) / 2000)
+  let cap : Int := if nQual == 0 then 0 else if nQual == 1 then 3000 else if nQual == 2 then 6000
+    else if nQual == 3 then 7500 else if nQual == 4 then 8500 else 9000
+  divR .down (min (pos expenses) (min cap lowEarn) * pct) 100
+
+/-- § 606 (c) (1), (1-a): applicable percentage in basis points of the federal credit (2025). -/
+def nyCarePctBp (agi : Int) : Int :=
+  let base : Int :=
+    if agi < 40000 then 10000 + divR .down (1000 * min 15000 (40000 - agi)) 15000
+    else 2000 + divR .down (8000 * min 15000 (pos (65000 - agi))) 15000
+  let f : Int := if agi < 50000 then 10000 else if agi < 55000 then 11682 else if agi < 60000 then 12733
+    else if agi < 65000 then 23220 else if agi < 150000 then 30000 else 10000
+  divR .down (base * f) 10000
+
+/-- Tax Law § 801 (a) (2), (3), (b) (2): MCTMT on an individual's net earnings from self-employment (IRC § 1402 (a), 92.35 %
+of the profit) attributable to the MCTD: 2025 0.60 % in Bronx, Kings, New York, Queens, Richmond and 0.34 % in Dutchess,
+Nassau, Orange, Putnam, Rockland, Suffolk, Westchester above $50,000; from 2026 zone one 0.60 %, zone two 0.34 % above
+$150,000. Household `county` (or `city` "NYC") places all of the earnings in the district. -/
+def mctmtCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let c := strField h "county"
+  let zone : Nat :=
+    if strField h "city" == "NYC" || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains c then 1
+    else if (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains c then 2
+    else 0
+  if zone == 0 then [] else
+  let thr : Int := if g.year ≥ 2026 then 150000 else 50000
+  let rate : Int := if zone == 1 then 60 else 34
+  g.household.adults.zipIdx.filterMap fun (a, i) =>
+    let ne := divR .down (pos a.selfEmployment * 9235) 10000
+    if ne ≤ thr then none else
+    some (charge .pit "New York MCTMT (self-employment)" ne id (fun b => divR .down (b * rate) BP) (event := s!"adult {i + 1}") (level := .state)
+      (statute := s!"N.Y. Tax Law § 801 ({if g.year ≥ 2026 then "a) (3" else "a) (2"}) ({rate} bp, zone {zone}, over ${thr}), (b) (2) (per individual); net earnings 92.35 % of profit (IRC § 1402 (a))"))
+
 def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   let h := hr g
   let hh := g.household
@@ -72,7 +120,27 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   -- § 620: resident credit for income tax of another state
   let ostInc : Int := min (pos (intField h "otherStateIncome" agi)) (pos agi)
   let ost : Int := if !resident || agi ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (due * ostInc) agi)
-  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := min due ost) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit); § 612 modifications and § 606 credits not modelled")]
+  let dep := boolField h "claimedAsDependent"
+  -- § 606 (b): household credit (nonrefundable, after the § 620 credit); not for a dependent of another taxpayer
+  let joint : Bool := status == "MFJ" || status == "HOH"
+  let nEx : Int := (if status == "MFJ" then 2 else 1) + hh.children.length
+  let hhCr : Int := if dep || !resident then 0 else
+    let c := householdCredit (joint || status == "MFS") nEx agi
+    if status == "MFS" then c / 2 else c
+  let nonref : Int := min due (ost + hhCr)
+  -- § 606 (c-1) (1-a): Empire State child credit 2025-2027 (refundable), reduced $16.50 per $1,000 of AGI over the threshold
+  let escc0 : Int := isum (hh.children.map (fun c => if c.age ≤ 3 then 1000 else if c.age < 17 then (if y ≥ 2026 then 500 else 330) else 0))
+  let esccThr : Int := if status == "MFJ" then 110000 else if status == "MFS" then 55000 else 75000
+  let escc : Int := if !resident || y < 2025 || y > 2027 then 0
+    else pos (escc0 - divR .down (pos (agi - esccThr) / 1000 * 1650) 100)
+  -- § 606 (c) (1), (1-a), (1-b), (2): child care credit, refundable for residents (paragraph (1) is stated for years before 2026)
+  let filers := if hh.married then hh.adults.take 2 else hh.adults.take 1
+  let earns : List Int := filers.map (fun a => pos (a.wages + a.selfEmployment))
+  let lowEarn : Int := earns.foldl min (earns.headD 0)
+  let nQual : Nat := (hh.children.filter (fun c => c.age < 13)).length
+  let care : Int := if !resident || y ≥ 2026 || status == "MFS" then 0
+    else divR .down (fedCare2025 agi (intField h "childCareExpenses") nQual lowEarn * nyCarePctBp agi) 10000
+  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care) (refundable := true) (level := .state)
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 modifications and other § 606 credits (EITC, college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
 
 end UsGlobal.NyPit
