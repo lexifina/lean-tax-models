@@ -26,7 +26,8 @@ capital gains, disposals, charitable or pension contributions. Income from a pay
 not US-source and not charged. The resident income tax lines (1100) the model computed are reversed in one line and
 the nonresident charges added; employee and employer contributions are unchanged (§ 3121 (b) (19) exempts only
 F, J, M and Q visa holders, not entered). AMT (§ 55) is not computed: on wages alone with no preference items the
-regular tax exceeds it. State income tax: the model charges none for this household.
+regular tax exceeds it. State and local income tax lines are kept as computed (the state models tax the
+wages as earned in the state; the state-source allocation is noted as not modelled where a state needs it).
 -/
 
 namespace UsGlobal.Residence
@@ -103,7 +104,9 @@ def family (y : Nat) : Family :=
   { name := "nonresident alien individual (26 U.S.C. § 871)", covers := [],
     run := fun _ g prev =>
       if !inScope g then [] else
-      let resIT := isum ((prev.filter (·.oecd == .pit)).map (·.due))
+      -- usbaws4 30 Nov: only the federal (central) lines are reversed; state and local income taxes on income earned
+      -- in the state stay charged (e.g. K.S.A. 79-32,110(b) taxes every nonresident individual on Kansas-source income)
+      let resIT := isum ((prev.filter (fun c => c.oecd == .pit && c.level == .central)).map (·.due))
       [flatCharge .pit "Income tax computed as for a resident, not charged to a nonresident alien" (-resIT)
          (statute := "26 U.S.C. § 871 (a), (b); § 63 (c) (6) (B); § 1411 (e) (1)")] ++ nrCharges y g }
 

@@ -343,8 +343,22 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
       (credit := r.credit) (refundable := true) (level := .state)
       (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]
 
+/-- A part-year or nonresident fact on a filer: `departureDate`, `arrivalDate`, `yearsSinceArrival` = 0, or
+`resident`/`taxResident` false. The engine has no state-source allocation input, so it keeps the resident computation
+(all income treated as earned while resident in the state) and says so; it never drops the tax. -/
+def partYearFact (g : CanonGlobal) : Bool :=
+  (arr ((hr g).getObjValD "adults")).any (fun a =>
+    (match a.getObjVal? "departureDate" with | .ok _ => true | _ => false)
+    || (match a.getObjVal? "arrivalDate" with | .ok _ => true | _ => false)
+    || (match a.getObjVal? "yearsSinceArrival" with | .ok _ => intField a "yearsSinceArrival" == 0 | _ => false)
+    || !(boolField a "resident" true) || !(boolField a "taxResident" true))
+
 def engineNotes (p : StateParams) (g : CanonGlobal) : List String :=
-  if g.year != 2026 || p.notModelled.isEmpty then [] else
-  [s!"1100 incomplete: {p.stateName} 2026 income tax is computed by the parameter engine (UsGlobal/StateEngine26.lean); not modelled: " ++ "; ".intercalate p.notModelled]
+  if g.year != 2026 then [] else
+  (if p.notModelled.isEmpty then [] else
+    [s!"1100 incomplete: {p.stateName} 2026 income tax is computed by the parameter engine (UsGlobal/StateEngine26.lean); not modelled: " ++ "; ".intercalate p.notModelled])
+  ++ (if partYearFact g then
+    [s!"1100 incomplete: {p.stateName} 2026 part-year/nonresident filer: the state-source allocation (income earned while resident or from sources in the state, and any proration of deductions and exemptions) is not modelled; the tax is computed as for a full-year resident on all the income"]
+    else [])
 
 end UsGlobal.StateEngine26
