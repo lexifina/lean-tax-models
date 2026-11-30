@@ -2,6 +2,7 @@ import JpGlobal.Model
 import JpGlobal.Y2026.Consumption
 import JpGlobal.Y2026.Corporate
 import JpGlobal.Y2026.PitLine
+import JpGlobal.Y2026.WageWithholding
 import JpGlobal.Y2026.Social
 import JpGlobal.Y2026.TokyoProperty
 
@@ -59,10 +60,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => JpGlobal.Y2026.pitLine26 args c.raw) JpGlobal.Y2026.evidence,
     families := familyYear,
+    extra := [JpGlobal.Y2026.WageWithholding.family],
     absent := [{ oecd := .wealth, why := "PwC Worldwide Tax Summaries japan, last reviewed 7 August 2026 (research/src/jp/r14/pwc_*.html), individual other taxes: \"There are currently no net wealth/worth taxes in Japan.\"." }],
     notes := ["Japan 2026: kernel 2.10.0 dated model; family statuses in JpGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => JpGlobal.TokyoLandClass.unknown g ++ JpGlobal.Property.acquisitionUnsupported g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g ++ JpGlobal.Social.ordinaryEmploymentNotes args g ++ JpGlobal.Social.nationalUnsupported g }
+    unsupported := fun args g => JpGlobal.Y2026.WageWithholding.unsupported g ++ JpGlobal.TokyoLandClass.unknown g ++ JpGlobal.Property.acquisitionUnsupported g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g ++ JpGlobal.Social.ordinaryEmploymentNotes args g ++ JpGlobal.Social.nationalUnsupported g }
 
 def model : GlobalModel := JpGlobal.model.forYear plan
 

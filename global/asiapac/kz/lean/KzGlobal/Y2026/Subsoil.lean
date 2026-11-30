@@ -75,6 +75,17 @@ read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
   9) пункта 2 статьи 15" (autonomous educational organisations; the Kazakh text cites a non-existent подп. 19)), SEZ
   participants, investment-agreement holders, the official development assistance operator and SEZ managers.
 
+* **Земельный налог (4100) of legal persons**, ст. 577-579, 582-583: settlement land per m² (ст. 577: column 3, land
+  other than the housing fund, e.g. Алматы 28,95, Астана 19,30; column 4, the housing fund, e.g. 0,96; other towns of
+  regional significance 85 % and of district significance 75 % of the regional centre's rate); industrial land in a
+  settlement at the ст. 577 rates (ст. 579 п. 1); in a settlement, land occupied by aerodromes at the ст. 578 per-hectare
+  rates by bonitet and land occupied by airports other than aerodromes at the ст. 577 rates (ст. 579 п. 3, Russian text;
+  the Kazakh text cites ст. 578 for both); industrial land outside settlements per hectare by bonitet (ст. 578 п. 1,
+  48,25 at 0 points to 5 790 above 100; 47 points reads 2 340,22 as printed); a condominium's land share: dwellings at
+  column 4, non-residential premises at column 3 (ст. 583 п. 9, Russian text; the Kazakh text cites column 4 for both);
+  the local zoning adjustment of up to 50 % (ст. 582 п. 1, input) and the coefficients 0 and 0,1 (ст. 582 п. 2-3,
+  input). Agricultural land (ст. 576) is not modelled.
+
 ## Inputs (all in the line's `company` object unless said otherwise; absent = no change to any line)
 * `nbkMortgageRefinancingDepositInterest` (KZT): ст. 337 п. 2 подп. 13) deposit interest (the payer is the National
   Bank's stability organisation).
@@ -95,6 +106,12 @@ read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
   (entrepreneur | simplified | socialEntrepreneur | npo | socialSphere | disabledOrg | library | reservoir |
   irrigation | drinkingWater | runway | techPark | expo | autonomousEducation | sez | investmentAgreement | odaOperator |
   sezManager), `propertyLeasedOut` (bool, ст. 592 п. 4).
+* Land tax of a legal person: `landPlots` [{`kind` settlement | housing | industrialInSettlement | airport | aerodrome |
+  industrialOutside | condoDwelling | condoNonResidential, `areaM2`, `settlement` (Almaty, Shymkent, Astana, Aktau,
+  Aktobe, Atyrau, Zhezkazgan, Kokshetau, Karaganda, Konaev, Kostanay, Kyzylorda, Uralsk, UstKamenogorsk, Pavlodar,
+  Petropavlovsk, Semey, Taldykorgan, Taraz, Turkestan, AlmatyRegionCity, AlmatyRegionDistrictCity, AkmolaRegionCity,
+  AkmolaRegionDistrictCity, otherRegionCity, otherDistrictCity (with `regionalCentre`), Posyolok, Village), `bonitet`
+  (per-hectare kinds), `rateAdjustBp` (5000-15000, default 10000), `landTaxCoefficient` (zero | tenth)}].
 * Foreign e-commerce: a `consumption` item with `foreignEcom: true` (bought electronically from a foreign company),
   optionally `customsCombinedPaymentPaid: true` (ст. 826 п. 4 подп. 1)), `eaeuImportVatPaid: true` and
   `eaeuImportVatArt509: true` (подп. 2) as written).
@@ -432,10 +449,95 @@ def propertyTax : Family :=
   { name := "4100 налог на имущество юридических лиц (2026)", covers := [],
     run := fun _ g _ => propCharges g }
 
+/-! ## Земельный налог юридических лиц, ст. 577-579, 582-583 -/
+
+/-- ст. 577: settlement, tiyn per m² on land other than the housing fund (column 3) and on the housing fund (column 4). -/
+def settlementRates : List (String × Int × Int) :=
+  [("Almaty", 2895, 96), ("Shymkent", 917, 58), ("Astana", 1930, 96), ("Aktau", 965, 58), ("Aktobe", 675, 58),
+   ("Atyrau", 820, 58), ("Zhezkazgan", 820, 58), ("Kokshetau", 579, 58), ("Karaganda", 965, 58), ("Konaev", 917, 58),
+   ("Kostanay", 627, 58), ("Kyzylorda", 868, 58), ("Uralsk", 579, 58), ("UstKamenogorsk", 965, 58), ("Pavlodar", 965, 58),
+   ("Petropavlovsk", 579, 58), ("Semey", 868, 58), ("Taldykorgan", 917, 58), ("Taraz", 917, 58), ("Turkestan", 779, 39),
+   ("AlmatyRegionCity", 675, 39), ("AlmatyRegionDistrictCity", 579, 39), ("AkmolaRegionCity", 579, 39),
+   ("AkmolaRegionDistrictCity", 502, 39), ("Posyolok", 96, 13), ("Village", 48, 9)]
+
+/-- ст. 578 п. 1: tiyn per hectare for bonitet points 0..100 and (index 101) "свыше 100". -/
+def bonitetRates : List Int :=
+  [
+   4825, 9167, 13510, 17852, 22195, 26537, 30880, 35222, 39565, 43907, 48250, 53075,
+   59241, 65408, 71568, 77735, 83901, 90067, 96229, 102396, 108466, 113870, 118907, 123935,
+   128773, 134029, 139066, 144107, 149145, 154188, 159225, 164629, 169303, 174076, 178847, 183620,
+   188387, 193158, 197931, 202702, 207475, 212686, 217819, 222861, 227898, 232941, 237979, 234022,
+   248057, 253100, 258234, 263445, 269023, 274595, 280172, 285746, 291324, 296896, 302473, 308047,
+   313625, 318836, 324775, 332549, 336461, 342305, 348925, 353995, 359839, 365681, 371525, 376929,
+   382964, 389053, 395167, 401279, 407388, 413502, 419615, 425723, 431934, 437145, 443257, 449366,
+   455480, 461592, 467701, 473815, 479927, 486036, 492150, 497554, 505448, 513432, 521422, 529409,
+   537399, 545383, 553373, 561359, 569350, 579000
+  ]
+
+def bonitetRate (b : Int) : Int := if b > 100 then 579000 else bonitetRates.getD (Int.toNat (max 0 b)) 0
+
+def landItems (g : CanonGlobal) : List Lean.Json :=
+  if g.entity != .company then [] else (arrField (cj g) "landPlots").toList
+
+/-- The ст. 577 rate in ten-thousandths of a tenge per m² (column 4 when `housing`). -/
+def settlementRate (j : Lean.Json) (housing : Bool) : Option Int :=
+  let s := strField j "settlement"
+  match List.lookup s settlementRates with
+  | some (c3, c4) => some (100 * (if housing then c4 else c3))
+  | none =>
+    if s == "otherRegionCity" || s == "otherDistrictCity" then
+      (List.lookup (strField j "regionalCentre") settlementRates).map fun (c3, _) =>
+        if housing then 100 * (if s == "otherRegionCity" then 39 else 19)
+        else c3 * (if s == "otherRegionCity" then 85 else 75)
+    else none
+
+def perHectareKinds : List String := ["aerodrome", "industrialOutside"]
+def housingKinds : List String := ["housing", "condoDwelling"]
+def settlementKinds : List String := ["settlement", "industrialInSettlement", "airport", "condoNonResidential"]
+
+def landAdj (j : Lean.Json) : Int := max 5000 (min 15000 (intField j "rateAdjustBp" 10000))
+
+def landCoefTenths (j : Lean.Json) : Int :=
+  match strField j "landTaxCoefficient" with
+  | "zero" => 0
+  | "tenth" => 1
+  | _ => 10
+
+/-- The tax of one plot (tenge), or none when its kind or settlement is not read. -/
+def landTax (j : Lean.Json) : Option Int :=
+  let k := strField j "kind"
+  let a := pos (intField j "areaM2")
+  let adj := landAdj j
+  let c := landCoefTenths j
+  if perHectareKinds.contains k then
+    some (divR .halfUp (bonitetRate (intField j "bonitet") * a * adj * c) (100 * 10000 * 10000 * 10))
+  else if housingKinds.contains k || settlementKinds.contains k then
+    (settlementRate j (housingKinds.contains k)).map fun r => divR .halfUp (r * a * adj * c) (10000 * 10000 * 10)
+  else none
+
+def landStatute (k : String) : String :=
+  if k == "aerodrome" then "Налоговый кодекс 2025 ст. 579 п. 3 ч. 1 (аэродромы в черте населенного пункта: ставки ст. 578 за гектар по баллу бонитета), ст. 582"
+  else if k == "industrialOutside" then "Налоговый кодекс 2025 ст. 578 п. 1 (за гектар по баллу бонитета), ст. 582"
+  else if k == "airport" then "Налоговый кодекс 2025 ст. 579 п. 3 ч. 2 (аэропорты, кроме аэродромов: ставки ст. 577, русский текст), ст. 582"
+  else if k == "condoNonResidential" then "Налоговый кодекс 2025 ст. 583 п. 9 подп. 2) (нежилое помещение: графа 3 таблицы ст. 577, русский текст), ст. 582"
+  else if k == "condoDwelling" then "Налоговый кодекс 2025 ст. 583 п. 9 подп. 1) (жилище: графа 4 таблицы ст. 577), ст. 582"
+  else if k == "housing" then "Налоговый кодекс 2025 ст. 577 (графа 4, жилищный фонд), ст. 582"
+  else "Налоговый кодекс 2025 ст. 577 (графа 3), ст. 579 п. 1, ст. 582"
+
+def landCharges (g : CanonGlobal) : List Charge :=
+  (landItems g).zipIdx.filterMap fun (j, i) =>
+    (landTax j).map fun t =>
+      flatCharge .propertyRecurrent "Земельный налог (юридические лица)" t (event := s!"land plot {i + 1} ({strField j "kind"})")
+        (level := .local) (base := pos (intField j "areaM2")) (statute := landStatute (strField j "kind"))
+
+def landTaxFamily : Family :=
+  { name := "4100 земельный налог юридических лиц (2026)", covers := [],
+    run := fun _ g _ => landCharges g }
+
 /-! ## Wiring -/
 
 /-- The new 2026 families (after the 2025 families, so that the EPT sees the CIT). -/
-def extra : List Family := [met, ept, bulkWine, envFee, propertyTax]
+def extra : List Family := [met, ept, bulkWine, envFee, propertyTax, landTaxFamily]
 
 def unsupported (g : CanonGlobal) : List String :=
   (if (metContracts g).isEmpty then [] else
@@ -454,6 +556,8 @@ def unsupported (g : CanonGlobal) : List String :=
     ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 1): no ст. 827 VAT on the part covered by the combined customs payment; that payment is not modelled"] else [])
   ++ (if propBase g != 0 && propCat g != "" && propRateBp g == 150 && !boolField (cj g) "propertyLeasedOut" then
     [s!"4100 налог на имущество: category {propCat g} not read: ст. 592 п. 1 rate 1,5 % applied"] else [])
+  ++ ((landItems g).filter (fun j => (landTax j).isNone)).map (fun j =>
+      s!"4100 земельный налог: plot kind {strField j "kind"} / settlement {strField j "settlement"} not read (agricultural land, ст. 576, and other categories are not modelled)")
   ++ ((envItems g).filter (fun j => (envRate j).isNone)).map (fun j =>
       s!"5200 плата за эмиссии: pollutant {strField j "pollutant"} ({strField j "medium"}) not modelled (flares ст. 639 п. 5, mobile sources п. 6, waste п. 10-12, sulphur п. 13 and other pollutants)")
 
@@ -484,5 +588,13 @@ def unsupported (g : CanonGlobal) : List String :=
 -- property tax: 1 bn average book value: 1,5 % 15 m; simplified 0,5 % 5 m; NPO 0,1 % 1 m; autonomous education 0
 #guard divR .halfUp (150 * 1000000000) BP == 15000000
 #guard divR .halfUp (10 * 1000000000) BP == 1000000
+
+-- land tax: 1 000 m² in Almaty 28 950; 10 ha of aerodrome at 50 points 25 823; 1 000 m² in a town of regional
+-- significance of the Kostanay region 5 330 (85 % of 6,27); bonitet 47 prints 2 340,22
+#guard landTax (Lean.Json.mkObj [("kind", Lean.toJson "settlement"), ("settlement", Lean.toJson "Almaty"), ("areaM2", Lean.toJson (1000 : Int))]) == some 28950
+#guard landTax (Lean.Json.mkObj [("kind", Lean.toJson "aerodrome"), ("bonitet", Lean.toJson (50 : Int)), ("areaM2", Lean.toJson (100000 : Int))]) == some 25823
+#guard landTax (Lean.Json.mkObj [("kind", Lean.toJson "settlement"), ("settlement", Lean.toJson "otherRegionCity"), ("regionalCentre", Lean.toJson "Kostanay"), ("areaM2", Lean.toJson (1000 : Int))]) == some 5330
+#guard bonitetRates.length == 102
+#guard bonitetRate 47 == 234022
 
 end KzGlobal.Y2026.Subsoil
