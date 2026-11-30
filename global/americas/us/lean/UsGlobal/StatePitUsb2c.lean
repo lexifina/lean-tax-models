@@ -421,8 +421,10 @@ def miCompute (g : CanonGlobal) : Option MiR := do
   let exAll := (if exOk then personalEx else 0) + specialEx
   let taxable := if (nonres || pyMi) && agi > 0 then pos (min src (pos agi) - divR .down (exAll * min src (pos agi)) agi) else taxable0
   let tax := divR .halfUp (taxable * miRateBp) BP
-  -- 206.272 (1) (d): 30 % of the federal earned income credit
-  let eitc := divR .down (f.eitc * 30) 100
+  -- 206.272 (1) (d): 30 % of the federal earned income credit, claimed by a "taxpayer" (206.26: a person subject to the
+  -- tax) on a return filed under the act; a nonresident with no Michigan income is not subject to the tax
+  let miIncome := if nonres && agi > 0 then min src (pos agi) else (if nonres then 0 else 1)
+  let eitc := if nonres && miIncome ≤ 0 then 0 else divR .down (f.eitc * 30) 100
   -- 206.520, 206.522: homestead property tax credit (refundable, 206.520 (3)); resources are 206.510 income
   let taxes := pos (intField h "propertyTaxPaid") + pos (intField h "propertyTax") + pos (intField h "homesteadPropertyTax")
     + divR .down (pos (intField h "rentPaid") * 23) 100
