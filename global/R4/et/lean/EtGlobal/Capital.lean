@@ -177,9 +177,12 @@ def shareGainEligible (g : CanonGlobal) : Bool :=
     let owner := (g.household.adults.length == 1 && d.person == 0) ||
       (g.household.adults.length == 2 && explicitPerson && decide (d.person < g.household.adults.length))
     !g.companyOnly && g.entity != .company && (g.year == 2025 || g.year == 2026) &&
-      owner && d.kind == .listedShares &&
+      -- 1395/2025 art. 2(23), new art. 61(7): "“taxable asset” means shares, bonds and buildings" (any
+      -- shares, listed or not), and new art. 61(3) fixes the "30% (Thrity percent) inflation adjustment" itself, so from
+      -- 7 August 2025 an unstated basis is the statutory 130 % (an explicit `indexBp` must still be 13000).
+      owner && (d.kind == .listedShares || d.kind == .unlistedShares || d.kind == .bonds) &&
       (g.household.capitalGains == 0 || (decide (0 < gain) && g.household.capitalGains == gain)) &&
-      ((early && d.indexBp == 10000) || (afterChange && basisSupplied && d.indexBp == 13000)) &&
+      ((early && d.indexBp == 10000) || (afterChange && (!basisSupplied || d.indexBp == 13000))) &&
       decide (0 < d.cost) && d.costs == 0 && decide (adjusted ≤ d.proceeds)
   | _ => false
 
@@ -192,17 +195,17 @@ def shareGainFamily : Family :=
         let basisBp : Int := if early then 10000 else 13000
         let rateBp : Int := if early then 3000 else 1500
         let gain := pos (d.proceeds - divR .down (basisBp * d.cost) BP)
-        [charge .pit "Schedule D individual listed-share gain" gain id
+        [charge .pit (if d.kind == .listedShares then "Schedule D individual listed-share gain" else "Schedule D individual share or bond gain") gain id
           (fun x => divR .down (rateBp * pos x) BP)
-          (event := "disposal 1 (listedShares)")
+          (event := if d.kind == .listedShares then "disposal 1 (listedShares)" else if d.kind == .bonds then "disposal 1 (bonds)" else "disposal 1 (unlistedShares)")
           (statute := if early then "Proclamation 979/2016 art. 59(2)(b),(3),(7)(c); 30% before 7 August 2025 under 1395/2025 art. 4(2)" else "Proclamation 979/2016 art. 59 as amended by 1395/2025 art. 2(23), new art. 61(2)-(3),(7); from 7 August 2025 under art. 4(2)")]
       else [] }
 
 def shareGainNotes (g : CanonGlobal) : List String :=
   if !g.companyOnly && g.entity != .company &&
-      (allDisposals g).any (fun d => d.kind == .listedShares) then
+      (allDisposals g).any (fun d => d.kind == .listedShares || d.kind == .unlistedShares || d.kind == .bonds) then
     if !shareGainEligible g then
-      ["1100 Schedule D listed-share disposal: date, adjusted basis, individual ownership, loss or multiple-disposal facts outside modelled scope (incomplete)"]
+      ["1100 Schedule D share or bond disposal: date, adjusted basis, individual ownership, loss or multiple-disposal facts outside modelled scope (incomplete)"]
     else if g.household.capitalGains != 0 then
       ["1100 Schedule D household capital-gain aggregate: composition and any other gains or losses not established; only identified listed-share disposal computed (incomplete)"]
     else []
