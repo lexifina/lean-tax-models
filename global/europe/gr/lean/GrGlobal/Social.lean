@@ -24,14 +24,29 @@ def contribs : List (Contribution × Oecd × String) :=
 def contribsU25 : List (Contribution × Oecd × String) :=
   [(c0u25, .sscEmployer, "ν. 4583/2018 art. 86 par. 1 (ΦΕΚ Α' 212/18.12.2018): under-25 employer subsidy 6,66 % on primary pension → net 15,13 % (21,79 − 6,66); ceiling 7 572,62 EUR/month (ν. 4387/2016 art. 38 par. 2)")]
 
-/-- On the household's wages: each adult, each contribution (borne by the employer).
+/-- ν.4387/2016 art.38(1), replaced by ν.4670/2020 art.34 (FEK A 43/28.02.2020 p.32): «επί των πάσης φύσεως αποδοχών».
+    Documented insurable in-kind remuneration (cents) for adult i (0-indexed); 0 for PD62/2025 art.152(1) voluntary operational supply. -/
+def inKindCents (g : CanonGlobal) (i : Nat) : Int :=
+  pos ((g.household.int? ("gr_insurableBenefitInKindCents" ++ if i == 0 then "1" else "2")).getD 0)
+
+/-- Employer contribution on cash wages (EUR) plus documented insurable in-kind remuneration (cents).
+    When inKind ≤ 0, delegates directly to `c.amount wagesEur`. -/
+def amountWithInKind (c : Contribution) (wagesEur inKind : Int) : Int :=
+  if inKind ≤ 0 then c.amount wagesEur else
+  let baseCents := pos wagesEur * 100 + inKind
+  let cap := if c.ceiling < 0 then baseCents else min baseCents (c.ceiling * 100)
+  divR .down (c.sched.ticks cap) (100 * BP)
+
+/-- On the household's insurable remuneration (cash wages plus documented insurable in-kind remuneration): each adult, each contribution (borne by the employer).
     Adults under 25 (integer annual age) attract the reduced rate under ν. 4583/2018 art. 86 par. 1. -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages || 0 < inKindCents g i)).flatMap fun (a, i) =>
+    let ik := inKindCents g i
+    let base := if ik ≤ 0 then a.wages else (pos a.wages * 100 + ik) / 100
     let cs := if a.age < 25 then contribsU25 else contribs
     cs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name base id (fun _ => amountWithInKind c a.wages ik) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
@@ -56,12 +71,19 @@ def notes : List String := ["GR 2200/3000: PwC capture 2025-06-17 (rates from 1.
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 GR: the employer rate is the 2025 total for ordinary employees (heavy and unhealthy work +3,60 %, construction and other packages not modelled); the ceiling applied over 12 monthly instalments (ν. 4387/2016 art. 38 par. 2: monthly ceiling); under-25 rate 15,13 % (ν. 4583/2018 art. 86 par. 1)"] else [])
+  (if g.household.adults.zipIdx.any (fun (a, i) => 0 < a.wages || 0 < inKindCents g i) then ["2200 GR: the employer rate is the 2025 total for ordinary employees (heavy and unhealthy work +3,60 %, construction and other packages not modelled); the ceiling applied over 12 monthly instalments (ν. 4387/2016 art. 38 par. 2: monthly ceiling); under-25 rate 15,13 % (ν. 4583/2018 art. 86 par. 1)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 10895
 #guard c0.amount 200000 == 19800
 #guard c0u25.amount 50000 == 7565
 #guard c0u25.amount 200000 == 13748
+#guard amountWithInKind c0 7471 0 == 1627
+#guard amountWithInKind c0 7471 9960 == 1649
+#guard amountWithInKind c0 20389 0 == 4442
+#guard amountWithInKind c0 20389 228580 == 4940
+#guard amountWithInKind c0 0 100000 == 217
+#guard amountWithInKind c0 90800 50000 == c0.amount 200000
+#guard amountWithInKind c0u25 7471 9960 == 1145
 
 end GrGlobal.Social
