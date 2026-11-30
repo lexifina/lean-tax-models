@@ -169,7 +169,9 @@ def pDE : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "separate_combined",
-    cites := "30 Del. C. §§ 1102(a)(14), 1105, 1106, 1108, 1109, 1110, 1114, 1117; 30 Del. C. §§ 1102(a)(14), 1106(b)(3)-(4); 30 Del. C. §§ 1105, 1109",
+    nonres := "ratio_after_exemption_credit",
+    nonresReciprocal := [],
+    cites := "30 Del. C. §§ 1102(a)(14), 1105, 1106, 1108, 1109, 1110, 1114, 1117; 30 Del. C. §§ 1102(a)(14), 1106(b)(3)-(4); 30 Del. C. §§ 1105, 1109; 30 Del. C. 1121",
     notModelled := ["City of Wilmington local earned income tax (1.25%)", "Filing Status 2 married filing jointly election ($6,500 joint standard deduction for single-earner couples) vs Filing Status 4 married filing combined separate", "Additional $110 personal credit for individuals aged 60 to 64 (30 Del. C. § 1110(b)(2); engine applies age-65+ threshold)", "Under-60 pension exclusion ($2,000, or $12,500 for U.S. military pensions) and inclusion of dividends, interest, capital gains, and net rental income within the $12,500 age-60+ eligible retirement income cap (30 Del. C. § 1106(b)(3)b)", "$2,000 ($4,000 MFJ) exclusion for age 60+ or totally disabled taxpayers with earned income under $2,500/$5,000 and AGI under $10,000/$20,000 (30 Del. C. § 1106(b)(2))", "Alternative 4.5% refundable EITC election instead of 20% nonrefundable EITC (30 Del. C. § 1117(a)(2)b)", "Itemized deduction additions for volunteer firefighter mileage and self-employed health insurance (30 Del. C. § 1109(a)(2))", "Volunteer Firefighter, Fire Auxiliary and Rescue Squad Credit ($1,000) (30 Del. C. § 1113)"] }
 
 def pHI : StateParams :=
@@ -244,7 +246,9 @@ def pIA : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2); Iowa Code 422.7(19)",
+    nonres := "ratio_after_credits",
+    nonresReciprocal := ["IL"],
+    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2); Iowa Code 422.7(19); Iowa Code 422.5(1)(b)(1)",
     notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Early Childhood Development Credit (Iowa Code 422.12C(2)), the alternative to the child and dependent care credit, and the nonresident ratio (422.12C(4))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
 
 def pID : StateParams :=
@@ -311,7 +315,9 @@ def pKS : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205; K.S.A. 79-32,121(a)(2), (b)(1)",
+    nonres := "ratio_before_credits",
+    nonresReciprocal := [],
+    cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205; K.S.A. 79-32,121(a)(2), (b)(1); K.S.A. 79-32,110(b)",
     notModelled := ["Additional $2,320 Kansas exemption for head of household filers (K.S.A. 79-32,121(b)(1)) — engine has no HOH-specific exemption field", "Additional $2,320 exemption for unborn child / stillbirth (K.S.A. 79-32,121(a)(4)) and for 100% permanently disabled veterans (K.S.A. 79-32,121(b)(2))", "Kansas subtractions from federal AGI under K.S.A. 79-32,117(c) (including Social Security benefits, public/military retirement income, and U.S. obligation interest) omitted because K.S.A. 79-32,117 text was truncated before subsection (c)", "Potential conditional revenue-triggered rate modification under K.S.A. 2026 Supp. 79-32,110c not verified from KS DOR 2026 rate notice", "food sales / other credits not read", "K.S.A. 79-32,111c(c) social security number condition (assumed met); federal foreign tax credit before the IRC 21 credit in the federal limit not subtracted"] }
 
 def pKY : StateParams :=
@@ -412,7 +418,9 @@ def pMN : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132",
+    nonres := "ratio_after_credits",
+    nonresReciprocal := ["WI"],
+    cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132; Minn. Stat. 290.06 subd. 2c(e); 290.081(a)",
     notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)"] }
 
 def pMO : StateParams :=
@@ -442,7 +450,9 @@ def pMO : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "MO DOR 2026 Withholding Tax Formula; RSMo 143.011; RSMo 143.121; MO DOR Year Changes",
+    nonres := "ratio_before_credits",
+    nonresReciprocal := [],
+    cites := "MO DOR 2026 Withholding Tax Formula; RSMo 143.011; RSMo 143.121; MO DOR Year Changes; RSMo 143.041.1",
     notModelled := ["Social Security and public/private retirement benefit exemptions (RSMo 143.124/143.125) omitted because statutory pages were not read", "Partial federal income tax deduction (RSMo 143.171) not supported by engine and statutory page not fetched", "Married filing combined separate-spouse tax table apportionment on Form MO-1040 (uses joint combined schedule here; MO-1040 instructions not fetched)", "Missouri Property Tax Credit (RSMo 135.010-135.035) and other targeted non-wage credits not fetched or modelled", "Personal/dependent exemptions (RSMo 143.151/143.161) not fetched and omitted"] }
 
 def pMS : StateParams :=
@@ -512,7 +522,9 @@ def pMT : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "MCA 15-30-2103, 15-30-2318; MCA 15-30-2120; MCA 15-30-2120(3)(g), (7)",
+    nonres := "ratio_before_credits",
+    nonresReciprocal := [],
+    cites := "MCA 15-30-2103, 15-30-2318; MCA 15-30-2120; MCA 15-30-2120(3)(g), (7); MCA 15-30-2104(1)(a)",
     notModelled := ["Age 65+ additional subtraction (MCA 15-30-2120(3)(g) and (7)): statutory base $5,500 per taxpayer aged 65 or older, multiplied by annual inflation factor by November 1 and rounded to nearest $10; 2026 published indexed amount was not retrieved, so omitted rather than invented (cases/MT.jsonl omitted because Cases 5 and 6 depend on this 2026 indexed amount)", "Preferential net long-term capital gains rate schedule (MCA 15-30-2103(2), HB 337 Sec. 1, eff. 2026-01-01): 3.0% on net LTCG up to $47,500 single/MFS ($71,250 HoH, $95,000 MFJ) less nonqualified taxable income, and 4.1% on net LTCG above that threshold (also affects Case 7; schema has no separate preferential LTCG rate brackets)", "IRC 199A qualified business income deduction add-back (MCA 15-30-2120(2)(i)) and state income tax itemized deduction add-back capped at excess over federal standard deduction (MCA 15-30-2120(2)(j))", "Partial military pension / retirement subtraction (MCA 15-30-2120(3)(n), (8), (9)): lesser of Montana-source wage income or 50% of military pension/retirement, plus up to 50% of military survivor benefits", "Other specific MCA 15-30-2120 subtractions: railroad retirement (3)(b)(ii), active-duty military/National Guard pay (3)(c), Montana medical care savings account (3)(d), 529 contributions up to $4,500/$9,000 (5)(a), ABLE contributions up to $3,000/$6,000 (6)(a), volunteer firefighter/emergency care $3,000 indexed subtraction (3)(o)/(7)"] }
 
 def pNC : StateParams :=
@@ -906,6 +918,10 @@ def charges26 (st : String) (g : CanonGlobal) : List Charge :=
   match lookup26 st with
   | some p => engineCharges p g
   | none => []
+
+def nonres26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+  (enabled26.foldl (fun (acc : List String × List Charge) e => if acc.1.contains e.1 then acc else (e.1 :: acc.1, acc.2 ++ engineNonresCharges e.1 e.2 g)) ([], [])).2
 
 def notes26 (g : CanonGlobal) : List String :=
   match lookup26 (strField g.household.raw "usState") with
