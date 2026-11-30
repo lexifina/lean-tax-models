@@ -17,7 +17,7 @@ record only). Records carrying `propertyState` or a key starting `us` + the stat
 
 1. assessed value = `assessed`, else market value x the class assessment ratio (residential: kinds home and
    realEstate; land: kind land);
-2. exemptions off assessed value: homestead (amount, and/or a percentage of assessed value, at most `hsMax`), senior
+2. exemptions off assessed value: homestead (amount, and/or a percentage of assessed value, at least `hsMin`, at most `hsMax`), senior
    (homestead owners aged `senAge` or more), disabled (homestead owners with `disabled`); taxable = assessed - exemptions;
 3. state levy (4100, state level): taxable x the state rate;
 4. local levies (4100, local level): taxable x `localRatePct` when the record gives it; else the state's published
@@ -39,6 +39,8 @@ structure PropertyParams where
   hsPctBp : Int := 0
   /-- most the homestead exemption can be (0 = no cap) -/
   hsMax : Int := 0
+  /-- least the homestead exemption is (0 = no floor), before the cap and the assessed value -/
+  hsMin : Int := 0
   hsCite : String := ""
   senAge : Int := 0
   senAmount : Int := 0
@@ -104,6 +106,7 @@ def compute (p : PropertyParams) (g : CanonGlobal) (j : Json) : Prop26 :=
   let age : Int := if hasKey j "ownerAge" then intField j "ownerAge"
     else ((g.household.adults.head?.map (fun a => (a.age : Int))).getD 40)
   let hsEx0 := p.hsAmount + divR .halfUp (assessed * p.hsPctBp) 10000
+  let hsEx0 := if p.hsMin > 0 then max hsEx0 p.hsMin else hsEx0
   let hsEx := if p.hsMax > 0 then min hsEx0 p.hsMax else hsEx0
   let ex := if !hs then 0 else
     hsEx + (if p.senAge > 0 && age >= p.senAge then p.senAmount else 0)
