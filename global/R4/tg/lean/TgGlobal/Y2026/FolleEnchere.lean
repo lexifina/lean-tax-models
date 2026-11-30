@@ -12,7 +12,7 @@ names 2 %, not the 0,6 % + 0,6 % of art. 443 since 2021; the model charges the 2
 price when the earlier duty was not paid). Additional taxes are left out as for art. 443.
 
 Input (each purchase of an immovable): `folleEnchere` (true), `previousPrice` (the earlier adjudication),
-`previousDutyPaid` (default true). Absent: every line unchanged.
+`previousDutyPaid` (default true), `tgTitleStatus` (unregistered). Absent: every line unchanged.
 -/
 
 namespace TgGlobal.Y2026.FolleEnchere
@@ -32,16 +32,22 @@ def anyFolle (g : CanonGlobal) : Bool := g.purchases.zipIdx.any fun (p, i) => is
 def statute : String :=
   "CGI art. 444: adjudication à la folle enchère \"au même droit de 2%\" on what exceeds the earlier adjudication price when its duty was paid (art. 443 itself is 0,6 % + 0,6 % since 2021: the reference is stale)"
 
+def unregistered (j : Lean.Json) : Bool := strField j "tgTitleStatus" "" == "unregistered"
+
+/-- Its own family: the 2026 model withholds the art. 443 estimate until the title status is known (TgGlobal/Main.lean,
+arts. 443 last para., 641-642), so art. 444 is charged only on a purchase stated as not registered (`tgTitleStatus`). -/
 def family : Family :=
-  { name := TgGlobal.regImm.name, covers := TgGlobal.regImm.covers,
-    run := fun a g prev => if !anyFolle g then TgGlobal.regImm.run a g prev else
-      let others := (g.purchases.zipIdx.filter fun (p, i) => !isFolle g p i).map (·.1)
-      TgGlobal.regImm.run a { g with purchases := others } prev
-      ++ (g.purchases.zipIdx.filter fun (p, i) => isFolle g p i).map fun (p, i) =>
+  { name := "4400 Droit d'enregistrement, adjudication à la folle enchère (CGI art. 444)", covers := [.transactions],
+    run := fun _ g _ =>
+      (g.purchases.zipIdx.filter fun (p, i) => isFolle g p i && unregistered ((rawPurchases g).getD i Lean.Json.null)).map fun (p, i) =>
         let j := (rawPurchases g).getD i Lean.Json.null
         let price := max p.price p.assessed
         let b := if boolField j "previousDutyPaid" true then pos (price - pos (intField j "previousPrice")) else price
         charge .transactions "Droit d'enregistrement, adjudication à la folle enchère (CGI art. 444)" b id
           (fun y => divR .down (200 * pos y) BP) (event := s!"purchase {i + 1}") (statute := statute) }
+
+def unsupported (g : CanonGlobal) : List String :=
+  (g.purchases.zipIdx.filter fun (p, i) => isFolle g p i && !unregistered ((rawPurchases g).getD i Lean.Json.null)).map fun (_, i) =>
+    s!"CGI art. 444, purchase {i + 1}: folle enchère duty not estimated; give tgTitleStatus (unregistered) (a registered title's total transfer takes the art. 443 fixed duty)"
 
 end TgGlobal.Y2026.FolleEnchere
