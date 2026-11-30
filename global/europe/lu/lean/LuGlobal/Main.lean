@@ -4,6 +4,7 @@ import LuGlobal.Y2026.Model
 import LuGlobal.CxeConcepts
 import LuGlobal.MF
 import LuGlobal.HouseholdConcepts
+import LuGlobal.OwnerLoans
 -- statutory corrections (cover/MF): LuGlobal.MF.dated wraps LuGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -90,7 +91,7 @@ def datedCigaretteReporting (d : TaxKernel.Global.DatedModel) : TaxKernel.Global
   { d with base := cigaretteReportingCoverage d.base, years := d.years.map cigaretteReportingCoverage }
 
 def main (args : List String) : IO UInt32 := do
-  let dm := datedCigaretteReporting <| datedBusinessDisposalCoverage (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated)))
+  let dm := datedCigaretteReporting <| datedBusinessDisposalCoverage (LuGlobal.OwnerLoans.wrapDated LuGlobal.OwnerLoans.params LuGlobal.OwnerLoans.params26 (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated))))
   let (lawDate, rest) := TaxKernel.Global.dateArg (args.filter (· != "--global"))
   if !args.contains "--global" || rest.contains "--version" || rest.contains "--years" then
     return ← TaxKernel.Global.datedMain legacyMain dm args

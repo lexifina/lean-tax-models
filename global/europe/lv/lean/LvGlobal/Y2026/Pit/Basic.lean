@@ -61,6 +61,8 @@ structure Person where
   seMonths : Nat := 12
   sePensionAge : Bool := false
   year : Nat := 2025
+  /-- gfr1b: a non-resident with no neapliekamais minimums and no reliefs (`lvNoNtm`). -/
+  noNtm : Bool := false
   deriving Repr, Inhabited
 
 /-- One person's results, in cents. -/
@@ -135,11 +137,12 @@ def personRes (p : Person) (reliefs : Int) : Res :=
   let seRate := if p.sePensionAge then seFullRatePensionAge else seFullRate
   let ss := if p.regime = 0 then seVsaoiMonths p.seMonths seGen p.year seRate else 0
   let contribs := vs + so - solidIinPartY p.year p.wages + ss
-  let ntm := if pens then ntmPensionerFor p.year else ntmFor p.year (g + pos p.interest + pos p.gains + pos p.rent)
+  -- gfr1b: IIN likums 12. panta 2. daļa, 13. panta 4. daļa (`lvNoNtm`).
+  let ntm := if p.noNtm then 0 else if pens then ntmPensionerFor p.year else ntmFor p.year (g + pos p.interest + pos p.gains + pos p.rent)
   let donationBase := if p.year == 2025 || p.year == 2026 then g else pos (g - contribs)
   let don := min (pos p.donations) (min donationCap (cents (donationPct * donationBase)))
   let pc := min (pos p.pensionContrib) (min pensionCap (cents (pensionPct * g)))
-  let d := contribs + don + pc + ntm + pos reliefs
+  let d := contribs + don + pc + ntm + (if p.noNtm then 0 else pos reliefs)
   let iin := cents (iinTicksY p.year d g)
   let capBase := if p.year == 2025 || p.year == 2026 then pos p.interest + pos p.gains else pos (p.interest + p.gains)
   let capTax := cents (capitalRateFor p.year * capBase) + LvTax.Dividend.taxCents p.year p.electedDivs
@@ -206,12 +209,28 @@ def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
     seMonths := ((c.int? "lvSeMonths").getD 12).toNat,
     sePensionAge := (c.year == 2025 || c.year == 2026) && decide (65 < a.age), year := c.year }
 
+/-- gfr1b (2026-11-30): likums "Par iedzīvotāju ienākuma nodokli" (likumi.lv, redakcija 1.7.2025) 12. panta 2. daļa:
+"Nerezidentiem neapliekamais minimums netiek piemērots, izņemot nerezidentu, kurš ir citas Eiropas Savienības
+dalībvalsts vai Eiropas Ekonomikas zonas valsts rezidents un taksācijas gadā Latvijā guvis vairāk nekā 75 procentus no
+saviem kopējiem ienākumiem"; 13. panta 4. daļa: "Nerezidentiem nav tiesību uz šajā pantā noteiktajiem nodokļa
+atvieglojumiem" with the same EU/EEA exception (and one for a Latvian pension, not read). All income this model reads is
+Latvian, so an adult declared non-resident (`resident` or `taxResident` false) loses both unless `residenceCountry` is
+another EU/EEA state. -/
+def lvNoNtm (c : Canon) (i : Nat) : Bool :=
+  let a := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+  let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
+    (a.getObjValAs? Bool "taxResident").toOption == some false
+  let rc := ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
+  let eea := ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LT",
+    "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains rc
+  nr && !eea
+
 /-- The persons of the household (investment income and deductible payments split half/half in a couple,
 the first adult taking the odd euro: contract). -/
 def persons (c : Canon) : List Person :=
   match c.adults with
-  | [a] => [mkPerson c a id]
-  | a :: b :: _ => [mkPerson c a half1, mkPerson c b half2]
+  | [a] => [{ mkPerson c a id with noNtm := lvNoNtm c 0 }]
+  | a :: b :: _ => [{ mkPerson c a half1 with noNtm := lvNoNtm c 0 }, { mkPerson c b half2 with noNtm := lvNoNtm c 1 }]
   | [] => []
 
 /-- Household result for a given split: adult 1 gets `j` children's reliefs (and the spouse relief `s1`), adult 2

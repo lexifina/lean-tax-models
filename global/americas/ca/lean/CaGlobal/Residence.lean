@@ -34,7 +34,7 @@ consolidated text; Taxation Act, 2007, S.O. 2007, c. 11, Sched. A, text in force
   only by individuals described in paragraph 1 or 2 of s. 4 (1) (resident in Ontario on the last day of the year).
 * ITA s. 122.7 (CWB) needs residence in Canada throughout the year: it is reversed with the resident lines.
 
-Scope (anything else is computed as before): one adult stated non-resident, no children, wages and the household's
+Scope (anything else is computed as before): one adult stated non-resident (`resident` or `taxResident` false), no children, wages and the household's
 dividends, interest and rent (aggregates or `incomes` records of those kinds) only, no self-employment, pension,
 capital gains, disposals, charitable or pension contributions; a record paid from abroad (`foreign`, or
 `payerResident: false`) is not charged under Part XIII but counts in world income for s. 118.94. The resident income
@@ -48,9 +48,10 @@ open TaxKernel TaxKernel.Global Lean
 
 def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
 
-/-- One adult, stated non-resident (`resident: false`). -/
+/-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it). -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (arrField hh "adults").size == 1 &&
+    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
 
 /-- The `incomes` records of the line (top level, else the household's). -/
 def incomeRecs (g : CanonGlobal) : Array Json :=
