@@ -43,6 +43,7 @@ structure Credit26 where
   rows : List (Int × Int × Int) := []   -- table: (state AGI up to, single amount, mfj amount)
   cap : Int := 0                    -- pct_federal_eitc: the credit is at most this (0 = no limit)
   plusIfChildren : Int := 0         -- pct_federal_eitc: added when the credit is positive and a child under 19 lives in the household
+  fedLimited : Bool := false        -- pct_federal_cdcc: base is the federal credit as allowed after the IRC 26(a) tax limit
   pctRows : List (Int × Int) := []  -- pct_federal_cdcc: (state income below, rate bp) bands; above the last band 0; replaces pctBp when set
   pctByKids : List Int := []        -- pct_federal_eitc: rate (bp) for 1, 2, 3, ... children (last entry for more); none = 0 without children; replaces pctBp when set
   deriving Inhabited
@@ -127,6 +128,7 @@ structure Fed26 where
   eitc : Int
   std : Int
   itemized : Int
+  taxBeforeCredits : Int := 0       -- Form 1040 line 18 (regular tax + AMT): the IRC 26(a) limit for the IRC 21 credit
 
 def fed26? (g : CanonGlobal) (raw : Json) : Option Fed26 :=
   let a := routedAdd g
@@ -139,7 +141,7 @@ def fed26? (g : CanonGlobal) (raw : Json) : Option Fed26 :=
       capitalGains := c.capitalGains + a.capitalGains
       rentalIncome := c.rentalIncome + a.rentalIncome }
     let r := Compare26.Us.compute c
-    some { agi := r.agi, ti := r.ti, eitc := r.eitc, std := r.std, itemized := r.itemized }
+    some { agi := r.agi, ti := r.ti, eitc := r.eitc, std := r.std, itemized := r.itemized, taxBeforeCredits := r.regular + r.amt }
 
 /-- Marginal tax in 1/10000 dollar on `x`: each band `(upper, bp)` taxes the part of `x` between the previous bound and
 `upper`. -/
@@ -322,7 +324,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
           else match c.pctRows.find? (fun r => stAgi < r.1) with
             | some r => r.2
             | none => 0
-        divR .halfUp (fedCdcc * rate) BP
+        divR .halfUp ((if c.fedLimited then min fedCdcc (pos f.taxBeforeCredits) else fedCdcc) * rate) BP
       else if c.kind == "flat" then c.amount
       else if c.kind == "table" then
         match c.rows.find? (fun r => stAgi ≤ r.1) with

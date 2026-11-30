@@ -117,12 +117,12 @@ def pIA : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Iowa Earned Income Tax Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1500 }],
+    credits := [{ name := "Iowa Earned Income Tax Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1500 }, { name := "Iowa child and dependent care credit", kind := "pct_federal_cdcc", refundable := true, pctBp := 0, pctRows := [(10000, 7500), (20000, 6500), (25000, 5500), (35000, 5000), (40000, 4000), (90000, 3000)] }],
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
     cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2)",
-    notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Child and Dependent Care Credit sliding scale (Iowa Code 422.12C(1)): refundable 75%/65%/55%/50%/40%/30% of federal CDCC for net income < $90,000, or Early Childhood Development Credit (Iowa Code 422.12C(2))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
+    notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Early Childhood Development Credit (Iowa Code 422.12C(2)), the alternative to the child and dependent care credit, and the nonresident ratio (422.12C(4))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
 
 def pID : StateParams :=
   { state := "ID",
@@ -218,12 +218,12 @@ def pKY : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [],
+    credits := [{ name := "Kentucky household and dependent care service credit", kind := "pct_federal_cdcc", refundable := false, pctBp := 2000, fedLimited := true }],
     addTables := [],
     pctTaxTable := [],
     marriage := "separate_combined",
     cites := "KRS 141.020(2)(d), (3); KRS 141.081; KRS 141.019, KRS 141.020, KRS 141.066",
-    notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Child and Dependent Care Credit: 20% of federal Form 2441 credit (KRS 141.067).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069)."] }
+    notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069).", "KRS 141.067 base: the federal foreign tax credit, which comes before the IRC 21 credit in the IRC 26(a) limit, is not subtracted"] }
 
 def pLA : StateParams :=
   { state := "LA",
@@ -721,7 +721,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
