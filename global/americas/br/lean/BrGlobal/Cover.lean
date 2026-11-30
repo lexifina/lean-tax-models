@@ -709,11 +709,41 @@ emprego ou entrega ocorra nos termos originalmente previstos no ato de aprovaç�
 2025 remains exempt under Lei 9.249/1995 art. 10 and Lei 15.270/2025 art. 8º. Whole-BRL amounts. -/
 def dividendMonths (g : CanonGlobal) : List Json := arr (g.raw.getObjValD "brDividendPayerMonths")
 
-/-- Lei 9.250/1995 art. 6º-A § 3º I-III: all three cumulative conditions proven on the payment. -/
+/-- Lei 9.250/1995 art. 6º-A § 3º II and art. 16-A § 1º XII (b) (Lei 15.270/2025, held MJ copy
+br_lei15270_mj_20261127.html, SHA-256 ed5d15afd498bffcd68aabab88337209247858ff0fee8f81e2207ed703a60c5d),
+as extended in force for 2026 by STF Medida Cautelar in ADIs 7912 and 7914 (26/12/2025, Min. Nunes Marques;
+plenary referendum pending after destaque of 18/02/2026; held STF pages br_stf_adi7912_news1.txt SHA-256
+c988841b57c2427d95e27b6c84c5b2a6199941b5d0cdfe0d8e78f7617d9fafc7 and br_stf_adi7912_portal.txt SHA-256
+b472ddf3cf2402514e58ce6ad47843eca8097e2dc294dc288b09496fa7ddd07f: "prorrogou até 31 de janeiro de 2026 o
+prazo relacionado à exigência de aprovação da distribuição de lucros e dividendos previsto na Lei 15.270/2025"):
+when `distributionApprovedOn` (YYYY-MM-DD) is supplied, timely iff valid calendar date <= 2026-01-31;
+when absent, falls back to `distributionApprovedBy2025`. -/
+def priorDividendApprovedTimely (d : Json) : Bool :=
+  let s := strField d "distributionApprovedOn"
+  if s == "" then
+    boolField d "distributionApprovedBy2025"
+  else
+    match s.splitOn "-" with
+    | [ys, ms, ds] =>
+      if ys.length == 4 && ms.length == 2 && ds.length == 2 then
+        match ys.toNat?, ms.toNat?, ds.toNat? with
+        | some y, some m, some day =>
+          let leap := (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+          let maxDay :=
+            if m == 2 then (if leap then 29 else 28)
+            else if m == 4 || m == 6 || m == 9 || m == 11 then 30
+            else 31
+          let validDate := y ≥ 1900 && m ≥ 1 && m ≤ 12 && day ≥ 1 && day ≤ maxDay
+          validDate && (y ≤ 2025 || (y == 2026 && m == 1))
+        | _, _, _ => false
+      else false
+    | _ => false
+
+/-- Lei 9.250/1995 art. 6º-A § 3º I-III (with STF ADI 7912/7914 cautelar extending II to 2026-01-31): all three cumulative conditions proven on the payment. -/
 def dividendPaymentPriorExempt (p : Json) : Bool :=
   let ry := intField p "resultYear" (-1)
   ry > 0 && ry ≤ 2025 && boolField p "resultYearConfirmed" &&
-    boolField p "distributionApprovedBy2025" &&
+    priorDividendApprovedTimely p &&
     boolField p "legallyEnforceableOriginalTerms"
 
 /-- A payment's art. 6º-A § 3º status is established if resultYear = 2026 (not pre-2026),
@@ -795,11 +825,11 @@ def irpfmSchedule (rend : Int) : Int :=
   else if rend ≥ 1200000 then bp rend 1000
   else divR .down (rend * (rend - 600000)) 6000000
 
-/-- Lei 9.250/1995 art. 16-A § 1º XII (a)-(c): prior-2025 dividend excluded only with all three conditions proven. -/
+/-- Lei 9.250/1995 art. 16-A § 1º XII (a)-(c) (with STF ADI 7912/7914 cautelar extending (b) to 2026-01-31): prior-2025 dividend excluded only with all three conditions proven. -/
 def irpfmDivPriorExempt (d : Json) : Bool :=
   let ry := intField d "resultYear" (-1)
   ry > 0 && ry ≤ 2025 && boolField d "resultYearConfirmed" &&
-    boolField d "distributionApprovedBy2025" &&
+    priorDividendApprovedTimely d &&
     (boolField d "paid2026To2028OriginalTerms" || boolField d "legallyEnforceableOriginalTerms")
 
 def irpfmDivItemValid (d : Json) : Bool :=
@@ -1062,6 +1092,11 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 -- Lei 9.250/1995 art. 16-A § 1º XII historical-profit exclusion: all 3 conditions required
 #guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (700000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("paid2026To2028OriginalTerms", toJson true)]) == true
 #guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (700000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson false), ("paid2026To2028OriginalTerms", toJson true)]) == false
+#guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (1500000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson false), ("distributionApprovedOn", "2026-01-20"), ("paid2026To2028OriginalTerms", toJson true)]) == true
+#guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (1500000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson false), ("distributionApprovedOn", "2026-01-31"), ("paid2026To2028OriginalTerms", toJson true)]) == true
+#guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (1500000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson false), ("distributionApprovedOn", "2026-02-01"), ("paid2026To2028OriginalTerms", toJson true)]) == false
+#guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson false), ("distributionApprovedOn", "2026-01-31"), ("legallyEnforceableOriginalTerms", toJson true)]) == true
+#guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("distributionApprovedOn", "2026-02-01"), ("legallyEnforceableOriginalTerms", toJson true)]) == false
 -- Lei 9.250/1995 art. 16-B reducer: 34 % general cap (full & partial), § 4º financial-statement gate, 45 % bank cap, § 6º simplified profit
 #guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("financialStatementsProvided", toJson true), ("corpIrpjCsllDue", toJson (680000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 120000
 #guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("financialStatementsProvided", toJson true), ("corpIrpjCsllDue", toJson (560000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 48000

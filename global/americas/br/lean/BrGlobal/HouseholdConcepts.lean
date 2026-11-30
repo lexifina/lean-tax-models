@@ -488,7 +488,16 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Brazil (Lei 7.713/1988, Lei 9.250/1995, LC 123/2006; planalto.gov.br) -/
 
-def mei (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 81000
+/-- LC 123/2006 art. 18-A § 1º ("receita bruta, no ano-calendário anterior, de até R$ 81.000,00"),
+§ 7º III "a" e "b", § 9º e § 10 (held Câmara text br_lcp123_camara_current.txt, SHA-256
+ae49a6aa8ac85c14fb123da52b6895aadd2acbc408a63b55616f072cf8ce2013; in force in both 2025 and 2026,
+as LC 238/2026 art. 10 I takes effect 1 Jan 2028, held Planalto text br_lcp238_2026_planalto.txt,
+SHA-256 5be8e771cf31c75ca9dfeeba9e78e4bdd3483661370d733ddf5a93b673ec5fe9):
+when an enrolled MEI (`simplifiedRegime`) exceeds R$ 81.000,00 by at most 20 % (up to R$ 97.200,00),
+desenquadramento takes effect only on 1 January of the subsequent calendar year (§ 7º III "a", § 9º,
+with the § 10 difference payable in January of the subsequent year); above R$ 97.200,00 (§ 7º III "b"),
+desenquadramento is retroactive to 1 January of the occurrence calendar year. -/
+def mei (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 97200
 
 /-- The part of the simplified discount (Lei 9.250 art. 10) the complete form's deductions the model counts (INSS of the
 employee, dependants) do not reach: a deduction of the complete form saves tax only beyond it. -/
@@ -536,7 +545,7 @@ def brRules (sm : Int) : List Rule := [
     taxable := fun a _ => if mei a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
     acts := [.add "selfEmployment" .income] },
   { key := "businessRevenue", who := .adult, name := "Microempreendedor individual (valor fixo mensal)",
-    statute := "LC 123/2006 art. 18-A (receita bruta até R$ 81.000; valores fixos mensais: INSS 5 % do salário mínimo, R$ 1.518 em 2025 e R$ 1.621 em 2026 (Decreto 12.797/2025), ICMS R$ 1, ISS R$ 5)",
+    statute := "LC 123/2006 art. 18-A §§ 1º, 3º V, 7º III a-b, 9º, 10 e 11 (limite anual R$ 81.000; excesso até 20 %, R$ 97.200, mantém enquadramento no ano da ocorrência com desenquadramento em 1º de janeiro do ano subsequente; valores fixos mensais: INSS 5 % do salário mínimo, R$ 1.518 em 2025 e R$ 1.621 em 2026 (Decreto 12.797/2025), ICMS R$ 1, ISS R$ 5)",
     taxable := fun a _ => if mei a then 12 * (bp sm 500 + 6) else 0,
     acts := [.levy .sscSelf .entity .social "DAS-MEI (valor fixo)" 10000] },
   { key := "tuitionPaid", who := .household, name := "Dedução de despesas com instrução",

@@ -13,7 +13,7 @@
 "currency": "AED",
 "exe": "global/R5/ae/lean/.lake/build/bin/aeglobal",
 "fx": 3.6725,
-"mtime": 1796046344,
+"mtime": 1795929657,
 "years": [
 2025,
 2026
@@ -225,7 +225,7 @@
 "currency": "BRL",
 "exe": "global/americas/br/lean/.lake/build/bin/brglobal",
 "fx": 5.6,
-"mtime": 1796039271,
+"mtime": 1796047074,
 "years": [
 2025,
 2026
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796045469,
+"mtime": 1796047058,
 "years": [
 2025,
 2026
