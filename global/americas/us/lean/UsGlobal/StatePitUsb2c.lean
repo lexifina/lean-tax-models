@@ -246,6 +246,7 @@ def gaCharges (g : CanonGlobal) : List Charge :=
 def gaNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "GA" || !(g.year == 2025 || g.year == 2026) then [] else
+  partYearNoteFor h "Georgia" "gaSourceIncome" ++
   (if g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately") then
     ["1100 incomplete: Georgia married filing separately is not modelled: the federal model files married couples jointly"] else []) ++
   (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
@@ -442,6 +443,7 @@ def miCharges (g : CanonGlobal) : List Charge :=
 def miNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "MI" then [] else
+  partYearNoteFor h "Michigan" "miSourceIncome" ++
   (if nonresident h && !anyKey h ["miSourceIncome", "miSourceWages"] then
     ["1100 incomplete: Michigan nonresident with no miSourceIncome / miSourceWages: wages and self-employment income read as Michigan-source (MCL 206.51)"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Michigan income tax is read only for 2025 and 2026"] else
@@ -691,7 +693,11 @@ def azCompute (g : CanonGlobal) : Option AzR := do
   let deduction := azStandard y married hoh + charInc
   -- 43-1011 A: a nonresident is taxed on taxable income derived from Arizona sources (deductions and exemptions in
   -- the Arizona share, 43-1095)
-  let nonres := nonresident h
+  -- 43-1097: a part-year resident (arrivalDate / departureDate) is taxed on the income while resident plus the
+  -- Arizona-source income while nonresident, given as azSourceIncome / azSourceWages; 43-1098 the exemptions and
+  -- deductions in the share of Arizona gross income to federal AGI (the same share as 43-1094 B, 43-1095)
+  let pyAz := partYearAny h && anyKey h ["azSourceIncome", "azSourceWages"]
+  let nonres := nonresident h || pyAz
   let src := srcOrWages h ["azSourceIncome", "azSourceWages"] (wagesSeAll g)
   let share := fun (x : Int) => if nonres && azAgi0 > 0 then divR .down (x * min src (pos azAgi0)) azAgi0 else x
   let azIncome := if nonres then min src (pos azAgi0) else azAgi0
@@ -718,6 +724,8 @@ def azCharges (g : CanonGlobal) : List Charge :=
 def azNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "AZ" then [] else
+  (if partYearAny h && !anyKey h ["azSourceIncome", "azSourceWages"] then
+    ["1100 incomplete: Arizona part-year resident with no azSourceIncome: the 43-1097 allocation (income while resident plus Arizona-source income while nonresident) needs that amount; the tax is computed as for a full-year resident"] else []) ++
   (if nonresident h && !anyKey h ["azSourceIncome", "azSourceWages"] then
     ["1100 incomplete: Arizona nonresident with no azSourceIncome / azSourceWages: wages and self-employment income read as Arizona-source (A.R.S. 43-1091 A)"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Arizona income tax is read only for 2025 and 2026"] else
@@ -803,6 +811,7 @@ def inCharges (g : CanonGlobal) : List Charge :=
 def inNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "IN" then [] else
+  partYearNoteFor h "Indiana" "inSourceIncome" ++
   (if nonresident h && !anyKey h ["inSourceIncome", "inSourceWages"] then
     ["1100 incomplete: Indiana nonresident with no inSourceIncome / inSourceWages: wages and self-employment income read as Indiana-source (IC 6-3-2-1 (b))"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Indiana income tax is read only for 2025 and 2026"] else
