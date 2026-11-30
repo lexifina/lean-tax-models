@@ -28,7 +28,49 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## Non-resident adult (gfr1c, 2026-11-30)
+ЗДДФЛ (НАП consolidated text, September 2026) чл. 37 (1): "С окончателен данък независимо от обстоятелствата по
+чл. 13 се облагат ... следните доходи от източник в България, начислени/изплатени в полза на чуждестранни физически
+лица, когато не са реализирани чрез определена база в страната: ... 3. лихви ... 4. доходи от наем или от друго
+възмездно предоставяне за ползване на движимо или недвижимо имущество"; (2): "Окончателният данък за доходите по
+ал. 1, т. 1 - 9 ... се определя върху брутната сума на начислените/изплатените доходи"; чл. 46 (1): "Ставката на данъка
+е 10 на сто за доходите по чл. 37". Чл. 37 (7) and чл. 37а leave a resident of an EU/EEA state the exemptions of чл. 13
+and a recomputation as for a resident. So a single adult declared non-resident (`resident` or `taxResident` false)
+whose `residenceCountry` is not an EU/EEA state pays 10 % of the gross `interest` (exempt for a resident, чл. 13 (1)
+т. 8, which the line applies) and of the gross `rentalIncome` (the line taxes a resident's rent at 10 % after the 10 %
+expense deduction): the tax rises by 10 % of interest + 1 % of rent. Wages: 10 % annual tax as for a resident;
+dividends: final 5 % either way (чл. 38 (1), чл. 46 (3)). Not computed: couples, interest on state or municipal bonds
+(excluded from т. 3), income given as `incomes` items. -/
+
+def adultNonresidentBg (a : Json) : Bool :=
+  let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
+    (a.getObjValAs? Bool "taxResident").toOption == some false
+  let rc := ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
+  nr && !(["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LV", "LT", "LU",
+    "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains rc)
+
+def centsOfNumBg (j : Json) : Int :=
+  match j with
+  | .num n => if n.exponent ≤ 2 then n.mantissa * (10 : Int) ^ (2 - n.exponent)
+              else n.mantissa / (10 : Int) ^ (n.exponent - 2)
+  | _ => 0
+
+def nrLineBg (j out : Json) : Json :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if adults.length != 1 || !adults.all adultNonresidentBg then out else
+  match out with
+  | .obj _ =>
+    let i := max (centsOfNumBg (j.getObjValD "interest")) 0
+    let r := max (centsOfNumBg (j.getObjValD "rentalIncome")) 0
+    let extra := i * 1000 / 10000 + r * 100 / 10000
+    if extra ≤ 0 then out else
+    let it := centsOfNumBg (out.getObjValD "incomeTax")
+    let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    (out.setObjVal! "incomeTax" (Json.num ⟨it + extra, 2⟩)).setObjVal! "unsupported" (Json.arr (notes.push (Json.str
+      s!"non-resident adult outside the EU/EEA (ЗДДФЛ чл. 37 (1) т. 3, 4, (2), чл. 46 (1)): final 10 % on gross interest and rent, tax + {extra / 100}")))
+  | _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLineBg (at2026 j) (copyLine args (at2026 j))
 
 /-! Guards (PATTERN.md § 7): 2026 (`pitLine26`, EUR) against 2025 (`origLine`, BGN), one adult aged 40; amounts as
 printed (two decimals). -/

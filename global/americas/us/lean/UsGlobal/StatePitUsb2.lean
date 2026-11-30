@@ -60,16 +60,22 @@ def fedAgiEitc? (g : CanonGlobal) (raw : Json) : Option (Int × Int) :=
     match Compare26.parseCanon raw with
     | .error _ => none
     | .ok c =>
-      let c := { c with interest := c.interest + a.interest, dividends := c.dividends + a.dividends,
-        capitalGains := c.capitalGains + a.capitalGains, rentalIncome := c.rentalIncome + a.rentalIncome }
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
       let r := Compare26.Us.compute c
       some (r.agi, r.eitc)
   else if g.year == 2025 then
     match Compare.parseCanon raw with
     | .error _ => none
     | .ok c =>
-      let c := { c with interest := c.interest + a.interest, dividends := c.dividends + a.dividends,
-        capitalGains := c.capitalGains + a.capitalGains, rentalIncome := c.rentalIncome + a.rentalIncome }
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
       let r := Compare.Us.compute c
       some (r.agi, r.eitc)
   else none
@@ -185,5 +191,105 @@ def ilNotes (g : CanonGlobal) : List String :=
     ["1100 incomplete: Illinois trust and estate income tax and replacement tax (201 (b) (5.4), (c), (d)) are not modelled for a household line"] else []) ++
   (if (intField h "otherStateTaxPaid") > 0 then
     ["1100 incomplete: Illinois credit for tax paid to other states (601 (b) (3)) is not modelled"] else [])
+
+/-! ## Ohio (R.C. Chapter 5747), tax year 2025
+
+Household keys: adults[] `selfEmployment` is business income (R.C. 5747.01 (B)) net of its federal adjustments;
+`nonOhMuniBondInterest` (5747.01 (A) (1) addition); adults[] `socialSecurity` (included part subtracted, (A) (5));
+adults[] `pension`, `iraDistributions`, household `retirementIncome` (5747.055 retirement income). -/
+
+/-- The input line with the given adult keys set to zero. -/
+def zeroAdultKeys (keys : List String) (j : Json) : Json :=
+  let adults := (arr (j.getObjValD "adults")).map fun a =>
+    keys.foldl (fun a k => if (a.getObjVal? k).toOption.isSome then setKey a k (toJson (0 : Nat)) else a) a
+  setKey j "adults" (Json.arr adults.toArray)
+
+/-- R.C. 5747.025 (A), (C): 2025 amounts as indexed (Ohio IT 1040 2025 instructions, p. 17: $2,400, $2,150,
+$1,900; $0 at MAGI $750,000 or more). The 2026 indexed amounts are not read: 2026 is not priced. -/
+def ohExemption2025 (magi : Int) : Int :=
+  if magi ≥ 750000 then 0 else if magi ≤ 40000 then 2400 else if magi ≤ 80000 then 2150 else 1900
+
+/-- R.C. 5747.02 (A) (3) (b), 2025, in 1/100000 dollar: nothing up to $26,050; $342.00 plus 2.75 % over $26,050
+to $100,000; $2,394.32 plus 3.125 % over $100,000. -/
+def ohNonbusiness2025 (b : Int) : Int :=
+  if b ≤ 26050 then 0
+  else if b ≤ 100000 then 34200000 + 2750 * (b - 26050)
+  else 239432000 + 3125 * (b - 100000)
+
+/-- R.C. 5747.055 (B): credit by retirement income received. -/
+def ohRetirementCredit (r : Int) : Int :=
+  if r ≤ 500 then 0 else if r ≤ 1500 then 25 else if r ≤ 3000 then 50 else if r ≤ 5000 then 80
+  else if r ≤ 8000 then 130 else 200
+
+structure OhResult where
+  agi : Int
+  ohAgi : Int
+  magi : Int
+  exemption : Int
+  nonbusBase : Int
+  tbi : Int
+  tax : Int
+  credits : Int
+  deriving Inhabited
+
+def ohCompute (g : CanonGlobal) : Option OhResult := do
+  let h := hr g
+  guard (g.year == 2025)
+  let (agi, eitc) ← fedAgiEitc? g g.raw
+  let (agiNoSs, _) ← fedAgiEitc? g (zeroAdultKeys ["socialSecurity"] g.raw)
+  let (agiNoSsSe, _) ← fedAgiEitc? g (zeroAdultKeys ["socialSecurity", "selfEmployment"] g.raw)
+  let married := g.household.married
+  let filers := if married then g.household.adults.take 2 else g.household.adults.take 1
+  -- 5747.01 (A) (1) addition; (A) (5) social security included in federal AGI
+  let ssIncl := pos (agi - agiNoSs)
+  let business := pos (agiNoSs - agiNoSsSe)
+  -- (A) (28): business income deduction, $250,000 (single or joint return)
+  let bid := min business 250000
+  let ohAgi := agi + pos (intField h "nonOhMuniBondInterest") - ssIncl - bid
+  let magi := ohAgi + bid
+  -- 5747.025: taxpayer, spouse, each dependent; a filer claimable by another has none
+  let nEx : Int := filers.length + g.household.children.length - (if boolField h "claimedAsDependent" then 1 else 0)
+  let exemption := ohExemption2025 magi * nEx
+  let tbi := business - bid
+  let nonbus := ohAgi - tbi
+  -- 5747.02 (A) (4) (b): exemptions above nonbusiness income reduce taxable business income
+  let nbBase := pos (nonbus - exemption)
+  let tbiTaxed := pos (tbi - pos (exemption - nonbus))
+  let taxFine := ohNonbusiness2025 nbBase + 3000 * tbiTaxed
+  let tax := divR .halfUp taxFine 100000
+  let magiLessEx := magi - exemption
+  -- 5747.055 (B), (F): retirement income credit; $50 senior citizen credit (a filer 65 or older)
+  let retInc := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
+    + isum ((arr (h.getObjValD "adults")).map (fun a => pos (intField a "iraDistributions")))
+  let small := magiLessEx < 100000
+  let retCr := if small then ohRetirementCredit retInc else 0
+  let senior := if small && filers.any (fun a => a.age ≥ 65) then 50 else 0
+  -- 5747.022: $20 an exemption when MAGI less exemptions is under $30,000
+  let exCr := if magiLessEx < 30000 then 20 * nEx else 0
+  let before := min tax (retCr + senior + exCr)
+  -- 5747.05 (E): joint return, each spouse at least $500 of non-investment income; 20/15/10/5 %, at most $650
+  let earnedOk (a : Adult) : Bool := a.wages + a.selfEmployment + a.pension ≥ 500
+  let jfcPct : Int := if magiLessEx ≤ 25000 then 20 else if magiLessEx ≤ 50000 then 15 else if magiLessEx ≤ 75000 then 10 else 5
+  let jfc := if married && filers.length == 2 && filers.all earnedOk && magi < 750000
+    then min 650 (divR .halfUp ((tax - before) * jfcPct) 100) else 0
+  let afterJfc := min (tax - before) jfc
+  -- 5747.71 (Ohio IT 1040 2025 instructions, Line 13): nonrefundable, 30 % of the federal EIC
+  let eic := min (tax - before - afterJfc) (divR .halfUp (eitc * 30) 100)
+  pure { agi, ohAgi, magi, exemption, nonbusBase := nbBase, tbi := tbiTaxed, tax,
+         credits := before + afterJfc + pos eic }
+
+def ohCharges (g : CanonGlobal) : List Charge :=
+  match ohCompute g with
+  | none => []
+  | some r =>
+    [charge .pit "Ohio income tax" r.ohAgi (fun _ => r.nonbusBase + r.tbi) (fun _ => r.tax)
+      (credit := r.credits) (level := .state)
+      (statute := s!"R.C. 5747.01 (A) (1), (5), (28) (federal AGI {r.agi}; business income deduction $250,000; Ohio AGI {r.ohAgi}, MAGI {r.magi}), 5747.025 (exemptions {r.exemption}; 2025 indexed $2,400/$2,150/$1,900), 5747.02 (A) (3) (b) (none to $26,050; $342 + 2.75 %; $2,394.32 + 3.125 % over $100,000), (A) (4) (3 % on taxable business income {r.tbi}), nonrefundable credits 5747.055 (B), (F), 5747.022, 5747.05 (E), 5747.71 (30 % of federal EIC): {r.credits}; tax year 2025")]
+
+def ohNotes (g : CanonGlobal) : List String :=
+  if strField (hr g) "usState" != "OH" then [] else
+  if g.year == 2026 then ["1100 incomplete: Ohio 2026 income tax unresolved: R.C. 5747.02 (A) (3) (c) ($332 + 2.75 % over $26,050) is read, but the 2026 personal exemption amounts indexed under 5747.025 (C) are not; no 2025 amount is carried"]
+  else if g.year != 2025 then ["1100 incomplete: Ohio income tax is read only for 2025"]
+  else ["1100 incomplete: Ohio income tax omits the nonresident and resident credits (5747.05 (A), (B)), lump-sum credits, child care, 529/medical/military/uniformed-retirement deductions and business income other than adults[].selfEmployment"]
 
 end UsGlobal.StatePitB
