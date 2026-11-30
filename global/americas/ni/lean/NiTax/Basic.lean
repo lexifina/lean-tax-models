@@ -44,7 +44,11 @@ def person (wage inss expenses : Int) : Person :=
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  let inss := (c.int? "niInss").getD 0
+  -- Decreto 975 art. 11(2) as reformed by Decreto 06-2019:
+  -- Régimen Integral worker share "A cargo del trabajador: 4.75%" (IVM) + "A cargo del Trabajador 2.25%" (EM) = 7 %; art. 16:
+  -- "no existirá límite máximo". The employer family already takes the Régimen Integral; without `niInss` the 2026 key now
+  -- takes 7 % of the wages (deductible, Ley 822 art. 21 num. 2) instead of 0.
+  let inss := (c.int? "niInss").getD (if c.year == 2026 then divR .down (700 * sumInts (c.adults.map fun a => pos a.wages)) BP else 0)
   let exps := (c.int? "niExpenses").getD 0
   let thirteen := (c.bool? "niThirteenthMonth").getD false
   let taxableWage (w : Int) : Int := if thirteen then w - divR .down (pos w) 13 else w

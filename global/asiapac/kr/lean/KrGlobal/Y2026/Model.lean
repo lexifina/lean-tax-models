@@ -5,6 +5,7 @@ import KrGlobal.Y2026.PitLine
 import KrGlobal.Y2026.Social
 import KrGlobal.Y2026.Capital
 import KrGlobal.Y2026.WageWithholding
+import KrGlobal.Y2026.AssetExchange
 
 /-!
 # Korea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -26,6 +27,7 @@ Research: (law.go.kr versions in force 2026; amendment tags per article).
 | 2200 국민연금 (employer) | changed: 4.75 %, caps 6.37 m / 6.59 m | `Y2026.Social` |
 | 4400 securities transaction tax | changed: listed 0.20 %; unlisted C | `Y2026.Capital` |
 | 2200 employer social contributions | changed (health/LTC + 실업급여 0.9 %; 고용안정 C) | `Y2026.Social` |
+| 1200 법인세법 제50조 asset exchange | new (opusA2, 30 Nov): 교환 양도차익 손금산입 on `assetExchanges` (시행령 제86조 ①-④) | `Y2026.AssetExchange` |
 | 2100 건강보험·장기요양보험 (employee) | new family: 직장가입자 employee health/LTC using krMonthlyPay + min 280,500 (§76①, §69⑤) | `Y2026.Other` |
 -/
 
@@ -62,7 +64,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "지방세법 제146조 제3항 제1호·제4항 (건축물 0.04~0.12 % 표준세율) unchanged in the 2026-07-01 version (lsiSeq 282559; 시행령 제109조 lsiSeq 290815)"
   | "4300 상속세·증여세" =>
     .same "상속세및증여세법 제26조, 제56조 in the version in force 2026-01-02: no amendment tag (law.go.kr)"
-  | "1200 corporate income tax and withholding" => .replace Corporate.families
+  | "1200 corporate income tax and withholding" => .replace AssetExchange.families
   | "2200 employer social contributions" => .replace [Social.employer]
   | "5111 부가가치세, 5121 담배소비세·지방교육세" => .replace (Other.families ++ [carriedLiquor])
   | "2200 국민연금 (employer)" => .replace [Social.npF]
@@ -82,7 +84,7 @@ def plan : YearPlan :=
     extra := [Other.nhisEmployee, KrGlobal.Y2026.WageWithholding.family],
     notes := ["Korea 2026: kernel 2.10.0 dated model; family statuses in KrGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
+    unsupported := fun args g => KrGlobal.Y2026.WageWithholding.unsupported g ++ Corporate.unsupported args g ++ AssetExchange.unsupported g ++ ((Other.unsupported args g).filter fun s => !s.startsWith "2200 고용보험 (employer) and 국민연금") ++ KrGlobal.Transfers.unsupported args g ++ Capital.unsupported g ++ Social.unsupported g ++ CompanyPension.unsupported g }
 
 def model : GlobalModel := KrGlobal.model.forYear plan
 

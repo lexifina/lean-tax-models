@@ -32,7 +32,10 @@ def amountC (household : Canon) (rate capitalC : Int)
     match household.adults with
     | [adult] =>
       let covered := (household.bool? "luDependenceCovered").getD (adult.wages > 0 || adult.pension > 0 || adult.selfEmployment != 0) -- CSS art. 1(1) 4): own-account workers insured; art. 352, 378(3)
-      if covered && household.interest == 0 then
+      -- CSS art. 378(1), (4): the contribution is on the positive net categories (`dueC` takes each
+      -- category's positive part); a negative household interest (a loss in the capital category) cannot remove the
+      -- contribution on net rents. 2026 key.
+      if covered && (household.interest == 0 || (household.year == 2026 && household.interest < 0)) then
         let knownDue := dueC rate capitalC (household.rentalIncome * 100)
         if household.capitalGains == 0 || knownDue > 0 then some knownDue else none
       else none

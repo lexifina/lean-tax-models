@@ -94,8 +94,8 @@ def nrCharges (y : Nat) (g : CanonGlobal) : List Charge :=
   let st := "26 U.S.C. § 871 (a) (1) (A), (b) (1), (i) (2) (A); § 63 (c) (6) (B); § 1411 (e) (1); § 3101 (b) (2)"
   [flatCharge .pit "Income tax on effectively connected wages, nonresident alien (no standard deduction)" (regTax y w)
      (base := w) (statute := "26 U.S.C. § 871 (b) (1), § 1, § 63 (c) (6) (B)"),
-   flatCharge .pit "Additional Medicare tax (nonresident alien)" (pct 90 (pos (w - 200000)))
-     (base := w) (statute := "26 U.S.C. § 3101 (b) (2)"),
+   -- § 3101 (b) (2): the Additional Medicare tax stays in the resident line's employee contributions (2100),
+   -- which this family does not reverse.
    flatCharge .pit "30 % tax on US-source dividends, rents and interest other than deposit interest (nonresident alien)"
      (pct 3000 (d + i + r)) (base := d + i + r) (statute := st)]
 
