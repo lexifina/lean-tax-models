@@ -35,244 +35,6 @@ def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 
 /-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb4g/ -/
 
--- snippet 128cb4bb
--- USC-PA-128cb4bb | 16 P.S. § 6152-B(a)
-def r_128cb4bb (g : CanonGlobal) : List Charge :=
-  match input g "paAlleghenySales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania Allegheny County local sales tax" (pos (intField o "taxablePurchases")) id (fun x => x * 100 / 10000)
-       (level := .local) (statute := s!"16 P.S. § 6152-B(a); {g.year}")]
-
--- snippet 16622a8c
--- USC-MA-16622a8c | M.G.L. c. 59; City of Worcester
-def r_16622a8c (g : CanonGlobal) : List Charge :=
-  match input g "maWorcesterProperty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let ratePer100k := if boolField o "commercial" then 2906 else 1328
-    [charge .propertyRecurrent s!"Massachusetts Worcester property tax" (pos (intField o "assessedValue")) id (fun x => x * ratePer100k / 100000)
-       (level := .local) (statute := s!"M.G.L. c. 59; City of Worcester FY2026; {g.year}")]
-
--- snippet 18357203
--- USC-MA-18357203 | M.G.L. c. 64I, § 2
-def r_18357203 (g : CanonGlobal) : List Charge :=
-  match input g "maUseTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Massachusetts use tax" (pos (intField o "outOfStateUntaxedPurchase")) id (fun x => x * 625 / 10000)
-       (level := .state) (statute := s!"M.G.L. c. 64I, § 2; {g.year}")]
-
--- snippet 21df6a5d
--- USC-PA-21df6a5d | 72 P.S. § 9111(u)
-def r_21df6a5d (g : CanonGlobal) : List Charge :=
-  match input g "paActiveDutyInheritance" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let persTaxable := if boolField o "activeDutyDeath" then 0 else max (intField o "personalPropertyEstate") 0
-    let base := persTaxable + max (intField o "realPropertyEstate") 0
-    let rateBp := if boolField o "otherHeir" then 1500 else if boolField o "sibling" then 1200 else 450
-    [charge .estate s!"Pennsylvania active-duty inheritance tax" (pos base) id (fun x => x * rateBp / 10000)
-       (level := .state) (statute := s!"72 P.S. § 9111(u); 72 P.S. § 9116; {g.year}")]
-
--- snippet 4b38da74
--- USC-PA-4b38da74 | 72 P.S. § 9111(c), (d), (m)
-def r_4b38da74 (g : CanonGlobal) : List Charge :=
-  match input g "paInheritanceExemptions" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateBp := if boolField o "otherHeir" then 1500 else if boolField o "sibling" then 1200 else 450
-    [charge .estate s!"Pennsylvania inheritance tax" (pos (intField o "taxableBequest")) id (fun x => x * rateBp / 10000)
-       (level := .state) (statute := s!"72 P.S. § 9111(c), (d), (m); 72 P.S. § 9116; {g.year}")]
-
--- snippet 524f24c9
--- USC-MA-524f24c9 | M.G.L. c. 64H, § 34; 830 CMR 64H.1.7
-def r_524f24c9 (g : CanonGlobal) : List Charge :=
-  match input g "maRemoteSellerSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Massachusetts remote seller sales tax"
-       (pos (if intField o "annualMaSales" > 100000 then intField o "annualMaSales" else 0)) id (fun x => x * 625 / 10000)
-       (level := .state) (statute := s!"M.G.L. c. 64H, § 34; 830 CMR 64H.1.7; {g.year}")]
-
--- snippet 60836450
--- USC-PA-60836450 | 72 P.S. § 9111(s), (t)
-def r_60836450 (g : CanonGlobal) : List Charge :=
-  match input g "paFamilyFarmBusinessInheritance" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let farmTaxable := if boolField o "qualifiedFamilyFarm" then 0 else max (intField o "familyFarmValue") 0
-    let bizVal := max (intField o "familyBusinessValue") 0
-    let bizTaxable := if boolField o "qualifiedFamilyBusiness" && intField o "fteEmployees" < 50 && bizVal < 5000000 then 0 else bizVal
-    let base := farmTaxable + bizTaxable + max (intField o "otherTaxableEstate") 0
-    let rateBp := if boolField o "otherHeir" then 1500 else if boolField o "sibling" then 1200 else 450
-    [charge .estate s!"Pennsylvania family farm business inheritance tax" (pos base) id (fun x => x * rateBp / 10000)
-       (level := .state) (statute := s!"72 P.S. § 9111(s), (t); 72 P.S. § 9116; {g.year}")]
-
--- snippet 7241fb81
--- USC-PA-7241fb81 | 72 P.S. § 7210
-def r_7241fb81 (g : CanonGlobal) : List Charge :=
-  match input g "paHotelOccupancy" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let days := intField o "stayDays"
-    if days <= 0 || days >= 30 then [] else
-    [charge .excise s!"Pennsylvania hotel occupancy tax" (pos (intField o "hotelCharges")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7210; {g.year}")]
-
--- snippet 7dcef756
--- USC-PA-7dcef756 | 72 P.S. § 7227
-def r_7dcef756 (g : CanonGlobal) : List Charge :=
-  match input g "paVendorSalesRemittance" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let cap := if boolField o "quarterly" then 75 else 25
-    let timely := boolField o "timelyFiled"
-    [charge .salesTax s!"Pennsylvania vendor sales tax remittance" (pos (intField o "salesTaxCollected")) id
-       (fun x => max (x - (if timely then min (x * 100 / 10000) cap else 0)) 0)
-       (level := .state) (statute := s!"72 P.S. § 7227; {g.year}")]
-
--- snippet 98830275
--- USC-PA-98830275 | 72 P.S. § 7204(29)
-def r_98830275 (g : CanonGlobal) : List Charge :=
-  match input g "paFoodSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let taxable := max (intField o "softDrinkPurchases") 0 + max (intField o "preparedMealPurchases") 0
-    [charge .salesTax s!"Pennsylvania food and beverage sales tax" (pos taxable) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7204(29); {g.year}")]
-
--- snippet a6b16c1a
--- USC-PA-a6b16c1a | 72 P.S. § 7202(m)
-def r_a6b16c1a (g : CanonGlobal) : List Charge :=
-  match input g "paDigitalGoodsSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania digital goods sales tax" (pos (intField o "digitalGoodsPurchases")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7202(m); {g.year}")]
-
--- snippet bc54fdaf
--- USC-MA-bc54fdaf | M.G.L. c. 64H, § 6A
-def r_bc54fdaf (g : CanonGlobal) : List Charge :=
-  match input g "maSalesTaxHoliday" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let p1 := max (intField o "retailPurchase") 0
-    let p2 := max (intField o "secondItemPurchase") 0
-    let hol := boolField o "salesTaxHoliday"
-    let taxable := (if hol && p1 <= 2500 then 0 else p1) + (if hol && p2 <= 2500 then 0 else p2)
-    [charge .salesTax s!"Massachusetts retail sales tax (holiday rule)"
-       (pos taxable) id (fun x => x * 625 / 10000)
-       (level := .state) (statute := s!"M.G.L. c. 64H, § 6A; {g.year}")]
-
--- snippet bd01356f
--- USC-PA-bd01356f | 72 P.S. § 7202(b)
-def r_bd01356f (g : CanonGlobal) : List Charge :=
-  match input g "paUseTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania state use tax" (pos (intField o "untaxedUsePurchases")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7202(b); {g.year}")]
-
--- snippet c2d6fdb9
--- USC-PA-c2d6fdb9 | 72 P.S. § 7204(17)
-def r_c2d6fdb9 (g : CanonGlobal) : List Charge :=
-  match input g "paMedicalSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania medical exemption retail sales tax" (pos (intField o "nonExemptPurchases")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7204(17); {g.year}")]
-
--- snippet ce1fc927
--- USC-PA-ce1fc927 | 53 P.S. § 12720.503(a)-(b)
-def r_ce1fc927 (g : CanonGlobal) : List Charge :=
-  match input g "paPhiladelphiaSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania Philadelphia local sales tax" (pos (intField o "taxablePurchases")) id (fun x => x * 200 / 10000)
-       (level := .local) (statute := s!"53 P.S. § 12720.503(a)-(b); {g.year}")]
-
--- snippet cf795790
--- USC-MA-cf795790 | M.G.L. c. 59; City of Boston
-def r_cf795790 (g : CanonGlobal) : List Charge :=
-  match input g "maBostonProperty" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let ratePer100k := if boolField o "commercial" then 2696 else 1240
-    [charge .propertyRecurrent s!"Massachusetts Boston property tax" (pos (intField o "assessedValue")) id (fun x => x * ratePer100k / 100000)
-       (level := .local) (statute := s!"M.G.L. c. 59; City of Boston FY2026; {g.year}")]
-
--- snippet d316202c
--- USC-PA-d316202c | 72 P.S. § 7204(5)
-def r_d316202c (g : CanonGlobal) : List Charge :=
-  match input g "paUtilitySales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania commercial utility sales tax" (pos (intField o "commercialUtilityBills")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7204(5); {g.year}")]
-
--- snippet dd065eff
--- USC-PA-dd065eff | 72 P.S. § 7202(a)
-def r_dd065eff (g : CanonGlobal) : List Charge :=
-  match input g "paSalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania state sales tax" (pos (intField o "taxablePurchases")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7202(a); {g.year}")]
-
--- snippet e0b60486
--- USC-PA-e0b60486 | 72 P.S. § 7204(26)
-def r_e0b60486 (g : CanonGlobal) : List Charge :=
-  match input g "paClothingSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Pennsylvania non-exempt apparel sales tax" (pos (intField o "nonExemptApparel")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7204(26); {g.year}")]
-
--- snippet e55bfb40
--- USC-MA-e55bfb40 | M.G.L. c. 59, § 21C
-def r_e55bfb40 (g : CanonGlobal) : List Charge :=
-  match input g "maProp25LevyCap" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let prior := max (intField o "priorLevy") 0
-    let growthCap := prior + prior * 250 / 10000
-    [charge .propertyRecurrent s!"Massachusetts Proposition 2.5 maximum property levy"
-       (pos (intField o "propertyValue")) id
-       (fun x => if prior > 0 then min (x * 250 / 10000) growthCap else x * 250 / 10000)
-       (level := .local) (statute := s!"M.G.L. c. 59, § 21C; {g.year}")]
-
--- snippet feea9f1d
--- USC-PA-feea9f1d | 72 P.S. § 7213.1
-def r_feea9f1d (g : CanonGlobal) : List Charge :=
-  match input g "paRemoteSellerSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    if intField o "remoteSellerPaSales" < 100000 then [] else
-    [charge .salesTax s!"Pennsylvania remote seller sales tax" (pos (intField o "remoteSellerPaSales")) id (fun x => x * 600 / 10000)
-       (level := .state) (statute := s!"72 P.S. § 7213.1; {g.year}")]
-
 -- snippet 02491227
 -- USC-NM-02491227 | NMSA 1978 § 7-9-17
 def r_02491227 (g : CanonGlobal) : List Charge :=
@@ -295,6 +57,16 @@ def r_086adced (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Pennsylvania liquor emergency tax" (pos (intField o "netPrice")) id (fun x => x * 18 / 100)
        (level := .state) (statute := s!"47 P.S. § 795; {g.year}")]
 
+-- snippet 128cb4bb
+-- USC-PA-128cb4bb | 16 P.S. § 6152-B(a)
+def r_128cb4bb (g : CanonGlobal) : List Charge :=
+  match input g "paAlleghenySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania Allegheny County local sales tax" (pos (intField o "taxablePurchases")) id (fun x => x * 100 / 10000)
+       (level := .local) (statute := s!"16 P.S. § 6152-B(a); {g.year}")]
+
 -- snippet 15d8fdcb
 -- USC-NM-15d8fdcb | NMSA 1978 § 7-9-119(A)
 def r_15d8fdcb (g : CanonGlobal) : List Charge :=
@@ -309,6 +81,27 @@ def r_15d8fdcb (g : CanonGlobal) : List Charge :=
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-119(A); § 7-9-4(A)(2); {g.year}")]
 
+-- snippet 16622a8c
+-- USC-MA-16622a8c | M.G.L. c. 59; City of Worcester
+def r_16622a8c (g : CanonGlobal) : List Charge :=
+  match input g "maWorcesterProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ratePer100k := if boolField o "commercial" then 2906 else 1328
+    [charge .propertyRecurrent s!"Massachusetts Worcester property tax" (pos (intField o "assessedValue")) id (fun x => x * ratePer100k / 100000)
+       (level := .local) (statute := s!"M.G.L. c. 59; City of Worcester FY2026; {g.year}")]
+
+-- snippet 18357203
+-- USC-MA-18357203 | M.G.L. c. 64I, § 2
+def r_18357203 (g : CanonGlobal) : List Charge :=
+  match input g "maUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Massachusetts use tax" (pos (intField o "outOfStateUntaxedPurchase")) id (fun x => x * 625 / 10000)
+       (level := .state) (statute := s!"M.G.L. c. 64I, § 2; {g.year}")]
+
 -- snippet 1c43352d
 -- USC-NM-1c43352d | NMSA 1978 § 7-2A-5
 def r_1c43352d (g : CanonGlobal) : List Charge :=
@@ -320,17 +113,18 @@ def r_1c43352d (g : CanonGlobal) : List Charge :=
        (fun x => x * 590 / 10000)
        (level := .state) (statute := s!"NMSA 1978 § 7-2A-5; {g.year}")]
 
--- snippet 271f29c5
--- USC-PA-271f29c5 | 53 P.S. § 15971; Phila. Code § 19-1502
-def r_271f29c5 (g : CanonGlobal) : List Charge :=
-  match input g "paPhilaWageTaxJan2025" with
+-- snippet 21df6a5d
+-- USC-PA-21df6a5d | 72 P.S. § 9111(u)
+def r_21df6a5d (g : CanonGlobal) : List Charge :=
+  match input g "paActiveDutyInheritance" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    if g.year != 2025 then [] else
-    let rateBp := if boolField o "nonresident" then 344 else 375
-    [charge .pit s!"Philadelphia wage and earnings tax" (pos (intField o "wages")) id (fun x => x * rateBp / 10000)
-       (level := .local) (statute := s!"53 P.S. § 15971; Phila. Code § 19-1502; {g.year}")]
+    let persTaxable := if boolField o "activeDutyDeath" then 0 else max (intField o "personalPropertyEstate") 0
+    let base := persTaxable + max (intField o "realPropertyEstate") 0
+    let rateBp := if boolField o "otherHeir" then 1500 else if boolField o "sibling" then 1200 else 450
+    [charge .estate s!"Pennsylvania active-duty inheritance tax" (pos base) id (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"72 P.S. § 9111(u); 72 P.S. § 9116; {g.year}")]
 
 -- snippet 27587e40
 -- USC-NM-27587e40 | NMSA 1978 § 7-9-4.3
@@ -387,6 +181,28 @@ def r_4710cd12 (g : CanonGlobal) : List Charge :=
        (fun _ => mcs * mcFee + mdcs * mdcFee)
        (level := .state) (statute := s!"75 Pa.C.S. §§ 1904(c)(3), 1914, 1915; {g.year}")]
 
+-- snippet 4b38da74
+-- USC-PA-4b38da74 | 72 P.S. § 9111(c), (d), (m)
+def r_4b38da74 (g : CanonGlobal) : List Charge :=
+  match input g "paInheritanceExemptions" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := if boolField o "otherHeir" then 1500 else if boolField o "sibling" then 1200 else 450
+    [charge .estate s!"Pennsylvania inheritance tax" (pos (intField o "taxableBequest")) id (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"72 P.S. § 9111(c), (d), (m); 72 P.S. § 9116; {g.year}")]
+
+-- snippet 524f24c9
+-- USC-MA-524f24c9 | M.G.L. c. 64H, § 34; 830 CMR 64H.1.7
+def r_524f24c9 (g : CanonGlobal) : List Charge :=
+  match input g "maRemoteSellerSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Massachusetts remote seller sales tax"
+       (pos (if intField o "annualMaSales" > 100000 then intField o "annualMaSales" else 0)) id (fun x => x * 625 / 10000)
+       (level := .state) (statute := s!"M.G.L. c. 64H, § 34; 830 CMR 64H.1.7; {g.year}")]
+
 -- snippet 58db4aa1
 -- USC-PA-58db4aa1 | 72 P.S. § 7902; 40 P.S. § 991.1621
 def r_58db4aa1 (g : CanonGlobal) : List Charge :=
@@ -434,6 +250,21 @@ def r_5f4f1b6c (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Pennsylvania consumer fireworks excise tax" (pos (intField o "retailPrice")) id
        (fun x => x * 12 / 100)
        (level := .state) (statute := s!"72 P.S. § 9404; {g.year}")]
+
+-- snippet 60836450
+-- USC-PA-60836450 | 72 P.S. § 9111(s), (t)
+def r_60836450 (g : CanonGlobal) : List Charge :=
+  match input g "paFamilyFarmBusinessInheritance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let farmTaxable := if boolField o "qualifiedFamilyFarm" then 0 else max (intField o "familyFarmValue") 0
+    let bizVal := max (intField o "familyBusinessValue") 0
+    let bizTaxable := if boolField o "qualifiedFamilyBusiness" && intField o "fteEmployees" < 50 && bizVal < 5000000 then 0 else bizVal
+    let base := farmTaxable + bizTaxable + max (intField o "otherTaxableEstate") 0
+    let rateBp := if boolField o "otherHeir" then 1500 else if boolField o "sibling" then 1200 else 450
+    [charge .estate s!"Pennsylvania family farm business inheritance tax" (pos base) id (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"72 P.S. § 9111(s), (t); 72 P.S. § 9116; {g.year}")]
 
 -- snippet 679b27e2
 -- USC-PA-679b27e2 | 35 P.S. § 10231.902(a)
@@ -492,17 +323,17 @@ def r_7140d962 (g : CanonGlobal) : List Charge :=
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-22; § 7-9-23; § 7-9-4(A)(2); {g.year}")]
 
--- snippet 7340f8b8
--- USC-PA-7340f8b8 | 53 P.S. § 15971; Phila. Code § 19-1502
-def r_7340f8b8 (g : CanonGlobal) : List Charge :=
-  match input g "paPhilaWageTaxJul2026" with
+-- snippet 7241fb81
+-- USC-PA-7241fb81 | 72 P.S. § 7210
+def r_7241fb81 (g : CanonGlobal) : List Charge :=
+  match input g "paHotelOccupancy" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    if g.year != 2026 then [] else
-    let ratePer100k := if boolField o "nonresident" then 3425 else 3735
-    [charge .pit s!"Philadelphia wage and earnings tax" (pos (intField o "wages")) id (fun x => x * ratePer100k / 100000)
-       (level := .local) (statute := s!"53 P.S. § 15971; Phila. Code § 19-1502; {g.year}")]
+    let days := intField o "stayDays"
+    if days <= 0 || days >= 30 then [] else
+    [charge .excise s!"Pennsylvania hotel occupancy tax" (pos (intField o "hotelCharges")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7210; {g.year}")]
 
 -- snippet 7b06b719
 -- USC-NM-7b06b719 | NMSA 1978 § 7-9-73.2(A)
@@ -538,6 +369,19 @@ def r_7ce0b4da (g : CanonGlobal) : List Charge :=
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-95(A)-(C); § 7-9-4(A)(2); {g.year}")]
 
+-- snippet 7dcef756
+-- USC-PA-7dcef756 | 72 P.S. § 7227
+def r_7dcef756 (g : CanonGlobal) : List Charge :=
+  match input g "paVendorSalesRemittance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cap := if boolField o "quarterly" then 75 else 25
+    let timely := boolField o "timelyFiled"
+    [charge .salesTax s!"Pennsylvania vendor sales tax remittance" (pos (intField o "salesTaxCollected")) id
+       (fun x => max (x - (if timely then min (x * 100 / 10000) cap else 0)) 0)
+       (level := .state) (statute := s!"72 P.S. § 7227; {g.year}")]
+
 -- snippet 80c435b5
 -- USC-PA-80c435b5 | 75 Pa.C.S. §§ 1904(c)(3), 1920(c)
 def r_80c435b5 (g : CanonGlobal) : List Charge :=
@@ -549,17 +393,6 @@ def r_80c435b5 (g : CanonGlobal) : List Charge :=
     [charge .other s!"Pennsylvania recreational trailer registration fee" (pos (intField o "weightPounds")) id
        (fun w => if w <= 8000 then (if preJul25 then 14 else 15) else if w <= 13000 then (if preJul25 then 41 else 44) else (if preJul25 then 108 else 115))
        (level := .state) (statute := s!"75 Pa.C.S. §§ 1904(c)(3), 1920(c); {g.year}")]
-
--- snippet 842f46fb
--- USC-PA-842f46fb | 53 P.S. § 15971; Phila. Code § 19-1502
-def r_842f46fb (g : CanonGlobal) : List Charge :=
-  match input g "paPhilaWageTaxJul2025" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateBp := if boolField o "nonresident" then 343 else 374
-    [charge .pit s!"Philadelphia wage and earnings tax" (pos (intField o "wages")) id (fun x => x * rateBp / 10000)
-       (level := .local) (statute := s!"53 P.S. § 15971; Phila. Code § 19-1502; {g.year}")]
 
 -- snippet 8886ebfd
 -- USC-NM-8886ebfd | NMSA 1978 § 7-9C-3(A)
@@ -596,6 +429,17 @@ def r_8f875fce (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Pennsylvania utilities gross receipts tax" (pos (telecom + electric)) id (fun _ => tax)
        (level := .state) (statute := s!"72 P.S. § 8101(a)-(b); {g.year}")]
 
+-- snippet 98830275
+-- USC-PA-98830275 | 72 P.S. § 7204(29)
+def r_98830275 (g : CanonGlobal) : List Charge :=
+  match input g "paFoodSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let taxable := max (intField o "softDrinkPurchases") 0 + max (intField o "preparedMealPurchases") 0
+    [charge .salesTax s!"Pennsylvania food and beverage sales tax" (pos taxable) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7204(29); {g.year}")]
+
 -- snippet 99451c04
 -- USC-PA-99451c04 | 72 P.S. § 8206
 def r_99451c04 (g : CanonGlobal) : List Charge :=
@@ -629,6 +473,16 @@ def r_a4da5772 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"New Mexico cigarette excise tax" (pos (intField o "packs")) id
        (fun n => n * centsPerPack / 100)
        (level := .state) (statute := s!"NMSA 1978 § 7-12-3(A),(C); {g.year}")]
+
+-- snippet a6b16c1a
+-- USC-PA-a6b16c1a | 72 P.S. § 7202(m)
+def r_a6b16c1a (g : CanonGlobal) : List Charge :=
+  match input g "paDigitalGoodsSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania digital goods sales tax" (pos (intField o "digitalGoodsPurchases")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7202(m); {g.year}")]
 
 -- snippet ac51e8f3
 -- USC-PA-ac51e8f3 | 72 P.S. § 9301(a)-(b)
@@ -668,6 +522,41 @@ def r_b090b69c (g : CanonGlobal) : List Charge :=
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-92(A)-(B); § 7-9-4(A)(2); {g.year}")]
 
+-- snippet bc54fdaf
+-- USC-MA-bc54fdaf | M.G.L. c. 64H, § 6A
+def r_bc54fdaf (g : CanonGlobal) : List Charge :=
+  match input g "maSalesTaxHoliday" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let p1 := max (intField o "retailPurchase") 0
+    let p2 := max (intField o "secondItemPurchase") 0
+    let hol := boolField o "salesTaxHoliday"
+    let taxable := (if hol && p1 <= 2500 then 0 else p1) + (if hol && p2 <= 2500 then 0 else p2)
+    [charge .salesTax s!"Massachusetts retail sales tax (holiday rule)"
+       (pos taxable) id (fun x => x * 625 / 10000)
+       (level := .state) (statute := s!"M.G.L. c. 64H, § 6A; {g.year}")]
+
+-- snippet bd01356f
+-- USC-PA-bd01356f | 72 P.S. § 7202(b)
+def r_bd01356f (g : CanonGlobal) : List Charge :=
+  match input g "paUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania state use tax" (pos (intField o "untaxedUsePurchases")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7202(b); {g.year}")]
+
+-- snippet c2d6fdb9
+-- USC-PA-c2d6fdb9 | 72 P.S. § 7204(17)
+def r_c2d6fdb9 (g : CanonGlobal) : List Charge :=
+  match input g "paMedicalSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania medical exemption retail sales tax" (pos (intField o "nonExemptPurchases")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7204(17); {g.year}")]
+
 -- snippet ca1dd799
 -- USC-NM-ca1dd799 | NMSA 1978 § 7-9-54(A)
 def r_ca1dd799 (g : CanonGlobal) : List Charge :=
@@ -691,6 +580,16 @@ def r_ca3e729b (g : CanonGlobal) : List Charge :=
     [charge .other s!"Pennsylvania certificate of title fee" (pos (intField o "titles")) id (fun n => n * fee)
        (level := .state) (statute := s!"75 Pa.C.S. §§ 1904(c)(3), 1952(a); {g.year}")]
 
+-- snippet ce1fc927
+-- USC-PA-ce1fc927 | 53 P.S. § 12720.503(a)-(b)
+def r_ce1fc927 (g : CanonGlobal) : List Charge :=
+  match input g "paPhiladelphiaSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania Philadelphia local sales tax" (pos (intField o "taxablePurchases")) id (fun x => x * 200 / 10000)
+       (level := .local) (statute := s!"53 P.S. § 12720.503(a)-(b); {g.year}")]
+
 -- snippet ceadc06f
 -- USC-NM-ceadc06f | NMSA 1978 § 7-4-10(A)-(C)
 def r_ceadc06f (g : CanonGlobal) : List Charge :=
@@ -710,6 +609,17 @@ def r_ceadc06f (g : CanonGlobal) : List Charge :=
            x * (propPct + payPct + salesPct) * 590 / 3000000)
        (level := .state) (statute := s!"NMSA 1978 § 7-4-10(A)-(C); § 7-2A-5; {g.year}")]
 
+-- snippet cf795790
+-- USC-MA-cf795790 | M.G.L. c. 59; City of Boston
+def r_cf795790 (g : CanonGlobal) : List Charge :=
+  match input g "maBostonProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ratePer100k := if boolField o "commercial" then 2696 else 1240
+    [charge .propertyRecurrent s!"Massachusetts Boston property tax" (pos (intField o "assessedValue")) id (fun x => x * ratePer100k / 100000)
+       (level := .local) (statute := s!"M.G.L. c. 59; City of Boston FY2026; {g.year}")]
+
 -- snippet cfde938a
 -- USC-NM-cfde938a | NMSA 1978 § 7-9-120(A)
 def r_cfde938a (g : CanonGlobal) : List Charge :=
@@ -721,16 +631,6 @@ def r_cfde938a (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"New Mexico gross receipts tax net of feminine hygiene deduction" (pos taxable) id
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-120(A); § 7-9-4(A)(2); {g.year}")]
-
--- snippet d0801612
--- USC-PA-d0801612 | 53 P.S. § 6924.303
-def r_d0801612 (g : CanonGlobal) : List Charge :=
-  match input g "paPittsburghPayrollExpenseTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .other s!"Pittsburgh employer payroll expense tax" (pos (intField o "payroll")) id (fun x => x * 55 / 10000)
-       (level := .local) (statute := s!"53 P.S. § 6924.303; {g.year}")]
 
 -- snippet d181e4ec
 -- USC-NM-d181e4ec | NMSA 1978 § 7-9-53(A)-(B)
@@ -744,6 +644,16 @@ def r_d181e4ec (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"New Mexico gross receipts tax net of real property deduction" (pos taxable) id
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-53(A)-(B); § 7-9-4(A)(2); {g.year}")]
+
+-- snippet d316202c
+-- USC-PA-d316202c | 72 P.S. § 7204(5)
+def r_d316202c (g : CanonGlobal) : List Charge :=
+  match input g "paUtilitySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania commercial utility sales tax" (pos (intField o "commercialUtilityBills")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7204(5); {g.year}")]
 
 -- snippet d6a43dc8
 -- USC-NM-d6a43dc8 | NMSA 1978 § 7-9-7(A),(C),(D),(G)
@@ -772,6 +682,26 @@ def r_d6eebba8 (g : CanonGlobal) : List Charge :=
        (pos (bankShares + titleShares + thriftIncome)) id (fun _ => tax)
        (level := .state) (statute := s!"72 P.S. §§ 7701, 7801, 8502; {g.year}")]
 
+-- snippet dd065eff
+-- USC-PA-dd065eff | 72 P.S. § 7202(a)
+def r_dd065eff (g : CanonGlobal) : List Charge :=
+  match input g "paSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania state sales tax" (pos (intField o "taxablePurchases")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7202(a); {g.year}")]
+
+-- snippet e0b60486
+-- USC-PA-e0b60486 | 72 P.S. § 7204(26)
+def r_e0b60486 (g : CanonGlobal) : List Charge :=
+  match input g "paClothingSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Pennsylvania non-exempt apparel sales tax" (pos (intField o "nonExemptApparel")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7204(26); {g.year}")]
+
 -- snippet e40959b8
 -- USC-PA-e40959b8 | 75 Pa.C.S. § 1935
 def r_e40959b8 (g : CanonGlobal) : List Charge :=
@@ -782,6 +712,20 @@ def r_e40959b8 (g : CanonGlobal) : List Charge :=
     if boolField o "exempt" then [] else
     [charge .other s!"Pennsylvania county vehicle local use fee" (pos (intField o "vehicles")) id (fun n => n * 5)
        (level := .local) (statute := s!"75 Pa.C.S. § 1935; {g.year}")]
+
+-- snippet e55bfb40
+-- USC-MA-e55bfb40 | M.G.L. c. 59, § 21C
+def r_e55bfb40 (g : CanonGlobal) : List Charge :=
+  match input g "maProp25LevyCap" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let prior := max (intField o "priorLevy") 0
+    let growthCap := prior + prior * 250 / 10000
+    [charge .propertyRecurrent s!"Massachusetts Proposition 2.5 maximum property levy"
+       (pos (intField o "propertyValue")) id
+       (fun x => if prior > 0 then min (x * 250 / 10000) growthCap else x * 250 / 10000)
+       (level := .local) (statute := s!"M.G.L. c. 59, § 21C; {g.year}")]
 
 -- snippet eb6cb73e
 -- USC-PA-eb6cb73e | 75 Pa.C.S. § 9024(b)-(d)
@@ -821,6 +765,17 @@ def r_f45dd514 (g : CanonGlobal) : List Charge :=
        (fun x => x * 4875 / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-93(A)-(B); § 7-9-4(A)(2); {g.year}")]
 
+-- snippet feea9f1d
+-- USC-PA-feea9f1d | 72 P.S. § 7213.1
+def r_feea9f1d (g : CanonGlobal) : List Charge :=
+  match input g "paRemoteSellerSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    if intField o "remoteSellerPaSales" < 100000 then [] else
+    [charge .salesTax s!"Pennsylvania remote seller sales tax" (pos (intField o "remoteSellerPaSales")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"72 P.S. § 7213.1; {g.year}")]
+
 -- snippet ff1bff2d
 -- USC-NM-ff1bff2d | NMSA 1978 § 7-9-4(A)(2),(C)
 def r_ff1bff2d (g : CanonGlobal) : List Charge :=
@@ -833,10 +788,232 @@ def r_ff1bff2d (g : CanonGlobal) : List Charge :=
        (fun x => x * ratePer100k / 100000)
        (level := .state) (statute := s!"NMSA 1978 § 7-9-4(A)(2),(C); {g.year}")]
 
+-- snippet 27c50e15
+-- USC-NE-27c50e15 | Neb. Rev. Stat. § 77-2703 (Use Tax)
+def r_27c50e15 (g : CanonGlobal) : List Charge :=
+  match input g "neIndividualUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Nebraska individual use tax" (pos (intField o "outOfStatePurchases")) id (fun x => x * 550 / 10000)
+       (level := .state) (statute := s!"Neb. Rev. Stat. § 77-2703; {g.year}")]
+
+-- snippet 35021b28
+-- USC-NE-35021b28 | DOR State Lodging Tax
+def r_35021b28 (g : CanonGlobal) : List Charge :=
+  match input g "neStateLodging" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Nebraska state lodging tax" (pos (intField o "lodgingAmount")) id (fun x => x * 100 / 10000)
+       (level := .state) (statute := s!"DOR State Lodging Tax; {g.year}")]
+
+-- snippet 3e2e3a60
+-- USC-ME-3e2e3a60 | 36 M.R.S. § 1811(1)(D)(1)
+def r_3e2e3a60 (g : CanonGlobal) : List Charge :=
+  match input g "mePreparedFoodSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maine prepared food sales tax" (pos (intField o "preparedFoodSales")) id (fun x => x * 800 / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 1811(1)(D)(1); {g.year}")]
+
+-- snippet 3e4fc012
+-- USC-ME-3e4fc012 | 36 M.R.S. § 4641-A(1)(A)-(B)
+def r_3e4fc012 (g : CanonGlobal) : List Charge :=
+  match input g "meRealEstateTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Maine real estate transfer tax" (pos (intField o "realEstateTransferValue")) id
+       (fun x =>
+         let u := (x + 499) / 500
+         let ex := (max (x - 1000000) 0 + 499) / 500
+         (u * 220 + ex * 380) / 100)
+       (level := .state) (statute := s!"36 M.R.S. § 4641-A(1)(A)-(B); {g.year}")]
+
+-- snippet 4977f941
+-- USC-NE-4977f941 | DOR Local Sales Tax (2026 Q2-Q3)
+def r_4977f941 (g : CanonGlobal) : List Charge :=
+  match input g "neLocalSalesRateChange" with
+  | none => []
+  | some o =>
+    let m := intField o "month"
+    let isEdgar := boolField o "isEdgar"
+    let isElmWilber := boolField o "isElmCreekOrWilber"
+    if !yearOk g || (!isEdgar && !isElmWilber) || (g.year == 2026 && (m < 1 || m > 12)) then [] else
+    let rate :=
+      if g.year == 2025 then 100
+      else if isEdgar then (if m >= 7 then 150 else 100)
+      else (if m >= 4 then 150 else 100)
+    [charge .salesTax s!"Nebraska municipal local sales tax" (pos (intField o "taxableSales")) id (fun x => x * rate / 10000)
+       (level := .local) (statute := s!"DOR Local Sales Tax (2026 Q2-Q3); {g.year}")]
+
+-- snippet 4a6a671f
+-- USC-WV-4a6a671f | W. Va. Code § 11-15
+def r_4a6a671f (g : CanonGlobal) : List Charge :=
+  match input g "wvFactoryBuiltHome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let isPrincipal := boolField o "principalResidence"
+    [charge .salesTax s!"West Virginia factory-built home sales tax" (pos (intField o "factoryBuiltHomePrice")) id
+       (fun x => (if isPrincipal then x / 2 else x) * 600 / 10000)
+       (level := .state) (statute := s!"W. Va. Code § 11-15; {g.year}")]
+
+-- snippet 4b2b7ab7
+-- USC-ME-4b2b7ab7 | 36 M.R.S. § 1811(1)(D)(5)
+def r_4b2b7ab7 (g : CanonGlobal) : List Charge :=
+  match input g "meCannabisSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if g.year <= 2025 then 1000 else 1400
+    [charge .salesTax s!"Maine adult-use cannabis sales tax" (pos (intField o "cannabisSales")) id (fun x => x * rate / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 1811(1)(D)(5); {g.year}")]
+
+-- snippet 6cab9972
+-- USC-ME-6cab9972 | 36 M.R.S. § 5200(1-A), (4)
+def r_6cab9972 (g : CanonGlobal) : List Charge :=
+  match input g "meUnitaryCorpIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g || !boolField o "unitaryGroup" then [] else
+    let grad := fun (y : Int) =>
+      (min y 350000) * 350 / 10000 +
+      (min (max (y - 350000) 0) 700000) * 793 / 10000 +
+      (min (max (y - 1050000) 0) 2450000) * 833 / 10000 +
+      (max (y - 3500000) 0) * 893 / 10000
+    let prior := max (intField o "otherMembersIncome") 0
+    [charge .cit s!"Maine unitary corporate income tax" (pos (intField o "corpNetIncome")) id
+       (fun x => max (grad (prior + x) - grad prior) 0)
+       (level := .state) (statute := s!"36 M.R.S. § 5200(1-A), (4); {g.year}")]
+
+-- snippet 72190919
+-- USC-ME-72190919 | 36 M.R.S. § 1811(1)(D)(2)
+def r_72190919 (g : CanonGlobal) : List Charge :=
+  match input g "meOnPremisesLiquor" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maine on-premises liquor sales tax" (pos (intField o "onPremisesLiquorSales")) id (fun x => x * 800 / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 1811(1)(D)(2); {g.year}")]
+
+-- snippet 7fb9d464
+-- USC-ME-7fb9d464 | 36 M.R.S. § 1811(1)(D)(4)
+def r_7fb9d464 (g : CanonGlobal) : List Charge :=
+  match input g "meShortTermAutoRental" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maine short-term auto rental sales tax" (pos (intField o "shortTermAutoRental")) id (fun x => x * 1000 / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 1811(1)(D)(4); {g.year}")]
+
+-- snippet 82459fab
+-- USC-NE-82459fab | DOR Motor Fuels Tax (H2 2026)
+def r_82459fab (g : CanonGlobal) : List Charge :=
+  match input g "neMotorFuelH2_2026" with
+  | none => []
+  | some o =>
+    let m := intField o "month"
+    if !(g.year == 2026 && m >= 7 && m <= 12) then [] else
+    [charge .excise s!"Nebraska motor fuels tax" (pos (intField o "motorFuelGallons")) id (fun x => x * 318 / 1000)
+       (level := .state) (statute := s!"DOR Motor Fuels Tax (H2 2026); {g.year}")]
+
+-- snippet 8550257f
+-- USC-ME-8550257f | 36 M.R.S. § 4641-A(2)(A)-(B)
+def r_8550257f (g : CanonGlobal) : List Charge :=
+  match input g "meControllingInterestTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Maine controlling-interest transfer tax" (pos (intField o "entityRealEstateTransferValue")) id
+       (fun x =>
+         let u := (x + 499) / 500
+         let ex := (max (x - 1000000) 0 + 499) / 500
+         (u * 220 + ex * 380) / 100)
+       (level := .state) (statute := s!"36 M.R.S. § 4641-A(2)(A)-(B); {g.year}")]
+
+-- snippet 89bd4922
+-- USC-ME-89bd4922 | 36 M.R.S. § 1811(1)(D)
+def r_89bd4922 (g : CanonGlobal) : List Charge :=
+  match input g "meRetailSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maine general sales tax" (pos (intField o "retailSales")) id (fun x => x * 550 / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 1811(1)(D); {g.year}")]
+
+-- snippet 99a70655
+-- USC-ME-99a70655 | 36 M.R.S. § 1811(1)(D)(3)
+def r_99a70655 (g : CanonGlobal) : List Charge :=
+  match input g "meLodgingSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maine lodging rental sales tax" (pos (intField o "lodgingRental")) id (fun x => x * 900 / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 1811(1)(D)(3); {g.year}")]
+
+-- snippet 9cca6670
+-- USC-ME-9cca6670 | 36 M.R.S. § 5200(1-A)
+def r_9cca6670 (g : CanonGlobal) : List Charge :=
+  match input g "meCorpIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Maine corporate income tax" (pos (intField o "corpNetIncome")) id
+       (fun x =>
+         (min x 350000) * 350 / 10000 +
+         (min (max (x - 350000) 0) 700000) * 793 / 10000 +
+         (min (max (x - 1050000) 0) 2450000) * 833 / 10000 +
+         (max (x - 3500000) 0) * 893 / 10000)
+       (level := .state) (statute := s!"36 M.R.S. § 5200(1-A); {g.year}")]
+
+-- snippet a40f1d3e
+-- USC-WV-a40f1d3e | W. Va. Code § 8-38-12
+def r_a40f1d3e (g : CanonGlobal) : List Charge :=
+  match input g "wvSpecialDistrictExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"West Virginia special district excise tax" (pos (intField o "taxableSales")) id (fun x => x * 600 / 10000)
+       (level := .local) (statute := s!"W. Va. Code § 8-38-12; {g.year}")]
+
+-- snippet c4309b58
+-- USC-NE-c4309b58 | Neb. Rev. Stat. § 77-2703
+def r_c4309b58 (g : CanonGlobal) : List Charge :=
+  match input g "neSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Nebraska state sales tax" (pos (intField o "taxableSales")) id (fun x => x * 550 / 10000)
+       (level := .state) (statute := s!"Neb. Rev. Stat. § 77-2703; {g.year}")]
+
+-- snippet ec6d37f9
+-- USC-NE-ec6d37f9 | DOR County Lodging Tax
+def r_ec6d37f9 (g : CanonGlobal) : List Charge :=
+  match input g "neBlaineCountyLodging" with
+  | none => []
+  | some o =>
+    let m := intField o "month"
+    if !(g.year == 2025 || (g.year == 2026 && m >= 1 && m <= 6)) then [] else
+    [charge .salesTax s!"Nebraska Blaine County lodging tax" (pos (intField o "lodgingAmount")) id (fun x => x * 200 / 10000)
+       (level := .local) (statute := s!"DOR County Lodging Tax; {g.year}")]
+
+-- snippet eef29417
+-- USC-WV-eef29417 | W. Va. Code §§ 11-15-3, 11-15A-2
+def r_eef29417 (g : CanonGlobal) : List Charge :=
+  match input g "wvSalesUse" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"West Virginia consumers sales and use tax" (pos (intField o "taxablePurchases")) id (fun x => x * 600 / 10000)
+       (level := .state) (statute := s!"W. Va. Code §§ 11-15-3, 11-15A-2; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_128cb4bb g ++ r_16622a8c g ++ r_18357203 g ++ r_21df6a5d g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_60836450 g ++ r_7241fb81 g ++ r_7dcef756 g ++ r_98830275 g ++ r_a6b16c1a g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_c2d6fdb9 g ++ r_ce1fc927 g ++ r_cf795790 g ++ r_d316202c g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e55bfb40 g ++ r_feea9f1d g ++ r_02491227 g ++ r_086adced g ++ r_15d8fdcb g ++ r_1c43352d g ++ r_271f29c5 g ++ r_27587e40 g ++ r_300a5812 g ++ r_410347b8 g ++ r_4710cd12 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_679b27e2 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_7340f8b8 g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_80c435b5 g ++ r_842f46fb g ++ r_8886ebfd g ++ r_8992c940 g ++ r_8f875fce g ++ r_99451c04 g ++ r_99d60454 g ++ r_a4da5772 g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ceadc06f g ++ r_cfde938a g ++ r_d0801612 g ++ r_d181e4ec g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_e40959b8 g ++ r_eb6cb73e g ++ r_ecddf975 g ++ r_f45dd514 g ++ r_ff1bff2d g }
+    run := fun _ g _ => r_02491227 g ++ r_086adced g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_27587e40 g ++ r_300a5812 g ++ r_410347b8 g ++ r_4710cd12 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_679b27e2 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_7241fb81 g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_80c435b5 g ++ r_8886ebfd g ++ r_8992c940 g ++ r_8f875fce g ++ r_98830275 g ++ r_99451c04 g ++ r_99d60454 g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_c2d6fdb9 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e55bfb40 g ++ r_eb6cb73e g ++ r_ecddf975 g ++ r_f45dd514 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_27c50e15 g ++ r_35021b28 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_6cab9972 g ++ r_72190919 g ++ r_7fb9d464 g ++ r_82459fab g ++ r_8550257f g ++ r_89bd4922 g ++ r_99a70655 g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_c4309b58 g ++ r_ec6d37f9 g ++ r_eef29417 g }
 
 def families : List Family := [family]
 
