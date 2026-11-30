@@ -154,7 +154,6 @@ not increase the contribution ceiling on the twelve regular payments. -/
 def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Json) : Bool :=
   let wageConv := boolField raw "atPensionWageConversionTaxable" ||
     (raw.getObjValD "atPensionWageConversionTaxable" != Lean.Json.bool false &&
-      intField raw "wages" > 0 &&
       raw.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Lean.Json.bool true)
   let confirmed := wageConv &&
     (!(raw.getObjVal? "atPensionConvertedWages").isOk ||

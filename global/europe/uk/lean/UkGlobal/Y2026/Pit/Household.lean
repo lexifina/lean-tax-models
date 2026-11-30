@@ -34,6 +34,10 @@ structure Adult where
   selfEmployment : Int := 0
   pension : Int := 0
   blind : Bool := false
+  /-- Not UK resident (`resident = false`); see `Person.nonResident`. -/
+  nonResident : Bool := false
+  /-- ITA 2007 s. 56(3)(za) met; see `Person.s56Condition`. -/
+  s56Condition : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
 structure Household where
@@ -60,12 +64,14 @@ def share2 (x : Int) : Int := x / 2
 def persons (h : Household) : List Person :=
   match h.adults with
   | [a] =>
-    [{ age := a.age, blind := a.blind, scottish := h.scottish, employment := a.wages, trading := a.selfEmployment,
+    [{ age := a.age, blind := a.blind, nonResident := a.nonResident, s56Condition := a.s56Condition,
+       scottish := h.scottish, employment := a.wages, trading := a.selfEmployment,
        pension := a.pension, property := h.rentalIncome, interest := h.interest, dividends := h.dividends,
        gains := h.capitalGains, giftAid := h.charitable, rasGross := h.pensionContributions }]
   | [a, b] =>
     let base (x : Adult) (k : Int → Int) : Person :=
-      { age := x.age, blind := x.blind, scottish := h.scottish, employment := x.wages, trading := x.selfEmployment,
+      { age := x.age, blind := x.blind, nonResident := x.nonResident, s56Condition := x.s56Condition,
+        scottish := h.scottish, employment := x.wages, trading := x.selfEmployment,
         pension := x.pension, property := k h.rentalIncome, interest := k h.interest, dividends := k h.dividends,
         gains := k h.capitalGains }
     let pa := base a share1

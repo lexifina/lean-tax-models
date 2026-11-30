@@ -521,10 +521,10 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if pensionSplitYearOk g && (arr (hhJ g) "adults").any (fun a => pensionSplitValid a &&
           num a "atPensionConvertedWages" < num a "employerPensionContribution") then
         ["EStG § 26 Z 7 lit. a: only the separately identified wage-funded payment is assessed; the remaining pension contribution is not classified or assessed"] else []) ++
-      -- EStG § 26 Z 7 lit. a: a declared fund payment with zero wages or explicit opt-out is not added to wages.
+      -- EStG § 26 Z 7 lit. a: an explicit opt-out is not added to wages.
       (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0 &&
           a.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Json.bool true &&
-          (pos (num a "wages") == 0 || a.getObjValD "atPensionWageConversionTaxable" == Json.bool false)) then
+          a.getObjValD "atPensionWageConversionTaxable" == Json.bool false) then
         ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionAdditionalDomesticFundConfirmed" &&
           !(additionalPensionEligible args g a)) then
@@ -652,7 +652,6 @@ def atRules (hbgl : Int) : List Rule := [
       if !(a.getObjVal? "atPensionConvertedWages").isOk &&
           (flag a "atPensionWageConversionTaxable" ||
             (a.getObjValD "atPensionWageConversionTaxable" != Json.bool false &&
-              pos (num a "wages") > 0 &&
               a.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Json.bool true))
       then pos (num a "employerPensionContribution") else 0,
     acts := [.add "wages" .income] },

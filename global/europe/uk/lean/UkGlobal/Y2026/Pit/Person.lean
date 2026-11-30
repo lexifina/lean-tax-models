@@ -31,6 +31,10 @@ namespace UkTax26
 structure Person where
   /-- Age on 6 April 2025 (the start of the tax year). -/
   age : Nat := 40
+  /-- Not UK resident for the tax year (input `adults[].resident = false`; absent = resident). -/
+  nonResident : Bool := false
+  /-- ITA 2007 s. 56(3) condition met (only (za) is read: a national of the United Kingdom or of an EEA state). -/
+  s56Condition : Bool := false
   blind : Bool := false
   /-- A Scottish taxpayer (ITA 2007 s. 11A; residence-based, Scotland Act 1998 s. 80D). -/
   scottish : Bool := false
@@ -262,7 +266,7 @@ def allocate (p : Params) (r : Reading) (l : Limits) (sc : Option ScotLimits) (N
   (b.1, b.2, t)
 
 /-- Steps 1 to 7 for one individual, with capital gains tax and National Insurance. -/
-def personCalc (p : Params) (r : Reading) (x : Person) (e : Elections) : PersonResult :=
+def personCalc0 (p : Params) (r : Reading) (x : Person) (e : Elections) : PersonResult :=
   let N := pos x.nonSavings
   let S := pos x.savings
   let D := pos x.divs
@@ -273,10 +277,14 @@ def personCalc (p : Params) (r : Reading) (x : Person) (e : Elections) : PersonR
   let netIncome := tot - claimRelieved
   let grossGift := 125 * pos x.giftAid
   let ani := netIncome - grossGift - rasRelieved
-  let paFull := personalAllowance p ani
+  -- ITA 2007 s. 56(2) (text in force 2026-27): the allowances of Chapter 2 only if the individual "(a) is UK
+  -- resident for the tax year, or (b) meets the condition in subsection (3)" ((za): "a national of the United
+  -- Kingdom or a national of an EEA state").
+  let paOk := !x.nonResident || x.s56Condition
+  let paFull := if paOk then personalAllowance p ani else 0
   let maAmt := e.maAmount.getD p.maTransferable
   let pa := if e.maGive then pos (paFull - maAmt) else paFull
-  let bpa := (if x.blind then p.blindAllowance else 0) + pos e.bpaReceived
+  let bpa := if paOk then (if x.blind then p.blindAllowance else 0) + pos e.bpaReceived else 0
   -- `--pe`: relief-at-source contributions deducted like an allowance (no relief at source, no band extension)
   let rasDed := if r.peRasDeduction then rasRelieved else 0
   let ded := claimRelieved + min (gbp (pa + bpa) + rasDed) netIncome
@@ -348,5 +356,17 @@ def personCalc (p : Params) (r : Reading) (x : Person) (e : Elections) : PersonR
   { totalIncome := tot, netIncome, claimRelieved, rasRelieved, grossGift, ani, pa, bpa, deducted := ded,
     rasExtends, limits := l, scot := sc, maRates, c1, c2, t, ch, tax5, maReduction, mcaUsed, tax6, giftAidTax,
     giftAidCharge, liability, rasRelief, cgtTaxable, cgt, class1, class4 }
+
+/-- ITA 2007 s. 811 (text in force 2026-27): a non-UK resident's "liability to income tax for a tax year is limited
+to the sum of amounts A and B". B (s. 811(5)): the liability "if the following were left out of account": the
+disregarded income (s. 813(1)(a), s. 825: dividends from UK resident companies and interest) and the personal
+allowance obtained under s. 56(3). A (s. 811(4)): tax deducted from that income, nil here (UK dividends carry no
+deduction; interest from banks is paid gross). Capital gains tax and National Insurance are not touched. -/
+def personCalc (p : Params) (r : Reading) (x : Person) (e : Elections) : PersonResult :=
+  let r0 := personCalc0 p r x e
+  if x.nonResident then
+    let rB := personCalc0 p r { x with interest := 0, dividends := 0, s56Condition := false } {}
+    if rB.liability < r0.liability then { r0 with liability := rB.liability } else r0
+  else r0
 
 end UkTax26
