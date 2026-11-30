@@ -57,9 +57,10 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false)
     (compareAllowance : Bool := false) : HhResult :=
   let ps := persons c
   let y := c.year
-  let rentHealth := ((BgRentHealth.rentAssessment? c).map Prod.snd).getD 0
+  let rentAssessments := if em || es then [] else BgRentHealth.rentAssessmentsByAdult c
   let rawAdults := arrField c.raw "adults"
   let cs := ps.zipIdx.map fun (person, index) =>
+    let rentHealth := ((rentAssessments[index]?.bind id).map Prod.snd).getD 0
     let floor := BgLossActivity.minimum y (rawAdults[index]?.getD .null) person.selfEmployment person.wages em es
     calcPerson person (seExpenseOf c) y es em rentHealth floor
   let r := if em then childReliefJ y (reliefChildren c) else childRelief (reliefChildren c)

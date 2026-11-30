@@ -145,10 +145,13 @@ def withSelfPaidHealth (c : Canon) (out : Json) : Json :=
       |>.setObjVal! "selfPaidHealthContributions" (.num ⟨due, 2⟩)
     let unsupported := (arrField out "unsupported").filter (· != .str
       "health contributions of residents with no insured activity (ZZO art. 40(1) item 4?)")
-    let unsupported := if (arrField c.raw "adults").any (fun adult => (selfPaidMonths? adult).isNone) then
+    let assessments := rentAssessmentsByAdult c
+    let unassessed := (arrField c.raw "adults").toList.zipIdx.any fun (adult, index) =>
+      (assessments[index]?.bind id).isNone && (selfPaidMonths? adult).isNone
+    let unsupported := if unassessed then
       unsupported.push (.str "ZZO art. 40(5): residual health contributions not assessed for adults without established liable months or an applicable coverage history") else unsupported
     let unsupported := if (rentAssessment? c).isSome then unsupported.push (.str
-      "ZZO art. 40(5),(7): ordinary rent reconciled for the sole full-year declarant; assumes minimum advances")
+      "ZZO art. 40(5),(7): rent reconciled assuming even monthly accrual and minimum monthly advances")
       else if due > 0 then unsupported.push (.str
       "ZZO art. 40(5): minimum monthly instalments; higher elected bases and annual reconciliation not modelled") else unsupported
     (out.setObjVal! "detail" detail).setObjVal! "unsupported" (.arr unsupported)
