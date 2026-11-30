@@ -55,6 +55,13 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
   let n := ads.length
   let persons := ((List.range n).zip ads).map fun (k, a) =>
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
+      netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
+        | .ok (.num _) => some (getI a "netSmallBusinessIncome")
+        | _ =>
+          if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 || getI j "year" 2025 = 2027 then
+            let se := getI a "selfEmployment"
+            if se > 0 && se < 5000000 then some se else none
+          else none,
       pension := getI a "pension",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",

@@ -30,7 +30,7 @@ def evidence : String :=
 /-- The 2025 PIT model with the 2025-26 line, and its stacked family (capital gains on the 2025-26 PIT). -/
 def model0_26 : GlobalModel := { AuGlobal.model0 with pit := fun args c => pitLine26 args c.raw }
 def stacked26 : List Family :=
-  (model0_26.withStack AuGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")
+  (AuGlobal.Stack.withStackFrozen model0_26 AuGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")
 #guard stacked26.length == 1
 
 def j1 : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (100000 : Nat))]])]

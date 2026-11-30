@@ -37,7 +37,7 @@ The Tax Reform No. 1 Acts' CGT changes (Div 119, indexation) apply from the inco
 Sch 1 items 82-83): income year 2026-27 keeps the 50 % discount rules. -/
 def model0_27 : GlobalModel := { AuGlobal.model0 with pit := fun args c => pitLine27 args c.raw }
 def stacked27 : List Family :=
-  (model0_27.withStack AuGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")
+  (AuGlobal.Stack.withStackFrozen model0_27 AuGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")
 #guard stacked27.length == 1
 
 end AuGlobal.Y2027

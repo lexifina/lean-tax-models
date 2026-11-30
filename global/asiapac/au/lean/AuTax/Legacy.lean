@@ -107,8 +107,14 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       includedLivingAwayAllowance := if (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
           getB a "taxResident" true && getB a "lafhaIncludedInWages" then
         min (pos (getI a "wages")) (pos (getI a "lafhaAllowance")) else 0,
-      pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
-      seniorRebateEntitled := getB a "seniorRebateEntitled",
+      pension := getI a "pension",
+      -- ITAA 1997 s. 301-10: taxed-element super pension at age >= 60 is NANE; default true for 2025/2026 (explicit false opts out).
+      taxedAccountBasedPension := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        getB a "taxedAccountBasedPension" true else getB a "taxedAccountBasedPension",
+      -- MLA 1986 ss. 3(1)(a), 7(1); ITAA 1936 s. 160AAAA(1)-(3); SSA 1991 s. 23(5A)-(5D): default true for resident age >= 67 in 2025/2026 (explicit false opts out).
+      seniorRebateEntitled := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        getB a "seniorRebateEntitled" ((getI a "age" 40).toNat ≥ 67 && getB a "taxResident" true)
+        else getB a "seniorRebateEntitled",
       -- ITAA1936s102AC/ITRA1986s13: qualified resident prescribedperson, bothkeys.
       prescribedMinor := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
         getB a "taxResident" true && getB a "prescribedMinor",
@@ -127,9 +133,14 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       -- ITAA1997s207-75(2): qualified attributable Australian permanent-establishment distribution.
       frankingAustralianPermanentEstablishment := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
         getB a "frankingAustralianPermanentEstablishment",
+      -- ITAA 1997 Subdiv 328-F, ss. 328-355, 328-357 (< $5M), 328-360 (16%, cap $1,000), 328-365: default from selfEmployment (< $5M) for 2025/2026 (explicit 0 opts out).
       netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
         | .ok (.num _) => some (getI a "netSmallBusinessIncome")
-        | _ => none,
+        | _ =>
+          if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+            let se := getI a "selfEmployment"
+            if se > 0 && se < 5000000 then some se else none
+          else none,
       adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
       exemptForeignIncome := share (getI j "exemptForeignIncome") n k + getI a "exemptForeignIncome",
       targetForeignIncome := share (getI j "targetForeignIncome") n k + getI a "targetForeignIncome",

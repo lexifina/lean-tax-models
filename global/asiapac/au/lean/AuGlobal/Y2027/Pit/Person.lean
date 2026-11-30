@@ -19,6 +19,7 @@ structure Person where
   age : Nat := 40
   wages : Int := 0
   selfEmployment : Int := 0
+  netSmallBusinessIncome : Option Int := none
   pension : Int := 0
   interest : Int := 0
   /-- Cash dividends from Australian listed companies, assumed fully franked at the 30 % corporate rate. -/
@@ -169,5 +170,11 @@ def helpRepaymentC (p : Params) (ri : Int) : Int :=
     else if ri ≤ aud p.helpTop then aud p.helpMidBase + pct (ri - aud p.helpMid) p.helpR2
     else pct ri p.helpTopRate
   else pct ri (helpBandRate p.helpBands (wholeDollars ri))
+
+/-- ITAA 1997 Subdiv 328-F, s. 328-360: 16% small business income tax offset, capped at $1,000 (in force 2026-07-01). -/
+def smallBusinessOffsetC (x : Person) (ti bt : Int) : Int :=
+  if x.age < 18 || ti ≤ 0 then 0 else
+  let net := min ti (aud (pos (x.netSmallBusinessIncome.getD 0)))
+  min (aud 1000) ((net * bt * 1600) / (ti * 10000))
 
 end AuTax27

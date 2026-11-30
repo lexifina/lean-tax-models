@@ -318,7 +318,7 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
 
 /-- ITAA1997s.82-10 and MLA1986ss.6-8B: ordinary annual cash assessment used for ETP rate ceilings and levy differences. -/
 def auEtpAssessment (m : GlobalModel) (args : List String) (g : CanonGlobal) : AuTax.Result :=
-  let c := m.route g
+  let c := AuGlobal.Stack.freezeSbitoCanon (m.route g)
   let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length g)
   AuTax.compute (_root_.parseHousehold c.raw
     (args.contains "--es" || args.contains "--oecd")
@@ -527,7 +527,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
     let pForTax :=
       if r.key == "terminationPayment" && r.who == .adult &&
           (st.g.household.year == 2025 || st.g.household.year == 2026) then
-        let c := m.route st.g
+        let c := AuGlobal.Stack.freezeSbitoCanon (m.route st.g)
         let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length st.g)
         let line := m.pit args c
         let person := (arr (line.getObjValD "detail") "persons").getD i Json.null
