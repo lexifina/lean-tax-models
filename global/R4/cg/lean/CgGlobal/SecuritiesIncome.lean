@@ -1,11 +1,20 @@
 import CgGlobal.Y2026.Model
 
 /-!
-CG resident-person securities income, 2026 only. Law42-2025, art47, CGI103,
-105C,107,108,109(g),110: 「Le taux ... est fixé à15%」; base is
-「la différence entre le prix de cession et le prix d'acquisition」.
-Original PDF, hash, year and scope: cover/SG1/CG_GAIN_EVIDENCE.json.
-Prior losses run through31December of the third year following disposal.
+CG resident-person securities and capital income (IRCM), 2026 only.
+Loi n° 42-2025 du 31 décembre 2025 (LF 2026), art. 47, JO éd. spéciale n° 3-2026
+du 5 janvier 2026, pp. 59–61 (URL: https://www.finances.gouv.cg/sites/default/files/documents/congo-jo-2026-3-3.pdf;
+copy:, SHA256 73c97ffedfd8381a8b1bae1efe708a002d363b7455eadbd25bec2b014179347d):
+- CGI art. 103: « Sont soumis à l'impôt sur le revenu des capitaux mobiliers ... a) les revenus des valeurs mobilières ; ... c) les revenus des créances, dépôts, cautionnements et comptes courants ; d) les plus-values de cessions de valeurs mobilières ... perçus par des personnes physiques résident au Congo, quelle que soit leur provenance ».
+- CGI art. 104(a): « les revenus distribués par les personnes morales soumises à l'impôt sur les sociétés ».
+- CGI art. 105 B(b): « les dépôts de sommes d'argent à vue ou à échéance fixe, quel que soit le dépositaire et quelle que soit l'affectation du dépôt ».
+- CGI art. 105 C: securities disposal gains (« la différence entre le prix de cession et le prix d'acquisition »).
+- CGI art. 106: no exemption outside merger/partial-asset-transfer free share allocations.
+- CGI art. 109(a), (e), (g): gross dividends, gross interest, net disposal gain.
+- CGI art. 110: « Le taux de l'impôt sur le revenu des capitaux mobiliers est fixé à 15%. Ce taux est fixé à 35% pour les revenus occultes. »
+- CGI art. 110 A(a): final withholding (« retenue libératoire ») for individuals; no offset of rental deficits or business losses.
+Original disposal evidence: cover/SG1/CG_GAIN_EVIDENCE.json.
+Prior disposal losses run through 31 December of the third year following disposal.
 -/
 namespace CgGlobal.SecuritiesIncome
 open TaxKernel TaxKernel.Global Lean
@@ -32,16 +41,35 @@ def carried (g : CanonGlobal) (person : Nat) : Int :=
 def base (g : CanonGlobal) (person : Nat) : Int :=
   pos (((g.disposals.filter fun d => security d && d.person == person).foldl
     (fun s d => s + d.proceeds - d.cost) 0) - carried g person)
+
+def ircmRate (g : CanonGlobal) : Int :=
+  if boolField g.household.raw "undisclosed" false then 35 else 15
+
+def dividendCharges (g : CanonGlobal) : List Charge :=
+  if g.household.dividends <= 0 || boolField g.household.raw "cgIrcmExempt" false then [] else
+  let r := ircmRate g
+  [charge .pit s!"IRCM (revenus des valeurs mobilières, {r}%)" (pos g.household.dividends) id
+    (fun b => divR .halfUp (r * b) 100) (event := "household dividends")
+    (statute := "Loi 42-2025 art. 47; CGI arts. 103(a), 104(a), 106, 107, 109(a), 110, 110 A(a) (2026): resident individual gross dividends, separate final 15% IRCM without rental-deficit or business-loss offset")]
+
+def interestCharges (g : CanonGlobal) : List Charge :=
+  if g.household.interest <= 0 || boolField g.household.raw "cgIrcmExempt" false then [] else
+  let r := ircmRate g
+  [charge .pit s!"IRCM (revenus des créances, dépôts et cautionnements, {r}%)" (pos g.household.interest) id
+    (fun b => divR .halfUp (r * b) 100) (event := "household interest")
+    (statute := "Loi 42-2025 art. 47; CGI arts. 103(c), 105 B(b), 106, 107, 109(e), 110, 110 A(a) (2026): resident individual gross deposit/claim interest, separate final 15% IRCM")]
+
 def family : Family :=
-  { name := "1100 IRCM: resident individual securities income (2026)"
+  { name := "1100 IRCM: resident individual securities and capital income (2026)"
     covers := [.pit]
     run := fun _ g _ =>
       if g.entity != .household || !resident g then [] else
-      ((arrField g.household.raw "adults").toList.zipIdx).filterMap fun (_,i) =>
+      let disposals := ((arrField g.household.raw "adults").toList.zipIdx).filterMap fun (_,i) =>
         if incomplete g i || !(g.disposals.any fun d => security d && d.person == i) then none else
         some (charge .pit "IRCM (cessions de valeurs mobilières, 15%)" (base g i) id
           (fun b => divR .down (15*b) 100) (event := s!"securities person {i+1}")
-          (statute := "Loi42-2025 art47; CGI103,105C,107-110A (2026): resident declared domestic sale; actual prices; eligible supplied prior losses; no separate incidental-cost deduction")) }
+          (statute := "Loi42-2025 art47; CGI103,105C,107-110A (2026): resident declared domestic sale; actual prices; eligible supplied prior losses; no separate incidental-cost deduction"))
+      disposals ++ dividendCharges g ++ interestCharges g }
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.disposals.any security) then [] else
   (if !resident g then ["IRCM securities: nonresident issuer registration and related ownership during the preceding365days are not computed."] else []) ++

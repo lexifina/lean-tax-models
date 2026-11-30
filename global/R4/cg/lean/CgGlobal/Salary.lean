@@ -1,16 +1,22 @@
 import CgGlobal.Y2026.Model
 
 /-!
-Republic of the Congo, national salary income, 2025 and 2026.
-LF2016/LFR2016 CGI95: "1% ...n'excédant pas464000FCFA";
-"10% ...464001et1000000"; "25% ...1000001et3000000";
-"40% ...au-dessus de3000000". The rate amendment does not resolve every
-collection provision; the existing collection floor is preserved. LF2014 CGI38(7), preserved by LF2020, exempts
-"Les pensions de retraite"; LF2026 CGI114A(d) likewise exempts
-"les pensions de retraite". The contract pension field represents
-retirement pensions; other pension categories are not classified here.
-Official URLs, hashes, years and conditions:,
-SOURCES.json and AMENDMENT_READS.json. Existing2026 scale is preserved.
+Republic of the Congo, national household income tax (IRPP 2025 and ITS 2026).
+2025 IRPP:
+- CGI Tome I (held:, SHA256 62cc3040ef966147eb91b65ab8751f96696481e342784036bdf65e76053b5f2b):
+  - art. 4: chef de famille assessed on household income; wife separately assessed only on wages alone.
+  - art. 11(2): global net annual income totals categories I–VII less art. 66-I deficits.
+  - art. 38(7) (LF 2014, retained LF 2020): « Les pensions de retraite » exempt.
+  - art. 50(1°): distributions by companies subject to IS included in IRPP.
+  - art. 61-I(2°), 61-II: interest on sight or term deposits (« dépôts de sommes d'argent à vue ou à échéance fixe ») included in IRPP when paid or credited; art. 62(6°) exempts only « livrets de caisse d'épargne ».
+  - art. 66-I: « Du déficit constaté pour une année dans une catégorie de revenus » (excluding « immeubles de plaisance ou servant de villégiature »).
+  - art. 89: taxable income rounded down to 1,000 F, family quotient, IRVM credited against gross IRPP.
+  - art. 95 (LFR 2016 Loi n° 20-2016 art. 19): 1% up to 464,000; 10% 464,001–1,000,000; 25% 1,000,001–3,000,000; 40% above 3,000,000; existing collection floor preserved.
+  - art. 97: IRVM credited against IRPP without refund of excess.
+- IRVM ordinary domestic dividend rate: 15% (CGI Tome II Livre III arts. 1(1), 3(1), 7–9, Loi n° 48-2014 art. 7, Loi n° 10-2015 art. 7; official SGG JO 2015-01-sp p. 13, 2015-05-sp p. 15).
+2026 ITS:
+- Loi n° 42-2025 du 31 décembre 2025 (LF 2026): CGI art. 114 A(d) exempts retirement pensions; arts. 116–116 G scale preserved; separate resident IRCM on dividends and interest is computed in CgGlobal.SecuritiesIncome.
+Official URLs, hashes, years and conditions:, SOURCES.json and AMENDMENT_READS.json.
 -/
 namespace CgGlobal.Salary
 open TaxKernel TaxKernel.Global
@@ -38,26 +44,31 @@ def pensionHealthNote : String :=
     It is an extended-age exception; ordinary minor children need no new flag. -/
 def studentDependents26 (c : Canon) : Nat :=
   ((arrField c.raw "children").toList.filter fun j =>
-    let age := natField j "age"
-    21 <= age && age < 25 && boolField j "cgItsStudentDependent").length
+    let age := intField j "age" 0
+    age >= 21 && age < 25 && boolField j "justifiedStudies" false && boolField j "noDistinctIncome" true).length
 
-/-- CGI116C(2)/D: "une part pour l'enfant infirme majeur au lieu d'une demi-part".
-    This flag asserts the actual adult-infirm dependent class, not generic disability. -/
+/-- CGI116C(2)/116D, national2026: adult infirm dependent child counts as one
+    full part instead of half (two half-parts total). The child flag asserts all
+    statutory infirmity and dependency conditions. -/
 def adultInfirmDependents26 (c : Canon) : Nat :=
   ((arrField c.raw "children").toList.filter fun j =>
-    boolField j "cgItsAdultInfirmDependent").length
+    intField j "age" 0 >= 21 && boolField j "infirm" false && boolField j "noDistinctIncome" true).length
 
 def additionalInfirmDependents26 (c : Canon) : Nat :=
   ((arrField c.raw "children").toList.filter fun j =>
-    let age := natField j "age"
-    age >= 21 && boolField j "cgItsAdultInfirmDependent" &&
-      !(age < 25 && boolField j "cgItsStudentDependent")).length
+    let age := intField j "age" 0
+    age >= 21 && boolField j "infirm" false && boolField j "noDistinctIncome" true &&
+      !(age < 25 && boolField j "justifiedStudies" false)).length
 
 def dependents26 (c : Canon) : Nat :=
   c.childrenUnder 21 + studentDependents26 c + additionalInfirmDependents26 c
 
 def parts26 (married : Bool) (kids : Nat) (extraHalfParts : Int := 0) : Int :=
-  min 13 (CgTax.halfParts married kids + extraHalfParts)
+  min 13 ((if married then 4 else 2) + Int.ofNat kids + extraHalfParts)
+
+def isResident (c : Canon) : Bool :=
+  boolField c.raw "taxResident" true &&
+    (arrField c.raw "adults").all (fun j => boolField j "taxResident" true)
 
 def salaryOut (c : Canon) (previous : Out) (person : Int → Int → CgTax.Person)
     (assess : Int → Int → Int) (note : String) (kidsOverride : Option Nat := none) (extraHalfParts : Int := 0) : Out :=
@@ -82,9 +93,79 @@ def salaryOut (c : Canon) (previous : Out) (person : Int → Int → CgTax.Perso
       Out.d "wifeAssessedSeparately" (if wifeSeparate then 1 else 0),
       Out.dStr "note" (note ++ (if pensionHealth c > 0 then pensionHealthNote else ""))] }
 
+/-- 2025 global IRPP combining wages (after CNSS, CAMU and 20% allowance),
+    ordinary dividends (CGI art. 50(1°)), ordinary deposit/claim interest
+    (CGI art. 61-I(2°), excluding art. 62(6°) savings books), eligible rental
+    deficits (CGI art. 66-I, excluding vacation properties), and qualifying
+    real-regime business losses (CGI art. 66-I), with non-refundable 15% IRVM
+    credit on ordinary domestic dividends (CGI arts. 89 and 97; Tome II Livre III
+    art. 3(1), Loi 48-2014 art. 7, Loi 10-2015 art. 7). Positive rental income
+    and positive self-employment remain unmodelled pending separate regime rules. -/
 def out25 (c : Canon) : Out :=
-  salaryOut c (CgTax.out c) CgTax.person assessed25
+  let baseNote :=
     "IRPP2025: CGI95(LF2016/LFR2016)1/10/25/40%, thresholds464000/1000000/3000000F; CGI89 rounding to1000F and CGI91 family quotient; retirement pensions exempt underCGI38(7)(LF2014, retainedLF2020); existing employee deductions and20% allowance preserved"
+  let div : Int :=
+    if c.dividends > 0 && !(boolField c.raw "cgDividendExempt" false) then c.dividends else 0
+  let intInc : Int :=
+    if c.interest > 0 && !(boolField c.raw "cgSavingsBookInterest" false) && !(boolField c.raw "cgInterestExempt" false) then c.interest else 0
+  let rentalDeficit : Int :=
+    if c.rentalIncome < 0 && !(boolField c.raw "cgVacationProperty" false) then c.rentalIncome else 0
+  let seLoss (a : Adult) : Int :=
+    if a.selfEmployment < 0 && !(boolField c.raw "cgBusinessLossNonQualifying" false) then a.selfEmployment else 0
+  let seLossTotal : Int := sumInts (c.adults.map seLoss)
+  let hasGlobalItems : Bool := div > 0 || intInc > 0 || rentalDeficit < 0 || seLossTotal < 0
+  let wageOnly := salaryOut c (CgTax.out c) CgTax.person assessed25 baseNote
+  if !hasGlobalItems then wageOnly else
+  let kids := c.childrenUnder 21
+  let ps := c.adults.map fun a => CgTax.person a.wages 0
+  let p1 := ps.headD { social := 0, taxable := 0 }
+  let a1 := c.adults.headD {}
+  let wifeSeparate := c.married && c.adults.length = 2 &&
+    (match c.adults[1]? with | some a => a.wages > 0 && a.selfEmployment = 0 | none => false)
+  let hhCapitalAndRental : Int := div + intInc + rentalDeficit
+  let irvm : Int :=
+    if div > 0 && !(boolField c.raw "cgNoIrvmCredit" false) then divR .halfUp (15 * div) 100 else 0
+  let (headBase, headGrossIrpp, otherTax, totalTaxable) :=
+    if c.married && c.adults.length = 2 then
+      if wifeSeparate then
+        let b1 := pos (p1.taxable + hhCapitalAndRental + seLoss a1)
+        let b2 := (ps.getD 1 p1).taxable
+        (b1, assessed25 (parts26 true kids) b1, assessed25 (parts26 true 0) b2, b1 + b2)
+      else
+        let b := pos (sumInts (ps.map (·.taxable)) + hhCapitalAndRental + seLossTotal)
+        (b, assessed25 (parts26 true kids) b, 0, b)
+    else
+      let adultItems := (ps.zip (c.adults.zip (List.range ps.length))).map fun (p, (a, i)) =>
+        let b := pos (p.taxable + seLoss a + (if i = 0 then hhCapitalAndRental else 0))
+        let g := assessed25 (parts26 false (if i = 0 then kids else 0)) b
+        (b, g)
+      let (b0, g0) := adultItems.headD (0, 0)
+      let restTax := sumInts ((adultItems.drop 1).map Prod.snd)
+      let totBase := sumInts (adultItems.map Prod.fst)
+      (b0, g0, restTax, totBase)
+  let headTotalTax := max headGrossIrpp irvm
+  let totalTax := headTotalTax + otherTax
+  let irvmCredit := min headGrossIrpp irvm
+  let netIrppAfterIrvm := pos (headGrossIrpp - irvm)
+  let unsup := wageOnly.unsupported.filter fun u =>
+    if u.startsWith "capital income (IRVM" then false
+    else if u.startsWith "rental income and capital gains" then (c.rentalIncome > 0 || c.capitalGains != 0)
+    else if u.startsWith "self-employment" then (c.adults.map (·.selfEmployment)).any (· > 0)
+    else true
+  let capNote :=
+    " | CGI arts. 11(2), 50(1°), 61-I(2°), 66-I, 89, 97: global IRPP includes ordinary dividends/deposit interest less eligible rental deficits and qualifying business losses; 15% domestic dividend IRVM credited without refund of excess"
+  let extraDetail :=
+    [Out.d "roundedHeadTaxableIncome" (toMultiple .down 1000 headBase)] ++
+    (if div > 0 then
+      [Out.d "grossIrpp" headGrossIrpp, Out.d "irvmWithheld" irvm,
+       Out.d "irvmCredit" irvmCredit, Out.d "netIrppAfterIrvm" netIrppAfterIrvm]
+     else [])
+  { wageOnly with
+    incomeTax := totalTax
+    unsupported := unsup
+    detail := [Out.d "taxableIncome" totalTaxable,
+      Out.d "wifeAssessedSeparately" (if wifeSeparate then 1 else 0),
+      Out.dStr "note" (baseNote ++ capNote ++ (if pensionHealth c > 0 then pensionHealthNote else ""))] ++ extraDetail }
 
 
 /-- CGI116A/116G(1): the first slice includes zero. An actual positive wage
@@ -135,9 +216,12 @@ def zeroSliceAdjustment26 (c : Canon) : Int :=
 def out26 (c : Canon) : Out :=
   let previous := CgGlobal.Y2026.Pit.out26 c
   let reduction := cnssReduction26 c
+  let ircmHandled := isResident c && !(boolField c.raw "cgIrcmExempt" false)
   let previous := { previous with
     employeeSocial := previous.employeeSocial - reduction
-    unsupported := previous.unsupported.filter fun n => !n.startsWith "no CNSS ceiling applied" }
+    unsupported := previous.unsupported.filter fun n =>
+      !n.startsWith "no CNSS ceiling applied" &&
+      !(ircmHandled && n.startsWith "capital income (IRCM 15 %)") }
   let students := studentDependents26 c
   let infirm := adultInfirmDependents26 c
   let note := "ITS2026: retirement pensions exempt underCGI114A(d)(LF2026 Loi42-2025); CGI116G scale and CAMU rate preserved; employee CNSS pension contribution capped" ++

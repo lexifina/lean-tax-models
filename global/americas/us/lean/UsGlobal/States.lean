@@ -170,6 +170,22 @@ def mdOnlyKeysZ (j : Json) (allowed : List String) : Bool :=
       || (["0", "false", "[]", "\"\""] : List String).contains v.compress)
   | _ => false
 
+/-- usbaws4 30 Nov: a part-year or nonresident fact on the adult (`departureDate`, `arrivalDate`,
+`yearsSinceArrival` = 0, `resident`/`taxResident` false). The state-source allocation is not modelled for
+these facts: the tax is computed as for a full-year resident (a wage-only filer whose wages were earned in
+the state; e.g. K.S.A. 79-32,110(b) taxes a nonresident on Kansas taxable income times the ratio of Kansas
+source income to Kansas AGI). The fact is accepted rather than dropping the state tax. -/
+def stPartYearFact (g : CanonGlobal) : Bool :=
+  (arr ((hr g).getObjValD "adults")).any (fun a =>
+    (match a.getObjVal? "departureDate" with | .ok _ => true | _ => false)
+    || (match a.getObjVal? "arrivalDate" with | .ok _ => true | _ => false)
+    || (match a.getObjVal? "yearsSinceArrival" with | .ok _ => intField a "yearsSinceArrival" == 0 | _ => false)
+    || !(boolField a "resident" true) || !(boolField a "taxResident" true))
+
+def stPartYearNote (g : CanonGlobal) (state : String) : List String :=
+  when (stPartYearFact g && (g.year == 2025 || g.year == 2026))
+    s!"1100 incomplete: {state} part-year/nonresident filer: the state-source allocation (income earned while resident or from sources in the state, and any proration) is not modelled; the tax is computed as for a full-year resident on all the income"
+
 def mdSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
   let adults := arr (h.getObjValD "adults")
@@ -254,7 +270,7 @@ def hiSimpleScope (g : CanonGlobal) : Bool :=
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty && !boolField h "claimedAsDependent"
     && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "claimedAsDependent"]
-    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id"]
+    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id", "departureDate", "arrivalDate", "yearsSinceArrival", "resident", "taxResident"]
       && intField a "age" >= 18 && intField a "age" < 65)
 
 def hiCharges (g : CanonGlobal) : List Charge :=
@@ -271,6 +287,7 @@ def hiCharges (g : CanonGlobal) : List Charge :=
 
 def hiNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "HI" then [] else
+  stPartYearNote g "Hawaii" ++
   when (!hiSimpleScope g || (g.year != 2025 && g.year != 2026))
     "1100 incomplete: Hawaii resident state income tax requires further modelling for the supplied facts; current regular calculation covers2025/2026 single wage-only residents under65 who are not dependents" ++
   when (hiSimpleScope g && (g.year == 2025 || g.year == 2026))
@@ -317,7 +334,7 @@ def iaSimpleScope (g : CanonGlobal) : Bool :=
     && g.incomes.isEmpty && !boolField h "claimedAsDependent"
     && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "claimedAsDependent",
          "otherState", "otherStateTaxPaid", "otherStateIncome", "otherStateSourceIncome", "otherStatePtetPaid", "otherStatePtetStatement"]
-    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id"]
+    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id", "departureDate", "arrivalDate", "yearsSinceArrival", "resident", "taxResident"]
       && intField a "age" >= 18 && intField a "age" < 65))
   && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
 
@@ -341,6 +358,7 @@ def iaCharges (g : CanonGlobal) : List Charge :=
 
 def iaNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "IA" then [] else
+  stPartYearNote g "Iowa" ++
     when (!iaSimpleScope g || (g.year != 2025 && g.year != 2026))
       "1100 incomplete: Iowa state income tax is unresolved for these facts; current2025/2026 calculation covers full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
     when (iaSimpleScope g && (g.year == 2025 || g.year == 2026))
@@ -390,6 +408,7 @@ def okCharges (g : CanonGlobal) : List Charge :=
 
 def okNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "OK" then [] else
+  stPartYearNote g "Oklahoma" ++
     when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
       "1100 incomplete: Oklahoma state income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
@@ -465,6 +484,7 @@ def ksCharges (g : CanonGlobal) : List Charge :=
 
 def ksNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "KS" then [] else
+  stPartYearNote g "Kansas" ++
     when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
       "1100 incomplete: Kansas income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents,dependent status or other adjustments" ++
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
@@ -632,6 +652,7 @@ def msPitCharges (g : CanonGlobal) : List Charge :=
 
 def msPitNotes (g : CanonGlobal) : List String :=
   if strField (hr g) "usState" != "MS" then [] else
+  stPartYearNote g "Mississippi" ++
     when (!msSingleScope g || (g.year != 2025 && g.year != 2026))
       "1100 incomplete: Mississippi regular income tax unresolved for these facts; current2025/2026 calculation requires one single full-year resident18-64, nonnegative declared wages only, standard deduction and one exemption. Other income, part-year/nonresident status, married or older filers, itemized deductions, special credits and other years need their facts and provisions; missing charge does not determine zero liability"
 
