@@ -1,6 +1,7 @@
 import TnGlobal.Model
 import TnGlobal.Y2026.Wealth
 import TnGlobal.Y2026.Social
+import TnGlobal.Y2026.Forfait
 
 /-!
 # Tunisia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -45,9 +46,10 @@ def plan : YearPlan :=
     pit := .same "LF 2026 (Loi 2025-17, JORT 148) does not amend Code IRPP/IS art. 44 (barème of LF 2025), art. 26 I, art. 28 II, art. 40, or art. 52; art. 56 keeps the 25 % pension deduction for 2026 (30 % from 2027); art. 87(2) & DGI NC 1/2026 extend the 0.5 % individual CSS (5,000 TND wage/pension exemption) through 2026; employee CNSS 9.18 % + 0.5 % fee (Loi 2024-48 arts. 17(2), 84(1)) untouched by LF 2026",
     families := familyYear,
     absent := [],
+    extra := [Forfait.family],
     notes := ["Tunisia 2026: kernel 2.10.0 dated model; family statuses in TnGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => TnGlobal.Y2026.wealthUnsupported26 g ++ TnGlobal.Y2026.Social.unsupported26 g ++ TnGlobal.consumptionUnsupported g ++ TnGlobal.corporateUnsupported g ++ TnGlobal.capitalUnsupported g ++ TnGlobal.socialUnsupported g ++ TnGlobal.propertyUnsupported g ++ TnGlobal.transfersUnsupported g ++ TnGlobal.vehiclesUnsupported g }
+    unsupported := fun args g => Forfait.unsupported g ++ TnGlobal.Y2026.wealthUnsupported26 g ++ TnGlobal.Y2026.Social.unsupported26 g ++ TnGlobal.consumptionUnsupported g ++ TnGlobal.corporateUnsupported g ++ TnGlobal.capitalUnsupported g ++ TnGlobal.socialUnsupported g ++ TnGlobal.propertyUnsupported g ++ TnGlobal.transfersUnsupported g ++ TnGlobal.vehiclesUnsupported g }
 
 def model : GlobalModel := TnGlobal.model.forYear plan
 
