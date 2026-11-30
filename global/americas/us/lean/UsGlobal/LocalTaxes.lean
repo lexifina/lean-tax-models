@@ -287,12 +287,54 @@ def orTransitCharges (g : CanonGlobal) : List Charge :=
   [flatCharge .pit "Oregon statewide transit tax" tax (level := .state) (bearer := .entity) (base := base)
     (statute := s!"ORS 320.550 (0.1 % of wages as defined in ORS 316.162; {if res then "resident, wages wherever earned" else "nonresident, wages for services in Oregon"}); State of Oregon; {g.year}")]
 
+/-- NYC hotel room occupancy tax, per-room daily amount, and New York State hotel unit fee (usbaws1, 30 Nov 2026).
+Read on https://www.nyc.gov/site/finance/business/business-hotel-room-occupancy-tax.page (30 Nov 2026), which sets
+out N.Y.C. Admin. Code § 11-2502 (a): "$10 or more, but less than $20 | 50 cents per day per room + the hotel room
+occupancy tax rate"; "$20 or more, but less than $30 | $1.00 per day per room"; "$30 or more, but less than $40 |
+$1.50 per day per room"; "$40 or more | $2.00 per day per room"; and N.Y. Tax Law § 1104: "New York State Hotel Unit
+Fee ($1.50 per unit per day)". Years: 2025 and 2026 (no change published). The percentage part (5.875 %) and the
+sales taxes stay in `hotelCharges` (States.lean). Conditions: hotel in New York City (`hotelCity` = "NYC", modelled);
+`nights` (input, required; without it no per-day amount is computed), `rooms` (default 1), `units` (default 1);
+rent per room per day = `amount` / (nights x rooms) (modelled); permanent resident (180 consecutive days) exempt
+(modelled: `permanentResident` or nights >= 180); exempt occupants (governments, UN, § 501(c)(3)-type bodies) via
+`exemptOccupant` (input flag). Amounts are in cents and rounded half up to whole dollars. -/
+def jarr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
+
+def nycRoomDayCents (rentPerDay : Int) : Int :=
+  if rentPerDay >= 40 then 200 else if rentPerDay >= 30 then 150 else if rentPerDay >= 20 then 100
+  else if rentPerDay >= 10 then 50 else 0
+
+def nycHotelFeeCharges (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  (jarr (g.raw.getObjValD "consumption")).zipIdx.foldr (fun (s, i) acc =>
+    if strField s "hotelCity" != "NYC" || !hasK s "nights" then acc else
+    let n := pos (intField s "nights")
+    let rooms := max 1 (intField s "rooms" 1)
+    let units := max 1 (intField s "units" 1)
+    if n == 0 || n >= 180 || boolField s "permanentResident" || boolField s "exemptOccupant" then acc else
+    let rpd := pos (intField s "amount") / (n * rooms)
+    let city := divR .halfUp (nycRoomDayCents rpd * rooms * n) 100
+    let unit := divR .halfUp (150 * units * n) 100
+    let ev := s!"consumption {i + 1}"
+    (if city > 0 then [flatCharge .salesTax "Hotel room occupancy tax, per-room daily amount (New York City)" city (level := .local)
+        (event := ev) (base := rooms * n) (statute := s!"N.Y.C. Admin. Code § 11-2502 (a) (rent ${rpd} per room per day: {nycRoomDayCents rpd} cents per room per day); City of New York; {g.year}")] else [])
+    ++ [flatCharge .salesTax "Hotel unit fee (New York State, in New York City)" unit (level := .state) (event := ev) (base := units * n)
+        (statute := s!"N.Y. Tax Law § 1104 ($1.50 per unit per day); State of New York, collected in New York City; {g.year}")]
+    ++ acc) []
+
+#guard nycRoomDayCents 100 == 200
+#guard nycRoomDayCents 25 == 100
+
+def hotelFeeF : Family :=
+  { name := "5100 New York City hotel per-room and unit fees", covers := [],
+    run := fun _ g _ => nycHotelFeeCharges g }
+
 def family : Family :=
   { name := "1300 US local income taxes (New York City, Yonkers, Multnomah County, Metro)",
     covers := [.pit, .payroll],
     run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g }
 
-def families : List Family := [family]
+def families : List Family := [family, hotelFeeF]
 
 -- hand figures: single NYC TI 92,000 -> 1,813 + 3.876 % x 42,000 = 3,440
 #guard nycTax "S" 92000 == 3440

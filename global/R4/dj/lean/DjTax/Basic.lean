@@ -1,36 +1,35 @@
 import TaxKernel.World
 
 /-!
-# Djibouti: impôt sur les traitements et salaires (ITS), Code général des impôts art. 15 as rewritten by the finance
-law for 2022, tax year 2025
+# Djibouti: impôt sur les traitements et salaires (ITS) and employee CNSS, tax years 2025 and 2026
 
-Sources: Journal officiel de la République de Djibouti (journalofficiel.dj, "texte-juridique" pages, fetched
-2026-11-20):
-* Loi de finances n° 111/AN/20/8ème L (budget initial 2021) art. 6: "L'article 15 du CGI relatif au barème et aux taux
-  de l'Impôt sur les Traitements et Salaires est modifié comme suit : Il est appliqué aux rémunérations mensuelles
-  imposables, supérieures à 50.000 FD, qui comprennent la valeur des avantages en natures ..., les taux progressifs
-  ci-après : ... 2% ... 12% ... 15% ... 20 % ... 30% ... 35% ... Au-delà 2 000 001 : 40%."
-* Loi de finances n° 142/AN/21/8ème L (budget initial 2022) art. 7: "L'article 15 relatif au barème et aux taux de
-  l'impôt sur les Traitements et Salaires est modifié comme suit : – Pour la fraction de revenu inférieur à 30 000 : 2%
-  – ... comprise entre 30 000 à 50 000 : 12% – ... 50 001 à 150 000 : 15% – ... 150 001 à 300 000 : 22% – ... 300 001
-  à 600 000 : 25% – ... 600 001 à 1000 000 : 30% – ... 1 000 001 à 2 000 000 : 35% – Au-delà de 2 000 001 : 45%."
-  The 2022 text no longer contains the 2021 sentence restricting the barème to monthly pay "supérieures à 50.000 FD"
-  (FINDINGS F2: model default = the literal 2022 article; input `itsThreshold50000: true` applies the 2021 sentence).
-* Finance laws checked for later changes to art. 15: LFR 2022 (169/AN/22), LF 2023 (181/AN/22), LFR 2023 (45/AN/23),
-  LF 2024 (64/AN/23: only art. 287, the payment date), LFR 2024 (129/AN/24), LF 2025 (150/AN/24: arts. 73, 90-G, 284,
-  176-2, 483, 505, 508, 509, 166, 430, 517), LF 2026 (203/AN/25): none touches art. 15.
-The CGI itself (arts. 1-14: taxable remuneration, deductions, exemptions) was not reached: no deduction is modelled;
-CNSS employee contributions: W5 pattern A (2026-11-20): 4 % retraite + 2 % soins = 6 % of all remuneration, reported
-and not deducted (the CGI deductions, arts. 1-14, were not reached). Source: the CNSS page "Déclaration et versement
-des cotisations" (cnss.dj, published 04/12/2016, copy of 2024-07-13; official secondary: the laws
-and decrees fixing the rates were not reached): "Les cotisations sociales représentent 21.7% des rémunérations totales
-versées. Dont : 5.5 % pour le régime des prestations familiales, 8.2 % pour le régime de soins et accident de travail,
-8 % pour le régime de retraite ... Les cotisations du régime de retraite sont à la charge conjointe de l'employeur (4%)
-et du salarié (4%). Pour le régime des soins, les cotisations sont respectivement 5% pour l'employeur et de 2% pour le
-salarié"; "assises sur l'ensemble des rémunérations"; no ceiling. The same page also says the soins contributions are
-"à la charge exclusive de l'employeur" (FINDINGS W5A-1: the specific 5 % / 2 % sentence is followed). The plancher of
-20 000 FD a month for professional employers is not applied. Input `cnssEmployee`, when given, replaces the statutory
-amount as before; `"w5Contrib": false` restores the pre-W5 model.
+Official sources (Journal officiel de la République de Djibouti, journalofficiel.dj):
+* Code général des impôts, Loi n° 42/AN/08/6ème L (JO spécial n° 3 du 22/04/2009; copy
+  SHA-256 `8f4eed1f1c53eb40`):
+  - Art. 1: "Il est établi un impôt sur les traitements, indemnités, émoluments, salaires, pensions et rentes viagères."
+  - Art. 3: "Sont passibles de l'impôt prévu à l'article 1er : 1) toute personne percevant des revenus salariaux en
+    Djibouti ... 2) toute personne percevant des pensions ou rentes viagères."
+  - Art. 5(2): exempts alimony and disability/war pensions; ordinary retirement pensions are taxable under arts. 1 & 3(2).
+  - Art. 6: "Sont déductibles de la rémunération mensuelle imposable, les retenues mensuelles à caractères obligatoires
+    suivantes : - les retenues pour constitution de droits à pensions ; - les retenues de la Caisse Nationale de Sécurité
+    Sociale."
+  - Art. 9: "L'impôt est dû chaque mois par tous les contribuables visés à l'article 3 et percevant une rémunération
+    mensuelle imposable."
+  - Art. 14: "Pour le calcul de l'impôt toute fraction de revenu inférieur à 5.000 FD est négligée."
+* Loi de finances n° 111/AN/20/8ème L (budget initial 2021) art. 6: prior art. 15 wording with 50,000 FD threshold
+  (retained only behind optional input flag `itsThreshold50000: true`).
+* Loi de finances n° 142/AN/21/8ème L (budget initial 2022, JO du 31/12/2021; copy,
+  SHA-256 `a03bd86d1fb81cf2`) art. 7 rewriting CGI art. 15: monthly brackets 0-30,000 (2 %), 30,000-50,000 (12 %),
+  50,001-150,000 (15 %), 150,001-300,000 (22 %), 300,001-600,000 (25 %), 600,001-1,000,000 (30 %), 1,000,001-2,000,000
+  (35 %), above 2,000,001 (45 %). Unchanged through LFR 2025 (Loi 189/AN/25) and LF 2026 (Loi 203/AN/25, JO du
+  31/12/2025; copy).
+* Arrêté n° 2015-605/PR/MTRA art. 1 (JO n° 19 du 15/10/2015; copy, SHA-256
+  `4d961efcb586f1d8`): "Les rémunérations mensuelles entrant en compte pour la détermination de l'assiette des
+  cotisations dues à la Caisse Nationale de Sécurité Sociale, sont déplafonnées en ce qui concerne les régimes de
+  retraites. Elles sont plafonnées à 400.000 FDJ pour les autres régimes." (400,000 FDJ/month = 4,800,000 FDJ/year.)
+* Décret n° 2020-208/PR/MTRA art. 4 (JO n° 15 du 13/08/2020; copy, SHA-256
+  `2697294c5e7c38dc`): Régime Général employee rates = retraite 4 % (uncapped) + assurance maladie obligatoire (soins)
+  2 % (capped at 400,000 FDJ/month = 4,800,000 FDJ/year). Unchanged in 2025 and 2026.
 -/
 
 namespace DjTax
@@ -41,15 +40,25 @@ def sched : Schedule := Schedule.ofList
   [(0, 200), (30000, 1200), (50000, 1500), (150000, 2200), (300000, 2500), (600000, 3000), (1000000, 3500), (2000000, 4500)]
 def threshold2021 : Int := 50000
 
-/-- W5 pattern A: CNSS salarié 4 % retraite + 2 % soins (CNSS page, 2016), all remuneration, no ceiling. -/
+/-- CNSS salarié Régime Général (Arrêté 2015-605 art. 1; Décret 2020-208 art. 4):
+    4 % retraite (uncapped) + 2 % assurance maladie soins (capped at 400,000 FDJ/month = 4,800,000 FDJ/year). -/
 def cnssRetraiteBp : Int := 400
 def cnssSoinsBp : Int := 200
-def cnssWorker (w : Int) : Int := divR .down (pos w * (cnssRetraiteBp + cnssSoinsBp)) 10000
-/- The page's 21,7 % = 5,5 + 8,2 + 8; retraite 8 = 4 + 4. -/
+def cnssCapMonth : Int := 400000
+def cnssCapYear : Int := 12 * cnssCapMonth
+def cnssWorker (w : Int) : Int :=
+  let pw := pos w
+  divR .down (pw * cnssRetraiteBp + min pw cnssCapYear * cnssSoinsBp) 10000
+/- Combined Régime Général below cap: 5,5 + 8,2 + 8 = 21,7 %; retraite 8 = 4 + 4. -/
 #guard 550 + 820 + 800 = 2170 ∧ 2 * cnssRetraiteBp = 800 ∧ cnssWorker 1200000 = 72000
 
+/-- CGI arts. 14-15: monthly taxable remuneration truncated down to a multiple of 5,000 FDJ before applying `sched`. -/
 def itsMonth (thr : Bool) (m : Int) : Int :=
-  if m ≤ 0 then 0 else if thr && m ≤ threshold2021 then 0 else sched.tax Rule.unitHalfUp m
+  if m ≤ 0 then 0
+  else if thr && m ≤ threshold2021 then 0
+  else
+    let mTrunc := (m / 5000) * 5000
+    if mTrunc ≤ 0 then 0 else sched.tax Rule.unitHalfUp mTrunc
 
 def out (c : Canon) : Out :=
   let thr := (c.bool? "itsThreshold50000").getD false
@@ -57,16 +66,18 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let useStat := w5 && socIn == 0
   let soc := if useStat then sumInts (c.adults.map fun a => cnssWorker a.wages) else socIn
-  let tax := sumInts (c.adults.map fun a => perPeriod 12 (itsMonth thr) (pos a.wages))
+  let tax := sumInts (c.adults.map fun a =>
+    let aSoc := if useStat then cnssWorker a.wages else if w5 && c.adults.length == 1 then pos socIn else 0
+    let netWage := pos (pos a.wages - aSoc)
+    let netTaxable := netWage + pos a.pension
+    perPeriod 12 (itsMonth thr) netTaxable)
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["capital income, rents and gains not modelled"] else []) ++
-    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["capital income, rents and gains not modelled"] else [])
   Out.make c "DJ" "DJF" tax (employeeSocial := soc)
     (detail := [Out.d "its" tax, Out.d "threshold2021Reading" (if thr then 1 else 0),
-      Out.dStr "note" "ITS monthly on gross pay (CGI art. 15, LF 2022 art. 7): 2/12/15/22/25/30/35/45 %; CGI deductions (arts. 1-14) not reached"])
-    (unsupported := unsup ++ ["CGI arts. 1-14 (taxable base, deductions, exemptions) not reached: ITS applied to the whole gross wage",
-      "wages paid evenly over 12 months (ITS is monthly)", if useStat then "CNSS employee 6 % (CNSS page 2016, official secondary) reported, not deducted (CGI not reached); 20 000 FD plancher not applied" else "CNSS employee contribution: rate not reached (input reported, not deducted)"])
+      Out.dStr "note" "ITS monthly on wages net of mandatory CNSS employee contribution and on pensions, truncated down to 5,000 FDJ/month (CGI arts. 1, 3, 5(2), 6, 9, 14, 15; LF 2022 art. 7; Arrêté 2015-605 art. 1; Décret 2020-208 art. 4)"])
+    (unsupported := unsup ++ ["remuneration and pensions paid evenly over 12 months (ITS is monthly, CGI art. 9)"])
 
 def country : Country := { code := "DJ", name := "Djibouti (ITS)", currency := "DJF", year := "2025", compute := out }
 
