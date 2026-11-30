@@ -205,8 +205,24 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   -- § 17085 (c): additional tax on an early distribution (age under 59 1/2)
   let under : Bool := boolField h "under59Half" || (hh.adults.headD {}).age < 59
   let edTax : Int := if early > 0 && under then bp early (if boolField h "simpleIraWithin2Years" then 600 else 250) else 0
-  [charge .pit "California personal income tax" agi (fun _ => taxable) (fun _ => grossTax + edTax + amt)
-    (credit := min grossTax exemptCr + nonref + calEitc + yctc + fytc) (refundable := true) (level := .state)
-    (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %; 2026 amounts by the § 17041 (h) factor 1.034), 17042 (HOH), 17043 (1 % above $1M), 17021.7 (b) (domestic partners), 17073.5 (standard deduction; (c) (2) dependents), 17077, 17201, 17220 (itemized, 6 % limitation), 17054(a)-(e),(h) and 17054.1 (exemption credits and phaseout), 17053.5 (renter's credit), 17054.5 (joint custody / dependent parent), 17054.7 (senior head of household), 17052.6 (dependent care, IRC § 21), 17052.25 (adoption), 18001 (other state tax credit), 17052, 17052.1, 17052.2 (refundable CalEITC, YCTC, foster youth credit, 2025 Form 3514), 17085 (c) (2.5 % early distributions), 17062, 17063 (7 % minimum tax), 17131.4, 17215.4 (HSA), 17276.24 (NOL suspension 2024-2026), 17014, 17082")]
+  -- § 17041 (b), (d), (i) (text, CA law repository 2026-11-13): a nonresident's tax is the "taxable income of a
+  -- nonresident" (gross income and deductions derived from sources within this state) times the rate "equal to the tax
+  -- computed under subdivision (a) [(c)] on the entire taxable income ... as if ... a resident ..., divided by the amount
+  -- of that income". Source income: `caSourceIncome` / `caSourceWages`, else wages and self-employment (input assumption:
+  -- the work is done in California); deductions are allocated by the share of source income in AGI (not read: §§ 17301,
+  -- 17951 not held). Credits are prorated by the same share (§ 17055 not held, leginfo 403; not read).
+  let a0j := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  let nonres : Bool := h.getObjValD "resident" == Json.bool false || boolField h "nonresident"
+    || a0j.getObjValD "resident" == Json.bool false || a0j.getObjValD "taxResident" == Json.bool false
+  let srcGiven : Bool := (h.getObjVal? "caSourceIncome").toOption.isSome || (h.getObjVal? "caSourceWages").toOption.isSome
+  let src : Int := if srcGiven then pos (intField h "caSourceIncome") + pos (intField h "caSourceWages") else pos earned
+  let share (x : Int) : Int := if !nonres then x else if agi ≤ 0 then 0 else divR .down (x * max 0 (min src agi)) agi
+  let nrTaxable : Int := share taxable
+  let resTax : Int := grossTax + edTax + amt
+  let taxDue : Int := if !nonres then resTax else if taxable ≤ 0 then 0 else divR .down (nrTaxable * resTax) taxable
+  let creditDue : Int := share (min grossTax exemptCr + nonref + calEitc + yctc + fytc)
+  [charge .pit "California personal income tax" agi (fun _ => if nonres then nrTaxable else taxable) (fun _ => taxDue)
+    (credit := creditDue) (refundable := true) (level := .state)
+    (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %; 2026 amounts by the § 17041 (h) factor 1.034), 17042 (HOH), 17043 (1 % above $1M), 17021.7 (b) (domestic partners), 17073.5 (standard deduction; (c) (2) dependents), 17077, 17201, 17220 (itemized, 6 % limitation), 17054(a)-(e),(h) and 17054.1 (exemption credits and phaseout), 17053.5 (renter's credit), 17054.5 (joint custody / dependent parent), 17054.7 (senior head of household), 17052.6 (dependent care, IRC § 21), 17052.25 (adoption), 18001 (other state tax credit), 17052, 17052.1, 17052.2 (refundable CalEITC, YCTC, foster youth credit, 2025 Form 3514), 17085 (c) (2.5 % early distributions), 17062, 17063 (7 % minimum tax), 17131.4, 17215.4 (HSA), 17276.24 (NOL suspension 2024-2026), 17014, 17082; nonresident: § 17041 (b), (d), (i) (source share; credit proration by the same share not read, § 17055 not held)")]
 
 end UsGlobal.CaPit
