@@ -128,6 +128,12 @@ structure StateParams where
   -- nonrefundable credits, times the same fraction) or "ratio_after_exemption_credit" (after the exemption credit only); `nonresReciprocal`: states whose residents' wages are not taxed
   nonres : String := ""
   nonresReciprocal : List String := []
+  -- resident credit for income tax paid to another state: "" (none), "ratio_tax_left" (min of the other state's tax and
+  -- the tax after nonrefundable credits times other-state income / state income; "ratio_tax_left_taxable": the
+  -- same over taxable income); `otherCreditInputs`: also price the
+  -- inputs `otherStateTaxPaid` / `otherStateIncome` here (false where another module already does)
+  otherCredit : String := ""
+  otherCreditInputs : Bool := false
   cites : String := ""
   notModelled : List String := []
   deriving Inhabited
@@ -431,6 +437,42 @@ def engineNonresCharges (st : String) (p : StateParams) (g : CanonGlobal) : List
     let tax := divR .halfUp (pos base * s) r.stAgi
     [charge .pit s!"{p.stateName} income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
       (statute := s!"{p.stateName} income tax on a nonresident, tax year 2026 ({p.cites}); parameter engine StateEngine26, method {p.nonres}: tax as if a resident {base} times state-source income {s} / state income {r.stAgi}")]
+
+
+/-- Resident credit for income tax paid to another state (`otherCredit` = "ratio_tax_left"): for each other engine
+state whose nonresident tax this household pays (`engineNonresCharges`), the credit is the smaller of that tax and the
+resident tax after nonrefundable credits times that state's source income (at most state income) / state income; the
+sum is at most that resident tax. When the household gives `otherStateTaxPaid` the engine prices it only where
+`otherCreditInputs` (tax paid, and income `otherStateIncome` / `otherStateSourceIncome`, else all state income), and
+then ignores the engine-computed taxes (the input is the full tax paid). -/
+def engineOtherCredit (p : StateParams) (others : List (String × StateParams)) (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let st := strField h "usState"
+  if g.year != 2026 || p.otherCredit == "" then [] else
+  match engineCompute p g with
+  | none => []
+  | some r =>
+    if r.stAgi ≤ 0 || r.taxLeft ≤ 0 then [] else
+    -- denominator: state income, or taxable income for "ratio_tax_left_taxable"
+    let den := if p.otherCredit == "ratio_tax_left_taxable" then r.taxable else r.stAgi
+    let lim := fun (inc : Int) => if den ≤ 0 then 0 else divR .down (r.taxLeft * min (pos inc) den) den
+    let given := (h.getObjVal? "otherStateTaxPaid").toOption.isSome
+    let parts : List (String × Int × Int) :=
+      if given then
+        if !p.otherCreditInputs then [] else
+        let inc := if (h.getObjVal? "otherStateIncome").toOption.isSome then pos (intField h "otherStateIncome")
+          else if (h.getObjVal? "otherStateSourceIncome").toOption.isSome then pos (intField h "otherStateSourceIncome") else r.stAgi
+        [("input", pos (intField h "otherStateTaxPaid"), inc)]
+      else
+        others.filterMap (fun e =>
+          if e.1 == st then none else
+          let t := isum ((engineNonresCharges e.1 e.2 g).map (fun c => c.due))
+          if t ≤ 0 then none else some (e.1, t, nonresSource e.2 e.1 g))
+    let cr := min r.taxLeft (isum (parts.map (fun x => min x.2.1 (lim x.2.2))))
+    if cr ≤ 0 then [] else
+    [flatCharge .pit s!"{p.stateName} credit for income tax paid to another state" (0 - cr) (level := .state)
+      (base := isum (parts.map (fun x => x.2.2)))
+      (statute := s!"{p.stateName} resident credit for income tax paid to another state, tax year 2026 ({p.cites}); parameter engine StateEngine26: tax after nonrefundable credits {r.taxLeft}, state income {r.stAgi}; per state (state, tax, income): " ++ ", ".intercalate (parts.map (fun x => s!"{x.1} {x.2.1} {x.2.2}")))]
 
 /-- A part-year or nonresident fact on a filer: `departureDate`, `arrivalDate`, `yearsSinceArrival` = 0, or
 `resident`/`taxResident` false. The engine has no state-source allocation input, so it keeps the resident computation

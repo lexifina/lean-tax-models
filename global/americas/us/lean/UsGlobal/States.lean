@@ -872,9 +872,18 @@ def salesExempt (p : Json) (st : String) : Bool :=
     -- Input flags: exemption=dataCenter asserts computer equipment/enabling software, MOU with VEDP, 1.5x wage; distressedLocality per (18)(b).
     (st == "VA" && (if boolField p "distressedLocality" then intField p "investment" ≥ 70000000 && intField p "newJobs" ≥ 10
                     else intField p "investment" ≥ 150000000 && intField p "newJobs" ≥ 50))
-    || (st == "TX" && intField p "investment" ≥ 200000000 && intField p "newJobs" ≥ 20)
+    -- Tex.Tax Code 151.359 (in force 2025/2026; tcss.legis.texas.gov TX.151.htm read 2026-11-30, sha256 0c78e7560e88c502):
+    -- (a)(2) "at least 100,000 square feet of space in a single building"; (a)(5) qualifying job "pays at least 120 percent
+    -- of the county average weekly wage"; (d)(2) "at least 20 qualifying jobs" and "capital investment ... of at least $200 million";
+    -- (f) exemption expires on the "10th anniversary" (investment below $250 million) or "15th anniversary" of certification;
+    -- (k) not eligible if subject to a former Chapter 313 appraised-value agreement. Input flags: qualifyingWage, yearsSinceCertified, ch313Agreement.
+    || (st == "TX" && intField p "investment" ≥ 200000000 && intField p "newJobs" ≥ 20
+        && intField p "sqFt" ≥ 100000 && boolField p "qualifyingWage"
+        && intField p "yearsSinceCertified" < (if intField p "investment" ≥ 250000000 then 15 else 10)
+        && !boolField p "ch313Agreement")
     || (st == "GA" && intField p "investment" ≥ 100000000)
-  else if ex == "agriculture" then boolField p "registered" true
+  -- Tex.Tax Code 151.1551(b), 2025/2026: "a registration number issued by the comptroller must be stated on the exemption certificate".
+  else if ex == "agriculture" then boolField p "registered" (st != "TX")
   else if st == "CA" && has p "monthsOutsideCA" then intField p "monthsOutsideCA" ≥ 6
   else false
 

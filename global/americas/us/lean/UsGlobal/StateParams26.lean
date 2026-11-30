@@ -171,7 +171,9 @@ def pDE : StateParams :=
     marriage := "separate_combined",
     nonres := "ratio_after_exemption_credit",
     nonresReciprocal := [],
-    cites := "30 Del. C. §§ 1102(a)(14), 1105, 1106, 1108, 1109, 1110, 1114, 1117; 30 Del. C. §§ 1102(a)(14), 1106(b)(3)-(4); 30 Del. C. §§ 1105, 1109; 30 Del. C. 1121",
+    otherCredit := "ratio_tax_left_taxable",
+    otherCreditInputs := false,
+    cites := "30 Del. C. §§ 1102(a)(14), 1105, 1106, 1108, 1109, 1110, 1114, 1117; 30 Del. C. §§ 1102(a)(14), 1106(b)(3)-(4); 30 Del. C. §§ 1105, 1109; 30 Del. C. 1121; 30 Del. C. 1111",
     notModelled := ["City of Wilmington local earned income tax (1.25%)", "Filing Status 2 married filing jointly election ($6,500 joint standard deduction for single-earner couples) vs Filing Status 4 married filing combined separate", "Additional $110 personal credit for individuals aged 60 to 64 (30 Del. C. § 1110(b)(2); engine applies age-65+ threshold)", "Under-60 pension exclusion ($2,000, or $12,500 for U.S. military pensions) and inclusion of dividends, interest, capital gains, and net rental income within the $12,500 age-60+ eligible retirement income cap (30 Del. C. § 1106(b)(3)b)", "$2,000 ($4,000 MFJ) exclusion for age 60+ or totally disabled taxpayers with earned income under $2,500/$5,000 and AGI under $10,000/$20,000 (30 Del. C. § 1106(b)(2))", "Alternative 4.5% refundable EITC election instead of 20% nonrefundable EITC (30 Del. C. § 1117(a)(2)b)", "Itemized deduction additions for volunteer firefighter mileage and self-employed health insurance (30 Del. C. § 1109(a)(2))", "Volunteer Firefighter, Fire Auxiliary and Rescue Squad Credit ($1,000) (30 Del. C. § 1113)"] }
 
 def pHI : StateParams :=
@@ -248,7 +250,9 @@ def pIA : StateParams :=
     marriage := "joint",
     nonres := "ratio_after_credits",
     nonresReciprocal := ["IL"],
-    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2); Iowa Code 422.7(19); Iowa Code 422.5(1)(b)(1)",
+    otherCredit := "ratio_tax_left",
+    otherCreditInputs := false,
+    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2); Iowa Code 422.7(19); Iowa Code 422.5(1)(b)(1); Iowa Code 422.8(1)(a)",
     notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Early Childhood Development Credit (Iowa Code 422.12C(2)), the alternative to the child and dependent care credit, and the nonresident ratio (422.12C(4))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
 
 def pID : StateParams :=
@@ -420,8 +424,10 @@ def pMN : StateParams :=
     marriage := "joint",
     nonres := "ratio_after_credits",
     nonresReciprocal := ["WI"],
-    cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132; Minn. Stat. 290.06 subd. 2c(e); 290.081(a)",
-    notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)"] }
+    otherCredit := "ratio_tax_left",
+    otherCreditInputs := true,
+    cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132; Minn. Stat. 290.06 subd. 2c(e); 290.081(a); M.S. 290.06 subd. 22(b), (d)(1)",
+    notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)", "Credit for tax paid to another state: the floor of M.S. 290.06 subd. 22(d)(2) (tax not below the tax with the other-state income excluded) and the domicile rule of subd. 22(a) for statutory residents are not modelled; the ratio uses Minnesota income for federal AGI as modified"] }
 
 def pMO : StateParams :=
   { state := "MO",
@@ -914,6 +920,9 @@ def enabled26 : List (String × StateParams) :=
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
+def uniq26 : List (String × StateParams) :=
+  enabled26.foldl (fun acc e => if acc.any (fun x => x.1 == e.1) then acc else acc ++ [e]) []
+
 def charges26 (st : String) (g : CanonGlobal) : List Charge :=
   match lookup26 st with
   | some p => engineCharges p g
@@ -922,6 +931,9 @@ def charges26 (st : String) (g : CanonGlobal) : List Charge :=
 def nonres26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   (enabled26.foldl (fun (acc : List String × List Charge) e => if acc.1.contains e.1 then acc else (e.1 :: acc.1, acc.2 ++ engineNonresCharges e.1 e.2 g)) ([], [])).2
+  ++ (match lookup26 (strField g.household.raw "usState") with
+    | some p => engineOtherCredit p uniq26 g
+    | none => [])
 
 def notes26 (g : CanonGlobal) : List String :=
   match lookup26 (strField g.household.raw "usState") with
