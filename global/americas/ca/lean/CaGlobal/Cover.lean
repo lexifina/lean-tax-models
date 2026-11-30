@@ -683,7 +683,7 @@ def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
       [flatCharge .pit "Federal minimum income tax supplement" (divR .halfUp fed 100)
         (statute := "ITA ss.127.5,127.51,127.52(1)(h),(j),127.531; qualified s.110(1)(d) deduction restored in adjusted income"),
        flatCharge .pit "Ontario minimum income tax supplement" (divR .halfUp ontario 100)
-        (level := .state)
+        (level := .local)
         (statute := "Ontario province: Taxation Act, 2007 s.19.2(1),(2),(3.1),(4),(5); full Ontario allocation")]
 
 def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=

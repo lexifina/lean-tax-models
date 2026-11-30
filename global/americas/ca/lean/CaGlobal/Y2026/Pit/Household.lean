@@ -178,11 +178,19 @@ def toPersons (c : Canon) (o : Options) : List Person :=
     | some b => let a := divR .halfUp (x * b) 10000; if i = 0 then a else x - a
     | none => if i = 0 then half1 x else half2 x
   let sh (x : Int) (i : Nat) : Int := if n = 2 then split si x i else x
+  -- ITA s. 12(1)(c), 74.1(1) (2025 & 2026): interest is included in income of the taxpayer who receives it;
+  -- two unmarried, non-cohabiting adults do not split undeclared deposit interest 50/50 by default.
+  let shInterest (x : Int) (i : Nat) : Int :=
+    if n = 2 then
+      match si with
+      | some _ => split si x i
+      | none => if isSpouses c then split none x i else if i = 0 then x else 0
+    else x
   let shr (x : Int) (i : Nat) : Int := if n = 2 then split sr x i else x
   let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   let ps := (c.adults.zipIdx).map fun (a, i) =>
     { cppElectionFullYear := cppElectionOf (rawAdults.getD i Json.null), age := a.age, wages := ((wc.getD i none).getD (dol a.wages)), se := dol a.selfEmployment, pension := dol a.pension,
-      interest := dol (sh c.interest i), dividends := dol (sh c.dividends i),
+      interest := dol (shInterest c.interest i), dividends := dol (sh c.dividends i),
       capitalGains := dol (sh c.capitalGains i), rent := dol (sh c.rentalIncome i),
       rrsp := dol (shr c.pensionContributions i) : Person }
   if o.splitPension && isSpouses c then
