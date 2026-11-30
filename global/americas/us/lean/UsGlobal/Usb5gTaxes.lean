@@ -103,6 +103,16 @@ def r_0db3672c (g : CanonGlobal) : List Charge :=
     [charge .other s!"Oregon vehicle trip and Sno-Park permit fee" (pos (intField o "permits")) id (fun x => x * fee)
        (level := .state) (statute := s!"ORS 803.645; {g.year}")]
 
+-- snippet 0eef9cfe
+-- USC-IL-0eef9cfe | 35 ILCS 5/201(c), (d)
+def r_0eef9cfe (g : CanonGlobal) : List Charge :=
+  match input g "ilCorpReplacementTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Illinois corporate personal property replacement tax" (pos (intField o "netIncome")) id (fun x => bpOf x 250)
+       (level := .state) (statute := s!"35 ILCS 5/201(c), (d); {g.year}")]
+
 -- snippet 10ca8284
 -- USC-MS-10ca8284 | Miss. Code Ann. § 27-65-19
 def r_10ca8284 (g : CanonGlobal) : List Charge :=
@@ -191,6 +201,23 @@ def r_26de87fa (g : CanonGlobal) : List Charge :=
        (fun x => x * 107 / 100)
        (level := .state) (statute := s!"AS 43.60.010(a)(2): $1.07 per gallon; {g.year}")]
 
+-- snippet 28a44419
+-- USC-OH-28a44419 | Ohio Rev. Code § 4301.43
+def r_28a44419 (g : CanonGlobal) : List Charge :=
+  match input g "ohWineExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateCents :=
+      if boolField o "cider" then 24
+      else if boolField o "sparkling" then 148
+      else if boolField o "vermouth" then 108
+      else if boolField o "mixedBeverage" then 120
+      else if intField o "abvPct" > 14 then 98
+      else 30
+    [charge .excise s!"Ohio wine and mixed beverage excise tax" (pos (intField o "gallons")) id (fun x => x * rateCents / 100)
+       (level := .state) (statute := s!"Ohio Rev. Code § 4301.43(B)-(E); {g.year}")]
+
 -- snippet 2b4e806e
 -- USC-IL-2b4e806e | Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19
 def r_2b4e806e (g : CanonGlobal) : List Charge :=
@@ -200,6 +227,16 @@ def r_2b4e806e (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .transactions s!"Illinois Chicago CTA residential transfer tax" (pos (intField o "price")) id (fun x => if boolField o "ownerOccupied" && x <= 250000 then 0 else ((x + 499) / 500) * 150 / 100)
        (level := .local) (statute := s!"Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19; {g.year}")]
+
+-- snippet 37617a77
+-- USC-OH-37617a77 | Ohio Rev. Code § 5743.02
+def r_37617a77 (g : CanonGlobal) : List Charge :=
+  match input g "ohCigaretteExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Ohio cigarette excise tax" (pos (intField o "packs")) id (fun x => x * 160 / 100)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5743.02; {g.year}")]
 
 -- snippet 3802c764
 -- USC-AK-3802c764 | AS 43.50.300
@@ -222,6 +259,17 @@ def r_39f19744 (g : CanonGlobal) : List Charge :=
     let assdBp := if boolField o "finalYear" then 2000 else if boolField o "penultimateYear" then 1500 else 1000
     [charge .propertyRecurrent s!"Illinois Cook County Class 6b incentive property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64; {g.year}")]
+
+-- snippet 3af39984
+-- USC-IL-3af39984 | 35 ILCS 120/2-10, 105/3-10
+def r_3af39984 (g : CanonGlobal) : List Charge :=
+  match input g "ilRetailVehicleSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netPrice := max (intField o "price" - max (intField o "tradeInValue") 0) 0
+    [charge .salesTax s!"Illinois retail vehicle sales tax" (pos netPrice) id (fun x => bpOf x 625)
+       (level := .state) (statute := s!"35 ILCS 120/2-10, 105/3-10; {g.year}")]
 
 -- snippet 3b7007cc
 -- USC-MO-3b7007cc | RSMo § 144.020.1(1)-(8)
@@ -286,6 +334,16 @@ def r_474b32bd (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Illinois Cook County Class 1 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(1), 74-64(1); {g.year}")]
 
+-- snippet 4816e650
+-- USC-IL-4816e650 | 35 ILCS 200/31-10
+def r_4816e650 (g : CanonGlobal) : List Charge :=
+  match input g "ilRealEstateTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Illinois real estate transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 50 / 100)
+       (level := .state) (statute := s!"35 ILCS 200/31-10; {g.year}")]
+
 -- snippet 4bde006b
 -- USC-AK-4bde006b | AS 43.52.010; AS 43.52.020; SLA 2025 HB 123 § 2
 def r_4bde006b (g : CanonGlobal) : List Charge :=
@@ -345,6 +403,16 @@ def r_5aea154f (g : CanonGlobal) : List Charge :=
        (fun x => min x 1860000 * 35 / 100 + max (x - 1860000) 0 * 107 / 100)
        (level := .state) (statute := s!"AS 43.60.010(c): $0.35 per gallon on first 60,000 barrels; {g.year}")]
 
+-- snippet 5eec7370
+-- USC-OH-5eec7370 | Ohio Rev. Code § 5735.05
+def r_5eec7370 (g : CanonGlobal) : List Charge :=
+  match input g "ohGasolineExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Ohio gasoline motor fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 385 / 1000)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5735.05(E)(1); {g.year}")]
+
 -- snippet 5f6b0bb4
 -- USC-AK-5f6b0bb4 | AS 43.40.005
 def r_5f6b0bb4 (g : CanonGlobal) : List Charge :=
@@ -367,6 +435,16 @@ def r_6075be42 (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Illinois Cook County exempt transfer tax" (pos (intField o "price")) id (fun x => if exempt then 0 else ((x + 499) / 500) * 25 / 100)
        (level := .local) (statute := s!"Cook County Code § 74-106; {g.year}")]
 
+-- snippet 60e12f24
+-- USC-OH-60e12f24 | Ohio Rev. Code § 4301.12
+def r_60e12f24 (g : CanonGlobal) : List Charge :=
+  match input g "ohSpirituousLiquorExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Ohio spirituous liquor gallonage tax" (pos (intField o "gallons")) id (fun x => x * 338 / 100)
+       (level := .state) (statute := s!"Ohio Rev. Code § 4301.12(B); {g.year}")]
+
 -- snippet 624d07de
 -- USC-AK-624d07de | AS 43.40.010(a)(1),(b)(1)
 def r_624d07de (g : CanonGlobal) : List Charge :=
@@ -388,6 +466,16 @@ def r_63391837 (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Illinois Cook County net transfer tax" (max (pos (intField o "price") - pos (intField o "assumedMortgage")) 0) id (fun x => ((x + 499) / 500) * 25 / 100)
        (level := .local) (statute := s!"Cook County Code § 74-102(a); {g.year}")]
 
+-- snippet 6b15401d
+-- USC-IL-6b15401d | 35 ILCS 5/201(c), (d)
+def r_6b15401d (g : CanonGlobal) : List Charge :=
+  match input g "ilPassThroughReplacementTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Illinois pass-through personal property replacement tax" (pos (intField o "netIncome")) id (fun x => bpOf x 150)
+       (level := .state) (statute := s!"35 ILCS 5/201(c), (d); {g.year}")]
+
 -- snippet 6dc2a206
 -- USC-IL-6dc2a206 | Cook County Code §§ 74-63(5), 74-64(5)
 def r_6dc2a206 (g : CanonGlobal) : List Charge :=
@@ -397,6 +485,17 @@ def r_6dc2a206 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .propertyRecurrent s!"Illinois Cook County Class 5a property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2500) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(5), 74-64(5); {g.year}")]
+
+-- snippet 6ebbc22f
+-- USC-IL-6ebbc22f | 35 ILCS 200/31-10, 31-15
+def r_6ebbc22f (g : CanonGlobal) : List Charge :=
+  match input g "ilControllingInterestTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netVal := max (intField o "price" - max (intField o "assumedMortgage") 0) 0
+    [charge .transactions s!"Illinois controlling interest transfer tax" (pos netVal) id (fun x => ((x + 499) / 500) * 50 / 100)
+       (level := .state) (statute := s!"35 ILCS 200/31-10, 31-15; {g.year}")]
 
 -- snippet 7164ec1c
 -- USC-MS-7164ec1c | Miss. Code Ann. § 27-65-111
@@ -496,6 +595,18 @@ def r_82f9cbe7 (g : CanonGlobal) : List Charge :=
          max (x - ded) 0)
        (level := .state) (statute := s!"AS 43.40.013; SLA 2026 SB 164 § 1: 1% max $100/month through June 30, 2026; {g.year}")]
 
+-- snippet 83856aaf
+-- USC-OH-83856aaf | Ohio Rev. Code § 4301.42
+def r_83856aaf (g : CanonGlobal) : List Charge :=
+  match input g "ohBottledBeerExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let over12 := boolField o "over12Oz"
+    [charge .excise s!"Ohio bottled beer excise tax" (pos (intField o "ounces")) id
+       (fun x => if over12 then ((x + 5) / 6) * 84 / 10000 else x * 14 / 10000)
+       (level := .state) (statute := s!"Ohio Rev. Code § 4301.42; {g.year}")]
+
 -- snippet 883e0f19
 -- USC-OR-883e0f19 | ORS 801.041; OR DMV Fees 11/2026
 def r_883e0f19 (g : CanonGlobal) : List Charge :=
@@ -566,6 +677,16 @@ def r_925f9399 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"South Carolina county local option sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 100)
        (level := .local) (statute := s!"S.C. Code Title 4 Ch. 10: 1% county local option sales and use tax; {g.year}")]
+
+-- snippet 95c90054
+-- USC-IL-95c90054 | 35 ILCS 155/3, 4
+def r_95c90054 (g : CanonGlobal) : List Charge :=
+  match input g "ilAutoRentalTax" with
+  | none => []
+  | some o =>
+    if !yearOk g || boolField o "exempt" then [] else
+    [charge .salesTax s!"Illinois automobile renting occupation tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"35 ILCS 155/3, 4; {g.year}")]
 
 -- snippet 9782fd9f
 -- USC-MO-9782fd9f | RSMo § 149.015.1
@@ -650,6 +771,16 @@ def r_a500ab15 (g : CanonGlobal) : List Charge :=
       else 101
     [charge .other s!"Oregon vehicle title fee" (pos (intField o "titles")) id (fun x => x * fee)
        (level := .state) (statute := s!"ORS 803.090; {g.year}")]
+
+-- snippet a7927b18
+-- USC-OH-a7927b18 | Ohio Rev. Code § 5735.05
+def r_a7927b18 (g : CanonGlobal) : List Charge :=
+  match input g "ohDieselExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Ohio diesel motor fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 47 / 100)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5735.05(E)(2); {g.year}")]
 
 -- snippet aa448519
 -- USC-OR-aa448519 | OR DOR Revenue Measures Report 2025
@@ -765,6 +896,27 @@ def r_da03fca1 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Wisconsin Milwaukee County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 90)
        (level := .local) (statute := s!"Wis. Stat. § 77.70(2): 0.90% Milwaukee County sales and use tax; {g.year}")]
 
+-- snippet db1a19f2
+-- USC-IL-db1a19f2 | 35 ILCS 5/201(b)(8)
+def r_db1a19f2 (g : CanonGlobal) : List Charge :=
+  match input g "ilCorporateIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := if boolField o "trustOrEstate" then 495 else 700
+    [charge .cit s!"Illinois corporate income tax" (pos (intField o "netIncome")) id (fun x => bpOf x rateBp)
+       (level := .state) (statute := s!"35 ILCS 5/201(b)(8); {g.year}")]
+
+-- snippet e126bc1c
+-- USC-OH-e126bc1c | Ohio Rev. Code § 5739.02(A)(1)
+def r_e126bc1c (g : CanonGlobal) : List Charge :=
+  match input g "ohStateSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Ohio state sales tax" (pos (intField o "amount")) id (fun x => bpOf x 575)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5739.02(A)(1); {g.year}")]
+
 -- snippet e2d9b4f4
 -- USC-MS-e2d9b4f4 | Miss. Code Ann. § 27-67-5
 def r_e2d9b4f4 (g : CanonGlobal) : List Charge :=
@@ -872,162 +1024,36 @@ def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
 
--- snippet 0eef9cfe
--- USC-IL-0eef9cfe | 35 ILCS 5/201(c), (d)
-def r_0eef9cfe (g : CanonGlobal) : List Charge :=
-  match input g "ilCorpReplacementTax" with
+-- snippet b1f77913
+-- USC-OH-b1f77913 | Ohio Rev. Code § 5743.51
+def r_b1f77913 (g : CanonGlobal) : List Charge :=
+  match input g "ohOtherTobaccoExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Illinois corporate personal property replacement tax" (pos (intField o "netIncome")) id (fun x => bpOf x 250)
-       (level := .state) (statute := s!"35 ILCS 5/201(c), (d); {g.year}")]
+    let rateBp := if boolField o "littleCigars" then 3700 else 1700
+    let vaporTax := max (intField o "vaporMl") 0 * 10 / 100
+    let baseVal := max (intField o "wholesalePrice") 0 + (if intField o "wholesalePrice" == 0 && vaporTax > 0 then 1 else 0)
+    [charge .excise s!"Ohio other tobacco and vapor products tax" (pos baseVal) id
+       (fun _ => bpOf (max (intField o "wholesalePrice") 0) rateBp + vaporTax)
+       (level := .state) (statute := s!"Ohio Rev. Code § 5743.51(A); {g.year}")]
 
--- snippet 28a44419
--- USC-OH-28a44419 | Ohio Rev. Code § 4301.43
-def r_28a44419 (g : CanonGlobal) : List Charge :=
-  match input g "ohWineExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateCents :=
-      if boolField o "cider" then 24
-      else if boolField o "sparkling" then 148
-      else if boolField o "vermouth" then 108
-      else if boolField o "mixedBeverage" then 120
-      else if intField o "abvPct" > 14 then 98
-      else 30
-    [charge .excise s!"Ohio wine and mixed beverage excise tax" (pos (intField o "gallons")) id (fun x => x * rateCents / 100)
-       (level := .state) (statute := s!"Ohio Rev. Code § 4301.43(B)-(E); {g.year}")]
-
--- snippet 37617a77
--- USC-OH-37617a77 | Ohio Rev. Code § 5743.02
-def r_37617a77 (g : CanonGlobal) : List Charge :=
-  match input g "ohCigaretteExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Ohio cigarette excise tax" (pos (intField o "packs")) id (fun x => x * 160 / 100)
-       (level := .state) (statute := s!"Ohio Rev. Code § 5743.02; {g.year}")]
-
--- snippet 3af39984
--- USC-IL-3af39984 | 35 ILCS 120/2-10, 105/3-10
-def r_3af39984 (g : CanonGlobal) : List Charge :=
-  match input g "ilRetailVehicleSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let netPrice := max (intField o "price" - max (intField o "tradeInValue") 0) 0
-    [charge .salesTax s!"Illinois retail vehicle sales tax" (pos netPrice) id (fun x => bpOf x 625)
-       (level := .state) (statute := s!"35 ILCS 120/2-10, 105/3-10; {g.year}")]
-
--- snippet 4816e650
--- USC-IL-4816e650 | 35 ILCS 200/31-10
-def r_4816e650 (g : CanonGlobal) : List Charge :=
-  match input g "ilRealEstateTransfer" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .transactions s!"Illinois real estate transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 50 / 100)
-       (level := .state) (statute := s!"35 ILCS 200/31-10; {g.year}")]
-
--- snippet 5eec7370
--- USC-OH-5eec7370 | Ohio Rev. Code § 5735.05
-def r_5eec7370 (g : CanonGlobal) : List Charge :=
-  match input g "ohGasolineExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Ohio gasoline motor fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 385 / 1000)
-       (level := .state) (statute := s!"Ohio Rev. Code § 5735.05(E)(1); {g.year}")]
-
--- snippet 60e12f24
--- USC-OH-60e12f24 | Ohio Rev. Code § 4301.12
-def r_60e12f24 (g : CanonGlobal) : List Charge :=
-  match input g "ohSpirituousLiquorExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Ohio spirituous liquor gallonage tax" (pos (intField o "gallons")) id (fun x => x * 338 / 100)
-       (level := .state) (statute := s!"Ohio Rev. Code § 4301.12(B); {g.year}")]
-
--- snippet 6b15401d
--- USC-IL-6b15401d | 35 ILCS 5/201(c), (d)
-def r_6b15401d (g : CanonGlobal) : List Charge :=
-  match input g "ilPassThroughReplacementTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .cit s!"Illinois pass-through personal property replacement tax" (pos (intField o "netIncome")) id (fun x => bpOf x 150)
-       (level := .state) (statute := s!"35 ILCS 5/201(c), (d); {g.year}")]
-
--- snippet 6ebbc22f
--- USC-IL-6ebbc22f | 35 ILCS 200/31-10, 31-15
-def r_6ebbc22f (g : CanonGlobal) : List Charge :=
-  match input g "ilControllingInterestTransfer" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let netVal := max (intField o "price" - max (intField o "assumedMortgage") 0) 0
-    [charge .transactions s!"Illinois controlling interest transfer tax" (pos netVal) id (fun x => ((x + 499) / 500) * 50 / 100)
-       (level := .state) (statute := s!"35 ILCS 200/31-10, 31-15; {g.year}")]
-
--- snippet 83856aaf
--- USC-OH-83856aaf | Ohio Rev. Code § 4301.42
-def r_83856aaf (g : CanonGlobal) : List Charge :=
-  match input g "ohBottledBeerExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let over12 := boolField o "over12Oz"
-    [charge .excise s!"Ohio bottled beer excise tax" (pos (intField o "ounces")) id
-       (fun x => if over12 then ((x + 5) / 6) * 84 / 10000 else x * 14 / 10000)
-       (level := .state) (statute := s!"Ohio Rev. Code § 4301.42; {g.year}")]
-
--- snippet 95c90054
--- USC-IL-95c90054 | 35 ILCS 155/3, 4
-def r_95c90054 (g : CanonGlobal) : List Charge :=
-  match input g "ilAutoRentalTax" with
+-- snippet c15aaa38
+-- USC-IL-c15aaa38 | 35 ILCS 200/31-45
+def r_c15aaa38 (g : CanonGlobal) : List Charge :=
+  match input g "ilRettExemptTransfer" with
   | none => []
   | some o =>
     if !yearOk g || boolField o "exempt" then [] else
-    [charge .salesTax s!"Illinois automobile renting occupation tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 500)
-       (level := .state) (statute := s!"35 ILCS 155/3, 4; {g.year}")]
-
--- snippet a7927b18
--- USC-OH-a7927b18 | Ohio Rev. Code § 5735.05
-def r_a7927b18 (g : CanonGlobal) : List Charge :=
-  match input g "ohDieselExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Ohio diesel motor fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 47 / 100)
-       (level := .state) (statute := s!"Ohio Rev. Code § 5735.05(E)(2); {g.year}")]
-
--- snippet db1a19f2
--- USC-IL-db1a19f2 | 35 ILCS 5/201(b)(8)
-def r_db1a19f2 (g : CanonGlobal) : List Charge :=
-  match input g "ilCorporateIncome" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rateBp := if boolField o "trustOrEstate" then 495 else 700
-    [charge .cit s!"Illinois corporate income tax" (pos (intField o "netIncome")) id (fun x => bpOf x rateBp)
-       (level := .state) (statute := s!"35 ILCS 5/201(b)(8); {g.year}")]
-
--- snippet e126bc1c
--- USC-OH-e126bc1c | Ohio Rev. Code § 5739.02(A)(1)
-def r_e126bc1c (g : CanonGlobal) : List Charge :=
-  match input g "ohStateSalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Ohio state sales tax" (pos (intField o "amount")) id (fun x => bpOf x 575)
-       (level := .state) (statute := s!"Ohio Rev. Code § 5739.02(A)(1); {g.year}")]
+    let basis := if boolField o "actualExchange" then intField o "boot" else intField o "price"
+    if basis < 100 then [] else
+    [charge .transactions s!"Illinois real estate transfer tax after exemptions" (pos basis) id (fun x => ((x + 499) / 500) * 50 / 100)
+       (level := .state) (statute := s!"35 ILCS 200/31-45; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_06732cce g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0db3672c g ++ r_10ca8284 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_26de87fa g ++ r_2b4e806e g ++ r_3802c764 g ++ r_39f19744 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4bde006b g ++ r_4e6add8c g ++ r_5738fa2b g ++ r_5a29166f g ++ r_5aea154f g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_624d07de g ++ r_63391837 g ++ r_6dc2a206 g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_9782fd9f g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b263c1bb g ++ r_b84b3b77 g ++ r_c1142d48 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_e2d9b4f4 g ++ r_ec992b82 g ++ r_f2d4014a g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_0eef9cfe g ++ r_28a44419 g ++ r_37617a77 g ++ r_3af39984 g ++ r_4816e650 g ++ r_5eec7370 g ++ r_60e12f24 g ++ r_6b15401d g ++ r_6ebbc22f g ++ r_83856aaf g ++ r_95c90054 g ++ r_a7927b18 g ++ r_db1a19f2 g ++ r_e126bc1c g }
+    run := fun _ g _ => r_06732cce g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_26de87fa g ++ r_28a44419 g ++ r_2b4e806e g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_4bde006b g ++ r_4e6add8c g ++ r_5738fa2b g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_624d07de g ++ r_63391837 g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_9782fd9f g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b263c1bb g ++ r_b84b3b77 g ++ r_c1142d48 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_ec992b82 g ++ r_f2d4014a g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_b1f77913 g ++ r_c15aaa38 g }
 
 def families : List Family := [family]
 

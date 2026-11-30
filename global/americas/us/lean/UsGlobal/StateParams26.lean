@@ -197,45 +197,8 @@ def pWV : StateParams :=
     cites := "W. Va. Code § 11-21-4h",
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
-def pZZ : StateParams :=
-  { state := "ZZ",
-    stateName := "Testland",
-    start := "federal_agi",
-    addMuni := true,
-    brSingle := [(10000, 200), (40000, 400), (1000000000000, 600)],
-    brMfj := [(20000, 200), (80000, 400), (1000000000000, 600)],
-    brHoh := [(10000, 200), (40000, 400), (1000000000000, 600)],
-    brMfs := [(10000, 200), (40000, 400), (1000000000000, 600)],
-    stdRule := "amounts",
-    stdSingle := 5000,
-    stdMfj := 10000,
-    stdHoh := 7500,
-    stdMfs := 5000,
-    itemizedAllowed := true,
-    itemizedFederal := false,
-    exTaxpayer := 1000,
-    exSpouse := 1000,
-    exDependent := 800,
-    exAge65 := 0,
-    exBlind := 0,
-    exCredit := false,
-    ssRule := "full",
-    penHas := true,
-    penCapped := true,
-    penMax := 10000,
-    penAgeMin := 62,
-    penPerPerson := true,
-    cgPct := 2000,
-    usOblig := true,
-    credits := [{ name := "ZZ dependent credit", kind := "per_dependent", refundable := false, amount := 100 }, { name := "ZZ EITC", kind := "pct_federal_eitc", refundable := true, pctBp := 1000 }, { name := "ZZ low income credit", kind := "table", refundable := false, rows := [(20000, 60, 120), (30000, 30, 60)] }],
-    addTables := [],
-    pctTaxTable := [],
-    marriage := "joint",
-    cites := "ZZ Code 1.1; ZZ Code 1.2",
-    notModelled := ["ZZ Code 1.6 age-65 additional deduction", "ZZ Code 1.7 itemised deductions beyond the household's stated total"] }
-
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("ZZ", pZZ)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
