@@ -130,4 +130,35 @@ def cnitCharges (g : CanonGlobal) (sc : Json) : List Charge :=
   [charge .cit "State corporate income tax (PA)" base id (fun b => divR .down (b * r) BP) (level := .state)
     (statute := s!"Tax Reform Code of 1971 § 401 (3) 1. (q), (r) (bonus depreciation added back), (t) (affiliate intangible expenses), 2. (a) (1) (v) (sales factor only), 4. (c) (1) and § 401.1 (net loss deduction {d1 + d2}: 40 % for pre-2025 losses, 50 % in 2026 with post-2024 losses), § 402 (b) ({r} bp)")]
 
+/-- Inheritance tax (Tax Reform Code of 1971 Article XXI): § 2106 (tax on every transfer at the § 2116 rates), § 2116 (a)
+(1) 4.5 % to grandparents, parents, lineal descendants and a child's spouse, (1.1) (ii) nil to a husband or wife, (1.2) nil
+from a child aged 21 or younger to a parent, (1.3) 12 % to a sibling, (1.4) nil to a child aged 21 or younger from a parent,
+(2) 15 % to all others; (b) (1) on the value less the Part VI deductions (§ 2127: administration, family exemption,
+funeral, gravestone and similar expenses, input `deductions`); § 2142: 5 % discount on tax paid within three months.
+transfers[] with `kind` "inheritance" and `region` "PA" (or the household `usState` "PA"): `value`, `relation` (spouse,
+child, grandchild, lineal, parent, grandparent, childSpouse, sibling, other), `heirAge`, `decedentAge`, `deductions`,
+`paidWithinMonths`. Exemptions of § 2111 (life insurance, charities, farms, small businesses, service deaths) and
+gifts within a year of death (§ 2107 (c) (3)) are not modelled. -/
+def inheritanceCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let ts : List Json := match g.raw.getObjValD "transfers" with | .arr a => a.toList | _ => []
+  ts.zipIdx.filterMap fun (t, i) =>
+    if strField t "kind" != "inheritance" || !(strField t "region" == "PA" || (strField t "region" == "" && strField h "usState" == "PA")) then none else
+    let rel := strField t "relation"
+    let young (k : String) : Bool := match t.getObjVal? k with | .ok (.num _) => intField t k ≤ 21 | _ => false
+    let rate : Int :=
+      if rel == "spouse" then 0
+      else if rel == "parent" && young "decedentAge" then 0
+      else if rel == "child" && young "heirAge" then 0
+      else if (["child", "grandchild", "lineal", "parent", "grandparent", "childSpouse"] : List String).contains rel then 450
+      else if rel == "sibling" then 1200
+      else 1500
+    let base := pos (intField t "value" - pos (intField t "deductions"))
+    let tax := divR .down (base * rate) BP
+    let disc : Int := match t.getObjVal? "paidWithinMonths" with
+      | .ok (.num _) => if intField t "paidWithinMonths" ≤ 3 then divR .down (tax * 5) 100 else 0
+      | _ => 0
+    some (charge .estate "Pennsylvania inheritance tax" base id (fun _ => tax) (credit := disc) (event := s!"transfer {i + 1}") (level := .state)
+      (statute := s!"Tax Reform Code of 1971 §§ 2106, 2116 (a) ({rel}: {rate} bp), (b) (1), 2127 (deductions), 2142 (5 % discount within three months)"))
+
 end UsGlobal.PaPit

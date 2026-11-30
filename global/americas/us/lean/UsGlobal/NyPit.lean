@@ -177,4 +177,72 @@ def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"N.Y. Tax Law § 801 (a) (1) ({if y ≥ 2026 then "(C)/(D)" else "(A)/(B) to June, (C)/(D) from July 2025"}), zone {zone}, quarterly payroll {qs}: tax {taxes}")]
   | _ => []
 
+/-- Tax Law art. 24-A §§ 861, 862 (pass-through entity tax of an electing partnership or S corporation, taxable years from
+2021: 6.85 % to $2,000,000; $137,000 + 9.65 % to $5,000,000; $426,500 + 10.30 % to $25,000,000; $2,486,500 + 10.90 %) and
+art. 24-B §§ 868, 869 (city PTET of an electing city partnership or city resident S corporation that also elected under
+art. 24-A: 3.876 % from 2022). Company key `nyPtet`: `elected` (a timely § 861 (c) election), `taxableIncome`,
+`nycElected`, `nycTaxableIncome`. The owners' credits (§ 606 (kkk); NYC) are not on the company line. -/
+def ptetCharges (g : CanonGlobal) : List Charge :=
+  let c := g.raw.getObjValD "company"
+  match c.getObjVal? "nyPtet" with
+  | .ok m =>
+    let elected := boolField m "elected"
+    let ti := pos (intField m "taxableIncome")
+    let st : Int :=
+      if ti ≤ 2000000 then divR .down (ti * 685) BP
+      else if ti ≤ 5000000 then 137000 + divR .down ((ti - 2000000) * 965) BP
+      else if ti ≤ 25000000 then 426500 + divR .down ((ti - 5000000) * 1030) BP
+      else 2486500 + divR .down ((ti - 25000000) * 1090) BP
+    let city : Int := if elected && boolField m "nycElected" then divR .down (pos (intField m "nycTaxableIncome") * 3876) 100000 else 0
+    (if !elected then [] else
+      [flatCharge .cit "New York pass-through entity tax" st (level := .state)
+        (statute := s!"N.Y. Tax Law §§ 861 (annual election), 862 (rates on pass-through entity taxable income {ti})")])
+    ++ (if city == 0 then [] else
+      [flatCharge .cit "New York City pass-through entity tax" city (level := .local)
+        (statute := "N.Y. Tax Law §§ 868 (election with the art. 24-A election), 869 (3.876 %)")])
+  | _ => []
+
+/-- Tax Law art. 9-A § 210 (1): the tax is (A) for a C corporation the highest of (a) 6.5 % of the business income base
+(7.25 % when the base exceeds $5,000,000, taxable years 2021-2029), (b) 0.1875 % of the business capital base (2021-2029;
+nil for a small business, (f); at most $5,000,000) and (d) (1) (D) the fixed dollar minimum by New York receipts; (B) for a
+New York S corporation the fixed dollar minimum of (d) (1) (A). § 209-B (1) (a): MTA surcharge, 30 % (from 2024) of the
+tax before credits attributable to activity in the MCTD (S corporations excluded). Company key `ny9A`:
+`businessIncomeBase`, `capitalBase` (both apportioned), `nyReceipts`, `sCorp`, `smallBusiness`, `mctdShareBp` (share of
+the activity in the MCTD, in basis points; default 10,000 when `county` is in the district). Qualified manufacturers,
+emerging technology companies and REIT/RIC tables are not modelled. -/
+def fdmS (r : Int) : Int :=
+  if r ≤ 100000 then 25 else if r ≤ 250000 then 50 else if r ≤ 500000 then 175 else if r ≤ 1000000 then 300
+  else if r ≤ 5000000 then 1000 else if r ≤ 25000000 then 3000 else 4500
+
+def fdmC (r : Int) : Int :=
+  if r ≤ 100000 then 25 else if r ≤ 250000 then 75 else if r ≤ 500000 then 175 else if r ≤ 1000000 then 500
+  else if r ≤ 5000000 then 1500 else if r ≤ 25000000 then 3500 else if r ≤ 50000000 then 5000
+  else if r ≤ 100000000 then 10000 else if r ≤ 250000000 then 20000 else if r ≤ 500000000 then 50000
+  else if r ≤ 1000000000 then 100000 else 200000
+
+def art9aCharges (g : CanonGlobal) : List Charge :=
+  let c := g.raw.getObjValD "company"
+  match c.getObjVal? "ny9A" with
+  | .ok m =>
+    let y := g.year
+    let rec' := pos (intField m "nyReceipts")
+    let sCorp := boolField m "sCorp"
+    let bib := pos (intField m "businessIncomeBase")
+    let a : Int := divR .down (bib * (if bib > 5000000 && y ≥ 2021 && y ≤ 2029 then 725 else 650)) BP
+    let b : Int := if boolField m "smallBusiness" || y ≥ 2030 then 0 else min 5000000 (divR .down (pos (intField m "capitalBase") * 1875) 1000000)
+    let tax : Int := if sCorp then fdmS rec' else max a (max b (fdmC rec'))
+    let county := strField m "county"
+    let inMctd : Bool := (["Bronx", "Kings", "New York", "Queens", "Richmond", "Dutchess", "Nassau", "Orange", "Putnam",
+      "Rockland", "Suffolk", "Westchester"] : List String).contains county
+    let share : Int := intField m "mctdShareBp" (if inMctd then 10000 else 0)
+    let mta : Int := if sCorp || y < 2024 then 0 else divR .down (tax * min 10000 (pos share) * 30) 1000000
+    [flatCharge .cit "New York corporation franchise tax (art. 9-A)" tax (level := .state)
+      (statute := s!"N.Y. Tax Law § 210 (1) {if sCorp then "(B), (d) (1) (A) (S corporation fixed dollar minimum)" else s!"(A): highest of (a) {a}, (b) {b}, (d) (1) (D) {fdmC rec'}"}; New York receipts {rec'}")]
+    ++ (if mta == 0 then [] else
+      [flatCharge .cit "New York MTA business tax surcharge (§ 209-B)" mta (level := .state)
+        (statute := s!"N.Y. Tax Law § 209-B (1) (a): 30 % of the art. 9-A tax attributable to the MCTD ({share} bp)")])
+  | _ => []
+
+def companyCharges (g : CanonGlobal) : List Charge := mctmtEmployerCharges g ++ ptetCharges g ++ art9aCharges g
+
 end UsGlobal.NyPit
