@@ -33,14 +33,169 @@ def input (g : CanonGlobal) (k : String) : Option Json :=
 /-- `x` times a rate in basis points (100 = 1 %), rounded half up; negative bases count as 0. -/
 def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 
-/-! ## Rules: add one `def <x>Charges (g : CanonGlobal) : List Charge` per tax (pattern: UsGlobal/TennesseeTaxes.lean
-lines 114-290), then list them in `family` below and uncomment it, and set `families := [family]`. -/
+/-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb5g/ -/
 
--- def family : Family :=
---   { name := "1200 <state> <taxes> (stated amounts)",
---     covers := [.salesTax],
---     run := fun _ g _ => myCharges g }
+-- snippet 17d97e31
+-- USC-IL-17d97e31 | Cook County Code §§ 74-101, 74-102(e)
+def r_17d97e31 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookControllingTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let covered := boolField o "landTrust" || intField o "groundLeaseYears" >= 30 || intField o "controllingInterestPct" >= 50
+    [charge .transactions s!"Illinois Cook County controlling interest transfer tax" (pos (intField o "transferValue")) id (fun x => if covered then ((x + 499) / 500) * 25 / 100 else 0)
+       (level := .local) (statute := s!"Cook County Code §§ 74-101, 74-102(e); {g.year}")]
 
-def families : List Family := []
+-- snippet 2b4e806e
+-- USC-IL-2b4e806e | Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19
+def r_2b4e806e (g : CanonGlobal) : List Charge :=
+  match input g "ilChicagoCtaResidentialTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Illinois Chicago CTA residential transfer tax" (pos (intField o "price")) id (fun x => if boolField o "ownerOccupied" && x <= 250000 then 0 else ((x + 499) / 500) * 150 / 100)
+       (level := .local) (statute := s!"Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19; {g.year}")]
+
+-- snippet 39f19744
+-- USC-IL-39f19744 | Cook County Code §§ 74-63, 74-64
+def r_39f19744 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass6bIncentive" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let assdBp := if boolField o "finalYear" then 2000 else if boolField o "penultimateYear" then 1500 else 1000
+    [charge .propertyRecurrent s!"Illinois Cook County Class 6b incentive property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64; {g.year}")]
+
+-- snippet 474b32bd
+-- USC-IL-474b32bd | Cook County Code §§ 74-63(1), 74-64(1)
+def r_474b32bd (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass1Property" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois Cook County Class 1 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63(1), 74-64(1); {g.year}")]
+
+-- snippet 5a29166f
+-- USC-IL-5a29166f | Cook County Code §§ 74-63(3), 74-64(3)
+def r_5a29166f (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass3Property" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois Cook County Class 3 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63(3), 74-64(3); {g.year}")]
+
+-- snippet 6075be42
+-- USC-IL-6075be42 | Cook County Code § 74-106
+def r_6075be42 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookExemptTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "exemptGovernment" || boolField o "exemptCharity" || boolField o "exemptDebtSecurity" || boolField o "pre1979Deed"
+    [charge .transactions s!"Illinois Cook County exempt transfer tax" (pos (intField o "price")) id (fun x => if exempt then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County Code § 74-106; {g.year}")]
+
+-- snippet 63391837
+-- USC-IL-63391837 | Cook County Code § 74-102(a)
+def r_63391837 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookNetTransferTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Illinois Cook County net transfer tax" (max (pos (intField o "price") - pos (intField o "assumedMortgage")) 0) id (fun x => ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County Code § 74-102(a); {g.year}")]
+
+-- snippet 6dc2a206
+-- USC-IL-6dc2a206 | Cook County Code §§ 74-63(5), 74-64(5)
+def r_6dc2a206 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass5aProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois Cook County Class 5a property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2500) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63(5), 74-64(5); {g.year}")]
+
+-- snippet 798375ea
+-- USC-IL-798375ea | Cook County Code § 74-102(a), (d)
+def r_798375ea (g : CanonGlobal) : List Charge :=
+  match input g "ilCookTransferTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Illinois Cook County grantor transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County Code § 74-102(a), (d); {g.year}")]
+
+-- snippet 8a170bf6
+-- USC-IL-8a170bf6 | Cook County Code §§ 74-63, 74-64 (Ord. 26-0936)
+def r_8a170bf6 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass8MicroProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g || g.year < 2026 then [] else
+    let assdBp := if pos (intField o "incentiveYear") <= 30 then 1000 else 2500
+    [charge .propertyRecurrent s!"Illinois Cook County Class 8 MICRO property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64 (Ord. 26-0936); {g.year}")]
+
+-- snippet 8f9da705
+-- USC-IL-8f9da705 | Cook County Code §§ 74-63, 74-64
+def r_8f9da705 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass7cProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let yr := pos (intField o "incentiveYear")
+    let assdBp := if yr <= 3 then 1000 else if yr == 4 then 1500 else if yr == 5 then 2000 else 2500
+    [charge .propertyRecurrent s!"Illinois Cook County Class 7c property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64; {g.year}")]
+
+-- snippet a1c8a11a
+-- USC-IL-a1c8a11a | Cook County Code §§ 74-63(4), 74-64(4)
+def r_a1c8a11a (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass4Property" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois Cook County Class 4 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2000) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63(4), 74-64(4); {g.year}")]
+
+-- snippet b263c1bb
+-- USC-IL-b263c1bb | Cook County Code §§ 74-63(5), 74-64(5)
+def r_b263c1bb (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass5bProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois Cook County Class 5b property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2500) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63(5), 74-64(5); {g.year}")]
+
+-- snippet f910ded8
+-- USC-IL-f910ded8 | Chicago Municipal Code § 3-33-030(F); 65 ILCS 5/8-3-19
+def r_f910ded8 (g : CanonGlobal) : List Charge :=
+  match input g "ilChicagoCtaTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Illinois Chicago CTA seller transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 150 / 100)
+       (level := .local) (statute := s!"Chicago Municipal Code § 3-33-030(F); 65 ILCS 5/8-3-19; {g.year}")]
+
+-- snippet fd4e9c40
+-- USC-IL-fd4e9c40 | Cook County Code §§ 74-63(2), 74-64(2)
+def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookClass2Property" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
+
+def family : Family :=
+  { name := "1200 usb5g rules (stated amounts)",
+    covers := [],
+    run := fun _ g _ => r_17d97e31 g ++ r_2b4e806e g ++ r_39f19744 g ++ r_474b32bd g ++ r_5a29166f g ++ r_6075be42 g ++ r_63391837 g ++ r_6dc2a206 g ++ r_798375ea g ++ r_8a170bf6 g ++ r_8f9da705 g ++ r_a1c8a11a g ++ r_b263c1bb g ++ r_f910ded8 g ++ r_fd4e9c40 g }
+
+def families : List Family := [family]
 
 end UsGlobal.Usb5gTaxes
