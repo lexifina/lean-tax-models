@@ -71,7 +71,7 @@ def plan : YearPlan :=
     unsupported := fun args g =>
       UkGlobal.base.unsupported args g ++ Consumption.unsupported args g ++ UkGlobal.Corporate.unsupported args g
       ++ UkGlobal.Capital.unsupported args g ++ UkGlobal.Social.unsupported args g
-      ++ Property.unsupported26 args g ++ UkGlobal.Transfers.unsupported args g ++ Other.unsupported args { g with vehicles := g.vehicles.filter fun v => !Req06VedNonCar.handlesVehicle v } ++ Req06VedNonCar.unsupported args g }
+      ++ Property.unsupported26 args g ++ UkGlobal.Transfers.unsupported args g ++ Req06VedNonCar.filterOtherNotes g Other.ved26 (Other.unsupported args g) ++ Req06VedNonCar.unsupported args g }
 
 /-- Employer contributions and apprenticeship levy for2026-27. FA2016 ss99-100 current26November2026: "The amount of the levy allowance is £15,000"; "the relevant percentage is0.5%". HMRC2026-27 table confirms both figures; employer payroll remains the full annualClass1bill input. -/
 def model : GlobalModel :=

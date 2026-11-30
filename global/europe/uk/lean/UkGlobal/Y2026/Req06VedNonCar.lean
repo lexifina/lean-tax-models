@@ -193,6 +193,22 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if lgvMassOmitted then ["5200 Vehicle excise duty 2026-27: light goods vehicle mass not given; taken as Category N1 not exceeding 3,500 kg (VERA 1994 Sch. 1 Part IB para. 1H)"] else [])
   ++ (if lgvBoundaryNoMonth then ["5200 Vehicle excise duty 2026-27: light goods vehicle registered in 2001 or 2003 without month taken as on or after 1 March"] else [])
 
+/-- Remove car-only notes emitted by `Other.unsupported` when the vehicles that triggered them are handled here. -/
+def filterOtherNotes (g : CanonGlobal) (otherVed : List VehicleTax) (notes : List String) : List String :=
+  let otherVehicles := g.vehicles.filter fun v => !handlesVehicle v
+  let hasTrulyUnmatched := otherVehicles.any fun v => !otherVed.any (·.selects g.year v)
+  let hasOtherNewDiesel := otherVehicles.any fun v => v.fuel == .diesel && v.newReg
+  let hasOtherBoundary := otherVehicles.any fun v =>
+    v.firstRegYear == 2020 || v.firstRegYear == 2021 || v.firstRegYear == 2025 || v.firstRegYear == 2017
+  notes.filter fun s =>
+    if s == "5200 Vehicle excise duty 2026-27: a vehicle no rule reaches (cars first registered before 1985, vehicles other than cars) (incomplete)" then
+      hasTrulyUnmatched
+    else if s == "5200 Vehicle excise duty: a new diesel car is taken as meeting Euro 6d (Table 2 for other diesels not applied)" then
+      hasOtherNewDiesel
+    else if s == "5200 Vehicle excise duty 2026-27: registration-date boundaries (para. 1GE six years, 1 April 2017, 1 April 2025 zero-emission rules) taken by calendar year" then
+      hasOtherBoundary
+    else true
+
 set_option linter.unusedVariables false in
 def family : Family :=
   { name := "5200 Vehicle excise duty: motorcycles, tricycles and light goods vehicles (2026-27)"
