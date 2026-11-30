@@ -135,6 +135,22 @@ def r_187f5093 (g : CanonGlobal) : List Charge :=
        (fun x => x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Codified Laws § 10-45-6; {g.year}")]
 
+-- snippet 19094ea2
+-- USC-PA-19094ea2 | 75 Pa.C.S. §§ 9002, 9004(b), 9502(a)(1)-(5)
+def r_19094ea2 (g : CanonGlobal) : List Charge :=
+  match input g "paOilCompanyFranchiseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gas := max (intField o "motorFuelGallons") 0 + max (intField o "gasolineGallons") 0
+    let diesel := max (intField o "undyedDieselGallons") 0
+    let avgas := max (intField o "avgasGallons") 0
+    let jet := max (intField o "jetFuelGallons") 0
+    let totalGal := gas + diesel + avgas + jet
+    [charge .excise s!"Pennsylvania oil company franchise tax" (pos totalGal) id
+       (fun _ => gas * 576 / 1000 + diesel * 741 / 1000 + avgas * 57 / 1000 + jet * 17 / 1000)
+       (level := .state) (statute := s!"75 Pa.C.S. §§ 9002, 9004(b), 9502(a)(1)-(5); {g.year}")]
+
 -- snippet 1c43352d
 -- USC-NM-1c43352d | NMSA 1978 § 7-2A-5
 def r_1c43352d (g : CanonGlobal) : List Charge :=
@@ -218,6 +234,17 @@ def r_300a5812 (g : CanonGlobal) : List Charge :=
     [charge .cit s!"New Mexico unitary combined corporate income tax" (pos base) id
        (fun x => x * 590 / 10000)
        (level := .state) (statute := s!"NMSA 1978 § 7-2A-8.3(A); § 7-2A-5; {g.year}")]
+
+-- snippet 32f359bb
+-- USC-ID-32f359bb | Idaho Code §§ 63-3619, 63-3621
+def r_32f359bb (g : CanonGlobal) : List Charge :=
+  match input g "idSalesUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Idaho statewide sales and use tax" (pos (intField o "taxablePurchases")) id
+       (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Idaho Code §§ 63-3619, 63-3621; {g.year}")]
 
 -- snippet 35021b28
 -- USC-NE-35021b28 | DOR State Lodging Tax
@@ -1272,37 +1299,67 @@ def r_ff70e7a3 (g : CanonGlobal) : List Charge :=
        (fun x => x * 420 / 10000)
        (level := .state) (statute := s!"S.D. Dep't of Revenue Sales & Use Tax; {g.year}")]
 
--- snippet 19094ea2
--- USC-PA-19094ea2 | 75 Pa.C.S. §§ 9002, 9004(b), 9502(a)(1)-(5)
-def r_19094ea2 (g : CanonGlobal) : List Charge :=
-  match input g "paOilCompanyFranchiseTax" with
+-- snippet 22a92cf2
+-- USC-US-SD-22a92cf2 | 32 V.S.A. § 5402(a)(1)
+def r_22a92cf2 (g : CanonGlobal) : List Charge :=
+  match input g "vtNonhomesteadEduTax2026" with
   | none => []
   | some o =>
-    if !yearOk g then [] else
-    let gas := max (intField o "motorFuelGallons") 0 + max (intField o "gasolineGallons") 0
-    let diesel := max (intField o "undyedDieselGallons") 0
-    let avgas := max (intField o "avgasGallons") 0
-    let jet := max (intField o "jetFuelGallons") 0
-    let totalGal := gas + diesel + avgas + jet
-    [charge .excise s!"Pennsylvania oil company franchise tax" (pos totalGal) id
-       (fun _ => gas * 576 / 1000 + diesel * 741 / 1000 + avgas * 57 / 1000 + jet * 17 / 1000)
-       (level := .state) (statute := s!"75 Pa.C.S. §§ 9002, 9004(b), 9502(a)(1)-(5); {g.year}")]
+    if g.year != 2026 then [] else
+    let claBp := if intField o "townClaBp" <= 0 then 10000 else intField o "townClaBp"
+    [charge .propertyRecurrent s!"Vermont nonhomestead education property tax" (pos (intField o "assessmentValue")) id
+       (fun x => x * 1643 * 7033 / (100000 * claBp))
+       (level := .state) (statute := s!"32 V.S.A. § 5402(a)(1); {g.year}")]
 
--- snippet 32f359bb
--- USC-ID-32f359bb | Idaho Code §§ 63-3619, 63-3621
-def r_32f359bb (g : CanonGlobal) : List Charge :=
-  match input g "idSalesUseTax" with
+-- snippet 318754c5
+-- USC-US-SD-318754c5 | 32 V.S.A. § 6068(b)
+def r_318754c5 (g : CanonGlobal) : List Charge :=
+  match input g "vtPropertyTaxCreditLate" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Idaho statewide sales and use tax" (pos (intField o "taxablePurchases")) id
-       (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Idaho Code §§ 63-3619, 63-3621; {g.year}")]
+    if !boolField o "filedLate" then [] else
+    [charge .other s!"Vermont property tax credit late fee" (pos (intField o "claims")) id (fun x => x * 150)
+       (level := .state) (statute := s!"32 V.S.A. § 6068(b); {g.year}")]
+
+-- snippet 563e22b7
+-- USC-US-SD-563e22b7 | 32 V.S.A. § 5402(a)
+def r_563e22b7 (g : CanonGlobal) : List Charge :=
+  match input g "vtNonhomesteadEduTax2025" with
+  | none => []
+  | some o =>
+    if g.year != 2025 then [] else
+    [charge .propertyRecurrent s!"Vermont nonhomestead education property tax" (pos (intField o "assessmentValue")) id
+       (fun x => x * 1703 / 100000)
+       (level := .state) (statute := s!"32 V.S.A. § 5402(a); {g.year}")]
+
+-- snippet 781805a2
+-- USC-US-SD-781805a2 | 32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b)
+def r_781805a2 (g : CanonGlobal) : List Charge :=
+  match input g "vtHomesteadEduTax2026" with
+  | none => []
+  | some o =>
+    if g.year != 2026 then [] else
+    let distRate := pos (intField o "districtRatePer10k")
+    let claBp := if intField o "townClaBp" <= 0 then 10000 else intField o "townClaBp"
+    [charge .propertyRecurrent s!"Vermont homestead education property tax" (pos (intField o "assessmentValue")) id
+       (fun x => x * distRate * 7033 / (1000000 * claBp))
+       (level := .state) (statute := s!"32 V.S.A. §§ 5401(17), 5402(a)(2), 5402(b); {g.year}")]
+
+-- snippet f56b0831
+-- USC-US-SD-f56b0831 | Iowa Code § 257.3(1)
+def r_f56b0831 (g : CanonGlobal) : List Charge :=
+  match input g "iaSchoolFoundationLevy" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Iowa school district foundation levy" (pos (intField o "assessmentValue")) id (fun x => bpOf x 54)
+       (level := .local) (statute := s!"Iowa Code § 257.3(1); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb4g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4710cd12 g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526fc495 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_19094ea2 g ++ r_32f359bb g }
+    run := fun _ g _ => r_02491227 g ++ r_086adced g ++ r_0bb7813d g ++ r_128cb4bb g ++ r_15d8fdcb g ++ r_16622a8c g ++ r_18357203 g ++ r_186032eb g ++ r_187f5093 g ++ r_19094ea2 g ++ r_1c43352d g ++ r_21df6a5d g ++ r_2582172b g ++ r_27587e40 g ++ r_27c50e15 g ++ r_2f5a231b g ++ r_300a5812 g ++ r_32f359bb g ++ r_35021b28 g ++ r_3ab5b836 g ++ r_3e2e3a60 g ++ r_3e4fc012 g ++ r_410347b8 g ++ r_4710cd12 g ++ r_4977f941 g ++ r_4a6a671f g ++ r_4b2b7ab7 g ++ r_4b38da74 g ++ r_524f24c9 g ++ r_526fc495 g ++ r_58db4aa1 g ++ r_5ab50153 g ++ r_5d9c4038 g ++ r_5f4f1b6c g ++ r_60836450 g ++ r_64d396d2 g ++ r_679b27e2 g ++ r_6cab9972 g ++ r_6cc20ff4 g ++ r_6d588463 g ++ r_700e32e3 g ++ r_70cd88f6 g ++ r_7140d962 g ++ r_72190919 g ++ r_7241fb81 g ++ r_7a327d2d g ++ r_7b06b719 g ++ r_7ce0b4da g ++ r_7dcef756 g ++ r_7fb9d464 g ++ r_805a7548 g ++ r_80c435b5 g ++ r_82459fab g ++ r_8550257f g ++ r_8886ebfd g ++ r_8992c940 g ++ r_89bd4922 g ++ r_8c8071b6 g ++ r_8f875fce g ++ r_9718c014 g ++ r_98830275 g ++ r_992d5fd0 g ++ r_99451c04 g ++ r_99a70655 g ++ r_99d60454 g ++ r_9cca6670 g ++ r_a40f1d3e g ++ r_a4da5772 g ++ r_a6b16c1a g ++ r_ac51e8f3 g ++ r_ad1ee4c4 g ++ r_b090b69c g ++ r_bbd4a536 g ++ r_bc54fdaf g ++ r_bd01356f g ++ r_bda976a3 g ++ r_c2d6fdb9 g ++ r_c4309b58 g ++ r_c6a60080 g ++ r_ca1dd799 g ++ r_ca3e729b g ++ r_ca8b4e99 g ++ r_ce1fc927 g ++ r_ceadc06f g ++ r_cf795790 g ++ r_cfde938a g ++ r_cfe9b199 g ++ r_d181e4ec g ++ r_d316202c g ++ r_d6a43dc8 g ++ r_d6eebba8 g ++ r_dd065eff g ++ r_e0b60486 g ++ r_e40959b8 g ++ r_e49e9dae g ++ r_e55bfb40 g ++ r_e7eca23b g ++ r_eb6cb73e g ++ r_ec6d37f9 g ++ r_ecddf975 g ++ r_eef29417 g ++ r_f45dd514 g ++ r_fd609209 g ++ r_feea9f1d g ++ r_ff1bff2d g ++ r_ff70e7a3 g ++ r_22a92cf2 g ++ r_318754c5 g ++ r_563e22b7 g ++ r_781805a2 g ++ r_f56b0831 g }
 
 def families : List Family := [family]
 
