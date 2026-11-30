@@ -11,8 +11,45 @@ namespace UsGlobal.SalesParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.SalesEngine26
 
+def pMN : SalesParams :=
+  { state := "MN",
+    stateName := "Minnesota",
+    goods := [{ good := "food", rateE8 := 0 }, { good := "nonAlcoholic", rateE8 := 6875000 }, { good := "beer", rateE8 := 6875000 }, { good := "wine", rateE8 := 6875000 }, { good := "spirits", rateE8 := 6875000 }, { good := "cigarettes", rateE8 := 0 }, { good := "tobaccoOther", rateE8 := 6875000 }, { good := "clothing", rateE8 := 0 }, { good := "medicines", rateE8 := 0 }, { good := "electricity", rateE8 := 6875000 }, { good := "gas", rateE8 := 6875000 }, { good := "heatingOil", rateE8 := 0 }, { good := "petrol", rateE8 := 0 }, { good := "diesel", rateE8 := 0 }, { good := "restaurants", rateE8 := 6875000 }, { good := "hotels", rateE8 := 6875000 }, { good := "communication", rateE8 := 6875000 }, { good := "books", rateE8 := 6875000 }, { good := "recreation", rateE8 := 6875000 }, { good := "other", rateE8 := 6875000 }],
+    localUniformE8 := 0,
+    salesCite := "Minn. Stat. §§ 297A.62 subds. 1, 1a, 297A.67, 297A.68; Minn. Const. art. XI, § 15",
+    vehE8 := 6875000,
+    vehMax := 0,
+    vehFlat := 0,
+    vehCite := "Minn. Stat. § 297B.02 subd. 1(a)",
+    vehAnnualE8 := 1575000,
+    vehAnnualAge := [10000, 9500, 9000, 8000, 7000, 6000, 5000, 4000, 2500, 1000],
+    vehAnnualFlat := 10,
+    vehAnnualCite := "Minn. Stat. § 168.013 subd. 1a(a)(2), (e)",
+    deedBrackets := [{ upTo := 3000, rateE8 := 0 }, { upTo := 0, rateE8 := 330000 }],
+    deedWhole := true,
+    deedPayer := "seller",
+    deedCite := "Minn. Stat. §§ 287.21 subd. 1(b), 287.24 subd. 1",
+    mortE8 := 230000,
+    mortCite := "Minn. Stat. § 287.035",
+    deferKeys := [],
+    cites := "Minn. Stat. § 297A.62 subds. 1, 1a; Minn. Const. art. XI, § 15; Minn. Stat. § 297A.61 subd. 3; Minn. Stat. § 297A.67 subds. 2, 7, 8, 13, 15, 32; Minn. Stat. § 297A.68 subd. 19(1); Minn. Stat. § 297F.25; Minn. Stat. § 295.75; Minn. Stat. § 297B.02 subd. 1; Minn. Stat. § 168.013 subd. 1a(a)(2), (e); Minn. Stat. § 287.21 subd. 1(b); Minn. Stat. § 287.24 subd. 1; Minn. Stat. § 287.035; Minn. Stat. §§ 297A.62 subds. 1, 1a, 297A.67, 297A.68; Minn. Const. art. XI, § 15; Minn. Stat. § 297B.02 subd. 1(a); Minn. Stat. §§ 287.21 subd. 1(b), 287.24 subd. 1",
+    notModelled := ["local sales taxes (city, county, transit, metro transportation and housing sales taxes); note https://www.revenue.state.mn.us/sales-tax-rates returned/refusal on 2026-11-30", "Nov-Apr residential primary-heat exemption for metered electricity and natural gas under Minn. Stat. § 297A.67 subd. 15(2)-(3) (taxable May-Oct or when not primary heat source)", "nonAlcoholic beverages >50% fruit/vegetable juice or containing milk products are exempt food under § 297A.67 subd. 2 (soft drinks taxable)", "2.5% liquor gross receipts tax on liquor retailers under Minn. Stat. § 295.75 (3.2% malt liquor at non-liquor grocery stores excluded)", "distributor-level per-pack cigarette sales tax under Minn. Stat. § 297F.25 (6.875% of weighted average retail price; exempt from ch. 297A retail sales tax under § 297A.67 subd. 32)", "fur clothing taxable under § 297A.67 subd. 8; enrolled-student textbooks exempt under § 297A.67 subd. 13", "motor vehicle purchase $10 in-lieu tax for older passenger vehicles (§ 297B.02 subd. 2 / § 297B.025) and $150 collector vehicle tax (§ 297B.02 subd. 3)", "vehicle annual registration tax: base is MSRP rather than market value, pre-Nov 16 2020 initial registrations pay 1.54% + $10, and 11th+ year vehicles pay $30 flat ($10 + $20) under § 168.013 subd. 1a(f)", "deed tax $1.65 flat minimum for consideration <= $3,000 or designated transfers under Minn. Stat. § 287.21 subd. 1(b)(1)-(2)"] }
 
-def enabled : List (String × SalesParams) := []
+def pMO : SalesParams :=
+  { state := "MO",
+    stateName := "Missouri",
+    goods := [{ good := "food", rateE8 := 1225000 }, { good := "nonAlcoholic", rateE8 := 1225000 }, { good := "beer", rateE8 := 4225000 }, { good := "wine", rateE8 := 4225000 }, { good := "spirits", rateE8 := 4225000 }, { good := "cigarettes", rateE8 := 4225000 }, { good := "tobaccoOther", rateE8 := 4225000 }, { good := "clothing", rateE8 := 4225000 }, { good := "medicines", rateE8 := 0 }, { good := "electricity", rateE8 := 0 }, { good := "gas", rateE8 := 0 }, { good := "heatingOil", rateE8 := 0 }, { good := "petrol", rateE8 := 0 }, { good := "diesel", rateE8 := 0 }, { good := "restaurants", rateE8 := 4225000 }, { good := "hotels", rateE8 := 4225000 }, { good := "communication", rateE8 := 4225000 }, { good := "books", rateE8 := 4225000 }, { good := "recreation", rateE8 := 4225000 }, { good := "other", rateE8 := 4225000 }],
+    localUniformE8 := 0,
+    salesCite := "RSMo 144.014, 144.020, 144.030; Mo. Const. art. IV, §§ 43(a), 47(a)",
+    vehE8 := 4225000,
+    vehMax := 0,
+    vehFlat := 0,
+    vehCite := "RSMo 144.020.1(9), 144.070",
+    deferKeys := [],
+    cites := "RSMo 144.020; Mo. Const. art. IV, §§ 43(a), 47(a); RSMo 144.020; RSMo 144.014; RSMo 144.030.2(1), (18), (23); RSMo 144.070; RSMo 301.055; Mo. Const. art. X, § 26; RSMo 144.014, 144.020, 144.030; Mo. Const. art. IV, §§ 43(a), 47(a); RSMo 144.020.1(9), 144.070",
+    notModelled := ["local sales taxes (county, city, district), including local reimposition on domestic utilities under RSMo 144.032", "vehicle trade-in and manufacturer rebate allowance under RSMo 144.025", "annual passenger vehicle registration fee under RSMo 301.055 (tiered by taxable horsepower $18-$51, not weight or value)", "local personal property tax on motor vehicles", "college textbooks exemption under RSMo 144.517", "no state real-estate transfer tax (prohibited by Mo. Const. art. X, § 26) or state mortgage recording tax (county recorder per-page fees under RSMo 59.310 only)"] }
+
+def enabled : List (String × SalesParams) := [("MN", pMN), ("MO", pMO)]
 
 def family : Family :=
   { name := "5112/5200/4400 state sales, vehicle and transfer taxes (SalesEngine26)", covers := [.salesTax, .useOfGoods, .transactions],
