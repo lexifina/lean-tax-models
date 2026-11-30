@@ -55,7 +55,25 @@ def wrapDated (d : DatedModel) : DatedModel :=
   { base := wrapYear 2025 d.base,
     years := d.years.map (fun m => wrapYear (m.year.toInt?.getD 2026) m) }
 
-def valueLine (dm : DatedModel) (dmProj : DatedModel) (args : List String) (lawDate : Option String)
+/-- PIT Act art. 12 ust. 1, 2a-2c (Dz.U. 2025 poz. 163; Dz.U. 2026 poz. 592),
+SUS Act art. 18 ust. 1, art. 4 pkt 9 (Dz.U. 2025 poz. 350; Dz.U. 2026 poz. 199),
+Health Act art. 81 ust. 1, art. 83 ust. 1, 2b (Dz.U. 2025 poz. 1461), and
+Ordynacja podatkowa art. 63 § 1: project each valued `adult.companyCar` annual benefit
+(rounded to whole PLN) directly into that adult's `wages` before evaluating the dated
+model so PIT (1100), employee social/health (2100), employer social (2200), `pit.*`,
+`taxes[]`, and `gross`/`net` all reflect the assessed benefit consistently. -/
+def projectLine (year : Int) (j hh : Json) : String :=
+  let revised := (arrField hh "adults").map fun a =>
+    let r := evaluate year a
+    if r.state == .valued then
+      let vZl := roundZl r.numerator
+      let next := a.setObjVal! "wages" (toJson (intField a "wages" + vZl))
+      if fullYearCarOnly a then next.setObjVal! "plHealth83MonthlyCarOnly" (.bool true) else next
+    else a
+  let hh' := hh.setObjVal! "adults" (.arr revised)
+  Json.compress (if (j.getObjVal? "household").isOk then j.setObjVal! "household" hh' else hh')
+
+def valueLine (dm : DatedModel) (_dmProj : DatedModel) (args : List String) (lawDate : Option String)
     (line : String) : String :=
   let old := yearsLine dm.base dm.forYear args lawDate line
   match Json.parse line with
@@ -89,7 +107,7 @@ def valueLine (dm : DatedModel) (dmProj : DatedModel) (args : List String) (lawD
             "2200 incomplete: explicit car valuation requires complete valid statutory facts in 2025-2026"]
             ++ if g.entity == .company then ["employment car valuation: company entity scope unresolved"] else []))])
       else
-        let projected := yearsLine dmProj.base dmProj.forYear args lawDate line
+        let projected := yearsLine dm.base dm.forYear args lawDate (projectLine year j hh)
         match Json.parse projected with
         | .error _ => projected
         | .ok outJ =>

@@ -436,11 +436,19 @@ def ppkQualifiedContribution (a : Json) : Int :=
 
 def ppkScopeNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  if (arr (hhJ g) "adults").any (fun a =>
+  let adults := arr (hhJ g) "adults"
+  let ppkOver := adults.any (fun a =>
       let payment := pos (num a "employerPensionContribution")
-      payment > 0 && !has a "companyCar" && payment * 25 > ppkStatedRemuneration a) then
+      payment > 0 && !has a "companyCar" && payment * 25 > ppkStatedRemuneration a)
+  let ppeOver := adults.any (fun a =>
+      let payment := pos (num a "employerPensionContribution")
+      payment > 0 && !has a "companyCar" && payment * 100 > 7 * ppkStatedRemuneration a)
+  (if ppkOver then
     ["PPK art. 2 ust. 1 pkt 40 and art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192): employerPensionContribution exceeds 4% of stated assessable employment remuneration. Confirm full qualifying remuneration and classify any excess; treatment of the excess is not modelled."]
-  else []
+   else []) ++
+  (if ppeOver then
+    ["PPE art. 2 pkt 15 and art. 24 ust. 1-2, 5 (Dz.U. 2024 poz. 556; Dz.U. 2026 poz. 777): employerPensionContribution exceeds 7% of stated assessable employment remuneration. Confirm plan type (PPE vs PPK), full qualifying remuneration, and factual disposition of any excess; treatment of the excess is not modelled."]
+   else [])
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
