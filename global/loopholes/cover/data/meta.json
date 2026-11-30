@@ -1830,7 +1830,7 @@
 "currency": "TRY",
 "exe": "global/R5/tr/lean/.lake/build/bin/trglobal",
 "fx": 39.5,
-"mtime": 1795991255,
+"mtime": 1796055905,
 "years": [
 2022,
 2023,
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796055383,
+"mtime": 1796055608,
 "years": [
 2025,
 2026

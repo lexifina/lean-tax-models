@@ -90,11 +90,12 @@ def wageYear (wTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmplo
     taxGross := sumInts (ms.map (·.taxGross)), exempt := sumInts (ms.map (·.exempt)),
     tax := sumInts (ms.map fun x => pos (x.taxGross - x.exempt)), stamp := sumInts (ms.map (·.stamp)) }
 
-/-- Residential rent declared by one person (TL in, kuruş out): GVK art. 21 exemption (47.000 TL, lost when gross
-income exceeds 1.200.000 TL), then the 15 % lump-sum expense of art. 74 on the taxable part. -/
-def rentNet (rentTL grossTL : Int) : Int :=
+/-- Residential rent declared by one person (TL in, kuruş out): GVK art. 21 exemption (47.000 TL, barred when the
+taxpayer must file an annual return for commercial, agricultural, or professional activity under arts. 21(2) and 85(2),
+or when gross income exceeds 1.200.000 TL), then the 15 % lump-sum expense of art. 74 on the taxable part. -/
+def rentNet (rentTL grossTL : Int) (seFiler : Bool := false) : Int :=
   if rentTL ≤ 0 then 0 else
-  let ex := if grossTL ≤ rentExemptLimitTL then min rentTL rentExemptTL else 0
+  let ex := if !seFiler && grossTL ≤ rentExemptLimitTL then min rentTL rentExemptTL else 0
   let taxable := (rentTL - ex) * KR
   taxable - divR .down (taxable * rentLumpRate) BP
 
@@ -112,7 +113,7 @@ structure Person where
 def person (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int := rateEmployee) : Person :=
   let wy := wageYear wTL housingTL employeeRate
   let gross := wTL + housingTL + seTL + rentTL
-  let rn := rentNet rentTL gross
+  let rn := rentNet rentTL gross (seTL != 0)
   let se := pos seTL * KR
   let other := rn + se
   let decl := wy.base > wageDeclLimitTL * KR
