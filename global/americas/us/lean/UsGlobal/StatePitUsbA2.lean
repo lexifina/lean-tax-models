@@ -93,10 +93,16 @@ def compute (g : CanonGlobal) : Option MdR := do
   let ded := if fedItemizes then item else std
   -- 10-211 (b) (1): $3,200 each exemption (taxpayer, spouse, IRC 152 dependents), phased under (c);
   -- (b) (3) $1,000 if 65 or older, (b) (4) $1,000 if blind
-  let nEx : Int := (nFilers : Int) + kids.length
+  -- 10-211 (b) (2): an additional $3,200 for each IRC 152 dependent at least 65 years old on the last day of the
+  -- taxable year, phased under (c). Input: household key dependentsAge65 (count of such dependents not listed in
+  -- children) or dependentAge (one such dependent); listed children aged 65 or older also count.
+  let nDepExtra : Int := if hasKey h "dependentsAge65" then pos (intField h "dependentsAge65")
+    else if hasKey h "dependentAge" && intField h "dependentAge" ≥ 65 then 1 else 0
+  let nKid65 : Int := (kids.filter (fun c => (c.age : Int) ≥ 65)).length
+  let nEx : Int := (nFilers : Int) + kids.length + nDepExtra
   let nAged : Int := (idx.filter (fun i => ageOf i ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
-  let exemptions := nEx * exemptionEach jointLike agi + 1000 * (nAged + nBlind)
+  let exemptions := (nEx + nDepExtra + nKid65) * exemptionEach jointLike agi + 1000 * (nAged + nBlind)
   let taxable := pos (mdagi - ded - exemptions)
   let tax := (if jointLike then rateJoint else rateSingle).tax {} taxable
   -- 10-704 (c) (1)-(2): with a qualifying child, nonrefundable lesser of 50 % of the federal EIC and the State tax;
@@ -152,6 +158,6 @@ def mdNotes (g : CanonGlobal) : List String :=
   when (g.year == 2026 && !nonresident h) "1100 Maryland 2026 standard deduction $3,400 / $6,850 computed under Tax-General 10-217 (c) from the published C-CPI-U; the Comptroller's published 2026 amount was not read" ++
   when (nonresident h) "1100 incomplete: Maryland nonresident income tax (Tax-General 10-105 (d), 10-106.1, 10-219) is not modelled" ++
   when (g.year != 2025 && g.year != 2026) "1100 incomplete: Maryland State income tax is read only for 2025 and 2026" ++
-  when ((g.year == 2025 || g.year == 2026) && !nonresident h) "1100 Maryland income tax omits the 10-209 pension exclusion, the 10-211 (b) (2) dependent-65 exemption and other 10-207 subtractions not named in the input"
+  when ((g.year == 2025 || g.year == 2026) && !nonresident h) "1100 Maryland income tax omits the 10-209 pension exclusion, dependent-65 exemptions not named in the input and other 10-207 subtractions not named in the input"
 
 end UsGlobal.StatePitA2
