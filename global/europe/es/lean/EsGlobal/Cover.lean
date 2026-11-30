@@ -212,7 +212,7 @@ private def irnrShareBases (g : CanonGlobal) : Option (List Int) := do
   let household := g.household.raw
   guard ((g.year == 2025 || g.year == 2026) && g.entity != .company && declaredNonresident adult && irnrShareSignal adult &&
     g.household.children.isEmpty && g.incomes.isEmpty && g.disposals.isEmpty && g.assets.isEmpty && g.transfers.isEmpty)
-  guard (onlyReceiptFields g.raw ["schema", "id", "year", "entity", "country", "region", "household"] &&
+  guard (onlyHouseholdReceiptFields g &&
     onlyReceiptFields household ["id", "year", "kind", "country", "region", "adults", "capitalGains"] &&
     onlyReceiptFields adult ["id", "age", "residenceCountry", "taxResident", "esIrnrTaxableSpanishShareGainConfirmed",
       "wages", "esIrnrOrdinarySpanishWages24Confirmed"])
@@ -223,11 +223,62 @@ private def irnrShareBases (g : CanonGlobal) : Option (List Int) := do
   guard (gain > 0 && wages >= 0 && (wages == 0 || boolField adult "esIrnrOrdinarySpanishWages24Confirmed"))
   return [gain, wages, 0] -- TRLIRNR arts. 15.1, 24.4: «a cada alteración patrimonial»; no aggregation with gross wages.
 
+private def hasAnyIrnrSignal (adult : Json) : Bool :=
+  irnrShareSignal adult || irnrReceiptSignal adult || irnrRentPensionSignal adult ||
+    irnrSpanishPensionSignal adult || has adult "esIrnrResidenceOutsideEuEea"
+
+private def irnrPlainPensionReceipts (g : CanonGlobal) : Option (List Int) := do
+  let household := g.household.raw
+  let adults := adultsOf g
+  guard ((g.year == 2025 || g.year == 2026) && g.entity != .company &&
+    g.household.children.isEmpty && g.incomes.isEmpty && g.disposals.isEmpty &&
+    g.transfers.isEmpty && g.assets.isEmpty && onlyHouseholdReceiptFields g &&
+    adults.length >= 1 && adults.length <= 2 &&
+    adults.all declaredNonresident && !adults.any art93Signal && !adults.any hasAnyIrnrSignal)
+  let ([adult], others) := adults.partition (fun a => ESTax.centsField a "pension" > 0) | none
+  let identityKeys := ["id", "age", "residenceCountry", "taxResident"]
+  guard (onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married", "interest"] &&
+    onlyReceiptFields adult (identityKeys ++ ["pension", "wages"]) &&
+    others.all (fun spouse => onlyReceiptFields spouse identityKeys))
+  let residence := (strField adult "residenceCountry").toUpper
+  guard (residence != "ES")
+  let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
+  let wages ← if has adult "wages" then ESTax.optionalCentsField adult "wages" else some 0
+  let interest ← if has household "interest" then ESTax.optionalCentsField household "interest" else some 0
+  guard (pension > 0 && wages >= 0 && interest >= 0)
+  let alternativeRate := (EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence
+  -- TRLIRNR arts. 14.1(f), 15.1, 24.1, 25.1(a), 25.1(b): separate assessment of nonresident pension (8%/30%/40% scale), gross wages (24%, or 19% EU/EEA), and exempt nonresident-account interest.
+  if wages > 0 && alternativeRate then some [wages, pension, 0, interest, 0, 1900]
+  else some [wages, pension, 0, interest, 0]
+
+private def irnrPlainShareBases (g : CanonGlobal) : Option (List Int) := do
+  let household := g.household.raw
+  let adults := adultsOf g
+  guard ((g.year == 2025 || g.year == 2026) && g.entity != .company &&
+    g.household.children.isEmpty && g.incomes.isEmpty && g.disposals.isEmpty &&
+    g.transfers.isEmpty && g.assets.isEmpty && onlyHouseholdReceiptFields g &&
+    adults.length >= 1 && adults.length <= 2 &&
+    adults.all declaredNonresident && !adults.any art93Signal && !adults.any hasAnyIrnrSignal)
+  let adult :: others := adults | none
+  let identityKeys := ["id", "age", "residenceCountry", "taxResident"]
+  guard (onlyReceiptFields household ["id", "year", "kind", "country", "region", "adults", "married", "capitalGains"] &&
+    onlyReceiptFields adult (identityKeys ++ ["wages"]) &&
+    others.all (fun spouse => onlyReceiptFields spouse identityKeys))
+  let residence := (strField adult "residenceCountry").toUpper
+  -- TRLIRNR arts. 14.1(c), 15.1, 24.4, 25.1(f).3.º: non-EU/EEA nonresident capital gains taxed separately at 19%.
+  guard (residence != "ES" && !(EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence)
+  let gain ← ESTax.optionalCentsField household "capitalGains"
+  let wages ← if has adult "wages" then ESTax.optionalCentsField adult "wages" else some 0
+  guard (gain > 0 && wages >= 0)
+  return [gain, wages, 0]
+
 private def irnrBases (g : CanonGlobal) : Option (List Int) :=
   if (adultsOf g).any irnrShareSignal then irnrShareBases g else
   if (adultsOf g).any irnrReceiptSignal then irnrPensionReceipts g else
     ((irnrRentPensionBases g).map fun (rent, pension) => [rent, pension]).orElse fun _ =>
-      ((irnrPensionWithActivityBase g).map fun pension => [0, pension]).orElse fun _ => irnrPensionReceipts g
+      ((irnrPensionWithActivityBase g).map fun pension => [0, pension]).orElse fun _ =>
+        (irnrPensionReceipts g).orElse fun _ =>
+          (irnrPlainPensionReceipts g).orElse fun _ => irnrPlainShareBases g
 
 private def soleNonresidentService (g : CanonGlobal) : Bool := Id.run do
   let [adult] := adultsOf g | return false
@@ -376,8 +427,9 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         let detail := Json.mkObj [("regime", toJson irnrRentPensionRegime), ("grossRentalIncome", ESTax.jc rent),
           ("grossPension", ESTax.jc pension), ("rentalTax", ESTax.jc rentDue), ("pensionTax", ESTax.jc pensionDue)]
         bookNationalPit ordinary detail (rent + pension) (rentDue + pensionDue)
-      | some [wages, pension, taxableInterest, exemptInterest, service] =>
-        let employmentDue := divR .halfUp (wages * 2400) BP -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100».
+      | some (wages :: pension :: taxableInterest :: exemptInterest :: service :: rest) =>
+        let wageRate := match rest with | [r] => r | _ => 2400
+        let employmentDue := divR .halfUp (wages * wageRate) BP -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100. No obstante, el tipo de gravamen será el 19 por ciento cuando se trate de contribuyentes residentes en otro Estado miembro de la Unión Europea o del Espacio Económico Europeo».
         let pensionDue := irnrPensionDue pension
         let interestDue := divR .halfUp (taxableInterest * 1900) BP -- TRLIRNR art. 25.1(f)(2.º): «El 19 por ciento … Intereses».
         let serviceDue := divR .halfUp (service * 2400) BP -- TRLIRNR arts. 24.2 and 25.1(a): «Con carácter general el 24 por 100».
