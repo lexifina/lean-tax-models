@@ -707,4 +707,81 @@ def azNotes (g : CanonGlobal) : List String :=
   (if g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately" || strField h "filingStatus" == "married_separate") then
     ["1100 incomplete: Arizona separate returns (43-1041 D: no standard deduction when the spouse itemizes) are not modelled: the federal model files married couples jointly"] else [])
 
+/-! ## Indiana (IC 6-3), tax years 2025 and 2026
+
+Text: Indiana Code from the General Assembly's yearly title PDFs (global-law Indiana corpus, 2017-2026 editions).
+Household keys (optional): children[] `fullTimeStudent`, `firstYear` (the first year the child is an exemption),
+`adopted`; adults[] `blind`; `usTreasuryInterest`, `usBondInterest` (6-3-1-3.5 (a) (1)); `rentPaid` (6-3-2-6);
+`schoolScholarshipContribution` (6-3.1-30.5); `resident` = false or `nonresident` with `inSourceIncome` /
+`inSourceWages` (6-3-2-1 (b)). -/
+
+/-- IC 6-3-2-1 (b) (6), (7): 3 % for 2025, 2.95 % for 2026 (in 1/100 basis point). -/
+def inRate (y : Nat) : Int := if y == 2026 then 295 else 300
+
+structure InR where
+  agi : Int
+  exemptions : Int
+  inAgi : Int
+  tax : Int
+  nonref : Int
+  eitc : Int
+  deriving Inhabited
+
+def inCompute (g : CanonGlobal) : Option InR := do
+  let h := hr g
+  let y := g.year
+  guard (y == 2025 || y == 2026)
+  let f ← fed? g g.raw
+  let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
+  let agi := f.agi
+  let married := g.household.married
+  let adults := g.household.adults
+  let nFilers : Nat := if married then min 2 adults.length else min 1 adults.length
+  let filers := adults.take nFilers
+  let ajs := (arr (h.getObjValD "adults")).take nFilers
+  let kidsJ := arr (h.getObjValD "children")
+  -- 6-3-1-3.5 (a) (1) U.S. obligations; (8) social security in federal AGI
+  let usOblig := min (pos (intField h "usTreasuryInterest") + pos (intField h "usBondInterest")) (pos (g.household.interest + (routedAdd g).interest))
+  let ss := pos (agi - fNoSs.agi)
+  -- (3) $1,000 a filer; (4) $1,000 a dependent and a 63 (f) additional amount (65 or more, blind)
+  let nAged : Int := (filers.filter (fun a => a.age ≥ 65)).length
+  let nBlind : Int := (ajs.filter (fun a => boolField a "blind")).length
+  let nDep : Int := g.household.children.length
+  let ex34 := 1000 * ((nFilers : Int) + nDep + nAged + nBlind)
+  -- (5) (A) $1,500 a child under 19 or full-time student under 24 ($3,000 in the child's first year); (C) $500 an
+  -- aged amount below $40,000 of federal AGI; (D) $3,000 more an adopted child under 19 / student under 24
+  let qual := kidsJ.filter (fun c => intField c "age" < 19 || (boolField c "fullTimeStudent" && intField c "age" < 24))
+  let ex5a := isum (qual.map (fun c => if boolField c "firstYear" || intField c "age" == 0 then 3000 else 1500))
+  let ex5c := if agi < 40000 then 500 * nAged else 0
+  let ex5d := 3000 * (qual.filter (fun c => boolField c "adopted")).length
+  -- 6-3-2-6: rent of the principal residence, at most $3,000
+  let rent := min (pos (intField h "rentPaid")) 3000
+  let exemptions := ex34 + ex5a + ex5c + ex5d
+  let inAgi0 := agi - usOblig - ss - rent
+  -- 6-3-2-1 (b): a nonresident on Indiana-source income; exemptions in the same share
+  let nonres := nonresident h
+  let src := pos (intField h "inSourceIncome") + pos (intField h "inSourceWages")
+  let inAgi := if nonres && inAgi0 > 0 then pos (min src inAgi0 - divR .down (exemptions * min src inAgi0) inAgi0)
+    else pos (inAgi0 - exemptions)
+  let tax := divR .halfUp (inAgi * inRate y) 10000
+  -- 6-3.1-30.5-8: 50 % of a scholarship granting organisation contribution (nonrefundable)
+  let nonref := min tax (divR .down (pos (intField h "schoolScholarshipContribution") * 50) 100)
+  -- 6-3.1-21-6: 10 % of the federal earned income credit
+  let eitc := if nonres then 0 else divR .down (f.eitc * 10) 100
+  pure { agi, exemptions, inAgi, tax, nonref, eitc }
+
+def inCharges (g : CanonGlobal) : List Charge :=
+  match inCompute g with
+  | none => []
+  | some r =>
+    [charge .pit "Indiana adjusted gross income tax" r.agi (fun _ => r.inAgi) (fun _ => r.tax)
+      (credit := r.nonref + r.eitc) (refundable := decide (r.eitc > 0)) (level := .state)
+      (statute := s!"IC 6-3-1-3.5 (a) (federal AGI {r.agi}; (1), (8) subtractions; (3), (4), (5) exemptions {r.exemptions}), 6-3-2-6 (rent, at most $3,000), 6-3-2-1 (b) ({inRate g.year}/100 % on {r.inAgi}), 6-3.1-30.5-8 (50 % of the scholarship contribution: {r.nonref}), 6-3.1-21-6 (10 % of the federal EIC: {r.eitc}); tax years 2025, 2026")]
+
+def inNotes (g : CanonGlobal) : List String :=
+  let h := hr g
+  if strField h "usState" != "IN" then [] else
+  if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Indiana income tax is read only for 2025 and 2026"] else
+  ["1100 incomplete: Indiana county income taxes (IC 6-3.6), the other 6-3-1-3.5 and 6-3-2 deductions and the other IC 6-3-3 and 6-3.1 credits are not modelled; the scholarship credit's yearly state cap and carryforward are not applied"]
+
 end UsGlobal.StatePitB3
