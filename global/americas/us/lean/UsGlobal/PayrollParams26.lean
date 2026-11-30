@@ -11,8 +11,21 @@ namespace UsGlobal.PayrollParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.PayrollEngine26
 
+def pNJ : PayrollParams :=
+  { state := "NJ",
+    stateName := "New Jersey",
+    contribs := [{ name := "unemployment insurance (employer, new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 2682500, wageBase := 44800, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "N.J.S.A. 43:21-7(c); NJDOL Rate Information (2026); DOL Significant Provisions Jan 2026" },
+      { name := "workforce development / supplemental workforce funds (employer)", program := "training", employer := true, oecd := "3000", rateE8 := 117500, wageBase := 44800, maxCents := 0, minEmployees := 0, rateKey := "", cite := "N.J.S.A. 43:21-7; NJDOL Rate Information (2026); NJDOL Explanation of Unemployment Rate" },
+      { name := "temporary disability insurance (employer, new-employer rate)", program := "disability", employer := true, oecd := "", rateE8 := 500000, wageBase := 44800, maxCents := 0, minEmployees := 0, rateKey := "", cite := "N.J.S.A. 43:21-25 et seq.; NJDOL Rate Information (2026); NJDOL MyLeaveBenefits (2026)" },
+      { name := "unemployment insurance (employee)", program := "ui", employer := false, oecd := "", rateE8 := 382500, wageBase := 44800, maxCents := 0, minEmployees := 0, rateKey := "", cite := "N.J.S.A. 43:21-7; NJDOL Rate Information (2026)" },
+      { name := "workforce development / supplemental workforce funds (employee)", program := "training", employer := false, oecd := "", rateE8 := 42500, wageBase := 44800, maxCents := 0, minEmployees := 0, rateKey := "", cite := "N.J.S.A. 43:21-7; NJDOL Rate Information (2026)" },
+      { name := "temporary disability insurance (employee)", program := "disability", employer := false, oecd := "", rateE8 := 190000, wageBase := 171100, maxCents := 32509, minEmployees := 0, rateKey := "", cite := "N.J.S.A. 43:21-25 et seq.; NJDOL Rate Information (2026); NJDOL MyLeaveBenefits (2026)" },
+      { name := "family leave insurance (employee)", program := "family_leave", employer := false, oecd := "", rateE8 := 230000, wageBase := 171100, maxCents := 39353, minEmployees := 0, rateKey := "", cite := "N.J.S.A. 43:21-25 et seq.; NJDOL Rate Information (2026); NJDOL MyLeaveBenefits (2026)" }],
+    deferKeys := [],
+    cites := "N.J.S.A. 43:21-7; N.J.A.C. 12:16-4.8; N.J.S.A. 43:21-25 et seq.; N.J.S.A. 43:21-7(c); DOL Significant Provisions Jan 2026; N.J.S.A. 43:21-7(c); NJDOL Rate Information (2026); DOL Significant Provisions Jan 2026; N.J.S.A. 43:21-7; NJDOL Rate Information (2026); NJDOL Explanation of Unemployment Rate; N.J.S.A. 43:21-25 et seq.; NJDOL Rate Information (2026); NJDOL MyLeaveBenefits (2026); N.J.S.A. 43:21-7; NJDOL Rate Information (2026)",
+    notModelled := ["experience-rated employer UI schedule (N.J.S.A. 43:21-7(c)): employer assigned rate is an input (stateUiRatePct); new-employer UI rate (2.6825% plus 0.1175% WF/SWF = 2.80%) used by default", "experience-rated employer TDI schedule (0.10%-0.75% on $44,800; new-employer rate 0.50% used)", "governmental reimbursable employer worker UI rate (0.0825%) and approved private/voluntary TDI or FLI plans"] }
 
-def enabled : List (String × PayrollParams) := []
+def enabled : List (String × PayrollParams) := [("NJ", pNJ)]
 
 def family : Family :=
   { name := "2100/2200 state payroll contributions (PayrollEngine26)", covers := [.sscEmployee, .sscEmployer, .payroll],
