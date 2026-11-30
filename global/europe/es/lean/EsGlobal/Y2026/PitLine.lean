@@ -36,7 +36,57 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## Non-resident adults (gfr1, 2026-11-30)
+A person who is not resident in Spain is not an IRPF taxpayer (LIRPF art. 8.1) but pays the Impuesto sobre la Renta de
+no Residentes on income obtained in Spain, each accrual separately (TRLIRNR, RDLeg. 5/2004, art. 15.1; BOE consolidated
+text of 26 Nov 2026, in force for 2026). Art. 24.1: «la base imponible ... estará constituida por su importe íntegro
+... sin que sean de aplicación los porcentajes multiplicadores del artículo 23.1 ..., ni las reducciones». Art. 25.1:
+«a) Con carácter general el 24 por 100. No obstante, el tipo de gravamen será el 19 por ciento cuando se trate de
+contribuyentes residentes en otro Estado miembro de la Unión Europea o del Espacio Económico Europeo con el que exista
+un efectivo intercambio de información tributaria»; b) pensions on the scale 8 % to 12 000, 30 % to 18 700, 40 %
+above; f) 19 % on dividends, interest and gains. So no personal minimum and no autonomous scale. Applied when every
+adult is declared non-resident (`resident` or `taxResident` false); EU/EEA from `residenceCountry`, absent = the
+general 24 %. Not applied: the art. 24.6 deduction of expenses for EU/EEA residents; `rentalIncome` is taken as the
+base as given. -/
+
+def adultNonresident (a : Json) : Bool :=
+  (a.getObjValAs? Bool "resident").toOption == some false ||
+  (a.getObjValAs? Bool "taxResident").toOption == some false
+
+def euEeaStates : List String :=
+  ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LV", "LT", "LU",
+   "MT", "NL", "PL", "PT", "RO", "SK", "SI", "SE", "IS", "LI", "NO"]
+
+def irnrBp (x bp : Int) : Int := x * bp / 10000
+
+/-- TRLIRNR art. 25.1 b): the pension scale, on annual cents. -/
+def irnrPension (p : Int) : Int :=
+  let p := max p 0
+  irnrBp (min p 1200000) 800 + irnrBp (max 0 (min p 1870000 - 1200000)) 3000 + irnrBp (max 0 (p - 1870000)) 4000
+
+/-- The IRNR of a household whose every adult is non-resident, in cents; `none` otherwise. -/
+def irnrCents? (j : Json) : Option Int :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if adults.isEmpty || !adults.all adultNonresident then none else
+  match parseCanon (EsGlobal.withResidentialRent j) with
+  | .error _ => none
+  | .ok c =>
+    let h := ESTax26.toHH c
+    let eu (a : Json) : Bool := euEeaStates.contains ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
+    let work := (List.range adults.length).foldl (fun s i =>
+      s + irnrBp (h.wages.getD i 0 + h.selfEmp.getD i 0) (if eu (adults.getD i Json.null) then 1900 else 2400)
+        + irnrPension (h.pensions.getD i 0)) 0
+    some (work + irnrBp h.savings 1900 + irnrBp h.rental (if adults.all eu then 1900 else 2400))
+
+def irnrLine (j out : Json) : Json :=
+  match irnrCents? j, out.getObjVal? "incomeTax" with
+  | some t, .ok _ =>
+    let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    ((out.setObjVal! "incomeTax" (ESTax26.jc t)).setObjVal! "localIncomeTax" (ESTax26.jc 0)).setObjVal! "unsupported"
+      (Json.arr (notes.push (Json.str "every adult non-resident: IRNR (TRLIRNR arts. 24.1, 25.1 a), b), f)) in place of IRPF; incomeTax is the IRNR, no autonomous part; art. 24.6 expenses not deducted")))
+  | _, _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := irnrLine (at2026 j) (copyLine args (at2026 j))
 
 /-! Guards (PATTERN.md § 7): an employee aged 40 (Madrid) by annual wages, ejercicio 2026 against 2025. -/
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
@@ -51,5 +101,8 @@ def ss (j : Json) : String := (j.getObjValD "employeeSocial").compress
 #guard [30000, 60000, 100000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [4598, 13916, 30711]
 #guard [30000, 60000, 100000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [4600, 13945, 30786]
 #guard jsonIncomeTax (pitLine26 [] (hh 0)) == jsonIncomeTax (origLine [] (hh 0))
+-- gfr1: non-resident employee, 30 000 wages: 24 % = 7 200 (TRLIRNR art. 25.1 a)); EU resident 19 % = 5 700
+def hhNr (w : Nat) (rc : String) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w), ("resident", false), ("residenceCountry", Json.str rc)]])]
+#guard jsonIncomeTax (pitLine26 [] (hhNr 30000 "US")) == 7200 && jsonIncomeTax (pitLine26 [] (hhNr 30000 "FR")) == 5700
 
 end EsGlobal.Y2026
