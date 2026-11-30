@@ -5,6 +5,7 @@ import UkGlobal.Y2026.Consumption
 import UkGlobal.Y2026.Capital
 import UkGlobal.Y2026.CapitalIncome
 import UkGlobal.Y2026.Other
+import UkGlobal.Y2026.Req06VedNonCar
 import UkGlobal.Y2026.Property
 import UkGlobal.Req07LbttLease
 
@@ -70,7 +71,7 @@ def plan : YearPlan :=
     unsupported := fun args g =>
       UkGlobal.base.unsupported args g ++ Consumption.unsupported args g ++ UkGlobal.Corporate.unsupported args g
       ++ UkGlobal.Capital.unsupported args g ++ UkGlobal.Social.unsupported args g
-      ++ Property.unsupported26 args g ++ UkGlobal.Transfers.unsupported args g ++ Other.unsupported args g }
+      ++ Property.unsupported26 args g ++ UkGlobal.Transfers.unsupported args g ++ Other.unsupported args { g with vehicles := g.vehicles.filter fun v => !Req06VedNonCar.handlesVehicle v } ++ Req06VedNonCar.unsupported args g }
 
 /-- Employer contributions and apprenticeship levy for2026-27. FA2016 ss99-100 current26November2026: "The amount of the levy allowance is £15,000"; "the relevant percentage is0.5%". HMRC2026-27 table confirms both figures; employer payroll remains the full annualClass1bill input. -/
 def model : GlobalModel :=
@@ -80,7 +81,7 @@ def model : GlobalModel :=
         covers := [.sscEmployer, .payroll]
         run := fun a g p => f.run a g p ++ (if g.entity != .company then [] else
           ((UkGlobal.model.families.flatMap fun old => old.run a { g with year := 2025 } p).filter fun ch => ch.oecd == .payroll).map fun ch =>
-            { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f) ++ [UkGlobal.Req07LbttLease.family] }
+            { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f) ++ [UkGlobal.Req07LbttLease.family, Req06VedNonCar.family] }
 
 #guard (UkGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
