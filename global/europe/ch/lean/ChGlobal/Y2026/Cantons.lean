@@ -1,5 +1,6 @@
 import ChGlobal.Model
 import ChGlobal.Y2026.PitLine
+import ChGlobal.Y2026.CantonIncome
 
 /-!
 # Switzerland 2026: the canton of residence (opusB, 30 Nov 2026)
@@ -247,7 +248,7 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
     !(c.tax == "localIncomeTax" && regionalRoute args g)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := statuteOut cc))
-  ++ ownIncomeTax cc args g prev
+  ++ ownIncomeTax cc args g prev ++ ChGlobal.Y2026.CantonIncome.charges cc args g (regionalRoute args g)
 
 def family : Family :=
   { name := "1100/4200/4300/5200 canton of residence other than Zürich (opusB)",
@@ -259,6 +260,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let cc := canton g
   (if cc == "LU" && luSupported g then
     ["Canton LU 2026: ordinary cantonal and communal income tax (Stadt Luzern, or Horw with municipality 1058) and Personalsteuer computed; travel and meal costs not claimed, church tax and qualifying-dividend partial taxation not modelled; capital benefits (capitalWithdrawal) taxed separately under § 58; children under 25 counted as in education"]
+   else if (ChGlobal.Y2026.CantonIncome.specOf cc).isSome then ChGlobal.Y2026.CantonIncome.note cc g
    else if cc == "SG" then
     [s!"Canton SG: ordinary cantonal and communal income tax not modelled (the Zürich tax is removed); the separate tax on pension capital benefits (capitalWithdrawal, StG SG Art. 52) is computed for the City of St. Gallen"]
    else if cc == "AI" then
@@ -292,7 +294,7 @@ private def prevEx : List Charge :=
    flatCharge .estate "Schenkungssteuer Zürich" 50 (event := "gift 2") (level := .state)]
 
 #guard canton sgLine == "SG" && isOther sgLine && !isOther zhLine && !isOther plainLine
-#guard (charges [] sgLine prevEx).map (·.due) == [-6868, -100]
+#guard (charges [] sgLine prevEx).map (·.due) == [-6868, -100, 9235]
 #guard (charges [] zhLine prevEx).isEmpty && (charges [] plainLine prevEx).isEmpty
 
 -- LU, single, wages 80 000, age 45: contributions 4 240 + 880 + 4 016 = 9 136; net 70 864; Berufskosten 3 % = 2 126;
