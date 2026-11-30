@@ -298,8 +298,25 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
     | _ => [pos (intField h "tuitionPaid")]
   let tuit : Int := isum (tuitList.map (fun t => min (pos t) 10000))
   let tuitCr : Int := if !resident || dep || tuit ≤ 0 then 0 else if tuit < 5000 then min tuit 200 else divR .down (tuit * 4) 100
-  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + nyEic + rpt + tuitCr) (refundable := true) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); STAR and other § 606 credits not modelled")] ++ mctmtCharges g
+  -- § 606 (d) (6): noncustodial parent EIC (IT-209 2025, Schedule A), in place of the § 606 (d) (1) credit when greater.
+  -- Input flag `nyNoncustodialParent` stands for IT-209 lines 3-5 (parent of a child under 18 not living with the taxpayer,
+  -- support order through a NYS support collection unit for half the year, support paid in full). Modelled: full-year
+  -- resident, age 18 or older, investment income limit (IRC § 32 (i)); greater of 20 % of the federal EIC with one
+  -- qualifying child (single phase-out, lines 18-24) and 2.5 × the federal EIC with no qualifying child (joint column for
+  -- MFJ, lines 25-31), from the federal EIC tables of the year; not reduced by the household credit; refundable.
+  let ncEarn : Int := isum earns
+  let ncInv : Int := pos (intField h "interest") + pos (intField h "dividends") + pos (intField h "capitalGains")
+  let ncLimit : Int := if y ≥ 2026 then TaxCode26.Individual.D.eicInvestmentLimit else TaxCode.Individual.D.eicInvestmentLimit
+  let ncEic : Int :=
+    if !resident || !boolField h "nyNoncustodialParent" || ncEarn ≤ 0 || ncInv > ncLimit
+      || !(filers.all (fun a => a.age ≥ 18)) || (y != 2025 && y != 2026) then 0
+    else
+      let w : Nat → Bool → Int := fun k j => if y ≥ 2026 then TaxCode26.Individual.D.eicWorksheet k j ncEarn (pos agi)
+        else TaxCode.Individual.D.eicWorksheet k j ncEarn (pos agi)
+      max (divR .down (w 1 false * 20) 100) (divR .down (w 0 (status == "MFJ") * 25) 10)
+  let eicUsed : Int := max nyEic ncEic
+  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr) (refundable := true) (level := .state)
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
 whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):
