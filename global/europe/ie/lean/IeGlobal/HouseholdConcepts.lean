@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import IeTax.Model
+import IeTax.Household
 import IeGlobal.EmploymentEmoluments
 import TaxKernel.Global2.MultiYear
 
@@ -42,13 +43,17 @@ def capAt (cap x : Int) : Int := if cap < 0 then x else min cap x
 def mapIdx (h : Json) (k : String) (i : Nat) (f : Json → Json) : Json :=
   h.setObjVal! k (Json.arr ((arr h k).zipIdx.map (fun (a, n) => if n == i then f a else a)).toArray)
 
-/-- Actual single-payment facts for the SWCA2005 s.13 employee share calculation. -/
+/-- Single-payment facts for the SWCA2005 s.13 employee share calculation.
+Active when `employeeSharePaymentMonth` (1..12) is supplied and any supplied
+`employeeShareCashPayWeekCents` is nonnegative. -/
 def hasDatedSharePayment (a : Json) : Bool :=
-  flag a "employeeSharePrsiClassA" &&
-    match (a.getObjValAs? Int "employeeSharePaymentMonth").toOption,
-          (a.getObjValAs? Int "employeeShareCashPayWeekCents").toOption with
-    | some month, some cash => month >= 1 && month <= 12 && cash >= 0
-    | _, _ => false
+  match (a.getObjValAs? Int "employeeSharePaymentMonth").toOption with
+  | some month =>
+    month >= 1 && month <= 12 &&
+      match (a.getObjValAs? Int "employeeShareCashPayWeekCents").toOption with
+      | some cash => cash >= 0
+      | none => true
+  | none => false
 
 /-- Tax on `x` by bands `[(lo, rate bp)]` (each rate from its `lo` to the next `lo`). -/
 def bandTax : List (Int × Int) → Int → Int
@@ -435,7 +440,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       unsupported := fun args g => m.unsupported args g ++
         (if (arr (hhJ g) "adults").any (fun a => num a "employeeShareBenefit" > 0 &&
             !flag a "employeeShareScheme" && !hasDatedSharePayment a) then
-          ["Employee share remuneration: SWCA2005 s.2 includes the gain in employee reckonable earnings; employer PRSI is excluded by s.13(2)(da)(iii). Payment facts are missing, so employee PRSI uses the existing annual equal-pay profile and insurance inputs, not an exact option-exercise payroll calculation. For one actual Class A weekly event supply employeeSharePrsiClassA, employeeSharePaymentMonth and employeeShareCashPayWeekCents; that dated calculation replaces the annual share contribution."]
+          ["Employee share remuneration: SWCA2005 s.2 includes the gain in employee reckonable earnings; employer PRSI is excluded by s.13(2)(da)(iii). Payment facts are missing, so employee PRSI uses the existing annual equal-pay profile and insurance inputs, not an exact option-exercise payroll calculation. Supply employeeSharePaymentMonth (1-12), and optionally employeeShareCashPayWeekCents and employeeSharePrsiClassA, for the dated single-week Class A calculation replacing the annual share contribution."]
          else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
@@ -555,19 +560,38 @@ Actual Class A status, one award's payment month, and that week's other reckonab
 in cents are declared separately. No annual averaging is applied to this dated award.
 SW(MP)A2024 s.3 Table rows1/4: "4.1 per cent", "4.2 per cent", "4.35 per cent";
 changes "on and from 1 October" 2025 and 2026. Weekly credit uses the existing s.13 rule. -/
-def ieSharePrsi (is2026 : Bool) (a : Json) : Int :=
-  if !flag a "employeeSharePrsiClassA" then 0 else
-  match (a.getObjValAs? Int "employeeSharePaymentMonth").toOption,
-        (a.getObjValAs? Int "employeeShareCashPayWeekCents").toOption with
-  | some month, some cash =>
-    if month < 1 || month > 12 || cash < 0 then 0 else
+def ieSharePrsi (is2026 : Bool) (a h : Json) : Int :=
+  if flag a "employeeShareScheme" then 0 else
+  let shares := 100 * pos (num a "employeeShareBenefit")
+  if shares <= 0 then 0 else
+  let classA : Bool :=
+    match (a.getObjValAs? Bool "employeeSharePrsiClassA").toOption with
+    | some b => b
+    | none =>
+      match parseCanon h with
+      | .ok c =>
+        let idx := ((arr h "adults").zipIdx.find? (fun (x, _) => x.compress == a.compress)).map (·.2) |>.getD 0
+        match (IeTax.mkHH c).persons[idx]? with
+        | some p => !(p.age < 16 || (p.age >= 66 && !p.prsiContinuing) || p.director || p.prsiClassJ)
+        | none => true
+      | .error _ =>
+        let age : Int := match (a.getObjValAs? Int "age").toOption with | some v => v | none => 35
+        !(age < 16 || age >= 66 || flag a "director" || flag a "ieDirector" || flag h "ieDirector" || flag a "prsiClassJ")
+  if !classA then 0 else
+  match (a.getObjValAs? Int "employeeSharePaymentMonth").toOption with
+  | some month =>
+    if month < 1 || month > 12 then 0 else
+    let cashOpt := (a.getObjValAs? Int "employeeShareCashPayWeekCents").toOption
+    let cash := match cashOpt with
+      | some c => c
+      | none => 100 * pos (num a "wages") / 52
+    if cash < 0 then 0 else
     let rate := if is2026 then (if month < 10 then 420 else 435)
       else (if month < 10 then 410 else 420)
-    let shares := 100 * pos (num a "employeeShareBenefit")
     let before := divR .halfUp (IeTax.prsiWeekX rate cash) 60000
     let after := divR .halfUp (IeTax.prsiWeekX rate (cash + shares)) 60000
     divR .halfUp (pos (after - before)) 100
-  | _, _ => 0
+  | none => 0
 
 def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
   { key := "assessmentUnit", who := .household, name := "Assessment of spouses as single persons",
@@ -615,9 +639,9 @@ def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Gains from employee share options and awards",
     statute := "TCA 1997 s. 128 (gain on exercise of a share option is income), s. 112 (awards of shares are emoluments); s. 128F (KEEP options exempt on exercise); SWCA2005 ss.2,13: employee PRSI applies, employer share remuneration excluded under13(2)(da)(iii); undated inputs use existing annual payroll profile",
     taxable := fun a _ => if flag a "employeeShareScheme" then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
-  { key := "employeeSharePrsiClassA", who := .adult, name := "Employee PRSI on share remuneration",
-    statute := "SWCA2005 ss.2,13(2)(b),(db),(da)(iii); SW(MP)A2024 s.3 Table rows1/4: actual Class A share remuneration, payment month and weekly other earnings required; employer share exclusion retained",
-    taxable := fun a _ => ieSharePrsi a1 a,
+  { key := "employeeSharePaymentMonth", who := .adult, name := "Employee PRSI on share remuneration",
+    statute := "SWCA2005 ss.2,13(2)(b),(db),(da)(iii); SW(MP)A2024 s.3 Table rows1/4: dated single-week Class A employee PRSI on share remuneration; employer share exclusion retained",
+    taxable := fun a h => ieSharePrsi a1 a h,
     acts := [.levy .sscEmployee .entity .social "Employee PRSI on share remuneration" 10000] },
   { key := "tuitionPaid", who := .household, name := "Tax credit for third-level tuition fees",
     statute := "TCA 1997 s. 473A (20 % of qualifying fees capped at 7,000 EUR per individual per course, less one 3,000 EUR disregard per full-time claim; one course represented)",

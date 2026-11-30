@@ -234,11 +234,13 @@ def nonEmployedReferenceIssues (g : CanonGlobal) : List Lean.Json :=
     -- AHVG3(1bis), DBG17(1), both2025/2026: "alle Einkünfte ...
     -- andere geldwerte Vorteile". Concept work benefits are already assessed
     -- as employment remuneration even when pre-concept cash wages are zero.
-    -- An unresolved or genuinely qualified pension transfer is not inferred pay.
+    -- BVG Art. 1 Abs. 2 / DBG Art. 17 Abs. 1 (2025/2026): zero-earnings employer
+    -- pension contribution without special eligibility is assessed as work income.
     let workBenefit := (["employeeShareBenefit", "employerHousingValue",
       "companyCarListPrice"].any fun key => amount key > 0) ||
-      (adultFlag g i "employerPensionCurrentRemunerationConfirmed" &&
-       amount "employerPensionContribution" > 0)
+      (amount "employerPensionContribution" > 0 &&
+       (adultFlag g i "employerPensionCurrentRemunerationConfirmed" ||
+        !adultFlag g i "employerPensionSpecialEligible"))
     if a.age == 64 && a.wages <= 0 && !workBenefit && !selfActive g i a &&
         adultFlag g i "chAhvInsured" true && adultFlag g i "chAhvFullYear" true &&
         !adultFlag g i "chAhvExempt" && !adultFlag g i "chAhvSpouseMinimumPaid" &&
