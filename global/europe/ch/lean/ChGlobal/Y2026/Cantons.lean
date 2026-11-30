@@ -189,6 +189,29 @@ def luCapital (g : CanonGlobal) : Int :=
   let city : Int := if strField g.household.raw "municipality" == "1058" || strField g.raw "municipality" == "1058" then 140 else 145
   divR .halfUp (perUnitTicks * (145 + city)) 1000000
 
+/-- StG AI (GS 640.000, version in force since 1.1.2024) Art. 38 (1):
+simple tax 0 % on the first 3,000, then 1 / 2 / 3 / 4 / 5 % on further 3,000 each, 6 % and 7 % on 4,000 each, 7.5 % on
+4,000, 8 % on 10,000, 8.5 % on 34,000, 9 % on 66,000, 8.5 % on 60,000; (2) above 200,000 8 % of the whole; (5) taxable
+income rounded down to 100. Ticks = francs x bp. -/
+def aiSimpleTicks (b : Int) : Int :=
+  if b > 200000 then b * 800 else
+  (Schedule.ofList [(0, 0), (3000, 100), (6000, 200), (9000, 300), (12000, 400), (15000, 500), (18000, 600),
+    (22000, 700), (26000, 750), (30000, 800), (40000, 850), (74000, 900), (140000, 850)]).ticks b
+
+/-- Art. 40 (1): capital benefits taxed separately at a quarter of the Art. 38 (1)-(3) rate (married or with children:
+the rate of half the amount, Art. 38 (3)), at least 0.5 %; Steuerfüsse 2026 Kanton 96 % + Appenzell 56 % (ESTV simple
+rates 2026). -/
+def aiCapital (g : CanonGlobal) : Int :=
+  let cap := pos (intField g.household.raw "capitalWithdrawal")
+  if cap == 0 then 0 else
+  let b := toMultiple .down 100 cap
+  let half := g.household.married || !g.household.children.isEmpty
+  let rb := if half then toMultiple .down 100 (b / 2) else b
+  -- rate in bp x 10000 of the rate base, quarter, at least 0.5 %
+  let rateTicks := if rb == 0 then 0 else aiSimpleTicks rb * 10000 / rb   -- bp x 10000
+  let q := max (rateTicks / 4) (50 * 10000)
+  divR .halfUp (b * q * (96 + 56)) (10000 * 10000 * 100)
+
 /-- The canton's own cantonal and communal tax for 2026 (francs), where modelled. -/
 def ownIncomeTax (cc : String) (args : List String) (g : CanonGlobal) (_prev : List Charge) : List Charge :=
   if cc == "LU" then
@@ -204,6 +227,10 @@ def ownIncomeTax (cc : String) (args : List String) (g : CanonGlobal) (_prev : L
         (base := pos (intField g.household.raw "capitalWithdrawal"))
         (statute := "StG LU (SRL 620) § 58 (1)-(3): je Einheit 0,5 % für die ersten 40 000 Franken und 1 % darüber, gesondert, ohne Sozialabzüge; Einheiten 2026 Kanton 1.45 + Gemeinde")]
       else [])
+  else if cc == "AI" && aiCapital g > 0 then
+    [flatCharge .pit "Kapitalleistungssteuer Appenzell I.Rh. (Kanton und Bezirk/Gemeinde)" (aiCapital g) (level := .local)
+      (base := pos (intField g.household.raw "capitalWithdrawal"))
+      (statute := "StG AI (GS 640.000, version 1.1.2024) Art. 40 (1): einfache Steuer ein Viertel des Satzes nach Art. 38 Abs. 1-3, mindestens 0,5 %, keine Abzüge; Steuerfüsse 2026 Kanton 96 % + Appenzell 56 % (ESTV 2026)")]
   else if cc == "SG" && sgCapital g > 0 then
     [flatCharge .pit "Kapitalleistungssteuer St. Gallen (Staat und Stadt)" (sgCapital g) (level := .local)
       (base := pos (intField g.household.raw "capitalWithdrawal"))
@@ -231,6 +258,8 @@ def unsupported (g : CanonGlobal) : List String :=
     ["Canton LU 2026: ordinary cantonal and communal income tax (Stadt Luzern, or Horw with municipality 1058) and Personalsteuer computed; travel and meal costs not claimed, church tax and qualifying-dividend partial taxation not modelled; capital benefits (capitalWithdrawal) taxed separately under § 58; children under 25 counted as in education"]
    else if cc == "SG" then
     [s!"Canton SG: ordinary cantonal and communal income tax not modelled (the Zürich tax is removed); the separate tax on pension capital benefits (capitalWithdrawal, StG SG Art. 52) is computed for the City of St. Gallen"]
+   else if cc == "AI" then
+    [s!"Canton AI: ordinary cantonal and district income tax not modelled (the Zürich tax is removed); the separate tax on pension capital benefits (capitalWithdrawal, StG AI Art. 40) is computed for Appenzell (Kanton 96 % + 56 %)"]
    else
     [s!"Canton {cc}: cantonal and communal income tax (and church tax) of {cc} not modelled; the Zürich tax of the model's reference canton is removed, so 1100 holds the direct federal tax only"])
   ++ (if g.assets.isEmpty then [] else
@@ -276,5 +305,10 @@ private def sgCap (m : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":
 -- LU capital benefit CHF 20 000: 0.5 % x 2.90 = 290; CHF 100 000: (200 + 600) x 2.90 = 2 320
 private def luCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"LU\",\"capitalWithdrawal\":" ++ v ++ ",\"adults\":[{\"age\":64}]}}")
 #guard luCapital (luCap "20000") == 290 && luCapital (luCap "100000") == 2320
+-- AI: Art. 38 simple tax on 200,000 = 16,000 (= 8 %); capital 100,000 single: simple 7,300 (7.3 %), quarter 1.825 %,
+-- x 1.52 = 2,774; 10,000: simple 120 (1.2 %), quarter 0.3 % -> minimum 0.5 %: 50 x 1.52 = 76
+#guard aiSimpleTicks 200000 == 160000000 && aiSimpleTicks 100000 == 73000000
+private def aiCap (v : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"AI\",\"capitalWithdrawal\":" ++ v ++ ",\"adults\":[{\"age\":64}]}}")
+#guard aiCapital (aiCap "100000") == 2774 && aiCapital (aiCap "10000") == 76
 
 end ChGlobal.Y2026.Cantons

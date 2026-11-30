@@ -95,6 +95,8 @@ structure AdultX where
   deferredCompNonqualifiedEntity : Int := 0
   puertoRicoSourceIncome : Int := 0
   bonaFidePuertoRicoResident : Bool := false
+  /-- § 933 (1): the Puerto Rico-source income is pay for services as an employee of the United States -/
+  usGovernmentEmployee : Bool := false
   inheritedIraBalance : Int := 0
   inheritedIraDistribution : Int := 0
   eligibleDesignatedBeneficiary : Bool := false
@@ -148,6 +150,7 @@ def parseAdultX (j : Json) : AdultX :=
     section83bElectedEarlier := gb j "section83bElectedEarlier", section83bGrantValue := gi j "section83bGrantValue",
     deferredCompNonqualifiedEntity := gi j "deferredCompNonqualifiedEntity",
     puertoRicoSourceIncome := gi j "puertoRicoSourceIncome", bonaFidePuertoRicoResident := gb j "bonaFidePuertoRicoResident",
+    usGovernmentEmployee := gb j "usGovernmentEmployee",
     inheritedIraBalance := gi j "inheritedIraBalance", inheritedIraDistribution := gi j "inheritedIraDistribution",
     eligibleDesignatedBeneficiary := gb j "eligibleDesignatedBeneficiary",
     beneficiaryLifeExpectancy := gi j "beneficiaryLifeExpectancy", yearsSinceDeath := gi j "yearsSinceDeath",
@@ -242,7 +245,7 @@ def adultKeys : List String :=
    "limitedPartner", "guaranteedPayments", "sCorpShare", "materialParticipation", "lumpSumEmployerStockValue",
    "lumpSumEmployerStockBasis", "employerStockSoldSameYear", "realEstateProfessional", "restrictedStockVestedValue",
    "restrictedStockPaid", "section83bElectedEarlier", "section83bGrantValue", "deferredCompNonqualifiedEntity",
-   "puertoRicoSourceIncome", "bonaFidePuertoRicoResident", "inheritedIraBalance", "inheritedIraDistribution",
+   "puertoRicoSourceIncome", "bonaFidePuertoRicoResident", "usGovernmentEmployee", "inheritedIraBalance", "inheritedIraDistribution",
    "eligibleDesignatedBeneficiary", "beneficiaryLifeExpectancy", "yearsSinceDeath",
    "ownerDiedAfterRequiredBeginningDate", "optionSpreadRelatedTransfer", "treatyExemptPension", "ssiCategorical",
    "medicareEnrolled", "ptetCredit"]
@@ -585,8 +588,10 @@ def section83Income (x : AdultX) (law : Nat := 0) : Int :=
     -- The 2003-07-02 exception removes only the disposition trigger, not exercise.
     + pos x.optionSpreadRelatedTransfer  -- IRC §83(a); 26 CFR 1.83-7(a)
 
-/-- § 933 (1): income from sources within Puerto Rico of a bona fide resident for the whole year is excluded. -/
-def puertoRicoIncluded (x : AdultX) : Int := if x.bonaFidePuertoRicoResident then 0 else pos x.puertoRicoSourceIncome
+/-- § 933 (1): income from sources within Puerto Rico of a bona fide resident for the whole year is excluded,
+"except amounts received for services performed as an employee of the United States or any agency thereof". -/
+def puertoRicoIncluded (x : AdultX) : Int :=
+  if x.bonaFidePuertoRicoResident && !x.usGovernmentEmployee then 0 else pos x.puertoRicoSourceIncome
 
 /-! ## § 401 (a) (9) (H), § 4974: inherited IRAs -/
 

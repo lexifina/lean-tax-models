@@ -60,6 +60,8 @@ structure Person where
   c : Int := 0
   pc : Int := 0
   ex : String := ""
+  /-- ITL art. 14Β(1)(α) child deduction for this person (cents), 2026. -/
+  kd : Int := 0
   deriving Repr, Inhabited
 
 /-- Options: the printed statutory SI rates instead of the applied ones; non-domiciled (SDC Law art. 2: "κάτοικος της
@@ -145,7 +147,7 @@ def person (o : Opts) (x : Person) : PersonOut :=
   let claim := si + ge + gi + pos x.pc
   let cap := ti0 * art14CapNum / art14CapDen
   let a14 := min claim cap
-  let ti := ti0 - a14
+  let ti := pos (ti0 - a14 - (if o.year == 2026 then x.kd else 0))
   let (sd, sint, sr) := sdc o x
   { exempt := ex, si, gesyEarn := ge, gesyInc := gi, ti0, art14Claim := claim, art14Cap := cap, art14 := a14,
     -- Y2026: Second Schedule para 1 (γ) (Law 244(I)/2025 art. 24) from tax year 2026
@@ -216,6 +218,20 @@ def sumBy (l : List PersonOut) (f : PersonOut → Int) : Int := l.foldl (fun a x
 def outWith (args : List String) (c : Canon) : Out :=
   let o := optsOf args c
   let ps := people c
+  -- ITL 118(I)/2002 art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026):
+  -- for a resident whose family income does not exceed €100,000 (up to two children), €150,000 (three or four) or €200,000
+  -- (five or more), "(α) σε κάθε γονέα χίλια ευρώ (€1.000) για το πρώτο, χίλια διακόσια πενήντα ευρώ (€1.250) για το δεύτερο
+  -- και χίλια πεντακόσια ευρώ (€1.500) για το τρίτο και για κάθε επιπρόσθετο εξαρτώμενο τέκνο"; doubled for a single-parent
+  -- family. Dependent children taken as those under 18 (`childAgeLimit`); each adult of the household taken as a parent;
+  -- family income = the gross family income used for the child benefit. Non-residents (allNonResidentCy) get none.
+  let kdPer : Int :=
+    let fam0 := familyIncome ps
+    let nk : Int := (c.childrenUnder childAgeLimit : Int)
+    let limit : Int := if nk ≤ 2 then 10000000 else if nk ≤ 4 then 15000000 else 20000000
+    if o.year != 2026 || nk == 0 || fam0 > limit || allNonResidentCy c.raw then 0 else
+    let base : Int := (if nk ≥ 1 then 100000 else 0) + (if nk ≥ 2 then 125000 else 0) + 150000 * pos (nk - 2)
+    if ps.length == 1 then 2 * base else base
+  let ps := ps.map fun x => { x with kd := kdPer }
   let rs := ps.map (person o)
   let n := c.childrenUnder childAgeLimit
   let fam := familyIncome ps
