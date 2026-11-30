@@ -296,9 +296,9 @@ IITLaw arts3(3),6(1)(4) and Reg14(2) retain the monthly expense base;
 2021No24 VII repeals II(4), not II(1). National, both2025/2026.
 One individual's declared dwelling receipts must exhaust the household rent.
 Sources, original words, hashes and coverage: owners/CN/HOUSING_RENT_IIT_REVIEW.md. -/
-def housingRentRateBase (g : CanonGlobal) : Option Int :=
+def housingRentRateBase (g : CanonGlobal) (annualRent : Int := g.household.rentalIncome) : Option Int :=
   if g.entity != .household || g.household.adults.length != 1 ||
-      !(g.year == 2025 || g.year == 2026) || g.household.rentalIncome <= 0 then none else
+      !(g.year == 2025 || g.year == 2026) || annualRent <= 0 then none else
   let leases := g.assets.zipIdx.filter fun (_, i) =>
     CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)
   match leases with
@@ -310,22 +310,14 @@ def housingRentRateBase (g : CanonGlobal) : Option Int :=
       | .ok v => v.getInt?.toOption == some 12
     if a.kind != .home || a.person != 0 || !fullYear ||
         !(place == "CN" || place.startsWith "CN-") ||
-        intField raw "cnPropertyRentExVat" != g.household.rentalIncome then none
-    else some g.household.rentalIncome
+        intField raw "cnPropertyRentExVat" != annualRent then none
+    else some annualRent
   | _ => none
 
-def housingRentRateCharges (g : CanonGlobal) : List Charge :=
-  match housingRentRateBase g with
-  | none => []
-  | some annual =>
-    let monthlyBase := CnTax.rentTaxable (divR .down annual 12)
-    let ordinary := 12 * divR .down (CnTax.flatRate * monthlyBase) BP
-    -- 财税〔2008〕24号 II(1): "减按10％的税率", on the same monthly base.
-    let reduced := 12 * divR .down (1000 * monthlyBase) BP
-    if reduced == ordinary then [] else
-    [flatCharge .pit "个人所得税 (住房租赁税率调整)" (reduced - ordinary)
-      (base := 12 * monthlyBase)
-      (statute := "财税〔2008〕24号 II(1): individual dwelling rental income10%; 公告2021年第24号 VII repeals II(4), not II(1); IITLaw arts3(3),6(1)(4), Reg14(2); full-year equal monthly receipts, same monthly expense base; actual paid rental taxes/costs not computed")]
+-- 财税〔2008〕24号 II(1): 10% individual dwelling rental IIT rate is routed directly
+-- into `CnTax.out` via `CnGlobal.MF.routeHousingRentRate` (both 2025 and 2026), so no
+-- separate negative adjustment charge is emitted here.
+def housingRentRateCharges (_ : CanonGlobal) : List Charge := []
 
 def housingRentWarnings (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.assets.zipIdx.any fun (a, i) =>
