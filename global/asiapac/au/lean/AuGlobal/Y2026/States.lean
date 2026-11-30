@@ -19,7 +19,9 @@ For an item in another State or Territory this family removes each charge that n
     first home buyer exemption to $600,000 and concession B x (A - 600 000) / 150 000 to $750,000; nearest dollar, 50 c down;
   * WA Duties Act 2008 (version in force 20 June 2025): Sch. 2 Div. 1 general rate; Div. 2 s. 147 residential concession
     to $200,000 and s. 143 first home owners (metropolitan/Peel: nil to $500,000, $13.63 per $100 to $700,000; elsewhere
-    nil to $500,000, $11.89 per $100 to $750,000; vacant land nil to $350,000, $15.39 per $100 to $450,000);
+    nil to $500,000, $11.89 per $100 to $750,000; vacant land nil to $350,000, $15.39 per $100 to $450,000); for a
+    transaction on or after 7 May 2026 the first home owner rates as amended by the Finance Legislation Amendment
+    (Housing Affordability) Act 2026 (No. 18 of 2026) s. 28 (`waFirstHome26`);
   * SA Stamp Duties Act 1923 (version 15.9.2026) Sch. 2 cl. 3 (1)(b); s. 71DD (2)(b) new home or land for a home, contract
     on or after 6 June 2024: no duty;
   * TAS Duties Act 2001 s. 29 general rate; s. 57G first home buyer exemption for an established home to $750,000 in the
@@ -145,6 +147,16 @@ def waFirstHome (v : Int) (outside land : Bool) : Int :=
   if land then (if v ≤ 350000 then 0 else if v ≤ 450000 then per100 [(350000, 0, 1539)] v else waGeneral v)
   else if outside then (if v ≤ 500000 then 0 else if v ≤ 750000 then per100 [(500000, 0, 1189)] v else waGeneral v)
   else (if v ≤ 500000 then 0 else if v ≤ 700000 then per100 [(500000, 0, 1363)] v else waGeneral v)
+/-- Duties Act 2008 (WA) Sch. 2 Div. 2 as amended by the Finance Legislation Amendment (Housing
+Affordability) Act 2026 (No. 18 of 2026) s. 28 (in force 22 Oct 2026; global-law WA record to 29 Oct 2026), one schedule
+for the whole State: "If the property does not include a home | $0 - $450 000 $450 001 - $550 000 | Nil $20.14 per $100
+or part of $100 above $450 000"; "If the property includes a home | $0 - $600 000 $600 001 - $800 000 | Nil $16.15 per
+$100 or part of $100 above $600 000". Sch. 3 cl. 86 (1), 87 (2): the amended provisions apply to a first home owner
+concessional transaction that "occurs on or after 7 May 2026", even before commencement day; cl. 86 (2): not to an
+agreement entered into before 7 May 2026. Above the cap the general rate. -/
+def waFirstHome26 (v : Int) (land : Bool) : Int :=
+  if land then (if v ≤ 450000 then 0 else if v ≤ 550000 then per100 [(450000, 0, 2014)] v else waGeneral v)
+  else (if v ≤ 600000 then 0 else if v ≤ 800000 then per100 [(600000, 0, 1615)] v else waGeneral v)
 
 -- SA Stamp Duties Act 1923 Sch. 2 cl. 3 (1)(b)
 def saGeneral (v : Int) : Int :=
@@ -188,7 +200,8 @@ def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (
     else some (vicGeneral v, "Duties Act 2000 (Vic) s. 28 (1) general rate")
   | "WA" =>
     let outside := boolField (rawPur g i) "waOutsideMetro"
-    if p.firstHome && (home || land) then some (waFirstHome v outside land, "Duties Act 2008 (WA) s. 143, Sch. 2 Div. 2 first home owner rate (version in force 20 June 2025); general rate (Sch. 2 Div. 1) above the cap")
+    if p.firstHome && (home || land) && day ≥ 20260507 then some (waFirstHome26 v land, "Duties Act 2008 (WA) s. 143, Sch. 2 Div. 2 first home owner rate as amended by No. 18 of 2026 s. 28 (Sch. 3 cl. 86, 87 (2): transactions on or after 7 May 2026; home nil to $600,000, $16.15 per $100 to $800,000; land nil to $450,000, $20.14 per $100 to $550,000); general rate (Sch. 2 Div. 1) above the cap")
+    else if p.firstHome && (home || land) then some (waFirstHome v outside land, "Duties Act 2008 (WA) s. 143, Sch. 2 Div. 2 first home owner rate (version in force 20 June 2025); general rate (Sch. 2 Div. 1) above the cap")
     else if home then some (waResidential v, "Duties Act 2008 (WA) s. 147, Sch. 2 Div. 2 residential concessional rate to $200,000; Sch. 2 Div. 1 general rate above")
     else some (waGeneral v, "Duties Act 2008 (WA) Sch. 2 Div. 1 general rate")
   | "SA" =>
@@ -201,14 +214,47 @@ def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (
   | "NT" => some (ntGeneral v, "Stamp Duty Act 1978 (NT) Sch. 1 cl. 1 (2)")
   | _ => none
 
+/-- each State's aggregation section: dutiable transactions that "together form, evidence, give effect
+to or arise from what is, substantially, one arrangement" are "aggregated and treated as a single dutiable transaction" on
+the total of their dutiable values: Duties Act 2001 (Qld) s. 30 (1), (2), (5) (a); Duties Act 2000 (Vic) s. 24 (1);
+Duties Act 2008 (WA) s. 37 (1), (6) (a), only where all are chargeable at the same rate (s. 37 (3)); Stamp Duties Act
+1923 (SA) s. 67 (3) (b); Duties Act 2001 (Tas) s. 22 (1), (3). Input as for NSW (`AuGlobal.Property.purArr`): purchases
+in the same State with the same `arrangement`; the whole duty is booked on the group's first record (its date and
+flags), a home if any part is one, a first home only if every part is. NT: its aggregation rule not read, not applied. -/
+def aggStatute (s : String) : String :=
+  match s with
+  | "QLD" => "Duties Act 2001 (Qld) s. 30 (1), (2), (5) (a)"
+  | "VIC" => "Duties Act 2000 (Vic) s. 24 (1)"
+  | "WA" => "Duties Act 2008 (WA) s. 37 (1), (3), (6) (a)"
+  | "SA" => "Stamp Duties Act 1923 (SA) s. 67 (3) (b)"
+  | "TAS" => "Duties Act 2001 (Tas) s. 22 (1), (3)"
+  | _ => ""
+
+def arrGroup (g : CanonGlobal) (i : Nat) (s : String) : List Nat :=
+  let a := AuGlobal.Property.purArr g i
+  if a == "" || aggStatute s == "" then [i] else
+  let grp := (List.range g.purchases.length).filter fun j => AuGlobal.Property.purArr g j == a && purState g j == s
+  let ps := grp.map fun j => g.purchases.getD j default
+  let p0 := ps.headD default
+  if s == "WA" && !(ps.all fun q => q.kind == p0.kind && q.firstHome == p0.firstHome) then [i] else grp
+
 def ownDuty (g : CanonGlobal) : List Charge :=
   (List.range g.purchases.length).filterMap fun i =>
     let p := g.purchases.getD i default
     let s := purState g i
     if !other s then none else
-    (stateDuty g i p s).map fun (d, st) =>
+    let grp := arrGroup g i s
+    if grp.headD i != i then none else
+    let ps := grp.map fun j => g.purchases.getD j default
+    let q : Purchase := if grp.length ≤ 1 then p else
+      { p with price := isum (ps.map (·.price)), kind := if ps.any (·.kind == .home) then .home else p.kind,
+               firstHome := ps.all (·.firstHome), nonResident := ps.any (·.nonResident) }
+    (stateDuty g i q s).map fun (d, st) =>
       flatCharge .transactions s!"Transfer duty ({s})" d (event := s!"purchase {i + 1}") (level := .state)
-        (statute := st) (base := p.price)
+        (statute := if grp.length ≤ 1 then st else
+          st ++ "; " ++ aggStatute s ++ ": purchases " ++ ", ".intercalate (grp.map fun j => toString (j + 1)) ++
+            " in one arrangement, one dutiable transaction on their total")
+        (base := q.price)
 
 /-! ## Vehicle registration duty where the model charged NSW's (a vehicle registered or transferred in the year)
 
@@ -354,5 +400,20 @@ private def car (v : Nat) (extra : String := "") : Json :=
 #guard (vehicleDuty "QLD" (car 30000 ",\"cylinders\":4")).map (·.1) == some 900
 #guard (vehicleDuty "QLD" (car 120000 ",\"cylinders\":6")).map (·.1) == some 6600
 #guard (vehicleDuty "QLD" (car 50000 ",\"fuel\":\"electric\"")).map (·.1) == some 1000 && (vehicleDuty "QLD" (car 30000)).isNone
+-- WA first home from 7 May 2026: $600,000 home nil; $700,000 16.15 x 1,000 = 16,150; land $500,000 20.14 x 500 = 10,070
+#guard waFirstHome26 600000 false == 0 && waFirstHome26 700000 false == 16150 && waFirstHome26 500000 true == 10070
+#guard waFirstHome26 450000 true == 0 && waFirstHome26 800001 false == waGeneral 800001
+private def purLine (ps : String) : CanonGlobal :=
+  lineOf ("{\"id\":\"a\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"a\",\"adults\":[{\"age\":40}]},\"purchases\":[" ++ ps ++ "]}")
+private def half (st fh : String) : String :=
+  "{\"kind\":\"home\",\"price\":400000,\"region\":\"" ++ st ++ "\",\"date\":\"2026-09-01\",\"arrangement\":\"a\"" ++ fh ++ "}"
+-- a 600,000 first home in WA on 1.9.2026: nil (13,630 on the 2025 rates, still used before 7 May 2026)
+#guard (ownDuty (purLine "{\"kind\":\"home\",\"price\":600000,\"region\":\"WA\",\"date\":\"2026-09-01\",\"firstHome\":true}")).map (·.due) == [0]
+#guard (ownDuty (purLine "{\"kind\":\"home\",\"price\":600000,\"region\":\"WA\",\"date\":\"2026-05-06\",\"firstHome\":true}")).map (·.due) == [13630]
+-- two halves of one home in one arrangement: WA 800,000 general 32,316 (not 2 x 13,015); QLD first home 21,850
+-- (s. 91 on 800,000, no Sch. 4A amount; not 0 + 0); VIC first home 43,070 (s. 28 on 800,000; not 0 + 0)
+#guard (ownDuty (purLine (half "WA" "" ++ "," ++ half "WA" ""))).map (·.due) == [32316]
+#guard (ownDuty (purLine (half "QLD" ",\"firstHome\":true" ++ "," ++ half "QLD" ",\"firstHome\":true"))).map (·.due) == [21850]
+#guard (ownDuty (purLine (half "VIC" ",\"firstHome\":true" ++ "," ++ half "VIC" ",\"firstHome\":true"))).map (·.due) == [43070]
 
 end AuGlobal.Y2026.States

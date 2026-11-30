@@ -136,7 +136,10 @@ def residentWageTax (c : Canon) : Res :=
 
 /-- Existing factual residence classification; no inference from nationality. -/
 def salaryResident (c : Canon) (i : Nat) : Bool :=
-  boolField ((arrField c.raw "adults").toList.getD i Lean.Json.null) "taxResident" true
+  let a := (arrField c.raw "adults").toList.getD i Lean.Json.null
+  -- N1 (30 Nov 2026), tax year 2026 on: the household key `resident` (false = non-resident) is read as `taxResident`
+  -- is (Law on Taxation 2023 art. 49; Prakas 575/2024 art. 14(2): 20 % on a non-resident's salary); 2025 unchanged
+  boolField a "taxResident" true && !(decide (c.year ≥ 2026) && a.getObjValD "resident" == Lean.Json.bool false)
 
 def hasNonresidentSalary (c : Canon) : Bool :=
   c.adults.zipIdx.any fun (_, i) => !salaryResident c i

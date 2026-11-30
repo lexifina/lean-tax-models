@@ -83,7 +83,9 @@ The composer supplies false on a GQ-source wage line for a nonresident. -/
 def adultTaxResident (c : Canon) (i : Nat) : Bool :=
   match (arrField c.raw "adults")[i]? with
   | none => true
-  | some a => boolField a "taxResident" true
+  -- N1 (30 Nov 2026), tax year 2026 on: the household key `resident` (false = non-resident) is read as `taxResident`
+  -- is (Ley 1/2024 arts. 126(1)(b), 130(3), 103-105); 2025 unchanged
+  | some a => boolField a "taxResident" true && !(decide (c.year ≥ 2026) && a.getObjValD "resident" == Lean.Json.bool false)
 
 /-- Ley 1/2024 art. 124(4)(a): "Las asignaciones y subsidios pagados por
 el Estado, las Corporaciones Locales o las Instituciones Públicas"; "Las
