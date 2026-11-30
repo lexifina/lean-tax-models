@@ -212,7 +212,10 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | some n =>
     let c := g.household
     (adultsJ g).zipIdx.filterMap fun (a, i) =>
-      if (optBool a ["taxResident"]) != some false then none else
+      -- 30 Nov 2026 (N1), tax year 2026 on: the household key `resident` (false = non-resident) reaches this rule as
+      -- `taxResident` does; 2025 lines keep reading `taxResident` only
+      let yrN1 : Int := (optInt g.raw ["year"]).getD ((optInt c.raw ["year"]).getD 2025)
+      if (optBool a ["taxResident"]) != some false && !(decide (yrN1 >= 2026) && (optBool a ["resident"]) == some false) then none else
       let w := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
       let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withWages c i (-w)))
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
