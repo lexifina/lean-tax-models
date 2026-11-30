@@ -59,6 +59,18 @@ def interestCharges (g : CanonGlobal) : List Charge :=
     (fun b => divR .halfUp (r * b) 100) (event := "household interest")
     (statute := "Loi 42-2025 art. 47; CGI arts. 103(c), 105 B(b), 106, 107, 109(e), 110, 110 A(a) (2026): resident individual gross deposit/claim interest, separate final 15% IRCM")]
 
+/-- LF 2026 (Loi 42-2025, JO spécial 3-2026 pp. 61-62), CGI tome 1: IRF on "les revenus des propriétés
+bâties" (art. 111 a)), due when "l'immeuble ... est situé au Congo, quelle que soit la résidence du bénéficiaire" or the
+beneficiary is resident (art. 111 D); base "le montant des loyers bruts perçus par le propriétaire" (art. 112); rate "9% pour
+les revenus locatifs" (art. 113). Exemptions only art. 111 C (free family occupancy, State/local bodies): not inputs here.
+Household rent is domestic and taken as received by its owners; tenant withholding (art. 113 A) is a payment, not a credit
+that changes the liability. -/
+def rentCharges (g : CanonGlobal) : List Charge :=
+  if g.household.rentalIncome <= 0 then [] else
+  [charge .pit "IRF (revenus fonciers, loyers 9%)" (pos g.household.rentalIncome) id
+    (fun b => divR .down (9 * b) 100) (event := "household rent")
+    (statute := "Loi 42-2025 art. 47; CGI arts. 111 a), 111 C, 111 D, 112, 113 (2026): 9 % of gross rents")]
+
 def family : Family :=
   { name := "1100 IRCM: resident individual securities and capital income (2026)"
     covers := [.pit]
@@ -69,7 +81,7 @@ def family : Family :=
         some (charge .pit "IRCM (cessions de valeurs mobilières, 15%)" (base g i) id
           (fun b => divR .down (15*b) 100) (event := s!"securities person {i+1}")
           (statute := "Loi42-2025 art47; CGI103,105C,107-110A (2026): resident declared domestic sale; actual prices; eligible supplied prior losses; no separate incidental-cost deduction"))
-      disposals ++ dividendCharges g ++ interestCharges g }
+      disposals ++ dividendCharges g ++ interestCharges g ++ rentCharges g }
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.disposals.any security) then [] else
   (if !resident g then ["IRCM securities: nonresident issuer registration and related ownership during the preceding365days are not computed."] else []) ++
