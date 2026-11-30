@@ -106,19 +106,26 @@ not a pension determination, a payment, or a PIT deduction. -/
 def rentalInterestHealthCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   let household := g.household
   if !residentRentierHealthProfile m g then [] else
+  let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
   let schedule := (household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").bind
       (fun value => value.getArr?.bind (fun values => values.toList.mapM Json.getInt?))
   match schedule with
-    | .error _ => []
     | .ok months =>
       if months.length != 12 || months.any (fun net => net < 0) ||
           months.sum != household.rentalIncome + household.interest then [] else
-      let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
       months.zipIdx.filterMap fun (net, month) =>
         if net < minimum then none else
         some (charge .sscSelf "Salud sobre rentas de arrendamientos e intereses" net
           (dividendRentierBase minimum) (pct 1250) (event := s!"adult 1, month {month + 1}")
           (level := .social) (statute := "DUR 780/2016 art. 2.1.4.1; Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 y 204"))
+    | .error _ =>
+      if !boolField household.raw "coEvenMonthlyNetCapitalReceipts" then [] else
+      let netTotal := household.rentalIncome + household.interest
+      if netTotal < 12 * minimum then [] else
+      [charge .sscSelf "Salud sobre rentas de arrendamientos e intereses" netTotal
+        (fun net => min (12 * 25 * minimum) (max (12 * minimum) (divR .halfUp (net * 4000) BP)))
+        (fun base => divR .halfUp (base * 1250) BP) (event := "adult 1, year")
+        (level := .social) (statute := "DUR 780/2016 art. 2.1.4.1(1.4); Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 y 204")]
 
 /-- `coDividendRentierMonthlyNet` supplies Jan–Dec amounts for one ordinary independent
 rentier subject to both contributions. The amounts follow the applicable accrual or
@@ -234,7 +241,7 @@ private def concurrentRentierCharges (m : GlobalModel) (g : CanonGlobal) : Optio
     let ibc ← PaidPensionHealth.integerField record "independentIBC"
     guard (wage >= minimum && wage + ibc < 4 * minimum &&
       (if net < minimum then ibc == 0 else
-        ibc >= minimum && ibc * 100 >= net * 40 && ibc <= net)) -- Ley 2277 art. 89: «cuarenta por ciento (40%)».
+        ibc >= pct 4000 net && ibc <= net)) -- Ley 2277/2022 art. 89 («cuarenta por ciento (40%)») y Ley 100/1993 art. 18 par. 1 (acumulación proporcional >= 1 SMMLV).
     return (wage, net, ibc)
   guard ((months.map (·.1)).sum == adult.wages &&
     (months.map (·.2.1)).sum == g.household.rentalIncome + g.household.interest)
@@ -283,7 +290,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
       ["2300 includes only the independent health component on 40% of qualifying monthly net capital receipts. The full concurrent IBC, additional health or pension amounts, and PILA rounding are not determined; this is not a payment or PIT deduction."] else []) ++
     (if concurrentRentier g && (concurrentRentierCharges m g).isNone then
       ["2300 concurrent rent and interest: independent pension and health not determined. Annual amounts do not establish monthly net income or the lawful allocation of the contribution base. Supply twelve coConcurrentRentierMonths for an ordinary resident subject to both contributions, with no other concurrent bases. Subminimum allocated IBCs, solidarity tiers, and PILA rounding are not determined."] else []) ++
-    (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome then
+    (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome ||
+        (boolField g.household.raw "coEvenMonthlyNetCapitalReceipts" && !(rentalInterestHealthCharges m g).isEmpty) then
       ["Independent rent and interest health: requires one resident, complete eligible monthly net amounts, no concurrent contributory income; health only, before PILA rounding. Pension liability and actual payments are not determined."]
      else if g.household.rentalIncome == 0 && residentRentierHealthProfile m g then
       ["2300 independent health on interest is not determined by annual interest alone. Supply coResidentRentierMonthlyHealthNet with the twelve eligible net amounts on the applicable receipt or accrual basis."] else []) ++
