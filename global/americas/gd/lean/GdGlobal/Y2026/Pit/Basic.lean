@@ -99,9 +99,16 @@ def personForResidence (a : Adult) (isResident : Bool) : Person :=
 def out (c : Canon) : Out :=
   let rawAdults := arrField c.raw "adults"
   let ps := c.adults.zipIdx.map fun (a, i) =>
-    personForResidence a (boolField (rawAdults.getD i Lean.Json.null) "resident" true)
+    -- Income Tax Act Cap. 149 s. 7(5): a non-resident's income from a source other than a business "shall not
+    -- form part of the assessable income"; s. 51(1): a person engaged in a business in Grenada paying "to a non-resident person
+    -- employment income" deducts tax "at the rate specified in the third Schedule" (para. 3: "fifteen per cent of every dollar").
+    -- So a non-resident's Grenada wages bear 15 % (employer taken as a Grenada business); NI stays uncomputed.
+    if boolField (rawAdults.getD i Lean.Json.null) "resident" true then personForResidence a true
+    else { personForResidence a false with tax := divR .down (1500 * pos a.wages) 10000 }
   let unsup :=
-    (if hasExplicitNonresidentIncome c then ["income tax for an individual marked nonresident is not computed: Income Tax Act Cap. 149 ss. 7(5), 8(b) and 10(1)(a) require Grenada-source and charging-route facts, while s. 42A(1) reserves the statutory deduction for residents; annual wages or trade income do not establish the nonresident charge"] else []) ++
+    (if c.adults.zipIdx.any (fun (a, i) => a.wages > 0 && !(boolField (rawAdults.getD i Lean.Json.null) "resident" true)) then
+      ["nonresident wages: 15 % under Cap. 149 ss. 7(5), 51(1) and the Third Schedule para. 3 (Grenada business employer assumed; treaty rates under s. 50(5) not applied)"] else []) ++
+    (if hasExplicitNonresidentIncome c then ["income tax for an individual marked nonresident is not computed for self-employment: Income Tax Act Cap. 149 ss. 7(5), 8(b) and 10(1)(a) require Grenada-source and charging-route facts, while s. 42A(1) reserves the statutory deduction for residents; annual wages or trade income do not establish the nonresident charge"] else []) ++
     (if hasExplicitUnknownEmployedNI c then ["employed National Insurance for an adult marked nonresident is not computed: National Insurance Act Cap. 205 ss. 24(1), 26(2) require insured-person status; income-tax residence does not establish registration, prescribed ordinary residence, work location or an outside-employment exception"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
       ["interest, dividends, rents and gains not modelled"] else []) ++

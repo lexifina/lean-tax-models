@@ -124,7 +124,11 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   -- § 17085 (c), §§ 17131.4, 17215.4, § 17276.24
   let early := pos (intField h "earlyIraDistribution")
   let hsaE := pos (intField h "hsaEarnings")
-  let fedAgi := caBase + early
+  -- § 17071 / § 17501 (IRC §§ 408 (d) (1), 72 as conformed): adults[] `iraDistributions` are in gross income (usbaws7, 30 Nov 2026)
+  let adultsJ : List Json := match h.getObjValD "adults" with | .arr a => a.toList | _ => []
+  let ira : Int := isum (adultsJ.map (fun a => pos (intField a "iraDistributions")))
+  let iraEarly : Int := isum ((adultsJ.filter (fun a => intField a "age" 40 < 60)).map (fun a => pos (intField a "iraDistributions")))
+  let fedAgi := caBase + early + ira
   let magi := fedAgi + hsaE
   let earned : Int := isum (hh.adults.map (fun a => a.wages + a.selfEmployment))
   let bizInc : Int := isum (hh.adults.map (·.selfEmployment)) + hh.rentalIncome
@@ -204,7 +208,9 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   let fytc : Int := if calEitc > 0 then nFoster * caYctc2025 true earned else 0
   -- § 17085 (c): additional tax on an early distribution (age under 59 1/2)
   let under : Bool := boolField h "under59Half" || (hh.adults.headD {}).age < 59
-  let edTax : Int := if early > 0 && under then bp early (if boolField h "simpleIraWithin2Years" then 600 else 250) else 0
+  let edTax : Int := (if early > 0 && under then bp early (if boolField h "simpleIraWithin2Years" then 600 else 250) else 0)
+    -- § 17085 (c) on adults[] `iraDistributions` of an adult under 59 1/2 (age under 60 at year end, as the federal 72 (t) rule here)
+    + bp iraEarly 250
   -- § 17041 (b), (d), (i) (text, CA law repository 2026-11-13): a nonresident's tax is the "taxable income of a
   -- nonresident" (gross income and deductions derived from sources within this state) times the rate "equal to the tax
   -- computed under subdivision (a) [(c)] on the entire taxable income ... as if ... a resident ..., divided by the amount

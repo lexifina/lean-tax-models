@@ -210,11 +210,57 @@ def ownDuty (g : CanonGlobal) : List Charge :=
       flatCharge .transactions s!"Transfer duty ({s})" d (event := s!"purchase {i + 1}") (level := .state)
         (statute := st) (base := p.price)
 
+/-! ## Vehicle registration duty where the model charged NSW's (a vehicle registered or transferred in the year)
+
+* TAS Duties Act 2001 s. 197: $3 per $100 or part (s. 197 (1)); passenger vehicle (s. 197 (2), (4)): $3 per $100 or
+  part to $35,000, $1,050 + $11 per $100 or part above $35,000 to $40,000, $4 per $100 or part of the whole value above
+  $40,000; $20 where the value is $600 or less (s. 197 (3)); heavy vehicle (GVM over 4.5 t) $1 per $100 (s. 197 (3B)).
+* QLD Duties Act 2001 s. 383 and Sch. 4C: per $100 or part, hybrid or electric $2, 1-4 cylinders $3, 5-6 cylinders
+  $3.50, 7 or more $4, plus $2 where the value exceeds $100,000 (GVM up to 4.5 t); needs `cylinders` (new asset key)
+  unless the fuel is electric or hybrid. Other States: not modelled (note). -/
+
+def assetJ (g : CanonGlobal) (n : Nat) : Json := (arrField g.raw "assets").getD (n - 1) Json.null
+
+def vehicleDuty (s : String) (a : Json) : Option (Int × String) :=
+  let v := pos (intField a "value")
+  let kind := (strField a "vehicleKind").toLower
+  let fuel := (strField a "fuel").toLower
+  let heavy := intField a "gvmKg" > 4500 || intField a "massKg" > 4500
+  let units := (v + 99) / 100
+  match s with
+  | "TAS" =>
+    if heavy then some (units, "Duties Act 2001 (Tas) s. 197 (3B): heavy vehicle $1 per $100 or part")
+    else if v ≤ 600 then some (20, "Duties Act 2001 (Tas) s. 197 (3): $20 (dutiable value $600 or less)")
+    else if kind == "car" || kind == "passenger" || kind == "" then
+      let d := if v ≤ 35000 then 3 * units
+        else if v ≤ 40000 then 1050 + 11 * ((v - 35000 + 99) / 100)
+        else 4 * units
+      some (d, "Duties Act 2001 (Tas) s. 197 (2): passenger vehicle")
+    else some (3 * units, "Duties Act 2001 (Tas) s. 197 (1): $3 per $100 or part")
+  | "QLD" =>
+    let cyl := intField a "cylinders"
+    let rate : Option Int :=
+      if fuel == "electric" || fuel == "hybrid" || fuel == "phev" then some 200
+      else if cyl ≥ 1 && cyl ≤ 4 then some 300 else if cyl == 5 || cyl == 6 then some 350
+      else if cyl ≥ 7 then some 400 else none
+    rate.map fun r =>
+      let extra := if v > 100000 && !heavy then 200 else 0
+      ((r + extra) * units / 100, "Duties Act 2001 (Qld) s. 383 (1), Sch. 4C" ++ (if extra > 0 then "; s. 383 (1)(b): +$2 per $100 above $100,000" else ""))
+  | _ => none
+
+def ownVehicleDuty (g : CanonGlobal) (out : List Charge) : List Charge :=
+  (out.filter fun c => c.oecd == .useOfGoods && contains c.event "(asset ").filterMap fun c =>
+    let n := numAfter c.event "(asset "
+    let s := assetState g (n - 1)
+    (vehicleDuty s (assetJ g n)).map fun (d, st) =>
+      flatCharge .useOfGoods s!"Motor vehicle registration duty ({s})" d (event := c.event) (level := .state)
+        (statute := st) (base := pos (intField (assetJ g n) "value"))
+
 def charges (_args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let out := (prev.filter (outOfNsw g)).filter (·.due != 0)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := "the item is in another State or Territory (input region): a NSW Act (Duties Act 1997, Land Tax Act 1956, Payroll Tax Act 2007) charges only land, vehicles and wages in NSW, so the NSW charge does not apply"))
-  ++ ownDuty g
+  ++ ownDuty g ++ ownVehicleDuty g out
 
 def family : Family :=
   { name := "4100/4400/5200/3000 State other than NSW (opusB)", covers := [], run := charges }
@@ -232,7 +278,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let land := if (landIdx g).any (fun i => other (assetState g i)) then
     ["land tax: land in a State other than NSW: that State's land tax not modelled; NSW land tax removed"] else []
   let veh := if (List.range g.assets.length).any (fun i => (g.assets.getD i default).kind == .vehicle && other (assetState g i)) then
-    ["vehicle registration duty of a State other than NSW not modelled; NSW duty removed"] else []
+    ["vehicle registration duty outside NSW: computed for TAS (s. 197) and QLD (s. 383, Sch. 4C; needs cylinders unless electric or hybrid) where the model charged a registration; other States not modelled; NSW duty removed"] else []
   let pay := if g.entity == .company && other (companyState g) then
     [s!"payroll tax of {companyState g} not modelled; NSW payroll tax removed"] else []
   purs ++ land ++ veh ++ pay
@@ -261,5 +307,15 @@ private def nswLine : CanonGlobal := lineOf "{\"id\":\"a\",\"year\":2026,\"schem
 private def prevNsw : List Charge := [flatCharge .transactions "Transfer duty (NSW)" 125 (event := "purchase 1") (level := .state)]
 #guard (charges [] qldLine prevNsw).map (·.due) == [-125, 100]
 #guard (charges [] nswLine prevNsw).isEmpty
+-- TAS: $500 car 20 (request example); $30,000 car 900; $38,000 car 1,050 + 11 x 30 = 1,380; $50,000 car 2,000
+private def car (v : Nat) (extra : String := "") : Json :=
+  match Json.parse ("{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"value\":" ++ toString v ++ extra ++ "}") with
+  | .ok j => j | .error _ => Json.null
+#guard (vehicleDuty "TAS" (car 500)).map (·.1) == some 20 && (vehicleDuty "TAS" (car 30000)).map (·.1) == some 900
+#guard (vehicleDuty "TAS" (car 38000)).map (·.1) == some 1380 && (vehicleDuty "TAS" (car 50000)).map (·.1) == some 2000
+-- QLD: $30,000, 4 cylinders: 900; $120,000, 6 cylinders: (3.50 + 2) x 1,200 = 6,600; electric $50,000: 1,000; no cylinders: none
+#guard (vehicleDuty "QLD" (car 30000 ",\"cylinders\":4")).map (·.1) == some 900
+#guard (vehicleDuty "QLD" (car 120000 ",\"cylinders\":6")).map (·.1) == some 6600
+#guard (vehicleDuty "QLD" (car 50000 ",\"fuel\":\"electric\"")).map (·.1) == some 1000 && (vehicleDuty "QLD" (car 30000)).isNone
 
 end AuGlobal.Y2026.States

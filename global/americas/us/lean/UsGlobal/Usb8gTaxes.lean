@@ -144,6 +144,16 @@ def r_604ec918 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Nevada Douglas County group sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 710)
        (level := .local) (statute := s!"NRS 372 / NRS 374; NV Tax Rate Sheet (Douglas/Elko/Lander/Lincoln/Lyon/Pershing 7.10%); {g.year}")]
 
+-- snippet 74efa39b
+-- USC-NV-74efa39b | NRS ch. 363C
+def r_74efa39b (g : CanonGlobal) : List Charge :=
+  match input g "nvCommerceTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"Nevada Commerce Tax" (pos (intField o "nvGrossRevenue")) id (fun x => ((max (x - 4000000) 0) * 128) / 100000)
+       (level := .state) (statute := s!"NRS ch. 363C: 0.128% (other/default NAICS) on NV gross revenue over $4,000,000; {g.year}")]
+
 -- snippet 88890279
 -- USC-NV-88890279 | tax.nv.gov/tax-types/sales-use-tax/
 def r_88890279 (g : CanonGlobal) : List Charge :=
@@ -388,20 +398,20 @@ def r_ffaae218 (g : CanonGlobal) : List Charge :=
        (fun x => min 9800 (max 25 (if boolField o "isSCorp" then bpOf x 20 else bpOf (bpOf x 790) 300)))
        (level := .state) (statute := s!"Wis. Stat. § 77.996: 3% of gross tax (0.2% S corp), min $25 max $9,800 if >=$4M receipts; {g.year}")]
 
--- snippet 74efa39b
--- USC-NV-74efa39b | NRS ch. 363C
-def r_74efa39b (g : CanonGlobal) : List Charge :=
-  match input g "nvCommerceTax" with
+-- snippet aa33a1d3
+-- USC-IA-aa33a1d3 | Iowa Code §§ 423B.1(5)(d), 423B.5(1)
+def r_aa33a1d3 (g : CanonGlobal) : List Charge :=
+  match input g "iaLocalOptionSales" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .other s!"Nevada Commerce Tax" (pos (intField o "nvGrossRevenue")) id (fun x => ((max (x - 4000000) 0) * 128) / 100000)
-       (level := .state) (statute := s!"NRS ch. 363C: 0.128% (other/default NAICS) on NV gross revenue over $4,000,000; {g.year}")]
+    [charge .salesTax s!"Iowa local option sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 100)
+       (level := .local) (statute := s!"Iowa Code §§ 423B.1(5)(d), 423B.5(1): 1% local option sales tax; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb8g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_0a23841f g ++ r_1ba5d40a g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_74efa39b g }
+    run := fun _ g _ => r_0a23841f g ++ r_1ba5d40a g ++ r_1c1cf914 g ++ r_2d84ac9b g ++ r_3c60ed83 g ++ r_4131d3f7 g ++ r_453c432e g ++ r_48c9edc5 g ++ r_56578ad8 g ++ r_5c7d9dc4 g ++ r_604ec918 g ++ r_74efa39b g ++ r_88890279 g ++ r_8daf68c5 g ++ r_8ef781a0 g ++ r_9166cca6 g ++ r_96046175 g ++ r_971dbfa2 g ++ r_98898771 g ++ r_a2716eca g ++ r_a44c4080 g ++ r_a7fea2ec g ++ r_a9445f38 g ++ r_aa8b7e82 g ++ r_b59f5127 g ++ r_b62ba5c3 g ++ r_b7528443 g ++ r_c93e0e12 g ++ r_d2e96998 g ++ r_db97f622 g ++ r_e4ee5dce g ++ r_e9af0d3b g ++ r_ec71404c g ++ r_f624b9ea g ++ r_f8be7ed9 g ++ r_ffaae218 g ++ r_aa33a1d3 g }
 
 def families : List Family := [family]
 
