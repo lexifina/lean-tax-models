@@ -1415,9 +1415,10 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   ++ (if !has c "caUi" then [] else
     let n := pos (intField ui "employees")
     let transfer := boolField ui "transferFromCommonOwner" && !boolField ui "rulesBefore2005"
-    let r := if boolField ui "newEmployer" && !transfer then 340 else intField ui "experienceRateBp" 340
+    -- usb1 30 Nov 2026: Cal. UIC § 977 (c): rate obtained by evasion -> maximum rate (5.4 %, § 977 (a) table) plus 2 %
+    let r := if boolField ui "sutaEvasion" then 740 else if boolField ui "newEmployer" && !transfer then 340 else intField ui "experienceRateBp" 340
     [charge .sscEmployer "California UI (employer, optional input)" (n * 7000) id (fun b => bp b r) (level := .state)
-      (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
+      (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 977 (c) (maximum rate plus 2 % after evasion, `sutaEvasion`), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
   ++ (if !has c "seattleBo" then [] else
     -- SMC §§ 5.45.050.C/F, 5.45.100.W, 5.55.040.D; Ord 127259 §§ 3-4, Ord 127267 § 1
     let sb := c.getObjValD "seattleBo"
@@ -1888,7 +1889,7 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
-  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt"].any (has (co g) ·))
+  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -2057,7 +2058,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.mctmtEmployerCharges g else statePit g ++ PaPit.nonresCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g else statePit g ++ PaPit.nonresCharges g ++ PaPit.inheritanceCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
