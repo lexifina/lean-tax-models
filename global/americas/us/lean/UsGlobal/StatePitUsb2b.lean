@@ -32,7 +32,7 @@ Ohio (R.C. Chapter 5747), household keys (all optional; amounts are parts of fed
 
 namespace UsGlobal.StatePitB2
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
-open UsGlobal.StatePitB (arr hr fedAgiEitc? hhAdultSum zeroAdultKeys ohRetirementCredit)
+open UsGlobal.StatePitB (arr hr fedAgiEitc? hhAdultSum zeroAdultKeys ohRetirementCredit nonresidentAny anyKey srcOrWages)
 
 def hasKey (j : Json) (k : String) : Bool := (j.getObjVal? k).toOption.isSome
 
@@ -91,7 +91,7 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
   let (agiNoSsSe, _) ← fedAgiEitc? g (zeroKeys ["socialSecurity", "selfEmployment"] g.raw)
   let married := g.household.married
   let filers := if married then g.household.adults.take 2 else g.household.adults.take 1
-  let nonres := (h.getObjValD "resident") == Json.bool false
+  let nonres := nonresidentAny h
   -- 5747.20 (B) (7): Ohio casino and sports gaming winnings (gross income, IRC 61; no federal-model input)
   let gaming := pos (intField h "ohSportsGamingWinnings") + pos (intField h "ohCasinoWinnings")
   let agi := agi0 + gaming
@@ -169,8 +169,10 @@ def ohCompute (g : CanonGlobal) : Option OhR := do
   -- 5747.05 (A) (1): a nonresident's tax on the part of Ohio AGI not allocable to Ohio (5747.20-.23), as the IT NRC
   -- ratio of the tax left; the BID is taken first against Ohio business income (as 5747.05 (B) (3))
   let ohBi := min (pos (intField h "ohBusinessIncome")) business
-  let srcGiven := hasKey h "ohSourceIncome" || hasKey h "ohWages" || hasKey h "ohBusinessIncome" || gaming > 0
-  let ohPart := min (pos ohAgi) (pos (intField h "ohSourceIncome") + pos (pos (intField h "ohWages") - recip) + gaming + pos (ohBi - bid))
+  let keyGiven := hasKey h "ohSourceIncome" || hasKey h "ohWages" || hasKey h "ohBusinessIncome"
+  let srcGiven := true
+  let ohWagesIn := if keyGiven then pos (intField h "ohWages") else pos wages
+  let ohPart := min (pos ohAgi) (pos (intField h "ohSourceIncome") + pos (ohWagesIn - recip) + gaming + pos (ohBi - bid))
   let nrc := if nonres && srcGiven && ohAgi > 0 then take r9 (divR .halfUp (r9 * pos (ohAgi - ohPart)) ohAgi) else 0
   let r10 := r9 - nrc
   -- 5747.05 (B): a resident's credit, the lesser of Ohio tax on the income taxed by another state and that state's tax;
@@ -201,8 +203,8 @@ def ohNotes (g : CanonGlobal) : List String :=
     ["1100 incomplete: Ohio trust and estate income tax (R.C. 5747.02 (A) (1), (2)) is not modelled for a household line"] else []) ++
   (if hasKey h "lumpSumPension" || hasKey h "lumpSumDistribution" then
     ["1100 incomplete: Ohio lump sum retirement and lump sum distribution credits (R.C. 5747.055 (C)-(G)) are not modelled: no lump-sum input or IRC annuity table"] else []) ++
-  (if (h.getObjValD "resident") == Json.bool false && !(hasKey h "ohSourceIncome" || hasKey h "ohWages" || hasKey h "ohBusinessIncome") then
-    ["1100 incomplete: Ohio nonresident with no Ohio-source key (ohSourceIncome, ohWages, ohBusinessIncome): all income read as allocable to Ohio, no 5747.05 (A) credit"] else []) ++
+  (if nonresidentAny h && !(hasKey h "ohSourceIncome" || hasKey h "ohWages" || hasKey h "ohBusinessIncome") then
+    ["1100 incomplete: Ohio nonresident with no Ohio-source key (ohSourceIncome, ohWages, ohBusinessIncome): wages read as Ohio-source (5747.20), other income as not allocable to Ohio"] else []) ++
   (if intField h "oh529Contribution" > 4000 * max 1 (intField h "oh529Beneficiaries" 1) then
     ["1100 incomplete: Ohio 529 contributions above $4,000 a beneficiary carry forward (R.C. 5747.70 (A)); later years are not modelled"] else [])
 
@@ -284,8 +286,8 @@ def ncCompute (g : CanonGlobal) : Option NcR := do
   let childDed := ncChildDeduction status agi * kids
   let ncti0 := pos (modAgi - deduction - childDed)
   -- 105-153.4 (b): a nonresident's NC taxable income times NC-source gross income over gross income (as modified)
-  let nonres := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
-  let src := pos (intField h "ncSourceIncome") + pos (intField h "ncSourceWages")
+  let nonres := nonresidentAny h
+  let src := srcOrWages h ["ncSourceIncome", "ncSourceWages"] (isum (g.household.adults.map (fun a => a.wages + a.selfEmployment)))
   let ncti := if nonres && modAgi > 0 then divR .halfUp (ncti0 * min src modAgi) modAgi else ncti0
   let tax := divR .halfUp (ncti * ncRateBp y) BP
   -- 105-153.9 (a) (2): residents, the smaller of tax x (income taxed elsewhere / gross income as modified) and the tax
@@ -307,6 +309,8 @@ def ncNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "NC" then [] else
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: North Carolina income tax is read only for 2025 and 2026"] else
+  (if nonresidentAny h && !anyKey h ["ncSourceIncome", "ncSourceWages"] then
+    ["1100 incomplete: North Carolina nonresident with no ncSourceIncome / ncSourceWages: wages and self-employment income read as NC-source (105-153.4 (b))"] else []) ++
   (if g.household.married && boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately" then
     ["1100 incomplete: North Carolina married filing separately ($12,750, none when the spouse itemizes; $20,000 interest and property tax cap shared) is not modelled: the federal model files married couples jointly"] else []) ++
   (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then

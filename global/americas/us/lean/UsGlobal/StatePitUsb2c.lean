@@ -32,7 +32,7 @@ otherwise):
 
 namespace UsGlobal.StatePitB3
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
-open UsGlobal.StatePitB (arr hr hhAdultSum)
+open UsGlobal.StatePitB (arr hr hhAdultSum nonresidentAny anyKey srcOrWages)
 open UsGlobal.StatePitB2 (hasKey zeroKeys)
 
 /-- The federal figures the states start from: the matching year's Form 1040 model with the routed extra incomes. -/
@@ -79,7 +79,10 @@ def adultBool (h : Json) (i : Nat) (k : String) : Bool :=
   let a := ((arr (h.getObjValD "adults")).drop i).head?.getD Json.null
   boolField a k || (i == 0 && boolField h k)
 
-def nonresident (h : Json) : Bool := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
+def nonresident (h : Json) : Bool := nonresidentAny h
+
+/-- Wages and self-employment income of all adults (the default state-source amount of a nonresident). -/
+def wagesSeAll (g : CanonGlobal) : Int := isum (g.household.adults.map (fun a => a.wages + a.selfEmployment))
 
 /-! ## Georgia -/
 
@@ -178,7 +181,7 @@ def gaCompute (g : CanonGlobal) : Option GaR := do
   let depEx := gaDependentAmount y * nDep
   -- 48-7-85 and Form 500 Schedule 3: a nonresident's deductions and exemptions by Georgia income over total income
   let nonres := nonresident h
-  let src := pos (intField h "gaSourceIncome") + pos (intField h "gaSourceWages")
+  let src := srcOrWages h ["gaSourceIncome", "gaSourceWages"] (wagesSeAll g)
   let gaIncome := if nonres then min src (pos adjusted) else adjusted
   let ratioNum := if nonres then gaIncome else 1
   let ratioDen := if nonres then max 1 (pos adjusted) else 1
@@ -248,7 +251,7 @@ def gaNotes (g : CanonGlobal) : List String :=
   (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
     ["1100 incomplete: Georgia estates and trusts (48-7-26 (d), 48-7-22) are not modelled for a household line"] else []) ++
   (if nonresident h && !(hasKey h "gaSourceIncome" || hasKey h "gaSourceWages") then
-    ["1100 incomplete: Georgia nonresident with no gaSourceIncome / gaSourceWages: all income read as Georgia income"] else []) ++
+    ["1100 incomplete: Georgia nonresident with no gaSourceIncome / gaSourceWages: wages and self-employment income read as Georgia income (Form 500 Schedule 3)"] else []) ++
   (if g.household.married && g.household.adults.length == 2 then
     ["1100 incomplete: Georgia retirement exclusion (48-7-27 (a) (5) (B)) is per spouse; household interest, dividends, gains and rent are split equally between spouses and household retirementIncome is the first adult's"] else [])
 
@@ -410,7 +413,7 @@ def miCompute (g : CanonGlobal) : Option MiR := do
   let taxable0 := evalOpt best
   -- (5), 206.51: a nonresident's Michigan income less the Michigan share of the exemptions
   let nonres := nonresident h
-  let src := pos (intField h "miSourceIncome") + pos (intField h "miSourceWages")
+  let src := srcOrWages h ["miSourceIncome", "miSourceWages"] (wagesSeAll g)
   let exAll := (if exOk then personalEx else 0) + specialEx
   let taxable := if nonres && agi > 0 then pos (min src (pos agi) - divR .down (exAll * min src (pos agi)) agi) else taxable0
   let tax := divR .halfUp (taxable * miRateBp) BP
@@ -439,6 +442,8 @@ def miCharges (g : CanonGlobal) : List Charge :=
 def miNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "MI" then [] else
+  (if nonresident h && !anyKey h ["miSourceIncome", "miSourceWages"] then
+    ["1100 incomplete: Michigan nonresident with no miSourceIncome / miSourceWages: wages and self-employment income read as Michigan-source (MCL 206.51)"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Michigan income tax is read only for 2025 and 2026"] else
   ["1100 incomplete: Michigan indexed amounts (exemptions, retirement maximum, homestead credit limits) are computed by the Act's own CPI formulas; the department's annualised figures were not read; the 2026 retirement maximum and homestead amounts use the 11-month 2025 CPI-U average"] ++
   (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
@@ -485,7 +490,7 @@ structure VaR where
   how : String
   deriving Inhabited
 
-def vaCompute (g : CanonGlobal) : Option VaR := do
+def vaComputeRes (g : CanonGlobal) : Option VaR := do
   let h := hr g
   let y := g.year
   guard (y == 2025 || y == 2026)
@@ -595,6 +600,19 @@ def vaCompute (g : CanonGlobal) : Option VaR := do
     pure { agi, vagi, taxable := if exempt then 0 else jointTaxable true, tax := taxWith, credit := crWith,
            refundable := if refWith then crWith else 0, how := if exempt then "58.1-321 A: no tax" else "joint" }
 
+/-- Va. Code 58.1-325 A: a nonresident's Virginia taxable income bears the same proportion to the Virginia taxable
+income computed as though a resident as the net income from Virginia sources (58.1-302: wages for work done in
+Virginia; `vaSourceIncome` / `vaSourceWages`, otherwise wages and self-employment income) bears to the net income
+from all sources (federal AGI). The 58.1-339.8 credit is not applied to a nonresident (not modelled). -/
+def vaCompute (g : CanonGlobal) : Option VaR := do
+  let r ← vaComputeRes g
+  let h := hr g
+  if !nonresidentAny h || r.agi ≤ 0 then pure r else
+  let src := srcOrWages h ["vaSourceIncome", "vaSourceWages"] (wagesSeAll g)
+  let tx := divR .down (r.taxable * min src r.agi) r.agi
+  pure { r with taxable := tx, tax := if r.taxable ≤ 0 then 0 else vaTax tx, credit := 0, refundable := 0,
+                how := "58.1-325 A nonresident share" }
+
 def vaCharges (g : CanonGlobal) : List Charge :=
   match vaCompute g with
   | none => []
@@ -607,8 +625,10 @@ def vaNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "VA" then [] else
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Virginia income tax is read only for 2025 and 2026"] else
-  (if (h.getObjValD "resident") == Json.bool false || boolField h "nonresident" || h.getObjValD "vaFullYearResident" == Json.bool false then
-    ["1100 incomplete: Virginia nonresidents and part-year residents are not modelled: the whole federal AGI is taxed"] else []) ++
+  (if nonresidentAny h && !anyKey h ["vaSourceIncome", "vaSourceWages"] then
+    ["1100 incomplete: Virginia nonresident with no vaSourceIncome / vaSourceWages: wages and self-employment income read as Virginia-source (58.1-302, 58.1-325 A)"] else []) ++
+  (if h.getObjValD "vaFullYearResident" == Json.bool false && !nonresidentAny h then
+    ["1100 incomplete: Virginia part-year residents (58.1-325 B) are not modelled: the whole federal AGI is taxed"] else []) ++
   (if hasKey h "nonVaMuniInterest" || hasKey h "municipalBondInterestOutOfState" then
     ["1100 incomplete: Virginia additions (58.1-322.01) are not modelled"] else []) ++
   (if (pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")) > 0 then
@@ -672,7 +692,7 @@ def azCompute (g : CanonGlobal) : Option AzR := do
   -- 43-1011 A: a nonresident is taxed on taxable income derived from Arizona sources (deductions and exemptions in
   -- the Arizona share, 43-1095)
   let nonres := nonresident h
-  let src := pos (intField h "azSourceIncome") + pos (intField h "azSourceWages")
+  let src := srcOrWages h ["azSourceIncome", "azSourceWages"] (wagesSeAll g)
   let share := fun (x : Int) => if nonres && azAgi0 > 0 then divR .down (x * min src (pos azAgi0)) azAgi0 else x
   let azIncome := if nonres then min src (pos azAgi0) else azAgi0
   let taxable := pos (azIncome - share (deduction + exemptions))
@@ -698,6 +718,8 @@ def azCharges (g : CanonGlobal) : List Charge :=
 def azNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "AZ" then [] else
+  (if nonresident h && !anyKey h ["azSourceIncome", "azSourceWages"] then
+    ["1100 incomplete: Arizona nonresident with no azSourceIncome / azSourceWages: wages and self-employment income read as Arizona-source (A.R.S. 43-1091 A)"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Arizona income tax is read only for 2025 and 2026"] else
   ["1100 incomplete: Arizona publishes only current text: the 43-1073.01 $125 credit a dependent under 17 is applied to 2025 and 2026; itemized deductions (43-1042), the 43-1022 subtractions other than social security (U.S. and Arizona public pensions, military retirement, U.S. obligation interest), 43-1021 additions, the family income tax credit (43-1073), the excise tax credit (43-1072.01) and other-state credits are not modelled"] ++
   (if g.year == 2025 && (hhAdultSum h "charitable" + pos (intField h "charitableContributions")) > 0 then
@@ -760,7 +782,7 @@ def inCompute (g : CanonGlobal) : Option InR := do
   let inAgi0 := agi - usOblig - ss - rent
   -- 6-3-2-1 (b): a nonresident on Indiana-source income; exemptions in the same share
   let nonres := nonresident h
-  let src := pos (intField h "inSourceIncome") + pos (intField h "inSourceWages")
+  let src := srcOrWages h ["inSourceIncome", "inSourceWages"] (wagesSeAll g)
   let inAgi := if nonres && inAgi0 > 0 then pos (min src inAgi0 - divR .down (exemptions * min src inAgi0) inAgi0)
     else pos (inAgi0 - exemptions)
   let tax := divR .halfUp (inAgi * inRate y) 10000
@@ -781,6 +803,8 @@ def inCharges (g : CanonGlobal) : List Charge :=
 def inNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "IN" then [] else
+  (if nonresident h && !anyKey h ["inSourceIncome", "inSourceWages"] then
+    ["1100 incomplete: Indiana nonresident with no inSourceIncome / inSourceWages: wages and self-employment income read as Indiana-source (IC 6-3-2-1 (b))"] else []) ++
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Indiana income tax is read only for 2025 and 2026"] else
   ["1100 incomplete: Indiana county income taxes (IC 6-3.6), the other 6-3-1-3.5 and 6-3-2 deductions and the other IC 6-3-3 and 6-3.1 credits are not modelled; the scholarship credit's yearly state cap and carryforward are not applied"]
 

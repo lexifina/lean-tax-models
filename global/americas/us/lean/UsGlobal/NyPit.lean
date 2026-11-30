@@ -205,8 +205,11 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   let regular := nyTax y status ti
   let tax := regular
   -- § 601 (e): nonresident
-  let resident : Bool := boolField h "nyResident" (boolField h "resident" true)
-  let src : Int := intField h "nySourceIncome" (intField h "nySourceWages" agi)
+  let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  let resident : Bool := boolField h "nyResident" (boolField h "resident" true) && !boolField h "nonresident"
+    && (a0.getObjValD "resident") != Json.bool false && (a0.getObjValD "taxResident") != Json.bool false
+  let wagesSe : Int := hh.adults.foldl (fun s p => s + p.wages + p.selfEmployment) 0
+  let src : Int := intField h "nySourceIncome" (intField h "nySourceWages" wagesSe)
   let due : Int := if resident || agi ≤ 0 then tax else divR .down (tax * max 0 (min src agi)) agi
   -- § 620: resident credit for income tax of another state
   let ostInc : Int := min (pos (intField h "otherStateIncome" agi)) (pos agi)

@@ -98,6 +98,21 @@ def fedAgiEitc? (g : CanonGlobal) (raw : Json) : Option (Int × Int) :=
 def hhAdultSum (h : Json) (k : String) : Int :=
   pos (intField h k) + isum ((arr (h.getObjValD "adults")).map (fun a => pos (intField a k)))
 
+/-- A nonresident line: `resident` false or `nonresident` true on the household, or `resident` / `taxResident`
+false on the first adult. -/
+def nonresidentAny (h : Json) : Bool :=
+  let a := (arr (h.getObjValD "adults")).head?.getD Json.null
+  (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
+    || (a.getObjValD "resident") == Json.bool false || (a.getObjValD "taxResident") == Json.bool false
+
+/-- Whether the line carries any of the given source keys. -/
+def anyKey (h : Json) (ks : List String) : Bool := ks.any (fun k => (h.getObjVal? k).toOption.isSome)
+
+/-- The state-source amount of a nonresident: the given source keys when present, otherwise the wages and
+self-employment income (input assumption: the work is done in the state; investment income is not state source). -/
+def srcOrWages (h : Json) (ks : List String) (wagesSe : Int) : Int :=
+  if anyKey h ks then isum (ks.map (fun k => pos (intField h k))) else pos wagesSe
+
 /-! ## Illinois -/
 
 /-- 35 ILCS 5/204 (b) (7), (d-5): $2,050 plus the cost-of-living adjustment, $2,050 times the rise of the CPI-U
@@ -149,8 +164,8 @@ def ilCompute (g : CanonGlobal) : Option IlResult := do
   let zSub := pos (intField h "ilBonusDepreciationSubtraction")
   let base := agi + additions - retSs - usOblig - military - c529 - able - zSub
   -- 204 (a), Article 3: a nonresident's base income allocable to Illinois
-  let nonres := (h.getObjValD "resident") == Json.bool false
-  let src := pos (intField h "ilSourceIncome") + pos (intField h "ilSourceWages")
+  let nonres := nonresidentAny h
+  let src := srcOrWages h ["ilSourceIncome", "ilSourceWages"] (wages + hhAdultSum h "selfEmployment")
   let allocable := if nonres then min src (pos base) else base
   -- 204 (b), (c): basic amount for the taxpayer and each further exemption under IRC 151 (spouse, dependents)
   let basic := ilBasicAmount y
@@ -196,6 +211,8 @@ def ilCharges (g : CanonGlobal) : List Charge :=
 def ilNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "IL" then [] else
+  (if nonresidentAny h && !anyKey h ["ilSourceIncome", "ilSourceWages"] then
+    ["1100 incomplete: Illinois nonresident with no ilSourceIncome / ilSourceWages: wages and self-employment income read as allocable to Illinois (35 ILCS 5/302, 304 not checked against the place of work)"] else []) ++
   (if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Illinois income tax is read only for 2025 and 2026"] else []) ++
   (if g.household.married && boolField h "filingSeparately" then
     ["1100 incomplete: Illinois separate returns of spouses (35 ILCS 5/502 (c)) are not modelled: the federal model files married couples jointly; the 203 (a) (2) (Y) cap is one taxpayer's $10,000"] else []) ++
