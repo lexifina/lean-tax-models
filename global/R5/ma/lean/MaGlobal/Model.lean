@@ -18,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry MaTax.country) with
+    route := routeNetDeposit,
     families := [consumption, corporate, capital, social, transfers, wealth, vehicles], unsupported := unsupported, absent := otherAbsent,
     notes := ["Morocco 2025, kernel 2.0 (global/R5/ma); statutes cited per charge"] }
 
-/-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
-    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MaTax.country.computeWith args c).toJson :=
-  conservative_pit model MaTax.country (fun _ _ => rfl) (fun _ => rfl) args c
+/-- Every 1.x output with no routed net-regime deposit interest is unchanged. -/
+theorem model_pit (args : List String) (c : Canon) (h : netDepositTaxable (CanonGlobal.ofCanon c) = 0) :
+    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MaTax.country.computeWith args c).toJson := by
+  simp [GlobalModel.computeGlobal, model, GlobalModel.ofCountry, routeNetDeposit, h]; rfl
 
 end MaGlobal

@@ -62,25 +62,38 @@ def finalBankDeposit (g : CanonGlobal) : Bool :=
 def allocatedNetDeposit (g : CanonGlobal) : Bool :=
   ordinaryBankDeposit g && netRegimeDeposit g && g.household.adults.length == 1
 
-def fixedIncomeInterest (assess : Canon → Out) (g : CanonGlobal) : List Charge :=
+/-- CGI arts. 14-II, 25, 32-I, 66-I-B, 69 and 73-II-F-1°: net interest on an allocated ordinary
+bank deposit of a resident individual under RNR/RNS enters global taxable income (`revenu global
+imposable`) under the progressive scale (`art. 73-I`). -/
+def netDepositTaxable (g : CanonGlobal) : Int :=
+  if allocatedNetDeposit g then
+    let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+    let gross := pos g.household.interest
+    gross - min gross (pos (intField p "eligibleArticle69Fees"))
+  else 0
+
+def routeNetDeposit (g : CanonGlobal) : Canon :=
+  let taxable := netDepositTaxable g
+  if taxable = 0 then g.household else
+    let household := g.household
+    let holder := household.adult1
+    { household with adults := [{ holder with selfEmployment := holder.selfEmployment + taxable }] }
+
+def fixedIncomeInterest (_assess : Canon → Out) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
   let gross := pos g.household.interest
   let fees := min gross (pos (intField p "eligibleArticle69Fees"))
   let taxable := gross - fees
   let deposit := finalBankDeposit g
   if gross == 0 then [] else if allocatedNetDeposit g then
-    let household := g.household
-    let holder := household.adult1
-    let combined := { household with adults := [{ holder with selfEmployment := holder.selfEmployment + taxable }] }
-    let increment := (assess combined).incomeTax - (assess household).incomeTax
     let settlement := "CGI arts. 14-II, 25, 32-I, 66-I-B, 69, 73-I/II-F-1° et 159 : revenu net au barème ; retenue imputable avec droit à restitution"
     if fees != 0 then
-      [flatCharge .pit "IR annuel supplémentaire sur intérêts nets" increment (event := "interest") (base := taxable) (statute := settlement)]
+      []
     else
       let retained := divR .down (2000 * gross) BP
       [flatCharge .pit "Retenue imputable sur intérêts de dépôt" retained (event := "interest withholding") (base := gross)
           (statute := "CGI arts. 73-II-F-1° et 159 : F.- 20% ; l’impôt prélevé est imputable sur la cotisation"),
-       charge .pit "Solde d'IR sur intérêts de dépôt" gross (fun _ => taxable) (fun _ => increment)
+       charge .pit "Imputation de la retenue sur intérêts de dépôt" gross (fun _ => taxable) (fun _ => 0)
           (credit := retained) (refundable := true) (event := "interest") (statute := settlement)]
   else if !(deposit || ordinaryCompanyLoan g) || taxable == 0 then [] else
     [charge .pit (if deposit then "IR sur intérêts de dépôt bancaire" else "IR sur intérêts de prêt ordinaire") gross (fun _ => taxable)
