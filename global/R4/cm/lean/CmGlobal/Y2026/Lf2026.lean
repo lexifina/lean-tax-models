@@ -27,10 +27,22 @@ cement, "10 000 (ten) thousand" F/t tiles, "15 (fifteen) thousand" and "5 (five)
   companies, and commissions to foreign money-transfer firms. The communal addition (5 % of the TSR principal) follows
   the principal.
 
+* **Minimum de perception of administered-margin distributors (1200)**, art. 21 (1) c., 22 (2), 23: distributors of
+  administered-margin products ("produits pétroliers et gaz domestique ; produits de la minoterie ; produits
+  pharmaceutiques ; produits de la presse ; engrais") pay "un acompte représentant 14 % de la marge brute ... majoré de
+  10 % au titre des centimes additionnels communaux" (art. 21 (1) c.); the tax due "ne peut être inférieur à celui qui
+  résulterait de l'application du taux de 2 % ou 14 % à la base de référence" (art. 22 (2)), and for administered-margin
+  activities the base "est constituée par la marge brute, les gratifications et les commissions de toute nature
+  reçues", rounded down to the thousand francs (art. 23); they may opt for the ordinary regime ("l'acompte est calculé au
+  taux de 2,2 % appliqué au chiffre d'affaires", art. 21 (1) c., last paragraph). The English edition omits this
+  option (the search's fault); the French text is followed.
+
 ## Inputs (company object)
 * `cmEnvTaxItems`: [{`product`: "cement" | "rebar" | "tiles" | "drinkPackaging" | "otherPackaging" | "plastic",
   `kg` (or `tonnes`) for cement, rebar and tiles, `imported` (tiles), `units` and `value` (FCFA, for the caps)}].
 * `paymentsAbroad[i].tsrTier`: "average" (10 %) or "reduced" (3 %); absent: the general 15 %.
+* `administeredMarginDistributor` (bool), `grossMargin` (FCFA: gross margin, gratuities and commissions received),
+  `ordinaryRegimeOption` (bool, the art. 21 (1) c. option for the 2.2 % turnover minimum).
 -/
 
 namespace CmGlobal.Y2026.Lf2026
@@ -110,6 +122,37 @@ def tierAdjust (g : CanonGlobal) (c : Charge) : Charge :=
       { c with base := principal, relieved := principal, gross := cac, due := cac - c.credit, statute := c.statute ++ tierStatute bp }
     else c
 
+/-! ## Administered-margin distributors: minimum 14 % of the gross margin + 10 % CAC (art. 21 (1) c., 22 (2), 23) -/
+
+def amd (g : CanonGlobal) : Bool :=
+  g.entity == .company && boolField (cj g) "administeredMarginDistributor" && !boolField (cj g) "ordinaryRegimeOption"
+
+/-- art. 22 (2), 23: 14 % of the gross margin rounded down to 1 000 F, plus 10 % CAC: 15.4 %. -/
+def amdMinimum (g : CanonGlobal) : Int :=
+  let base := (pos (intField (cj g) "grossMargin") / 1000) * 1000
+  divR .down (1540 * base) BP
+
+def amdStatute : String :=
+  "; CGI 2026 art. 21 (1) c., 22 (2), 23: administered-margin distributor, minimum 14 % of the gross margin (gratuities and commissions included) + 10 % CAC instead of 2,2 % of turnover"
+
+/-- Recompute the IS principal and its CAC with the administered-margin minimum in place of the turnover minimum. -/
+def amdAdjust (g : CanonGlobal) (cs : List Charge) : List Charge :=
+  if !amd g then cs else
+  let co := g.company
+  let regime := CmGlobal.isFor g
+  let regular := R4.regularStep regime 1000 co
+  let regularCac := divR .down (1000 * regular) BP
+  let m := amdMinimum g
+  let binds := m > regular + regularCac
+  let isDue := if binds then m else regular
+  cs.map fun c =>
+    if c.tax == regime.name && c.event == "year" then
+      { c with gross := isDue, due := isDue - c.credit, statute := c.statute ++ amdStatute }
+    else if c.tax == "Centimes additionnels communaux (IS)" && c.event == "year" then
+      let cac := if binds then 0 else regularCac
+      { c with base := isDue, relieved := isDue, gross := cac, due := cac - c.credit }
+    else c
+
 /-- The evidence `Y2026/Model.lean` gives the 2025 corporate family (kept, so that lines without a tier are unchanged). -/
 def corpEvidence : String :=
   "LF 2026 (DGI circular): IS 30 % + CAC and the 3 % minimum restated; IRCM and taxe speciale sur les revenus rates not among the changes"
@@ -117,11 +160,13 @@ def corpEvidence : String :=
 def corporate26 : List Family :=
   (CmGlobal.model.families.filter (·.name == "1200 impôt sur les sociétés")).map fun f =>
     let r := f.reuse 2026 corpEvidence
-    { r with run := fun args g prev => (r.run args g prev).map (tierAdjust g) }
+    { r with run := fun args g prev => amdAdjust g ((r.run args g prev).map (tierAdjust g)) }
 
 def unsupported (g : CanonGlobal) : List String :=
   ((envItems g).filter (fun j => (envTax j).isNone)).map (fun j =>
     s!"5120 taxe environnementale: product {strField j "product"} not read (cement, rebar, tiles, drinkPackaging, otherPackaging, plastic)")
+  ++ (if amd g && !has (cj g) "grossMargin" then
+    ["1200 IS: administeredMarginDistributor without grossMargin: the art. 22 (2) minimum is taken on a margin of 0"] else [])
   ++ (if (tiered g).isEmpty then [] else
     ["1200 TSR: the average (10 %) and reduced (3 %) rates of art. 225 ter (2) are the input's tsrTier; their conditions are not checked"])
 
@@ -130,5 +175,8 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard envTax (Lean.Json.mkObj [("product", Lean.toJson "tiles"), ("tonnes", Lean.toJson (100 : Int)), ("imported", Lean.toJson true)]) == some 1500000
 #guard envTax (Lean.Json.mkObj [("product", Lean.toJson "otherPackaging"), ("units", Lean.toJson (10000 : Int)), ("value", Lean.toJson (500000 : Int))]) == some 25000
 #guard envTax (Lean.Json.mkObj [("product", Lean.toJson "plastic"), ("units", Lean.toJson (10 : Int)), ("value", Lean.toJson (1000000 : Int))]) == some 10000
+
+-- administered-margin minimum: a gross margin of 100 000 500 F -> base 100 000 000 -> 15 400 000
+#guard divR .down (1540 * ((100000500 / 1000) * 1000)) BP == 15400000
 
 end CmGlobal.Y2026.Lf2026

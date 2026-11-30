@@ -20,6 +20,12 @@ table only when its worked cases match on a kept build):
   `realEstate` or `land` whose `region` is the state code (no fallback to `usState`), by the side the statute makes liable (`deedPayer`): per unit (`deedUnitRate` micro-dollars per
   `deedUnit` dollars of consideration or part of it) or by brackets of the consideration (marginal, or the bracket's rate
   on the whole when `deedWhole`); a **mortgage recording tax** on a purchase's `mortgage` amount.
+* **use tax** (5112, `useTax`): a consumption line bought in another state (`region` a different state code) by a
+  household of the state: the home rate for the good on the price less the tax paid there (`salesTaxPaid`, else the other
+  state's tax as this table computes it, else 0 where that state has no sales tax; unknown: not charged); services used
+  where bought (meals, lodging, utilities, ...) and lines marked `usedOutOfState` are left out. **Vehicles** (`useVehicle`):
+  a vehicle bought in another state with no tax paid there (a state without a sales tax, or `salesTaxPaid: 0`) bears the
+  home state's vehicle tax.
 Records carrying a key of an existing keyed rule (`salesTaxState`, `salesTaxCity`, `hotelCity`, or any key starting
 `us` followed by the state code, e.g. `usNj...`) or a state's `deferKeys` are left to that rule. Whole dollars, half up.
 -/
@@ -59,6 +65,12 @@ structure SalesParams where
   deedCite : String := ""
   mortE8 : Int := 0
   mortCite : String := ""
+  /-- use tax on goods a resident buys in another state for use here, less the other state's tax paid -/
+  useTax : Bool := false
+  useCite : String := ""
+  /-- the state's vehicle tax on a vehicle a resident buys in another state (registered here), no credit -/
+  useVehicle : Bool := false
+  useVehCite : String := ""
   deferKeys : List String := []
   cites : String := ""
   notModelled : List String := []
@@ -138,6 +150,50 @@ def deedTax (p : SalesParams) (x : Int) : Int :=
 
 def isRealty (k : String) : Bool := k == "home" || k == "realEstate" || k == "land"
 
+/-- States with no state sales tax: nothing is paid there, so the credit against the use tax is 0. -/
+def noSalesTax : List String := ["AK", "DE", "MT", "NH", "OR"]
+
+/-- Services and supplies used where bought (meals, lodging, utilities, ...): no use tax at home. -/
+def useExempt (gd : Good) : Bool :=
+  match gd with
+  | .restaurants | .hotels | .transport | .financial | .insurance | .rent | .water | .electricity | .gas
+  | .education | .health | .communication => true
+  | _ => false
+
+/-- The home state's use tax on consumption lines bought in another state (`region` a different state code):
+the home state's rate for the good on the price, less the tax paid to the other state (`salesTaxPaid`, else that state's
+tax as this table computes it, else 0 in a state without a sales tax; when the tax paid is unknown, nothing is charged). -/
+def useLines (table : List (String × SalesParams)) (g : CanonGlobal) (lookupF : String → Option SalesParams) : List Charge :=
+  let h := g.household.raw
+  let hst := strField h "usState"
+  let cs := arr (g.raw.getObjValD "consumption")
+  if cs.length != g.consumption.length then [] else
+  match lookupF hst with
+  | none => []
+  | some ph =>
+    if !ph.useTax then [] else
+    ((g.consumption.zip cs).zipIdx).flatMap fun ((s, j), i) =>
+      let r := strField j "region"
+      if !isStateCode r || r == hst || useExempt s.good || boolField j "usedOutOfState" || deferred ph h j then [] else
+      match ph.goods.find? (·.good == s.good.name) with
+      | none => []
+      | some gr =>
+        if gr.rateE8 <= 0 then [] else
+        let paid? : Option Int :=
+          if hasKey j "salesTaxPaid" then some (pos (intField j "salesTaxPaid"))
+          else match lookupF r with
+            | some pr => some (isum ((salesLine pr s j i).map (·.due)))
+            | none => if noSalesTax.contains r then some 0 else none
+        match paid? with
+        | none => []
+        | some paid =>
+          let base := if hasKey j "taxExclusivePrice" then pos (intField j "taxExclusivePrice") else pos (s.amount - paid)
+          let t := e8 base gr.rateE8
+          if t - paid <= 0 then [] else
+          [charge .salesTax s!"{ph.stateName} use tax" base id (fun _ => t - paid)
+            (event := s!"line {i+1}") (level := .state)
+            (statute := stmt ph ph.useCite s!"{s.good.name} bought in {r}: {gr.rateE8} x 1e-8 on {base} = {t}, less tax paid there {paid}")]
+
 def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
@@ -147,6 +203,22 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
       match lookup table (recState h j) with
       | none => []
       | some p => if deferred p h j then [] else salesLine p s j i
+  let hst := strField h "usState"
+  let useVeh := (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
+    let r := strField j "region"
+    if strField j "kind" != "vehicle" || !isStateCode r || r == hst then [] else
+    match lookup table hst with
+    | none => []
+    | some ph =>
+      if !ph.useVehicle || deferred ph h j || (ph.vehE8 <= 0 && ph.vehFlat <= 0) then [] else
+      -- no credit for tax paid elsewhere is applied, so the tax is charged only where none was paid there
+      if !(noSalesTax.contains r || (hasKey j "salesTaxPaid" && intField j "salesTaxPaid" == 0)) then [] else
+      let price := pos (intField j "price")
+      let t := e8 price ph.vehE8
+      let t := (if ph.vehMax > 0 then min t ph.vehMax else t) + ph.vehFlat
+      [charge .salesTax s!"{ph.stateName} motor vehicle tax (vehicle bought in {r})" price id (fun _ => t)
+        (event := s!"purchase {i+1}") (level := .state)
+        (statute := stmt ph ph.useVehCite s!"vehicle bought in {r} for registration here, price {price} at {ph.vehE8} x 1e-8, no tax paid there")]
   let buys := (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
     let k := strField j "kind"
     match lookup table (if isRealty k then realtyState j else recState h j) with
@@ -196,7 +268,7 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
       [charge .useOfGoods s!"{p.stateName} annual motor vehicle tax" v id (fun _ => t)
         (event := s!"asset {i+1}") (level := .state)
         (statute := stmt p p.vehAnnualCite s!"value {v}, age {age}, {share} bp of value at {p.vehAnnualE8} x 1e-8, plus {p.vehAnnualFlat}")]
-  sales ++ buys ++ sells ++ annual
+  sales ++ useLines table g (lookup table) ++ buys ++ useVeh ++ sells ++ annual
 
 def engineNotes (table : List (String × SalesParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else
