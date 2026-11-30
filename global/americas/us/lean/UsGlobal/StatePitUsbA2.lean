@@ -1,7 +1,7 @@
 import UsGlobal.StatePitUsb2c
 
 /-!
-# United States: Maryland state income tax (resident, tax year 2025)
+# United States: Maryland state income tax (resident, tax years 2025 and 2026)
 
 . `States.statePit` dispatches here for `usState` = "MD". Text read: Md. Code,
 Tax-General (mgaleg.maryland.gov statute text, fetched 2026-11-30): 10-105 (as amended by 2025 Ch. 604),
@@ -59,7 +59,7 @@ structure MdR where
 
 def compute (g : CanonGlobal) : Option MdR := do
   let h := hr g
-  guard (g.year == 2025)
+  guard (g.year == 2025 || g.year == 2026)
   guard (!nonresident h)
   let f ← fed? g g.raw
   let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
@@ -81,7 +81,10 @@ def compute (g : CanonGlobal) : Option MdR := do
   let mdagi := agi - ss - usOblig
   -- 10-217 (b): $3,350 / $6,700 (HoH, surviving spouse) / $6,700 (joint), 2025; 10-218: itemized only if itemized
   -- federally, less state and local income taxes, less 7.5 % of federal AGI over $200,000 ($100,000 MFS)
-  let std : Int := if jointLike then 6700 else 3350
+  -- 10-217 (c) (1)-(3), taxable years after 2025: (b) amount times the IRC 1 (f) (3) cost-of-living adjustment with
+  -- calendar year 2024 as base, increase rounded down to a multiple of $50. 2026: C-CPI-U (BLS series SUUR0000SA0)
+  -- average Sep 2024-Aug 2025 177.2058 / Sep 2023-Aug 2024 173.0158 = 1.024217; 3,350 + 50 = 3,400; 6,700 + 150 = 6,850.
+  let std : Int := if g.year == 2026 then (if jointLike then 6850 else 3400) else (if jointLike then 6700 else 3350)
   let fedItemizes := if hasKey h "itemizedDeductions" then boolField h "federalItemized" || intField h "itemizedDeductions" > f.std
     else f.itemized > f.std
   let itemAmt := if hasKey h "itemizedDeductions" then pos (intField h "itemizedDeductions") else f.itemized
@@ -132,7 +135,7 @@ def mdCharges (g : CanonGlobal) : List Charge :=
     | some r =>
       [charge .pit "Maryland income tax" r.mdagi (fun _ => r.taxable) (fun _ => r.tax)
         (credit := r.nonref + r.refund) (refundable := decide (r.refund > 0)) (level := .state)
-        (statute := s!"Md. Tax-General 10-105 (a) (1)-(2) (2025 Ch. 604), 10-207 (c), (j) (Maryland AGI {r.mdagi} from federal AGI {r.agi}), 10-211 (b) (1), (3), (4), (c) ($3,200 phased), 10-217 (b) ($3,350 / $6,700), 10-218 (b)-(c), taxable {r.taxable}; credits 10-704 (c), 10-754, 10-751 (nonrefundable {r.nonref}, refundable {r.refund}); {r.how}; tax year 2025; State part only")]
+        (statute := s!"Md. Tax-General 10-105 (a) (1)-(2) (2025 Ch. 604), 10-207 (c), (j) (Maryland AGI {r.mdagi} from federal AGI {r.agi}), 10-211 (b) (1), (3), (4), (c) ($3,200 phased), 10-217 (b), (c) ({if g.year == 2026 then "$3,400 / $6,850 indexed" else "$3,350 / $6,700"}), 10-218 (b)-(c), taxable {r.taxable}; credits 10-704 (c), 10-754, 10-751 (nonrefundable {r.nonref}, refundable {r.refund}); {r.how}; tax year {g.year}; State part only")]
   if g.year != 2025 && g.year != 2026 then regular else
   let gain := pos g.household.capitalGains
   let agi := ((fed? g g.raw).map (·.agi)).getD g.household.gross
@@ -146,9 +149,9 @@ def mdCharges (g : CanonGlobal) : List Charge :=
 def mdNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "MD" then [] else
-  when (g.year == 2026) "1100 incomplete: Maryland 2026 regular State income tax is not computed: the standard deduction is indexed after 2025 under Tax-General 10-217 (c) and the Comptroller's 2026 amount has not been read; only the net-capital-gain surtax is priced" ++
+  when (g.year == 2026 && !nonresident h) "1100 Maryland 2026 standard deduction $3,400 / $6,850 computed under Tax-General 10-217 (c) from the published C-CPI-U; the Comptroller's published 2026 amount was not read" ++
   when (nonresident h) "1100 incomplete: Maryland nonresident income tax (Tax-General 10-105 (d), 10-106.1, 10-219) is not modelled" ++
   when (g.year != 2025 && g.year != 2026) "1100 incomplete: Maryland State income tax is read only for 2025 and 2026" ++
-  when (g.year == 2025 && !nonresident h) "1100 Maryland 2025 income tax omits the 10-209 pension exclusion, the 10-211 (b) (2) dependent-65 exemption and other 10-207 subtractions not named in the input"
+  when ((g.year == 2025 || g.year == 2026) && !nonresident h) "1100 Maryland income tax omits the 10-209 pension exclusion, the 10-211 (b) (2) dependent-65 exemption and other 10-207 subtractions not named in the input"
 
 end UsGlobal.StatePitA2
