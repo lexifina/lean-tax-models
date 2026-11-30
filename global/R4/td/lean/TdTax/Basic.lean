@@ -108,7 +108,10 @@ def out (c : Canon) : Out :=
   let modelYear := c.year == 2025 || c.year == 2026
   let unpriced := c.adults.zipIdx.map fun (adult, index) =>
     let facts := adultFacts[index]?.getD .null
-    modelYear && adult.wages > 0 && !ordinaryResident facts && !boolField facts "tdQualifyingDisability"
+    -- CGI 2025 art. 2 III: "Les personnes physiques de nationalité tchadienne ou étrangère n'ayant ni
+    -- domicile ni résidence dans la République du Tchad pour autant qu'elles aient des revenus réalisés dans l'État ou en
+    -- provenant, et à raison desdits revenus" are liable to the IRPP: from 2026 a non-resident's Chad pay is on the barème.
+    c.year == 2025 && adult.wages > 0 && !ordinaryResident facts && !boolField facts "tdQualifyingDisability"
   let transport := (c.adults.zipIdx).map fun (adult, index) =>
     if unpriced.getD index false then some 0 else transportExempt c.year adult.wages (adultFacts[index]?.getD .null)
   let wage := if modelYear then annualWage else person
@@ -116,7 +119,8 @@ def out (c : Canon) : Out :=
     if unpriced.getD i false || adultFacts[i]?.any (fun adult => boolField adult "tdQualifyingDisability") then wage 0 0
     else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0)) (share i)
   let wageTax := sumInts (ps.map (·.tax))
-  let residentCapital := residentCapitalScope c
+  -- art. 2 III also charges a non-resident's Chad-source capital income (household aggregates are domestic).
+  let residentCapital := residentCapitalScope c || c.year == 2026
   let scopedRent := modelYear && residentCapital
   let rentTax := if scopedRent then pct (if c.year == 2026 then 1000 else 2000) (pos c.rentalIncome) else 0
   let securitiesTax := if modelYear && !residentCapital then 0 else pct (capitalRate c.year) (pos c.interest + pos c.dividends)
@@ -127,6 +131,7 @@ def out (c : Canon) : Out :=
   let unsup :=
     (if modelYear && adultFacts.any (fun adult => (adult.getObjVal? "wagesForWorkAbroad").toOption.any (fun value => value.getInt?.toOption != some 0)) then
       ["CGI arts. 1–2: the separate adult foreign-work amount is not assessed from this field or added to global gross resources. Report a receipt only once; source, residence and treaty treatment may affect liability."] else []) ++
+    (if c.year == 2026 && !residentCapitalScope c then ["CGI art. 2 III (2026): a non-resident is taxed on Chad-source pay and capital income as a resident; treaty relief, deemed domicile and public-service cases not applied"] else []) ++
     (if unpriced.any id then ["CGI art. 2: wage IRPP not assessed for an earner outside the ordinary resident case. Chad-source pay, deemed domicile, public service and treaty treatment may affect liability. Omission is not an exemption; separate PSA and social amounts do not determine IRPP."] else []) ++
     (if transport.any (·.isNone) then ["CGI art. 45, 13°: incomplete or inconsistent monthly pay facts; the ordinary gross-wage estimate includes any unverified transport allowance."] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employment (revenus du travail: BIC/BNC) not modelled"] else []) ++

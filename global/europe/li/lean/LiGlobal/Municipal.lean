@@ -55,6 +55,18 @@ def decideFor (year : String) (household : Canon) : Decision :=
   let business := fieldPlace household "businessMunicipality"
   let mode := (household.str? "municipalAssessment").getD ""
   if mode == "sourceOnly" then .sourceOnly
+  -- SteG Art. 6 Abs. 2, 5 Bst. c; Art. 23 Abs. 2 Bst. abis (ordinary assessment of a non-resident's domestic
+  -- employment income "sofern der Bruttoerwerb 211 400 Franken oder mehr beträgt"), Abs. 5 Bst. b ("in den übrigen Fällen ein
+  -- jährlich im Finanzgesetz festzulegender" Zuschlag); Finanzgesetz für das Jahr 2026 (LGBl. 2025 Nr. 556) Art. 2: "wird für
+  -- das Steuerjahr 2026 mit 150 % festgelegt". One non-resident adult with wages only (no business, property or rent, not an
+  -- Austrian Grenzgänger: Art. 3 4 % Quellensteuer); below 211 400 the Steuerabzug of Art. 25 Abs. 2 stays unpriced.
+  else if year == "2026" && (boolField raw "nonResident" || boolField raw "_liMunicipalLimited") && mode != "limited" &&
+      household.adults.length == 1 && household.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0) &&
+      household.rentalIncome == 0 && 211400 ≤ household.adults.foldl (fun s a => s + a.wages) 0 &&
+      !((arrField raw "adults").toList.any (fun a => (strField a "residenceCountry").trimAscii.toString.toUpper == "AT" ||
+        (strField a "residence").trimAscii.toString.toUpper == "AT")) &&
+      (strField raw "residenceCountry").trimAscii.toString.toUpper != "AT" then
+    .assessed 150 "SteG Art. 23 Abs. 2 Bst. abis, Abs. 5 Bst. b; Finanzgesetz 2026 Art. 2 (LGBl. 2025 Nr. 556): Zuschlag 150 % for a non-resident's ordinary assessment"
   else if mode == "limited" || boolField raw "nonResident" || boolField raw "_liMunicipalLimited" then
     .unsupported "limited assessment: qualifying domestic income and competent municipality not determined (SteG Art. 75, 76, 101)"
   else if mode != "" && mode != "ordinary" then .unsupported "municipal assessment class not priced (SteG Art. 75-77)"

@@ -11,7 +11,7 @@ import CmGlobal.Y2026.Lf2026
 |---|---|
 | PIT (1.x) | same: CGI edition officielle 2026 arts. 29, 34, 69-71, C 86, Loi 77-10 as the 1.x; CNPS employee 4.2 % B (cm pit) |
 | 4100 taxe fonciere | changed: 0,2 % / 0,3 % slices above 500 M / 1 000 M F | `Y2026.Property` |
-| 5120 taxe environnementale; 1200 TSR tiers | opusA 30 Nov 2026: CGI 2026 art. 228 septies-decies; art. 225 ter 10 % / 3 % on the payment's tsrTier | `Y2026.Lf2026` |
+| 5120 taxe environnementale; 1200 TSR tiers, administered-margin minimum | opusA 30 Nov 2026: CGI 2026 art. 228 septies-decies; art. 225 ter 10 % / 3 % on the payment's tsrTier; art. 21 (1) c., 22 (2), 23 | `Y2026.Lf2026` |
 | VAT, excise, IS, IRCM, succession, gifts, stamp, registration, timbre automobile | unchanged (LF 2026 circular) |
 | patente, CFC/FNE, CNPS | unknown |
 -/

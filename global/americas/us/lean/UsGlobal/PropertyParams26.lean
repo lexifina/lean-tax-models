@@ -11,6 +11,18 @@ namespace UsGlobal.PropertyParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.PropertyEngine26
 
+def pAZ : PropertyParams :=
+  { state := "AZ",
+    stateName := "Arizona",
+    ratioRes := 1000,
+    ratioLand := 1500,
+    ratioCite := "A.R.S. §§ 42-12003, 42-15003 (Class 3 primary residential 10%), 42-12004, 42-15004 (Class 4 non-primary residential 10%), 42-12002, 42-15002 (Class 2(R) vacant/other land 15%)",
+    stateE8 := 0,
+    stateCite := "AZ JLBC 2025 Tax Handbook p. 99: state property tax repealed in 1996 (Laws 1996, 7th Spec. Sess., Ch. 2); State Equalization Assistance Property Tax (A.R.S. § 15-994) repealed beginning FY 2023 (Laws 2022, Ch. 317)",
+    deferKeys := [],
+    cites := "A.R.S. § 42-12003; A.R.S. § 42-15003; A.R.S. § 42-12004; A.R.S. § 42-15004; A.R.S. § 42-12002; A.R.S. § 42-15002; A.R.S. § 15-972; AZ JLBC 2025 Tax Handbook pp. 92-103; Laws 1996, 7th Spec. Sess., Ch. 2; Laws 2022, Ch. 317; A.R.S. §§ 42-12003, 42-15003 (Class 3 primary residential 10%), 42-12004, 42-15004 (Class 4 non-primary residential 10%), 42-12002, 42-15002 (Class 2(R) vacant/other land 15%); AZ JLBC 2025 Tax Handbook p. 99: state property tax repealed in 1996 (Laws 1996, 7th Spec. Sess., Ch. 2); State Equalization Assistance Property Tax (A.R.S. § 15-994) repealed beginning FY 2023 (Laws 2022, Ch. 317)",
+    notModelled := ["AZ JLBC 2025 Tax Handbook Table 7 (p. 99) reports TY 2024 statewide combined average tax rate per $100 NAV across all property classes ($10.67), not a 2026 statewide average effective residential rate on market value", "Homeowner's rebate / Additional State Aid (A.R.S. § 15-972): 50% reduction of primary school district tax rate (capped at $600) applies only to primary school district levies, not all county/municipal levies (also excluded from USC-AZ-2adc5706 closure)", "No unconditional statewide homestead, senior, or disabled exemption off assessed value: A.R.S. § 42-11111 widow/widower/totally-disabled/veteran exemptions are income-tested and/or veteran-disability-specific (2026 expansion under Laws 2025 Ch. 247 for 100% service-connected disabled veterans); Senior Property Valuation Protection (Ariz. Const. Art. 9 § 18) is an income-tested valuation freeze; Maricopa Elderly Assistance Fund (A.R.S. § 42-17401) is single-county and income-tested", "Limited Property Value (LPV) 5% annual growth cap (A.R.S. § 42-13301) and 1% primary residential property tax cap (Ariz. Const. Art. 9 § 18)", "District-specific school minimum qualifying / unorganized territory county primary levies (A.R.S. §§ 15-991.01, 15-992) and Class 1 commercial/industrial 15.5% in TY 2026 (A.R.S. § 42-15001(16), USC-AZ-3b3d3280 / USC-AZ-6ce4ffdf out of residential/land scope)"] }
+
 def pGA : PropertyParams :=
   { state := "GA",
     stateName := "Georgia",
@@ -47,6 +59,28 @@ def pIA : PropertyParams :=
     deferKeys := [],
     cites := "Iowa DOR 2026 Assessment Limitations Order (Iowa Code § 441.21); Iowa Code § 441.21; 2026 Iowa Acts, SF 2472, Div. 20; Iowa Code ch. 425; Iowa DOR Form 54-028a (05/22/2026); Iowa Code § 425.1A(1)(b); Iowa DOM Citizen Property Tax Guide; Iowa DOR 2026 Assessment Limitations Order (Nov. 1, 2026); Iowa Code § 441.21; Iowa Code § 425.1A(1A) (2026 Iowa Acts, SF 2472, Div. 20); Iowa DOR Form 54-028a (05/22/2026); Iowa Code ch. 441; Iowa DOM Citizen Property Tax Guide (local taxing authorities only; no state property tax levy)",
     notModelled := ["average_effective_rate omitted: neither Iowa DOR nor Iowa DOM publishes a statewide average effective property tax rate on residential market value", "2026 residential rollback 45.6926% is converted by the engine schema to integer basis points (4569 = 45.69%) when computing assessed value", "2025 parameters omitted as superseded for 2026: 2025 residential rollback 44.5345% (USC-IA-84aa732d) and 2025 $4,850 homestead credit (USC-IA-d318a0e1)", "Agricultural land rollback (61.2546% on productivity value) and commercial/industrial/railroad tiered rollback (45.6926% on first $150,000, 90.0000% above $150,000; USC-IA-4d24ddf7)", "Odd-year reassessment cycle (Jan. 1, 2025 valuation carried into 2026 absent qualifying changes; Iowa Code § 441.21)", "Military service exemption ($4,000 taxable value, Iowa Code § 426A.11) and 100% disabled veteran homestead credit (§ 425.15; USC-IA-b943706f)", "Low-income senior (70+) and disabled property tax credit (<250% FPL, Iowa Code ch. 425 subch. II)"] }
+
+def pIN : PropertyParams :=
+  { state := "IN",
+    stateName := "Indiana",
+    ratioRes := 10000,
+    ratioLand := 10000,
+    ratioCite := "Ind. Code § 6-1.1-1-3; IN DLGF Assessments Overview: assessment ratio for all properties in Indiana is 100% of true tax value",
+    hsAmount := 28800,
+    hsPctBp := 4000,
+    hsMax := 0,
+    hsMin := 0,
+    hsCite := "Ind. Code § 6-1.1-12-37(c) & § 6-1.1-12-37.5 (2025 Pay 2026 taxes due in 2026): $48,000 standard deduction plus 40% supplemental deduction on (AV - $48,000) = $28,800 + 40% of AV (exact for AV >= $82,286; 2026 assessment date Pay 2027 phases to $40,000 + 46%)",
+    senAge := 65,
+    senAmount := 0,
+    senCite := "Ind. Code § 6-1.1-51.3-1: Over 65 Credit is a $150 credit against local property taxes (means-tested), not an exemption off assessed value",
+    disAmount := 0,
+    disCite := "Ind. Code § 6-1.1-51.3-2: Blind/Disabled Credit is a $125 credit against local property taxes (means-tested), not an exemption off assessed value",
+    stateE8 := 0,
+    stateCite := "IN DLGF 2026 Certified Budget, Levy, CNAV, and Tax Rate by Fund: all property tax levies are local units (no state property tax levy)",
+    deferKeys := [],
+    cites := "Ind. Code § 6-1.1-1-3; 50 IAC 27-1; Ind. Code §§ 6-1.1-12-37, 6-1.1-12-37.5, 6-1.1-51.3-1, 6-1.1-51.3-2; SEA 1-2025; Ind. Code §§ 6-1.1-12-37, 6-1.1-12-37.5; HEA 1210-2026; Ind. Code §§ 6-1.1-12-14, 6-1.1-12-37, 6-1.1-51.3; IN DLGF 2026 Certified Data; IN DLGF 2026 Certified Tax Rates; Ind. Code § 6-1.1-1-3; IN DLGF Assessments Overview: assessment ratio for all properties in Indiana is 100% of true tax value; Ind. Code § 6-1.1-12-37(c) & § 6-1.1-12-37.5 (2025 Pay 2026 taxes due in 2026): $48,000 standard deduction plus 40% supplemental deduction on (AV - $48,000) = $28,800 + 40% of AV (exact for AV >= $82,286; 2026 assessment date Pay 2027 phases to $40,000 + 46%); Ind. Code § 6-1.1-51.3-1: Over 65 Credit is a $150 credit against local property taxes (means-tested), not an exemption off assessed value; Ind. Code § 6-1.1-51.3-2: Blind/Disabled Credit is a $125 credit against local property taxes (means-tested), not an exemption off assessed value; IN DLGF 2026 Certified Budget, Levy, CNAV, and Tax Rate by Fund: all property tax levies are local units (no state property tax levy)",
+    notModelled := ["average_effective_rate omitted: IN DLGF publishes certified district tax rates per $100 AV (2026_Certifed_Tax_Rates_By_District.pdf) and certified unit levies/CNAV, but does not publish a statewide average effective property tax rate on residential property", "75% gross assessed value cap on homestead deductions (Ind. Code § 6-1.1-12-37.5) and $48,000 ceiling on standard deduction for AV below $82,286; also 2026 assessment date (Pay 2027) schedule ($40,000 standard + 46% supplemental)", "Property tax circuit-breaker caps (Ind. Code § 6-1.1-20.6): 1% homestead, 2% non-homestead residential / agricultural land / long-term care, 3% other property; plus 2% property deduction (6% of AV in 2025 Pay 2026, Ind. Code § 6-1.1-12-47)", "Credits against property tax liability (not exemptions off AV): Over 65 Credit ($150, Ind. Code § 6-1.1-51.3-1), Blind/Disabled Credit ($125, Ind. Code § 6-1.1-51.3-2), Over 65 Circuit Breaker Credit (2% annual liability cap), Supplemental Homestead Credit (Ind. Code § 6-1.1-20.6-7.7), County Option Homestead Relief Credit, and Disabled Veteran Credits ($250 / $350, Ind. Code §§ 6-1.1-51.3-5, -6)", "Disabled Veterans deductions off AV (Ind. Code §§ 6-1.1-12-13, 6-1.1-12-14, up to $24,960 or 100% for totally disabled veterans) and 1-acre homestead dwelling limitation", "Agricultural land statewide base rate, TIF districts, and local referendum levies outside circuit-breaker caps", "iga.in.gov statutory text pages rendered as JS SPA (unreadable without JS); figures verified from IN DLGF official 2025-2026 guidance memos, presentations, and certified rate reports"] }
 
 def pMA : PropertyParams :=
   { state := "MA",
@@ -144,7 +178,7 @@ def pTN : PropertyParams :=
     cites := "Tenn. Const. art. II, § 28; T.C.A. §§ 67-5-702, 67-5-703, 67-5-704; T.C.A. §§ 67-5-702 to 67-5-704; T.C.A. § 67-5-705; T.C.A. §§ 67-5-1001 to 67-5-1011; Tenn. Const. art. II, § 28 (Comptroller DPA How to Figure Your Tax Bill & Assessment vs Taxation): Residential 25%, Farm 25%; vacant/unused land classified by immediate most suitable use (Glossary); Comptroller DPA Understanding Tennessee Property Assessments & Assessment vs Taxation: property tax rates are set and collected solely at the local level (County Commission and city governing bodies); no state property tax",
     notModelled := ["average_effective_rate omitted: Comptroller/SBOE 2025 Tax Aggregate Report (Tables VI and VII) publishes county and municipal actual and effective tax rates by jurisdiction, with no statewide total or statewide average effective residential rate", "No general statewide homestead exemption off assessed value in Tennessee", "Property Tax Relief (T.C.A. §§ 67-5-702 to 67-5-704; USC-TN-affbbcb8) is a state reimbursement rather than an exemption off assessed value, and for elderly (65+) and disabled homeowners is income-tested (2026 max 2025 income $38,470, relief on up to $33,600 market value; disabled veteran up to $175,000 market value)", "Property Tax Freeze (T.C.A. § 67-5-705; USC-TN-e02d5667) is local-option and income-tested (2026 limit $63,470 in most adopting counties/cities, $38,470 in Lexington/Henderson County)", "Commercial/industrial real property is assessed at 40%, public utility property at 55%, and business personal property at 30%; vacant land whose immediate most suitable use is commercial/industrial is assessed at 40%", "Greenbelt present-use valuation for agricultural, forest, and open-space land with 3-year rollback (T.C.A. §§ 67-5-1001 to 67-5-1011; USC-TN-fe991787)", "Local county, municipal, and special district rates such as Nashville GSD $2.782/$100 (USC-TN-0da903f7) and USD +$0.032/$100 ($2.814 combined, USC-TN-96a232b4) under Metro Ord. BL2026-1378 §§ 1-2 are supplied via localRatePct on the asset rather than hardcoded per jurisdiction"] }
 
-def enabled : List (String × PropertyParams) := [("GA", pGA), ("IA", pIA), ("MA", pMA), ("NC", pNC), ("NE", pNE), ("NJ", pNJ), ("NV", pNV), ("OH", pOH), ("SD", pSD), ("TN", pTN)]
+def enabled : List (String × PropertyParams) := [("AZ", pAZ), ("GA", pGA), ("IA", pIA), ("IN", pIN), ("MA", pMA), ("NC", pNC), ("NE", pNE), ("NJ", pNJ), ("NV", pNV), ("OH", pOH), ("SD", pSD), ("TN", pTN)]
 
 def family : Family :=
   { name := "4100 state and local property tax on household real estate (PropertyEngine26)", covers := [.propertyRecurrent],

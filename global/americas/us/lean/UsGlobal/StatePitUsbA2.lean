@@ -16,9 +16,9 @@ household for the first adult), `marriedFilingSeparately`, children[] `disabled`
 
 namespace UsGlobal.StatePitA2
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
-open UsGlobal.StatePitB (arr hr setKey onLine mapAdults)
+open UsGlobal.StatePitB (arr hr setKey onLine mapAdults srcOrWages)
 open UsGlobal.StatePitB2 (hasKey zeroKeys)
-open UsGlobal.StatePitB3 (fed? adultBool nonresident)
+open UsGlobal.StatePitB3 (fed? adultBool nonresident wagesSeAll)
 
 def bpD (x r : Int) : Int := divR .down (x * r) 10000
 
@@ -55,12 +55,15 @@ structure MdR where
   nonref : Int
   refund : Int
   how : String
+  nr : Bool := false
+  src : Int := 0
+  fullTaxable : Int := 0
   deriving Inhabited
 
 def compute (g : CanonGlobal) : Option MdR := do
   let h := hr g
   guard (g.year == 2025 || g.year == 2026)
-  guard (!nonresident h)
+  let nr := nonresident h
   let f ← fed? g g.raw
   let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
   let agi := f.agi
@@ -103,8 +106,23 @@ def compute (g : CanonGlobal) : Option MdR := do
   let nAged : Int := (idx.filter (fun i => ageOf i ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
   let exemptions := (nEx + nDepExtra + nKid65) * exemptionEach jointLike agi + 1000 * (nAged + nBlind)
-  let taxable := pos (mdagi - ded - exemptions)
-  let tax := (if jointLike then rateJoint else rateSingle).tax {} taxable
+  let sched := if jointLike then rateJoint else rateSingle
+  -- Nonresident (usbaws7, 30 Nov 2026; mgaleg.maryland.gov StatuteText gtg 10-210, 10-219, 10-105, fetched
+  -- 2026-11-30; 10-105 sha256 41133489448279dc):
+  -- 10-210 (b): subtract "all income other than" Maryland-source income (input mdSourceIncome / mdSourceWages,
+  -- default wages and self-employment income), capped at the Maryland AGI computed as for a resident.
+  -- 10-219 (a)-(b): the deduction and exemptions "include only the part attributable to Maryland", the fraction
+  -- "Maryland adjusted gross income of the nonresident" over "federal adjusted gross income of the nonresident".
+  -- 10-105 (d) (1): rates applied to Maryland taxable income "calculated without regard to the subtractions under
+  -- 10-210(b), (e), and (f)"; (2) times the fraction taxable income with those subtractions over taxable income
+  -- without them. Not modelled: 10-210 (e), (f) (reciprocal and emergency wages), 10-401 allocation.
+  let src := min (pos mdagi) (srcOrWages h ["mdSourceIncome", "mdSourceWages"] (wagesSeAll g))
+  let prorate : Int → Int → Int := fun x num => if agi > 0 then divR .down (x * min num agi) agi else x
+  let fullTi := pos (mdagi - prorate (ded + exemptions) (pos mdagi))
+  let srcTi := pos (src - prorate (ded + exemptions) src)
+  let taxable := if nr then srcTi else pos (mdagi - ded - exemptions)
+  let tax := if nr then (if fullTi > 0 then divR .down (sched.tax {} fullTi * srcTi) fullTi else 0)
+    else sched.tax {} taxable
   -- 10-704 (c) (1)-(2): with a qualifying child, nonrefundable lesser of 50 % of the federal EIC and the State tax;
   -- refund of the excess of 45 % of the federal EIC over the State tax. (c) (3): without a qualifying child the
   -- federal credit without the minimum age, 100 %, excess refunded.
@@ -129,10 +147,11 @@ def compute (g : CanonGlobal) : Option MdR := do
     let dis := boolField ((kj.drop i).head?.getD Json.null) "disabled"
     c < 6 || (c < 17 && dis))).length
   let childCr := if agi < 15000 then 500 * nQual else 0
-  let nonref := min tax (eicNon + senior)
-  let refund := eicRef + childCr
-  pure { agi, mdagi, taxable, tax, nonref, refund,
-         how := s!"{if joint then "joint" else if hoh then "head of household" else if mfs then "married separate" else "single"}, {if fedItemizes then "itemized" else "standard"}" }
+  -- nonresident: the 10-704, 10-754 and 10-751 credits are not applied (their nonresident rules were not read)
+  let nonref := if nr then 0 else min tax (eicNon + senior)
+  let refund := if nr then 0 else eicRef + childCr
+  pure { agi, mdagi := (if nr then src else mdagi), taxable, tax, nonref, refund, nr, src, fullTaxable := fullTi,
+         how := s!"{if nr then s!"nonresident (10-210 (b) Maryland source {src}, 10-219 proration, 10-105 (d) tax on {fullTi} times {srcTi}/{fullTi}), " else ""}{if joint then "joint" else if hoh then "head of household" else if mfs then "married separate" else "single"}, {if fedItemizes then "itemized" else "standard"}" }
 
 def mdCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
@@ -142,6 +161,17 @@ def mdCharges (g : CanonGlobal) : List Charge :=
       [charge .pit "Maryland income tax" r.mdagi (fun _ => r.taxable) (fun _ => r.tax)
         (credit := r.nonref + r.refund) (refundable := decide (r.refund > 0)) (level := .state)
         (statute := s!"Md. Tax-General 10-105 (a) (1)-(2) (2025 Ch. 604), 10-207 (c), (j) (Maryland AGI {r.mdagi} from federal AGI {r.agi}), 10-211 (b) (1), (3), (4), (c) ($3,200 phased), 10-217 (b), (c) ({if g.year == 2026 then "$3,400 / $6,850 indexed" else "$3,350 / $6,700"}), 10-218 (b)-(c), taxable {r.taxable}; credits 10-704 (c), 10-754, 10-751 (nonrefundable {r.nonref}, refundable {r.refund}); {r.how}; tax year {g.year}; State part only")]
+  -- 10-106.1 (a): a nonresident "subject to the State income tax under 10-105(a) ..., but not subject to the county
+  -- income tax under 10-106" pays (b) "the lowest county income tax rate set by any Maryland county": 2.25 %
+  -- (UsGlobal.MdCountyTaxes.lowestCountyBp, 2025 and 2026). A line with `county` set (10-103 (a) (4) employment
+  -- in a county) is charged by UsGlobal.MdCountyTaxes instead; no second charge here.
+  let nrLocal := match compute g with
+    | some r => if r.nr && strField h "county" == "" && r.taxable > 0 then
+        [charge .pit "Maryland special nonresident income tax" r.taxable id (fun b => bpD b 225) (level := .state)
+          (statute := s!"Md. Tax-General 10-106.1 (a)-(b): lowest county rate 2.25 % of the nonresident's Maryland taxable income {r.taxable}; tax year {g.year}")]
+      else []
+    | none => []
+  let regular := regular ++ nrLocal
   if g.year != 2025 && g.year != 2026 then regular else
   let gain := pos g.household.capitalGains
   let agi := ((fed? g g.raw).map (·.agi)).getD g.household.gross
@@ -156,7 +186,7 @@ def mdNotes (g : CanonGlobal) : List String :=
   let h := hr g
   if strField h "usState" != "MD" then [] else
   when (g.year == 2026 && !nonresident h) "1100 Maryland 2026 standard deduction $3,400 / $6,850 computed under Tax-General 10-217 (c) from the published C-CPI-U; the Comptroller's published 2026 amount was not read" ++
-  when (nonresident h) "1100 incomplete: Maryland nonresident income tax (Tax-General 10-105 (d), 10-106.1, 10-219) is not modelled" ++
+  when (nonresident h) "1100 Maryland nonresident: 10-210 (b) Maryland source from mdSourceIncome / mdSourceWages (default wages and self-employment income); 10-210 (e), (f), 10-401 allocation, nonresident credits and the capital gain surtax are not modelled" ++
   when (g.year != 2025 && g.year != 2026) "1100 incomplete: Maryland State income tax is read only for 2025 and 2026" ++
   when ((g.year == 2025 || g.year == 2026) && !nonresident h) "1100 Maryland income tax omits the 10-209 pension exclusion, dependent-65 exemptions not named in the input and other 10-207 subtractions not named in the input"
 
