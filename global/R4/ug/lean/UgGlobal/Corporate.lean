@@ -31,12 +31,43 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
+/- G-gft2-UG (30 Nov 2026). Income Tax Act Cap. 338 (ULII, 23 December 2024, the model's copy) s. 4 (5):
+"where the gross turnover of a resident taxpayer for a year of income derived from carrying on a business or businesses
+is less than one hundred fifty million shillings, the income tax payable by the taxpayer for the year of income shall be
+determined in accordance with Schedule 3 to this Act, unless the taxpayer elects by notice in writing to the Commissioner
+General for subsection (2) to apply; and—(a)the tax shall be a final tax on the business income of the taxpayer";
+s. 4 (8): not for "medical, dental, architectural, engineering, accounting, legal or other professional services, public
+entertainment services, public utility services or construction services". Schedule 3 Part I para 1 (with records):
+nil to 10 million; 0.4 % of the turnover above 10 million to 30 million; 80 000 plus 0.5 % above 30 million to 50 million
+(the ULII text prints "Eight thousand", the URA Guide FY2025/26 7.1.3 "UGX 80,000", which 0.4 % of 20 million gives);
+180 000 plus 0.6 % above 50 million to 80 million; 360 000 plus 0.7 % above 80 million. Applied to a resident company,
+in place of the 30 % tax, unless `company.flags` holds "presumptiveOptOut" (the s. 4 (5) election) or
+"professionalServices" (s. 4 (8)). The without-records amounts and the Schedule 3 para 2 credits are not applied. -/
+def presumptiveSched : Schedule :=
+  Schedule.ofList [(0, 0), (10000000, 40), (30000000, 50), (50000000, 60), (80000000, 70)]
+
+def presumptiveApplies (g : CanonGlobal) : Bool :=
+  decide (0 < g.company.turnover) && decide (g.company.turnover < 150000000)
+    && !g.company.flags.contains "presumptiveOptOut" && !g.company.flags.contains "professionalServices"
+    && !(g.raw.getObjValD "resident" == Lean.Json.bool false)
+
+def presumptiveCharge (g : CanonGlobal) : Charge :=
+  charge .cit "Income tax (small business taxpayer, presumptive)" g.company.turnover id (fun x => presumptiveSched.tax {} x)
+    (statute := "ITA Cap. 338 s. 4 (5), (8); Schedule 3 Part I para 1 (gross turnover below 150 million shillings: final tax on turnover, with records)")
+
+#guard presumptiveSched.tax {} 10000000 == 0 && presumptiveSched.tax {} 30000000 == 80000
+#guard presumptiveSched.tax {} 50000000 == 180000 && presumptiveSched.tax {} 125000000 == 675000
+
 def corporate : Family :=
   { name := "1200 Income tax (companies)", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "ITA Cap. 338 Third Schedule Part III para 1 (30 %)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else
+      (if presumptiveApplies g then [presumptiveCharge g]
+       else [R4.citCharge citR minT g.company "ITA Cap. 338 Third Schedule Part III para 1 (30 %)" (step := 1)])
+      ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["ITA s. 25 (3): interest of group members capped at 30 % of tax EBITDA (group membership not an input): not applied", "mining companies' formula rate not applied"]
+  ++ (if presumptiveApplies g then ["s. 4 (5) presumptive tax on gross turnover (Schedule 3, with records) in place of the 30 % tax: state company.flags presumptiveOptOut for the election, professionalServices for the s. 4 (8) businesses; withholding and provisional tax credits (Schedule 3 para 2) not applied"] else [])
 
 end UgGlobal
