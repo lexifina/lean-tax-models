@@ -35,7 +35,45 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => if c.year == 2026 then copy26 args j else origLine args j
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## Non-resident adult (gfr1c, 2026-11-30)
+ΚΦΕ (ν. 4172/2013) art. 20, as in the administrative codification Ε7ΔΠΗ-Φ32 (diavgeia, 2025-12-19; same wording as
+the 2013 text): "Οι φορολογούμενοι που δεν έχουν τη φορολογική κατοικία τους στην Ελλάδα δεν δικαιούνται τις μειώσεις
+φόρου, σύμφωνα με τα προηγούμενα άρθρα του παρόντος Κεφαλαίου, εκτός εάν: διατηρούν τη φορολογική τους κατοικία σε
+άλλο κράτος - μέλος της Ε.Ε. ή του Ε.Ο.Χ. και, α) τουλάχιστον το ενενήντα τοις εκατό (90%) του παγκόσμιου εισοδήματος
+τους αποκτάται στην Ελλάδα ή β) ...". So a single adult declared non-resident (`resident` or `taxResident` false) whose
+`residenceCountry` is not an EU/EEA state loses the art. 16 reduction the line allowed (detail `art16Reduction_cents`),
+which is added back to incomeTax. An EU/EEA resident keeps it (all income the line reads is Greek, so the 90 % test of
+(α) is met). Not computed: couples, the low-income test of (β). Dividends, interest and rent are taxed as for a
+resident. -/
+
+def adultNonresidentGr (a : Json) : Bool :=
+  let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
+    (a.getObjValAs? Bool "taxResident").toOption == some false
+  let rc := ((a.getObjValAs? String "residenceCountry").toOption.getD "").toUpper
+  nr && !(["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LV", "LT", "LU",
+    "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains rc)
+
+def centsOfNumGr (j : Json) : Int :=
+  match j with
+  | .num n => if n.exponent ≤ 2 then n.mantissa * (10 : Int) ^ (2 - n.exponent)
+              else n.mantissa / (10 : Int) ^ (n.exponent - 2)
+  | _ => 0
+
+def nrLineGr (j out : Json) : Json :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if adults.length != 1 || !adults.all adultNonresidentGr then out else
+  match out with
+  | .obj _ =>
+    -- the detail value is already in cents
+    let red := max (centsOfNumGr ((out.getObjValD "detail").getObjValD "art16Reduction_cents") / 100) 0
+    if red == 0 then out else
+    let it := centsOfNumGr (out.getObjValD "incomeTax")
+    let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    (out.setObjVal! "incomeTax" (Json.num ⟨it + red, 2⟩)).setObjVal! "unsupported" (Json.arr (notes.push (Json.str
+      s!"non-resident adult outside the EU/EEA (ΚΦΕ art. 20): no art. 16 reduction, tax + {red / 100}; detail lines show the resident's figures")))
+  | _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLineGr (at2026 j) (copyLine args (at2026 j))
 
 def hh (w : Nat) (r : Nat := 0) : Json := Json.mkObj [("id", "a"), ("rentalIncome", r), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 

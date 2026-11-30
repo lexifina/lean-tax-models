@@ -2,6 +2,7 @@ import PhGlobal.Model
 import PhGlobal.Y2026.Model
 import PhGlobal.CxeConcepts
 import PhGlobal.MF
+import PhGlobal.Residence
 import PhGlobal.HouseholdConcepts
 -- statutory corrections (cover/MF): PhGlobal.MF.dated wraps PhGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (PhGlobal.HouseholdConcepts.dated (PhGlobal.CxeConcepts.wrapD PhGlobal.MF.dated)); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
@@ -20,5 +21,6 @@ def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glob
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
+-- residence (G-gfr2c-PH, 2026-11-30): PhGlobal.Residence.dated is the outermost layer (non-resident alien engaged in trade or business, NIRC s. 25 (A) (2))
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (datedBusinessDisposalCoverage (PhGlobal.HouseholdConcepts.dated (PhGlobal.CxeConcepts.wrapD PhGlobal.MF.dated))) args
+  TaxKernel.Global.datedMain legacyMain (PhGlobal.Residence.dated (datedBusinessDisposalCoverage (PhGlobal.HouseholdConcepts.dated (PhGlobal.CxeConcepts.wrapD PhGlobal.MF.dated)))) args
