@@ -275,7 +275,7 @@ $600, to the nearest $100. FY 2010-11 average 223.1367; FY 2023-24 311.5810 -> 5
 319.9966 -> 5906.1 -> $5,900 (2026). -/
 def miExemption (y : Nat) : Int := if y == 2026 then 5900 else 5800
 
-/-- MCL 206.30 (3), (7): $1,800 (deaf, para-/quadri-/hemiplegic, blind, totally and permanently disabled) and $250
+/-- MCL 206.30 (3), (7): $1,800 (deaf, paraplegic, quadriplegic, hemiplegic, blind, totally and permanently disabled) and $250
 (qualified disabled veteran) x CPI-U (fiscal year before) / CPI-U (fiscal 1998-99, 165.5), to the nearest $100:
 $3,400 / $500 (2025), $3,500 / $500 (2026). -/
 def miSpecialExemption (y : Nat) : Int := if y == 2026 then 3500 else 3400
@@ -395,7 +395,7 @@ def miCompute (g : CanonGlobal) : Option MiR := do
       [("(9) (b)", if oldAge ≥ 67 then (if eDed > 0 then 0 else jointAmt) else min retAll jointAmt, true, true)] else []) ++
     -- (9) (e): born after 1952, from 67: $20,000 / $40,000 against all income; then no personal exemption, and before
     -- 2026 no social security deduction
-    (if born > 1952 && oldAge ≥ 67 && eDed == 0 then [("(9) (e)", jointAmt, y ≥ 2026, false)] else []) ++
+    (if born > 1952 && oldAge ≥ 67 && eDed == 0 then [("(9) (e)", jointAmt, decide (y ≥ 2026), false)] else []) ++
     -- (10) (c): 2025, born 1946-1966: up to 75 % of the (f) (iv) maximum
     (if y == 2025 && 1946 ≤ born && born ≤ 1966 then [("(10) (c)", min retAll (divR .down (ivMax * 75) 100), true, true)] else []) ++
     -- (10) (d): 2026 on, (f) (i), (ii) and (iv) together up to the (f) (iv) maximum
