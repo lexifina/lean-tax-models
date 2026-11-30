@@ -107,7 +107,7 @@ structure StateParams where
   addTables : List (List (Int × Int × Int × Int × Int)) := []
   -- a decimal of the tax (after the added amounts) taken off before the other credits, by state AGI, in bp
   pctTaxTable : List (Int × Int × Int × Int × Int) := []
-  marriage : String := "joint"      -- joint | separate_combined | mfj_double_single
+  marriage : String := "joint"      -- joint | separate_combined | combined_divisible | mfj_double_single
   cites : String := ""
   notModelled : List String := []
   deriving Inhabited
@@ -250,6 +250,23 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let x0 := if p.exCredit then 0 else own a0 + (if hi0 then p.exDependent * nKids else 0)
       let x1 := if p.exCredit then 0 else own a1 + (if hi0 then 0 else p.exDependent * nKids)
       divR .halfUp (taxBp p "mfs" (b0 - sd - sdx 0 a0 - x0) + taxBp p "mfs" (b1 - sd - sdx 1 a1 - x1)) BP
+    else if married && p.marriage == "combined_divisible" && filers.length == 2 then
+      -- one combined return: each spouse is taxed on own income on the separate schedule; the total
+      -- deductions and exemptions may be divided between the spouses in any manner; the lower of this and
+      -- the joint computation applies (the filer chooses the method with the least tax)
+      let a0 := adults.headD default
+      let a1 := (adults.drop 1).headD default
+      let e0 := pos (earnedOf a0)
+      let e1 := pos (earnedOf a1)
+      let b0 := if e0 + e1 > 0 then divR .halfUp (stAgi * e0) (e0 + e1) else divR .halfUp stAgi 2
+      let b1 := stAgi - b0
+      let allw := pos (ded + exDed)
+      let ks : List Int := 0 :: (schedule p "mfs").map (fun b => b.1)
+      let cands : List Int := [0, allw] ++ ks.map (fun k => b0 - k) ++ ks.map (fun k => allw - b1 + k)
+      let cands := cands.map (fun a => max 0 (min allw a))
+      let tOf := fun (a : Int) => taxBp p "mfs" (b0 - a) + taxBp p "mfs" (b1 - (allw - a))
+      let best := cands.foldl (fun m a => min m (tOf a)) (tOf 0)
+      divR .halfUp (min best (taxBp p "mfj" taxable)) BP
     else if married && p.marriage == "mfj_double_single" then
       divR .halfUp (2 * taxBp p "single" (taxable / 2)) BP
     else divR .halfUp (taxBp p filing taxable) BP
