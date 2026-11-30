@@ -105,11 +105,11 @@ def aggregateAnnualDividendCredit (m : GlobalModel) (g : CanonGlobal) : Option I
      !(c.bool? "thDividendCreditQualified").getD false ||
      (c.bool? "thDividendFinalElection") == some true ||
      !(decide (c.dividends > 0 && rate > 0 && rate < BP)) ||
-     !simpleDividendKeys g.raw ["schema", "id", "year", "entity", "household"] ||
+     !simpleDividendKeys g.raw ["schema", "id", "year", "entity", "household", "country", "kind"] ||
      !simpleDividendKeys h ["id", "year", "adults", "married", "children", "interest",
        "dividends", "capitalGains", "rentalIncome", "homeLoanInterest", "charitable",
        "pensionContributions", "thDividendCreditQualified", "thDividendCompanyTaxRateBp",
-       "thDividendFinalElection"] ||
+       "thDividendFinalElection", "country", "kind"] ||
      !(arrField h "children").isEmpty ||
      !["interest", "capitalGains", "rentalIncome", "homeLoanInterest", "charitable",
        "pensionContributions"].all (fun k => intField h k == 0) then none else
