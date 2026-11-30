@@ -2,17 +2,34 @@ import TaxKernel.Global
 import R5Common
 
 /-!
-# United Arab Emirates 2025: Corporate Tax (1200)
+# United Arab Emirates 2025 and 2026: Corporate Tax (1200)
 
-Source: Federal Decree-Law No. 47 of 2022 (English, "not an official translation"):
-* art. 3(1): "a. 0% … on the portion of the Taxable Income not exceeding the amount specified in a decision issued by
-  the Cabinet"; "b. 9% … that exceeds" it. The amount (AED 375,000, Cabinet Decision 116/2022) was not read.
-* art. 23: participation exemption from a 5 % ownership interest.
-* art. 37(2): losses used "cannot exceed 75% … of the Taxable Income … before any Tax Loss relief".
-* art. 45(1) (as replaced by FDL 40/2024): "The State Sourced Income of a Non-Resident Person shall be subject to tax at a
-  rate of (0%) zero percent in the form of Withholding Tax"; art. 13(2): State Sourced Income includes services
-  utilised in the State (b), intellectual property used in the State (f), interest from a resident borrower (g) and
-  income derived from a Resident Person (1)(a), dividends included. Cited 0 % on all four kinds (kernel 2.3.0).
+shared by 2025 and 2026 (`Y2026/Model.lean` `.same`).
+Level: federal (United Arab Emirates).
+
+Sources:
+* Ministry of Finance consolidated Arabic text of Federal Decree-Law No. 47 of 2022 and its amendments
+  (URL
+  `https://mof.gov.ae/wp-content/uploads/2026/01/federal-decree-law-no.-47-of-2022-and-its-amendments-ar-v13.1.26.pdf`,
+  version date 2026-01-12, SHA-256 `a23da0e5b164157adc4e646337327a893162a35da9186d32570e8b43b65e4725`), in force for
+  2025 and 2026:
+  - art. 22(1): «لا يدخل في احتساب الدخل الخاضع للضريبة الدخل والنفقات المرتبطة بالآتي: 1. أرباح الأسهم أو الحصص وغيرها من
+    توزيعات الأرباح المحصلة من شخص اعتباري والذي يكون شخصاً مقيماً.» -> 100 % (`10000` bp) unconditional exemption (`0` bp
+    minimum ownership stake, no holding period, no minimum acquisition cost) for dividends and profit distributions from
+    a resident juridical person.
+  - art. 22(2) and art. 23(2), (5)(a), (11): «2. أرباح الأسهم أو الحصص وغيرها من توزيعات الأرباح المحصلة من حصص المشاركة في
+    شخص اعتباري أجنبي المنصوص عليها في المادة (23) من هذا المرسوم بقانون.» -> foreign juridical person dividends require a
+    Participating Interest (`500` bp = 5 % ownership «تملك حصص ملكية بنسبة (%5) خمسة بالمائة أو أكثر» or AED 4,000,000
+    acquisition cost under art. 23(11), held 12 months under art. 23(2)(a), foreign tax rate at least 9 % = `900` bp
+    «وبنسبة لا تقل عن النسبة المحددة في البند (1) من المادة (3) من هذا المرسوم بقانون» under art. 23(2)(b)); enforced on
+    `foreignDividendsReceived` in `AeGlobal/CxeConcepts.lean` (`fdiv` with `divAlways := true`). Conditions status:
+    resident vs foreign juridical payer modelled via `dividendsReceived` less `foreignDividendsReceived`; ownership
+    share, acquisition cost, holding days and foreign tax rate modelled on `foreignDividendsReceived` in `CxeConcepts`;
+    art. 23(2)(c)-(d) liquidation-entitlement and asset-composition sub-conditions not modelled.
+* Federal Decree-Law No. 47 of 2022:
+  - art. 3(1): 0 % up to Cabinet threshold (AED 375,000, Cabinet Decision 116/2022, not read), 9 % above.
+  - art. 37(2): losses used cannot exceed 75 % of Taxable Income before Tax Loss relief.
+  - art. 45(1) (as replaced by FDL 40/2024) and art. 13(2): 0 % withholding tax on non-resident State Sourced Income.
 -/
 
 namespace AeGlobal
@@ -20,7 +37,7 @@ open TaxKernel TaxKernel.Global R5Common Lean
 
 def ct : CorpRegime :=
   { name := "Corporate Tax", sched := Schedule.ofList [(0, 0), (375000, 900)], lossFull := 0, lossExcessBp := 7500,
-    participationBp := 10000, participationMinBp := 500,
+    participationBp := 10000, participationMinBp := 0,
     -- F3 (2026-11-25): general interest deduction limitation. Federal Decree-Law No. 47 of 2022 art. 30 (1) (net
     -- interest expenditure deductible up to 30 % of EBITDA), art. 30 (3) with Ministerial Decision No. 126 of 2023
     -- art. 8 (the limitation does not bite below AED 12,000,000: the higher of the two is deductible). Carry-forward
@@ -116,7 +133,7 @@ def corporate : Family :=
       if g.entity != .company then [] else
       let delta := pensionAdjustment g
       let co := { g.company with addBacks := g.company.addBacks + delta }
-      let baseStatute := "FDL 47/2022 art. 3(1) (0 % to AED 375,000 [Cabinet decision, not read], 9 % above), art. 23, art. 37(2) (75 %)"
+      let baseStatute := "FDL 47/2022 art. 3(1) (0 % to AED 375,000 [Cabinet decision, not read], 9 % above), art. 22(1)-(2), art. 23, art. 37(2) (75 %)"
       let pensionStatute := if delta == 0 then "" else
         "; Ministerial Decision 115/2023 art. 5(1)-(2) (نسبة (%15) خمسة عشر بالمائة per member of CT-deductible remuneration)"
       [ct.citCharge co (baseStatute ++ pensionStatute)] ++ aeWht.charges g.company }
@@ -133,6 +150,8 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 
 #guard ct.citTax { profit := 375000 } == 0
 #guard aeWht.amount { kind := .royalty, amount := 100000 } == 0
+#guard ct.citTax { profit := 1000000, dividendsReceived := 1000000, participationBp := 100 } == 0
+#guard ct.citTax { profit := 1000000, dividendsReceived := 400000, participationBp := 0 } == 20250
 #guard (aeWht.ruleFor { kind := .dividend, amount := 1, toCompany := false }).isSome
 #guard ct.citTax { profit := 1375000 } == 90000
 -- 75 % cap: 1 000 000 profit, 2 000 000 losses: 250 000 remain taxable
