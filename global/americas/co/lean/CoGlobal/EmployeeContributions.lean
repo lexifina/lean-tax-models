@@ -368,14 +368,15 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
   let paid ← PaidPensionHealth.integerField record "employerPensionContribution"
   let treatment := (record.getObjValAs? String "coPrivatePensionPayTreatment").toOption
   guard (records.size == 1 && residentProfile record &&
-    paid > 0 && adult.wages >= 0 && adult.selfEmployment >= 0 && adult.pension == 0 &&
+    paid > 0 && adult.wages >= 0 && adult.pension == 0 &&
     !boolField record "coEmployerOldAgePensionCessationConfirmed")
   let employment := adult.wages + paid
   let covered := match treatment with
     | some "salary" => some employment
     | some "nonSalary" => some (max adult.wages (employment * 60 / 100)) -- Ley 1393/2010 art. 30: «40% del total de la remuneración».
     | _ => none
-  let qualified := boolField record "coVestedVoluntaryPensionConfirmed" && c.children.isEmpty && c.interest == 0 &&
+  let qualified := boolField record "coVestedVoluntaryPensionConfirmed" && adult.selfEmployment >= 0 &&
+      c.children.isEmpty && c.interest == 0 &&
       c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 && c.charitable == 0 &&
       c.pensionContributions == 0 && intField c.raw "homeLoanInterest" == 0
   guard (qualified || covered.isSome)
@@ -387,8 +388,10 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
     | none => { ordinary with unsupported := ordinary.unsupported ++
         ["ET 126-1: PIT includes the vested plan. Payroll on the allocation is unclassified; employeeSocial and the PIT exclusion include no additional contribution on it. Supply coPrivatePensionPayTreatment for classified payroll."] }
   if !qualified then
-    return { payroll with unsupported := payroll.unsupported ++
-      ["Ley 1393 art. 30: classified employment remuneration determines employee pension and health separately from portfolio income. PIT and its base fields do not determine the additional employer funding's tax effect outside the confirmed isolated voluntary-plan profile."] }
+    let detail := payroll.detail.map fun entry =>
+      if entry.1 == "incr" then Out.dStr "incr" "uncomputed" else entry
+    return { payroll with detail := detail, unsupported := payroll.unsupported ++
+      ["Ley 1393 art. 30: classified employment remuneration determines employee pension and health separately from portfolio or independent-activity income. PIT and its base fields do not determine the additional employer funding's tax effect outside the confirmed isolated voluntary-plan profile."] }
   let uvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
   let gross := employment + adult.selfEmployment -- ET 126-1: «del ingreso laboral o ingreso tributario del año, según el caso»; independent personal services are not employer remuneration.
   let mandatory := payroll.employeeSocial + serviceContributionsPaid adult record -- ET 55, 56, 336(2): only actual attributable independent contributions.
