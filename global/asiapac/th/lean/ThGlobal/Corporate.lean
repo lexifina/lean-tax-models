@@ -28,10 +28,32 @@ def wht : Wht :=
 
 def citSme : CorpRegime := { name := "Corporate income tax (SME)", sched := Schedule.ofList [(0, 0), (300000, 1500), (3000000, 2000)] }
 
+/- G-gft2-TH (30 Nov 2026). พระราชกฤษฎีกาออกตามความในประมวลรัษฎากร ว่าด้วยการลดอัตราและยกเว้นรัษฎากร (ฉบับที่ 530)
+พ.ศ. 2554 as amended (rd.go.th/28271.html, read 30 Nov 2026):
+มาตรา 6: "เฉพาะบริษัทหรือห้างหุ้นส่วนนิติบุคคลซึ่งมีทุนที่ชำระแล้วในวันสุดท้ายของรอบระยะเวลาบัญชี ไม่เกินห้าล้านบาทและมีรายได้จาก
+การขายสินค้าและการให้บริการในรอบระยะเวลาบัญชีไม่เกินสามสิบล้านบาท"; (3) (ข) (RD 603, พ.ศ. 2559): "ร้อยละสิบห้าของกําไรสุทธิ
+เฉพาะส่วนที่เกินสามแสนบาท แต่ไม่เกินสามล้านบาท และร้อยละยี่สิบของกําไรสุทธิ สําหรับกําไรสุทธิเฉพาะส่วนที่เกินสามล้านบาทขึ้นไป
+สําหรับรอบระยะเวลา บัญชีที่เริ่มในหรือหลังวันที่ 1 มกราคม พ.ศ. 2560 เป็นต้นไป"; มาตรา 7 (2) (RD 564): the first 300 000 baht
+of net profit exempt for accounting periods from 1 January 2013. Revenue from sales of goods and services is read as
+`company.turnover` (stated, or the `sme` flag); paid-up capital at the period end as `company.paidUpCapital` (not
+stated: taken as within 5 m baht). `company.flags` "notSme" excludes. มาตรา 8 (never above either limit in any period
+from 2012) is not distinguished. -/
+def smeApplies (g : CanonGlobal) : Bool :=
+  (g.company.flags.contains "sme" || decide (0 < g.company.turnover))
+    && decide (g.company.turnover ≤ 30000000)
+    && decide (intField (g.raw.getObjValD "company") "paidUpCapital" 0 ≤ 5000000)
+    && !g.company.flags.contains "notSme"
+
+def citFor (g : CanonGlobal) : CorpRegime := if smeApplies g then citSme else cit
+
+def citStatuteFor (g : CanonGlobal) : String :=
+  if smeApplies g then "พระราชกฤษฎีกา (ฉบับที่ 530) พ.ศ. 2554 มาตรา 6 (3) (ข) (ฉบับที่ 603), มาตรา 7 (2) (ฉบับที่ 564): SME (paid-up capital not above 5 m baht, revenue not above 30 m baht): 0 % to 300 000, 15 % to 3 m, 20 % above"
+  else citStatute
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [cit.citCharge g.company citStatute]
+       [(citFor g).citCharge g.company (citStatuteFor g)]
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
@@ -41,7 +63,8 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if true then ["SME schedule only through `citSme` (flag not routed); the top-up tax (Emergency Decree B.E. 2567) not modelled"] else [])
+  (if true then ["the top-up tax (Emergency Decree B.E. 2567) not modelled"] else [])
+  ++ (if smeApplies g then ["SME rates (RD 530 s. 6-8): turnover taken as revenue from sales of goods and services; paid-up capital from paidUpCapital (not stated: taken as within 5 m baht); the any-period test of s. 8 not distinguished"] else [])
 
 #guard cit.citTax { profit := 1000000 } == 200000
 #guard citSme.citTax { profit := 1000000 } == 105000
