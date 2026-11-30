@@ -20,10 +20,13 @@ open TaxKernel TaxKernel.Global AmerCommon ArGlobal
 
 def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
 
-/-- LIG art. 99 (inmuebles) and art. 98 c) (acciones que no cotizan): the impuesto cedular at 15 %, for property acquired
-from 2018 (an unknown year, 0, is read as from 2018). -/
+/-- LIG (t.o. Decreto 824/2019) art. 99 (inmuebles) and art. 98 c) (acciones que no cotizan): the impuesto cedular at 15 %,
+for real estate other than the taxpayer's principal residence (`casa habitación`) acquired from 2018 (an unknown year, 0,
+is read as from 2018). Principal-residence disposals (`d.kind == .home`) are exempt in 2025 under LIG (t.o. 2019) art. 26
+inciso n) (enacted as art. 20 inc. o by Ley 27.430 art. 21): "El valor locativo y el resultado derivado de la enajenación,
+de la casa habitación." -/
 def isCedular (d : Disposal) : Bool :=
-  ((d.kind == .home || d.kind == .realEstate || d.kind == .land) && (d.acquiredYear == 0 || decide (d.acquiredYear ≥ 2018)))
+  ((d.kind == .realEstate || d.kind == .land) && (d.acquiredYear == 0 || decide (d.acquiredYear ≥ 2018)))
   || d.kind == .unlistedShares
 def cedTax (d : Disposal) : Int := divR .down (1500 * pos d.gain) BP
 
@@ -51,5 +54,6 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard cedTax { kind := .realEstate, proceeds := 100000000, cost := 60000000, heldMonths := 36, acquiredYear := 2019 } == 6000000
 #guard isCedular { kind := .realEstate, proceeds := 10, cost := 5, acquiredYear := 2010 } == false
 #guard isCedular { kind := .unlistedShares, proceeds := 10, cost := 5 } == true
+#guard isCedular { kind := .home, proceeds := 200000000, cost := 100000000, heldMonths := 60, acquiredYear := 2020 } == false
 
 end ArGlobal.Capital
