@@ -37,9 +37,33 @@ def whtFor (co : Company) : Wht :=
 
 def citFamilyFor (selected : Wht) : Family := corpFamily "1200 Impuesto a la renta (tercera categoría)" (fun _ => regime) (fun _ => citStatute) selected (fun _ => [])
 
+/- G-gft2-PE (30 Nov 2026). Régimen Especial del Impuesto a la Renta, TUO LIR capítulo XV (SUNAT
+legislacion/renta/ley/capxv.pdf, read 30 Nov 2026). Art. 117: "Podrán acogerse al Régimen Especial las personas
+naturales, sociedades conyugales, sucesiones indivisas y personas jurídicas, domiciliadas en el país"; art. 118 a)
+(i): not when "en el transcurso de cada ejercicio gravable el monto de sus ingresos netos superen los S/. 525,000.00";
+(iv) not with more than 10 persons employed; art. 120 a): "pagarán una cuota ascendente a 1.5% (uno punto cinco por
+ciento) de sus ingresos netos mensuales provenientes de sus rentas de tercera categoría", b) "tiene carácter
+cancelatorio". An option, so applied only when `company.flags` holds "peRER" or "smallBusinessElected", net revenue
+(turnover) within S/ 525 000 and employees not above 10, in place of the 29,5 %. Not distinguished: the art. 118 a)
+(ii)-(iii) limits (fixed assets S/ 126 000, purchases S/ 525 000) and the art. 118 b) excluded activities. The Régimen
+MYPE Tributario (D. Leg. 1269, also an option) is not modelled: its text is not held. -/
+def rerApplies (g : CanonGlobal) : Bool :=
+  (g.company.flags.contains "peRER" || g.company.flags.contains "smallBusinessElected")
+    && decide (0 < g.company.turnover) && decide (g.company.turnover ≤ 525000)
+    && decide (g.company.employees ≤ 10)
+    && !(g.raw.getObjValD "resident" == Lean.Json.bool false)
+
+def rerCharge (g : CanonGlobal) : Charge :=
+  charge .cit "Impuesto a la renta (Régimen Especial)" g.company.turnover id (fun x => divR .down (150 * pos x) BP)
+    (statute := "TUO LIR arts. 117, 118 a), 120 (Régimen Especial: 1,5 % of net revenue, elected; net revenue up to S/ 525 000)")
+
+#guard divR .down (150 * pos 500000) BP == 7500
+
 def citF : Family :=
   let standard := citFamilyFor wht
-  { standard with run := fun a g p => (citFamilyFor (whtFor g.company)).run a g p }
+  { standard with run := fun a g p =>
+      if g.entity == .company && rerApplies g then [rerCharge g] ++ (whtFor g.company).charges g.company
+      else (citFamilyFor (whtFor g.company)).run a g p }
 
 def families : List Family := [citF]
 
@@ -50,7 +74,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
-  ++ when (g.entity == .company) "RMT and RER regimes for small companies not modelled"
+  ++ when (g.entity == .company) "Régimen MYPE Tributario (D. Leg. 1269) not modelled; Régimen Especial applied only when elected (flag peRER or smallBusinessElected), without the fixed-asset, purchases and excluded-activity tests of art. 118"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "TUO LIR: company services are treated as other Peruvian-source income (art. 56 j), 30 %); qualifiedTechnicalAssistance asserts every company service payment satisfies art. 56 f), Reglamento art. 4-A c), Peruvian use and the audit-report requirement above 140 UIT; individual service categories and foreign-source services are not separately computed"
 
 #guard regime.citTax { profit := 1000000 } == 295000

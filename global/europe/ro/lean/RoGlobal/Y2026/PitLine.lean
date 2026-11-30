@@ -32,7 +32,45 @@ def note26 (o : Json) : Json :=
   | .ok (.arr a) => o.setObjVal! "unsupported" (Json.arr (a.push (Json.str "2026: ordinary child allowance remains at the 2025 amounts; its 2026 statutory continuation has not been verified here.")))
   | _ => o
 
-def pitLine26 (args : List String) (j : Json) : Json := note26 (origLine args (at2026 j))
+/-! ## Non-resident employees (gfr1b, 2026-11-30)
+Codul fiscal (Legea 227/2015, text at 1 January 2025, romania-law corpus) art. 77 alin. (1): "Persoanele fizice
+prevăzute la art. 59 alin. (1) lit. a), alin. (2) și (2^1) au dreptul la deducerea din venitul net lunar din salarii a
+unei sume sub formă de deducere personală"; a non-resident who works in Romania is taxed under art. 59 alin. (1)
+lit. d) ("în cazul persoanelor fizice nerezidente, care desfășoară activitate dependentă în România, venitului salarial
+net din această activitate dependentă"), which art. 77 does not list. So such an adult's monthly wage tax (art. 78) is
+10 % of the net wage with no personal deduction. Applied per adult declared non-resident (`resident` or `taxResident`
+false): the extra tax is recomputed month by month with the model's own month law (`RoTax.lawFor 2026`,
+`RoTax.wageMonthAny`, `RoTax.wageWithholding`), the base wage taken as the gross (no `roBaseWage`). This file is
+rendered by generate_pitline26.py: a regeneration must keep this block. -/
+
+def adultNonresidentRo (a : Json) : Bool :=
+  (a.getObjValAs? Bool "resident").toOption == some false ||
+  (a.getObjValAs? Bool "taxResident").toOption == some false
+
+/-- The extra 2026 wage tax of an adult with annual gross wages `annual` when no personal deduction is granted. -/
+def noDeductionExtra (annual : Int) (age : Nat) : Int :=
+  if annual ≤ 0 then 0 else
+  (RoTax.months annual).zipIdx.foldl (fun s (g, i) =>
+    let o := RoTax.wageMonthAny (RoTax.lawFor 2026 (i + 1))
+      { gross := g, baseWage := g, deps := 0, young := decide (age < RoTax.youngAge), schoolKids := 0 }
+    s + (RoTax.wageWithholding (o.base + o.ded) - o.tax)) 0
+
+def nrLineRo (j out : Json) : Json :=
+  let raw := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if !raw.any adultNonresidentRo then out else
+  match parseCanon j with
+  | .error _ => out
+  | .ok c =>
+    let extra := (c.adults.zip raw).foldl (fun s (a, r) =>
+      if adultNonresidentRo r then s + noDeductionExtra a.wages a.age else s) 0
+    match out, out.getObjVal? "incomeTax" with
+    | .obj _, .ok (.num n) =>
+      let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+      ((out.setObjVal! "incomeTax" (toJson (numToInt n + extra))).setObjVal! "unsupported"
+        (Json.arr (notes.push (Json.str s!"non-resident employee: no deducere personală (Codul fiscal art. 77 alin. (1); art. 59 alin. (1) lit. d)): wage tax + {extra} lei; detail wageTax and personalDeduction show the resident's figures; dependants' and under-26 deductions of a non-resident not separated"))))
+    | _, _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLineRo (at2026 j) (note26 (origLine args (at2026 j)))
 
 def hh (w d : Nat) : Json := Json.mkObj [("id", "a"), ("dividends", d), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 

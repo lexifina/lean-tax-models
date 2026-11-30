@@ -103,6 +103,23 @@ def toPersons (c : Canon) : List Person :=
 
 def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
 
+/-- ν.4387/2016 art.38(1), replaced by ν.4670/2020 art.34: «επί των πάσης φύσεως αποδοχών των εργαζομένων» (in force 2025 and 2026).
+    PD 62/2025 art.152(1): «Παροχές σε είδος προς εργαζομένους, οι οποίες χορηγούνται αυτούσιες εξ ελευθεριότητας του εργοδότη και όχι ως αντάλλαγμα της παρεχόμενης εργασίας ... εφόσον εξυπηρετούν λειτουργικές ανάγκες της επιχείρησης» (in force 2025 and 2026).
+    ΚΦΕ ν.4172/2013 art.13(2), replaced by ν.4646/2019 art.4: income-tax list-price scale does not establish the e-EFKA insurable benefit value.
+    Official sources: https://api.et.gr/apilaw/1/2020/4670/pdf (SHA256 618d8f0fa0d4f9c734d36cb090d59497528747ec09f5279589a46cf5fb6e1181),
+    https://api.et.gr/apilaw/2/2025/62/pdf (SHA256 c1468c507d5bb7720782984af44597e4db7fed9a50f55b978739b7ea1a4ac9dd),
+    copy GR_Law4646_2019.pdf (SHA256 0f719d12406969b9632f9e19a4a60cf9d3ff78ad8b68b6859a8421b87e5b3b13a). -/
+def carInsuranceUnsupported (c : Canon) (ps : List Person) : List String :=
+  let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+  let unassessed := ps.zipIdx.any fun (p, i) =>
+    let rawAdult := (rawAdults[i]?).getD Json.null
+    let carList := (rawAdult.getObjValAs? Int "companyCarListPrice").toOption.getD 0
+    let sfx := if i = 0 then "1" else "2"
+    (carList > 0 || p.wageBenefit > 0) && (c.int? ("gr_insurableBenefitInKindCents" ++ sfx)).isNone
+  if unassessed then
+    ["2100/2200 GR company-car contributions unassessed: for a covered employee, contractual private-use remuneration is within ν.4387/2016 art.38(1), including remuneration without cash wages. companyCarListPrice supports the ΚΦΕ art.13(2) income-tax calculation; it supplies neither employment classification nor an independent insurable benefit value. Supply gr_insurableBenefitInKindCents1/2 (cents) for documented insurable remuneration (or 0 for a PD62/2025 art.152(1) voluntary operational supply)."]
+  else []
+
 def out (args : List String) (c : Canon) : Out :=
   let year := if c.year < 2022 then 2025 else c.year
   let ps := toPersons c
@@ -161,7 +178,8 @@ def out (args : List String) (c : Canon) : Out :=
       "pensioner solidarity deductions and supplementary-pension contribution base", "art. 5Α / 5Β foreign-income regimes (no foreign income in the contract)",
       "employee contribution split by branch (only the 13.37 % total is modelled)"] ++
       -- ν. 4387/2016 art. 97: 2022 EFKA statutory split Jan-May 14.12% / Jun-Dec 13.87%; EUROMOD 30-June convention uses Jun rate (13.87%) on full year
-      (if year = 2022 then ["2022: EFKA statutory split Jan-May (14.12%, ν. 4387/2016 art. 97) / Jun-Dec (13.87%); EUROMOD convention uses 30-June rate (13.87%) on full year; art. 43Α on pensions and on wages flagged gr_publicSector1/2 only (art. 72 par. 74); 2022 ceiling 6,500 € a month (ν. 4387/2016 art. 38 par. 2)"] else []))
+      (if year = 2022 then ["2022: EFKA statutory split Jan-May (14.12%, ν. 4387/2016 art. 97) / Jun-Dec (13.87%); EUROMOD convention uses 30-June rate (13.87%) on full year; art. 43Α on pensions and on wages flagged gr_publicSector1/2 only (art. 72 par. 74); 2022 ceiling 6,500 € a month (ν. 4387/2016 art. 38 par. 2)"] else []) ++
+      carInsuranceUnsupported c ps)
 
 def country : Country :=
   { code := "GR", name := "Greece", currency := "EUR", year := "2025", compute := out [], computeWith := out }
