@@ -103,10 +103,100 @@ def yonkersCharges (g : CanonGlobal) : List Charge :=
   [charge .pit "Yonkers resident income tax surcharge" nys id (fun x => divR .down (x * 1675) 10000) (level := .local)
     (statute := s!"N.Y. Tax Law § 1321 (Yonkers resident income tax surcharge, 16.75 % of the net state tax as in the IT-201-I 2025 worksheet and IT-2105-I 2026 line 22a); nonresident earnings tax not modelled; {g.year}")]
 
+/-! ## Oregon local personal income taxes (usbaws1, 30 Nov 2026)
+Official text read:
+- Multnomah County Code ch. 11 (Preschool for All personal income tax), supplement S-1 2024, multco.us file
+  preschool_for_all_personal_income_tax_code (fetched 2026-11-30T16:08Z, sha256 3399815bf9156630...).
+  § 11.512 (A) "A tax of 1.5% is imposed on the entire Oregon taxable income over $200,000 for joint filers and
+  $125,000 for single filers on every Resident ..., and upon that taxable income derived from sources within Multnomah
+  County over $200,000 if filing jointly and $125,000 if filing singly of every Nonresident"; (B) "An additional tax of
+  1.5% is imposed on the entire Oregon taxable income over $400,000 if filing jointly and $250,000 if filing singly";
+  (C) joint return for married filing jointly, head of household, qualifying surviving spouse.
+  § 11.510 TAXABLE INCOME "Taxable income under Oregon State law before any credits or exemptions".
+  2026: § 11.512 (A) as codified says "On January 1, 2026, the tax imposed will be increased by 0.8%"; the tax
+  administrator (portland.gov/revenue/personal-tax, fetched 2026-11-30T16:06Z, sha256 7f36d722a7e63a9a...) says "The
+  rate will increase by 0.8% in 2028". The amending ordinance is not held: 2026 is modelled at 1.5 % / 3 %, flagged
+  for a person to confirm.
+- Metro Supportive Housing Services tax (Metro Code 7.05 / 7.06; code text on ecode360 refused, 403): Metro
+  Administrative Rules complete (oregonmetro.gov, 2026-07-16, sha256 7c3a19e2cf3cf79e...): AR 7.06-1030 "an
+  exemption of $125,000 for single filers and $200,000 for joint filers"; AR 7.06-1095 taxable income of a resident
+  "is Oregon Taxable Income per the Oregon personal income tax return"; examples at 1 % ("$40,000 * 1%").
+  2026 indexed thresholds: tax administrator page above, table "2026 $128,000 $205,000" (single includes married
+  filing separately; joint includes married filing jointly, head of household, qualifying surviving spouse).
+Base: the model has no Oregon state income tax (ORS ch. 316), so Oregon taxable income is the household input
+`oregonTaxableIncome` (or `taxableIncome`); without it the base is federal AGI less the Oregon standard deduction
+(OR-40 instructions 2025, Table 5: $2,835 single / separate, $5,670 joint / QSS, $4,560 head of household; the 2026
+amounts are unread and the 2025 amounts are carried) less the household input `federalIncomeTax` limited to the 2025
+federal tax subtraction limit ($8,500; $4,250 separate; phased out by AGI as in the OR-40 2025 table).
+Nonresidents (`resident` false, or `multnomahResident` / `metroResident` false): Multnomah- or Metro-source income
+(`multnomahSourcedIncome`, `metroSourcedIncome`). Not modelled: part-year proration (§ 11.526, AR 7.06-1100),
+the credit for tax paid to another state (§ 11.528), the pass-through deduction (§ 11.524), age 65 / blind additions.
+-/
+
+def orJoint (g : CanonGlobal) : Bool :=
+  let h := hr g
+  let fs := strField h "filingStatus"
+  if fs == "MFS" || fs == "S" then false
+  else fs == "MFJ" || fs == "HOH" || fs == "QSS" || boolField h "married" g.household.married
+    || (!g.household.married && !g.household.children.isEmpty)
+
+/-- OR-40 2025 federal tax liability subtraction limit by AGI (Table in the line 12 instructions). -/
+def orFedSubLimit (joint mfs : Bool) (agi : Int) : Int :=
+  if mfs then (if agi < 125000 then 4250 else if agi < 145000 then 4250 - 850 * ((agi - 125000) / 5000 + 1) else 0)
+  else
+  let lo : Int := if joint then 250000 else 125000
+  let step : Int := if joint then 10000 else 5000
+  if agi < lo then 8500 else if agi ≥ lo + 4 * step then 0 else 8500 - 1700 * ((agi - lo) / step + 1)
+
+def orTaxableIncome (g : CanonGlobal) : Int :=
+  let h := hr g
+  let given := intField h "oregonTaxableIncome" (intField h "taxableIncome" (-1))
+  if given ≥ 0 then given else
+  let agi := agiOf g
+  let mfs := strField h "filingStatus" == "MFS"
+  let joint := orJoint g
+  let std : Int := if mfs then 2835 else if strField h "filingStatus" == "HOH" || (!g.household.married && !g.household.children.isEmpty) then 4560
+    else if joint then 5670 else 2835
+  pos (agi - std - min (pos (intField h "federalIncomeTax")) (orFedSubLimit joint mfs agi))
+
+def isMultnomah (h : Json) : Bool :=
+  strField h "usState" == "OR" && (strField h "county" == "Multnomah" || strField h "county" == "Multnomah County")
+
+def isMetro (h : Json) : Bool :=
+  strField h "usState" == "OR" && (strField h "district" == "PortlandMetro" || strField h "district" == "Metro"
+    || boolField h "metroDistrict" || boolField h "metroResident")
+
+def multPfaCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if !yearOk g || !isMultnomah h then [] else
+  let res := boolField h "multnomahResident" (boolField h "resident" true)
+  let base := if res then orTaxableIncome g else pos (intField h "multnomahSourcedIncome")
+  let joint := orJoint g
+  let t1 : Int := if joint then 200000 else 125000
+  let t2 : Int := if joint then 400000 else 250000
+  let tx : Int → Int := fun ti => divR .down (pos (ti - t1) * 15) 1000 + divR .down (pos (ti - t2) * 15) 1000
+  if tx base == 0 then [] else
+  [charge .pit "Multnomah County Preschool for All personal income tax" base (fun ti => pos (ti - t1)) (fun _ => tx base)
+    (level := .local)
+    (statute := s!"Multnomah County Code § 11.512 (A), (B) (1.5 % over {t1}, additional 1.5 % over {t2}; {if res then "resident, Oregon taxable income § 11.510" else "nonresident, Multnomah-source income"}){if g.year == 2026 then "; 2026 rate per the tax administrator (increase deferred to 2028), codified text says +0.8 % from 1 Jan 2026: to confirm" else ""}; {g.year}")]
+
+def metroShsCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if !yearOk g || !isMetro h then [] else
+  let res := boolField h "metroResident" (boolField h "resident" true)
+  let base := if res then orTaxableIncome g else pos (intField h "metroSourcedIncome")
+  let joint := orJoint g
+  let ex : Int := if g.year == 2026 then (if joint then 205000 else 128000) else (if joint then 200000 else 125000)
+  let tax := divR .down (pos (base - ex)) 100
+  if tax == 0 then [] else
+  [charge .pit "Metro supportive housing services personal income tax" base (fun ti => pos (ti - ex)) (fun _ => tax)
+    (level := .local)
+    (statute := s!"Metro Code 7.05 / 7.06; Metro Administrative Rules 7.06-1030 (exemption {ex}{if g.year == 2026 then ", 2026 indexed amount as published by the tax administrator" else ""}), 7.06-1095; 1 %; {if res then "resident, Oregon taxable income" else "nonresident, Metro-source income"}; {g.year}")]
+
 def family : Family :=
-  { name := "1300 US local income taxes (New York City, Yonkers)",
+  { name := "1300 US local income taxes (New York City, Yonkers, Multnomah County, Metro)",
     covers := [.pit],
-    run := fun _ g _ => nycCharges g ++ yonkersCharges g }
+    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g }
 
 def families : List Family := [family]
 
@@ -114,4 +204,6 @@ def families : List Family := [family]
 #guard nycTax "S" 92000 == 3440
 #guard nycRateReduction "S" 92000 == 203
 #guard nycTax "MFJ" 21600 == 665
+#guard orFedSubLimit false false 132000 == 5100
+#guard orFedSubLimit true false 285000 == 1700
 end UsGlobal.LocalTaxes

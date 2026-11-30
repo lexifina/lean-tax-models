@@ -35,6 +35,17 @@ def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 
 /-! ## Rules: assembled by uscov/assemble.py; snippets in rowtasks/usb3g/ -/
 
+-- snippet 03bbb193
+-- USC-TX-03bbb193 | Tex. Tax Code §§ 154.021, 154.022
+def r_03bbb193 (g : CanonGlobal) : List Charge :=
+  match input g "txCigaretteTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas cigarette tax" (pos (intField o "cigarettesPacks")) id
+       (fun x => if boolField o "overThreeLbsPerThousand" then x * 1452 / 1000 else x * 141 / 100)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 154.021, 154.022; {g.year}")]
+
 -- snippet 03cbfead
 -- USC-TX-03cbfead | Tex. Tax Code § 23.231; Tex. Const. art. VIII, § 1(n)
 def r_03cbfead (g : CanonGlobal) : List Charge :=
@@ -50,6 +61,29 @@ def r_03cbfead (g : CanonGlobal) : List Charge :=
          else x)
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Tax Code § 23.231; {g.year}")]
+
+-- snippet 04dad652
+-- USC-TX-04dad652 | Tex. Tax Code §§ 152.021, 152.022
+def r_04dad652 (g : CanonGlobal) : List Charge :=
+  match input g "txMotorVehicleSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let net := max (pos (intField o "vehiclePurchasePrice") - pos (intField o "tradeInValue")) 0
+    [charge .salesTax s!"Texas motor vehicle sales and use tax" net id
+       (fun x => x * 625 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 152.021, 152.022; {g.year}")]
+
+-- snippet 0611cd4f
+-- USC-TX-0611cd4f | Tex. Tax Code §§ 152.047, 152.063
+def r_0611cd4f (g : CanonGlobal) : List Charge :=
+  match input g "txSellerFinancedVehicleTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Texas seller-financed motor vehicle sales tax" (pos (intField o "paymentsReceived")) id
+       (fun x => if boolField o "sellerFinancedVehicle" then x * 625 / 10000 else 0)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 152.047, 152.063; {g.year}")]
 
 -- snippet 06c9c727
 -- USC-TX-06c9c727 | Tex. Tax Code § 11.131
@@ -91,6 +125,17 @@ def r_0de9a86d (g : CanonGlobal) : List Charge :=
        (fun x => x * pos (intField o "schoolMoRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Gov't Code Ch. 403, Subch. T; {g.year}")]
 
+-- snippet 1202a976
+-- USC-TX-1202a976 | Tex. Tax Code §§ 160.021, 160.022, 160.026
+def r_1202a976 (g : CanonGlobal) : List Charge :=
+  match input g "txBoatSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas boat and boat motor sales tax" (pos (intField o "boatPurchasePrice")) id
+       (fun x => min (x * 625 / 10000) 18750)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 160.021, 160.022, 160.026; {g.year}")]
+
 -- snippet 1dc46b73
 -- USC-TX-1dc46b73 | Tex. Tax Code § 11.27
 def r_1dc46b73 (g : CanonGlobal) : List Charge :=
@@ -102,6 +147,19 @@ def r_1dc46b73 (g : CanonGlobal) : List Charge :=
        (fun x => max (x - pos (intField o "solarDeviceValue")) 0)
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Tax Code § 11.27; {g.year}")]
+
+-- snippet 230f23eb
+-- USC-TX-230f23eb | Tex. Tax Code §§ 156.051, 156.052, 156.101
+def r_230f23eb (g : CanonGlobal) : List Charge :=
+  match input g "txStateHotelTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := pos (intField o "hotelRoomRate")
+    let nights := pos (intField o "nights")
+    [charge .excise s!"Texas state hotel occupancy tax" (rate * nights) id
+       (fun x => if rate < 15 || nights >= 30 || boolField o "permanentResident" then 0 else x * 600 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 156.051, 156.052, 156.101; {g.year}")]
 
 -- snippet 2b1d065d
 -- USC-TX-2b1d065d | Tex. Tax Code § 151.318
@@ -136,6 +194,17 @@ def r_2c288824 (g : CanonGlobal) : List Charge :=
        (fun v => v * 2500 / 10000) (fun a => a * pos (intField o "millage") / 1000)
        (level := .local) (statute := s!"Tenn. Code Ann. § 67-5-801(a)(3); {g.year}")]
 
+-- snippet 2cf564ac
+-- USC-TX-2cf564ac | Tex. Tax Code §§ 162.101, 162.102
+def r_2cf564ac (g : CanonGlobal) : List Charge :=
+  match input g "txGasolineTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas gasoline motor fuel tax" (pos (intField o "gallons")) id
+       (fun x => x * 20 / 100)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 162.101, 162.102; {g.year}")]
+
 -- snippet 2f7de211
 -- USC-TX-2f7de211 | Tex. Const. art. VIII, § 1(b); Tex. Tax Code § 11.01
 def r_2f7de211 (g : CanonGlobal) : List Charge :=
@@ -148,6 +217,21 @@ def r_2f7de211 (g : CanonGlobal) : List Charge :=
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Const. art. VIII, § 1(b); Tex. Tax Code § 11.01; {g.year}")]
 
+-- snippet 2fe87839
+-- USC-TX-2fe87839 | Tex. Alco. Bev. Code §§ 201.03, 201.04, 201.42, 203.01
+def r_2fe87839 (g : CanonGlobal) : List Charge :=
+  match input g "txAlcoholExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let spirits := pos (intField o "spiritsGallons")
+    let wine := pos (intField o "wineGallons")
+    let sparkling := pos (intField o "sparklingWineGallons")
+    let malt := pos (intField o "maltBarrels")
+    [charge .excise s!"Texas alcoholic beverage excise tax" (spirits + wine + sparkling + malt) id
+       (fun _ => (spirits * 2400 + wine * 204 + sparkling * 516 + malt * 6000) / 1000)
+       (level := .state) (statute := s!"Tex. Alco. Bev. Code §§ 201.03, 201.04, 201.42, 203.01; {g.year}")]
+
 -- snippet 31d2789e
 -- USC-TX-31d2789e | Tex. Tax Code § 151.3595
 def r_31d2789e (g : CanonGlobal) : List Charge :=
@@ -159,6 +243,55 @@ def r_31d2789e (g : CanonGlobal) : List Charge :=
        (fun x => if intField o "investment" >= 500000000 && intField o "newJobs" >= 40 && intField o "sqFt" >= 250000 && boolField o "qualifyingWage" && intField o "yearsElapsed" <= 20 then 0 else x * 625 / 10000)
        (level := .state) (statute := s!"Tex. Tax Code § 151.3595; {g.year}")]
 
+-- snippet 35f154f3
+-- USC-TX-35f154f3 | Tex. Tax Code § 152.024
+def r_35f154f3 (g : CanonGlobal) : List Charge :=
+  match input g "txVehicleEvenExchangeTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let parties := max (pos (intField o "parties")) (if boolField o "vehicleEvenExchange" then 1 else 0)
+    [charge .transactions s!"Texas even exchange motor vehicle tax" parties id
+       (fun x => x * 5)
+       (level := .state) (statute := s!"Tex. Tax Code § 152.024; {g.year}")]
+
+-- snippet 37db4d43
+-- USC-TX-37db4d43 | Tex. Bus. & Com. Code § 102.052
+def r_37db4d43 (g : CanonGlobal) : List Charge :=
+  match input g "txSobEntryFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas sexually oriented business entry fee" (pos (intField o "sobEntries")) id
+       (fun x => x * 5)
+       (level := .state) (statute := s!"Tex. Bus. & Com. Code § 102.052; {g.year}")]
+
+-- snippet 387a5399
+-- USC-TX-387a5399 | Tex. Ins. Code §§ 221.002, 222.003, 223.003, 225.004
+def r_387a5399 (g : CanonGlobal) : List Charge :=
+  match input g "txInsurancePremiumTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas insurance premium tax" (pos (intField o "grossPremiums")) id
+       (fun x =>
+         if boolField o "surplusLines" then x * 485 / 10000
+         else if boolField o "titleInsurance" then x * 135 / 10000
+         else if boolField o "lifeHealth" then min x 450000 * 875 / 100000 + max (x - 450000) 0 * 175 / 10000
+         else x * 160 / 10000)
+       (level := .state) (statute := s!"Tex. Ins. Code §§ 221.002, 222.003, 223.003, 225.004; {g.year}")]
+
+-- snippet 3a7f31d3
+-- USC-TX-3a7f31d3 | Tex. Tax Code §§ 162.201, 162.202
+def r_3a7f31d3 (g : CanonGlobal) : List Charge :=
+  match input g "txDieselTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas diesel motor fuel tax" (pos (intField o "gallons")) id
+       (fun x => x * 20 / 100)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 162.201, 162.202; {g.year}")]
+
 -- snippet 3c4db687
 -- USC-TX-3c4db687 | Tex. Tax Code § 151.107; 34 TAC § 3.286
 def r_3c4db687 (g : CanonGlobal) : List Charge :=
@@ -169,6 +302,66 @@ def r_3c4db687 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Texas remote seller use tax" (pos (intField o "price")) id
        (fun x => if pos (intField o "txRevenue12Mo") >= 500000 then x * 625 / 10000 else 0)
        (level := .state) (statute := s!"Tex. Tax Code § 151.107; 34 TAC § 3.286; {g.year}")]
+
+-- snippet 3e2d6145
+-- USC-TX-3e2d6145 | Tex. Tax Code § 152.0412
+def r_3e2d6145 (g : CanonGlobal) : List Charge :=
+  match input g "txVehicleSpvTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let actual := pos (intField o "privatePartyVehiclePrice")
+    let spv := pos (intField o "standardPresumptiveValue")
+    let taxBase := max actual (spv * 80 / 100)
+    [charge .salesTax s!"Texas motor vehicle standard presumptive value tax" taxBase id
+       (fun x => x * 625 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code § 152.0412; {g.year}")]
+
+-- snippet 3f54e13d
+-- USC-TX-3f54e13d | Tex. Tax Code §§ 183.021, 183.0212
+def r_3f54e13d (g : CanonGlobal) : List Charge :=
+  match input g "txMixedBeverageGrossReceipts" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas mixed beverage gross receipts tax" (pos (intField o "grossReceipts")) id
+       (fun x => x * 670 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 183.021, 183.0212; {g.year}")]
+
+-- snippet 406aac44
+-- USC-TX-406aac44 | Tex. Tax Code §§ 201.051, 201.052, 201.057
+def r_406aac44 (g : CanonGlobal) : List Charge :=
+  match input g "txGasProductionTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let redBp := min (pos (intField o "highCostReductionBp")) 750
+    [charge .excise s!"Texas natural gas production tax" (pos (intField o "gasProductionValue")) id
+       (fun x => x * (750 - redBp) / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 201.051, 201.052, 201.057; {g.year}")]
+
+-- snippet 4d147ba2
+-- USC-TX-4d147ba2 | Tex. Transp. Code § 502.360
+def r_4d147ba2 (g : CanonGlobal) : List Charge :=
+  match input g "txEvRegistrationFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cnt := max (pos (intField o "vehicles")) (if boolField o "electricVehicle" then 1 else 0)
+    [charge .other s!"Texas electric vehicle registration fee" cnt id
+       (fun x => if boolField o "hybrid" || !boolField o "electricVehicle" then 0 else x * (if boolField o "newVehicle" then 400 else 200))
+       (level := .state) (statute := s!"Tex. Transp. Code § 502.360; {g.year}")]
+
+-- snippet 4ff2b69b
+-- USC-TX-4ff2b69b | Tex. Tax Code §§ 191.082, 191.083
+def r_4ff2b69b (g : CanonGlobal) : List Charge :=
+  match input g "txOilWellServiceTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas oil well service occupation tax" (pos (intField o "oilWellServiceReceipts")) id
+       (fun x => x * 242 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 191.082, 191.083; {g.year}")]
 
 -- snippet 54d2b25b
 -- USC-TN-54d2b25b | Tenn. Code Ann. § 67-4-1402(a)
@@ -203,6 +396,17 @@ def r_56625a42 (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "validResaleCert" then 0 else x * 625 / 10000)
        (level := .state) (statute := s!"Tex. Tax Code § 151.302; {g.year}")]
 
+-- snippet 56f4cdf1
+-- USC-TX-56f4cdf1 | Tex. Tax Code §§ 162.351, 162.353
+def r_56f4cdf1 (g : CanonGlobal) : List Charge :=
+  match input g "txNaturalGasFuelTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas CNG and LNG motor fuel tax" (pos (intField o "gallons")) id
+       (fun x => x * 15 / 100)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 162.351, 162.353; {g.year}")]
+
 -- snippet 5a1f6a56
 -- USC-TN-5a1f6a56 | Tenn. Const. art. II, § 28; Tenn. Code Ann. § 67-5-801(a)(1)
 def r_5a1f6a56 (g : CanonGlobal) : List Charge :=
@@ -214,6 +418,21 @@ def r_5a1f6a56 (g : CanonGlobal) : List Charge :=
        (fun v => v * 5500 / 10000) (fun a => a * pos (intField o "millage") / 1000)
        (level := .local) (statute := s!"Tenn. Code Ann. § 67-5-801(a)(1); {g.year}")]
 
+-- snippet 5c833bed
+-- USC-TX-5c833bed | Tex. Health & Safety Code §§ 361.138, 771.071, 771.0711
+def r_5c833bed (g : CanonGlobal) : List Charge :=
+  match input g "txBatteryAnd911Fees" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let smallBat := pos (intField o "smallBatteries")
+    let stdBat := pos (intField o "leadAcidBatteries")
+    let wireless := pos (intField o "wirelessLineMonths")
+    let wireline := pos (intField o "wirelineMonths")
+    [charge .excise s!"Texas battery and 911 emergency service fees" (smallBat + stdBat + wireless + wireline) id
+       (fun _ => smallBat * 2 + stdBat * 3 + (wireless + wireline) * 50 / 100)
+       (level := .state) (statute := s!"Tex. Health & Safety Code §§ 361.138, 771.071, 771.0711; {g.year}")]
+
 -- snippet 5e066147
 -- USC-TX-5e066147 | Tex. Tax Code § 151.325; 47 U.S.C. § 151 note
 def r_5e066147 (g : CanonGlobal) : List Charge :=
@@ -224,6 +443,22 @@ def r_5e066147 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Texas internet access sales tax" (pos (intField o "price")) id
        (fun x => if boolField o "internetAccess" then 0 else x * 625 / 10000)
        (level := .state) (statute := s!"Tex. Tax Code § 151.325; 47 U.S.C. § 151 note; {g.year}")]
+
+-- snippet 634a4bcc
+-- USC-TX-634a4bcc | Tex. Tax Code § 152.0215
+def r_634a4bcc (g : CanonGlobal) : List Charge :=
+  match input g "txTerpDieselSurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let wt := pos (intField o "dieselTruckWeightLbs")
+    let yr := pos (intField o "modelYear")
+    [charge .excise s!"Texas emissions reduction plan diesel surcharge" (pos (intField o "vehiclePurchasePrice")) id
+       (fun x =>
+         if wt <= 14000 then 0
+         else if yr > 0 && yr <= 1996 then x * 250 / 10000
+         else x * 100 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code § 152.0215; {g.year}")]
 
 -- snippet 6c9e2fef
 -- USC-TX-6c9e2fef | Tex. Tax Code §§ 151.309, 151.310
@@ -267,6 +502,20 @@ def r_739ed285 (g : CanonGlobal) : List Charge :=
        (fun x => if x > 100000 then x * 700 / 10000 else 0)
        (level := .state) (statute := s!"Tenn. Code Ann. § 67-6-501; {g.year}")]
 
+-- snippet 7690602f
+-- USC-TX-7690602f | Tex. Tax Code §§ 155.021, 155.0211
+def r_7690602f (g : CanonGlobal) : List Charge :=
+  match input g "txTobaccoProductsTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ozUnits := max (pos (intField o "tobaccoOunces")) (pos (intField o "tobaccoCans"))
+    let smallCigars := pos (intField o "smallCigars")
+    let largeCigars := pos (intField o "largeCigars")
+    [charge .excise s!"Texas cigars and tobacco products excise tax" (ozUnits + smallCigars + largeCigars) id
+       (fun _ => (ozUnits * 122 + smallCigars / 10 + largeCigars * 15 / 10) / 100)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 155.021, 155.0211; {g.year}")]
+
 -- snippet 7c217ad1
 -- USC-TX-7c217ad1 | Tex. Tax Code § 151.0101
 def r_7c217ad1 (g : CanonGlobal) : List Charge :=
@@ -301,6 +550,18 @@ def r_7d345b9d (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "qualified1d1" then pos (intField o "productivityValue") else x)
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Tax Code §§ 23.51-23.59, 23.71-23.79; {g.year}")]
+
+-- snippet 80634db8
+-- USC-TX-80634db8 | Tex. Tax Code §§ 202.051, 202.052
+def r_80634db8 (g : CanonGlobal) : List Charge :=
+  match input g "txOilProductionTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let bbls := pos (intField o "barrels")
+    [charge .excise s!"Texas oil production severance tax" (pos (intField o "oilProductionValue")) id
+       (fun x => if boolField o "enhancedRecovery" then max (x * 230 / 10000) (bbls * 23 / 1000) else max (x * 460 / 10000) (bbls * 46 / 1000))
+       (level := .state) (statute := s!"Tex. Tax Code §§ 202.051, 202.052; {g.year}")]
 
 -- snippet 82dd282b
 -- USC-TX-82dd282b | Tex. Tax Code § 151.0595
@@ -424,6 +685,17 @@ def r_9226880f (g : CanonGlobal) : List Charge :=
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Tax Code § 11.13(d), (f); {g.year}")]
 
+-- snippet 99f06e43
+-- USC-TX-99f06e43 | Tex. Tax Code §§ 181.001, 181.002
+def r_99f06e43 (g : CanonGlobal) : List Charge :=
+  match input g "txCementProductionTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas cement production tax" (pos (intField o "cementHundredweight")) id
+       (fun x => x * 275 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 181.001, 181.002; {g.year}")]
+
 -- snippet 9ee483fa
 -- USC-TN-9ee483fa | Tenn. Code Ann. § 67-4-409(a)(6)
 def r_9ee483fa (g : CanonGlobal) : List Charge :=
@@ -434,6 +706,40 @@ def r_9ee483fa (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Tennessee quitclaim deed transfer tax" (pos (intField o "actualConsideration")) id
        (fun x => x * 37 / 10000)
        (level := .state) (statute := s!"Tenn. Code Ann. § 67-4-409(a)(6); {g.year}")]
+
+-- snippet 9fa224a5
+-- USC-TX-9fa224a5 | Tex. Occ. Code § 2001.502
+def r_9fa224a5 (g : CanonGlobal) : List Charge :=
+  match input g "txBingoPrizeFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas bingo prize fee" (pos (intField o "bingoPrize")) id
+       (fun x => x * 500 / 10000)
+       (level := .state) (statute := s!"Tex. Occ. Code § 2001.502; {g.year}")]
+
+-- snippet a06aef64
+-- USC-TX-a06aef64 | Tex. Tax Code § 152.025
+def r_a06aef64 (g : CanonGlobal) : List Charge :=
+  match input g "txVehicleGiftTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cnt := max (pos (intField o "transfers")) (if boolField o "vehicleFamilyGift" then 1 else 0)
+    [charge .transactions s!"Texas motor vehicle gift tax" cnt id
+       (fun x => x * 10)
+       (level := .state) (statute := s!"Tex. Tax Code § 152.025; {g.year}")]
+
+-- snippet a2fd4b50
+-- USC-TX-a2fd4b50 | Tex. Tax Code §§ 183.041, 183.042
+def r_a2fd4b50 (g : CanonGlobal) : List Charge :=
+  match input g "txMixedBeverageSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas mixed beverage sales tax" (pos (intField o "purchaseAmount")) id
+       (fun x => x * 825 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 183.041, 183.042; {g.year}")]
 
 -- snippet a72b48bd
 -- USC-TX-a72b48bd | Tex. Tax Code § 151.314
@@ -446,6 +752,21 @@ def r_a72b48bd (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "unpreparedFood" then 0 else x * 625 / 10000)
        (level := .state) (statute := s!"Tex. Tax Code § 151.314; {g.year}")]
 
+-- snippet a73e7298
+-- USC-TX-a73e7298 | Tex. Tax Code § 152.026
+def r_a73e7298 (g : CanonGlobal) : List Charge :=
+  match input g "txVehicleRentalTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let days := pos (intField o "rentalDays")
+    [charge .excise s!"Texas motor vehicle rental tax" (pos (intField o "vehicleRentalReceipts")) id
+       (fun x =>
+         if days > 180 || days == 0 then 0
+         else if days <= 30 then x * 1000 / 10000
+         else x * 625 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code § 152.026; {g.year}")]
+
 -- snippet ab08e66e
 -- USC-TX-ab08e66e | Tex. Tax Code § 151.313
 def r_ab08e66e (g : CanonGlobal) : List Charge :=
@@ -456,6 +777,20 @@ def r_ab08e66e (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Texas medical sales tax" (pos (intField o "price")) id
        (fun x => if boolField o "qualifyingMedical" then 0 else x * 625 / 10000)
        (level := .state) (statute := s!"Tex. Tax Code § 151.313; {g.year}")]
+
+-- snippet ab1f1e34
+-- USC-TX-ab1f1e34 | Tex. Tax Code §§ 201.055, 202.054
+def r_ab1f1e34 (g : CanonGlobal) : List Charge :=
+  match input g "txSeveranceWellRelief" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Texas severance tax well relief" (pos (intField o "oilProductionValue")) id
+       (fun x =>
+         if boolField o "inactiveWell" || boolField o "marginalWellExempt" || boolField o "flaredVentedExempt" then 0
+         else if boolField o "enhancedOilRecovery" then x * 230 / 10000
+         else x * 460 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 201.055, 202.054; {g.year}")]
 
 -- snippet ab78cd24
 -- USC-TX-ab78cd24 | Tex. Tax Code § 151.313(a)(17)-(20)
@@ -550,6 +885,22 @@ def r_b96b5898 (g : CanonGlobal) : List Charge :=
        (fun x => if boolField o "qualifiedResearch" && !boolField o "claimedFranchiseCredit" then 0 else x * 625 / 10000)
        (level := .state) (statute := s!"Tex. Tax Code § 151.3182; {g.year}")]
 
+-- snippet bf5a5b88
+-- USC-TX-bf5a5b88 | Tex. Tax Code §§ 182.021, 182.022
+def r_bf5a5b88 (g : CanonGlobal) : List Charge :=
+  match input g "txUtilityMiscGrossReceipts" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let pop := pos (intField o "cityPopulation")
+    [charge .excise s!"Texas utility miscellaneous gross receipts tax" (pos (intField o "utilityGrossReceipts")) id
+       (fun x =>
+         if pop >= 10000 then x * 1997 / 100000
+         else if pop >= 2500 then x * 1070 / 100000
+         else if pop > 1000 then x * 581 / 100000
+         else 0)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 182.021, 182.022; {g.year}")]
+
 -- snippet c094d7f9
 -- USC-TX-c094d7f9 | Tex. Tax Code § 151.3565
 def r_c094d7f9 (g : CanonGlobal) : List Charge :=
@@ -601,6 +952,18 @@ def r_cfc2cd5f (g : CanonGlobal) : List Charge :=
        (fun x => x * (300 + min (pos (intField o "localRateBp")) 200) / 10000)
        (level := .state) (statute := s!"Tenn. Code Ann. § 67-4-1901(a); {g.year}")]
 
+-- snippet d5000071
+-- USC-TX-d5000071 | Tex. Tax Code § 152.023
+def r_d5000071 (g : CanonGlobal) : List Charge :=
+  match input g "txNewResidentVehicleTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cnt := max (pos (intField o "vehicles")) (if boolField o "newResidentVehicle" then 1 else 0)
+    [charge .excise s!"Texas new resident motor vehicle use tax" cnt id
+       (fun x => x * 90)
+       (level := .state) (statute := s!"Tex. Tax Code § 152.023; {g.year}")]
+
 -- snippet d66970d5
 -- USC-TX-d66970d5 | Tex. Tax Code § 151.304
 def r_d66970d5 (g : CanonGlobal) : List Charge :=
@@ -649,380 +1012,6 @@ def r_e1142a6a (g : CanonGlobal) : List Charge :=
          x * effRateBp / 10000)
        (level := .local) (statute := s!"Tex. Tax Code §§ 26.04, 26.07, 26.08; {g.year}")]
 
--- snippet feee1383
--- USC-TX-feee1383 | Tex. Tax Code § 151.0242
-def r_feee1383 (g : CanonGlobal) : List Charge :=
-  match input g "txMarketplaceProvider" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Texas marketplace provider sales tax" (pos (intField o "price")) id
-       (fun x => if boolField o "marketplaceProvider" then x * (625 + pos (intField o "localRateBp")) / 10000 else 0)
-       (level := .state) (statute := s!"Tex. Tax Code § 151.0242; {g.year}")]
-
--- snippet 03bbb193
--- USC-TX-03bbb193 | Tex. Tax Code §§ 154.021, 154.022
-def r_03bbb193 (g : CanonGlobal) : List Charge :=
-  match input g "txCigaretteTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas cigarette tax" (pos (intField o "cigarettesPacks")) id
-       (fun x => if boolField o "overThreeLbsPerThousand" then x * 1452 / 1000 else x * 141 / 100)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 154.021, 154.022; {g.year}")]
-
--- snippet 04dad652
--- USC-TX-04dad652 | Tex. Tax Code §§ 152.021, 152.022
-def r_04dad652 (g : CanonGlobal) : List Charge :=
-  match input g "txMotorVehicleSalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let net := max (pos (intField o "vehiclePurchasePrice") - pos (intField o "tradeInValue")) 0
-    [charge .salesTax s!"Texas motor vehicle sales and use tax" net id
-       (fun x => x * 625 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 152.021, 152.022; {g.year}")]
-
--- snippet 0611cd4f
--- USC-TX-0611cd4f | Tex. Tax Code §§ 152.047, 152.063
-def r_0611cd4f (g : CanonGlobal) : List Charge :=
-  match input g "txSellerFinancedVehicleTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Texas seller-financed motor vehicle sales tax" (pos (intField o "paymentsReceived")) id
-       (fun x => if boolField o "sellerFinancedVehicle" then x * 625 / 10000 else 0)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 152.047, 152.063; {g.year}")]
-
--- snippet 1202a976
--- USC-TX-1202a976 | Tex. Tax Code §§ 160.021, 160.022, 160.026
-def r_1202a976 (g : CanonGlobal) : List Charge :=
-  match input g "txBoatSalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas boat and boat motor sales tax" (pos (intField o "boatPurchasePrice")) id
-       (fun x => min (x * 625 / 10000) 18750)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 160.021, 160.022, 160.026; {g.year}")]
-
--- snippet 230f23eb
--- USC-TX-230f23eb | Tex. Tax Code §§ 156.051, 156.052, 156.101
-def r_230f23eb (g : CanonGlobal) : List Charge :=
-  match input g "txStateHotelTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rate := pos (intField o "hotelRoomRate")
-    let nights := pos (intField o "nights")
-    [charge .excise s!"Texas state hotel occupancy tax" (rate * nights) id
-       (fun x => if rate < 15 || nights >= 30 || boolField o "permanentResident" then 0 else x * 600 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 156.051, 156.052, 156.101; {g.year}")]
-
--- snippet 2cf564ac
--- USC-TX-2cf564ac | Tex. Tax Code §§ 162.101, 162.102
-def r_2cf564ac (g : CanonGlobal) : List Charge :=
-  match input g "txGasolineTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas gasoline motor fuel tax" (pos (intField o "gallons")) id
-       (fun x => x * 20 / 100)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 162.101, 162.102; {g.year}")]
-
--- snippet 2fe87839
--- USC-TX-2fe87839 | Tex. Alco. Bev. Code §§ 201.03, 201.04, 201.42, 203.01
-def r_2fe87839 (g : CanonGlobal) : List Charge :=
-  match input g "txAlcoholExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let spirits := pos (intField o "spiritsGallons")
-    let wine := pos (intField o "wineGallons")
-    let sparkling := pos (intField o "sparklingWineGallons")
-    let malt := pos (intField o "maltBarrels")
-    [charge .excise s!"Texas alcoholic beverage excise tax" (spirits + wine + sparkling + malt) id
-       (fun _ => (spirits * 2400 + wine * 204 + sparkling * 516 + malt * 6000) / 1000)
-       (level := .state) (statute := s!"Tex. Alco. Bev. Code §§ 201.03, 201.04, 201.42, 203.01; {g.year}")]
-
--- snippet 35f154f3
--- USC-TX-35f154f3 | Tex. Tax Code § 152.024
-def r_35f154f3 (g : CanonGlobal) : List Charge :=
-  match input g "txVehicleEvenExchangeTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let parties := max (pos (intField o "parties")) (if boolField o "vehicleEvenExchange" then 1 else 0)
-    [charge .transactions s!"Texas even exchange motor vehicle tax" parties id
-       (fun x => x * 5)
-       (level := .state) (statute := s!"Tex. Tax Code § 152.024; {g.year}")]
-
--- snippet 37db4d43
--- USC-TX-37db4d43 | Tex. Bus. & Com. Code § 102.052
-def r_37db4d43 (g : CanonGlobal) : List Charge :=
-  match input g "txSobEntryFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas sexually oriented business entry fee" (pos (intField o "sobEntries")) id
-       (fun x => x * 5)
-       (level := .state) (statute := s!"Tex. Bus. & Com. Code § 102.052; {g.year}")]
-
--- snippet 387a5399
--- USC-TX-387a5399 | Tex. Ins. Code §§ 221.002, 222.003, 223.003, 225.004
-def r_387a5399 (g : CanonGlobal) : List Charge :=
-  match input g "txInsurancePremiumTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas insurance premium tax" (pos (intField o "grossPremiums")) id
-       (fun x =>
-         if boolField o "surplusLines" then x * 485 / 10000
-         else if boolField o "titleInsurance" then x * 135 / 10000
-         else if boolField o "lifeHealth" then min x 450000 * 875 / 100000 + max (x - 450000) 0 * 175 / 10000
-         else x * 160 / 10000)
-       (level := .state) (statute := s!"Tex. Ins. Code §§ 221.002, 222.003, 223.003, 225.004; {g.year}")]
-
--- snippet 3a7f31d3
--- USC-TX-3a7f31d3 | Tex. Tax Code §§ 162.201, 162.202
-def r_3a7f31d3 (g : CanonGlobal) : List Charge :=
-  match input g "txDieselTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas diesel motor fuel tax" (pos (intField o "gallons")) id
-       (fun x => x * 20 / 100)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 162.201, 162.202; {g.year}")]
-
--- snippet 3e2d6145
--- USC-TX-3e2d6145 | Tex. Tax Code § 152.0412
-def r_3e2d6145 (g : CanonGlobal) : List Charge :=
-  match input g "txVehicleSpvTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let actual := pos (intField o "privatePartyVehiclePrice")
-    let spv := pos (intField o "standardPresumptiveValue")
-    let taxBase := max actual (spv * 80 / 100)
-    [charge .salesTax s!"Texas motor vehicle standard presumptive value tax" taxBase id
-       (fun x => x * 625 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code § 152.0412; {g.year}")]
-
--- snippet 3f54e13d
--- USC-TX-3f54e13d | Tex. Tax Code §§ 183.021, 183.0212
-def r_3f54e13d (g : CanonGlobal) : List Charge :=
-  match input g "txMixedBeverageGrossReceipts" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas mixed beverage gross receipts tax" (pos (intField o "grossReceipts")) id
-       (fun x => x * 670 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 183.021, 183.0212; {g.year}")]
-
--- snippet 406aac44
--- USC-TX-406aac44 | Tex. Tax Code §§ 201.051, 201.052, 201.057
-def r_406aac44 (g : CanonGlobal) : List Charge :=
-  match input g "txGasProductionTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let redBp := min (pos (intField o "highCostReductionBp")) 750
-    [charge .excise s!"Texas natural gas production tax" (pos (intField o "gasProductionValue")) id
-       (fun x => x * (750 - redBp) / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 201.051, 201.052, 201.057; {g.year}")]
-
--- snippet 4d147ba2
--- USC-TX-4d147ba2 | Tex. Transp. Code § 502.360
-def r_4d147ba2 (g : CanonGlobal) : List Charge :=
-  match input g "txEvRegistrationFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let cnt := max (pos (intField o "vehicles")) (if boolField o "electricVehicle" then 1 else 0)
-    [charge .other s!"Texas electric vehicle registration fee" cnt id
-       (fun x => if boolField o "hybrid" || !boolField o "electricVehicle" then 0 else x * (if boolField o "newVehicle" then 400 else 200))
-       (level := .state) (statute := s!"Tex. Transp. Code § 502.360; {g.year}")]
-
--- snippet 4ff2b69b
--- USC-TX-4ff2b69b | Tex. Tax Code §§ 191.082, 191.083
-def r_4ff2b69b (g : CanonGlobal) : List Charge :=
-  match input g "txOilWellServiceTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas oil well service occupation tax" (pos (intField o "oilWellServiceReceipts")) id
-       (fun x => x * 242 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 191.082, 191.083; {g.year}")]
-
--- snippet 56f4cdf1
--- USC-TX-56f4cdf1 | Tex. Tax Code §§ 162.351, 162.353
-def r_56f4cdf1 (g : CanonGlobal) : List Charge :=
-  match input g "txNaturalGasFuelTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas CNG and LNG motor fuel tax" (pos (intField o "gallons")) id
-       (fun x => x * 15 / 100)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 162.351, 162.353; {g.year}")]
-
--- snippet 5c833bed
--- USC-TX-5c833bed | Tex. Health & Safety Code §§ 361.138, 771.071, 771.0711
-def r_5c833bed (g : CanonGlobal) : List Charge :=
-  match input g "txBatteryAnd911Fees" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let smallBat := pos (intField o "smallBatteries")
-    let stdBat := pos (intField o "leadAcidBatteries")
-    let wireless := pos (intField o "wirelessLineMonths")
-    let wireline := pos (intField o "wirelineMonths")
-    [charge .excise s!"Texas battery and 911 emergency service fees" (smallBat + stdBat + wireless + wireline) id
-       (fun _ => smallBat * 2 + stdBat * 3 + (wireless + wireline) * 50 / 100)
-       (level := .state) (statute := s!"Tex. Health & Safety Code §§ 361.138, 771.071, 771.0711; {g.year}")]
-
--- snippet 634a4bcc
--- USC-TX-634a4bcc | Tex. Tax Code § 152.0215
-def r_634a4bcc (g : CanonGlobal) : List Charge :=
-  match input g "txTerpDieselSurcharge" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let wt := pos (intField o "dieselTruckWeightLbs")
-    let yr := pos (intField o "modelYear")
-    [charge .excise s!"Texas emissions reduction plan diesel surcharge" (pos (intField o "vehiclePurchasePrice")) id
-       (fun x =>
-         if wt <= 14000 then 0
-         else if yr > 0 && yr <= 1996 then x * 250 / 10000
-         else x * 100 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code § 152.0215; {g.year}")]
-
--- snippet 7690602f
--- USC-TX-7690602f | Tex. Tax Code §§ 155.021, 155.0211
-def r_7690602f (g : CanonGlobal) : List Charge :=
-  match input g "txTobaccoProductsTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let ozUnits := max (pos (intField o "tobaccoOunces")) (pos (intField o "tobaccoCans"))
-    let smallCigars := pos (intField o "smallCigars")
-    let largeCigars := pos (intField o "largeCigars")
-    [charge .excise s!"Texas cigars and tobacco products excise tax" (ozUnits + smallCigars + largeCigars) id
-       (fun _ => (ozUnits * 122 + smallCigars / 10 + largeCigars * 15 / 10) / 100)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 155.021, 155.0211; {g.year}")]
-
--- snippet 80634db8
--- USC-TX-80634db8 | Tex. Tax Code §§ 202.051, 202.052
-def r_80634db8 (g : CanonGlobal) : List Charge :=
-  match input g "txOilProductionTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let bbls := pos (intField o "barrels")
-    [charge .excise s!"Texas oil production severance tax" (pos (intField o "oilProductionValue")) id
-       (fun x => if boolField o "enhancedRecovery" then max (x * 230 / 10000) (bbls * 23 / 1000) else max (x * 460 / 10000) (bbls * 46 / 1000))
-       (level := .state) (statute := s!"Tex. Tax Code §§ 202.051, 202.052; {g.year}")]
-
--- snippet 99f06e43
--- USC-TX-99f06e43 | Tex. Tax Code §§ 181.001, 181.002
-def r_99f06e43 (g : CanonGlobal) : List Charge :=
-  match input g "txCementProductionTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas cement production tax" (pos (intField o "cementHundredweight")) id
-       (fun x => x * 275 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 181.001, 181.002; {g.year}")]
-
--- snippet 9fa224a5
--- USC-TX-9fa224a5 | Tex. Occ. Code § 2001.502
-def r_9fa224a5 (g : CanonGlobal) : List Charge :=
-  match input g "txBingoPrizeFee" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas bingo prize fee" (pos (intField o "bingoPrize")) id
-       (fun x => x * 500 / 10000)
-       (level := .state) (statute := s!"Tex. Occ. Code § 2001.502; {g.year}")]
-
--- snippet a06aef64
--- USC-TX-a06aef64 | Tex. Tax Code § 152.025
-def r_a06aef64 (g : CanonGlobal) : List Charge :=
-  match input g "txVehicleGiftTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let cnt := max (pos (intField o "transfers")) (if boolField o "vehicleFamilyGift" then 1 else 0)
-    [charge .transactions s!"Texas motor vehicle gift tax" cnt id
-       (fun x => x * 10)
-       (level := .state) (statute := s!"Tex. Tax Code § 152.025; {g.year}")]
-
--- snippet a2fd4b50
--- USC-TX-a2fd4b50 | Tex. Tax Code §§ 183.041, 183.042
-def r_a2fd4b50 (g : CanonGlobal) : List Charge :=
-  match input g "txMixedBeverageSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas mixed beverage sales tax" (pos (intField o "purchaseAmount")) id
-       (fun x => x * 825 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 183.041, 183.042; {g.year}")]
-
--- snippet a73e7298
--- USC-TX-a73e7298 | Tex. Tax Code § 152.026
-def r_a73e7298 (g : CanonGlobal) : List Charge :=
-  match input g "txVehicleRentalTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let days := pos (intField o "rentalDays")
-    [charge .excise s!"Texas motor vehicle rental tax" (pos (intField o "vehicleRentalReceipts")) id
-       (fun x =>
-         if days > 180 || days == 0 then 0
-         else if days <= 30 then x * 1000 / 10000
-         else x * 625 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code § 152.026; {g.year}")]
-
--- snippet ab1f1e34
--- USC-TX-ab1f1e34 | Tex. Tax Code §§ 201.055, 202.054
-def r_ab1f1e34 (g : CanonGlobal) : List Charge :=
-  match input g "txSeveranceWellRelief" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Texas severance tax well relief" (pos (intField o "oilProductionValue")) id
-       (fun x =>
-         if boolField o "inactiveWell" || boolField o "marginalWellExempt" || boolField o "flaredVentedExempt" then 0
-         else if boolField o "enhancedOilRecovery" then x * 230 / 10000
-         else x * 460 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 201.055, 202.054; {g.year}")]
-
--- snippet bf5a5b88
--- USC-TX-bf5a5b88 | Tex. Tax Code §§ 182.021, 182.022
-def r_bf5a5b88 (g : CanonGlobal) : List Charge :=
-  match input g "txUtilityMiscGrossReceipts" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let pop := pos (intField o "cityPopulation")
-    [charge .excise s!"Texas utility miscellaneous gross receipts tax" (pos (intField o "utilityGrossReceipts")) id
-       (fun x =>
-         if pop >= 10000 then x * 1997 / 100000
-         else if pop >= 2500 then x * 1070 / 100000
-         else if pop > 1000 then x * 581 / 100000
-         else 0)
-       (level := .state) (statute := s!"Tex. Tax Code §§ 182.021, 182.022; {g.year}")]
-
--- snippet d5000071
--- USC-TX-d5000071 | Tex. Tax Code § 152.023
-def r_d5000071 (g : CanonGlobal) : List Charge :=
-  match input g "txNewResidentVehicleTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let cnt := max (pos (intField o "vehicles")) (if boolField o "newResidentVehicle" then 1 else 0)
-    [charge .excise s!"Texas new resident motor vehicle use tax" cnt id
-       (fun x => x * 90)
-       (level := .state) (statute := s!"Tex. Tax Code § 152.023; {g.year}")]
-
 -- snippet f9cc89ba
 -- USC-TX-f9cc89ba | Tex. Transp. Code § 502.252
 def r_f9cc89ba (g : CanonGlobal) : List Charge :=
@@ -1036,10 +1025,388 @@ def r_f9cc89ba (g : CanonGlobal) : List Charge :=
        (fun x => if wt == 0 then 0 else if wt <= 6000 then x * 5075 / 100 else x * 54)
        (level := .state) (statute := s!"Tex. Transp. Code § 502.252; {g.year}")]
 
+-- snippet feee1383
+-- USC-TX-feee1383 | Tex. Tax Code § 151.0242
+def r_feee1383 (g : CanonGlobal) : List Charge :=
+  match input g "txMarketplaceProvider" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Texas marketplace provider sales tax" (pos (intField o "price")) id
+       (fun x => if boolField o "marketplaceProvider" then x * (625 + pos (intField o "localRateBp")) / 10000 else 0)
+       (level := .state) (statute := s!"Tex. Tax Code § 151.0242; {g.year}")]
+
+-- snippet 02e28704
+-- USC-KS-02e28704 | K.S.A. 12-189; 12-192
+def r_02e28704 (g : CanonGlobal) : List Charge :=
+  match input g "ksLocalSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Kansas local retailers sales tax" (pos (intField o "price")) id
+       (fun x => x * pos (intField o "localRateBp") / 10000)
+       (level := .local) (statute := s!"K.S.A. 12-189; 12-192; {g.year}")]
+
+-- snippet 04842ac9
+-- USC-KS-04842ac9 | K.S.A. 79-201x; K.S.A. 72-5142
+def r_04842ac9 (g : CanonGlobal) : List Charge :=
+  match input g "ksSchoolLevyResidential" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Kansas statewide school levy residential property tax" (pos (intField o "appraisedValue"))
+       (fun x => if boolField o "residential" then max (x - 75000) 0 * 115 / 1000 else x * 250 / 1000)
+       (fun a => a * 20 / 1000)
+       (level := .state) (statute := s!"K.S.A. 79-201x; K.S.A. 72-5142; {g.year}")]
+
+-- snippet 06366b28
+-- USC-AR-06366b28 | DFA Miscellaneous Tax Descriptions
+def r_06366b28 (g : CanonGlobal) : List Charge :=
+  match input g "arAgAssessments" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cattle := pos (intField o "cattleHead")
+    let riceBu := pos (intField o "riceBushels")
+    let grainBu := pos (intField o "cornWheatBushels")
+    let soyVal := pos (intField o "soybeanValue")
+    let base := cattle + riceBu + grainBu + soyVal
+    let tax := cattle + (riceBu * 270 + grainBu * 100) / 10000 + soyVal * 50 / 10000
+    [charge .excise s!"Arkansas agricultural commodity assessment" base id
+       (fun x => if x <= 0 then 0 else tax)
+       (level := .state) (statute := s!"DFA Miscellaneous Tax Descriptions; {g.year}")]
+
+-- snippet 0b2f5ff1
+-- USC-AR-0b2f5ff1 | Ark. Code § 26-58-111
+def r_0b2f5ff1 (g : CanonGlobal) : List Charge :=
+  match input g "arSaltWaterSeverance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let swBarrels := pos (intField o "saltWaterBarrels")
+    let otherVal := pos (intField o "otherResourceValue")
+    let base := swBarrels + otherVal
+    let tax := swBarrels * 245 / 100000 + otherVal * 500 / 10000
+    [charge .excise s!"Arkansas salt water and resource severance tax" base id
+       (fun x => if x <= 0 then 0 else tax)
+       (level := .state) (statute := s!"Ark. Code § 26-58-111; {g.year}")]
+
+-- snippet 197adeb5
+-- USC-AR-197adeb5 | Ark. Code §§ 20-79-401, 23-17-101
+def r_197adeb5 (g : CanonGlobal) : List Charge :=
+  match input g "arTelecomRelaySurcharge" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let lines := pos (intField o "cmrsNumbers") + pos (intField o "lecAccessLines")
+    let months := max (pos (intField o "months")) 1
+    [charge .excise s!"Arkansas telecommunications relay surcharge" lines id
+       (fun x => x * months * 2 / 100)
+       (level := .state) (statute := s!"Ark. Code §§ 20-79-401, 23-17-101; {g.year}")]
+
+-- snippet 1e7cde26
+-- USC-KS-1e7cde26 | K.S.A. 79-3603
+def r_1e7cde26 (g : CanonGlobal) : List Charge :=
+  match input g "ksStarBondSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Kansas STAR bond district sales tax" (pos (intField o "price")) id
+       (fun x => if boolField o "starBondDistrict" then x * 200 / 10000 else 0)
+       (level := .state) (statute := s!"K.S.A. 79-3603; {g.year}")]
+
+-- snippet 20324099
+-- USC-MS-20324099 | Miss. Code Ann. § 27-65-17(1)(n); 2025 HB 1 § 3
+def r_20324099 (g : CanonGlobal) : List Charge :=
+  match input g "msGrocerySalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp :=
+      if boolField o "snapPurchase" then 0
+      else if g.year == 2025 && boolField o "beforeJuly2025" then 700
+      else 500
+    [charge .salesTax s!"Mississippi grocery retail sales tax" (pos (intField o "amount")) id
+       (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(n); 2025 HB 1 § 3; {g.year}")]
+
+-- snippet 2c40e45c
+-- USC-AR-2c40e45c | Ark. Code § 26-58-111(6)
+def r_2c40e45c (g : CanonGlobal) : List Charge :=
+  match input g "arOilSeverance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := if pos (intField o "barrelsPerDay") <= 10 then 400 else 500
+    [charge .excise s!"Arkansas oil severance tax" (pos (intField o "marketValue")) id
+       (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"Ark. Code § 26-58-111(6); {g.year}")]
+
+-- snippet 339d170d
+-- USC-AR-339d170d | Ark. Code § 26-57-904
+def r_339d170d (g : CanonGlobal) : List Charge :=
+  match input g "arSoftDrinkTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let syrupGal := pos (intField o "syrupGallons")
+    let drinkGal := pos (intField o "bottledOrPowderGallons")
+    let totalGal := syrupGal + drinkGal
+    let tax := (syrupGal * 1260 + drinkGal * 206) / 1000
+    [charge .excise s!"Arkansas soft drink excise tax" totalGal id
+       (fun x => if x <= 0 then 0 else tax)
+       (level := .state) (statute := s!"Ark. Code § 26-57-904; {g.year}")]
+
+-- snippet 4f5c91f8
+-- USC-AR-4f5c91f8 | Ark. Code §§ 26-58-111(5), 26-58-201
+def r_4f5c91f8 (g : CanonGlobal) : List Charge :=
+  match input g "arNaturalGasSeverance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp :=
+      if boolField o "marginalOrHighCostWell" then 125
+      else if boolField o "newDiscoveryWell" then 150
+      else 500
+    [charge .excise s!"Arkansas natural gas severance tax" (pos (intField o "marketValue")) id
+       (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"Ark. Code §§ 26-58-111(5), 26-58-201; {g.year}")]
+
+-- snippet 4fa07d9b
+-- USC-TX-4fa07d9b | Tex. Tax Code §§ 321.203, 323.203; 34 TAC § 3.334
+def r_4fa07d9b (g : CanonGlobal) : List Charge :=
+  match input g "txLocalSalesSourcing" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp :=
+      if boolField o "texasSeller" then min (pos (intField o "originRateBp")) 200
+      else if boolField o "singleLocalRate" then 175
+      else min (pos (intField o "destRateBp")) 200
+    [charge .salesTax s!"Texas local sales tax sourcing" (pos (intField o "price")) id
+       (fun x => x * rateBp / 10000)
+       (level := .local) (statute := s!"Tex. Tax Code §§ 321.203, 323.203; 34 TAC § 3.334; {g.year}")]
+
+-- snippet 66740b7b
+-- USC-TX-66740b7b | Tex. Tax Code §§ 351.003, 352.003; Tex. Loc. Gov't Code Ch. 334
+def r_66740b7b (g : CanonGlobal) : List Charge :=
+  match input g "txLocalHotelTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let cityCap := if boolField o "selectHigherCapCity" then 900 else 700
+    let rateBp := min (pos (intField o "cityRateBp")) cityCap + min (pos (intField o "countyRateBp")) 700 + min (pos (intField o "venueRateBp")) 200
+    [charge .salesTax s!"Texas local hotel occupancy tax" (pos (intField o "roomReceipts")) id
+       (fun x => if boolField o "permanentResident30Days" then 0 else x * rateBp / 10000)
+       (level := .local) (statute := s!"Tex. Tax Code §§ 351.003, 352.003; Tex. Loc. Gov't Code Ch. 334; {g.year}")]
+
+-- snippet 7b764bdc
+-- USC-KS-7b764bdc | K.S.A. 79-32,110(c)(1)-(2)
+def r_7b764bdc (g : CanonGlobal) : List Charge :=
+  match input g "ksCorporateIncomeTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Kansas corporate income tax" (pos (intField o "ksTaxableIncome")) id
+       (fun x => x * 400 / 10000 + max (x - 50000) 0 * 300 / 10000)
+       (level := .state) (statute := s!"K.S.A. 79-32,110(c)(1)-(2); {g.year}")]
+
+-- snippet 86665f97
+-- USC-TX-86665f97 | Tex. Tax Code Ch. 327
+def r_86665f97 (g : CanonGlobal) : List Charge :=
+  match input g "txStreetMaintenanceSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ratePer100k := if boolField o "eighthPercentRate" then 125 else 250
+    let roomPer100k := max (2000 - pos (intField o "otherLocalRatePer100k")) 0
+    let effPer100k := min ratePer100k roomPer100k
+    [charge .salesTax s!"Texas municipal street maintenance sales tax" (pos (intField o "price")) id
+       (fun x => x * effPer100k / 100000)
+       (level := .local) (statute := s!"Tex. Tax Code Ch. 327; {g.year}")]
+
+-- snippet 8abf477a
+-- USC-AR-8abf477a | Ark. Code §§ 26-52-317(d)(2), 26-53-145(d)(2)
+def r_8abf477a (g : CanonGlobal) : List Charge :=
+  match input g "arLocalFoodSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Arkansas local food sales tax" (pos (intField o "grocerySales")) id
+       (fun x => x * pos (intField o "localRateBp") / 10000)
+       (level := .local) (statute := s!"Ark. Code §§ 26-52-317(d)(2), 26-53-145(d)(2); {g.year}")]
+
+-- snippet 910ad5e4
+-- USC-AR-910ad5e4 | DFA Miscellaneous Tax Descriptions
+def r_910ad5e4 (g : CanonGlobal) : List Charge :=
+  match input g "arTireFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let newT := pos (intField o "newTires")
+    let usedT := pos (intField o "usedImportedTires")
+    let genT := pos (intField o "commercialGeneratorTires")
+    let totalT := newT + usedT + genT
+    let gross := newT * 3 + usedT + genT * 3
+    let tax := if boolField o "vendorRetainsFivePct" then gross * 95 / 100 else gross
+    [charge .excise s!"Arkansas rim removal tire fee" totalT id
+       (fun x => if x <= 0 then 0 else tax)
+       (level := .state) (statute := s!"DFA Miscellaneous Tax Descriptions; {g.year}")]
+
+-- snippet 98458458
+-- USC-KS-98458458 | K.S.A. 79-3703
+def r_98458458 (g : CanonGlobal) : List Charge :=
+  match input g "ksCompensatingUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Kansas compensating use tax" (pos (intField o "price")) id
+       (fun x => if boolField o "foodAndFoodIngredients" then 0 else max (x * 650 / 10000 - pos (intField o "otherStateTaxPaid")) 0)
+       (level := .state) (statute := s!"K.S.A. 79-3703; {g.year}")]
+
+-- snippet 9f325b1c
+-- USC-AR-9f325b1c | Ark. Code §§ 3-7-104, 3-5-409
+def r_9f325b1c (g : CanonGlobal) : List Charge :=
+  match input g "arSpirituousLiquorExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Arkansas spirituous liquor excise tax" (pos (intField o "gallons")) id
+       (fun x => x * 250 / 100)
+       (level := .state) (statute := s!"Ark. Code §§ 3-7-104, 3-5-409; {g.year}")]
+
+-- snippet ad6bb789
+-- USC-AR-ad6bb789 | Ark. Code § 26-58-111
+def r_ad6bb789 (g : CanonGlobal) : List Charge :=
+  match input g "arTimberMineralSeverance" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let pine := pos (intField o "pineTons")
+    let otherTimber := pos (intField o "otherTimberTons")
+    let coal := pos (intField o "coalTons")
+    let stone := pos (intField o "stoneTons")
+    let gypsum := pos (intField o "gypsumTons")
+    let totalTons := pine + otherTimber + coal + stone + gypsum
+    let tax := (pine * 178 + otherTimber * 125 + coal * 100 + stone * 40 + gypsum * 15) / 1000
+    [charge .excise s!"Arkansas timber and mineral severance tax" totalTons id
+       (fun x => if x <= 0 then 0 else tax)
+       (level := .state) (statute := s!"Ark. Code § 26-58-111; {g.year}")]
+
+-- snippet b295bef2
+-- USC-KS-b295bef2 | K.S.A. 79-3603(c)
+def r_b295bef2 (g : CanonGlobal) : List Charge :=
+  match input g "ksResidentialAgUtilitySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Kansas residential and agricultural utility sales tax" (pos (intField o "price")) id
+       (fun x => if boolField o "residentialOrAgUtility" then 0 else x * 650 / 10000)
+       (level := .state) (statute := s!"K.S.A. 79-3603(c); {g.year}")]
+
+-- snippet bfca038d
+-- USC-TX-bfca038d | Tex. Transp. Code §§ 502.401, 502.402
+def r_bfca038d (g : CanonGlobal) : List Charge :=
+  match input g "txLocalVehicleRegFees" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let perVehicle := min (pos (intField o "roadBridgeFee")) 10 + min (pos (intField o "mobilityFee")) 20
+    [charge .other s!"Texas local vehicle registration fees" (pos (intField o "vehicles")) id
+       (fun n => n * perVehicle)
+       (level := .local) (statute := s!"Tex. Transp. Code §§ 502.401, 502.402; {g.year}")]
+
+-- snippet cf2a31da
+-- USC-KS-cf2a31da | K.S.A. 79-3603(v),(w)
+def r_cf2a31da (g : CanonGlobal) : List Charge :=
+  match input g "ksCharitableGamingSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Kansas charitable bingo and raffle sales tax" (pos (intField o "price")) id
+       (fun x => if boolField o "charitableBingoOrRaffle" then 0 else x * 650 / 10000)
+       (level := .state) (statute := s!"K.S.A. 79-3603(v),(w); {g.year}")]
+
+-- snippet ddf109ae
+-- USC-MS-ddf109ae | Miss. Code Ann. § 27-65-17(1)(d), (2)
+def r_ddf109ae (g : CanonGlobal) : List Charge :=
+  match input g "msVehicleAircraftSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rateBp := if boolField o "aircraftHeavyTruckOrMobileHome" then 300 else 500
+    [charge .salesTax s!"Mississippi motor vehicle and aircraft sales tax" (pos (intField o "amount")) id
+       (fun x => x * rateBp / 10000)
+       (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(d), (2); {g.year}")]
+
+-- snippet ebc11fde
+-- USC-KS-ebc11fde | K.S.A. 79-1107(a)
+def r_ebc11fde (g : CanonGlobal) : List Charge :=
+  match input g "ksBankPrivilegeTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Kansas bank privilege tax" (pos (intField o "netIncome")) id
+       (fun x => (x * 1940 + max (x - 25000) 0 * 2125) / 100000)
+       (level := .state) (statute := s!"K.S.A. 79-1107(a); {g.year}")]
+
+-- snippet f330b1fe
+-- USC-AR-f330b1fe | Ark. Code § 26-57-101 et seq.
+def r_f330b1fe (g : CanonGlobal) : List Charge :=
+  match input g "arVendingDecalFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let stdHigh := pos (intField o "devices25cOrMore")
+    let stdLow := pos (intField o "devicesUnder25c")
+    let bulkHigh := pos (intField o "bulk25cOrMore")
+    let bulkLow := pos (intField o "bulkUnder25c")
+    let manualHigh := pos (intField o "manual25cOrMore")
+    let totalDev := stdHigh + stdLow + bulkHigh + bulkLow + manualHigh
+    let tax := (stdHigh * 9300 + stdLow * 1500 + bulkHigh * 750 + bulkLow * 250 + manualHigh * 3000) / 100
+    [charge .excise s!"Arkansas vending device decal fee" totalDev id
+       (fun x => if x <= 0 then 0 else tax)
+       (level := .state) (statute := s!"Ark. Code § 26-57-101 et seq.; {g.year}")]
+
+-- snippet fb5f297b
+-- USC-TX-fb5f297b | Tex. Loc. Gov't Code §§ 334.102, 334.103
+def r_fb5f297b (g : CanonGlobal) : List Charge :=
+  match input g "txVenueVehicleRental" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let days := pos (intField o "rentalDays")
+    let rateBp := min (pos (intField o "venueRateBp")) 500
+    [charge .excise s!"Texas local venue short-term motor vehicle rental tax" (pos (intField o "rentalReceipts")) id
+       (fun x => if days > 0 && days <= 30 then x * rateBp / 10000 else 0)
+       (level := .local) (statute := s!"Tex. Loc. Gov't Code §§ 334.102, 334.103; {g.year}")]
+
+-- snippet fe0e9812
+-- USC-TX-fe0e9812 | Tex. Tax Code § 183.051
+def r_fe0e9812 (g : CanonGlobal) : List Charge :=
+  match input g "txMixedBeverageLocalAlloc" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"Texas local mixed beverage tax allocation" (pos (intField o "stateMixedBeverageTax")) id
+       (fun x => x * 107143 / 1000000)
+       (level := .local) (statute := s!"Tex. Tax Code § 183.051; {g.year}")]
+
+-- snippet ff3feb7e
+-- USC-AR-ff3feb7e | Ark. Code § 26-60-105
+def r_ff3feb7e (g : CanonGlobal) : List Charge :=
+  match input g "arRealPropertyTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Arkansas real property transfer tax" (pos (intField o "consideration")) id
+       (fun x => if x <= 100 then 0 else x * 33 / 10000)
+       (level := .state) (statute := s!"Ark. Code § 26-60-105; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb3g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_03cbfead g ++ r_06c9c727 g ++ r_08981f73 g ++ r_0de9a86d g ++ r_1dc46b73 g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2f7de211 g ++ r_31d2789e g ++ r_3c4db687 g ++ r_54d2b25b g ++ r_563b8730 g ++ r_56625a42 g ++ r_5a1f6a56 g ++ r_5e066147 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_739ed285 g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_82dd282b g ++ r_87054fc3 g ++ r_88ee2948 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_9108a43a g ++ r_9226880f g ++ r_9ee483fa g ++ r_a72b48bd g ++ r_ab08e66e g ++ r_ab78cd24 g ++ r_ae670279 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_c094d7f9 g ++ r_c3b42e4b g ++ r_cc3a179b g ++ r_cfc2cd5f g ++ r_d66970d5 g ++ r_d99885dc g ++ r_e020b50a g ++ r_e1142a6a g ++ r_feee1383 g ++ r_03bbb193 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_1202a976 g ++ r_230f23eb g ++ r_2cf564ac g ++ r_2fe87839 g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_3a7f31d3 g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_4d147ba2 g ++ r_4ff2b69b g ++ r_56f4cdf1 g ++ r_5c833bed g ++ r_634a4bcc g ++ r_7690602f g ++ r_80634db8 g ++ r_99f06e43 g ++ r_9fa224a5 g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a73e7298 g ++ r_ab1f1e34 g ++ r_bf5a5b88 g ++ r_d5000071 g ++ r_f9cc89ba g }
+    run := fun _ g _ => r_03bbb193 g ++ r_03cbfead g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06c9c727 g ++ r_08981f73 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_1dc46b73 g ++ r_230f23eb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_31d2789e g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_4d147ba2 g ++ r_4ff2b69b g ++ r_54d2b25b g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_739ed285 g ++ r_7690602f g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_80634db8 g ++ r_82dd282b g ++ r_87054fc3 g ++ r_88ee2948 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_9108a43a g ++ r_9226880f g ++ r_99f06e43 g ++ r_9ee483fa g ++ r_9fa224a5 g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ae670279 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bf5a5b88 g ++ r_c094d7f9 g ++ r_c3b42e4b g ++ r_cc3a179b g ++ r_cfc2cd5f g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d99885dc g ++ r_e020b50a g ++ r_e1142a6a g ++ r_f9cc89ba g ++ r_feee1383 g ++ r_02e28704 g ++ r_04842ac9 g ++ r_06366b28 g ++ r_0b2f5ff1 g ++ r_197adeb5 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_2c40e45c g ++ r_339d170d g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_66740b7b g ++ r_7b764bdc g ++ r_86665f97 g ++ r_8abf477a g ++ r_910ad5e4 g ++ r_98458458 g ++ r_9f325b1c g ++ r_ad6bb789 g ++ r_b295bef2 g ++ r_bfca038d g ++ r_cf2a31da g ++ r_ddf109ae g ++ r_ebc11fde g ++ r_f330b1fe g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_ff3feb7e g }
 
 def families : List Family := [family]
 

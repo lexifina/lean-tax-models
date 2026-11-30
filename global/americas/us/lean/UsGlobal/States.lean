@@ -17,6 +17,7 @@ import UsGlobal.MaEstate
 import UsGlobal.StatePitUsb2
 import UsGlobal.StatePitUsb2b
 import UsGlobal.StatePitUsb2c
+import UsGlobal.StatePitUsbA2
 import UsGlobal.LocalTaxes
 import UsGlobal.Usb1gTaxes
 import UsGlobal.Usb2gTaxes
@@ -752,7 +753,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "NJ" then NjPit.charges g  -- usb1 30 Nov 2026: UsGlobal/NjPit.lean (N.J.S. 54A)
   else if st == "GA" then UsGlobal.StatePitB3.gaCharges g  -- usb2c 30 Nov: Georgia 2025-26 in UsGlobal/StatePitUsb2c.lean
   else if st == "VA" then UsGlobal.StatePitB3.vaCharges g  -- usb2c 30 Nov: Virginia 2025-26 in UsGlobal/StatePitUsb2c.lean
-  else if st == "MD" then mdCharges g
+  else if st == "MD" then UsGlobal.StatePitA2.mdCharges g  -- usbaws2 30 Nov: Maryland in UsGlobal/StatePitUsbA2.lean
   else if st == "MS" then msPitCharges g
   else if st == "HI" then hiCharges g
   else if st == "SC" then scCharges g
@@ -1425,7 +1426,10 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     let sb := c.getObjValD "seattleBo"
     let cl := strField sb "classification"
     let rev := pos (intField c "turnover") -- SMC § 5.45.100.W: "gross receipts"
-    let isRetail := cl == "retail"
+    -- usbaws1 30 Nov 2026: SMC 5.45.050 A (extracting), B (manufacturing), C (retailing, wholesaling), D (printing,
+    -- processing for hire): Ord 127267 "through December 31, 2025, by the rate of .00222, and beginning January 1, 2026,
+    -- through December 31, 2032, by the rate of .00342"
+    let isRetail := (["retail", "wholesale", "wholesaling", "retailing", "extracting", "manufacturing", "printing", "processingForHire"] : List String).contains cl
     let isServices := cl == "services"
     if !(isRetail || isServices) then [] else
     -- Ord 127259 § 3: through 2025 exempt if gross < $100,000; from 2026 deduction of $2,000,000
@@ -2490,7 +2494,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ tnLocalNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ tnLocalNotes g ++ UsGlobal.StatePitA2.mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
