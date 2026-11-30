@@ -4,7 +4,7 @@ import R5Common
 /-!
 # United Arab Emirates 2025 and 2026: GPSSA employer contributions (2200)
 
-this family is shared by the 2025 model and the 2026 familyYear .same path.
+per-adult `aePrivatePension` employer share wired (federal UAE; shared by 2025 and 2026 `.same`).
 
 Primary official sources and read 2026-11-26:
 * GPSSA, Federal Decree-Law No. 57 of 2023, Arabic text, SHA-256
@@ -49,7 +49,7 @@ that path. Government/Cabinet or Ministerial amendments to the new-law limits/su
 any year-specific amount. -/
 
 namespace AeGlobal
-open TaxKernel TaxKernel.Global R5Common
+open TaxKernel TaxKernel.Global R5Common Lean
 
 def isNational (g : CanonGlobal) : Bool :=
   match g.raw.getObjValAs? String "nationality" with
@@ -99,18 +99,60 @@ def gpssa57Company (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .company && gpssaScheme g == "57" &&
     isNational g && (g.raw.getObjValAs? Bool "aeGpssa57UniformFullYear").toOption.getD false
 
+/-- FDL 57/2023 arts. 4(1)(b), 5(2), 10(2), 11(3) («في شهر يناير من كل سنة», monthly floor AED 3,000 «(3,000) درهم» and
+ceiling AED 70,000 «(70,000) درهم», employer 15 % «(20,000) درهم فصاعداً: (15%)» and 12.5 % below AED 20,000 «يقل راتب حساب
+اشتراكه عن (20,000) درهم: (12.5%)» under MR 1/2024 arts. 9(1)(c), 11, 12; in force 2025 and 2026) and FL 7/1999 arts. 1, 2,
+10(a)-(b) (monthly AED 1,000–50,000, employer 12.5 %): when per-adult `aePrivatePension` (`monthlySalary`,
+`contributionMonths` ≤ 12) is supplied outside Abu Dhabi, compute `(contributionBase, employerDue)` from the monthly
+contribution account salary rather than annual `wages`, matching `AeTax.privatePension?`. -/
+def privateEmployerPension? (year : Nat) (sch : String) (age : Int) (adultRaw : Json) : Option (Int × Int) := do
+  let profile ← (adultRaw.getObjVal? "aePrivatePension").toOption
+  let salary ← (profile.getObjValAs? Nat "monthlySalary").toOption
+  let months ← (profile.getObjValAs? Nat "contributionMonths").toOption
+  guard (months ≤ 12)
+  if age < 18 || months == 0 then
+    pure (0, 0)
+  else if (year == 2025 || year == 2026) && sch == "57" then
+    let ms := max 3000 (min (Int.ofNat salary) 70000)
+    let b := (Int.ofNat months) * ms
+    let r := if ms ≥ 20000 then 1500 else 1250
+    pure (b, divR .down (r * b) BP)
+  else if sch == "7" then
+    let ms := max (gpssaMin / 12) (min (Int.ofNat salary) (gpssaMax / 12))
+    let b := (Int.ofNat months) * ms
+    pure (b, divR .down (1250 * b) BP)
+  else none
+
 def legacySocial : Family :=
   { name := "2200 GPSSA employer contribution", covers := [.sscEmployer],
     run := fun _ g _ =>
       if !isNational g then [] else
       let sch := gpssaScheme g
-      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-        charge .sscEmployer "GPSSA pension contribution (employer)" a.wages (fun w => if (g.year == 2025 || g.year == 2026) && sch == "57" then gpssa57Base w else max gpssaMin (min (pos w) gpssaMax))
-          (fun b => divR .down (gpssaRate sch a.wages * b) BP)
-          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-          (statute := if sch == "57" && g.year == 2026 then gpssa57Statute
-            else if sch == "57" then "FDL57/2023 arts4(1)(b),5(2),10(2): private Januarysalary annualised; monthlyAED3000-70000; employer15%,government2.5points belowAED20000"
-            else "Federal Law 7/1999 arts. 1, 2: private contract salary and employer contribution; 2022 GPSSA text, later instruments unverified") }
+      let isAbuDhabi := g.str? "emirate" == some "abudhabi" || g.household.str? "emirate" == some "abudhabi"
+      let a0 := arrField g.raw "adults"
+      let adultsRaw := if a0.isEmpty then arrField g.household.raw "adults" else a0
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let priv := if isAbuDhabi then none else adultsRaw[i]? >>= privateEmployerPension? g.year sch a.age
+        match priv with
+        | some (b, due) =>
+          if b ≤ 0 && due ≤ 0 then none
+          else
+            let rawBase := if a.wages > 0 then a.wages else b
+            some (charge .sscEmployer "GPSSA pension contribution (employer)" rawBase (fun _ => b) (fun _ => due)
+              (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+              (statute := if sch == "57" then
+                "FDL 57/2023 arts. 4(1)(b), 5(2), 10(2), 11(3); Ministerial Resolution 1/2024 arts. 9(1)(c), 11, 12: private January/joining-month contribution account salary (AED 3,000-70,000/month), employer 15 % at or above AED 20,000/month and 12.5 % below (government 2.5 %)"
+              else
+                "Federal Law 7/1999 arts. 1, 2, 10(a)-(b): private January/joining-month contract salary (AED 1,000-50,000/month) and employer contribution (12.5 %)"))
+        | none =>
+          if a.wages ≤ 0 then none
+          else
+            some (charge .sscEmployer "GPSSA pension contribution (employer)" a.wages (fun w => if (g.year == 2025 || g.year == 2026) && sch == "57" then gpssa57Base w else max gpssaMin (min (pos w) gpssaMax))
+              (fun b => divR .down (gpssaRate sch a.wages * b) BP)
+              (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+              (statute := if sch == "57" && g.year == 2026 then gpssa57Statute
+                else if sch == "57" then "FDL57/2023 arts4(1)(b),5(2),10(2): private Januarysalary annualised; monthlyAED3000-70000; employer15%,government2.5points belowAED20000"
+                else "Federal Law 7/1999 arts. 1, 2: private contract salary and employer contribution; 2022 GPSSA text, later instruments unverified")) }
 
 def social : Family :=
   { legacySocial with run := fun args g ts =>
@@ -149,5 +191,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard gpssaRate "57" 240000 == 1500
 #guard gpssa57Base 30000 == 36000
 #guard gpssa57Base 900000 == 840000
+#guard (match Json.parse "{\"aePrivatePension\":{\"monthlySalary\":19000,\"contributionMonths\":12}}" with | .ok j => privateEmployerPension? 2026 "57" 30 j == some (228000, 28500) && privateEmployerPension? 2025 "57" 30 j == some (228000, 28500) | .error _ => false)
+#guard (match Json.parse "{\"aePrivatePension\":{\"monthlySalary\":20000,\"contributionMonths\":12}}" with | .ok j => privateEmployerPension? 2026 "57" 30 j == some (240000, 36000) | .error _ => false)
 
 end AeGlobal
