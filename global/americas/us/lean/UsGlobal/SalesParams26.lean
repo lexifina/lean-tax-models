@@ -49,7 +49,29 @@ def pMO : SalesParams :=
     cites := "RSMo 144.020; Mo. Const. art. IV, §§ 43(a), 47(a); RSMo 144.020; RSMo 144.014; RSMo 144.030.2(1), (18), (23); RSMo 144.070; RSMo 301.055; Mo. Const. art. X, § 26; RSMo 144.014, 144.020, 144.030; Mo. Const. art. IV, §§ 43(a), 47(a); RSMo 144.020.1(9), 144.070",
     notModelled := ["local sales taxes (county, city, district), including local reimposition on domestic utilities under RSMo 144.032", "vehicle trade-in and manufacturer rebate allowance under RSMo 144.025", "annual passenger vehicle registration fee under RSMo 301.055 (tiered by taxable horsepower $18-$51, not weight or value)", "local personal property tax on motor vehicles", "college textbooks exemption under RSMo 144.517", "no state real-estate transfer tax (prohibited by Mo. Const. art. X, § 26) or state mortgage recording tax (county recorder per-page fees under RSMo 59.310 only)"] }
 
-def enabled : List (String × SalesParams) := [("MN", pMN), ("MO", pMO)]
+def pVT : SalesParams :=
+  { state := "VT",
+    stateName := "Vermont",
+    goods := [{ good := "food", rateE8 := 0 }, { good := "nonAlcoholic", rateE8 := 6000000 }, { good := "beer", rateE8 := 6000000 }, { good := "wine", rateE8 := 6000000 }, { good := "spirits", rateE8 := 6000000 }, { good := "cigarettes", rateE8 := 6000000 }, { good := "tobaccoOther", rateE8 := 6000000 }, { good := "clothing", rateE8 := 0 }, { good := "medicines", rateE8 := 0 }, { good := "electricity", rateE8 := 0 }, { good := "gas", rateE8 := 0 }, { good := "heatingOil", rateE8 := 0 }, { good := "petrol", rateE8 := 0 }, { good := "diesel", rateE8 := 0 }, { good := "restaurants", rateE8 := 9000000 }, { good := "hotels", rateE8 := 9000000 }, { good := "communication", rateE8 := 6000000 }, { good := "books", rateE8 := 6000000 }, { good := "recreation", rateE8 := 6000000 }, { good := "other", rateE8 := 6000000 }],
+    localUniformE8 := 0,
+    salesCite := "32 V.S.A. §§ 9771, 9741, 9241",
+    vehE8 := 6000000,
+    vehMax := 0,
+    vehFlat := 0,
+    vehCite := "32 V.S.A. § 8903(a)(1), (b)(1)",
+    vehAnnualE8 := 0,
+    vehAnnualAge := [],
+    vehAnnualFlat := 91,
+    vehAnnualCite := "23 V.S.A. § 361; 3 V.S.A. § 2822 (VT DMV 1-yr ICE auto fee)",
+    deedBrackets := [{ upTo := 200000, rateE8 := 500000 }, { upTo := 0, rateE8 := 1470000 }],
+    deedWhole := false,
+    deedPayer := "buyer",
+    deedCite := "32 V.S.A. §§ 9602, 9602a, 9604",
+    deferKeys := [],
+    cites := "32 V.S.A. § 9771; 32 V.S.A. § 9741; 32 V.S.A. §§ 9701(31), (54), 9741(2), (13), (45); 32 V.S.A. §§ 9771, 9773; 32 V.S.A. §§ 9202, 9241; 32 V.S.A. § 8903(a)(1), (b)(1); 32 V.S.A. § 8903; 23 V.S.A. § 361; 3 V.S.A. § 2822; 32 V.S.A. §§ 9602, 9602a; 32 V.S.A. §§ 9603, 9604; 32 V.S.A. §§ 9771, 9741, 9241; 23 V.S.A. § 361; 3 V.S.A. § 2822 (VT DMV 1-yr ICE auto fee); 32 V.S.A. §§ 9602, 9602a, 9604",
+    notModelled := ["1% municipal local option tax on sales, meals, alcohol, and rooms in adopting towns (not statewide) under 24 V.S.A. § 138; municipal meals/rooms taxes in Burlington, Rutland, St. Albans", "nonAlcoholic beverages that are not soft drinks (e.g., milk, >50% fruit/vegetable juice, water without sweeteners) are exempt food under 32 V.S.A. § 9741(13)", "alcoholic beverages served for immediate consumption are taxed at 10% under the Meals and Rooms Tax (32 V.S.A. § 9241) rather than 6% sales tax (retail sealed containers are 6%)", "tobacco wholesale excise taxes (32 V.S.A. ch. 205) are separate from retail sales tax; cigarette-tobacco/rates page on 2026-11-30", "clothing accessories, protective equipment, and sports/recreational equipment are taxable at 6% under 32 V.S.A. § 9741(45)", "nonresidential electricity, gas, and fuel are taxable at 6% under 32 V.S.A. § 9771(2); Weatherization Fuel Assistance Tax (33 V.S.A. § 2503: $0.02/gal heating oil, 0.75% natural gas, 0.5% electricity) also applies", "motor fuel highway per-gallon assessments (23 V.S.A. ch. 28) are excluded", "3% short-term rental surcharge under 32 V.S.A. § 9241(c) on top of 9% rooms tax", "newspapers are exempt under 32 V.S.A. § 9741(15), whereas books are taxable", "PHEV ($135.50/yr) and BEV ($178.00/yr) annual registration infrastructure fees vs $91.00 ICE annual auto fee", "vehicle purchase tax $2,486 cap for trucks >= 10,100 lbs and other vehicles under 32 V.S.A. § 8903(a)(2); 9% short-term vehicle rental tax", "property transfer tax non-principal-residence rates (3.62% on year-round fit non-long-term rental; 1.47% on long-term rental/unfit) and $250,000 VHFA/CVTF/USDA threshold", "Land Gains Tax (32 V.S.A. ch. 236, USC-VT-16d903e2) on subdivided Vermont land held less than 6 years (legislature.vermont.gov reset connection)"] }
+
+def enabled : List (String × SalesParams) := [("MN", pMN), ("MO", pMO), ("VT", pVT)]
 
 def family : Family :=
   { name := "5112/5200/4400 state sales, vehicle and transfer taxes (SalesEngine26)", covers := [.salesTax, .useOfGoods, .transactions],
