@@ -255,7 +255,7 @@
 "currency": "BWP",
 "exe": "global/R4/bw/lean/.lake/build/bin/bwglobal",
 "fx": 13.7,
-"mtime": 1796039525,
+"mtime": 1796079289,
 "years": [
 2025,
 2026
@@ -478,7 +478,7 @@
 "currency": "DKK",
 "exe": "global/europe/dk/lean/.lake/build/bin/dkglobal",
 "fx": 6.6,
-"mtime": 1796040704,
+"mtime": 1796079079,
 "years": [
 2022,
 2023,
@@ -1915,7 +1915,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1796078711,
+"mtime": 1796079191,
 "years": [
 2025,
 2026
