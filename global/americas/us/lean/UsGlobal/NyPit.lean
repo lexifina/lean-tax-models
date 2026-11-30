@@ -273,8 +273,33 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   -- household credit allowed (IT-215 lines 13-16: min(household credit, tax less § 620 credit)); refundable (§ 606 (d) (2))
   let fedE : Int := if !resident then 0 else pos ((fedEitc? g g.raw).getD 0)
   let nyEic : Int := if fedE = 0 then 0 else pos (divR .down (fedE * 30) 100 - min hhCr (pos (due - ost)))
-  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + nyEic) (refundable := true) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), other § 606 credits (college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
+  -- § 606 (e): real property tax credit (IT-214 2025; the figures are fixed in the statute): full-year resident, not a
+  -- dependent, FAGI ≤ 18,000, property value ≤ 85,000, not public housing, average monthly adjusted rent ≤ 450;
+  -- line 18 = 25 % of adjusted rent + real property taxes; no credit if FAGI × Table 1 rate ≥ line 18; Table A (65+) / B
+  let fagi : Int := pos agi
+  let rent : Int := pos (intField h "nyAdjustedRent" (intField h "rentPaid"))
+  let rentMonths : Int := max 1 (intField h "rentMonths" 12)
+  let rptLine18 : Int := divR .down (rent * 25) 100 + pos (intField h "propertyTaxPaid")
+  let rptRate : Int := if fagi ≤ 3000 then 35 else if fagi ≤ 5000 then 40 else if fagi ≤ 7000 then 45
+    else if fagi ≤ 9000 then 50 else if fagi ≤ 11000 then 55 else if fagi ≤ 14000 then 60 else 65
+  let senior : Bool := filers.any (fun a => a.age ≥ 65) || hh.children.any (fun c => c.age ≥ 65)
+  let rptAmt : Int := if senior then
+      (if fagi ≤ 3000 then 375 else if fagi ≤ 5000 then 330 else if fagi ≤ 7000 then 300 else if fagi ≤ 9000 then 260
+       else if fagi ≤ 11000 then 230 else if fagi ≤ 14000 then 200 else 150)
+    else (if fagi ≤ 5000 then 75 else if fagi ≤ 9000 then 70 else if fagi ≤ 14000 then 60 else 50)
+  let rptOk : Bool := resident && !dep && fagi ≤ 18000 && rptLine18 > 0
+    && intField h "propertyValue" 0 ≤ 85000 && !boolField h "publicHousing"
+    && divR .down rent rentMonths ≤ 450 && divR .down (fagi * rptRate) 1000 < rptLine18
+  let rpt : Int := if rptOk then rptAmt else 0
+  -- § 606 (t): college tuition credit (IT-272 2025), full-year residents, not a dependent; tuition per student capped at
+  -- 10,000 (one student unless `nyTuitionByStudent` lists the amounts); under 5,000: lesser of the total and 200; else 4 %
+  let tuitList : List Int := match h.getObjValD "nyTuitionByStudent" with
+    | Json.arr xs => xs.toList.map (fun j => match j.getInt? with | .ok n => n | _ => 0)
+    | _ => [pos (intField h "tuitionPaid")]
+  let tuit : Int := isum (tuitList.map (fun t => min (pos t) 10000))
+  let tuitCr : Int := if !resident || dep || tuit ≤ 0 then 0 else if tuit < 5000 then min tuit 200 else divR .down (tuit * 4) 100
+  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + nyEic + rpt + tuitCr) (refundable := true) (level := .state)
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); STAR and other § 606 credits not modelled")] ++ mctmtCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
 whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):

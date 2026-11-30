@@ -11,8 +11,36 @@ namespace UsGlobal.EstateParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.EstateEngine26
 
+def pIL : EstateParams :=
+  { state := "IL",
+    stateName := "Illinois",
+    deferKeys := [],
+    cites := "35 ILCS 405/1 et seq.; 35 ILCS 405/2(b), 405/3(b); 35 ILCS 405/2, 405/3; 35 ILCS 405/2(b)",
+    notModelled := ["Illinois estate tax (35 ILCS 405/2(b), 405/3(b); $4,000,000 threshold cliff): omitted because the statutory interrelated computation does not reduce to fixed brackets on the estate. Per Form 700 and CalcHtm.js, the tax solves circularly for T = min(Credit2011(E - T - 60000), 0.40 * (E + Gifts - T - 4000000)), which turns every § 2011 rate r into r/(1+r) (non-terminating fractions), imposes an effective 28.5714...% (0.40/1.40) cap between $4,000,000 and ~$5.27M, and incorporates adjusted taxable gifts separately via Line 5.", "Illinois-only QTIP election (35 ILCS 405/2(b-1), Form 700 Schedule C)", "Nonresident decedent and out-of-state situs apportionment (35 ILCS 405/3(a)-(b), Form 700 Schedules B and D)", "Adjusted taxable gifts add-back and lack of federal DSUE portability (35 ILCS 405/2(b), Form 700 Line 5)", "Illinois generation-skipping transfer (GST) tax (35 ILCS 405/4)", "Installment deferral under 35 ILCS 405/6(b) / IRC § 6166 (Form 4350-A)", "Note on statute source: direct https://www.ilga.gov/legislation/ilcs/ilcs3.asp?ActID=609&ChapterID=8; verified via Illinois Attorney General official statutory guidance, Form 700, and official calculator."] }
 
-def enabled : List (String × EstateParams) := []
+def pME : EstateParams :=
+  { state := "ME",
+    stateName := "Maine",
+    estateMode := "excess",
+    exclusion := 7160000,
+    estateBands := [{ upTo := 3000000, rateE8 := 8000000 }, { upTo := 6000000, rateE8 := 10000000 }, { upTo := 0, rateE8 := 12000000 }],
+    estateCite := "36 M.R.S. §§ 4102(5), 4103(1), 4119",
+    deferKeys := [],
+    cites := "36 M.R.S. §§ 4102(5), 4103(1), 4119; 36 M.R.S. § 4102; 36 M.R.S. § 4103; 36 M.R.S. § 4119",
+    notModelled := ["Situs apportionment ratio for resident estates with out-of-state real/tangible property and nonresident estates (36 M.R.S. §§ 4103(1), 4104)", "Credit for death taxes paid to another jurisdiction on out-of-state real/tangible property (36 M.R.S. § 4103(2))", "Maine QTIP election and Maine elective property add-back in surviving spouse estate (36 M.R.S. § 4102(4), (6), (7)(A)-(B))", "One-year gift add-back for IRC § 2503 taxable gifts made within 1 year before death (36 M.R.S. § 4102(1), (7)(C))", "Installment payment / extension for closely held businesses (36 M.R.S. § 4109)"] }
+
+def pOR : EstateParams :=
+  { state := "OR",
+    stateName := "Oregon",
+    estateMode := "excess",
+    exclusion := 1000000,
+    estateBands := [{ upTo := 500000, rateE8 := 10000000 }, { upTo := 1500000, rateE8 := 10250000 }, { upTo := 2500000, rateE8 := 10500000 }, { upTo := 3500000, rateE8 := 11000000 }, { upTo := 4500000, rateE8 := 11500000 }, { upTo := 5500000, rateE8 := 12000000 }, { upTo := 6500000, rateE8 := 13000000 }, { upTo := 7500000, rateE8 := 14000000 }, { upTo := 8500000, rateE8 := 15000000 }, { upTo := 0, rateE8 := 16000000 }],
+    estateCite := "ORS 118.010(4)",
+    deferKeys := [],
+    cites := "ORS 118.010; ORS 118.010(4)",
+    notModelled := ["Natural resource and agricultural/forestland property exemption (ORS 118.140, 118.145; Or. Laws 2025 ch. 577 & ch. 595, USC-OR-3960adab)", "Oregon special marital property election and survivor inclusion (ORS 118.010(3)(a)(B), 118.013, 118.016) and separate state elections (ORS 118.010(8))", "Add-back of IRC sec. 2058 state death tax deduction and federal deductions beyond spouse/charity (ORS 118.010(3))", "Out-of-state property apportionment ratio for resident decedents (ORS 118.010(5)) and nonresident apportionment (ORS 118.010(6))", "Qualified family-owned business interest additional tax (ORS 118.120)"] }
+
+def enabled : List (String × EstateParams) := [("IL", pIL), ("ME", pME), ("OR", pOR)]
 
 def family : Family :=
   { name := "4300 state estate and inheritance taxes (EstateEngine26)", covers := [.estate],
