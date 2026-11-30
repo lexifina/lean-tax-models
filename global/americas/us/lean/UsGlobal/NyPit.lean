@@ -63,6 +63,31 @@ def fedAgi? (g : CanonGlobal) (raw : Json) : Option Int :=
       some (Compare.Us.compute c).agi
   else none
 
+/-- Federal earned income credit of the input (IRC § 32, the federal model), as for `fedAgi?`. -/
+def fedEitc? (g : CanonGlobal) (raw : Json) : Option Int :=
+  let a := routedAdd g
+  if g.year == 2026 then
+    match Compare26.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some (Compare26.Us.compute c).eitc
+  else if g.year == 2025 then
+    match Compare.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some (Compare.Us.compute c).eitc
+  else none
+
 /-- § 612 (c) subtractions modelled. Source: NYS DTF, Instructions for Form IT-201 (2025), lines 26, 27, 29
 (tax.ny.gov/pdf/current_forms/it/it201i.pdf, fetched 2026-11-30, sha256 eb05a8ea...de76); statute § 612 (c) (3) (i),
 (c) (3-a), (c) (3) (ii). Line 27: "Taxable amount of Social Security benefits" (the amount in federal AGI). Line 26:
@@ -206,8 +231,12 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   let nQual : Nat := (hh.children.filter (fun c => c.age < 13)).length
   let care : Int := if !resident || y ≥ 2026 || status == "MFS" then 0
     else divR .down (fedCare2025 agi (intField h "childCareExpenses") nQual lowEarn * nyCarePctBp agi) 10000
-  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care) (refundable := true) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and other § 606 credits (EITC, college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
+  -- § 606 (d) (1): earned income credit, 30 % of the federal credit (IT-215 line 11 "rate 30% (.30)"), reduced by the
+  -- household credit allowed (IT-215 lines 13-16: min(household credit, tax less § 620 credit)); refundable (§ 606 (d) (2))
+  let fedE : Int := if !resident then 0 else pos ((fedEitc? g g.raw).getD 0)
+  let nyEic : Int := if fedE = 0 then 0 else pos (divR .down (fedE * 30) 100 - min hhCr (pos (due - ost)))
+  [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + nyEic) (refundable := true) (level := .state)
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), other § 606 credits (college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
 whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):
