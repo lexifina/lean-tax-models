@@ -99,8 +99,21 @@ def out (c : Canon) : Out :=
     let ac : Canon := { c with raw := rawAdults.toList.getD i Lean.Json.null }
     -- Law 2464-VI art. 4(6), Act 4536-IX II(2)(3): actual minimum payments each month,
     -- including a non-primary employer; II(1), publication VVR 2025 No. 47 art. 200.
-    if (ac.bool? "uaEmployerPaidMinimum").getD false ||
-      (ac.bool? "uaPrimaryEmployerPaidMinimum").getD false then 0 else
+    let explicitMinOpt :=
+      match ac.bool? "uaEmployerPaidMinimum", ac.bool? "uaPrimaryEmployerPaidMinimum" with
+      | some true, _ | _, some true => some true
+      | some false, _ | _, some false => some false
+      | none, none => none
+    let explicitBelow := (ac.bool? "uaEmployerPaidBelowMinimum").getD false ||
+      (ac.bool? "uaPrimaryEmployerPaidBelowMinimum").getD false
+    let nonPrimary := (ac.bool? "uaNonPrimaryEmployment").getD false
+    let nonFixed := (ac.bool? "uaNonFixedWorkingHours").getD false
+    let minAnnual := 12 * (esvMonthlyMax / 20)
+    let inferredMin := explicitMinOpt.isNone && !explicitBelow && a.wages > 0 &&
+      ((!nonPrimary && !nonFixed) || a.wages >= minAnnual)
+    let inferredBelow := explicitMinOpt.isNone && !explicitBelow && a.wages > 0 &&
+      (nonPrimary || nonFixed) && a.wages < minAnnual
+    if explicitMinOpt == some true || inferredMin then 0 else
     let revenue := ac.int? "businessRevenue"
     let single := (ac.bool? "simplifiedRegime").getD false && revenue.isSome &&
       0 <= revenue.getD 0 && revenue.getD 0 <= 1167 * (esvMonthlyMax / 20) && a.selfEmployment <= 0
@@ -108,8 +121,7 @@ def out (c : Canon) : Out :=
     -- below the minimum in all twelve months; an own-payment base is elective.
     -- 2025: primary employer; 2026: Act 4536-IX II(2)(3) includes other employers.
     let ownActivity := a.selfEmployment != 0 || (revenue.isSome && 0 <= revenue.getD 0)
-    let belowMinimum := (ac.bool? "uaEmployerPaidBelowMinimum").getD false ||
-      (ac.bool? "uaPrimaryEmployerPaidBelowMinimum").getD false
+    let belowMinimum := explicitBelow || inferredBelow
     if ownActivity && belowMinimum then
       match ac.int? "uaSelfSocialMonthlyBase" with
       | none => 0
@@ -128,7 +140,7 @@ def out (c : Canon) : Out :=
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
        "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
-       s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; uaEmployerPaidMinimum (or the narrower uaPrimaryEmployerPaidMinimum) declares actual employer payments at least the 2026 minimum for every month under art4(6), as amended by Act4536-IX II(2)(3); uaEmployerPaidBelowMinimum or uaPrimaryEmployerPaidBelowMinimum declares an eligible art4(1)(4)/(5) payer with actual positive employer payments below minimum in every month; when own activity is represented by nonzero selfEmployment or nonnegative declared businessRevenue, absent uaSelfSocialMonthlyBase elects no own payment and a present base elects payment bounded by the statutory minimum and maximum; mixed general/simplified income, partial-year or unequal months, pension/disability and other exemptions not modelled",
+       s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; positive wages with ordinary primary employment (or non-primary/non-fixed wages at least the 2026 annual minimum) apply the art4(6) exemption unless overridden by uaEmployerPaidMinimum/uaPrimaryEmployerPaidMinimum: false or below-minimum flags; uaEmployerPaidMinimum (or the narrower uaPrimaryEmployerPaidMinimum) declares or overrides actual employer payments at least the 2026 minimum for every month under art4(6), as amended by Act4536-IX II(2)(3); uaEmployerPaidBelowMinimum or uaPrimaryEmployerPaidBelowMinimum declares an eligible art4(1)(4)/(5) payer with actual positive employer payments below minimum in every month; when own activity is represented by nonzero selfEmployment or nonnegative declared businessRevenue, absent uaSelfSocialMonthlyBase elects no own payment and a present base elects payment bounded by the statutory minimum and maximum; mixed general/simplified income, partial-year or unequal months, pension/disability and other exemptions not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
 
@@ -141,5 +153,13 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (out { id := "u", adults := [{ wages := 48000 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 5046
 /- Annual wages tested against the applicable year’s monthly income limit, with an explicit claim. -/
 #guard (out { id := "u", adults := [{ wages := 50892 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 5566
+
+/- Law 2464-VI art. 4(6), Act 4536-IX II(2)(3): any employer paying >= 2026 minimum exempts own ESV. -/
+#guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }] }).employeeSocial = 0
+#guard (out { id := "u", adults := [{ wages := 0, selfEmployment := 271528 }] }).employeeSocial = 59736
+#guard (out { id := "u", adults := [{ wages := 120000, selfEmployment := 271528 }],
+  raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaNonPrimaryEmployment", Lean.Json.bool true)]])] }).employeeSocial = 0
+#guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }],
+  raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaEmployerPaidMinimum", Lean.Json.bool false)]])] }).employeeSocial = 59736
 
 end UaTax26
