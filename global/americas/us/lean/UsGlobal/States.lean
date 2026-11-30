@@ -9,6 +9,7 @@ import UsGlobal.WashingtonTaxes
 import UsGlobal.FloridaTaxes
 import UsGlobal.CaPit
 import UsGlobal.NyPit
+import UsGlobal.PaPit
 import UsGlobal.StatePitUsb2
 
 /-!
@@ -726,6 +727,7 @@ def statePit (g : CanonGlobal) : List Charge :=
     -- usb1 30 Nov 2026: the California resident tax is in UsGlobal/CaPit.lean (R&TC credits, deductions, filing status)
     CaPit.charges g caBase
   else if st == "NY" then NyPit.charges g x  -- usb1 30 Nov 2026: UsGlobal/NyPit.lean (Tax Law art. 22)
+  else if st == "PA" then PaPit.charges g  -- usb1 30 Nov 2026: UsGlobal/PaPit.lean (Tax Reform Code art. III)
   else if st == "GA" then
     if !(y == 2025 || y == 2026) || (gaFederalAgi? g).isNone then [] else
     let x := (gaFederalAgi? g).getD 0
@@ -2057,7 +2059,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev else statePit g ++ PaPit.nonresCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
