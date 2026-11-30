@@ -6,7 +6,7 @@ import UsGlobal.IncomePaymentFacts
 # New York State personal income tax, tax years 2025 and 2026
 
 Called from `UsGlobal.States.statePit` for household `usState` "NY". Base: the household's income as in
-`UsGlobal.States.gross` (federal adjusted gross income; the § 612 modifications are not modelled). Statute text: Tax Law
+`UsGlobal.States.gross` (federal adjusted gross income less the § 612 (c) subtractions for social security and pensions, `nySubtractions`). Statute text: Tax Law
 art. 22 as consolidated by the New York State Senate (record of 2026-10-30, in force 2026-01-01).
 
 Optional household keys (absent: resident, no credit):
@@ -21,6 +21,70 @@ namespace UsGlobal.NyPit
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def hr (g : CanonGlobal) : Json := g.household.raw
+
+def arrJ (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
+
+def setK (o : Json) (k : String) (v : Json) : Json := match o with
+  | .obj m => .obj (m.insert k v)
+  | _ => o
+
+/-- The input with every adult's `socialSecurity` set to zero (household line or a `household` wrapper). -/
+def zeroSs (j : Json) : Json :=
+  let f := fun (o : Json) => match o.getObjVal? "adults" with
+    | .ok (.arr a) => setK o "adults" (Json.arr (a.map fun ad =>
+        if (ad.getObjVal? "socialSecurity").toOption.isSome then setK ad "socialSecurity" (toJson (0 : Nat)) else ad))
+    | _ => o
+  match j.getObjVal? "household" with
+  | .ok hh => setK j "household" (f hh)
+  | _ => f j
+
+/-- Federal adjusted gross income of the input (the federal model, with routed capital income). -/
+def fedAgi? (g : CanonGlobal) (raw : Json) : Option Int :=
+  let a := routedAdd g
+  if g.year == 2026 then
+    match Compare26.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some (Compare26.Us.compute c).agi
+  else if g.year == 2025 then
+    match Compare.parseCanon raw with
+    | .error _ => none
+    | .ok c =>
+      let c := { c with
+        interest := c.interest + a.interest
+        dividends := c.dividends + a.dividends
+        capitalGains := c.capitalGains + a.capitalGains
+        rentalIncome := c.rentalIncome + a.rentalIncome }
+      some (Compare.Us.compute c).agi
+  else none
+
+/-- § 612 (c) subtractions modelled. Source: NYS DTF, Instructions for Form IT-201 (2025), lines 26, 27, 29
+(tax.ny.gov/pdf/current_forms/it/it201i.pdf, fetched 2026-11-30, sha256 eb05a8ea...de76); statute § 612 (c) (3) (i),
+(c) (3-a), (c) (3) (ii). Line 27: "Taxable amount of Social Security benefits" (the amount in federal AGI). Line 26:
+pensions of New York State and local governments and the federal government (adult key `nyGovPension`, at most the
+adult's pension). Line 29: "If Yes, and you were 59½ before January 1, 2025, enter the qualifying pension and annuity
+income included in your ... federal adjusted gross income, but not more than $20,000"; "you and your spouse can each
+subtract up to $20,000 of your own pension and annuity income. However, neither of you can claim any unused part of your
+spouse's exclusion." Qualifying: pensions and IRA distributions. The $20,000 is a fixed statutory amount (not indexed),
+read for 2026 from the 2025 instructions (2026 instructions not yet published). Age: an adult aged 61 or more at the end
+of the year (59½ before 1 January of the year); an adult of 60 who became 59½ during the year (partial amount) is not
+modelled and gets no exclusion. -/
+def nySubtractions (g : CanonGlobal) (agi : Int) : Int :=
+  let h := hr g
+  let fedNoSs : Int := (fedAgi? g (zeroSs g.raw)).getD agi
+  let taxSs : Int := min (pos (agi - fedNoSs)) (pos agi)
+  let filers := (arrJ (h.getObjValD "adults")).take (if g.household.married then 2 else 1)
+  let per := fun (a : Json) =>
+    let pen := pos (intField a "pension")
+    let gov := min (pos (intField a "nyGovPension")) pen
+    let qual := pen - gov + pos (intField a "iraDistributions")
+    gov + (if intField a "age" 40 ≥ 61 then min 20000 qual else 0)
+  taxSs + isum (filers.map per)
 
 /-- A statutory table: rows (over, tax at that point, rate in basis points on the excess). -/
 def tbl (rows : List (Int × Int × Int)) (ti : Int) : Int :=
@@ -110,7 +174,9 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
     else if status == "MFJ" then 16050 else if status == "HOH" then 11200 else 8000
   -- § 616 (a): $1,000 for each dependent (IRC § 151 (c))
   let exemp : Int := 1000 * hh.children.length
-  let ti := pos (agi - std - exemp)
+  -- § 612 (c): subtractions from federal AGI (see `nySubtractions`)
+  let nyAgi : Int := pos (agi - nySubtractions g agi)
+  let ti := pos (nyAgi - std - exemp)
   let regular := nyTax y status ti
   let tax := regular
   -- § 601 (e): nonresident
@@ -141,7 +207,7 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   let care : Int := if !resident || y ≥ 2026 || status == "MFS" then 0
     else divR .down (fedCare2025 agi (intField h "childCareExpenses") nQual lowEarn * nyCarePctBp agi) 10000
   [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care) (refundable := true) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 modifications and other § 606 credits (EITC, college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and other § 606 credits (EITC, college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
 whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):

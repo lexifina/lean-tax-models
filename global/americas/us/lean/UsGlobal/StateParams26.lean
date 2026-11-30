@@ -27,22 +27,30 @@ def pCT : StateParams :=
     exDependent := 0,
     exAge65 := 0,
     exBlind := 0,
+    exTaxpayerHoh := 19000,
     exCredit := false,
     phStartSingle := 30000,
     phStartMfj := 48000,
+    phStartHoh := 38000,
     phPer := 1000,
     phStep := 1000,
     ssRule := "agi_below",
     ssBelowSingle := 75000,
     ssBelowMfj := 100000,
+    penHas := true,
+    penCapped := false,
+    penMax := 0,
+    penAgeMin := 0,
+    penPerPerson := true,
+    penPctTable := [(75000, 10000, 10000), (77500, 8500, 10000), (80000, 7000, 10000), (82500, 5500, 10000), (85000, 4000, 10000), (87500, 2500, 10000), (90000, 1000, 10000), (95000, 500, 10000), (100000, 250, 10000), (105000, 0, 8500), (110000, 0, 7000), (115000, 0, 5500), (120000, 0, 4000), (125000, 0, 2500), (130000, 0, 1000), (140000, 0, 500), (150000, 0, 250), (1000000000000, 0, 0)],
     cgPct := 0,
     usOblig := true,
-    credits := [{ name := "Connecticut Earned Income Tax Credit (CT EITC)", kind := "pct_federal_eitc", refundable := true, pctBp := 4000 }],
+    credits := [{ name := "Connecticut Earned Income Tax Credit (CT EITC)", kind := "pct_federal_eitc", refundable := true, pctBp := 4000, plusIfChildren := 250 }],
     addTables := [[(50250, 0, 0, 0, 0), (52750, 0, 0, 0, 25), (55250, 0, 0, 0, 50), (56500, 0, 0, 0, 75), (57750, 25, 0, 0, 75), (60250, 25, 0, 0, 100), (61500, 25, 0, 0, 125), (62750, 50, 0, 0, 125), (65250, 50, 0, 0, 150), (66500, 50, 0, 0, 175), (67750, 75, 0, 0, 175), (70250, 75, 0, 0, 200), (71500, 75, 0, 0, 225), (72750, 100, 0, 0, 225), (76500, 100, 0, 0, 250), (78500, 125, 0, 0, 250), (81500, 125, 0, 40, 250), (82500, 150, 0, 40, 250), (86500, 150, 0, 80, 250), (90500, 175, 0, 120, 250), (91500, 175, 0, 160, 250), (94500, 200, 0, 160, 250), (96500, 200, 0, 200, 250), (98500, 225, 0, 200, 250), (100500, 225, 0, 240, 250), (101500, 225, 50, 240, 250), (102500, 250, 50, 240, 250), (105500, 250, 50, 280, 250), (106500, 250, 100, 280, 250), (110500, 250, 100, 320, 250), (114500, 250, 150, 360, 250), (115500, 250, 150, 400, 250), (120500, 250, 200, 400, 250), (125500, 250, 250, 400, 250), (130500, 250, 300, 400, 250), (135500, 250, 350, 400, 250), (140500, 250, 400, 400, 250), (145500, 250, 450, 400, 250), (1000000000000, 250, 500, 400, 250)], [(105000, 0, 0, 0, 0), (110000, 25, 0, 0, 25), (115000, 50, 0, 0, 50), (120000, 75, 0, 0, 75), (125000, 100, 0, 0, 100), (130000, 125, 0, 0, 125), (135000, 150, 0, 0, 150), (140000, 175, 0, 0, 175), (145000, 200, 0, 0, 200), (150000, 225, 0, 0, 225), (168000, 250, 0, 0, 250), (176000, 250, 0, 40, 250), (184000, 250, 0, 80, 250), (192000, 250, 0, 120, 250), (200000, 250, 0, 160, 250), (205000, 340, 0, 200, 340), (208000, 430, 0, 200, 430), (210000, 430, 0, 240, 430), (215000, 520, 50, 240, 520), (216000, 610, 50, 240, 610), (220000, 610, 50, 280, 610), (224000, 700, 100, 280, 700), (225000, 700, 100, 320, 700), (230000, 790, 100, 320, 790), (232000, 880, 150, 320, 880), (235000, 880, 150, 360, 880), (240000, 970, 150, 360, 970), (245000, 1060, 200, 400, 1060), (250000, 1150, 200, 400, 1150), (255000, 1240, 250, 400, 1240), (260000, 1330, 250, 400, 1330), (265000, 1420, 300, 400, 1420), (270000, 1510, 300, 400, 1510), (275000, 1600, 350, 400, 1600), (280000, 1690, 350, 400, 1690), (285000, 1780, 400, 400, 1780), (290000, 1870, 400, 400, 1870), (295000, 1960, 450, 400, 1960), (300000, 2050, 450, 400, 2050), (305000, 2140, 500, 400, 2140), (310000, 2230, 500, 400, 2230), (315000, 2320, 500, 400, 2320), (320000, 2410, 500, 400, 2410), (325000, 2500, 500, 540, 2500), (328000, 2590, 500, 540, 2590), (330000, 2590, 500, 680, 2590), (335000, 2680, 500, 680, 2680), (336000, 2770, 500, 680, 2770), (340000, 2770, 500, 820, 2770), (344000, 2860, 500, 820, 2860), (345000, 2860, 500, 960, 2860), (352000, 2950, 500, 960, 2950), (360000, 2950, 500, 1100, 2950), (368000, 2950, 500, 1240, 2950), (376000, 2950, 500, 1380, 2950), (384000, 2950, 500, 1520, 2950), (392000, 2950, 500, 1660, 2950), (400000, 2950, 500, 1800, 2950), (408000, 2950, 680, 1940, 2950), (410000, 2950, 680, 2080, 2950), (416000, 2950, 860, 2080, 2950), (420000, 2950, 860, 2220, 2950), (424000, 2950, 1040, 2220, 2950), (430000, 2950, 1040, 2360, 2950), (432000, 2950, 1220, 2360, 2950), (440000, 2950, 1220, 2500, 2950), (448000, 2950, 1400, 2640, 2950), (450000, 2950, 1400, 2780, 2950), (456000, 2950, 1580, 2780, 2950), (460000, 2950, 1580, 2920, 2950), (464000, 2950, 1760, 2920, 2950), (470000, 2950, 1760, 3060, 2950), (472000, 2950, 1940, 3060, 2950), (480000, 2950, 1940, 3200, 2950), (488000, 2950, 2120, 3340, 2950), (490000, 2950, 2120, 3480, 2950), (496000, 2950, 2300, 3480, 2950), (500000, 2950, 2300, 3620, 2950), (504000, 3000, 2480, 3620, 3000), (505000, 3000, 2480, 3760, 3000), (510000, 3050, 2480, 3760, 3050), (512000, 3100, 2660, 3760, 3100), (515000, 3100, 2660, 3900, 3100), (520000, 3150, 2660, 3900, 3150), (525000, 3200, 2840, 4040, 3200), (528000, 3250, 2840, 4040, 3250), (530000, 3250, 2840, 4180, 3250), (535000, 3300, 3020, 4180, 3300), (536000, 3350, 3020, 4180, 3350), (540000, 3350, 3020, 4320, 3350), (544000, 3400, 3200, 4320, 3400), (550000, 3400, 3200, 4460, 3400), (552000, 3400, 3380, 4460, 3400), (560000, 3400, 3380, 4600, 3400), (570000, 3400, 3560, 4600, 3400), (580000, 3400, 3740, 4600, 3400), (590000, 3400, 3920, 4600, 3400), (600000, 3400, 4100, 4600, 3400), (610000, 3400, 4280, 4600, 3400), (620000, 3400, 4460, 4600, 3400), (630000, 3400, 4640, 4600, 3400), (640000, 3400, 4820, 4600, 3400), (650000, 3400, 5000, 4600, 3400), (660000, 3400, 5180, 4600, 3400), (670000, 3400, 5360, 4600, 3400), (680000, 3400, 5540, 4600, 3400), (690000, 3400, 5720, 4600, 3400), (800000, 3400, 5900, 4600, 3400), (808000, 3400, 5900, 4680, 3400), (816000, 3400, 5900, 4760, 3400), (824000, 3400, 5900, 4840, 3400), (832000, 3400, 5900, 4920, 3400), (840000, 3400, 5900, 5000, 3400), (848000, 3400, 5900, 5080, 3400), (856000, 3400, 5900, 5160, 3400), (864000, 3400, 5900, 5240, 3400), (1000000, 3400, 5900, 5320, 3400), (1010000, 3400, 6000, 5320, 3400), (1020000, 3400, 6100, 5320, 3400), (1030000, 3400, 6200, 5320, 3400), (1040000, 3400, 6300, 5320, 3400), (1050000, 3400, 6400, 5320, 3400), (1060000, 3400, 6500, 5320, 3400), (1070000, 3400, 6600, 5320, 3400), (1080000, 3400, 6700, 5320, 3400), (1000000000000, 3400, 6800, 5320, 3400)]],
     pctTaxTable := [(12000, 0, 0, 0, 0), (15000, 0, 0, 0, 7500), (15500, 7500, 0, 0, 7000), (16000, 7500, 0, 0, 6500), (16500, 7500, 0, 0, 6000), (17000, 7500, 0, 0, 5500), (17500, 7500, 0, 0, 5000), (18000, 7500, 0, 0, 4500), (18500, 7500, 0, 0, 4000), (18800, 7500, 0, 0, 3500), (19000, 7000, 0, 0, 3500), (19300, 7000, 0, 7500, 3500), (19800, 6500, 0, 7500, 3500), (20000, 6000, 0, 7500, 3500), (20300, 6000, 0, 7500, 3000), (20500, 5500, 0, 7500, 3000), (20800, 5500, 0, 7500, 2500), (21000, 5000, 0, 7500, 2500), (21300, 5000, 0, 7500, 2000), (21500, 4500, 0, 7500, 2000), (21800, 4500, 0, 7500, 1500), (22300, 4000, 0, 7500, 1500), (24000, 3500, 0, 7500, 1500), (24500, 3500, 7500, 7000, 1500), (25000, 3500, 7500, 6500, 1500), (25500, 3000, 7500, 6000, 1400), (26000, 2500, 7500, 5500, 1300), (26500, 2000, 7500, 5000, 1200), (27000, 1500, 7500, 4500, 1100), (27500, 1500, 7500, 4000, 1000), (30000, 1500, 7500, 3500, 1000), (30500, 1500, 7000, 3500, 1000), (31000, 1500, 6500, 3500, 1000), (31300, 1500, 6000, 3500, 1000), (31500, 1400, 6000, 3500, 1000), (31800, 1400, 5500, 3500, 1000), (32000, 1300, 5500, 3500, 1000), (32300, 1300, 5000, 3500, 1000), (32500, 1200, 5000, 3500, 1000), (32800, 1200, 4500, 3500, 1000), (33000, 1100, 4500, 3500, 1000), (33300, 1100, 4000, 3500, 1000), (33500, 1000, 4000, 3500, 1000), (34000, 1000, 3500, 3500, 1000), (34500, 1000, 3500, 3000, 1000), (35000, 1000, 3500, 2500, 1000), (35500, 1000, 3500, 2000, 1000), (40000, 1000, 3500, 1500, 1000), (40500, 1000, 3000, 1500, 1000), (41000, 1000, 2500, 1500, 1000), (41500, 1000, 2000, 1500, 1000), (44000, 1000, 1500, 1500, 1000), (44500, 1000, 1500, 1400, 1000), (45000, 1000, 1500, 1300, 1000), (45500, 1000, 1500, 1200, 1000), (46000, 1000, 1500, 1100, 1000), (48000, 1000, 1500, 1000, 1000), (48500, 1000, 1500, 1000, 900), (49000, 1000, 1500, 1000, 800), (49500, 1000, 1500, 1000, 700), (50000, 1000, 1500, 1000, 600), (50500, 1000, 1400, 1000, 500), (51000, 1000, 1300, 1000, 400), (51500, 1000, 1200, 1000, 300), (52000, 1000, 1100, 1000, 200), (52500, 1000, 1000, 1000, 100), (60000, 1000, 1000, 1000, 0), (60500, 900, 1000, 1000, 0), (61000, 800, 1000, 1000, 0), (61500, 700, 1000, 1000, 0), (62000, 600, 1000, 1000, 0), (62500, 500, 1000, 1000, 0), (63000, 400, 1000, 1000, 0), (63500, 300, 1000, 1000, 0), (64000, 200, 1000, 1000, 0), (64500, 100, 1000, 1000, 0), (74000, 0, 1000, 1000, 0), (74500, 0, 1000, 900, 0), (75000, 0, 1000, 800, 0), (75500, 0, 1000, 700, 0), (76000, 0, 1000, 600, 0), (76500, 0, 1000, 500, 0), (77000, 0, 1000, 400, 0), (77500, 0, 1000, 300, 0), (78000, 0, 1000, 200, 0), (78500, 0, 1000, 100, 0), (96000, 0, 1000, 0, 0), (96500, 0, 900, 0, 0), (97000, 0, 800, 0, 0), (97500, 0, 700, 0, 0), (98000, 0, 600, 0, 0), (98500, 0, 500, 0, 0), (99000, 0, 400, 0, 0), (99500, 0, 300, 0, 0), (100000, 0, 200, 0, 0), (100500, 0, 100, 0, 0), (1000000000000, 0, 0, 0, 0)],
     marriage := "joint",
-    cites := "Conn. Gen. Stat. §§ 12-700(a)(10), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e; Conn. Gen. Stat. §§ 12-700(a)(10), 12-701(a)(20)(B), 12-702, 12-703, 12-704e",
-    notModelled := ["Table A HOH ($19,000 phasing out $1,000/$1,000 over $38,000) and MFS ($12,000 phasing out $1,000/$1,000 over $24,000) personal exemptions — engine lacks status-specific exemption amount and phaseout start for HOH/MFS (Conn. Gen. Stat. § 12-702(a)(1), (b); 2026 Form CT-1040ES Table A)", "Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold — engine social_security.agi_below supports only single/mfj all-or-nothing threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x)(III)-(IV))", "Pension, annuity, and non-Roth IRA subtraction (100% in 2026+ for Fed AGI < $75,000 Single/HOH/MFS or < $100,000 MFJ, stepping down 85/70/55/40/25/10/5/2.5/0% to $100,000/$150,000) — engine pension exclusion lacks AGI threshold/stepped phase-out schedule (Conn. Gen. Stat. § 12-701(a)(20)(B)(xxi), (xxii), (xxviii), (xxix); 2026 Form CT-1040ES)", "CT EITC additional $250 credit for eligible taxpayers with at least one federal qualifying child — engine pct_federal_eitc lacks conditional flat child add-on (Conn. Gen. Stat. § 12-704e(b); Form CT-1040 Instructions)", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)"] }
+    cites := "Conn. Gen. Stat. §§ 12-700(a)(10), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e; Conn. Gen. Stat. §§ 12-700(a)(10), 12-701(a)(20)(B), 12-702, 12-703, 12-704e; Conn. Gen. Stat. §§12-701(a)(20)(B)(xxi)-(xxii), 12-702(b), 12-704e(b)",
+    notModelled := ["Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold — engine social_security.agi_below supports only single/mfj all-or-nothing threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x)(III)-(IV))", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)", "Table A MFS personal exemption ($12,000 phasing out over $24,000; Conn. Gen. Stat. § 12-702(a)) - engine files no MFS returns", "IRA distribution subtraction (Conn. Gen. Stat. §12-701(a)(20)(B)(xxviii)-(xxix)) beyond the pension and annuity schedule of (xxi)-(xxii)"] }
 
 def pHI : StateParams :=
   { state := "HI",
@@ -96,6 +104,7 @@ def pIA : StateParams :=
     exDependent := 40,
     exAge65 := 20,
     exBlind := 20,
+    exTaxpayerHoh := 80,
     exCredit := true,
     ssRule := "full",
     penHas := true,
@@ -109,7 +118,7 @@ def pIA : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance",
+    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2)",
     notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Child and Dependent Care Credit sliding scale (Iowa Code 422.12C(1)): refundable 75%/65%/55%/50%/40%/30% of federal CDCC for net income < $90,000, or Early Childhood Development Credit (Iowa Code 422.12C(2))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
 
 def pID : StateParams :=
@@ -163,6 +172,7 @@ def pKS : StateParams :=
     exDependent := 2320,
     exAge65 := 0,
     exBlind := 0,
+    exTaxpayerHoh := 11480,
     exCredit := false,
     ssRule := "federal",
     cgPct := 0,
@@ -171,7 +181,7 @@ def pKS : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205",
+    cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205; K.S.A. 79-32,121(a)(2), (b)(1)",
     notModelled := ["Additional $2,320 Kansas exemption for head of household filers (K.S.A. 79-32,121(b)(1)) — engine has no HOH-specific exemption field", "Additional $2,320 exemption for unborn child / stillbirth (K.S.A. 79-32,121(a)(4)) and for 100% permanently disabled veterans (K.S.A. 79-32,121(b)(2))", "Kansas subtractions from federal AGI under K.S.A. 79-32,117(c) (including Social Security benefits, public/military retirement income, and U.S. obligation interest) omitted because K.S.A. 79-32,117 text was truncated before subsection (c)", "Potential conditional revenue-triggered rate modification under K.S.A. 2026 Supp. 79-32,110c not verified from KS DOR 2026 rate notice", "Kansas child and dependent care credit (K.S.A. 79-32,111c) and food sales / other credits not read"] }
 
 def pKY : StateParams :=
@@ -236,6 +246,43 @@ def pMN : StateParams :=
     marriage := "joint",
     cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132",
     notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)"] }
+
+def pMS : StateParams :=
+  { state := "MS",
+    stateName := "Mississippi",
+    start := "gross_income",
+    addMuni := true,
+    brSingle := [(10000, 0), (1000000000000, 400)],
+    brMfj := [(10000, 0), (1000000000000, 400)],
+    brHoh := [(10000, 0), (1000000000000, 400)],
+    brMfs := [(10000, 0), (1000000000000, 400)],
+    stdRule := "amounts",
+    stdSingle := 2300,
+    stdMfj := 4600,
+    stdHoh := 3400,
+    stdMfs := 2300,
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    exTaxpayer := 6000,
+    exSpouse := 6000,
+    exDependent := 1500,
+    exAge65 := 1500,
+    exBlind := 1500,
+    exCredit := false,
+    ssRule := "full",
+    penHas := true,
+    penCapped := false,
+    penMax := 0,
+    penAgeMin := 0,
+    penPerPerson := true,
+    cgPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "separate_combined",
+    cites := "Miss. Code Ann. § 27-7-5; § 27-7-17; § 27-7-21; Miss. Code Ann. § 27-7-15; § 27-7-17; § 27-7-21; Miss. Code Ann. § 27-7-5(1)(c)",
+    notModelled := ["Head of Family filing status exemption is $8,000 plus $1,500 per dependent (total $9,500 with one child), $2,000 higher than single taxpayer exemption ($6,000); schema/engine lacks an HOH-specific personal exemption field (Miss. Code Ann. § 27-7-21(b))", "Married Filing Combined return (Form 80-105) allows spouses to divide the $4,600 standard deduction and $12,000+ exemptions freely between spouses while each spouse gets the $10,000 0% bracket; engine separate_combined splits deductions/exemptions 50/50 and wastes unused non-earner allowance when one spouse has $0 income (Miss. Code Ann. § 27-7-17(3), § 27-7-21(a))", "Early or excess retirement plan distributions taxable under IRC Form 5329 do not qualify for the retirement income exclusion (Miss. Code Ann. § 27-7-15(4)(w); Form 80-105 Line 46)", "Capital gains exclusion on qualifying Mississippi-domiciled business interests/financial institutions under Miss. Code Ann. § 27-7-9(f)(10) and non-standard business/adoption/historic credits (Form 80-401)"] }
 
 def pMT : StateParams :=
   { state := "MT",
@@ -446,6 +493,13 @@ def pSC : StateParams :=
     stdMfj := 30000,
     stdHoh := 22500,
     stdMfs := 15000,
+    stdPhStartSingle := 40000,
+    stdPhStartMfj := 80000,
+    stdPhStartHoh := 60000,
+    stdPhRangeSingle := 55000,
+    stdPhRangeMfj := 110000,
+    stdPhRangeHoh := 82500,
+    stdPhRound := 10,
     itemizedAllowed := false,
     itemizedFederal := false,
     exTaxpayer := 0,
@@ -457,12 +511,12 @@ def pSC : StateParams :=
     ssRule := "full",
     cgPct := 4400,
     usOblig := true,
-    credits := [],
+    credits := [{ name := "South Carolina earned income tax credit", kind := "pct_federal_eitc", refundable := false, pctBp := 12500, cap := 200 }, { name := "Two wage earner credit", kind := "pct_lower_earner", refundable := false, pctBp := 70, amount := 50000 }],
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "S.C. Code §§12-6-50(21), 12-6-510(C), 12-6-1140(15), 12-6-3632; S.C. Code §§12-6-510(C), 12-6-50(21), 12-6-1140(15), 12-6-3632; S.C. Code §§12-6-510(C), 12-6-1140(15); S.C. Code §§12-6-50, 12-6-510, 12-6-1120, 12-6-1140, 12-6-1150, 12-6-1160, 12-6-1170, 12-6-1171, 12-6-3330, 12-6-3380, 12-6-3632",
-    notModelled := ["SCIAD federal-AGI phaseout (S.C. Code §12-6-1140(15)(b)-(c), 2026 Act No. 110 §3): single/MFS $15,000 reduced by (fed_AGI - 40,000)/55,000 ($0 at $95,000+); HOH $22,500 reduced by (fed_AGI - 60,000)/82,500 ($0 at $142,500+); MFJ/QSS $30,000 reduced by (fed_AGI - 80,000)/110,000 ($0 at $190,000+); reduction rounded down to nearest $10; schema std_deduction has no phaseout", "South Carolina dependent exemption (S.C. Code §12-6-1140(13), base $4,110 indexed annually each Dec 15 via Chained CPI-U rounded to $10) omitted because the 2026 SCDOR published indexed dollar amount was not available (WH-1603F link)", "Additional deduction for dependents under age 6 equal to the §12-6-1140(13) dependent exemption (S.C. Code §12-6-1160): schema has no dependent-age-conditional exemption and 2026 indexed amount not fetched", "Qualified retirement income deduction under age 65 up to $3,000 per original owner (S.C. Code §12-6-1170(A)(1)); for taxpayers age 65+, the $10,000 retirement deduction reduces the $15,000 per-person age-65+ deduction (§12-6-1170(B)) dollar-for-dollar, so net §12-6-1170 benefit at 65+ is modelled via exemptions.age65=15000", "100% military retirement income deduction (S.C. Code §12-6-1171; reduces §12-6-1170 deduction)", "SC Earned Income Tax Credit (S.C. Code §12-6-3632 as amended by 2026 Act No. 110 §7): nonrefundable 125% of federal EITC capped at $200 (omitted from credits because schema pct_federal_eitc lacks a dollar cap)", "Two Wage Earner Credit (S.C. Code §12-6-3330): MFJ nonrefundable credit of 0.7% of lesser of $50,000 or lower-earning spouse's SC qualified earned income (max $350)", "Child and Dependent Care Credit (S.C. Code §12-6-3380): nonrefundable 7% of qualifying IRC §21 expenses directly attributable to SC gross income"] }
+    cites := "S.C. Code §§12-6-50(21), 12-6-510(C), 12-6-1140(15), 12-6-3632; S.C. Code §§12-6-510(C), 12-6-50(21), 12-6-1140(15), 12-6-3632; S.C. Code §§12-6-510(C), 12-6-1140(15); S.C. Code §§12-6-50, 12-6-510, 12-6-1120, 12-6-1140, 12-6-1150, 12-6-1160, 12-6-1170, 12-6-1171, 12-6-3330, 12-6-3380, 12-6-3632; S.C. Code §12-6-3330",
+    notModelled := ["South Carolina dependent exemption (S.C. Code §12-6-1140(13), base $4,110 indexed annually each Dec 15 via Chained CPI-U rounded to $10) omitted because the 2026 SCDOR published indexed dollar amount was not available (WH-1603F link)", "Additional deduction for dependents under age 6 equal to the §12-6-1140(13) dependent exemption (S.C. Code §12-6-1160): schema has no dependent-age-conditional exemption and 2026 indexed amount not fetched", "Qualified retirement income deduction under age 65 up to $3,000 per original owner (S.C. Code §12-6-1170(A)(1)); for taxpayers age 65+, the $10,000 retirement deduction reduces the $15,000 per-person age-65+ deduction (§12-6-1170(B)) dollar-for-dollar, so net §12-6-1170 benefit at 65+ is modelled via exemptions.age65=15000", "100% military retirement income deduction (S.C. Code §12-6-1171; reduces §12-6-1170 deduction)", "Child and Dependent Care Credit (S.C. Code §12-6-3380): nonrefundable 7% of qualifying IRC §21 expenses directly attributable to SC gross income", "Two wage earner credit: the IRC §62(a)(1),(2),(6),(7),(12) adjustments to qualified earned income (S.C. Code §12-6-3330(C)(1)(b)) and the §911/§931 bar (D)"] }
 
 def pUT : StateParams :=
   { state := "UT",
@@ -556,7 +610,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
