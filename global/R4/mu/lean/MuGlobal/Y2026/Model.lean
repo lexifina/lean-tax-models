@@ -60,11 +60,32 @@ def familyYear (n : String) : FamilyYear :=
 def bottleNote26 (g : CanonGlobal) : List String :=
   if g.consumption.any (fun c => c.good == .nonAlcoholic) then ["Excise Act s. 3AA and First Schedule 3923.30.10 (FA 2026): Rs 2 per plastic bottle containing goods from 1.10.2026 not computed (the container is not an input)"] else []
 
+/-- Social Contribution and Social Benefits Act 2021 s. 3 (1) (every participant pays monthly), s. 2
+("participant" includes "(viii) a self-employed"), s. 4 (1) (d): net income of a month "not exceeding the amount specified
+in Part IV of the First Schedule" (10,000 rupees): "an amount of 150 rupees"; (e): above it up to Part II (50,000):
+"1.5 per cent of 90 per cent of that net income" or 150 rupees, whichever is higher; (f): above 50,000: "3 per cent of
+90 per cent of that net income"; (g): an employee who is also self-employed pays both; s. 4 (3) (b): the month's net
+income. Finance Act 2026 s. 18 changes none of these. An adult's positive annual `selfEmployment` is taken as even over
+twelve months (2300). -/
+def csgSelfMonthly (m : Int) : Int :=
+  if m ≤ 10000 then 150 else if m ≤ 50000 then max 150 (divR .down (135 * m) BP) else divR .down (270 * m) BP
+
+#guard csgSelfMonthly 1000 = 150 && csgSelfMonthly 10000 = 150 && csgSelfMonthly 20000 = 270 && csgSelfMonthly 100000 = 2700
+
+def csgSelf26 : Family :=
+  { name := "2300 Social contribution of the self-employed (SCSBA 2021 s. 4 (1) (d)-(f))", covers := [.sscSelf],
+    run := fun _ g _ => if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0).map fun (a, i) =>
+        flatCharge .sscSelf "Contribution Sociale Généralisée (self-employed)" (12 * csgSelfMonthly (divR .down a.selfEmployment 12))
+          (event := s!"adult {i + 1}") (base := a.selfEmployment)
+          (statute := "SCSBA 2021 ss. 2, 3 (1), 4 (1) (d)-(g), (3) (b), First Schedule Parts II (50,000) and IV (10,000): 150 rupees a month to 10,000; 1.5 % of 90 % (at least 150) to 50,000; 3 % of 90 % above; monthly net income = annual selfEmployment / 12") }
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (MuGlobal.Y2026.k26.computeWith args c).toJson) MuGlobal.Y2026.evidence,
     families := familyYear,
+    extra := [csgSelf26],
     absent := [],
     notes := ["Mauritius 2026: kernel 2.10.0 dated model; family statuses in MuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,

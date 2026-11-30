@@ -1059,7 +1059,7 @@
 "currency": "LKR",
 "exe": "global/asiapac/lk/lean/.lake/build/bin/lkglobal",
 "fx": 298.0,
-"mtime": 1796075309,
+"mtime": 1796081090,
 "years": [
 2025,
 2026
@@ -1252,7 +1252,7 @@
 "currency": "MUR",
 "exe": "global/R4/mu/lean/.lake/build/bin/muglobal",
 "fx": 45.5,
-"mtime": 1796039842,
+"mtime": 1796081031,
 "years": [
 2025,
 2026
