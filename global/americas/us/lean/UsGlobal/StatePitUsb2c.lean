@@ -450,4 +450,261 @@ def miNotes (g : CanonGlobal) : List String :=
   (if g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately") then
     ["1100 incomplete: Michigan separate returns are not modelled: the federal model files married couples jointly"] else [])
 
+/-! ## Virginia (Code of Virginia Title 58.1, Chapter 3, Article 2), tax years 2025 and 2026
+
+Text: law.lis.virginia.gov section pages (58.1-320, -321, -322.02, -322.03, -324,
+-339.8, read 28 Nov 2026). Poverty guidelines: HHS notices, Federal Register 2025-01377 and 2026-00755. Household keys
+(optional; parts of federal AGI unless said otherwise): `usTreasuryInterest`, `usBondInterest` (58.1-322.02 1);
+adults[] `disabilityIncome` (part of wages or pension, 4); adults[] `vaNationalGuardPay` (part of wages, 8);
+adults[] `militaryBasicPay` (part of wages, 15); household `unemployment` (the federal model's key, 17); adults[]
+`militaryPension` / `militaryRetirement` / `vaMilitaryBenefits` (part of pension, 18); `itemizedDeductions` with
+`federalItemized` (else the federal model's own choice), `stateIncomeTaxDeducted` (else `stateIncomeTaxPaid`),
+`charitableMiles` (58.1-322.03 1 a); `claimedAsDependent` / `canBeClaimed` (1 b); adults[] `blind`, `birthYear` (2 b,
+5); `childCareExpenses` (3); `fosterChildren` (4); `va529Contribution`, `va529Accounts` (default 1) (7). -/
+
+/-- 58.1-320: 2 % to $3,000, 3 % to $5,000, 5 % to $17,000, 5.75 % above, in 1/10000 dollar. -/
+def vaTaxNum (b : Int) : Int :=
+  let b := pos b
+  200 * min b 3000 + 300 * min (pos (b - 3000)) 2000 + 500 * min (pos (b - 5000)) 12000 + 575 * pos (b - 17000)
+
+def vaTax (b : Int) : Int := divR .halfUp (vaTaxNum b) BP
+
+/-- 58.1-322.03 1 b (v): $8,750 single, $17,500 married, 2025 and 2026. -/
+def vaStandard (married : Bool) : Int := if married then 17500 else 8750
+
+/-- HHS poverty guidelines, 48 states and D.C.: 2025 $15,650 + $5,500 a person; 2026 $15,960 + $5,680. -/
+def vaPoverty (y : Nat) (n : Int) : Int := if y == 2026 then 15960 + 5680 * (n - 1) else 15650 + 5500 * (n - 1)
+
+structure VaR where
+  agi : Int
+  vagi : Int
+  taxable : Int
+  tax : Int
+  credit : Int
+  refundable : Int
+  how : String
+  deriving Inhabited
+
+def vaCompute (g : CanonGlobal) : Option VaR := do
+  let h := hr g
+  let y := g.year
+  guard (y == 2025 || y == 2026)
+  let f ← fed? g g.raw
+  let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
+  let agi := f.agi
+  let married := g.household.married
+  let adults := g.household.adults
+  let nFilers : Nat := if married then min 2 adults.length else min 1 adults.length
+  let idx := List.range nFilers
+  let adultAt := fun (i : Nat) => (adults.drop i).head?
+  let ageOf := fun (i : Nat) => ((adultAt i).map (fun a => (a.age : Int))).getD 0
+  let ajs := arr (h.getObjValD "adults")
+  let aj := fun (i : Nat) => (ajs.drop i).head?.getD Json.null
+  let birthOf := fun (i : Nat) => if hasKey (aj i) "birthYear" then intField (aj i) "birthYear" else (Int.ofNat y) - ageOf i
+  let earnedOf := fun (i : Nat) => ((adultAt i).map (fun a => pos (a.wages + a.selfEmployment))).getD 0
+  let wagesOf := fun (i : Nat) => ((adultAt i).map (fun a => pos a.wages)).getD 0
+  let pensionOf := fun (i : Nat) => ((adultAt i).map (fun a => pos a.pension)).getD 0
+    + (if i == 0 then pos (intField h "retirementIncome") else 0)
+  -- 58.1-322.02 subtractions
+  let ss := pos (agi - fNoSs.agi)                                                        -- 3
+  let usOblig := min (pos (intField h "usTreasuryInterest") + pos (intField h "usBondInterest"))
+    (pos (g.household.interest + (routedAdd g).interest))                                  -- 1
+  let aged := fun (i : Nat) => ageOf i ≥ 65
+  let disab := fun (i : Nat) => if aged i then 0 else min 20000 (min (pos (intField (aj i) "disabilityIncome")) (wagesOf i + pensionOf i))  -- 4
+  let ng := fun (i : Nat) => min 5500 (min (pos (intField (aj i) "vaNationalGuardPay")) (wagesOf i))   -- 8
+  let basic := fun (i : Nat) =>
+    let b := min (pos (intField (aj i) "militaryBasicPay")) (wagesOf i)
+    if b == 0 then 0 else min b (pos (15000 - pos (b - 15000)))                            -- 15
+  let unemp := min (pos (intField h "unemployment")) (pos agi)                             -- 17
+  let milBen := fun (i : Nat) => min 40000 (min (adultKey h i "militaryPension" + adultKey h i "militaryRetirement" + adultKey h i "vaMilitaryBenefits") (pensionOf i))  -- 18 c
+  let ownSub := fun (i : Nat) => disab i + ng i + basic i + milBen i
+  let dItems := isum (idx.map (fun i => ng i + basic i))
+  let vagi := agi - ss - usOblig - unemp - isum (idx.map ownSub)
+  -- 58.1-322.03 deductions
+  let dependentFiler := boolField h "claimedAsDependent" || boolField h "canBeClaimed"
+  let fedItemizes := if hasKey h "itemizedDeductions" then boolField h "federalItemized" || intField h "itemizedDeductions" > f.std
+    else f.itemized > f.std
+  let itemAmt := if hasKey h "itemizedDeductions" then pos (intField h "itemizedDeductions") else f.itemized
+  let incomeTaxes := if hasKey h "stateIncomeTaxDeducted" then pos (intField h "stateIncomeTaxDeducted") else pos (intField h "stateIncomeTaxPaid")
+  let mileage := divR .down (pos (intField h "charitableMiles") * 4) 100                  -- 1 a: to 18 cents a mile with the IRC 170 (i) 14 cents
+  let earnedAll := isum (idx.map earnedOf)
+  let std := if dependentFiler then min (vaStandard married) earnedAll else vaStandard married
+  let ded1 := if fedItemizes then pos (itemAmt - min incomeTaxes itemAmt + mileage) else std   -- 1 a / 1 b
+  let nKids : Int := g.household.children.length
+  let nBlind : Int := (idx.filter (fun i => boolField (aj i) "blind" || (i == 0 && boolField h "blind"))).length
+  let nAged : Int := (idx.filter aged).length
+  let agedBlind := 800 * (nAged + nBlind)                                                 -- 2 b
+  let kids13 : Int := (g.household.children.filter (fun c => c.age < 13)).length
+  let lowEarned := if married then min (earnedOf 0) (earnedOf 1) else earnedOf 0
+  let care := min (min (hhAdultSum h "childCareExpenses") (if kids13 ≥ 2 then 6000 else if kids13 == 1 then 3000 else 0)) lowEarned  -- 3
+  let foster := 1000 * min (pos (intField h "fosterChildren")) nKids                       -- 4
+  -- 5: $12,000 a person 65 or more, less $1 a $1 of federal AGI without social security over $50,000 / $75,000; in
+  -- full for a person born on or before 1 January 1939
+  let afagi := agi - ss
+  let n1939 : Int := (idx.filter (fun i => aged i && birthOf i ≤ 1938)).length
+  let ageDed := 12000 * n1939 + pos (12000 * (nAged - n1939) - pos (afagi - (if married then 75000 else 50000)))
+  let c529 := let c := pos (intField h "va529Contribution")
+    if idx.any (fun i => ageOf i ≥ 70) then c else min c (4000 * max 1 (intField h "va529Accounts" 1))  -- 7
+  let pool := ded1 + 930 * nKids + care + foster + c529   -- 2 a: $930 an exemption (filers below)
+  -- 58.1-321 A: no tax under $11,950 (single) / $23,900 (married) of Virginia AGI plus the 58.1-322.03 5 amount
+  let exempt := vagi + ageDed < (if married then 23900 else 11950)
+  let jointTaxable := fun (withD : Bool) =>
+    pos (vagi + (if withD then 0 else dItems) - pool - 930 * (nFilers : Int) - (if withD then agedBlind + ageDed else 0))
+  -- 58.1-324 B 2: spouses filing jointly federally may have separate taxes on their separate Virginia taxable incomes:
+  -- own income and own exemptions (taxpayer, aged, blind, age deduction) to each, investment and other income in
+  -- halves, the shared deductions as they agree (here: the split that gives the least tax)
+  let sepTax :=
+    if !(married && nFilers == 2) then none else
+    let own := fun (i : Nat) => earnedOf i + pensionOf i - ownSub i
+    let rest := vagi - own 0 - own 1
+    let exOwn := fun (i : Nat) => 930 + 800 * ((if aged i then 1 else 0) + (if boolField (aj i) "blind" then 1 else 0))
+      + (if nAged > 0 && aged i then ageDed / nAged else 0)
+    let t1 := own 0 + (rest - rest / 2) - exOwn 0
+    let t2 := own 1 + rest / 2 - exOwn 1
+    let hi := max t1 t2
+    let lo := min t1 t2
+    let first := min pool (hi - lo)
+    let left := pool - first
+    let a := hi - first - (left - left / 2)
+    let b := lo - left / 2
+    some (vaTax a + vaTax b)
+  -- 58.1-339.8: one of (B) 1 $300 a person at or under the poverty guideline (nonrefundable), (B) 2 / (B) 3 b 20 %
+  -- of the federal EIC (2025-2026 refundable); none with a 58.1-322.02 8 or 15 subtraction, a 2 b exemption or a 5
+  -- deduction (D), which the household may forgo
+  let nPersons : Int := (nFilers : Int) + nKids
+  let eitc20 := divR .down (f.eitc * 20) 100
+  let creditFor := fun (tax vagiX : Int) =>
+    let low := if !dependentFiler && vagiX ≤ vaPoverty y nPersons then min tax (300 * nPersons) else 0
+    if eitc20 ≥ low then (eitc20, true) else (low, false)
+  let taxWith := if exempt then 0 else vaTax (jointTaxable true)
+  let dClaimed := dItems > 0 || agedBlind > 0 || ageDed > 0
+  let vagiNoD := vagi + dItems
+  let taxNoD := if vagiNoD < (if married then 23900 else 11950) then 0 else vaTax (jointTaxable false)
+  let (crWith, refWith) := if dClaimed then ((0 : Int), false) else creditFor taxWith vagi
+  let (crNoD, refNoD) := creditFor taxNoD vagiNoD
+  let netWith := taxWith - crWith
+  let netNoD := taxNoD - crNoD
+  let sep := if exempt then none else sepTax
+  let useSep := match sep with | some s => decide (s < min netWith netNoD) | none => false
+  if useSep then
+    pure { agi, vagi, taxable := jointTaxable true, tax := sep.getD 0, credit := 0, refundable := 0, how := "58.1-324 B 2 separate taxes" }
+  else if dClaimed && netNoD < netWith then
+    pure { agi, vagi := vagiNoD, taxable := jointTaxable false, tax := taxNoD, credit := crNoD,
+           refundable := if refNoD then crNoD else 0, how := "339.8 credit, 322.02 8, 15 and 322.03 2 b, 5 forgone" }
+  else
+    pure { agi, vagi, taxable := if exempt then 0 else jointTaxable true, tax := taxWith, credit := crWith,
+           refundable := if refWith then crWith else 0, how := if exempt then "58.1-321 A: no tax" else "joint" }
+
+def vaCharges (g : CanonGlobal) : List Charge :=
+  match vaCompute g with
+  | none => []
+  | some r =>
+    [charge .pit "Virginia income tax" r.vagi (fun _ => r.taxable) (fun _ => r.tax)
+      (credit := r.credit) (refundable := decide (r.refundable > 0)) (level := .state)
+      (statute := s!"Va. Code 58.1-322 (federal AGI {r.agi}), 58.1-322.02 1, 3, 4, 8, 15, 17, 18 (Virginia AGI {r.vagi}), 58.1-322.03 1 (standard $8,750/$17,500 or itemized less income taxes), 2 a, b ($930, $800), 3, 4, 5 ($12,000 age deduction), 7, 58.1-321 A ($11,950/$23,900), 58.1-320 (2/3/5/5.75 % on {r.taxable}), 58.1-324 B, 58.1-339.8 ({r.credit}); {r.how}; tax years 2025, 2026")]
+
+def vaNotes (g : CanonGlobal) : List String :=
+  let h := hr g
+  if strField h "usState" != "VA" then [] else
+  if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Virginia income tax is read only for 2025 and 2026"] else
+  (if (h.getObjValD "resident") == Json.bool false || boolField h "nonresident" || h.getObjValD "vaFullYearResident" == Json.bool false then
+    ["1100 incomplete: Virginia nonresidents and part-year residents are not modelled: the whole federal AGI is taxed"] else []) ++
+  (if hasKey h "nonVaMuniInterest" || hasKey h "municipalBondInterestOutOfState" then
+    ["1100 incomplete: Virginia additions (58.1-322.01) are not modelled"] else []) ++
+  (if (pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")) > 0 then
+    ["1100 incomplete: Virginia credit for tax paid to another state is not modelled"] else []) ++
+  ["1100 incomplete: Virginia tax is shown to the whole dollar (half up); the statute sets no rounding; a dependent filer keeps the $930 own exemption (58.1-322.03 2 a counts exemptions allowable federally)"]
+
+/-! ## Arizona (A.R.S. Title 43, Chapter 10), tax years 2025 and 2026
+
+Text: A.R.S. as published by the Arizona Legislature (current text only, retrieved 2026-11-10; global-law Arizona
+corpus). Household keys (optional): adults[] `blind` (43-1023 A); `charitable` / `charitableContributions` (43-1041 I);
+`claimedAsDependent`; `stillbirths` (43-1023 B 2); `resident` = false or `nonresident` with `azSourceIncome` /
+`azSourceWages` (43-1011 A: income derived from Arizona sources; 43-1073.01 D). -/
+
+/-- 43-1011 A 9 (version 2): 2.5 % of taxable income from the year after the 43-243 B 2 notice (the department applies
+it from tax year 2023). -/
+def azRateBp : Int := 250
+
+/-- 43-1041 A: $15,750 single or separate, $23,625 head of household, $31,500 joint (the 2025 federal basic standard
+deduction amounts); H: from 2026 adjusted as the federal basic standard deduction under IRC 63 (c): $16,100 /
+$24,150 / $32,200 for 2026. -/
+def azStandard (y : Nat) (married hoh : Bool) : Int :=
+  if y == 2026 then (if married then 32200 else if hoh then 24150 else 16100)
+  else (if married then 31500 else if hoh then 23625 else 15750)
+
+structure AzR where
+  agi : Int
+  azAgi : Int
+  deduction : Int
+  exemptions : Int
+  taxable : Int
+  tax : Int
+  credit : Int
+  fedStd : Int
+  deriving Inhabited
+
+def azCompute (g : CanonGlobal) : Option AzR := do
+  let h := hr g
+  let y := g.year
+  guard (y == 2025 || y == 2026)
+  let f ← fed? g g.raw
+  let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
+  let agi := f.agi
+  let married := g.household.married
+  let adults := g.household.adults
+  let nFilers : Nat := if married then min 2 adults.length else min 1 adults.length
+  let filers := adults.take nFilers
+  let hoh := !married && !g.household.children.isEmpty
+  -- 43-1022 10: social security and railroad retirement included in federal AGI under IRC 86
+  let ss := pos (agi - fNoSs.agi)
+  let azAgi0 := agi - ss
+  -- 43-1023: E $2,100 a filer 65 or more (not a dependent); A $1,500 a blind filer; B 2 $2,300 a stillbirth
+  let dep := boolField h "claimedAsDependent"
+  let n65 : Int := if dep then 0 else (filers.filter (fun a => a.age ≥ 65)).length
+  let ajs := (arr (h.getObjValD "adults")).take nFilers
+  let nBlind : Int := (ajs.filter (fun a => boolField a "blind")).length + (if ajs.all (fun a => !boolField a "blind") && boolField h "blind" then 1 else 0)
+  let exemptions := 2100 * n65 + 1500 * nBlind + 2300 * pos (intField h "stillbirths")
+  -- 43-1041 A, H; I 2 (2026 on): plus charitable contributions, at most $1,000 ($2,000 joint)
+  let charity := hhAdultSum h "charitable" + pos (intField h "charitableContributions")
+  let charInc := if y ≥ 2026 then min charity (if married then 2000 else 1000) else 0
+  let deduction := azStandard y married hoh + charInc
+  -- 43-1011 A: a nonresident is taxed on taxable income derived from Arizona sources (deductions and exemptions in
+  -- the Arizona share, 43-1095)
+  let nonres := nonresident h
+  let src := pos (intField h "azSourceIncome") + pos (intField h "azSourceWages")
+  let share := fun (x : Int) => if nonres && azAgi0 > 0 then divR .down (x * min src (pos azAgi0)) azAgi0 else x
+  let azIncome := if nonres then min src (pos azAgi0) else azAgi0
+  let taxable := pos (azIncome - share (deduction + exemptions))
+  let tax := divR .halfUp (taxable * azRateBp) BP
+  -- 43-1073.01: $125 a dependent under 17, $25 otherwise; less 5 % a $1,000 (or part) over $200,000 / $400,000 of
+  -- federal AGI; nonresident share
+  let over := pos (agi - (if married then 400000 else 200000))
+  let cut := min 100 (5 * ((over + 999) / 1000))
+  let kids := g.household.children
+  let base : Int := 125 * (kids.filter (fun c => c.age < 17)).length + 25 * (kids.filter (fun c => c.age ≥ 17)).length
+  let depCr := share (divR .down (base * (100 - cut)) 100)
+  let credit := min tax depCr
+  pure { agi, azAgi := azIncome, deduction, exemptions, taxable, tax, credit, fedStd := f.std }
+
+def azCharges (g : CanonGlobal) : List Charge :=
+  match azCompute g with
+  | none => []
+  | some r =>
+    [charge .pit "Arizona income tax" r.azAgi (fun _ => r.taxable) (fun _ => r.tax)
+      (credit := r.credit) (level := .state)
+      (statute := s!"A.R.S. 43-1022 10 (federal AGI {r.agi} less social security; Arizona income {r.azAgi}), 43-1041 A, H, I 2 (standard deduction {r.deduction}; federal standard {r.fedStd}), 43-1023 (exemptions {r.exemptions}), 43-1011 A 9 (2.5 % on {r.taxable}), 43-1073.01 (dependent credit {r.credit}); tax years 2025, 2026")]
+
+def azNotes (g : CanonGlobal) : List String :=
+  let h := hr g
+  if strField h "usState" != "AZ" then [] else
+  if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Arizona income tax is read only for 2025 and 2026"] else
+  ["1100 incomplete: Arizona publishes only current text: the 43-1073.01 $125 credit a dependent under 17 is applied to 2025 and 2026; itemized deductions (43-1042), the 43-1022 subtractions other than social security (U.S. and Arizona public pensions, military retirement, U.S. obligation interest), 43-1021 additions, the family income tax credit (43-1073), the excise tax credit (43-1072.01) and other-state credits are not modelled"] ++
+  (if g.year == 2025 && (hhAdultSum h "charitable" + pos (intField h "charitableContributions")) > 0 then
+    ["1100 incomplete: Arizona 2025 standard deduction increase for charitable deductions (43-1041 I 1) is not applied: its percentage (25 % adjusted by the Phoenix CPI) is set by the department and was not read"] else []) ++
+  (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
+    ["1100 incomplete: Arizona estates and trusts (43-1311) are not modelled for a household line"] else []) ++
+  (if g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately" || strField h "filingStatus" == "married_separate") then
+    ["1100 incomplete: Arizona separate returns (43-1041 D: no standard deduction when the spouse itemizes) are not modelled: the federal model files married couples jointly"] else [])
+
 end UsGlobal.StatePitB3
