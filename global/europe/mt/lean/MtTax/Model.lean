@@ -949,7 +949,9 @@ def classTwoCoverage (household : Canon) (index : Nat) : Option Bool :=
     match fact "mtClassTwoCoverageDetermination", fact "ordinarilyResident" with
     | some covered, _ => some covered
     | none, some resident => some resident
-    | none, none => if fact "taxResident" == some false then none else some true
+    -- N1 (30 Nov 2026), 2026 on: the household key `resident` (false = non-resident) is read as `taxResident` is
+    | none, none => if fact "taxResident" == some false || (household.year == 2026 && fact "resident" == some false)
+        then none else some true
 
 /-- Cap. 123 arts. 4(1), 56(1)(c): ordinary domestic chargeable income of one nonresident.
 The provisos (i)–(iv) and special treatments are not determined by the ordinary scale. -/
@@ -957,7 +959,9 @@ def nonresidentBase? (household : Canon) : Option (Int × Bool) := do
   guard (household.year == 2025 || household.year == 2026)
   let [adult] := household.adults | none
   let person ← (arrField household.raw "adults")[0]?
-  guard (((person.getObjVal? "taxResident").bind Lean.Json.getBool?).toOption == some false)
+  -- N1 (30 Nov 2026), 2026 on: `resident` false is read as `taxResident` false (Cap. 123 art. 56(1)(c))
+  guard ((((person.getObjVal? "taxResident").bind Lean.Json.getBool?).toOption == some false) ||
+    (household.year == 2026 && ((person.getObjVal? "resident").bind Lean.Json.getBool?).toOption == some false))
   guard (!household.married && adult.selfEmployment ≥ 0 && adult.wages ≥ 0 && adult.pension ≥ 0 &&
     household.rentalIncome ≥ 0 && household.dividends ≥ 0 && household.interest == 0 && household.capitalGains == 0 &&
     household.pensionContributions == 0 && household.charitable == 0 &&

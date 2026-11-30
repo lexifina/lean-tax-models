@@ -282,6 +282,18 @@ def reduit (etat : Int) : Int := etat - hu (etat * autonomyPcm) 100000
 /-- Brussels centimes additionnels on the impôt Etat réduit (LSF art. 5/1 § 1, 1°). -/
 def regionalTax (red : Int) : Int := hu (red * brusselsCentimesPcm) 100000
 
+/-- N1 (30 Nov 2026): every adult of the line has `resident` or `taxResident` false, i.e. is not an inhabitant of the
+Kingdom and is taxed under the impôt des non-résidents (CIR 92 arts. 243/1, 244: at least 75 % of the professional
+income Belgian, as when all income is Belgian). The LSF regional tax and the impôt Etat réduit belong to the impôt des
+personnes physiques "localisé à l'endroit où le contribuable a établi son domicile fiscal" (LSF art. 5/1 § 1, § 2), and
+the communal tax is "La taxe communale additionnelle à l'impôt des personnes physiques" (CIR 92 art. 466), so none of them
+applies; instead CIR 92 art. 245, 1° adds State centimes additionnels "sur l'impôt déterminé", before the credits of
+arts. 134 § 3 and 289ter, which AR/CIR 92 art. 80 "est porté à sept centimes". -/
+def allNonResident (c : Canon) : Bool :=
+  let ads := (arrField c.raw "adults").toList
+  !ads.isEmpty && ads.all fun a =>
+    a.getObjValD "resident" == Lean.Json.bool false || a.getObjValD "taxResident" == Lean.Json.bool false
+
 /-! ## Family allowances (Famiris) -/
 
 /-- Social-supplement amount per child (art. 9) for one month's barème. -/
@@ -834,8 +846,10 @@ def compute (o : Opts) (c : Canon) : Out :=
     else if pensionArt147Zero then etat else 0
   let pensionArt147Covered := pensionPairCovered || pensionSingleCovered || mixedLegalPension ||
     mixedAssessedImmovable || mixedPartialLegalPension || pensionArt147Zero
-  let red := reduit (etat - pensionRelief)
-  let reg := regionalTax red
+  let nonRes := c.year == 2026 && allNonResident c
+  let red := if nonRes then etat - pensionRelief else reduit (etat - pensionRelief)
+  let reg := if nonRes then 0 else regionalTax red
+  let inrCentimes := if nonRes then hu (red * 7) 100 else 0  -- CIR 92 art. 245, 1°; AR/CIR 92 art. 80
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest
   let nTaxpayers : Int := if ads.length = 2 then 2 else 1
   let divTaxable := pos (cents c.dividends - P.dividendExempt * nTaxpayers)
@@ -851,9 +865,9 @@ def compute (o : Opts) (c : Canon) : Out :=
       else 0)
     else 0
   -- CIR 92 art. 304 § 2, resident: «289ter et 289ter/1 ... le surplus est restitué».
-  let federal := pos (red + movable) - wbf - independentCredit - pos0.childCredit
+  let federal := pos (red + movable) + inrCentimes - wbf - independentCredit - pos0.childCredit
   -- municipal tax (art. 466): on the "impôt total" (federal + regional), less the tax on movable income (al. 2)
-  let commune := pctBp communeBp (red + reg)
+  let commune := if nonRes then 0 else pctBp communeBp (red + reg)
   -- CSSS (loi 30.03.1994 art. 108): household income = Σ taxable income, joint or individual scale
   let hhIncome := sumInts pos0.taxable
   let hasWage := per.any fun (w, _, _, _, _, _) => w > 0
@@ -884,6 +898,7 @@ def compute (o : Opts) (c : Canon) : Out :=
     pos (w - ssc) + hu (pos (afterForfait (cents a.selfEmployment) P) * 100) 80 + pos (cents a.pension))
   let (fam, oldReg) := famiris famIncome (c.children.map (·.age)) mono o.frozenAge P
   let unsupported : List String :=
+    (if nonRes then ["impôt des non-résidents (CIR 92 arts. 243/1, 245; AR/CIR 92 art. 80): at least 75 % of professional income Belgian taken as given; State tax without the LSF autonomy reduction, no regional or communal tax, 7 State centimes on the tax before credits; a couple with only one non-resident spouse keeps the resident calculation"] else []) ++
     (if assessedImmovable then ["CIR92 arts7 §1(2°a),147 al.1(2°): confirmed taxable net immovable income included; proportional pension relief"]
      else if privateLetting then ["CIR92 art7 §1(2°a), SPF private residential letting: gross rent excluded from PIT base; indexed unindexed-cadastral income times 1.4 included for the confirmed one-property profile"]
      else if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
