@@ -6,6 +6,7 @@ import UkGlobal.Y2026.Capital
 import UkGlobal.Y2026.CapitalIncome
 import UkGlobal.Y2026.Other
 import UkGlobal.Y2026.Property
+import UkGlobal.Req07LbttLease
 
 /-!
 # United Kingdom: tax year 2026 (= 2026-27; kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -74,12 +75,12 @@ def plan : YearPlan :=
 /-- Employer contributions and apprenticeship levy for2026-27. FA2016 ss99-100 current26November2026: "The amount of the levy allowance is £15,000"; "the relevant percentage is0.5%". HMRC2026-27 table confirms both figures; employer payroll remains the full annualClass1bill input. -/
 def model : GlobalModel :=
   let m := UkGlobal.model.forYear plan
-  { m with families := m.families.map fun f =>
+  { m with families := (m.families.map fun f =>
       if f.name == "2200/3000 employer contributions" then { f with
         covers := [.sscEmployer, .payroll]
         run := fun a g p => f.run a g p ++ (if g.entity != .company then [] else
           ((UkGlobal.model.families.flatMap fun old => old.run a { g with year := 2025 } p).filter fun ch => ch.oecd == .payroll).map fun ch =>
-            { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f }
+            { ch with statute := ch.statute ++ "; Finance Act2016 ss99(5)-(6),100, consolidated26November2026; HMRC2026-27 employer rates: levy0.5% and standardallowance15000 confirmed. AnnualClass1earningsbill and standalone/full-or-zero allocation convention retained; partialconnected-group allocations notmodelled." }) } else f) ++ [UkGlobal.Req07LbttLease.family] }
 
 #guard (UkGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []

@@ -103,6 +103,24 @@ def r_0263f75e (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Florida cigarette excise tax" totalUnits id (fun _ => totalTax)
        (level := .state) (statute := s!"Fla. Stat. § 210.02(1)-(5); {g.year}")]
 
+-- snippet 043b2ee2
+-- USC-FL-043b2ee2 | Fla. Stat. ch. 320 (§§ 320.08, 320.072)
+def r_043b2ee2 (g : CanonGlobal) : List Charge :=
+  match input g "flVehicleLicense" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let w := pos (intField o "weightLbs")
+    let singleCents := if w == 0 then 0 else if w < 2500 then 1450 else if w < 3500 then 2250 else 3250
+    let c1 := pos (intField o "autosUnder2500")
+    let c2 := pos (intField o "autos2500To3499")
+    let c3 := pos (intField o "autos3500Plus")
+    let base := (if w > 0 then 1 else 0) + c1 + c2 + c3
+    let totalTax := (singleCents + c1 * 1450 + c2 * 2250 + c3 * 3250) / 100
+    if base == 0 then [] else
+    [charge .other s!"Florida motor vehicle annual license tax" base id (fun _ => totalTax)
+       (level := .state) (statute := s!"Fla. Stat. § 320.08(2); {g.year}")]
+
 -- snippet 05f35b92
 -- USC-WA-05f35b92 | RCW 82.38.030(1)-(9), (12)
 def r_05f35b92 (g : CanonGlobal) : List Charge :=
@@ -139,6 +157,28 @@ def r_12c93a19 (g : CanonGlobal) : List Charge :=
     let rateBp := if rawBp == 0 then 100 else min rawBp 100
     [charge .salesTax s!"Florida county discretionary sales surtax" (pos (intField o "taxableSales")) id (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"Fla. Stat. § 212.055(1),(12); {g.year}")]
+
+-- snippet 1465d072
+-- USC-FL-1465d072 | Fla. Stat. ch. 328
+def r_1465d072 (g : CanonGlobal) : List Charge :=
+  match input g "flVesselRegistration" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let len := pos (intField o "vesselLengthFt")
+    let qty := max 1 (pos (intField o "vesselCount"))
+    let feeCents :=
+      if len == 0 then 0
+      else if len < 12 then 550
+      else if len < 16 then 1625
+      else if len < 26 then 2875
+      else if len < 40 then 7825
+      else if len < 65 then 12775
+      else if len < 110 then 15275
+      else 18975
+    if len == 0 then [] else
+    [charge .other s!"Florida annual vessel registration fee" qty id (fun n => n * feeCents / 100)
+       (level := .state) (statute := s!"Fla. Stat. § 328.72(1)(a); {g.year}")]
 
 -- snippet 1477f01c
 -- USC-AR-1477f01c | Ark. Code § 26-51-205(a)(5), (b)(5)
@@ -499,6 +539,21 @@ def r_6a3600ab (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Florida damaged homestead property tax" assessed (fun x => max (x - ex) 0) (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"Fla. Stat. § 196.031(7); {g.year}")]
 
+-- snippet 6a873c9b
+-- USC-FL-6a873c9b | Fla. Stat. § 212.055
+def r_6a873c9b (g : CanonGlobal) : List Charge :=
+  match input g "flCountyDiscretionarySurtax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let itemPrice := pos (intField o "tppItemPrice")
+    let rateBp := pos (intField o "surtaxRateBp")
+    let cappedRateBp := if boolField o "subjectToOnePctCap" then min rateBp 100 else rateBp
+    let taxableBase := min itemPrice 5000
+    if taxableBase == 0 || cappedRateBp == 0 then [] else
+    [charge .salesTax s!"Florida county discretionary sales surtax" taxableBase id (fun x => bpOf x cappedRateBp)
+       (level := .local) (statute := s!"Fla. Stat. § 212.055(1)-(9); {g.year}")]
+
 -- snippet 7065277f
 -- USC-WA-7065277f | Laws 2025 ch. 420 § 201 (Chapter 82.04 RCW)
 def r_7065277f (g : CanonGlobal) : List Charge :=
@@ -521,6 +576,24 @@ def r_728f9ef9 (g : CanonGlobal) : List Charge :=
     let rBp := if g.year == 2025 then 590 else 1190
     [charge .salesTax s!"Washington additional car rental sales tax" base id (fun x => x * rBp / 10000)
        (level := .state) (statute := s!"RCW 82.08.020(2)(a); {g.year}")]
+
+-- snippet 741b2363
+-- USC-FL-741b2363 | Fla. Stat. chs. 202, 203, 212
+def r_741b2363 (g : CanonGlobal) : List Charge :=
+  match input g "flCommAndGrossReceipts" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let retailComm := pos (intField o "retailCommunications")
+    let satComm := pos (intField o "satelliteServices")
+    let telecomGr := pos (intField o "telecomGrossReceipts")
+    let utilityGr := pos (intField o "utilityGrossReceipts")
+    let electricGr := pos (intField o "electricGrossReceipts")
+    let totalBase := retailComm + satComm + telecomGr + utilityGr + electricGr
+    let totalTax := bpOf retailComm 492 + bpOf satComm 907 + bpOf telecomGr 252 + bpOf utilityGr 250 + bpOf electricGr 260
+    if totalBase == 0 then [] else
+    [charge .salesTax s!"Florida communications and gross receipts tax" totalBase id (fun _ => totalTax)
+       (level := .state) (statute := s!"Fla. Stat. §§ 202.12(1)(a)-(b), 203.01(1)(b); {g.year}")]
 
 -- snippet 7a1561ec
 -- USC-IA-7a1561ec | Iowa Code § 423.2(8)
@@ -1034,6 +1107,19 @@ def r_eaed4fdc (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Washington cigarette and vapor excise tax" (pos (intField o "cigarettePacks")) id (fun x => (x * 3025 + openMl * 90 + closedMl * 270) / 1000)
        (level := .state) (statute := s!"RCW 82.24.020; RCW 82.26.020; RCW 82.25.010; {g.year}")]
 
+-- snippet ebc63253
+-- USC-AK-ebc63253 | AS 43.98.025; SLA 2026 SB 164 § 5
+def r_ebc63253 (g : CanonGlobal) : List Charge :=
+  match input g "akTireFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let newTires := pos (intField o "newTires")
+    let studdedTires := pos (intField o "heavyStuddedTires")
+    if newTires == 0 && studdedTires == 0 then [] else
+    [charge .excise s!"Alaska new and studded tire fee" (newTires + studdedTires) id (fun _ => (newTires * 250 + studdedTires * 500) / 100)
+       (level := .state) (statute := s!"AS 43.98.025; SLA 2026 SB 164 § 5; {g.year}")]
+
 -- snippet ec751eed
 -- USC-AR-ec751eed | Ark. Code §§ 26-53-106(a), 26-53-107(a)-(d)
 def r_ec751eed (g : CanonGlobal) : List Charge :=
@@ -1091,96 +1177,164 @@ def r_ff119083 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Florida retail sales and use tax" (pos (intField o "salesPrice")) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"Fla. Stat. § 212.05(1)(a)1.a: 6% retail sales and use tax; {g.year}")]
 
--- snippet 043b2ee2
--- USC-FL-043b2ee2 | Fla. Stat. ch. 320 (§§ 320.08, 320.072)
-def r_043b2ee2 (g : CanonGlobal) : List Charge :=
-  match input g "flVehicleLicense" with
+-- snippet 00a78183
+-- USC-SC-00a78183 | S.C. Code Title 12 Ch. 24; SCDOR /tax
+def r_00a78183 (g : CanonGlobal) : List Charge :=
+  match input g "scDeedRecording" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let w := pos (intField o "weightLbs")
-    let singleCents := if w == 0 then 0 else if w < 2500 then 1450 else if w < 3500 then 2250 else 3250
-    let c1 := pos (intField o "autosUnder2500")
-    let c2 := pos (intField o "autos2500To3499")
-    let c3 := pos (intField o "autos3500Plus")
-    let base := (if w > 0 then 1 else 0) + c1 + c2 + c3
-    let totalTax := (singleCents + c1 * 1450 + c2 * 2250 + c3 * 3250) / 100
+    let val := pos (intField o "consideration")
+    if val <= 100 then [] else
+    let units := (val + 499) / 500
+    [charge .transactions s!"South Carolina deed recording fee" val id (fun _ => units * 185 / 100)
+       (level := .state) (statute := s!"S.C. Code § 12-24-10: $1.85 per $500; {g.year}")]
+
+-- snippet 1ff35952
+-- USC-ME-1ff35952 | 36 M.R.S. ch. 357 (§§ 2511-2536)
+def r_1ff35952 (g : CanonGlobal) : List Charge :=
+  match input g "meInsurancePremiums" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let stdP := pos (intField o "standardPremiums")
+    let ltcP := pos (intField o "ltcDisabilityPremiums")
+    let domP := pos (intField o "largeDomesticPremiums")
+    let surP := pos (intField o "surplusLinesPremiums")
+    let base := stdP + ltcP + domP + surP
+    let tax := bpOf stdP 200 + bpOf ltcP 100 + bpOf domP 255 + bpOf surP 300
     if base == 0 then [] else
-    [charge .other s!"Florida motor vehicle annual license tax" base id (fun _ => totalTax)
-       (level := .state) (statute := s!"Fla. Stat. § 320.08(2); {g.year}")]
+    [charge .cit s!"Maine insurance companies premiums tax" base id (fun _ => tax)
+       (level := .state) (statute := s!"36 M.R.S. §§ 2513, 2531; {g.year}")]
 
--- snippet 1465d072
--- USC-FL-1465d072 | Fla. Stat. ch. 328
-def r_1465d072 (g : CanonGlobal) : List Charge :=
-  match input g "flVesselRegistration" with
+-- snippet 48247610
+-- USC-AL-48247610 | Ala. Code Title 40, Ch. 12; ALDOR business-license page
+def r_48247610 (g : CanonGlobal) : List Charge :=
+  match input g "alTobaccoVaporExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let len := pos (intField o "vesselLengthFt")
-    let qty := max 1 (pos (intField o "vesselCount"))
-    let feeCents :=
-      if len == 0 then 0
-      else if len < 12 then 550
-      else if len < 16 then 1625
-      else if len < 26 then 2875
-      else if len < 40 then 7825
-      else if len < 65 then 12775
-      else if len < 110 then 15275
-      else 18975
-    if len == 0 then [] else
-    [charge .other s!"Florida annual vessel registration fee" qty id (fun n => n * feeCents / 100)
-       (level := .state) (statute := s!"Fla. Stat. § 328.72(1)(a); {g.year}")]
+    let cigPacks := pos (intField o "cigarettePacks20")
+    let heatedPacks := pos (intField o "heatedTobaccoPacks20")
+    let vaporMl := pos (intField o "vaporMl")
+    let cigars := pos (intField o "cigars")
+    let totalUnits := cigPacks + heatedPacks + vaporMl + cigars
+    let vaporPart := if g.year >= 2026 then vaporMl * 1000 else 0
+    let totalTax := (cigPacks * 6750 + heatedPacks * 3400 + vaporPart + cigars * 405) / 10000
+    if totalUnits == 0 then [] else
+    [charge .excise s!"Alabama tobacco and vapor excise tax" totalUnits id (fun _ => totalTax)
+       (level := .state) (statute := s!"Ala. Code §§ 40-25-2, 40-25-2.1, 40-25-81; {g.year}")]
 
--- snippet 6a873c9b
--- USC-FL-6a873c9b | Fla. Stat. § 212.055
-def r_6a873c9b (g : CanonGlobal) : List Charge :=
-  match input g "flCountyDiscretionarySurtax" with
+-- snippet 76e74df0
+-- USC-SC-76e74df0 | S.C. Code Title 12 Ch. 6; SCDOR /tax/corporate
+def r_76e74df0 (g : CanonGlobal) : List Charge :=
+  match input g "scCorporateIncome" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let itemPrice := pos (intField o "tppItemPrice")
-    let rateBp := pos (intField o "surtaxRateBp")
-    let cappedRateBp := if boolField o "subjectToOnePctCap" then min rateBp 100 else rateBp
-    let taxableBase := min itemPrice 5000
-    if taxableBase == 0 || cappedRateBp == 0 then [] else
-    [charge .salesTax s!"Florida county discretionary sales surtax" taxableBase id (fun x => bpOf x cappedRateBp)
-       (level := .local) (statute := s!"Fla. Stat. § 212.055(1)-(9); {g.year}")]
+    let inc := pos (intField o "scTaxableIncome") + pos (intField o "decoupledAddbacks")
+    if inc == 0 then [] else
+    [charge .cit s!"South Carolina corporate income tax" inc id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"S.C. Code § 12-6-530: 5% corporate income tax; {g.year}")]
 
--- snippet 741b2363
--- USC-FL-741b2363 | Fla. Stat. chs. 202, 203, 212
-def r_741b2363 (g : CanonGlobal) : List Charge :=
-  match input g "flCommAndGrossReceipts" with
+-- snippet 7ab4a23b
+-- USC-ME-7ab4a23b | 36 M.R.S. ch. 819 (§§ 5205-5206-G)
+def r_7ab4a23b (g : CanonGlobal) : List Charge :=
+  match input g "meFinancialFranchise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let retailComm := pos (intField o "retailCommunications")
-    let satComm := pos (intField o "satelliteServices")
-    let telecomGr := pos (intField o "telecomGrossReceipts")
-    let utilityGr := pos (intField o "utilityGrossReceipts")
-    let electricGr := pos (intField o "electricGrossReceipts")
-    let totalBase := retailComm + satComm + telecomGr + utilityGr + electricGr
-    let totalTax := bpOf retailComm 492 + bpOf satComm 907 + bpOf telecomGr 252 + bpOf utilityGr 250 + bpOf electricGr 260
-    if totalBase == 0 then [] else
-    [charge .salesTax s!"Florida communications and gross receipts tax" totalBase id (fun _ => totalTax)
-       (level := .state) (statute := s!"Fla. Stat. §§ 202.12(1)(a)-(b), 203.01(1)(b); {g.year}")]
+    let netInc := pos (intField o "maineNetIncome")
+    let assets := pos (intField o "maineAssets")
+    let assetsOnly := boolField o "electAssetsOnly"
+    let base := netInc + assets
+    let tax := if assetsOnly then assets * 39 / 100000 else bpOf netInc 100 + assets * 8 / 100000
+    if base == 0 then [] else
+    [charge .cit s!"Maine financial institution franchise tax" base id (fun _ => tax)
+       (level := .state) (statute := s!"36 M.R.S. § 5206; {g.year}")]
 
--- snippet ebc63253
--- USC-AK-ebc63253 | AS 43.98.025; SLA 2026 SB 164 § 5
-def r_ebc63253 (g : CanonGlobal) : List Charge :=
-  match input g "akTireFee" with
+-- snippet 82f53233
+-- USC-SD-82f53233 | S.D. Dep't of Revenue, Businesses Taxes (dor.sd.gov/businesses/taxes/)
+def r_82f53233 (g : CanonGlobal) : List Charge :=
+  match input g "sdContractorsExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let newTires := pos (intField o "newTires")
-    let studdedTires := pos (intField o "heavyStuddedTires")
-    if newTires == 0 && studdedTires == 0 then [] else
-    [charge .excise s!"Alaska new and studded tire fee" (newTires + studdedTires) id (fun _ => (newTires * 250 + studdedTires * 500) / 100)
-       (level := .state) (statute := s!"AS 43.98.025; SLA 2026 SB 164 § 5; {g.year}")]
+    [charge .excise s!"South Dakota contractor's excise tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 200)
+       (level := .state) (statute := s!"SDCL Ch. 10-46A, 10-46B: 2% contractor's excise tax; {g.year}")]
+
+-- snippet 9fe5cc7e
+-- USC-AL-9fe5cc7e | Ala. Code Title 40, Ch. 12; ALDOR business-license page
+def r_9fe5cc7e (g : CanonGlobal) : List Charge :=
+  match input g "alMotorFuelExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gas := pos (intField o "gasolineGallons")
+    let diesel := pos (intField o "dieselGallons")
+    let avgas := pos (intField o "aviationGasGallons")
+    let jet := pos (intField o "jetFuelGallons")
+    let cng := pos (intField o "cngLngUnits")
+    let totalUnits := gas + diesel + avgas + jet + cng
+    let totalTax := (gas * 300 + diesel * 310 + avgas * 95 + jet * 35 + cng * 130) / 1000
+    if totalUnits == 0 then [] else
+    [charge .excise s!"Alabama motor fuel excise tax" totalUnits id (fun _ => totalTax)
+       (level := .state) (statute := s!"Ala. Code §§ 40-17-325, 40-17-370, 40-17-168.2; {g.year}")]
+
+-- snippet a0099333
+-- USC-ME-a0099333 | 36 M.R.S. ch. 105 (§§ 501-1152)
+def r_a0099333 (g : CanonGlobal) : List Charge :=
+  match input g "meMunicipalProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let justVal := pos (intField o "justValue")
+    let isHomestead := boolField o "homestead"
+    let millRateBp := pos (intField o "millRateBp")
+    let taxableVal := pos (justVal - (if isHomestead then 25000 else 0))
+    if taxableVal == 0 || millRateBp == 0 then [] else
+    [charge .propertyRecurrent s!"Maine municipal property tax" taxableVal id (fun x => bpOf x millRateBp)
+       (level := .local) (statute := s!"36 M.R.S. §§ 501-1152, 683; {g.year}")]
+
+-- snippet acddcf0b
+-- USC-SC-acddcf0b | S.C. Code Title 12 Ch. 33; SCDOR /tax
+def r_acddcf0b (g : CanonGlobal) : List Charge :=
+  match input g "scAlcoholExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let beerOz := pos (intField o "beerOz")
+    let wineGal := pos (intField o "wineGallons")
+    let liq8oz := pos (intField o "liquorEightOzUnits")
+    let liqWh := pos (intField o "liquorWholesaleSales")
+    let liqCases := pos (intField o "liquorStandardCases")
+    let drinkGr := pos (intField o "liquorByDrinkReceipts")
+    let base := beerOz + wineGal + liq8oz + liqWh + liqCases + drinkGr
+    let tax := (beerOz * 6 + wineGal * 1080 + liq8oz * 170 + liqWh * 90 + liqCases * 5360 + drinkGr * 50) / 1000
+    if base == 0 then [] else
+    [charge .excise s!"South Carolina alcoholic beverage excise tax" base id (fun _ => tax)
+       (level := .state) (statute := s!"S.C. Code §§ 12-21-1020, 12-33-230, 12-33-245; {g.year}")]
+
+-- snippet c30ebb3e
+-- USC-ME-c30ebb3e | 36 M.R.S. ch. 451, 455, 459, 465 (§§ 2901-3321)
+def r_c30ebb3e (g : CanonGlobal) : List Charge :=
+  match input g "meMotorFuelExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gas := pos (intField o "gasolineGallons")
+    let diesel := pos (intField o "dieselGallons")
+    let jet := pos (intField o "jetFuelGallons")
+    let totalUnits := gas + diesel + jet
+    let totalTax := (gas * 300 + diesel * 312 + jet * 34) / 1000
+    if totalUnits == 0 then [] else
+    [charge .excise s!"Maine motor fuel excise tax" totalUnits id (fun _ => totalTax)
+       (level := .state) (statute := s!"36 M.R.S. §§ 2903(1), 3203(1-B); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb7g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1477f01c g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_7065277f g ++ r_728f9ef9 g ++ r_7a1561ec g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_043b2ee2 g ++ r_1465d072 g ++ r_6a873c9b g ++ r_741b2363 g ++ r_ebc63253 g }
+    run := fun _ g _ => r_00ede426 g ++ r_0149ff73 g ++ r_01ad5350 g ++ r_01feb8bd g ++ r_0263f75e g ++ r_043b2ee2 g ++ r_05f35b92 g ++ r_0e9ebe50 g ++ r_12c93a19 g ++ r_1465d072 g ++ r_1477f01c g ++ r_20b5c1be g ++ r_225b1abe g ++ r_243d057a g ++ r_2447c8b1 g ++ r_26cb1217 g ++ r_2b42df98 g ++ r_2f627631 g ++ r_301db128 g ++ r_31868a85 g ++ r_31a1002f g ++ r_36fb757a g ++ r_3a251a63 g ++ r_3b3e179f g ++ r_3d6b85e4 g ++ r_3dc8490a g ++ r_3fc819bd g ++ r_464b10d9 g ++ r_48c9fd98 g ++ r_4fb09101 g ++ r_549a3bf2 g ++ r_56d1bc23 g ++ r_5eaf7d69 g ++ r_62aed482 g ++ r_63e4f159 g ++ r_65f769d5 g ++ r_6a3600ab g ++ r_6a873c9b g ++ r_7065277f g ++ r_728f9ef9 g ++ r_741b2363 g ++ r_7a1561ec g ++ r_7b9c38a0 g ++ r_7e89d578 g ++ r_87816dd5 g ++ r_8b81fcda g ++ r_8e13b331 g ++ r_91a0b9aa g ++ r_956e5dc0 g ++ r_959101d0 g ++ r_9fd25119 g ++ r_a2a92fbb g ++ r_a7c0feb4 g ++ r_ab9e893b g ++ r_ad5eb678 g ++ r_ade92848 g ++ r_af2076dd g ++ r_af31cd4f g ++ r_b12854a2 g ++ r_b3a1da21 g ++ r_b87ce879 g ++ r_b9c2e464 g ++ r_bc1f03cb g ++ r_bd8982f2 g ++ r_be709aff g ++ r_c1f71dca g ++ r_c2b7469f g ++ r_c766973b g ++ r_ceec3089 g ++ r_d125f390 g ++ r_d6c27402 g ++ r_d797d414 g ++ r_d7b18c23 g ++ r_d8f82cb9 g ++ r_ddb7da6b g ++ r_df95a441 g ++ r_e6122e5d g ++ r_e82128da g ++ r_e99260fe g ++ r_eaed4fdc g ++ r_ebc63253 g ++ r_ec751eed g ++ r_ecf33a96 g ++ r_f75142ee g ++ r_fa26c536 g ++ r_ff119083 g ++ r_00a78183 g ++ r_1ff35952 g ++ r_48247610 g ++ r_76e74df0 g ++ r_7ab4a23b g ++ r_82f53233 g ++ r_9fe5cc7e g ++ r_a0099333 g ++ r_acddcf0b g ++ r_c30ebb3e g }
 
 def families : List Family := [family]
 
