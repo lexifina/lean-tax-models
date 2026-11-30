@@ -37,21 +37,35 @@ def setKey (j : Json) (k : String) (v : Json) : Json :=
   | .obj _ => j.setObjVal! k v
   | _ => j
 
+/-- Apply `f` to the line and to its `household` object. A global/2.0 line holds the adults under `household`, and the
+federal parser reads a top-level key only where the household lacks it, so both are changed (usb2c 30 Nov 2026: the
+helpers below edited the top of the line only and changed nothing on a real line). -/
+def onLine (f : Json → Json) (j : Json) : Json :=
+  let j := f j
+  match j.getObjVal? "household" with
+  | .ok hh@(.obj _) => setKey j "household" (f hh)
+  | _ => j
+
+/-- Map the `adults` array of one object, when it has one. -/
+def mapAdults (f : Json → Json) (o : Json) : Json :=
+  match o.getObjVal? "adults" with
+  | .ok (.arr a) => setKey o "adults" (Json.arr (a.map f))
+  | _ => o
+
 /-- The input line with the retirement and social security amounts set to zero (each adult and the household). -/
 def zeroRetirement (j : Json) : Json :=
-  let adults := (arr (j.getObjValD "adults")).map fun a =>
-    ["pension", "socialSecurity", "iraDistributions", "rothConversion", "inheritedIraDistribution"].foldl
-      (fun a k => if (a.getObjVal? k).toOption.isSome then setKey a k (toJson (0 : Nat)) else a) a
-  let j := setKey j "adults" (Json.arr adults.toArray)
-  if (j.getObjVal? "retirementIncome").toOption.isSome then setKey j "retirementIncome" (toJson (0 : Nat)) else j
+  onLine (fun o =>
+    let o := mapAdults (fun a =>
+      ["pension", "socialSecurity", "iraDistributions", "rothConversion", "inheritedIraDistribution"].foldl
+        (fun a k => if (a.getObjVal? k).toOption.isSome then setKey a k (toJson (0 : Nat)) else a) a) o
+    if (o.getObjVal? "retirementIncome").toOption.isSome then setKey o "retirementIncome" (toJson (0 : Nat)) else o) j
 
 /-- Ages moved into 25-64 for a return with no qualifying child (35 ILCS 5/212 (b-5), (b-10)). -/
 def eitcAges (j : Json) : Json :=
-  let adults := (arr (j.getObjValD "adults")).map fun a =>
+  onLine (mapAdults fun a =>
     let age := intField a "age" 40
     if 18 ≤ age && age < 25 then setKey a "age" (toJson (25 : Nat))
-    else if 65 ≤ age then setKey a "age" (toJson (64 : Nat)) else a
-  setKey j "adults" (Json.arr adults.toArray)
+    else if 65 ≤ age then setKey a "age" (toJson (64 : Nat)) else a) j
 
 /-- Federal AGI and EITC of the matching year's Form 1040 model, with the routed extra incomes (as Georgia). -/
 def fedAgiEitc? (g : CanonGlobal) (raw : Json) : Option (Int × Int) :=
@@ -198,7 +212,8 @@ Household keys: adults[] `selfEmployment` is business income (R.C. 5747.01 (B)) 
 `nonOhMuniBondInterest` (5747.01 (A) (1) addition); adults[] `socialSecurity` (included part subtracted, (A) (5));
 adults[] `pension`, `iraDistributions`, household `retirementIncome` (5747.055 retirement income). -/
 
-/-- The input line with the given adult keys set to zero. -/
+/-- The given adult keys set to zero in one object's `adults` (callers on a global/2.0 line use
+`UsGlobal.StatePitB2.zeroKeys`, which applies it to the line's `household`). -/
 def zeroAdultKeys (keys : List String) (j : Json) : Json :=
   let adults := (arr (j.getObjValD "adults")).map fun a =>
     keys.foldl (fun a k => if (a.getObjVal? k).toOption.isSome then setKey a k (toJson (0 : Nat)) else a) a

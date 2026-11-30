@@ -143,4 +143,38 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care) (refundable := true) (level := .state)
     (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 modifications and other § 606 credits (EITC, college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
 
+/-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
+whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):
+0.11 % over $312,500, 0.23 % over $375,000, 0.34 % / 0.60 % over $437,500. From 1 July 2025 ((C) zone one, (D) zone two
+not local government): 0.055 %, 0.115 %, 0.60 % / 0.34 % over $437,500, 0.895 % / 0.635 % over $2,500,000. Company key
+`nyMctmt`: `zone` (1 or 2) or `county`, and `quarterlyPayroll` (the same each quarter) or `quarters` (four amounts). -/
+def mctmtEmployerRate (newRules : Bool) (zone : Nat) (q : Int) : Int :=
+  -- in thousandths of a per cent (per 100,000)
+  if q ≤ 312500 then 0
+  else if q ≤ 375000 then (if newRules then 55 else 110)
+  else if q ≤ 437500 then (if newRules then 115 else 230)
+  else if !newRules || q ≤ 2500000 then (if zone == 1 then 600 else 340)
+  else (if zone == 1 then 895 else 635)
+
+def mctmtEmployerCharges (g : CanonGlobal) : List Charge :=
+  let c := g.raw.getObjValD "company"
+  match c.getObjVal? "nyMctmt" with
+  | .ok m =>
+    let county := strField m "county"
+    let zone : Nat :=
+      if intField m "zone" == 1 || (["Bronx", "Kings", "New York", "Queens", "Richmond"] : List String).contains county then 1
+      else if intField m "zone" == 2 || (["Dutchess", "Nassau", "Orange", "Putnam", "Rockland", "Suffolk", "Westchester"] : List String).contains county then 2
+      else 0
+    if zone == 0 then [] else
+    let qs : List Int := match m.getObjVal? "quarters" with
+      | .ok (.arr a) => a.toList.map (fun j => match j with | .num n => numToInt n | _ => 0)
+      | _ => List.replicate 4 (pos (intField m "quarterlyPayroll"))
+    let y := g.year
+    let taxes : List Int := qs.zipIdx.map fun (q, i) =>
+      let newRules : Bool := y ≥ 2026 || (y == 2025 && i ≥ 2)
+      divR .down (pos q * mctmtEmployerRate newRules zone (pos q)) 100000
+    [flatCharge .sscEmployer "New York MCTMT (employer payroll)" (isum taxes) (level := .state)
+      (statute := s!"N.Y. Tax Law § 801 (a) (1) ({if y ≥ 2026 then "(C)/(D)" else "(A)/(B) to June, (C)/(D) from July 2025"}), zone {zone}, quarterly payroll {qs}: tax {taxes}")]
+  | _ => []
+
 end UsGlobal.NyPit

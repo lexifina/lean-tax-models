@@ -106,4 +106,28 @@ def nonresCharges (g : CanonGlobal) : List Charge :=
       (statute := "Tax Reform Code of 1971 § 302 (b): 3.07 % on each dollar of the § 303 classes received from sources within the Commonwealth (reciprocal agreements on compensation are not applied)")]
   | _ => []
 
+/-- Corporate net income tax (Tax Reform Code of 1971 Article IV) for a company line with `stateCit.state` "PA":
+§ 401 (3) 1. (a) federal taxable income `income`; (q) the IRC § 168 (k) deduction `federalBonusDepreciation` added back,
+(r) the additional deduction `paDepreciation` allowed; (t) intangible expenses paid to affiliates added back (from 2015;
+before: `addBackRulesBefore2015`); 2. (a) (1) (v) apportioned by the sales factor alone (`paSales` / `totalSales`);
+4. (c) (1) (VIII), (IX) and § 401.1 (a), (b) net loss deduction: losses from years before 2025 (`nolCarryforward`) up to
+40 % of taxable income; from 2026 losses from 2025 on (`nolCarryforward2025`) up to 50 % less the share already
+deducted; § 402 (b) rate 7.99 % (2025), 7.49 % (2026). -/
+def cnitCharges (g : CanonGlobal) (sc : Json) : List Charge :=
+  let y := g.year
+  let inc := intField sc "income"
+  let add : Int := if boolField sc "addBackRulesBefore2015" then 0 else pos (intField sc "intangibleExpensesToAffiliates")
+  let dep : Int := pos (intField sc "federalBonusDepreciation") - pos (intField sc "paDepreciation")
+  let ti1 : Int := inc + add + dep
+  let total := intField sc "totalSales"
+  let ti2 : Int := if total > 0 && (match sc.getObjVal? "paSales" with | .ok (.num _) => true | _ => false)
+    then divR .down (ti1 * min total (pos (intField sc "paSales"))) total else ti1
+  let base0 := pos ti2
+  let d1 : Int := min (pos (intField sc "nolCarryforward")) (divR .down (base0 * 40) 100)
+  let d2 : Int := if y ≥ 2026 then min (pos (intField sc "nolCarryforward2025")) (pos (divR .down (base0 * 50) 100 - d1)) else 0
+  let base := pos (base0 - d1 - d2)
+  let r : Int := if y ≥ 2026 then 749 else 799
+  [charge .cit "State corporate income tax (PA)" base id (fun b => divR .down (b * r) BP) (level := .state)
+    (statute := s!"Tax Reform Code of 1971 § 401 (3) 1. (q), (r) (bonus depreciation added back), (t) (affiliate intangible expenses), 2. (a) (1) (v) (sales factor only), 4. (c) (1) and § 401.1 (net loss deduction {d1 + d2}: 40 % for pre-2025 losses, 50 % in 2026 with post-2024 losses), § 402 (b) ({r} bp)")]
+
 end UsGlobal.PaPit

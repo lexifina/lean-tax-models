@@ -7,6 +7,8 @@ import UsGlobal.IndianaVehicle
 import UsGlobal.OregonVehicle
 import UsGlobal.WashingtonTaxes
 import UsGlobal.FloridaTaxes
+import UsGlobal.TennesseeTaxes
+import UsGlobal.TexasTaxes
 import UsGlobal.CaPit
 import UsGlobal.NyPit
 import UsGlobal.PaPit
@@ -1390,17 +1392,9 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let nb := c.getObjValD "nyBrownfield"
   let hc := c.getObjValD "caHiringCredit"
   let ui := c.getObjValD "caUi"
-  (if !has c "txFranchise" then [] else
-    let rev := pos (intField tx "revenue")
-    let exempt := ["generalPartnershipNaturalPersons", "soleProprietor"].contains (strField tx "entityKind") || rev ≤ (if y ≥ 2026 then 2650000 else 2470000)
-    let margin := min (bp rev 7000) (min (rev - intField tx "cogs") (min (rev - intField tx "compensation") (rev - 1000000)))
-    [charge .cit "Texas franchise tax" rev (fun _ => if exempt then 0 else pos margin)
-      (fun b =>
-        let computed := if boolField tx "retail" then divR .down (b * 375) 100000 else bp b 75
-        -- Tex. Tax Code §171.002(d)(1): "less than $1,000"; unchanged for 2025/2026.
-        if computed < 1000 then 0 else computed) (level := .state)
-      (statute := "Tex. Tax Code § 171.0002 (sole proprietorships and general partnerships of natural persons are not taxable entities), § 171.002 (0.75 %, 0.375 % retail or wholesale; no tax due at or below $2.47 million of revenue in 2024-25, $2.65 million from 2026), § 171.101 (margin)")])
-  ++ (if !has sc "state" then [] else
+  -- usb3b 30 Nov: the computation moved to TexasTaxes.franchiseCharges (same figure when its new keys are absent)
+  (if !has c "txFranchise" then [] else TexasTaxes.franchiseCharges y tx)
+  ++ (if !has sc "state" then [] else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
     let st := strField sc "state"
     let inc := pos (intField sc "income")
     let add := if st == "PA" && !boolField sc "addBackRulesBefore2015" then pos (intField sc "intangibleExpensesToAffiliates") else 0
@@ -1894,7 +1888,7 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
-  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi"].any (has (co g) ·))
+  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt"].any (has (co g) ·))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -2063,7 +2057,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev else statePit g ++ PaPit.nonresCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.mctmtEmployerCharges g else statePit g ++ PaPit.nonresCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           let e := pos (intField t "nyTaxableEstate")
@@ -2448,7 +2442,7 @@ def waMotorSaleNotes (g : CanonGlobal) : List String :=
     else
       [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
 
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443; usb3b 30 Nov: TN
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
