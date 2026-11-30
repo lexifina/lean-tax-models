@@ -1,4 +1,5 @@
 import UsGlobal.Pit
+import UsGlobal.StatePitUsbA2
 /-!
 # Rules between states: Virginia credit for income tax paid to another state (usbaws1, 30 Nov 2026)
 
@@ -137,10 +138,46 @@ def ilCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     [flatCharge .pit "Illinois credit for income tax paid to another state" (0 - cr) (level := .state) (base := inc)
       (statute := s!"35 ILCS 5/601(b)(3) (min of tax paid {paid} and 201(a),(b) tax {c.gross} × base income allocable elsewhere {inc} / total base income {c.base}, at most the tax due {c.due}); {g.year}")]
 
+/-! ## Maryland, Md. Code Tax-General § 10-703 (mgaleg.maryland.gov Statutes Text gtg 10-703, fetched 2026-11-30T17:46Z,
+sha256 ba08a64f191c209e...)
+(b) "a resident may claim a credit against the income tax for a taxable year ... for State tax on income paid to another
+state"; (c) not allowed "(1) ... if the laws of the other state allow the resident a credit for State income tax paid to
+this State", "(3) a resident for less than the full taxable year ...", "(4) a nonresident"; (d)(1) "the lesser of: (i)
+the amount of allowable tax on income that the resident paid to another state; or (ii) an amount that does not reduce
+the income tax to an amount less than would be payable if the income subjected to tax in the other state were
+disregarded"; (d)(2) pass-through entity tax: the member's "pro rata share"; (e)(1) the part "applied against the State
+income tax is ... calculated under subsection (d) ... using the State income tax rate as the only applicable rate".
+This is the State part; the county part (e)(2) is in UsGlobal/MdCountyTaxes.lean. Years 2025 and 2026.
+Conditions: resident (`usState` = "MD", not `resident` = false / `nonresident`) - modelled; full-year (`partYear`) -
+input flag, credit refused; reverse credit by the other state (`otherStateGrantsReverseCredit`) - input flag; tax paid
+(`otherStateTaxPaid`, PTE share `otherStatePteTax` / `otherStatePtetPaid`) - input; income taxed by the other state
+(`otherStateIncome` / `otherStateSourceIncome`) - input, capped at Maryland taxable income (the charge's `relieved`);
+State rate = § 10-105(a)(1) or (a)(2) schedule (joint or head of household), as in StatePitUsbA2. -/
+def mdCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let h := hr g
+  if !yearOk g || strField h "usState" != "MD" then [] else
+  if (h.getObjValD "resident") == Json.bool false || boolField h "nonresident" || boolField h "partYear"
+    || boolField h "otherStateGrantsReverseCredit" then [] else
+  match prev.find? (fun c => c.tax == "Maryland income tax") with
+  | none => []
+  | some c =>
+    let married := g.household.married
+    let mfs := married && boolField h "marriedFilingSeparately"
+    let jointLike := (married && !mfs) || (!married && !g.household.children.isEmpty)
+    let sched := if jointLike then UsGlobal.StatePitA2.rateJoint else UsGlobal.StatePitA2.rateSingle
+    let st : Int → Int := fun b => sched.tax {} (pos b)
+    let paid := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStatePteTax") + pos (intField h "otherStatePtetPaid")
+    let ti := pos c.relieved
+    let x := min ti (otherInc h)
+    let cr := if paid == 0 || x == 0 then 0 else min (pos c.due) (min paid (st ti - st (ti - x)))
+    if cr == 0 then [] else
+    [flatCharge .pit "Maryland credit for income tax paid to another state (State part)" (0 - cr) (level := .state) (base := x)
+      (statute := s!"Md. Tax-General § 10-703(b),(d)(1),(e)(1) (min of tax paid {paid} and State-rate tax on taxable income {ti} less State-rate tax without other-state income {x}); {g.year}")]
+
 def family : Family :=
-  { name := "1310 US rules between states (VA § 58.1-332, DE § 1111, IA § 422.8(1), IL 5/601(b)(3) credits)",
+  { name := "1310 US rules between states (VA § 58.1-332, DE § 1111, IA § 422.8(1), IL 5/601(b)(3), MD § 10-703 credits)",
     covers := [.pit],
-    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev }
+    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev ++ mdCharges g prev }
 
 def families : List Family := [family]
 

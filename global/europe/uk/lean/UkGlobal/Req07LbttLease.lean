@@ -63,7 +63,7 @@ def nonResPremNoNilSched26 : Schedule :=
 
 /-- Scottish region predicate accepting ISO 3166-2:GB `SCT`, `Scotland`, `Scotland:...`, `S12...`, `UKM...`. -/
 def isScotlandLeaseRegion (r : String) : Bool :=
-  let u := r.trim.toLower
+  let u := r.trimAscii.toString.toLower
   u == "sct" || u == "scotland" || u.startsWith "scotland:" || u.startsWith "s12" || u.startsWith "ukm"
 
 /-- LBTT(S)A 2013 Sch. 19 paras. 4 & 7(1): NPV of constant annual rent over `termYears`
@@ -91,7 +91,7 @@ def purchaseRegion (g : CanonGlobal) (p : Lean.Json) : String :=
   let rh := strField g.household.raw "region"
   if !rh.isEmpty then rh else
   let rc := strField (g.raw.getObjValD "company") "region"
-  if !rc.isEmpty then rc else g.region
+  if !rc.isEmpty then rc else strField g.raw "region"
 
 def rawPurchases (g : CanonGlobal) : List Lean.Json :=
   let top := (arrField g.raw "purchases").toList
@@ -105,7 +105,7 @@ def rawPurchases (g : CanonGlobal) : List Lean.Json :=
 
 def isNonResLease (p : Lean.Json) : Bool :=
   let k0 := strField p "kind"
-  let k := (if k0.isEmpty then strField p "type" else k0).trim.toLower
+  let k := (if k0.isEmpty then strField p "type" else k0).trimAscii.toString.toLower
   let matchKind :=
     k == "nonresidentiallease" || k == "non_residential_lease" || k == "non-residential-lease" ||
     k == "commerciallease" || k == "commercial_lease" ||
