@@ -27,7 +27,45 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+/-! ## Non-resident household (gfr1c, 2026-11-30)
+Code de la sécurité sociale (LEGI via the Global law record, in force 1 January 2026) art. L. 136-6 I: "Les personnes
+physiques fiscalement domiciliées en France au sens de l'article 4 B du code général des impôts sont assujetties à une
+contribution sur les revenus du patrimoine ... c) Des revenus de capitaux mobiliers"; I bis: "Sont également
+assujetties à la contribution les personnes physiques qui ne sont pas fiscalement domiciliées en France ... à raison du
+montant net des revenus, visés au a du I de l'article 164 B" (income from French real property only); art. L. 136-7 I
+(placements) likewise charges only persons "fiscalement domiciliées en France". So for a household whose every adult is
+declared non-resident (`resident` or `taxResident` false), the prélèvements sociaux are those on the rent alone: the line
+is run again without dividends and interest and its PrelevementsSociauxCapital is kept. Income tax is unchanged: CGI
+art. 197 A a gives the scale with a 20 % / 30 % minimum unless the taxpayer shows a lower average rate on his whole
+income, which for a household whose income is all French is the scale rate; dividends bear 12,8 % either way. Not
+computed: the décote (art. 197 A applies only 197 I 1 and 2), the 7,5 % rate on rent for a person insured in another
+EU/EEA state (L. 136-6 I ter), the French tax on a non-resident's interest (CGI art. 125 A, 164 B not read). -/
+
+def adultNonresidentFr (a : Json) : Bool :=
+  (a.getObjValAs? Bool "resident").toOption == some false ||
+    (a.getObjValAs? Bool "taxResident").toOption == some false
+
+def nrLineFr (args : List String) (j : Json) : Json :=
+  let out := copyLine args (at2026 j)
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  if adults.isEmpty || !adults.all adultNonresidentFr then out else
+  match j, out with
+  | .obj _, .obj _ =>
+    let j' := (j.setObjVal! "dividends" (toJson (0 : Int))).setObjVal! "interest" (toJson (0 : Int))
+    let out2 := copyLine args (at2026 j')
+    let ps2 := (out2.getObjValD "surtaxes").getObjValD "PrelevementsSociauxCapital"
+    let ps1 := (out.getObjValD "surtaxes").getObjValD "PrelevementsSociauxCapital"
+    if ps1 == ps2 then out else
+    match out.getObjValD "surtaxes" with
+    | .obj _ =>
+      let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+      (out.setObjVal! "surtaxes" ((out.getObjValD "surtaxes").setObjVal! "PrelevementsSociauxCapital" ps2)).setObjVal!
+        "unsupported" (Json.arr (notes.push (Json.str
+          s!"non-resident household (CSS L. 136-6 I, I bis, L. 136-7 I): prélèvements sociaux on French rent only ({ps2.compress} instead of {ps1.compress}); décote of a non-resident (CGI art. 197 A) not removed")))
+    | _ => out
+  | _, _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := nrLineFr args j
 
 /-- The 2026 income tax of a household (for stacking). -/
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)

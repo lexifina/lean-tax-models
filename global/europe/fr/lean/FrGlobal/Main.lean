@@ -8,6 +8,7 @@ import FrGlobal.CxeConcepts
 import FrGlobal.MF
 import FrGlobal.IncomeCharacterConcepts
 import FrGlobal.ParticipationLoss
+import FrGlobal.OwnerLoans
 
 open TaxKernel TaxKernel.Global Lean
 
@@ -131,7 +132,7 @@ def frLegacy2024 : TaxKernel.Global.GlobalModel :=
 
 /-- `frglobal`: native legacy mode; dated global mode for 2024, 2025 and 2026. -/
 def main (args : List String) : IO UInt32 :=
-  let dated := FrGlobal.ParticipationExpense.dated (FrGlobal.ParticipationLoss.dated (FrGlobal.IncomeCharacterConcepts.dated (FrGlobal.HouseholdConcepts.dated (FrGlobal.CxxConcepts.wrap (FrGlobal.CxeConcepts.wrapD FrGlobal.MF.dated)))))
+  let dated := FrGlobal.ParticipationExpense.dated (FrGlobal.OwnerLoans.wrapDated FrGlobal.OwnerLoans.params FrGlobal.OwnerLoans.params26 (FrGlobal.ParticipationLoss.dated (FrGlobal.IncomeCharacterConcepts.dated (FrGlobal.HouseholdConcepts.dated (FrGlobal.CxxConcepts.wrap (FrGlobal.CxeConcepts.wrapD FrGlobal.MF.dated))))))
   let dated := { dated with base := frWithListedShareCollection (frWithListedShareComponents dated.base), years := dated.years.map (fun m => frWithListedShareCollection (frWithListedShareComponents m)) }
   TaxKernel.Global.datedMain (fun a => legacyMain ("fr" :: a))
     { dated with years := frLegacy2024 :: dated.years } args

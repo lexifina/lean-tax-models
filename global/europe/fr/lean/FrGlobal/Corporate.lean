@@ -113,6 +113,29 @@ def exceptionalContribution (g : CanonGlobal) : List Charge :=
       (statute := "Law2025-127 Article48 I-VIII, amended Law2026-103 Article12; BOI-IS-AUT-60 paragraphs10,210-230,270,290 (12August2026); https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000053542882/2026-02-21")]
   | _, _, _ => []
 
+/-- G-gfmt-FR (30 Nov 2026). Code de la sécurité sociale art. L. 137-32 (version from Ordonnance 2018-470, in force
+14 June 2018 and on 30 June 2026; LEGI via the Global law record, france/national/acts/codes/code-de-la-securite-sociale):
+"La contribution sociale de solidarité est annuelle. Son fait générateur est constitué par l'existence de l'entreprise
+débitrice au 1er janvier de l'année au titre de laquelle elle est due. Son taux est fixé à 0,16 %. Elle est assise sur le
+chiffre d'affaires défini à l'article L. 137-33 réalisé l'année précédant celle au titre de laquelle elle est due, après
+application d'un abattement égal à 19 millions d'euros." Art. L. 137-30 1°-3°: due by "sociétés anonymes et des sociétés
+par actions simplifiées", "sociétés à responsabilité limitée", "sociétés en commandite" (and the other listed bodies).
+Read here: the previous year's turnover is `company.priorYearRevenue`, else `company.priorFrenchTurnover`, a fact the
+line must state (absent: no contribution, and a note when this year's turnover is above 19 m EUR); the company is taken
+as a liable company (L. 137-30) and not exempt (L. 137-31); the intra-group and cooperative exclusions of L. 137-32 and
+the margin caps by decree are not distinguished. Rounded to the nearest euro. Years 2019 to 2026. -/
+def c3sPriorTurnover (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  intField j "priorYearRevenue" (intField j "priorFrenchTurnover" (-1))
+
+def c3sCharge (g : CanonGlobal) : List Charge :=
+  if !(decide (2019 ≤ g.year) && decide (g.year ≤ 2026)) then [] else
+  let base := pos (c3sPriorTurnover g - 19000000)
+  let due := (base * 16 + 5000) / BP
+  if due ≤ 0 then [] else
+  [flatCharge .other "Contribution sociale de solidarité des sociétés (C3S)" due (base := base)
+    (statute := "CSS art. L. 137-30, L. 137-32 (0,16 % of the previous year's turnover after a 19 000 000 EUR abatement)")]
+
 /-- p8wht2 with the recipient-state rules (kernel 2.4.0 StateWht; an absent fact books the general rate) -/
 def p10frSw2 : StateWht :=
   { name := p8wht2.name, rules := [
@@ -122,7 +145,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Impôt sur les sociétés", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] ++ socialContribution g.company ++ exceptionalContribution g else []) },
+       (if g.entity == .company then [cit.citCharge g.company citStatute] ++ socialContribution g.company ++ exceptionalContribution g ++ c3sCharge g else []) },
    { name := "1200 Retenue à la source (art. 182 B) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10frSw.charges g else []) },
@@ -139,6 +162,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
+  ++ (if g.entity == .company && decide (c3sPriorTurnover g < 0) && decide (g.company.turnover > 19000000) then
+        ["CSS art. L. 137-32 C3S (0,16 % of the previous year's turnover above 19 m EUR) is due if that turnover was above 19 m EUR: state company.priorYearRevenue; not applied"] else [])
   ++ (if g.entity == .company && (g.company.turnover >= 1000000000 ||
        g.company.flags.contains "exceptionalContributionPeriodOne" ||
        g.company.flags.contains "exceptionalContributionPeriodTwo") then
