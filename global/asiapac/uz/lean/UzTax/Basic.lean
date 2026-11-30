@@ -57,6 +57,7 @@ def annualDeclarant (c : Canon) (i : Nat) : Bool :=
   let sales := intField a "businessRevenue" (-1)
   c.year == 2025 && boolField a "registeredEntrepreneur" &&
     boolField a "annualDeclaration" && boolField a "taxResident" true &&
+    boolField c.raw "taxResident" true && boolField a "resident" true && boolField c.raw "resident" true &&
     sales >= 0 && sales <= 100000000 && intField a "documentedBusinessExpenses" (-1) >= 0
 
 /-- Household property amounts use the existing equal allocation between two adults. -/
