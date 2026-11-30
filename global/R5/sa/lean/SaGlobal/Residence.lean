@@ -18,7 +18,7 @@ read 2026-11-30):
 * اللائحة التنفيذية المادة الثالثة والستون (1): the non-resident is taxed by withholding from the gross amount at 5 % on
   rent, distributed dividends (أرباح موزعة) and loan returns (عوائد قروض), among others.
 
-Scope (anything else is computed as before): one adult stated non-resident, no children, wages and the household's
+Scope (anything else is computed as before): one adult stated non-resident (`resident` or `taxResident` false), no children, wages and the household's
 dividends, interest and rent (aggregates or `incomes` records of those kinds) only, no self-employment, pension,
 capital gains or disposals; a record paid from abroad (`foreign`, or `payerResident: false`) is not from a source in
 the Kingdom and is not charged. Dividends of companies in natural gas or oil investment (exempt under the regulation)
@@ -31,7 +31,8 @@ open TaxKernel TaxKernel.Global Lean
 def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (arrField hh "adults").size == 1 &&
+    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
   if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"

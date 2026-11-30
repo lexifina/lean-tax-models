@@ -21,7 +21,7 @@ The model computes every household as 거주자. For a 비거주자 without a �
 * 지방세법 제103조의13 (특별징수) and 제92조: 개인지방소득세 is 10 % of the income tax, on the withheld tax as on the 결정세액.
 * 조세특례제한법 제100조의3, 제100조의28 (근로·자녀장려금) are for 거주자 only: reversed with the resident lines.
 
-Scope (anything else is computed as before): one adult stated non-resident, no children, rent from Korea (not the
+Scope (anything else is computed as before): one adult stated non-resident (`resident` or `taxResident` false), no children, rent from Korea (not the
 제12조 제2호 나목 exempt single home), wages, the household's dividends, interest and rent (aggregates or `incomes`
 records of those kinds) only, no self-employment, pension, capital gains, disposals, charitable or pension
 contributions. A record paid from abroad (`foreign`, or `payerResident: false`) is not 국내원천소득 and is not charged.
@@ -36,7 +36,8 @@ open TaxKernel TaxKernel.Global Lean
 def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (arrField hh "adults").size == 1 &&
+    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
   if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
