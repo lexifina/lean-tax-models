@@ -79,8 +79,12 @@ def fsc (net leviable : Int) : Int :=
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  -- ITA 1995 s. 20 (1): a loss "in the production of gross income specified in section 10(1)(b), (c)
+  -- and (d) ... (a) shall not be deducted from or set-off against his gross income specified in section 10(1)(a)"
+  -- (emoluments, s. 10 (1) (a) (ii) pensions included) but (b) against other income of the year. A net loss of
+  -- self-employment, rent and interest no longer lowers wages and pensions (income year 2026-27).
   let nets := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
-    pos (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i + share c.interest i - share c.pensionContributions i)
+    pos (a.wages + a.pension + pos (a.selfEmployment + share c.rentalIncome i + share c.interest i) - share c.pensionContributions i)
   let net2 : Int := match nets with | [_, b] => b | _ => 0
   -- first adult: children, plus the spouse as a dependent when the spouse's net income is at most 110 000 (s. 27 (5) (a))
   -- ITA s.27(5)(a): spouse net plus exempt income must not exceed 110,000.

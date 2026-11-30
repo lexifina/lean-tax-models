@@ -51,7 +51,10 @@ def evidence : String :=
 def gains26 : Family :=
   { LkGlobal.Capital.fam1 with
     run := fun _ g _ => if g.entity == .company then [] else
-      ((g.disposals.zipIdx.filter fun (d, _) => [.realEstate, .land, .unlistedShares].contains d.kind).map fun (d, k) =>
+      -- IRA 2017 s. 7 (2) (b) and s. 195: a gain from the realisation of an investment asset (a security
+      -- or other financial instrument among them) is investment income taxed at the para 1 (2) (a) rate; the Third
+      -- Schedule (h) exempts only shares quoted on a licensed stock exchange, so bond disposals are charged too.
+      ((g.disposals.zipIdx.filter fun (d, _) => [.realEstate, .land, .unlistedShares, .bonds].contains d.kind).map fun (d, k) =>
         -- IRA No. 11 of 2026 ss. 1 (2), 36 (1): the rate follows each realisation.
         let item := (arrField g.raw "disposals").getD k Lean.Json.null
         let date := strField item "date"
@@ -70,6 +73,8 @@ def hG : Canon := { id := "a", adults := [{ age := 40 }], capitalGains := 100000
 #guard ((LkTax.country.computeWith [] hG).surtaxes.lookup "gainsInvestmentAssets10") = some 100000
 #guard (gains26.run [] { id := "t", year := 2026, household := { id := "t" }, disposals := [{ kind := .land, proceeds := 2000000, cost := 1000000 }] } []).map (·.due) == [150000]
 #guard (LkGlobal.Capital.fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .land, proceeds := 2000000, cost := 1000000 }] } []).map (·.due) == [100000]
+-- a bond realised at a gain of 29 800 000 bears 15 % = 4 470 000 (2026 key, undated)
+#guard (gains26.run [] { id := "t", year := 2026, household := { id := "t" }, disposals := [{ kind := .bonds, proceeds := 29800001, cost := 1 }] } []).map (·.due) == [4470000]
 /- Income tax unchanged: wages 4 000 000 give the same tax in both years. -/
 def hW : Canon := { id := "a", adults := [{ age := 40, wages := 4000000 }] }
 #guard (k26.computeWith [] hW).incomeTax = (LkTax.country.computeWith [] hW).incomeTax
