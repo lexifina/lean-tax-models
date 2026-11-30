@@ -74,35 +74,35 @@ SHA256 e125a5a89e70601ea4d633f1512fdb1660d29d968b1a63c7007e22ba27005848.
 « cinq pourcent (5%) »: listed securities, beneficiary resident in Rwanda or EAC.
 The declarations apply to the entire scalar. Nonresident payer/PE cases are not assessed
 by this scalar profile. Both year keys carry these fixed rates; fresh 2026 recertification is open. -/
-def scalarDividendRate (g : CanonGlobal) : Option Nat :=
-  match g.raw.getObjVal? "incomePayers" with
-  | .error _ => some 1500
+private def lookupDividendPayer (container : Json) : Option (Option Nat) :=
+  match container.getObjVal? "incomePayers" with
+  | .error _ => none
   | .ok (.obj payerFields) =>
     let payers := Json.obj payerFields
     match payers.getObjVal? "dividends" with
+    | .error _ => none
+    | .ok (.obj fields) => some (RwGlobal.dividendFactsRate (Json.obj fields))
+    | .ok _ => some none
+  | .ok _ => some none
+
+def scalarDividendRate (g : CanonGlobal) : Option Nat :=
+  match lookupDividendPayer g.raw with
+  | some r => r
+  | none =>
+    match g.raw.getObjVal? "household" with
+    | .ok h => (lookupDividendPayer h).getD (some 1500)
     | .error _ => some 1500
-    | .ok (.obj fields) =>
-      let facts := Json.obj fields
-      -- Art. 60: an explicit payer declaration overrides the ordinary resident-payer scope.
-      if (facts.getObjVal? "payerResidentRwanda").isOk &&
-          jsonBool? facts "payerResidentRwanda" != some true then none else
-      let statusGiven := (facts.getObjVal? "beneficiaryRegisteredWithRra").isOk ||
-        (facts.getObjVal? "beneficiaryHasRecentIncomeTaxDeclaration").isOk
-      -- Art. 60 opening paragraph: retain the ordinary withholding scope unless overridden.
-      let status := !statusGiven || jsonBool? facts "beneficiaryRegisteredWithRra" == some false ||
-        jsonBool? facts "beneficiaryHasRecentIncomeTaxDeclaration" == some false
-      if !status then none else
-      if !(facts.getObjVal? "listedOnCapitalMarket").isOk then some 1500 else
-      match jsonBool? facts "listedOnCapitalMarket" with
-      | some false => some 1500
-      | some true =>
-        if jsonBool? facts "beneficiaryResidentRwanda" == some true ||
-            jsonBool? facts "beneficiaryResidentEAC" == some true then some 500 else
-        if jsonBool? facts "beneficiaryResidentRwanda" == some false &&
-            jsonBool? facts "beneficiaryResidentEAC" == some false then some 1500 else none
-      | none => none
-    | .ok _ => none
-  | .ok _ => none
+
+private def sampleListedDivPayer : Json :=
+  Json.mkObj [("dividends", Json.mkObj [
+    ("payerResidentRwanda", toJson true),
+    ("listedOnCapitalMarket", toJson true),
+    ("beneficiaryResidentRwanda", toJson true)
+  ])]
+
+#guard scalarDividendRate { id := "h", household := { id := "h", dividends := 1200000 } } == some 1500
+#guard scalarDividendRate { id := "h", household := { id := "h", dividends := 1200000 }, raw := Json.mkObj [("incomePayers", sampleListedDivPayer)] } == some 500
+#guard scalarDividendRate { id := "h", household := { id := "h", dividends := 1200000 }, raw := Json.mkObj [("household", Json.mkObj [("incomePayers", sampleListedDivPayer)])] } == some 500
 
 def scalarDividendNotes (g : CanonGlobal) : List String :=
   if g.companyOnly || (scalarDividendRate g).isSome then [] else
@@ -125,7 +125,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
             -- Art. 60: « cinq pourcent (5%) », listed securities and Rwanda/EAC resident.
             [charge .pit "Withholding tax on listed dividends (5 %)" h.dividends.toNat id
               (fun y => y * 5 / 100) (event := "household dividends")
-              (statute := "Law 027/2022 art. 60, reduced-rate paragraph 1° (Official Gazette Special 28/10/2022 p. 83)")]
+              (statute := if m.year == "2026" then
+                "Law 027/2022 art. 60, reduced-rate paragraph 1° (Official Gazette Special 28/10/2022 p. 83); 2026: Law 027/2022 art. 60 reduced-rate para. 1° (listed dividends 5 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read"
+              else
+                "Law 027/2022 art. 60, reduced-rate paragraph 1° (Official Gazette Special 28/10/2022 p. 83)")]
       else [])
   ++ (if (m.year == "2025" || m.year == "2026") then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Personal income tax on business profit" x id (fun y => (Schedule.ofList [(0, 0), (720000, 1000), (1200000, 2000), (2400000, 3000)]).tax Rule.unitDown y) (event := s!"adult {i + 1}") (statute := "Law 027/2022 art. 12: 0 % to RWF 720,000, 10 % to 1,200,000, 20 % to 2,400,000, 30 % above")) else none)) else [])
 

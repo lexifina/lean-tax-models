@@ -78,9 +78,21 @@ private def dividendItems (g : CanonGlobal) : List IncomeItem :=
 private def shareDividend (item : IncomeItem) : Bool :=
   !item.foreign && !boolField item.facts "foreign" && strField item.facts "payer" != "fund"
 
+private def egxListing? (facts : Json) : Option Bool :=
+  match facts.getObjVal? "listedOnEGX" >>= Json.getBool? with
+  | .ok b => some b
+  | .error _ =>
+    let venue := strField facts "exchange"
+    if !venue.isEmpty then
+      some (venue == "EGX" && boolField facts "listed" true)
+    else
+      match facts.getObjVal? "listed" >>= Json.getBool? with
+      | .ok b => some b
+      | .error _ => none
+
 def charges (_model : GlobalModel) (_args : List String) (g : CanonGlobal) : List Charge :=
   let items := (dividendItems g).filter shareDividend
-  let (listed, ordinary) := items.partition fun item => boolField item.facts "listedOnEGX"
+  let (listed, ordinary) := items.partition fun item => egxListing? item.facts == some true
   let levy (group : List IncomeItem) (rate : Int) (label event : String) : List Charge :=
     let gross := isum (group.map (·.amount))
     if gross <= 0 then [] else
@@ -94,7 +106,7 @@ private def dividendNotes (g : CanonGlobal) : List String :=
   let items := dividendItems g
   (if items.any (fun item => !shareDividend item) then
     ["Foreign-source dividends and distributions identified as fund payments are outside the ordinary domestic share-dividend calculation."] else []) ++
-  (if items.any (fun item => shareDividend item && (item.facts.getObjVal? "listedOnEGX" >>= Json.getBool?).isOk == false) then
+  (if items.any (fun item => shareDividend item && (egxListing? item.facts).isNone) then
     ["Domestic ordinary cash dividends: 10% applied where Egyptian exchange listing is not established."] else [])
 
 set_option linter.unusedVariables false in
