@@ -81,7 +81,8 @@ def nycCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if !yearOk g || strField h "usState" != "NY" || !isNyc h then [] else
   if !boolField h "nycResident" (boolField h "nyResident" (boolField h "resident" true)) then [] else
-  let agi := agiOf g
+  -- Tax Law § 1304-B / NYC Admin. Code § 11-1712: the city AGI is the state § 612 AGI, with IRA distributions (usbaws7)
+  let agi := agiOf g + isum ((match h.getObjValD "adults" with | .arr a => a.toList | _ => []).map (fun a => pos (intField a "iraDistributions")))
   let status := nyStatus g
   let ti := nyTi g status agi
   let tax := nycTax status ti

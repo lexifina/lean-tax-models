@@ -111,11 +111,30 @@ def twoAdultNonresidentSalary (c : Canon) : Bool :=
   && c.charitable == 0 && c.pensionContributions == 0
   && (adultNonresident c 0 || adultNonresident c 1)
 
+/-- Union Taxation Law 2025 s. 24(b) (official English text held, the 2024 Law has
+the same words): "If a foreigner is a non-resident, the reliefs under sections 6 and 6A of the Income Tax Law shall not be
+deducted. In the case of income under the salary head, the income tax shall be levied on total income at the tax rates in
+subsection (c) of section 19 of this Law." One explicitly non-resident adult whose `nationality` is stated and is not
+Myanmar, salary only: the s. 19(c) scale (`sched`) on the whole salary, no exemption or relief. Key 2026 only (the 2026 Law
+is held in Burmese; this section not re-read there). Without a stated nationality the household stays uncomputed. -/
+def adultNationality (c : Canon) : String :=
+  let a : Lean.Json := match c.raw.getObjValAs? (Array Lean.Json) "adults" with
+    | .ok adults => adults[0]?.getD Lean.Json.null
+    | .error _ => Lean.Json.null
+  let s : String := ((a.getObjValAs? String "nationality").toOption.getD "").trimAscii.toString.toUpper
+  if s.isEmpty then ((c.str? "nationality").getD "").trimAscii.toString.toUpper else s
+
+def nonresidentForeignSalary (c : Canon) : Bool :=
+  c.year == 2026 && c.adults.length == 1 && adultNonresident c 0
+  && (c.adults.all fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  && c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0
+  && !(adultNationality c).isEmpty && !(["MM", "MMR", "MYANMAR"].contains (adultNationality c))
+
 /-- Do not apply the resident calculation to a single explicitly non-resident adult.
 Nationality, income source, treaty and exemption treatment require separate assessment.
 See global/owners/MM/NONRESIDENT_SALARY_REVIEW.md. -/
 def nonresidentIncomeScope (c : Canon) : Bool :=
-  (c.year == 2025 || c.year == 2026) && c.adults.length == 1
+  (c.year == 2025 || c.year == 2026) && c.adults.length == 1 && !nonresidentForeignSalary c
   && ((c.adults.any fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0)
       || c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0)
   && ((c.bool? "taxResident" == some false) ||
@@ -149,7 +168,8 @@ def out (c : Canon) : Out :=
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let others : List (Adult × Nat) := (c.adults.zip idx).filter (fun p => p.2 ≠ i)
     let sp := c.married ∧ c.isCouple ∧ i = top ∧ others.all (fun p => sal p.1 ≤ 0)
-    if nonresidentUncomputed c then (0, 0)
+    if nonresidentForeignSalary c then (sched.tax Rule.unitDown (sal a), sal a)
+    else if nonresidentUncomputed c then (0, 0)
     else if twoAdultNonresidentSalary c then
       if adultNonresident c i then (0, 0) else salaryTax (sal a) false 0
     else if ordinaryBusinessScope c then
@@ -166,7 +186,8 @@ def out (c : Canon) : Out :=
       Out.d "exemptSalaryIncome" (if nonresidentUncomputed c then 0 else
         sumInts ((c.adults.zip idx).map fun (a, i) =>
           if adultNonresident c i || sal a > salaryExempt then 0 else sal a)),
-      Out.dStr "note" (if nonresidentUncomputed c then "household income tax not computed for non-resident facts"
+      Out.dStr "note" (if nonresidentForeignSalary c then "non-resident foreigner's salary: UTL s. 24(b), s. 19(c) rates on the whole salary, no reliefs"
+        else if nonresidentUncomputed c then "household income tax not computed for non-resident facts"
         else if twoAdultNonresidentSalary c then "partial salary tax: explicit non-resident adult uncomputed; other adult assumed resident unless stated"
         else if ordinaryBusinessScope c then
         (if c.adults.any (fun a => a.wages > 0) then

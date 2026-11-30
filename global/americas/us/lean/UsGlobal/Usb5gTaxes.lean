@@ -864,6 +864,20 @@ def r_95c90054 (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Illinois automobile renting occupation tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 500)
        (level := .state) (statute := s!"35 ILCS 155/3, 4; {g.year}")]
 
+-- snippet 96685c78
+-- USC-IL-96685c78 | 35 ILCS 5/207 (P.A. 103-0592)
+def r_96685c78 (g : CanonGlobal) : List Charge :=
+  match input g "ilCorpNldCap" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let nol := pos (intField o "nolCarryforward")
+    [charge .cit s!"Illinois corporate income tax after NLD cap" (pos (intField o "netIncome")) id
+       (fun x =>
+         let nld := min x (min nol 500000)
+         bpOf (pos (x - nld)) 700)
+       (level := .state) (statute := s!"35 ILCS 5/207 (P.A. 103-0592), 5/201(b)(8); {g.year}")]
+
 -- snippet 9782fd9f
 -- USC-MO-9782fd9f | RSMo § 149.015.1
 def r_9782fd9f (g : CanonGlobal) : List Charge :=
@@ -1212,6 +1226,21 @@ def r_ec992b82 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "value")) id (fun x => bpOf x 200)
        (level := .state) (statute := s!"AS 43.56.010(a): 20 mills (2%) on full value; {g.year}")]
 
+-- snippet ed8a8291
+-- USC-IL-ed8a8291 | 35 ILCS 5/304(h)
+def r_ed8a8291 (g : CanonGlobal) : List Charge :=
+  match input g "ilApportionedCit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let ilS := pos (intField o "ilSales")
+    let totS := pos (intField o "totalSales")
+    [charge .cit s!"Illinois apportioned corporate income tax" (pos (intField o "baseIncome")) id
+       (fun x =>
+         let app := if totS == 0 then 0 else divR .halfUp (x * ilS) totS
+         bpOf app 700)
+       (level := .state) (statute := s!"35 ILCS 5/304(h), 5/201(b)(8); {g.year}")]
+
 -- snippet f2d4014a
 -- USC-OR-f2d4014a | ORS 803.420; OR DMV Fees 11/2026
 def r_f2d4014a (g : CanonGlobal) : List Charge :=
@@ -1308,39 +1337,65 @@ def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
 
--- snippet 96685c78
--- USC-IL-96685c78 | 35 ILCS 5/207 (P.A. 103-0592)
-def r_96685c78 (g : CanonGlobal) : List Charge :=
-  match input g "ilCorpNldCap" with
+-- snippet 06e7b8b7
+-- USC-AK-06e7b8b7 | AS 43.65.010(a),(c); AS 43.65.018
+def r_06e7b8b7 (g : CanonGlobal) : List Charge :=
+  match input g "akMiningLicense" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let nol := pos (intField o "nolCarryforward")
-    [charge .cit s!"Illinois corporate income tax after NLD cap" (pos (intField o "netIncome")) id
-       (fun x =>
-         let nld := min x (min nol 500000)
-         bpOf (pos (x - nld)) 700)
-       (level := .state) (statute := s!"35 ILCS 5/207 (P.A. 103-0592), 5/201(b)(8); {g.year}")]
+    let net := pos (intField o "netIncome")
+    let exempt := boolField o "newMineExempt"
+    let edu := pos (intField o "educationContrib")
+    let gross :=
+      if exempt || net <= 40000 then 0
+      else if net <= 50000 then bpOf net 300
+      else if net <= 100000 then 1500 + bpOf (net - 50000) 500
+      else 4000 + bpOf (net - 100000) 700
+    let credit := min (bpOf gross 10000) (min (bpOf edu 5000) 3000000)
+    [charge .excise s!"Alaska mining license tax" net id (fun _ => max 0 (gross - credit))
+       (level := .state) (statute := s!"AS 43.65.010(a),(c), AS 43.65.018; {g.year}")]
 
--- snippet ed8a8291
--- USC-IL-ed8a8291 | 35 ILCS 5/304(h)
-def r_ed8a8291 (g : CanonGlobal) : List Charge :=
-  match input g "ilApportionedCit" with
+-- snippet 29dac68c
+-- USC-AK-29dac68c | AS 43.75.015; AS 43.75.017; AS 43.75.037
+def r_29dac68c (g : CanonGlobal) : List Charge :=
+  match input g "akFisheriesBusiness" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let ilS := pos (intField o "ilSales")
-    let totS := pos (intField o "totalSales")
-    [charge .cit s!"Illinois apportioned corporate income tax" (pos (intField o "baseIncome")) id
-       (fun x =>
-         let app := if totS == 0 then 0 else divR .halfUp (x * ilS) totS
-         bpOf app 700)
-       (level := .state) (statute := s!"35 ILCS 5/304(h), 5/201(b)(8); {g.year}")]
+    let shoreSalmon := pos (intField o "shoreCannedSalmonValue")
+    let shoreOther := pos (intField o "shoreOtherValue")
+    let floating := pos (intField o "floatingValue")
+    let devShore := pos (intField o "developingShoreValue")
+    let devFloat := pos (intField o "developingFloatingValue")
+    let exempt := boolField o "vesselHGExempt"
+    let prodDev := pos (intField o "productDevExpenditures")
+    let totalVal := shoreSalmon + shoreOther + floating + devShore + devFloat
+    let gross :=
+      if exempt then 0
+      else bpOf shoreSalmon 450 + bpOf shoreOther 300 + bpOf floating 500 + bpOf devShore 100 + bpOf devFloat 300
+    let credit := min (bpOf gross 5000) (bpOf prodDev 5000)
+    [charge .excise s!"Alaska fisheries business tax" totalVal id (fun _ => max 0 (gross - credit))
+       (level := .state) (statute := s!"AS 43.75.015, AS 43.75.017, AS 43.75.037; {g.year}")]
+
+-- snippet c9f3c944
+-- USC-AK-c9f3c944 | AS 43.60.060; AS 43.60.010(a)
+def r_c9f3c944 (g : CanonGlobal) : List Charge :=
+  match input g "akDirectShipmentAlcohol" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let malt := pos (intField o "maltGallons")
+    let wine := pos (intField o "wineGallons")
+    let spirits := pos (intField o "spiritsGallons")
+    let tax := malt * 107 / 100 + wine * 250 / 100 + spirits * 1280 / 100
+    [charge .excise s!"Alaska direct shipment alcohol excise" (malt + wine + spirits) id (fun _ => tax)
+       (level := .state) (statute := s!"AS 43.60.060, AS 43.60.010(a); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_96685c78 g ++ r_ed8a8291 g }
+    run := fun _ g _ => r_02ad0a12 g ++ r_06732cce g ++ r_0936d55e g ++ r_0a1402fc g ++ r_0a4fdebd g ++ r_0c74c156 g ++ r_0daf649e g ++ r_0db3672c g ++ r_0eef9cfe g ++ r_10ca8284 g ++ r_15a02b86 g ++ r_15a926a5 g ++ r_1628264e g ++ r_17d97e31 g ++ r_1aedcf3a g ++ r_1ba97b6c g ++ r_21604bb2 g ++ r_220a846f g ++ r_26de87fa g ++ r_28a44419 g ++ r_297afb96 g ++ r_2b4e806e g ++ r_2f23ed5b g ++ r_37617a77 g ++ r_3802c764 g ++ r_39f19744 g ++ r_3af39984 g ++ r_3b7007cc g ++ r_3c5451a9 g ++ r_3d7bda5f g ++ r_3ddc90f1 g ++ r_474b32bd g ++ r_4816e650 g ++ r_48e3311a g ++ r_4bde006b g ++ r_4d82a2ec g ++ r_4e6add8c g ++ r_54d052d1 g ++ r_569dcd30 g ++ r_5738fa2b g ++ r_58bfa158 g ++ r_5a29166f g ++ r_5aea154f g ++ r_5eec7370 g ++ r_5f6b0bb4 g ++ r_6075be42 g ++ r_60e12f24 g ++ r_615d0204 g ++ r_624d07de g ++ r_63391837 g ++ r_68ac39d1 g ++ r_6a3b22cd g ++ r_6b15401d g ++ r_6dc2a206 g ++ r_6ebbc22f g ++ r_7164ec1c g ++ r_798375ea g ++ r_7d1c552e g ++ r_7e04f2d8 g ++ r_7f036c80 g ++ r_7fea94fb g ++ r_81d25b6f g ++ r_82f9cbe7 g ++ r_83856aaf g ++ r_883e0f19 g ++ r_8a170bf6 g ++ r_8c8d814a g ++ r_8d459971 g ++ r_8f9da705 g ++ r_925f9399 g ++ r_95c90054 g ++ r_96685c78 g ++ r_9782fd9f g ++ r_9a4276d6 g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_a08acbb2 g ++ r_a1c8a11a g ++ r_a498efeb g ++ r_a500ab15 g ++ r_a7927b18 g ++ r_a99a80e3 g ++ r_aa448519 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_b1f77913 g ++ r_b263c1bb g ++ r_b3965b8e g ++ r_b84b3b77 g ++ r_c01c807a g ++ r_c1142d48 g ++ r_c15aaa38 g ++ r_ca439317 g ++ r_cb4ef6cb g ++ r_d5c7c8c2 g ++ r_d80d60c8 g ++ r_d8aff21d g ++ r_da03fca1 g ++ r_db1a19f2 g ++ r_e126bc1c g ++ r_e2d9b4f4 g ++ r_e66bfcf9 g ++ r_ec992b82 g ++ r_ed8a8291 g ++ r_f2d4014a g ++ r_f4176f69 g ++ r_f42b248d g ++ r_f4d7543b g ++ r_f910ded8 g ++ r_fd013ea9 g ++ r_fd4e9c40 g ++ r_06e7b8b7 g ++ r_29dac68c g ++ r_c9f3c944 g }
 
 def families : List Family := [family]
 

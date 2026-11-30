@@ -51,7 +51,7 @@ def classes (g : CanonGlobal) : List Int :=
   let hh := g.household
   let inc (p : IncomeKind → Bool) : Int := isum ((g.incomes.filter (fun i => p i.kind)).map (·.amount))
   let comp : Int := isum (hh.adults.zipIdx.map fun (a, i) =>
-    pos (a.wages + pos (akey g i "electiveDeferrals") + (if a.age ≥ 60 then 0 else a.pension)
+    pos (a.wages + pos (akey g i "electiveDeferrals") + (if a.age ≥ 60 then 0 else a.pension + pos (akey g i "iraDistributions"))
       - pos (akey g i "unreimbursedEmployeeExpenses") - pos (akey g i "hsaContribution")))
     + pos (inc (fun k => k == IncomeKind.wages))
   let profit : Int := isum (hh.adults.zipIdx.map fun (a, i) =>

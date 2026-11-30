@@ -221,8 +221,14 @@ def mctmtCharges (g : CanonGlobal) : List Charge :=
     some (charge .pit "New York MCTMT (self-employment)" ne id (fun b => divR .down (b * rate) BP) (event := s!"adult {i + 1}") (level := .state)
       (statute := s!"N.Y. Tax Law § 801 ({if g.year ≥ 2026 then "a) (3" else "a) (2"}) ({rate} bp, zone {zone}, over ${thr}), (b) (2) (per individual); net earnings 92.35 % of profit (IRC § 1402 (a))"))
 
-def charges (g : CanonGlobal) (agi : Int) : List Charge :=
+/-- adults[] `iraDistributions` (taxable traditional IRA distributions, in federal AGI under IRC §§ 408 (d) (1), 72): Tax Law
+§ 612 (a) starts from federal adjusted gross income; the caller's income sum does not carry this key (usbaws7, 30 Nov 2026). -/
+def iraSum (g : CanonGlobal) : Int := isum ((arrJ ((hr g).getObjValD "adults")).map (fun a => pos (intField a "iraDistributions")))
+
+def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
   let h := hr g
+  -- § 612 (a): federal AGI includes the IRA distributions (§ 612 (c) (3-a) subtraction in `nySubtractions`)
+  let agi := agi0 + iraSum g
   let hh := g.household
   let y := g.year
   let mfs : Bool := strField h "filingStatus" == "MFS" || (hh.married && hh.adults.length < 2)

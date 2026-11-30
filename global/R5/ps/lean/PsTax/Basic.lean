@@ -63,8 +63,17 @@ def outWithRentAllocation (c : Canon) (assigned : List Int) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rent (i : Nat) : Int := share (c.rentalIncome - sumInts assigned) i + assigned.getD i 0
   let incomes := (List.range c.adults.length).zip c.adults |>.map fun (i, a) => a.wages + a.selfEmployment + rent i
+  -- ITL DL 8/2011 art. 3 ("كافة الدخول المتحققة لأي شخص من أي مصدر خاضعة للضريبة") and art. 31(2): a
+  -- resident paying "أي مبلغ خاضع للضريبة" to a non-resident withholds "(10%) من المبلغ كضريبة مقطوعة ونهائية" (the 2014,
+  -- 2015 and 2016 amending decree-laws held touch only art. 31(8)). Key 2026: a non-resident's wages and rent (domestic, from
+  -- a resident payer) bear 10 % final; no art. 12(1) allowance (resident only). Self-employment stays unpriced.
   let res := incomes.zipIdx.map fun (income, i) =>
-    if explicitNonresident c i then (0, 0) else personTax income
+    if explicitNonresident c i then
+      (if c.year == 2026 then
+        let base := pos ((c.adults.getD i default).wages) + pos (rent i)
+        (divR .down (1000 * base) BP, base)
+      else (0, 0))
+    else personTax income
   let nonresidentNotes := (List.range c.adults.length).zip c.adults |>.filterMap fun (i, a) =>
     if explicitNonresident c i && (a.wages != 0 || a.selfEmployment != 0 || rent i != 0) then
       let key := if adultFalseField c i "resident" then "resident" else "taxResident"

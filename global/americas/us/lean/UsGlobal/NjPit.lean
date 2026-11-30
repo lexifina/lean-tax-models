@@ -109,7 +109,12 @@ def charges (g : CanonGlobal) : List Charge :=
   let gains : Int := pos hh.capitalGains
   let rents : Int := pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
   let intDiv : Int := pos (hh.interest + inc (fun k => k == IncomeKind.interest)) + pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
-  let pensions : Int := isum (hh.adults.map (·.pension)) + pos (intField h "retirementIncome") + pos (inc (fun k => k == IncomeKind.pension))
+  -- 54A:5-1 (j): pensions, annuities and IRA withdrawals (NJ-1040 instructions 2025 line 20a), adults[] `iraDistributions` (usbaws7)
+  let iraOf := fun (i : Nat) => match h.getObjValD "adults" with
+    | .arr a => (match a.toList.drop i with | x :: _ => pos (intField x "iraDistributions") | [] => 0) | _ => 0
+  let nAd : Nat := hh.adults.length
+  let iraAll : Int := isum ((List.range nAd).map iraOf)
+  let pensions : Int := isum (hh.adults.map (·.pension)) + iraAll + pos (intField h "retirementIncome") + pos (inc (fun k => k == IncomeKind.pension))
   -- United States military pensions and survivor's benefit payments are exempt (NJ-1040 instructions 2025, exempt
   -- income list): keys `militaryPension` / `militaryRetirement` (household or adult), within the pensions given
   let milKey := fun (k : String) => pos (intField h k) + (match h.getObjValD "adults" with
@@ -119,6 +124,7 @@ def charges (g : CanonGlobal) : List Charge :=
   let gross0 : Int := pos wages + profits + gains + rents + intDiv + pos pensions
   -- 54A:6-10 b. (1), (2): pension exclusion at 62 or over (or disabled), by gross income
   let elig : Int := isum ((filers.filter (fun a => a.age ≥ 62 || boolField h "disabled")).map (fun a => pos a.pension))
+    + isum (((List.range filers.length).zip filers).map (fun (i, a) => if a.age ≥ 62 || boolField h "disabled" then iraOf i else 0))
     + (if filers.any (fun a => a.age ≥ 62) then pos (intField h "retirementIncome") else 0)
   let pensionExcl : Int :=
     if gross0 ≤ 100000 then min elig (if married then 100000 else if mfs then 50000 else 75000)
