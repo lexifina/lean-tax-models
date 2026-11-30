@@ -817,4 +817,35 @@ def inNotes (g : CanonGlobal) : List String :=
   if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Indiana income tax is read only for 2025 and 2026"] else
   ["1100 incomplete: Indiana county income taxes (IC 6-3.6), the other 6-3-1-3.5 and 6-3-2 deductions and the other IC 6-3-3 and 6-3.1 credits are not modelled; the scholarship credit's yearly state cap and carryforward are not applied"]
 
+/-- Va. Code § 58.1-390.3 (version 11/30/2026), elective pass-through entity tax, taxable years from 2021:
+B "A tax at the rate of 5.75 percent is hereby annually imposed on the Virginia taxable income ... attributable to eligible
+owners ... of every pass-through entity that makes the election". Company key `vaPtet`: `elected` (the A 2 annual
+election, input), `taxableIncome` (the Virginia taxable income attributable to eligible owners, input). The owners'
+refundable credit (E) is not on the company line. -/
+def vaPtetCharges (g : CanonGlobal) : List Charge :=
+  match (g.raw.getObjValD "company").getObjVal? "vaPtet" with
+  | .ok m =>
+    let ti := pos (intField m "taxableIncome")
+    if !boolField m "elected" || g.year < 2021 || ti == 0 then [] else
+    [flatCharge .cit "Virginia elective pass-through entity tax" (divR .down (ti * 575) 10000) (level := .state)
+      (statute := s!"Va. Code § 58.1-390.3 A (election), B (5.75 % of Virginia taxable income attributable to eligible owners {ti})")]
+  | _ => []
+
+/-- A.R.S. § 43-1014 A, taxable years from 2022: the partners or shareholders "may consent to be taxed at the entity
+level at a tax rate that is the same as the highest tax rate prescribed by section 43-1011" (2.5 % under 43-1011 A 9)
+on the income attributable to resident owners plus the Arizona-source income attributable to nonresident owners.
+Company key `azPtet`: `elected` (the consent, input), `taxableIncome` (that attributable income, after the C
+exclusions of owners that are not individuals, estates or trusts and of owners who opt out; input). The owners'
+43-1077 credit (nonrefundable, 5-year carryforward) is not on the company line. -/
+def azPtetCharges (g : CanonGlobal) : List Charge :=
+  match (g.raw.getObjValD "company").getObjVal? "azPtet" with
+  | .ok m =>
+    let ti := pos (intField m "taxableIncome")
+    if !boolField m "elected" || g.year < 2023 || ti == 0 then [] else
+    [flatCharge .cit "Arizona pass-through entity tax" (divR .down (ti * 25) 1000) (level := .state)
+      (statute := s!"A.R.S. §§ 43-1014 A (entity-level tax at the highest 43-1011 rate), 43-1011 A 9 (2.5 %) on attributable taxable income {ti}")]
+  | _ => []
+
+def ptetCompanyCharges (g : CanonGlobal) : List Charge := vaPtetCharges g ++ azPtetCharges g
+
 end UsGlobal.StatePitB3

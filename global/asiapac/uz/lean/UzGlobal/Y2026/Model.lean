@@ -2,6 +2,7 @@ import UzGlobal.Model
 import UzGlobal.Y2026.Corporate
 import UzGlobal.Y2026.Property
 import UzGlobal.Y2026.Consumption
+import UzGlobal.Y2026.VatAdjust
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -34,12 +35,13 @@ def plan : YearPlan :=
     pit := .line (fun _ c => (UzTax.out { c with year := 2026 }).toJson)
       "Tax Code arts. 381, 385(3)(1), 394; ZRU-1108 removes the individual-entrepreneur annual-declaration category from 2026-01-01",
     families := familyYear,
+    extra := [UzGlobal.Y2026.VatAdjust.family],
     absent := [{ oecd := .payroll, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" },
                { oecd := .wealth, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" },
                { oecd := .estate, why := "Not levied in 2026: Tax Code art. 17 (lex.uz consolidated text) lists every tax: VAT, excise, profit tax, PIT, subsoil, water, property, land and social tax" }],
     notes := ["Uzbekistan 2026: kernel 2.10.0 dated model; family statuses in UzGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => UzGlobal.Y2026.unsupported26 g ++ UzGlobal.Y2026.Property.unsupported26 g ++ UzGlobal.Social.unsupported args g }
+    unsupported := fun args g => UzGlobal.Y2026.unsupported26 g ++ UzGlobal.Y2026.Property.unsupported26 g ++ UzGlobal.Social.unsupported args g ++ UzGlobal.Y2026.VatAdjust.unsupported g }
 
 def model : GlobalModel := UzGlobal.model.forYear plan
 
