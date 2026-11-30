@@ -16,13 +16,29 @@ def socialInsurance26 (wages : Int) : Int := perPeriod 12 siMonth26 (pos wages)
 
 /- Law 91/2005 art. 12(1) exempts pensions. Law 151/2026 art. 1 does not replace art. 12.
 +   The pension input is excluded from income tax on this key. -/
+/-- G-res, in force throughout 2026: Income Tax Law 91/2005 art. 11 (Official Gazette 23 (follow-up) of 9 June 2005,
+p. 12; not among the articles amended by Law 30/2023 or Law 151/2026): «استثناء من أحكام المادة (8) من هذا القانون ،
+تسرى الضريبة على جميع المبالغ التى تدفع لغير المقيمين أيًا كانت الجهة أو الهيئة التى تستخدمهم لأداء خدمات تحت إشرافها
+... وذلك بسعر (10٪) بغير أى تخفيض لمواجهة التكاليف ودون إجراء أى خصم آخر». An adult with `resident` (or
+`taxResident`) false is not resident (art. 2): the pay bears 10 % of the gross, without the art. 13 exemption or the
+social-insurance deduction; other income stays on the art. 8 scale. -/
+def residentAdult (c : Canon) (k : Nat) : Bool :=
+  let a := (arrField c.raw "adults").getD k Lean.Json.null
+  boolField a "resident" true && boolField a "taxResident" true
+
+def nonResidentWageTax (w : Int) : Int := divR .halfUp (1000 * pos w) BP
+
 def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let netRent := privateRentNet c
-  let rs := c.adults.map fun a =>
+  let rs := c.adults.zipIdx.map fun (a, k) =>
     let si := if w5 then socialInsurance26 a.wages else 0
-    let ni := pos (a.wages - si - exemption) + a.selfEmployment + netRent.getD 0
-    (taxOn ni, ni, si)
+    if residentAdult c k then
+      let ni := pos (a.wages - si - exemption) + a.selfEmployment + netRent.getD 0
+      (taxOn ni, ni, si)
+    else
+      let ni := a.selfEmployment + netRent.getD 0
+      (nonResidentWageTax a.wages + taxOn ni, ni + pos a.wages, si)
   Out.make c "EG" "EGP" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "socialInsurance" (sumInts (rs.map (·.2.2)))])
     (unsupported := ["Universal Health Insurance Law 2/2018 employee contribution not reached",
@@ -41,6 +57,7 @@ def evidence : String :=
 /- Guards. Ceiling: 20,000 a month pays 11 % of 16,700 = 1,837 in 2026 (1,595 in 2025); floor 1,000 a month pays 297
 (253). 10,000 a month: 1,100 in both years. -/
 #guard siMonth26 20000 = 1837 ∧ siMonth 20000 = 1595
+#guard nonResidentWageTax 1200000 = 120000 ∧ nonResidentWageTax 0 = 0
 #guard siMonth26 1000 = 297 ∧ siMonth 1000 = 253
 #guard siMonth26 10000 = 1100 ∧ siMonth 10000 = 1100
 def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 240000 }] }

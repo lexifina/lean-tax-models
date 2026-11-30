@@ -2326,7 +2326,8 @@ def paDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
     && paDeedCandidate j
     && mdOnlyKeys j ["id","kind","region","county","date","price","assessmentValue",
       "paDeedArmLength","paDeedFeeSimple","paDeedPrivateParties",
-      "paDeedNoExemption","paDeedNoAdditionalConsideration"]
+      "paDeedNoExemption","paDeedNoAdditionalConsideration","familyTransfer"]
+    && (!boolField j "familyTransfer" || !has j "paDeedNoExemption")
     && (["paDeedArmLength","paDeedFeeSimple","paDeedPrivateParties",
       "paDeedNoExemption","paDeedNoAdditionalConsideration"] : List String).all
         (mdInheritanceFact j)
@@ -2343,9 +2344,15 @@ def paDeedF : Family :=
       (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
         if !paDeedKnown g j then [] else
         let consideration := intField j "price"
+        -- 72 P.S. 8102-C.3(6) (Act 1986-77 s.11; 61 Pa.Code 91.193(b)(6)): the tax "shall not be
+        -- imposed upon ... A transfer between husband and wife, ... between parent and child or
+        -- the spouse of such child, between brother or sister ... and between a grandparent and
+        -- grandchild"; familyTransfer=true is the supplied relationship fact. The one-year
+        -- subsequent-transfer recapture is not modelled.
+        let fam := boolField j "familyTransfer"
         [charge .transactions "Pennsylvania realty transfer state tax" consideration id
           --61Pa.Code91.111(a):"rate of 1%";91.132(a):"total agreed consideration".
-          (fun b => divR .halfUp b 100)
+          (fun b => if fam then 0 else divR .halfUp b 100)
           (event := s!"purchase {i+1}") (level := .state)
           (statute := s!"72 P.S.8101-C(Value1),8102-C;61Pa.Code91.111(a)-(b),91.132(a);Pennsylvania STATE;{g.year};1% of stipulated total agreed consideration in ordinary private arm-length fee-simple sale,including no additional consideration or surviving liens;assessmentValue not used in this consideration branch;full state transaction liability under joint/several duty,party sharing not determined;local levies excluded;integerUSD half-up display")] }
 

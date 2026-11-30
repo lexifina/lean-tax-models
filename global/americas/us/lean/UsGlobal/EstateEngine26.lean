@@ -8,12 +8,12 @@ import UsGlobal.Pit
 in the table only when its worked cases match on a kept build). The state is the transfer's `region` (the decedent's
 state of domicile; a two-letter code), else the household `usState`. Deaths in 2026.
 
-* **Estate tax** (on the decedent's estate, booked on the recipient's line as the model's New York rule does): the
-  estate is the transfer's `taxableEstate` when given, else its `value` (a transfer to a spouse or a charity without
-  `taxableEstate` is taken as fully deducted: no tax). `estateMode`:
+* **Estate tax** (on the decedent's estate, booked on the recipient's line as the model's New York rule does), computed
+  ONCE per estate: the records of one state with the same `estateId` (none = one estate per state); the estate is the
+  largest `taxableEstate` the records give, else the sum of their values less the shares passing to a spouse or a charity. `estateMode`:
   `excess`: brackets on (estate - exclusion); `credit`: brackets on the estate less brackets on the exclusion amount;
   `whole`: brackets on the whole estate, nothing when the estate is at most the exclusion.
-* **Inheritance tax** (on what this recipient receives, `value`): the recipient's class by `relation` (spouse, child,
+* **Inheritance tax** (once per beneficiary of the estate: records with the same `person` and `relation`, values summed): the recipient's class by `relation` (spouse, child,
   grandchild, parent, sibling, nieceNephew, otherRelative, unrelated, charity), then the class exemption and its
   marginal brackets on the excess (`classWhole`: the class's first bracket rate on the whole value once above the
   exemption).
@@ -100,31 +100,53 @@ def deferred (p : EstateParams) (h j : Json) : Bool :=
 def stmt (p : EstateParams) (cite detail : String) : String :=
   s!"{cite}; deaths in 2026; parameter engine EstateEngine26: {p.state} {detail}"
 
+/-- One inheritance record: (state, its params, estate key, the record). -/
+def recOf (table : List (String × EstateParams)) (h j : Json) : Option (String × EstateParams × String × Json) :=
+  if strField j "kind" == "gift" then none else
+  let r := strField j "region"
+  let st := if isStateCode r then r else strField h "usState"
+  match lookup table st with
+  | none => none
+  | some p => if deferred p h j then none else some (st, p, strField j "estateId", j)
+
+def dedupe (xs : List String) : List String := xs.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) []
+
+/-- Estate tax once per estate (records of one state with the same `estateId`, none = one estate per state): on the
+largest `taxableEstate` the records give, else the sum of the values of the records not passing to a spouse or a charity.
+Inheritance tax once per beneficiary of that estate (same `person` and `relation`), on the sum of their values. -/
 def engineCharges (table : List (String × EstateParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (j, i) =>
-    if strField j "kind" == "gift" then [] else
-    let r := strField j "region"
-    let st := if isStateCode r then r else strField h "usState"
-    match lookup table st with
+  let recs := (arr (g.raw.getObjValD "transfers")).filterMap (recOf table h)
+  let keys := dedupe (recs.map (fun (st, _, e, _) => st ++ "|" ++ e))
+  keys.flatMap fun key =>
+    let grp := recs.filter (fun (st, _, e, _) => st ++ "|" ++ e == key)
+    match grp.head? with
     | none => []
-    | some p =>
-      if deferred p h j then [] else
-      let rel := strField j "relation" "unrelated"
-      let v := pos (intField j "value")
-      let est : Int := if hasKey j "taxableEstate" then pos (intField j "taxableEstate")
-        else if rel == "spouse" || rel == "charity" then 0 else v
+    | some (_, p, eid, _) =>
+      let js := grp.map (fun (_, _, _, j) => j)
+      let given := js.filter (hasKey · "taxableEstate")
+      let est : Int :=
+        if !given.isEmpty then given.foldl (fun m j => max m (pos (intField j "taxableEstate"))) 0
+        else isum (js.map fun j =>
+          let rel := strField j "relation" "unrelated"
+          if rel == "spouse" || rel == "charity" then 0 else pos (intField j "value"))
+      let label := if eid == "" then "" else s!" {eid}"
       (if p.estateMode == "" then [] else
         [charge .estate s!"{p.stateName} estate tax" est id (fun x => estateTax p x)
-          (event := s!"transfer {i+1}") (level := .state)
-          (statute := stmt p p.estateCite s!"estate {est} ({if hasKey j "taxableEstate" then "taxableEstate given" else "the transfer's value"}), exclusion {p.exclusion}, mode {p.estateMode}")]) ++
-      (match p.classes.find? (fun c => c.relations.contains rel) with
-       | none => []
-       | some c =>
-         [charge .estate s!"{p.stateName} inheritance tax" v id (fun x => inhTax c x)
-           (event := s!"transfer {i+1}") (level := .state)
-           (statute := stmt p p.inhCite s!"recipient {rel}: class {c.name}, exemption {c.exempt}, value {v}")])
+          (event := s!"estate{label} ({p.state})") (level := .state)
+          (statute := stmt p p.estateCite s!"estate {est} ({if given.isEmpty then s!"sum of {js.length} transfer value(s), spouse and charity shares deducted" else "taxableEstate given"}), exclusion {p.exclusion}, mode {p.estateMode}; computed once for the estate")]) ++
+      (let bens := dedupe (js.map fun j => toString (intField j "person") ++ "|" ++ strField j "relation" "unrelated")
+       bens.flatMap fun b =>
+         let mine := js.filter (fun j => toString (intField j "person") ++ "|" ++ strField j "relation" "unrelated" == b)
+         let rel := (mine.head?.map (fun j => strField j "relation" "unrelated")).getD "unrelated"
+         let v := isum (mine.map (fun j => pos (intField j "value")))
+         match p.classes.find? (fun c => c.relations.contains rel) with
+         | none => []
+         | some c =>
+           [charge .estate s!"{p.stateName} inheritance tax" v id (fun x => inhTax c x)
+             (event := s!"inheritance{label} ({p.state}, {rel})") (level := .state)
+             (statute := stmt p p.inhCite s!"recipient {rel}: class {c.name}, exemption {c.exempt}, share {v} from {mine.length} transfer(s)")])
 
 def engineNotes (table : List (String × EstateParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else
@@ -135,7 +157,7 @@ def engineNotes (table : List (String × EstateParams)) (g : CanonGlobal) : List
     lookup table (if isStateCode r then r else strField h "usState")
   let uniq := ps.foldl (fun acc p => if acc.any (·.state == p.state) then acc else acc ++ [p]) []
   uniq.map fun p =>
-    s!"4300 incomplete: {p.stateName} 2026 estate / inheritance tax by the parameter engine (UsGlobal/EstateEngine26.lean): the estate tax is on the transfer's taxableEstate (else its value, a spouse or charity transfer taken as deducted) and booked on the recipient's line; deductions, credits for other states' taxes and lifetime gifts not modelled unless inside taxableEstate" ++
+    s!"4300 incomplete: {p.stateName} 2026 estate / inheritance tax by the parameter engine (UsGlobal/EstateEngine26.lean): the estate tax is computed once per estate (records of one state with the same estateId) on the largest taxableEstate given, else on the sum of the records' values less spouse and charity shares, and booked on the recipient's line; inheritance tax once per beneficiary; deductions, credits for other states' taxes and lifetime gifts not modelled unless inside taxableEstate" ++
       (if p.notModelled.isEmpty then "" else "; not modelled: " ++ "; ".intercalate p.notModelled)
 
 end UsGlobal.EstateEngine26

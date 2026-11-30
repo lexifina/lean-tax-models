@@ -10,7 +10,8 @@ the table only when its worked cases match on a kept build).
 **The real-estate record** is an `assets` entry of kind `home`, `realEstate` or `land` whose `region` is the two-letter
 state code (a record without one stays with the model's Los Angeles default, UsGlobal/Transfers.lean), with:
 `value` (market value), optional `assessed` (the assessor's assessed value; replaces value x ratio), `homestead`
-(owner-occupied principal residence; default true for kind `home`, else false), `ownerAge` (default: the first adult's
+(owner-occupied principal residence; default true only for the household's main home: the first record of kind `home`
+in the household's `usState`; every other record false), `ownerAge` (default: the first adult's
 age), `disabled` (default false), `localRatePct` (the combined local levy rate in percent of taxable value for the
 parcel's county, city, school district and special districts; the county rate input), `county` (free text, for the
 record only). Records carrying `propertyState` or a key starting `us` + the state code are left to existing keyed rules.
@@ -97,12 +98,19 @@ structure Prop26 where
   taxable : Int
   deriving Inhabited
 
-def compute (p : PropertyParams) (g : CanonGlobal) (j : Json) : Prop26 :=
+/-- The household's main home: the first `assets` record of kind `home` in the household's state (`usState`; any state
+when none is given). Only it is a homestead unless a record says `homestead` itself. -/
+def mainHome (g : CanonGlobal) : Option Nat :=
+  let hst := strField g.household.raw "usState"
+  ((arr (g.raw.getObjValD "assets")).zipIdx.find? (fun (j, _) =>
+    strField j "kind" == "home" && (hst == "" || strField j "region" == hst))).map (·.2)
+
+def compute (p : PropertyParams) (g : CanonGlobal) (j : Json) (isMain : Bool := true) : Prop26 :=
   let k := strField j "kind"
   let v := pos (intField j "value")
   let assessed := if hasKey j "assessed" then pos (intField j "assessed")
     else divR .halfUp (v * (if k == "land" then p.ratioLand else p.ratioRes)) 10000
-  let hs := boolField j "homestead" (k == "home")
+  let hs := boolField j "homestead" (k == "home" && isMain)
   let age : Int := if hasKey j "ownerAge" then intField j "ownerAge"
     else ((g.household.adults.head?.map (fun a => (a.age : Int))).getD 40)
   let hsEx0 := p.hsAmount + divR .halfUp (assessed * p.hsPctBp) 10000
@@ -127,7 +135,7 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
     | none => []
     | some p =>
       if deferred p h j then [] else
-      let c := compute p g j
+      let c := compute p g j (mainHome g == some i)
       let v := pos (intField j "value")
       let detail := s!"value {v}, assessed {c.assessed}, exemptions {c.exempt}, taxable {c.taxable}"
       (if p.stateE8 <= 0 then [] else
