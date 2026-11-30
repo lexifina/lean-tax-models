@@ -328,7 +328,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1796080118,
+"mtime": 1796081240,
 "years": [
 2025,
 2026
@@ -1332,7 +1332,7 @@
 "currency": "NGN",
 "exe": "global/R4/ng/lean/.lake/build/bin/ngglobal",
 "fx": 1550.0,
-"mtime": 1795916510,
+"mtime": 1796081332,
 "years": [
 2025,
 2026

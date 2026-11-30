@@ -68,13 +68,16 @@ def qualifyingSecurityInterestFinal (raw : Lean.Json) : Bool :=
 NTA 2025 ss. 28(1), 28(2)(a)(iii) ("income from investing activities"), 28(2)(b)(iii)-(iv), 58 & Fourth Schedule;
 NTAA 2025 s. 51(1)-(2), (5): non-exempt resident individual ordinary interest (including ordinary company/shareholder loan interest)
 is included in Fourth Schedule PIT total income with credit for tax deducted at source. -/
-def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryOfficer : Bool := false) (praArmedForcesMember : Bool := false) (ordInterest : Int := 0) (homeLoanInt : Int := 0) : Int × Int × Int × Int :=
+def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryOfficer : Bool := false) (praArmedForcesMember : Bool := false) (ordInterest : Int := 0) (homeLoanInt : Int := 0) (gain : Int := 0) : Int × Int × Int × Int :=
   -- PRA2014 s5(1)(a): explicit Nigerian Armed Forces membership, independent of the wage-PIT flag.
   -- Assented official source and both-year qualifications: owners/NG/PRA_HELD_REVIEW.md.
   let pen := if praArmedForcesMember then 0 else NgTax.pension.amount a.wages
   let exempt := (militaryOfficer && decide (a.wages > 0)) || NgTax.earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
-  let total := pos (empIncome + a.selfEmployment + rental + pos ordInterest)
+  -- NTA 2025 s. 28 (2) (a): taxable income is the aggregate of business profits, employment income,
+  -- investment income, other income "and (v) chargeable gains from the disposal of chargeable assets"; s. 58: taxed at
+  -- the Fourth Schedule rates. The household `capitalGains` (net chargeable gains, half each for a couple) is included.
+  let total := pos (empIncome + a.selfEmployment + rental + pos ordInterest + pos gain)
   -- NTA 2025 s. 30(1) & s. 30(2)(a)(iv),(vi): chargeable income = total income less eligible deductions (including interest on loans for developing an owner-occupied residential house and capped rent relief).
   let relief := min rentReliefMax (NgTax.pct rentReliefPct (pos rent)) + pos homeLoanInt
   let ti := pos (total - relief)
@@ -109,18 +112,19 @@ def out26 (c : Canon) : Out :=
     let pen := if (members[i]?).getD false then 0 else NgTax.pension.amount a.wages
     let ex := (((officers[i]?).getD false) && decide (a.wages > 0)) || NgTax.earnsMinWageOrLess nmw a
     let emp := if ex then 0 else a.wages - pen
-    let tot := pos (emp + a.selfEmployment + share c.rentalIncome i + pos (ordIntFor i))
+    let tot := pos (emp + a.selfEmployment + share c.rentalIncome i + pos (ordIntFor i) + share (pos c.capitalGains) i)
     pos (tot - min rentReliefMax (NgTax.pct rentReliefPct (pos (share (rent.getD 0) i))))
   let hliFor := NgTax.allocHhDed preNets hli
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
     person nmw (share (rent.getD 0) i) a (share c.rentalIncome i) ((officers[i]?).getD false) ((members[i]?).getD false) (ordIntFor i) (hliFor i)
+      (share (pos c.capitalGains) i)
   Out.make c "NG" "NGN" (sumInts (rs.map (·.1)) + finalIntTax) (employeeSocial := sumInts (rs.map (·.2.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "totalIncome" (sumInts (rs.map (·.2.2.1))),
       Out.dStr "law" "Nigeria Tax Act 2025 (from 1 January 2026; PITA repealed)"])
     (unsupported := (if members.any id then ["PRA2014 s5(1)(a): declared Nigerian Armed Forces member has no compulsory scheme contribution; s4(7) voluntary contributions not represented"] else []) ++ (if officers.any id then ["Military-officer wages/salaries exemption applied per adult (NTA2025 LIRS163(1)(u)/NASS162(1)(u)); PRA Nigerian membership is a separate ngPraArmedForcesMember fact"] else []) ++ (if rent.isNone then ["NTA 2025 s. 30 (2) (a) (vi) rent relief (20 % of annual rent paid, max N500,000) needs ngRentPaid; not applied"] else []) ++ [
       "National Housing Fund and NHIS contributions and life insurance premiums (NTA 2025 s. 30 (2) (a) (i), (ii), (v)) not modelled",
       "dividends: 10 % franked final withholding (NTAA 2025 s. 51(3)); ordinary resident individual interest included in Fourth Schedule PIT taxable income with credit for tax deducted at source (NTA 2025 ss. 28(2)(a)(iii), 28(2)(b)(iv), 58; NTAA 2025 s. 51(1)-(2), (5)); short-term security/corporate bond finality (ngShortTermOrCorpBondInterest), Federal/State bond exemption (incomePayers.interest.payer=government / ngGovBondInterest) and approved-channel foreign interest exemption (ngForeignApprovedChannelInterest) use explicit inputs",
-      "pensions and chargeable gains of individuals (NTA Part VIII) not modelled",
+      "pensions not modelled; household capitalGains is taken as net chargeable gains in taxable income (NTA 2025 s. 28 (2) (a) (v), s. 58; half each for a couple); the Part VIII exemptions (e.g. shares below the disposal thresholds, principal residence) need asset facts",
       "PRA2014 s120 monthly emoluments are contract-defined total, not less than basic salary plus housing and transport; ordinary estimate uses total wages; actual payments, employer count and voluntary contributions not represented"])
 
 /-- `computeWith` is set too: a `{ c with compute }` update keeps the old default `computeWith` closure. -/
