@@ -86,6 +86,11 @@ structure StateParams where
   cgPct : Int := 0
   usOblig : Bool := true
   credits : List Credit26 := []
+  -- amounts added to the tax before credits, each a step table by state AGI:
+  -- (state AGI up to, single, mfj, hoh, mfs); the first row whose bound is at least the AGI applies
+  addTables : List (List (Int × Int × Int × Int × Int)) := []
+  -- a decimal of the tax (after the added amounts) taken off before the other credits, by state AGI, in bp
+  pctTaxTable : List (Int × Int × Int × Int × Int) := []
   marriage : String := "joint"      -- joint | separate_combined | mfj_double_single
   cites : String := ""
   notModelled : List String := []
@@ -226,8 +231,16 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let es := ((filers.drop 1).head?.map (fun a => a.wages + a.selfEmployment)).getD 0
   let fFiling : TaxCode.Individual.Filing := if married then .mfj else if filing == "hoh" then .hoh else .single
   let fedCdcc := TaxCode.Individual.D.cdcc2026 fFiling kids13 (UsGlobal.StatePitB.hhAdultSum h "childCareExpenses") 0 eh es f.agi
+  -- step tables by state AGI (rows: bound, single, mfj, hoh, mfs; "more than / less than or equal to" bands)
+  let pick := fun (rows : List (Int × Int × Int × Int × Int)) =>
+    match rows.find? (fun r => stAgi ≤ r.1) with
+    | some r => if filing == "mfj" then r.2.2.1 else if filing == "hoh" then r.2.2.2.1
+        else if filing == "mfs" then r.2.2.2.2 else r.2.1
+    | none => 0
+  let gross := gross + isum (p.addTables.map pick)
   let take := fun (rem c : Int) => min (pos rem) (pos c)
-  let ex0 := if p.exCredit then take gross exTot else 0
+  let pctT := if p.pctTaxTable.isEmpty then 0 else divR .halfUp (gross * pick p.pctTaxTable) BP
+  let ex0 := (if p.exCredit then take gross exTot else 0) + take (gross - (if p.exCredit then take gross exTot else 0)) pctT
   let step := fun (acc : Int × Int) (c : Credit26) =>   -- (tax left, credit applied)
     let amt : Int :=
       if c.kind == "per_dependent" then c.amount * nKids
