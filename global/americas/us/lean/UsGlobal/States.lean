@@ -142,11 +142,31 @@ def gaRetirementExclusion (g : CanonGlobal) : Int :=
     -- Total exclusion is capped at the age-based limit
     min (retIncome + earnedPortion) cap
 
+def mdDefaultKeyVal (k : String) (v : Json) : Bool :=
+  (["0", "0.0", "false", "null", "\"\"", "[]", "{}"] : List String).contains v.compress
+    || (k == "country" && v.compress == "\"US\"")
+    || ((k == "kind" || k == "entity") && v.compress == "\"household\"")
+    || (k == "schema" && (match v with | .str s => s.startsWith "global/" | _ => false))
+
 /-- X-78e8772a: resident single wage/brokerage fixtures with no other adjustments.
-Only the listed fields are priced; unsupported facts retain an unresolved notice. -/
+Only the listed fields are priced; unsupported facts retain an unresolved notice.
+A key outside `allowed` is ignored when its value is a harmless default (false, 0,
+null, "", [], {}, country US, kind/entity household, schema global/...): a stated
+absence of a fact is not a fact. A real fact (true, a non-zero amount, a non-empty
+list) still falls out of scope. -/
 def mdOnlyKeys (j : Json) (allowed : List String) : Bool :=
   match j with
-  | .obj kvs => kvs.toList.all (fun (k, _) => allowed.contains k)
+  | .obj kvs => kvs.toList.all (fun (k, v) => allowed.contains k || mdDefaultKeyVal k v)
+  | _ => false
+
+/-- Like mdOnlyKeys, but also accepts the envelope keys `kind`, `schema`, `country`
+and any other key whose value is 0, false, an empty list or an empty string (a fact
+stated as absent changes nothing in the rules that use this check). -/
+def mdOnlyKeysZ (j : Json) (allowed : List String) : Bool :=
+  match j with
+  | .obj kvs => kvs.toList.all (fun (k, v) => allowed.contains k
+      || (["kind", "schema", "country"] : List String).contains k
+      || (["0", "false", "[]", "\"\""] : List String).contains v.compress)
   | _ => false
 
 def mdSimpleScope (g : CanonGlobal) : Bool :=
@@ -1521,10 +1541,10 @@ def fairfaxVehicleKnown (g : CanonGlobal) (j : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
     && strField (hr g) "usState" == "VA" && fairfaxVehicleCandidate j
     && (arr (g.raw.getObjValD "assets")).length == 1
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","assets"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && mdOnlyKeysZ g.raw ["id","year","country","entity","household","assets"]
+    && mdOnlyKeysZ (hr g) ["id","year","usState","adults"]
     && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeysZ a ["id","age"])
     && strField j "vehicleKind" == "car" && intField j "months" == 12
     && intField j "firstRegYear" == Int.ofNat g.year
     && mdOnlyKeys j ["id","kind","vehicleKind","region","marketValue","value","months",
@@ -1635,10 +1655,10 @@ def mnEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
     && strField (hr g) "usState" == "MN"
     && (arr (g.raw.getObjValD "transfers")).length == 1
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
+    && mdOnlyKeysZ g.raw ["id","year","country","entity","household","transfers"]
+    && mdOnlyKeysZ (hr g) ["id","year","usState","adults"]
     && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeysZ a ["id","age"])
     && strField t "kind" == "inheritance" && strField t "relation" == "child"
     && strField t "region" == "MN" && (strField t "date").startsWith s!"{g.year}-"
     && mdOnlyKeys t ["id","kind","relation","value","region","date"]
@@ -1894,7 +1914,7 @@ def keyed (g : CanonGlobal) : Bool :=
   has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
   || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
   || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal")
-  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A"].any (has (co g) ·))
+  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi", "nyMctmt", "nyPtet", "ny9A", "seattleBo"].any (has (co g) ·))  -- usbaws1 30 Nov 2026: seattleBo added
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
