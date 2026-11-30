@@ -33,10 +33,46 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC Botswana individual other taxes (Last reviewed 9.1.2026): transfer duty payable by the purchaser, Botswana citizens 5 % of the property value with the first BWP 1.5 million exempt (as modelled; Transfer Duty (Amendment) Act 2023)."
   | _ => .unknown
 
+/-- Income Tax Act, 2026 (Act 13 of 2026, commencement 1.7.2026) Schedule 1 Part I para 1, "Non-resident
+Individuals": "0 – 84,000 5 per cent of every Pula; 84,001 – 120,000 4, 200 + 12.5 per cent of excess over P84, 000;
+120,001 – 156,000 8, 700 + 18.75 per cent of excess over P120, 000; 156,001 – 400,000 15, 450 + 25 per cent of excess
+over P156, 000; 400,001 and above 76, 450 + 27.5 per cent of excess over P400, 000". The resident table starts with
+"0 – 48,000 0 per cent". An adult with `resident = false` is taxed on the same taxable income at this table. -/
+def schedNR : Schedule :=
+  Schedule.ofList [(0, 500), (84000, 1250), (120000, 1875), (156000, 2500), (400000, 2750)]
+
+#guard schedNR.tax Rule.unitDown 84000 = 4200 ∧ schedNR.tax Rule.unitDown 120000 = 8700
+#guard schedNR.tax Rule.unitDown 156000 = 15450 ∧ schedNR.tax Rule.unitDown 400000 = 76450
+
+def adultNonResident (j : Lean.Json) : Bool :=
+  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+
+/-- The 1.x PIT (`BwTax.out`, unchanged for residents), with a non-resident adult's tax at `schedNR`. -/
+def pit26 (c : Canon) : Out :=
+  let o := BwTax.out c
+  let js := arrField c.raw "adults"
+  let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
+  if !((List.range c.adults.length).any nr) then o else
+  let n : Int := c.adults.length
+  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  let it := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
+    let ti := BwTax.personTI (BwTax.ordinaryGross a.wages a.selfEmployment a.pension (share c.rentalIncome i))
+      (share c.pensionContributions i)
+    if nr i then schedNR.tax Rule.unitDown (pos ti) else BwTax.personTax ti)
+  let d := o.detail.map (fun kv => if kv.1 == "taxBeforeCredits" then (kv.1, Lean.toJson it) else kv)
+  let u := o.unsupported ++ ["non-resident individual: Income Tax Act 2026 Sched. 1 Part I para 1 non-resident table"]
+  { o with incomeTax := it, detail := d, unsupported := u }
+
+def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
+def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 120000 }], raw := rawNR }
+def hR : Canon := { id := "r", adults := [{ age := 40, wages := 120000 }] }
+-- 120 000: resident 1 800 + 12.5 % x 36 000 = 6 300; non-resident 8 700
+#guard (pit26 hR).incomeTax = 6300 ∧ (pit26 hNR).incomeTax = 8700
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Income Tax Act, 2026 Sched. 1 para 1 (resident individuals 0 to 48 000; 5 / 12.5 / 18.75 / 25 % ; 27.5 % above 400 000) and para 2 equal the 1.x sched and gainSched",
+    pit := .line (fun args c => (pit26 c).toJson) "Income Tax Act, 2026 Sched. 1 para 1 (resident individuals 0 to 48 000; 5 / 12.5 / 18.75 / 25 % ; 27.5 % above 400 000; non-resident individuals 5 % from the first pula to 84 000, then as residents plus 2 400) and para 2 equal the 1.x sched and gainSched",
     families := familyYear,
     absent := [{ oecd := .sscEmployer, why := "PwC Botswana individual and corporate other taxes (Last reviewed 9.1.2026): there are no social security taxes or contributions in Botswana (not levied in 2026, as in 2025)." }],
     notes := ["Botswana 2026: kernel 2.10.0 dated model; family statuses in BwGlobal/Y2026/Model.lean"],
