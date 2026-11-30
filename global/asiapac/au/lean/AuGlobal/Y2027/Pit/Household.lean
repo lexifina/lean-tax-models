@@ -241,6 +241,14 @@ def compute (h : Household) : Result :=
       smallBusinessOffset := min sb (pos (bt - lo)), incomeTax := it, levy := lv,
       surcharge := ms, div293 := div293C p x, contribTax := contribTaxC p x,
       help := if x.helpDebt then helpRepaymentC p bi else 0, broadIncome := bi : PersonResult }
+  -- HESA s. 154-1 (2) (compilation of 29.4.2026): "A person is not liable under this section to pay an
+  -- amount for an income year if, under section 8 of the Medicare Levy Act 1986: (a) no Medicare levy is payable by the
+  -- person on the person's taxable income for the income year; or (b) the amount of the Medicare levy payable by the
+  -- person on the person's taxable income for the income year is reduced." A person whose s. 8 levy is below the s. 7
+  -- levy repays no HELP; from income year 2025-26 (key 2026).
+  let s8 := (h.persons.zip (tis.zip levies)).map fun (_, ti, l) =>
+    decide (h.year ≥ 2026) && decide (l < levyS7C p ti)
+  let rs := (rs.zip s8).map fun (r, off) => if off then { r with help := 0 } else r
   { persons := rs, ftb := ftb,
     incomeTax := sumBy rs (·.incomeTax), medicareLevy := sumBy rs (·.levy), mls := sumBy rs (·.surcharge),
     div293 := sumBy rs (·.div293), contribTax := sumBy rs (·.contribTax), help := sumBy rs (·.help),
