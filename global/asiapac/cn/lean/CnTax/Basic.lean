@@ -673,6 +673,16 @@ def capitalGainsScopeWarnings (c : Canon) : List String :=
     ["1100 incomplete: untyped capitalGains does not identify the asset, exchange or share origin. The amount uses ordinary property-transfer treatment; it does not establish the tax on qualifying unrestricted SSE/SZSE public-market shares, which are exempt under 财税〔2009〕167号 VIII. Use a separately classified disposal for those facts and exclude the same gain from the untyped aggregate. Private and restricted-share income rules remain separate (IIT Law arts3(3),6(1)(5))."]
   else []
 
+/-- G-res, 2026 key (2025 figures unchanged). IIT Law art. 6 (1) (1): "居民个人的综合所得，以每一纳税年度的
+收入额减除费用六万元以及专项扣除、专项附加扣除和依法确定的其他扣除后的余额，为应纳税所得额"; (2): "非居民个人的工资、薪金所得，以每月收入额减除
+费用五千元后的余额为应纳税所得额". An adult with `resident` (or `taxResident`) false takes only the 5,000 a month (60,000 a year;
+for even monthly pay the monthly-converted table gives the annual table's tax), without 专项扣除 (employee social insurance and
+housing fund), 专项附加扣除 or personal-pension deductions. Per-payment taxation of a non-resident's labour remuneration is
+not modelled here. -/
+def nonResident26 (c : Canon) (k : Nat) : Bool :=
+  let a := (arrField c.raw "adults").getD k Lean.Json.null
+  c.year ≥ 2026 && k < c.adults.length && (!boolField a "resident" true || !boolField a "taxResident" true)
+
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -686,7 +696,7 @@ def out (c : Canon) : Out :=
   let rentPropDue : Int := if n = 1 then pos ((c.int? "_cnNonHomeRentalPropTaxDue").getD 0) else 0
   let housingRent10Pct : Bool := n == 1 && boolField c.raw "_cnHousingRent10Pct"
   let run (k : Nat) := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person sp a (share c.dividends i) (share c.capitalGains i) (share c.rentalIncome i) (share c.charitable i) (alloc k i + medicalSelfClaim ((arrField c.raw "adults").getD i Lean.Json.null) + medicalFamilyDeduction c i + continuingDegreeDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + continuingCertificateDeduction c.year ((arrField c.raw "adults").getD i Lean.Json.null) + elderSupportDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + homeLoanDeduction c i) (some (payrollContribution c sp a.wages true i + personalPensionComprehensive ((arrField c.raw "adults").getD i Lean.Json.null))) (otherComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)) (otherComprehensivePresent ((arrField c.raw "adults").getD i Lean.Json.null)) (personalPensionBusiness ((arrField c.raw "adults").getD i Lean.Json.null)) (netBusinessDonation ((arrField c.raw "adults").getD i Lean.Json.null)) (c.year >= 2023 && c.year <= 2027 && (boolField ((arrField c.raw "adults").getD i Lean.Json.null) "individualBusiness" || (n == 1 && boolField c.raw "individualBusiness"))) (rentPropTaxDue := rentPropDue) (housingRent10Pct := housingRent10Pct)
+    person sp a (share c.dividends i) (share c.capitalGains i) (share c.rentalIncome i) (share c.charitable i) (if nonResident26 c i then 0 else (alloc k i + medicalSelfClaim ((arrField c.raw "adults").getD i Lean.Json.null) + medicalFamilyDeduction c i + continuingDegreeDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + continuingCertificateDeduction c.year ((arrField c.raw "adults").getD i Lean.Json.null) + elderSupportDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + homeLoanDeduction c i)) (some (if nonResident26 c i then 0 else (payrollContribution c sp a.wages true i + personalPensionComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)))) (otherComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)) (otherComprehensivePresent ((arrField c.raw "adults").getD i Lean.Json.null)) (personalPensionBusiness ((arrField c.raw "adults").getD i Lean.Json.null)) (netBusinessDonation ((arrField c.raw "adults").getD i Lean.Json.null)) (c.year >= 2023 && c.year <= 2027 && (boolField ((arrField c.raw "adults").getD i Lean.Json.null) "individualBusiness" || (n == 1 && boolField c.raw "individualBusiness"))) (rentPropTaxDue := rentPropDue) (housingRent10Pct := housingRent10Pct)
   let total (rs : List (Int × Int × Int × Int)) : Int := sumInts (rs.map fun r => r.1 + r.2.1 + r.2.2.1)
   let opts : List Nat := if n = 1 ∨ kids = 0 then [0] else if c.married then [0, 1, 2] else [0, 1]
   let rs := match c.int? "cnChildAlloc" with

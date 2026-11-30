@@ -36,6 +36,13 @@ def taxOn (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
 def ageExtra (a : Adult) : Int := if a.age > 63 then 300000 else 0
 
+/-- G-res, 2026 key (2025 figures unchanged): art. 12 (1) «يمنح الشخص المقيم الأعفاءات التالية» gives the allowances to a
+resident person only; art. 13 (1) (ب) «دخل الفرد غير المقيم» bears the same 3/5/10/15 % scale with no allowance.
+An adult with `resident` (or `taxResident`) false is a non-resident (art. 1 (11)). -/
+def nonResident26 (c : Canon) (k : Nat) : Bool :=
+  let a := (arrField c.raw "adults").getD k Lean.Json.null
+  c.year ≥ 2026 && k < c.adults.length && (!boolField a "resident" true || !boolField a "taxResident" true)
+
 def out (c : Canon) : Out :=
   let kids := c.childrenUnder 18
   let a1 := c.adult1
@@ -50,9 +57,11 @@ def out (c : Canon) : Out :=
     | none =>
       -- single parent: the widow/divorcee allowance (art. 12 (1) (ج)) when children are in her care
       ((if kids > 0 then 3200000 else 2500000) + 200000 * kids + ageExtra a1, 0, 0)
+  let al1 := if nonResident26 c 0 then 0 else al1
+  let al2 := if nonResident26 c 1 then 0 else al2
   let sep := taxOn (i1 - al1) + taxOn (i2 - al2)
   -- art. 6 (2)-(3), art. 12 (1) (أ): "أو في حالة اضافة دخلها الى دخله": merging keeping the 2,000,000 spouse allowance
-  let joint := if c.married && i2 > 0 then taxOn (i1 + i2 - (2500000 + 2000000 + 200000 * kids + ageExtra a1)) else sep
+  let joint := if c.married && i2 > 0 && !nonResident26 c 0 && !nonResident26 c 1 then taxOn (i1 + i2 - (2500000 + 2000000 + 200000 * kids + ageExtra a1)) else sep
   let t1 := min sep joint
   let t2 := 0
   Out.make c "IQ" "IQD" (t1 + t2)

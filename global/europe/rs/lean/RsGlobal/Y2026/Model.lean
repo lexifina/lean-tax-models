@@ -1,6 +1,7 @@
 import RsGlobal.Model
 import TaxKernel.Global2
 import RsGlobal.Y2026.PitLine
+import RsGlobal.Y2026.NewlySettled
 
 /-!
 # Serbia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -25,7 +26,7 @@ def socialNotes26 (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "2200 employer contributions (gap)" => .replace [RsGlobal.Social.family26]
+  | "2200 employer contributions (gap)" => .replace [RsGlobal.Y2026.NewlySettled.employer26]
   | "2300 Доприноси предузетника (self-employed SSC)" => .replace [RsGlobal.Social.selfFamily26]
   | "5111 Porez na dodatu vrednost" =>
     .same "serbia-law per-article change tables (official consolidated register texts): ZPDV latest version in force 2026-01-01 changes čl. 10, 14, 21, 28, 31 (tax debtor, supply rules, base, period); čl. 23 (rates) unchanged since 2018-07-01; čl. 25 (exemptions) and čl. 33 (threshold) next change 2027-01-01."
