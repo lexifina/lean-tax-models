@@ -90,13 +90,37 @@ def sdiF : Family :=
           (event := s!"adult {i+1}") (level := .state)
           (statute := "California STATE: CUIC602/603 jurisdiction (EDD DE231D Rev13(2-22)); EDD Rates and Withholding annual SDI rows2025=1.2%,2026=1.3%, SB951 removes wage cap from2024; ordinary state-plan covered wages, voluntary-plan/excluded employment supplied separately")] }
 
+/-- usbaws1 (30 Nov 2026): § 3302 (c) (2) credit reductions by year and wage state.
+IRS Schedule A (Form 940) 2025 (irs.gov/pub/irs-prior/f940sa--2025.pdf, sha256 725880341c4703e2...), p. 2:
+"The credit reduction rate for California is 0.012 (1.2%). The credit reduction rate for the U.S. Virgin
+Islands is 0.045 (4.5%)." Schedule A (Form 940) for 2026 (irs.gov/pub/irs-pdf/f940sa.pdf, created 11/17/26,
+sha256 0aa690d3d5f71fa1...), p. 2: "Credit reduction state for 2026. The credit reduction rate for California
+is 0.015 (1.5%)." Applies to FUTA taxable wages also subject to that state's unemployment tax (`futaWageState`). -/
+def futaReductionBp (year : Int) (st : String) : Int :=
+  if st == "CA" then (if year == 2025 then 120 else if year == 2026 then 150 else 0)
+  else if st == "VI" && year == 2025 then 450 else 0
+
+def futaWageStateOf (g : CanonGlobal) : String :=
+  let j := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
+  strField j "futaWageState"
+
 def sscF : Family :=
   let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2025]
     "26 U.S.C. § 3111 (a) 6.2 % to $176,100, (b) 1.45 %; §§ 3301, 3306 (b) (1), 3302 (c) (1)-(2): FUTA 0.6 % plus California 2025 credit reduction 1.2 % on $7,000; IRS Schedule A (Form 940) 2025 p. 2"
   let ordinary := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futa]
     "26 U.S.C. § 3111 (a) 6.2 % to $176,100, (b) 1.45 %; §§ 3301, 3306 (b) (1): ordinary FUTA 0.6 % on first $7,000 after full ordinary state credit"
   { ca with run := fun args g prev =>
-      if californiaFutaWages g then ca.run args g prev else ordinary.run args g prev }
+      let st := futaWageStateOf g
+      let red := futaReductionBp g.year st
+      if st == "CA" && g.year == 2025 then ca.run args g prev
+      else if red > 0 then
+        (employerFamily "2200 employer FICA and FUTA"
+          [oasdi, hi, Contribution.flatCapped s!"FUTA ({st} {g.year} credit reduction included)" (60 + red) 7000]
+          s!"26 U.S.C. § 3111 (a), (b); §§ 3301, 3306 (b) (1), 3302 (c) (2): FUTA 0.6 % plus {st} {g.year} credit reduction {red} bp on $7,000; IRS Schedule A (Form 940) {g.year} p. 2").run args g prev
+      else ordinary.run args g prev }
+
+#guard futaReductionBp 2026 "CA" == 150
+#guard futaReductionBp 2025 "VI" == 450
 
 /-- Cal. UIC § 976.6: 0.1 % of wages as defined in § 930 (the first $7,000 per employee and year). -/
 def ett : Contribution := Contribution.flatCapped "Employment Training Tax (California)" 10 7000

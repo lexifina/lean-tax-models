@@ -107,6 +107,64 @@ def pMN : StateParams :=
     cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132",
     notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)"] }
 
+def pMT : StateParams :=
+  { state := "MT",
+    stateName := "Montana",
+    start := "federal_taxable_income",
+    addMuni := true,
+    brSingle := [(47500, 470), (1000000000000, 565)],
+    brMfj := [(95000, 470), (1000000000000, 565)],
+    brHoh := [(71250, 470), (1000000000000, 565)],
+    brMfs := [(47500, 470), (1000000000000, 565)],
+    stdRule := "federal",
+    itemizedAllowed := true,
+    itemizedFederal := true,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "federal",
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "Montana Earned Income Tax Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2000 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "MCA 15-30-2103, 15-30-2318; MCA 15-30-2120; MCA 15-30-2120(3)(g), (7)",
+    notModelled := ["Age 65+ additional subtraction (MCA 15-30-2120(3)(g) and (7)): statutory base $5,500 per taxpayer aged 65 or older, multiplied by annual inflation factor by November 1 and rounded to nearest $10; 2026 published indexed amount was not retrieved, so omitted rather than invented (cases/MT.jsonl omitted because Cases 5 and 6 depend on this 2026 indexed amount)", "Preferential net long-term capital gains rate schedule (MCA 15-30-2103(2), HB 337 Sec. 1, eff. 2026-01-01): 3.0% on net LTCG up to $47,500 single/MFS ($71,250 HoH, $95,000 MFJ) less nonqualified taxable income, and 4.1% on net LTCG above that threshold (also affects Case 7; schema has no separate preferential LTCG rate brackets)", "IRC 199A qualified business income deduction add-back (MCA 15-30-2120(2)(i)) and state income tax itemized deduction add-back capped at excess over federal standard deduction (MCA 15-30-2120(2)(j))", "Partial military pension / retirement subtraction (MCA 15-30-2120(3)(n), (8), (9)): lesser of Montana-source wage income or 50% of military pension/retirement, plus up to 50% of military survivor benefits", "Other specific MCA 15-30-2120 subtractions: railroad retirement (3)(b)(ii), active-duty military/National Guard pay (3)(c), Montana medical care savings account (3)(d), 529 contributions up to $4,500/$9,000 (5)(a), ABLE contributions up to $3,000/$6,000 (6)(a), volunteer firefighter/emergency care $3,000 indexed subtraction (3)(o)/(7)"] }
+
+def pNM : StateParams :=
+  { state := "NM",
+    stateName := "New Mexico",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(5500, 150), (16500, 320), (33500, 430), (66500, 470), (210000, 490), (1000000000000, 590)],
+    brMfj := [(8000, 150), (25000, 320), (50000, 430), (100000, 470), (315000, 490), (1000000000000, 590)],
+    brHoh := [(8000, 150), (25000, 320), (50000, 430), (100000, 470), (315000, 490), (1000000000000, 590)],
+    brMfs := [(4000, 150), (12500, 320), (25000, 430), (50000, 470), (157500, 490), (1000000000000, 590)],
+    stdRule := "federal",
+    itemizedAllowed := true,
+    itemizedFederal := true,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "agi_below",
+    ssBelowSingle := 100000,
+    ssBelowMfj := 150000,
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "New Mexico working families tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2500 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "NMSA 1978 §§ 7-2-2, 7-2-5.2, 7-2-5.8, 7-2-5.13, 7-2-5.14, 7-2-7, 7-2-14, 7-2-18.1, 7-2-18.15, 7-2-18.34, 7-2-34, 7-2-39; NMSA 1978 §§ 7-2-5.2, 7-2-5.8, 7-2-5.14, 7-2-14",
+    notModelled := ["NMSA 1978 § 7-2-39 (amended Laws 2025, ch. 130, § 51, eff. Jan 1, 2026): $4,000 deduction per dependent beyond the first for MFJ and HoH while federal IRC § 151 exemption amount is zero", "NMSA 1978 § 7-2-5.8: low- and middle-income exemption of $2,500 per federal exemption (taxpayer, spouse, dependents), phased out at 15% over $20,000 AGI (zero at $36,667) single, 10% over $30,000 (zero at $55,000) MFJ/HoH/QSS, and 20% over $15,000 (zero at $27,500) MFS", "NMSA 1978 § 7-2-5.2: age 65+ or blind tiered income exemption of up to $8,000 per qualifying individual, phased down by AGI tier (zero above $28,500 single, $51,000 MFJ/HoH, $25,500 MFS)", "NMSA 1978 § 7-2-5.14(A)-(B): Social Security exemption AGI ceiling is $150,000 for HoH/QSS and $75,000 for MFS (schema agi_below only accepts single and mfj keys)", "NMSA 1978 § 7-2-5.13: armed forces retirement pay exemption of $30,000", "NMSA 1978 § 7-2-34 (amended Laws 2024, ch. 67): net capital gain deduction equal to the greater of $2,500 or 40% of net capital gain from sale of a business (capped at $1,000,000)", "NMSA 1978 § 7-2-18.34: refundable Child Income Tax Credit ($25 to $600 base per qualifying child by AGI band, indexed annually for CPI starting 2024; 2026 CPI-adjusted schedule not retrieved)", "NMSA 1978 § 7-2-14: Low-Income Comprehensive Tax Rebate (LICTR, indexed annually for CPI starting 2023; 2026 CPI-adjusted table not retrieved)", "NMSA 1978 § 7-2-18.1: refundable child day care credit (up to 40% of compensation paid, capped at $480 per child / $1,200 total, AGI <= $30,160)", "NMSA 1978 § 7-2-18.15(A)-(B): Working Families Tax Credit expansion to ITIN filers and childless filers ages 18-24", "NMSA 1978 § 7-2-2(N)(2): itemized deduction exclusion subtracts state and local income and sales taxes included in federal itemized deductions", "NMSA 1978 § 7-2-2(B)(2)(b) & § 7-2-7(D): pass-through entity credit add-back and 5-year lump-sum distribution averaging"] }
+
 def pOR : StateParams :=
   { state := "OR",
     stateName := "Oregon",
@@ -169,6 +227,43 @@ def pUT : StateParams :=
     cites := "Utah Code 59-10-104; Utah Code 59-10-104.1; Utah Code 59-10-1018; Utah Code 59-10-1019; Utah Code 59-10-1042, 59-10-1044, 59-10-1047",
     notModelled := ["Taxpayer Tax Credit (Utah Code 59-10-1018, eff. 1/1/2026 Ch. 299 2026 GS): nonrefundable credit equal to 6% of (federal standard deduction or Utah itemized deductions less state/local income tax, plus CPI-indexed personal exemption per IRC 24 qualifying dependent, statutory base $1,750), reduced by $0.013 per dollar of state taxable income above CPI-indexed base amounts ($15,095 single/MFS, $22,643 HoH, $30,190 MFJ); schema cannot represent a 6%-of-deduction credit with phaseout and 2026 CPI-indexed amounts are not yet published (cases/UT.jsonl omitted because 59-10-1018 affects 7 of 8 cases)", "Low-income exemption (Utah Code 59-10-104.1): exempts resident individuals whose federal AGI plus tax-exempt interest does not exceed federal standard deduction (excluding 65+/blind additions) plus IRC 151 exemptions", "Nonrefundable Retirement Tax Credit (Utah Code 59-10-1019): $450 per eligible claimant born on or before December 31, 1952, phased out at $0.025 per dollar of MAGI over $16,000 MFS / $25,000 single / $32,000 MFJ or HoH", "Social Security Benefits Tax Credit (Utah Code 59-10-1042): nonrefundable credit on federally taxable Social Security benefits with MAGI phaseout (in lieu of 59-10-1019)", "Utah Earned Income Tax Credit (Utah Code 59-10-1044): nonrefundable 20% of federal EITC (statutory text not read)", "Utah Child Tax Credit (Utah Code 59-10-1047): nonrefundable credit for young qualifying children with MAGI phaseout", "Additions and subtractions to federal AGI under Utah Code 59-10-114 (including non-Utah municipal bond interest) not read"] }
 
+def pWI : StateParams :=
+  { state := "WI",
+    stateName := "Wisconsin",
+    start := "federal_agi",
+    addMuni := false,
+    brSingle := [(15110, 350), (51950, 440), (332720, 530), (1000000000000, 765)],
+    brMfj := [(20150, 350), (69260, 440), (443630, 530), (1000000000000, 765)],
+    brHoh := [(15110, 350), (51950, 440), (332720, 530), (1000000000000, 765)],
+    brMfs := [(10080, 350), (34630, 440), (221820, 530), (1000000000000, 765)],
+    stdRule := "amounts",
+    stdSingle := 13960,
+    stdMfj := 25840,
+    stdHoh := 18030,
+    stdMfs := 12280,
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    exTaxpayer := 700,
+    exSpouse := 700,
+    exDependent := 700,
+    exAge65 := 250,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "full",
+    penHas := true,
+    penCapped := true,
+    penMax := 24000,
+    penAgeMin := 67,
+    penPerPerson := true,
+    cgPct := 3000,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "Wis. Stat. 71.06; Wis. Stat. ch. 71; Wis. Stat. 71.05",
+    notModelled := ["WI sliding-scale standard deduction phaseout (2026 Form 1 Instructions pp. 35-37, Wis. Stat. 71.05(22)(dp)): max $13,960 Single / $25,840 MFJ / $18,030 HOH / $12,280 MFS phases out with WI AGI to $0 at $136,500 Single/HOH and $159,690 MFJ", "WI Earned Income Credit (2026 Form 1 Instructions Line 31, Wis. Stat. 71.07(9e)): refundable 4% (1 child), 11% (2 children), or 34% (3+ children) of federal EITC", "WI Married Couple Credit (2026 Form 1 Instructions Line 19, Schedule 2, Wis. Stat. 71.07(6)): nonrefundable credit for two-earner MFJ couples", "WI Itemized Deduction Credit (2026 Form 1 Instructions Line 13, Wis. Stat. 71.07(5)): nonrefundable credit rather than itemized deduction from income", "WI Line 16 Retirement Income Subtraction joint pooling & credit restriction (2026 Schedule SB Instructions Line 16): MFJ both 67+ may subtract up to $48,000 combined regardless of which spouse received the income, and claiming Line 16 disallows credits on Form 1 Lines 13-19 and Schedule CR", "WI Line 17 $5,000 Retirement Income Subtraction (2026 Schedule SB Instructions Line 17): age 65+ with FAGI below $15,000 Single / $30,000 MFJ", "WI 60% long-term capital gain exclusion for farm assets (2026 Schedule SB Instructions Line 5; general 30% LTCG exclusion is modelled)", "WI Child and Dependent Care Credit (Line 14), School Property Tax Credit (Line 16), Homestead Credit"] }
+
 def pWV : StateParams :=
   { state := "WV",
     stateName := "West Virginia",
@@ -198,7 +293,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
