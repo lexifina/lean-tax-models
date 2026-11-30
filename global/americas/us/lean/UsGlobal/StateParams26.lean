@@ -235,6 +235,8 @@ def pIA : StateParams :=
     penMax := 0,
     penAgeMin := 55,
     penPerPerson := true,
+    penIra := true,
+    penIraAgeMin := 0,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
@@ -242,7 +244,7 @@ def pIA : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
-    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2)",
+    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2); Iowa Code 422.7(19)",
     notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Early Childhood Development Credit (Iowa Code 422.12C(2)), the alternative to the child and dependent care credit, and the nonresident ratio (422.12C(4))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
 
 def pID : StateParams :=
@@ -339,6 +341,8 @@ def pKY : StateParams :=
     penMax := 31110,
     penAgeMin := 0,
     penPerPerson := true,
+    penIra := true,
+    penIraAgeMin := 0,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
@@ -346,7 +350,7 @@ def pKY : StateParams :=
     addTables := [],
     pctTaxTable := [],
     marriage := "separate_combined",
-    cites := "KRS 141.020(2)(d), (3); KRS 141.081; KRS 141.019, KRS 141.020, KRS 141.066",
+    cites := "KRS 141.020(2)(d), (3); KRS 141.081; KRS 141.019, KRS 141.020, KRS 141.066; KRS 141.019(1)(g)",
     notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069).", "KRS 141.067 base: the federal foreign tax credit, which comes before the IRC 21 credit in the IRC 26(a) limit, is not subtracted"] }
 
 def pLA : StateParams :=

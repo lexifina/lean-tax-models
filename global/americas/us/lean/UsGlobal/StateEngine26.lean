@@ -104,6 +104,10 @@ structure StateParams where
   -- percentage of the pension excluded, by federal AGI: (federal AGI below, single/hoh bp, mfj bp); the first row whose
   -- bound exceeds federal AGI applies, none = 0; when set, `penMax` is not used
   penPctTable : List (Int × Int × Int) := []
+  -- the exclusion also covers the filer's own IRA distributions (adult `iraDistributions`), for a filer of at least
+  -- `penIraAgeMin` years (the 59 1/2 tests are read as age 60 or more in whole years)
+  penIra : Bool := false
+  penIraAgeMin : Nat := 0
   -- standard deduction by a published table: rows (state AGI less than, single, mfj, hoh, mfs); the first
   -- row whose bound exceeds state AGI applies, none = 0; when set it replaces the amounts and the phase-out
   stdTable : List (Int × Int × Int × Int × Int) := []
@@ -203,7 +207,15 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- starting figure
   let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
   let retInc := pos (intField h "retirementIncome")
-  let grossInc := isum (filers.map earnedOf) + retInc + g.household.interest + g.household.dividends
+  -- IRA distributions of each filer as in the federal model (26 U.S.C. 408(d)(1)): own distributions, the taxable part
+  -- of a conversion, inherited-IRA distributions
+  let rawAd := arr (h.getObjValD "adults")
+  let xOf := fun (i : Nat) => (rawAd.drop i).head?.map Compare.Extra.parseAdultX
+  let iraOwnOf := fun (i : Nat) => ((xOf i).map (fun x => pos x.iraDistributions)).getD 0
+  let iraOf := fun (i : Nat) => ((xOf i).map (fun x => pos x.iraDistributions + Compare.Extra.conversionTaxable x
+    + pos x.inheritedIraDistribution)).getD 0
+  let iraTot := isum ((List.range filers.length).map iraOf)
+  let grossInc := isum (filers.map earnedOf) + iraTot + retInc + g.household.interest + g.household.dividends
     + g.household.capitalGains + g.household.rentalIncome + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
   let start0 := if p.start == "federal_taxable_income" then f.ti else if p.start == "gross_income" then grossInc else f.agi
   let ssIncl := if p.start == "gross_income" then 0 else pos (f.agi - fNoSs.agi)
@@ -213,7 +225,9 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let addMuni := if p.addMuni then pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState") else 0
   let interest := pos (g.household.interest + ra.interest)
   let usEx := if p.usOblig then min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest else 0
+  let ageOf := fun (i : Nat) => ((adults.drop i).head?.map (fun a => a.age)).getD 0
   let pensionOf := fun (i : Nat) => ((adults.drop i).head?.map (fun a => pos a.pension)).getD 0 + (if i == 0 then retInc else 0)
+    + (if p.penIra && ageOf i ≥ p.penIraAgeMin then iraOwnOf i else 0)
   let idx := List.range filers.length
   let penPct : Int := match p.penPctTable.find? (fun r => f.agi < r.1) with
     | some r => if married then r.2.2 else r.2.1
