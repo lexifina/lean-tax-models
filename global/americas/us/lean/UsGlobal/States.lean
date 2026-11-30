@@ -15,6 +15,7 @@ import UsGlobal.PaPit
 import UsGlobal.NjPit
 import UsGlobal.StatePitUsb2
 import UsGlobal.StatePitUsb2b
+import UsGlobal.StatePitUsb2c
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -733,40 +734,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "NY" then NyPit.charges g x  -- usb1 30 Nov 2026: UsGlobal/NyPit.lean (Tax Law art. 22)
   else if st == "PA" then PaPit.charges g  -- usb1 30 Nov 2026: UsGlobal/PaPit.lean (Tax Reform Code art. III)
   else if st == "NJ" then NjPit.charges g  -- usb1 30 Nov 2026: UsGlobal/NjPit.lean (N.J.S. 54A)
-  else if st == "GA" then
-    if !(y == 2025 || y == 2026) || (gaFederalAgi? g).isNone then [] else
-    let x := (gaFederalAgi? g).getD 0
-    -- Georgia DOR 2025 IT-511 Instructions Booklet (Form 500 Lines 11, 14, 16, 17 & p. 35 Low Income Credit Worksheet):
-    -- O.C.G.A. § 48-7-20 (5.19 % in 2025, rounded to nearest dollar), § 48-7-26(b) ($4,000 dependent exemption),
-    -- § 48-7-27(a)(1) ($12,000 / $24,000 standard deduction), § 48-7-27(a)(5) (retirement income exclusion),
-    -- § 48-7-29.16 (nonrefundable low-income tax credit for FAGI < $20,000: $26/$20/$14/$8/$5 per exemption incl. age 65+).
-    let hh := g.household
-    let r : Int := if y == 2026 then 499 else 519
-    -- Georgia HB463 (2026) Sections2-2,2-3,5-1; OCGA48-7-26(b),48-7-27(a)(1)(B).
-    -- 2026: "$30,000.00" for "a married couple filing a joint return";
-    -- "$15,000.00" for single, head of household or married separate return;
-    -- "$5,000.00 for each dependent". Existing standard/joint/dependent inputs apply.
-    -- Source: gov.georgia.gov/document/2026-signed-legislation/hb-463/download
-    -- Operative from taxable2026; 2027 increments are outside these two year keys.
-    let stdDed : Int := if y == 2026 then (if married then 30000 else 15000) else (if married then 24000 else 12000)
-    let depEx : Int := (if y == 2026 then 5000 else 4000) * hh.children.length
-    let retExcl := gaRetirementExclusion g
-    let compensationExcl := gaCompensationExclusion g
-    let taxable := pos (x - stdDed - depEx - retExcl - compensationExcl)
-    let t := divR .halfUp (taxable * r) BP
-    let filers := if married then hh.adults.take 2 else hh.adults.take 1
-    let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
-    let licEx : Int := (if married then 2 else 1) + hh.children.length + nSen
-    let licUnit : Int :=
-      if boolField h "claimedAsDependent" || x ≥ 20000 then 0
-      else if x < 6000 then 26
-      else if x ≤ 7999 then 20
-      else if x ≤ 9999 then 14
-      else if x ≤ 14999 then 8
-      else 5
-    let lic : Int := licEx * licUnit
-    [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
-      (statute := if y == 2026 then s!"Georgia HB463 (2026) Sections2-1,2-2,2-3,2-4,5-1;federal AGI{ x },qualified compensation exclusion{ compensationExcl }; O.C.G.A.48-7-20(a.1)(1) ({r} bp),48-7-26(b) ($5,000 per declared qualifying dependent),48-7-27(a)(1)(B) (standard-deduction election: ${stdDed}; married input denotes joint return). Existing retirement/low-income/film provisions and whole-dollar convention retain their separate source limits." else s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
+  else if st == "GA" then UsGlobal.StatePitB3.gaCharges g  -- usb2c 30 Nov: Georgia 2025-26 in UsGlobal/StatePitUsb2c.lean
   else if st == "VA" then vaPitCharges g
   else if st == "MD" then mdCharges g
   else if st == "MS" then msPitCharges g
@@ -2058,10 +2026,11 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g else statePit g ++ PaPit.nonresCharges g ++ PaPit.inheritanceCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g else statePit g ++ PaPit.nonresCharges g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
-          let e := pos (intField t "nyTaxableEstate")
+          -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032
+          let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
       ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ paTruckCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g }
@@ -2487,7 +2456,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ vaPitNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
