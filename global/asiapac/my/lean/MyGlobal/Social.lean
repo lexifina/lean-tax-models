@@ -4,7 +4,7 @@ import MyGlobal.Pit
 # Malaysia 2025: employer SOCSO, EIS and the HRD levy (2200, 3000)
 (B.) Employees' Social Security Act 1969 Third Schedule: employer 1.75 % (both schemes) on wages capped at RM 6,000 a month;
 Employment Insurance System Act 2017: 0.2 %, same cap; PSMB Act 2001 (Act 612): HRD levy 1 % of wages for employers with
-10+ Malaysian employees. EPF statutory employer payments are exposed on an explicitly declared full-year PartA profile.
+10+ Malaysian employees. EPF statutory employer contributions (Act 452 Third Schedule Part A) are included under OECD 2200 for under-60 employees.
 -/
 
 namespace MyGlobal.Social
@@ -71,29 +71,25 @@ def hawkerCharges (g : CanonGlobal) : List Charge :=
       (fun _ => divR .down sen 100) (event := "insured period") (level := .social) (bearer := .entity)
       (statute := "PU(A)229/2024reg2 andSchedule: qualifiedlicensedhawker/trader; chosenclass; twelveconsecutivemonths; annualwholeMYRrepresentation")]
 
-/-- Act452 Third Schedule PartA, AGC text as at2025-10-01, fixed monthly
-amounts used for2025/2026. Official PDF SHA256
-4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c.
-https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3465885_BI/Act%20452%20%28Online%202026%29.pdf
-The full401 employer-column rows were independently read and boundary-checked:
-"From80.01 to100.00 ... By the Employer13.00";
-"From4,980.01 to5,000.00 ...650.00";
-"From5,000.01 to5,100.00 ...612.00";
-"From14,500.01 to14,600.00 ...1,752.00".
-The arithmetic below compresses that read table, not an assumed rate table.
-PartA: employees "until ... attain the age of sixty years", Malaysian citizens,
-permanent residents, or qualifying pre1August1998 elections. The explicit
-myEmployerEpfPartA profile certifies this category and full-year uniform monthly
-assessable cash wages; accommodation in kind is not cash wages (Act452s2).
-AboveRM20,000 monthly: employer "12% of the amount of wages for the month";
-"The total contribution which includes cents shall be rounded to the next ringgit".
-The PartA paragraph1 after-table proviso says employee "11%", employer
-"12%", and "The total contribution which includes cents shall be rounded
-to the next ringgit". Above that limit, final payments are priced only when
-both monthly shares have no cents; other final amounts remain unpriced.
-Integral unrounded employer percentage components are identified separately. -/
-def employerEpfAnnual (w : Int) : Option Int :=
-  if w <= 0 then some 0 else
+/-- Employees Provident Fund Act 1991 (Act 452) s. 2, s. 43(1), Third Schedule Part A para. 1.
+Official AGC online 2026 consolidation as at 1 October 2025 (PDF SHA256
+4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c;
+https://lom.agc.gov.my/ilims/upload/portal/akta/outputaktap/3465885_BI/Act%20452%20%28Online%202026%29.pdf).
+List of Amendments confirms Part A rates in force continuously from P.U. (A) 218/2022 (01-07-2022)
+across both 2025 and 2026 (Act A1760 in force 01-10-2025 deleted Part B and inserted Part F without
+modifying Part A).
+Verified Part A employer rows:
+"From 0.01 to 10.00 ... NIL"; "From 10.01 to 20.00 ... 3.00";
+"From 4,980.01 to 5,000.00 ... 650.00"; "From 5,000.01 to 5,100.00 ... 612.00";
+"From 6,200.01 to 6,300.00 ... 756.00"; "From 8,300.01 to 8,400.00 ... 1,008.00";
+"From 14,500.01 to 14,600.00 ... 1,752.00"; "From 19,900.01 to 20,000.00 ... 2,400.00".
+Part A applies "until the employees attain the age of sixty years" to Malaysian citizens,
+permanent residents, and pre-1 August 1998 electing non-citizens. Under s. 2, "wages" means
+remuneration in money only (employer-provided accommodation / benefits in kind are excluded).
+Above RM20,000 monthly: employer contribution is 12% of monthly wages, with cents rounded up
+to the next ringgit. -/
+def employerEpfAnnual (w : Int) : Int :=
+  if w <= 0 then 0 else
   if w <= 240000 then
     let monthly := ceilDiv w 12
     let band := if monthly <= 5000 then ceilDiv monthly 20 * 20
@@ -101,50 +97,47 @@ def employerEpfAnnual (w : Int) : Option Int :=
     let amount := if monthly <= 10 then 0
                   else if monthly <= 5000 then ceilDiv (13 * band) 100
                   else ceilDiv (12 * band) 100
-    some (12 * amount)
-  -- Twelve equal monthly wages, with 11% and 12% shares: denominator1200.
-  -- Both shares are integral here, so next-ringgit allocation cannot differ.
-  else if w % 1200 == 0 then some (12 * (w / 100)) else none
-
-def employerEpfUnrounded (w : Int) : Option Int :=
-  if w > 240000 && w % 100 == 0 then some (12 * (w / 100)) else none
+    12 * amount
+  else
+    -- Twelve equal monthly wages exceeding RM20,000: 12% of (w / 12) = w / 100 per month,
+    -- rounded up to the next ringgit per month.
+    12 * ceilDiv w 100
 
 def employerEpfDeclared (g : CanonGlobal) : Bool :=
   g.entity != .company &&
   (g.raw.getObjValAs? Bool "myEmployerEpfPartA").toOption.getD false
 
-def employerEpfCharges (g : CanonGlobal) : List Charge :=
-  if !employerEpfDeclared g then [] else
-    g.household.adults.zipIdx.filterMap fun (a,k) =>
-      if a.age >= 60 || a.wages <= 0 then none else
-      let stated : Option (Int × Bool) := match employerEpfAnnual a.wages with
-        | some annual => some (annual, true)
-        | none => (employerEpfUnrounded a.wages).map fun amount => (amount, false)
-      stated.map fun (annual, isFinal) =>
-        -- Act452s43(1), Third Schedule PartA paragraph1: "monthly contributions".
-        -- The official 2025-10-01 copy supports October-December 2025;
-        -- earlier 2025 table figures have not been independently read.
-        let amount := if g.year == 2025 then annual / 4 else annual
-        let period := if g.year == 2025 then "verified October-December 2025 only; annual total unpriced"
-                      else "2026 held fixed PartA table carried forward; later amendment not independently read"
-        let label := if isFinal then "memo: employer EPF payment"
-                     else "memo: employer EPF unrounded percentage component"
-        charge .sscEmployer label amount id
-          (fun _ => 0) (event := s!"adult {k+1}") (level := .social)
-          (bearer := .employer)
-          (statute := "Act452s2,s43,ThirdSchedulePartApara1; AGC2025-10-01 fixed table, declared qualified full-year cash-wage profile; employer provident-fund payment; " ++ period)
+/-- True only when the household input explicitly marks adult `k` as a non-citizen.
+Ordinary household inputs without an explicit non-citizen flag default to Malaysian citizen
+(Part A), consistent with employee EPF in `MyTax/Basic.lean`. -/
+def isExplicitNonCitizen (g : CanonGlobal) (k : Nat) : Bool :=
+  match (g.raw.getObjVal? "household").bind (fun h => (h.getObjVal? "adults").bind Lean.Json.getArr?) with
+  | .ok arr =>
+    match arr[k]? with
+    | some aj =>
+      let natFalse := (aj.getObjValAs? Bool "national").toOption == some false
+      let nonMyNat := match (aj.getObjValAs? String "nationality").toOption with
+        | some s => !s.isEmpty && s != "MY"
+        | none => false
+      natFalse || nonMyNat
+    | none => false
+  | .error _ => false
 
-def employerEpfUnpriced (g : CanonGlobal) : List String :=
-  if !employerEpfDeclared g then [] else
-  let representation := if g.household.adults.any (fun a => a.wages > 0 &&
-      (a.age >= 60 || (employerEpfAnnual a.wages).isNone)) then
-    ["EPF employer: declared PartA requires an under60 qualified category and uniform full-year cash-wage profile; the final payment for this age or high-wage monthly/rounding representation is unpriced. Any separately displayed percentage component is unrounded and is not the final payable contribution."]
-    else []
-  let coverage := if g.year == 2025 &&
-      g.household.adults.any (fun a => a.wages > 0 && a.age < 60) then
-    ["EPF employer 2025: only October-December is priced from the official 2025-10-01 PartA copy; January-September figures and the annual total are unpriced pending an official earlier schedule."]
-    else []
-  representation ++ coverage
+def employerEpfCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+    let declared := employerEpfDeclared g
+    g.household.adults.zipIdx.filterMap fun (a, k) =>
+      if a.wages <= 0 || a.age >= 60 then none
+      else if !declared && isExplicitNonCitizen g k then none
+      else
+        let annual := employerEpfAnnual a.wages
+        if annual <= 0 then none else
+        some (charge .sscEmployer "EPF (employer Part A)" a.wages id
+          (fun _ => annual) (event := s!"adult {k + 1}") (level := .social)
+          (bearer := .employer)
+          (statute := "Employees Provident Fund Act 1991 (Act 452) s. 2, s. 43(1), Third Schedule Part A para. 1 (P.U. (A) 218/2022 in force 01-07-2022; AGC online 2026 consolidation as at 01-10-2025; continuous for 2025 and 2026; cash wages only, age < 60)"))
+
+def employerEpfUnpriced (_ : CanonGlobal) : List String := []
 
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
@@ -197,7 +190,7 @@ def families : List Family := [fam0, hrdF]
 def absent : List Absent :=
   []
 
-def notes : List String := ["Employer EPF is a mandatory provident-fund payment shown in separate memo bases for declared PartA profiles; these payment amounts are excluded from the model's OECD2200 tax totals. For rows named employer EPF payment, the base gives the payable contribution. A separately named unrounded percentage component does not give a final payable amount. For 2025, this memo covers October-December only; January-September and the annual total are unpriced pending an official earlier schedule. For 2026, the held PartA table is carried forward."]
+def notes : List String := ["Mandatory employer EPF (Employees Provident Fund Act 1991, Act 452, s. 2, s. 43(1), Third Schedule Part A para. 1; P.U. (A) 218/2022 continuous for 2025 and 2026) is included under OECD 2200 on cash wages for employees aged under 60 (Malaysian citizens by default, or permanent residents / pre-1 August 1998 elections via myEmployerEpfPartA); age 60+ (Part E) and non-citizen (Part F) schedules are not yet modelled."]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   employerEpfUnpriced g ++
@@ -206,6 +199,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["Hawker/trader profile requires one qualified licensed person and one valid insured earnings class, twelve consecutive months; subsidies and exact sen payment output remain unrepresented."] else [])
 
 
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [1260, 144]
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [1260, 144, 12096]
+#guard employerEpfAnnual 75000 == 9072
+#guard employerEpfAnnual 100000 == 12096
+#guard employerEpfAnnual 175000 == 21024
+#guard employerEpfAnnual 120 == 0
+#guard employerEpfAnnual 121 == 36
+#guard employerEpfAnnual 60000 == 7800
+#guard employerEpfAnnual 60001 == 7344
+#guard employerEpfAnnual 240000 == 28800
+#guard employerEpfAnnual 250000 == 30000
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ age := 60, wages := 100000 }] } } []).map (·.due) == [1260, 144]
 
 end MyGlobal.Social

@@ -105,7 +105,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 stamp duty on share contract notes" =>
     .same "Stamp Duty (Remission) (No. 3) Order 2023, P.U.(A) 208/2023 (Skrine 7.2023; RW2): the contract-note duty on listed shares is 0.10 % (statutory 0.15 %) with the RM 1,000 cap per note for notes executed 13.7.2023 to 12.7.2028, which holds all of 2025 and 2026; the 2026 Budget 0.1 % / RM 200 cap is for structured warrants only"
   | "2200 employer social contributions" =>
-    .same "PwC Malaysia individual other taxes (16.6.2026) and RW2: SOCSO employer maximum RM 104.15 a month and EIS 0.2 % to RM 11.90, unchanged in 2026; declared PartA employer EPF uses the same fixed Act452 ThirdSchedule table (official AGC text as at2025-10-01), qualified full-year cash-wage inputs, with unpriced monthly rounding cases flagged; the Non-Employment Injury Scheme (Lindung 24 Jam) of 1.6.2026 (0.75 % of salary, wage ceiling RM 6,000) is borne by the employee, so it is not an employer charge here"
+    .same "PwC Malaysia individual other taxes (16.6.2026) and RW2: SOCSO employer maximum RM 104.15 a month and EIS 0.2 % to RM 11.90, unchanged in 2026; mandatory employer EPF (Act 452 s. 2, s. 43(1), Third Schedule Part A para. 1; P.U. (A) 218/2022 in force 01-07-2022, AGC online 2026 consolidation as at 01-10-2025) applies continuously in 2025 and 2026 on cash wages for under-60 employees; the Non-Employment Injury Scheme (Lindung 24 Jam) of 1.6.2026 (0.75 % of salary, wage ceiling RM 6,000) is borne by the employee, so it is not an employer charge here"
   | "2100 SOCSO Non-Employment Injury Scheme (employee) (K4)" => .replace [MyGlobal.K4Attr13.family26]
   | _ => .unknown
 
