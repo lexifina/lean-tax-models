@@ -2176,7 +2176,7 @@ def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
-      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
+      (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g
         ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
           if !has t "nyTaxableEstate" then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032

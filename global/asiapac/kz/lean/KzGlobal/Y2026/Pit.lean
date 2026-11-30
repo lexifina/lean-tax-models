@@ -41,7 +41,10 @@ def out26 (c : Canon) : Out :=
   let rows := c.adults.zipIdx.map fun (a, i) => adultRow a (KzTax.OwnSocial.medicalFor c a i) (KzTax.OwnSocial.pensionFor c a i) (KzTax.OwnSocial.adultRaw c i)
   let earnTax := sumInts (rows.map (·.1))
   let soc := sumInts (rows.map (·.2.1))
-  let divTax := divSched.tax Rule.unitHalfUp (pos c.dividends)
+  -- opusA2 (30 Nov 2026): ст. 370 подп. 15) (Russian text): dividends from a CFC's financial profit "ранее обложенные
+  -- индивидуальным подоходным налогом согласно статье 399" are not income (the Kazakh text cites ст. 339, business losses)
+  let divExcl := min (pos c.dividends) (pos ((c.int? "kzDividendsTaxedArt399").getD 0))
+  let divTax := divSched.tax Rule.unitHalfUp (pos c.dividends - divExcl)
   let rentTax := KzTax.pct KzTax.rate (pos c.rentalIncome)
   let cgTax := KzTax.pct KzTax.rate (pos c.capitalGains)
   KzGlobal.Interest.add c <|
@@ -50,6 +53,7 @@ def out26 (c : Canon) : Out :=
       Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
       Out.dStr "note" "2026: 10 % to 8 500 MRP, 15 % above (Tax Code 2025 art. 363); base less OPV 10 %, VOSMS 2 % and the basic deduction 30 MRP a month (art. 403); dividends 5 % / 15 %; MRP 4 325, MZP 85 000 (budget law 2026 art. 7)"])
     (unsupported := KzTax.OwnSocial.employeeNotes c ++ KzTax.OwnSocial.notes c ++ (if large then ["2026: large-family deduction not found in Tax Code 2025 art. 404 as read: not applied"] else []) ++
+      (if divExcl > 0 then [s!"art. 370 (15): {divExcl} of dividends from a CFC's profit already taxed under art. 399 excluded (Russian text; the Kazakh text cites art. 339)"] else []) ++
       ["retirement-age OPV and pension-recipient medical exemptions modelled; deduction at a second employer not modelled",
        "self-employment taxed on the scale on the given profit; ordinary IP medical payment deducted; private practice (9 %), special regimes not modelled; own pension requires independently declared contribution income",
        "interest assumed bank-deposit interest: excluded",
@@ -75,6 +79,9 @@ def h2 : Canon := { id := "k", adults := [{ wages := 50000000 }] }
 /- Dividends 1 m: 50 000 in 2026 (2025: exempt within 30 000 MRP). -/
 def h3 : Canon := { id := "k", adults := [{ age := 40 }], dividends := 1000000 }
 #guard (k26.computeWith [] h3).incomeTax = 50000 ∧ (KzTax.country.computeWith [] h3).incomeTax = 0
+/- opusA2: 1 m of dividends, 600 000 of them previously taxed under art. 399: 5 % x 400 000 = 20 000. -/
+def h4 : Canon := { h3 with raw := Lean.Json.mkObj [("kzDividendsTaxedArt399", Lean.toJson (600000 : Int))] }
+#guard (k26.computeWith [] h4).incomeTax = 20000
 /- OPV and VOSMS unchanged. -/
 #guard (k26.computeWith [] h1).employeeSocial = (KzTax.country.computeWith [] h1).employeeSocial
 

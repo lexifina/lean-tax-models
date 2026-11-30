@@ -123,6 +123,11 @@ structure StateParams where
   -- a decimal of the tax (after the added amounts) taken off before the other credits, by state AGI, in bp
   pctTaxTable : List (Int × Int × Int × Int × Int) := []
   marriage : String := "joint"      -- joint | separate_combined | combined_divisible | mfj_double_single
+  -- nonresident tax on state-source income: "" (none modelled), "ratio_before_credits" (tax as if a resident times
+  -- state-source income / state income, credits not given), "ratio_after_credits" (tax as if a resident after the
+  -- nonrefundable credits, times the same fraction) or "ratio_after_exemption_credit" (after the exemption credit only); `nonresReciprocal`: states whose residents' wages are not taxed
+  nonres : String := ""
+  nonresReciprocal : List String := []
   cites : String := ""
   notModelled : List String := []
   deriving Inhabited
@@ -184,6 +189,8 @@ structure Eng where
   taxable : Int
   gross : Int            -- tax before credits
   credit : Int           -- credits applied (refundable ones in full)
+  taxLeft : Int := 0     -- tax after the exemption and nonrefundable credits (before refundable ones)
+  exCr : Int := 0        -- exemption credit (and tax decimal) applied first
   deriving Inhabited
 
 def schedule (p : StateParams) (filing : String) : List (Int × Int) :=
@@ -381,7 +388,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       else 0
     if c.refundable then (acc.1, acc.2 + pos amt) else (acc.1 - take acc.1 amt, acc.2 + take acc.1 amt)
   let r := p.credits.foldl step (gross - ex0, ex0)
-  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 }
+  pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2, taxLeft := pos r.1, exCr := ex0 }
 
 def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
   match engineCompute p g with
@@ -390,6 +397,40 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
     [charge .pit s!"{p.stateName} income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
       (credit := r.credit) (refundable := true) (level := .state)
       (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]
+
+/-- State-source wages and self-employment income of a household resident elsewhere: the keys `<st>SourceIncome` /
+`<st>SourceWages` (state code in lower case) when present, else the wages and self-employment income of the filers whose
+`wageState` is `st` (input assumption: that work is done in the state; investment income is not state source). Wages of
+a resident of a state in `nonresReciprocal` are left out. -/
+def nonresSource (p : StateParams) (st : String) (g : CanonGlobal) : Int :=
+  let h := hr g
+  let lc := st.toLower
+  let ks := [lc ++ "SourceIncome", lc ++ "SourceWages"]
+  let recip := p.nonresReciprocal.contains (strField h "usState")
+  if ks.any (fun k => (h.getObjVal? k).toOption.isSome) then
+    pos (intField h (lc ++ "SourceIncome")) + (if recip then 0 else pos (intField h (lc ++ "SourceWages")))
+  else
+    let n := if g.household.married then 2 else 1
+    isum (((arr (h.getObjValD "adults")).take n).map (fun a =>
+      if strField a "wageState" == st then (if recip then 0 else pos (intField a "wages")) + pos (intField a "selfEmployment") else 0))
+
+/-- The 2026 tax of a nonresident on state-source income (`nonres` method): the resident computation on all income,
+then the tax (before credits, or after the nonrefundable credits) times state-source income over state income
+(at most one). Refundable credits are not applied. -/
+def engineNonresCharges (st : String) (p : StateParams) (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || p.nonres == "" || strField (hr g) "usState" == st then [] else
+  let src := nonresSource p st g
+  if src ≤ 0 then [] else
+  match engineCompute p g with
+  | none => []
+  | some r =>
+    if r.stAgi ≤ 0 then [] else
+    let s := min src r.stAgi
+    let base := if p.nonres == "ratio_after_credits" then r.taxLeft
+      else if p.nonres == "ratio_after_exemption_credit" then pos (r.gross - r.exCr) else r.gross
+    let tax := divR .halfUp (pos base * s) r.stAgi
+    [charge .pit s!"{p.stateName} income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
+      (statute := s!"{p.stateName} income tax on a nonresident, tax year 2026 ({p.cites}); parameter engine StateEngine26, method {p.nonres}: tax as if a resident {base} times state-source income {s} / state income {r.stAgi}")]
 
 /-- A part-year or nonresident fact on a filer: `departureDate`, `arrivalDate`, `yearsSinceArrival` = 0, or
 `resident`/`taxResident` false. The engine has no state-source allocation input, so it keeps the resident computation

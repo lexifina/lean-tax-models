@@ -2264,8 +2264,11 @@ def r_b96b5898 (g : CanonGlobal) : List Charge :=
   | some o =>
     if !yearOk g then [] else
     [charge .salesTax s!"Texas qualified research equipment sales tax" (pos (intField o "price")) id
-       (fun x => if boolField o "qualifiedResearch" && !boolField o "claimedFranchiseCredit" then 0 else x * 625 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code § 151.3182; {g.year}")]
+       -- S.B.2206 (89R, 2025) SECTION 3: "The following provisions are repealed: (1) Section 151.3182, Tax Code";
+       -- SECTION 6: "This Act takes effect January 1, 2026". 2026: no 151.3182 exemption, state rate 6.25% (151.051).
+       -- capitol.texas.gov/tlodocs/89R/billtext/html/SB02206F.htm, sha256 426adecd04b98cdf.
+       (fun x => if g.year == 2025 && boolField o "qualifiedResearch" && !boolField o "claimedFranchiseCredit" then 0 else x * 625 / 10000)
+       (level := .state) (statute := if g.year == 2025 then s!"Tex. Tax Code § 151.3182; {g.year}" else s!"Tex. Tax Code § 151.051; § 151.3182 repealed eff. 2026-01-01 by S.B.2206 (2025) §§ 3(1), 6; {g.year}")]
 
 -- snippet bb168413
 -- USC-US-CNTY-bb168413 | Cook County, IL Code §§ 74-106(3), 74-106(7)
