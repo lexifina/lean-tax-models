@@ -35,6 +35,7 @@ Every new key is optional: a `txFranchise` object with only `revenue`, `cogs`, `
 | `serviceBusiness` true or `industry` "services" | § 171.1012: no cost of goods sold |
 | `compensationPerPerson` [wages and cash compensation per person], `benefits` | § 171.1013: per person limit $450,000 (2024-2025 reports), $480,000 (2026-2027) |
 | `txGrossReceipts`, `everywhereGrossReceipts` | § 171.106: margin times Texas receipts over receipts everywhere |
+| `groupMemberRevenue` [other members], `groupIntercompanyRevenue` | § 171.1014(b)-(c): combined group total revenue; 34 TAC § 3.590(j) E-Z and rate on the group |
 | `ezComputation` true (total revenue at most $20 million) | § 171.1016: 0.331 % of apportioned total revenue, no deductions |
 | `historicRehabCosts` (certified, eligible costs) | §§ 172.106(a)-(b): 25 %, at most the tax due |
 | `daysLate` (payment), `reportLate` | § 171.362: $50 a late report; 5 % (1-30 days), 10 % (over 30 days) |
@@ -56,8 +57,18 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 def noTaxDue (y : Nat) : Int := if y ≥ 2026 then 2650000 else 2470000
 def compLimit (y : Nat) : Int := if y ≥ 2026 then 480000 else 450000
 
-/-- § 171.1011: total revenue less the stated flow-through funds. -/
-def totalRevenue (tx : Json) : Int := pos (pos (intField tx "revenue") - pos (intField tx "flowThroughFunds"))
+/-- § 171.1014(b)-(c): a combined group is a single taxable entity; its total revenue is the members' total revenues
+  added together ("adding the total revenues of the members ... together") less items of total revenue received from
+  a member ("subtracting ... items of total revenue received from a member of the combined group").
+  `groupMemberRevenue` lists the other members' total revenues; `groupIntercompanyRevenue` is the amount received
+  from members. `cogs` and `compensation` are then the group amounts (§ 171.1014(e)-(f)), as stated by the user. -/
+def groupAdd (tx : Json) : Int :=
+  (arr (tx.getObjValD "groupMemberRevenue")).foldl (fun s w => s + pos (match w with | .num n => numToInt n | _ => 0)) 0
+    - pos (intField tx "groupIntercompanyRevenue")
+
+/-- § 171.1011: total revenue less the stated flow-through funds, plus the group amount. -/
+def totalRevenue (tx : Json) : Int :=
+  pos (pos (intField tx "revenue") - pos (intField tx "flowThroughFunds") + groupAdd tx)
 
 /-- § 171.1013: wages and cash compensation capped per person, plus benefits; else the stated total. -/
 def compensation (y : Nat) (tx : Json) : Int :=
