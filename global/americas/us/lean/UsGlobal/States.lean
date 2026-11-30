@@ -17,6 +17,7 @@ import UsGlobal.MaEstate
 import UsGlobal.StatePitUsb2
 import UsGlobal.StatePitUsb2b
 import UsGlobal.StatePitUsb2c
+import UsGlobal.LocalTaxes
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -2417,7 +2418,7 @@ def waMotorSaleNotes (g : CanonGlobal) : List String :=
     else
       [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
 
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443; usb3b 30 Nov: TN
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443; usb3b 30 Nov: TN; usbaws1 30 Nov: local (NYC, Yonkers)
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
