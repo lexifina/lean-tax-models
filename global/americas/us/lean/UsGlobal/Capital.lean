@@ -22,10 +22,11 @@ more during the 5 years ending on the sale: ownership from `heldMonths` (at leas
 flagged `mainHome` that meets the ownership test -/
 def homeTestsMet (d : Disposal) : Bool := d.mainHome && d.kind == .home && decide (d.heldMonths ≥ 24)
 def gainAfterHome (d : Disposal) : Int := if homeTestsMet d then pos (d.gain - homeExcl) else d.gain
+-- 26 U.S.C. §§ 61(a)(8), 72(e)(2)(B)(i), 1411(c)(1)(A)(i): nonqualified annuity income in top-level incomes[] is ordinary investment income stacked alongside interest (2025 & 2026).
 def addAll (g : CanonGlobal) : HouseholdAdd :=
   { routedAdd g with
     capitalGains := pos (isum ((g.disposals.filter fun d => decide (d.heldMonths > 12)).map gainAfterHome)),
-    interest := (routedAdd g).interest + pos (isum ((g.disposals.filter fun d => decide (d.heldMonths ≤ 12)).map gainAfterHome)) }
+    interest := (routedAdd g).interest + pos (isum ((g.disposals.filter fun d => decide (d.heldMonths ≤ 12)).map gainAfterHome)) + CapitalX.annuityIncomes g }
 def capF : Family :=
   { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
     run := fun args g _ =>
@@ -45,12 +46,15 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.entity != .company && !g.disposals.isEmpty) "long-term gains at the § 1 (h) rates of the 1.x model (unrecaptured § 1250 gain at 25 % and collectibles at 28 % not separated); short-term gains taxed as ordinary income via the 1.x interest field; long and short results netted separately at zero (no cross-netting, no carry-over); § 121 exclusion $250,000 per main-home sale (ownership test from heldMonths, 24 months; use test taken as met for a main home; $500,000 joint not applied); California taxes gains as ordinary income in the 1.x model"
-  ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family" ++ when (CapitalX.isExtended g) CapitalX.note
+  ++ when (g.entity != .company && CapitalX.hasUntaxedIncome g) "additional income items other than interest, dividends and rent: not taxed by this family" ++ when (CapitalX.isExtended g) CapitalX.note
 
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .realEstate, proceeds := 500, cost := 200, heldMonths := 30 }, { kind := .unlistedShares, proceeds := 300, cost := 100, heldMonths := 6 }] }).capitalGains == 300
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .unlistedShares, proceeds := 300, cost := 100, heldMonths := 6 }] }).interest == 200
 #guard gainAfterHome { kind := .home, proceeds := 900000, cost := 500000, mainHome := true, heldMonths := 36 } == 150000
 #guard gainAfterHome { kind := .home, proceeds := 900000, cost := 500000, mainHome := true, heldMonths := 18 } == 400000
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
+#guard (addAll { id := "a", household := { id := "a" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "annuity"), ("amount", Lean.toJson (3676 : Int))]])] }).interest == 3676
+#guard !CapitalX.hasUntaxedIncome { id := "a", household := { id := "a" }, incomes := [{ kind := .other, amount := 3676 }], raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "annuity"), ("amount", Lean.toJson (3676 : Int))]])] }
+#guard CapitalX.hasUntaxedIncome { id := "b", household := { id := "b" }, incomes := [{ kind := .other, amount := 100 }], raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "other"), ("amount", Lean.toJson (100 : Int))]])] }
 
 end UsGlobal.Capital

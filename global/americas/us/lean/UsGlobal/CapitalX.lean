@@ -174,12 +174,35 @@ def parts (year : Nat) (g : CanonGlobal) : List Part :=
     (acc.1 ++ [p], (key, used + p.excl) :: acc.2.filter (·.1 != key))
   ((g.disposals.zip (rawDisps g)).foldl step ([], [])).1
 
+-- Level: Federal (central) | Years in force: 2025 and 2026
+-- Held law: (USCODE-2024 Title 26, sha256=cacb490fcdcc1bc7a0679d236431a9af9ebc40da8c40f933e282c2153ee47686):
+--   26 U.S.C. § 61(a)(8): "gross income means all income from whatever source derived, including ... (8) Annuities".
+-- Held law: (USCODE-2024 Title 26, sha256=eec9d33e0296f7cce4ae0b344c7817593b118b29c63dc7561a5bfc76bdb5488b):
+--   26 U.S.C. § 72(e)(2)(B)(i): "if received before the annuity starting date— (i) shall be included in gross income to the extent allocable to income on the contract".
+-- Conditions: taxable nonqualified annuity earnings in top-level incomes[] [modelled]; basis exclusion ratio [not modelled: taxable income amount read]; § 72(q) penalty before age 59.5 [not modelled on top-level incomes[]].
+def annuityIncomes (g : CanonGlobal) : Int :=
+  match g.raw.getObjVal? "incomes" with
+  | .ok (.arr arr) =>
+      arr.foldl (fun acc e => if js e "kind" == "annuity" then acc + pos (ji e "amount") else acc) 0
+  | _ => 0
+
+def hasUntaxedIncome (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "incomes" with
+  | .ok (.arr arr) =>
+      if arr.isEmpty then
+        g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent
+      else
+        arr.any fun e =>
+          let k := js e "kind"
+          k != "interest" && k != "dividend" && k != "rent" && k != "annuity"
+  | _ => g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent
+
 def xAdd (year : Nat) (g : CanonGlobal) : List (String × Int) :=
   let ps := parts year g
   let r := routedAdd g
   [("capitalGains", isum (ps.map (·.lt))), ("shortTermGains", isum (ps.map (·.st))),
    ("unrecaptured1250Gain", isum (ps.map (·.u1250))),
-   ("interest", r.interest + isum (ps.map (·.ordinary))), ("dividends", r.dividends + isum (ps.map (·.div))),
+   ("interest", r.interest + isum (ps.map (·.ordinary)) + annuityIncomes g), ("dividends", r.dividends + isum (ps.map (·.div))),
    ("rentalIncome", r.rentalIncome)]
 
 /-- The PIT with amounts added to the household line, less the PIT without them. -/
