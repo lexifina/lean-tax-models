@@ -139,6 +139,40 @@ def nyTax (y : Nat) (status : String) (ti : Int) : Int :=
         (215400, 12356, 685), (1077550, 71413, 965), (5000000, 449929, 1030), (25000000, 2509929, 1090)]
   tbl rows (pos ti)
 
+/-- § 601 (d-1) supplemental tax (recapture of the benefit of the lower rates) for New York AGI over $107,650, as the
+Department computes it in its tax computation worksheets: 2025 from IT-201-I (2025), "Tax computation—New York adjusted
+gross income of more than $107,650" (tax.ny.gov, page updated 10 Sep 2026, sha256 b7bc5397…); 2026 from IT-2105-I
+(2026) worksheets 1-16 (tax.ny.gov/pdf/current_forms/it/it2105i.pdf, sha256 c5476fba…).Rows: (bracket edge, "Recapture Base amount", "Incremental
+Benefit amount"); the first step is "Multiply line 2 by 5.40% [MFJ 2026; 5.5% 2025; 5.90% / 6% single and HOH]
+(Stop: If the line 1 amount is $157,650 or more, skip lines 4 through 8 ...)", "Divide line 6 by $50,000 and round the
+result to the fourth decimal place"; above $25,000,000 "Multiply line 1 by 10.9%". -/
+def nyRecaptureTax (y : Nat) (status : String) (nyAgi ti : Int) : Int :=
+  let table := nyTax y status ti
+  if nyAgi ≤ 107650 then table else
+  if nyAgi > 25000000 then divR .down (pos ti * 1090) BP else
+  let new26 := y ≥ 2026
+  let (flatTop, flatBp, rows) : Int × Int × List (Int × Int × Int) :=
+    if status == "MFJ" then
+      (161550, if new26 then 540 else 550,
+        if new26 then [(161550, 333, 807), (323200, 1140, 3071), (2155350, 4211, 60350), (5000000, 64561, 32500)]
+        else [(161550, 333, 807), (323200, 1140, 2747), (2155350, 3887, 60350), (5000000, 64237, 32500)])
+    else if status == "HOH" then
+      (269300, if new26 then 590 else 600,
+        if new26 then [(269300, 787, 2559), (1616450, 3346, 45260), (5000000, 48606, 32500)]
+        else [(269300, 787, 2289), (1616450, 3076, 45261), (5000000, 48337, 32500)])
+    else
+      (215400, if new26 then 590 else 600,
+        if new26 then [(215400, 567, 2047), (1077550, 2614, 30172), (5000000, 32786, 32500)]
+        else [(215400, 568, 1831), (1077550, 2399, 30172), (5000000, 32571, 32500)])
+  -- line 7 / 8: fraction rounded to four decimals (in units of 1/10,000)
+  let frac (excess : Int) : Int := min 10000 (divR .halfUp (pos excess * 10000) 50000)
+  if ti ≤ flatTop then
+    let flat := divR .down (pos ti * flatBp) BP
+    if nyAgi ≥ 157650 then flat else table + divR .down ((flat - table) * frac (nyAgi - 107650)) 10000
+  else
+    let r := (rows.filter (fun (lo, _, _) => lo < ti)).getLastD (flatTop, 0, 0)
+    table + r.2.1 + divR .down (r.2.2 * frac (min 50000 (nyAgi - r.1))) 10000
+
 /-- § 606 (b) (2) (A), (B): household credit by household gross income (federal AGI) and federal exemptions (§ 151 (b), (c)). -/
 def householdCredit (joint : Bool) (nEx : Int) (hgi : Int) : Int :=
   let k := nEx - 1
@@ -202,7 +236,8 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   -- § 612 (c): subtractions from federal AGI (see `nySubtractions`)
   let nyAgi : Int := pos (agi - nySubtractions g agi)
   let ti := pos (nyAgi - std - exemp)
-  let regular := nyTax y status ti
+  -- § 601 (d-1): supplemental tax (worksheets) on New York AGI over $107,650
+  let regular := nyRecaptureTax y status nyAgi ti
   let tax := regular
   -- § 601 (e): nonresident
   let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
@@ -239,7 +274,7 @@ def charges (g : CanonGlobal) (agi : Int) : List Charge :=
   let fedE : Int := if !resident then 0 else pos ((fedEitc? g g.raw).getD 0)
   let nyEic : Int := if fedE = 0 then 0 else pos (divR .down (fedE * 30) 100 - min hhCr (pos (due - ost)))
   [charge .pit "New York State personal income tax" agi (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + nyEic) (refundable := true) (level := .state)
-    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (recapture tables) not modelled, § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), other § 606 credits (college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
+    (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), other § 606 credits (college tuition, real property, STAR) not modelled")] ++ mctmtCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the
 whole quarterly payroll by its size. Quarters beginning before 1 July 2025 ((A) suburban counties, (B) New York City):
