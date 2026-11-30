@@ -246,13 +246,26 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- Health Act art. 83 ust. 1, 2b (Dz.U. 2025 poz. 1461): the scalar company-car input
+represents twelve whole months with no employee payment; the monthly cap facts are
+complete when the adult has no other stated employment pay or structured `companyCar`. -/
+def scalarFullYearCarOnly (a : Json) : Bool :=
+  has a "companyCarListPrice" && !has a "companyCar" &&
+    num a "wages" == 0 && num a "employerHousingValue" == 0 &&
+    num a "employeeShareBenefit" == 0 && num a "terminationPayment" == 0 &&
+    num a "employerPensionContribution" == 0
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
   | .add field hd =>
-    let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
+    let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
+    let h' := if r.key == "companyCarListPrice" && field == "wages" && scalarFullYearCarOnly person then
+      mapIdx h' "adults" ai (fun a => a.setObjVal! "plHealth83MonthlyCarOnly" (Json.bool true))
+      else h'
+    let g' := withHh g h'
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
     match r.std with
