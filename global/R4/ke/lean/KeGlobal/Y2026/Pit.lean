@@ -17,7 +17,13 @@ def nssfUELYear4 : Int := 108000
 /-- Year 4 (February-December 2026): 6 % of min(wage, max(LEL 9,000, UEL)). -/
 def nssfMonth4 (uel m : Int) : Int := pct nssfRate (min (pos m) (max nssfLEL4 uel))
 
-def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) : Person :=
+/-- ITA (Cap. 470) s. 30 (KRA consolidation of 2026): "A resident individual in receipt of taxable income shall be
+entitled to a tax relief in this Act referred to as the personal relief." An adult with `resident = false` gets no
+personal relief (in force throughout 2026; the Head B bands are the same). -/
+def adultNonResident (j : Lean.Json) : Bool :=
+  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+
+def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true) : Person :=
   let w := pos a.wages
   let uel3 := uelIn.getD (if w5 then nssfUELYear3 else nssfLEL)
   let uel4 := uelIn.getD (if w5 then nssfUELYear4 else nssfLEL4)
@@ -26,13 +32,15 @@ def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) : Person :=
   let ahl := perPeriod 12 ahlMonth w
   let penDed := min nssf (min (pct pensionPct w) pensionCap)
   let ti := pos (w - penDed - shif - ahl)
-  let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 then personalRelief else 0))
+  let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 && relief then personalRelief else 0))
   { tax := t, taxable := ti, nssf := nssf, shif := shif, ahl := ahl }
 
 def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let uelIn := c.int? "nssfUEL"
-  let ps := c.adults.map (fun a => person26 uelIn a w5)
+  let js := arrField c.raw "adults"
+  let ps := c.adults.zipIdx.map (fun (a, i) =>
+    person26 uelIn a w5 (match js[i]? with | some j => !adultNonResident j | none => true))
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 then ["interest and dividends: final withholding (Third Schedule Head B para. 3) not modelled"] else []) ++
@@ -75,5 +83,10 @@ def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 2400000 }] }
 /- 30,000 a month (below every UEL): equal in both years. -/
 #guard (person26 none { age := 40, wages := 360000 } true).tax = (person nssfUELYear3 { age := 40, wages := 360000 } true).tax ∧
   (person26 none { age := 40, wages := 360000 } true).nssf = 21600
+/- s. 30: a non-resident employee pays the resident's tax plus the 28,800 personal relief. -/
+def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
+def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 1200000 }], raw := rawNR }
+def hR : Canon := { id := "r", adults := [{ age := 40, wages := 1200000 }] }
+#guard (k26.computeWith [] hNR).incomeTax = (k26.computeWith [] hR).incomeTax + 28800
 
 end KeGlobal.Y2026.Pit

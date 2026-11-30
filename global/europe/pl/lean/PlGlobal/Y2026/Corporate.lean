@@ -42,10 +42,11 @@ def wht : Wht := { PlGlobal.Corporate.wht with rules := PlGlobal.Corporate.wht.r
 `PlGlobal.Corporate.citFor` (limits for 2026: 8 431 000 zł revenue, 8 517 000 zł previous-year sales, NBP rates of
 2 Jan 2026 and 1 Oct 2025). Banks keep their sector rates. -/
 def citSectorFor (g : CanonGlobal) : SectorCorp :=
-  { citSector with general := { regime := PlGlobal.Corporate.citFor g },
-    statute := if PlGlobal.Corporate.rate9 g then
-        "ustawa o CIT art. 19 ust. 1 pkt 2 lit. a, ust. 1d, art. 4a pkt 10 (9 %: revenue within 2 000 000 euro, small taxpayer); t.j. Dz.U. 2026 poz. 554"
-      else citSector.statute }
+  let gen : CorpRule := { regime := PlGlobal.Corporate.citFor g }
+  let st : String := if PlGlobal.Corporate.rate9 g then
+      "ustawa o CIT art. 19 ust. 1 pkt 2 lit. a, ust. 1d, art. 4a pkt 10 (9 %: revenue within 2 000 000 euro, small taxpayer); t.j. Dz.U. 2026 poz. 554"
+    else citSector.statute
+  { citSector with general := gen, statute := st }
 
 def families : List Family :=
   let f0 := citSector.family "Podatek dochodowy od osób prawnych" wht

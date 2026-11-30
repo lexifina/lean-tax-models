@@ -50,6 +50,20 @@ def Result.net (r : Result) (gross : Int) : Int :=
 /-- Split a household total over `n` adults (1 or 2), cents. -/
 def share (n : Nat) (i : Nat) (x : Int) : Int := if n < 2 then x else if i = 0 then half1 x else half2 x
 
+/-- gfr1b (2026-11-30): every adult of the line is declared not resident in Italy (`resident` or `taxResident`
+false). TUIR art. 24 c. 1 (testo vigente 2025-2026): "Nei confronti dei non residenti l'imposta si applica sul reddito
+complessivo e sui redditi tassati separatamente a norma dei precedenti articoli"; art. 23 c. 1 b): produced in Italy
+are "i redditi di capitale corrisposti dallo Stato, da soggetti residenti nel territorio dello Stato ... con esclusione
+degli interessi e altri proventi derivanti da depositi e conti correnti bancari e postali". Employment income is taxed
+as for a resident (art. 23 c. 1 c); art. 24 c. 3: "Dall'imposta lorda si scomputano le detrazioni di cui all'articolo
+13"; family detrazioni "non competono"), and both addizionali are due where the domicilio fiscale is (D.Lgs. 446/1997
+art. 50 c. 5; D.Lgs. 360/1998 art. 1 c. 4; DPR 600/1973 art. 58: non-residents "hanno il domicilio fiscale nel comune
+in cui si e' prodotto il reddito"), so only the interest changes here. -/
+def allAdultsNonResident (j : Json) : Bool :=
+  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  !adults.isEmpty && adults.all fun a =>
+    (a.getObjValAs? Bool "resident").toOption == some false || (a.getObjValAs? Bool "taxResident").toOption == some false
+
 def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := false)
     (employmentExemptions : List (Nat × Int) := []) : Result :=
   let n := c.adults.length
@@ -99,7 +113,10 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
     (p, t, (if localScope.regional then t.regionale y oecd else 0),
       (if localScope.municipal then t.comunale y else 0), p.inps)
   let ced := divR .halfUp (rentC * cedolare) BP
-  let cap := divR .halfUp (eur (c.interest + c.dividends + max 0 c.capitalGains) * sostitutiva) BP
+  -- gfr1b: TUIR art. 23 c. 1 b): a non-resident's interest, taken as deposit interest (bonds not distinguished),
+  -- is not produced in Italy and bears no imposta sostitutiva.
+  let interestIt := if allAdultsNonResident c.raw then 0 else c.interest
+  let cap := divR .halfUp (eur (interestIt + c.dividends + max 0 c.capitalGains) * sostitutiva) BP
   -- AUU
   let ages := c.children.map (·.age)
   let allWork := c.adults.all fun a => a.wages + a.selfEmployment > 0
@@ -149,6 +166,7 @@ def out (args : List String) (c : Canon) : Out :=
       ("rent", Json.str (if r.rent = .cedolare then "cedolare secca" else "IRPEF")),
       ("region", Json.str (ITTax.LocalScope.label c.year c.raw)), ("units", Json.str "money lines in euros with cents")] ++ per)
     (unsupported := ITTax.IseeParents.notes c ++
+      (if allAdultsNonResident c.raw then ["every adult non-resident: interest taken as bank or postal deposit interest, not produced in Italy (TUIR art. 23 c. 1 b)); employment income and both addizionali as for a resident (art. 24 c. 3; DPR 600/1973 art. 58); family detrazioni (art. 24 c. 3) and the 75 % rule (c. 3-bis) not read"] else []) ++
       (if (c.year == 2025 || c.year == 2026) &&
           (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
         ["TUIR12(1)(c),12(2)-(3),16-ter(3)(d): itDependentDisabilityArticle3 states an Article3 L104 legally established disability, Article12(2) dependent-income eligibility and entitlement throughout the represented year. The child belongs to the domestic household profile. The ordinary parent allocation is retained; changing monthly status, separate custody and foreign-family citizenship conditions are not inferred. This fact extends the child credit beyond age29 and sets the expense-ceiling coefficient to1. Disability-related AUU amounts remain uncomputed by this correction."]

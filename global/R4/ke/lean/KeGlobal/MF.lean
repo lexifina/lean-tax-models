@@ -44,6 +44,17 @@ def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
 /-- Each adult's self-employment income. -/
 def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
 
+/-- An adult stated as not resident (`adults[i].resident = false`). -/
+def nrAdult (g : CanonGlobal) (i : Nat) : Bool := (adultNationality g i).resident == some false
+
+/-- The part of the household rent that belongs to non-resident adults (the kernel's split). From 2026: ITA s. 6B (1)
+(Act No. 19 of 2026 s. 4): "Where the income of a non-resident person is accrued in or derived from the use or
+occupation of property situated in Kenya, a tax to be known as non-resident rental income tax shall be payable by that
+non-resident person at the rate specified in the Third Schedule which shall be a final tax on the income"; Third
+Schedule Head B para 3 (c) (i): "in respect of a rent premium or similar consideration for the use or occupation of
+immovable property, thirty per cent of the gross amount payable". That share leaves the resident rules (s. 6A, s. 3). -/
+def nrRent (g : CanonGlobal) (x : Int) : Int := sumInts (((split g x).filter (fun (i, _) => nrAdult g i)).map (·.2))
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
@@ -51,7 +62,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   (if (m.year == "2025" || m.year == "2026") then (let x := h.interest; if 0 < x then [charge .pit "Withholding tax on interest (resident)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household interest") (statute := "ITA s. 35 (1); Third Schedule Head B para 5 (b) (ii) (15 %, other sources)")] else []) else [])
   ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.dividends; if 0 < x then [charge .pit "Withholding tax on dividends (resident)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household dividends") (statute := "ITA s. 35 (1); Third Schedule Head B para 5 (a) (15 %)")] else []) else [])
   ++ (if (m.year == "2025" || m.year == "2026") then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax and Affordable Housing Levy on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 3 (2) (a), Third Schedule Head B para 1 (bands, on top of employment income); Affordable Housing Act 2024 s. 4 (2) (b) (1.5 % of gross income not from employment)") (base := sumInts (a.map (·.2)))] else []) else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.rentalIncome; if 0 < x then (if (decide (288000 < x) && (decide (15000000 < 0) || decide (x ≤ 15000000))) then [charge .pit "Residential rental income tax" x (fun y => pct 10000 (pos y)) (fun y => pct 750 y) (event := "household rent") (statute := "ITA s. 6A (1); Third Schedule Head B para 10 (7.5 % of gross rent between KES 288,000 and 15,000,000 a year)")] else (let a := split g h.rentalIncome; [flatCharge .pit "Income tax and Affordable Housing Levy on rental income" (stackedFrom m args g (([]) ++ (if (m.year == "2025" || m.year == "2026") then seOf g else [])) a) (event := "household rent") (statute := "ITA s. 3 (2) (b), Third Schedule Head B para 1 (rent outside the s. 6A band, at the bands); Affordable Housing Act 2024 s. 4 (2) (b)") (base := x)])) else []) else [])
+  ++ (if m.year == "2026" then (let y := nrRent g h.rentalIncome; if 0 < y then [charge .pit "Non-resident rental income tax" y (fun z => pct 10000 (pos z)) (fun z => pct 3000 z) (event := "household rent") (statute := "ITA s. 6B (1) (Act No. 19 of 2026 s. 4); Third Schedule Head B para 3 (c) (i) (30 % of the gross rent of immovable property, final)")] else []) else [])
+  ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.rentalIncome - (if m.year == "2026" then nrRent g h.rentalIncome else 0); if 0 < x then (if (decide (288000 < x) && (decide (15000000 < 0) || decide (x ≤ 15000000))) then [charge .pit "Residential rental income tax" x (fun y => pct 10000 (pos y)) (fun y => pct 750 y) (event := "household rent") (statute := "ITA s. 6A (1); Third Schedule Head B para 10 (7.5 % of gross rent between KES 288,000 and 15,000,000 a year)")] else (let a := (split g h.rentalIncome).filter (fun (i, _) => !(m.year == "2026" && nrAdult g i)); [flatCharge .pit "Income tax and Affordable Housing Levy on rental income" (stackedFrom m args g (([]) ++ (if (m.year == "2025" || m.year == "2026") then seOf g else [])) a) (event := "household rent") (statute := "ITA s. 3 (2) (b), Third Schedule Head B para 1 (rent outside the s. 6A band, at the bands); Affordable Housing Act 2024 s. 4 (2) (b)") (base := x)])) else []) else [])
   ++ (if (m.year == "2025" || m.year == "2026") then ((let se := sumInts ((seOf g).map (·.2)); if 0 < se && sumInts (h.adults.map (·.wages)) ≤ 0 then [charge .sscSelf "Social Health Insurance Fund contribution (household not in salaried employment)" se id (fun y => max 3600 (pct 275 y)) (event := "household") (level := .social) (statute := "Social Health Insurance (General) Regulations 2024 reg. 18 (1)-(2): 2.75 % of household income, at least KES 300 a month")] else [])) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
