@@ -46,10 +46,14 @@ def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := arrField c.raw "adults"
                   if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def withSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+def wageCharge (pit : List String → Canon → Json) (args : List String) (base : Canon) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
-  let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
-  [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
+  let c' := adds.foldl (fun c (i, d) => withWages c i d) base
+  [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args base)) (statute := statute)]
 def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
 def isCit (f : Family) : Bool := f.covers.any (· == .cit)
 
@@ -73,9 +77,17 @@ def feiTaxable (g : CanonGlobal) (a : Json) : Int :=
     if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)
   else if a.getObjValD "taxResident" == toJson false then f
   else pos (intField a "wagesForWorkAbroad") + pos (intField a "foreignEmploymentIncome") -- Income Tax Act s. 1, gross income
+/-- Route taxable foreign employment remuneration into the adult's ordinary-income base
+(`selfEmployment` in the 1.x model, so normal tax and taxable income include it without creating
+UIF salary charges; Income Tax Act s. 1, gross income, and s. 10 (1) (o) (ii)). -/
+def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+  let c := m.route g
+  if g.companyOnly then c else
+  let adds := (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a))
+  if adds.all (·.2 == 0) then c else
+  adds.foldl (fun acc (i, d) => if d == 0 then acc else withSE acc i d) c
 def wageAdds (g : CanonGlobal) : List (Nat × Int) :=
-  (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a))
-  ++ (incomesOf g "employeeShareTrustDividend").map (fun j => (natField j "person", if lawDate g < "2017-03-01" then 0 else pos (intField j "amount")))
+  (incomesOf g "employeeShareTrustDividend").map (fun j => (natField j "person", if lawDate g < "2017-03-01" then 0 else pos (intField j "amount")))
   ++ (incomesOf g "vccInvestment").map (fun j => (natField j "person", if lawDate g < "2021-07-01" then -(pos (intField j "amount")) else 0))
 def eti (g : CanonGlobal) : Int :=
   let r := ci g "etiMonthlyRemuneration"
@@ -86,9 +98,9 @@ def eti (g : CanonGlobal) : Int :=
   let n := if ci g "employees" > 0 then min n (ci g "employees") else n
   m2 * 12 * n
 def donTax (x : Int) : Int := let t := pos (x - 100000); if t ≤ 30000000 then t / 5 else 6000000 + (t - 30000000) / 4
-def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
-  wageCharge pit args g (wageAdds g) "Income tax: foreign employment income, share-trust dividends, s. 12J"
-    "Income Tax Act s. 10 (1) (o) (ii), s. 10 (1) (k) (i), s. 12J; rates: 1.x model"
+def extra (pit : List String → Canon → Json) (base : Canon) (args : List String) (g : CanonGlobal) : List Charge :=
+  wageCharge pit args base g (wageAdds g) "Income tax: share-trust dividends, s. 12J"
+    "Income Tax Act s. 10 (1) (k) (i), s. 12J; rates: 1.x model"
   ++ (let pre := sumI (incomesOf g "employeeShareTrustDividend") (fun j => pos (intField j "amount"))
       if lawDate g < "2017-03-01" && pre > 0 then [flatCharge .pit "Dividends tax" (pre / 5) (bearer := .withheld) (statute := "Income Tax Act s. 64E (20 %)")] else [])
   ++ (let don := if lawDate g < "2017-03-01" then 0 else sumI (incomesOf g "loanToTrust") (fun j => pos (mulBp (pos (intField j "amount")) (intField j "officialRateBp") - intField j "interestCharged"))
@@ -121,9 +133,10 @@ def wrap (f : Family) : Family :=
   else f
 
 def family (m : GlobalModel) : Family :=
-  { name := "optional statutory inputs (ZA)", covers := [], run := fun args g _ => extra m.pit args g }
+  { name := "optional statutory inputs (ZA)", covers := [], run := fun args g _ => extra m.pit (route m g) args g }
 
-def withCover (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrap ++ [family m] }
+def withCover (m : GlobalModel) : GlobalModel :=
+  { m with route := route m, families := m.families.map wrap ++ [family m] }
 
 def dated : DatedModel := { ZaGlobal.dated with base := withCover ZaGlobal.dated.base, years := ZaGlobal.dated.years.map withCover }
 
