@@ -368,6 +368,17 @@ def r_19f86792 (g : CanonGlobal) : List Charge :=
     [charge .transactions s!"Delaware municipal realty transfer tax" (pos (intField o "price")) id (fun x => x * rateBp / 10000)
        (level := .local) (statute := s!"22 Del. C. § 1601; {g.year}")]
 
+-- snippet 1b1a8ff8
+-- USC-CO-1b1a8ff8 | Colo. Rev. Stat. § 39-13-102
+def r_1b1a8ff8 (g : CanonGlobal) : List Charge :=
+  match input g "coRealEstateDocumentaryFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Colorado real estate documentary fee" (pos (intField o "consideration")) id
+       (fun x => if x <= 500 then 0 else ((x + 49) / 100) / 100)
+       (level := .state) (statute := s!"Colo. Rev. Stat. § 39-13-102(2)(a)-(b); {g.year}")]
+
 -- snippet 1ba5d40a
 -- USC-ND-1ba5d40a | N.D.C.C. Ch. 57-51
 def r_1ba5d40a (g : CanonGlobal) : List Charge :=
@@ -2711,21 +2722,340 @@ def r_fff27108 (g : CanonGlobal) : List Charge :=
        (fun x => x * pos (intField o "localRateBp") / 10000)
        (level := .local) (statute := s!"Tex. Tax Code § 11.145; {g.year}")]
 
--- snippet 1b1a8ff8
--- USC-CO-1b1a8ff8 | Colo. Rev. Stat. § 39-13-102
-def r_1b1a8ff8 (g : CanonGlobal) : List Charge :=
-  match input g "coRealEstateDocumentaryFee" with
+-- snippet 06aea0c0
+-- USC-US-CNTY-06aea0c0 | Cook County, IL Code § 74-102(a)
+def r_06aea0c0 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookTransferBase" with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Colorado real estate documentary fee" (pos (intField o "consideration")) id
-       (fun x => if x <= 500 then 0 else ((x + 49) / 100) / 100)
-       (level := .state) (statute := s!"Colo. Rev. Stat. § 39-13-102(2)(a)-(b); {g.year}")]
+    let netVal := pos (intField o "transferPrice" - intField o "continuingMortgage")
+    [charge .transactions s!"Cook County real property transfer tax" netVal id
+       (fun x => if x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-102(a); {g.year}")]
+
+-- snippet 12fe14fa
+-- USC-US-CNTY-12fe14fa | Wake County, NC FY2027 Budget Ord. § 2(B); N.C. Gen. Stat. ch. 105, art. 42
+def r_12fe14fa (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeArt42SalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wake County Article 42 sales and use tax" (pos (intField o "taxableSales")) id
+       (fun x => bpOf x 50)
+       (level := .local) (statute := s!"Wake County FY2027 Budget Ord. § 2(B); N.C. Gen. Stat. ch. 105, art. 42; {g.year}")]
+
+-- snippet 22f9b533
+-- USC-US-CNTY-22f9b533 | Cook County, IL Code § 74-102(d)
+def r_22f9b533 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookTransfereeIncidence" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let shifted := boolField o "transferorStateLawExempt"
+    [charge .transactions s!"Cook County transferee shifted transfer tax" (pos (intField o "transferPrice")) id
+       (fun x => if !shifted || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-102(d); {g.year}")]
+
+-- snippet 29f98643
+-- USC-US-CNTY-29f98643 | Cook County, IL Code §§ 74-106(9), 74-106(10)
+def r_29f98643 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookCorpReorgExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "parentSubsidiaryReorg"
+    [charge .transactions s!"Cook County corporate reorganization transfer exemption" (pos (intField o "transferPrice")) id
+       (fun x => if exempt || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code §§ 74-106(9), 74-106(10); {g.year}")]
+
+-- snippet 3134f796
+-- USC-US-CNTY-3134f796 | Cook County, IL Code § 74-110
+def r_3134f796 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookContingentEarnoutTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Cook County contingent consideration transfer tax" (pos (intField o "contingentEarnoutPaid")) id
+       (fun x => if x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-110; {g.year}")]
+
+-- snippet 45ef5b33
+-- USC-US-CNTY-45ef5b33 | Cook County, IL Code §§ 74-106(6), 74-106(13)
+def r_45ef5b33 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookForeclosureTaxDeedExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "foreclosureOrTaxDeed"
+    [charge .transactions s!"Cook County foreclosure and tax deed transfer exemption" (pos (intField o "transferPrice")) id
+       (fun x => if exempt || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code §§ 74-106(6), 74-106(13); {g.year}")]
+
+-- snippet 4afe850f
+-- USC-US-CNTY-4afe850f | Cook County, IL Code § 74-111(a)
+def r_4afe850f (g : CanonGlobal) : List Charge :=
+  match input g "ilCookUnfiledDeclarationPenalty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let triggered := boolField o "unfiledDeclaration" || boolField o "falsifiedDeclaration"
+    let fine := min (pos (intField o "fineAmount")) 1000
+    [charge .other s!"Cook County unfiled transfer declaration penalty" (pos (intField o "transferPrice")) id
+       (fun x => if !triggered || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100 + fine)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-111(a); {g.year}")]
+
+-- snippet 57b31b4f
+-- USC-US-CNTY-57b31b4f | San Mateo County, CA Ord. Code § 2909; Cal. Rev. & Tax. Code § 11911
+def r_57b31b4f (g : CanonGlobal) : List Charge :=
+  match input g "caSanMateoTransferTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netVal := pos (intField o "transferConsideration" - intField o "continuingLiens")
+    [charge .transactions s!"San Mateo County real property transfer tax" netVal id
+       (fun x => if x <= 100 then 0 else ((x + 499) / 500) * 55 / 100)
+       (level := .local) (statute := s!"San Mateo County Ord. Code § 2909; Cal. Rev. & Tax. Code § 11911; {g.year}")]
+
+-- snippet 581fadc9
+-- USC-US-CNTY-581fadc9 | Wake County, NC FY2027 Budget p. 96
+def r_581fadc9 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeShortTermLeaseAlt" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let shortTerm := !has o "leaseDays" || intField o "leaseDays" < 365
+    [charge .salesTax s!"Wake County short-term vehicle lease tax" (pos (intField o "shortTermVehicleLeaseReceipts")) id
+       (fun x => if shortTerm then bpOf x 150 else 0)
+       (level := .local) (statute := s!"Wake County FY2027 Budget p. 96; {g.year}")]
+
+-- snippet 654c4422
+-- USC-US-CNTY-654c4422 | Cook County, IL Code § 74-106(4)
+def r_654c4422 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookCorrectiveDeedExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "correctiveDeedNoConsideration"
+    [charge .transactions s!"Cook County corrective deed transfer exemption" (pos (intField o "transferPrice")) id
+       (fun x => if exempt || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-106(4); {g.year}")]
+
+-- snippet 70287530
+-- USC-US-CNTY-70287530 | Cook County, IL Code §§ 74-101, 74-102(b)
+def r_70287530 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookLeaseTrustTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let covered := boolField o "isLandTrustBeneficialInterest" || intField o "groundLeaseYearsWithRenewals" >= 30
+    [charge .transactions s!"Cook County land trust and long-term lease transfer tax" (pos (intField o "transferPrice")) id
+       (fun x => if !covered || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code §§ 74-101, 74-102(b); {g.year}")]
+
+-- snippet 7d6cf984
+-- USC-US-CNTY-7d6cf984 | Wake County, NC FY2027 Budget p. 95; N.C. Gen. Stat. ch. 105, art. 39
+def r_7d6cf984 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeArt39SalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wake County Article 39 sales and use tax" (pos (intField o "taxableSales")) id
+       (fun x => bpOf x 100)
+       (level := .local) (statute := s!"Wake County FY2027 Budget p. 95; N.C. Gen. Stat. ch. 105, art. 39; {g.year}")]
+
+-- snippet 84fad157
+-- USC-US-CNTY-84fad157 | Wake County, NC FY2027 Budget p. 96; N.C. Gen. Stat. § 105-228.30
+def r_84fad157 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeDeedExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Wake County real property transfer excise tax" (pos (intField o "deedValuation")) id
+       (fun x => if x <= 0 then 0 else (x + 499) / 500)
+       (level := .local) (statute := s!"Wake County FY2027 Budget p. 96; N.C. Gen. Stat. § 105-228.30; {g.year}")]
+
+-- snippet 88d7cec0
+-- USC-US-ST-88d7cec0 | Cal. Rev. & Tax. Code § 6406
+def r_88d7cec0 (g : CanonGlobal) : List Charge :=
+  match input g "caUseTaxCredit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let paid := pos (intField o "outOfStateSalesTaxPaid")
+    [charge .salesTax s!"California use tax after out-of-state credit" (pos (intField o "purchasePrice")) id
+       (fun x => max (bpOf x 725 - paid) 0)
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code § 6406; {g.year}")]
+
+-- snippet 8bf2061c
+-- USC-US-CNTY-8bf2061c | Cook County, IL Code § 74-106(2)
+def r_8bf2061c (g : CanonGlobal) : List Charge :=
+  match input g "ilCookGovCharitableExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "charitableTransferee" || boolField o "governmentParty"
+    [charge .transactions s!"Cook County charitable or governmental transfer exemption" (pos (intField o "transferPrice")) id
+       (fun x => if exempt || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-106(2); {g.year}")]
+
+-- snippet 8f065dfc
+-- USC-US-ST-8f065dfc | Tex. Tax Code §§ 171.1011, 171.106
+def r_8f065dfc (g : CanonGlobal) : List Charge :=
+  match input g "txMultistateFranchise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let txRec := pos (intField o "texasReceipts")
+    let allRec := pos (intField o "everywhereReceipts")
+    let totRev := pos (intField o "totalRevenue")
+    let noTaxDue := if g.year <= 2025 then 2470000 else 2650000
+    let margin := if has o "taxableMargin" then pos (intField o "taxableMargin") else totRev * 70 / 100
+    let nexusOk := txRec >= 500000 && totRev > noTaxDue && allRec > 0
+    let apportioned := if nexusOk then margin * txRec / allRec else 0
+    let taxDue := if boolField o "retailOrWholesale" then apportioned * 375 / 100000 else bpOf apportioned 75
+    [charge .cit s!"Texas multistate franchise tax" apportioned id (fun _ => taxDue)
+       (level := .state) (statute := s!"Tex. Tax Code §§ 171.1011, 171.106; {g.year}")]
+
+-- snippet 9414ac45
+-- USC-US-ST-9414ac45 | Cal. Rev. & Tax. Code § 6203(c)(4)
+def r_9414ac45 (g : CanonGlobal) : List Charge :=
+  match input g "caRemoteSellerNexus" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let hasNexus := pos (intField o "caRemoteSales") > 500000
+    let base := if has o "consumption" then pos (intField o "consumption") else pos (intField o "caRemoteSales")
+    [charge .salesTax s!"California remote-seller sales and use tax" base id
+       (fun x => if hasNexus then bpOf x 725 else 0)
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code § 6203(c)(4); {g.year}")]
+
+-- snippet 9b31fefb
+-- USC-US-CNTY-9b31fefb | Wake County, NC FY2027 Major Facilities Ord. § 1(A)
+def r_9b31fefb (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeMajorFacilitiesOccupancy" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "isNonprofitExempt" || intField o "consecutiveDays" >= 90
+    [charge .salesTax s!"Wake County room occupancy tax" (pos (intField o "lodgingGrossReceipts")) id
+       (fun x => if exempt then 0 else bpOf x 600)
+       (level := .local) (statute := s!"Wake County FY2027 Major Facilities Ord. § 1(A); {g.year}")]
+
+-- snippet 9fe66c72
+-- USC-US-ST-9fe66c72 | Cal. Rev. & Tax. Code §§ 6042-6043
+def r_9fe66c72 (g : CanonGlobal) : List Charge :=
+  match input g "caMarketplaceFacilitator" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let combined := pos (intField o "caFacilitatedSales") + pos (intField o "caDirectSales")
+    let hasNexus := boolField o "isMarketplaceFacilitator" && combined > 500000
+    let base := if has o "taxableSales" then pos (intField o "taxableSales") else pos (intField o "caFacilitatedSales")
+    [charge .salesTax s!"California marketplace facilitator sales and use tax" base id
+       (fun x => if hasNexus then bpOf x 725 else 0)
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code §§ 6042-6043; {g.year}")]
+
+-- snippet a040888c
+-- USC-US-ST-a040888c | Cal. Rev. & Tax. Code § 6203(c)(4)(B)
+def r_a040888c (g : CanonGlobal) : List Charge :=
+  match input g "caRelatedPartyNexus" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let combined := pos (intField o "caRemoteSales") + pos (intField o "relatedPartyCaSales")
+    let hasNexus := combined > 500000
+    let base := if has o "taxableSales" then pos (intField o "taxableSales") else pos (intField o "caRemoteSales")
+    [charge .salesTax s!"California related-party aggregated remote-seller sales tax" base id
+       (fun x => if hasNexus then bpOf x 725 else 0)
+       (level := .state) (statute := s!"Cal. Rev. & Tax. Code § 6203(c)(4)(B); {g.year}")]
+
+-- snippet bb168413
+-- USC-US-CNTY-bb168413 | Cook County, IL Code §§ 74-106(3), 74-106(7)
+def r_bb168413 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookDebtSecurityExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "deedSecuresOrReleasesDebt"
+    [charge .transactions s!"Cook County debt security or release transfer exemption" (pos (intField o "transferPrice")) id
+       (fun x => if exempt || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code §§ 74-106(3), 74-106(7); {g.year}")]
+
+-- snippet c2138360
+-- USC-US-CNTY-c2138360 | Wake County, NC FY2027 General Fund Ord. § 2(A)
+def r_c2138360 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeGeneralRentalVehicle" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wake County rental vehicle gross receipts tax" (pos (intField o "shortTermVehicleLease")) id
+       (fun x => bpOf x 150)
+       (level := .local) (statute := s!"Wake County FY2027 General Fund Ord. § 2(A); {g.year}")]
+
+-- snippet c97298a9
+-- USC-US-CNTY-c97298a9 | Cook County, IL Code § 74-106(5)
+def r_c97298a9 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookDeMinimisExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Cook County de minimis transfer tax exemption" (pos (intField o "transferPrice")) id
+       (fun x => if x < 100 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-106(5); {g.year}")]
+
+-- snippet d72bfce9
+-- USC-US-CNTY-d72bfce9 | Cook County, IL Code § 74-106(11)
+def r_d72bfce9 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookChapter11Exemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "chapter11PlanTransfer"
+    [charge .transactions s!"Cook County Chapter 11 bankruptcy plan transfer exemption" (pos (intField o "transferPrice")) id
+       (fun x => if exempt || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-106(11); {g.year}")]
+
+-- snippet d7e2df73
+-- USC-US-CNTY-d7e2df73 | Cook County, IL Code §§ 74-101, 74-102(e)
+def r_d7e2df73 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookControllingEntityTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let withinWindow := !has o "transferWindowMonths" || intField o "transferWindowMonths" <= 24
+    let covered := intField o "entityInterestTransferredPct" >= 50 && intField o "realEstateAssetSharePct" > 75 && withinWindow
+    [charge .transactions s!"Cook County controlling interest entity transfer tax" (pos (intField o "transferPrice")) id
+       (fun x => if !covered || x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code §§ 74-101, 74-102(e); {g.year}")]
+
+-- snippet dd7501e1
+-- USC-US-CNTY-dd7501e1 | Wake County, NC FY2027 Major Facilities Ord. § 1(A)
+def r_dd7501e1 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeMajorFacilitiesPreparedFood" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wake County prepared food and beverage tax" (pos (intField o "preparedFoodSales")) id
+       (fun x => bpOf x 100)
+       (level := .local) (statute := s!"Wake County FY2027 Major Facilities Ord. § 1(A); {g.year}")]
+
+-- snippet edc0a7e0
+-- USC-US-CNTY-edc0a7e0 | Cook County, IL Code § 74-106(8)
+def r_edc0a7e0 (g : CanonGlobal) : List Charge :=
+  match input g "ilCookPartitionExcessTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let excess := pos (intField o "partitionExcessConsideration")
+    [charge .transactions s!"Cook County partition deed excess consideration transfer tax" excess id
+       (fun x => if x <= 0 then 0 else ((x + 499) / 500) * 25 / 100)
+       (level := .local) (statute := s!"Cook County, IL Code § 74-106(8); {g.year}")]
 
 def family : Family :=
   { name := "1200 usb3g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_478b92cc g ++ r_4960acca g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_1b1a8ff8 g }
+    run := fun _ g _ => r_014768f0 g ++ r_02e28704 g ++ r_033b9d5a g ++ r_03a4d20a g ++ r_03bbb193 g ++ r_03cbfead g ++ r_04842ac9 g ++ r_04dad652 g ++ r_0611cd4f g ++ r_06366b28 g ++ r_06c9c727 g ++ r_08302dd1 g ++ r_08981f73 g ++ r_0a23841f g ++ r_0b2f5ff1 g ++ r_0de9a86d g ++ r_1202a976 g ++ r_1393e6da g ++ r_143c0ec1 g ++ r_179b9ead g ++ r_18f214fc g ++ r_19506a39 g ++ r_197adeb5 g ++ r_19f86792 g ++ r_1b1a8ff8 g ++ r_1ba5d40a g ++ r_1d8bd019 g ++ r_1dc46b73 g ++ r_1e7cde26 g ++ r_20324099 g ++ r_230f23eb g ++ r_24333ff5 g ++ r_260cd238 g ++ r_2a2d53cb g ++ r_2b1d065d g ++ r_2c0680e1 g ++ r_2c288824 g ++ r_2c40e45c g ++ r_2cc5fa30 g ++ r_2cf564ac g ++ r_2f7de211 g ++ r_2fe87839 g ++ r_30497270 g ++ r_31d2789e g ++ r_339d170d g ++ r_35f154f3 g ++ r_37db4d43 g ++ r_387a5399 g ++ r_39079f2b g ++ r_3a25f896 g ++ r_3a7f31d3 g ++ r_3c4db687 g ++ r_3ca537fa g ++ r_3e2d6145 g ++ r_3f54e13d g ++ r_406aac44 g ++ r_41400058 g ++ r_41cb83f6 g ++ r_478b92cc g ++ r_4960acca g ++ r_4c672a4c g ++ r_4d147ba2 g ++ r_4f5c91f8 g ++ r_4fa07d9b g ++ r_4fcb64c1 g ++ r_4ff2b69b g ++ r_513633e9 g ++ r_52d24cd2 g ++ r_540f072a g ++ r_546fcde0 g ++ r_54a03e94 g ++ r_54d2b25b g ++ r_563b8730 g ++ r_56625a42 g ++ r_56f4cdf1 g ++ r_590a8211 g ++ r_5a1f6a56 g ++ r_5c833bed g ++ r_5e066147 g ++ r_634a4bcc g ++ r_66740b7b g ++ r_6c7092b1 g ++ r_6c9e2fef g ++ r_6cf230b9 g ++ r_6e7fa276 g ++ r_6f6f7ee7 g ++ r_735adc7b g ++ r_739ed285 g ++ r_7553a9c5 g ++ r_75acfb65 g ++ r_7690602f g ++ r_7b764bdc g ++ r_7c217ad1 g ++ r_7c32c3cf g ++ r_7d345b9d g ++ r_7e3dba9c g ++ r_80634db8 g ++ r_8284cbec g ++ r_82dd282b g ++ r_834a2088 g ++ r_86665f97 g ++ r_87054fc3 g ++ r_87659a12 g ++ r_888cd4d1 g ++ r_88ee2948 g ++ r_8abf477a g ++ r_8b270b1d g ++ r_8c318a79 g ++ r_8cf5f7f0 g ++ r_8d402464 g ++ r_8e03b941 g ++ r_8e6a51de g ++ r_9108a43a g ++ r_910ad5e4 g ++ r_9166cca6 g ++ r_9226880f g ++ r_93477c27 g ++ r_943cacc0 g ++ r_951899f9 g ++ r_96578aed g ++ r_98231b2c g ++ r_98458458 g ++ r_99f06e43 g ++ r_9cfd76da g ++ r_9ee483fa g ++ r_9f325b1c g ++ r_9fa224a5 g ++ r_a06aef64 g ++ r_a2fd4b50 g ++ r_a5f9042e g ++ r_a72b48bd g ++ r_a73e7298 g ++ r_a88f44ee g ++ r_a9b03d7d g ++ r_ab08e66e g ++ r_ab1f1e34 g ++ r_ab78cd24 g ++ r_ad6bb789 g ++ r_ae670279 g ++ r_aef14d11 g ++ r_aefba536 g ++ r_aeff330e g ++ r_afd5c8f5 g ++ r_b07012a9 g ++ r_b295bef2 g ++ r_b708b1c1 g ++ r_b88e4198 g ++ r_b96b5898 g ++ r_bdde4895 g ++ r_bea0a5a8 g ++ r_bf5a5b88 g ++ r_bfca038d g ++ r_bfe73749 g ++ r_c094d7f9 g ++ r_c3b42e4b g ++ r_c3cdda5b g ++ r_c428163a g ++ r_c8f51bae g ++ r_c910a2f7 g ++ r_c9b6e790 g ++ r_c9bb3631 g ++ r_ca404fe3 g ++ r_cc16c188 g ++ r_cc3a179b g ++ r_cf2a31da g ++ r_cfc2cd5f g ++ r_d3939f0e g ++ r_d5000071 g ++ r_d66970d5 g ++ r_d862e401 g ++ r_d99885dc g ++ r_dc46ba4a g ++ r_ddf109ae g ++ r_de09112a g ++ r_de457282 g ++ r_de6e8eb0 g ++ r_df252ec2 g ++ r_e020b50a g ++ r_e0fcf674 g ++ r_e1142a6a g ++ r_e2ad7f33 g ++ r_e3102302 g ++ r_e7afc537 g ++ r_ebc11fde g ++ r_eeec4701 g ++ r_eef3a987 g ++ r_efb4728a g ++ r_f157a940 g ++ r_f2728384 g ++ r_f305e858 g ++ r_f330b1fe g ++ r_f390d207 g ++ r_f9cc89ba g ++ r_fa900e3e g ++ r_fb5f297b g ++ r_fe0e9812 g ++ r_fe433630 g ++ r_feee1383 g ++ r_ff3feb7e g ++ r_fff27108 g ++ r_06aea0c0 g ++ r_12fe14fa g ++ r_22f9b533 g ++ r_29f98643 g ++ r_3134f796 g ++ r_45ef5b33 g ++ r_4afe850f g ++ r_57b31b4f g ++ r_581fadc9 g ++ r_654c4422 g ++ r_70287530 g ++ r_7d6cf984 g ++ r_84fad157 g ++ r_88d7cec0 g ++ r_8bf2061c g ++ r_8f065dfc g ++ r_9414ac45 g ++ r_9b31fefb g ++ r_9fe66c72 g ++ r_a040888c g ++ r_bb168413 g ++ r_c2138360 g ++ r_c97298a9 g ++ r_d72bfce9 g ++ r_d7e2df73 g ++ r_dd7501e1 g ++ r_edc0a7e0 g }
 
 def families : List Family := [family]
 
