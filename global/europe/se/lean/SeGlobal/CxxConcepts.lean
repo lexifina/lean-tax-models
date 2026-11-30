@@ -207,11 +207,14 @@ def foreignEmployeeCovered (a : Json) : Bool :=
   | none => (optBool a ["seForeignWorkSscEligible"] == some true) ||
       (optBool a ["sePostingBySwedishEmployerExpectedMaxOneYear"] == some true)
 
-def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+/-- Route taxable foreign employment wages and covered employee-pension wages into the PIT household
+so `OutGlobal.pit` (including `employeeSocial`) and `pitChargesFor` reflect Lag (1994:1744) 2–4 §§,
+SFB 6 kap. 4 § & 59 kap. 8, 34 §§, and IL 3 kap. 9–12 §§ directly. -/
+def routeForeignWork (rs : Rules) (c : Canon) (g : CanonGlobal) : Canon :=
+  if g.companyOnly then c else
   match rs.foreignWork with
-  | none => []
+  | none => c
   | some f =>
-    let c := g.household
     let adds := (adultsJ g).zipIdx.filterMap fun (a, i) =>
       match optInt a ["wagesForWorkAbroad"] with
       | none => none
@@ -226,16 +229,8 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
         -- SFB 59 kap. 34 § and Lag (1994:1744) 3 §: covered employment may be income-tax exempt.
         let feeWages := oldFeeWages + (if foreignEmployeeCovered a then max 0 fw else 0)
         some (i, taxable, feeWages)
-    if adds.isEmpty then [] else
-    let c' := adds.foldl (fun acc (i, d, w) => withEmployeePensionWages (withWages acc i d) i w) c
-    let before := pit args c
-    let after := pit args c'
-    let feeDelta := jInt after "employeeSocial" - jInt before "employeeSocial"
-    [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
-      (jsonIncomeTax after - jsonIncomeTax before) (base := adds.foldl (fun s (_, d, _) => s + d) 0) (statute := f.statute)] ++
-    (if feeDelta == 0 then [] else [flatCharge .sscEmployee "Allmän pensionsavgift på täckt arbetsinkomst"
-      feeDelta (level := .social) (bearer := .entity)
-      (statute := "Lag (1994:1744) 2–4 §§; socialförsäkringsbalken 59 kap. 8 §; IL 67 kap. 4 §")])
+    if adds.isEmpty then c else
+    adds.foldl (fun acc (i, d, w) => withEmployeePensionWages (withWages acc i d) i w) c
 
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with
@@ -357,7 +352,7 @@ def rules (_yr : String) : Rules :=
 def family (yr : String) (pit : List String → Canon → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
-      let cs := inboundCharges "SE" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
+      let cs := inboundCharges "SE" (rules yr) pit args g
         ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
@@ -396,7 +391,8 @@ def foreignWorkNotes (g : CanonGlobal) : List String :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit],
+  { m with route := fun g => routeForeignWork rs (m.route g) g,
+           families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit],
            unsupported := fun a g => m.unsupported a g ++ foreignWorkNotes g }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
