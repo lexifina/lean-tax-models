@@ -43,6 +43,7 @@ structure Credit26 where
   rows : List (Int × Int × Int) := []   -- table: (state AGI up to, single amount, mfj amount)
   cap : Int := 0                    -- pct_federal_eitc: the credit is at most this (0 = no limit)
   plusIfChildren : Int := 0         -- pct_federal_eitc: added when the credit is positive and a child under 19 lives in the household
+  pctRows : List (Int × Int) := []  -- pct_federal_cdcc: (state income below, rate bp) bands; above the last band 0; replaces pctBp when set
   pctByKids : List Int := []        -- pct_federal_eitc: rate (bp) for 1, 2, 3, ... children (last entry for more); none = 0 without children; replaces pctBp when set
   deriving Inhabited
 
@@ -315,7 +316,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         b + (if b > 0 && kids.any (fun k => k.age < 19) then c.plusIfChildren else 0)
       else if c.kind == "pct_lower_earner" then
         if married && eh > 0 && es > 0 then divR .halfUp (min c.amount (min eh es) * c.pctBp) BP else 0
-      else if c.kind == "pct_federal_cdcc" then divR .halfUp (fedCdcc * c.pctBp) BP
+      else if c.kind == "pct_federal_cdcc" then
+        let rate : Int :=
+          if c.pctRows.isEmpty then c.pctBp
+          else match c.pctRows.find? (fun r => stAgi < r.1) with
+            | some r => r.2
+            | none => 0
+        divR .halfUp (fedCdcc * rate) BP
       else if c.kind == "flat" then c.amount
       else if c.kind == "table" then
         match c.rows.find? (fun r => stAgi ≤ r.1) with
