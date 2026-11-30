@@ -463,11 +463,32 @@ def arTab25 : List (Int × Int × Int × Int × Int) := [
   (22934610, 22307, 20774, 18186, 22865), (26977794, 41826, 33182, 20004, 27884), (33809380, 58835, 43220, 22005, 32067),
   (40431835, 107075, 53537, 30807, 34576), (61344854, 306724, 153362, 43129, 41547), (68664410, 609963, 243985, 60381, 51307),
   (78632949, 731956, 292782, 84533, 57581), (94805683, 1024738, 341579, 118346, 65806)]
-def arTab26 : List (Int × Int × Int × Int × Int) := [
-  (12009410, 5586, 5586, 18247, 25695), (17595183, 10613, 10613, 20072, 25695), (24670494, 18247, 16757, 22079, 25695),
-  (30628651, 29791, 27743, 24287, 30536), (36028231, 55858, 44314, 26715, 37238), (45151659, 78573, 57720, 29387, 42824),
-  (53995799, 142996, 71498, 41141, 46176), (81924660, 409623, 204812, 57598, 55485), (91699762, 814592, 325837, 80637, 68519),
-  (105012519, 977510, 391004, 112892, 76897), (126610839, 1368514, 456171, 158049, 87883)]
+/-- Monotributo 01/02/2026 al 31/07/2026 (ARCA cuadro oficial `monotributo-categorias-febrero-julio-2026.pdf`,
+Ley 24.977 Anexo arts. 2(a), 8, 11, 39 y 52, texto según Ley 27.743 art. 86):
+exact centavos (ingresos brutos anuales, impuesto integrado servicios, venta de cosas muebles, SIPA, obra social), A..K:
+A ($10.277.988,13; $4.780,46; $4.780,46; $15.616,17; $21.990,11),
+B ($15.058.447,71; $9.082,88; $9.082,88; $17.177,79; $21.990,11),
+C ($21.113.696,52; $15.616,17; $14.341,38; $18.895,57; $21.990,11),
+D ($26.212.853,42; $25.495,79; $23.742,95; $20.785,13; $26.133,18),
+E ($30.833.964,37; $47.804,60; $37.924,98; $22.863,64; $31.869,73),
+F ($38.642.048,36; $67.245,13; $49.398,08; $25.150,00; $36.650,19),
+G ($46.211.109,37; $122.379,76; $61.189,87; $35.210,00; $39.518,47),
+H ($70.113.407,33; $350.567,04; $175.283,51; $49.294,00; $47.485,89),
+I ($78.479.211,62; $697.150,35; $278.860,14; $69.011,60; $58.640,31),
+J ($89.872.640,30; $836.580,42; $334.632,18; $96.616,24; $65.810,99),
+K ($108.357.084,05; $1.171.212,59; $390.404,20; $135.262,74; $75.212,57). -/
+def arTab26Cents : List (Int × Int × Int × Int × Int) := [
+  (1027798813, 478046, 478046, 1561617, 2199011),
+  (1505844771, 908288, 908288, 1717779, 2199011),
+  (2111369652, 1561617, 1434138, 1889557, 2199011),
+  (2621285342, 2549579, 2374295, 2078513, 2613318),
+  (3083396437, 4780460, 3792498, 2286364, 3186973),
+  (3864204836, 6724513, 4939808, 2515000, 3665019),
+  (4621110937, 12237976, 6118987, 3521000, 3951847),
+  (7011340733, 35056704, 17528351, 4929400, 4748589),
+  (7847921162, 69715035, 27886014, 6901160, 5864031),
+  (8987264030, 83658042, 33463218, 9661624, 6581099),
+  (10835708405, 117121259, 39040420, 13526274, 7521257)]
 
 /-- the category of an adult who opted for the simplified regime (`simplifiedRegime`), by its annual gross income
 (`businessRevenue`); categories after the first `svcMax` only for sales of goods (`businessActivity` "goods") -/
@@ -508,8 +529,31 @@ def arBase : List Rule := [
 
 def rules25 : List Rule := arBase ++ arRules arTab25 11
   "ARCA cuadro de categorías vigente del 01/08/2025 al 31/01/2026, monthly amounts times twelve (the table of February to July 2025 is lower)"
-def rules26 : List Rule := arBase ++ arRules arTab26 8
-  "ARCA cuadro de categorías desde el 01/08/2026 (categories I to K for sales of goods only), monthly amounts times twelve (the table of February to July 2026 is lower)"
+def arCatCents (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (a : Json) : Option (Int × Int × Int × Int × Int) :=
+  if !flag a "simplifiedRegime" then none else
+  let rows := if str a "businessActivity" == "goods" then tab else tab.take svcMax
+  rows.find? (fun r => decide (num a "businessRevenue" * 100 ≤ r.1))
+
+def arRulesCents (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (src : String) : List Rule := [
+  { key := "businessRevenue", who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
+    statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) arts. 53 y 82 (rentas de actividades por cuenta propia: ingresos menos gastos)",
+    taxable := fun a _ => if (arCatCents tab svcMax a).isSome then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
+    acts := [.add "selfEmployment" .pit] },
+  { key := "businessRevenue", who := .adult, name := "Monotributo: impuesto integrado",
+    statute := "Ley 24.977 Anexo (Régimen Simplificado para Pequeños Contribuyentes, texto según Ley 27.743 art. 86) arts. 2, 6, 8 y 11 (categorías A a K para locaciones/servicios y venta de cosas muebles); " ++ src,
+    taxable := fun a _ => match arCatCents tab svcMax a with
+      | some r => TaxKernel.divR .halfUp (12 * (if str a "businessActivity" == "goods" then r.2.2.1 else r.2.1)) 100
+      | none => 0,
+    acts := [.levy .pit .entity .central "Impuesto integrado (Monotributo)" 10000] },
+  { key := "businessRevenue", who := .adult, name := "Monotributo: aportes al SIPA y a la obra social",
+    statute := "Ley 24.977 Anexo art. 39 (aportes mensuales al SIPA y al Sistema Nacional del Seguro de Salud); " ++ src,
+    taxable := fun a _ => match arCatCents tab svcMax a with
+      | some r => TaxKernel.divR .halfUp (12 * (r.2.2.2.1 + r.2.2.2.2)) 100
+      | none => 0,
+    acts := [.levy .sscSelf .entity .social "Aportes SIPA y obra social (Monotributo)" 10000] } ]
+
+def rules26 : List Rule := arBase ++ arRulesCents arTab26Cents 11
+  "ARCA cuadro de categorías vigente del 01/02/2026 al 31/07/2026 (categorías A a K para servicios y venta de cosas muebles según Ley 24.977 Anexo art. 2 inc. a, t.o. Ley 27.743 art. 86), importes mensuales por doce"
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 
