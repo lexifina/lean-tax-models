@@ -42,7 +42,11 @@ def mie26 : Int := 69000
 def person26 (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let w := pos a.wages
   let ssnit := pct ssnitRate (min w (12 * mie26))
-  let assessable := pos (w + a.selfEmployment - ssnit)
+  -- Act 896 s. 2 (2) "determine chargeable income from each source separately"; s. 17 (1), (4) (as
+  -- amended by Act 1094 s. 3): an unrelieved business loss is deducted from the business's income of later years or
+  -- "in calculating income from an investment", never from employment income. A negative `selfEmployment` no longer
+  -- lowers the wage base (the PIT base here holds no investment income it could reduce).
+  let assessable := pos (w - ssnit) + pos a.selfEmployment
   let ci := pos (assessable - relief)
   let sched25 := if chain then schedChain else schedExplicit
   let tax25 := sched25.tax Rule.unitDown ci
@@ -51,6 +55,8 @@ def person26 (chain : Bool) (a : Adult) (relief : Int) : Person :=
 
 /- Act 766 s. 3(1) (2026): “contribution of an amount equal to five and half per centum of salary for the period.” On the same DEV annual-wage input GHS5,166, the 2026 MIE is not reached and the whole-GHS output is GHS284. The case amount is not a statutory figure. -/
 #guard (person26 false { age := 34, wages := 5166 } 0).ssnit = 284
+-- Act 896 ss. 2 (2), 17 (4): a business loss of 600 000 leaves the tax on wages of 900 000 unchanged
+#guard (person26 false { age := 40, wages := 900000, selfEmployment := -600000 } 0).tax = (person26 false { age := 40, wages := 900000 } 0).tax
 
 /-- Non-resident individual (in force for the whole of 2026). Act 896 First Schedule para 1 (2), as substituted by Act
 1094 s. 13: "the chargeable income of a non-resident individual for a year of assessment is taxed at the rate of
@@ -65,7 +71,7 @@ def adultNonResident (j : Lean.Json) : Bool :=
 def personNR26 (a : Adult) : Person :=
   let w := pos a.wages
   let ssnit := pct ssnitRate (min w (12 * mie26))
-  let ci := pos (w + a.selfEmployment - ssnit)
+  let ci := pos (w - ssnit) + pos a.selfEmployment   -- Act 896 ss. 2 (2), 17 (4): no business loss against wages
   { tax := pct nrRate ci, chargeable := ci, ssnit := ssnit, relief := 0 }
 
 def out26 (c : Canon) : Out :=
