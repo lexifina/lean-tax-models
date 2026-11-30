@@ -10,6 +10,40 @@ namespace UsGlobal.StateParams26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.StateEngine26
 
+def pAL : StateParams :=
+  { state := "AL",
+    stateName := "Alabama",
+    start := "gross_income",
+    addMuni := false,
+    brSingle := [(500, 200), (3000, 400), (1000000000000, 500)],
+    brMfj := [(1000, 200), (6000, 400), (1000000000000, 500)],
+    brHoh := [(500, 200), (3000, 400), (1000000000000, 500)],
+    brMfs := [(500, 200), (3000, 400), (1000000000000, 500)],
+    stdRule := "amounts",
+    stdSingle := 3000,
+    stdMfj := 8500,
+    stdHoh := 5200,
+    stdMfs := 4250,
+    stdTable := [(12750, 3000, 8500, 5200, 4250), (13000, 3000, 8500, 5200, 4162), (13250, 3000, 8500, 5200, 4074), (13500, 3000, 8500, 5200, 3986), (13750, 3000, 8500, 5200, 3898), (14000, 3000, 8500, 5200, 3810), (14250, 3000, 8500, 5200, 3722), (14500, 3000, 8500, 5200, 3634), (14750, 3000, 8500, 5200, 3546), (15000, 3000, 8500, 5200, 3458), (15250, 3000, 8500, 5200, 3370), (15500, 3000, 8500, 5200, 3282), (15750, 3000, 8500, 5200, 3194), (16000, 3000, 8500, 5200, 3106), (16250, 3000, 8500, 5200, 3018), (16500, 3000, 8500, 5200, 2930), (16750, 3000, 8500, 5200, 2842), (17000, 3000, 8500, 5200, 2754), (17250, 3000, 8500, 5200, 2666), (17500, 3000, 8500, 5200, 2578), (25500, 3000, 8500, 5200, 2500), (26000, 2975, 8325, 5065, 2500), (26500, 2950, 8150, 4930, 2500), (27000, 2925, 7975, 4795, 2500), (27500, 2900, 7800, 4660, 2500), (28000, 2875, 7625, 4525, 2500), (28500, 2850, 7450, 4390, 2500), (29000, 2825, 7275, 4255, 2500), (29500, 2800, 7100, 4120, 2500), (30000, 2775, 6925, 3985, 2500), (30500, 2750, 6750, 3850, 2500), (31000, 2725, 6575, 3715, 2500), (31500, 2700, 6400, 3580, 2500), (32000, 2675, 6225, 3445, 2500), (32500, 2650, 6050, 3310, 2500), (33000, 2625, 5875, 3175, 2500), (33500, 2600, 5700, 3040, 2500), (34000, 2575, 5525, 2905, 2500), (34500, 2550, 5350, 2770, 2500), (35000, 2525, 5175, 2635, 2500), (1000000000000, 2500, 5000, 2500, 2500)],
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "federal",
+    cgPct := 0,
+    divPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "Ala. Code § 40-18-5; Ala. Code § 40-18-15(a), (b)(4), (d), (e)(3)",
+    notModelled := ["Federal income tax paid or accrued deduction (Ala. Code § 40-18-15(c); engine has no federal-tax-paid deduction).", "Qualified overtime compensation deduction up to $1,000 per taxpayer for tax years beginning on or after October 1, 2026 through 2028 (Ala. Code § 40-18-15(a)(29), as amended by 2026RS HB 527 Enrolled).", "Personal exemptions ($1,500/$3,000) and AGI-tiered dependent exemptions (Ala. Code § 40-18-19; official statutory text not read, and engine does not support AGI-tiered dependent exemption tables).", "Defined-benefit retirement plan exclusion, age-65+ retirement income exclusion, Social Security statutory citation, and other gross income exclusions, adjustments, and tax credits (Ala. Code §§ 40-18-14, 40-18-14.2, 40-18-19, 40-18-20; official text not read; Social Security is excluded from the gross_income base)."] }
+
 def pCT : StateParams :=
   { state := "CT",
     stateName := "Connecticut",
@@ -285,6 +319,35 @@ def pMN : StateParams :=
     cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132",
     notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)"] }
 
+def pMO : StateParams :=
+  { state := "MO",
+    stateName := "Missouri",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
+    brMfj := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
+    brHoh := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
+    brMfs := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
+    stdRule := "federal",
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "federal",
+    cgPct := 10000,
+    divPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "MO DOR 2026 Withholding Tax Formula; RSMo 143.011; RSMo 143.121; MO DOR Year Changes",
+    notModelled := ["Social Security and public/private retirement benefit exemptions (RSMo 143.124/143.125) omitted because statutory pages were not read", "Partial federal income tax deduction (RSMo 143.171) not supported by engine and statutory page not fetched", "Married filing combined separate-spouse tax table apportionment on Form MO-1040 (uses joint combined schedule here; MO-1040 instructions not fetched)", "Missouri Property Tax Credit (RSMo 135.010-135.035) and other targeted non-wage credits not fetched or modelled", "Personal/dependent exemptions (RSMo 143.151/143.161) not fetched and omitted"] }
+
 def pMS : StateParams :=
   { state := "MS",
     stateName := "Mississippi",
@@ -541,12 +604,12 @@ def pOK : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [],
+    credits := [{ name := "Oklahoma earned income credit", kind := "pct_eitc_2020", refundable := true, pctBp := 500, prorateAgi := true }],
     addTables := [],
     pctTaxTable := [],
     marriage := "joint",
     cites := "68 O.S. § 2355(D) (eff. TY 2026); 68 O.S. §§ 2358(A), 2358(E)(1)-(3), (8), (9), (13), 2358(F), 2357(B)(2), 2357.43",
-    notModelled := ["Additional $1,000 age 65+ exemption subject to FAGI thresholds ($15,000 single, $25,000 MFJ, $19,000 HOH, $12,500 MFS) (68 O.S. § 2358(E)(1)(c))", "Itemized deduction cap of $17,000 excluding charitable contributions and medical expenses (68 O.S. § 2358(E)(3)(b))", "Oklahoma-situs capital gains deduction for qualifying Oklahoma real/tangible property or Oklahoma company stock held 3-5 years (68 O.S. § 2358(F))", "Oklahoma Earned Income Tax Credit: 5% of federal EITC computed under 2020 IRC rules (nonrefundable/refundable per 68 O.S. § 2357.43)", "Child care / child tax credit: greater of 20% of federal CDCC or 5% of federal CTC if federal AGI <= $100,000 (68 O.S. § 2357(B)(2))", "100% military retirement exclusion (68 O.S. § 2358(E)(15))"] }
+    notModelled := ["Additional $1,000 age 65+ exemption subject to FAGI thresholds ($15,000 single, $25,000 MFJ, $19,000 HOH, $12,500 MFS) (68 O.S. § 2358(E)(1)(c))", "Itemized deduction cap of $17,000 excluding charitable contributions and medical expenses (68 O.S. § 2358(E)(3)(b))", "Oklahoma-situs capital gains deduction for qualifying Oklahoma real/tangible property or Oklahoma company stock held 3-5 years (68 O.S. § 2358(F))", "Child care / child tax credit: greater of 20% of federal CDCC or 5% of federal CTC if federal AGI <= $100,000 (68 O.S. § 2357(B)(2))", "100% military retirement exclusion (68 O.S. § 2358(E)(15))", "Earned income credit: the IRC 32(f) table bands, the qualifying-child relationship/residency tests beyond age under 19, and the 2020 age rule beyond 25-64 are not modelled; computed by the IRC 32(a) formula with the 2020 amounts (68 O.S. 2357.43)"] }
 
 def pOR : StateParams :=
   { state := "OR",
@@ -721,7 +784,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV), ("MO", pMO)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 

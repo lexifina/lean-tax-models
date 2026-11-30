@@ -82,18 +82,26 @@ def charges (g : CanonGlobal) : List Charge :=
   -- § 303 (a.7) (1), (a.11): deductions that may not take taxable income below nil
   let ded529 := min (pos (intField h "pa529Contribution")) (19000 * max 1 (intField h "pa529Beneficiaries" 1))
   let dedSl := if y ≥ 2025 then min 2500 (pos (intField h "studentLoanInterest")) else 0
-  let taxable := pos (income - ded529 - dedSl)
+  -- § 302 (b): a nonresident on the classes from Pennsylvania sources: `paSourceIncome` when given, otherwise the
+  -- compensation and net profits classes (input assumption: the work is done in Pennsylvania)
+  let a0 := (adultsRaw g).headD Json.null
+  let nonres : Bool := (h.getObjValD "resident") == Json.bool false || boolField h "nonresident"
+    || (a0.getObjValD "resident") == Json.bool false || (a0.getObjValD "taxResident") == Json.bool false
+  let paSrc : Int := match h.getObjVal? "paSourceIncome" with
+    | .ok (.num _) => pos (intField h "paSourceIncome")
+    | _ => cls.headD 0 + (cls.drop 1).headD 0
+  let taxable := if nonres then pos (min paSrc income - ded529 - dedSl) else pos (income - ded529 - dedSl)
   let tax := divR .down (taxable * rateBp) BP
-  -- § 314
+  -- § 314 (residents only)
   let osInc := min (pos (intField h "otherStateIncome" taxable)) taxable
-  let osCr : Int := if taxable ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (tax * osInc) taxable)
+  let osCr : Int := if taxable ≤ 0 || nonres then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (tax * osInc) taxable)
   -- § 304 (d): poverty income (§ 301 (o.2)) includes income from obligations free from tax; retirement benefits excluded
   let married : Bool := hh.married && strField h "filingStatus" != "MFS"
   let poverty := income + pos (intField h "usObligationInterest")
   let pct := forgivenPct married (hh.children.length : Int) poverty
   let forgiven := divR .down ((tax - osCr) * pct) 100
   [charge .pit "Pennsylvania personal income tax" taxable id (fun _ => tax) (credit := min tax (osCr + forgiven)) (level := .state)
-    (statute := s!"Tax Reform Code of 1971 § 302 (a) (3.07 % on each dollar), § 303 (a) (1)-(8) classes [{cls}] each floored at nil (no cross-class or spousal loss offset, no carryover), (a.2) (no federal bonus depreciation), (a.6), (a.7) (529 to $19,000 per beneficiary), (a.11), § 301 (d) (retirement benefits and Social Security outside compensation), § 304 (d) (tax forgiveness {pct} %), § 314 (resident credit)")]
+    (statute := s!"Tax Reform Code of 1971 § 302 (a) (3.07 % on each dollar), § 303 (a) (1)-(8) classes [{cls}] each floored at nil (no cross-class or spousal loss offset, no carryover), (a.2) (no federal bonus depreciation), (a.6), (a.7) (529 to $19,000 per beneficiary), (a.11), § 301 (d) (retirement benefits and Social Security outside compensation), § 304 (d) (tax forgiveness {pct} %), § 314 (resident credit){if nonres then ", § 302 (b) (nonresident: Pennsylvania-source classes)" else ""}")]
 
 /-- § 302 (b): a nonresident pays 3.07 % on the classes of income from Pennsylvania sources (`paSourceIncome`). -/
 def nonresCharges (g : CanonGlobal) : List Charge :=

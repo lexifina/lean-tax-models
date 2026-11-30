@@ -36,7 +36,7 @@ open UsGlobal.StatePitB3 (adultBool)
 
 structure Credit26 where
   name : String
-  kind : String                     -- per_dependent | per_person | pct_federal_eitc | pct_federal_cdcc | flat | table
+  kind : String                     -- per_dependent | per_person | pct_federal_eitc | pct_eitc_2020 | pct_federal_cdcc | flat | table
   amount : Int := 0
   pctBp : Int := 0
   refundable : Bool := false
@@ -46,6 +46,7 @@ structure Credit26 where
   fedLimited : Bool := false        -- pct_federal_cdcc: base is the federal credit as allowed after the IRC 26(a) tax limit
   pctRows : List (Int × Int) := []  -- pct_federal_cdcc: (state income below, rate bp) bands; above the last band 0; replaces pctBp when set
   pctByKids : List Int := []        -- pct_federal_eitc: rate (bp) for 1, 2, 3, ... children (last entry for more); none = 0 without children; replaces pctBp when set
+  prorateAgi : Bool := false        -- pct_eitc_2020: the credit is multiplied by state AGI / federal AGI (at most 1)
   deriving Inhabited
 
 structure StateParams where
@@ -150,6 +151,24 @@ def bracketBp (bs : List (Int × Int)) (x : Int) : Int :=
     (acc.1 + pos (min x b.1 - acc.2) * b.2, max acc.2 b.1)) (0, 0)).1
 
 def ceilDiv (a b : Int) : Int := if b ≤ 0 then 0 else (pos a + b - 1) / b
+
+/-- The IRC 32 earned income credit with the 2020 indexed amounts, for state credits fixed to the 2020 federal rules
+(68 O.S. 2357.43). Rev. Proc. 2019-44 sec. 3.07 (earned income amount, threshold phaseout amount, single/hoh and
+joint); IRC 32(b)(1) percentages; IRC 32(i) investment income limit 3,650 (Rev. Proc. 2019-44 sec. 3.07(2)); with no
+qualifying child a filer aged 25 to 64 (IRC 32(c)(1)(A)(ii)(II) as in force for 2020). Statute formula (32(a)),
+rounded to the dollar; the IRS table bands of 32(f) are not used. Children: those under 19 (the household input). -/
+def eic2020 (kids : Nat) (joint : Bool) (ageOk : Bool) (earned agi invInc : Int) : Int :=
+  if invInc > 3650 then 0 else
+  if kids == 0 && !ageOk then 0 else
+  let (cp, pp, eia, thrS, thrJ) : Int × Int × Int × Int × Int :=
+    match kids with
+    | 0 => (765, 765, 7030, 8790, 14680)
+    | 1 => (3400, 1598, 10540, 19330, 25220)
+    | 2 => (4000, 2106, 14800, 19330, 25220)
+    | _ => (4500, 2106, 14800, 19330, 25220)
+  let thr := if joint then thrJ else thrS
+  let scaled := pos (min (cp * min (pos earned) eia) (cp * eia - pp * pos (max agi earned - thr)))
+  divR .halfUp scaled 10000
 
 structure Eng where
   filing : String
@@ -316,6 +335,18 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         let b := divR .halfUp (f.eitc * rate) BP
         let b := if c.cap > 0 then min c.cap b else b
         b + (if b > 0 && kids.any (fun k => k.age < 19) then c.plusIfChildren else 0)
+      else if c.kind == "pct_eitc_2020" then
+        -- earned income: wages and self-employment of the filers, less one half of the SE tax (IRC 32(c)(2)(A),
+        -- 164(f)); 92.35 percent times 15.3 percent, halved (the wage base is far above the credit range)
+        let se := isum (filers.map (fun a => pos a.selfEmployment))
+        let earned := isum (filers.map (fun a => a.wages + a.selfEmployment)) - divR .halfUp (se * 9235 * 765) 100000000
+        let inv := pos (g.household.interest + ra.interest) + pos (g.household.dividends + ra.dividends)
+          + pos (g.household.capitalGains + ra.capitalGains) + pos (g.household.rentalIncome + ra.rentalIncome)
+        let ageOk := filers.any (fun a => 25 ≤ a.age && a.age < 65)
+        let nk := (kids.filter (fun k => k.age < 19)).length
+        let base := eic2020 nk married ageOk earned f.agi inv
+        if c.prorateAgi && f.agi > 0 && stAgi < f.agi then divR .halfUp (base * c.pctBp * pos stAgi) (BP * f.agi)
+        else divR .halfUp (base * c.pctBp) BP
       else if c.kind == "pct_lower_earner" then
         if married && eh > 0 && es > 0 then divR .halfUp (min c.amount (min eh es) * c.pctBp) BP else 0
       else if c.kind == "pct_federal_cdcc" then
