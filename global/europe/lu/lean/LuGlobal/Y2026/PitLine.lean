@@ -46,7 +46,8 @@ définitive de ces revenus dans le chef des contribuables non résidents"; art. 
 à 15%." So a single adult declared non-resident (`resident` or `taxResident` false): `dividends` (taken as paid by a
 Luxembourg company) leave the assessed base and bear the final 15 % withholding, added to incomeTax; ordinary
 `interest` is not domestic income, so no RELIBI (levied on residents' interest); wages and rent stay assessed in class 1
-(art. 157bis (4)), as for a resident single. Not computed: the 15 % minimum rate on rent (art. 157bis (6)), the
+(art. 157bis (4)), as for a resident single. The dependence contribution on property income is left out through the model's own
+`luPropertyTaxResident` switch (CSS art. 378). Not computed: the 15 % minimum rate on rent (art. 157bis (6)), the
 art. 157ter option, couples (the class of non-resident spouses), dividends of a foreign company (not domestic income),
 dividends and interest given as `incomes` items. -/
 
@@ -67,7 +68,12 @@ def nrLineLu (args : List String) (j : Json) : Json :=
   | .obj _ =>
     let dv := max (centsOfNumLu (j.getObjValD "dividends")) 0
     let it0 := centsOfNumLu (j.getObjValD "interest")
-    let j' := (j.setObjVal! "dividends" (toJson (0 : Int))).setObjVal! "interest" (toJson (0 : Int))
+    -- the model's own switch `luPropertyTaxResident: false` keeps a non-resident out of the dependence contribution
+    -- on property income (CSS art. 378, LuTax/PropertyDependence.lean), unless the line states it
+    let j1 := (j.setObjVal! "dividends" (toJson (0 : Int))).setObjVal! "interest" (toJson (0 : Int))
+    let j' := match j.getObjVal? "luPropertyTaxResident" with
+      | .ok _ => j1
+      | _ => j1.setObjVal! "luPropertyTaxResident" (Json.bool false)
     let out := copyLine args (at2026 j')
     if dv == 0 && it0 == 0 then out else
     match out with

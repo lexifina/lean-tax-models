@@ -106,6 +106,11 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     -- Szocho tv. §§ 5 (3), 1 (5) (d): these flags assert that the entire respective receipt qualifies.
     eeaRegulatedDividend := boolField j "huEeaRegulatedDividend" ((c.bool? "huEeaRegulatedDividend").getD false),
     controlledMarketGain := boolField j "huControlledMarketGain" ((c.bool? "huControlledMarketGain").getD false),
+    -- gfr1c (2026-11-30), Szocho tv. 5. § (6), Tbj. 4. § 1., 12. pont: an adult declared non-resident (`resident` or
+    -- `taxResident` false) is taken to have no registered Hungarian domicile and no long-term residence right, so
+    -- "külföldi"; `huTbjForeign` states it directly.
+    szochoForeign := boolField j "huTbjForeign" ((j.getObjValAs? Bool "resident").toOption == some false ||
+      (j.getObjValAs? Bool "taxResident").toOption == some false),
     year := c.year }
 
 /-- 2025-only allowances (§ 29/G under-30 mothers from 2025.I.1; 2025. évi XV. tv. mothers of three from
