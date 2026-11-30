@@ -1,4 +1,5 @@
 import MyGlobal.Model
+import MyGlobal.Residence
 import MyGlobal.EstablishmentRebate
 import MyGlobal.CxxConcepts
 import MyGlobal.Y2026.Model
@@ -13,5 +14,6 @@ import MyGlobal.HouseholdConcepts
 def modelWithEstablishmentRebate : TaxKernel.Global.DatedModel :=
   MyGlobal.EstablishmentRebate.dated (MyGlobal.HouseholdConcepts.dated (MyGlobal.CxxConcepts.wrap (MyGlobal.CxeConcepts.wrapD MyGlobal.ME1Interest.dated)))
 
+-- residence (G-gfr2b-MY, 2026-11-30): MyGlobal.Residence.dated is the outermost layer (non-resident individual, ITA 1967 Sch. 1 Pt. I para. 1A)
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain modelWithEstablishmentRebate args
+  TaxKernel.Global.datedMain legacyMain (MyGlobal.Residence.dated modelWithEstablishmentRebate) args

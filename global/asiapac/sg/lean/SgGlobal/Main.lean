@@ -1,4 +1,5 @@
 import SgGlobal.Model
+import SgGlobal.Residence
 import SgGlobal.SupplyTaxConcepts
 import SgGlobal.ConsumptionTaxConcepts
 import SgGlobal.CxxConcepts
@@ -15,5 +16,6 @@ import SgGlobal.TobaccoBoundaryDisclosure
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain SgGlobal.model args
 -- optional statutory inputs: SgGlobal.Cover (keys absent by default)
+-- residence (G-gfr2b-SG, 2026-11-30): SgGlobal.Residence.dated is the outermost layer (non-resident individual, ITA 1947 ss. 40B, 43 (1) (b))
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (SgGlobal.TobaccoBoundaryDisclosure.dated (SgGlobal.PensionDisclosure.dated (SgGlobal.ExciseConcepts.dated (SgGlobal.SupplyTaxConcepts.dated (SgGlobal.ConsumptionTaxConcepts.dated 1000000 true (SgGlobal.HouseholdConcepts.dated (SgGlobal.CxxConcepts.wrap (SgGlobal.CxeConcepts.wrapD SgGlobal.MF.dated)))))))) args
+  TaxKernel.Global.datedMain legacyMain (SgGlobal.Residence.dated (SgGlobal.TobaccoBoundaryDisclosure.dated (SgGlobal.PensionDisclosure.dated (SgGlobal.ExciseConcepts.dated (SgGlobal.SupplyTaxConcepts.dated (SgGlobal.ConsumptionTaxConcepts.dated 1000000 true (SgGlobal.HouseholdConcepts.dated (SgGlobal.CxxConcepts.wrap (SgGlobal.CxeConcepts.wrapD SgGlobal.MF.dated))))))))) args
