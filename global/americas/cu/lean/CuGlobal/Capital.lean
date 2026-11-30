@@ -256,7 +256,7 @@ def rentalIssue (g : CanonGlobal) : Option String :=
   if g.entity != .household || !eligible then some "rental recipient or sole ownership not established"
   else if c.adults.any (fun a => a.wages != 0) ||
       (c.adults.any (fun a => a.selfEmployment != 0) && !distinctTradeRental g && !separateTradeLoss) ||
-      (c.interest != 0 && !householdSavingsInterest c) || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
+      c.interest < 0 || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
       c.dividends < 0 ||
       (g.incomes.zipIdx.any fun (i, n) => !isHandledTypedDividend g i n) || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
   -- Ley 113 art.18(f): only an identified social-security pension is exempt.
