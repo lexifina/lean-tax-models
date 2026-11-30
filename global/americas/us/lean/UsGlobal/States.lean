@@ -438,15 +438,25 @@ documentId=327872 SHA256 bccb397fbcd6f5cce3640ea3a3704af4ebe67e7368ffd217c7bd855
 2025 indexed amounts: revenue.mt.gov/taxes/tax-tables-and-deductions/2025, read2026-11-28,
 SHA256 1f3d25872a7a8266f751e7597ad694f6866212c3e49ba94bdf525c5d57946d85.
 2026 HB337sec1 applies only to2026 undersec6; sec2 starts2027 and is not carried into2026. -/
+def jsonZeroOrAbsent (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | .ok .null => true
+  | .ok (.num n) => n.mantissa == 0
+  | .ok _ => false
+
 def mtSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
   let adults := arr (h.getObjValD "adults")
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
-    && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
-    && mdOnlyKeys h ["id", "year", "usState", "adults", "capitalGains", "married", "children", "blind"]
+    && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household", "schema", "kind"]
+    && mdOnlyKeys h ["id", "year", "country", "kind", "usState", "adults", "capitalGains", "married", "children", "blind",
+      "interest", "dividends", "rentalIncome", "charitable", "pensionContributions"]
+    && ["interest", "dividends", "rentalIncome", "charitable", "pensionContributions"].all (jsonZeroOrAbsent h)
     && stateBlindStatus g == some false -- IRC63(f)(2)(A), MCA15-30-2120(1); both2025/2026.
-    && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
+    && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages", "selfEmployment", "pension", "companyCarListPrice"]
+      && ["selfEmployment", "pension", "companyCarListPrice"].all (jsonZeroOrAbsent a)
       && intField a "age" >= 18 && intField a "age" < 65 && intField a "wages" >= 0)
     && intField h "capitalGains" >= 0
 
