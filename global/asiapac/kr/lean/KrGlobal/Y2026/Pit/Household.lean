@@ -139,6 +139,8 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     match o2, o1 with
     | none, none => none
     | _, _ => some (parseSnap (o2.getD Lean.Json.null), parseSnap (o1.getD Lean.Json.null))
+  let nhiCurrAdjOf (idx : Nat) : Bool :=
+    boolField (rawAdults.getD idx Lean.Json.null) "nhiCurrentAdjust" || boolField c.raw "nhiCurrentAdjust"
   -- 조세특례제한법 제100조의3 제1항 제4호, 제100조의5 제4항, 제100조의28 제1항 제4호: 가구원 재산 합계액
   let assetTotal : Int :=
     let a0 := pos (intField c.raw "krAssetTotal")
@@ -161,7 +163,7 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       noSelfPension := (c.bool? "krNoSelfPension").getD false,
       partTimeUnder60 := ptOf idx a, hiredBefore65 := hb65Of idx,
       nhiRent := r, foreignLocalMin := foreignLocalMinOf idx a,
-      nhiHistory := nhiHistOf idx,
+      nhiHistory := nhiHistOf idx, nhiCurrentAdjust := nhiCurrAdjOf idx,
       year := (c.year : Int) }
   match c.adult2? with
   | none =>

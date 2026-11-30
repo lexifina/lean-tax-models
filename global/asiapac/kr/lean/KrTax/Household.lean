@@ -106,6 +106,8 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     match o2, o1 with
     | none, none => none
     | _, _ => some (parseSnap (o2.getD Lean.Json.null), parseSnap (o1.getD Lean.Json.null))
+  let nhiCurrAdjOf (idx : Nat) : Bool :=
+    boolField (rawAdults.getD idx Lean.Json.null) "nhiCurrentAdjust" || boolField c.raw "nhiCurrentAdjust"
   let optBool (j : Lean.Json) (k : String) : Option Bool :=
     match j.getObjVal? k with | .ok (.bool b) => some b | _ => none
   let optStr (j : Lean.Json) (k : String) : Option String :=
@@ -144,7 +146,7 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       oecdSocial := isOecd, nhiDependent := nhiDep,
       noSelfPension := (c.bool? "krNoSelfPension").getD false,
       partTimeUnder60 := ptOf idx a, hiredBefore65 := hb65Of idx,
-      nhiRent := r, nhiHistory := nhiHistOf idx,
+      nhiRent := r, nhiHistory := nhiHistOf idx, nhiCurrentAdjust := nhiCurrAdjOf idx,
       year := (c.year : Int) }
   match c.adult2? with
   | none =>
