@@ -4,6 +4,7 @@ import RoGlobal.Y2026.PitLine
 import RoGlobal.Y2026.Consumption
 import RoGlobal.Y2026.Other
 import RoGlobal.Y2026.Property
+import RoGlobal.Y2026.InterestCap
 
 /-!
 # Romania: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -71,7 +72,7 @@ def capProp26 (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "Codul fiscal art. 77-78 monthly wage deductions; HG 1506/2024 and HG 146/2026: minimum wage changes in July; OUG 89/2025 art. III: monthly wage relief changes in July. Dividends distributed from 2026 at 16%; remaining PIT limitations in unsupported.",
+    pit := .line (fun args c => pitLine26 args (RoGlobal.Y2026.InterestCap.adjust c.raw)) "Codul fiscal art. 77-78 monthly wage deductions; HG 1506/2024 and HG 146/2026: minimum wage changes in July; OUG 89/2025 art. III: monthly wage relief changes in July. Dividends distributed from 2026 at 16%; remaining PIT limitations in unsupported.",
     families := familyYear,
     absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (taxIds 497, 801, 806, 884, 3301, 494, 1301; none added or removed), so the 2025 heading-6000 reading carri ..." }, { oecd := .transactions, why := "\"There are no transfer taxes for companies for the transfer of property\"; only notary fees (PwC corporate other taxes 25.9.2026)." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in Romania\" (PwC individual other taxes 25.9.2026)." }, { oecd := .estate, why := "\"No inheritance taxes apply in Romania, except in relation to transfer of real estate in certain circumstances. Gift taxes are not levied\" (PwC 25.9.2026)." }],
     notes := ["Romania 2026: kernel 2.10.0 dated model; family statuses in RoGlobal/Y2026/Model.lean"],

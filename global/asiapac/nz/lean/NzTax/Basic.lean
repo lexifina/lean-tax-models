@@ -90,7 +90,7 @@ def unimputedDividendPart (c : Canon) : Option Int :=
 
 /-- The persons of a household, with investment income split equally; extension: `"investmentTo": 1` or `2` puts
 all of it (interest, dividends, rent, gifts) on that adult (for the income-splitting scans). -/
-def personsOf (c : Canon) : List PersonIn :=
+def personsRaw (c : Canon) : List PersonIn :=
   let two := c.adults.length == 2
   let to := (c.int? "investmentTo").getD 0
   let sh1 (x : Int) := if !two then x else if to == 1 then x else if to == 2 then 0 else half1 x
@@ -103,6 +103,28 @@ def personsOf (c : Canon) : List PersonIn :=
       interest := f c.interest, dividends := f c.dividends + recordCash, rental := f c.rentalIncome, gifts := f c.charitable,
       unimputedDividends := f ((unimputedDividendPart c).getD 0) + recordCash,
       studentLoan := adultStudentLoan c i, ietcEligibleMonths := adultIetcMonths c i }
+
+/-- N1 (30 Nov 2026), income year 2026-27 only: an adult whose `resident` or `taxResident` key is false is not resident in
+New Zealand. Income Tax Act 2007 (version as at 1 January 2026) s RF 2(1)(a)(i), (iv), (3)(a), (d), (4): a non-resident's
+New Zealand dividends and interest from a non-associated payer are non-resident passive income, and the tax withheld under
+Part R is the final liability; s RF 7(2): payment x 0.15; s RF 8(1)(d), (2): a dividend not fully imputed x 0.3;
+s LC 13(1)(h): the IETC requires that the person "is resident in New Zealand". -/
+def adultNonResident (c : Canon) (i : Nat) : Bool :=
+  c.year == 2026 &&
+    (let a := (arrField c.raw "adults").getD i Json.null
+     a.getObjValD "resident" == Json.bool false || a.getObjValD "taxResident" == Json.bool false)
+
+/-- The persons, with a non-resident adult's dividends and interest taken off the scale (s RF 2(4)). -/
+def personsOf (c : Canon) : List PersonIn :=
+  (personsRaw c).zipIdx.map fun (x, i) =>
+    if adultNonResident c i then { x with interest := 0, dividends := 0, unimputedDividends := 0 } else x
+
+/-- Final NRWT in cents (s RF 7, s RF 8) on each non-resident adult's dividends and interest. -/
+def nrwtTotal (c : Canon) : Int :=
+  sumInts ((personsRaw c).zipIdx.map fun (x, i) =>
+    if !adultNonResident c i then 0 else
+      nzd (pos x.interest) * 15 / 100 + nzd (pos (x.dividends - x.unimputedDividends)) * 15 / 100
+        + nzd (pos x.unimputedDividends) * 30 / 100)
 
 def nzSuper (x : PersonIn) : Bool := x.age ≥ 65 && x.pension > 0
 
@@ -131,7 +153,8 @@ def householdCalc (c : Canon) : HouseholdResult :=
   -- Annual income is treated as a steady weekly rate, as elsewhere in this annual model.
   let w : Wff := { w0 with mftc := w0.mftc * weeks / 52 }
   let allowed := xs.zipIdx.map fun (personInput, index) =>
-    if adultNzSuperFullYear c index then false -- Income Tax Act 2007 s. LC 13: receipt excludes each month.
+    if adultNonResident c index then false -- ITA 2007 s LC 13(1)(h): a non-resident has no IETC (2026-27 on, N1)
+    else if adultNzSuperFullYear c index then false -- Income Tax Act 2007 s. LC 13: receipt excludes each month.
     else match personInput.ietcEligibleMonths with
       | some months => decide (months > 0)
       | none => decide (w.total = 0) && !nzSuper personInput
@@ -214,7 +237,7 @@ def out (c : Canon) : Out :=
         "ACC self-employed minimum liable earnings and work levy not modelled",
         "Best Start and paid parental leave interaction not modelled"]
   let pie := pieTax c
-  Out.make c "NZ" "NZD" (toDollars it) (surtaxes := if pie = 0 then [] else [("PIEtax", toDollars pie)])
+  Out.make c "NZ" "NZD" (toDollars (it + nrwtTotal c)) (surtaxes := if pie = 0 then [] else [("PIEtax", toDollars pie)])
     (employeeSocial := toDollars acc) -- Statutory cash levy: Accident Compensation Act 2001 ss 219–221.
     (benefits := toDollars (h.wff.total + costOfLiving2022 c h))
     (detail := [

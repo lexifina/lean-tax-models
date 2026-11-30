@@ -39,7 +39,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 Taxes foncières" =>
     .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Taxes foncieres arts. 275-276 (7,5 % built on the revenu net cadastral, 0,5 % unbuilt) not amended."
   | "4400 Droits d'enregistrement et d'immatriculation (ventes d'immeubles)" =>
-    .replace [FolleEnchere.family.reuse 2026 "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate)."]
+    .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate)."
   | "4300 Droits de mutation à titre gratuit (successions, donations)" =>
     .same "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Arts. 414, 419, 420 not amended."
   | "5200 Patente (rate of the turnover bracket on the whole turnover; commerce column)" =>
@@ -73,13 +73,13 @@ def rentFamily : Family :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    extra := [rentFamily],
+    extra := [rentFamily, FolleEnchere.family],
     pit := .same "OTR Cahier fiscal \"Principales dispositions de la loi de finances 2026\" (official summary of every CGI/LPF article the LF 2026 amends: CGI arts. 35-37 gambling gains, 95-2, 120, 171 ter, 183 bis, 197, 271, 407, 411, 443, 641, 642; LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). Gap: JO issues after 3.12.2025 are not online, so a December 2025 LFR is not excluded. IRPP scale and salary rules not amended. New in LF 2026 (not modelled): gambling gains above 500 000 F per gain are BNC taxed by a 5 % final withholding (CGI arts. 35-37, LPF 99 bis). | earlier: not read. Unlock: Loi de finances gestion 2026 (Togo)",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "LF arts. 7-19 specific measures) and the Journal officiel API (laws 2026-001 to 2026-019 complete and none fiscal; ordinances 2025-26 none fiscal; 222 decrees 2025-26, none setting a tax rate). (apply_same)" }],
     notes := ["TG 2026: kernel 2.10.0 dated model; family statuses in TgGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g ++ ((if g.consumption.isEmpty then [] else ["LF 2026 art. 18: VAT exemption for feed for local livestock and fishery products and for sales of those products processed by registered operators: not modelled (no such purchase kind)"]) ++ (if g.entity != .company then [] else ["LF 2026: no VAT deduction on restaurant, lodging, reception and show expenses (art. 197-2) and VAT on digital services of non-residents (art. 183 bis): not modelled"])) }
+    unsupported := fun args g => [] ++ FolleEnchere.unsupported g ++ droppedNotes args g ++ ((if g.consumption.isEmpty then [] else ["LF 2026 art. 18: VAT exemption for feed for local livestock and fishery products and for sales of those products processed by registered operators: not modelled (no such purchase kind)"]) ++ (if g.entity != .company then [] else ["LF 2026: no VAT deduction on restaurant, lodging, reception and show expenses (art. 197-2) and VAT on digital services of non-residents (art. 183 bis): not modelled"])) }
 
 def model : GlobalModel := TgGlobal.model.forYear plan
 

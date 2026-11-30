@@ -321,8 +321,10 @@ def pKS : StateParams :=
     marriage := "joint",
     nonres := "ratio_before_credits",
     nonresReciprocal := [],
-    cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205; K.S.A. 79-32,121(a)(2), (b)(1); K.S.A. 79-32,110(b)",
-    notModelled := ["Additional $2,320 Kansas exemption for head of household filers (K.S.A. 79-32,121(b)(1)) — engine has no HOH-specific exemption field", "Additional $2,320 exemption for unborn child / stillbirth (K.S.A. 79-32,121(a)(4)) and for 100% permanently disabled veterans (K.S.A. 79-32,121(b)(2))", "Kansas subtractions from federal AGI under K.S.A. 79-32,117(c) (including Social Security benefits, public/military retirement income, and U.S. obligation interest) omitted because K.S.A. 79-32,117 text was truncated before subsection (c)", "Potential conditional revenue-triggered rate modification under K.S.A. 2026 Supp. 79-32,110c not verified from KS DOR 2026 rate notice", "food sales / other credits not read", "K.S.A. 79-32,111c(c) social security number condition (assumed met); federal foreign tax credit before the IRC 21 credit in the federal limit not subtracted"] }
+    otherCredit := "ratio_tax_left",
+    otherCreditInputs := true,
+    cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205; K.S.A. 79-32,121(a)(2), (b)(1); K.S.A. 79-32,110(b); K.S.A. 79-32,111(a)",
+    notModelled := ["Additional $2,320 Kansas exemption for head of household filers (K.S.A. 79-32,121(b)(1)) — engine has no HOH-specific exemption field", "Additional $2,320 exemption for unborn child / stillbirth (K.S.A. 79-32,121(a)(4)) and for 100% permanently disabled veterans (K.S.A. 79-32,121(b)(2))", "Kansas subtractions from federal AGI under K.S.A. 79-32,117(c) (including Social Security benefits, public/military retirement income, and U.S. obligation interest) omitted because K.S.A. 79-32,117 text was truncated before subsection (c)", "Potential conditional revenue-triggered rate modification under K.S.A. 2026 Supp. 79-32,110c not verified from KS DOR 2026 rate notice", "food sales / other credits not read", "K.S.A. 79-32,111c(c) social security number condition (assumed met); federal foreign tax credit before the IRC 21 credit in the federal limit not subtracted", "Credit for tax paid to another state: foreign-country tax (79-32,111(a) federal-credit reduction) and S corporation / partnership tax of 79-32,111(c) are not modelled; the ratio uses Kansas AGI"] }
 
 def pKY : StateParams :=
   { state := "KY",
@@ -458,8 +460,10 @@ def pMO : StateParams :=
     marriage := "joint",
     nonres := "ratio_before_credits",
     nonresReciprocal := [],
-    cites := "MO DOR 2026 Withholding Tax Formula; RSMo 143.011; RSMo 143.121; MO DOR Year Changes; RSMo 143.041.1",
-    notModelled := ["Social Security and public/private retirement benefit exemptions (RSMo 143.124/143.125) omitted because statutory pages were not read", "Partial federal income tax deduction (RSMo 143.171) not supported by engine and statutory page not fetched", "Married filing combined separate-spouse tax table apportionment on Form MO-1040 (uses joint combined schedule here; MO-1040 instructions not fetched)", "Missouri Property Tax Credit (RSMo 135.010-135.035) and other targeted non-wage credits not fetched or modelled", "Personal/dependent exemptions (RSMo 143.151/143.161) not fetched and omitted"] }
+    otherCredit := "ratio_tax_left",
+    otherCreditInputs := true,
+    cites := "MO DOR 2026 Withholding Tax Formula; RSMo 143.011; RSMo 143.121; MO DOR Year Changes; RSMo 143.041.1; RSMo 143.081.1, 143.081.2",
+    notModelled := ["Social Security and public/private retirement benefit exemptions (RSMo 143.124/143.125) omitted because statutory pages were not read", "Partial federal income tax deduction (RSMo 143.171) not supported by engine and statutory page not fetched", "Married filing combined separate-spouse tax table apportionment on Form MO-1040 (uses joint combined schedule here; MO-1040 instructions not fetched)", "Missouri Property Tax Credit (RSMo 135.010-135.035) and other targeted non-wage credits not fetched or modelled", "Personal/dependent exemptions (RSMo 143.151/143.161) not fetched and omitted", "Credit for tax paid to another state: S corporation and bank shareholder rules of RSMo 143.081.3-4 and the pre-credit amount for reciprocal states (143.081.1 last sentence) are not modelled"] }
 
 def pMS : StateParams :=
   { state := "MS",
