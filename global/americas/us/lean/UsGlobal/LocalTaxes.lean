@@ -287,6 +287,62 @@ def orTransitCharges (g : CanonGlobal) : List Charge :=
   [flatCharge .pit "Oregon statewide transit tax" tax (level := .state) (bearer := .entity) (base := base)
     (statute := s!"ORS 320.550 (0.1 % of wages as defined in ORS 316.162; {if res then "resident, wages wherever earned" else "nonresident, wages for services in Oregon"}); State of Oregon; {g.year}")]
 
+/-- TriMet (Tri-County Metropolitan Transportation District of Oregon) employer payroll tax and self-employment tax
+(usbaws1, 30 Nov 2026). Sub-national level: transit district, Portland tri-county area, Oregon. Source: TriMet Code
+Ch. 13 and Ch. 14, PDFs read on https://trimet.org/pdfs/code/TriMet_Code_Chapter_13.pdf (sha256 07a22085b3abe3c4...)
+and .../TriMet_Code_Chapter_14.pdf (sha256 36d7e86c8c2adb6e..., version 2/21/25), 30 Nov 2026.
+TMC 13.06: "A tax is hereby imposed on every employer of individuals who perform services within the district."
+TMC 13.09(A),(B): "an amount equal to the product of (i) the Payroll Tax Rate ... and (ii) the amount of wages paid by
+such employer with respect to services performed within the District"; "Calendar Quarters beginning on or after
+January 1, 2025 | 0.008237" (2025 and 2026).
+TMC 14.10(A)(1),(2): "a tax is imposed annually on every natural person in an amount equal to the product of (i) the
+Self-Employment Tax Rate ... and (ii) the amount of such person's Net Earnings from Self-Employment during the Taxable
+Year in excess of $400 from activities within the District"; "2025 and subsequent years | 0.008237".
+TMC 14.05(C): net earnings from self-employment as in IRC § 1402 (so 92.35 % of net profit, IRC § 1402(a)(12)).
+Conditions: services / activities within the District (modelled: `district` = "TriMet", `trimetDistrict`, or a ZIP
+code wholly inside the District as listed on trimet.org/taxinfo; partial ZIP codes are not taken); wages paid
+(company `payroll`, or `trimetPayroll` for the part for services in the District); TMC 13.03(E) exclusions
+(federal and 501(c)(3) employers: input flag `exemptEmployer`; other exclusions not modelled); NESE per person
+(`netSelfEmploymentEarnings` if given, else 92.35 % of the adult's `selfEmployment`); the $400 exclusion per person
+(modelled); apportionment within/without the District (TMC 14.10(B): `trimetSeShare` percent, default 100). -/
+def trimetZips : List String := ["97003","97005","97068","97210","97219","97006","97077","97211","97220","97232",
+  "97008","97201","97212","97221","97233","97024","97202","97213","97222","97236","97027","97203","97214","97223",
+  "97239","97030","97204","97215","97225","97256","97034","97205","97216","97227","97258","97035","97206","97217",
+  "97229","97266","97036","97209","97218","97230","97267"]
+
+def inTriMet (j : Json) : Bool :=
+  strField j "usState" == "OR" && (strField j "district" == "TriMet" || boolField j "trimetDistrict"
+    || trimetZips.contains (strField j "zip") || trimetZips.contains (strField j "zipCode"))
+
+def trimetRate : Int := 8237   -- per 1,000,000 (0.008237), 2025 and 2026
+
+def trimetSe (nese : Int) : Int := divR .halfUp (pos (nese - 400) * trimetRate) 1000000
+
+#guard trimetSe 120000 == 985
+#guard trimetSe 400 == 0
+
+def trimetCharges (g : CanonGlobal) : List Charge :=
+  if !yearOk g then [] else
+  if g.entity == .company then
+    let c := g.raw.getObjValD "company"
+    if !inTriMet c || boolField c "exemptEmployer" then [] else
+    let w := pos (intField c "trimetPayroll" (intField c "payroll"))
+    let tax := divR .halfUp (w * trimetRate) 1000000
+    if tax == 0 then [] else
+    [flatCharge .payroll "TriMet employer payroll tax" tax (level := .local) (bearer := .entity) (base := w)
+      (statute := s!"TriMet Code 13.06, 13.09 (0.008237 of wages for services within the District); Tri-County Metropolitan Transportation District, Oregon; {g.year}")]
+  else
+    let h := hr g
+    if !inTriMet h then [] else
+    let share := intField h "trimetSeShare" 100
+    let adults := g.household.adults
+    let neses : List Int := if hasK h "netSelfEmploymentEarnings" && adults.length <= 1 then [pos (intField h "netSelfEmploymentEarnings")]
+      else adults.map (fun a => divR .down (pos a.selfEmployment * 9235) 10000)
+    let tax := isum (neses.map (fun n => trimetSe (divR .down (n * share) 100)))
+    if tax == 0 then [] else
+    [flatCharge .payroll "TriMet self-employment tax" tax (level := .local) (bearer := .entity) (base := isum neses)
+      (statute := s!"TriMet Code 14.05(C), 14.10(A) (0.008237 of net earnings from self-employment over $400 from activities within the District); Tri-County Metropolitan Transportation District, Oregon; {g.year}")]
+
 /-- NYC hotel room occupancy tax, per-room daily amount, and New York State hotel unit fee (usbaws1, 30 Nov 2026).
 Read on https://www.nyc.gov/site/finance/business/business-hotel-room-occupancy-tax.page (30 Nov 2026), which sets
 out N.Y.C. Admin. Code § 11-2502 (a): "$10 or more, but less than $20 | 50 cents per day per room + the hotel room
@@ -332,7 +388,7 @@ def hotelFeeF : Family :=
 def family : Family :=
   { name := "1300 US local income taxes (New York City, Yonkers, Multnomah County, Metro)",
     covers := [.pit, .payroll],
-    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g }
+    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g ++ trimetCharges g }
 
 def families : List Family := [family, hotelFeeF]
 
