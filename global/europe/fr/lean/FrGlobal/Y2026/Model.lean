@@ -4,6 +4,7 @@ import FrGlobal.Y2026.Consumption
 import FrGlobal.Y2026.Other
 import FrGlobal.Y2026.RegionalRegistration
 import FrGlobal.Y2026.Social
+import FrGlobal.Y2026.Req02ArtisteAuteur
 
 /-!
 # France: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -79,7 +80,7 @@ def plan : YearPlan :=
       ++ Social.unsupported26 args g
       ++ ["1100 IR 2026: CDHR (CGI 224 as rewritten by loi 2026-103 art. 2): the art. 200 gift reduction is added back; the other credits of IV A 2° not modelled; allocations familiales 2026: BMAF 478,16 from 1.4.2026 (DSS/2B/2026/46), ceilings of 1.1.2026 (DSS/2B/2025/177)"] }
 
-def model : GlobalModel := (FrGlobal.model.forYear plan).withFamily RegionalRegistration.family
+def model : GlobalModel := Req02ArtisteAuteur.apply ((FrGlobal.model.forYear plan).withFamily RegionalRegistration.family)
 
 #guard (FrGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
