@@ -35,37 +35,72 @@ def selfPaidMonths? (adult : Json) : Option (List Nat) := do
   guard (other.isSome && inactiveHealthResident adult)
   return remaining
 
+/-- ЗЗО чл. 40, ал. 5, т. 1: months without another coverage basis for an adult declaring ordinary rent.
+Canonical household inputs represent resident adults; explicit non-resident/non-national flags,
+sole-trader accounts (insured under чл. 40, ал. 1, т. 2), or `bgRentPaidEvenlyAllYear = false` opt out. -/
+private def rentLiableMonths? (adult : Json) : Option (List Nat) := do
+  guard ((adult.getObjVal? "bgRentPaidEvenlyAllYear").toOption != some (.bool false))
+  guard ((adult.getObjVal? "resident").toOption != some (.bool false))
+  guard ((adult.getObjVal? "national").toOption != some (.bool false))
+  guard ((adult.getObjVal? "soleTrader").toOption.isNone)
+  let months := (List.range 12).map (· + 1)
+  let covered ← match (adult.getObjVal? "bgOtherHealthCoverageMonths").toOption with
+    | none => some #[]
+    | some raw => do
+      let values ← raw.getArr?.toOption
+      guard (values.all fun value => months.any fun month => value == toJson month)
+      pure values
+  let remaining := months.filter fun month => !covered.contains (toJson month)
+  if let some raw := (adult.getObjVal? "bgSelfPaidHealthMonths").toOption then
+    let declared ← raw.getArr?.toOption
+    return remaining.filter fun month => declared.contains (toJson month)
+  return remaining
+
 def minimumFor (year : Nat) (months : List Nat) : Int × Int :=
   months.foldl (fun (base, due) month =>
     let part := BgTax26.minSelfInsuredY year (month - 1) / 2
     (base + part, due + (part * 8 + 50) / 100)) (0, 0)
 
-def rentAssessment? (c : Canon) : Option (Int × Int) := do
-  guard (c.year == 2025 || c.year == 2026)
-  let [owner] := c.adults | none
-  let #[adult] := arrField c.raw "adults" | none
-  guard (owner.age ≥ 18 && owner.wages == 0 && owner.pension == 0 && owner.selfEmployment == 0 &&
-    c.rentalIncome > 0 && c.dividends == 0 && c.capitalGains == 0 &&
-    (adult.getObjVal? "resident").toOption == some (.bool true) &&
-    (adult.getObjVal? "bgRentPaidEvenlyAllYear").toOption == some (.bool true))
-  let months ← selfPaidMonths? adult
-  guard (months.length == 12)
+/-- ЗЗО чл. 40, ал. 5, т. 1 и ал. 7; ЗДДФЛ чл. 31, ал. 1 и чл. 32; ЗБДОО чл. 9; ЗБНЗОК чл. 2. -/
+def rentAssessmentAdult? (year : Nat) (owner : Adult) (adult : Json) (rentWhole : Int) : Option (Int × Int) := do
+  guard (year == 2025 || year == 2026)
+  guard (owner.age ≥ 18 && owner.wages == 0 && owner.pension == 0 && owner.selfEmployment == 0 && rentWhole > 0)
+  let months ← rentLiableMonths? adult
+  guard (!months.isEmpty)
   -- ЗДДФЛ чл. 31, ал. 1: „придобитият доход се намалява с 10 на сто разходи“.
-  let taxable := c.rentalIncome * (10000 - BgTax26.rentExpenseRate) / 100
-  let (advanceBase, advances) := minimumFor c.year months
+  let taxable := rentWhole * (10000 - BgTax26.rentExpenseRate) / 100
+  let (advanceBase, advances) := minimumFor year months
+  let nMonths : Int := months.length
   -- ЗЗО чл. 40, ал. 5, т. 1: „годишно изравняване ... съгласно данните от данъчната декларация“;
   -- ал. 7: „максималният доход, определен със Закона за бюджета на държавното обществено осигуряване“.
-  let finalBase := months.foldl (fun sum month =>
+  let finalBase := months.zipIdx.foldl (fun sum (month, k) =>
     let index : Nat := month - 1
-    let rent := taxable / 12 + (if (index : Int) < taxable % 12 then 1 else 0)
-    sum + min (BgTax26.maxInsurableY c.year index) (max (BgTax26.minSelfInsuredY c.year index / 2) rent)) 0
+    let rent := taxable / nMonths + (if (k : Int) < taxable % nMonths then 1 else 0)
+    sum + min (BgTax26.maxInsurableY year index) (max (BgTax26.minSelfInsuredY year index / 2) rent)) 0
   -- ЗБНЗОК 2025 и 2026 чл. 2: „е 8 на сто“. Довнася се върху разликата, не върху целия доход втори път.
   return (finalBase, advances + ((finalBase - advanceBase) * 8 + 50) / 100)
 
+def rentShares (c : Canon) : List Int :=
+  match c.adults with
+  | [_] => [c.rentalIncome]
+  | _ :: _ :: _ => [half1 c.rentalIncome, half2 c.rentalIncome]
+  | [] => []
+
+def rentAssessmentsByAdult (c : Canon) : List (Option (Int × Int)) :=
+  let rawAdults := (arrField c.raw "adults").toList
+  ((c.adults.take 2).zip (rentShares c)).zipIdx.map fun ((owner, rentWhole), index) =>
+    rentAssessmentAdult? c.year owner (rawAdults[index]?.getD .null) rentWhole
+
+def rentAssessment? (c : Canon) : Option (Int × Int) :=
+  let assessed := (rentAssessmentsByAdult c).filterMap id
+  if assessed.isEmpty then none else
+    some (assessed.foldl (fun (base, due) (b, d) => (base + b, due + d)) (0, 0))
+
 def selfPaidHealth (c : Canon) : Int × Int :=
   if c.year != 2025 && c.year != 2026 then (0, 0) else
-  (rentAssessment? c).getD <| (arrField c.raw "adults").toList.foldl (fun (base, due) adult =>
-    let part := minimumFor c.year ((selfPaidMonths? adult).getD [])
+  let assessments := rentAssessmentsByAdult c
+  (arrField c.raw "adults").toList.zipIdx.foldl (fun (base, due) (adult, index) =>
+    let part := (assessments[index]?.bind id).getD (minimumFor c.year ((selfPaidMonths? adult).getD []))
     (base + part.1, due + part.2)) (0, 0)
 
 end BgRentHealth
