@@ -225,6 +225,37 @@ def pKY : StateParams :=
     cites := "KRS 141.020(2)(d), (3); KRS 141.081; KRS 141.019, KRS 141.020, KRS 141.066",
     notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Child and Dependent Care Credit: 20% of federal Form 2441 credit (KRS 141.067).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069)."] }
 
+def pLA : StateParams :=
+  { state := "LA",
+    stateName := "Louisiana",
+    start := "federal_agi",
+    addMuni := true,
+    flat := true,
+    flatBp := 300,
+    stdRule := "amounts",
+    stdSingle := 12875,
+    stdMfj := 25750,
+    stdHoh := 25750,
+    stdMfs := 12875,
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    exTaxpayer := 0,
+    exSpouse := 0,
+    exDependent := 0,
+    exAge65 := 0,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "federal",
+    cgPct := 0,
+    divPct := 0,
+    usOblig := true,
+    credits := [],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "La. R.S. 47:32(A), 47:294(A)-(B); La. R.S. 47:32(A), 47:44.1(A), 47:293(9)(a), 47:294(A)-(B)",
+    notModelled := ["Annual retirement income exclusion for individuals age 65+ (La. R.S. 47:44.1(A): $12,000 for TY 2025 per Act 11 of 2024 3rd ES, CPI-U indexed beginning Jan 1, 2026; official 2026 indexed dollar figure not published in held IT-540ESi-2026.pdf)", "Social Security benefits exclusion (La. R.S. 47:44.2; official statute text / IT-540 instructions not read)", "Interest on U.S. government obligations exclusion (31 U.S.C. § 3124; La. R.S. 47:293(9)(a)(iii) text not read)", "Excess federal itemized medical expense deduction (La. R.S. 47:293(9)(a)(xi)) and other Schedule E exemptions (e.g. state/federal public retirement and military retirement exclusions)", "Louisiana Earned Income Tax Credit (La. R.S. 47:297.8) and Child Care Credit (La. R.S. 47:297.4) (official statute text / IT-540 instructions not read)"] }
+
 def pMN : StateParams :=
   { state := "MN",
     stateName := "Minnesota",
@@ -690,7 +721,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI), ("HI", pHI), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("NE", pNE), ("OK", pOK), ("CT", pCT), ("IA", pIA), ("KS", pKS), ("OR", pOR), ("SC", pSC), ("MS", pMS), ("WI", pWI), ("ND", pND), ("LA", pLA), ("CT", pCT), ("HI", pHI), ("IA", pIA), ("KS", pKS), ("KY", pKY), ("LA", pLA), ("MN", pMN), ("MS", pMS), ("ND", pND), ("NE", pNE), ("OK", pOK), ("OR", pOR), ("SC", pSC), ("WI", pWI), ("WV", pWV)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
