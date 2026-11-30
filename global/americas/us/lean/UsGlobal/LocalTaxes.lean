@@ -193,10 +193,104 @@ def metroShsCharges (g : CanonGlobal) : List Charge :=
     (level := .local)
     (statute := s!"Metro Code 7.05 / 7.06; Metro Administrative Rules 7.06-1030 (exemption {ex}{if g.year == 2026 then ", 2026 indexed amount as published by the tax administrator" else ""}), 7.06-1095; 1 %; {if res then "resident, Oregon taxable income" else "nonresident, Metro-source income"}; {g.year}")]
 
+
+/-! ## Seattle payroll expense tax (City of Seattle, Washington, municipal), company rows
+
+SMC ch. 5.38 (Ord 126108, as amended by Ord 126309 and the Nov 2023 ordinance), as published by the City of Seattle
+Office of City Finance, https://www.seattle.gov/city-finance/business-taxes-and-licenses/seattle-taxes/payroll-expense-tax
+(read 30 Nov 2026, sha256 1d82e2b8ab796e8295e8b6dcb0228cf95bfadfc4b9c9baaac58dfe3ed18a8278). Thresholds as indexed under
+SMC 5.38.070 and published there for each year:
+- SMC 5.38.030 / 5.38.040.A.1: "2025 $8,837,302 or more in 2024 $189,371 or more in 2025";
+  "2026 $9,074,409 or more in 2025 $194,452 or more in 2026".
+- Tiers (payroll expense of the business): 2025 below $126,247,176 / to $1,262,471,758 / above;
+  2026 below $129,634,413 / to $1,296,344,132 / above.
+- Rates by employee annual compensation: 0.746 % / 0.746 % / 1.492 % from the lower threshold to 504,988.99 (2025),
+  518,537.99 (2026); 1.811 % / 2.024 % / 2.557 % at 504,989 (2025), 518,538 (2026) or more.
+- SMC 5.38.040: "Grocery businesses. Those businesses in which at least 70 percent of their gross sales is exempt from
+  retail sales tax" (input `groceryExemptSalesPct`); businesses "preempted from taxation by cities" (insurance, fuel-only,
+  liquor-only, government; input flag `preempted`); contractor pay already in another business's payroll expense is left
+  out by the caller (input flag, not modelled beyond the employee list). Non-profit entities are subject.
+- SMC 5.38.045: non-profit healthcare entity deduction, "$194,452 to $518,537.99" (2026), "$189,371 to $504,988.99" (2025),
+  extended "through December 31, 2026" (input flag `nonprofitHealthcare`).
+Inputs (company object, key `seattlePet`, or the same fields directly on the company with `city` = "Seattle"):
+`priorYearPayroll`, `employees` (list of annual Seattle compensations) or `employeeComp`, `seattlePayroll`
+(default: the sum of the list). Annual liability only; quarterly filing is not modelled. -/
+
+/-- (prior-year threshold, employee threshold, upper band start, tier-2 start, tier-3 start) -/
+def hasK (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | .error _ => false
+
+def petParams (y : Nat) : Int × Int × Int × Int × Int :=
+  if y == 2026 then (9074409, 194452, 518538, 129634413, 1296344132)
+  else (8837302, 189371, 504989, 126247176, 1262471758)
+
+/-- rate in units of 1/100,000 for an employee of compensation `c` in a business with payroll `p` -/
+def petRate (y : Nat) (p c : Int) : Int :=
+  let (_, lo, hi, t2, t3) := petParams y
+  let tier : Nat := if p ≥ t3 then 3 else if p ≥ t2 then 2 else 1
+  if c < lo then 0
+  else if c < hi then (if tier == 3 then 1492 else 746)
+  else (if tier == 3 then 2557 else if tier == 2 then 2024 else 1811)
+
+def petTax (y : Nat) (prior : Int) (pay : Int) (emps : List Int) (grocPct : Int) (preempt npHealth : Bool) : Int :=
+  let (thr, lo, hi, _, _) := petParams y
+  if prior < thr || grocPct ≥ 70 || preempt then 0 else
+  let taxed := emps.filter (fun c => !(npHealth && y ≤ 2026 && c ≥ lo && c < hi))
+  divR .halfUp (isum (taxed.map (fun c => c * petRate y pay c))) 100000
+
+def seattlePetCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || !yearOk g then [] else
+  let c := g.raw.getObjValD "company"
+  let o := if hasK c "seattlePet" then c.getObjValD "seattlePet"
+    else if strField c "city" == "Seattle" && hasK c "priorYearPayroll" then c else Json.null
+  if o == Json.null then [] else
+  let listed := match o.getObjValD "employees" with
+    | .arr a => a.toList.map (fun j => match j with | .num n => numToInt n | _ => 0)
+    | _ => []
+  let emps := if listed.isEmpty && hasK o "employeeComp" then [intField o "employeeComp"] else listed
+  let pay := intField o "seattlePayroll" (isum emps)
+  let prior := intField o "priorYearPayroll"
+  let y := g.year
+  let tax := petTax y prior pay emps (intField o "groceryExemptSalesPct") (boolField o "preempted") (boolField o "nonprofitHealthcare")
+  let (thr, lo, hi, _, _) := petParams y
+  [flatCharge .payroll "Seattle payroll expense tax" tax (level := .local) (bearer := .entity) (base := pay)
+    (statute := s!"SMC 5.38.030, 5.38.040, 5.38.045, 5.38.070; City of Seattle, WA, municipal; {y}; prior-year Seattle payroll threshold {thr}, employee compensation bands {lo}-{hi - 1} and {hi}+{if boolField o "nonprofitHealthcare" then "; non-profit healthcare deduction of the lower band (through 2026)" else ""}")]
+
+#guard petTax 2025 9000000 200000 [200000] 0 false false == 1492
+#guard petTax 2025 8000000 200000 [200000] 0 false false == 0
+#guard petTax 2026 10000000 350000 [350000] 0 false true == 0
+#guard petTax 2026 10000000 350000 [350000] 0 false false == 2611
+
+
+/-! ## Oregon statewide transit tax (State of Oregon), employee wages
+
+ORS 320.550 (HB 2017 (2017)), as stated by the Oregon Department of Revenue,
+https://www.oregon.gov/dor/programs/businesses/Pages/Statewide-Transit-Tax.aspx (read 30 Nov 2026): "employers began
+withholding the tax (one-tenth of 1 percent or .001) from: Wages of Oregon residents (regardless of where the work is
+performed). Wages of nonresidents who perform services in Oregon"; "Measure 120 did not pass in the May 19, 2026 primary
+election. Please continue to withhold at the rate of one-tenth of 1 percent or .001" (so 0.1 % in 2025 and 2026);
+"calculated based on the employee's wages as defined in ORS 316.162"; "Employees who are not subject to regular income tax
+withholding ... are subject"; "Self-employment income is not subject to this tax". The liability is the employee's whether
+or not the employer withholds. Conditions: Oregon resident (modelled, `resident`, default true) or nonresident working in
+Oregon (`workState` = "OR" or `orWages`); wages only (modelled); ORS 316.162 exclusions from wages (not modelled: input wages
+are taken as ORS 316.162 wages). Penalties for failing to withhold are not part of the annual liability (not modelled). -/
+def orTransitCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if g.entity == .company || !yearOk g || strField h "usState" != "OR" then [] else
+  let res := boolField h "orResident" (boolField h "resident" true)
+  let w0 := isum (g.household.adults.map (·.wages))
+  let w := if w0 > 0 then w0 else pos (intField h "wages")
+  let base := if res then w
+    else if hasK h "orWages" then pos (intField h "orWages")
+    else if strField h "workState" == "OR" then w else 0
+  let tax := divR .halfUp base 1000
+  if tax == 0 then [] else
+  [flatCharge .pit "Oregon statewide transit tax" tax (level := .state) (bearer := .entity) (base := base)
+    (statute := s!"ORS 320.550 (0.1 % of wages as defined in ORS 316.162; {if res then "resident, wages wherever earned" else "nonresident, wages for services in Oregon"}); State of Oregon; {g.year}")]
+
 def family : Family :=
   { name := "1300 US local income taxes (New York City, Yonkers, Multnomah County, Metro)",
-    covers := [.pit],
-    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g }
+    covers := [.pit, .payroll],
+    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g }
 
 def families : List Family := [family]
 
