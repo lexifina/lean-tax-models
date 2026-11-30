@@ -38,21 +38,26 @@ structure PensionPayroll where
   afcExempt : Bool := false
   firstOfMonth : Bool := false
 
-/-- `clDl3500OldAgePension` declares receipt of a DL 3.500 old-age pension without voluntary AFP
-continuation; `clAfcExempt` declares the Ley 19.728 art. 2 classification, excluding domestic service.
+/-- Working pensioner status (DL 3.500 art. 69 inc. 1; Ley 19.728 art. 2 inc. 2):
+receiving a pension (`pension > 0`) defaults to an old-age / total-invalidity pensioner exempt from
+mandatory AFP (art. 17), employer SIS (art. 59) and AFC (Ley 19.728 art. 2 inc. 2), unless an exception
+is declared (`clDl3500OldAgePension = false` for partial invalidity or voluntary AFP continuation,
+`clAfcEmploymentKind = "domestic"` for domestic service, or `clAfcExempt = false`).
 `clPensionPaidFirstOfMonth` declares that the twelve pension instalments are paid on day one. -/
 def pensionPayroll (raw : Lean.Json) (index : Nat) (pension : Int) : PensionPayroll :=
   let record := (arrField raw "adults").getD index .null
-  -- DL 3.500 art. 69 inc. 1 (LeyChile 1 Jul 2025 and 1 Jan 2026): «El afiliado mayor de sesenta y cinco años de edad si es hombre o mayor de sesenta, si es mujer, ... y continuare trabajando como trabajador dependiente ... estará exento de la obligación de cotizar establecida en el artículo 17».
-  -- No sex input: age >= 66 covers both limbs; a woman aged 61 to 65 is not modelled.
+  -- DL 3.500 art. 69 inc. 1 (LeyChile 1 Jul 2025 and 1 Jan 2026): «El afiliado mayor de sesenta y cinco años de edad si es hombre o mayor de sesenta, si es mujer, o aquél que estuviere acogido en este Sistema a pensión de vejez o invalidez total, y continuare trabajando como trabajador dependiente, deberá efectuar la cotización para salud que establece el artículo 84 y estará exento de la obligación de cotizar establecida en el artículo 17. Asimismo, el empleador estará exento de pagar la cotización destinada al financiamiento del seguro a que se refiere el artículo 59.»
+  -- No sex input: age >= 66 covers both age limbs; a woman aged 61 to 65 without pension is not modelled.
   let overAge := natField record "age" 40 ≥ 66
-  let oldAge := (pension > 0 && boolField record "clDl3500OldAgePension") || overAge
+  let pensioner := pension > 0 && boolField record "clDl3500OldAgePension" true
+  let oldAge := pensioner || overAge
+  let empKind := (record.getObjValAs? String "clAfcEmploymentKind").toOption.getD
+    ((raw.getObjValAs? String "clAfcEmploymentKind").toOption.getD "")
   { oldAge := oldAge,
-    -- Ley 19.728 art. 2 inc. 2: «Lo dispuesto en esta ley no regirá respecto de ... los pensionados, salvo que ... la pensión se hubiere otorgado por invalidez parcial o se trate de trabajadores de casa particular.»
-    -- A declared old-age pension (key above) is the pensioner fact: exempt unless domestic service or an explicit clAfcExempt = false. Age alone does not exempt.
-    afcExempt := (pension > 0 && boolField record "clDl3500OldAgePension" &&
-        (((record.getObjValAs? String "clAfcEmploymentKind").toOption.getD ((raw.getObjValAs? String "clAfcEmploymentKind").toOption.getD "")) != "domestic" &&
-         boolField record "clAfcExempt" (boolField raw "clAfcExempt" true))) ||
+    -- Ley 19.728 art. 2 inc. 2: «Lo dispuesto en esta ley no regirá respecto de ... los pensionados, salvo que, en el caso de estos últimos, la pensión se hubiere otorgado por invalidez parcial o se trate de trabajadores de casa particular.»
+    -- A pensioner (`pensioner`) is exempt unless domestic service or an explicit `clAfcExempt = false`. Age alone does not exempt.
+    afcExempt := (pensioner && empKind != "domestic" &&
+         boolField record "clAfcExempt" (boolField raw "clAfcExempt" true)) ||
       (oldAge && boolField record "clAfcExempt" (boolField raw "clAfcExempt")),
     firstOfMonth := boolField record "clPensionPaidFirstOfMonth" }
 
