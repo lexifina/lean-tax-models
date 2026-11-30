@@ -110,9 +110,19 @@ def routeNonHomeRentalPropTax (g : CanonGlobal) (c : Canon) : Canon :=
   | some (_, propDue) =>
     { c with raw := c.raw.setObjVal! "_cnNonHomeRentalPropTaxDue" (toJson propDue) }
 
+/-- Route the reduced 10% individual dwelling rental IIT rate (财税〔2008〕24号 II(1):
+"对个人出租住房取得的所得减按10％的税率征收个人所得税") into `Canon.raw` so `CnTax.out`
+computes the 10% tax directly in both 2025 (`base`) and 2026 (`years`).
+Sources/conditions. -/
+def routeHousingRentRate (g : CanonGlobal) (c : Canon) : Canon :=
+  match CnGlobal.Capital.housingRentRateBase g c.rentalIncome with
+  | none => c
+  | some _ =>
+    { c with raw := c.raw.setObjVal! "_cnHousingRent10Pct" (toJson true) }
+
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m],
-           route := fun g => routeNonHomeRentalPropTax g (foldRecords [.rent] g (m.route g)) }
+           route := fun g => routeHousingRentRate g (routeNonHomeRentalPropTax g (foldRecords [.rent] g (m.route g))) }
 
 -- base: CnGlobal.Cover.dated
 def before : DatedModel := CnGlobal.Cover.dated

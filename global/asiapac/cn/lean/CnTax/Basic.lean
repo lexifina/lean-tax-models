@@ -628,21 +628,23 @@ the IIT Law art. 6(1)(4) / Implementing Regulations art. 14(2) statutory expense
 (800 yuan per monthly assessment when <= 4,000 yuan, or 20% when > 4,000 yuan), taxed at
 20% under IIT Law art. 3(3). Preserves ordinary monthly calculation when `propTaxDue <= 0`.
 Both 2025 and 2026. Sources/conditions: owners/CN/COMMERCIAL_RENT_IIT_DEDUCTION_REVIEW.md. -/
-def rentalTaxWithPropDed (rent propTaxDue : Int) : Int :=
+def rentalTaxWithPropDed (rent propTaxDue : Int) (housingRent10Pct : Bool := false) : Int :=
+  -- 财税〔2008〕24号 II(1): "对个人出租住房取得的所得减按10％的税率征收个人所得税" (1000 bp).
+  let rate := if housingRent10Pct then 1000 else flatRate
   if propTaxDue <= 0 then
-    12 * divR .down (flatRate * rentTaxable (divR .down rent 12)) BP
+    12 * divR .down (rate * rentTaxable (divR .down rent 12)) BP
   else
     let net := pos (rent - propTaxDue)
     let adjustedBase :=
       if net <= 0 then 0
       else if net <= 48000 then pos (net - 9600)
       else net - divR .down (2000 * net) BP
-    divR .down (flatRate * adjustedBase) BP
+    divR .down (rate * adjustedBase) BP
 
 /-- One person: (综合所得 tax, 经营所得 tax, 20 % taxes, comprehensive taxable income). `extra` = the person's
 专项附加扣除 for the year; a person with no 综合所得 deducts it from 经营所得 (实施条例 art. 15: "应当减除费用6万元、专项扣除、
 专项附加扣除以及依法确定的其他扣除"). -/
-def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : Int := 0) (deductionOverride : Option Int := none) (otherComp : Int := 0) (hasOtherComp : Bool := false) (businessPension : Int := 0) (businessDonations : Int := 0) (individualBusiness : Bool := false) (rentPropTaxDue : Int := 0) : Int × Int × Int × Int :=
+def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : Int := 0) (deductionOverride : Option Int := none) (otherComp : Int := 0) (hasOtherComp : Bool := false) (businessPension : Int := 0) (businessDonations : Int := 0) (individualBusiness : Bool := false) (rentPropTaxDue : Int := 0) (housingRent10Pct : Bool := false) : Int × Int × Int × Int :=
   let comp := a.wages + otherComp
   let hasComp := comp > 0 || hasOtherComp
   let ti0 := pos (comp - basicDeduction - deductionOverride.getD (specialDeduction sp a.wages) - extra)
@@ -652,7 +654,7 @@ def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : 
   let bizBeforeDonation := pos (bizTI0 - businessPension)
   let bizDonation := min (pos businessDonations) (divR .down (donationPct * bizBeforeDonation) BP)
   let bizTI := bizBeforeDonation - bizDonation
-  let rentTax := rentalTaxWithPropDed rent rentPropTaxDue
+  let rentTax := rentalTaxWithPropDed rent rentPropTaxDue housingRent10Pct
   let flat := divR .down (flatRate * (pos div + pos gains)) BP + rentTax
   -- 财政部 税务总局公告2023年第12号 I: "不超过200万元的部分，减半征收".
   -- National2023-2027; caller checks year and registered个体工商户 status, both2025/2026.
@@ -682,8 +684,9 @@ def out (c : Canon) : Out :=
   let alloc (k : Nat) (i : Nat) : Int :=
     if n = 1 then kids else if k = 2 then (if i = 0 then half1 kids else half2 kids) else if k = i then kids else 0
   let rentPropDue : Int := if n = 1 then pos ((c.int? "_cnNonHomeRentalPropTaxDue").getD 0) else 0
+  let housingRent10Pct : Bool := n == 1 && boolField c.raw "_cnHousingRent10Pct"
   let run (k : Nat) := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person sp a (share c.dividends i) (share c.capitalGains i) (share c.rentalIncome i) (share c.charitable i) (alloc k i + medicalSelfClaim ((arrField c.raw "adults").getD i Lean.Json.null) + medicalFamilyDeduction c i + continuingDegreeDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + continuingCertificateDeduction c.year ((arrField c.raw "adults").getD i Lean.Json.null) + elderSupportDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + homeLoanDeduction c i) (some (payrollContribution c sp a.wages true i + personalPensionComprehensive ((arrField c.raw "adults").getD i Lean.Json.null))) (otherComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)) (otherComprehensivePresent ((arrField c.raw "adults").getD i Lean.Json.null)) (personalPensionBusiness ((arrField c.raw "adults").getD i Lean.Json.null)) (netBusinessDonation ((arrField c.raw "adults").getD i Lean.Json.null)) (c.year >= 2023 && c.year <= 2027 && boolField ((arrField c.raw "adults").getD i Lean.Json.null) "individualBusiness") (rentPropTaxDue := rentPropDue)
+    person sp a (share c.dividends i) (share c.capitalGains i) (share c.rentalIncome i) (share c.charitable i) (alloc k i + medicalSelfClaim ((arrField c.raw "adults").getD i Lean.Json.null) + medicalFamilyDeduction c i + continuingDegreeDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + continuingCertificateDeduction c.year ((arrField c.raw "adults").getD i Lean.Json.null) + elderSupportDeduction ((arrField c.raw "adults").getD i Lean.Json.null) + homeLoanDeduction c i) (some (payrollContribution c sp a.wages true i + personalPensionComprehensive ((arrField c.raw "adults").getD i Lean.Json.null))) (otherComprehensive ((arrField c.raw "adults").getD i Lean.Json.null)) (otherComprehensivePresent ((arrField c.raw "adults").getD i Lean.Json.null)) (personalPensionBusiness ((arrField c.raw "adults").getD i Lean.Json.null)) (netBusinessDonation ((arrField c.raw "adults").getD i Lean.Json.null)) (c.year >= 2023 && c.year <= 2027 && (boolField ((arrField c.raw "adults").getD i Lean.Json.null) "individualBusiness" || (n == 1 && boolField c.raw "individualBusiness"))) (rentPropTaxDue := rentPropDue) (housingRent10Pct := housingRent10Pct)
   let total (rs : List (Int × Int × Int × Int)) : Int := sumInts (rs.map fun r => r.1 + r.2.1 + r.2.2.1)
   let opts : List Nat := if n = 1 ∨ kids = 0 then [0] else if c.married then [0, 1, 2] else [0, 1]
   let rs := match c.int? "cnChildAlloc" with
@@ -702,7 +705,7 @@ def out (c : Canon) : Out :=
        else "专项扣除 (employee social insurance and housing fund, art. 6 (1)): outside the explicit Beijing pension default, calculated from cnSocialRate / cnHousingFundRate and supplied base bounds"),
       "interest ignored (deposit-interest tax under art. 18 suspended by the State Council; not read)",
       "unclassified dividends, rental receipts and gains use ordinary rates; separately classified assets and income records may receive specific treatment"] ++ capitalGainsScopeWarnings c ++ payrollPeriodWarnings c ++ fundAssessmentWarnings c ++ socialAssessmentWarnings c ++ otherComprehensiveWarnings c ++ personalPensionWarnings c ++ netBusinessDonationWarnings c ++ (if medicalFamilyRequested c && medicalFamilyReady c then (medicalSelfClaimWarnings c).map (fun line => line.replace "spouse transfers and child-patient claims not computed" "this self-claim input is patient-specific; separate valid family elections are considered") else medicalSelfClaimWarnings c) ++ medicalFamilyWarnings c ++ (if (arrField c.raw "adults").any (fun a => continuingCertificateRequested a && (continuingCertificateValue c.year a).isSome) then (continuingDegreeWarnings c).map (fun line => line.replace "parental claims, multiple programmes and certificate relief not computed" "parental degree claims and multiple degree programmes not computed; separate certificate claim considered") else continuingDegreeWarnings c) ++ continuingCertificateWarnings c ++ elderSupportWarnings c ++ homeLoanWarnings c ++ ((arrField c.raw "adults").toList.zipIdx.filterMap fun (a, i) =>
-      if c.year >= 2023 && c.year <= 2027 && boolField a "individualBusiness" && intField a "selfEmployment" > 0 then
+      if c.year >= 2023 && c.year <= 2027 && (boolField a "individualBusiness" || (n == 1 && boolField c.raw "individualBusiness")) && intField a "selfEmployment" > 0 then
         some s!"1100 adult {i + 1}: individualBusiness identifies annual income wholly from registered个体工商户; MOF/STA2023No12 I halves tax on first2000000 taxable income; ordinary tax on excess retained. Mixed business legal forms, split annual records and other tax-credit interactions not computed."
       else none))
 
