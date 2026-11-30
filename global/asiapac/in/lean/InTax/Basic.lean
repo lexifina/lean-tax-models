@@ -426,7 +426,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
   confirmation election is required. Nonstandard asset, holding-period, STT or
   residence facts must be supplied; explicit incomplete facts stay unsupported.
   Source and SHA256 are recorded beside listedTaxParts2026 above. The 2025 key
-  remains separate pending authentication of the amended 1961 Act s112A. -/
+  (1961 Act s.112A) shares listedConfirmed below under the AY2026-27 official
+  sources (Finance Act 2026 s.2, CBDT Notified ITR-3 G.S.R. 228(E) Schedule SI,
+  and CBDT AY2026-27 individual guidance). -/
   /- Act2025s198(1)-(3),(7): "tax payable by an assessee on his total income";
   "such long-term capital gains shall be reduced by the amount by which the total income
   as so reduced falls short of the maximum amount which is not chargeable to income-tax".
@@ -490,8 +492,10 @@ def compute (literal : Bool) (c : Canon) : Out :=
   long-term >12 months listed equity with STT paid on acquisition and transfer (input flags/defaults). -/
   let listedConfirmed := (c.year == 2026 || (c.year == 2025 && !literal)) && capitalOwnerValid && c.capitalGains > 0 &&
     boolField c.raw "inListedShareLongTermCompleteFacts" true &&
+    -- Accept both canonical listed equity asset tags ("listedShares", "listedEquity"):
+    -- Act 2025 s.198(1)(b) "an equity share in a company"; 1961 Act s.112A (ITR-3 G.S.R. 228(E) Schedule SI).
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
-     | .ok k => k == "listedShares" | .error _ => true) &&
+     | .ok k => k == "listedShares" || k == "listedEquity" | .error _ => true) &&
     -- Act2025 s2(67),(101)(b): listed securities substitute "twelve months"; long-term exceeds it.
     -- 13 is only a representative default for the canonical long-held input.
     intField c.raw "capitalGainsHeldMonths" 13 > 12 &&

@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import ClTax.Params
+import ClGlobal.Y2026.Pit.Params
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -321,14 +323,33 @@ end ClGlobal.HouseholdConcepts
 namespace ClGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-/-! ## Chile (DL 824, Ley sobre Impuesto a la Renta; Código del Trabajo; bcn.cl). UF ≈ 39 000 CLP. -/
+/-! ## Chile (DL 824, Ley sobre Impuesto a la Renta; Código del Trabajo; bcn.cl). -/
 
-def rules25 : List Rule := [
+/-- Taxable excess of a severance payment (`terminationPayment`) over the non-taxable statutory / art. 17 N° 13 cap:
+* Código del Trabajo art. 178 inc. 1: «Las indemnizaciones por término de funciones o de contratos de trabajo establecidas por ley ... no constituirán renta para ningún efecto tributario.»
+* Código del Trabajo art. 163 inc. 2: «equivalente a treinta días de la última remuneración mensual devengada por cada año de servicio y fracción superior a seis meses ... límite máximo de trescientos treinta días de remuneración» (11 years).
+* Código del Trabajo art. 172 inc. final: «no se considerará una remuneración mensual superior a 90 unidades de fomento del último día del mes anterior al pago, limitándose a dicho monto la base de cálculo.»
+* DL 824 (LIR) art. 17 N° 13: «la indemnización por desahucio y la de retiro hasta un máximo de un mes de remuneración por cada año de servicio o fracción superior a seis meses.»
+When `wages > 0`, the average monthly wage `wages / 12` proxies the last monthly remuneration (art. 17 N° 13).
+When `wages ≤ 0` (employment ended before the tax year or final-month remuneration is absent from annual wages),
+the statutory severance cap `min(serviceYears, 11) * 90 UF` (arts. 163 inc. 2, 172 inc. final, 178 inc. 1) applies
+instead of treating the monthly reference wage as 0; if `serviceYears = 0`, the cap is 0 and the payment stays taxable. -/
+def terminationTaxable (ufCents : Int) (adult : Json) : Int :=
+  if flag adult "terminationStatutory" then 0
+  else
+    let pay := pos (num adult "terminationPayment")
+    let yrs := pos (num adult "serviceYears")
+    let wages := num adult "wages"
+    if wages > 0 then
+      pos (pay - yrs * (wages / 12))
+    else
+      let cap90Uf := (90 * ufCents + 50) / 100
+      pos (pay - min yrs 11 * cap90Uf)
+
+def rulesFor (ufCents : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Indemnización por años de servicio sobre el monto legal",
-    statute := "Código del Trabajo art. 178 inc. 1 (indemnización legal); LIR art. 17 N° 13 (otras indemnizaciones)",
-    taxable := fun adult _ =>
-      if flag adult "terminationStatutory" then 0 -- Código del Trabajo art. 178 inc. 1: the entire payment is certified statutory severance.
-      else pos (num adult "terminationPayment" - num adult "serviceYears" * (num adult "wages" / 12)),
+    statute := "Código del Trabajo arts. 163 inc. 2, 172 inc. final, 178 inc. 1 (indemnización legal, tope 11 años y 90 UF); LIR art. 17 N° 13",
+    taxable := fun adult _ => terminationTaxable ufCents adult,
     acts := [.add "wages" .pit] },
   { key := "childInvestmentIncome", who := .child, name := "Impuesto del hijo sobre intereses",
     statute := "LIR art. 3 (personas residentes), art. 20 N° 2, art. 52 (impuesto global complementario)",
@@ -337,7 +358,10 @@ def rules25 : List Rule := [
     statute := "LIR art. 42 N° 1, art. 43",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
+-- Mid-year SII UF (30-06-2025: 39,267.07 CLP from ClTax.ufPrev[6]; 30-06-2026: 40,820.31 CLP from ClTax26.ufPrev[6]).
+def rules25 : List Rule := rulesFor (ClTax.ufPrev.getD 6 3926707)
+
+def rules26 : List Rule := rulesFor (ClTax26.ufPrev.getD 6 4082031)
 
 def disp25 : List DispRule := [
   { key := "buyerConnected", name := "Enajenación a una persona relacionada",

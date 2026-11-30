@@ -54,8 +54,12 @@ def empCharges (cs : List EmpContrib) (g : CanonGlobal) : List Charge :=
         (statute := "Ley19728arts2,5b,6; employer2.4%indefinite/3%fixedordomestic,finaldeclaredexemption; equalannualwages distributedinwholepesos,12monthlyperiods")
   else
   ((g.household.adults.zipIdx.filter fun (a, _) => 0 < a.wages).map fun (a, i) =>
+    let prof := ClTax.pensionPayroll g.household.raw i a.pension
     -- DL 3.500 art. 69 inc. 1: «Asimismo, el empleador estará exento de pagar la cotización destinada al financiamiento del seguro a que se refiere el artículo 59.»
-    (cs.filter fun c => !(c.name == "Seguro de invalidez y sobrevivencia (SIS, empleador)" && (ClTax.pensionPayroll g.household.raw i a.pension).oldAge)).map fun c =>
+    -- Ley 19.728 art. 2 inc. 2: «Lo dispuesto en esta ley no regirá respecto de ... los pensionados, salvo que, en el caso de estos últimos, la pensión se hubiere otorgado por invalidez parcial o se trate de trabajadores de casa particular.»
+    (cs.filter fun c =>
+      !(c.name == "Seguro de invalidez y sobrevivencia (SIS, empleador)" && prof.oldAge) &&
+      !(c.name == "Seguro de cesantia (aporte del empleador)" && prof.afcExempt)).map fun c =>
       let r := yearContrib a.wages c.cap (afcRates2025 g c)
       charge .sscEmployer c.name a.wages (fun _ => r.1) (fun _ => r.2) (event := s!"adult {i + 1} wages")
         (bearer := .employer) (statute := if g.year == 2025 && afcRates2025 g c != c.rates then "Ley19728arts2,5b,6: declaredfixed/domestic3% or finalstatutoryexemption; constantyearclassification" else c.statute)).flatten
