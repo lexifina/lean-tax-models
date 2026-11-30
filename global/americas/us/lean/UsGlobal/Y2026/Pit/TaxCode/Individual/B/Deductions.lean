@@ -204,14 +204,16 @@ def carLoanDeduction (h : Household) (m : Int) (f : Facts := {}) : Int :=
 
 /-! ## Itemized deductions -/
 
-/-- §164(b)(7)(A)(i): the applicable limitation amount for 2025, $40,000. -/
-def saltBase : Int := 40000
+/-- Y2026: §164(b)(7)(A)(ii) (Pub. L. 119-21 §70120): "in the case of any taxable year beginning in calendar year 2026,
+$40,400". -/
+def saltBase : Int := 40400
 
 /-- §164(b)(7)(B)(ii)(I): threshold $500,000; (B)(i) "half the threshold amount in the case of a married individual
 filing a separate return". -/
 def saltThreshold : Filing → Int
-  | .mfs => 250000
-  | _ => 500000
+  -- Y2026: §164(b)(7)(B)(ii)(II): "in the case of any taxable year beginning in calendar year 2026, $505,000"
+  | .mfs => 252500
+  | _ => 505000
 
 /-- §164(b)(7)(B)(i), (iii): the applicable limitation amount, "reduced by 30 percent of the excess (if any)" of MAGI
 over the threshold, but "not ... less than $10,000". Schedule A instructions 2025, SALT worksheet lines 1–9. -/
