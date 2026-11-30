@@ -396,17 +396,31 @@ def unorderedCashGiftPair (g : CanonGlobal) (conditional : Bool := false) : Opti
   if (g.year != 2025 && g.year != 2026) || intField g.raw "year" != (g.year : Int) then none else
   let [first, second] := g.transfers | none
   let [left, right] := (arrField g.raw "transfers").toList | none
-  -- ErbStG §14(1): the explicitly indexed sole recipient needs no second name; never infer donor identity.
+  -- ErbStG §14(1): the explicitly indexed sole recipient ("person" or "recipient" index 0) needs no second name; never infer donor identity.
+  let soleRecipient0 (raw : Json) : Bool :=
+    match (raw.getObjVal? "person").toOption, (raw.getObjVal? "recipient").toOption with
+    | some p, some r => p == toJson (0 : Nat) && r == toJson (0 : Nat)
+    | some p, none => p == toJson (0 : Nat)
+    | none, some r => r == toJson (0 : Nat)
+    | none, none => false
+  let recipientIdx (gift : Transfer) (raw : Json) : Nat :=
+    match (raw.getObjVal? "recipient").toOption.bind (fun v => v.getNat?.toOption) with
+    | some n => n
+    | none => gift.person
   let records := [left, right]
   let indexed := g.entity == .household && (arrField g.household.raw "adults").size == 1 &&
     first.statutoryValue == second.statutoryValue && records.all (fun raw =>
-      raw.getObjValD "person" == toJson (0 : Nat) && (raw.getObjVal? "recipientId").toOption.isNone)
+      soleRecipient0 raw && (raw.getObjVal? "recipientId").toOption.isNone)
   if conditional && !(records.all (fun raw => (raw.getObjVal? "donorId").toOption.isNone)) then none else
   let simple (gift : Transfer) (raw : Json) : Bool :=
     let ordinaryKeys := match raw with
       | .obj fields => fields.toList.all (fun item =>
-          ["id", "kind", "value", "relation", "assetKind", "person", "donorId", "recipientId", "date", "year", "prior"].contains item.1)
+          ["id", "kind", "value", "relation", "assetKind", "person", "recipient", "donorId", "recipientId", "date", "year", "prior"].contains item.1)
       | _ => false
+    let recipientOK := match (raw.getObjVal? "person").toOption, (raw.getObjVal? "recipient").toOption with
+      | some p, some r => p == r && r.getNat?.toOption.isSome
+      | none, some r => r.getNat?.toOption.isSome
+      | _, none => true
     let dateOK := match raw.getObjVal? "date" with
       | .error _ => true
       | .ok (.str date) => (dateKey? date).isSome && dateYear? date == some g.year
@@ -417,12 +431,13 @@ def unorderedCashGiftPair (g : CanonGlobal) (conditional : Bool := false) : Opti
     let noPrior := match raw.getObjVal? "prior" with
       | .error _ => true
       | .ok value => value == Json.arr #[]
-    ordinaryKeys && dateOK && yearOK && noPrior && gift.prior.isEmpty && gift.kind == .gift &&
+    ordinaryKeys && recipientOK && dateOK && yearOK && noPrior && gift.prior.isEmpty && gift.kind == .gift &&
       strField raw "kind" == "gift" && strField raw "relation" == "unrelated" &&
       strField raw "assetKind" "cash" == "cash" && (conditional || strField raw "donorId" != "") &&
       (indexed || (strField raw "recipientId" != "" && strField raw "donorId" != strField raw "recipientId")) &&
       gift.statutoryValue == intField raw "value" && gift.statutoryValue > 0
   if !simple first left || !simple second right || first.person != second.person ||
+      recipientIdx first left != recipientIdx second right ||
       strField left "donorId" != strField right "donorId" || strField left "recipientId" != strField right "recipientId" then none else
   let leftDate := strField left "date"
   let rightDate := strField right "date"
