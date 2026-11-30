@@ -99,6 +99,9 @@ structure StateParams where
   -- percentage of the pension excluded, by federal AGI: (federal AGI below, single/hoh bp, mfj bp); the first row whose
   -- bound exceeds federal AGI applies, none = 0; when set, `penMax` is not used
   penPctTable : List (Int × Int × Int) := []
+  -- standard deduction by a published table: rows (state AGI less than, single, mfj, hoh, mfs); the first
+  -- row whose bound exceeds state AGI applies, none = 0; when set it replaces the amounts and the phase-out
+  stdTable : List (Int × Int × Int × Int × Int) := []
   cgPct : Int := 0
   usOblig : Bool := true
   credits : List Credit26 := []
@@ -214,7 +217,12 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     if p.start == "federal_taxable_income" then 0
     else if p.stdRule == "federal" then f.std
     else if p.stdRule == "none" then 0
-    else stdCut (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle)
+    else (if !p.stdTable.isEmpty then
+        (match p.stdTable.find? (fun r => stAgi < r.1) with
+         | some r => if filing == "mfj" then r.2.2.1 else if filing == "hoh" then r.2.2.2.1
+             else if filing == "mfs" then r.2.2.2.2 else r.2.1
+         | none => 0)
+      else stdCut (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle))
       + (if married then p.stdExtra65Mfj * n65 + p.stdExtraBlindMfj * nBlind
          else p.stdExtra65Single * n65 + p.stdExtraBlindSingle * nBlind)
   let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" then
