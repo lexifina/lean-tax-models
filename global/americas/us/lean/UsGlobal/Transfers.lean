@@ -113,6 +113,7 @@ def notes : List String := []
 def nycRegion (region : String) : Bool :=
   match region.splitOn ":" with
   | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): as States.nycRegion
+  | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): as States.nycRegion
   | _ => false
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.assets.any fun a => a.kind.isRealEstate && (a.region == "" || a.region == "CA-LA")) "property tax: only the 1 % general levy; voter-approved debt service of the tax-rate area (LAUSD, LACCD, MWD, City bonds) and direct assessments not modelled; assessed value = the asset's assessed (Prop 13 base-year) value when given"

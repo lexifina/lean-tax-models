@@ -29,6 +29,9 @@ import UsGlobal.MdCountyTaxes
 import UsGlobal.IaSurtaxes
 import UsGlobal.StateCredits
 import UsGlobal.OhSchoolDistrict
+import UsGlobal.Usb8gTaxes
+import UsGlobal.Usb9gTaxes
+import UsGlobal.Usb10gTaxes
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -1175,6 +1178,7 @@ def caKeys : List String := ["baseYearValue", "transferredBase", "changeInOwners
 def nycRegion (j : Json) : Bool :=
   match (strField j "region").splitOn ":" with
   | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): an unknown class keeps the general levy
+  | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): class without borough tag; the class rate does not vary by borough
   | _ => false
 
 def forCaProperty (g : CanonGlobal) : CanonGlobal :=
@@ -1261,6 +1265,13 @@ def tnMetroKnown (j : Json) (year : Nat) : Bool :=
     && has j "assessmentValue" && intField j "assessmentValue" >= 0
     && mdOnlyKeys j ["id", "region", "kind", "value", "propertyState", "assessmentValue"]
 
+/-- usbaws2 (2026-11-30): Tennessee property outside Davidson Metro without a supplied
+millage and assessmentValue is not charged; no county or municipal levy was read. -/
+def tnLocalNotes (g : CanonGlobal) : List String :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
+    when (strField j "propertyState" == "TN" && !tnMetroCandidate j && !(has j "millage" && has j "assessmentValue"))
+      s!"4100 incomplete asset {i+1}: Tennessee county/municipal property levy is not modelled; supply the levy's millage and the lawful assessmentValue. Missing charge does not establish zero liability"
+
 def tnMetroNotes (g : CanonGlobal) : List String :=
   (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
     if !tnMetroCandidate j then [] else
@@ -1291,6 +1302,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
     if isNyc then
       let taxClass := match (strField j "region").splitOn ":" with
         | ["NYC", cls, _] => cls
+        | ["NYC", cls] => cls
         | _ => ""
       -- (2026-11-26): the 2026 key takes fiscal year 2026/27 (same convention as 2025 = FY 2025/26). Rates read
       -- on https://www.nyc.gov/site/finance/property/property-tax-rates.page on 26.11.2026: "Property tax
@@ -1302,7 +1314,7 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           (if taxClass == "1" then 19972 else if taxClass == "2" then 12423 else if taxClass == "3" then 11119 else if taxClass == "4" then 10859 else 0)
         else
           (if taxClass == "1" then 19843 else if taxClass == "2" then 12439 else if taxClass == "3" then 11108 else if taxClass == "4" then 10848 else 0)
-      let assessed := pos (intField j "assessed" v)
+      let assessed := pos (intField j "assessed" (intField j "assessedValue" v))   -- usbaws2: assessedValue alias
       if (g.year != 2025 && g.year != 2026) || rate == 0 then none else
         some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" v (fun _ => assessed) (fun b => divR .down (b * rate) 100000)
           (event := ev) (level := .local)
@@ -1363,6 +1375,10 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
     else if st == "LA" then
       some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (intField j "itepExemptBp" 0))) (fun b => divR .down (b * intField j "millage" 100) 1000)
         (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
+    else if st == "TN" && !(has j "millage" && has j "assessmentValue") then
+      -- usbaws2 (2026-11-30): outside the Davidson Metro ordinances no Tennessee county or city levy is read; the
+      -- local rate (millage) and the lawful assessment are facts to supply. No placeholder rate (tnLocalNotes).
+      none
     else
       some (charge .propertyRecurrent s!"Property tax ({st})" v (fun _ => pos (intField j "assessmentValue" v)) (fun b => divR .down (b * intField j "millage" 40) 1000)
         (event := ev) (level := .local) (statute := "the state's market (true cash) value standard: the value the assessment adopts (assessmentValue, default the market value) times the millage"))
@@ -2430,7 +2446,7 @@ def waMotorSaleNotes (g : CanonGlobal) : List String :=
       [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
 
 -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443; usb3b 30 Nov: TN; usbaws1 30 Nov: local (NYC, Yonkers)
-def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families
+def families : List Family := [stateF, waMotorSaleF, hartfordRealF, hartfordVehicleF, ctDeedF, paDeedF, chicagoCityF, flDeedF, dcTitleF] ++ DelawareTransfer.families ++ WashingtonTaxes.families ++ FloridaTaxes.families ++ TennesseeTaxes.families ++ LocalTaxes.families ++ Usb1gTaxes.families ++ Usb2gTaxes.families ++ Usb3gTaxes.families ++ Usb4gTaxes.families ++ Usb5gTaxes.families ++ Usb6gTaxes.families ++ Usb7gTaxes.families ++ MdCountyTaxes.families ++ IaSurtaxes.families ++ StateCredits.families ++ OhSchoolDistrict.families ++ Usb8gTaxes.families ++ Usb9gTaxes.families ++ Usb10gTaxes.families
 
 /-- Names of `families` (the 2026 plan keeps them as they are). -/
 def names : List String := families.map (·.name)
@@ -2474,7 +2490,7 @@ def flHomesteadNotes (g : CanonGlobal) : List String :=
     some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
+  UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ tnLocalNotes g ++ mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
     (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++

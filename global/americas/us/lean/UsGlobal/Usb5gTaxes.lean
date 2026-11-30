@@ -191,10 +191,140 @@ def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
     [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
 
+-- snippet 3b7007cc
+-- USC-MO-3b7007cc | RSMo § 144.020.1(1)-(8)
+def r_3b7007cc (g : CanonGlobal) : List Charge :=
+  match input g "moRetailSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Missouri retail sales tax" (pos (intField o "retailPurchases")) id (fun x => bpOf x 400)
+       (level := .state) (statute := s!"RSMo § 144.020.1(1)-(8); {g.year}")]
+
+-- snippet 3ddc90f1
+-- USC-WI-3ddc90f1 | Wis. Stat. § 77.70
+def r_3ddc90f1 (g : CanonGlobal) : List Charge :=
+  match input g "wiCountySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin county sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"Wis. Stat. § 77.70: 0.50% county sales and use tax; {g.year}")]
+
+-- snippet 8c8d814a
+-- USC-WI-8c8d814a | Wis. Stat. § 77.70
+def r_8c8d814a (g : CanonGlobal) : List Charge :=
+  match input g "wiManitowocCountySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin Manitowoc County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"Wis. Stat. § 77.70: 0.50% Manitowoc County sales and use tax; {g.year}")]
+
+-- snippet 925f9399
+-- USC-SC-925f9399 | S.C. Code Title 4 Ch. 10; SCDOR /tax/sales
+def r_925f9399 (g : CanonGlobal) : List Charge :=
+  match input g "scLocalOptionSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"South Carolina county local option sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 100)
+       (level := .local) (statute := s!"S.C. Code Title 4 Ch. 10: 1% county local option sales and use tax; {g.year}")]
+
+-- snippet 9782fd9f
+-- USC-MO-9782fd9f | RSMo § 149.015.1
+def r_9782fd9f (g : CanonGlobal) : List Charge :=
+  match input g "moCigaretteExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Missouri cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * 17 / 100)
+       (level := .state) (statute := s!"RSMo § 149.015.1; {g.year}")]
+
+-- snippet 9fc30710
+-- USC-MO-9fc30710 | RSMo § 137.115.1
+def r_9fc30710 (g : CanonGlobal) : List Charge :=
+  match input g "moPersonalProperty" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .propertyRecurrent s!"Missouri personal property tax" (pos (intField o "personalPropertyValue")) id (fun x => bpOf (x / 3) (pos (intField o "localRateBp")))
+       (level := .local) (statute := s!"RSMo § 137.115.1; {g.year}")]
+
+-- snippet 9fe44302
+-- USC-MO-9fe44302 | RSMo § 144.020.1(9)
+def r_9fe44302 (g : CanonGlobal) : List Charge :=
+  match input g "moVehicleTitlingSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Missouri motor vehicle titling sales tax" (pos (intField o "vehiclePurchasePrice")) id (fun x => bpOf x 400)
+       (level := .state) (statute := s!"RSMo § 144.020.1(9); {g.year}")]
+
+-- snippet aafa60e4
+-- USC-WI-aafa60e4 | Wis. Stat. § 77.70
+def r_aafa60e4 (g : CanonGlobal) : List Charge :=
+  match input g "wiRacineCountySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin Racine County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"Wis. Stat. § 77.70: 0.50% Racine County sales and use tax; {g.year}")]
+
+-- snippet b1422ae2
+-- USC-WI-b1422ae2 | Wis. Stat. § 77.701
+def r_b1422ae2 (g : CanonGlobal) : List Charge :=
+  match input g "wiMilwaukeeCitySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin City of Milwaukee sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 200)
+       (level := .local) (statute := s!"Wis. Stat. § 77.701: 2.0% City of Milwaukee sales and use tax; {g.year}")]
+
+-- snippet c1142d48
+-- USC-MO-c1142d48 | RSMo § 143.071.3
+def r_c1142d48 (g : CanonGlobal) : List Charge :=
+  match input g "moCorporateIncome" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .cit s!"Missouri corporate income tax" (pos (intField o "taxableIncome")) id (fun x => bpOf x 400)
+       (level := .state) (statute := s!"RSMo § 143.071.3; {g.year}")]
+
+-- snippet ca439317
+-- USC-WI-ca439317 | Wis. Stat. § 77.53
+def r_ca439317 (g : CanonGlobal) : List Charge :=
+  match input g "wiUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin state use tax" (pos (intField o "taxablePurchases")) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"Wis. Stat. § 77.53: 5.0% state use tax; {g.year}")]
+
+-- snippet d8aff21d
+-- USC-WI-d8aff21d | Wis. Stat. § 77.52
+def r_d8aff21d (g : CanonGlobal) : List Charge :=
+  match input g "wiRetailSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin retail sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 500)
+       (level := .state) (statute := s!"Wis. Stat. § 77.52: 5.0% state retail sales tax; {g.year}")]
+
+-- snippet da03fca1
+-- USC-WI-da03fca1 | Wis. Stat. § 77.70(2)
+def r_da03fca1 (g : CanonGlobal) : List Charge :=
+  match input g "wiMilwaukeeCountySales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Wisconsin Milwaukee County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 90)
+       (level := .local) (statute := s!"Wis. Stat. § 77.70(2): 0.90% Milwaukee County sales and use tax; {g.year}")]
+
 def family : Family :=
   { name := "1200 usb5g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_17d97e31 g ++ r_2b4e806e g ++ r_39f19744 g ++ r_474b32bd g ++ r_5a29166f g ++ r_6075be42 g ++ r_63391837 g ++ r_6dc2a206 g ++ r_798375ea g ++ r_8a170bf6 g ++ r_8f9da705 g ++ r_a1c8a11a g ++ r_b263c1bb g ++ r_f910ded8 g ++ r_fd4e9c40 g }
+    run := fun _ g _ => r_17d97e31 g ++ r_2b4e806e g ++ r_39f19744 g ++ r_474b32bd g ++ r_5a29166f g ++ r_6075be42 g ++ r_63391837 g ++ r_6dc2a206 g ++ r_798375ea g ++ r_8a170bf6 g ++ r_8f9da705 g ++ r_a1c8a11a g ++ r_b263c1bb g ++ r_f910ded8 g ++ r_fd4e9c40 g ++ r_3b7007cc g ++ r_3ddc90f1 g ++ r_8c8d814a g ++ r_925f9399 g ++ r_9782fd9f g ++ r_9fc30710 g ++ r_9fe44302 g ++ r_aafa60e4 g ++ r_b1422ae2 g ++ r_c1142d48 g ++ r_ca439317 g ++ r_d8aff21d g ++ r_da03fca1 g }
 
 def families : List Family := [family]
 
