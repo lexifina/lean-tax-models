@@ -63,6 +63,10 @@ structure Person where
   year : Nat := 2025
   /-- gfr1b: a non-resident with no neapliekamais minimums and no reliefs (`lvNoNtm`). -/
   noNtm : Bool := false
+  /-- gifts received from natural persons that IIN 9. panta 1. daļas 35. punkts leaves taxable (the year's
+  gifts from persons other than the spouse and relatives to the third degree above 1 425 euro, `lvGiftsTaxable`, set by
+  `LvGlobal.Y2026.withGifts` from `transfers`), cents: income at the progressive rates of 15. panta 2. daļa. -/
+  gift : Int := 0
   deriving Repr, Inhabited
 
 /-- One person's results, in cents. -/
@@ -121,7 +125,7 @@ def solidIinPartY (y : Nat) (w : Int) : Int := cents (solidIinShare * pos (w - m
 
 def Person.generalProfit (p : Person) : Int := if p.regime = 0 then pos p.se else 0
 
-def Person.progressiveIncome (p : Person) : Int := pos p.wages + p.generalProfit + pos p.pension
+def Person.progressiveIncome (p : Person) : Int := pos p.wages + p.generalProfit + pos p.pension + pos p.gift
 
 def Person.surtaxIncome (p : Person) : Int :=
   p.progressiveIncome + pos p.interest + pos p.gains + pos p.rent + pos p.divs
@@ -131,7 +135,10 @@ def personRes (p : Person) (reliefs : Int) : Res :=
   let seGen := p.generalProfit
   let g := p.progressiveIncome
   let pens := p.pension > 0 || p.pensioner
-  let rate := if pens then eeRatePensioner else eeRate
+  -- MK noteikumi Nr. 786, 3. punkts (2026): "darba ņēmējam, kurš sasniedzis vecumu, kas dod tiesības
+  -- saņemt valsts vecuma pensiju" pays 9,25 % whether or not a pension is drawn; aged 66 or more = that age was reached
+  -- before the year began (Par valsts pensijām 11(1): 65 gadi), as the employer share in LvGlobal/Social.lean reads it.
+  let rate := if pens || (p.year == 2026 && p.sePensionAge) then eeRatePensioner else eeRate
   let vs := eeVsaoiY p.year rate p.wages
   let so := eeSolidY p.year rate p.wages
   let seRate := if p.sePensionAge then seFullRatePensionAge else seFullRate
@@ -225,12 +232,17 @@ def lvNoNtm (c : Canon) (i : Nat) : Bool :=
     "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains rc
   nr && !eea
 
+/-- the adult's taxable gifts (`lvGiftsTaxable`, euros; IIN 9. panta 1. daļas 35. punkts), in cents. -/
+def lvGift (c : Canon) (i : Nat) : Int :=
+  eur (pos (intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "lvGiftsTaxable"))
+
 /-- The persons of the household (investment income and deductible payments split half/half in a couple,
 the first adult taking the odd euro: contract). -/
 def persons (c : Canon) : List Person :=
   match c.adults with
-  | [a] => [{ mkPerson c a id with noNtm := lvNoNtm c 0 }]
-  | a :: b :: _ => [{ mkPerson c a half1 with noNtm := lvNoNtm c 0 }, { mkPerson c b half2 with noNtm := lvNoNtm c 1 }]
+  | [a] => [{ mkPerson c a id with noNtm := lvNoNtm c 0, gift := lvGift c 0 }]
+  | a :: b :: _ => [{ mkPerson c a half1 with noNtm := lvNoNtm c 0, gift := lvGift c 0 },
+                   { mkPerson c b half2 with noNtm := lvNoNtm c 1, gift := lvGift c 1 }]
   | [] => []
 
 /-- Household result for a given split: adult 1 gets `j` children's reliefs (and the spouse relief `s1`), adult 2
@@ -272,7 +284,7 @@ def out (c : Canon) : Out :=
       withheld p.wages (if p.year = 2026 then eur 550 else ntmMonth) (depYear * min j k) + withheld q.wages (if q.year = 2026 then eur 550 else ntmMonth) (depYear * (k - min j k))
     | _, _ => 0
   let wageOnly := ps.all (fun p => p.se == 0 && p.pension == 0 && !p.pensioner && p.donations == 0 &&
-    p.pensionContrib == 0 && p.electedDivs == 0)
+    p.pensionContrib == 0 && p.electedDivs == 0 && p.gift == 0)
   Out.make c "LV" "EUR" (toEur iinAll)
     (surtaxes := [("additionalRate3pct", toEur (s Res.surtax)), ("microenterpriseTax", toEur (s Res.micro))])
     (employeeSocial := toEur (s Res.social + s Res.solid)) -- Solidaritātes nodokļa likums 5. pants (employee is a payer), 6.2 pants 3. daļa (refund only to the employer) (benefits := toEur ben)

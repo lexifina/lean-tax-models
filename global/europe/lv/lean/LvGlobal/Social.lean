@@ -51,12 +51,16 @@ def annualMinimum (year : Nat) : Int :=
   else if year == 2026 then 12 * 780 else 0 -- MK Nr. 656, 2. punkts (2026): “ir 780 euro”
 
 def minimumShortfall (g : CanonGlobal) (adult : Adult) (input : Lean.Json) : Int :=
-  if g.entity != .household || adult.wages ≤ 0 || adult.selfEmployment != 0 || adult.pension != 0 ||
+  -- VSAOI 20⁴(1) "Ja persona ir ... vienlaikus darba ņēmēja un pašnodarbinātā, personai deklarētos
+  -- obligāto iemaksu objektus summē", (2) the employer pays on the difference for an employee "kurš vienlaikus ir
+  -- pašnodarbinātais" too (2025-07-01 and 2026 texts): self-employment no longer exempts; its object (a profit, a loss
+  -- counts 0) is added to the wages.
+  if g.entity != .household || adult.wages ≤ 0 || adult.pension != 0 ||
      adult.age ≥ 65 || strField input "lvEmployerPensionClass" != "" || -- Pensiju likums 11(1): “sasnieguši 65 gadu vecumu”; VSAOI 20⁴(4)(2)
      (g.household.bool? "lvPensioner").getD false || boolField input "lvMinimumContributionExempt" ||
      !(boolField input "lvEmployerRegularFullYear" true) ||
      (!g.household.children.isEmpty && (input.getObjVal? "lvMinimumContributionExempt" >>= Lean.Json.getBool?).toOption.isNone)
-  then 0 else max 0 (annualMinimum g.year - adult.wages) -- VSAOI 20⁴(1)–(6),(10): “minimālo obligāto iemaksu objektu gadam”
+  then 0 else max 0 (annualMinimum g.year - adult.wages - max 0 adult.selfEmployment) -- VSAOI 20⁴(1)–(6),(10): “minimālo obligāto iemaksu objektu gadam”
 
 def minimumScope (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.any (fun adult => 0 < adult.wages && adult.wages < annualMinimum g.year) then
