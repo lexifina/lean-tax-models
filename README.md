@@ -20,5 +20,9 @@ message. Tests, held-out test cases, statute texts, results, and tooling folders
 
 ## Status
 
-Private working history. The models are under active correction: many rules have been read against the statute and
+Public working history. The models are under active correction: many rules have been read against the statute and
 tested against independent referees, many have not. Treat no output as tax advice.
+
+## Licence
+
+CC0 1.0 Universal (public domain dedication); see `LICENSE`.
