@@ -24,7 +24,7 @@ def droppedFamilyNotes (args : List String) (g : CanonGlobal) : List String :=
     fun t => s!"{t}: 2026 not modelled (incomplete)"
 
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
-  RwGlobal.CapitalPeriod.notes g ++ droppedFamilyNotes args g
+  RwGlobal.capitalNotes g ++ droppedFamilyNotes args g
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -34,7 +34,12 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Corporate income tax" => .replace ((RwGlobal.model.families.filter (·.name == "1200 Corporate income tax")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 027/2022 art. 48 (1) (CIT 28 %) and art. 60 (withholding 15 %) not amended after Law 014/2025: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
   | "1100 Withholding tax on dividends (15 %)" => .replace ((RwGlobal.model.families.filter (·.name == "1100 Withholding tax on dividends (15 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 027/2022 art. 60 1° (dividends 15 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch =>
+          { ch with statute := ch.statute ++
+              if ch.tax == "Withholding tax on listed dividends (5 %)" then
+                "; 2026: Law 027/2022 art. 60 reduced-rate para. 1° (listed dividends 5 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read"
+              else
+                "; 2026: Law 027/2022 art. 60 1° (dividends 15 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
   | "1100 Withholding tax on interest (15 %)" => .replace ((RwGlobal.model.families.filter (·.name == "1100 Withholding tax on interest (15 %)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 027/2022 art. 60 2° (interest 15 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
   | "2200 Mandatory pension scheme, employer share (6 % = half of 12 %)" => .replace ((RwGlobal.model.families.filter (·.name == "2200 Mandatory pension scheme, employer share (6 % = half of 12 %)")).map fun f =>
