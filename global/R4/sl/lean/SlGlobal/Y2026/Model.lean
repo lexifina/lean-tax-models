@@ -43,10 +43,42 @@ def familyYear (n : String) : FamilyYear :=
     .replace [SlGlobal.Y2026.corporate26]
   | _ => .unknown
 
+/-- Non-resident individual (in force throughout 2026). Income Tax Act 2000 s. 7: "The chargeable income of a
+non-resident taxpayer shall be subject to tax at the rate prescribed in the Second Schedule."; Second Schedule Part I
+(NRA compilation as amended to Finance Act 2017): "Rates of tax on chargeable income of non-resident other than income
+to which Part II applies: 25%"; Part II "Employment income (section 116) 25%" (Finance Act 2026 s. 14 changes other
+Part II items only). A single adult with `resident = false` pays 25 % of the chargeable income the model computes
+(First Schedule Part I bands, 0 % band included, are for residents, s. 4 (1)); a couple is left as computed and
+flagged. The non-resident rates on dividends and interest (20 % from 2026, Finance Act 2026 s. 14 (b), (c)) are not
+applied here. -/
+def nrRate : Int := 2500
+
+def adultNonResident (j : Lean.Json) : Bool :=
+  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+
+def pit26 (c : Canon) : Out :=
+  let o := SlTax.out c
+  let js := arrField c.raw "adults"
+  let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
+  if !((List.range c.adults.length).any nr) then o else
+  match c.adults with
+  | [_] =>
+    let ci : Int := match o.detail.lookup "chargeableIncome" with
+      | some (.num n) => numToInt n
+      | _ => 0
+    let u := o.unsupported ++ ["non-resident individual: 25 % of chargeable income (ITA 2000 s. 7, Second Schedule Part I); dividends and interest at the resident treatment"]
+    { o with incomeTax := divR .down (nrRate * pos ci) BP, unsupported := u }
+  | _ => { o with unsupported := o.unsupported ++ ["non-resident adult in a couple: Second Schedule 25 % rate not applied"] }
+
+def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
+def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 100000 }], raw := rawNR }
+-- 100,000 less the 5 % NASSIT deduction = 95,000 chargeable: 25 % = 23,750
+#guard (pit26 hNR).incomeTax = 23750
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Part I (individual scale 0/15/20/25/30 % with NLe 7,200 / 14,400 / 21,600 / 28,800 bands) is untouched; s. 38 (retirement contributions) untouched.",
+    pit := .line (fun args c => (pit26 c).toJson) "Part I (individual scale 0/15/20/25/30 % with NLe 7,200 / 14,400 / 21,600 / 28,800 bands) is untouched; s. 38 (retirement contributions) untouched.",
     families := familyYear,
     absent := [],
     notes := ["SL 2026: kernel 2.10.0 dated model; family statuses in SlGlobal/Y2026/Model.lean"],

@@ -27,14 +27,41 @@ def nonResident : Wht :=
               { kind := .royalty, rateBp := 2000, statute := "ITA Third Schedule Head B para 3 (b) (20 %)" },
               { kind := .services, rateBp := 2000, statute := "ITA Third Schedule Head B para 3 (a) (20 %)" }] }
 
+/- G-gft2-KE (30 Nov 2026). Income Tax Act Cap. 470 (KRA official consolidation 2026, held
+) s. 12C (1): "a tax to be known as turnover tax shall be payable
+by any resident person whose turnover from business is more than one million shillings but does not exceed or is not
+expected to exceed twenty-five million shillings during any year of income"; (2): such a person "may, by notice in
+writing addressed to the Commissioner, elect not to be subject to the provisions of this section"; (3) (c) (the former
+exclusion of incorporated companies) "deleted by Act No. 2 of 2020". Third Schedule Head B para 9 (Act No. 4 of 2023):
+"The rate of turnover tax shall be one point five percent of the gross receipts of the business of a taxable person
+under section 12C." Applied in place of corporation tax to a resident company whose turnover is above 1 million and
+not above 25 million shillings, unless `company.flags` holds "turnoverTaxOptOut" (the s. 12C (2) election). Not
+distinguished: the s. 12C (3) exclusions (rental income, management, professional or training fees, income under a
+final withholding tax) and the monthly tax periods (the year's turnover is taken). -/
+def totApplies (g : CanonGlobal) : Bool :=
+  decide (1000000 < g.company.turnover) && decide (g.company.turnover ≤ 25000000)
+    && !g.company.flags.contains "turnoverTaxOptOut"
+    && !(g.raw.getObjValD "resident" == Lean.Json.bool false)
+
+def totCharge (g : CanonGlobal) : Charge :=
+  charge .cit "Turnover tax" g.company.turnover id (fun x => divR .down (150 * pos x) BP)
+    (statute := "ITA s. 12C (1); Third Schedule Head B para 9 (1.5 % of gross receipts; turnover above KSh 1 million, not above KSh 25 million)")
+
 def corporate : Family :=
-  R4.corpFamily "corporation tax" ct {} "ITA Third Schedule Head B para 2 (a) (6.00 in each twenty shillings: 30 %)" nonResident
+  { name := "1200 corporation tax", covers := [.cit],
+    run := fun _ g _ => if g.entity != .company then [] else
+      (if totApplies g then [totCharge g]
+       else [R4.citCharge ct {} g.company "ITA Third Schedule Head B para 2 (a) (6.00 in each twenty shillings: 30 %)"])
+      ++ nonResident.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["ITA s. 12D minimum tax (1 % of gross turnover) repealed by the Finance Act 2025 (Act No. 9 of 2025, s. 6) from 1 July 2025: not applied"]
   ++ (if g.company.lossesForward ≠ 0 then ["ITA s. 15 (4) loss rule not read: losses offset in full"] else [])
   ++ ["significant economic presence tax (s. 12E) and the domestic minimum top-up tax: not modelled"]
+  ++ (if totApplies g then ["turnover tax (s. 12C) applied in place of corporation tax: the s. 12C (3) exclusions (rental income, management, professional or training fees, income under a final withholding tax) are not distinguished; state company.flags turnoverTaxOptOut for the s. 12C (2) election"] else [])
+
+#guard divR .down (150 * pos 3000000) BP == 45000
 
 #guard R4.corpTax ct {} { profit := 1000000 } == 300000
 #guard nonResident.amount { kind := .dividend, amount := 1000000 } == 150000
