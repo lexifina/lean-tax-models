@@ -252,4 +252,202 @@ def gaNotes (g : CanonGlobal) : List String :=
   (if g.household.married && g.household.adults.length == 2 then
     ["1100 incomplete: Georgia retirement exclusion (48-7-27 (a) (5) (B)) is per spouse; household interest, dividends, gains and rent are split equally between spouses and household retirementIncome is the first adult's"] else [])
 
+/-! ## Michigan (Income Tax Act of 1967, MCL 206.1 et seq.), tax years 2025 and 2026
+
+Text: MCL Chapter 206 as at 2026-02-07 in the global-law Michigan corpus. Amounts the Act indexes are worked out here by its own formula from BLS CPI-U (all urban consumers, the index
+the Act names in 206.30 (12) (c) and 206.520 (16)), monthly series CUUR0000SA0 read from api.bls.gov on 30 Nov 2026;
+the department's own annualised figures could not be read. Household keys (optional; parts of federal AGI unless said
+otherwise): adults[] `birthYear` (else year - age); adults[] `publicPension` (part of pension: federal, Michigan or
+Michigan local public system, (1) (f) (i)); `militaryRetirement` / `militaryPension` (part of pension), `militaryPay`
+(part of wages), `railroadRetirement` ((1) (e)); `nonMiMuniInterest`, `municipalBondInterestOutOfState` ((1) (a));
+`usBondInterest`, `usTreasuryInterest` ((1) (d)); `mi529Contribution` ((1) (t)), `miAbleContribution` ((1) (x));
+adults[] `blind`, `deaf`, `permanentlyDisabled`, `disabledVeteran` ((3)); `stillbirths` ((2) (c)); `claimedAsDependent`
+((4)); `resident` = false or `nonresident` with `miSourceIncome` / `miSourceWages` ((5), 206.51); homestead:
+`propertyTaxPaid` (or `propertyTax`, `homesteadPropertyTax`), `rentPaid`, `homesteadTaxableValue`,
+`healthInsurancePremiums`, `taxExemptInterest` (206.508-.522). -/
+
+/-- MCL 206.51 (1) (b): 4.25 % (in basis points). The (c) reduction is a yearly determination of the state treasurer and
+the fiscal agency directors, not a statutory amount; none is applied. -/
+def miRateBp : Int := 425
+
+/-- MCL 206.30 (2), (7): $3,700 x CPI-U (state fiscal year ending in the year before) / CPI-U (fiscal 2010-2011) +
+$600, to the nearest $100. FY 2010-11 average 223.1367; FY 2023-24 311.5810 -> 5766.6 -> $5,800 (2025); FY 2024-25
+319.9966 -> 5906.1 -> $5,900 (2026). -/
+def miExemption (y : Nat) : Int := if y == 2026 then 5900 else 5800
+
+/-- MCL 206.30 (3), (7): $1,800 (deaf, para-/quadri-/hemiplegic, blind, totally and permanently disabled) and $250
+(qualified disabled veteran) x CPI-U (fiscal year before) / CPI-U (fiscal 1998-99, 165.5), to the nearest $100:
+$3,400 / $500 (2025), $3,500 / $500 (2026). -/
+def miSpecialExemption (y : Nat) : Int := if y == 2026 then 3500 else 3400
+def miVeteranExemption (_y : Nat) : Int := 500
+
+/-- MCL 206.30 (1) (f) (iv): $42,240 single / $84,480 joint for 2007, raised each year from 2008 by the rise of the
+CPI-U annual average of the year before (no rounding is set; a fall leaves it unchanged). From 2006 201.592 to 2024
+313.689 (2009's fall skipped): $65,963 / $131,925 for 2025; 2026 with the 2025 average of the 11 months BLS published
+(321.943; October 2025 was not collected): $67,698 / $135,397. -/
+def miIvMax (y : Nat) (joint : Bool) : Int :=
+  if y == 2026 then (if joint then 135397 else 67698) else (if joint then 131925 else 65963)
+
+/-- MCL 206.30 (1) (p): $9,420 / $18,840 for 2007, indexed as (f) (iv): $14,710 / $29,421 (2025), $15,097 / $30,195
+(2026). -/
+def miPMax (y : Nat) (joint : Bool) : Int :=
+  if y == 2026 then (if joint then 30195 else 15097) else (if joint then 29421 else 14710)
+
+/-- MCL 206.520 (8), (15), (1): the preceding year's amount raised by the CPI-U rise of the calendar year before and
+rounded to the nearest $100, from 2021: maximum credit $1,500 -> 1,900 (2025), 1,900 (2026: 1,949.99 on the 11-month
+2025 average); total household resources start of the 10 % steps $51,000 -> 62,500 (2025), 64,100 (2026); taxable
+value cap $135,000 -> 165,700 (2025), 170,100 (2026). -/
+def miHomesteadMax (_y : Nat) : Int := 1900
+def miThrMin (y : Nat) : Int := if y == 2026 then 64100 else 62500
+def miTvCap (y : Nat) : Int := if y == 2026 then 170100 else 165700
+
+structure MiR where
+  agi : Int
+  ss : Int
+  retirement : Int
+  taxable : Int
+  exemptions : Int
+  tax : Int
+  eitc : Int
+  homestead : Int
+  option : String
+  deriving Inhabited
+
+/-- MCL 206.522 (1): the share of the excess of property tax over 3.2 % of total household resources. -/
+def miHomesteadCredit (y : Nat) (senior special : Bool) (taxes thr : Int) : Int :=
+  let excess := pos (taxes - divR .down (thr * 32) 1000)
+  -- (1) (a) 60 %; (b) a senior: 96 % to 60 % in 4-point steps from $21,000 to $30,000
+  let pct : Int := if !senior then 60 else
+    if thr ≤ 22000 then 96 else if thr ≤ 30000 then 96 - 4 * ((thr - 22000 + 999) / 1000) else 60
+  let general := divR .down (excess * pct) 100
+  -- (1) (c): a senior with resources of $21,000 or less, or a disabled, deaf or blind claimant: the whole excess over
+  -- 0 / 1 / 2 / 3 / 3.2 % of resources
+  let cPct : Int := if thr ≤ 3000 then 0 else if thr ≤ 4000 then 10 else if thr ≤ 5000 then 20 else if thr ≤ 6000 then 30 else 32
+  let cRule := if (senior && thr ≤ 21000) || special then pos (taxes - divR .down (thr * cPct) 1000) else 0
+  let best := max general cRule
+  -- 206.520 (8): less 10 % above the minimum and 10 % more for each $1,000 over it
+  let cut : Int := if thr > miThrMin y then min 100 (10 + 10 * ((thr - miThrMin y) / 1000)) else 0
+  min (miHomesteadMax y) (divR .down (best * (100 - cut)) 100)
+
+def miCompute (g : CanonGlobal) : Option MiR := do
+  let h := hr g
+  let y := g.year
+  guard (y == 2025 || y == 2026)
+  let f ← fed? g g.raw
+  let fNoSs ← fed? g (zeroKeys ["socialSecurity"] g.raw)
+  let agi := f.agi
+  let married := g.household.married
+  let adults := g.household.adults
+  let nFilers : Nat := if married then min 2 adults.length else min 1 adults.length
+  let idx := List.range nFilers
+  let joint := nFilers == 2
+  let adultAt := fun (i : Nat) => (adults.drop i).head?
+  let ageOf := fun (i : Nat) => ((adultAt i).map (fun a => (a.age : Int))).getD 0
+  let birthOf := fun (i : Nat) =>
+    let a := ((arr (h.getObjValD "adults")).drop i).head?.getD Json.null
+    if hasKey a "birthYear" then intField a "birthYear" else (Int.ofNat y) - ageOf i
+  -- (9) (f), (10) (e): on a joint return the older spouse's date of birth (and age) decides
+  let older := (idx.foldl (fun (b : Option Nat) i => match b with
+    | none => some i | some j => if birthOf i < birthOf j then some i else some j) none).getD 0
+  let born := birthOf older
+  let oldAge := ageOf older
+  -- (1) (f) (iii): social security included in federal AGI
+  let ss := pos (agi - fNoSs.agi)
+  -- (1) (e): Armed Forces pay and retirement, railroad retirement
+  let pensionOf := fun (i : Nat) => ((adultAt i).map (fun a => pos a.pension)).getD 0
+    + (if i == 0 then pos (intField h "retirementIncome") else 0)
+  let wages := isum (adults.map (fun a => pos a.wages))
+  let milRet := isum (idx.map (fun i => min (adultKey h i "militaryRetirement" + adultKey h i "militaryPension" + adultKey h i "railroadRetirement") (pensionOf i)))
+  let milPay := min (hhAdultSum h "militaryPay") wages
+  let eDed := milRet + milPay
+  -- (8): retirement or pension benefits (IRA distributions only from 59 1/2)
+  let retOf := fun (i : Nat) => pensionOf i + (if ageOf i ≥ 60 then adultKey h i "iraDistributions" else 0)
+  let retAll := pos (isum (idx.map retOf) - milRet)
+  let pub := min (isum (idx.map (fun i => adultKey h i "publicPension"))) retAll
+  let priv := retAll - pub
+  let ivMax := miIvMax y joint
+  let invest := pos (g.household.interest + g.household.dividends + g.household.capitalGains
+    + (routedAdd g).interest + (routedAdd g).dividends + (routedAdd g).capitalGains)
+  -- additions (1) (a); subtractions (1) (d), (t), (x)
+  let adds := pos (intField h "nonMiMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+  let usOblig := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) (pos (g.household.interest + (routedAdd g).interest))
+  let c529 := min (hhAdultSum h "mi529Contribution") (if joint then 10000 else 5000)
+  let able := min (pos (intField h "miAbleContribution")) (if joint then 10000 else 5000)
+  let base := agi + adds - eDed - usOblig - c529 - able
+  -- (2), (3), (4): exemptions
+  let dependentFiler := boolField h "claimedAsDependent"
+  let nEx : Int := (if dependentFiler then 0 else nFilers) + g.household.children.length + pos (intField h "stillbirths")
+  let adultsJ := arr (h.getObjValD "adults")
+  let nSpecial : Int := (adultsJ.filter (fun a => boolField a "blind" || boolField a "deaf" || boolField a "permanentlyDisabled")).length
+  let nVet : Int := (adultsJ.filter (fun a => boolField a "disabledVeteran")).length
+  let personalEx := miExemption y * nEx + (if dependentFiler then 1500 else 0)
+  let specialEx := miSpecialExemption y * nSpecial + miVeteranExemption y * nVet
+  -- retirement options (9) and (10); each gives (retirement deduction, social security deducted, personal exemption kept)
+  let ssDed := ss
+  let jointAmt : Int := if joint then 40000 else 20000
+  let opts : List (String × Int × Bool × Bool) :=
+    -- (9) (a): born before 1946: (f) (i) in full, (f) (iv) to the maximum less (i) and (e); (p) senior investment income
+    (if born < 1946 then
+      let r := pub + min priv (pos (ivMax - pub - eDed))
+      [("(9) (a)", r + min invest (pos (miPMax y joint - r - eDed)), true, true)] else []) ++
+    -- (9) (b): born 1946-1952: $20,000 / $40,000 of retirement benefits; from 67 against all income (not with (e))
+    (if 1946 ≤ born && born ≤ 1952 then
+      [("(9) (b)", if oldAge ≥ 67 then (if eDed > 0 then 0 else jointAmt) else min retAll jointAmt, true, true)] else []) ++
+    -- (9) (e): born after 1952, from 67: $20,000 / $40,000 against all income; then no personal exemption, and before
+    -- 2026 no social security deduction
+    (if born > 1952 && oldAge ≥ 67 && eDed == 0 then [("(9) (e)", jointAmt, y ≥ 2026, false)] else []) ++
+    -- (10) (c): 2025, born 1946-1966: up to 75 % of the (f) (iv) maximum
+    (if y == 2025 && 1946 ≤ born && born ≤ 1966 then [("(10) (c)", min retAll (divR .down (ivMax * 75) 100), true, true)] else []) ++
+    -- (10) (d): 2026 on, (f) (i), (ii) and (iv) together up to the (f) (iv) maximum
+    (if y ≥ 2026 then [("(10) (d)", min retAll ivMax, true, true)] else []) ++
+    [("none", 0, true, true)]
+  let evalOpt := fun (o : String × Int × Bool × Bool) =>
+    let (_, r, ssOk, exOk) := o
+    pos (base - r - (if ssOk then ssDed else 0) - (if exOk then personalEx else 0) - specialEx)
+  let best := (opts.foldl (fun (b : Option (String × Int × Bool × Bool)) o => match b with
+    | none => some o | some p => if evalOpt o < evalOpt p then some o else some p) none).getD ("none", 0, true, true)
+  let (optName, retDed, ssOk, exOk) := best
+  let taxable0 := evalOpt best
+  -- (5), 206.51: a nonresident's Michigan income less the Michigan share of the exemptions
+  let nonres := nonresident h
+  let src := pos (intField h "miSourceIncome") + pos (intField h "miSourceWages")
+  let exAll := (if exOk then personalEx else 0) + specialEx
+  let taxable := if nonres && agi > 0 then pos (min src (pos agi) - divR .down (exAll * min src (pos agi)) agi) else taxable0
+  let tax := divR .halfUp (taxable * miRateBp) BP
+  -- 206.272 (1) (d): 30 % of the federal earned income credit
+  let eitc := divR .down (f.eitc * 30) 100
+  -- 206.520, 206.522: homestead property tax credit (refundable, 206.520 (3)); resources are 206.510 income
+  let taxes := pos (intField h "propertyTaxPaid") + pos (intField h "propertyTax") + pos (intField h "homesteadPropertyTax")
+    + divR .down (pos (intField h "rentPaid") * 23) 100
+  let ssTotal := hhAdultSum h "socialSecurity"
+  let thr := pos (agi + pos (ssTotal - ss) + pos (intField h "taxExemptInterest") - pos (intField h "healthInsurancePremiums"))
+  let senior := idx.any (fun i => ageOf i ≥ 65)
+  let special := nSpecial > 0
+  let tvOk := !hasKey h "homesteadTaxableValue" || intField h "homesteadTaxableValue" ≤ miTvCap y
+  let homestead := if nonres || taxes == 0 || !tvOk then 0 else miHomesteadCredit y senior special taxes thr
+  pure { agi, ss := (if ssOk then ss else 0), retirement := retDed, taxable, exemptions := exAll, tax, eitc, homestead,
+         option := optName }
+
+def miCharges (g : CanonGlobal) : List Charge :=
+  match miCompute g with
+  | none => []
+  | some r =>
+    [charge .pit "Michigan income tax" r.agi (fun _ => r.taxable) (fun _ => r.tax)
+      (credit := r.eitc + r.homestead) (refundable := true) (level := .state)
+      (statute := s!"MCL 206.30 (1) (federal AGI {r.agi}; additions (a); subtractions (d), (e), (f) (iii) social security {r.ss}, (t), (x); retirement {r.retirement} under {r.option} of (9), (10): (f) (iv) maximum {miIvMax g.year false}/{miIvMax g.year true}), (2)-(7) (exemptions {r.exemptions}: {miExemption g.year} each, special {miSpecialExemption g.year}), 206.51 (1) (b) (4.25 % on {r.taxable}), 206.272 (30 % of the federal EIC: {r.eitc}), 206.520, 206.522 (homestead property tax credit {r.homestead}, maximum {miHomesteadMax g.year}); refundable credits; tax years 2025, 2026")]
+
+def miNotes (g : CanonGlobal) : List String :=
+  let h := hr g
+  if strField h "usState" != "MI" then [] else
+  if g.year != 2025 && g.year != 2026 then ["1100 incomplete: Michigan income tax is read only for 2025 and 2026"] else
+  ["1100 incomplete: Michigan indexed amounts (exemptions, retirement maximum, homestead credit limits) are computed by the Act's own CPI formulas; the department's annualised figures were not read; the 2026 retirement maximum and homestead amounts use the 11-month 2025 CPI-U average"] ++
+  (if (h.getObjValD "entityType") == Json.str "trust" || (h.getObjValD "entityType") == Json.str "estate" then
+    ["1100 incomplete: Michigan estates and trusts (MCL 206.36) are not modelled for a household line"] else []) ++
+  (if hasKey h "heatingCosts" || boolField h "homeHeatingCredit" then
+    ["1100 incomplete: Michigan home heating credit (MCL 206.527a) is not modelled: its standard allowances are set each year by the department and depend on the federal LIHEAP grant"] else []) ++
+  (if (pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")) > 0 then
+    ["1100 incomplete: Michigan credit for income tax paid to another state is not modelled"] else []) ++
+  (if g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "married_filing_separately") then
+    ["1100 incomplete: Michigan separate returns are not modelled: the federal model files married couples jointly"] else [])
+
 end UsGlobal.StatePitB3
