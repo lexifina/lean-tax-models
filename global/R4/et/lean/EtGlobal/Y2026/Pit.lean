@@ -49,5 +49,8 @@ def hFrac : Canon := { id := "f", adults := [{ age := 40, wages := 25220 }] }
 def hSe : Canon := { id := "s", adults := [{ age := 40, selfEmployment := 240000 }] }
 #guard (k26.computeWith [] hSe).incomeTax == 59400 && (k26.computeWith [] hSe).employeeSocial == 0
 #guard ((k26.computeWith [] h1).detail.lookup "year") == some (Lean.Json.str yearLabel)
+-- Schedule B two equal resident co-owners in 2026 key (EFY 2019, unchanged from 1395/2025)
+def hRent2 : Canon := { id := "r26", year := 2026, adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400313 }
+#guard (k26.computeWith [] hRent2).incomeTax == 29639 && (EtTax.country.computeWith [] hRent2).incomeTax == 29639
 
 end EtGlobal.Y2026.Pit

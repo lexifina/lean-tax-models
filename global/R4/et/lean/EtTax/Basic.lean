@@ -58,6 +58,13 @@ def sched : Schedule :=
 Schedule C individual business income tax rates (Proclamation 1395/2025 art. 2(10), new art. 19(2)). -/
 def schedAnnual : Schedule :=
   Schedule.ofList [(0, 0), (24000, 1500), (48000, 2000), (84000, 2500), (120000, 3000), (168000, 3500)]
+/-- 2 × annual Schedule B bracket bounds for two equal co-owners (net taxable rent `N`: `2 × taxAnnual(N/2)`). -/
+def schedAnnual2 : Schedule :=
+  Schedule.ofList [(0, 0), (48000, 1500), (96000, 2000), (168000, 2500), (240000, 3000), (336000, 3500)]
+/-- 4 × annual Schedule B bracket bounds for two equal co-owners on gross rent with the 50 % deduction
+(gross rent `G` less fees `F`: `floor(2 × taxAnnual((G - 2F) / 4)) = floor(schedAnnual4(G - 2F) / 2)`). -/
+def schedAnnual4 : Schedule :=
+  Schedule.ofList [(0, 0), (96000, 1500), (192000, 2000), (336000, 2500), (480000, 3000), (672000, 3500)]
 /-- The replaced art. 11 of Proclamation 979/2016 (income derived before 8 July 2025; kept for comparison). -/
 def sched979 : Schedule :=
   Schedule.ofList [(0, 0), (600, 1000), (1650, 1500), (3200, 2000), (5250, 2500), (7800, 3000), (10900, 3500)]
@@ -87,7 +94,10 @@ def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
     (set false if books are kept). `etRentalIncomeIsNet` confirms the input is already taxable rent after allowed expenses
     under art. 15(1) ("ለግብር ከፋዩ የተፈቀደው ጠቅላላ ወጪ ተቀናሽ ተደርጎ"), so no deduction is repeated.
     `etRentalGovernmentFees` gives other deductible government fees for gross rent only and defaults to zero.
-    Multi-adult allocation and other cases remain unsupported. -/
+    For a two-adult household (`c.adults.length == 2`), Schedule B rental income is split equally between the two
+    resident co-owners under art. 13(1)-(2) ("በቤት ኪራይ ገቢ ላይ ግብር የሚጣለው ... ቤት በማከራየት ገቢ በሚያገኝ ሰው ላይ"),
+    each owner's Category B threshold being Birr 2,000,000 (combined gross rent < Birr 4,000,000). Households with
+    three or more adults and unequal ownership shares remain unsupported. -/
 def out (c : Canon) : Out :=
   let empTax := sumInts (c.adults.map fun a => taxAnnual (pos a.wages))
   -- Proclamation 1395/2025 art. 2(15), new art. 50(1)-(4): tax annual gross receipts.
@@ -187,18 +197,22 @@ def out (c : Canon) : Out :=
   let busTax := if bPairEligible then bPairTax else if bEligible then divR .down (bRate * bGross) BP else if bMinEligible then max bNetTax bMinimum else bNetTax -- 1395/2025 arts. 2(11),2(15), new arts. 23,50.
   let rentBuilding := (c.bool? "etRentalBuilding").getD true
   let rentAlreadyNet := (c.bool? "etRentalIncomeIsNet").getD false
-  let rentNotBooks := (c.bool? "etRentalNotRequiredAndNoBooks").getD true && decide (pos c.rentalIncome < 2000000) -- Proclamation 1395/2025 arts. 2(2), 2(30), new arts. 3(1)(b), 86(3); 979/2016 art. 15(6).
-  let rentEligible := rentBuilding && (rentAlreadyNet || rentNotBooks) && c.adults.length == 1
+  let rentNotBooks := (c.bool? "etRentalNotRequiredAndNoBooks").getD true && decide (pos c.rentalIncome < 2000000 * Int.ofNat (max 1 c.adults.length)) -- Proclamation 1395/2025 arts. 2(2), 2(30), new arts. 3(1)(b), 86(3); 979/2016 art. 15(6).
+  let rentEligible := rentBuilding && (rentAlreadyNet || rentNotBooks) && (c.adults.length == 1 || c.adults.length == 2)
   let rentFees := pos ((c.int? "etRentalGovernmentFees").getD 0)
   let rentBase := if rentAlreadyNet then pos c.rentalIncome else pos (divR .down (pos c.rentalIncome) 2 - rentFees) -- Proclamation 979/2016 art. 15(1),(5).
-  let rentTax := if rentEligible then taxAnnual rentBase else 0 -- Proclamation 979/2016 art. 15(5); 1395/2025 art. 2(8).
+  let rentTax :=
+    if !rentEligible then 0
+    else if c.adults.length == 1 then taxAnnual rentBase
+    else if rentAlreadyNet then schedAnnual2.tax Rule.unitDown (pos c.rentalIncome)
+    else divR .down (schedAnnual4.tax Rule.unitDown (pos (pos c.rentalIncome - 2 * rentFees))) 2 -- Proclamation 979/2016 arts. 13(1)-(2), 15(5); 1395/2025 art. 2(8).
   let tax := empTax + busTax + rentTax
   let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
     (if !bEligible && !bPairEligible && !bMinEligible && (bMinInput || bPersonFacts || (c.adults.map (·.selfEmployment)).any (· ≠ 0) || bFirst || bGeneral || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime without valid eligible sales and single owner, and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
     (if bMinInput && !bMinEligible && (bEligible || bPairEligible) then ["Minimum alternative tax input conflicts with the gross-sales regime; art. 23 scope not established"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["Schedule D (other income) not modelled in 1.x PIT"] else []) ++
-    (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and either net income or no-required-or-kept-books facts, or single owner, not established; not modelled"] else []) ++
+    (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and either net income or no-required-or-kept-books facts, or single or two equal owners, not established; not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   let det :=
     [Out.d "employmentIncomeTax" empTax] ++
@@ -229,5 +243,11 @@ theorem schedAnnual_progressive : schedAnnual.progressive = true := by decide
 #guard (out { id := "r1", adults := [{ age := 40, wages := 0 }], rentalIncome := 618188 }).incomeTax == 83582
 #guard (out { id := "r2", adults := [{ age := 60, wages := 0 }], rentalIncome := 624094 }).incomeTax == 84616
 #guard (out { id := "r3", adults := [{ age := 40, wages := 0 }], rentalIncome := 2000000 }).incomeTax == 0
+/- Schedule B two equal resident co-owners (Proclamation 979/2016 arts. 13, 15(5)(b); 1395/2025 art. 2(8), new art. 14(2)):
+   400,313 gross -> 200,156.50 each -> 100,078.25 taxable each -> 14,819.5625 each -> 29,639.125 -> 29,639.
+   4,000,000 gross -> 2,000,000 each -> Category A (books required) -> 0 without net-income flag. -/
+#guard (out { id := "r4", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400313 }).incomeTax == 29639
+#guard (out { id := "r5", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400000 }).incomeTax == 29600
+#guard (out { id := "r6", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 4000000 }).incomeTax == 0
 
 end EtTax
