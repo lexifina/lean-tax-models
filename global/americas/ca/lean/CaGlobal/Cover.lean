@@ -640,8 +640,8 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
   let supportedCouple := g.household.adults.length == 2 && boolField h "married"
     && intField b "age" >= 25 && intField b "age" <= 64
     && intField b "wages" == 0
-    && (neutral 20 (field b "taxResident") || (field b "taxResident").getBool?.toOption == some true)
-    && (neutral 20 (field b "yearsResident") || ((field b "yearsResident").getInt?.toOption.any (· >= 1)))
+    && (field b "taxResident" == .null || (field b "taxResident").getBool?.toOption == some true)
+    && (field b "yearsResident" == .null || ((field b "yearsResident").getInt?.toOption.any (· >= 1)))
     && known b ["age", "wages", "taxResident", "yearsResident"]
   (y == 2025 || y == 2026) && g.entity == .household
     && g.year == y && g.household.year == y
@@ -652,8 +652,8 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
     && (neutral 20 (field a "employeeShareBenefit")
       || (field a "employeeShareBenefit").getInt?.toOption.any (fun v => v >= 0 && v <= intField a "stockOptionBenefit"))
     -- ITA ss. 2(1), 127.5: resident individual throughout the year (true/absent; yearsResident >= 1 or absent).
-    && (neutral 20 (field a "taxResident") || (field a "taxResident").getBool?.toOption == some true)
-    && (neutral 20 (field a "yearsResident") || ((field a "yearsResident").getInt?.toOption.any (· >= 1)))
+    && (field a "taxResident" == .null || (field a "taxResident").getBool?.toOption == some true)
+    && (field a "yearsResident" == .null || ((field a "yearsResident").getInt?.toOption.any (· >= 1)))
     && deduction > 0 && boolField a "stockOptionPriceAtFmv"
     && boolField a "stockOptionDeductionConditionsMet"
     && known a ["age", "wages", "stockOptionBenefit", "employeeShareBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet", "taxResident", "yearsResident"]
