@@ -41,6 +41,8 @@ structure Credit26 where
   pctBp : Int := 0
   refundable : Bool := false
   rows : List (Int × Int × Int) := []   -- table: (state AGI up to, single amount, mfj amount)
+  cap : Int := 0                    -- pct_federal_eitc: the credit is at most this (0 = no limit)
+  plusIfChildren : Int := 0         -- pct_federal_eitc: added when the credit is positive and a child under 19 lives in the household
   deriving Inhabited
 
 structure StateParams where
@@ -66,6 +68,7 @@ structure StateParams where
   itemizedFederal : Bool := false  -- itemized deductions equal the federal Schedule A total
   itemizedAllowed : Bool := false
   exTaxpayer : Int := 0
+  exTaxpayerHoh : Int := -1         -- the filer's own exemption for head of household (-1 = exTaxpayer)
   exSpouse : Int := 0
   exDependent : Int := 0
   exAge65 : Int := 0
@@ -73,6 +76,16 @@ structure StateParams where
   exCredit : Bool := false          -- exemptions are a credit against the tax
   phStartSingle : Int := 0
   phStartMfj : Int := 0
+  phStartHoh : Int := -1            -- -1 = phStartSingle
+  -- standard deduction reduced by the fraction (federal AGI - start) / range, the reduction rounded down to a
+  -- multiple of stdPhRound; none when the fraction is at least one (range 0 = no reduction)
+  stdPhStartSingle : Int := 0
+  stdPhStartMfj : Int := 0
+  stdPhStartHoh : Int := 0
+  stdPhRangeSingle : Int := 0
+  stdPhRangeMfj : Int := 0
+  stdPhRangeHoh : Int := 0
+  stdPhRound : Int := 1
   phPer : Int := 0
   phStep : Int := 0
   ssRule : String := "federal"      -- full | federal | agi_below
@@ -83,6 +96,9 @@ structure StateParams where
   penCapped : Bool := false
   penAgeMin : Nat := 0
   penPerPerson : Bool := true
+  -- percentage of the pension excluded, by federal AGI: (federal AGI below, single/hoh bp, mfj bp); the first row whose
+  -- bound exceeds federal AGI applies, none = 0; when set, `penMax` is not used
+  penPctTable : List (Int × Int × Int) := []
   cgPct : Int := 0
   usOblig : Bool := true
   credits : List Credit26 := []
@@ -169,7 +185,12 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let usEx := if p.usOblig then min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest else 0
   let pensionOf := fun (i : Nat) => ((adults.drop i).head?.map (fun a => pos a.pension)).getD 0 + (if i == 0 then retInc else 0)
   let idx := List.range filers.length
-  let capOf := fun (x : Int) => if p.penCapped then min p.penMax x else x
+  let penPct : Int := match p.penPctTable.find? (fun r => f.agi < r.1) with
+    | some r => if married then r.2.2 else r.2.1
+    | none => 0
+  let capOf := fun (x : Int) =>
+    if !p.penPctTable.isEmpty then divR .halfUp (pos x * penPct) BP
+    else if p.penCapped then min p.penMax x else x
   let eligible := fun (i : Nat) => ((adults.drop i).head?.map (fun a => decide (a.age ≥ p.penAgeMin))).getD false
   let penEx :=
     if !p.penHas then 0
@@ -181,11 +202,19 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
+  let stdStartF := if filing == "mfj" then p.stdPhStartMfj else if filing == "hoh" then p.stdPhStartHoh else p.stdPhStartSingle
+  let stdRangeF := if filing == "mfj" then p.stdPhRangeMfj else if filing == "hoh" then p.stdPhRangeHoh else p.stdPhRangeSingle
+  let stdCut := fun (s : Int) =>
+    if stdRangeF ≤ 0 || f.agi ≤ stdStartF then s
+    else if f.agi - stdStartF ≥ stdRangeF then 0
+    else
+      let rnd := if p.stdPhRound > 0 then p.stdPhRound else 1
+      s - (pos s * (f.agi - stdStartF) / stdRangeF) / rnd * rnd
   let stdAmt :=
     if p.start == "federal_taxable_income" then 0
     else if p.stdRule == "federal" then f.std
     else if p.stdRule == "none" then 0
-    else (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle)
+    else stdCut (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle)
       + (if married then p.stdExtra65Mfj * n65 + p.stdExtraBlindMfj * nBlind
          else p.stdExtra65Single * n65 + p.stdExtraBlindSingle * nBlind)
   let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" then
@@ -195,8 +224,9 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let ded := max stdAmt itemAmt
   -- exemptions
   let nKids : Int := kids.length
-  let exRaw := p.exTaxpayer + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind
-  let phStart := if filing == "mfj" then p.phStartMfj else p.phStartSingle
+  let exOwn := if filing == "hoh" && p.exTaxpayerHoh ≥ 0 then p.exTaxpayerHoh else p.exTaxpayer
+  let exRaw := exOwn + (if married then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind
+  let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
   let exDed := if p.exCredit then 0 else exTot
@@ -245,7 +275,12 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     let amt : Int :=
       if c.kind == "per_dependent" then c.amount * nKids
       else if c.kind == "per_person" then c.amount * filers.length
-      else if c.kind == "pct_federal_eitc" then divR .halfUp (f.eitc * c.pctBp) BP
+      else if c.kind == "pct_federal_eitc" then
+        let b := divR .halfUp (f.eitc * c.pctBp) BP
+        let b := if c.cap > 0 then min c.cap b else b
+        b + (if b > 0 && kids.any (fun k => k.age < 19) then c.plusIfChildren else 0)
+      else if c.kind == "pct_lower_earner" then
+        if married && eh > 0 && es > 0 then divR .halfUp (min c.amount (min eh es) * c.pctBp) BP else 0
       else if c.kind == "pct_federal_cdcc" then divR .halfUp (fedCdcc * c.pctBp) BP
       else if c.kind == "flat" then c.amount
       else if c.kind == "table" then
