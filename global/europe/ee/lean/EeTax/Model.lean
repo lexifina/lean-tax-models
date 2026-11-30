@@ -31,7 +31,8 @@ def uiContribution : Contribution := { name := "töötuskindlustusmakse", sched 
 companies that paid the distribution CIT (§ 50), not taxed again (§ 12(2)) but counted in § 23(3) "tulu". -/
 structure PIn where
   pensionAge : Bool := false
-  fieFullYearStatePensioner : Bool := false  -- SMS § 2(5) p2
+  fieFullYearStatePensioner : Option Bool := none  -- SMS § 2(5) p2: some b overrides default (pension > 0)
+  fieReducedWorkAbility : Bool := false            -- SMS § 2(5) p2: partial or absent work ability
   fieCreditableSocialTaxPaidCents : Int := 0  -- SMS § 2(7): employer or § 6 social tax paid for this person in the year
   boardMember : Bool := false   -- pay is a management-board fee: no unemployment insurance (TKindlS § 3, § 40)
   wages : Int := 0
@@ -88,7 +89,10 @@ def fieP2Base (profit : Int) (y : Nat := 2025) : Int :=
 def person (p : PIn) : POut :=
   let effYear := if p.year2026 then max 2026 p.year else p.year
   let ui := if p.pensionAge || p.boardMember then 0 else uiContribution.amount p.wages
-  let noFieMinimum := if effYear ≥ 2025 then p.fieFullYearStatePensioner else p.pensionAge
+  -- SMS § 2(5) p2: full-year state pension recipient (defaulted from state pension > 0 unless overridden)
+  -- or person with partial/absent work ability is exempt from the 12 × kuumäär annual FIE floor.
+  let isFullYearStatePensioner := p.fieFullYearStatePensioner.getD (p.pension > 0)
+  let noFieMinimum := if effYear ≥ 2025 then isFullYearStatePensioner || p.fieReducedWorkAbility else p.pensionAge
   let fieCredit := if effYear ≥ 2025 then p.fieCreditableSocialTaxPaidCents else 0
   let (fst, fbase, biz) := fie noFieMinimum p.business effYear fieCredit
   let p2rate := if p.pensionAge then 0 else p.p2Rate
@@ -112,5 +116,15 @@ def POut.social (o : POut) : Int := o.ui + o.p2 + o.fieSocial
 
 /-- Distribution CIT paid by the company on a net dividend (§ 4(1^1), § 50(1)): D × 22/78. -/
 def citOnDividend (d : Int) : Int := mulDiv d citNum citDen
+
+-- SMS § 2(5) p2 & § 7(1), TuMS § 14(5^3): 2025 and 2026 FIE floor and state-pensioner / reduced-work-ability exception
+#guard (person { pension := 783500, business := 78400, year := 2025 }).fieSocial == 19453
+#guard (person { pension := 783500, business := 78400, year := 2026, year2026 := true }).fieSocial == 19453
+#guard (person { business := 78400, year := 2025 }).fieSocial == 324720
+#guard (person { business := 78400, year := 2026, year2026 := true }).fieSocial == 350856
+#guard (person { pension := 783500, business := 78400, fieFullYearStatePensioner := some false, year := 2025 }).fieSocial == 324720
+#guard (person { pension := 783500, business := 78400, fieFullYearStatePensioner := some false, year := 2026, year2026 := true }).fieSocial == 350856
+#guard (person { business := 78400, fieReducedWorkAbility := true, year := 2025 }).fieSocial == 19453
+#guard (person { business := 78400, fieReducedWorkAbility := true, year := 2026, year2026 := true }).fieSocial == 19453
 
 end EeTax

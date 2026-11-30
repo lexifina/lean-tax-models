@@ -34,6 +34,11 @@ aged at least 19 at year-end who were born in 1983 or later (`c.year ≥ a.age +
 def defaultP2For (year age : Nat) : Int :=
   if age ≥ 19 && year ≥ age + 1983 then pillar2Default else 0
 
+def optBoolField (j : Json) (k : String) : Option Bool :=
+  match j.getObjValAs? Bool k with
+  | .ok b => some b
+  | .error _ => none
+
 def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : List PIn :=
   let n := c.adults.length
   let sh (x : Int) (i : Nat) : Int := if n ≤ 1 then cents x else if i = 0 then cents (half1 x) else cents (half2 x)
@@ -41,7 +46,8 @@ def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : L
     let p2r := match p2Opt with | some r => r | none => defaultP2For c.year a.age
     let rawAdult := (arrField c.raw "adults")[i]?.getD Json.null
     { pensionAge := a.age ≥ paYears, boardMember := board, wages := cents a.wages, business := cents a.selfEmployment,
-      fieFullYearStatePensioner := boolField rawAdult "fieFullYearStatePensioner",
+      fieFullYearStatePensioner := optBoolField rawAdult "fieFullYearStatePensioner",
+      fieReducedWorkAbility := boolField rawAdult "fieReducedWorkAbility",
       fieCreditableSocialTaxPaidCents := intField rawAdult "fieCreditableSocialTaxPaidCents",
       pension := cents a.pension, interest := sh c.interest i, gains := sh c.capitalGains i,
       rent := sh c.rentalIncome i, dividendsEE := sh c.dividends i, gifts := sh c.charitable i,
