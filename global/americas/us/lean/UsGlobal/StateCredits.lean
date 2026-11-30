@@ -50,14 +50,105 @@ def vaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     [flatCharge .pit "Virginia pass-through entity tax owner credit" (0 - own) (level := .state) (base := own)
       (statute := s!"Va. Code § 58.1-390.3 E (owner's pro rata share {own} of the 5.75 % entity tax; excess over the § 58.1-320 tax refundable under § 58.1-499); {g.year}")])
 
+/-- Shared inputs: tax paid to the other state (plus an entity-level share where the statute deems it paid) and the
+income on which it was computed (`otherStateIncome`, else `otherStateSourceIncome`). -/
+def otherInc (h : Json) : Int :=
+  pos (intField h "otherStateIncome") + (if has h "otherStateIncome" then 0 else pos (intField h "otherStateSourceIncome"))
+
+/-- Proportional limit used by DE § 1111(b), IA § 422.8(1)(a), IL 5/601(b)(3): min(paid, tax × inc / total), at most the
+tax; `inc` is capped at `total`. -/
+def propCredit (paid inc tax total : Int) : Int :=
+  if paid ≤ 0 || inc ≤ 0 || tax ≤ 0 || total ≤ 0 then 0 else
+  min tax (min paid (divR .down (tax * min inc total) total))
+
+/-! ## Delaware, 30 Del. C. § 1111 (copy, sha256 7a336a49f12f9deb...)
+(a) "A resident individual shall be allowed a credit against the tax otherwise due under this chapter for the amount
+of any income tax imposed for the taxable year by another state of the United States, or the District of Columbia, on
+income derived from sources therein which is also subject to tax under this chapter."
+(b) limit: "the tax otherwise due under this chapter by a fraction, the numerator of which is the amount of the
+taxpayer's taxable income derived from sources in the other taxing jurisdiction (applying the rules of § 1122 of this
+title) and the denominator of which is the entire taxable income." Years 2025 and 2026 (no amendment read).
+Conditions: resident (`usState` = "DE", the Delaware charge treats the filer as resident) - modelled; tax imposed by
+the other state (`otherStateTaxPaid`) - input; taxable income from sources there (`otherStateIncome` /
+`otherStateSourceIncome`) - input, capped at Delaware taxable income; § 1122 sourcing - assumed by the input.
+Tax otherwise due = the Delaware charge's `due` (regular tax less personal credit); entire taxable income = its
+`relieved`. -/
+def deCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let h := hr g
+  if !yearOk g || strField h "usState" != "DE" then [] else
+  match prev.find? (fun c => c.tax == "Delaware resident single regular income tax" || c.tax == "Delaware income tax") with
+  | none => []
+  | some c =>
+    let paid := pos (intField h "otherStateTaxPaid")
+    let inc := otherInc h
+    let cr := propCredit paid inc (pos c.due) c.relieved
+    if cr == 0 then [] else
+    [flatCharge .pit "Delaware credit for income tax paid to another state" (0 - cr) (level := .state) (base := inc)
+      (statute := s!"30 Del. C. § 1111(a),(b) (min of tax paid {paid} and tax otherwise due {c.due} × source taxable income {inc} / entire taxable income {c.relieved}); {g.year}")]
+
+/-! ## Iowa, Iowa Code § 422.8(1) (https://www.legis.iowa.gov/docs/code/422.8.pdf, fetched 2026-11-30)
+(1)(a) "The amount of income tax paid to another state or foreign country by a resident taxpayer of this state on
+income derived from sources outside of Iowa shall be allowed as a credit ... Income earned outside of Iowa and taxed
+by another state or foreign country shall be divided by the total income of the resident taxpayer of Iowa. This
+quotient multiplied by the net Iowa tax ... shall be the maximum tax credit against the Iowa net tax."
+(1)(b)(1): a resident partner / S shareholder / beneficiary "shall be deemed to have paid the ... pro rata share of
+entity-level income tax paid ... to another state", "but only if the entity provides ... a statement".
+Years 2025 and 2026. Conditions: resident - modelled (`usState` = "IA"); tax paid (`otherStateTaxPaid`) - input;
+entity-level share (`otherStatePtetPaid`) with the statement (`otherStatePtetStatement`) - input and input flag;
+income earned outside Iowa and taxed there - input; total income = the Iowa charge's `base`; net Iowa tax = its `due`. -/
+def iaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let h := hr g
+  if !yearOk g || strField h "usState" != "IA" then [] else
+  match prev.find? (fun c => c.tax == "Iowa resident single regular income tax" || c.tax == "Iowa income tax") with
+  | none => []
+  | some c =>
+    let ptet := if boolField h "otherStatePtetStatement" then pos (intField h "otherStatePtetPaid") else 0
+    let paid := pos (intField h "otherStateTaxPaid") + ptet
+    let inc := otherInc h
+    let cr := propCredit paid inc (pos c.due) c.base
+    if cr == 0 then [] else
+    [flatCharge .pit "Iowa credit for income tax paid to another state" (0 - cr) (level := .state) (base := inc)
+      (statute := s!"Iowa Code § 422.8(1)(a),(b)(1) (min of tax paid {paid}, of which entity-level share {ptet}, and net Iowa tax {c.due} × outside income {inc} / total income {c.base}); {g.year}")]
+
+/-! ## Illinois, 35 ILCS 5/601(b)(3) (archived copy of ilga.gov fulltext 003500050K601, Source P.A. 101-585)
+"The aggregate amount of tax which is imposed upon or measured by income and which is paid by a resident for a taxable
+year to another state or states on income which is also subject to the tax imposed by subsections 201(a) and (b) ...
+shall be credited against the tax imposed by subsections 201(a) and (b) otherwise due ... For taxable years ending on
+or after December 31, 2009, the credit ... shall not exceed that amount which bears the same ratio to the tax imposed
+by subsections 201(a) and (b) otherwise due under this Act as the amount of the taxpayer's base income that would be
+allocated or apportioned to other states if all other states had adopted the provisions in Article 3 of this Act bears
+to the taxpayer's total base income subject to tax by this State". "The credit provided by this paragraph shall not be
+allowed if any creditable tax was deducted in determining base income".
+Years 2025 and 2026. Conditions: resident (`usState` = "IL", not `resident` = false) - modelled; tax paid - input;
+base income allocable to other states under Article 3 rules - input (`otherStateIncome`); creditable tax deducted
+(`otherStateTaxDeducted`) - input flag; total base income = the Illinois charge's `base`; tax = its `gross`; the credit
+is also capped at the charge's `due`. -/
+def ilCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let h := hr g
+  if !yearOk g || strField h "usState" != "IL" then [] else
+  if (h.getObjValD "resident") == Json.bool false || boolField h "otherStateTaxDeducted" then [] else
+  match prev.find? (fun c => c.tax == "Illinois income tax") with
+  | none => []
+  | some c =>
+    let paid := pos (intField h "otherStateTaxPaid")
+    let inc := otherInc h
+    let cr := min (pos c.due) (propCredit paid inc (pos c.gross) c.base)
+    if cr == 0 then [] else
+    [flatCharge .pit "Illinois credit for income tax paid to another state" (0 - cr) (level := .state) (base := inc)
+      (statute := s!"35 ILCS 5/601(b)(3) (min of tax paid {paid} and 201(a),(b) tax {c.gross} × base income allocable elsewhere {inc} / total base income {c.base}, at most the tax due {c.due}); {g.year}")]
+
 def family : Family :=
-  { name := "1310 US rules between states (Virginia § 58.1-332 credit)",
+  { name := "1310 US rules between states (VA § 58.1-332, DE § 1111, IA § 422.8(1), IL 5/601(b)(3) credits)",
     covers := [.pit],
-    run := fun _ g prev => vaCharges g prev }
+    run := fun _ g prev => vaCharges g prev ++ deCharges g prev ++ iaCharges g prev ++ ilCharges g prev }
 
 def families : List Family := [family]
 
 -- hand figure (2051e266): min(3100, 4936 × 70000 / 90320 = 3825) = 3100
 #guard vaCredit 3100 70000 4936 90320 == 3100
 #guard vaCredit 5000 70000 4936 90320 == 3825
+-- DE hand figure: wages 100000, taxable 96750, regular 5369 (numerator 53690000/10000 half-up), due 5259;
+-- min(2149, 5259 × 70000 / 96750 = 3804) = 2149
+#guard propCredit 2149 70000 5259 96750 == 2149
+#guard propCredit 9000 70000 5259 96750 == 3804
 end UsGlobal.StateCredits
