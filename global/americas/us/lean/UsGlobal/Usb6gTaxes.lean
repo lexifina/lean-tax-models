@@ -48,6 +48,28 @@ def r_00bd70cc (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Maryland cigar and pipe tobacco excise tax" (cig + prem + pipe) id (fun _ => bpOf cig 7000 + bpOf prem 1500 + bpOf pipe 3000)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 12-105(b)(2)(i)-(iii); {g.year}")]
 
+-- snippet 02db6ebd
+-- USC-NC-02db6ebd | N.C. Gen. Stat. § 105-164.4(a)(1b)
+def r_02db6ebd (g : CanonGlobal) : List Charge :=
+  match input g "ncAircraftSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"North Carolina aircraft and jet engine sales tax" (pos (intField o "aircraftPrice")) id (fun x => min (bpOf x 475) 2500)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4(a)(1b); {g.year}")]
+
+-- snippet 03ef1bc4
+-- USC-MD-03ef1bc4 | Md. Code, Tax-Gen. § 9-305(a)(2)-(3), (5)
+def r_03ef1bc4 (g : CanonGlobal) : List Charge :=
+  match input g "mdBaseMotorFuelExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gas := pos (intField o "gasolineGallons")
+    let diesel := pos (intField o "dieselGallons")
+    [charge .excise s!"Maryland base motor fuel excise tax" (gas + diesel) id (fun _ => (gas * 2350 + diesel * 2425) / 10000)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 9-305(a)(2)-(3), (5); {g.year}")]
+
 -- snippet 054a6cc1
 -- USC-MD-054a6cc1 | Md. Code, Tax-Gen. § 11-104(h)(2)
 def r_054a6cc1 (g : CanonGlobal) : List Charge :=
@@ -129,6 +151,17 @@ def r_3669851a (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Maryland cannabis sales tax" (pos (intField o "cannabisPurchases")) id (fun x => bpOf x rate)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(k)(1)-(2); {g.year}")]
 
+-- snippet 3bc4d835
+-- USC-MD-3bc4d835 | Md. Code, Tax-Gen. § 7-203(b)(2)(i)-(iii), (v)-(viii)
+def r_3bc4d835 (g : CanonGlobal) : List Charge :=
+  match input g "mdInhFamilyExemption" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let base := if boolField o "exemptFamilyRelation" then 0 else pos (intField o "amount")
+    [charge .estate s!"Maryland collateral inheritance tax" base id (fun x => bpOf x 1000)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 7-203(b)(2)(i)-(iii), (v)-(viii); {g.year}")]
+
 -- snippet 451fbbb5
 -- USC-MD-451fbbb5 | Md. Code, Tax-Gen. § 11-206(g)
 def r_451fbbb5 (g : CanonGlobal) : List Charge :=
@@ -151,131 +184,6 @@ def r_4d9f675f (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"Maryland vending machine sales tax" (pos (intField o "vendingGrossReceipts" * 945 / 1000)) id (fun x => bpOf x 600)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(b); {g.year}")]
-
--- snippet 7e2bbc98
--- USC-MD-7e2bbc98 | Md. Code, Tax-Gen. § 11-104(a)(1)-(2)
-def r_7e2bbc98 (g : CanonGlobal) : List Charge :=
-  match input g "mdSalesUseTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"Maryland sales and use tax" (pos (intField o "taxablePrice")) id (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(a)(1)-(2); {g.year}")]
-
--- snippet 8659776e
--- USC-MD-8659776e | Md. Code, Tax-Gen. § 11-214.1(b)(1)-(2)
-def r_8659776e (g : CanonGlobal) : List Charge :=
-  match input g "mdBullionSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let amt := pos (intField o "bullionPurchase")
-    let afterJun30 := g.year >= 2026 || boolField o "afterJun30"
-    let exempt := if afterJun30 then (amt > 1000 && boolField o "atBaltimoreConventionCenter") else (amt > 1000)
-    let base := if exempt then 0 else amt
-    [charge .salesTax s!"Maryland precious metal bullion sales tax" base id (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-214.1(b)(1)-(2); {g.year}")]
-
--- snippet 8fb2eab5
--- USC-MD-8fb2eab5 | Md. Code, Tax-Gen. § 11-104(i)
-def r_8fb2eab5 (g : CanonGlobal) : List Charge :=
-  match input g "mdLargePartyGratuity" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let base := if intField o "partySize" > 10 then pos (intField o "largePartyMandatoryGratuity") else 0
-    [charge .salesTax s!"Maryland mandatory gratuity sales tax" base id (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(i); {g.year}")]
-
--- snippet a258ae01
--- USC-MD-a258ae01 | Md. Code, Tax-Gen. § 11-219(b)
-def r_a258ae01 (g : CanonGlobal) : List Charge :=
-  match input g "mdCustomSoftwareSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let afterJun30 := g.year >= 2026 || boolField o "afterJun30"
-    let base := if !afterJun30 || boolField o "optionalMaintenanceContract" then 0 else pos (intField o "customSoftwarePurchase")
-    [charge .salesTax s!"Maryland custom computer software sales tax" base id (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-219(b); {g.year}")]
-
--- snippet bb563f08
--- USC-MD-bb563f08 | Md. Code, Tax-Gen. § 11-246
-def r_bb563f08 (g : CanonGlobal) : List Charge :=
-  match input g "mdQuantumEquipmentSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let exempt := (g.year >= 2026 || boolField o "afterJun30") && boolField o "umdDiscoveryDistrict"
-    let base := if exempt then 0 else pos (intField o "quantumEquipmentPurchase")
-    [charge .salesTax s!"Maryland quantum computing equipment sales tax" base id (fun x => bpOf x 600)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-246; {g.year}")]
-
--- snippet bbb2c2c6
--- USC-MD-bbb2c2c6 | Md. Code, Tax-Gen. § 11-104(j)(2)
-def r_bbb2c2c6 (g : CanonGlobal) : List Charge :=
-  match input g "mdEsdSales" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let rate := if g.year == 2025 && !boolField o "afterJun30" then 1200 else 2000
-    [charge .salesTax s!"Maryland electronic smoking devices sales tax" (pos (intField o "esdPurchases")) id (fun x => bpOf x rate)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(j)(2); {g.year}")]
-
--- snippet bc6dac28
--- USC-MD-bc6dac28 | Md. Code, Tax-Gen. § 12-105(b)(1)
-def r_bc6dac28 (g : CanonGlobal) : List Charge :=
-  match input g "mdOtpExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .excise s!"Maryland other tobacco products excise tax" (pos (intField o "otherTobaccoWholesale")) id (fun x => bpOf x 6000)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 12-105(b)(1); {g.year}")]
-
--- snippet dc0f6b27
--- USC-MD-dc0f6b27 | Md. Code, Tax-Gen. § 12-105(a)(1)-(2)
-def r_dc0f6b27 (g : CanonGlobal) : List Charge :=
-  match input g "mdCigaretteExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let packs := pos (intField o "cigarettePacks20")
-    let extra := pos (intField o "extraCigarettes")
-    [charge .excise s!"Maryland cigarette tobacco tax" (packs + extra) id (fun _ => packs * 5 + extra * 25 / 100)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 12-105(a)(1)-(2); {g.year}")]
-
--- snippet 02db6ebd
--- USC-NC-02db6ebd | N.C. Gen. Stat. § 105-164.4(a)(1b)
-def r_02db6ebd (g : CanonGlobal) : List Charge :=
-  match input g "ncAircraftSalesTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .salesTax s!"North Carolina aircraft and jet engine sales tax" (pos (intField o "aircraftPrice")) id (fun x => min (bpOf x 475) 2500)
-       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4(a)(1b); {g.year}")]
-
--- snippet 03ef1bc4
--- USC-MD-03ef1bc4 | Md. Code, Tax-Gen. § 9-305(a)(2)-(3), (5)
-def r_03ef1bc4 (g : CanonGlobal) : List Charge :=
-  match input g "mdBaseMotorFuelExcise" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let gas := pos (intField o "gasolineGallons")
-    let diesel := pos (intField o "dieselGallons")
-    [charge .excise s!"Maryland base motor fuel excise tax" (gas + diesel) id (fun _ => (gas * 2350 + diesel * 2425) / 10000)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 9-305(a)(2)-(3), (5); {g.year}")]
-
--- snippet 3bc4d835
--- USC-MD-3bc4d835 | Md. Code, Tax-Gen. § 7-203(b)(2)(i)-(iii), (v)-(viii)
-def r_3bc4d835 (g : CanonGlobal) : List Charge :=
-  match input g "mdInhFamilyExemption" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let base := if boolField o "exemptFamilyRelation" then 0 else pos (intField o "amount")
-    [charge .estate s!"Maryland collateral inheritance tax" base id (fun x => bpOf x 1000)
-       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 7-203(b)(2)(i)-(iii), (v)-(viii); {g.year}")]
 
 -- snippet 4ecc87ae
 -- USC-NC-4ecc87ae | N.C. Gen. Stat. § 105-164.13B
@@ -444,6 +352,30 @@ def r_7c0da77e (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"North Carolina telecommunications sales tax" (pos (intField o "telecomPurchases")) id (fun x => bpOf x 700)
        (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4(a)(4c); {g.year}")]
 
+-- snippet 7e2bbc98
+-- USC-MD-7e2bbc98 | Md. Code, Tax-Gen. § 11-104(a)(1)-(2)
+def r_7e2bbc98 (g : CanonGlobal) : List Charge :=
+  match input g "mdSalesUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"Maryland sales and use tax" (pos (intField o "taxablePrice")) id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(a)(1)-(2); {g.year}")]
+
+-- snippet 8659776e
+-- USC-MD-8659776e | Md. Code, Tax-Gen. § 11-214.1(b)(1)-(2)
+def r_8659776e (g : CanonGlobal) : List Charge :=
+  match input g "mdBullionSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let amt := pos (intField o "bullionPurchase")
+    let afterJun30 := g.year >= 2026 || boolField o "afterJun30"
+    let exempt := if afterJun30 then (amt > 1000 && boolField o "atBaltimoreConventionCenter") else (amt > 1000)
+    let base := if exempt then 0 else amt
+    [charge .salesTax s!"Maryland precious metal bullion sales tax" base id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-214.1(b)(1)-(2); {g.year}")]
+
 -- snippet 8a77c9ec
 -- USC-MD-8a77c9ec | Md. Code, Tax-Gen. § 7-203(g); Md. Code, Est. & Trusts § 5-601(c)
 def r_8a77c9ec (g : CanonGlobal) : List Charge :=
@@ -457,6 +389,17 @@ def r_8a77c9ec (g : CanonGlobal) : List Charge :=
     let base := if estateVal <= threshold || spouseSole then 0 else estateVal
     [charge .estate s!"Maryland small-estate inheritance tax" base id (fun x => bpOf x 1000)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 7-203(g); Md. Code, Est. & Trusts § 5-601(c); {g.year}")]
+
+-- snippet 8fb2eab5
+-- USC-MD-8fb2eab5 | Md. Code, Tax-Gen. § 11-104(i)
+def r_8fb2eab5 (g : CanonGlobal) : List Charge :=
+  match input g "mdLargePartyGratuity" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let base := if intField o "partySize" > 10 then pos (intField o "largePartyMandatoryGratuity") else 0
+    [charge .salesTax s!"Maryland mandatory gratuity sales tax" base id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(i); {g.year}")]
 
 -- snippet 997fc55a
 -- USC-MD-997fc55a | Md. Code, Tax-Gen. § 7-203(c)-(e)
@@ -484,6 +427,18 @@ def r_9f5fb938 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Maryland sports wagering proceeds tax" (retail + mobile) id (fun _ => bpOf retail 1500 + bpOf mobile mobRate)
        (level := .state) (statute := s!"Md. Code, State Gov't § 9-1E-12(b)(1)(ii)-(iv); {g.year}")]
 
+-- snippet a258ae01
+-- USC-MD-a258ae01 | Md. Code, Tax-Gen. § 11-219(b)
+def r_a258ae01 (g : CanonGlobal) : List Charge :=
+  match input g "mdCustomSoftwareSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let afterJun30 := g.year >= 2026 || boolField o "afterJun30"
+    let base := if !afterJun30 || boolField o "optionalMaintenanceContract" then 0 else pos (intField o "customSoftwarePurchase")
+    [charge .salesTax s!"Maryland custom computer software sales tax" base id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-219(b); {g.year}")]
+
 -- snippet b7304159
 -- USC-NC-b7304159 | N.C. Gen. Stat. § 105-164.4(a)(15)
 def r_b7304159 (g : CanonGlobal) : List Charge :=
@@ -493,6 +448,39 @@ def r_b7304159 (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     [charge .salesTax s!"North Carolina aviation fuel sales tax" (pos (intField o "aviationFuel")) id (fun x => bpOf x 700)
        (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4(a)(15); {g.year}")]
+
+-- snippet bb563f08
+-- USC-MD-bb563f08 | Md. Code, Tax-Gen. § 11-246
+def r_bb563f08 (g : CanonGlobal) : List Charge :=
+  match input g "mdQuantumEquipmentSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := (g.year >= 2026 || boolField o "afterJun30") && boolField o "umdDiscoveryDistrict"
+    let base := if exempt then 0 else pos (intField o "quantumEquipmentPurchase")
+    [charge .salesTax s!"Maryland quantum computing equipment sales tax" base id (fun x => bpOf x 600)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-246; {g.year}")]
+
+-- snippet bbb2c2c6
+-- USC-MD-bbb2c2c6 | Md. Code, Tax-Gen. § 11-104(j)(2)
+def r_bbb2c2c6 (g : CanonGlobal) : List Charge :=
+  match input g "mdEsdSales" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if g.year == 2025 && !boolField o "afterJun30" then 1200 else 2000
+    [charge .salesTax s!"Maryland electronic smoking devices sales tax" (pos (intField o "esdPurchases")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 11-104(j)(2); {g.year}")]
+
+-- snippet bc6dac28
+-- USC-MD-bc6dac28 | Md. Code, Tax-Gen. § 12-105(b)(1)
+def r_bc6dac28 (g : CanonGlobal) : List Charge :=
+  match input g "mdOtpExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"Maryland other tobacco products excise tax" (pos (intField o "otherTobaccoWholesale")) id (fun x => bpOf x 6000)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 12-105(b)(1); {g.year}")]
 
 -- snippet c23961c9
 -- USC-MD-c23961c9 | Md. Code, State Gov't § 9-1A-27(d)(1); 2025 Md. Laws Ch. 604, §§ 1, 37
@@ -542,6 +530,18 @@ def r_d7196044 (g : CanonGlobal) : List Charge :=
     [charge .estate s!"Maryland inheritance tax" base id (fun x => bpOf x 1000)
        (level := .state) (statute := s!"Md. Code, Tax-Gen. § 7-203(h)-(j); {g.year}")]
 
+-- snippet dc0f6b27
+-- USC-MD-dc0f6b27 | Md. Code, Tax-Gen. § 12-105(a)(1)-(2)
+def r_dc0f6b27 (g : CanonGlobal) : List Charge :=
+  match input g "mdCigaretteExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let packs := pos (intField o "cigarettePacks20")
+    let extra := pos (intField o "extraCigarettes")
+    [charge .excise s!"Maryland cigarette tobacco tax" (packs + extra) id (fun _ => packs * 5 + extra * 25 / 100)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 12-105(a)(1)-(2); {g.year}")]
+
 -- snippet e8cd4782
 -- USC-NC-e8cd4782 | N.C. Gen. Stat. § 105-164.4(a)(6)
 def r_e8cd4782 (g : CanonGlobal) : List Charge :=
@@ -575,10 +575,573 @@ def r_feaf72fe (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Maryland rental vehicle titling excise tax" (pos (intField o "vehicleFairMarketValue")) id (fun x => bpOf x 350)
        (level := .state) (statute := s!"Md. Code, Transp. § 13-809(c)(1)(ii); {g.year}")]
 
+-- snippet 131cac3d
+-- USC-NC-131cac3d | N.C. Gen. Stat. § 105-537
+def r_131cac3d (g : CanonGlobal) : List Charge :=
+  match input g "ncArt46CountySalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let base := if boolField o "nonAdoptingCounty" then 0 else pos (intField o "taxableSales")
+    [charge .salesTax s!"North Carolina Article 46 county sales tax" base id (fun x => bpOf x 25)
+       (level := .local) (statute := s!"N.C. Gen. Stat. § 105-537; {g.year}")]
+
+-- snippet 27dd58c1
+-- USC-MD-27dd58c1 | Md. Code, Tax-Gen. § 10-730(b), (f)(1)(viii)-(ix), (3)-(4); 2025 Md. Laws Ch. 604
+def r_27dd58c1 (g : CanonGlobal) : List Charge :=
+  match input g "mdFilmProductionCreditCit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let inc := pos (intField o "mdModifiedIncome")
+    let annualCap := if g.year == 2025 then 17500000 else 12000000
+    let cred := min (min (pos (intField o "certifiedFilmCredit")) 10000000) annualCap
+    let due := max (bpOf inc 825 - cred) 0
+    [charge .cit s!"Maryland corporate income tax after film production credit" inc id (fun _ => due)
+       (level := .state) (statute := s!"Md. Code, Tax-Gen. § 10-730(b), (f)(1)(viii)-(ix), (3)-(4); {g.year}")]
+
+-- snippet 2ff1d832
+-- USC-NC-2ff1d832 | N.C. Gen. Stat. § 105-228.29
+def r_2ff1d832 (g : CanonGlobal) : List Charge :=
+  match input g "ncRealEstateExciseExemptCheck" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "willIntestacyGiftOrMerger"
+    let consid := if exempt then 0 else pos (intField o "consideration")
+    [charge .transactions s!"North Carolina real estate conveyance excise tax" consid id (fun x => if x == 0 then 0 else ((x + 499) / 500))
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-228.29; {g.year}")]
+
+-- snippet 32ea6132
+-- USC-NC-32ea6132 | N.C. Gen. Stat. § 105-122(d2)
+def r_32ea6132 (g : CanonGlobal) : List Charge :=
+  match input g "ncSCorpFranchiseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let nw := pos (intField o "ncNetWorth")
+    [charge .other s!"North Carolina S-corporation franchise tax" nw id (fun x => 200 + bpOf (max (x - 1000000) 0) 15)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-122(d2); {g.year}")]
+
+-- snippet 33271acc
+-- USC-NC-33271acc | NCDOR Sales Tax Rate Notice (eff. July 1, 2026)
+def r_33271acc (g : CanonGlobal) : List Charge :=
+  match input g "ncMecklenburgAdditionalSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if g.year < 2026 || boolField o "beforeJul1" then 0 else 100
+    [charge .salesTax s!"North Carolina Mecklenburg County additional local sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x rate)
+       (level := .local) (statute := s!"NCDOR Sales Tax Rate Notice (eff. July 1, 2026); {g.year}")]
+
+-- snippet 35c5907d
+-- USC-NC-35c5907d | N.C. Gen. Stat. § 105-130.3
+def r_35c5907d (g : CanonGlobal) : List Charge :=
+  match input g "ncCorporateIncomeTax2026" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if g.year == 2025 then 225 else 200
+    [charge .cit s!"North Carolina corporate income tax" (pos (intField o "ncNetIncome")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-130.3; {g.year}")]
+
+-- snippet 37c2fbb8
+-- USC-NC-37c2fbb8 | N.C. Gen. Stat. § 105-164.13(13)
+def r_37c2fbb8 (g : CanonGlobal) : List Charge :=
+  match input g "ncDrugSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let base := if boolField o "prescriptionOrInsulin" then 0 else pos (intField o "drugPurchases")
+    let rate := 475 + pos (intField o "localRateBp")
+    [charge .salesTax s!"North Carolina drug sales tax" base id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.13(13); {g.year}")]
+
+-- snippet 383fb186
+-- USC-MD-383fb186 | Md. Code, Transp. § 13-809(c)(1)(i), (3)(iii); 2025 Md. Laws Ch. 604, §§ 2, 33
+def r_383fb186 (g : CanonGlobal) : List Charge :=
+  match input g "mdVehicleTitlingTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let fmv := pos (intField o "vehicleFairMarketValue")
+    let m := intField o "month"
+    let rate := if g.year == 2025 && m > 0 && m < 7 then 600 else 650
+    let due := if fmv > 0 then max (bpOf fmv rate) 100 else 0
+    [charge .excise s!"Maryland motor vehicle titling excise tax" fmv id (fun _ => due)
+       (level := .state) (statute := s!"Md. Code, Transp. § 13-809(c)(1)(i), (3)(iii); {g.year}")]
+
+-- snippet 3b4d7359
+-- USC-NC-3b4d7359 | N.C. Gen. Stat. § 105-113.80(b)
+def r_3b4d7359 (g : CanonGlobal) : List Charge :=
+  match input g "ncWineExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let unfort := pos (intField o "unfortifiedWineLiters")
+    let fort := pos (intField o "fortifiedWineLiters")
+    [charge .excise s!"North Carolina wine excise tax" (unfort + fort) id (fun _ => (unfort * 2634 + fort * 2934) / 10000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.80(b); {g.year}")]
+
+-- snippet 3d78f0e5
+-- USC-MD-3d78f0e5 | Md. Code, Transp. § 13-809(a)(2)-(4); 2025 Md. Laws Ch. 604, §§ 2, 33
+def r_3d78f0e5 (g : CanonGlobal) : List Charge :=
+  match input g "mdVehicleTradeInTitling" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let price := pos (intField o "vehiclePurchasePrice")
+    let tradeIn := pos (intField o "tradeInValue")
+    let m := intField o "month"
+    let preJuly2025 := g.year == 2025 && m > 0 && m < 7
+    let rate := if preJuly2025 then 600 else 650
+    let allowTradeIn := if preJuly2025 || price <= 15000 then min tradeIn price else 0
+    let floor := if boolField o "privateUsedSale" then (if boolField o "trailerOrMotorcycle" then 320 else 640) else 0
+    let base := max (price - allowTradeIn) floor
+    [charge .excise s!"Maryland vehicle titling tax with trade-in cap" base id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"Md. Code, Transp. § 13-809(a)(2)-(4); {g.year}")]
+
+-- snippet 3f0ce858
+-- USC-NC-3f0ce858 | N.C. Gen. Stat. § 105-164.4I
+def r_3f0ce858 (g : CanonGlobal) : List Charge :=
+  match input g "ncRepairServicesSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := 475 + pos (intField o "localRateBp")
+    [charge .salesTax s!"North Carolina repair and maintenance services sales tax" (pos (intField o "repairServices")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4I; {g.year}")]
+
+-- snippet 402e0f19
+-- USC-NC-402e0f19 | N.C. Gen. Stat. § 105-228.30(a)
+def r_402e0f19 (g : CanonGlobal) : List Charge :=
+  match input g "ncRealEstateExciseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let v := pos (intField o "realEstateTransferValue")
+    let units := if v > 0 then (v + 499) / 500 else 0
+    [charge .transactions s!"North Carolina real estate excise conveyance tax" v id (fun _ => units)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-228.30(a); {g.year}")]
+
+-- snippet 4b3ac7b2
+-- USC-NC-4b3ac7b2 | N.C. Gen. Stat. § 105-187.3(a1)
+def r_4b3ac7b2 (g : CanonGlobal) : List Charge :=
+  match input g "ncCommercialHighwayUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netVal := max (pos (intField o "commercialVehiclePrice") - pos (intField o "tradeInValue")) 0
+    [charge .excise s!"North Carolina commercial vehicle highway use tax" netVal id (fun x => min (bpOf x 300) 2000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-187.3(a1); {g.year}")]
+
+-- snippet 4e4d0ef9
+-- USC-NC-4e4d0ef9 | S.L. 1991-594; Wake County Major Facilities Ordinance
+def r_4e4d0ef9 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeOccupancyTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina Wake County room occupancy tax" (pos (intField o "lodgingCharges")) id (fun x => bpOf x 600)
+       (level := .local) (statute := s!"S.L. 1991-594; Wake County Major Facilities Ordinance; {g.year}")]
+
+-- snippet 597dac17
+-- USC-NC-597dac17 | Wake County FY27 Fire Tax District Ordinance
+def r_597dac17 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeFireDistrictPropertyTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let base := if boolField o "outsideFireTaxDistrict" then 0 else pos (intField o "assessedValue")
+    [charge .propertyRecurrent s!"North Carolina Wake County fire tax district property tax" base id (fun x => x * 1225 / 1000000)
+       (level := .local) (statute := s!"Wake County FY27 Fire Tax District Ordinance; {g.year}")]
+
+-- snippet 59e89c83
+-- USC-NC-59e89c83 | N.C. Gen. Stat. § 105-113.126
+def r_59e89c83 (g : CanonGlobal) : List Charge :=
+  match input g "ncSportsWageringTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina interactive sports wagering tax" (pos (intField o "grossSportsWageringRevenue")) id (fun x => bpOf x 1800)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.126; {g.year}")]
+
+-- snippet 5ac4a093
+-- USC-NC-5ac4a093 | N.C. Gen. Stat. § 153A-156; Wake County Budget
+def r_5ac4a093 (g : CanonGlobal) : List Charge :=
+  match input g "ncCountyShortTermVehicleRentalTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina county short-term vehicle lease gross receipts tax" (pos (intField o "shortTermVehicleRental")) id (fun x => bpOf x 150)
+       (level := .local) (statute := s!"N.C. Gen. Stat. § 153A-156; Wake County Budget; {g.year}")]
+
+-- snippet 5b452f29
+-- USC-NC-5b452f29 | N.C. Gen. Stat. § 105-113.80(a)
+def r_5b452f29 (g : CanonGlobal) : List Charge :=
+  match input g "ncMaltBeverageExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina malt beverage wholesale excise tax" (pos (intField o "beerGallons")) id (fun x => x * 6171 / 10000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.80(a); {g.year}")]
+
+-- snippet 5f5e7305
+-- USC-NC-5f5e7305 | N.C. Gen. Stat. § 105-122(d)
+def r_5f5e7305 (g : CanonGlobal) : List Charge :=
+  match input g "ncCorporateFranchiseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let nw := pos (intField o "ncNetWorth")
+    [charge .other s!"North Carolina corporate franchise tax" nw id (fun x => max (bpOf x 15) 200)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-122(d); {g.year}")]
+
+-- snippet 64a5e44e
+-- USC-NC-64a5e44e | N.C. Gen. Stat. § 105-113.5
+def r_64a5e44e (g : CanonGlobal) : List Charge :=
+  match input g "ncCigaretteExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let packs := pos (intField o "cigarettePacks")
+    let cigs := pos (intField o "looseCigarettes")
+    [charge .excise s!"North Carolina cigarette excise tax" (packs * 20 + cigs) id (fun _ => (packs * 4500 + cigs * 225) / 10000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.5; {g.year}")]
+
+-- snippet 699859a6
+-- USC-NC-699859a6 | N.C. Gen. Stat. § 105-187.61
+def r_699859a6 (g : CanonGlobal) : List Charge :=
+  match input g "ncSolidWasteDisposalTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina solid waste disposal tax" (pos (intField o "solidWasteTons")) id (fun x => x * 2)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-187.61; {g.year}")]
+
+-- snippet 6b866ccd
+-- USC-NC-6b866ccd | N.C. Gen. Stat. § 105-164.4(a)(1b)
+def r_6b866ccd (g : CanonGlobal) : List Charge :=
+  match input g "ncBoatSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"North Carolina boat state sales tax" (pos (intField o "boatPrice")) id (fun x => min (bpOf x 300) 1500)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4(a)(1b); {g.year}")]
+
+-- snippet 724e63ee
+-- USC-NC-724e63ee | N.C. Gen. Stat. § 105-130.4(i)
+def r_724e63ee (g : CanonGlobal) : List Charge :=
+  match input g "ncSingleSalesApportionedCit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let inc := pos (intField o "everywhereNetIncome")
+    let ncR := pos (intField o "ncReceipts")
+    let totR := pos (intField o "totalReceipts")
+    let appInc := if totR > 0 then inc * ncR / totR else inc
+    let rate := if g.year == 2025 then 225 else 200
+    [charge .cit s!"North Carolina apportioned corporate income tax" appInc id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-130.4(i); {g.year}")]
+
+-- snippet 7b950f98
+-- USC-NC-7b950f98 | N.C. Gen. Stat. § 105-187.5
+def r_7b950f98 (g : CanonGlobal) : List Charge :=
+  match input g "ncAlternateVehicleLeaseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let shortTerm := pos (intField o "shortTermVehicleRental")
+    let sub := pos (intField o "vehicleSubscription")
+    [charge .excise s!"North Carolina alternate vehicle lease gross receipts tax" (shortTerm + sub) id (fun _ => bpOf shortTerm 800 + bpOf sub 500)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-187.5; {g.year}")]
+
+-- snippet 87ef64a4
+-- USC-NC-87ef64a4 | Wake County FY27 Solid Waste Ordinance
+def r_87ef64a4 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeSolidWasteFee" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .other s!"North Carolina Wake County residential waste reduction fee" (pos (intField o "residentialHouseholds")) id (fun x => x * 20)
+       (level := .local) (statute := s!"Wake County FY27 Solid Waste Ordinance; {g.year}")]
+
+-- snippet 8faa8729
+-- USC-NC-8faa8729 | Wake County FY26 & FY27 Adopted Budget Ordinance
+def r_8faa8729 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakeCountyPropertyTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if g.year == 2025 then 5171 else 5371
+    [charge .propertyRecurrent s!"North Carolina Wake County general fund property tax" (pos (intField o "assessedValue")) id (fun x => x * rate / 1000000)
+       (level := .local) (statute := s!"Wake County FY26 & FY27 Adopted Budget Ordinance; {g.year}")]
+
+-- snippet 91e0483a
+-- USC-NC-91e0483a | N.C. Gen. Stat. § 105-164.8(b)(9)
+def r_91e0483a (g : CanonGlobal) : List Charge :=
+  match input g "ncRemoteSellerSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gross := pos (intField o "remoteGrossSales")
+    let base := if gross > 100000 then gross else 0
+    let rate := 475 + pos (intField o "localRateBp")
+    [charge .salesTax s!"North Carolina remote seller sales tax" base id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.8(b)(9); {g.year}")]
+
+-- snippet a040678f
+-- USC-NC-a040678f | N.C. Gen. Stat. § 105-113.35(a1)
+def r_a040678f (g : CanonGlobal) : List Charge :=
+  match input g "ncVaporExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina vapor product excise tax" (pos (intField o "vaporMilliliters")) id (fun x => x * 5 / 100)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.35(a1); {g.year}")]
+
+-- snippet a74f36ac
+-- USC-MD-a74f36ac | Md. Code, Transp. § 13-809(c)(2), (3)(i)
+def r_a74f36ac (g : CanonGlobal) : List Charge :=
+  match input g "mdVehicleTitlingCredit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let fmv := pos (intField o "vehicleFairMarketValue")
+    let m := intField o "month"
+    let rate := if g.year == 2025 && m > 0 && m < 7 then 600 else 650
+    let gross := bpOf fmv rate
+    let mdSalesPaid := pos (intField o "priorMdSalesTaxPaid")
+    let days := pos (intField o "newResidentDays")
+    let outPaid := if days > 0 && days <= 60 then pos (intField o "outOfStateVehicleTaxPaid") else 0
+    let due := max (gross - mdSalesPaid - outPaid) 0
+    [charge .excise s!"Maryland vehicle titling differential tax" fmv id (fun _ => due)
+       (level := .state) (statute := s!"Md. Code, Transp. § 13-809(c)(2), (3)(i); {g.year}")]
+
+-- snippet a9e30f24
+-- USC-MD-a9e30f24 | Md. Code, Tax-Prop. § 12-103(c), (d)
+def r_a9e30f24 (g : CanonGlobal) : List Charge :=
+  match input g "mdStateRecordationTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let bond := pos (intField o "publicServiceBondDebt")
+    let merger := pos (intField o "foreignMergerPropertyValue")
+    let bondUnits := if bond > 0 then (bond + 499) / 500 else 0
+    let mergerUnits := if merger > 0 then (merger + 499) / 500 else 0
+    let due := (bondUnits * 55 + mergerUnits * 165) / 100
+    [charge .transactions s!"Maryland state-set recordation tax" (bond + merger) id (fun _ => due)
+       (level := .state) (statute := s!"Md. Code, Tax-Prop. § 12-103(c), (d); {g.year}")]
+
+-- snippet cc6583b9
+-- USC-NC-cc6583b9 | N.C. Gen. Stat. § 105-187.16
+def r_cc6583b9 (g : CanonGlobal) : List Charge :=
+  match input g "ncScrapTireDisposalTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if boolField o "beadUnder20" then 200 else 100
+    [charge .excise s!"North Carolina scrap tire disposal tax" (pos (intField o "newTireSales")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-187.16; {g.year}")]
+
+-- snippet cd582158
+-- USC-MD-cd582158 | Md. Code, Tax-Prop. § 13-203(b)(2)
+def r_cd582158 (g : CanonGlobal) : List Charge :=
+  match input g "mdFirstTimeBuyerTransferTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if boolField o "firstTimeMdHomebuyer" && boolField o "principalResidence" then 25 else 50
+    [charge .transactions s!"Maryland first-time homebuyer state transfer tax" (pos (intField o "realPropertyTransferConsideration")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"Md. Code, Tax-Prop. § 13-203(b)(2); {g.year}")]
+
+-- snippet cdb561c8
+-- USC-MD-cdb561c8 | Md. Code, Tax-Prop. § 13-203(a)(1), (a-1)
+def r_cdb561c8 (g : CanonGlobal) : List Charge :=
+  match input g "mdStateTransferTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .transactions s!"Maryland state real property transfer tax" (pos (intField o "realPropertyTransferConsideration")) id (fun x => bpOf x 50)
+       (level := .state) (statute := s!"Md. Code, Tax-Prop. § 13-203(a)(1), (a-1); {g.year}")]
+
+-- snippet cecbda76
+-- USC-NC-cecbda76 | N.C. Gen. Stat. § 105-113.80(c)
+def r_cecbda76 (g : CanonGlobal) : List Charge :=
+  match input g "ncSpirituousLiquorExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina spirituous liquor excise tax" (pos (intField o "abcLiquorSales")) id (fun x => bpOf x 3000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.80(c); {g.year}")]
+
+-- snippet d96b182c
+-- USC-NC-d96b182c | N.C. Gen. Stat. § 105-130.5(a)(15f)
+def r_d96b182c (g : CanonGlobal) : List Charge :=
+  match input g "ncBonusDepreciationCit" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let fedInc := pos (intField o "federalTaxableIncome")
+    let bonus := pos (intField o "federalBonusDepreciation")
+    let priorPool := pos (intField o "priorBonusAddbackPool")
+    let modInc := max (fedInc + bpOf bonus 8500 - priorPool / 5) 0
+    let rate := if g.year == 2025 then 225 else 200
+    [charge .cit s!"North Carolina corporate bonus depreciation addback tax" modInc id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-130.5(a)(15f); {g.year}")]
+
+-- snippet d9c800a3
+-- USC-NC-d9c800a3 | N.C. Gen. Stat. § 105-120.2(b)
+def r_d9c800a3 (g : CanonGlobal) : List Charge :=
+  match input g "ncHoldingCompanyFranchiseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let nw := pos (intField o "ncNetWorth")
+    [charge .other s!"North Carolina holding company franchise tax" nw id (fun x => min (max (bpOf x 15) 200) 150000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-120.2(b); {g.year}")]
+
+-- snippet db0fb820
+-- USC-NC-db0fb820 | N.C. Gen. Stat. § 105-130.3
+def r_db0fb820 (g : CanonGlobal) : List Charge :=
+  match input g "ncCorporateIncomeTax2025" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := if g.year == 2025 then 225 else 200
+    [charge .cit s!"North Carolina corporate income tax" (pos (intField o "ncNetIncome")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-130.3; {g.year}")]
+
+-- snippet df5b8782
+-- USC-NC-df5b8782 | N.C. Gen. Stat. § 105-164.4(a)(3)
+def r_df5b8782 (g : CanonGlobal) : List Charge :=
+  match input g "ncAccommodationsSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"North Carolina accommodations state sales tax" (pos (intField o "lodgingCharges")) id (fun x => bpOf x 475)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4(a)(3); {g.year}")]
+
+-- snippet e178fbc7
+-- USC-MD-e178fbc7 | Md. Code, Transp. §§ 13-916(b), 13-917; 2025 Md. Laws Ch. 604, §§ 2, 33
+def r_e178fbc7 (g : CanonGlobal) : List Charge :=
+  match input g "mdClassETruckRegistration" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let gvw := pos (intField o "grossVehicleWeightLbs")
+    let sw := pos (intField o "shippingWeightLbs")
+    let m := intField o "month"
+    let preJuly2025 := g.year == 2025 && m > 0 && m < 7
+    let cents :=
+      if gvw <= 7000 then
+        let w := if sw > 0 then sw else gvw
+        if w <= 3500 then 9375 else if w <= 3700 then 9875 else 13875
+      else
+        let units := (max gvw 10000 + 999) / 1000
+        let rateCents :=
+          if gvw <= 18000 then 900
+          else if gvw <= 26000 then 1175
+          else if gvw <= 40000 then 1275
+          else if gvw <= 60000 then 1475
+          else 1600
+        let surcharge := if preJuly2025 then 4500 else 7500
+        units * rateCents + surcharge
+    [charge .other s!"Maryland Class E truck registration fee" gvw id (fun _ => cents / 100)
+       (level := .state) (statute := s!"Md. Code, Transp. §§ 13-916(b), 13-917; {g.year}")]
+
+-- snippet e5459788
+-- USC-NC-e5459788 | N.C. Gen. Stat. § 105-187.3(a)
+def r_e5459788 (g : CanonGlobal) : List Charge :=
+  match input g "ncHighwayUseTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let netVal := max (pos (intField o "vehiclePurchasePrice") - pos (intField o "tradeInValue")) 0
+    [charge .excise s!"North Carolina highway use tax" netVal id (fun x => bpOf x 300)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-187.3(a); {g.year}")]
+
+-- snippet ec8eae3a
+-- USC-NC-ec8eae3a | N.C. Gen. Stat. § 105-187.6(a)
+def r_ec8eae3a (g : CanonGlobal) : List Charge :=
+  match input g "ncHighwayUseExemptTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let exempt := boolField o "familyGiftOrInheritance"
+    let base := if exempt then 0 else pos (intField o "vehicleValue")
+    [charge .excise s!"North Carolina highway use tax on title transfer" base id (fun x => bpOf x 300)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-187.6(a); {g.year}")]
+
+-- snippet f2dd7c56
+-- USC-NC-f2dd7c56 | N.C. Gen. Stat. § 105-507.2
+def r_f2dd7c56 (g : CanonGlobal) : List Charge :=
+  match input g "ncArt43TransitSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"North Carolina Article 43 public transit sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+       (level := .local) (statute := s!"N.C. Gen. Stat. § 105-507.2; {g.year}")]
+
+-- snippet f30fd823
+-- USC-NC-f30fd823 | N.C. Gen. Stat. §§ 105-467, 105-483, 105-498
+def r_f30fd823 (g : CanonGlobal) : List Charge :=
+  match input g "ncCountyBaseSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"North Carolina Articles 39, 40, and 42 county sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 200)
+       (level := .local) (statute := s!"N.C. Gen. Stat. §§ 105-467, 105-483, 105-498; {g.year}")]
+
+-- snippet fa0012b5
+-- USC-NC-fa0012b5 | S.L. 1991-594; Wake County Major Facilities Ordinance
+def r_fa0012b5 (g : CanonGlobal) : List Charge :=
+  match input g "ncWakePreparedFoodTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .salesTax s!"North Carolina Wake County prepared food and beverage tax" (pos (intField o "preparedFoodSales")) id (fun x => bpOf x 100)
+       (level := .local) (statute := s!"S.L. 1991-594; Wake County Major Facilities Ordinance; {g.year}")]
+
+-- snippet fc5b2631
+-- USC-OR-fc5b2631 | ORS 317A.100-.161; ORS 317A.125
+def r_fc5b2631 (g : CanonGlobal) : List Charge :=
+  match input g "orCorporateActivityTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let commAct := pos (intField o "commercialActivity")
+    let sub := min (bpOf (pos (intField o "eligibleCostOrLabor")) 3500) (bpOf commAct 9500)
+    let taxableAct := max (commAct - sub) 0
+    let due := if taxableAct <= 1000000 then 0 else 250 + bpOf (taxableAct - 1000000) 57
+    [charge .other s!"Oregon corporate activity tax" taxableAct id (fun _ => due)
+       (level := .state) (statute := s!"ORS 317A.100-.161; ORS 317A.125; {g.year}")]
+
+-- snippet fcf17d16
+-- USC-NC-fcf17d16 | N.C. Gen. Stat. § 105-164.4G
+def r_fcf17d16 (g : CanonGlobal) : List Charge :=
+  match input g "ncAdmissionSalesTax" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let rate := 475 + pos (intField o "localRateBp")
+    [charge .salesTax s!"North Carolina admission charges sales tax" (pos (intField o "admissionCharges")) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-164.4G; {g.year}")]
+
+-- snippet ffa2cdbf
+-- USC-NC-ffa2cdbf | N.C. Gen. Stat. § 105-113.35(a)
+def r_ffa2cdbf (g : CanonGlobal) : List Charge :=
+  match input g "ncOtherTobaccoExcise" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    [charge .excise s!"North Carolina other tobacco products excise tax" (pos (intField o "tobaccoWholesaleCost")) id (fun x => bpOf x 1280)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-113.35(a); {g.year}")]
+
 def family : Family :=
   { name := "1200 usb6g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_00bd70cc g ++ r_054a6cc1 g ++ r_1467edce g ++ r_25af3e8d g ++ r_29d7f44b g ++ r_2ff19b09 g ++ r_34583a56 g ++ r_3669851a g ++ r_451fbbb5 g ++ r_4d9f675f g ++ r_7e2bbc98 g ++ r_8659776e g ++ r_8fb2eab5 g ++ r_a258ae01 g ++ r_bb563f08 g ++ r_bbb2c2c6 g ++ r_bc6dac28 g ++ r_dc0f6b27 g ++ r_02db6ebd g ++ r_03ef1bc4 g ++ r_3bc4d835 g ++ r_4ecc87ae g ++ r_5066e8cb g ++ r_54af37ab g ++ r_5704a9e9 g ++ r_5e629826 g ++ r_62088218 g ++ r_6a009be8 g ++ r_6ba19a1f g ++ r_6e653602 g ++ r_6e909639 g ++ r_73263a70 g ++ r_73558879 g ++ r_78c24c5b g ++ r_7c0da77e g ++ r_8a77c9ec g ++ r_997fc55a g ++ r_9f5fb938 g ++ r_b7304159 g ++ r_c23961c9 g ++ r_c8c3fdd0 g ++ r_d56584bf g ++ r_d7196044 g ++ r_e8cd4782 g ++ r_f28e69c3 g ++ r_feaf72fe g }
+    run := fun _ g _ => r_00bd70cc g ++ r_02db6ebd g ++ r_03ef1bc4 g ++ r_054a6cc1 g ++ r_1467edce g ++ r_25af3e8d g ++ r_29d7f44b g ++ r_2ff19b09 g ++ r_34583a56 g ++ r_3669851a g ++ r_3bc4d835 g ++ r_451fbbb5 g ++ r_4d9f675f g ++ r_4ecc87ae g ++ r_5066e8cb g ++ r_54af37ab g ++ r_5704a9e9 g ++ r_5e629826 g ++ r_62088218 g ++ r_6a009be8 g ++ r_6ba19a1f g ++ r_6e653602 g ++ r_6e909639 g ++ r_73263a70 g ++ r_73558879 g ++ r_78c24c5b g ++ r_7c0da77e g ++ r_7e2bbc98 g ++ r_8659776e g ++ r_8a77c9ec g ++ r_8fb2eab5 g ++ r_997fc55a g ++ r_9f5fb938 g ++ r_a258ae01 g ++ r_b7304159 g ++ r_bb563f08 g ++ r_bbb2c2c6 g ++ r_bc6dac28 g ++ r_c23961c9 g ++ r_c8c3fdd0 g ++ r_d56584bf g ++ r_d7196044 g ++ r_dc0f6b27 g ++ r_e8cd4782 g ++ r_f28e69c3 g ++ r_feaf72fe g ++ r_131cac3d g ++ r_27dd58c1 g ++ r_2ff1d832 g ++ r_32ea6132 g ++ r_33271acc g ++ r_35c5907d g ++ r_37c2fbb8 g ++ r_383fb186 g ++ r_3b4d7359 g ++ r_3d78f0e5 g ++ r_3f0ce858 g ++ r_402e0f19 g ++ r_4b3ac7b2 g ++ r_4e4d0ef9 g ++ r_597dac17 g ++ r_59e89c83 g ++ r_5ac4a093 g ++ r_5b452f29 g ++ r_5f5e7305 g ++ r_64a5e44e g ++ r_699859a6 g ++ r_6b866ccd g ++ r_724e63ee g ++ r_7b950f98 g ++ r_87ef64a4 g ++ r_8faa8729 g ++ r_91e0483a g ++ r_a040678f g ++ r_a74f36ac g ++ r_a9e30f24 g ++ r_cc6583b9 g ++ r_cd582158 g ++ r_cdb561c8 g ++ r_cecbda76 g ++ r_d96b182c g ++ r_d9c800a3 g ++ r_db0fb820 g ++ r_df5b8782 g ++ r_e178fbc7 g ++ r_e5459788 g ++ r_ec8eae3a g ++ r_f2dd7c56 g ++ r_f30fd823 g ++ r_fa0012b5 g ++ r_fc5b2631 g ++ r_fcf17d16 g ++ r_ffa2cdbf g }
 
 def families : List Family := [family]
 
