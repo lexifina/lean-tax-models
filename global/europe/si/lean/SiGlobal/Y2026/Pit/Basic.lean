@@ -62,6 +62,16 @@ structure Person where
   seShare : Int := -1
   /-- Prior assessed pre-contribution profit, cents; absent uses stationary current-profit illustration. -/
   sePrior : Option Int := none
+  /-- gfr1c (2026-11-30): declared non-resident (`resident` or `taxResident` false). ZDoh-2 (PIS RS consolidated text,
+  in force 2025-06-05) čl. 133: "Seštevek davčnih osnov od obresti, ki jih doseže rezident: 1. na denarne depozite pri
+  bankah ... se zmanjša za 1.000 eurov": no reduction for a non-resident. -/
+  nonResident : Bool := false
+  /-- gfr1c: non-resident who is not a resident of another EU/EEA state. čl. 111 (1): "Vsakemu rezidentu se prizna
+  zmanjšanje letne davčne osnove"; čl. 116: a resident of another EU/EEA state may claim the allowances of čl. 111-114
+  and 117 when at least 90 % of his taxable income is earned in Slovenia (all income the line reads is Slovenian, so
+  taken as met); FURS guidance on employment income: the main employer deducts the general allowance "od dohodkov
+  rezidentov" only. So no general, age or young-worker allowance for this person. -/
+  noAllowances : Bool := false
   deriving Repr, Inhabited
 
 /-- ZDoh-2 čl. 59 (ZDoh-2AB): flat-rate expenses. -/
@@ -269,7 +279,8 @@ def youngAllowance (p : Person) : Int :=
     let months := if 0 ≤ p.youngMonths ∧ p.youngMonths ≤ 12 then p.youngMonths else 12
     divR .halfUp ((yp p.year).young * months) 12
   else 0
-def ownAllowances (p : Person) : Int := generalAllowance p + ageAllowance p + youngAllowance p
+def ownAllowances (p : Person) : Int :=
+  if p.noAllowances then 0 else generalAllowance p + ageAllowance p + youngAllowance p
 
 /-- Base before dependants' allowances. -/
 def base0 (p : Person) : Int := annualBase p - ownAllowances p
@@ -299,7 +310,7 @@ def personTax (p : Person) (d : Int) : Int := taxBefore p d - pensionCredit p d
 
 /-- Final taxes on capital income and rent (čl. 132, 133, 135.č) and on flat-rate s.p. income (čl. 135.a). -/
 def capitalTax (p : Person) (holding : Int) : Int :=
-  pct (pos (p.interest - interestExempt)) capitalRate + pct (pos p.dividends) capitalRate
+  pct (pos (p.interest - (if p.nonResident then 0 else interestExempt))) capitalRate + pct (pos p.dividends) capitalRate
     + pct (pos p.gains) (gainsRate holding) + pct (pos p.rent - pct (pos p.rent) rentCostPct) (rentRateY p.year)
 
 def normTax (p : Person) : Int :=
@@ -366,6 +377,15 @@ def eurC (x : Int) : Int := x * CENT
 def jInt (j : Json) (k : String) (d : Int := 0) : Int := intField j k d
 def jBool (j : Json) (k : String) (d : Bool) : Bool := boolField j k d
 
+/-- gfr1c: an adult declared non-resident (`resident` or `taxResident` false), and one whose `residenceCountry` is
+another EU/EEA state (čl. 116). -/
+def nonResidentSi (r : Json) : Bool :=
+  (r.getObjValAs? Bool "resident").toOption == some false || (r.getObjValAs? Bool "taxResident").toOption == some false
+def eeaResidentSi (r : Json) : Bool :=
+  ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "FI", "FR", "DE", "GR", "EL", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL",
+    "PL", "PT", "RO", "SK", "ES", "SE", "IS", "LI", "NO"].contains
+    (((r.getObjValAs? String "residenceCountry").toOption.getD "").toUpper)
+
 def persons (c : Canon) : List Person :=
   let raws := (arrField c.raw "adults").toList
   let n := c.adults.length
@@ -387,7 +407,9 @@ def persons (c : Canon) : List Person :=
         | .ok _ => some (eurC (jInt r "siPriorContributionProfit"))
         | .error _ => none),
       interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i,
-      gains := share (eurC c.capitalGains) i, rent := share (eurC c.rentalIncome) i, year := c.year }
+      gains := share (eurC c.capitalGains) i, rent := share (eurC c.rentalIncome) i, year := c.year,
+      nonResident := nonResidentSi r,
+      noAllowances := nonResidentSi r && !eeaResidentSi r }
 
 def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiting" == some true)
 
