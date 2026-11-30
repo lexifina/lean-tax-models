@@ -44,12 +44,24 @@ def getArr (j : Json) (k : String) : Array Json :=
   | .ok v => match v.getArr? with | .ok a => a | .error _ => #[]
   | .error _ => #[]
 
+/-- `adults[].resident = false`: not UK resident for the tax year; absent = resident. -/
+def nonResidentOf (a : Json) : Bool := (a.getObjValAs? Bool "resident").toOption == some false
+
+/-- ITA 2007 s. 56(3)(za): "a national of the United Kingdom or a national of an EEA state" (input `national`, or
+`nationality` as ISO 3166 alpha-2: the United Kingdom, the 27 EU states, Iceland, Liechtenstein, Norway). -/
+def s56Of (a : Json) : Bool :=
+  (a.getObjValAs? Bool "national").toOption == some true ||
+  ["GB", "UK", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "EL", "HU", "IE",
+   "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains
+    ((a.getObjValAs? String "nationality").toOption.getD "").toUpper
+
 def parseHousehold (j : Json) : Household :=
   { id := getS j "id"
     year := (getI j "year" 2025).toNat
     adults := (getArr j "adults").toList.map fun a =>
       { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
-        pension := getI a "pension", blind := getB a "blind" }
+        pension := getI a "pension", blind := getB a "blind",
+        nonResident := nonResidentOf a, s56Condition := s56Of a }
     married := getB j "married"
     children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat
     interest := getI j "interest", dividends := getI j "dividends", capitalGains := getI j "capitalGains",
