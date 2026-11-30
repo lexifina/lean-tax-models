@@ -72,6 +72,21 @@ def employerPlanWithoutCompensation (a : Adult) : Bool :=
   -- IRS Rev.Proc.2021-30 section6.06(2): a certified employer allocation corrected in trust is not paid cash.
   !Compare.Extra.employerPlanCorrectionInTrust a.x && !a.x.employerPlanVestedNonexempt && a.x.employerPlanContributions > 0 && cash ≤ 0 && se ≤ 0
 
+-- IRC 415(c)(1)(A)-(B),(3)(A), 402(b)(1), 83(a); 26 CFR 1.415(c)-2(b),(c)(1):
+-- Held law: (sha256=2e6417b4aa6fe0cf7df984d680939f2920c7fc18869045a0df323192043619b1):
+--   26 U.S.C. § 415(c)(1): annual additions may not exceed the lesser of the indexed dollar limit
+--   (2025: $70,000 per IRS Notice 2024-80, sha256=cbf7843c9c25317455e0373ad70381a13b80ab3dd2ff777f05d1d84ed22e59ad;
+--    2026: $72,000 per IRS Notice 2025-67, sha256=1eea8f141b0cddd182f9f09b3bc8ffad683d27ceb806dfc6da126811dc0a1f8d)
+--   or "100 percent of the participant's compensation".
+-- Conditions: (1) annual additions exceed lesser of indexed dollar cap or 100% of § 415(c)(3) compensation [modelled];
+-- (2) nonexempt trust & substantially vested interest under § 402(b)(1)/§ 83(a) [input flag employerPlanVestedNonexempt];
+-- (3) EPCRS in-trust correction [input flag employerPlanExcessCorrectedInTrust];
+-- (4) zero-compensation case already reported by employerPlanWithoutCompensation [excluded to avoid duplicate notice].
+def employerPlanExceeds415 (a : Adult) : Bool :=
+  !Compare.Extra.employerPlanCorrectionInTrust a.x && !a.x.employerPlanVestedNonexempt
+    && !employerPlanWithoutCompensation a
+    && Compare.Extra.employerPlanExcess415 xP a.wages a.selfEmployment a.x > 0
+
 def boxWages (a : Adult) (law : Nat := 0) : Int :=
   a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.excludedDeferrals xP a.age a.x
     - Compare.Extra.hsaExcludedSalary xP a.age a.x + Compare.Extra.pos a.x.ministerHousingAllowance
@@ -482,6 +497,8 @@ def out (c : Canon) : Out :=
             ["Social Security benefits (pensions read as fully taxable private pensions)"] else [])
       ++ (if c.adults.any employerPlanWithoutCompensation then
             ["IRC 415(c)(1)(B),(3): employer plan funding with no current compensation exceeds the ordinary compensation limit. Plan qualification and tax on this allocation are incomplete: funding does not itself establish cash remuneration, an actual distribution, or taxable vested rights in a nonexempt trust under IRC402(a),(b)(1),83(a); no allocation amount is added to wages from the compensation-limit finding alone. Plan exception, correction, trust status and vested rights need further facts. Pension distributions and portfolio gains are not current employer compensation."] else [])
+      ++ (if c.adults.any employerPlanExceeds415 then
+            ["IRC 415(c)(1)-(3), 402(b)(1), 83(a): employer plan contributions exceed the annual-additions limit ($72,000 in 2026 or 100% of section 415(c)(3) compensation). Tax treatment of the excess is incomplete without trust and vesting status: supply employerPlanVestedNonexempt (for vested rights in a nonexempt trust) or employerPlanExcessCorrectedInTrust (for timely EPCRS in-trust correction)."] else [])
       -- IRC 107(2), 1402(a)(8): minister housing alone does not establish clergy eligibility.
       ++ (if c.adults.any (fun p => !p.x.ministerStatusKnown &&
             (p.x.ministerHousingAllowance > 0 || p.x.ministerParsonageValue > 0)) then
