@@ -44,6 +44,74 @@ def pCT : StateParams :=
     cites := "Conn. Gen. Stat. §§ 12-700(a)(9), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e",
     notModelled := ["Table A HOH ($19,000 phasing out $1,000/$1,000 over $38,000) and MFS ($12,000 phasing out $1,000/$1,000 over $24,000) personal exemptions (Conn. Gen. Stat. § 12-702; 2026 Form CT-1040ES Table A)", "Table C 2% phase-out add-back ($25-$250 Single >$56,500; $50-$500 MFJ >$100,500; $40-$400 HOH >$78,500; $25-$250 MFS >$50,250) (Conn. Gen. Stat. § 12-700(a)(9)(B); 2026 Form CT-1040ES Table C)", "Table D tax recapture (>$105,000 Single/MFS up to $3,150; >$210,000 MFJ up to $6,300; >$168,000 HOH up to $5,040) (Conn. Gen. Stat. § 12-700(a)(9)(C); 2026 Form CT-1040ES Table D)", "Table E personal tax credits (75% down to 1% of initial tax by AGI; phased out above $64,500 Single / $100,500 MFJ / $78,500 HOH / $52,500 MFS) (Conn. Gen. Stat. § 12-703; 2026 Form CT-1040ES Table E)", "Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x))", "Pension, annuity, and IRA 100% subtraction for AGI < $75,000 Single/HOH/MFS or < $100,000 MFJ, phasing out to $100,000/$150,000 (Conn. Gen. Stat. § 12-701(a)(20)(B)(xx) & (xxv); 2026 Form CT-1040ES)", "CT EITC additional $250 credit for taxpayers with at least one qualifying child (Conn. Gen. Stat. § 12-704e; Form CT-1040 Instructions)", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)"] }
 
+def pHI : StateParams :=
+  { state := "HI",
+    stateName := "Hawaii",
+    start := "federal_agi",
+    addMuni := true,
+    brSingle := [(9600, 140), (14400, 320), (19200, 550), (24000, 640), (36000, 680), (48000, 720), (125000, 760), (175000, 790), (225000, 825), (275000, 900), (325000, 1000), (1000000000000, 1100)],
+    brMfj := [(19200, 140), (28800, 320), (38400, 550), (48000, 640), (72000, 680), (96000, 720), (250000, 760), (350000, 790), (450000, 825), (550000, 900), (650000, 1000), (1000000000000, 1100)],
+    brHoh := [(14400, 140), (21600, 320), (28800, 550), (36000, 640), (54000, 680), (72000, 720), (187500, 760), (262500, 790), (337500, 825), (412500, 900), (487500, 1000), (1000000000000, 1100)],
+    brMfs := [(9600, 140), (14400, 320), (19200, 550), (24000, 640), (36000, 680), (48000, 720), (125000, 760), (175000, 790), (225000, 825), (275000, 900), (325000, 1000), (1000000000000, 1100)],
+    stdRule := "amounts",
+    stdSingle := 8000,
+    stdMfj := 16000,
+    stdHoh := 12000,
+    stdMfs := 8000,
+    itemizedAllowed := true,
+    itemizedFederal := false,
+    exTaxpayer := 1144,
+    exSpouse := 1144,
+    exDependent := 1144,
+    exAge65 := 1144,
+    exBlind := 0,
+    exCredit := false,
+    ssRule := "full",
+    penHas := true,
+    penCapped := true,
+    penMax := 999999999,
+    penAgeMin := 0,
+    penPerPerson := false,
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "Hawaii refundable earned income tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 4000 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "",
+    notModelled := ["HRS §235-51(f) alternative 7.25% maximum tax rate on net capital gain (engine does not support a separate preferential capital gains rate schedule).", "HRS §235-55.85 Refundable Food/Excise Tax Credit (per-exemption AGI-tiered refundable credit: $220 down to $70 per qualified exemption below $40k single / $60k MFJ/HOH/MFS; engine lacks per-exemption tiered credit).", "HRS §235-54(c) $7,000 flat exemption in lieu of regular personal exemptions for blind, deaf, or totally disabled individuals.", "HAR §18-235-7-03 / HRS §235-2.4(d) distinction between exempt public and employer-funded defined-benefit pensions (HRS §235-7(a)(2)-(3)) versus taxable contributory private retirement plans (401(k)/IRA employee-funded distributions); household schema has a single pension field.", "HRS §235-2.4(c) overall limitation on itemized deductions (2009 federal Pease thresholds) and HRS §235-2.4(a)(3) dependent standard deduction limit.", "HRS §235-55.6 Child and Dependent Care Expenses Credit, HRS §235-55.7 Low-Income Household Renters Credit, and HRS §235-55 credit for taxes paid to other states."] }
+
+def pIA : StateParams :=
+  { state := "IA",
+    stateName := "Iowa",
+    start := "federal_taxable_income",
+    addMuni := true,
+    flat := true,
+    flatBp := 380,
+    stdRule := "none",
+    itemizedAllowed := false,
+    itemizedFederal := false,
+    exTaxpayer := 40,
+    exSpouse := 40,
+    exDependent := 40,
+    exAge65 := 20,
+    exBlind := 20,
+    exCredit := true,
+    ssRule := "full",
+    penHas := true,
+    penCapped := false,
+    penMax := 0,
+    penAgeMin := 55,
+    penPerPerson := true,
+    cgPct := 0,
+    usOblig := true,
+    credits := [{ name := "Iowa Earned Income Tax Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1500 }],
+    addTables := [],
+    pctTaxTable := [],
+    marriage := "joint",
+    cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance",
+    notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Child and Dependent Care Credit sliding scale (Iowa Code 422.12C(1)): refundable 75%/65%/55%/50%/40%/30% of federal CDCC for net income < $90,000, or Early Childhood Development Credit (Iowa Code 422.12C(2))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))"] }
+
 def pKY : StateParams :=
   { state := "KY",
     stateName := "Kentucky",
@@ -293,7 +361,7 @@ def pWV : StateParams :=
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within"] }
 
 def enabled26 : List (String × StateParams) :=
-  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV)]
+  [("KY", pKY), ("KY", pKY), ("KY", pKY), ("MN", pMN), ("WV", pWV), ("HI", pHI)]
 
 def lookup26 (st : String) : Option StateParams := (enabled26.find? (fun e => e.1 == st)).map (fun e => e.2)
 
