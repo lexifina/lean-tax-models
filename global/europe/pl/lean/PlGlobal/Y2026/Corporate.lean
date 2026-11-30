@@ -12,8 +12,8 @@ Source: ustawa o CIT, t.j. **Dz.U. 2026 poz. 554** (obwieszczenie of 27.3.2026) 
   that rate "wynosi: 1) 30 % w roku podatkowym rozpoczynającym się w: a) 2026 r.";
 * **art. 19 ust. 1 pkt 4**: 21 % for "bankiem spółdzielczym" and "spółdzielczą kasą oszczędnościowo-kredytową";
   **art. 38ab ust. 1 pkt 1 lit. a**: "27 % w roku podatkowym rozpoczynającym się w: a) 2026 r.";
-* art. 19 ust. 1 pkt 5 (11 % for banks within the 2 000 000 euro small-taxpayer limit) and pkt 2 (9 %) are not
-  modelled (as in 2025).
+* art. 19 ust. 1 pkt 5 (11 % for banks within the 2 000 000 euro small-taxpayer limit) is not modelled; pkt 2 (9 %)
+  is, from 30 Nov 2026 (G-gfmt-PL, `citSectorFor` below).
 The company's sector is the canonical `company.sector` (kernel 2.5.0): `"bank"`, and `"cooperativeBank"` /
 `"creditUnion"` (SKOK) as the statute's own categories; a company without a sector is under the general rule (declared).
 -/
@@ -37,9 +37,21 @@ def citSector : SectorCorp :=
 def wht : Wht := { PlGlobal.Corporate.wht with rules := PlGlobal.Corporate.wht.rules.map fun r =>
   { r with statute := r.statute ++ " (t.j. Dz.U. 2026 poz. 554)" } }
 
-def families : List Family := [citSector.family "Podatek dochodowy od osób prawnych" wht]
+/-- G-gfmt-PL (30 Nov 2026): art. 19 ust. 1 pkt 2 (9 %) with ust. 1d and art. 4a pkt 10, words unchanged in t.j. Dz.U.
+2026 poz. 554 (pkt 2: "z wyjątkiem podatników określonych w pkt 5", the banks): the general rule of this company is
+`PlGlobal.Corporate.citFor` (limits for 2026: 8 431 000 zł revenue, 8 517 000 zł previous-year sales, NBP rates of
+2 Jan 2026 and 1 Oct 2025). Banks keep their sector rates. -/
+def citSectorFor (g : CanonGlobal) : SectorCorp :=
+  { citSector with general := { regime := PlGlobal.Corporate.citFor g },
+    statute := if PlGlobal.Corporate.rate9 g then
+        "ustawa o CIT art. 19 ust. 1 pkt 2 lit. a, ust. 1d, art. 4a pkt 10 (9 %: revenue within 2 000 000 euro, small taxpayer); t.j. Dz.U. 2026 poz. 554"
+      else citSector.statute }
 
-def notes (g : CanonGlobal) : List String := citSector.notes "Podatek dochodowy od osób prawnych" g
+def families : List Family :=
+  let f0 := citSector.family "Podatek dochodowy od osób prawnych" wht
+  [{ f0 with run := fun args g prev => ((citSectorFor g).family "Podatek dochodowy od osób prawnych" wht).run args g prev }]
+
+def notes (g : CanonGlobal) : List String := (citSectorFor g).notes "Podatek dochodowy od osób prawnych" g
 
 #guard bank.regime.citTax { profit := 1000000, turnover := 100000000 } == 300000
 #guard coop.regime.citTax { profit := 1000000, turnover := 100000000 } == 270000
