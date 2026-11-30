@@ -103,6 +103,9 @@ structure StateParams where
   -- row whose bound exceeds state AGI applies, none = 0; when set it replaces the amounts and the phase-out
   stdTable : List (Int × Int × Int × Int × Int) := []
   cgPct : Int := 0
+  -- share (basis points) of dividends taken off state income; the household dividend amount is read as
+  -- qualified dividends (e.g. N.D.C.C. 57-38-30.3(2)(d)(2), forty percent)
+  divPct : Int := 0
   usOblig : Bool := true
   credits : List Credit26 := []
   -- amounts added to the tax before credits, each a step table by state AGI:
@@ -201,7 +204,8 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     else if idx.any eligible then capOf (isum (idx.map pensionOf)) else 0
   let gain := pos (g.household.capitalGains + ra.capitalGains)
   let cgEx := divR .halfUp (gain * p.cgPct) BP
-  let stAgi := start0 + addMuni - ssEx - penEx - cgEx - usEx
+  let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
+  let stAgi := start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
