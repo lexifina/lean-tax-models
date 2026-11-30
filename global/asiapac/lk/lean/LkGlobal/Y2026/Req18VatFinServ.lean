@@ -28,17 +28,20 @@ import LkGlobal.Consumption
   of 2017 s. 5 (2) excluding s. 5 (3) (b)), computed for periods from 1 January 2011 based on net profit/loss
   **after deduction of the tax payable under Chapter IIIA**:
   for pre-tax value addition `V`, `T = r * (V - T) = floor(V * r / (1 + r))`.
-  The same tax-inclusive fraction applies to consumer `Spend.amount` (`good = "financial"`).
+  The tax is charged on the specified institution's value addition, not on the price of a service: household spending
+  on `"financial"` services carries no separate charge (noted in `unsupported`; opusA review, 30 Nov 2026).
 * **s. 25C (3) (g)-(h)** (as amended by Act No. 14 of 2026 s. 7 (2)):
   - 2026-01-01 to 2026-06-30: **18%** (`1800` bp).
   - On or after 2026-07-01: **20.5%** (`2050` bp).
+  An annual company line without a `date` takes half the year's value addition at each rate (taxable periods are
+  calendar months, s. 25C (6)); with a `date`, the whole value addition takes that date's rate.
 * **s. 25C (5) (a)-(c)**: value addition attributable to non-financial exempt supplies, zero-rated supplies, and
   standard-VAT taxable supplies is treated as zero (modelled via optional `company.vatFsShareBp`).
 * **s. 25C (6)**: no tax if value addition does not exceed Rs 75,000 per calendar month (annualised Rs 900,000;
   Rs 75,000 when `company.vatFsPeriod = "month"`).
 
 ## Optional new input keys (all optional; standard `consumption` and `company` fields work without them)
-* Top-level / consumption-line: `date` (`YYYY-MM-DD`, defaults to `"2026-07-01"`), `vatFsExempt` (Bool),
+* Top-level: `date` (`YYYY-MM-DD`; absent: the annual split above), `vatFsExempt` (Bool),
   `supplierType` (String: exempt entity tags under s. 25A (1) (iv) / proviso).
 * `company`: `sector` / `flags` (`"bank"`, `"financial"`, `"financialServices"`, `"financeCompany"`,
   `"specifiedInstitution"`, or exempt tags `"coOpSociety"`, `"ladyLochore"`, `"centralBank"`, `"depositInsurance"`,
@@ -87,6 +90,15 @@ def taxInclusive (base rateBp : Int) : Int :=
 def taxExclusive (base rateBp : Int) : Int :=
   if base ≤ 0 || rateBp ≤ 0 then 0 else divR .down (base * rateBp) BP
 
+/-- An annual line (no date): half the value addition in January-June at 18 %, half in July-December at 20.5 %. -/
+def annualTax (va : Int) (netOfTax : Bool) : Int :=
+  let h1 := va / 2
+  let h2 := va - h1
+  if netOfTax then taxExclusive h1 1800 + taxExclusive h2 2050 else taxInclusive h1 1800 + taxInclusive h2 2050
+
+def annualCite : String :=
+  "VAT Act No. 14 of 2002 ss. 25A (1), 25C (1) (ii), 25C (3) (g) (18 % to 2026-06-30) and (h) (20.5 % from 2026-07-01, Act No. 14 of 2026 s. 7 (2)), 25C (5) (a); annual line: half the value addition at each rate"
+
 def rateCite (date : String) : String :=
   if date >= "2026-07-01" then
     "VAT Act No. 14 of 2002 ss. 25A (1), 25C (1) (ii), 25C (3) (h) (20.5 % from 2026-07-01, Act No. 14 of 2026 s. 7 (2) (b)), 25C (5) (a)"
@@ -127,6 +139,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   if !isFin then [] else
   let isExempt := boolField co "vatFsExempt" false || secs.any (fun s => exemptSupplierTags.contains s)
   let d := effectiveDate g
+  let dated := strField g.raw "date" != ""
   let rbp := rateBpAt d
   let rawVa :=
     let expl := intField co "vatFsValueAddition" (-1)
@@ -139,20 +152,26 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let netOfTax := boolField co "vatFsNetOfTax" false
   let due :=
     if isExempt || belowReg || va ≤ deMinimis then 0
+    else if !dated then annualTax va netOfTax
     else if netOfTax then taxExclusive va rbp
     else taxInclusive va rbp
   [charge .vat "VAT on financial services (Chapter IIIA, value addition)" va id (fun _ => due)
     (event := "financialServicesValueAddition") (bearer := .entity)
-    (statute := rateCite d ++ "; ss. 25A (2) (d), 25C (6)")]
+    (statute := (if dated then rateCite d else annualCite) ++ "; ss. 25A (2) (d), 25C (6)")]
 
 def family : Family :=
   { name := "5111 VAT on financial services (Chapter IIIA)",
     covers := [.vat],
     run := fun _ g _ =>
       if g.year != 2026 then []
-      else basketCharges g ++ companyCharges g }
+      else companyCharges g }
 
 def families : List Family := [family]
+
+def unsupported (g : CanonGlobal) : List String :=
+  if g.year == 2026 && g.consumption.any (fun s => s.good == .financial && s.amount > 0) then
+    ["5111 VAT on financial services (VAT Act Chapter IIIA): charged on the specified institution's value addition (s. 25C (1)), not on the price; household spending on financial services carries no separate charge"]
+  else []
 
 #guard rateBpAt "2026-03-01" == 1800
 #guard rateBpAt "2026-06-30" == 1800
@@ -161,5 +180,8 @@ def families : List Family := [family]
 #guard taxInclusive 10000000 1800 == 1525423
 #guard taxExclusive 10000000 2050 == 2050000
 #guard taxExclusive 10000000 1800 == 1800000
+-- annual line: 5 000 000 x 18/118 = 762 711; 5 000 000 x 20.5/120.5 = 850 622
+#guard annualTax 10000000 false == 1613333
+#guard annualTax 10000000 true == 1925000
 
 end LkGlobal.Y2026.Req18VatFinServ

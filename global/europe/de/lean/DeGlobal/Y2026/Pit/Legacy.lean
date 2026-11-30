@@ -74,7 +74,10 @@ def parseAdult (j : Json) : Adult :=
           j.getObjValD "pre2013ProgressionRule" != Json.bool true then max 0 p else p,
     disabilityDegree := max (field j "disabilityDegree") (field j "behinderungsgrad"),
     helplessOrBlind := j.getObjValD "helplessOrBlind" == Json.bool true ||
-      j.getObjValD "hilflos" == Json.bool true || j.getObjValD "blind" == Json.bool true }
+      j.getObjValD "hilflos" == Json.bool true || j.getObjValD "blind" == Json.bool true,
+    vorsorgeStatedC := match j.getObjVal? "vorsorgeaufwendungen" with
+      | .ok (.num n) => some (max 0 ((2 * n.mantissa * 100 + (10 : Int) ^ n.exponent) / (2 * (10 : Int) ^ n.exponent)))
+      | _ => none }
 
 def parseHousehold (j : Json) : Household :=
   let arr (k : String) : Array Json := match j.getObjVal? k with

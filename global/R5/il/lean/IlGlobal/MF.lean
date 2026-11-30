@@ -108,9 +108,64 @@ def substantialDividend (g : CanonGlobal) : List Charge :=
       amount id (pct 500) (event := "household dividends")
       (statute := "ITO125B(2)/88; Amendment147s40 and2011tax-burden amendment:30% rather than25%, substantial ownership at receipt or in preceding12months;121B additions computed separately")]
 
+/-- ITO s. 121ב (א1) (Amendment 276, ס"ח 3342 p. 150, from tax year 2025): "נוסף על האמור בסעיף קטן (א),
+יחיד אשר הכנסתו החייבת ממקורות הוניים בשנת המס עלתה על הסכום הקבוע באותו סעיף קטן, יהיה חייב במס נוסף ... בשיעור של 2%";
+"הכנסה חייבת ממקור הוני" = taxable income other than s. 2(1)-(2) and other personal-exertion income. Taxable residential
+rent (s. 2(6); the gross rent on the s. 122 (a) 10 % track, or the taxable part under the exemption law) is such income and
+is taxable income for s. 121ב (א) (3 %) too. The PIT line's s. 121ב reads exertion, interest, dividends and gains only, so the
+surtax the rent adds (threshold 721,560, frozen by s. 120ב (ה)) is booked here, each adult's share stacked on his income. -/
+def rentSurtax (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || m.year != "2026" then [] else
+  let h := g.household
+  let rc := (charges m args g).filter (fun c => c.event == "household rent" && c.oecd == .pit)
+  if rc.isEmpty then [] else
+  let r : Int := if rc.any (fun c => c.tax.endsWith "(10 %)") then pos h.rentalIncome else sumInts (rc.map (·.base))
+  if r ≤ 0 then [] else
+  let n := h.adults.length
+  let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  let ish : List Int := match h.adults with
+    | [a0, a1] =>
+      if pos a0.wages + pos a0.selfEmployment + pos a0.pension >= pos a1.wages + pos a1.selfEmployment + pos a1.pension
+      then [h.interest, 0] else [0, h.interest]
+    | _ => sh h.interest
+  let caps : List Int := ((ish.zip (sh h.dividends)).zip (sh h.capitalGains)).map fun ((i, d), k) => pos i + pos d + pos k
+  let thr : Int := IlTax26.surtaxThreshold
+  let rd := fun (x rate : Int) => divR .halfUp (pos x * rate) BP
+  let add := sumInts ((split g r).map fun (i, ri) =>
+    match h.adults[i]? with
+    | some a =>
+      let e := pos a.wages + pos a.selfEmployment + pos a.pension
+      let k := caps.getD i 0
+      (rd (e + k + ri - thr) IlTax26.surtaxRate - rd (e + k - thr) IlTax26.surtaxRate) +
+      (rd (k + ri - thr) IlTax26.surtaxCapitalRate - rd (k - thr) IlTax26.surtaxCapitalRate)
+    | none => 0)
+  if add == 0 then [] else
+  [flatCharge .pit "Surtax s. 121ב (א), (א1) on residential rent" add (event := "household rent") (base := r)
+    (statute := "ITO s. 121ב (א) 3 % and (א1) 2 % (Amendment 276, ס\"ח 3342 p. 150) above 721,560 (s. 120ב (ה)); rent is income from a capital source")]
+
+/-- National Health Insurance Law s. 14 (ה1) (Economic Policy Law 2004 s. 24(2), ס"ח התשס"ד p. 92): "מבוטח
+שמשתלמת לו פנסיה מוקדמת כהגדרתה בסעיף 345ב לחוק הביטוח הלאומי, חייב לשלם למוסד דמי ביטוח בריאות, בשיעורים המשתלמים
+מהכנסת עובד"; NI Law s. 345ב (א): an early pension is one paid under an enactment or employment agreement to an employee or
+former employee before retirement age after full or partial retirement; (ה): for one who also works, the reduced rate covers
+the pension only up to the band his work income leaves. So health insurance on the pension at the employee rates (3.23 % to
+7,703 a month, 5.17 % above, to the maximum), stacked on the person's wages. Below retirement age = under 62, or a man
+(adult sex "M") under 67. The national-insurance part (s. 345ב (ב): Table 10 column 4 without item 6) is not computed. -/
+def earlyPensionHealth (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || m.year != "2026" then [] else
+  let h := g.household
+  h.adults.zipIdx.filterMap fun (a, i) =>
+    let sex := (h.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
+    let man := i < 2 && (sex == "M" || sex == "m")
+    if a.pension ≤ 0 || a.age < 18 || !(a.age < 62 || (man && a.age < 67)) then none else
+    let w := pos a.wages
+    let he := (IlTax26.employeeContrib (w + a.pension)).2 - (IlTax26.employeeContrib w).2
+    if he ≤ 0 then none else
+    some (flatCharge .sscEmployee "דמי ביטוח בריאות מפנסיה מוקדמת" he (event := s!"adult {i + 1} pension") (level := .social)
+      (base := a.pension) (statute := "National Health Insurance Law s. 14 (ה1); NI Law s. 345ב (א), (ה) (Economic Policy Law 2004 ss. 24(2), 27(5)); employee health rates 2026"))
+
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscSelf],
-     run := fun args g _ => charges m args g ++ coCharges m args g ++ substantialDividend g }
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ substantialDividend g ++ rentSurtax m args g ++ earlyPensionHealth m g }
 
 
 def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }

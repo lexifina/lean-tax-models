@@ -46,7 +46,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Not levied in 2026: not levied in 2026: sri-lanka-law catalogue (625 acts, in force to 2026-10-06; 135 tax acts): the 2025-26 tax acts are IRA (Amendment) No. 2 of 2025 and No. 11 of 2026, VAT (Amendment) No. 4 of 2025 and No. 14 of 2026, SSCL (Amendment) No. 24 of 2025 and No. 1" }],
     notes := ["Sri Lanka 2026: kernel 2.10.0 dated model; family statuses in LkGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g ++ LkGlobal.Consumption.unsupported args g }
+    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g ++ LkGlobal.Consumption.unsupported args g ++ LkGlobal.Y2026.Req18VatFinServ.unsupported g }
 
 def model : GlobalModel :=
   let m := LkGlobal.model.forYear plan

@@ -45,13 +45,30 @@ def inss26 : TaxKernel.Contribution :=
 def inssAnnual26 (annualWage : Int) : Int :=
   perPeriod 12 (fun m => (Rule.mk .halfUp 1).ofTicks (inss26.ticks m)) (annualWage * 100)
 
-/-- One declaration in 2026: (tax, simplified?) in centavos; `ti` taxable income, `prev` INSS, `deps` dependants. -/
-def decl26 (ti prev : Int) (deps : Nat) : Int × Bool :=
+/-- One declaration in 2026: (tax, simplified?) in centavos; `ti` taxable income, `prev` INSS, `deps` dependants.
+`force` (opusB, 30 Nov 2026): the form the taxpayer elects (Lei 9.250/1995 art. 10: the desconto simplificado
+replaces the deductions "à opção do contribuinte"; arts. 4 and 8 for the declaração completa): `some false` = completa,
+`some true` = simplificada, `none` = the lower tax (the model's default, unchanged). -/
+def decl26F (force : Option Bool) (ti prev : Int) (deps : Nat) : Int × Bool :=
   let red := fun (t : Int) => pos (t - reduction26 ti)
   let full := red ((Rule.mk .halfUp 1).ofTicks (annual26 (pos (ti - prev - BrTax.dependent * deps))))
   let simp := red ((Rule.mk .halfUp 1).ofTicks
     (annual26 (pos (ti - min simplifiedCap26 (divR .down (BrTax.simplifiedPct * ti) BP)))))
-  if simp < full then (simp, true) else (full, false)
+  match force with
+  | some true => (simp, true)
+  | some false => (full, false)
+  | none => if simp < full then (simp, true) else (full, false)
+
+def decl26 (ti prev : Int) (deps : Nat) : Int × Bool := decl26F none ti prev deps
+
+/-- The elected form from household key `declaracao` (or `brDeclarationForm`): "completa"/"completo"/"complete" or
+"simplificada"/"simplificado"/"simplified"; anything else: none. -/
+def formOf (c : Canon) : Option Bool :=
+  let v := (match c.raw.getObjVal? "declaracao" with
+    | .ok (.str s) => s
+    | _ => match c.raw.getObjVal? "brDeclarationForm" with | .ok (.str s) => s | _ => "").toLower
+  if ["completa", "completo", "complete"].contains v then some false
+  else if ["simplificada", "simplificado", "simplified"].contains v then some true else none
 
 def unsup26 (c : Canon) : List String :=
   (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
@@ -68,7 +85,7 @@ def out26 (c : Canon) : Out :=
   let prev1 := inssAnnual26 a1.wages
   match c.adult2? with
   | none =>
-    let (t, s) := decl26 (BrTax.taxable a1 c.rentalIncome) prev1 n
+    let (t, s) := decl26F (formOf c) (BrTax.taxable a1 c.rentalIncome) prev1 n
     Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais prev1)
       (detail := [Out.d "taxableIncome" (BrTax.toReais (BrTax.taxable a1 c.rentalIncome)), Out.dStr "form" (if s then "simplificado" else "completo")])
       (unsupported := unsup26 c)
@@ -76,8 +93,8 @@ def out26 (c : Canon) : Out :=
     let prev2 := inssAnnual26 a2.wages
     let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
     let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
-    let optA := (decl26 ti1 prev1 n).1 + (decl26 ti2 prev2 0).1
-    let optB := (decl26 ti1 prev1 0).1 + (decl26 ti2 prev2 n).1
+    let optA := (decl26F (formOf c) ti1 prev1 n).1 + (decl26F (formOf c) ti2 prev2 0).1
+    let optB := (decl26F (formOf c) ti1 prev1 0).1 + (decl26F (formOf c) ti2 prev2 n).1
     let t := min optA optB
     Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais (prev1 + prev2))
       (detail := [Out.d "taxableIncome" (BrTax.toReais (ti1 + ti2)),
