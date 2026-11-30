@@ -40,6 +40,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
+    extra := [KgGlobal.Y2026.Families.gift26],
     pit := .same "НК КР ст. 197 in the Tax Code of 18 Jan 2022, consolidated text of 2026-11-03 (kyrgyzstan-law): headline 10 % unchanged; the 1 % rate for persons working through a tax agent's information system (ст. 197 (3) 1) is not in the 1.x (as for 2025, FIXES_2025); employee tariffs read in the official tax-authority Tariffs Law, art. 2-2(2), version 2026-07-22: 10 % ordinary, 8 % state pensioner, 2 % pensioner at a homeowners association from 2026 (Law 243 arts. 11(1), 17); special disability and other categories not modelled",
     families := familyYear,
     absent := [{ oecd := .payroll, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 Jan 2022 art. 37 (kyrgyzstan-law, consolidated text of 2026-11-03, statya-037.md; last amended by Law No. 136 of 23.07.2024) lists every tax: income tax, profit tax, VAT, excise, subsoil taxes, sales tax (" },

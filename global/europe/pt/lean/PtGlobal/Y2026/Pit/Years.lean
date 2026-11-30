@@ -63,6 +63,8 @@ structure YP where
   abonoMonoFirstBps : Int := 100 * abonoMonoPct
   abonoMonoOtherBps : Int := 100 * abonoMonoPct
   abonoIncomeLimitsTenths : List Int := abonoLimitsTenths
+  -- opusA2 (30 Nov 2026): share of the art. 68.º-A rates (bp; 7000 in the Azores, DLR 2/99/A art. 4.º)
+  solidarityBp : Int := 10000
 
 def y2025 : YP :=
   { year := 2025, rows := art68Rows, firstRate := art68FirstRate, lim1 := lim1, bands := art68Bands, ias := ias,
@@ -190,6 +192,48 @@ def ypFor : Nat → YP
 -- Y2026: 2026 has its own record (y2026)
 def yearSupported (y : Nat) : Bool := 2022 ≤ y && y ≤ 2026
 
+/-! ## opusA2 (30 Nov 2026): the autonomous regions' IRS tables for rendimentos 2026
+
+* Madeira: DLR n.º 3/2001/M art. 2.º n.º 1 as written by DLR n.º 8/2025/M (in force 31.12.2025): "A tabela de taxas do
+  imposto aplicável aos sujeitos passivos de IRS residentes na Região Autónoma da Madeira, em substituição da tabela de
+  taxas gerais previstas no artigo 68.º do CIRS": 8,75 / 10,99 / 14,84 / 16,87 / 21,77 / 24,43 / 30,17 / 31,22 / 33,60 %,
+  taxa média 8,750 / 9,505 / 11,076 / 12,394 / 14,406 / 17,591 / 18,530 / 24,399, on the limits 8 342 ... 86 634;
+  art. 2.º-A: the taxa adicional de solidariedade at 2,5 % / 5 % above 80 000 / 250 000 (= CIRS art. 68.º-A).
+* Açores: DLR n.º 2/99/A art. 4.º n.º 1 (DLR 15-A/2021/A): "Às taxas nacionais do imposto sobre o rendimento das
+  pessoas singulares, em vigor em cada ano, é aplicada uma redução de 30 %", n.º 2 a) residents: the 2026 national
+  art. 68.º table (DL 212/2026) x 0,7 in both columns (column B rounded half up to 3 decimals) and the art. 68.º-A
+  rates x 0,7 (1,75 % / 3,5 %). -/
+def y2026madeira : YP :=
+  { y2026 with
+    rows := [(8342, 10990, 8750), (12587, 14840, 9505), (17838, 16870, 11076), (23089, 21770, 12394), (29397, 24430, 14406), (43090, 30170, 17591), (46566, 31220, 18530), (86634, 33600, 24399)]
+    firstRate := 8750
+    bands := Schedule.ofList [(0, 875), (834200, 1099), (1258700, 1484), (1783800, 1687), (2308900, 2177), (2939700, 2443), (4309000, 3017), (4656600, 3122), (8663400, 3360)] }
+
+def y2026azores : YP :=
+  { y2026 with
+    rows := y2026.rows.map fun (l, a, b) => (l, divR .halfUp (7 * a) 10, divR .halfUp (7 * b) 10)
+    firstRate := divR .halfUp (7 * y2026.firstRate) 10
+    bands := Schedule.ofList [(0, 854), (834200, 1064), (1258700, 1449), (1783800, 1652), (2308900, 2142), (2939700, 2422), (4309000, 3017), (4656600, 3122), (8663400, 3360)]
+    solidarityBp := 7000 }
+
+/-- The household's `region`: "madeira" (PT-30), "azores" (PT-20) or "" (mainland / not given). -/
+def regionKey (r : Option String) : String :=
+  match r with
+  | some s =>
+    let t := s.toLower
+    if ["pt-30", "madeira", "ram", "região autónoma da madeira"].contains t then "madeira"
+    else if ["pt-20", "azores", "açores", "acores", "raa", "região autónoma dos açores"].contains t then "azores"
+    else ""
+  | none => ""
+
+/-- 2026 only: the regional table replaces the year's parameters; every other year and region is unchanged. -/
+def regionalYP (k : String) (p : YP) : YP :=
+  if p.year != 2026 then p else if k == "madeira" then y2026madeira else if k == "azores" then y2026azores else p
+
+#guard y2026azores.rows == [(8342, 10640, 8540), (12587, 14490, 9248), (17838, 16520, 10791), (23089, 21420, 12094), (29397, 24220, 14095), (43090, 30170, 17312), (46566, 31220, 18272), (86634, 33600, 24261)]
+#guard y2026azores.firstRate == 8540
+#guard (regionalYP "madeira" y2025).rows == y2025.rows && (regionalYP "" y2026).firstRate == 12200
+
 /-! ## Art. 68 / 69 for a year -/
 
 def art68ScaledY (p : YP) (n x : Int) : Int :=
@@ -231,5 +275,8 @@ def meAbateY (p : YP) (rb de : Int) : Int := if p.meNew then min (meRawY p rb de
 #guard divR .halfUp (art68ScaledY y2022 1 912084) 100000 = 149293
 -- 2023: 10 301,74 € -> 7 479 x 14,5 % + 2 822,74 x 21 % = 1 677,23 €
 #guard divR .halfUp (art68ScaledY y2023 1 1030174) 100000 = 167723
+-- Madeira 20 000 €: 17 838 x 11,076 % + 2 162 x 16,87 % = 2 340,47 €; Açores: 17 838 x 10,791 % + 2 162 x 16,52 % = 2 282,06 €
+#guard divR .halfUp (art68ScaledY y2026madeira 1 2000000) 100000 == 234047
+#guard divR .halfUp (art68ScaledY y2026azores 1 2000000) 100000 == 228206
 
 end PTTax26

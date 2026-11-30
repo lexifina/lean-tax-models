@@ -253,7 +253,7 @@ def declCalc (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands : Bo
   let coleta := if !y.meNew && !earners.isEmpty && earners.all (·.meEligible) then
       min coleta1 (pos (sumRB - y.meRef * (earners.length : Int)))
     else coleta1
-  let sol := solidarityCents n rc
+  let sol := divR .halfUp (solidarityCents n rc * y.solidarityBp) 10000  -- opusA2: Azores 70 % (DLR 2/99/A art. 4.º)
   let priorDeductions := min (coleta + sol) (depDed + despGer)
   let homeLoanInterestDeduction := min (pos (coleta - priorDeductions)) (homeLoanInterestCredit homeLoanInterest rc n y.lim1)
   let ded := priorDeductions + homeLoanInterestDeduction
