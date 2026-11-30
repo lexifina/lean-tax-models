@@ -71,6 +71,7 @@ structure StateParams where
   stdExtraBlindMfj : Int := 0      -- addition per blind spouse (married)
   itemizedFederal : Bool := false  -- itemized deductions equal the federal Schedule A total
   itemizedAllowed : Bool := false
+  itemizedLessStateTax : Bool := false  -- the state's own income tax deducted on federal Schedule A is removed (household `stateIncomeTaxDeducted`)
   exTaxpayer : Int := 0
   exTaxpayerHoh : Int := -1         -- the filer's own exemption for head of household (-1 = exTaxpayer)
   exSpouse : Int := 0
@@ -256,6 +257,8 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       (if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions")
        else if p.itemizedFederal then pos f.itemized else 0)
     else 0
+  let itemAmt := if p.itemizedLessStateTax then
+      pos (itemAmt - min itemAmt (pos (intField h "stateIncomeTaxDeducted"))) else itemAmt
   let ded := max stdAmt itemAmt
   -- exemptions
   let nKids : Int := kids.length

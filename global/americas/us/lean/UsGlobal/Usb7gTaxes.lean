@@ -1563,12 +1563,12 @@ def r_ff119083 (g : CanonGlobal) : List Charge :=
 -- snippet c62e0d7d
 -- USC-ME-c62e0d7d | 36 M.R.S. ch. 703 (§§ 4361-4384)
 def r_c62e0d7d (g : CanonGlobal) : List Charge :=
-  match input g "meCigaretteExcise" with
+  match input g "meCigExcise" with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let centsPerPack := if g.year == 2025 then 200 else 350
-    [charge .excise s!"Maine cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * centsPerPack / 100)
+    [charge .excise s!"Maine cigarette excise tax" (pos (intField o "packs")) id (fun x => x * centsPerPack / 100)
        (level := .state) (statute := s!"36 M.R.S. § 4365; {g.year}")]
 
 def family : Family :=
