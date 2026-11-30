@@ -381,6 +381,55 @@ def nycHotelFeeCharges (g : CanonGlobal) : List Charge :=
 #guard nycRoomDayCents 100 == 200
 #guard nycRoomDayCents 25 == 100
 
+/-! ## Kentucky school district taxes (usbaws1, 30 Nov 2026)
+Official text read (apps.legislature.ky.gov, fetched 2026-11-30):
+- KRS 160.605 (statute.aspx?id=3778, sha256 81b4f6095e4c51d3..., effective July 15, 1998): "There is hereby authorized
+  the levy of an occupational license tax for schools on salaries, wages, commissions, and other compensation of
+  individuals for work done and services performed or rendered in a county and on the net profits of all businesses,
+  professions, or occupations from activities conducted in a county." Exempt: Kentucky National Guard training pay,
+  election precinct workers' pay (input `kySchoolOltExemptPay`).
+- KRS 160.607 (id=56954, sha256 98bf17c0835b1271..., as amended 2026 Ky. Acts ch. 161 § 77, effective April 14,
+  2026): (1) "a single uniform rate not to exceed one-half of one percent (0.5%)"; (2) a county of 500,000 or more
+  inhabitants may exceed it "by one-quarter of one percent (0.25%)"; (3) from January 1, 2027 no new tax and no rate
+  increase. Same cap in 2025 and 2026.
+- KRS 160.611 (id=3783, sha256 f167c461c614162d...): "No occupational license tax for schools shall be collected from
+  any individual who is not a resident of the school district imposing the school tax."
+- KRS 160.621 (2025 text: archived capture 20250711173414 of id=3799, sha256 9a0dbf1869ad3f99...): "an excise
+  tax for schools not to exceed twenty percent (20%) on a county resident's state individual income tax liability as
+  computed under KRS Chapter 141"; resident = domiciled in the county on December 31. Repealed by 2026 Ky. Acts
+  ch. 161 § 133, effective April 14, 2026 (id=56977, sha256 20515d36bcf1e81d...): not applied for 2026.
+Conditions: district levy and rate (district resolution; input `kySchoolOltRateBp`, `kySchoolSurtaxPct`) - input;
+cap 0.5 % / 0.75 % - modelled (`kyCounty500k`, default true for Jefferson County) ; residence in the district - input
+(`schoolDistrictResident`, default `resident`, default true); work in the county - input `kySchoolOltBase`
+(default wages plus self-employment net profit); state liability under KRS ch. 141 - input `kyIncomeTaxLiability`
+(the 2025 Kentucky tax is not computed by the model). Not modelled: the other 160.605 exempt payers (banks,
+insurers, public service companies; these are businesses, not households).
+-/
+
+def kySchoolCapBp (big : Bool) : Int := if big then 75 else 50
+
+def kySchoolCharges (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  if !yearOk g || strField h "usState" != "KY" then [] else
+  if !boolField h "schoolDistrictResident" (boolField h "resident" true) then [] else
+  let big := boolField h "kyCounty500k" (strField h "county" == "Jefferson")
+  let olt : List Charge :=
+    if !hasK h "kySchoolOltRateBp" then [] else
+    let bp := min (kySchoolCapBp big) (pos (intField h "kySchoolOltRateBp"))
+    let dflt := isum (g.household.adults.map (fun a => pos a.wages + pos a.selfEmployment))
+    let base := pos ((if hasK h "kySchoolOltBase" then pos (intField h "kySchoolOltBase") else dflt) - pos (intField h "kySchoolOltExemptPay"))
+    if bp == 0 then [] else
+    [charge .pit "Kentucky school occupational license tax" base id (fun x => divR .halfUp (x * bp) 10000) (level := .local)
+      (statute := s!"KRS 160.605 (compensation for work in the county and net profits {base}), 160.607 (1)-(2) rate {bp} bp (cap {kySchoolCapBp big} bp; district rate input), 160.611 residents only; {g.year}")]
+  let sur : List Charge :=
+    if g.year != 2025 || !hasK h "kySchoolSurtaxPct" || !hasK h "kyIncomeTaxLiability" then [] else
+    let pct := min 20 (pos (intField h "kySchoolSurtaxPct"))
+    let base := pos (intField h "kyIncomeTaxLiability")
+    if pct == 0 then [] else
+    [charge .pit "Kentucky school district income surtax" base id (fun x => divR .halfUp (x * pct) 100) (level := .local)
+      (statute := s!"KRS 160.621 (2025; repealed 2026 Ky. Acts ch. 161 § 133 eff. April 14, 2026): {pct} % (cap 20 %) of the KRS ch. 141 liability {base}; county domicile on December 31; {g.year}")]
+  olt ++ sur
+
 def hotelFeeF : Family :=
   { name := "5100 New York City hotel per-room and unit fees", covers := [],
     run := fun _ g _ => nycHotelFeeCharges g }
@@ -388,7 +437,7 @@ def hotelFeeF : Family :=
 def family : Family :=
   { name := "1300 US local income taxes (New York City, Yonkers, Multnomah County, Metro)",
     covers := [.pit, .payroll],
-    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g ++ trimetCharges g }
+    run := fun _ g _ => nycCharges g ++ yonkersCharges g ++ multPfaCharges g ++ metroShsCharges g ++ seattlePetCharges g ++ orTransitCharges g ++ trimetCharges g ++ kySchoolCharges g }
 
 def families : List Family := [family, hotelFeeF]
 
@@ -398,4 +447,5 @@ def families : List Family := [family, hotelFeeF]
 #guard nycTax "MFJ" 21600 == 665
 #guard orFedSubLimit false false 132000 == 5100
 #guard orFedSubLimit true false 285000 == 1700
+#guard kySchoolCapBp true == 75
 end UsGlobal.LocalTaxes
