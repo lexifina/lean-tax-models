@@ -22,7 +22,7 @@ def model0 : GlobalModel :=
     unsupported := fun args g => Corporate.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ Consumption.unsupported args g ++ Customs.unsupported args g ++ Other.unsupported args g }
 
 /-- Kernel 2.5.0: income stacked on the 1.x income tax (`AuGlobal.Stack.rules`), added last. -/
-def model : GlobalModel := model0.withStack Stack.rules
+def model : GlobalModel := Stack.withStackFrozen model0 Stack.rules
 
 /-- Every 1.x output unchanged: the PIT is the 1.x exe's own line function on the household's input line. -/
 theorem model0_pit (args : List String) (c : Canon) :
@@ -31,6 +31,6 @@ theorem model0_pit (args : List String) (c : Canon) :
 /-- The 1.x PIT line is unchanged by the stacking (kernel `withStack_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit :=
-  withStack_pit model0 Stack.rules _ args _
+  Stack.withStackFrozen_pit model0 Stack.rules _ args _
 
 end AuGlobal

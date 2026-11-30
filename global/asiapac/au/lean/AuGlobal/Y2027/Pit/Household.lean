@@ -198,6 +198,7 @@ structure PersonResult where
   frankingCredit : Int
   basicTax : Int
   lito : Int
+  smallBusinessOffset : Int
   incomeTax : Int
   levy : Int
   surcharge : Int
@@ -233,9 +234,11 @@ def compute (h : Household) : Result :=
     let bt := basicTaxC p ti
     let lo := litoC p ti + lmitoC p ti
     let fc := frankingCreditC (pos x.dividends) x.frankingRate
-    -- ITAA 1997 s. 63-10: LITO (non-refundable) first; franking offset refundable (s. 67-25), applied last.
-    let it := pos (bt - lo) - fc
-    { taxable := ti, frankingCredit := fc, basicTax := bt, lito := min lo bt, incomeTax := it, levy := lv,
+    -- ITAA 1997 s. 63-10: LITO and SBITO (Subdiv 328-F, non-refundable) first; franking offset refundable (s. 67-25), applied last.
+    let sb := if h.year = 2025 || h.year = 2026 || h.year = 2027 then smallBusinessOffsetC x ti bt else 0
+    let it := pos (bt - lo - sb) - fc
+    { taxable := ti, frankingCredit := fc, basicTax := bt, lito := min lo bt,
+      smallBusinessOffset := min sb (pos (bt - lo)), incomeTax := it, levy := lv,
       surcharge := ms, div293 := div293C p x, contribTax := contribTaxC p x,
       help := if x.helpDebt then helpRepaymentC p bi else 0, broadIncome := bi : PersonResult }
   { persons := rs, ftb := ftb,

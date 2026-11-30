@@ -21,7 +21,7 @@ and temporary residents.
 -/
 
 namespace AuGlobal.Stack
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 def cgt : StackRule :=
   { name := "Capital gains tax (net capital gain in assessable income)",
@@ -34,5 +34,46 @@ def rules : List StackRule := [cgt]
 
 #guard cgt.gainRule.inclusionLongBp == 5000
 #guard !(cgt.gainKinds.contains .vehicle)
+
+/-- ITAA 1997 s. 328-365: net small business income excludes net capital gains.
+Before stacking disposal gains into `selfEmployment`, freeze each adult's
+`netSmallBusinessIncome` (if not already explicitly supplied) from their
+pre-stacking `selfEmployment` (ITAA 1997 s. 328-357: < $5,000,000). -/
+def freezeSbitoAdult (a : Json) : Json :=
+  match a with
+  | .obj _ =>
+    match a.getObjVal? "netSmallBusinessIncome" with
+    | .ok (.num _) => a
+    | _ =>
+      let se : Int :=
+        match a.getObjVal? "selfEmployment" with
+        | .ok (.num n) =>
+          let d : Int := (10 : Int) ^ n.exponent
+          (2 * n.mantissa + d) / (2 * d)
+        | _ => 0
+      let frozen : Int := if se > 0 && se < 5000000 then se else 0
+      a.setObjVal! "netSmallBusinessIncome" (toJson frozen)
+  | _ => a
+
+def freezeSbitoRaw (j : Json) : Json :=
+  match j with
+  | .obj _ =>
+    match j.getObjVal? "adults" with
+    | .ok (.arr ads) => j.setObjVal! "adults" (Json.arr (ads.map freezeSbitoAdult))
+    | _ => j
+  | _ => j
+
+def freezeSbitoCanon (c : Canon) : Canon :=
+  { c with raw := freezeSbitoRaw c.raw }
+
+def withStackFrozen (m : GlobalModel) (rules : List StackRule)
+    (name : String := "1100 income stacked on the 1.x income tax") : GlobalModel :=
+  let route' : CanonGlobal → Canon := fun g => freezeSbitoCanon (m.route g)
+  { m with families := m.families ++ [stackRuleFamily m.pit route' rules name],
+           unsupported := fun args g => m.unsupported args g ++ stackUnknown m.pit route' rules args g }
+
+theorem withStackFrozen_pit (m : GlobalModel) (rules : List StackRule) (name : String)
+    (args : List String) (g : CanonGlobal) :
+    ((withStackFrozen m rules name).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl
 
 end AuGlobal.Stack
