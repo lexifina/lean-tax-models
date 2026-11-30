@@ -36,9 +36,11 @@ def pct (bp x : Int) : Int := divR .halfUp (bp * x) BP
 
 def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
 
-/-- One adult, stated non-resident (`resident: false`). -/
+/-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it;
+G-gfr2b-US, 2026-11-30). -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (arrField hh "adults").size == 1 &&
+    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
 
 /-- The `incomes` records of the line (top level, else the household's). -/
 def incomeRecs (g : CanonGlobal) : Array Json :=
