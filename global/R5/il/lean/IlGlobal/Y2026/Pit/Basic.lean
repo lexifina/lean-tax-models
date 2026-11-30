@@ -66,13 +66,16 @@ def offsetBusinessLoss (exertion0 int0 divGains0 loss0 : Int) : Int × Int × In
   let u5 := min r4 eLow
   (exertion0 - u1 - u3 - u5, int0 - u4, divGains0 - u2)
 
-def person (female single : Bool) (kids : List Nat) (wage se pension interest dividends gains : Int) : Person :=
+def person (female single : Bool) (kids : List Nat) (wage se pension interest dividends gains : Int)
+    (resident : Bool := true) : Person :=
   let exertion0 := pos wage + pos se + pos pension
   let loss0 := pos (-se)
   let (exertion, netInt, netDivGains) := offsetBusinessLoss exertion0 (pos interest) (pos dividends + pos gains) loss0
   let capital := netInt + netDivGains
   let t0 := exertionScale.tax Rule.unitHalfUp exertion
-  let q := residentQuarters + (if female then womanQuarters else 0) + childQuarters female single kids
+  -- G-res (2026): ss. 34 and 36 give their 2 + 1/4 points to a resident individual only; s. 36A (1/2, "אשה") has no
+  -- residence condition and is kept.
+  let q := (if resident then residentQuarters else 0) + (if female then womanQuarters else 0) + childQuarters female single kids
   let cr := quartersValue q
   let capTax := divR .halfUp (netInt * interestRate) BP + divR .halfUp (netDivGains * dividendRate) BP
   let grossTax := t0 + capTax
@@ -83,6 +86,13 @@ def person (female single : Bool) (kids : List Nat) (wage se pension interest di
   let (ni, he) := employeeContrib wage
   { exertion, capital, taxBefore := t0, quarters := q, credit := min cr grossTax, capitalTax := netCapTax, surtax := sur,
     tax := pos (grossTax - cr), ni, health := he }
+
+/-- G-res, in force throughout 2026 (ITO, text): s. 34 "בחישוב המס של יחיד שהיה תושב ישראל בשנת
+המס יובאו בחשבון שתי נקודות זיכוי"; s. 36 "בחישוב המס של יחיד תושב ישראל תובא בחשבון 1/4 נקודת זיכוי כזיכוי נסיעה".
+An adult with `resident` (or `taxResident`) false is not a resident individual: neither credit applies. -/
+def residentAdult (c : Canon) (k : Nat) : Bool :=
+  let a := (arrField c.raw "adults").getD k Lean.Json.null
+  boolField a "resident" true && boolField a "taxResident" true
 
 def sexOf (c : Canon) (k : Nat) (n : Nat) : Bool :=
   let key := if k == 0 then "adult1Sex" else "adult2Sex"
@@ -104,7 +114,7 @@ def out (c : Canon) : Out :=
   let ages := c.children.map (·.age)
   let rows := (((c.adults.zip ish).zip (sh c.dividends)).zip (sh c.capitalGains))
   let ps := rows.zipIdx.map fun ((((a, i), d), g), k) =>
-    person (sexOf c k n) (n == 1) ages a.wages a.selfEmployment a.pension i d g
+    person (sexOf c k n) (n == 1) ages a.wages a.selfEmployment a.pension i d g (residentAdult c k)
   -- NII: "סכום המענק - 1,204 ש"ח לכל ילד" (אוגוסט 2026).
   let schoolChildren := (c.children.filter (fun child => child.age >= 6 && child.age <= 16)).length
   let schoolGrant := if c.year == 2026 && n == 1 && !c.married then schoolChildren * 1204 else 0
