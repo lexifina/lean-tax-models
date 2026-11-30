@@ -13,8 +13,42 @@ open TaxKernel TaxKernel.Global
 
 def divTaxPeriods : List R4.DatedRate := [{ rateBp := 1000, validFrom := "", validTo := "2025-08-07", statute := "Proclamation 979/2016 (dividends 10 %), to 6 August 2025" }, { rateBp := 1500, validFrom := "2025-08-07", validTo := "", statute := "Proclamation 979/2016 art. 57 as replaced by Proclamation 1395/2025 (15 %), Schedule D tax collected from 7 August 2025 (art. 4 (2))" }]
 
+/-- Raw `incomes` array from either top-level `g.raw` or nested `g.household.raw`
+    (top-level takes precedence when non-empty). -/
+def rawIncomes (g : CanonGlobal) : List Lean.Json :=
+  let top := (arrField g.raw "incomes").toList
+  if !top.isEmpty then top else (arrField g.household.raw "incomes").toList
+
+/-- Parsed `incomes` list from either top-level `g.incomes` or nested `g.household.raw`. -/
+def allIncomes (g : CanonGlobal) : List Income :=
+  if !g.incomes.isEmpty then g.incomes
+  else (arrField g.household.raw "incomes").toList.map parseIncome
+
+def datedRateOfRaw (ps : List R4.DatedRate) (g : CanonGlobal) (j : Lean.Json) : Option R4.DatedRate :=
+  match R4.recordDayOr g j with
+  | some d => R4.DatedRate.at ps d
+  | none => R4.DatedRate.undated ps g.year
+
 def divTax : Family :=
-  R4.datedFinalWhtFamily .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods
+  let base := R4.datedFinalWhtFamily .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods
+  { base with
+    run := fun args g previous =>
+      if !g.incomes.isEmpty then base.run args g previous
+      else if g.entity == .company then []
+      else
+        let raws := rawIncomes g
+        ((allIncomes g).zipIdx.filter (fun (x, _) => x.kind == .dividend && !x.foreign)).filterMap (fun (x, i) =>
+          (datedRateOfRaw divTaxPeriods g (raws.getD i Lean.Json.null)).map (fun p =>
+            charge .pit "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" x.amount id
+              (fun y => divR .down (p.rateBp * pos y) BP) (event := s!"income {i + 1} (dividend)")
+              (statute := p.statute))) }
+
+def divTaxNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let raws := rawIncomes g
+  ((allIncomes g).zipIdx.filter (fun (x, _) => x.kind == .dividend && !x.foreign)).filterMap fun (_, i) =>
+    if (datedRateOfRaw divTaxPeriods g (raws.getD i Lean.Json.null)).isSome then none else
+    some s!"1100 Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August): income {i + 1} (dividend): no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2)) (incomplete)" 
 
 def divTaxT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -32,35 +66,36 @@ def intTaxPeriods : List R4.DatedRate := [{ rateBp := 1000, validFrom := "2025-0
     Official Federal Negarit Gazette 18 August 2016,
     SHA-256 29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981,
     https://www.mor.gov.et/domestic-proclamations. This pre-amendment rule is scoped to
-    key 2025 from 8 July through 6 August, an explicit bank payer, and an explicit
-    incomes[].instrument = savingsDeposit, or matching root instrument, bank and date
-    for one adult's sole typed interest item with no household aggregate. Unknown products
-    remain unpriced. From 7 August
-    2025 and in key 2026, Proclamation 1395/2025 arts. 2(21),4(2) apply
-    "የወሇዴ ገቢ ሊይ 10% (አስር በመቶ)" instead. -/
+    key 2025 from 8 July through 6 August, an explicit bank payer (`payer = "bank"`), and
+    either `instrument = "savingsDeposit"` or omitted `instrument` (standard bank deposit
+    interest record; explicit non-savings instruments remain excluded). Reads both top-level
+    `incomes` and nested `household.incomes`. From 7 August 2025 and in key 2026,
+    Proclamation 1395/2025 arts. 2(21),4(2) apply "የወለድ ገቢ ላይ 10% (አስር በመቶ)" instead. -/
 def earlySavingsTyped (g : CanonGlobal) (i : Nat) : Bool :=
-  let j := ((arrField g.raw "incomes").toList).getD i Lean.Json.null
+  let j := (rawIncomes g).getD i Lean.Json.null
   let validDay := match R4.recordDayOr g j with
     | some d => R4.inWin "2025-07-08" "2025-08-07" d
     | none => false
-  let root := match g.raw.getObjVal? "incomePayers" with
-    | .ok obj => (match obj.getObjVal? "interest" with | .ok value => value | _ => Lean.Json.null)
-    | _ => Lean.Json.null
   let instrument := strField j "instrument"
-  let matchingRoot := g.household.interest == 0 && g.household.adults.length == 1 &&
-    (g.incomes.filter (fun x => x.kind == .interest && !x.foreign)).length == 1 &&
-    natField j "person" == 0 && strField root "payer" == "bank" &&
-    strField root "instrument" == "savingsDeposit" && strField j "date" != "" &&
-    strField root "date" == strField j "date"
   g.year == 2025 && strField j "payer" == "bank" && validDay &&
-    (instrument == "savingsDeposit" || (instrument == "" && matchingRoot))
+    (instrument == "savingsDeposit" || instrument == "")
 
 def intTax : Family :=
   let base := R4.datedFinalWhtFamily .interest "Schedule D interest income tax (10 % from 7 August 2025)" intTaxPeriods
   { base with run := fun args g previous =>
-      let ordinary := base.run args g previous
+      let raws := rawIncomes g
+      let incs := allIncomes g
+      let ordinary :=
+        if !g.incomes.isEmpty then base.run args g previous
+        else if g.entity == .company then []
+        else
+          (incs.zipIdx.filter (fun (x, _) => x.kind == .interest && !x.foreign)).filterMap fun (x, i) =>
+            (datedRateOfRaw intTaxPeriods g (raws.getD i Lean.Json.null)).map fun p =>
+              charge .pit "Schedule D interest income tax (10 % from 7 August 2025)" x.amount id
+                (fun y => divR .down (p.rateBp * pos y) BP) (event := s!"income {i + 1} (interest)")
+                (statute := p.statute)
       if g.companyOnly || g.entity == .company then ordinary else
-        ordinary ++ ((g.incomes.zipIdx.filter (fun (x, i) =>
+        ordinary ++ ((incs.zipIdx.filter (fun (x, i) =>
           x.kind == .interest && !x.foreign && earlySavingsTyped g i)).map fun (x, i) =>
             charge .pit "Schedule D savings-deposit interest (5 %)" x.amount id
               (fun y => divR .down (500 * pos y) BP) (event := s!"income {i + 1} (interest)")
@@ -68,8 +103,9 @@ def intTax : Family :=
 
 def intTaxNotes (g : CanonGlobal) : List String :=
   if g.companyOnly || g.entity == .company then [] else
-  (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .interest && !x.foreign)).filterMap fun (_, i) =>
-    if (R4.datedRateOf intTaxPeriods g i).isSome || earlySavingsTyped g i then none else
+  let raws := rawIncomes g
+  ((allIncomes g).zipIdx.filter (fun (x, _) => x.kind == .interest && !x.foreign)).filterMap fun (_, i) =>
+    if (datedRateOfRaw intTaxPeriods g (raws.getD i Lean.Json.null)).isSome || earlySavingsTyped g i then none else
     some s!"1100 Schedule D interest income tax: income {i + 1} (interest): date or savings-deposit facts not established (incomplete)"
 
 def intTaxT (s : String) : CanonGlobal :=
@@ -78,6 +114,11 @@ def intTaxT (s : String) : CanonGlobal :=
   | .error _ => default
 -- dated 2025-08-07: 10 %
 #guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"incomes\":[{\"kind\":\"interest\",\"amount\":1000000,\"date\":\"2025-08-07\"}]}") []).map (·.due)) == [100000]
+-- nested household.incomes bank interest: 5 % on 2025-08-06, 10 % on 2025-08-07 and in 2026; non-savings instrument excluded pre-7 Aug
+#guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"year\":2025,\"date\":\"2025-08-06\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}],\"incomes\":[{\"kind\":\"interest\",\"payer\":\"bank\",\"person\":0,\"amount\":1008000,\"date\":\"2025-08-06\"}]}}") []).map (·.due)) == [50400]
+#guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"year\":2025,\"date\":\"2025-08-07\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}],\"incomes\":[{\"kind\":\"interest\",\"payer\":\"bank\",\"person\":0,\"amount\":1008000,\"date\":\"2025-08-07\"}]}}") []).map (·.due)) == [100800]
+#guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}],\"incomes\":[{\"kind\":\"interest\",\"payer\":\"bank\",\"person\":0,\"amount\":1008000}]}}") []).map (·.due)) == [100800]
+#guard ((intTax.run [] (intTaxT "{\"id\":\"t\",\"year\":2025,\"date\":\"2025-08-06\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}],\"incomes\":[{\"kind\":\"interest\",\"payer\":\"bank\",\"instrument\":\"bond\",\"person\":0,\"amount\":1008000,\"date\":\"2025-08-06\"}]}}") []).map (·.due)) == []
 
 /-- Raw `disposals` array from either top-level `g.raw` or nested `g.household.raw`
     (top-level takes precedence when non-empty). -/
@@ -181,10 +222,10 @@ def shareGainNotes (g : CanonGlobal) : List String :=
     aggregate or additional typed rent is accepted, to prevent double counting or
     applying the progressive schedule to incomplete annual income. -/
 def typedRentEligible (g : CanonGlobal) : Bool :=
-  let rs := g.incomes.zipIdx.filter (fun (i, _) => i.kind == .rent)
+  let rs := (allIncomes g).zipIdx.filter (fun (i, _) => i.kind == .rent)
   match rs with
   | [(i, n)] =>
-    let raw := ((arrField g.raw "incomes").toList).getD n Lean.Json.null
+    let raw := (rawIncomes g).getD n Lean.Json.null
     let explicitPerson := match raw.getObjVal? "person" with
       | .ok p => p == Lean.toJson i.person
       | _ => false
@@ -200,7 +241,7 @@ def typedRentFamily : Family :=
   { name := "1100 Schedule B individual typed building rent", covers := [],
     run := fun _ g _ =>
       if typedRentEligible g then
-        let i := (g.incomes.filter (fun x => x.kind == .rent)).headD default
+        let i := ((allIncomes g).filter (fun x => x.kind == .rent)).headD default
         let net := (g.household.bool? "etRentalIncomeIsNet").getD false
         let fees := pos ((g.household.int? "etRentalGovernmentFees").getD 0)
         [charge .pit "Schedule B individual typed building rent" i.amount
@@ -216,7 +257,7 @@ Unqualified typed rental records do not enter the household calculation. An unqu
 rental amount inherits the household model's existing warning at the global level.
 The same coverage limit applies to 2025 and 2026. -/
 def rentalCoverageNotes (g : CanonGlobal) : List String :=
-  let typed := if g.incomes.any (fun i => i.kind == .rent && i.amount != 0) && !typedRentEligible g then
+  let typed := if (allIncomes g).any (fun i => i.kind == .rent && i.amount != 0) && !typedRentEligible g then
     ["1100 Schedule B typed rental income: not modelled (incomplete)"] else []
   let missing := (EtTax.out g.household).unsupported.any (fun s => s.startsWith "Schedule B rental:")
   let household := if !g.companyOnly && g.entity != .company && missing then
@@ -224,6 +265,6 @@ def rentalCoverageNotes (g : CanonGlobal) : List String :=
   typed ++ household
 
 def capitalNotes (g : CanonGlobal) : List String :=
-  rentalCoverageNotes g ++ shareGainNotes g ++ R4.datedFinalWhtNotes .dividend "Schedule D dividend income tax (10 % to 6 August 2025, 15 % from 7 August)" divTaxPeriods "no date given and the rate changed on 7 August 2025 (10 -> 15 %, Proclamation 1395/2025 art. 4 (2))" g ++ intTaxNotes g
+  rentalCoverageNotes g ++ shareGainNotes g ++ divTaxNotes g ++ intTaxNotes g
 
 end EtGlobal

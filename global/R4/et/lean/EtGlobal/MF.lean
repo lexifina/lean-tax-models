@@ -126,11 +126,11 @@ def earlySavingsAggregate (g : CanonGlobal) : Bool :=
 /-- Household aggregate `interest` / `dividends` not already represented in domestic `g.incomes` records (preventing
 double counting with `EtGlobal.intTax` / `EtGlobal.divTax`). -/
 def netAggInt (g : CanonGlobal) : Int :=
-  let recInt := isum ((g.incomes.filter (fun x => x.kind == .interest && !x.foreign)).map (fun x => pos x.amount))
+  let recInt := isum (((EtGlobal.allIncomes g).filter (fun x => x.kind == .interest && !x.foreign)).map (fun x => pos x.amount))
   pos (g.household.interest - recInt)
 
 def netAggDiv (g : CanonGlobal) : Int :=
-  let recDiv := isum ((g.incomes.filter (fun x => x.kind == .dividend && !x.foreign)).map (fun x => pos x.amount))
+  let recDiv := isum (((EtGlobal.allIncomes g).filter (fun x => x.kind == .dividend && !x.foreign)).map (fun x => pos x.amount))
   pos (g.household.dividends - recDiv)
 
 /-- Household aggregate `capitalGains` when no typed `disposals` records are present (preventing
