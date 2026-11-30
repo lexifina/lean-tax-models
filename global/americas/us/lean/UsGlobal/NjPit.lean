@@ -113,4 +113,19 @@ def charges (g : CanonGlobal) : List Charge :=
     (credit := min tax osCr + ptCredit + careCr) (refundable := true) (level := .state)
     (statute := s!"N.J.S. 54A:2-1 {if joint then "a." else "b."} (7) (1.4 %-10.75 %), 54A:2-4 (no tax at or below the threshold), 54A:3-1 (exemptions $1,000, dependants $1,500, 65+ and blind/disabled $1,000, veteran $6,000), 54A:3-3 (medical over 2 %), 54A:3A-17, 3A-20 (property tax deduction or $50 credit), 54A:4-1 (other states), 54A:4-17 (child care), 54A:5-1 (categories, no cross-category loss), 54A:6-2 (Social Security), 54A:6-10 b. (pension exclusion), 54A:6-21 (401(k) only). Not modelled: EITC (54A:4-7), child tax credit (54A:4-15.1), college deductions and exemptions added after the 2021 text")]
 
+/-- New Jersey sales tax (N.J.S. 54:32B) on purchases[] with `salesTaxState` "NJ": 54:32B-3 6.625 % from 2018;
+54:32B-8.2 food and food ingredients sold for consumption off the premises exempt, but not candy or soft drinks
+(`category` "food", "candy", "softDrink"); 54:32B-8.4 a. clothing and footwear exempt, but not fur clothing, accessories,
+sport or protective equipment (`category` "clothing" exempt; "fur", "accessory" taxed). Other exemptions, the use tax,
+reduced zone rates and services are not modelled here. -/
+def salesCharges (g : CanonGlobal) : List Charge :=
+  let ps : List Json := match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => []
+  ps.zipIdx.filterMap fun (p, i) =>
+    if strField p "salesTaxState" != "NJ" then none else
+    let cat := strField p "category"
+    let price := pos (intField p "price")
+    let base : Int := if cat == "food" || cat == "clothing" then 0 else price
+    some (charge .salesTax "New Jersey sales tax" base id (fun b => divR .halfUp (b * 6625) 100000) (event := s!"purchase {i + 1}") (level := .state)
+      (statute := s!"N.J.S. 54:32B-3 (6.625 % from 2018), 54:32B-8.2 (food; candy and soft drinks taxed), 54:32B-8.4 (clothing; fur and accessories taxed); category {cat}"))
+
 end UsGlobal.NjPit
