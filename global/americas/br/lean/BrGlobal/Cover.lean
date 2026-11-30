@@ -207,27 +207,7 @@ def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int
              charge .sscEmployee "INSS on profit sharing paid as remuneration" x id
                 (fun _ => BrTax.toReais (inssOf (w + x) - inssOf w)) (event := s!"adult {i + 1}") (level := .social)
                 (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)" ++
-                  (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))]
-            -- Lei 8.212/1991 art. 22 I-II, § 2 and art. 28 § 9 j; Lei 9.424/1996 art. 15:
-            -- remuneration outside Lei 10.101/2000 arts. 2-3 also enters the ordinary employer bases.
-            -- Use the increment on total remuneration so splitting cash from wages preserves rounding.
-            -- Lei 10.101/2000 art. 2 §§ 8-9: only the separately identified remuneration enters these bases.
-            ++ [charge .sscEmployer "Contribuição patronal sobre participação paga como remuneração" x id
-                  (fun _ => BrGlobal.Social.inssEmp (w + x) - BrGlobal.Social.inssEmp w)
-                  (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-                  (statute := "Lei 8.212/1991 art. 22 I: vinte por cento sobre o total das remunerações; art. 22 § 2 and art. 28 § 9 j: exclusion only when paid under the specific law"),
-                charge .payroll "Salário-educação sobre participação paga como remuneração" x id
-                  (fun _ => BrGlobal.Social.salEdu.amount (w + x) - BrGlobal.Social.salEdu.amount w)
-                  (event := s!"adult {i + 1}") (level := .central) (bearer := .employer)
-                  (statute := "Lei 9.424/1996 art. 15: 2,5% sobre o total de remunerações pagas ou creditadas; Lei 10.101/2000 arts. 2-3")]
-            ++ (match BrGlobal.Social.ratForRisk (employerOf g i).riskClass with
-                | none => []
-                | some contribution =>
-                  [charge .sscEmployer "RAT/GILRAT sobre participação paga como remuneração" x id
-                    (fun _ => contribution.amount (w + x) - contribution.amount w)
-                    (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-                    (statute := BrGlobal.Social.ratStatute (employerOf g i).riskClass ++
-                      "; Lei 8.212/1991 art. 22 § 2 and art. 28 § 9 j; Lei 10.101/2000 arts. 2-3")])) }
+                  (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))]) }
 
 /-! ## ITCMD (São Paulo) -/
 
@@ -590,10 +570,24 @@ def keyed (g : CanonGlobal) : Bool :=
   || (arr (g.raw.getObjValD "purchases")).any contrib
   || (arr (g.raw.getObjValD "incomes")).any (fun i => kindOf i == "controlledEntityProfit" || kindOf i == "fundIncome")
 
+/-- Lei 8.212/1991 art. 22 I-II, § 2º, art. 28 I and § 9º "j"; Lei 9.424/1996 art. 15;
+Lei 10.101/2000 arts. 2º-3º: profit sharing paid outside Lei 10.101/2000 integrates the single
+employer remuneration base (*total das remunerações*). -/
+def addPlrRemuneration (y : Nat) (g : CanonGlobal) : CanonGlobal :=
+  if g.entity == .company then g else
+  let rems := (adultsJ g).map fun a =>
+    if pos (intField a "profitSharing") == 0 then 0
+    else match plrSplit a y with | some s => pos s.remuneration | none => 0
+  if rems.all (· == 0) then g else
+  { g with household := { g.household with
+      adults := g.household.adults.zipIdx.map fun (ad, i) =>
+        { ad with wages := ad.wages + rems.getD i 0 } } }
+
 /-- Existing families seen through the optional inputs: the IRPJ family on single-entity aggregated
 divisions and profit after the goodwill exclusion (and without its IRPJ/CSLL under lucro presumido);
-employer payroll families on aggregated divisions; the ITBI family without contributions to capital. -/
-def wrapFam (f : Family) : Family :=
+employer payroll families on aggregated divisions and total remuneration including non-qualifying PLR;
+the ITBI family without contributions to capital. -/
+def wrapFam (y : Nat) (f : Family) : Family :=
   if f.name == "1200 IRPJ" then
     { f with run := fun a g p =>
         if !keyed g then f.run a g p else
@@ -604,7 +598,8 @@ def wrapFam (f : Family) : Family :=
       || f.name == "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
       || f.name == "3000 salário-educação (Lei 9.424 art. 15)" then
     { f with run := fun a g p =>
-        if !has (co g) "divisions" then f.run a g p else f.run a (aggregateDivisions g) p }
+        let g1 := if !has (co g) "divisions" then g else aggregateDivisions g
+        f.run a (addPlrRemuneration y g1) p }
   else if f.name == "4400 ITBI São Paulo" then
     { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (withoutContrib g) p }
   else f
@@ -1023,7 +1018,7 @@ def rentalOwnerFamily (pitOf : List String → Canon → Int)
 def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel)
     (inssOf : Int → Int := BrTax.inssAnnual)
     (declOf : Int → Int → Nat → Int × Bool := BrTax.decl) : GlobalModel :=
-  { m with families := m.families.map (fun f => wrapFam (rentalOwnerFamily pitOf declOf inssOf f)) ++ families pitOf y inssOf,
+  { m with families := m.families.map (fun f => wrapFam y (rentalOwnerFamily pitOf declOf inssOf f)) ++ families pitOf y inssOf,
            unsupported := fun a g => m.unsupported a g ++ unsupported g ++ dividendRecordNotes y g ++ dividendMonthNotes y g ++ irpfmNotes y g ++ jurosUnsupported y g ++ financialEmployerUnsupported g ++ stockMonthUnsupported y g }
 
 /-! ## Checks -/
