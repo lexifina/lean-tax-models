@@ -78,7 +78,35 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LvGlobal.VehicleOperation.notes g ++ LvGlobal.Y2026.Consumption.unsupported args g ++ LvGlobal.Property.unsupported args g ++ LvGlobal.Capital.unsupported args g ++ LvGlobal.Corporate.unsupported args g ++ LvGlobal.Social.minimumScope g ++ opt42 g }
 
-def model : GlobalModel := LvGlobal.model.forYear plan
+/-- likums "Par iedzīvotāju ienākuma nodokli" 9. panta 1. daļas 35. punkts (likumi.lv, redakcija
+2025-07-01, unchanged for 2026): gifts from natural persons are not taxable "a) pilnā apmērā - ja
+dāvinātāju ar maksātāju saista laulība vai radniecība līdz trešajai pakāpei", "b) līdz 1425 euro taksācijas gada laikā -
+ja dāvinātājs ir šā punkta "a" apakšpunktā neminēta fiziskā persona", c) and d) in full when given for and used on
+education or medical costs. So the part of a person's gifts (`transfers`, kind gift, received by `person`) from other
+natural persons (relation unrelated) above 1 425 euro in the year is taxable income at the progressive rates (15. panta
+2. daļa). Spouse, child, grandchild, parent, sibling and niece/nephew (third degree) are exempt in full; a transfer
+with `purpose` education or medical is exempt; otherRelative (degree not stated) is left exempt. -/
+def giftExemptPurpose (r : Lean.Json) : Bool := ["education", "medical"].contains (strField r "purpose")
+
+def taxableGift (g : CanonGlobal) (i : Nat) : Int :=
+  let raws := (arrField g.raw "transfers").toList
+  let vals := (g.transfers.zip raws).filterMap fun (t, r) =>
+    if t.kind == .gift && t.person == i && t.relation == .unrelated && !giftExemptPurpose r then some (pos t.value) else none
+  pos (isum vals - 1425)
+
+/-- The household the 2026 PIT line sees: each adult's taxable gifts as `lvGiftsTaxable` (read by `LvTax26.lvGift`). -/
+def withGifts (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.entity == .company || g.transfers.isEmpty then c else
+  let as := (arrField c.raw "adults").toList
+  let xs : List Int := as.zipIdx.map fun p => taxableGift g p.2
+  if xs.all (· == 0) then c else
+  { c with raw := c.raw.setObjVal! "adults" (Lean.Json.arr (as.zipIdx.map fun (a, i) =>
+      let x : Int := xs.getD i 0
+      if x == 0 then a else a.setObjVal! "lvGiftsTaxable" (Lean.toJson x)).toArray) }
+
+def model : GlobalModel :=
+  let m := LvGlobal.model.forYear plan
+  { m with route := fun g => withGifts g (m.route g) }
 
 #guard (LvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
