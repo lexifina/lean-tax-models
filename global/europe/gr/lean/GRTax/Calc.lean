@@ -16,6 +16,7 @@ open TaxKernel
 structure Person where
   wages : Int := 0          -- cents, gross cash remuneration
   wageBenefit : Int := 0    -- cents, art.13 benefit value; no payroll contribution inferred
+  insurableInKind : Int := 0 -- cents, ν.4387/2016 art.38(1) documented insurable in-kind remuneration
   employeeContributionsPaid : Option Int := none -- ΚΦΕ art.14(1)(δ): documented compulsory wage-related employee premiums, cents
   pension : Int := 0
   pensionResourceExempt : Bool := false -- ν.4387/2016 art.20(1),(5)-(6): non-covered pension or statutory exception
@@ -72,7 +73,8 @@ to the wage and pension income (the εκκαθαριστικό's pro-rata split)
 def wageShare (tax base wp : Int) : Int := if base ≤ 0 then 0 else divR .down (tax * wp) base
 
 def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Calc :=
-  let e := efkaAmount year p.wages oecd es em
+  -- ν.4387/2016 art.38(1), replaced by ν.4670/2020 art.34: «επί των πάσης φύσεως αποδοχών».
+  let e := efkaAmount year (p.wages + pos p.insurableInKind) oecd es em
   -- ΚΦΕ art.14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο».
   -- Held official codification06.04.2026, SHA256167f10cf4bf77f297d3dc9736a090c3a1c0d922cd617985478a30edc78441f39;
   -- documented actual compulsory deductions take precedence over the ordinary-payroll estimate in both2025/2026.

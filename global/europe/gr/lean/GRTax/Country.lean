@@ -79,7 +79,10 @@ def toPersons (c : Canon) : List Person :=
     let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
     let rawAdult := (rawAdults[i]?).getD Json.null
     let benefit := (rawAdult.getObjValAs? Int "_gr_wageBenefitCents").toOption.getD 0
-    { wages := eur a.wages, wageBenefit := pos benefit, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
+    { wages := eur a.wages, wageBenefit := pos benefit,
+      -- ν.4387/2016 art.38(1), replaced by ν.4670/2020 art.34: documented insurable in-kind remuneration (cents); 0 for PD62/2025 art.152(1) voluntary operational supply.
+      insurableInKind := pos ((c.int? ("gr_insurableBenefitInKindCents" ++ sfx)).getD 0),
+      pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
       -- ΚΦΕ art.14(1)(δ): actual compulsory wage-related employee deductions; no pension-health/resource amounts here.
       employeeContributionsPaid := (c.int? ("gr_paidEmployeeContributionsCents" ++ sfx)).map pos,
       kids := if n = 2 && !c.married && i ≠ childrenWith c then 0 else kids,

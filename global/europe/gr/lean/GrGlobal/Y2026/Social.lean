@@ -21,9 +21,11 @@ def contribs26 : List (Contribution × Oecd × String) :=
 
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages || 0 < inKindCents g i)).flatMap fun (a, i) =>
+    let ik := inKindCents g i
+    let base := if ik ≤ 0 then a.wages else (pos a.wages * 100 + ik) / 100
     contribs26.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name base id (fun _ => amountWithInKind c a.wages ik) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
@@ -43,7 +45,7 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 GR 2026: the employer rate is the 21,79 % total for ordinary employees (heavy and unhealthy work +3,60 %, construction and other packages not modelled); the ceiling applied over 12 monthly instalments (ν. 4387/2016 art. 38 par. 2: monthly ceiling)"] else [])
+  (if g.household.adults.zipIdx.any (fun (a, i) => 0 < a.wages || 0 < inKindCents g i) then ["2200 GR 2026: the employer rate is the 21,79 % total for ordinary employees (heavy and unhealthy work +3,60 %, construction and other packages not modelled); the ceiling applied over 12 monthly instalments (ν. 4387/2016 art. 38 par. 2: monthly ceiling)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 -- ceilings: 2025 90 871 (12 × 7 572,62), 2026 93 143 (12 × 7 761,94); line 50 guard checks equal at same wage
@@ -53,5 +55,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c0_26.amount 93143 == 20295
 #guard c0.amount 90871 > c0.amount 89000
 #guard (contribs26.map (·.1.name)) == [c0.name]
+#guard amountWithInKind c0_26 7471 9960 == 1649
+#guard amountWithInKind c0_26 20389 228580 == 4940
+#guard amountWithInKind c0_26 0 100000 == 217
+#guard amountWithInKind c0_26 93100 50000 == c0_26.amount 200000
 
 end GrGlobal.Y2026.Social
