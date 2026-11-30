@@ -54,6 +54,11 @@ structure Household where
   pensionContributions : Int := 0
   /-- Extension: the adults are Scottish taxpayers (`"region": "scotland"`). -/
   scottish : Bool := false
+  /-- opusB (30 Nov 2026): child benefit the line states as received in the tax year, pence (household key
+  `childBenefit`, pounds; `childBenefitClaimed: false` = 0); −1 = not stated (the model's own amount, booked net in
+  `benefits` as before). When stated, the High Income Child Benefit Charge is income tax under ITEPA 2003 s. 681B
+  ("a person is liable to a charge to income tax") and is booked under 1100, the child benefit gross in `benefits`. -/
+  cbStated : Int := -1
   deriving Repr, Inhabited
 
 /-- The first adult's share of an amount split equally (it takes the odd pound). -/
@@ -239,7 +244,8 @@ def sumBy (rs : List PersonResult) (f : PersonResult → Int) : Int := (rs.map f
 def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult :=
   let xs := persons h
   let (election, rs) := chooseElections p rd h xs
-  let cb := if rd.oecdCbAnnual then childBenefitOecd p h.children else childBenefit p h.children
+  let cb := if h.cbStated ≥ 0 then h.cbStated
+    else if rd.oecdCbAnnual then childBenefitOecd p h.children else childBenefit p h.children
   let hicbcF : Int → Int → Int := if rd.oecdHicbcContinuous then hicbcContinuous p else hicbc p
   -- s. 681B: the partner with the higher adjusted net income (the claimant if equal)
   let payer : Option Nat :=
@@ -272,7 +278,7 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
     incomeTax := liab - ras,
     cgt := sumBy rs fun r => ticksToPence r.cgt,
     employeeSocial := sumBy rs fun r => ticksToPence (r.class1 + r.class4),
-    benefits := cb - charge,
+    benefits := if h.cbStated ≥ 0 then cb else cb - charge,
     unsupported }
 
 end UkTax26

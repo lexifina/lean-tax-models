@@ -67,7 +67,12 @@ def parseHousehold (j : Json) : Household :=
     interest := getI j "interest", dividends := getI j "dividends", capitalGains := getI j "capitalGains",
     rentalIncome := getI j "rentalIncome", charitable := getI j "charitable",
     pensionContributions := getI j "pensionContributions",
-    scottish := (getS j "region").toLower == "scotland" }
+    scottish := (getS j "region").toLower == "scotland"
+    cbStated := if (match j.getObjVal? "childBenefitClaimed" with | .ok (.bool false) => false | _ => true) then
+        (match j.getObjVal? "childBenefit" with
+         | .ok (.num n) => (2 * n.mantissa * 100 + (10 : Int) ^ n.exponent) / (2 * (10 : Int) ^ n.exponent)
+         | _ => -1)
+      else 0 }
 
 /-- Pence as a JSON number of pounds with two decimals. -/
 def money (p : Int) : Json := Json.num { mantissa := p, exponent := 2 }
@@ -116,7 +121,7 @@ def outputJson (h : Household) (o : HouseholdResult) : Json :=
       ("incomeTaxIs", Json.str "ITA 2007 s. 23 liability (without the HICBC) less basic-rate relief at source on pension contributions"),
       ("liabilityITA2007s23", money liab), ("reliefAtSource", money ras),
       ("childBenefit", money o.childBenefit), ("hicbc", money o.hicbc),
-      ("hicbcIn", Json.str "benefits"),
+      ("hicbcIn", Json.str (if h.cbStated ≥ 0 then "1100 (High Income Child Benefit Charge, ITEPA 2003 s. 681B)" else "benefits")),
       ("hicbcPayer", match o.hicbcPayer with | some i => Json.num (JsonNumber.fromInt ((i : Int) + 1)) | none => Json.null),
       ("capitalGainsTaxIn", Json.str "surtaxes.capitalGainsTax (TCGA 1992, a separate tax)"),
       ("employeeSocialIs", Json.str "Class 1 primary (annual earnings period) + Class 4; Class 2 nil (treated as paid above the small profits threshold)"),

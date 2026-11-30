@@ -1,6 +1,7 @@
 import UkGlobal.Model
 import UkGlobal.Y2024.Model
 import UkGlobal.Y2026.PitLine
+import UkGlobal.Y2026.Req04Hicbc
 import UkGlobal.Y2026.Consumption
 import UkGlobal.Y2026.Capital
 import UkGlobal.Y2026.CapitalIncome
@@ -64,6 +65,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
     families := familyYear,
+    extra := [UkGlobal.Y2026.Hicbc.family],
     absent := [{ oecd := .wealth, why := "no net wealth tax: Finance Act 2026 (contents read) creates none" },
                { oecd := .other, why := "no 6000 tax: Finance Act 2026 creates vaping products duty (5121) and CBAM (from 2027), no tax under heading 6000" }],
     notes := ["UK 2026 (= 2026-27): kernel 2.10.0 dated model; family statuses in UkGlobal/Y2026/Model.lean"],

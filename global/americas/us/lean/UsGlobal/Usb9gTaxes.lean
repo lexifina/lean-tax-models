@@ -114,17 +114,6 @@ def r_30b435f8 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"New Mexico tobacco products tax" (prod + cigVal + eliq + pods) id (fun _ => totalBp / 10000)
        (level := .state) (statute := s!"NMSA 1978 § 7-12A-3(A)-(E): 25% tobacco value, cigars capped $0.50, 12.5% e-liquid, $0.50 pod; {g.year}")]
 
--- snippet 30b58c8b
--- USC-DE-30b58c8b | 30 Del. C. §§ 5401(8), 5402(a)
-def r_30b58c8b (g : CanonGlobal) : List Charge :=
-  match input g "deEntityRealtyTransfer" with
-  | none => []
-  | some o =>
-    if !yearOk g || boolField o "publiclyTraded" || intField o "retainedBeneficialPct" >= 80 then [] else
-    let rateBp := if boolField o "hasLocalRtt" then 250 else 300
-    [charge .transactions s!"Delaware indirect entity realty transfer tax" (pos (intField o "price")) id (fun x => bpOf x rateBp)
-       (level := .state) (statute := s!"30 Del. C. §§ 5401(8), 5402(a): 2.5%/3% RTT on entity interest transfer (<80% retained); {g.year}")]
-
 -- snippet 324d7145
 -- USC-OR-324d7145 | ORS 320.405; OR DMV Handbook
 def r_324d7145 (g : CanonGlobal) : List Charge :=
@@ -242,23 +231,6 @@ def r_6d4512b8 (g : CanonGlobal) : List Charge :=
     let days := pos (intField o "leaseDays")
     [charge .excise s!"New Mexico leased vehicle gross receipts tax and surcharge" receipts id (fun x => bpOf x 500 + days * 2)
        (level := .state) (statute := s!"NMSA 1978 §§ 7-14A-3(A) (5%), 7-14A-3.1(A) ($2/day); {g.year}")]
-
--- snippet 72db56a3
--- USC-DE-72db56a3 | 30 Del. C. ch. 21-29; §§ 2902(c), 2905(b), 2906(c), 2908(c)
-def r_72db56a3 (g : CanonGlobal) : List Charge :=
-  match input g "deGrossReceipts" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    let retail := pos (intField o "retailReceipts")
-    let wholesale := pos (intField o "wholesaleReceipts")
-    let restaurant := pos (intField o "restaurantReceipts")
-    let grocery := pos (intField o "groceryReceipts")
-    let total := retail + wholesale + restaurant + grocery
-    if total == 0 then [] else
-    let tax := (retail * 7468 + wholesale * 3983 + restaurant * 6472 + grocery * 3267) / 1000000
-    [charge .salesTax s!"Delaware gross receipts tax" total id (fun _ => tax)
-       (level := .state) (statute := s!"30 Del. C. §§ 2902(c), 2905(b), 2906(c), 2908(c): seller gross receipts tax; {g.year}")]
 
 -- snippet 7313751c
 -- USC-HI-7313751c | HRS § 46-16.8, § 237-8.6
@@ -395,16 +367,6 @@ def r_d4918092 (g : CanonGlobal) : List Charge :=
     [charge .cit s!"Hawaii corporate capital gains alternative tax" (pos (intField o "longTermCapitalGains")) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"HRS § 235-71.5: corporate alternative tax on net capital gain (3.08% pre-1987 / 4%); {g.year}")]
 
--- snippet e258342e
--- USC-DE-e258342e | 30 Del. C. §§ 1905, 1158(a), 1102(a)(14)
-def r_e258342e (g : CanonGlobal) : List Charge :=
-  match input g "deSCorpNonresidentShareTax" with
-  | none => []
-  | some o =>
-    if !yearOk g then [] else
-    [charge .pit s!"Delaware S corporation nonresident shareholder tax" (pos (intField o "nonresidentShareholderIncome")) id (fun x => bpOf x 660)
-       (level := .state) (statute := s!"30 Del. C. §§ 1905, 1158(a), 1102(a)(14): 6.6% estimated PIT on nonresident shares; {g.year}")]
-
 -- snippet ebc1ea48
 -- USC-NM-ebc1ea48 | NMSA 1978 § 7-13-3(B)
 def r_ebc1ea48 (g : CanonGlobal) : List Charge :=
@@ -452,10 +414,38 @@ def r_ffe191fc (g : CanonGlobal) : List Charge :=
     [charge .salesTax s!"Delaware motor vehicle lessor gross receipts tax" taxable id (fun x => x * 2987 / 1000000)
        (level := .state) (statute := s!"30 Del. C. § 4305(b): 0.2987% over $300,000 quarterly exclusion; {g.year}")]
 
+-- snippet 30b58c8b
+-- USC-DE-30b58c8b | 30 Del. C. §§ 5401(8), 5402(a)
+def r_30b58c8b (g : CanonGlobal) : List Charge :=
+  match input g "deEntityRealtyTransfer" with
+  | none => []
+  | some o =>
+    if !yearOk g || boolField o "publiclyTraded" || intField o "retainedBeneficialPct" >= 80 then [] else
+    let rateBp := if boolField o "hasLocalRtt" then 250 else 300
+    [charge .transactions s!"Delaware indirect entity realty transfer tax" (pos (intField o "price")) id (fun x => bpOf x rateBp)
+       (level := .state) (statute := s!"30 Del. C. §§ 5401(8), 5402(a): 2.5%/3% RTT on entity interest transfer (<80% retained); {g.year}")]
+
+-- snippet 72db56a3
+-- USC-DE-72db56a3 | 30 Del. C. ch. 21-29; §§ 2902(c), 2905(b), 2906(c), 2908(c)
+def r_72db56a3 (g : CanonGlobal) : List Charge :=
+  match input g "deGrossReceipts" with
+  | none => []
+  | some o =>
+    if !yearOk g then [] else
+    let retail := pos (intField o "retailReceipts")
+    let wholesale := pos (intField o "wholesaleReceipts")
+    let restaurant := pos (intField o "restaurantReceipts")
+    let grocery := pos (intField o "groceryReceipts")
+    let total := retail + wholesale + restaurant + grocery
+    if total == 0 then [] else
+    let tax := (retail * 7468 + wholesale * 3983 + restaurant * 6472 + grocery * 3267) / 1000000
+    [charge .salesTax s!"Delaware gross receipts tax" total id (fun _ => tax)
+       (level := .state) (statute := s!"30 Del. C. §§ 2902(c), 2905(b), 2906(c), 2908(c): seller gross receipts tax; {g.year}")]
+
 -- snippet 96b47587
 -- USC-DE-96b47587 | 30 Del. C. § 3002(a), (c)
 def r_96b47587 (g : CanonGlobal) : List Charge :=
-  match input g "deVehDocFee3002" with
+  match input g "deVehicleDocFee" with
   | none => []
   | some o =>
     if !yearOk g || boolField o "forResale" || boolField o "sameOwnerRenewal" || boolField o "outOfStateTaxPaidWithin90Days" then [] else
@@ -468,29 +458,20 @@ def r_96b47587 (g : CanonGlobal) : List Charge :=
     [charge .excise s!"Delaware motor vehicle document fee" price id (fun _ => fee)
        (level := .state) (statute := s!"30 Del. C. § 3002(a), (c): $8 (<$400), $13.75 ($400-$500), +$5.25/$100 over $500; {g.year}")]
 
--- snippet e57def79
--- USC-NM-e57def79 | NMSA 1978 § 7-15-3.1
-def r_e57def79 (g : CanonGlobal) : List Charge :=
-  match input g "nmCommercialTripTax" with
+-- snippet e258342e
+-- USC-DE-e258342e | 30 Del. C. §§ 1905, 1158(a), 1102(a)(14)
+def r_e258342e (g : CanonGlobal) : List Charge :=
+  match input g "deSCorpNonresidentShareTax" with
   | none => []
   | some o =>
-    let gvw := pos (intField o "gvw")
-    let miles := pos (intField o "nmMiles")
-    if !yearOk g || gvw <= 12000 || miles == 0 then [] else
-    let rateCents :=
-      if gvw <= 26000 then 7
-      else if gvw <= 54000 then 12
-      else if gvw <= 72000 then 15
-      else 16
-    let raw := miles * rateCents / 100
-    let tax := if boolField o "prepaidPermit" then max 50 raw else raw
-    [charge .excise s!"New Mexico commercial motor carrier trip tax" miles id (fun _ => tax)
-       (level := .state) (statute := s!"NMSA 1978 § 7-15-3.1(B),(D): $0.07-$0.16/mi trip tax (>12,000 lbs); {g.year}")]
+    if !yearOk g then [] else
+    [charge .pit s!"Delaware S corporation nonresident shareholder tax" (pos (intField o "nonresidentShareholderIncome")) id (fun x => bpOf x 660)
+       (level := .state) (statute := s!"30 Del. C. §§ 1905, 1158(a), 1102(a)(14): 6.6% estimated PIT on nonresident shares; {g.year}")]
 
 def family : Family :=
   { name := "1200 usb9g rules (stated amounts)",
     covers := [],
-    run := fun _ g _ => r_06d6595c g ++ r_1cad1e64 g ++ r_1ff3286a g ++ r_25924b60 g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_30b435f8 g ++ r_30b58c8b g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_4bbfca43 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6257726e g ++ r_667ee21a g ++ r_6d4512b8 g ++ r_72db56a3 g ++ r_7313751c g ++ r_75293e85 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_a299c1ef g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_c70ff929 g ++ r_d4918092 g ++ r_e258342e g ++ r_ebc1ea48 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g ++ r_96b47587 g ++ r_e57def79 g }
+    run := fun _ g _ => r_06d6595c g ++ r_1cad1e64 g ++ r_1ff3286a g ++ r_25924b60 g ++ r_273d3d20 g ++ r_2a3c94d5 g ++ r_30b435f8 g ++ r_324d7145 g ++ r_486f1c9a g ++ r_4b517c63 g ++ r_4bbfca43 g ++ r_56185600 g ++ r_59545975 g ++ r_612025ca g ++ r_6257726e g ++ r_667ee21a g ++ r_6d4512b8 g ++ r_7313751c g ++ r_75293e85 g ++ r_7e0de1c5 g ++ r_879b3b25 g ++ r_95456d3b g ++ r_9c6e2950 g ++ r_9ca9417f g ++ r_a299c1ef g ++ r_b5864b8b g ++ r_c380ae4b g ++ r_c70ff929 g ++ r_d4918092 g ++ r_ebc1ea48 g ++ r_f0ecac40 g ++ r_f8ca43ef g ++ r_ffe191fc g ++ r_30b58c8b g ++ r_72db56a3 g ++ r_96b47587 g ++ r_e258342e g }
 
 def families : List Family := [family]
 

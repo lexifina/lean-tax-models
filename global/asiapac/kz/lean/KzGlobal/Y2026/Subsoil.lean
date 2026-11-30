@@ -1,0 +1,377 @@
+import KzGlobal.Y2026.Consumption
+
+/-!
+# Kazakhstan 2026: oil MET, excess profit tax, ст. 337 п. 2 подп. 13), PE net-income tax, bulk-wine excise, environmental fee
+
+Model fixes by opusA (30 Nov 2026) for the tax-code search's KZ rows. Tax year
+2026 only: wired into `KzGlobal.Y2026.plan` (`Y2026/Model.lean`); the 2025 model is unchanged.
+
+Source: Налоговый кодекс Республики Казахстан of 18 July 2025 No. 214-VIII, in force 1 January 2026
+(adilet.zan.kz/rus/docs/K2500000214, Russian text; copy,
+read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
+
+## Rules
+* **НДПИ на нефть (5120; OECD lists KZ MET under 5120)**, ст. 774-778. Object: the physical volume of hydrocarbons
+  extracted (ст. 774 п. 1). Base: its value (ст. 775): oil sold to a Kazakh refinery at the refinery's actual purchase
+  price (ст. 776 п. 1 подп. 1)); oil tolled at a Kazakh refinery or used for own production needs at the production
+  cost of extraction "увеличенной на 20 процентов" (подп. 2)); oil handed over in kind for MET, rent tax, royalty or the
+  PSA share at the Government's transfer price (подп. 3)); commodity hydrocarbons at the world price (п. 2).
+  Rate, ст. 778 п. 1 подп. 1) "с 1 января 2026 года по 31 декабря 2026 года включительно", by annual production: to
+  250 000 t 5 %, to 500 000 t 7 %, to 1 000 000 t 8 %, to 2 000 000 t 9 %, to 3 000 000 t 10 %, to 4 000 000 t 11 %,
+  to 5 000 000 t 12 %, to 7 000 000 t 13 %, to 10 000 000 t 15 %, "свыше 10 000 000 тонн" 18 %; one rate for the
+  contract's planned annual production applied to the whole base (ст. 777 п. 2). For oil sold or handed over on the
+  domestic market (incl. in kind) or used for own production needs (ст. 774 п. 2 подп. 1)-4)) "к установленным
+  ставкам применяется понижающий коэффициент 0,5" (ст. 778 п. 1, after the 2026 table). The 2027 volume x price table
+  (п. 1 подп. 2), rows 9-10) and its "выравнивающий коэффициент" apply from 1 January 2027, not in 2026.
+  ст. 778 п. 2: low-profitability fields pay a Government rate (input `metOilRateBp`). Raw gas (ст. 774 п. 2 подп.
+  5)-8)) is not modelled (noted); ст. 774 п. 6 exempts raw gas reinjected for oil recovery.
+* **Налог на сверхприбыль (1200)**, ст. 798-808, per subsoil-use contract. Object (ст. 800): the part of net income
+  above 25 % of the EPT deductions. Net income (ст. 801): EPT taxable income minus the contract's CIT (ст. 805), and
+  for a non-resident's PE minus its net-income tax (ст. 801 п. 2, 806). EPT taxable income (ст. 802 п. 1): gross
+  annual income (ст. 803) minus EPT deductions (ст. 804) "с учетом уменьшения на суммы ... статьей 337"; the excess of
+  deductions over gross income of earlier years is carried forward (п. 2). Sliding scale (ст. 807, 808): net income up
+  to 25 % of the deductions 0; 25-30 % 10 %; 30-40 % 20 %; 40-50 % 30 %; 50-60 % 40 %; 60-70 % 50 %; above 70 % 60 %.
+  Level 7's limit is the net income above 70 % of the deductions (ст. 807 п. 2 подп. 2)); the ст. 808 table cites it as
+  "подпунктом 2) пункта 2 статьи 761" (the 2017 Code's number) and is read as ст. 807 п. 2 подп. 2). Not payers (ст.
+  799 п. 2): the PSA contracts of ст. 755 п. 1, solid-mineral, groundwater, therapeutic-mud and underground-structure
+  contracts: the input `eptPayer` / `eptGrossIncome` states that the contract is subject.
+* **ст. 337 п. 2 подп. 13)** (in force throughout 2026: ст. 848 п. 2 подп. 1) "до 1 января 2027 года", подп. 3) "до 1
+  января 2029 года"): taxable income is reduced by "вознаграждение по договору банковского вклада, полученное
+  организацией устойчивости, 100 процентов голосующих акций которой принадлежат Национальному Банку, в рамках
+  программы рефинансирования ипотечных жилищных займов". Order (ст. 345 п. 2): taxable income (ст. 236) minus the ст.
+  337 reductions minus losses carried forward (ст. 339-344); the reduction cannot create a loss.
+* **КПН на чистый доход постоянного учреждения (1200)**, ст. 357 п. 1 подп. 4), ст. 689 п. 1: 15 % of the net income
+  = taxable income after the reductions and losses minus the CIT computed on it. A treaty rate is an input.
+* **Акциз на вино наливом (виноматериал) (5121)**, ст. 537 п. 6 подп. 1) row 10 "Вино наливом (виноматериал) (кроме
+  реализуемого или используемого для производства этилового спирта и алкогольной продукции) 187 теңге /литр"; row 11
+  (for making ethyl alcohol and alcoholic products) "1 теңге /литр".
+* **Плата за негативное воздействие на окружающую среду (5200; OECD: KZ "Emissions into the environment", 5220)**,
+  ст. 636-640: object the actual emissions and discharges within the permit norms (ст. 638); rates in МРП per tonne
+  (ст. 639 п. 1): stationary-source air emissions ст. 639 п. 2 (Category I other than life-support objects in
+  2026-2027, Categories II and III) and п. 4 (life-support Category I objects; the same figures); wastewater
+  discharges п. 7 and п. 9 (the same figures). Coefficients (ст. 640): 0 within the norms of a complex environmental
+  permit (п. 2); 2026-2027 (п. 3): for the 50 largest Category I emitters, natural-monopoly utilities and power
+  producers 0,6 (п. 4 rates) and 0,86 (п. 9 rates), other payers 2 (п. 2, 5, 7, 10, 13 rates); for other objects,
+  natural-monopoly utilities and power producers 0,3 (п. 4) and 0,43 (п. 9); otherwise 1. Not modelled (noted): flares
+  (п. 5), mobile sources (п. 6), waste burial (п. 10-12), sulphur (п. 13), radioactive waste (ст. 640 п. 7).
+
+## Inputs (all in the line's `company` object; absent = no change to any line)
+* `nbkMortgageRefinancingDepositInterest` (KZT): ст. 337 п. 2 подп. 13) deposit interest (the payer is the National
+  Bank's stability organisation).
+* `nonResidentPe` (bool, or the company flag `nonResidentPe`): the company is a non-resident's permanent establishment;
+  `peNetIncomeTaxRateBp` (default 1500): a treaty rate on the PE's net income.
+* MET on oil, per contract: either the company object itself or each element of `metOilContracts` (array) with
+  `metOilAnnualTonnes` (planned annual production, sets the rate), `metOilCommodityValue` (KZT, world-price value of
+  commodity hydrocarbons, ст. 776 п. 2) or `metOilCommodityTonnes` x `metOilWorldPricePerTonne`,
+  `metOilRefineryValue` (KZT, ст. 776 п. 1 подп. 1)), `metOilOwnUseCost` (KZT, production cost of tolled and own-use
+  oil before the 20 % uplift), `metOilInKindValue` (KZT, ст. 776 п. 1 подп. 3)), `metOilRateBp` (ст. 778 п. 2 rate).
+* EPT, per contract: the company object (when `eptPayer` is set, as a bool or company flag, or `eptGrossIncome` is
+  given) or each element of `eptContracts`, with `eptGrossIncome` (ст. 803; default the company's turnover or
+  `revenue`), `eptDeductions` (ст. 804; default gross income minus profit), `eptReductions337`,
+  `eptLossCarryforward` (ст. 802 п. 2), `eptContractCit` (ст. 805; default the company's CIT for the company object,
+  20 % of the EPT taxable income for a listed contract), `eptPeNetIncomeTax` (ст. 806; default the PE charge for the
+  company object).
+* Bulk wine: a `consumption` item, or a `company.sales` item, with `"good": "wineBulk"` (or `"wineMaterial"`),
+  `quantity` in thousandths of a litre, and `forAlcoholProduction: true` for row 11.
+* Environmental fee: `envEmissions`: [{`medium`: "air" | "water", `pollutant`: key below, `kg`: kilograms (or
+  `tonnes`)}], with the company booleans `envTop50`, `envLifeSupport`, `envUtility` (natural monopoly supplying
+  communal services or power producer), `envComplexPermit`. Air keys: SOx, NOx, dustAsh, lead, H2S, phenols,
+  hydrocarbons, formaldehyde, CO, methane, soot, ironOxides, ammonia, chromium6, copperOxides, benzapyrene (per kg).
+  Water keys: nitrites, zinc, copper, BOD, ammonium, oilProducts, nitrates, ironTotal, sulphates, suspendedSolids,
+  surfactants, chlorides, aluminium.
+-/
+
+namespace KzGlobal.Y2026.Subsoil
+open TaxKernel TaxKernel.Global
+
+/-- МРП on 1 January 2026 (Budget Law 2026 art. 7). -/
+def mrp26 : Int := 4325
+
+def emptyObj : Lean.Json := Lean.Json.mkObj []
+
+/-- The line's company object (empty when absent). -/
+def cj (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok j => j
+  | .error _ => emptyObj
+
+def has (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .ok _ => true
+  | .error _ => false
+
+/-- A boolean of the company object or one of the company's flags. -/
+def flagged (g : CanonGlobal) (k : String) : Bool := boolField (cj g) k || g.company.flags.contains k
+
+/-! ## ст. 337 п. 2 подп. 13) and the PE net-income tax: the 2026 corporate family -/
+
+def refiInterest (g : CanonGlobal) : Int := pos (intField (cj g) "nbkMortgageRefinancingDepositInterest")
+
+/-- The company with the ст. 337 п. 2 подп. 13) reduction (taken before losses, ст. 345 п. 2). -/
+def company26 (g : CanonGlobal) : Company :=
+  if refiInterest g == 0 then g.company
+  else { g.company with exemptIncome := g.company.exemptIncome + refiInterest g }
+
+def citStatute26 : String := "Налоговый кодекс 2025 (No. 214-VIII) ст. 357 п. 2: 20 % (general rate, as in 2025)"
+
+def refiStatute : String :=
+  "; ст. 337 п. 2 подп. 13) (вознаграждение по договору банковского вклада организации устойчивости Национального Банка по программе рефинансирования ипотечных займов; в силе в 2026: ст. 848 п. 2 подп. 1), 3)): уменьшение налогооблагаемого дохода до переноса убытков (ст. 345 п. 2)"
+
+def isPe (g : CanonGlobal) : Bool := flagged g "nonResidentPe"
+
+def peRateBp (g : CanonGlobal) : Int := intField (cj g) "peNetIncomeTaxRateBp" 1500
+
+def peName : String := "КПН на чистый доход постоянного учреждения нерезидента"
+
+/-- ст. 689 п. 1: taxable income after the reductions and losses, minus the CIT on it. -/
+def peNetIncome (co : Company) : Int :=
+  pos (KzGlobal.Corporate.cit.taxableProfit co - KzGlobal.Corporate.cit.citTax co)
+
+def peCharges (g : CanonGlobal) (co : Company) : List Charge :=
+  if !isPe g then [] else
+  [charge .cit peName (peNetIncome co) id (fun b => divR .halfUp (peRateBp g * b) BP)
+    (statute := "Налоговый кодекс 2025 ст. 357 п. 1 подп. 4), ст. 689 п. 1: 15 % от чистого дохода постоянного учреждения (налогооблагаемый доход после уменьшений и убытков минус КПН с него)"
+      ++ (if peRateBp g == 1500 then "" else s!"; treaty rate {peRateBp g} bp (input peNetIncomeTaxRateBp)"))]
+
+/-- The 2026 corporate family: `Y2026.Consumption.corporate` with the ст. 337 п. 2 подп. 13) reduction and the PE
+net-income tax (both only on their inputs). -/
+def corporate26 : Family :=
+  { name := "1200 corporate income tax and withholding", covers := [.cit],
+    run := fun _ g _ => if g.entity != .company then [] else
+      let co := company26 g
+      [KzGlobal.Corporate.cit.citCharge co (if refiInterest g == 0 then citStatute26 else citStatute26 ++ refiStatute)]
+      ++ peCharges g co
+      ++ g.company.paymentsAbroad.zipIdx.map fun (p, i) => KzGlobal.Y2026.Consumption.whtCharge26 p i }
+
+def corpFamilies : List Family := [corporate26]
+
+/-! ## НДПИ на нефть, ст. 774-778 (2026) -/
+
+/-- ст. 778 п. 1 подп. 1): the rate (bp) for the contract's planned annual production (tonnes). -/
+def metRateBp (t : Int) : Int :=
+  if t ≤ 250000 then 500 else if t ≤ 500000 then 700 else if t ≤ 1000000 then 800
+  else if t ≤ 2000000 then 900 else if t ≤ 3000000 then 1000 else if t ≤ 4000000 then 1100
+  else if t ≤ 5000000 then 1200 else if t ≤ 7000000 then 1300 else if t ≤ 10000000 then 1500 else 1800
+
+def metKeys : List String :=
+  ["metOilAnnualTonnes", "metOilCommodityValue", "metOilCommodityTonnes", "metOilRefineryValue", "metOilOwnUseCost",
+   "metOilInKindValue"]
+
+def hasMet (j : Lean.Json) : Bool := metKeys.any fun k => intField j k != 0
+
+def metContracts (g : CanonGlobal) : List Lean.Json :=
+  if g.entity != .company then [] else
+  let xs := (arrField (cj g) "metOilContracts").toList
+  if xs.isEmpty then (if hasMet (cj g) then [cj g] else []) else xs
+
+def metName : String := "Налог на добычу полезных ископаемых (нефть)"
+
+/-- ст. 776 п. 2: commodity hydrocarbons at the world price. -/
+def metCommodityValue (j : Lean.Json) : Int :=
+  pos (intField j "metOilCommodityValue")
+    + pos (intField j "metOilCommodityTonnes") * pos (intField j "metOilWorldPricePerTonne")
+
+/-- ст. 776 п. 1: refinery sales at the purchase price, tolled and own-use oil at cost + 20 %, oil in kind at the
+transfer price (the volumes of ст. 774 п. 2 подп. 1)-4), which take the 0,5 coefficient). -/
+def metDomesticValue (j : Lean.Json) : Int :=
+  pos (intField j "metOilRefineryValue") + pos (intField j "metOilInKindValue")
+    + divR .halfUp (12 * pos (intField j "metOilOwnUseCost")) 10
+
+def metRate (j : Lean.Json) : Int := intField j "metOilRateBp" (metRateBp (intField j "metOilAnnualTonnes"))
+
+def metStatute (j : Lean.Json) : String :=
+  s!"Налоговый кодекс 2025 ст. 774-777, ст. 778 п. 1 подп. 1) (2026 scale by annual production: {intField j "metOilAnnualTonnes"} t -> {metRate j} bp"
+    ++ (if has j "metOilRateBp" then ", rate input (ст. 778 п. 2)" else "") ++ ")"
+
+def metCharges (g : CanonGlobal) : List Charge :=
+  (metContracts g).zipIdx.flatMap fun (j, i) =>
+    let r := metRate j
+    (if metCommodityValue j == 0 then [] else
+      [charge .goodsOther metName (metCommodityValue j) id (fun b => divR .halfUp (r * b) BP)
+        (event := s!"contract {i + 1} commodity hydrocarbons") (statute := metStatute j ++ "; ст. 776 п. 2 (мировая цена)")])
+    ++ (if metDomesticValue j == 0 then [] else
+      [charge .goodsOther metName (metDomesticValue j) id (fun b => divR .halfUp (r * b) (2 * BP))
+        (event := s!"contract {i + 1} domestic market and own needs")
+        (statute := metStatute j ++ "; ст. 776 п. 1 (себестоимость + 20 %); понижающий коэффициент 0,5 (ст. 778 п. 1, ст. 774 п. 2 подп. 1)-4))")])
+
+def met : Family :=
+  { name := "5120 налог на добычу полезных ископаемых (нефть, 2026)", covers := [],
+    run := fun _ g _ => metCharges g }
+
+/-! ## Налог на сверхприбыль, ст. 798-808 -/
+
+def eptName : String := "Налог на сверхприбыль"
+
+/-- ст. 808 levels 2-6: lower and upper bound of net income in bp of the EPT deductions, and the rate (bp). -/
+def eptLevels : List (Int × Int × Int) :=
+  [(2500, 3000, 1000), (3000, 4000, 2000), (4000, 5000, 3000), (5000, 6000, 4000), (6000, 7000, 5000)]
+
+/-- ст. 807 п. 2: the tax on net income `ni` with deductions `d` (level 1, to 25 %, untaxed; level 7, above 70 %, 60 %). -/
+def eptTax (ni d : Int) : Int :=
+  let n := pos ni * BP
+  let dd := pos d
+  let lv := eptLevels.foldl (fun acc (lo, hi, r) => acc + r * min (pos (n - lo * dd)) ((hi - lo) * dd)) 0
+  divR .halfUp (lv + 6000 * pos (n - 7000 * dd)) (BP * BP)
+
+def eptShortcut (g : CanonGlobal) : Bool :=
+  g.entity == .company && (arrField (cj g) "eptContracts").toList.isEmpty
+    && (flagged g "eptPayer" || has (cj g) "eptGrossIncome")
+
+def eptContracts (g : CanonGlobal) : List Lean.Json :=
+  if g.entity != .company then [] else
+  let xs := (arrField (cj g) "eptContracts").toList
+  if !xs.isEmpty then xs else if eptShortcut g then [cj g] else []
+
+/-- The due of the earlier charges of a tax. -/
+def dueOf (prev : List Charge) (name : String) : Int :=
+  (prev.filter fun c => c.oecd == .cit && c.tax == name).foldl (fun s c => s + c.due) 0
+
+structure EptFigures where
+  gross : Int
+  deductions : Int
+  taxable : Int
+  cit : Int
+  peTax : Int
+  net : Int
+  taxObject : Int
+  tax : Int
+  deriving Repr
+
+def eptFigures (g : CanonGlobal) (prev : List Charge) (single : Bool) (j : Lean.Json) : EptFigures :=
+  let gross := if has j "eptGrossIncome" then intField j "eptGrossIncome"
+    else if g.company.turnover != 0 then g.company.turnover else intField j "revenue"
+  let d := if has j "eptDeductions" then intField j "eptDeductions" else pos (gross - g.company.profit)
+  let ti := pos (gross - d - pos (intField j "eptReductions337") - pos (intField j "eptLossCarryforward"))
+  let cit := if has j "eptContractCit" then intField j "eptContractCit"
+    else if single then dueOf prev KzGlobal.Corporate.cit.name else divR .halfUp (2000 * ti) BP
+  let pe := if has j "eptPeNetIncomeTax" then intField j "eptPeNetIncomeTax"
+    else if single && isPe g then dueOf prev peName else 0
+  let ni := pos (ti - cit - pe)
+  { gross, deductions := d, taxable := ti, cit, peTax := pe, net := ni,
+    taxObject := pos (ni * BP - 2500 * pos d) / BP, tax := eptTax ni d }
+
+def eptCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let single := eptShortcut g
+  (eptContracts g).zipIdx.map fun (j, i) =>
+    let f := eptFigures g prev single j
+    ({ oecd := .cit, tax := eptName, event := s!"contract {i + 1}", base := f.net, relieved := f.taxObject,
+       gross := f.tax, due := f.tax,
+       statute := s!"Налоговый кодекс 2025 ст. 800-808 (чистый доход {f.net} = налогооблагаемый доход {f.taxable} - КПН по контракту {f.cit} - налог на чистый доход ПУ {f.peTax}; вычеты {f.deductions}; шкала ст. 808: до 25 % вычетов 0, 25-30 % 10 %, 30-40 % 20 %, 40-50 % 30 %, 50-60 % 40 %, 60-70 % 50 %, свыше 70 % 60 % (уровень 7: ст. 807 п. 2 подп. 2), cited in ст. 808 as ст. 761))" } : Charge)
+
+def ept : Family :=
+  { name := "1200 налог на сверхприбыль (2026)", covers := [],
+    run := fun _ g prev => eptCharges g prev }
+
+/-! ## Акциз на вино наливом (виноматериал), ст. 537 п. 6 подп. 1) rows 10-11 -/
+
+def bulkWineGoods : List String := ["wineBulk", "wineMaterial"]
+
+def bulkWineCharges (g : CanonGlobal) : List Charge :=
+  let cons := (arrField g.raw "consumption").toList.map fun j => (j, Bearer.consumer)
+  let sales := (arrField (cj g) "sales").toList.map fun j => (j, Bearer.entity)
+  (cons ++ sales).filterMap fun (j, b) =>
+    if bulkWineGoods.contains (strField j "good") then
+      let prod := boolField j "forAlcoholProduction"
+      let rate : Int := if prod then 1 else 187
+      some (charge .excise "Акциз (вино наливом (виноматериал))" (intField j "quantity") id
+        (fun q => divR .halfUp (rate * q) 1000) (event := strField j "good") (bearer := b)
+        (statute := if prod then "Налоговый кодекс 2025 ст. 537 п. 6 подп. 1) стр. 11 (вино наливом для производства этилового спирта и алкогольной продукции, 1 теңге/литр)"
+          else "Налоговый кодекс 2025 ст. 537 п. 6 подп. 1) стр. 10 (вино наливом (виноматериал), 187 теңге/литр)"))
+    else none
+
+def bulkWine : Family :=
+  { name := "5121 акциз на вино наливом (2026)", covers := [],
+    run := fun _ g _ => bulkWineCharges g }
+
+/-! ## Плата за негативное воздействие на окружающую среду, ст. 636-640 (2026) -/
+
+/-- ст. 639 п. 2 and п. 4 (2026-2027): МРП per tonne, in hundredths. -/
+def airRates : List (String × Int) :=
+  [("SOx", 2000), ("NOx", 2000), ("dustAsh", 1000), ("lead", 398600), ("H2S", 12400), ("phenols", 33200),
+   ("hydrocarbons", 32), ("formaldehyde", 33200), ("CO", 32), ("methane", 2), ("soot", 2400), ("ironOxides", 3000),
+   ("ammonia", 2400), ("chromium6", 79800), ("copperOxides", 59800)]
+
+/-- ст. 639 п. 2 row 16: бенз(а)пирен 996,6 МРП per kilogram (hundredths). -/
+def benzapyrenePerKg : Int := 99660
+
+/-- ст. 639 п. 7 and п. 9 (2026-2027): МРП per tonne, in hundredths. -/
+def waterRates : List (String × Int) :=
+  [("nitrites", 134000), ("zinc", 268000), ("copper", 2680400), ("BOD", 800), ("ammonium", 6800),
+   ("oilProducts", 53600), ("nitrates", 200), ("ironTotal", 26800), ("sulphates", 80), ("suspendedSolids", 200),
+   ("surfactants", 5400), ("chlorides", 20), ("aluminium", 5400)]
+
+/-- ст. 640 п. 2-3 (2026-2027): the coefficient in hundredths. -/
+def envCoef (g : CanonGlobal) (water : Bool) : Int :=
+  if flagged g "envComplexPermit" then 0
+  else if flagged g "envLifeSupport" && flagged g "envUtility" then
+    (if flagged g "envTop50" then (if water then 86 else 60) else (if water then 43 else 30))
+  else if flagged g "envTop50" && !flagged g "envLifeSupport" then 200
+  else 100
+
+def envKg (j : Lean.Json) : Int := if has j "kg" then pos (intField j "kg") else 1000 * pos (intField j "tonnes")
+
+def envItems (g : CanonGlobal) : List Lean.Json :=
+  if g.entity != .company then [] else (arrField (cj g) "envEmissions").toList
+
+/-- The rate (hundredths of МРП) and the kilograms it is set for. -/
+def envRate (j : Lean.Json) : Option (Int × Int) :=
+  let p := strField j "pollutant"
+  if strField j "medium" == "water" then (List.lookup p waterRates).map (fun r => (r, 1000))
+  else if p == "benzapyrene" then some (benzapyrenePerKg, 1)
+  else (List.lookup p airRates).map (fun r => (r, 1000))
+
+def envName : String := "Плата за негативное воздействие на окружающую среду"
+
+def envCharges (g : CanonGlobal) : List Charge :=
+  (envItems g).filterMap fun j =>
+    let water := strField j "medium" == "water"
+    (envRate j).map fun (r, per) =>
+      let c := envCoef g water
+      charge .useOfGoods envName (envKg j) id (fun q => divR .halfUp (c * r * mrp26 * q) (100 * 100 * per))
+        (event := s!"{strField j "medium"} {strField j "pollutant"}")
+        (statute := s!"Налоговый кодекс 2025 ст. 638, ст. 639 п. {if water then "7 (9)" else "2 (4)"} ({r} сотых МРП за {if per == 1 then "кг" else "тонну"}, МРП 4 325), ст. 640 п. 2-3 (коэффициент {c} сотых)")
+
+def envFee : Family :=
+  { name := "5200 плата за негативное воздействие на окружающую среду (2026)", covers := [],
+    run := fun _ g _ => envCharges g }
+
+/-! ## Wiring -/
+
+/-- The new 2026 families (after the 2025 families, so that the EPT sees the CIT). -/
+def extra : List Family := [met, ept, bulkWine, envFee]
+
+def unsupported (g : CanonGlobal) : List String :=
+  (if (metContracts g).isEmpty then [] else
+    ["5120 НДПИ: crude oil only (ст. 778 п. 1 подп. 1), 2026 scale); raw gas and associated gas (ст. 774 п. 2 подп. 5)-8)), solid minerals (ст. 780-781) and the advance-payment schedule are not modelled; the values of ст. 776 are the inputs' KZT figures"])
+  ++ (if (metContracts g).any (fun j => intField j "metOilAnnualTonnes" == 0 && !has j "metOilRateBp") then
+    ["5120 НДПИ: metOilAnnualTonnes not given: the first row of ст. 778 п. 1 подп. 1) (5 %) applied"] else [])
+  ++ (if eptShortcut g && !has (cj g) "eptDeductions" then
+    ["1200 налог на сверхприбыль: EPT deductions (ст. 804) taken as gross income minus profit; capital expenditure (ст. 804 п. 1 подп. 2)) and the contract's own accounts are not represented"] else [])
+  ++ (if (eptContracts g).isEmpty then [] else
+    ["1200 налог на сверхприбыль: the contract is taken as subject to EPT (ст. 799 п. 2 exclusions: PSA contracts of ст. 755 п. 1, solid minerals, groundwater, underground structures are the input's)"])
+  ++ (if isPe g && g.entity == .company then
+    ["1200 ПУ нерезидента: the PE's aggregate annual income (ст. 688 п. 2) is the profit input; ст. 690 withholding on head-office income and treaty attribution are not modelled"] else [])
+  ++ ((envItems g).filter (fun j => (envRate j).isNone)).map (fun j =>
+      s!"5200 плата за эмиссии: pollutant {strField j "pollutant"} ({strField j "medium"}) not modelled (flares ст. 639 п. 5, mobile sources п. 6, waste п. 10-12, sulphur п. 13 and other pollutants)")
+
+/-! ## Checks (hand figures from the statute) -/
+
+-- ст. 778 п. 1 подп. 1) row bounds
+#guard metRateBp 250000 == 500
+#guard metRateBp 250001 == 700
+#guard metRateBp 7000000 == 1300
+#guard metRateBp 10000000 == 1500
+#guard metRateBp 10000001 == 1800
+-- 12 Mt, 500 bn KZT commodity value: 18 % = 90 bn; domestic 100 bn at 18 % x 0,5 = 9 bn; own use cost 10 bn -> 12 bn x 9 %
+#guard divR .halfUp (1800 * 500000000000) BP == 90000000000
+#guard metDomesticValue (Lean.Json.mkObj [("metOilOwnUseCost", Lean.toJson (10000000000 : Int))]) == 12000000000
+-- EPT: net income 40 bn on deductions 50 bn (80 %): 0,25 + 1 + 1,5 + 2 + 2,5 + 3 bn = 10,25 bn
+#guard eptTax 40000000000 50000000000 == 10250000000
+#guard eptTax 12500000000 50000000000 == 0
+#guard eptTax 15000000000 50000000000 == 250000000
+#guard eptTax 35000000000 50000000000 == 7250000000
+-- environmental fee: 1 tonne SOx 20 МРП = 86 500; x2 for a top-50 emitter; 1 tonne of oil products discharged 536 МРП
+#guard divR .halfUp (100 * 2000 * mrp26 * 1000) (100 * 100 * 1000) == 86500
+#guard divR .halfUp (100 * 53600 * mrp26 * 1000) (100 * 100 * 1000) == 2318200
+
+end KzGlobal.Y2026.Subsoil
