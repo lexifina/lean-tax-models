@@ -310,7 +310,16 @@ def scNotes (g : CanonGlobal) : List String :=
 non-dependent aged18-64, wages only and no other state adjustments.
 Root income/adjustment keys outside the native stated facts are unresolved. -/
 def iaSimpleScope (g : CanonGlobal) : Bool :=
-  hiSimpleScope g && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
+  -- usbaws1 30 Nov: as hiSimpleScope, plus the § 422.8(1) credit inputs read by UsGlobal/StateCredits.lean
+  let h := hr g
+  let adults := arr (h.getObjValD "adults")
+  (adults.length == 1 && !g.household.married && g.household.children.isEmpty
+    && g.incomes.isEmpty && !boolField h "claimedAsDependent"
+    && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "claimedAsDependent",
+         "otherState", "otherStateTaxPaid", "otherStateIncome", "otherStateSourceIncome", "otherStatePtetPaid", "otherStatePtetStatement"]
+    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id"]
+      && intField a "age" >= 18 && intField a "age" < 65))
+  && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
 
 def iaCharges (g : CanonGlobal) : List Charge :=
   if !iaSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
@@ -555,7 +564,8 @@ def deSimpleScope (g : CanonGlobal) : Bool :=
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
     && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
-    && mdOnlyKeys h ["id", "year", "usState", "adults", "married", "children", "blind"]
+    && mdOnlyKeys h ["id", "year", "usState", "adults", "married", "children", "blind",
+         "otherState", "otherStateTaxPaid", "otherStateIncome", "otherStateSourceIncome"] -- usbaws1: § 1111 inputs (StateCredits.lean)
     && stateBlindStatus g == some false -- 30Del.C.1108(b)(3); both2025/2026.
     && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
       && intField a "age" >= 18 && intField a "age" < 60 && intField a "wages" >= 0)
