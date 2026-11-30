@@ -134,6 +134,8 @@ structure StateParams where
   -- inputs `otherStateTaxPaid` / `otherStateIncome` here (false where another module already does)
   otherCredit : String := ""
   otherCreditInputs : Bool := false
+  -- the nonresident ratio (`nonres` method) also applies to a resident for less than the entire year (`part_year`)
+  partYear : Bool := false
   cites : String := ""
   notModelled : List String := []
   deriving Inhabited
@@ -396,10 +398,35 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let r := p.credits.foldl step (gross - ex0, ex0)
   pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2, taxLeft := pos r.1, exCr := ex0 }
 
+/-- A part-year filer (`arrivalDate` / `departureDate` on an adult of the return) with the state's part-year income
+given as `<st>SourceIncome` / `<st>SourceWages` (income while resident plus state-source income while nonresident). -/
+def partYearSource (p : StateParams) (g : CanonGlobal) : Option Int :=
+  let h := hr g
+  let lc := p.state.toLower
+  let n := if g.household.married then 2 else 1
+  let py := ((arr (h.getObjValD "adults")).take n).any (fun a =>
+    (a.getObjVal? "arrivalDate").toOption.isSome || (a.getObjVal? "departureDate").toOption.isSome)
+  if !p.partYear || p.nonres == "" || !py then none else
+  if [lc ++ "SourceIncome", lc ++ "SourceWages"].any (fun k => (h.getObjVal? k).toOption.isSome) then
+    some (pos (intField h (lc ++ "SourceIncome")) + pos (intField h (lc ++ "SourceWages")))
+  else none
+
 def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
   match engineCompute p g with
   | none => []
   | some r =>
+    match partYearSource p g with
+    | some src =>
+      -- part-year resident: the nonresident ratio of the state's statute on the resident computation;
+      -- refundable credits are not applied (not modelled, noted)
+      if r.stAgi ≤ 0 then [] else
+      let s := min src r.stAgi
+      let base := if p.nonres == "ratio_after_credits" then r.taxLeft
+        else if p.nonres == "ratio_after_exemption_credit" then pos (r.gross - r.exCr) else r.gross
+      let tax := divR .halfUp (pos base * s) r.stAgi
+      [charge .pit s!"{p.stateName} income tax (part-year resident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
+        (statute := s!"{p.stateName} income tax of a resident for part of the year, tax year 2026 ({p.cites}); parameter engine StateEngine26, method {p.nonres}: tax as if a full-year resident {base} times income while resident plus state-source income {s} / state income {r.stAgi}; refundable credits not applied")]
+    | none =>
     [charge .pit s!"{p.stateName} income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
       (credit := r.credit) (refundable := true) (level := .state)
       (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]
@@ -448,7 +475,7 @@ then ignores the engine-computed taxes (the input is the full tax paid). -/
 def engineOtherCredit (p : StateParams) (others : List (String × StateParams)) (g : CanonGlobal) : List Charge :=
   let h := hr g
   let st := strField h "usState"
-  if g.year != 2026 || p.otherCredit == "" then [] else
+  if g.year != 2026 || p.otherCredit == "" || (partYearSource p g).isSome then [] else
   match engineCompute p g with
   | none => []
   | some r =>
@@ -488,7 +515,7 @@ def engineNotes (p : StateParams) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else
   (if p.notModelled.isEmpty then [] else
     [s!"1100 incomplete: {p.stateName} 2026 income tax is computed by the parameter engine (UsGlobal/StateEngine26.lean); not modelled: " ++ "; ".intercalate p.notModelled])
-  ++ (if partYearFact g then
+  ++ (if partYearFact g && (partYearSource p g).isNone then
     [s!"1100 incomplete: {p.stateName} 2026 part-year/nonresident filer: the state-source allocation (income earned while resident or from sources in the state, and any proration of deductions and exemptions) is not modelled; the tax is computed as for a full-year resident on all the income"]
     else [])
 

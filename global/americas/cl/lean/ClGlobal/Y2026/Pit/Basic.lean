@@ -161,8 +161,24 @@ def out (args : List String) (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let adults := c.adults.zipIdx.map fun (a, index) => (a, ClTax.pensionPayroll c.raw index a.pension)
-  let ps := ((adults.zip (sh c.interest)).zip (sh c.rentalIncome)).map fun (((a, profile), i), r) =>
-    person reliq cm a.wages a.pension a.selfEmployment i r profile
+  -- N1 (30 Nov 2026): an adult whose `resident` or `taxResident` key is false has no residence or domicile in Chile.
+  -- LIR art. 59 inc. 4: "Este impuesto se aplicará, con tasa 35%, respecto de las rentas que se paguen o abonen en
+  -- cuenta a personas a que se refiere el inciso primero por concepto de: 1) Intereses" (4 % only for the interest listed
+  -- in N° 1: foreign-currency deposits, foreign bank credits, bonds); art. 60 inc. 1: other Chilean-source income of such a
+  -- person (rent) "pagarán respecto de ellas un impuesto adicional de 35%". That person's interest and rent leave the
+  -- global complementario (arts. 52, 54, 57 are for residents) and bear the impuesto adicional at 35 %; pay keeps the
+  -- art. 43 N° 1 single tax. Household dividends reach this line as net income (ClGlobal/MF.lean), so a non-resident's
+  -- dividends also bear 35 % on the dividend plus the stated first-category credit, with that credit (arts. 58 N° 2, 62,
+  -- 63).
+  let nrA (index : Nat) : Bool :=
+    let a := (arrField c.raw "adults").getD index Lean.Json.null
+    a.getObjValD "resident" == Lean.Json.bool false || a.getObjValD "taxResident" == Lean.Json.bool false
+  let rows := ((adults.zip (sh c.interest)).zip (sh c.rentalIncome)).zipIdx
+  let ps := rows.map fun ((((a, profile), i), r), k) =>
+    if nrA k then person reliq cm a.wages a.pension a.selfEmployment 0 0 profile
+    else person reliq cm a.wages a.pension a.selfEmployment i r profile
+  let ia := sumInts (rows.map fun ((((_, _), i), r), k) =>
+    if nrA k then divR .halfUp ((pos i + pos r) * 3500) BP else 0)
   let wageTax (p : Person) : Int := if oecd then (scale julyUTA).tax Rule.unitHalfUp p.wage.base else p.wage.tax
   let iuTot := sumInts (ps.map fun p => wageTax p + p.pension.tax)
   let extra := sumInts (ps.map (·.extra))
@@ -181,11 +197,12 @@ def out (args : List String) (c : Canon) : Out :=
     (if (c.int? "clAfpCommission").isNone && !oecd then ["AFP commission (DL 3.500 art. 17 inc. 2, fixed by each AFP, not by statute): pass clAfpCommission (basis points) to deduct it"] else []) ++
     ["asignación familiar, aporte familiar permanente, bolsillo familiar electrónico and the education credit of LIR art. 55 ter not modelled"] ++
     (if oecd then ["--oecd: OECD Taxing Wages conventions (employeeSocial = health only; AFP commission 1,15 %; annual scale at 12 x the June UTM)"] else [])
-  Out.make c "CL" "CLP" (iuTot + extra) (employeeSocial := social)
+  let unsup := unsup ++ (if ia = 0 then [] else ["impuesto adicional (LIR arts. 59, 60): a non-resident adult's interest and rent at 35 %, final; the 4 % interest of art. 59 N° 1, the art. 63 credit for first-category tax paid on the rent and treaty rates are not modelled"])
+  Out.make c "CL" "CLP" (iuTot + extra + ia) (employeeSocial := social)
     (detail := [Out.d "impuestoUnico" iuTot, Out.d "globalComplementario" extra,
                 Out.d "taxableIncome" (sumInts (ps.map fun p => p.wage.base + p.pension.base + p.fees + p.interest + p.rent)),
                 Out.d "afpHealthCesantia" social,
-                Out.dBool "annualOverlay" (ps.any (·.overlay))])
+                Out.dBool "annualOverlay" (ps.any (·.overlay))] ++ (if ia = 0 then [] else [Out.d "impuestoAdicional" ia]))
     (unsupported := unsup)
 
 def country : Country :=

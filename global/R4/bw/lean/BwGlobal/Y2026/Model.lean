@@ -1,6 +1,7 @@
 import BwGlobal.Model
 import BwGlobal.Y2026.Capital
 import BwGlobal.Y2026.Corporate
+import BwGlobal.Y2026.Ctt
 
 /-!
 # Botswana: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -14,6 +15,7 @@ import BwGlobal.Y2026.Corporate
 | 1100 dividend WHT | 10 % in both years, under Act 6/2021 s. 4(b) and Act 13/2026 Schedule 1 | `Y2026.Capital` |
 | 1200 company tax | changed: 22 % kept for calendar-2026 accounts (ss. 45 (7), 144 (a)); non-resident dividend WHT 10 % from 2026-07-01 | `Y2026.Corporate` |
 | transfer duty, customs | unknown |
+| 4300 capital transfer tax | gifts received charged from 2026/27 (Cap. 53:02 ss. 3, 4, 7, First Schedule) | `Y2026.Ctt` |
 -/
 
 namespace BwGlobal.Y2026
@@ -74,10 +76,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (pit26 c).toJson) "Income Tax Act, 2026 Sched. 1 para 1 (resident individuals 0 to 48 000; 5 / 12.5 / 18.75 / 25 % ; 27.5 % above 400 000; non-resident individuals 5 % from the first pula to 84 000, then as residents plus 2 400) and para 2 equal the 1.x sched and gainSched",
     families := familyYear,
+    extra := [ctt26],
     absent := [{ oecd := .sscEmployer, why := "PwC Botswana individual and corporate other taxes (Last reviewed 9.1.2026): there are no social security taxes or contributions in Botswana (not levied in 2026, as in 2025)." }],
     notes := ["Botswana 2026: kernel 2.10.0 dated model; family statuses in BwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun args g => cttNotes g }
 
 def model : GlobalModel := BwGlobal.model.forYear plan
 

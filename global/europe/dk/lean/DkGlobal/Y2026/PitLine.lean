@@ -26,8 +26,30 @@ def at2026 (j : Json) : Json :=
 #guard at2026 Json.null == Json.null
 #guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
 
-/-- The 2026 model's PIT: tax year 2026 whatever the line says. -/
-def pitLine26 (args : List String) (j : Json) : Json := origLine args (at2026 j)
+/-- N1 (30 Nov 2026): personskatteloven § 8 c, stk. 1: for a person with limited tax liability under kildeskattelovens
+§ 2, stk. 1, nr. 1 (pay for work in Denmark) "beregnes en skat svarende til kommunal indkomstskat af den skattepligtige
+almindelige indkomst ... Skatten svares med den gennemsnitlige samlede kommunale udskrivningsprocent for det pågældende
+kalenderår nedrundet til nærmeste hele procent": 2026 average 25,05 % (Danmarks Statistik, PSKAT, hele landet, kommunal
+udskrivningsprocent 2026), so 25 % in place of the municipality's rate. § 10, stk. 5 keeps the personfradrag of a
+full-year limited taxpayer and § 8 c, stk. 2 applies it to this tax as to kommuneskat. Applied when every adult of the
+line has `resident` or `taxResident` false (the 1.x model takes one municipal rate per household); a `municipalRate7`
+stated in the line is kept. -/
+def nonResMun7_2026 : Int := 2500000
+
+def adultNonResident (a : Json) : Bool :=
+  a.getObjValD "resident" == Json.bool false || a.getObjValD "taxResident" == Json.bool false
+
+def withNonResidentRate (j : Json) : Json :=
+  let ads := match j.getObjValD "adults" with
+    | .arr xs => xs.toList
+    | _ => []
+  if ads.isEmpty || !(ads.all adultNonResident) then j else
+  match j.getObjVal? "municipalRate7" with
+  | .ok _ => j
+  | .error _ => j.setObjVal! "municipalRate7" (toJson nonResMun7_2026)
+
+/-- The 2026 model's PIT: tax year 2026 whatever the line says (and the § 8 c rate for a non-resident line). -/
+def pitLine26 (args : List String) (j : Json) : Json := origLine args (withNonResidentRate (at2026 j))
 
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 
