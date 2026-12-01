@@ -27,8 +27,25 @@ def transfers : Family :=
       charge .transactions "Χαρτόσημο" p.price id stampDuty (event := s!"purchase {i + 1}")
         (statute := "Stamp Duty Law 19/1963 First Schedule (contracts: 0 to €5.000, €1,50 per €1.000 to €170.000, €2 above; max €20.000)") }
 
+/-- Lands and Surveys (Fees and Charges) Law, Cap. 219: transfer fees 3 % to EUR 85,000, 5 % to EUR 170,000, 8 % above,
+on the higher of price and the DLS value; halved for a transfer not subject to VAT (a resale). -/
+def dlsFee (v : Int) : Int :=
+  let b1 := min (pos v) 85000
+  let b2 := max 0 (min v 170000 - 85000)
+  let b3 := max 0 (v - 170000)
+  divR .down (300 * b1 + 500 * b2 + 800 * b3) 20000
+
+def landRegistryFees : Family :=
+  { name := "4400 τέλη μεταβίβασης ακινήτων", covers := [.transactions],
+    run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate).map fun (p, i) =>
+      charge .transactions "Τέλη μεταβίβασης (Κτηματολόγιο)" (max p.price p.assessed) id dlsFee (event := s!"purchase {i + 1}")
+        (statute := "Lands and Surveys (Fees and Charges) Law Cap. 219: 3 % to EUR 85,000, 5 % to 170,000, 8 % above, halved for a transfer not subject to VAT (resale taken); none where VAT was paid") }
+
+#guard dlsFee 346920 == 10476
+#guard dlsFee 85000 == 1275
+
 def transfersUnsupported (g : CanonGlobal) : List String :=
-  if g.purchases.any (·.kind.isRealEstate) then ["Land Registry transfer fees (Cap. 219) not modelled"] else []
+  if g.purchases.any (·.kind.isRealEstate) then ["Land Registry transfer fees (Cap. 219): 2026 family; the purchase is taken as a resale (fees halved); a new build sold with VAT owes none"] else []
 
 #guard stampDuty 5000 == 0
 #guard stampDuty 170000 == 247

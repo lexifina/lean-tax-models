@@ -36,8 +36,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => CyGlobal.Y2026.pitLine26 args c.raw) CyGlobal.Y2026.evidence,
     families := familyYear,
-    extra := [CyGlobal.Y2026.Gratuity.family],
-    absent := [],
+    extra := [CyGlobal.Y2026.Gratuity.family, CyGlobal.landRegistryFees],
+    absent := [{ oecd := .propertyRecurrent, why := "Immovable property tax abolished from 1 January 2017 (Immovable Property Tax (Amendment) Law 2017); municipal and sewerage charges are fees" }],
     notes := ["Stamp duty: carried forward, 2026 unverified (primary repeal text unread)", "Cyprus 2026: kernel 2.10.0 dated model; family statuses in CyGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g ++ CyGlobal.Y2026.Gratuity.unsupported g }
