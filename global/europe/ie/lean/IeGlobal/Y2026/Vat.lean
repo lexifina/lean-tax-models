@@ -58,17 +58,27 @@ in force in 2026; Revenue Tax and Duty Manuals "VAT treatment of Clothing", "VAT
 * `clothing` + `"childrens"`: Sch. 2 para. 10, clothing and footwear for children under 11 (by age or size): zero rate;
 * `food` + `"bakery"`: flour- or egg-based bakery products that are not bread as defined in Sch. 2 para. 8 (1) (fats
   and sugars over 12 % of the weight of flour, e.g. brioche, croissants): Sch. 3 para. 3, the reduced rate (13.5 %);
-  Bookfinders Ltd v Revenue Commissioners [2020] IESC 60 (under the earlier 2 % limit).
+  Bookfinders Ltd v Revenue Commissioners [2020] IESC 60 (under the earlier 2 % limit);
+* `food` + `"confectionery"`: wafers and biscuits wholly or partly covered or decorated with chocolate (or a product
+  similar in taste and appearance), chocolates, sweets and similar confectionery are outside Sch. 3 para. 3 and the
+  zero rate: the standard rate, s. 46 (1) (a) (23 %) (Revenue manual, food and drink, ss. 5, 5.2, 9);
+* `food` + `"hotTakeaway"`: food heated, kept hot or still warm and above air temperature when supplied (hot takeaway
+  food that would otherwise be zero-rated): the catering rate of the period, 13.5 % to 30 June 2026 (s. 46 (1) (c)) and
+  9 % from 1 July 2026 (s. 46 (1) (cb) as substituted by Finance Act 2025 s. 71) (Revenue manual, ss. 4, 8.1, note 2).
 Any other sub-category keeps the rate of its good. -/
 def subRate (v : Vat) (gd : Good) (sub : String) : Int :=
   match gd, sub with
   | .clothing, "childrens" => 0
   | .food, "bakery" => v.reduced
+  | .food, "confectionery" => v.standard
+  | .food, "hotTakeaway" => v.rateOf .restaurants
   | _, _ => v.rateOf gd
 
 def subNote (xs : List (Spend × SpendX)) : String :=
   (if xs.any (fun (s, x) => s.good == .clothing && x.sub == "childrens") then "; children's clothing (line sub-category): Sch. 2 para. 10, zero rate" else "")
   ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "bakery") then "; bakery product outside the definition of bread (line sub-category): Sch. 2 para. 8 (1), Sch. 3 para. 3, reduced rate" else "")
+  ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "confectionery") then "; chocolate-covered biscuits and confectionery (line sub-category): outside Sch. 3 para. 3, s. 46 (1) (a) standard rate" else "")
+  ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "hotTakeaway") then "; hot takeaway food (line sub-category): the catering rate, s. 46 (1) (c) to 30 June 2026, (cb) from 1 July 2026" else "")
 
 /-- VATCA 2010 ss. 37(1), 46(1)-(2): consolidate identical goods before
 whole-euro output. Retain fractional VAT and fractional shares of undated
@@ -127,5 +137,8 @@ def families : List Family :=
 #guard subRate IeGlobal.Consumption.vat .food "bakery" == 1350
 #guard subRate vatFromJuly .food "" == 0
 #guard subNote [] == ""
+#guard subRate vatFromJuly .food "confectionery" == 2300
+#guard subRate vatFromJuly .food "hotTakeaway" == 900
+#guard subRate IeGlobal.Consumption.vat .food "hotTakeaway" == 1350
 
 end IeGlobal.Y2026.Vat

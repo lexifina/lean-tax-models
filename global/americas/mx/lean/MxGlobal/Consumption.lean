@@ -31,7 +31,32 @@ def vat : Vat :=
 
 def vatStatute : String := "LIVA art. 1o (16 %), 2o-A I a), b), i) (0 %), 15 IV, V, IX, X, XIV, 20 II (exempt)"
 
-def vatF : Family := vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central
+/-- Tab vatclass (1 Dec 2026): LIVA art. 2-A fr. I inc. b) gives 0 % to "productos destinados a la alimentación a excepción
+de: ... 3. Caviar, salmón ahumado y angulas", which pay the general 16 % (art. 1). A basket line `food` with sub-category
+`"smokedSalmon"`, `"caviar"` or `"elvers"` is taken at 16 %; fresh salmon and other food stay at 0 %. -/
+def num3Line (s : Spend) (x : SpendX) : Bool :=
+  s.good == .food && (x.sub == "smokedSalmon" || x.sub == "caviar" || x.sub == "elvers")
+
+/-- The basket with those lines taken as a standard-rated good (only the IVA family sees it). -/
+def num3Relabel (g : CanonGlobal) : CanonGlobal :=
+  if (consumptionX g).any (fun (s, x) => num3Line s x) then
+    { g with consumption := (consumptionX g).map fun (s, x) => if num3Line s x then { s with good := .other } else s }
+  else g
+
+def num3Note (g : CanonGlobal) : String :=
+  if (consumptionX g).any (fun (s, x) => num3Line s x) then
+    "; art. 2-A fr. I inc. b) núm. 3: caviar, smoked salmon and elvers (line sub-category) at 16 %"
+  else ""
+
+def vatF0 : Family := vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central
+
+def vatF : Family :=
+  { vatF0 with run := fun a g p => (vatF0.run a (num3Relabel g) p).map fun ch => { ch with statute := ch.statute ++ num3Note g } }
+
+-- tab vatclass: smoked salmon at 16 %, fresh salmon at 0 %
+#guard num3Line { good := .food, amount := 100 } { sub := "smokedSalmon" } == true
+#guard num3Line { good := .food, amount := 100 } {} == false
+#guard num3Line { good := .other, amount := 100 } { sub := "smokedSalmon" } == false
 
 /-- Standard domestic fuel includes LIEPS art. 2o-A I/III in addition to art. 2o I D/H.
 Official 2025 quotas: https://www.diputados.gob.mx/LeyesBiblio/pdf/LIEPS.pdf

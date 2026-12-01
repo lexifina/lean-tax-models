@@ -116,8 +116,20 @@ def e8 (x r : Int) : Int := divR .halfUp (pos x * r) 100000000
 def stmt (p : SalesParams) (cite detail : String) : String :=
   s!"{cite}; tax year 2026; parameter engine SalesEngine26: {p.state} {detail}"
 
+/-- Tab vatclass (1 Dec 2026): (state, good, sub-category, rate x 1e-8) where a state's statute taxes a line's
+sub-category apart from its good. Illinois: food for human consumption off the premises is 0 % state from 1 January 2026
+(35 ILCS 120/2-10), but candy, soft drinks and alcoholic beverages are not such food and pay the general 6.25 %; candy
+is a sweet "not containing flour" (86 Ill. Adm. Code 130.310). A line `food` with sub-category `"candy"` pays 6.25 % in
+Illinois; elsewhere, and without a sub-category, the state's rate for the good applies as before. -/
+def subRates : List (String × String × String × Int) := [("IL", "food", "candy", 6250000)]
+
+def goodRate (p : SalesParams) (s : Spend) (j : Json) : Option GoodRate :=
+  match subRates.find? (fun (st, gd, sb, _) => st == p.state && gd == s.good.name && sb == strField j "sub") with
+  | some (_, _, sb, r) => some { good := s.good.name ++ "/" ++ sb, rateE8 := r }
+  | none => p.goods.find? (·.good == s.good.name)
+
 def salesLine (p : SalesParams) (s : Spend) (j : Json) (i : Nat) : List Charge :=
-  match p.goods.find? (·.good == s.good.name) with
+  match goodRate p s j with
   | none => []
   | some gr =>
     if gr.rateE8 <= 0 then [] else
@@ -128,7 +140,7 @@ def salesLine (p : SalesParams) (s : Spend) (j : Json) (i : Nat) : List Charge :
     let part := fun (r : Int) => if excl then e8 base r else divR .halfUp (base * r) (100000000 + total)
     [charge .salesTax s!"{p.stateName} sales and use tax" base id (fun _ => part gr.rateE8)
       (event := s!"line {i+1}") (level := .state) (bearer := .consumer)
-      (statute := stmt p p.salesCite s!"{s.good.name} at {gr.rateE8} x 1e-8 on {if excl then "the tax-exclusive price" else "the amount with the tax inside"} {base}")] ++
+      (statute := stmt p p.salesCite s!"{gr.good} at {gr.rateE8} x 1e-8 on {if excl then "the tax-exclusive price" else "the amount with the tax inside"} {base}{if gr.good != s.good.name then " (line sub-category; 35 ILCS 120/2-10, 86 Ill. Adm. Code 130.310)" else ""}")] ++
     (if loc <= 0 then [] else
       [charge .salesTax s!"{p.stateName} statewide uniform local sales tax" base id (fun _ => part loc)
         (event := s!"line {i+1}") (level := .local) (bearer := .consumer)
@@ -193,6 +205,10 @@ def useLines (table : List (String × SalesParams)) (g : CanonGlobal) (lookupF :
           [charge .salesTax s!"{ph.stateName} use tax" base id (fun _ => t - paid)
             (event := s!"line {i+1}") (level := .state)
             (statute := stmt ph ph.useCite s!"{s.good.name} bought in {r}: {gr.rateE8} x 1e-8 on {base} = {t}, less tax paid there {paid}")]
+
+-- tab vatclass: Illinois candy at 6.25 %, food without a sub-category unchanged
+#guard (subRates.find? (fun (st, gd, sb, _) => st == "IL" && gd == "food" && sb == "candy")).map (·.2.2.2) == some 6250000
+#guard (subRates.find? (fun (st, gd, sb, _) => st == "IL" && gd == "food" && sb == "")).isNone
 
 def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else

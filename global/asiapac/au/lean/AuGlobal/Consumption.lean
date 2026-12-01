@@ -109,10 +109,29 @@ def auNswVehDuty : List VehicleTax :=
      parts := [(.value, { step := 100, steps := [(45000, 5)], den := 100 })],
      statute := "Duties Act 1997 (NSW) ss. 261, 263, 265 (2), 266: passenger vehicle of $45,000 or more, $1,350 plus $5 per $100, or part, above $45,000" }]
 
+/-- Tab vatclass (1 Dec 2026): GST Act 1999 s. 38-2 makes food GST-free, but s. 38-3 (1) takes out "(a) food for
+consumption on the premises from which it is supplied; or (b) hot food for consumption away from those premises" (ATO:
+hot food is food heated above the surrounding air temperature). Eat-in food is the basket's `restaurants`; a line `food`
+with sub-category `"hotFood"` is hot takeaway food, taxable at 10 %. Other food lines are GST-free as before. -/
+def hotFoodLine (s : Spend) (x : SpendX) : Bool := s.good == .food && x.sub == "hotFood"
+
+/-- The basket with hot food taken as a taxable good (only the GST charge sees it). -/
+def gstBasket (g : CanonGlobal) : List Spend :=
+  (consumptionX g).map fun (s, x) => if hotFoodLine s x then { s with good := .other } else s
+
+def hotFoodNote (g : CanonGlobal) : String :=
+  if (consumptionX g).any (fun (s, x) => hotFoodLine s x) then
+    "; s. 38-3 (1) (b): hot food for consumption away from the premises (line sub-category food/hotFood) is taxable"
+  else ""
+
+-- tab vatclass: hot food taxable, cold food GST-free
+#guard hotFoodLine { good := .food, amount := 110 } { sub := "hotFood" } == true
+#guard hotFoodLine { good := .food, amount := 110 } {} == false
+
 def families : List Family :=
   [{ name := "5111 GST; 5121 excise", covers := [.vat, .excise, .useOfGoods],
      run := fun _ g _ =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else [vat.basketCharge (gstBasket g) (vatStatute ++ hotFoodNote g)])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ auExciseCharges g
        ++ vehicleTaxCharges auNswVehDuty g }]
