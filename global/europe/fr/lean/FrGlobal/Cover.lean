@@ -141,7 +141,40 @@ def gainG (g : CanonGlobal) : CanonGlobal :=
   { g with disposals := (g.disposals.zipIdx.filter (fun (_, i) => !flag (rs.getD i Json.null) "contributedToOwnHolding")).map (·.1) }
 
 
-/-! ## RSA and prime d'activité (CASF art. L262-2, CSS art. L842-3), amounts from 1 April 2025 -/
+/-! ## RSA and prime d'activité (CASF art. L262-2, CSS art. L842-3) -/
+
+/-- One period's monthly amounts in cents: RSA and prime d'activité montants forfaitaires (single person), the
+bonification's maximum, and the professional income (net) at which it starts and is full (CSS art. D843-2: «59 fois»
+and «120 fois», from 1 April 2026 «138 fois», the hourly SMIC). -/
+structure SmPeriod where
+  mfR : Int
+  mfP : Int
+  bMax : Int
+  bLo : Int
+  bHi : Int
+
+/-- 2025 (convention: the 1 April 2025 amounts all year): RSA 646,52, prime 633,21, bonification 29,101 % = 184,27 EUR,
+from 59 × to 120 × the hourly SMIC of 11,88 EUR (700,92 and 1 425,60 EUR; D. 2018-1197 replaced «95 fois» by «120 fois»). -/
+def smPeriods2025 : List (Nat × SmPeriod) :=
+  [(12, { mfR := 64652, mfP := 63321, bMax := 18427, bLo := 70092, bHi := 142560 })]
+
+/-- 2026: January-March at the April 2025 amounts with the hourly SMIC of 1 January 2026 (12,02 EUR: 709,18 and
+1 442,40 EUR); from 1 April 2026 RSA 651,69 EUR (D. 2026-220), prime d'activité 638,28 EUR, bonification 37,7 % of it =
+240,63 EUR, full from 138 × 12,02 = 1 658,76 EUR (D. 2026-222 arts. 1-3: «120 fois» → «138 fois», «29,101 %» → «37,7 %»;
+CAF barème: «240.63 € si le montant de revenu de la personne est égal ou supérieur à 1 658.76 €», not due below 709.18 €). -/
+def smPeriods2026 : List (Nat × SmPeriod) :=
+  [(3, { mfR := 64652, mfP := 63321, bMax := 18427, bLo := 70918, bHi := 144240 }),
+   (9, { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 })]
+
+def smPeriods (y : Nat) : List (Nat × SmPeriod) := if y ≥ 2026 then smPeriods2026 else smPeriods2025
+
+/-- The bonification for one person's monthly net professional income `e` (cents): nil below `bLo`, rising linearly to
+`bMax` at `bHi` (CSS art. D843-2). -/
+def bonifOf (P : SmPeriod) (e : Int) : Int :=
+  if e < P.bLo then 0 else if e ≥ P.bHi then P.bMax else P.bMax * (e - P.bLo) / (P.bHi - P.bLo)
+
+#guard bonifOf { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 } 165876 == 24063
+#guard bonifOf { mfR := 64652, mfP := 63321, bMax := 18427, bLo := 70092, bHi := 142560 } 112860 < 18427
 def pence (j : Json) (k : String) : Int :=
   match j.getObjVal? k with
   | .ok (.num n) => let d : Int := (10 : Int) ^ n.exponent; (2 * n.mantissa * 100 + d) / (2 * d)
@@ -152,17 +185,15 @@ def coefBp (couple : Bool) (n : Nat) : Int :=
   let base : Int := if couple then 15000 else 10000
   let kid (k : Nat) : Int := if k == 0 && !couple then 5000 else if k < 2 then 3000 else 4000
   base + isum ((List.range n).map kid)
-def socialMinima (pj : Json) (h : Json) : Int :=
+def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
   if !flag h "rsaPrimeClaim" then 0 else
   let as := arr h "adults"
   let couple := as.length ≥ 2
   let n := (arr h "children").length
   let c := coefBp couple n
-  let mfR := bp 64652 c
-  let mfP := bp 63321 c
-  let fl : Int := if flag h "housingAidOrFreeHousing" then bp 64652 (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
   let earnY := isum (as.map (fun a => num a "wages" + num a "selfEmployment"))
-  let earn := pos (earnY - num pj "employeeSocial") * 100 / 12
+  let netY := pos (earnY - num pj "employeeSocial")
+  let earn := netY * 100 / 12
   -- CSS L.842-4 2°: « Les revenus de remplacement des revenus professionnels »;
   -- CASF L.262-3: « L'ensemble des ressources du foyer ... est pris en compte ».
   -- Ordinary pension receipts enter resources, not earnings or their bonus.
@@ -172,12 +203,16 @@ def socialMinima (pj : Json) (h : Json) : Int :=
     | .ok (.num v) => if v.mantissa ≥ 0 then pence a "rsaPrimePensionNetAnnual" else pos (pence a "pension")
     | _ => pos (pence a "pension")))
   let other := pos (num h "otherMonthlyResources") * 100 + pensionY / 12
-  let rsa := pos (mfR - (earn + other + fl))
-  let bonif := isum (as.map (fun a =>
-    let e := pos (num a "wages" + num a "selfEmployment") * 100 / 12
-    if e < 70092 then 0 else if e ≥ 112860 then 18427 else 18427 * (e - 70092) / (112860 - 70092)))
-  let pa := pos (mfP + bp earn 6100 + bonif - max mfP (earn + other + fl + rsa))
-  (rsa + (if pa < 1500 then 0 else pa)) * 12
+  -- each adult's monthly net professional income (CSS L842-4 1°), gross × household net / household gross
+  let es := as.map (fun a => if earnY ≤ 0 then 0 else pos (num a "wages" + num a "selfEmployment") * 100 * netY / (12 * earnY))
+  isum ((smPeriods y).map (fun (m, P) =>
+    let mfR := bp P.mfR c
+    let mfP := bp P.mfP c
+    let fl : Int := if flag h "housingAidOrFreeHousing" then bp P.mfR (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
+    let rsa := pos (mfR - (earn + other + fl))
+    let bonif := isum (es.map (bonifOf P))
+    let pa := pos (mfP + bp earn 6100 + bonif - max mfP (earn + other + fl + rsa))
+    (m : Int) * (rsa + (if pa < 1500 then 0 else pa))))
 
 /-! ## Assembly -/
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
@@ -202,10 +237,10 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
     pit := fun args c =>
       let pj := m.pit args c
       if !has c.raw "rsaPrimeClaim" then pj else
-      let v := socialMinima pj c.raw
+      let v := socialMinima Y.y pj c.raw
       (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
         (Json.mkObj [("rsaAndPrimeActivite", Json.num { mantissa := v, exponent := 2 }),
-                     ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 95 SMIC hours); April 2026 revaluation not read: 2025 amounts in both keys; CSS L842-4(2), CASF L262-3: ordinary pension receipts are household resources, not professional income. Stable monthly reference resources; pension is used as the declared receipt unless rsaPrimePensionNetAnnual supplies its net benefit-resource amount separately from gross taxable pension. otherMonthlyResources denotes additional resources, excluding the pension already counted")]),
+                     ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 120 SMIC hours of net professional income; from 1 April 2026 RSA 651,69 EUR (D. 2026-220), prime 638,28 EUR, bonification up to 240,63 EUR at 138 SMIC hours (D. 2026-222)); April 2026 revaluation not read: 2025 amounts in both keys; CSS L842-4(2), CASF L262-3: ordinary pension receipts are household resources, not professional income. Stable monthly reference resources; pension is used as the declared receipt unless rsaPrimePensionNetAnnual supplies its net benefit-resource amount separately from gross taxable pension. otherMonthlyResources denotes additional resources, excluding the pension already counted")]),
     families := m.families.map overrideF ++ [extraFamily Y] }
 
 def y25 : Yr := { y := 2025, pit := FrGlobal.pitLine }
