@@ -15,8 +15,19 @@ is routed into `capitalGains`, which the 1.x model includes at ½; interest, div
 namespace CaGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon CaGlobal
 
+/-- Dividends from a non-resident corporation (an `incomes` record with `foreign: true`). -/
+def foreignDividends (g : CanonGlobal) : Int :=
+  isum ((g.incomes.filter fun i => i.kind == .dividend && i.foreign).map (·.amount))
+
+/-- ITA s. 12 (1) (k) and s. 90 (1): a dividend from a non-resident corporation is income at its actual amount. The
+gross-up (s. 82 (1) (b)) and the dividend tax credit (s. 121; Ontario Taxation Act, 2007 s. 19) apply only to taxable
+dividends from taxable Canadian corporations, so a foreign dividend is routed as ordinary income (with interest), not
+as a dividend of the 1.x model. -/
 def addAll (g : CanonGlobal) : HouseholdAdd :=
-  { routedAdd g with capitalGains := pos (isum ((g.disposals.filter fun d => !(d.mainHome && d.kind == .home)).map (·.gain))) }
+  let r := routedAdd g
+  let fd := foreignDividends g
+  { r with dividends := r.dividends - fd, interest := r.interest + fd,
+           capitalGains := pos (isum ((g.disposals.filter fun d => !(d.mainHome && d.kind == .home)).map (·.gain))) }
 def capF : Family :=
   { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
     run := fun args g _ =>
@@ -40,5 +51,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.ent
 
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .realEstate, proceeds := 500, cost := 200, heldMonths := 3 }, { kind := .home, proceeds := 900, cost := 100, mainHome := true }] }).capitalGains == 300
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
+#guard (addAll { id := "x", household := { id := "x" }, incomes := [{ kind := .dividend, amount := 1000, foreign := true }, { kind := .dividend, amount := 300 }] }).interest == 1000
+#guard (addAll { id := "x", household := { id := "x" }, incomes := [{ kind := .dividend, amount := 1000, foreign := true }, { kind := .dividend, amount := 300 }] }).dividends == 300
 
 end CaGlobal.Capital
