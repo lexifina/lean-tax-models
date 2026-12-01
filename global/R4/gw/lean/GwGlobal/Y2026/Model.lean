@@ -1,5 +1,6 @@
 import GwGlobal.Model
 import GwGlobal.Y2026.Oge2026
+import GwGlobal.Y2026.Ci2026
 
 /-!
 # GW: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -35,7 +36,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "carried forward, 2026 unverified: current official MEF OGE2026 PDF downloaded26Nov2026 still leaves law number/date blank; no enacted amendment identified. 2025 computation retained pending enacted text; source Y26/work/y26b/sources/GW_fresh165.txt.",
     families := familyYear,
-    extra := [],
+    extra := [GwGlobal.Y2026.Ci.family],  -- rc 1 Dec 2026: contribuição industrial 25 %, 1 % minimum, derrama 2 % (Y2026/Ci2026.lean)
     absent := [],
     notes := ["GW 2026: kernel 2.10.0 dated model; family statuses in GwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,

@@ -2,6 +2,7 @@ import SmGlobal.Model
 import TaxKernel.Global2
 import SmGlobal.Y2026.Corporate
 import SmGlobal.Y2026.PitLine
+import SmGlobal.Y2026.Monofase
 
 /-!
 # SM: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -38,10 +39,11 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "Legge 166/2013 testo coordinato 22.12.2025 (Legge 141/2025), as read for 2025: art. 148 c. 8 ends the old art. 16 on 31.12.2025: art. 16 c. 9 credit abrogated, art. 16 c. 8 bis credit by Allegato E art. E3 Tabella 1 (A); Allegato C C1 c. 3 deduction abrogated and the art. 14 SMaC spending deduction removed from 2026 (Legge141/2025art54(1)/(2)read:appliesfromtaxperiod2026,olderperiodskeeppriorlaw); E3(2)undocumentedcreditdecreasesproportionally8360to16720,correctedfromfixedbands; documentedSMaCpoint-incomeinterpolationunverified; tariff C1 c. 1, art. 24 c. 4, art. 26 unchanged; art. 16 c. 7 bis credits not modelled",
     families := familyYear,
+    extra := [SmGlobal.Y2026.Monofase.family],  -- rc 1 Dec 2026: imposta monofase 17 % / Tabella A 2 % (Y2026/Monofase.lean)
     absent := [],
     notes := ["SM 2026: kernel 2.10.0 dated model; family statuses in SmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => SmGlobal.F2Gifts11.notes26 g ++ [] ++ SmGlobal.Capital.unsupported args g }
+    unsupported := fun args g => SmGlobal.F2Gifts11.notes26 g ++ [] ++ SmGlobal.Capital.unsupported args g ++ SmGlobal.Y2026.Monofase.notes g }
 
 def model : GlobalModel := SmGlobal.model.forYear plan
 
