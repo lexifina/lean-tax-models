@@ -151,7 +151,12 @@ def out (args : List String) (c : Canon) : Out :=
     let l := cands.filter (·.unit == u); if l.isEmpty then none else some (bestOf l)
   let mono := persons.length == 1 && !ages.isEmpty
   let income := eur c.gross + (persons.map (·.wages)).foldl (· + ·) 0 - eur ((c.adults.map (·.wages)).foldl (· + ·) 0)
-  let (ab, esc) := if y.abono then abono income ages mono (args.contains "--abono-annual") y else (0, 0)
+  -- DL 176/2003 art. 14: the reference income is the household's income of the year before (abonoReferenceIncome,
+  -- euros); without it this year's income stands in for it.
+  let abonoIncome := match (c.raw.getObjValAs? Int "abonoReferenceIncome").toOption with
+    | some v => eur v
+    | none => income
+  let (ab, esc) := if y.abono then abono abonoIncome ages mono (args.contains "--abono-annual") y else (0, 0)
   let d0 := h.decls.headD default
   let sumD (f : DeclCalc → Int) := (h.decls.map f).foldl (· + ·) 0
   let serviceKnown := !PtGlobal.NonresidentIncome.serviceIncomplete c

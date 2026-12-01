@@ -67,6 +67,17 @@ positive wages (`w > 0`). The 88,000 yen monthly wage exclusion (健康保険法
 hours/days), not to ordinary employees. -/
 def insuredEmployee (w : Int) : Bool := decide (w > 0)
 
+/-- Months of the year insured as an employee (厚生年金保険法 12条 1号-5号, 健康保険法 3条 1項 9号, 2025-2026): 30 or more
+hours a week (3/4 of 40) is ordinary cover, all year; 20-29 hours only at a 特定適用事業所 (51 or more insured staff),
+not a student, and with a monthly wage of 88,000 yen or more until 30 September 2026 (the 2025 pension reform law
+removes that test from 1 October 2026: October-December, 3 months); under 20 hours none. -/
+def coverMonths (y w hours staff : Int) (student : Bool) : Nat :=
+  if w ≤ 0 then 0
+  else if hours ≥ 30 then 12
+  else if hours < 20 || staff < 51 || student then 0
+  else if w ≥ 12 * 88000 then 12
+  else if y == 2026 then 3 else 0
+
 /-- Health (and, for ages 40–64, 介護) rate, in hundred-thousandths, for each month of 2025: January and February are
 令和6年度 months (9.98 % / 11.58 %), March to December 令和7年度 (9.91 % / 11.50 %). -/
 def healthRate (month : Nat) (kaigo : Bool) : Int :=
@@ -140,24 +151,26 @@ The full-time-officer fact attests ordinary insured remunerated status, no
 concurrent employee capacity, constant full-year regular pay and no bonuses.
 The supplied prefecture is the insured establishment's prefecture. -/
 def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : String := "")
-    (ordinaryEmployeeEstimate : Bool := true) : SocialOut :=
+    (ordinaryEmployeeEstimate : Bool := true) (cover : Nat := 12) (koyoCover : Bool := true) : SocialOut :=
   let officer := y == 2026 && fullTimeOfficer
-  let insured := if officer then decide (w > 0) else insuredEmployee w
+  -- `cover`: months insured as an employee (coverMonths); `koyoCover`: employment insurance (20 hours, not a student)
+  let insured := if officer then decide (w > 0) else insuredEmployee w && cover > 0
   -- EmploymentInsuranceAct4-6: final ordinary membership is independent of health eligibility.
   -- Employment Insurance Act arts. 4(1), 6: only the ordinary-worker estimate presumes membership.
   -- The statutory receipt needs final status; an unresolved premium is not an exemption.
   let employmentInsured := if officer then false
     else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "insured" then decide (w > 0)
     else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "excluded" then false
-    else insured && (ordinaryEmployeeEstimate || (y != 2025 && y != 2026))
+    else insuredEmployee w && koyoCover && (ordinaryEmployeeEstimate || (y != 2025 && y != 2026))
   let koyo := if !employmentInsured then 0 else
     months.foldl (fun acc m => acc + rhd (monthPay w m * koyoBusinessRateY y m employmentBusinessClass) 100000) 0
   if !insured then { kenpoStd := 0, kouseiStd := 0, health := 0, pension := 0, koyo } else
   let hs := kenpoStd w
   let ps := kouseiStd w
   let kaigo := decide (40 ≤ age ∧ age ≤ 64)
+  let cm := months.filter (fun m => m + cover > 12)  -- the insured months, the last `cover` of the year
   let health := if age ≥ 75 then 0 else
-    months.foldl (fun acc m =>
+    cm.foldl (fun acc m =>
       if y == 2026 && prefecture == "Osaka" then
         let rate := if m <= 2 then (if kaigo then 11830 else 10240)
           else (if kaigo then 11750 else 10130)
@@ -165,7 +178,7 @@ def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTime
         acc + rhd (hs * rate) 200000 +
           (if m >= 4 then rhd (hs * 230) 200000 else 0)
       else acc + rhd (hs * healthRateY y m kaigo) 200000) 0
-  let pension := if age ≥ 70 then 0 else 12 * rhd (ps * 18300) 200000
+  let pension := if age ≥ 70 then 0 else (cm.length : Int) * rhd (ps * 18300) 200000
   { kenpoStd := hs, kouseiStd := ps, health, pension, koyo }
 
 /-- **`--oecd` only (convention mode; the statute is `social` above).** The OECD Taxing Wages arithmetic for Japan,

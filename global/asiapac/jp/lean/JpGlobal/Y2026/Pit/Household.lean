@@ -45,6 +45,11 @@ structure Adult where
       insured/excluded; all wages are ordinary employment wages under the existing
       twelve-instalment payment convention. Eligibility is not inferred from wages. -/
   employmentInsuranceStatus : String := ""
+  /-- Short-time tests (coverMonths): weekly hours (default 40, full time), insured staff of the employer (default 51,
+      a 特定適用事業所) and student status (default false). -/
+  weeklyHours : Int := 40
+  employerInsuredStaff : Int := 51
+  student : Bool := false
   deriving Repr, Inhabited
 
 structure Child where
@@ -150,6 +155,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
   let socials := h.adults.map fun a => if h.oecd then socialOecd a.wages a.age h.year else
     social a.wages a.age h.year h.healthPrefecture h.fullTimeOfficer a.employmentBusinessClass
       a.employmentInsuranceStatus h.ordinaryEmployeeEstimate
+      (coverMonths h.year a.wages a.weeklyHours a.employerInsuredStaff a.student) (decide (a.weeklyHours ≥ 20) && !a.student)
   let rentals := splitAmount h.rentalIncome n
   let divs := if h.aggregateDividends then splitAmount h.dividends n else List.replicate n 0
   let declare := !h.aggregateDividends && h.declaredDividends

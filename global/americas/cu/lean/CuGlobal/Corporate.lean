@@ -30,7 +30,19 @@ def citF : Family :=
         { ch with statute := "Ley181 (2026) art53.1; Ley113 art97: general corporate rate, statutory exceptions apply" }
       else ch }
 
-def families : List Family := [citF]
+/-- Ley 113 arts. 305-312 (305, 306, 308 as amended by DL 93/2024), Ley 174 (2025) arts. 100-101, Ley 181 (2026)
+arts. 84-85 (tab corprate, 1 Dec 2026): the contribución territorial para el desarrollo local is "uno por ciento (1 %)" of
+the gross income from sales of goods and services attributed to each establishment; charged on the company's stated
+turnover. -/
+def territorialF : Family :=
+  { name := "6000 Contribución territorial para el desarrollo local", covers := [.other],
+    run := fun _ g _ =>
+      if g.entity != .company || g.company.turnover ≤ 0 then [] else
+      [charge .other "Contribución territorial para el desarrollo local (1 %)" g.company.turnover id (fun v => v / 100) (event := "year") (level := .local)
+        (statute := if g.year == 2026 then "Ley 113 arts. 305-312 (DL 93/2024); Ley 181 (2026) arts. 84-85: 1 % of gross income from sales of goods and services"
+          else "Ley 113 arts. 305-312 (DL 93/2024); Ley 174 (2025) arts. 100-101: 1 % of gross income from sales of goods and services")] }
+
+def families : List Family := [citF, territorialF]
 
 def absent : List Absent :=
   []
@@ -43,7 +55,7 @@ sales/service revenue. Entity classes, special bases and already-expensed amount
 need separate treatment; this family does not compute the territorial contribution. -/
 def territorialUnsupported (g : CanonGlobal) : List String :=
   when (g.entity == .company && (g.company.turnover != 0 || g.company.sales.any (fun s => s.net != 0)))
-    ("Contribución Territorial para el Desarrollo Local: entity/establishment scope, special bases and accounting treatment not modelled; no amount computed (Ley113 arts305-312; " ++
+    ("Contribución Territorial para el Desarrollo Local: 1 % of the stated turnover; entity classes with special bases and establishment attribution not distinguished (Ley113 arts305-312; " ++
       (if g.year == 2026 then "Ley181 (2026) arts84-85)" else "Ley174 (2025) arts100-101)"))
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
@@ -53,6 +65,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ territorialUnsupported g
 
 #guard regime.citTax { profit := 1000000 } == 350000
+#guard ((territorialF.run [] { id := "x", household := { id := "x" }, entity := .company, company := { turnover := 240000000, profit := 24000000 } } []).map (·.due)) == [2400000]
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 40000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 40000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 40000

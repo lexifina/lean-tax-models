@@ -353,6 +353,10 @@ def outOf (args : List String) (c : Canon) : Out :=
   let wfpHasWages := c.adults.any (fun a => a.wages > 0)
   let r := if c.year < 2025 || (if wfpDeclared then wfpEmploymentEligible c else wfpHasWages) then r0 else
     { r0 with wfpWeekly := 0, wfp := 0 }
+  -- Fuel Allowance with Working Family Payment (Budget 2026; DSP 4 March 2026; gov.ie/FuelAllowance): €38 a week,
+  -- backdated to January 2026; 13 weeks of the 2025/26 season (w/c 5 January to 30 March) and 14 of the 2026/27
+  -- season (w/c 28 September to 28 December) fall in 2026: 27 weeks. WFP recipients meet the means test.
+  let fuelWfp : Int := if c.year == 2026 && r.wfpWeekly > 0 && !args.contains "--oecd" then 27 * 3800 else 0
   let uns := (if c.charitable > 0 then ["charitable: no donor relief (TCA s. 848A relief goes to the charity)"] else [])
     ++ [(if c.year == 2025 || c.year == 2026 then "Rent tax credit (TCA473B): valid claim and actual annual qualifying payments are required; no credit inferred from missing facts." else "medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract"),
         "PRSI on unearned income: Class S with EUR 650 minimum (SWCA ss. 20-21), or Ch. 5B percentage rate without EUR 650 minimum for employed/pensioner contributors without Case I/II income (SWCA ss. 30E-30F)",
@@ -364,14 +368,14 @@ def outOf (args : List String) (c : Canon) : Out :=
     ++ (if c.year = 2026 then ["2026: ordinary self-assessment Class S uses SWCA s.38BA annual month weighting. PAYE-director and mixed-base contributions retain the 2025 calculation pending timing inputs; age, birth-date and State-pension exceptions require further facts."] else [])
     ++ (if c.year < 2022 || (c.year > 2025 && c.year != 2026) then [s!"tax year {c.year} not modelled: computed with the {y.year} parameters"] else [])
   Out.make c "IE" "EUR" (euros r.it) (surtaxes := [("USC", euros r.usc), ("capitalGainsTax", euros r.cgt)])
-    (employeeSocial := euros (r.prsiA + r.prsiS)) (benefits := euros (r.cb + r.wfp + r.oneParentPayment))
+    (employeeSocial := euros (r.prsiA + r.prsiS)) (benefits := euros (r.cb + r.wfp + r.oneParentPayment + fuelWfp))
     (detail := [Out.dStr "taxYear" (toString y.year), Out.dStr "assessment" r.assessment,
       Out.d "taxableIncome" (euros (sumL (r.itParts.map (·.taxable)))),
       Out.d "taxBeforeCredits" (euros (sumL (r.itParts.map (·.grossTax)))),
       Out.d "incomeTaxCents" r.it, Out.d "dirtCents" r.dirt, Out.d "uscCents" r.usc,
       ("uscEachCents", toJson r.uscEach),
       Out.d "prsiClassA1Cents" r.prsiA, Out.d "prsiClassSCents" r.prsiS, Out.d "cgtCents" r.cgt,
-      Out.d "childBenefitCents" r.cb, Out.d "wfpWeeklyCents" r.wfpWeekly, Out.d "wfpCents" r.wfp,
+      Out.d "childBenefitCents" r.cb, Out.d "wfpWeeklyCents" r.wfpWeekly, Out.d "wfpCents" r.wfp, Out.d "fuelAllowanceCents" fuelWfp,
       Out.d "familyIncomeWeeklyCents" r.familyIncomeWeekly,
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
       ("returns", Json.arr (r.itParts.map itJson).toArray)] ++

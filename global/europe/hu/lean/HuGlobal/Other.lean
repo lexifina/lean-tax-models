@@ -63,11 +63,41 @@ def amtIn (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
   | some t => t.amount y v
   | none => -1
 
+/-! ## 6000 Helyi iparűzési adó (tab corprate, 1 Dec 2026)
+1990. évi C. törvény a helyi adókról (Htv.) 39. § (1): the base is the net sales revenue less the cost of goods sold, the
+value of mediated services, subcontracted work, material costs and direct R&D costs; 39. § (4): above HUF 500 million of
+net sales, cost of goods sold and mediated services are deductible only up to 100 % of the first HUF 500 million, 85 % of
+the part to HUF 20 billion, 75 % to HUF 80 billion and 70 % above (the cap is applied here to all the stated costs, so the
+base is an upper bound where materials are large); 40. § (1): rate at most 2 %, set by the municipality (Budapest 2 %).
+Sources: PwC Hungary, corporate other taxes; BKIK, local business tax (HIPA). Input `company.huLbtDeductibleCosts`
+(the 39. § (1) costs); without it no amount is computed. -/
+def lbtCostCap (sales : Int) : Int :=
+  min sales 500000000 + max 0 (min sales 20000000000 - 500000000) * 85 / 100
+    + max 0 (min sales 80000000000 - 20000000000) * 75 / 100 + max 0 (sales - 80000000000) * 70 / 100
+
+def lbtBase (sales costs : Int) : Int := max 0 (sales - min (max 0 costs) (lbtCostCap sales))
+
+def lbtCosts (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "huLbtDeductibleCosts" (-1)
+
+def lbtF : Family :=
+  { name := "6000 Helyi iparűzési adó", covers := [.other],
+    run := fun _ g _ =>
+      if g.entity != .company || lbtCosts g < 0 || g.company.turnover ≤ 0 then [] else
+      let b := lbtBase g.company.turnover (lbtCosts g)
+      [charge .other "Helyi iparűzési adó (Budapest, 2 %)" b id (fun v => v * 2 / 100) (event := "year") (level := .local)
+        (statute := "Htv. (1990. évi C. tv.) 39. § (1), (4): net sales less cost of goods sold, mediated services, subcontracted work, material and direct R&D costs; 40. § (1): at most 2 %, Budapest 2 %")] }
+
+def lbtNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company || g.company.turnover ≤ 0 then []
+  else if lbtCosts g < 0 then
+    ["6000 helyi iparűzési adó (Htv. 39-40. §) not computed: give company.huLbtDeductibleCosts (cost of goods sold, mediated services, subcontracted work, materials)"]
+  else ["6000 helyi iparűzési adó at the Budapest rate (2 %, the Htv. 40. § maximum); innovációs járulék (2011. évi LXXVI. tv.) not computed: micro and small enterprises are exempt"]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Gépjárműadó (11)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p11huVeh g (firstOnly := true) }, cegF cegVeh25]
+       vehicleTaxCharges p11huVeh g (firstOnly := true) }, cegF cegVeh25, lbtF]
 
 def absent : List Absent :=
   []
@@ -90,6 +120,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p11amt p11huVeh { kind := "car", fuel := .petrol, engineKw := 100, firstRegYear := 2010 } == 19500
 #guard p11amt p11huVeh { kind := "car", fuel := .petrol, engineKw := 100, firstRegYear := 2009 } == 14500
 #guard p11amt p11huVeh { kind := "car", fuel := .electric, engineKw := 150, firstRegYear := 2024 } == 0
+-- tab corprate: HUF 3.6 bn net sales, 1.98 bn deductible costs: base 1.62 bn; the 39. § (4) cap at 3.6 bn is 3.135 bn
+#guard lbtCostCap 3600000000 == 3135000000
+#guard lbtBase 3600000000 1980000000 == 1620000000
+#guard lbtBase 3600000000 3500000000 == 465000000
+#guard lbtBase 400000000 100000000 == 300000000
 
 -- 2025 fix guards: cégautóadó 2025, 12 x the monthly amount
 #guard amtIn cegVeh25 2025 { kind := "car", fuel := .petrol, engineKw := 100, euroClass := 6, firstRegYear := 2020 } == 288000
