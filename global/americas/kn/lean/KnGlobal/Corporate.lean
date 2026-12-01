@@ -10,6 +10,8 @@ of 2013). The Income Tax (Amendment) Act No. 12 of 2021 (also held) changes resi
 Amending Acts of 2018-2020 and 2022-2025 were not checked, and the IRD corporate income tax page (sknird.com,
 fetched 2026-11-21) states no rate. Withholding on payments to non-residents not read.
 
+**1 Dec 2026 (model quality sweep):** the rate is 25 % from 1 January 2024, set in the 2024 Budget Address (SKNIS, 13 Dec 2023) after the temporary reductions of 2023 ended; Deloitte's St Kitts and Nevis Highlights 2026 gives 25 % with no surtax. The 33 % of Act 5 of 2013 no longer applies.
+
 **Revision of 2026-11-21, withholding on payments abroad:** Income Tax Act Cap. 20.22 s. 36 (1) (words substituted and paras inserted by Act 2 of 2016): a resident who pays a non-resident (a) a dividend, (b) interest, (c) royalty payments, (e) commissions, fees, (f) charges for personal services, commercial advice, managerial skills, (i) technical, professional and other service fees ... withholds 15 % of the amount paid. (Revised Edition 2017; later Acts other than No. 12 of 2021 not checked).
 -/
 
@@ -17,9 +19,9 @@ namespace KnGlobal.Corporate
 open TaxKernel TaxKernel.Global AmerCommon KnGlobal
 
 def regime : CorpRegime :=
-  { name := "Corporation tax", sched := Schedule.flat 3300 }
+  { name := "Corporation tax", sched := Schedule.flat 2500 }
 
-def citStatute : String := "Income Tax Act Cap. 20.22 s. 32 (1) (b) (Act 5 of 2013): 'corporation tax of 33%'"
+def citStatute : String := "Income Tax Act Cap. 20.22 s. 32 (1) (b): corporation tax 25 % for corporations from 1 January 2024 (2024 Budget Address, 13 Dec 2023, SKNIS 'Corporate income tax rate set at 25 % from January 2024'; Deloitte St Kitts and Nevis Highlights 2026: 25 %, no surtax); 33 % under Act 5 of 2013 before"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1500, statute := "ITA Cap. 20.22 s. 36 (1) (Act 2 of 2016): 15 % of the amount paid to a non-resident" }, { kind := .interest, rateBp := 1500, statute := "ITA Cap. 20.22 s. 36 (1) (Act 2 of 2016): 15 % of the amount paid to a non-resident" }, { kind := .royalty, rateBp := 1500, statute := "ITA Cap. 20.22 s. 36 (1) (Act 2 of 2016): 15 % of the amount paid to a non-resident" }, { kind := .services, rateBp := 1500, statute := "ITA Cap. 20.22 s. 36 (1) (Act 2 of 2016): 15 % of the amount paid to a non-resident" }] }
@@ -37,7 +39,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "amending Acts after 2017 (other than No. 12 of 2021) not checked for s. 36"
 
-#guard regime.citTax { profit := 1000000 } == 330000
+#guard regime.citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 150000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 150000

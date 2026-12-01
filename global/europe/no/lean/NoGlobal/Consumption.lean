@@ -20,6 +20,9 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | .food | .nonAlcoholic => .reduced
       | .transport | .hotels => .reduced2
+      -- merverdiavgiftsloven § 6-1: 'Omsetning av aviser, herunder elektroniske aviser, ... er fritatt'; § 6-4: 'Omsetning av
+      -- bøker, herunder elektroniske bøker, ... er fritatt for merverdiavgift i siste omsetningsledd' (lovdata.no, 1 Dec 2026)
+      | .books | .newspapers => .zero
       | _ => .standard }
 
 def vatStatute : String := "Stortingsvedtak om merverdiavgift for 2025 (FOR-2024-12-13-3208) §§ 2-5; merverdiavgiftsloven § 2-1 (1) (50 000 kroner), § 5-2, kap. 3 (unntak)"
