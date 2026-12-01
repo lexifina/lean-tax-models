@@ -48,6 +48,16 @@ structure Person where
   tax : Int
   deriving Repr
 
+/-- Employee contributions of a wage when the line gives no `svEmployeeContrib` (annual dollars; model quality sweep,
+1 Dec 2026): ISSS 3 % of the wage up to US$ 1.000 a month (Ley del Seguro Social art. 29; Reglamento para la Aplicación
+del Régimen del Seguro Social art. 3; PwC WWTS El Salvador, other taxes: employee 3 %, US$ 30.00 a month above US$ 1.000)
+and the pension contribution, 7,25 % "al trabajador" (Ley Integral del Sistema de Pensiones art. 16), on the whole wage as
+the employer's 8,75 % in `SvGlobal.Social` (no maximum base applied). D.E. 10/2025 art. 1 d): both are not taxable
+remuneration, so `person` takes them off the base. -/
+def defaultContrib (wage : Int) : Int :=
+  let w := pos wage
+  divR .halfUp (min w 12000 * 300) BP + divR .halfUp (w * 725) BP
+
 /-- `contrib` = the person's labour social-security and pension contributions (annual, dollars). -/
 def person (wage contrib : Int) : Person :=
   let w := pos wage * 100
@@ -57,8 +67,11 @@ def person (wage contrib : Int) : Person :=
   { base, tax := divR .halfUp (tax37 base) 100 }
 
 def out (c : Canon) : Out :=
-  let contrib := pos ((c.int? "svEmployeeContrib").getD 0)
-  let shares := match c.adults with
+  let given := c.int? "svEmployeeContrib"
+  let contrib := match given with
+    | some v => pos v
+    | none => sumInts (c.adults.map fun adult => defaultContrib adult.wages)
+  let shares := if given.isNone then c.adults.map fun adult => defaultContrib adult.wages else match c.adults with
     | [first, second] =>
       let firstWage := pos first.wages
       let secondWage := pos second.wages
@@ -74,7 +87,10 @@ def out (c : Canon) : Out :=
   let ps := (c.adults.zip shares).map fun (adult, share) => person adult.wages share
   let earners := (c.adults.filter fun adult => adult.wages > 0).length
   let contribNotes :=
-    if contrib == 0 then
+    if given.isNone then
+      (if earners == 0 then [] else
+        ["Employee contributions computed from the wage: ISSS 3 % up to US$ 1.000 a month and pension 7,25 % of the whole wage (no maximum base applied; the aguinaldo is not separated); a line's svEmployeeContrib replaces them."])
+    else if contrib == 0 then
       if earners == 0 then [] else
         ["Employee social-security and pension contributions are not calculated; no positive svEmployeeContrib was applied to wages."]
     else if earners == 0 then
@@ -103,5 +119,8 @@ def country : Country :=
 #guard tax37 660000 == 0
 #guard tax37 660001 == 21212
 #guard tax37 2445714 == 346286
+#guard defaultContrib 12000 == 1230
+#guard defaultContrib 24000 == 2100
+#guard (person 12000 1230).tax == 725
 
 end SvTax
