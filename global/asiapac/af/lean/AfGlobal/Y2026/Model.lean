@@ -1,6 +1,7 @@
 import AfGlobal.Model
 import TaxKernel.Global2
 import AfGlobal.Y2026.Cit
+import AfGlobal.Y2026.Pit26
 
 /-! # AF: 2026 year key
 The 2025 rules are carried forward, 2026 unverified. Existing unsupported notes remain visible.
@@ -10,7 +11,8 @@ open TaxKernel TaxKernel.Global
 def baseline : GlobalModel := AfGlobal.model
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
+    -- rc 1 Dec 2026: the July 2026 package for natural persons (Y2026/Pit26.lean)
+    pit := .line (fun args c => (AfGlobal.Y2026.Pit26.country.computeWith args c).toJson) "Income Tax Law 2009 art. 4 (3) to 11 July 2026; from 12 July 2026 (21 Saratan 1405) the Ministry of Finance package: exempt to AFN 10,000 a month, 2 % band abolished, 10 % to 100,000 and 15 % above (mof.gov.af release 12.7.2026; alemarahenglish.af 12.7.2026; Pajhwok 12.7.2026); year split by days 192/173",
     families := fun _ => .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     notes := ["AF: carried forward, 2026 unverified (Y26 y26b)"],
     -- rc 1 Dec 2026: income tax of legal persons (Y2026/Cit.lean); the 2025 incomplete company note is dropped for 2026
