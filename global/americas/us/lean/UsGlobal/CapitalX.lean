@@ -101,7 +101,7 @@ def redemptionIsExchange (before after : Int) : Bool :=
 
 /-- `law` (Compare.Extra.preLaw): § 1259 (1997), § 453A (d) (1988), § 358 (h) (2000), § 362 (e) (2004) and the
 private annuity rule (2006) applied as before their change year. -/
-def treat (year : Nat) (d : Disposal) (j : Json) (prior : Int := 0) (law : Nat := 0) : Part :=
+def treat (year : Nat) (d : Disposal) (j : Json) (prior : Int := 0) (law : Nat := 0) (homeExcl : Int := 250000) : Part :=
   let pre (c : Nat) : Bool := Compare.Extra.preLaw law c
   let vad := ji j "valueAtDeath" (-1)
   let dep := pos (ji j "depreciationTaken")
@@ -119,8 +119,9 @@ def treat (year : Nat) (d : Disposal) (j : Json) (prior : Int := 0) (law : Nat :
   -- § 302: a redemption treated as a distribution is a dividend of the whole amount
   if jb j "redemption" && !redemptionIsExchange (ji j "stakeBpBefore") (ji j "stakeBpAfter") then
     { div := pos d.proceeds } else
-  -- § 121 (a): ownership and use for 2 years of the 5 before the sale (ownership from heldMonths; use taken as met)
-  let gain1 := if d.mainHome && d.kind == .home && decide (d.heldMonths ≥ 24) then pos (gain0 - 250000) else gain0
+  -- § 121 (a): ownership and use for 2 years of the 5 before the sale (ownership from heldMonths; use taken as met);
+  -- § 121 (b) (1) $250,000, (b) (2) (A) $500,000 on a joint return (`homeExcl`, set by `parts`)
+  let gain1 := if d.mainHome && d.kind == .home && decide (d.heldMonths ≥ 24) then pos (gain0 - homeExcl) else gain0
   -- § 1259: a position not sold is recognised only when a constructive sale is made
   let csk := js j "constructiveSaleKind"
   let g2 := if csk == "" then gain1
@@ -170,7 +171,8 @@ def parts (year : Nat) (g : CanonGlobal) : List Part :=
     let (d, j) := dj
     let key := s!"{if married then 0 else d.person}|{js j "issuer"}"
     let used := ((acc.2.find? (·.1 == key)).map (·.2)).getD 0
-    let p := treat year d j used law
+    -- § 121 (b) (2) (A): $500,000 on a joint return (the federal model files a married couple jointly)
+    let p := treat year d j used law (if married then 500000 else 250000)
     (acc.1 ++ [p], (key, used + p.excl) :: acc.2.filter (·.1 != key))
   ((g.disposals.zip (rawDisps g)).foldl step ([], [])).1
 
