@@ -458,7 +458,7 @@
 "currency": "EUR",
 "exe": "global/europe/de/lean/.lake/build/bin/deglobal",
 "fx": 0.885,
-"mtime": 1796136763,
+"mtime": 1796164737,
 "years": [
 2025,
 2026
@@ -809,7 +809,7 @@
 "currency": "ILS",
 "exe": "global/R5/il/lean/.lake/build/bin/ilglobal",
 "fx": 3.55,
-"mtime": 1796161892,
+"mtime": 1796164707,
 "years": [
 2025,
 2026
@@ -849,7 +849,7 @@
 "currency": "IRR",
 "exe": "global/asiapac/ir/lean/.lake/build/bin/irglobal",
 "fx": 42000.0,
-"mtime": 1796164409,
+"mtime": 1796164658,
 "years": [
 2025,
 2026
@@ -869,7 +869,7 @@
 "currency": "EUR",
 "exe": "global/europe/it/lean/.lake/build/bin/itglobal",
 "fx": 0.885,
-"mtime": 1796161881,
+"mtime": 1796164661,
 "years": [
 2025,
 2026
