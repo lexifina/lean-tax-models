@@ -138,11 +138,38 @@ def companyProvinceNotes (g : CanonGlobal) : List String :=
   else if ["BC", "MB", "SK", "QC"].contains (companyProvince g) then
     ["Separate provincial business sales taxes are not computed; this charge is national GST only"] else []
 
+/-- Tab vatclass (1 Dec 2026): Excise Tax Act Sch. VI Part III s. 1 (m) takes out of zero-rated basic groceries "cakes,
+muffins, pies, pastries, tarts, cookies, doughnuts, brownies, croissants with sweetened filling or coating or similar
+products" that are single servings, when pre-packaged in quantities of less than six or not pre-packaged and sold as
+single servings in quantities of less than six (CRA GST/HST Memorandum 4.3, paras 87, 97). A basket line `food` with
+sub-category `"singleServingBakery"` and a quantity of fewer than six items (`quantity` = items x 1000, 1 to 5999) is
+taxable; six or more (or no quantity given) stays zero-rated. -/
+def fewerThanSix (s : Spend) (x : SpendX) : Bool :=
+  s.good == .food && x.sub == "singleServingBakery" && decide (0 < s.quantity) && decide (s.quantity < 6000)
+
+/-- The basket with those lines taken as a taxable good (only the GST/HST family sees it). -/
+def bakeryRelabel (g : CanonGlobal) : CanonGlobal :=
+  if (consumptionX g).any (fun (s, x) => fewerThanSix s x) then
+    { g with consumption := (consumptionX g).map fun (s, x) => if fewerThanSix s x then { s with good := .other } else s }
+  else g
+
+def bakeryNote (g : CanonGlobal) : String :=
+  if (consumptionX g).any (fun (s, x) => fewerThanSix s x) then
+    "; Sch. VI Part III s. 1 (m): single-serving sweet baked goods in a quantity of fewer than six (line sub-category food/singleServingBakery) are taxable"
+  else ""
+
 def vatF : Family :=
   { name := "GST/HST (Ontario)", covers := [.vat, .salesTax], run := fun rs g ps =>
       if companyProvinceRoute g then (if companyProvinceReady g then [companyProvinceCharge g] else [])
       else if provinceRoute g then (if provinceReady g then [provinceGstCharge g] ++ provinceSalesCharges g else [])
-      else (vatFamily "GST/HST (Ontario)" vat vatStatute .vat .central).run rs g ps }
+      else ((vatFamily "GST/HST (Ontario)" vat vatStatute .vat .central).run rs (bakeryRelabel g) ps).map fun ch =>
+        { ch with statute := ch.statute ++ bakeryNote g } }
+
+-- tab vatclass: five doughnuts taxable, six zero-rated
+#guard fewerThanSix { good := .food, amount := 10, quantity := 5000 } { sub := "singleServingBakery" } == true
+#guard fewerThanSix { good := .food, amount := 10, quantity := 6000 } { sub := "singleServingBakery" } == false
+#guard fewerThanSix { good := .food, amount := 10 } { sub := "singleServingBakery" } == false
+#guard fewerThanSix { good := .food, amount := 10, quantity := 5000 } {} == false
 
 def lines : List ExLine :=
   [{ good := .petrol, name := "Excise tax + Ontario gasoline tax", num := 19, den := 100, statute := "Excise Tax Act Sched. I s. 9 (a) ($0.10/l); Gasoline Tax Act (Ont.) s. 2 (1) (9 cents/l)" },
