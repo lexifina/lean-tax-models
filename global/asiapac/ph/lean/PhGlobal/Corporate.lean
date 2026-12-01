@@ -16,14 +16,37 @@ foreign loans 20 %) is "x x x" in every amending act read: not read.
 -/
 
 namespace PhGlobal.Corporate
-open TaxKernel TaxKernel.Global
+open Lean TaxKernel TaxKernel.Global
+
+/-- NIRC s. 27 (A) first proviso (RA 12066 s. 1): "corporations with net taxable income not exceeding Five million pesos
+(P5,000,000) and with total assets not exceeding One hundred million pesos ..., excluding land on which the particular
+business entity's office, plant, and equipment are situated during the taxable year ... shall be taxed at twenty percent
+(20%)". Conditions: domestic corporation (s. 27 applies to domestic corporations): modelled as not `"resident": false`
+and `incorporatedIn` absent or "PH"; net taxable income <= 5,000,000: modelled (taxable profit of the general regime);
+total assets excluding the office/plant land <= 100,000,000: input `company.totalAssetsExclLand`. Without that input
+the test is not applied (only the flag `small` sets the rate, as before). The proviso rate applies to the whole taxable
+income, so one peso above PHP 5 m moves all of it to 25 %. -/
+def smallLimitIncome : Int := 5000000
+def smallLimitAssets : Int := 100000000
+
+def generalRegime : CorpRegime := { name := "Corporate income tax", sched := Schedule.flat 2500 }
+
+def smallByTest (j : Json) (co : Company) : Bool :=
+  match j.getObjVal? "totalAssetsExclLand" with
+  | .ok _ =>
+    let resident := match j.getObjVal? "resident" with | .ok (.bool b) => b | _ => true
+    let inc := match j.getObjVal? "incorporatedIn" with | .ok (.str s) => s == "PH" | _ => true
+    resident && inc && decide (generalRegime.taxableProfit co ≤ smallLimitIncome)
+      && decide (intField j "totalAssetsExclLand" ≤ smallLimitAssets)
+  | .error _ => false
 
 /-- The rate by the company's flags (sector), else the general rate. -/
-def rateOf (co : Company) : Int := if co.flags.contains "small" then 2000 else 2500
+def rateOf (co : Company) (j : Json := Json.null) : Int :=
+  if co.flags.contains "small" || smallByTest j co then 2000 else 2500
 
-def cit (co : Company) : CorpRegime :=
+def cit (co : Company) (j : Json := Json.null) : CorpRegime :=
   { name := "Corporate income tax",
-    sched := Schedule.flat (rateOf co) }
+    sched := Schedule.flat (rateOf co j) }
 
 def citStatute : String := "NIRC s. 27 (A) as amended by RA 11534 s. 6 and RA 12066 s. 1"
 
@@ -51,7 +74,7 @@ def whtFor (co : Company) : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(cit g.company).citCharge g.company citStatute]
+       [(cit g.company (g.raw.getObjValD "company")).citCharge g.company citStatute]
        ++ (whtFor g.company).charges g.company }]
 
 def absent : List Absent :=
