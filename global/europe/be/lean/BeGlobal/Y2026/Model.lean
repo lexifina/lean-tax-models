@@ -50,6 +50,8 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 Taxe sur la valeur ajoutée" => .replace (BeGlobal.Y2026.Consumption.families ++ [carriedExcise])
   | "4400 Droits d'enregistrement (Région de Bruxelles-Capitale)" =>
     .same "PwC 10.9.2026 (individual and corporate other taxes): registration duty 12.5 % of the higher of price and fair market value in the Brussels and Walloon Regions (Flanders 12 %, 2 % on a sole home); the 2026 developments listed are Flemish (regularisation scheme) and the federal capital-gains tax, ..."
+  | "4100 Précompte immobilier (Bruxelles)" =>
+    .same "Bruxelles Fiscalité 2026 (be.brussels, read 1.12.2026): index 2,3; 1,25 % + 989 agglomeration centimes; Ville de Bruxelles 3 457 centimes (bruxelles.be); prime Be.Home EUR 164 (A)"
   | "4300 Schenkbelasting (Vlaanderen2025)" => .same "VCF arts2.8.1.0.1,2.8.3.0.1,2.8.4.1.1(2), official version valid31Dec2026 fetched26Nov2026: registered ordinary movable gifts, 3% direct line/partners and7% others; supplied statutory value"
   | _ => .unknown
 
