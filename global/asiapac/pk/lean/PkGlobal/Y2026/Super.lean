@@ -38,10 +38,27 @@ def rate (co : Company) (x : Int) : Int :=
   rateFor (co.flags.contains "bank" || co.flags.contains "fertilizerIncome"
     || co.flags.contains "fifthSchedulePartIWithinRule4") x
 
+/- Second Schedule Part IV clause (104B), inserted by the Finance Act 2026 (Act XLIII of 2026,
+ Gazette of Pakistan Extra., 26 June 2026, p. 587-588; FBR
+ https://download1.fbr.gov.pk/Docs/20266291261044366FinanceAct2026.pdf, copy SHA-256
+ d35d9025f56dfed130fd...): "The provisions of section 4C shall not apply to a person if the export
+ proceeds realized for the tax year represent more than eighty percent of his total turnover for
+ the tax year." Conditions: export proceeds realized in the tax year (input
+ company.exportProceedsRealized; absent = clause not applied); total turnover of the tax year
+ (company.turnover); share strictly more than 80 %. Modelled for companies only. -/
+def exportExempt (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  match co.getObjVal? "exportProceedsRealized" with
+  | .error _ => false
+  | .ok _ =>
+    let e := intField co "exportProceedsRealized"
+    let t := intField co "turnover"
+    t > 0 && e * 10 > t * 8
+
 def family : Family :=
   { name := "1200 section 4C tax (Finance Act 2026)", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
-      let x := income g
+      let x := if exportExempt g then 0 else income g
       [charge .cit "Super tax (s. 4C), Finance Act 2026" x id
         (fun v => divR .halfUp (rate g.company v * pos v) BP)
         (statute := "ITO 2001 s. 4C(1)-(2); First Schedule Part I Division IIB, current table substituted by Finance Act 2026; ordinary person income > PKR 500 million: 8%; banking/fertilizer/qualifying Fifth Schedule Part I income > PKR 150 million: 10%; FBR consolidation 30 June 2026 pp. 512-514; tax year 2027 in the Y2026 corporate model") ] }
