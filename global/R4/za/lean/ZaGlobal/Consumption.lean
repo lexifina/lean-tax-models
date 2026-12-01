@@ -108,9 +108,30 @@ def zaBusinessReady (g : CanonGlobal) : Bool :=
 
 def zaStatute : String := "VATAct89/1991ss2f/7/12a-b-c-g/13(2a)/14(3,5b);Act21/2018s9;Act3/2026s13retroactive2025;qualifiedSARS404Issue15corroboration https://www.gov.za/sites/default/files/gcis_document/201505/act-89-1991s.pdf"
 
+/-- Tab vatclass (1 Dec 2026): VAT Act 89 of 1991 s. 11 (1) (j) zero-rates the goods in Schedule 2 Part B. Item 1:
+brown bread (marketed as brown bread, at least 50 % brown bread meal or brown bread wheat flour, loaf over 100 g; SARS
+BGR 46); white bread is not listed. Item 22 (from 1 April 2019): sanitary towels (pads); tampons, menstrual cups and
+period underwear do not fall under it (SARS BGR 49). Basket lines `food`/`"brownBread"` and `other`/`"sanitaryPads"`
+are charged at 0 %; the rest of the basket as before. -/
+def zeroRatedLine (s : Spend) (x : SpendX) : Bool :=
+  (s.good == .food && x.sub == "brownBread") || (s.good == .other && x.sub == "sanitaryPads")
+
+def zeroRatedLines (g : CanonGlobal) : List Spend := ((consumptionX g).filter fun (s, x) => zeroRatedLine s x).map (·.1)
+
+/-- The basket without the zero-rated lines (only the 5111 family sees it). -/
+def withoutZeroRated (g : CanonGlobal) : CanonGlobal :=
+  if (zeroRatedLines g).isEmpty then g
+  else { g with consumption := ((consumptionX g).filter fun (s, x) => !zeroRatedLine s x).map (·.1) }
+
+def zeroRatedCharges (g : CanonGlobal) : List Charge :=
+  let zs := zeroRatedLines g
+  if zs.isEmpty then [] else
+  [charge .vat vatX.name (isum (zs.map (·.amount))) id (fun _ => 0) (event := "basket") (bearer := .consumer)
+    (statute := "VAT Act 89 of 1991 s. 11 (1) (j), Sch. 2 Part B item 1 (brown bread), item 22 (sanitary towels (pads), from 1 April 2019): zero rate (line sub-categories food/brownBread, other/sanitaryPads)")]
+
 def vat : Family :=
   { name := vatLegacy.name, covers := [.vat], run := fun es g rs =>
-    let old := vatLegacy.run es g rs
+    let old := vatLegacy.run es (withoutZeroRated g) rs ++ zeroRatedCharges g
     (if zaBasketActive g then
       if !zaBasketReady g || g.consumption.isEmpty then [] else
       [charge .vat vatX.name (isum (g.consumption.map (·.amount))) id
@@ -127,6 +148,11 @@ def vat : Family :=
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 #guard vatX.embedded { good := .other, amount := 11500 } == 1500
+-- tab vatclass: brown bread and pads at 0 %, white bread and tampons at 15 %
+#guard zeroRatedLine { good := .food, amount := 100 } { sub := "brownBread" } == true
+#guard zeroRatedLine { good := .food, amount := 100 } {} == false
+#guard zeroRatedLine { good := .other, amount := 100 } { sub := "sanitaryPads" } == true
+#guard zeroRatedLine { good := .other, amount := 100 } { sub := "tampons" } == false
 def accises : List R4.Exc :=
   [ { good := .beer, name := "Excise duty beer (malt)", perUnitNum := 135890, perUnitDen := 1000, vatBp := 1500, onPureAlcohol := true, statute := "Sch. 1 Part 2A 104.10.20 (2203.00.90) (Act 45 of 2024 Part I (deemed in operation from 21 February 2024)): R135.89 per litre of absolute alcohol" },
     { good := .beer, name := "Excise duty beer (malt)", perUnitNum := 145070, perUnitDen := 1000, vatBp := 1500, onPureAlcohol := true, statute := "Sch. 1 Part 2A 104.10.20 (2203.00.90) (Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): R145.07 per litre of absolute alcohol" },

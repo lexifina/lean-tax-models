@@ -17,10 +17,29 @@ def ev26 : String :=
 
 def isVat (ch : Charge) : Bool := ch.tax == FrGlobal.Consumption.vat.name
 
+/-- Tab vatclass (1 Dec 2026): CGI art. 278-0 bis A 1° a) gives 5,5 % to food "à l'exception ... des chocolats et de
+tous les produits composés contenant du chocolat ou du cacao", but admits "le chocolat, le chocolat de ménage, le chocolat
+de ménage au lait, les bonbons de chocolat" (décret 2003-702 annexe); milk chocolate (chocolat au lait) is taxed at
+the normal rate (justice.fr / DILA "Taux de TVA des produits alimentaires", 3 Dec 2025: "le chocolat blanc ou au lait
+est imposé à un taux normal de 20 %"). A basket line `food` with sub-category `"milkChocolate"` is taken at 20 %. -/
+def milkChocolate (s : Spend) (x : SpendX) : Bool := s.good == .food && x.sub == "milkChocolate"
+
+/-- The basket with milk-chocolate lines taken as a standard-rated good (only the 5111 family sees it). -/
+def chocolateRelabel (g : CanonGlobal) : CanonGlobal :=
+  if (consumptionX g).any (fun (s, x) => milkChocolate s x) then
+    { g with consumption := (consumptionX g).map fun (s, x) => if milkChocolate s x then { s with good := .other } else s }
+  else g
+
+def chocolateNote (g : CanonGlobal) : String :=
+  if (consumptionX g).any (fun (s, x) => milkChocolate s x) then
+    "; CGI art. 278-0 bis A 1° a): milk chocolate (line sub-category food/milkChocolate) at the normal rate 20 %"
+  else ""
+
 def tva : Family :=
   let f := (FrGlobal.Consumption.families.filter (·.name == "5111 TVA")).headD
     { name := "5111 TVA", covers := [], run := fun _ _ _ => [] }
-  { f with run := fun a g p => ((f.run a g p).filter isVat).map fun ch => { ch with statute := ch.statute ++ ev26 } }
+  { f with run := fun a g p => ((f.run a (chocolateRelabel g) p).filter isVat).map fun ch =>
+      { ch with statute := ch.statute ++ ev26 ++ chocolateNote g } }
 
 /-- (I, entry 3): accise sur les énergies 2026. CIBS L. 312-35 as rewritten by
 loi 2026-103 art. 71 I 2° (V 3°: from 1.3.2026): gazoles 60,75 €/MWh, carburéacteurs et essences 77,647 €/MWh; the
@@ -94,5 +113,11 @@ open FrGlobal.Consumption in
 #guard excise26.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 41
 #guard excise26.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 4
 #guard excise26.duty { good := .cigarettes, amount := 100, quantity := 1000000 } == 381
+
+-- tab vatclass: milk chocolate at 20 %, dark chocolate (food) at 5,5 %
+#guard milkChocolate { good := .food, amount := 100 } { sub := "milkChocolate" } == true
+#guard milkChocolate { good := .food, amount := 100 } {} == false
+#guard FrGlobal.Consumption.vat.embedded { good := .other, amount := 120 } == 20
+#guard FrGlobal.Consumption.vat.embedded { good := .food, amount := 1055 } == 55
 
 end FrGlobal.Y2026.Consumption

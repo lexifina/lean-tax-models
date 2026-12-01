@@ -52,6 +52,24 @@ def businessCharges (g : CanonGlobal) : List Charge :=
       else
         (vat26With 0).businessCharges { g with company := { g.company with turnover := max 1 g.company.turnover } }
 
+/-- Tab vatclass (1 Dec 2026): a basket line's sub-category (`"sub"`) that moves it across a rate line (VATCA 2010 as
+in force in 2026; Revenue Tax and Duty Manuals "VAT treatment of Clothing", "VAT treatment of supplies of bread" (May
+2025) and "VAT on Food and Drink - Wholesale/Retail"):
+* `clothing` + `"childrens"`: Sch. 2 para. 10, clothing and footwear for children under 11 (by age or size): zero rate;
+* `food` + `"bakery"`: flour- or egg-based bakery products that are not bread as defined in Sch. 2 para. 8 (1) (fats
+  and sugars over 12 % of the weight of flour, e.g. brioche, croissants): Sch. 3 para. 3, the reduced rate (13.5 %);
+  Bookfinders Ltd v Revenue Commissioners [2020] IESC 60 (under the earlier 2 % limit).
+Any other sub-category keeps the rate of its good. -/
+def subRate (v : Vat) (gd : Good) (sub : String) : Int :=
+  match gd, sub with
+  | .clothing, "childrens" => 0
+  | .food, "bakery" => v.reduced
+  | _, _ => v.rateOf gd
+
+def subNote (xs : List (Spend × SpendX)) : String :=
+  (if xs.any (fun (s, x) => s.good == .clothing && x.sub == "childrens") then "; children's clothing (line sub-category): Sch. 2 para. 10, zero rate" else "")
+  ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "bakery") then "; bakery product outside the definition of bread (line sub-category): Sch. 2 para. 8 (1), Sch. 3 para. 3, reduced rate" else "")
+
 /-- VATCA 2010 ss. 37(1), 46(1)-(2): consolidate identical goods before
 whole-euro output. Retain fractional VAT and fractional shares of undated
 spending across the applicable 2026 periods for each category independently.
@@ -76,7 +94,7 @@ def basketCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
         let weight : Int × Int := match DatedVat.lineDay g.year x with
           | some day => (if dv.periodAt g.year day == i then 1 else 0, 1)
           | none => (d, n)
-        let r := p.vat.rateOf s.good
+        let r := subRate p.vat s.good x.sub
         IeGlobal.Consumption.addVatFractions acc
           (pos s.amount * r * weight.1, (BP + r) * weight.2)) (0, 1)
       (good, IeGlobal.Consumption.addVatFractions previous exact)
@@ -86,7 +104,7 @@ def basketCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
     let base := isum ((dv.linesIn g.year xs i).map (·.amount))
     let ch := charge .vat p.vat.name base id (fun _ => due)
       (event := "basket") (bearer := .consumer)
-      (statute := p.statute ++ note ++ "; VATCA 2010 s. 37(1): identical goods consolidated before whole-euro output")
+      (statute := p.statute ++ note ++ "; VATCA 2010 s. 37(1): identical goods consolidated before whole-euro output" ++ subNote xs)
     (totals, st.2 ++ [ch])) initial
   out
 
@@ -101,5 +119,13 @@ def families : List Family :=
 #guard vatFromJuly.embedded { good := .hotels, amount := 1135 } == 135
 #guard vatFromJuly.embedded { good := .clothing, amount := 123 } == 23
 #guard vatFromJuly.embedded { good := .electricity, amount := 109 } == 9
+
+-- tab vatclass: sub-categories
+#guard subRate vatFromJuly .clothing "childrens" == 0
+#guard subRate vatFromJuly .clothing "" == 2300
+#guard subRate vatFromJuly .food "bakery" == 1350
+#guard subRate IeGlobal.Consumption.vat .food "bakery" == 1350
+#guard subRate vatFromJuly .food "" == 0
+#guard subNote [] == ""
 
 end IeGlobal.Y2026.Vat

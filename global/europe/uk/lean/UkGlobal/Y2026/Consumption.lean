@@ -45,11 +45,49 @@ def alcoholCharges26 (xs : List Spend) : List Charge :=
 
 def vatStatute26 : String := vatStatute ++ "; 2026: unchanged (VATA 1994 s. 2, Sch. 1 para. 1 as current at 2026-10-01)"
 
+/-- Tab vatclass (1 Dec 2026): a basket line's sub-category (`"sub"`) that puts it on the other side of a Sch. 8 line
+(VATA 1994 as current in 2026; HMRC VAT Notice 701/14 s. 3.4.2, 3.8.1; Notice 714; VBOOKS8509):
+* `food` + `"confectionery"`: Group 1 excepted item 2, confectionery, which includes biscuits wholly or partly covered
+  with chocolate (Note 5); a cake is not confectionery (United Biscuits (UK) Ltd, LON/91/160: Jaffa Cakes are cakes);
+* `food` + `"potatoCrisps"`: Group 1 excepted item 5, potato crisps, sticks, puffs and similar products made from the
+  potato, potato flour or potato starch (Procter & Gamble UK v HMRC [2009] EWCA Civ 407);
+* `food` + `"hotTakeaway"`: Group 1 general items exclude catering; Note 3 (b): hot food for consumption off the
+  premises is catering (Sub One Ltd v HMRC [2014] EWCA Civ 773);
+* `books` + `"audiobook"`: Group 3 item 7 zero-rates e-publications except those wholly or predominantly devoted to
+  audio content;
+* `clothing` + `"childrens"`: Group 16 item 1, articles designed as clothing for young children and not suitable
+  for older persons: zero rate.
+Any other sub-category keeps the class of its good. -/
+def subClass26 (gd : Good) (sub : String) : Option RateClass :=
+  match gd, sub with
+  | .food, "confectionery" | .food, "potatoCrisps" | .food, "hotTakeaway" | .books, "audiobook" => some .standard
+  | .clothing, "childrens" => some .zero
+  | _, _ => none
+
+def subStatute26 (sub : String) : String :=
+  match sub with
+  | "confectionery" => "Sch. 8 Group 1 excepted item 2 and Note 5 (confectionery, incl. biscuits wholly or partly covered with chocolate): standard rate"
+  | "potatoCrisps" => "Sch. 8 Group 1 excepted item 5 (potato crisps and similar potato products): standard rate"
+  | "hotTakeaway" => "Sch. 8 Group 1 Note 3 (b) (hot food for consumption off the premises is catering): standard rate"
+  | "audiobook" => "Sch. 8 Group 3 item 7 (e-publications, not audio content): standard rate"
+  | "childrens" => "Sch. 8 Group 16 item 1 (young children's clothing): zero rate"
+  | _ => ""
+
+/-- VAT on the basket: one charge per line whose sub-category `subClass26` names, at that class; the other lines as one
+basket charge, which is the 2025 charge unchanged when no line has such a sub-category. -/
+def basketCharges26 (g : CanonGlobal) : List Charge :=
+  let xs := consumptionX g
+  let plain := (xs.filter fun (s, x) => (subClass26 s.good x.sub).isNone).map (·.1)
+  let moved := xs.filterMap fun (s, x) => (subClass26 s.good x.sub).map fun c => (s, x.sub, c)
+  (if plain.isEmpty then [] else [vat.basketCharge plain vatStatute26])
+  ++ moved.map fun (s, sub, c) =>
+    ({ vat with classOf := fun _ => c }).basketCharge [s] (vatStatute26 ++ "; line " ++ s.good.name ++ "/" ++ sub ++ ": " ++ subStatute26 sub)
+
 set_option linter.unusedVariables false in
 def fam (tob : Excise) (alc : List Spend → List Charge) : Family :=
   { name := "5111 VAT, 5121 tobacco and alcohol duty", covers := [.vat, .excise],
     run := fun args g prev =>
-      (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
+      basketCharges26 g
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
       ++ tob.charges g.consumption
       ++ alc g.consumption }
@@ -81,5 +119,13 @@ def cig (amt : Int) : Spend := { good := .cigarettes, amount := amt, quantity :=
 -- beer 10 litres at 5 %: 0.5 l x £22.58 = 11.29 (2025: 10.89)
 #guard alcoholDuty26 { good := .beer, amount := 40, quantity := 10000, abvBp := 500 } == 11
 #guard alcoholDuty { good := .beer, amount := 40, quantity := 10000, abvBp := 500 } == 10
+
+-- tab vatclass: the sub-categories and an unchanged basket without them
+#guard subClass26 .food "confectionery" == some .standard
+#guard subClass26 .clothing "childrens" == some .zero
+#guard subClass26 .food "" == none
+#guard subClass26 .clothing "confectionery" == none
+#guard ({ vat with classOf := fun _ => RateClass.standard }).embedded { good := .food, amount := 120 } == 20
+#guard ({ vat with classOf := fun _ => RateClass.zero }).embedded { good := .clothing, amount := 120 } == 0
 
 end UkGlobal.Y2026.Consumption
