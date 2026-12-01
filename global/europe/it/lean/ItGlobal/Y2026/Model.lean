@@ -53,13 +53,35 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 Imposta sostitutiva sulle plusvalenze (redditi diversi) (F2)" => .same "Deloitte Italy Highlights 2025 (updated January 2025) and 2026 (updated March 2026), individual Capital gains: a flat 26 % applies to gains (shares, bonds) in both years; gains on Italian immovable property are miscellaneous income at the progressive IRPEF rates (or 26 % on request to the notary), exempt if held more than five years, and the main abode is exempt; crypto-asset gains 26 % in 2025 (the EUR 2,000 threshold removed) and 33 % from 1.1.2026 (budget law 2025, L. 207/2024), with exceptions keeping 26 %."
   | _ => .unknown
 
+/-- DPR 642/1972, Tariffa parte I, art. 13 c. 2-ter (L. 147/2013 art. 1 c. 581): stamp duty on the periodic statements of
+financial products, 2 per mille a year of their market value (the EUR 14,000 cap applies only to clients other than
+individuals); nota 3-ter: pension funds and health funds are not subject. Read from each `assets[]` record of an individual
+household of kind listedShares, unlistedShares or bonds held at home (a region starting "FOREIGN:" falls under IVAFE,
+DL 201/2011 art. 19 c. 20, not modelled here). Deposits (EUR 34.20 a year above an average EUR 5,000) are not read. -/
+def bolloFinAsset (a : Asset) : Bool :=
+  (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds) && !a.region.startsWith "FOREIGN:"
+def bolloFinBase (g : CanonGlobal) : Int := isum ((g.assets.filter bolloFinAsset).map (fun a => pos a.value))
+def bolloFinDue (b : Int) : Int := divR .halfUp (20 * pos b) BP
+def bolloFinFamily : Family :=
+  { name := "4200 Imposta di bollo sui prodotti finanziari", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let b := bolloFinBase g
+      if b ≤ 0 then [] else
+      [charge .wealth "Imposta di bollo sui prodotti finanziari (2 per mille)" b id bolloFinDue
+        (event := "financial products held")
+        (statute := "DPR 642/1972 Tariffa parte I art. 13 c. 2-ter (L. 147/2013 art. 1 c. 581): 2 per mille a year of the market value; nota 3-ter: pension and health funds not subject")] }
+
+#guard bolloFinDue 100000 == 200
+#guard bolloFinDue 0 == 0
+
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "TUIR art. 11 c. 1 b) 33 % (L. 199/2025 art. 1 c. 3, italy-law); INPS 2026 band 56.224 and massimale 122.295 (INPS circ. 6/2026), employee 9,19 % unchanged; art. 16-ter c. 5-bis (440 EUR above 200.000) applies to 19 % oneri, party gifts and catastrophe insurance, none modelled; addizionale Lazio 2026 (L.R. 20/2025: 60 EUR detrazione band 28 001-30 000, A) and Roma Capitale 0,9 % / 14 000 unchanged (no 2026 delibera)",
     families := familyYear,
     absent := [],
-    extra := [Irap.family],
+    extra := [Irap.family, bolloFinFamily],
     notes := ["Italy 2026: kernel 2.10.0 dated model; family statuses in ItGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => Irap.unsupported g ++ ItGlobal.Social.tfrTransferNotes g ++ ItGlobal.F2Gains0.notes26 g ++ ItGlobal.Other.sbUnsupported g ++ (if !g.vehicles.isEmpty then ["5200 bollo 2026: the region of Roma (Lazio) is taken, tariffario 2026 rates (as 2025); the 10 % reduction for payment by bank direct debit (L.R. Lazio 15/2025, from 1.1.2026) not applied"] else []) ++ Consumption.unsupported args g ++ ItGlobal.Corporate.unsupported args g ++ ItGlobal.Property.unsupported args g ++ ItGlobal.Wealth.unsupported args g ++ ([] : List String) /- f35 (2026-11-26): the note "addizionale regionale Lazio and comunale Roma Capitale 2026 not read: the 2025 rates applied" stood beside a charge that applies the 2026 rules (Y2026/Pit/Local.lean: L.R. Lazio 20/2025, detrazione band 28 001 - 30 000; Roma Capitale 0,9 % unchanged; both in the charge's own statute text). Note removed; the charge is unchanged. -/ }

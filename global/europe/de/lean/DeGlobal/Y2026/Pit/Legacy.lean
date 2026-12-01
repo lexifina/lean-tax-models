@@ -36,7 +36,8 @@ def field (j : Json) (k : String) : Int :=
 
 def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
-    pension := field j "pension",
+    pension := field j "pension" + max 0 (field j "deBasisrentePayout"),
+    basisrentePayout := max 0 (field j "deBasisrentePayout"),
     occupationalCapital := max 0 (min (field j "retirementLumpSum") (field j "deOrdinaryOccupationalCapital")),
     pensionStartYear := ((j.getObjValD "pensionStartYear").getInt?.toOption).getD 0,
     pensionAnnualTaxFreeCents := (j.getObjValD "pensionAnnualTaxFreeCents").getInt?.toOption,

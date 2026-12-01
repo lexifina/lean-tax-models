@@ -22,7 +22,11 @@ namespace MtGlobal.Property
 open TaxKernel TaxKernel.Global
 
 /-- Duty on Documents and Transfers Act (Cap. 364) art. 32 (1) (EUR 5 per EUR 100 of the higher of price and value); art. 32 (4) (a) (EUR 3.50 per EUR 100 on the first EUR 200 000 for the buyer's sole ordinary residence) -/
-def p6dodh : TransferDuty := { name := "Duty on documents and transfers (sole residence)", sched := Schedule.ofList [(0, 350), (200000, 500)], kinds := [.home] }
+def p6dodh : TransferDuty := { name := "Duty on documents and transfers (sole residence)", sched := Schedule.ofList [(0, 350), (200000, 500)], kinds := [.home], firstHomeCap := 1000000000000, firstHomeSched := Schedule.ofList [(0, 0), (200000, 500)] }
+
+/-- Cap. 364 art. 32 (1): a home that is not the buyer's sole ordinary residence (an additional home) pays EUR 5 per
+EUR 100 on the whole price; the art. 32 (4) (a) EUR 3.50 rate and the first-time buyers' exemption do not apply. -/
+def p6dodx : TransferDuty := { name := "Duty on documents and transfers (additional home)", sched := Schedule.flat 500, kinds := [.home] }
 
 /-- Duty on Documents and Transfers Act (Cap. 364) art. 32 (1) (EUR 5 per EUR 100 of the higher of price and value); art. 32 (4) (a) (EUR 3.50 per EUR 100 on the first EUR 200 000 for the buyer's sole ordinary residence) -/
 def p6dod : TransferDuty := { name := "Duty on documents and transfers", sched := Schedule.flat 500, kinds := [.realEstate, .land] }
@@ -31,7 +35,8 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 Duty on documents and transfers (sole residence)", covers := [.transactions],
      run := fun args g prev =>
-       p6dodh.charges g.purchases "Duty on Documents and Transfers Act (Cap. 364) art. 32 (1) (EUR 5 per EUR 100 of the higher of price and value); art. 32 (4) (a) (EUR 3.50 per EUR 100 on the first EUR 200 000 for the buyer's sole ordinary residence)" },
+       p6dodh.charges (g.purchases.filter (fun p => !p.additionalHome)) "Duty on Documents and Transfers Act (Cap. 364) art. 32 (1) (EUR 5 per EUR 100 of the higher of price and value); art. 32 (4) (a) (EUR 3.50 per EUR 100 on the first EUR 200 000 for the buyer's sole ordinary residence); first-time buyers: no duty on the first EUR 200 000, EUR 5 per EUR 100 above (first-time buyers' scheme under Cap. 364, L.N. 325 of 2024, made permanent by Budget 2026)"
+       ++ p6dodx.charges (g.purchases.filter (fun p => p.additionalHome)) "Duty on Documents and Transfers Act (Cap. 364) art. 32 (1): EUR 5 per EUR 100 of the higher of price and value (a home that is not the buyer's sole ordinary residence)" },
    { name := "4400 Duty on documents and transfers", covers := [.transactions],
      run := fun args g prev =>
        p6dod.charges g.purchases "Duty on Documents and Transfers Act (Cap. 364) art. 32 (1) (EUR 5 per EUR 100 of the higher of price and value); art. 32 (4) (a) (EUR 3.50 per EUR 100 on the first EUR 200 000 for the buyer's sole ordinary residence)" }]
@@ -48,6 +53,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 #guard p6dodh.amount { kind := .home, price := 200000 } == 7000
 #guard p6dodh.amount { kind := .home, price := 2000000 } == 97000
+#guard p6dodh.amount { kind := .home, price := 328680, firstHome := true } == 6434
+#guard p6dodh.amount { kind := .home, price := 150000, firstHome := true } == 0
+#guard p6dodx.amount { kind := .home, price := 328680, additionalHome := true } == 16434
 #guard p6dodh.amount { kind := .vehicle, price := 100000 } == 0
 #guard p6dod.amount { kind := .realEstate, price := 200000 } == 10000
 #guard p6dod.amount { kind := .realEstate, price := 2000000 } == 100000
