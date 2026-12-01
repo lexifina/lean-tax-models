@@ -202,7 +202,10 @@ def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
     match a.getObjVal? "rsaPrimePensionNetAnnual" with
     | .ok (.num v) => if v.mantissa ≥ 0 then pence a "rsaPrimePensionNetAnnual" else pos (pence a "pension")
     | _ => pos (pence a "pension")))
-  let other := pos (num h "otherMonthlyResources") * 100 + pensionY / 12
+  -- CSS R. 844-1 / R. 844-5, CASF R. 262-6: family benefits received (here the allocations familiales of the pit
+  -- line's `benefits`) are resources of the foyer for the RSA and the prime d'activité.
+  let famBen := pos (pence pj "benefits")
+  let other := pos (num h "otherMonthlyResources") * 100 + pensionY / 12 + famBen / 12
   -- each adult's monthly net professional income (CSS L842-4 1°), gross × household net / household gross
   let es := as.map (fun a => if earnY ≤ 0 then 0 else pos (num a "wages" + num a "selfEmployment") * 100 * netY / (12 * earnY))
   isum ((smPeriods y).map (fun (m, P) =>

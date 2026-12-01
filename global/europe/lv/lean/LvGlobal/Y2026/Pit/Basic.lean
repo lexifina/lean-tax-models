@@ -287,7 +287,8 @@ def out (c : Canon) : Out :=
     p.pensionContrib == 0 && p.electedDivs == 0 && p.gift == 0)
   Out.make c "LV" "EUR" (toEur iinAll)
     (surtaxes := [("additionalRate3pct", toEur (s Res.surtax)), ("microenterpriseTax", toEur (s Res.micro))])
-    (employeeSocial := toEur (s Res.social + s Res.solid)) -- Solidaritātes nodokļa likums 5. pants (employee is a payer), 6.2 pants 3. daļa (refund only to the employer) (benefits := toEur ben)
+    (employeeSocial := toEur (s Res.social + s Res.solid)) -- Solidaritātes nodokļa likums 5. pants (employee is a payer), 6.2 pants 3. daļa (refund only to the employer)
+    (benefits := toEur ben) -- VSPL 6. panta 2.2 daļa: ģimenes valsts pabalsts
     (detail := [Out.d "taxableIncome" (toEur (s Res.taxable)), Out.d "taxBeforeCredits" (toEur (s Res.iin)),
       Out.d "incomeAtProgressiveRates" (toEur (s Res.gross15)), Out.d "deductions" (toEur (s Res.deductions)),
       Out.d "capitalIncomeTax" (toEur (s Res.capTax)), Out.d "rentTax" (toEur (s Res.rentTax)),
