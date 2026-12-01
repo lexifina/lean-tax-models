@@ -497,7 +497,7 @@ def Unit'.assess (u : Unit') (oecd : Bool) : Assess :=
       let low := (wageEarners.map fun p => p.wages * 100 - min (foWage * 100) (p.wages * 100) - rateC (pensionRate + healthRate + cashRate) (u.sCap p.wages)).foldl min (1000000000000)
       dsForfait * 100 + min (dsForfait * 100) (pos low)
     else dsForfait * 100
-  let prev := min (pos u.pensionContrib * 100) (ps.length * prevoyanceCap * 100)
+  let prev := min (pos u.pensionContrib * 100) (ps.length * prevoyanceCapY u.year * 100)
   let dsGroup := max forfait prev
   let gifts := min (pos u.charitable * 100) (min (pos totalNet * giftPct / BP) (giftCap * 100))
   let ds := social + dsGroup + gifts
