@@ -120,17 +120,13 @@ def acqF : Family :=
   { name := "4400 취득세", covers := [.transactions],
     run := fun _ g _ =>
       let rps := (arrField g.raw "purchases").toList
-      g.purchases.zipIdx.flatMap fun (p, i) =>
+      g.purchases.zipIdx.map fun (p, i) =>
         let rj := rps.getD i Lean.Json.null
         let up := strField rj "usePurpose"
-        let base := max p.price p.assessed
-        let area := if 0 < intField rj "areaM2" then intField rj "areaM2" else intField (g.raw.getObjValD "property") "builtArea"
         -- 지방세특례제한법 제183조 제1항 (2025/2026): 감면 신청 또는 직권 감면.
         -- Explicit false states neither application nor authority grant; an unstated fact retains the ordinary first-home calculation.
         let reliefApplied := (rj.getObjVal? "krFirstHomeReliefApplied" >>= Lean.Json.getBool?).toOption.getD true
-        [charge .transactions "취득세" (max p.price p.assessed) id (fun _ => if reliefApplied then firstHomeRelief p (acqTaxWith p up) g.year else acqTaxWith p up) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)")]
-        ++ (if p.kind == .home then [charge .transactions "지방교육세 (취득세분)" base id (fun b => divR .down (homeRateBp b * b) (BP * 10)) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 제151조 제1항 제1호 가목: 주택 유상거래 (제11조 제1항 제8호) 과세표준 × 그 세율 × 50/100 × 20/100")] else [])
-        ++ (if p.kind == .home && 85 < area then [charge .transactions "농어촌특별세 (취득세분)" base id (fun b => divR .down (20 * b) BP) (event := s!"purchase {i + 1}") (statute := "농어촌특별세법 제5조 제1항 제6호: 취득세 과세표준 × 2 % × 10/100; 제4조 제11호: 국민주택규모 (전용 85 ㎡) 이하 주택 비과세")] else []) }
+        charge .transactions "취득세" (max p.price p.assessed) id (fun _ => if reliefApplied then firstHomeRelief p (acqTaxWith p up) g.year else acqTaxWith p up) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
 
 /-- 지방세법 제151조 제1항 제6호: 지방교육세 = 20 % of the 재산세 due (제112조 제1항 제2호 도시지역분 제외);
 one charge per propF 재산세 charge, same event. -/
