@@ -70,7 +70,25 @@ def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 720000 }] }
 
 /-- Capital income and gains stacked on the 2026 PIT (the 2025 family captured the 2025 PIT). -/
 def pit26Of (args : List String) (c : Canon) : Int := jsonIncomeTax (k26.computeWith args c).toJson
+/-- ITO s. 88: the real gain is the capital gain less the inflationary amount (the original price times the CPI rise from
+acquisition to sale, `indexBp` = CPI at sale / CPI at acquisition); s. 91 (d): the inflationary amount accrued from 1994 is
+exempt. A gain smaller than its inflationary amount is all inflationary (no real loss); a loss is kept as given. -/
+def realGainIl (d : Disposal) : Int :=
+  if d.indexBp > BP && d.gain > 0 then pos (d.gain - divR .down (pos d.cost * (d.indexBp - BP)) BP) else d.gain
+
+#guard realGainIl { kind := .listedShares, proceeds := 150000, cost := 100000, indexBp := 12000 } == 30000
+#guard realGainIl { kind := .listedShares, proceeds := 110000, cost := 100000, indexBp := 12000 } == 0
+#guard realGainIl { kind := .listedShares, proceeds := 150000, cost := 100000 } == 50000
+
 def capital26 : Family :=
-  stackedCapital pit26Of "Income tax on capital income and gains (routed)" "Income Tax Ordinance s. 91, 125B as applied by the 1.x model (25 %); 2026: stacked on the 2026 income tax (s. 121 bands of the Economic Efficiency Law 2026)"
+  { name := "Income tax on capital income and gains (routed)", covers := [],
+    run := fun args g _ =>
+      if g.entity == .company then [] else
+      let a0 := routedAdd g
+      let a := { a0 with capitalGains := pos (isum (g.disposals.map realGainIl)) }
+      if a.capitalGains = 0 ∧ a.interest = 0 ∧ a.dividends = 0 ∧ a.rentalIncome = 0 then [] else
+      [charge .pit "Income tax on capital income and gains (routed)" (a.capitalGains + a.interest + a.dividends + a.rentalIncome) id
+        (fun _ => stackedTax (pit26Of args) g.household a) (event := "capital income (routed)")
+        (statute := "Income Tax Ordinance s. 91, 125B as applied by the 1.x model (25 %); 2026: stacked on the 2026 income tax (s. 121 bands of the Economic Efficiency Law 2026); s. 88, 91 (d): a disposal giving the CPI factor is taxed on its real gain only")] }
 
 end IlGlobal.Y2026

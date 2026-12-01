@@ -38,9 +38,15 @@ def imtCharges26 (nr : Bool) (ps : List Purchase) : List Charge :=
   (ps.zipIdx.filter fun (p, _) => [AssetKind.home, .realEstate, .land].contains p.kind).map fun (p, i) =>
     charge .transactions "Imposto municipal sobre as transmissões onerosas de imóveis (IMT)" (imtValue p) (fun v => v) (fun _ => imt26 nr p) (event := s!"purchase {i + 1}") (statute := imtStatute nr)
 
+/-- Código do Imposto do Selo, Tabela Geral verba 1.1: 0,8 % on the onerous acquisition of the right of property in real
+estate, on the value on which the IMT is assessed (CIS art. 9.º n.º 4 with CIMT art. 12.º: the higher of price and VPT). -/
+def seloCharges26 (ps : List Purchase) : List Charge :=
+  (ps.zipIdx.filter fun (p, _) => [AssetKind.home, .realEstate, .land].contains p.kind).map fun (p, i) =>
+    charge .transactions "Imposto do Selo (TGIS verba 1.1, aquisição de imóveis)" (imtValue p) (fun v => v) (fun _ => divR .down (80 * pos (imtValue p)) 10000) (event := s!"purchase {i + 1}") (statute := "Código do Imposto do Selo, TGIS verba 1.1 (0,8 %) on the IMT value: CIMT art. 12.º (higher of the price and the VPT)")
+
 def imtName : String := "4400 Imposto municipal sobre as transmissões onerosas de imóveis (IMT)"
 def imtFamily (nr : Bool) : Family :=
-  { name := imtName, covers := [.transactions], run := fun _ g _ => imtCharges26 nr g.purchases }
+  { name := imtName, covers := [.transactions], run := fun _ g _ => imtCharges26 nr g.purchases ++ seloCharges26 g.purchases }
 
 def families : List Family :=
   [Family.dated imtName [.transactions] (versions [("2026-01-01", imtFamily false), ("2026-05-25", imtFamily true)])]
@@ -49,7 +55,6 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   imtValuationNotes g ++
   (if g.purchases.any (·.kind == .home) then ["4400 IMT: a home is taken as habitação própria e permanente unless additionalHome; IMT Jovem (art. 9.º n.º 2-5), the 10 % rate for buyers in listed tax havens and the exceptions to art. 17.º n.º 10 are not applied"] else [])
-  ++ (if !g.purchases.isEmpty then ["4400: imposto do selo verba 1.1 (0,8 % on acquisitions of real estate) not read: not modelled"] else [])
   ++ (if g.entity == .company then ["4100 AIMI on companies (0,4 % without the deduction, art. 135.º-F n.º 1) not modelled: a company's urban property is not in the input as dwellings"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["4100 AIMI: real estate other than the home is taken as residential (habitacional); commercial, industrial and service buildings are excluded by art. 135.º-B n.º 2 and cannot be told apart in the input"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then ["4100 AIMI: land is left out (a terreno para construção is in the base, a rústico is not; the input does not say which)"] else [])
@@ -57,6 +62,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- HPP limit 106 346: 0 in 2026, > 0 in 2025; 1 150 000: 6 % = 69 000 (2025: above 1 128 287, 7,5 % = 86 250);
 -- 1 150 853 / 1 150 854 both sides of the 2026 top; 655 000: marginal in 2026, 6 % single (39 300) in 2025
 #guard imt26 false { kind := .home, price := 106346 } == 0
+#guard (seloCharges26 [{ kind := .home, price := 250000 }]).map (·.due) == [2000]
 #guard p7imt { kind := .home, price := 106346 } > 0
 #guard imt26 false { kind := .home, price := 1150000 } == 69000
 #guard p7imt { kind := .home, price := 1150000 } == 86250

@@ -1,5 +1,6 @@
 import AfGlobal.Model
 import TaxKernel.Global2
+import AfGlobal.Y2026.Cit
 
 /-! # AF: 2026 year key
 The 2025 rules are carried forward, 2026 unverified. Existing unsupported notes remain visible.
@@ -12,7 +13,10 @@ def plan : YearPlan :=
     pit := .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     families := fun _ => .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     notes := ["AF: carried forward, 2026 unverified (Y26 y26b)"],
-    keepUnsupported := true }
+    -- rc 1 Dec 2026: income tax of legal persons (Y2026/Cit.lean); the 2025 incomplete company note is dropped for 2026
+    extra := [AfGlobal.Y2026.Cit.family],
+    keepUnsupported := false,
+    unsupported := fun args g => AfGlobal.Consumption.unsupported args g ++ AfGlobal.Other.unsupported args g ++ AfGlobal.Y2026.Cit.notes g }
 def model : GlobalModel := baseline.forYear plan
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).isEmpty

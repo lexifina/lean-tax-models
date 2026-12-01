@@ -71,6 +71,9 @@ structure Adult where
   pensionPayrollOnly : Int := 0 -- SvEV §1(1) Nr.9: contributory but not taxable current funding
   selfEmployment : Int := 0
   pension : Int := 0
+  /-- part of `pension` paid from a Basisrente contract (EStG § 10 (1) Nr. 2 b aa): taxed as the pension, but not a
+  Versorgungsbezug (SGB V § 229 (1)), so outside the contribution base of a compulsorily insured pensioner (§ 237) -/
+  basisrentePayout : Int := 0
   occupationalCapital : Int := 0
   pensionStartYear : Int := 0
   pensionAnnualTaxFreeCents : Option Int := none
@@ -494,7 +497,8 @@ def units (o : Opts) (h : Household) : List VUnit :=
       { member with wages := member.wages + member.pensionPayrollOnly } else member
     let other := voluntaryGkvOther h a
     let businessPay := if other.isSome && !(o.g || o.gSv) then max 0 a.selfEmployment else a.selfEmployment
-    let s := svPerson a.age a.wages businessPay a.pension childless under25 (o.g || o.gSv)
+    -- SGB V § 237 S. 1, § 229 (1): a Basisrente payout is not in the KVdR contribution base
+    let s := svPerson a.age a.wages businessPay (a.pension - min (pos a.basisrentePayout) (pos a.pension)) childless under25 (o.g || o.gSv)
       h.year a.minijobPensionInsured other a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment
     let s := if voluntaryGkvPensionCase h a && !(o.g || o.gSv) then
       -- GKV Selbstzahler §9: monthly base-rate rounding; fund supplement on combined base.
