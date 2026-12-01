@@ -24,6 +24,16 @@ def registered (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
 def thresholdTurnover (g : CanonGlobal) : Int :=
   intField (companyJ g) "consumptionTaxThresholdTurnover"
 
+/-- GST Act 1993 (Singapore) First Schedule para 1(1)(b), prospective view (IRAS, "Do I need to register for GST":
+"Under the prospective view, expected to be more than $1 million in the next 12 months"). Input
+`company.expectedTaxableTurnoverNext12m`: value of taxable supplies expected in the next 12 months.
+Absent or 0 = prospective test not applied. -/
+def expectedTurnover (g : CanonGlobal) : Int :=
+  intField (companyJ g) "expectedTaxableTurnoverNext12m"
+
+def prospective (threshold : Int) (g : CanonGlobal) : Bool :=
+  g.entity == .company && expectedTurnover g > threshold
+
 def active (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
   g.entity == .company && (registered allowRegistration g || thresholdTurnover g > 0)
 
@@ -31,6 +41,7 @@ def active (allowRegistration : Bool) (g : CanonGlobal) : Bool :=
 def adjusted (threshold : Int) (allowRegistration : Bool) (g : CanonGlobal) : CanonGlobal :=
   let turnover :=
     if registered allowRegistration g then 1000000000000000
+    else if prospective threshold g then 1000000000000000
     else if thresholdTurnover g > threshold then 1000000000000000 else 0
   { g with company := { g.company with turnover := turnover } }
 
@@ -39,7 +50,7 @@ def isConsumptionTax (f : Family) : Bool := f.covers.any (· == .vat)
 def wrapFamily (threshold : Int) (allowRegistration : Bool) (f : Family) : Family :=
   if isConsumptionTax f then
     { f with run := fun args g previous =>
-        if active allowRegistration g then f.run args (adjusted threshold allowRegistration g) previous else f.run args g previous }
+        if active allowRegistration g || prospective threshold g then f.run args (adjusted threshold allowRegistration g) previous else f.run args g previous }
   else f
 
 def wrap (threshold : Int) (allowRegistration : Bool) (m : GlobalModel) : GlobalModel :=
@@ -56,3 +67,6 @@ def dated (threshold : Int) (allowRegistration : Bool) (d : DatedModel) : DatedM
 #guard active false { id := "base", entity := .company, household := { id := "base" }, raw := json% {"company": {"consumptionTaxThresholdTurnover": 1}} } == true
 
 end SgGlobal.ConsumptionTaxConcepts
+
+#guard SgGlobal.ConsumptionTaxConcepts.prospective 1000000 { id := "p1", entity := .company, household := { id := "p1" }, raw := json% {"company": {"expectedTaxableTurnoverNext12m": 1000001}} } == true
+#guard SgGlobal.ConsumptionTaxConcepts.prospective 1000000 { id := "p0", entity := .company, household := { id := "p0" }, raw := json% {"company": {"expectedTaxableTurnoverNext12m": 1000000}} } == false
