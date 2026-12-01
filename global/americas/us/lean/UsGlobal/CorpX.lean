@@ -547,7 +547,40 @@ def stateF : Family :=
       [charge .pit "State income tax (as given, less elective-tax credits)" paid id (fun b => pos (b - cr))
         (level := .state) (statute := "state income tax as stated on the line; credit for the elective tax-through entity (Cal. R&TC § 17052.10)")] }
 
-def families : List Family := [citF, caF, stateF]
+/-- 26 U.S.C. § 59A (BEAT) and § 55 (CAMT), model level: both are minimum taxes measured against the regular tax, read
+here from the federal income tax charge already booked for the line (`prev`, "Federal corporate income tax"; credits
+are not modelled, so the regular tax liability is that charge).
+* § 59A (e) (1): an applicable taxpayer has average annual gross receipts of at least $500,000,000 for the 3 taxable
+  years ending with the preceding year (`beatGrossReceiptsAverage`) and a base erosion percentage of at least 3 %
+  (2 % for a bank or registered securities dealer, flag `bank`) (`baseErosionPercentageBp`). § 59A (b) (1): the base
+  erosion minimum tax amount is the excess of 10 % (taxable years beginning in 2025) / 10.5 % (after 31 December 2025,
+  Pub. L. 119-21 § 70323) of modified taxable income over the regular tax liability; banks one point more (§ 59A (b)
+  (3)). § 59A (c) (1): modified taxable income = taxable income (the line's profit) plus the base erosion tax benefits
+  (`baseErosionTaxBenefits`).
+* § 59 (k) (1): an applicable corporation has average annual adjusted financial statement income above $1,000,000,000
+  for a 3-taxable-year period ending with a prior taxable year (`afsiAverage`). § 55 (a), (b) (2): the tax is the
+  excess of 15 % of the year's adjusted financial statement income (`afsi`, § 56A) less the CAMT foreign tax credit
+  (`camtForeignTaxCredit`) over the regular tax plus the BEAT. Not modelled: the § 53 (e) credit carryforward, the
+  financial statement net operating loss (§ 56A (d)) and the $100,000,000 test for foreign-parented groups. -/
+def minTaxF : Family :=
+  { name := "1200 BEAT (§ 59A) and corporate alternative minimum tax (§ 55)", covers := [.cit],
+    run := fun _ g prev =>
+      if g.entity != .company || !(g.year == 2025 || g.year == 2026) || isS g || isReit g || isRic g then [] else
+      let regular := isum ((prev.filter fun c => c.oecd == .cit && c.tax == "Federal corporate income tax").map (·.due))
+      let bank := hasFlag g "bank"
+      let beatApplies := ci g "beatGrossReceiptsAverage" ≥ 500000000 && ci g "baseErosionPercentageBp" ≥ (if bank then 200 else 300)
+      let beatBp : Int := (if g.year == 2025 then 1000 else 1050) + (if bank then 100 else 0)
+      let mti := pos (g.company.profit + pos (ci g "baseErosionTaxBenefits"))
+      let beat := if beatApplies then pos (beatBp * mti / 10000 - regular) else 0
+      let camtApplies := ci g "afsiAverage" > 1000000000
+      let tmt := pos (15 * pos (ci g "afsi") / 100 - pos (ci g "camtForeignTaxCredit"))
+      let camt := if camtApplies then pos (tmt - (regular + beat)) else 0
+      (if beatApplies then [flatCharge .cit "Base erosion and anti-abuse tax (§ 59A)" beat (base := mti)
+          (statute := s!"26 U.S.C. § 59A (a), (b) (1) ({beatBp / 100}.{beatBp % 100} % of modified taxable income less the regular tax liability; Pub. L. 119-21 § 70323), (c) (1), (e) (1) (average gross receipts of $500,000,000 and a base erosion percentage of {if bank then 2 else 3} %)")] else [])
+      ++ (if camtApplies then [flatCharge .cit "Corporate alternative minimum tax (§ 55)" camt (base := pos (ci g "afsi"))
+          (statute := "26 U.S.C. § 55 (a), (b) (2) (A) (15 % of adjusted financial statement income less the CAMT foreign tax credit, over the regular tax plus the BEAT), § 56A, § 59 (k) (1) (average annual AFSI above $1,000,000,000)")] else []) }
+
+def families : List Family := [citF, minTaxF, caF, stateF]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if !special g then []
