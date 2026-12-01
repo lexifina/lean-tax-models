@@ -652,11 +652,12 @@ top ($750,000). -/
 def irmaaMonthly (year : Nat) (joint : Bool) (magi : Int) : Int :=
   let t : List Int := if year == 2026 then [109000, 137000, 171000, 205000] else [106000, 133000, 167000, 200000]
   let amt : List Int := if year == 2026 then [9570, 24040, 38500, 52960, 57800] else [8770, 22030, 35290, 48550, 52970]
-  let m := if joint then magi / 2 else magi
+  -- a joint return is compared with twice each threshold ("greater than"), not halved with integer division
+  let k : Int := if joint then 2 else 1
   let top := if joint then magi ≥ 750000 else magi ≥ 500000
   if top then amt.getD 4 0
-  else if m > t.getD 3 0 then amt.getD 3 0 else if m > t.getD 2 0 then amt.getD 2 0
-  else if m > t.getD 1 0 then amt.getD 1 0 else if m > t.getD 0 0 then amt.getD 0 0 else 0
+  else if magi > k * t.getD 3 0 then amt.getD 3 0 else if magi > k * t.getD 2 0 then amt.getD 2 0
+  else if magi > k * t.getD 1 0 then amt.getD 1 0 else if magi > k * t.getD 0 0 then amt.getD 0 0 else 0
 
 /-! ## Checks -/
 
