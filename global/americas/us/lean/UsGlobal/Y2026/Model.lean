@@ -71,6 +71,7 @@ def familyYear (n : String) : FamilyYear :=
     -- open data FY 2025-26 and FY 2026-27, fetched 2026-11-26); modelled in UsGlobal.LaAdValorem;
     -- applies the 2026 TRA table when g.year == 2026, 2025 table when g.year == 2025.
     .replace [UsGlobal.Transfers.propF]
+  | "1200 BEAT (§ 59A) and corporate alternative minimum tax (§ 55)" => .same "26 U.S.C. §§ 55, 56A, 59 (k), 59A as amended by Pub. L. 119-21 § 70323 (BEAT 10.5 % for taxable years beginning after 31 December 2025, 10 % before); the family reads g.year (UsGlobal/CorpX.lean minTaxF)"
   | "1100 state income tax (as given)" => .same "input-driven: the state income tax the line states, less elective-tax credits (UsGlobal/CorpX.lean)"
   | n => if UsGlobal.States.names.contains n then .same "state and local families (UsGlobal/States.lean) read g.year" else .unknown
 
