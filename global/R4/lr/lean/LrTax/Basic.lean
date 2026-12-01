@@ -17,8 +17,8 @@ Sources (Liberia Revenue Authority, lra.gov.lr "Domestic Tax Laws & Regulations"
   s. 200(a). Amendments between the 2020 consolidation and 2024 that the LRA page does not list were not searched
   (no other source): with that caveat.
 Currency: the table is in Liberian dollars (LRD); amounts in US dollars must be converted by the user.
-Not reached: NASSCORP employee contribution (social security decree): optional input `nasscorpEmployee` (annual LRD),
-reported only.
+NASSCORP employee contribution: 4 % of the adult's `socialContributionAssessmentBase`, or of the whole wage when it is not
+given or 0 (model quality sweep, 1 Dec 2026); an input `nasscorpEmployee` (annual LRD) replaces it.
 -/
 
 namespace LrTax
@@ -33,10 +33,14 @@ def personWithAdditionalIncome (adult : Adult) (additionalIncome : Int) : Int ×
 
 def person (a : Adult) : Int × Int := personWithAdditionalIncome a 0
 
+/-- The employee's 4 % (Executive Law s. 89.16 (a); NASSCORP General Regulations 2023 reg. 15, Schedule I (b)) on the
+adult's `socialContributionAssessmentBase` when it is given and positive, otherwise on the whole wage (an absent key and 0 read alike), as the employer's 4 % + 2 % in
+`LrGlobal.Social` (no ceiling). Model quality sweep, 1 Dec 2026: the default had been no contribution. -/
 def employeeContributionBases (c : Canon) : List Int :=
-  c.adults.zipIdx.map fun (_, owner) =>
+  c.adults.zipIdx.map fun (a, owner) =>
     let adult := (arrField c.raw "adults")[owner]?.getD Lean.Json.null
-    pos (intField adult "socialContributionAssessmentBase")
+    let given := pos (intField adult "socialContributionAssessmentBase")
+    if given > 0 then given else pos a.wages
 
 def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out :=
   let ps := c.adults.zipIdx.map fun (adult, owner) =>
