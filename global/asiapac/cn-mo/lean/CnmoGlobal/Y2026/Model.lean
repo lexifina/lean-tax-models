@@ -34,6 +34,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC: social security fund contribution MOP 90 a month per resident employee, employer two-thirds (MOP 60)."
   | "4100 Contribuição Predial Urbana (2025)" =>
     .same "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. Lei 13/2025 art. 21: rate on let buildings reduced to 8 % for 2026"
+  | "1100 imposto profissional (employees)" => .same "PwC WWTS Macau SAR (Taxes on personal income, 2026; Significant developments): MOP 144,000, 25 % deduction, 30 % reduction of the tax on 2026 income (model quality sweep, 1 Dec 2026)"
+  | "2100 Social Security Fund contribution (employee MOP 30 a month)" => .same "as the employer's MOP 60: MOP 90 a month, one third the employee's (PwC WWTS Macau SAR, Individual - Other taxes)"
   | "1200 imposto complementar de rendimentos" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
