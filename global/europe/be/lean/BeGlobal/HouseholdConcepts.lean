@@ -708,16 +708,30 @@ def companyCarBenefit (minimum petrolRef dieselRef : Int) (a : Json) : Int :=
     let pct := max 400 (min 1800 (550 + 10 * (num a "carCo2" - ref)))
     max minimum (p * 6 / 7 * pct / 10000)
 
-/-- tab movers (1 Dec 2026): the special regime for inbound taxpayers (Loi du 26 janvier 2022, régime spécial
-d'imposition des contribuables impatriés, as amended by the Loi du 18 décembre 2025 from 1 January 2025): in the year
-of arrival and the four following (`yearsResident` 0-4), after at least five years (60 months) outside Belgium
-(`yearsNonResidentBefore`), on a gross remuneration of at least EUR 70,000, 35 % of it is a tax-free allowance for costs
-proper to the employer (no annual ceiling since 2025); income tax only, social security unchanged; on application. -/
-def beInboundAllowance (a : Json) : Int :=
+/-- tab movers (1 Dec 2026, revised): the special regime for inbound taxpayers (Loi du 26 janvier 2022, régime spécial
+d'imposition des contribuables impatriés, as amended by the Loi du 18 décembre 2025 from 1 January 2025). In the year of
+arrival and the four following (`yearsResident` 0-4), after at least five years (60 months) outside Belgium
+(`yearsNonResidentBefore`), with a base salary of at least EUR 70,000, the employer pays on top of the base salary a
+lump-sum reimbursement of costs proper to the employer of 35 % of it. `wages` is the whole package: base = wages / 1.35,
+allowance = the rest. Income tax: the whole allowance is exempt (no ceiling since 2025). Social security: the NSSO keeps
+the 2022 limits, 30 % of the base and at most EUR 90,000 a year exempt (Royal Decree of 28 November 1969; Deloitte,
+"no adjustment for social security", 2025); the rest of the allowance bears contributions. Returns (allowance exempt
+from both, allowance exempt from income tax only). -/
+def beInboundParts (a : Json) : Int × Int :=
   let y := intField a "yearsResident" (-1)
   let absent := intField a "yearsNonResidentBefore" 1000
   let w := num a "wages"
-  if flag a "inboundRegimeElected" && decide (0 ≤ y) && decide (y < 5) && decide (absent ≥ 5) && decide (w ≥ 70000) then w * 35 / 100 else 0
+  let base := w * 100 / 135
+  let allow := w - base
+  if flag a "inboundRegimeElected" && decide (0 ≤ y) && decide (y < 5) && decide (absent ≥ 5) && decide (base ≥ 70000) then
+    let ssFree := min allow (min (base * 30 / 100) 90000)
+    (ssFree, allow - ssFree)
+  else (0, 0)
+
+/-- The part exempt from income tax only enters the 1.x PIT as a cut in wages; that PIT deducts the employee
+contribution (13.07 %, no ceiling) from wages itself, so the cut is grossed up by 1 / (1 - 0.1307) to lower the taxable
+income by exactly the allowance while the contribution stays on it. -/
+def beTaxOnlyCut (a : Json) : Int := ((beInboundParts a).2 * 10000 + 4346) / 8693
 
 def rules25 : List Rule := [
   { key := "marriedThisYear", who := .household, name := "Imposition distincte l'année du mariage ou de la cohabitation légale",
@@ -744,9 +758,12 @@ def rules25 : List Rule := [
     statute := "L29June1981art38§3duodecies;ONSS DmfA2025/1:3% of Sigedis-confirmed employer share of acquired-reserve increase when pension objective exceeded;separate from art38§3ter premium levy",
     taxable := fun a _ => if pensionReserveReady a then num a "employerPensionReserveIncreaseShare" else 0,
     acts := [.levy .sscEmployer .employer .social "Cotisation additionnelle sur réserves de pension complémentaire" 300] },
-  { key := "inboundRegimeElected", who := .adult, name := "Régime spécial des contribuables impatriés: allocation exonérée de 35 %",
-    statute := "Loi du 26 janvier 2022 (régime spécial d'imposition des contribuables impatriés, CIR 92 art. 32 al. 2 and the costs proper to the employer), as amended by the Loi du 18 décembre 2025 (M.B. 30 décembre 2025) from 1 January 2025: 35 % of the gross remuneration (no ceiling), remuneration at least EUR 70,000, five years from taking up the post (three more on request), not resident nor within 150 km of the border in the previous 60 months; circulaire 2026/C/51; income tax only",
-    taxable := fun a _ => beInboundAllowance a, acts := [.deduct] },
+  { key := "inboundRegimeElected", who := .adult, name := "Régime spécial des contribuables impatriés: allocation hors impôt et hors cotisations",
+    statute := "Loi du 26 janvier 2022 (régime spécial d'imposition des contribuables impatriés), as amended by the Loi du 18 décembre 2025 (M.B. 30 décembre 2025) from 1 January 2025: costs proper to the employer reimbursed on top of the base salary, 35 % of it, exempt from income tax without ceiling; base salary at least EUR 70,000; five years (three more on request); not resident nor within 150 km of the border in the previous 60 months; circulaire 2026/C/51. Social security (NSSO, unchanged since 2022): exempt up to 30 % of the base and EUR 90,000 a year",
+    taxable := fun a _ => - (beInboundParts a).1, acts := [.add "wages" .income] },
+  { key := "inboundRegimeElected", who := .adult, name := "Régime spécial des contribuables impatriés: allocation hors impôt seulement",
+    statute := "Loi du 26 janvier 2022 as amended by the Loi du 18 décembre 2025: the part of the 35 % allowance above the NSSO's 30 % / EUR 90,000 limit is exempt from income tax but bears social security contributions",
+    taxable := fun a _ => - beTaxOnlyCut a, acts := [.add "wages" .pit] },
   { key := "childEarnings", who := .child, name := "Impôt et cotisations de l'enfant sur sa rémunération",
     statute := "CIR 92 art. 3 (habitants du Royaume), art. 31 (rémunérations des travailleurs)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]

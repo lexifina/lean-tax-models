@@ -353,6 +353,37 @@ def fw (_yr : String) : ForeignWork :=
   { name := "Kuuden kuukauden sääntö (TVL 77 §)",
     statute := "Tuloverolaki 77 § (pay for work abroad of at least six months exempt)",
     minDays := 183 }
+/-! ## Key employee: no health insurance contribution (tab movers, 1 Dec 2026)
+Vero, Taxation of key employees (detailed guidance 106825, 3.2): "No health insurance contribution of the insured
+individual is collected from the employee"; the other statutory social insurance contributions (TyEL pension,
+unemployment insurance) are paid normally. The ordinary line charges the medical care contribution (sairaanhoitomaksu,
+SVL 1224/2004 18:14, in employeeSocial) and the daily allowance contribution (päivärahamaksu, SVL 18:15: 0.88 % of
+wages from EUR 17,255 in 2026; 0.84 % from EUR 16,862 in 2025); for an adult under the key-employee rule both are
+taken off here. -/
+def personCents (j : Json) (i : Nat) (k : String) : Int :=
+  match j.getObjVal? "detail" with
+  | .ok d => match d.getObjVal? "persons" with
+    | .ok (.arr ps) => (optInt (ps.getD i Json.null) [k]).getD 0
+    | _ => 0
+  | .error _ => 0
+
+def keyHealthCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  let c := g.household
+  let year : Int := (optInt g.raw ["year"]).getD ((optInt c.raw ["year"]).getD 2025)
+  if rs.inbound.isEmpty || (year != 2025 && year != 2026) then [] else
+  let j := pit args c
+  (adultsJ g).zipIdx.filterMap fun (a, i) =>
+    let w := ((c.adults[i]?).map (·.wages)).getD 0
+    match inboundFor "FI" rs year a w with
+    | none => none
+    | some _ =>
+      let med := (personCents j i "medicalCents" + 50) / 100
+      let daily := if year == 2026 then (if w ≥ 17255 then mulBp w 88 else 0) else (if w ≥ 16862 then mulBp w 84 else 0)
+      let h := med + daily
+      if h == 0 then none else
+      some (flatCharge .sscEmployee s!"Avainhenkilö: ei sairausvakuutusmaksua (adult {i + 1})" (-h) (base := w) (level := .social)
+        (statute := "Vero, Taxation of key employees (106825) 3.2: no health insurance contribution of the insured is collected; Sairausvakuutuslaki 1224/2004 18:14 (sairaanhoitomaksu), 18:15 (päivärahamaksu 0.88 % in 2026)"))
+
 def rules (_yr : String) : Rules :=
   { acq := [],
     inbound := [
@@ -367,6 +398,7 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
     run := fun args g _ => if g.companyOnly then [] else
       let cs := inboundCharges "FI" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
         ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
+        ++ keyHealthCharges (rules yr) pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
       match pit args g.household with
