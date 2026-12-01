@@ -57,6 +57,8 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 California vehicle license fee" =>
     .same (ev "Cal. R&TC §§ 10751, 10752, 10752.1, 10753, 10753.2 not amended (no chaptered statute of 2025-26 touches them)")
   | "4400 documentary transfer taxes (LA County, City of LA, Measure ULA)" => .replace (UsGlobal.States.wrapProperty (UsGlobal.NjRtf.wrapLa Transfers.families))
+  | "4400 city transfer taxes (Santa Monica, Berkeley)" => .same "City of Santa Monica Measure GS and City of Berkeley 2026 transfer tax pages, fetched 2026-12-01 (UsGlobal/CityTransfer.lean)"
+  | "4400 New Jersey graduated percent fee" => .same "N.J.S.A. 46:15-7.2 graduated percent fee from 2025-07-10, NJ Treasury realty page fetched 2026-12-01 (UsGlobal/CityTransfer.lean)"
   | "4400 New Jersey deed realty transfer fee" => .same "N.J.A.C. 18:16-4.2(a),(b),(e): base RTF schedule retained in NJ Treasury current schedule updated 2026-11-13; separate graduated percent fee excluded; explicit category eligibility supplied"
   | "4400 Washington state real estate excise tax" => .same "RCW 82.45.060(1)(b), (2)(a)-(d) (https://app.leg.wa.gov/RCW/default.aspx?cite=82.45.060); Washington DOR 2023 thresholds (https://dor.wa.gov/taxes-rates/other-taxes/real-estate-excise-tax)"
   | "5112 California sales and use tax" => .replace (UsGlobal.States.wrapConsumption Consumption.salesFamilies)
@@ -83,7 +85,7 @@ def plan : YearPlan :=
     unsupported := fun args g =>
       Consumption.unsupported args g ++ UsGlobal.Corporate.unsupported args g ++ UsGlobal.Capital.unsupported args g
       ++ Social.unsupported args g ++ UsGlobal.Property.unsupported args g ++ Transfers.unsupported args g
-      ++ UsGlobal.CorpX.unsupported args g ++ UsGlobal.States.unsupported args g ++ UsGlobal.NjRtf.unsupported g }
+      ++ UsGlobal.CorpX.unsupported args g ++ UsGlobal.States.unsupported args g ++ UsGlobal.NjRtf.unsupported g ++ UsGlobal.CityTransfer.notes g }
 
 def model : GlobalModel := UsGlobal.model.forYear plan
 

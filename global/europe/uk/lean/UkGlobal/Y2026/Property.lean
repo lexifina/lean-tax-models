@@ -52,10 +52,34 @@ def businessRateCharges26 (g : CanonGlobal) : List Charge :=
       (event := s!"asset {i + 1}")
       (statute := "LGFA 1988 ss. 43, 151(3), Sch. 4ZA paras. 1, 10(9), Sch. 7 Pt. A1; SI 2024/111 reg. 2; multipliers 2026-27 48.0p / 43.2p, high-value 50.8p from RV £500,000 (BRIL 2/2026, SI 2026/108)")
 
+/-- **ATED** (Finance Act 2013 Part 3: ss. 94 (charge on a single-dwelling interest held by a company), 99 (annual
+chargeable amount by taxable value band), 101-102 (valuation date: 1 April 2022 for 2023-28)): annual chargeable
+amounts for 1 April 2026 to 31 March 2027 (indexation, GOV.UK "Annual Tax on Enveloped Dwellings: the basics"):
+more than £500,000 up to £1 million £4,600; up to £2 million £9,450; up to £5 million £32,200; up to £10 million
+£75,450; up to £20 million £151,450; more than £20 million £303,450. The whole band amount is due once the value
+passes a band line (no taper). Value = the asset's statutory value (`assessed` if given, else `value`). Reliefs
+(ss. 133-150, e.g. property rental business, developers, traders) are the input `company.atedRelief` (absent =
+no relief). A part-year charge (s. 99 (4)-(5)) is not modelled: the full year is charged. -/
+def atedBand26 (v : Int) : Int :=
+  if v > 20000000 then 303450 else if v > 10000000 then 151450 else if v > 5000000 then 75450
+  else if v > 2000000 then 32200 else if v > 1000000 then 9450 else if v > 500000 then 4600 else 0
+
+def atedCharges26 (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || boolField (g.raw.getObjValD "company") "atedRelief" then [] else
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && atedBand26 a.statutoryValue > 0).map fun (a, i) =>
+    charge .propertyRecurrent "Annual tax on enveloped dwellings (ATED)" a.statutoryValue (fun v => v) (fun v => atedBand26 v)
+      (event := s!"asset {i + 1}")
+      (statute := "FA 2013 ss. 94, 99, 101-102; annual chargeable amounts 1.4.2026-31.3.2027 (GOV.UK ATED: the basics): £4,600 / £9,450 / £32,200 / £75,450 / £151,450 / £303,450 above £0.5m / £1m / £2m / £5m / £10m / £20m; reliefs ss. 133-150 via company.atedRelief")
+
+#guard atedBand26 500000 == 0
+#guard atedBand26 500001 == 4600
+#guard atedBand26 20000000 == 151450
+#guard atedBand26 20000001 == 303450
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4100 council tax and business rates", covers := [.propertyRecurrent],
-     run := fun args g prev => councilTaxCharges26 g ++ businessRateCharges26 g }]
+     run := fun args g prev => councilTaxCharges26 g ++ businessRateCharges26 g ++ atedCharges26 g }]
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   UkGlobal.Property.unsupported args g

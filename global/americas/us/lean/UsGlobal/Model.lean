@@ -9,6 +9,7 @@ import UsGlobal.CorpX
 import UsGlobal.SocialX
 import UsGlobal.States
 import UsGlobal.NjRtf
+import UsGlobal.CityTransfer
 import UsGlobal.KingProperty
 import UsGlobal.TransferX
 import UsGlobal.MoFuel
@@ -23,7 +24,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
-    families := States.wrapConsumption Consumption.families ++ CorpX.families ++ Capital.families ++ Social.families.map SocialX.wrap ++ [Social.sdiF] ++ States.wrapProperty (Property.families.map TransferX.wrapEstate) ++ KingProperty.wrapLa (States.wrapProperty (NjRtf.wrapLa Transfers.families)) ++ KingProperty.families ++ NjRtf.families ++ MoFuel.families ++ MoTobacco.families ++ MoFuelRefund.families ++ States.families,
+    families := States.wrapConsumption Consumption.families ++ CorpX.families ++ Capital.families ++ Social.families.map SocialX.wrap ++ [Social.sdiF] ++ States.wrapProperty (Property.families.map TransferX.wrapEstate) ++ KingProperty.wrapLa (States.wrapProperty (NjRtf.wrapLa Transfers.families)) ++ KingProperty.families ++ NjRtf.families ++ MoFuel.families ++ MoTobacco.families ++ MoFuelRefund.families ++ States.families ++ CityTransfer.families,
     absent := Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent,
     notes := Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes,
     unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ CorpX.unsupported args g ++ States.unsupported args g ++ NjRtf.unsupported g }
