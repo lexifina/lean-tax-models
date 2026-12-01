@@ -44,6 +44,18 @@ def smCity (p : Int) : Int :=
 /-- Berkeley: 1.5 % up to $1,700,000, 2.5 % of the whole price above (2026). -/
 def bkCity (p : Int) : Int := divR .down (pos p * (if p > 1700000 then 250 else 150)) BP
 
+/-- **San Francisco real property transfer tax** (Business and Tax Regulations Code art. 12-C s. 1102; Prop I 2020,
+from 1 January 2021), for each $500 or fractional part thereof of the whole value or consideration: $2.50 above $100 up
+to $250,000; $3.40 above $250,000 and under $1,000,000; $3.75 from $1,000,000 and under $5,000,000; $11.25 from
+$5,000,000 and under $10,000,000; $27.50 from $10,000,000 and under $25,000,000; $30.00 from $25,000,000 (sf.gov
+"Transfer tax", rates in force in 2026; the November 2026 Prop I, which would have split the two top rates into two
+taxes of the same total, failed 48-52). Maintainer, 2026-12-01. -/
+def sfPer500Cents (p : Int) : Int :=
+  if p ≥ 25000000 then 3000 else if p ≥ 10000000 then 2750 else if p ≥ 5000000 then 1125
+  else if p ≥ 1000000 then 375 else if p > 250000 then 340 else if p > 100 then 250 else 0
+
+def sfCity (p : Int) : Int := divR .down (((pos p + 499) / 500) * sfPer500Cents p) 100
+
 /-- N.J.S.A. 46:15-7.2: graduated percent fee on the total consideration above $1,000,000. -/
 def njGradBp (c : Int) : Int :=
   if c ≤ 1000000 then 0 else if c ≤ 2000000 then 100 else if c ≤ 2500000 then 200
@@ -68,6 +80,10 @@ def cityF : Family :=
            charge .transactions "Documentary transfer tax (City of Santa Monica)" p.price id smCity
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "City of Santa Monica, Measure GS (from 2023-03-01): $3 / $6 / $56 per $1,000 of the whole value under $5 m / $5 m to $7,999,999.99 / from $8 m")]
+        else if p.region == "CA-SF" then
+          [charge .transactions "Real property transfer tax (City and County of San Francisco)" p.price id sfCity
+             (event := s!"purchase {i + 1}") (level := .local)
+             (statute := "SF Business and Tax Regulations Code art. 12-C s. 1102 (Prop I 2020): $2.50 / $3.40 / $3.75 / $11.25 / $27.50 / $30.00 per $500 or part of the whole value; tiers above $100 / $250,000 / from $1 m / $5 m / $10 m / $25 m (sf.gov Transfer tax)")]
         else if p.region == "CA-BK" then
           [charge .transactions "Property transfer tax (City of Berkeley)" p.price id bkCity
              (event := s!"purchase {i + 1}") (level := .local)
@@ -88,8 +104,8 @@ def njGradF : Family :=
 def families : List Family := [cityF, njGradF]
 
 def notes (g : CanonGlobal) : List String :=
-  when (g.purchases.any fun p => p.kind.isRealEstate && (p.region == "CA-SM" || p.region == "CA-BK" || p.region == "NJ") && g.year != 2026)
-    "4400 incomplete: Santa Monica, Berkeley and New Jersey graduated transfer taxes are modelled for 2026 only"
+  when (g.purchases.any fun p => p.kind.isRealEstate && (p.region == "CA-SM" || p.region == "CA-BK" || p.region == "CA-SF" || p.region == "NJ") && g.year != 2026)
+    "4400 incomplete: Santa Monica, Berkeley, San Francisco and New Jersey graduated transfer taxes are modelled for 2026 only"
   ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && p.region == "CA-BK")
     "4400: Berkeley transfer tax without the Alameda County documentary transfer tax and the seismic / home-hardening rebates"
   ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && p.region == "CA-SM")
@@ -99,6 +115,11 @@ def notes (g : CanonGlobal) : List String :=
 #guard smCity 5000000 == 30000
 #guard smCity 7999999 == 47999
 #guard smCity 8000000 == 448000
+#guard sfCity 1000000 == 7500
+#guard sfCity 9999999 == 225000
+#guard sfCity 10000000 == 550000
+#guard sfCity 24999999 == 1375000
+#guard sfCity 25000000 == 1500000
 #guard bkCity 1700000 == 25500
 #guard bkCity 2000000 == 50000
 #guard njGrad 1000000 == 0
