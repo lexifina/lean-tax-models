@@ -68,13 +68,19 @@ def imcaUnknown (g : CanonGlobal) : Bool :=
   decide (2024 ≤ g.year) && decide (g.year ≤ 2026) && decide (intField (g.raw.getObjValD "company") "priorYearRevenue" (-1) < 0)
     && decide (g.company.turnover * 10000 > 50000000 * imcaEurRate g)
 
-/-- The profit tax with the art. 18^1 minimum: the higher of 16 % of the taxable profit and 1 % of the turnover. -/
+/-- art. 18^1 alin. (16) (added by OUG 89/2025 art. I pct. 1): "Pentru anul fiscal 2026 ... cota de impozit din cadrul
+formulei prevazute la alin. (3) este 0,5%"; alin. (17): the article applies until 31 December 2026. -/
+def imcaBp (g : CanonGlobal) : Int := if g.year == 2026 then 50 else 100
+
+/-- The profit tax with the art. 18^1 minimum: the higher of 16 % of the taxable profit and 1 % of the turnover
+(0,5 % in 2026). -/
 def citFor (g : CanonGlobal) : CorpRegime :=
-  if imcaApplies g then { cit with minBp := 100 } else cit
+  if imcaApplies g then { cit with minBp := imcaBp g } else cit
 
 def citStatuteFor (g : CanonGlobal) : String :=
   if imcaApplies g && decide (cit.regularTax g.company < (citFor g).minimumTax g.company) then
-    "Codul fiscal art. 18^1 alin. (1), (3) (impozit minim pe cifra de afaceri: 1 % of turnover, previous-year turnover above 50 000 000 euro)"
+    (if g.year == 2026 then "Codul fiscal art. 18^1 alin. (1), (3), (16) (impozit minim pe cifra de afaceri: 0,5 % of turnover in 2026, OUG 89/2025 art. I pct. 1; previous-year turnover above 50 000 000 euro)"
+     else "Codul fiscal art. 18^1 alin. (1), (3) (impozit minim pe cifra de afaceri: 1 % of turnover, previous-year turnover above 50 000 000 euro)")
   else citStatute
 
 def imcaNote : String :=
