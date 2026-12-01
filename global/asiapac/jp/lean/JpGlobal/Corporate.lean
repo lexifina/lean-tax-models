@@ -319,11 +319,70 @@ def tokubetsuJigyozei (co : Company) : Int :=
 
 def jigyozeiCharge (co : Company) : Charge :=
   charge .cit "事業税 (enterprise tax)" ((citOf co).beforeLosses co) (fun _ => base1000 ((citOf co).taxableProfit co)) (fun _ => jigyozei co)
-    (level := .local) (statute := if sizeBased co then "地方税法第72条の2第1項第1号イ, 第72条の24の7第1項第1号ハ (所得割 1 %; 付加価値割 1.2 % and 資本割 0.5 % not charged: no amounts on the line); 地方税法第20条の4の2 (rounding)" else "地方税法第72条の24の7第1項第3号 (3.5 %/5.3 %/7 %); 地方税法第20条の4の2 (rounding)")
+    (level := .local) (statute := if sizeBased co then "地方税法第72条の2第1項第1号イ, 第72条の24の7第1項第1号ハ (所得割 1 %; 付加価値割 1.2 % and 資本割 0.5 % are separate lines); 地方税法第20条の4の2 (rounding)" else "地方税法第72条の24の7第1項第3号 (3.5 %/5.3 %/7 %); 地方税法第20条の4の2 (rounding)")
 
 def tokubetsuJigyozeiCharge (co : Company) : Charge :=
   charge .cit "特別法人事業税 (special local corporate business tax)" (jigyozei co) id (fun _ => tokubetsuJigyozei co)
     (level := .local) (statute := if sizeBased co then "特別法人事業税及び特別法人事業譲与税に関する法律 art. 7 第1号 (260 % of the income levy, size-based companies)" else "特別法人事業税及び特別法人事業譲与税に関する法律 art. 7 第3号 (37 % of enterprise tax)")
+
+/-- clf2 (2026-12-01): 付加価値割 and 資本割 of the size-based regime (地方税法 72条の2 第1項第1号イ), both year keys.
+Official text: e-Gov API laws.e-gov.go.jp/api/1/articles;lawId=325AC0000000226, articles 72_14, 72_15, 72_20, 72_21,
+72_24_7, fetched 2026-12-01 (current text, in force in 2026). 72条の24の7 第1項第1号: "イ 付加価値額に百分の一・二"
+and "ロ 資本金等の額に百分の〇・五". 72条の14: "付加価値額は、各事業年度の報酬給与額、純支払利子及び純支払賃借料の合計額
+（第七十二条の二十において「収益配分額」という。）と各事業年度の単年度損益との合計額による". 72条の20: where 報酬給与額
+exceeds "百分の七十" of 収益配分額, "雇用安定控除額は、当該事業年度の報酬給与額から当該事業年度の収益配分額に百分の七十の
+割合を乗じて得た金額を控除した金額". 72条の21 第1項 (資本金等の額: 法人税法2条16号 amount at year end, with adjustments)
+and the table for "千億円を超える法人" (above 1000億円: 50 %, above 5000億円: 25 %, capped at 一兆円).
+Inputs (company): `payroll` (報酬給与額), `netInterestPaid` (純支払利子, default 0), `netRentPaid` (純支払賃借料, default 0),
+`shihonkintou` (資本金等の額; absent: `capital`, then `paidUpCapital`). 単年度損益 = the income before losses carried
+forward (72条の18). Conditions: size-based company (modelled); 72条の15 inclusion of pension contributions, 72条の19
+(派遣) adjustments, 72条の22 (exempt/foreign business split) and 72条の21 第1項 第1-3号 adjustments: not modelled
+(input `shihonkintou` carries the adjusted amount). Absent payroll/interest/rent and capital: no line (as before). -/
+def jpPos (x : Int) : Int := if x < 0 then 0 else x
+
+def fukaKachiBase (g : CanonGlobal) (co : Company) : Int :=
+  let j := g.raw.getObjValD "company"
+  let pay := jpPos (intField j "payroll" 0)
+  let rev := pay + jpPos (intField j "netInterestPaid" 0) + jpPos (intField j "netRentPaid" 0)
+  let va := rev + (citOf co).beforeLosses co
+  let koyo := if 10 * pay > 7 * rev then pay - (7 * rev) / 10 else 0
+  base1000 (jpPos (va - koyo))
+
+def fukaKachiInputs (g : CanonGlobal) : Bool :=
+  let j := g.raw.getObjValD "company"
+  intField j "payroll" 0 > 0 || intField j "netInterestPaid" 0 > 0 || intField j "netRentPaid" 0 > 0
+
+def fukaKachiWari (g : CanonGlobal) (co : Company) : Int :=
+  (Rule.downTo 100).apply (divR .down (120 * fukaKachiBase g co) BP)
+
+def shihonkintou (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  jpPos (intField j "shihonkintou" (intField j "capital" (intField j "paidUpCapital" 0)))
+
+/-- 72条の21 table: up to 1000億円 in full, 1000億-5000億 at 50 %, 5000億-1兆 at 25 %, nothing above 1兆. -/
+def shihonWariBase (g : CanonGlobal) : Int :=
+  let c := shihonkintou g
+  let a := 100000000000
+  let b := 500000000000
+  let t := 1000000000000
+  let p1 := if c < a then c else a
+  let p2 := if c ≤ a then 0 else ((if c < b then c else b) - a) / 2
+  let p3 := if c ≤ b then 0 else ((if c < t then c else t) - b) / 4
+  base1000 (p1 + p2 + p3)
+
+def shihonWari (g : CanonGlobal) : Int :=
+  (Rule.downTo 100).apply (divR .down (50 * shihonWariBase g) BP)
+
+def gaikeiCharges (g : CanonGlobal) (co : Company) : List Charge :=
+  if !sizeBased co then [] else
+  (if fukaKachiInputs g then
+    [charge .cit "事業税 付加価値割 (enterprise tax, value-added levy)" (fukaKachiBase g co) id (fun _ => fukaKachiWari g co)
+      (level := .local) (statute := "地方税法第72条の24の7第1項第1号イ (1.2 %), 第72条の14, 第72条の20 (雇用安定控除); 第20条の4の2")]
+   else [])
+  ++ (if shihonkintou g > 0 then
+    [charge .cit "事業税 資本割 (enterprise tax, capital levy)" (shihonWariBase g) id (fun _ => shihonWari g)
+      (level := .local) (statute := "地方税法第72条の24の7第1項第1号ロ (0.5 %), 第72条の21; 第20条の4の2")]
+   else [])
 
 /-- Corporate inhabitants income levies at the statutory standard local rates.
 Local Tax Act 51 (prefecture: 1 %) and 314-4 (municipality: 6 %);
@@ -404,7 +463,7 @@ def families : List Family :=
      run := fun _ g _ => if g.entity != .company then [] else
        let enterpriseCo := enterpriseFacts g
        paymentWithholding g
-       ++ [citChargeJ g.company, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] }]
+       ++ [citChargeJ g.company, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
 
 def absent : List Absent :=
   []
