@@ -135,7 +135,22 @@ def idBusinessReady (g : CanonGlobal) : Bool :=
 
 def idBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if !idBusinessActive g then [vat.businessCharge g.company vatStatute] else
+  if !idBusinessActive g then
+    -- clf2 (2026-12-01), both year keys: PMK 197/PMK.03/2013 art. 3(1) "Pengusaha kecil merupakan pengusaha yang selama
+    -- 1 (satu) tahun buku melakukan penyerahan ... dengan jumlah peredaran bruto dan/atau penerimaan bruto tidak lebih dari
+    -- Rp4.800.000.000,00"; PMK 164/2023 art. 17(1),(3) (registration "paling lambat akhir tahun buku") and art. 18(1)
+    -- ("wajib memungut ... mulai Masa Pajak pertama tahun buku berikutnya"): VAT is collected from the book year after the one
+    -- in which gross turnover exceeded Rp4.8 bn. Input `vatPreviousBookYearTaxableTurnover` (previous book year): at most
+    -- Rp4.8 bn and not `consumptionTaxRegistered` (registration on request or earlier notification, art. 18(2)) -> no VAT due.
+    -- Absent input: the earlier path (VAT charged). Conditions: previous-year turnover (input), election (input flag),
+    -- an earlier PKP status kept below the limit (input flag consumptionTaxRegistered); turnover aggregation rules not modelled.
+    let cj := g.raw.getObjValD "company"
+    let prev := intField cj "vatPreviousBookYearTaxableTurnover" (-1)
+    if prev ≥ 0 && prev ≤ 4800000000 && !boolField cj "consumptionTaxRegistered" false then
+      [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0) (event := "supplies") (bearer := .consumer)
+        (statute := vatStatute ++ "; PMK 197/PMK.03/2013 art. 3(1), PMK 164/2023 art. 17-18 (pengusaha kecil: previous book year turnover not above Rp4.8 bn)")]
+    else [vat.businessCharge g.company vatStatute]
+  else
   if !idBusinessReady g then [] else
   let due := if idRegime g == "idSmallUnregistered2025" then 0 else
     isum ((g.company.sales.zip (idBusinessRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
