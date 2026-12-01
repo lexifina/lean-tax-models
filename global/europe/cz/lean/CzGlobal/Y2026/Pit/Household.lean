@@ -212,7 +212,9 @@ def pausalBand (h : Household) (i : Nat) (a : Adult) : Nat :=
   pausalBandAtReceipts h i a (seLinesH h i).2
 
 /-- ZVZP § 7 odst. 1: the state pays the health premium for (among others) pensioners and a parent caring for a child
-under 7. Default: an adult with a pension or aged 65+, and the lower earner of a household with a child under 7;
+under 7 or for two children under 15 (písm. b): «alespoň o jedno dítě do 7 let věku nebo nejméně o dvě děti do 15 let
+věku»). Default: an adult with a pension or aged 65+, and the lower earner of a household with a child under 7 or two
+children under 15;
 `czStateInsured` overrides. -/
 def stateInsured (h : Household) (i : Nat) (inferCare : Bool := true) : Bool :=
   let a := h.adults.getD i default
@@ -223,7 +225,8 @@ def stateInsured (h : Household) (i : Nat) (inferCare : Bool := true) : Bool :=
     let ea := a.wages + pos a.selfEmployment + pos a.selfReceipts
     let eo := o.wages + pos o.selfEmployment + pos o.selfReceipts
     decide (a.pension > 0) || decide (a.age ≥ 65) ||
-    (inferCare && h.children.any (fun c => decide (c.age < 7)) &&
+    (inferCare && (h.children.any (fun c => decide (c.age < 7)) ||
+        decide ((h.children.filter (fun c => decide (c.age < 15))).length ≥ 2)) &&
       (decide (h.adults.length = 1) || decide (ea < eo) || (decide (ea = eo) && decide (i = 1))))
 
 private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : PersonOut :=
