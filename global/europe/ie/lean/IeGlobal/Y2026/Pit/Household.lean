@@ -354,9 +354,10 @@ def outOf (args : List String) (c : Canon) : Out :=
   let r := if c.year < 2025 || (if wfpDeclared then wfpEmploymentEligible c else wfpHasWages) then r0 else
     { r0 with wfpWeekly := 0, wfp := 0 }
   -- Fuel Allowance with Working Family Payment (Budget 2026; DSP 4 March 2026; gov.ie/FuelAllowance): €38 a week,
-  -- backdated to January 2026; 13 weeks of the 2025/26 season (w/c 5 January to 30 March) and 14 of the 2026/27
-  -- season (w/c 28 September to 28 December) fall in 2026: 27 weeks. WFP recipients meet the means test.
-  let fuelWfp : Int := if c.year == 2026 && r.wfpWeekly > 0 && !args.contains "--oecd" then 27 * 3800 else 0
+  -- backdated to January 2026; 17 weeks of the 2025/26 season (w/c 5 January to the week ending 1 May, the season
+  -- extended by four weeks for all recipients) and 14 of the 2026/27 season (w/c 28 September to 28 December) fall in
+  -- 2026: 31 weeks. WFP recipients meet the means test.
+  let fuelWfp : Int := if c.year == 2026 && r.wfpWeekly > 0 && !args.contains "--oecd" then 31 * 3800 else 0
   let uns := (if c.charitable > 0 then ["charitable: no donor relief (TCA s. 848A relief goes to the charity)"] else [])
     ++ [(if c.year == 2025 || c.year == 2026 then "Rent tax credit (TCA473B): valid claim and actual annual qualifying payments are required; no credit inferred from missing facts." else "medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract"),
         "PRSI on unearned income: Class S with EUR 650 minimum (SWCA ss. 20-21), or Ch. 5B percentage rate without EUR 650 minimum for employed/pensioner contributors without Case I/II income (SWCA ss. 30E-30F)",
