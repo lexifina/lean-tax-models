@@ -708,6 +708,17 @@ def companyCarBenefit (minimum petrolRef dieselRef : Int) (a : Json) : Int :=
     let pct := max 400 (min 1800 (550 + 10 * (num a "carCo2" - ref)))
     max minimum (p * 6 / 7 * pct / 10000)
 
+/-- tab movers (1 Dec 2026): the special regime for inbound taxpayers (Loi du 26 janvier 2022, régime spécial
+d'imposition des contribuables impatriés, as amended by the Loi du 18 décembre 2025 from 1 January 2025): in the year
+of arrival and the four following (`yearsResident` 0-4), after at least five years (60 months) outside Belgium
+(`yearsNonResidentBefore`), on a gross remuneration of at least EUR 70,000, 35 % of it is a tax-free allowance for costs
+proper to the employer (no annual ceiling since 2025); income tax only, social security unchanged; on application. -/
+def beInboundAllowance (a : Json) : Int :=
+  let y := intField a "yearsResident" (-1)
+  let absent := intField a "yearsNonResidentBefore" 1000
+  let w := num a "wages"
+  if flag a "inboundRegimeElected" && decide (0 ≤ y) && decide (y < 5) && decide (absent ≥ 5) && decide (w ≥ 70000) then w * 35 / 100 else 0
+
 def rules25 : List Rule := [
   { key := "marriedThisYear", who := .household, name := "Imposition distincte l'année du mariage ou de la cohabitation légale",
     statute := "CIR 92 art. 126 § 2 al. 1er 1° (pour l'année du mariage ou de la déclaration de cohabitation légale, il est établi une imposition distincte au nom de chacun des conjoints; no quotient conjugal, art. 87-88); the children are attached to the first adult",
@@ -733,6 +744,9 @@ def rules25 : List Rule := [
     statute := "L29June1981art38§3duodecies;ONSS DmfA2025/1:3% of Sigedis-confirmed employer share of acquired-reserve increase when pension objective exceeded;separate from art38§3ter premium levy",
     taxable := fun a _ => if pensionReserveReady a then num a "employerPensionReserveIncreaseShare" else 0,
     acts := [.levy .sscEmployer .employer .social "Cotisation additionnelle sur réserves de pension complémentaire" 300] },
+  { key := "inboundRegimeElected", who := .adult, name := "Régime spécial des contribuables impatriés: allocation exonérée de 35 %",
+    statute := "Loi du 26 janvier 2022 (régime spécial d'imposition des contribuables impatriés, CIR 92 art. 32 al. 2 and the costs proper to the employer), as amended by the Loi du 18 décembre 2025 (M.B. 30 décembre 2025) from 1 January 2025: 35 % of the gross remuneration (no ceiling), remuneration at least EUR 70,000, five years from taking up the post (three more on request), not resident nor within 150 km of the border in the previous 60 months; circulaire 2026/C/51; income tax only",
+    taxable := fun a _ => beInboundAllowance a, acts := [.deduct] },
   { key := "childEarnings", who := .child, name := "Impôt et cotisations de l'enfant sur sa rémunération",
     statute := "CIR 92 art. 3 (habitants du Royaume), art. 31 (rémunérations des travailleurs)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
