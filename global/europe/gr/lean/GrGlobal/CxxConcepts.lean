@@ -314,6 +314,68 @@ def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
   if !(ra.any fun r => (optStr r ["acquisitionDate"]).isSome) || rs.acq.isEmpty then [] else
   ["disposals: acquisitionDate read (holding period from it; " ++ String.intercalate "; " (rs.acq.map (·.statute)) ++ ")"]
 
+/-! ## Regimes for new residents on foreign income (adult `newResidentRegime`; tab movers, 1 Dec 2026)
+An adult whose `newResidentRegime` names a regime of `foreignRegimes`, in a tax year the regime covers (`yearsResident`
+from 0, the year of arrival, below `years`; absent: the year of arrival) after at least `minAbsent` tax years of
+non-residence (`yearsNonResidentBefore`; absent: taken as met), for an arrival in `arrivalFrom..arrivalTo`, declares the
+household's `interest`, `dividends` and `capitalGains` to be foreign-source income kept abroad. Those amounts leave the
+PIT route and every family's base (`foreignAdjust`); the regime's own tax is booked by the CXX family: a flat annual
+amount (`flat`) and a minimum tax on the year (`minTax`, when the foreign income is at least `minFrom`). A line without
+the key is answered unchanged. -/
+structure ForeignRegime where
+  code : String
+  name : String
+  statute : String
+  years : Int
+  minAbsent : Int := 0
+  arrivalFrom : Int := 0
+  arrivalTo : Int := 9999
+  flat : Int := 0
+  minTax : Int := 0
+  minFrom : Int := 0
+  deriving Inhabited
+
+def foreignRegimeOf (rs : List ForeignRegime) (g : CanonGlobal) : Option ForeignRegime :=
+  let year : Int := (optInt g.raw ["year"]).getD ((optInt g.household.raw ["year"]).getD 2025)
+  (adultsJ g).findSome? fun a =>
+    match optStr a ["newResidentRegime"] with
+    | none => none
+    | some code =>
+      let y := (optInt a ["yearsResident"]).getD 0
+      let absent := (optInt a ["yearsNonResidentBefore"]).getD 1000
+      rs.find? fun r => r.code == code && decide (0 ≤ y) && decide (y < r.years) && decide (absent ≥ r.minAbsent)
+        && decide (r.arrivalFrom ≤ year - y) && decide (year - y ≤ r.arrivalTo)
+
+def foreignIncome (c : Canon) : Int := max 0 c.interest + max 0 c.dividends + max 0 c.capitalGains
+
+def withoutForeign (c : Canon) : Canon :=
+  addToRaw c { interest := -c.interest, dividends := -c.dividends, capitalGains := -c.capitalGains }
+
+/-- the line without the declared foreign income, for the PIT route and every family -/
+def foreignAdjust (rs : List ForeignRegime) (g : CanonGlobal) : CanonGlobal :=
+  match foreignRegimeOf rs g with
+  | none => g
+  | some _ =>
+    let c := withoutForeign g.household
+    let raw' := match g.raw.getObjVal? "household" with
+      | .ok _ => g.raw.setObjVal! "household" c.raw
+      | .error _ => g.raw
+    { g with household := c, raw := raw' }
+
+def foreignRegimeCharges (rs : List ForeignRegime) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  match foreignRegimeOf rs g with
+  | none => []
+  | some r =>
+    let fi := foreignIncome g.household
+    let rest := jsonIncomeTax (pit args (withoutForeign g.household))
+    let t := r.flat + (if decide (r.minTax > 0) && decide (fi ≥ r.minFrom) then max 0 (r.minTax - rest) else 0)
+    [flatCharge .pit r.name t (base := fi) (statute := r.statute)]
+
+def foreignRegimes (_yr : String) : List ForeignRegime := [
+  { code := "gr5A", name := "Εναλλακτικός τρόπος φορολόγησης εισοδημάτων αλλοδαπής προέλευσης (ΚΦΕ άρθρο 5Α)",
+    statute := "ν. 4172/2013 (ΚΦΕ) άρθρο 5Α (ν. 4646/2019 άρθρο 6): EUR 100,000 a tax year for all income produced abroad, whatever its amount, at most 15 tax years; not tax resident in Greece in seven of the eight previous years; investment of at least EUR 500,000 in Greece within three years; EUR 20,000 for each relative included",
+    years := 15, minAbsent := 7, flat := 100000 }]
+
 def rules (_yr : String) : Rules :=
   { inbound := [
       { name := "Κίνητρα μεταφοράς φορολογικής κατοικίας (ΚΦΕ άρθρο 5Γ)",
@@ -325,6 +387,7 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
     run := fun args g _ => if g.companyOnly then [] else
       let cs := inboundCharges "GR" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
         ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
+        ++ foreignRegimeCharges (foreignRegimes yr) pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
       match pit args g.household with
@@ -333,7 +396,9 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  let frs := foreignRegimes m.year
+  { m with route := fun g => m.route (foreignAdjust frs g),
+           families := (m.families.map fun f => { f with run := fun a g p => f.run a (foreignAdjust frs (buyerAdjust rs (acqAdjust rs g))) p }) ++ [family m.year m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end GrGlobal.CxxConcepts

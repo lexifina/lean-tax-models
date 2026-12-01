@@ -31,12 +31,30 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 0
+/-- AIDS levy on a company (added 1 Dec 2026, rate cross-check): Finance Act [Chapter 23:04] s. 14 charges an AIDS levy of
+three per centum of the income tax chargeable, on companies and trusts as on individuals (the household side is
+`ZwTax.aidsLevy`). PwC Worldwide Tax Summaries, Zimbabwe, Corporate - Taxes on corporate income: "the effective corporate
+income tax (CIT) rate for companies ... is 25.75%. This rate includes a base rate of 25% plus a 3% AIDS levy." Income
+taxed at the special rates of s. 14 (2) (e)-(j) is not modelled here, so the levy is 3 % of the whole CIT of the line. -/
+def aidsLevyBp : Int := 300
+
+def aidsLevyOf (co : Company) : Int := divR .down (aidsLevyBp * R4.corpTax citR minT co 1) BP
+
+#guard aidsLevyOf { profit := 1000000, turnover := 400000000, lossesForward := 0 } == 7500
+#guard aidsLevyOf { profit := 0, turnover := 1000000000, lossesForward := 0 } == 0
+
+def aidsLevyCharge (co : Company) : List Charge :=
+  let t := R4.corpTax citR minT co 1
+  if t <= 0 then [] else
+  [charge .cit "AIDS levy (3 % of the company's income tax)" t id (fun _ => aidsLevyOf co)
+    (statute := "Finance Act [Chapter 23:04] s. 14: AIDS levy of three per centum of the income tax chargeable, companies included (PwC WWTS Zimbabwe, taxes on corporate income: 25 % + 3 % AIDS levy = 25.75 %)")]
+
 def corporate : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Finance Act [Chapter 23:04] s. 14 (2) (c) and Schedule to Chapter I Part II (taxable income of a company or trust 25 %), ZIMRA consolidation to 1 December 2024 incl. the Finance (No. 2) Act 2024 changes from 1 January 2025; the Finance Act 2025 does not amend s. 14 (2) (c)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Finance Act [Chapter 23:04] s. 14 (2) (c) and Schedule to Chapter I Part II (taxable income of a company or trust 25 %), ZIMRA consolidation to 1 December 2024 incl. the Finance (No. 2) Act 2024 changes from 1 January 2025; the Finance Act 2025 does not amend s. 14 (2) (c)" (step := 1)] ++ whtR.charges g.company ++ aidsLevyCharge g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["the AIDS levy (3 % of the income tax chargeable, imposed outside the Finance Act) is not modelled: the effective rate would be 25,75 %", "licensed investors, mining, BOOT/BOT, special economic zones and export-manufacturing rates (s. 14 (2) (e)-(j), 14 (3)) are not modelled", "listed dividends are at 10 % (5 % on the Victoria Falls Stock Exchange): the company's dividend is taken as unlisted; interest paid to non-residents bears no non-residents' tax (not modelled as a charge)", "non-residents' tax on remittances (15 %, s. 20) on branch remittances not modelled"]
+  ["licensed investors, mining, BOOT/BOT, special economic zones and export-manufacturing rates (s. 14 (2) (e)-(j), 14 (3)) are not modelled", "listed dividends are at 10 % (5 % on the Victoria Falls Stock Exchange): the company's dividend is taken as unlisted; interest paid to non-residents bears no non-residents' tax (not modelled as a charge)", "non-residents' tax on remittances (15 %, s. 20) on branch remittances not modelled"]
 
 end ZwGlobal

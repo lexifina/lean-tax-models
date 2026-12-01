@@ -355,6 +355,10 @@ def fw (_yr : String) : ForeignWork :=
     minDays := 183 }
 def rules (_yr : String) : Rules :=
   { acq := [],
+    inbound := [
+      { name := "Avainhenkilön lähdevero (laki ulkomailta tulevan palkansaajan lähdeverosta 1551/1995)",
+        statute := "Laki ulkomailta tulevan palkansaajan lähdeverosta (1551/1995) as amended for 2026: key-employee pay taxed at source at 25 % (32 % to 2025), final, no deductions; cash pay at least EUR 5,800 a month; not resident in Finland in the five previous calendar years; at most 84 months (60 for a Finnish citizen); applied for within 90 days of starting work (vero.fi, key employees; tab movers, 1 Dec 2026)",
+        years := 7, minAbsent := 5, minWages := 69600, election := true, kind := .flat, flatBp := 2500, part := fun w _ => w }],
     nonResident := some (nr _yr),
     foreignWork := some (fw _yr) }
 
