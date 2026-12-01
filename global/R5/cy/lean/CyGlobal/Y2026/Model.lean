@@ -28,7 +28,9 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 εισφορές εργοδότη" => .replace [CyGlobal.Y2026.social26]
   | "5111 ΦΠΑ, 5121 ειδικοί φόροι κατανάλωσης" => .replace [CyGlobal.Y2026.Consumption.consumption26]
   | "4400 χαρτόσημο" =>
-    .same "carried forward, 2026 unverified; repealing statute unread. Official Tax Department lead returned403. The 2025 stamp schedule is retained pending primary repeal text."
+    -- Law 239(I)/2025 repeals the Stamp Duty Laws 1963-2025 for documents signed from 1 January 2026 (Tax Department
+    -- announcement; KPMG TaxNewsFlash, January 2026): no stamp duty on a 2026 contract.
+    .replace []
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -38,7 +40,7 @@ def plan : YearPlan :=
     families := familyYear,
     extra := [CyGlobal.Y2026.Gratuity.family, CyGlobal.landRegistryFees],
     absent := [{ oecd := .propertyRecurrent, why := "Immovable property tax abolished from 1 January 2017 (Immovable Property Tax (Amendment) Law 2017); municipal and sewerage charges are fees" }],
-    notes := ["Stamp duty: carried forward, 2026 unverified (primary repeal text unread)", "Cyprus 2026: kernel 2.10.0 dated model; family statuses in CyGlobal/Y2026/Model.lean"],
+    notes := ["Stamp duty: repealed from 1 January 2026 (Law 239(I)/2025)", "Cyprus 2026: kernel 2.10.0 dated model; family statuses in CyGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g ++ CyGlobal.Y2026.Gratuity.unsupported g }
 
