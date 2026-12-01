@@ -350,7 +350,9 @@ def fukaKachiBase (g : CanonGlobal) (co : Company) : Int :=
 
 def fukaKachiInputs (g : CanonGlobal) : Bool :=
   let j := g.raw.getObjValD "company"
-  intField j "payroll" 0 > 0 || intField j "netInterestPaid" 0 > 0 || intField j "netRentPaid" 0 > 0
+  -- maintainer 2026-12-01: an input that is present counts, zero included (an explicit payroll of 0 makes the base the
+  -- year’s 単年度損益 alone, 72条の14); absent inputs still write no line.
+  intField j "payroll" (-1) ≥ 0 || intField j "netInterestPaid" (-1) ≥ 0 || intField j "netRentPaid" (-1) ≥ 0
 
 def fukaKachiWari (g : CanonGlobal) (co : Company) : Int :=
   (Rule.downTo 100).apply (divR .down (120 * fukaKachiBase g co) BP)
