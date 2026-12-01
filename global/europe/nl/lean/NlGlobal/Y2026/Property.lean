@@ -15,16 +15,26 @@ open TaxKernel TaxKernel.Global NlGlobal.Property
 
 def d0_26 : TransferDuty := { d0 with firstHomeCap := 555000, additionalBp := 600 }
 
+/-- WBR art. 15 lid 1 onderdeel p: the starter is "een meerderjarige die de leeftijd van 35 jaar nog niet heeft bereikt";
+read from the household's first adult. Not a starter: the purchase is taxed as a first home without the exemption. -/
+def starterAge (g : CanonGlobal) : Bool :=
+  match g.household.adults.head? with
+  | some a => 18 ≤ a.age && a.age < 35
+  | none => false
+
+def starterPurchases (g : CanonGlobal) : List Purchase :=
+  if starterAge g then g.purchases else g.purchases.map fun p => { p with firstHome := false }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 transfer duties", covers := [.transactions],
      run := fun args g prev =>
-       d0_26.charges g.purchases "WBR art. 14 lid 2 (8 %, 2026 text), lid 3 (2 % own dwelling); art. 15 lid 1 onderdeel p (starters, ≤ € 555.000, 2026 text)"
+       d0_26.charges (starterPurchases g) "WBR art. 14 lid 2 (8 %, 2026 text), lid 3 (2 % own dwelling); art. 15 lid 1 onderdeel p (starters aged 18-34, ≤ € 555.000, 2026 text)"
        ++ d1.charges g.purchases "WBR art. 14 lid 1 (10,4 %; 2026 text unchanged)" }]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (·.firstHome) then ["startersvrijstelling assumes the buyer is 18-34 and never used it"] else [])
+  (if g.purchases.any (·.firstHome) then ["startersvrijstelling assumes the buyer never used it; the age (18-34) is the first adult's"] else [])
   ++ (if g.purchases.any (·.additionalHome) then ["a home not occupied by the buyer: 8 % (2 % + 6 points; WBR art. 14 lid 2, 2026)"] else [])
 
 #guard d0_26.amount { kind := .home, price := 300000, additionalHome := true } == 24000
