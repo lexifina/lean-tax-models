@@ -34,6 +34,8 @@ def familyYear (n : String) : FamilyYear :=
     .replace [BsGlobal.Y2026.sscF26]
   | "2300 Self-employed National Insurance (G3)" => .replace [BsGlobal.G3Wages6.family26]
   | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
+  | "5200 Business licence tax" =>
+    .same "Business Licence Act, 2023 Second Schedule Part I unchanged for 2026; the Business Licence (Amendment) Act, 2025 adds a credit for DMTT payers only (PwC The Bahamas, reviewed 21 July 2026) (tab corprate)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in

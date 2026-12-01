@@ -63,6 +63,8 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 transporte terrestre (tracción animal)" => .replace [CuGlobal.AnimalVehicles.family]
   | "5200 transporte terrestre (ómnibus y camiones de pasajeros)" => .replace [CuGlobal.LargePassengers.family]
   | "5200 transporte terrestre (carga motorizada)" => .replace [CuGlobal.MotorCargo.family]
+  | "6000 Contribución territorial para el desarrollo local" =>
+    .same "Ley181 (2026) arts84-85: 1 % (tab corprate, 1 Dec 2026)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in

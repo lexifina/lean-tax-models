@@ -13,7 +13,12 @@ not read: those charges are dropped and listed incomplete. -/
 namespace JpGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
-def adults (g : CanonGlobal) : List (Adult × Nat) := g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0
+def adults (g : CanonGlobal) : List (Adult × Nat) :=
+  g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && RetainedSocial.coverOf g k > 0
+
+/-- Employment insurance covers 20 hours a week and more (雇用保険法 6条 1号), without the health and pension firm-size test. -/
+def koyoAdults (g : CanonGlobal) : List (Adult × Nat) :=
+  g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && RetainedSocial.koyoOf g k
 
 def retainedContributions (_ : List String) (g : CanonGlobal) (_ : List Charge) : List Charge :=
   RetainedSocial.charges g
@@ -23,13 +28,13 @@ def fam0 : Family :=
     run := fun a0 g p0 => retainedContributions a0 g p0 ++ (if g.entity == .company then [] else
       -- 健康保険法40,156,161: medical and care use the statutory standard remuneration grade.
       ((adults g).map fun (a, k) =>
-        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.955 % Jan-Feb, 4.925 % from Mar 2026)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (59160 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 160, 161; 協会けんぽ 東京 令和8年度 9.85 % from March 2026 dues"))
+        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.955 % Jan-Feb, 4.925 % from Mar 2026)" a.wages (fun w => (RetainedSocial.coverOf g k : Int) * JpTax.kenpoStd w) (fun b => divR .down (59160 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 160, 161; 協会けんぽ 東京 令和8年度 9.85 % from March 2026 dues"))
       ++ (((adults g).filter fun (a, _) => decide (40 ≤ a.age ∧ a.age ≤ 64)).map fun (a, k) =>
-        charge .sscEmployer "介護保険料 (employer 0.795 % Jan-Feb, 0.81 % from Mar 2026)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (9690 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 156, 160, 161; 介護保険法9(2); 協会けんぽ 令和8年度 1.62 % from March 2026 dues (errata 2026-11-22)"))
+        charge .sscEmployer "介護保険料 (employer 0.795 % Jan-Feb, 0.81 % from Mar 2026)" a.wages (fun w => (RetainedSocial.coverOf g k : Int) * JpTax.kenpoStd w) (fun b => divR .down (9690 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 156, 160, 161; 介護保険法9(2); 協会けんぽ 令和8年度 1.62 % from March 2026 dues (errata 2026-11-22)"))
       ++ ((adults g).map fun (a, k) =>
         -- 健康保険法40,156(1),160条の2,161(1): Apr–Dec support uses the same standard remuneration as medical premiums.
-        charge .sscEmployer "子ども・子育て支援金 (employer 0.115 % from Apr 2026)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (1035 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法40,156(1),160条の2,161(1); 協会けんぽ東京 令和8年度: standard monthly remuneration, 0.23% shared from April"))
-      ++ (((adults g).filter fun (_, k) => !((JpGlobal.Social.ordinaryEmploymentExcluded g k || JpGlobal.Social.ordinaryEmploymentUnresolved g k) && !a0.contains "--oecd")).map fun (a, k) =>
+        charge .sscEmployer "子ども・子育て支援金 (employer 0.115 % from Apr 2026)" a.wages (fun w => (RetainedSocial.coverOf g k : Int) * JpTax.kenpoStd w) (fun b => divR .down (1035 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法40,156(1),160条の2,161(1); 協会けんぽ東京 令和8年度: standard monthly remuneration, 0.23% shared from April"))
+      ++ (((koyoAdults g).filter fun (_, k) => !((JpGlobal.Social.ordinaryEmploymentExcluded g k || JpGlobal.Social.ordinaryEmploymentUnresolved g k) && !a0.contains "--oecd")).map fun (a, k) =>
         -- Both-year source words, versions and conditions: owners/JP/LAW_EMPLOYMENT_SECTORS.md.
         let numerator := RetainedSocial.employmentNumerator (employerOf g k)
         charge .sscEmployer

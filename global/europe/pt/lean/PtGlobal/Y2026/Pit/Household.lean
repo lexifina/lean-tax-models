@@ -318,7 +318,8 @@ def nthD (l : List Int) (i : Nat) : Int := l.getD i 0
 
 /-- The escalão (1-5) of reference income `income / div` (cents/year; compared exactly, no rounding): DL 176/2003 art. 14 n.º 2-3, limits × 14 × IAS. -/
 def abonoEscalao (income div : Int) (y : YP := y2025) : Nat :=
-  let lims := y.abonoIncomeLimitsTenths.map fun t => t * 14 * y.ias
+  let i := if y.abonoIncomeIas > 0 then y.abonoIncomeIas else y.ias
+  let lims := y.abonoIncomeLimitsTenths.map fun t => t * 14 * i
   1 + (lims.filter fun l => decide (l * div < 10 * income)).length
 
 /-- Annual abono for the household: `income` = the agregado's total income (cents), children's ages, monoparental.

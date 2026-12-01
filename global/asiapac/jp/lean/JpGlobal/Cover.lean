@@ -204,12 +204,17 @@ def kyuyoKojo (w : Int) : Int :=
 
 def npPremium (yr : Nat) : Int := if yr ≥ 2026 then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510
 
-def insuredEmployee (a : Json) : Bool := intField a "wages" ≥ 1056000
+/-- Months insured as an employee in year `yr` (JpTax26.coverMonths: weekly hours, insured staff, student, and the
+88,000 yen monthly wage until 30 September 2026). -/
+def coverMonthsOf (yr : Nat) (a : Json) : Nat := JpGlobal.Y2026.RetainedSocial.coverOfJson (yr : Int) (intField a "wages") a
+
+/-- Insured as an employee for the whole year (厚生年金保険法 12条; 健康保険法 3条 1項 9号). -/
+def insuredEmployee (a : Json) (yr : Nat) : Bool := coverMonthsOf yr a == 12
 
 def incomeOf (a : Json) : Int := pos (intField a "wages" - kyuyoKojo (intField a "wages")) + pos (intField a "selfEmployment")
 
 def dependentSpouse (g : CanonGlobal) (i : Nat) (a : Json) : Bool :=
-  boolField (hhRaw g) "married" && i == 1 && insuredEmployee ((adults g).getD 0 Json.null)
+  boolField (hhRaw g) "married" && i == 1 && insuredEmployee ((adults g).getD 0 Json.null) g.year
     && intField a "wages" + intField a "selfEmployment" < 1300000
 
 /-! ## 新宿区: annual municipal premium
@@ -521,7 +526,7 @@ private def missingMunicipalAssessment (g : CanonGlobal) : Bool :=
     let retired := intField adult "wages" == 0 &&
       !((adult.getObjValAs? Nat "age").toOption.any (· ≥ 75)) && -- 国民健康保険法5・6・76・81: unknown age is not proof of exclusion.
       ["pension", "retirementAllowance", "retirementLumpSum", "terminationPayment"].any (fun key => intField adult key > 0)
-    (legacy && missingRate && !insuredEmployee adult && !dependentSpouse g index adult) ||
+    (legacy && missingRate && !insuredEmployee adult g.year && !dependentSpouse g index adult) ||
       (retired && (!legacy || missingRate))
 
 private def nhiShinjukuSingleAdultSchedule (yr : Nat) (g : CanonGlobal) : List String :=
@@ -569,9 +574,10 @@ def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
 def legacyNiCharges (yr : Nat) (g : CanonGlobal) (assessmentRequested : Bool) : List Charge :=
   if !(boolField (hhRaw g) "nationalInsurance") then [] else
   (adults g).zipIdx.flatMap fun (a, i) =>
-    if insuredEmployee a || dependentSpouse g i a then [] else
+    if insuredEmployee a yr || dependentSpouse g i a then [] else
     let age := intField a "age" 40
-    let np := if 20 ≤ age && age ≤ 59 then npPremium yr else 0
+    -- the months not insured as an employee (12, or 9 when October-December 2026 is covered)
+    let np := if 20 ≤ age && age ≤ 59 then npPremium yr * ((12 - coverMonthsOf yr a : Nat) : Int) / 12 else 0
     [flatCharge .sscSelf s!"国民年金保険料 (adult {i + 1})" np (statute := "国民年金法 7条 1項 1号, 87条 (FY premium by month)") (level := .social)] ++
     (if assessmentRequested then [] else
      match (a.getObjValAs? Int "nhiIncomeRateBp").toOption with

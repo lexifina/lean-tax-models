@@ -63,6 +63,8 @@ structure YP where
   abonoMonoFirstBps : Int := 100 * abonoMonoPct
   abonoMonoOtherBps : Int := 100 * abonoMonoPct
   abonoIncomeLimitsTenths : List Int := abonoLimitsTenths
+  -- DL 176/2003 art. 14: the IAS for the escalão limits, that of the reference-income year (0 = this year's IAS)
+  abonoIncomeIas : Int := 0
   -- opusA2 (30 Nov 2026): share of the art. 68.º-A rates (bp; 7000 in the Azores, DLR 2/99/A art. 4.º)
   solidarityBp : Int := 10000
 
@@ -178,6 +180,13 @@ def y2026 : YP :=
     -- Y2026 (top-up): IAS 2026 537,13 (Portaria 480-A/2025/1); art. 25.º 8,54 x IAS = 4 587,09;
     -- art. 70.º minimo de existencia max(12 880; 1,5 x 14 x IAS) = 12 880 (OE 2026)
     ias := 53713
+    -- Portaria n.º 60/2026/1 (5 Feb 2026, effects from 1 January 2026), amounts as the Segurança Social Guia Prático
+    -- Abono de Família (14 July 2026) prints them; two-child increase in the 4.º escalão 39,28 (= 38,43 x 1,022; the
+    -- guide prints 9,28). DL 176/2003 art. 14: 2026 classes use 2025 reference income against the 2025 IAS, 522,50.
+    abonoM := [(19098, 7513, 7513), (16165, 7513, 7513), (13207, 5933, 5435), (8843, 4477, 0)]
+    abonoMaj2 := [6496, 5764, 5435, 3928]
+    abonoMajN := [10696, 9232, 8576, 5570]
+    abonoIncomeIas := 52250
     dedEsp := 854 * 53713 / 100
     meRef := max (eur 12880) (15 * 14 * 53713 / 10)
     bands := Schedule.ofList [(0, 1220), (834200, 1520), (1258700, 2070), (1783800, 2360), (2308900, 3060), (2939700, 3460), (4309000, 4310), (4656600, 4460), (8663400, 4800)] }
