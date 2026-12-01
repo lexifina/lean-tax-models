@@ -265,10 +265,9 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
   let ras := sumBy rs fun r => ticksToPence r.rasRelief
   let unsupported : List String :=
     (if h.adults.length = 0 || h.adults.length > 2 then ["households of other than one or two adults"] else [])
-    -- Y2026: 2026 is modelled (p2026); Scottish 2026-27 rates were not read
+    -- Y2026: 2026 is modelled (p2026), Scottish 2026-27 limits included (maintainer 2026-12-01)
     ++ (if h.year < 2022 || (h.year > 2025 && h.year ≠ 2026) then [s!"tax year {h.year} not modelled; computed with the {p.taxYear} rules"] else [])
-    ++ (if h.year = 2026 && h.scottish then ["Scottish rates 2026-27 not read: rest-of-UK rates used (incomplete for a Scottish taxpayer)"]
-        else if h.year ≠ 2025 && h.scottish then ["Scottish rates are modelled for 2025-26 only; rest-of-UK rates used"] else [])
+    ++ (if h.year ≠ 2025 && h.year ≠ 2026 && h.scottish then ["Scottish rates are modelled for 2025-26 and 2026-27 only; rest-of-UK rates used"] else [])
     ++ (if h.year = 2024 && h.capitalGains > 0 then ["CGT 2024-25: rates changed on 30 October 2024 (10/20 % to 18/24 %); the earlier rates are used"] else [])
     ++ (if h.adults.any (fun a => decide (a.age ≥ 66)) then
           ["winter fuel payment and its charge (Finance Act 2026 Sch. 10) not modelled"] else [])
