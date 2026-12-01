@@ -59,7 +59,14 @@ def bonusCharges (pit : List String → Canon → Int) (args : List String) (g :
     let combinedRaw := combined.raw.setObjVal! "adults" (Json.arr (rawAdults.modify i fun a => a.setObjVal! "annualBonus" (toJson (0 : Int))))
     let combined := { combined with raw := combinedRaw }
     let comp := pit args combined - pit args g.household
-    flatCharge .pit s!"全年一次性奖金 (adult {i + 1}: {if sep ≤ comp then "separate" else "in comprehensive income"})" (min sep comp) (base := b)
+    -- 公告2023年第30号 一: "不并入当年综合所得 ... 单独计算纳税"; 二: "也可以选择并入当年综合所得计算纳税".
+    -- Adult input `bonusMergeElection` (2025 and 2026 keys; notice in force to 2027-12-31): true = merged (二),
+    -- false = separate (一); absent = the cheaper of the two, as before (the taxpayer's election is not stated).
+    let useSep := match a.getObjVal? "bonusMergeElection" with
+      | .ok (Json.bool true) => false
+      | .ok (Json.bool false) => true
+      | _ => sep ≤ comp
+    flatCharge .pit s!"全年一次性奖金 (adult {i + 1}: {if useSep then "separate" else "in comprehensive income"})" (if useSep then sep else comp) (base := b)
       (statute := "财政部 税务总局公告 2023年第30号 I (separate), II (comprehensive), III (through 2027); 个人所得税法 6条(1): the cheaper")
 
 /- 实施条例 art.15 (2018-12-18; effective2019-01-01, both2025/2026):

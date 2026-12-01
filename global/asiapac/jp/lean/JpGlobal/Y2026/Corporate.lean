@@ -57,7 +57,7 @@ def families : List Family :=
        -- f29 correction (2026-11-26): the 2025 enterprise tax (ot5) was not on the 2026 key. 地方税法 72条の24の7 第1項
        -- and 特別法人事業税法 7条 as returned by the e-Gov API on 2026-11-26 (the text in force in 2026) carry the same rates
        -- as the 2025 family (3.5 / 5.3 / 7 % and 37 %; size-based 1.0 % and 260 %): the 2025 charges are used.
-       ++ [citChargeJ g.company, localCorp g.company, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] }]
+       ++ [citChargeJ g.company, localCorp g.company, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   JpGlobal.Corporate.unsupported args g
