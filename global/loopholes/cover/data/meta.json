@@ -368,7 +368,7 @@
 "currency": "CNY",
 "exe": "global/asiapac/cn/lean/.lake/build/bin/cnglobal",
 "fx": 7.2,
-"mtime": 1796127010,
+"mtime": 1796128270,
 "years": [
 2025,
 2026
@@ -1617,7 +1617,7 @@
 "currency": "SGD",
 "exe": "global/asiapac/sg/lean/.lake/build/bin/sgglobal",
 "fx": 1.31,
-"mtime": 1796041484,
+"mtime": 1796128377,
 "years": [
 2025,
 2026
