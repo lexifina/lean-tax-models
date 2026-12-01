@@ -312,7 +312,11 @@ def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
   ["disposals: acquisitionDate read (holding period from it; " ++ String.intercalate "; " (rs.acq.map (·.statute)) ++ ")"]
 
 def rules (_yr : String) : Rules :=
-  { acq := [] }
+  { acq := [],
+    inbound := [
+      { name := "LTR highly-skilled professional: 17 % on employment income (Royal Decree No. 743 B.E. 2565)",
+        statute := "Royal Decree issued under the Revenue Code No. 743 (B.E. 2565, 2022): a foreigner holding a Long-Term Resident visa as a highly-skilled professional, employed by a business in a targeted industry, pays 17 % on employment income under Revenue Code s. 40 (1) instead of the scale; on application (BOI endorsement); the visa runs ten years (tab movers, 1 Dec 2026)",
+        years := 10, election := true, foreignersOnly := true, kind := .flat, flatBp := 1700, part := fun w _ => w }] }
 
 def family (yr : String) (pit : List String → Canon → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
