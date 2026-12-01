@@ -311,7 +311,13 @@ def p2026 : Params :=
     cbOtherWeekly := 1790
     cbWeeks := 53
     smallProfitsThreshold := 7105
-    class2Weekly := 365 }
+    class2Weekly := 365
+    -- Scottish rate resolution 2026-27 (gov.scot "Scottish income tax: rates and bands, 2026 to 2027", 13 Jan 2026,
+    -- maintainer 2026-12-01): starter 19 % £12,571-£16,537, basic 20 % to £29,526, intermediate 21 % to £43,662,
+    -- higher 42 % to £75,000, advanced 45 % to £125,140, top 48 % above; as income after the £12,570 allowance:
+    -- starter up to £3,967, basic to £16,956, intermediate to £31,092, higher to £62,430 (the last two unchanged).
+    scotStarterLimit := 3967
+    scotBasicLimit := 16956 }
 
 def paramsFor (year : Nat) : Params :=
   -- Y2026: 2026 -> p2026
