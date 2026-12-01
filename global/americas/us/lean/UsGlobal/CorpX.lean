@@ -364,9 +364,10 @@ def hasCaNexus (g : CanonGlobal) : Bool :=
 factor (sales in California, plus sales thrown back, § 25135 (a) (2) (B), over sales everywhere without treasury
 receipts, § 25120 (f) (2)); a qualified business activity uses property, payroll and double-weighted sales
 (§ 25128 (a), (b)); a worldwide combined report adds the foreign unitary affiliates' income and sales, a water's-edge
-election (§ 25110) leaves them out. Without `salesEverywhere` or California factors the whole profit is Californian. -/
+election (§ 25110) leaves them out. Without California factors the whole profit is Californian; without
+`salesEverywhere` the denominator is the company's stated turnover (§ 25120 (f) (1): "all gross receipts"). -/
 def caShare (g : CanonGlobal) (income : Int) : Int :=
-  let se0 := pos (ci g "salesEverywhere")
+  let se0 := if pos (ci g "salesEverywhere") > 0 then pos (ci g "salesEverywhere") else pos g.company.turnover
   if se0 == 0 || !Compare.Extra.hasAny (coJ g) ["salesCalifornia", "salesThrowback", "propertyCalifornia", "payrollCalifornia", "serviceBenefitInCA"] then
     income
   else
