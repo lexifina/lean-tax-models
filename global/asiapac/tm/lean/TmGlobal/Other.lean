@@ -20,10 +20,21 @@ resident individuals working under an employment contract (art. 207 (1) a), with
 TMT 60 a year per adult with wages; (TM 2025-FIX-B17). -/
 def feeMonthly : Int := 5
 
+/-- Tax Code art. 208 (tab corprate, 1 Dec 2026): legal persons other than those art. 208 names pay 1.5 % of the profit
+taken for the profit tax, before the art. 170 reliefs. -/
+def feeCompanyPermille : Int := 15
+
 def targetFee : Family :=
   { name := "6000 target fee for improvement of towns and villages (Tax Code arts. 207-208)", covers := [.other],
     run := fun _ g _ =>
-      if g.entity == .company then [] else
+      if g.entity == .company then
+        (if g.company.flags.contains "tmCentralBank" then [] else
+          let p := pos (g.company.profit + g.company.addBacks - g.company.exemptIncome)
+          if p ≤ 0 then [] else
+          [charge .other "Целевой сбор на обустройство территории (юридические лица)" p id (fun b => b * feeCompanyPermille / 1000)
+            (event := "year") (level := .local)
+            (statute := "Налоговый кодекс ст. 207 ч. 1 г), ст. 208: для других юридических лиц 1,5 % от суммы прибыли, принимаемой для исчисления налога на прибыль (до льгот ст. 170); prg.kz consolidation as of 12.04.2025 (tab corprate)")])
+      else
       (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 &&
         boolField ((arrField g.household.raw "adults")[i]?.getD Json.null) "taxResident" true).map fun (a, i) =>
         charge .other "Целевой сбор на обустройство территории городов, поселков и сельских населенных пунктов" a.wages (fun w => pos w)
@@ -31,6 +42,7 @@ def targetFee : Family :=
           (statute := "Налоговый кодекс ст. 207 п. 1 а), ст. 208 (5 манатов в месяц для других физических лиц), ст. 209 п. 2 (удерживает налоговый агент)") }
 
 #guard 12 * feeMonthly == 60
+#guard ((targetFee.run [] { id := "x", household := { id := "x" }, entity := .company, company := { profit := 3500000, turnover := 35000000 } } []).map (·.due)) == [52500]
 
 def families : List Family := [targetFee]
 
@@ -48,7 +60,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       boolField ((arrField g.household.raw "adults")[i]?.getD Json.null) "simplifiedRegime") then
     ["simplified self-employment tax is not computed; mixed simplified and ordinary business income cannot be separated"] else []) ++
   (if g.entity == .company && !(g.company.flags.contains "tmCentralBank") then
-    ["6000 territorial-improvement fee for legal persons not computed (incomplete); eligibility, exceptions and statutory profit base required"] else []) ++
+    ["6000 territorial-improvement fee for legal persons at 1.5 % of the taxable profit (art. 208, other legal persons); the categories art. 208 sets apart are not distinguished"] else []) ++
   (if g.entity != .company && g.household.adults.zipIdx.any (fun (a, i) =>
       a.selfEmployment != 0 || boolField ((arrField g.household.raw "adults")[i]?.getD Json.null) "simplifiedRegime") then
     ["6000 territorial-improvement fee for individual entrepreneurs not computed (incomplete); gross sales, activity months and exemptions required"] else [])
