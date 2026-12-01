@@ -59,7 +59,7 @@ def wht25 : Wht := { name := "Withholding tax (non-residents)", rules := [{ kind
    { kind := .interest, toCompany := some false, rateBp := 3400, statute := "Ley ISLR (2015) art. 53; Decreto 1.808: interest to a non-resident individual 34 %" }] }
 def wht26 : Wht := { name := "Withholding tax (non-residents)", rules := [{ kind := .royalty, rateBp := 3060, statute := "Ley ISLR (2015) arts. 48, 52; Decreto 1.808: royalties 34 % on 90 % of the gross (30.6 %)" },
    { kind := .services, rateBp := 1020, statute := "Ley ISLR (2015) art. 42; Decreto 1.808: technical assistance fees 34 % on 30 % of the gross (10.2 %)" },
-   { kind := .interest, toCompany := some false, rateBp := 3400, statute := "Ley ISLR (2015) art. 53; Decreto 1.808: interest to a non-resident individual 34 %" }] }
+   { kind := .interest, toCompany := some false, rateBp := 3230, statute := "Ley ISLR (2015) art. 53; Decreto 1.808 (retenciones): interest to a non-resident individual, 34 % on 95 % of the gross (32.3 %)" }] }
 
 def leviesOf (ls : List CLevy) (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
@@ -94,7 +94,7 @@ def notes26 (g : CanonGlobal) : List String := notesOf levies26 g
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"royalty\",\"amount\":100000}]}}") == [30600]
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"services\",\"amount\":100000}]}}") == [10200]
-#guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"interest\",\"amount\":100000,\"toCompany\":false}]}}") == [34000]
+#guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"paymentsAbroad\":[{\"kind\":\"interest\",\"amount\":100000,\"toCompany\":false}]}}") == [32300]
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":100000}]}}") == []
 
