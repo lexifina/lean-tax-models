@@ -43,14 +43,20 @@ def nonResident26 (c : Canon) (k : Nat) : Bool :=
   let a := (arrField c.raw "adults").getD k Lean.Json.null
   c.year ≥ 2026 && k < c.adults.length && (!boolField a "resident" true || !boolField a "taxResident" true)
 
+/-- Worker Retirement and Social Security Law 18/2023 art. 14 Second (a): contribution, 5 % of wages and
+allowances (private-sector worker, as the employer's 12 % in `IqGlobal.Social`; no art. 15 First floor or ceiling); it is
+deductible from taxable income (PwC WWTS Iraq: "Contributions to a social security system"; 5 % of net salaries).
+Model quality sweep, 1 Dec 2026. -/
+def employee5 (a : Adult) : Int := pos a.wages * 5 / 100
+
 def out (c : Canon) : Out :=
   let kids := c.childrenUnder 18
   let a1 := c.adult1
   -- Art. 7 (6) (أ), Direct Deduction Instructions 1/2007 art. 6 First, Law 18/2023 art. 45: retirement pensions exempt
-  let i1 := a1.wages + a1.selfEmployment
+  let i1 := a1.wages + a1.selfEmployment - employee5 a1
   let (al1, al2, i2) := match c.adult2? with
     | some a2 =>
-      let i2 := a2.wages + a2.selfEmployment
+      let i2 := a2.wages + a2.selfEmployment - employee5 a2
       -- a housewife or retired spouse without taxable income: 2,000,000 to the earning spouse; an earning spouse: own 2,500,000
       if i2 > 0 then (2500000 + 200000 * kids + ageExtra a1, 2500000 + ageExtra a2, i2)
       else (2500000 + 2000000 + 200000 * kids + ageExtra a1, 0, 0)
@@ -64,9 +70,9 @@ def out (c : Canon) : Out :=
   let joint := if c.married && i2 > 0 && !nonResident26 c 0 && !nonResident26 c 1 then taxOn (i1 + i2 - (2500000 + 2000000 + 200000 * kids + ageExtra a1)) else sep
   let t1 := min sep joint
   let t2 := 0
-  Out.make c "IQ" "IQD" (t1 + t2)
+  Out.make c "IQ" "IQD" (t1 + t2) (employeeSocial := employee5 a1 + ((c.adult2?.map employee5).getD 0))
     (detail := [Out.d "taxableIncome" (pos (i1 - al1) + pos (i2 - al2)), Out.d "allowances" (al1 + al2)])
-    (unsupported := ["employee social security (Law 18/2023 arts. 14 Second (a) 5 %, 15 First 1x-5x minimum wage; permanent civil service 10 % under Law 9/2014): nominal 2025-2026 minimum wage unverified and employment sector not in Canon",
+    (unsupported := ["employee social security at 5 % of wages, deducted from taxable income (Law 18/2023 art. 14 Second (a), a private-sector worker): the art. 15 First floor and 5x-minimum ceiling (nominal minimum wage unverified) and the 10 % of permanent civil servants (Law 9/2014) not applied",
       "exempt salary allowances (Instructions 1/2007 art. 6 Thirteenth up to 30 %), unattributed 1.x household interest (art. 7(15) exempts Iraqi bank deposits; non-bank/foreign interest taxed in Global), Kurdistan Region not modelled",
       "art. 12 (1) (ج) names the widow or divorcee: given here to any single parent with children (reading)"])
 
@@ -75,6 +81,7 @@ def country : Country :=
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+#guard employee5 { age := 40, wages := 12000000, selfEmployment := 0, pension := 0 } = 600000
 #guard taxOn 250000 = 7500 ∧ taxOn 500000 = 20000 ∧ taxOn 1000000 = 70000 ∧ taxOn 2000000 = 220000
 #guard (out { id := "ret", year := 2025, adults := [{ age := 65, wages := 0, selfEmployment := 0, pension := 12000000 }], married := false, children := [] }).incomeTax = 0
 
