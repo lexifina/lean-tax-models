@@ -63,6 +63,9 @@ def foCapital : Int := 25
 def dsForfait : Int := 480
 /-- L.I.R. art. 111bis (7): prévoyance-vieillesse "Le montant annuel maximal déductible ... est fixé à 3.200 euros." -/
 def prevoyanceCap : Int := 3200
+/-- L.I.R. art. 111bis (7) from tax year 2026: EUR 4,500 a taxpayer (ACD, "Prévoyance-vieillesse": "4 500 euros à partir
+de l'année d'imposition 2026"; EUR 3,200 for 2017 to 2025). -/
+def prevoyanceCapY (y : Nat) : Int := if y ≥ 2026 then 4500 else prevoyanceCap
 /-- L.I.R. art. 109 (1) 3.: libéralités "dans la mesure où elles ne dépassent pas vingt pour-cent du total des revenus
 nets, ni 1.000.000 euros". -/
 def giftPct : Int := 2000
