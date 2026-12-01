@@ -481,6 +481,15 @@ def childcare (Y : Yr) (pj : Json) (h : Json) : Int × Int :=
   let hours := isum (kids.map (fun k => if 1 ≤ k && k ≤ 2 then 1140 else if k == 3 then 570 else 0))
   (tfc, hours * pos (num h "childcareHourlyCost"))
 
+/-- Scottish Child Payment Regulations 2020 (SSI 2020/351): £27.15 (2025-26) or £28.20 (2026-27) a week for each child
+under 16 while the claimant gets a qualifying benefit; Universal Credit is the one computed here, so the payment stops
+with the last penny of UC. Household `"region": "scotland"` (Scottish Government, up-rating for inflation 2026-27). -/
+def scottishChildPayment (Y : Yr) (h : Json) (ucPence : Int) : Int :=
+  if (str h "region").toLower != "scotland" || ucPence ≤ 0 then 0 else
+  let weekly : Int := if Y.y == 2025 then 2715 else 2820
+  let kids : Int := ((arr h "children").filter (fun c => num c "age" < 16)).length
+  weekly * 52 * kids
+
 def benefitKeys : List String := ["universalCreditClaim", "childCareExpenses", "childcareHourlyCost"]
 
 def withBenefits (Y : Yr) (args : List String) (pj : Json) (h : Json) : Json :=
@@ -489,11 +498,13 @@ def withBenefits (Y : Yr) (args : List String) (pj : Json) (h : Json) : Json :=
   let ca := isum ((carerAwards Y args h).map (·.2)) * 100
   let uc := if flag h "universalCreditClaim" then ucMonthly Y pj h ca * 12 else 0
   let (tfc, hrs) := if has h "childCareExpenses" || has h "childcareHourlyCost" then childcare Y pj h else (0, 0)
-  let add := uc + (tfc + hrs) * 100 + ca
+  let scp := scottishChildPayment Y h uc
+  let add := uc + (tfc + hrs) * 100 + ca + scp
   (pj.setObjVal! "benefits" (penceJson (pence pj "benefits" + add))).setObjVal! "benefitsAdded"
     (Json.mkObj [("universalCredit", penceJson uc), ("taxFreeChildcare", penceJson (tfc * 100)),
                  ("fundedChildcareHours", penceJson (hrs * 100)), ("carersAllowance", penceJson ca),
-                 ("statute", Json.str "UC Regs 2013 regs. 22, 24, 24A, 36, 72, 79-83; SSCBA 1992 s. 70; Childcare Payments Act 2014; Childcare Act 2016 s. 1")])
+                 ("scottishChildPayment", penceJson scp),
+                 ("statute", Json.str "UC Regs 2013 regs. 22, 24, 24A, 36, 72, 79-83; SSCBA 1992 s. 70; Childcare Payments Act 2014; Childcare Act 2016 s. 1; Scottish Child Payment Regulations 2020")])
 
 /-! ## Capital gains (TCGA 1992) -/
 def dispKeys : List String :=

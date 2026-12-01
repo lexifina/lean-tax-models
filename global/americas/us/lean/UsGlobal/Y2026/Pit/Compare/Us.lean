@@ -452,6 +452,18 @@ def priorUnsupported (c : Canon) : List String :=
   | some _ =>
     []  -- round 5: self-employment, QBI and the saver's credit are modelled for 2022-2024 too
 
+/-- Medicaid's income test uses the HHS poverty guidelines of the year: 2026 $15,960 for one person plus $5,680 for each
+additional person (48 contiguous states and D.C.; Annual Update of the HHS Poverty Guidelines, FR Doc. 2026-00755,
+15 January 2026, effective 13 January 2026); 2025 $15,650 plus $5,500. (The 2026 premium tax credit keeps the 2025
+guidelines, § 36B (d) (3) (B).) -/
+def fplMedicaid (n : Nat) : Int := if xYear == 2026 then 15960 + 5680 * ((n : Int) - 1) else Compare.Extra.fpl2025 n
+
+/-- 42 U.S.C. § 1396a (a) (10) (A) (i) (VIII), (e) (14) (I): an adult in an expansion state (`medicaidCoverage`) with
+modified AGI up to 133 % of the poverty line plus the 5-point disregard (138 %). -/
+def medicaidEligible (c : Canon) (r : Res) : Bool :=
+  c.hx.medicaidCoverage &&
+    100 * (r.agi + Compare.Extra.exemptInterest c.hx) ≤ 138 * fplMedicaid (c.adults.length + c.children.length)
+
 /-- Benefits the optional inputs ask for (zero without them):
 * Medicaid for adults in an expansion state (42 U.S.C. § 1396a (a) (10) (A) (i) (VIII), (e) (14) (I)): modified AGI
   up to 133 % of the poverty line plus the 5-point disregard; valued at `medicaidValue` per adult under 65;
@@ -465,8 +477,7 @@ def benefitsX (c : Canon) (r : Res) : Int :=
   let couple := c.married && c.adults.length == 2
   let magiM := r.agi + Compare.Extra.exemptInterest hx
   let under65 : Int := (c.adults.filter (fun p => p.age < 65)).length
-  let medicaid := if hx.medicaidCoverage && 100 * magiM ≤ 138 * Compare.Extra.fpl2025 n then
-      Compare.Extra.pos hx.medicaidValue * under65 else 0
+  let medicaid := if medicaidEligible c r then Compare.Extra.pos hx.medicaidValue * under65 else 0
   let elig := c.adults.filter (fun p => p.x.ssiCategorical)
   let both := couple && elig.length == 2
   let fbr : Int := if xYear == 2026 then (if both then 1491 else 994) else (if both then 1450 else 967)
@@ -487,7 +498,11 @@ def benefitsX (c : Canon) (r : Res) : Int :=
   medicaid + ssi - irmaa
 
 def out (c : Canon) : Out :=
-  let r := compute c
+  let r0 := compute c
+  -- 26 U.S.C. § 36B (c) (2) (B), § 5000A (f) (1) (A) (ii): no premium tax credit for a month in which the individual
+  -- is eligible for Medicaid, so the marketplace premiums are dropped when the Medicaid test is met.
+  let r := if medicaidEligible c r0 && (c.hx.benchmarkPremium ≠ 0 || c.hx.marketplacePremium ≠ 0) then
+      compute { c with hx := { c.hx with benchmarkPremium := 0, marketplacePremium := 0 } } else r0
   let i (x : Int) : Json := Lean.toJson x
   let unsup : List String :=
     ["state and local income taxes (not modelled; the federal return only)"] ++ priorUnsupported c
