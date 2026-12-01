@@ -211,6 +211,14 @@ def s17Charges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 
 /-! ## Bürgergeld (SGB II) -/
 def kidRb (age : Int) : Int := if age ≤ 5 then 357 else if age ≤ 13 then 390 else if age ≤ 17 then 471 else 451
+/-- `freibetrag` in cents (SGB II § 41 (2)): 100 EUR, then 20 % up to 520, 30 % up to 1 000 and 10 % up to 1 200 EUR, or
+1 500 EUR with at least one minor child (§ 11b (3) S. 3). -/
+def freibetragC (grossC : Int) (minorKid : Bool) : Int :=
+  let top := if minorKid then 150000 else 120000
+  min grossC 10000 + bp (pos (min grossC 52000 - 10000)) 2000 + bp (pos (min grossC 100000 - 52000)) 3000 +
+    bp (pos (min grossC top - 100000)) 1000
+#guard freibetragC 150000 true == 10000 + 8400 + 14400 + 5000
+#guard freibetragC 150000 false == 10000 + 8400 + 14400 + 2000
 def freibetrag (gross : Int) (kids : Bool) : Int :=
   let top := if kids then 1500 else 1200
   min gross 100 + bp (pos (min gross 520 - 100)) 2000 + bp (pos (min gross 1000 - 520)) 3000 + bp (pos (min gross top - 1000)) 1000
@@ -309,14 +317,21 @@ def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   let mehr := if !couple && kids.length > 0 then
       (if young ≥ 1 || (kids.filter (· < 16)).length ≥ 2 then bp 563 3600 else min (bp 563 6000) (bp 563 1200 * kids.length)) else 0
   let need := rb + mehr + pos (num h "buergergeldHousingCosts") / 12
-  let gross := isum (as.map (fun a => num a "wages" + num a "selfEmployment")) / 12
+  -- SGB II § 41 (2): «Berechnungen werden auf zwei Dezimalstellen durchgeführt» (cents, half up)
+  let c12 := fun (x : Int) => (200 * x + 12) / 24
+  let mehrC := if !couple && kids.length > 0 then
+      (if young ≥ 1 || (kids.filter (· < 16)).length ≥ 2 then bp 56300 3600 else min (bp 56300 6000) (bp 56300 1200 * kids.length)) else 0
+  let needC := 100 * rb + mehrC + c12 (pos (num h "buergergeldHousingCosts"))
+  let grossC := c12 (isum (as.map (fun a => num a "wages" + num a "selfEmployment")))
   let allIncome := isum (as.map (fun a => num a "wages" + num a "selfEmployment" + num a "pension" +
     num a "tariffInterest" - pos (num a "tariffInterestExpenses"))) +
     pos (num h "interest") + pos (num h "dividends") + pos (num h "rentalIncome") +
     pos (num h "capitalGains" - preClaimAssetGains h) -- SGB II §§11,12: existing assets
-  let net := pos (allIncome - jsonIncomeTax pj - num pj "employeeSocial") / 12
-  let inc := pos (net - freibetrag gross (kids.length > 0)) + (if Y.y == 2025 then 255 else 259) * kids.length
-  ((monthlyYieldBenefit Y h need).orElse (fun _ => regularRentBenefit Y h need)).getD (pos (need - inc) * months)
+  let netC := c12 (pos (allIncome - jsonIncomeTax pj - num pj "employeeSocial"))
+  -- § 11b (3) S. 3: 1 500 EUR only «mit mindestens einem minderjährigen Kind»
+  let incC := pos (netC - freibetragC grossC ((kids.filter (· < 18)).length > 0)) +
+    100 * (if Y.y == 2025 then 255 else 259) * kids.length
+  ((monthlyYieldBenefit Y h need).orElse (fun _ => regularRentBenefit Y h need)).getD ((pos (needC - incC) * months + 50) / 100)
 
 /-! ## Assembly -/
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
