@@ -71,22 +71,66 @@ def alcabala26 : Family :=
 
 #guard ((alcabala26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [500]
 
-/-- Impuesto predial urbano (2 Dec 2026). COOTAD (consolidated copy of December 2015 on defensa.gob.ec, read
-2 Dec 2026; later reforms not searched): art. 501 «Son sujetos pasivos de este impuesto los propietarios de predios
-ubicados dentro de los límites de las zonas urbanas, quienes pagarán un impuesto anual»; art. 504 «Al valor de la
-propiedad urbana se aplicará un porcentaje que oscilará entre un mínimo de cero punto veinticinco por mil (0,25 ‰)
-y un máximo del cinco por mil (5 ‰) que será fijado mediante ordenanza por cada concejo municipal». The rate is the
-municipality's: it is read from `localRates.propertyTax` (per mille of the cadastral value; on the line, in the
-household or on the asset) and applied to the asset's assessed value, else its market value. The ordinance of Quito
-for 2026 was not readable on the municipality's hosts, so without a rate the statutory minimum, 0,25 ‰, is used.
-Not applied: the exemption of art. 509 (low-value single-family plots and others) and municipal surcharges. -/
+/-- Impuesto predial urbano (2 Dec 2026; texts read again 3 Dec 2026). COOTAD (consolidated text with last
+modification of 31 December 2019 on cpccs.gob.ec; the later reform laws on asambleanacional.gob.ec to February 2026
+were looked through and none found to change these articles): art. 501 «Son sujetos pasivos de este impuesto los
+propietarios de predios ubicados dentro de los límites de las zonas urbanas, quienes pagarán un impuesto anual»;
+art. 504 «Al valor de la propiedad urbana se aplicará un porcentaje que oscilará entre un mínimo de cero punto
+veinticinco por mil (0,25 ‰) y un máximo del cinco por mil (5 ‰) que será fijado mediante ordenanza por cada concejo
+municipal». The rate is the municipality's: it is read from `localRates.propertyTax` (per mille of the cadastral
+value; on the line, in the household or on the asset) and applied to the asset's assessed value, else its market
+value. Without a rate the tariff of the capital applies (`quitoPredial26` below).
+Not applied: the mortgage deduction of art. 503, the exemptions of arts. 509-510 and the levies billed with the tax. -/
 def predialUrbano : LocalTax :=
   { key := "propertyTax", name := "Impuesto predial urbano", base := .assets [.home, .realEstate, .land],
     unit := .permille, minNum := 25, minDen := 100, maxNum := 5, maxDen := 1,
-    default := some { municipality := "", num := 25, den := 100, source := "COOTAD art. 504: statutory minimum 0,25 per mille (no municipal ordinance read)", date := "2026-12-02" },
     statute := "COOTAD arts. 501, 504 (0,25 to 5 per mille of the value, fixed by municipal ordinance)" }
 
 def predialUrbano26 : Family := predialUrbano.family
+
+/-- The capital's tariff where no rate is given (3 Dec 2026). Código Municipal para el Distrito Metropolitano de
+Quito art. 1486, «Cuantía o Tarifa Impuesto Predial Urbano», biennium 2026-2027 (Ordenanza Metropolitana
+No. 113-2025; the municipality's published code, codigomunicipal.quito.gob.ec, read 3 Dec 2026): nineteen ranges of
+the cadastral value, each with a «Tarifa Básica por mil» and a «Tarifa Excedente por mil»: 0 to 40.000: 0 / 0,25;
+to 70.000: 0,25 / 0,27; to 100.000: 0,27 / 0,29; to 200.000: 0,29 / 0,32; to 300.000: 0,32 / 0,36; to 400.000:
+0,36 / 0,66; to 500.000: 0,66 / 0,96; to 750.000: 0,96 / 1,26; to 1.000.000: 1,26 / 1,56; to 1.250.000: 1,56 / 1,86;
+to 1.500.000: 1,86 / 2,6; to 1.750.000: 2,6 / 2,9; to 2.000.000: 2,9 / 3,2; to 2.500.000: 3,2 / 3,5; to 3.000.000:
+3,5 / 3,8; to 3.500.000: 3,8 / 4,1; to 4.000.000: 4,1 / 4,5; to 5.000.000: 4,5 / 5; above: 5 / 5; «En ningún caso,
+el Impuesto Predial Urbano podrá superar el cinco por mil de la base catastral imponible». The article gives no
+formula: the basic rate is read as bearing on the lower limit of the range and the excess rate on the value above
+it (475.000: 400.000 at 0,66 ‰ and 75.000 at 0,96 ‰ = 336). -/
+def quitoBands : List (Int × Int × Int) :=
+  [(0, 0, 25), (40000, 25, 27), (70000, 27, 29), (100000, 29, 32), (200000, 32, 36), (300000, 36, 66), (400000, 66, 96),
+   (500000, 96, 126), (750000, 126, 156), (1000000, 156, 186), (1250000, 186, 260), (1500000, 260, 290),
+   (1750000, 290, 320), (2000000, 320, 350), (2500000, 350, 380), (3000000, 380, 410), (3500000, 410, 450),
+   (4000000, 450, 500), (5000000, 500, 500)]
+
+def quitoPredial (v : Int) : Int :=
+  if v ≤ 0 then 0 else
+  let (lo, basic, excess) := quitoBands.foldl (fun acc b => if b.1 < v then b else acc) (0, 0, 25)
+  min (divR .down (500 * v) 100000) (divR .down (lo * basic + (v - lo) * excess) 100000)
+
+def ecAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def ecNoRate (g : CanonGlobal) (i : Nat) : Bool :=
+  (localEntry? (localRatesJson g) "propertyTax").isNone && (localEntry? (localRatesOf (ecAssetJson g i)) "propertyTax").isNone
+
+def quitoPredial26 : Family :=
+  { name := "4100 Impuesto predial urbano (Quito, bienio 2026-2027)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate || !(ecNoRate g i) then none else
+        let due := quitoPredial a.statutoryValue
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Impuesto predial urbano (tarifa de Quito)" due (event := s!"asset {i + 1}") (level := .local) (base := a.statutoryValue)
+          (statute := "COOTAD arts. 501, 504; Código Municipal de Quito art. 1486 (Ordenanza Metropolitana 113-2025): tarifa básica and tarifa excedente by range of cadastral value, 0,25 to 5 per mille")) }
+
+def ecPredialNotes (g : CanonGlobal) : List String :=
+  if (g.assets.zipIdx.all fun (a, i) => !a.kind.isRealEstate || ecNoRate g i) then [] else predialUrbano.unknown g
+
+#guard quitoPredial 475000 == 336
+#guard quitoPredial 40000 == 10
+#guard quitoPredial 100000 == 27
 
 /-- Pago a cuenta sobre las utilidades no distribuidas (2 Dec 2026). Ley de Régimen Tributario Interno art. 39.2.1,
 as enacted by the Ley Orgánica de Transparencia Social (Registro Oficial, text on asambleanacional.gob.ec, read
@@ -118,8 +162,8 @@ def pagoUtilidadesNoDistribuidas26 : Family :=
 
 def model : GlobalModel :=
   { EcGlobal.model.forYear plan with
-    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26, predialUrbano26, pagoUtilidadesNoDistribuidas26],
-    unsupported := fun args g => (EcGlobal.model.forYear plan).unsupported args g ++ predialUrbano.unknown g }
+    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26, predialUrbano26, quitoPredial26, pagoUtilidadesNoDistribuidas26],
+    unsupported := fun args g => (EcGlobal.model.forYear plan).unsupported args g ++ ecPredialNotes g }
 
 #guard EcGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"

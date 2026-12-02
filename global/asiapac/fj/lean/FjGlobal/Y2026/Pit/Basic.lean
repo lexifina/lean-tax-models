@@ -106,7 +106,7 @@ def person (resident : Bool) (a : Adult) (interest gains rent : Int) : Person :=
   { chargeable := ci, tax := t, interestTax := it, interestExempt := exempt,
     cgt := divR .down (cgtRate * pos gains) BP, fnpf := fnpfYear a.wages }
 
-def persons (c : Canon) : List Person :=
+def personsRaw (c : Canon) : List Person :=
   let resident := (c.bool? "resident").getD true
   match c.adults with
   | [a] => [person resident a c.interest c.capitalGains c.rentalIncome]
@@ -115,13 +115,22 @@ def persons (c : Canon) : List Person :=
      person resident b (half2 c.interest) (half2 c.capitalGains) (half2 c.rentalIncome)]
   | [] => []
 
+/-- Income Tax Act 2015 s 67 (1) (a) (Revenue and Customs Service consolidation revised to 1 August 2025, read
+3 Dec 2026): exempt is «a capital gain made by a resident individual or Fijian citizen that does not exceed
+$30,000»; s 67 (3): for a jointly owned asset only where «the total capital gain made by all owners ... does not
+exceed $30,000». A gain above the limit is taxed in full (s 65; 10 %). The household's `capitalGains` is the total
+gain; a non-resident Fijian citizen is not told apart. -/
+def persons (c : Canon) : List Person :=
+  let ps := personsRaw c
+  if (c.bool? "resident").getD true && c.capitalGains ≤ 30000 then ps.map (fun p => { p with cgt := 0 }) else ps
+
 def out (c : Canon) : Out :=
   let ps := persons c
   let resident := (c.bool? "resident").getD true
   let unsup :=
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions: FNPF and approved-fund pensions are exempt (Exempt Income Schedule Part 6(3)); other pensions not modelled (input ignored)"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income taxed in chargeable income; Presumptive Income Tax (s 9) and business deductions not modelled"] else []) ++
-    (if c.capitalGains ≠ 0 then ["capital gains: CGT 10 % on the whole gain; exemptions of s 67 (first home, family home, etc.) not modelled"] else []) ++
+    (if c.capitalGains ≠ 0 then ["capital gains: CGT 10 % on the whole gain where it exceeds the $30,000 of s 67 (1) (a); the other exemptions of s 67 (first home, family home, etc.) not modelled"] else []) ++
     (if c.interest ≠ 0 then ["interest assumed paid by a licensed bank (final 10 % resident withholding tax, s 125(1)(b))"] else [])
   Out.make c "FJ" "FJD" (sumInts (ps.map (·.tax)) + sumInts (ps.map (·.interestTax)))
     (surtaxes := [("CapitalGainsTax", sumInts (ps.map (·.cgt)))])
