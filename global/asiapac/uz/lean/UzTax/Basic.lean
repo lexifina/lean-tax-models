@@ -75,7 +75,12 @@ def out (c : Canon) : Out :=
         intField raw "documentedBusinessExpenses" + propertyShare c i c.rentalIncome +
         propertyShare c i c.capitalGains)
       (pct rate b, b)
-    else let b := pos a.wages; (annualWageTax b, b)
+    else
+      -- 2 Dec 2026: Tax Code art. 378 п. 16 (lex.uz/ru/docs/4674893): wages «направляемые на ... индивидуальные накопительные
+      -- пенсионные счета граждан в Народном банке Республики Узбекистан на добровольной основе» are not taxed; the
+      -- household's `pensionContributions` are read as such voluntary payments of the first adult.
+      let b := pos (pos a.wages - (if i == 0 then pos c.pensionContributions else 0))
+      (annualWageTax b, b)
   let seRows := c.adults.zipIdx.map fun (a, i) =>
     let b := if annualDeclarant c i then 0 else pos a.selfEmployment
     (sched.tax Rule.unitHalfUp b, b)

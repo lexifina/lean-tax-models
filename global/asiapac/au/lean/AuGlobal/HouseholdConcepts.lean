@@ -815,10 +815,31 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.alias "unearnedIncome"] },
   { key := "childEarnings", who := .child, name := "The child's own tax on employment income (excepted income)",
     statute := "ITAA 1936 s. 102AE (2) (a) (employment income of a minor taxed at ordinary rates)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+    -- fable1, 2 Dec 2026 (key request AU childReasonableWage; X-7f4b15b0): ITAA 1997 s. 26-35 (4) (Compilation No. 265):
+    -- "To the extent that subsection (1) stops you deducting an amount, the amount is neither assessable income, nor
+    -- exempt income, of the related entity": the part of the wage above `childReasonableWage` is not the child's income.
+    taxable := fun c _ => if flag c "childEmployedByParent" && has c "childReasonableWage"
+      then min (num c "childEarnings") (pos (num c "childReasonableWage")) else num c "childEarnings", acts := [.own "wages"] },
   { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's business",
-    statute := "ITAA 1997 s. 8-1, s. 26-35 (payments to related entities deductible only to the extent reasonable)",
-    taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .pit] },
+    -- s. 26-35 (1): "you can only deduct so much of the amount as the Commissioner considers reasonable": with
+    -- `childReasonableWage` on the child the deduction stops at that amount (absent: the whole wage, as before).
+    statute := "ITAA 1997 s. 8-1, s. 26-35 (1) (payments to related entities deductible only to the extent reasonable: childReasonableWage)",
+    taxable := fun c _ => if flag c "childEmployedByParent" then
+      (if has c "childReasonableWage" then min (num c "childEarnings") (pos (num c "childReasonableWage")) else num c "childEarnings") else 0,
+    acts := [.sub "selfEmployment" .pit] },
+  -- fable1, 2 Dec 2026 (key request AU adults[].wagesPaidBySpouseBusiness; X-0185ea75). s. 26-35 (1), (2) (a) (a relative
+  -- is a related entity), (4). The payer's record states `relatedPartyWagesPaid` (the wage its business paid to the
+  -- spouse or relative, already taken off `selfEmployment`) with `relatedPartyReasonableAmount`: the excess is added
+  -- back. The recipient's record states `wagesPaidBySpouseBusiness` (part of its `wages`) with
+  -- `wagesReasonableAmount`: the excess is not its assessable income.
+  { key := "relatedPartyWagesPaid", who := .adult, name := "Wage paid to a related entity above the reasonable amount: not deductible",
+    statute := "ITAA 1997 s. 26-35 (1), (2) (a)",
+    taxable := fun a _ => if has a "relatedPartyReasonableAmount" then pos (num a "relatedPartyWagesPaid" - pos (num a "relatedPartyReasonableAmount")) else 0,
+    acts := [.add "selfEmployment" .pit] },
+  { key := "wagesPaidBySpouseBusiness", who := .adult, name := "Wage from the spouse's business above the reasonable amount: not assessable",
+    statute := "ITAA 1997 s. 26-35 (4)",
+    taxable := fun a _ => if has a "wagesReasonableAmount" then pos (num a "wagesPaidBySpouseBusiness" - pos (num a "wagesReasonableAmount")) else 0,
+    acts := [.sub "wages" .pit] },
   { key := "employerHousingValue", who := .adult, name := "Fringe benefits tax: housing",
     -- FBTAA s.5B(1C): type 2 aggregate / (1 - FBT rate); FBT Act s.6: "is 47%".
     -- Both 2025 and 2026: 0.47 / (1 - 0.47) = 47/53, with no rounded intermediate rate.
