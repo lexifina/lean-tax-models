@@ -33,6 +33,15 @@ def prop13 : PropertyTax := { name := "Property tax, general levy 1 % (Los Angel
       voter-approved debt-service rates; FY 2025-26 and FY 2026-27 billing data).
     * Other CA-LA / no-region real estate: Prop 13 1 % general levy fallback
       (Cal. Const. art. XIII A § 1 (a)). -/
+/- fable1, 2 Dec 2026 (CALC-US-1). The Los Angeles levies are the model's default for a real-estate record that names
+no place only when the household states no state or California: a household that states another state (`usState`) does
+not owe a Los Angeles County or City tax on it (Cal. R&TC § 104, § 404: property is assessed in the county where it is
+situated; § 11911: the deed tax is the county's where the realty is located). Before, a Mississippi or Minnesota
+household's home got the Los Angeles 1 % levy and its purchase the LA County and City transfer taxes. -/
+def otherState (g : CanonGlobal) : Bool :=
+  let s := strField g.household.raw "usState"
+  s != "" && s != "CA"
+
 def propF : Family :=
   { name := "4100 property tax (Los Angeles)", covers := [.propertyRecurrent],
     run := fun _ g _ =>
@@ -40,7 +49,7 @@ def propF : Family :=
       -- Prop 13 1 % fallback for CA-LA real estate not on the annual secured roll
       let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
       let fallbackAssets := (g.assets.zip js).filterMap fun (a, j) =>
-        if a.kind.isRealEstate && (a.region == "" || a.region == "CA-LA")
+        if a.kind.isRealEstate && ((a.region == "" && !otherState g) || a.region == "CA-LA")
            && !boolField j "usLaAnnualAdValorem"
         then some a else none
       let fallback := prop13.charges fallbackAssets
@@ -67,7 +76,7 @@ def ula (p : Int) : Int := if p ≥ 10600000 then divR .down (550 * p) BP else i
 def dttF : Family :=
   { name := "4400 documentary transfer taxes (LA County, City of LA, Measure ULA)", covers := [.transactions],
     run := fun _ g _ =>
-      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && (p.region == "" || p.region == "CA-LA")).flatMap fun (p, i) =>
+      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && ((p.region == "" && !otherState g) || p.region == "CA-LA")).flatMap fun (p, i) =>
         [charge .transactions "Documentary transfer tax (LA County)" p.price id countyDtt (event := s!"purchase {i + 1}") (level := .local)
            (statute := "Cal. R&TC § 11911 (a): $0.55 per $500 or fractional part"),
          charge .transactions "Real property transfer tax (City of LA, base)" p.price id cityBase (event := s!"purchase {i + 1}") (level := .local)
@@ -116,10 +125,12 @@ def nycRegion (region : String) : Bool :=
   | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): as States.nycRegion
   | _ => false
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.assets.any fun a => a.kind.isRealEstate && (a.region == "" || a.region == "CA-LA")) "property tax: only the 1 % general levy; voter-approved debt service of the tax-rate area (LAUSD, LACCD, MWD, City bonds) and direct assessments not modelled; assessed value = the asset's assessed (Prop 13 base-year) value when given"
+def unsupported (_ : List String) (g : CanonGlobal) : List String := when (otherState g && (g.assets.any fun a => a.kind.isRealEstate && a.region == "")) "property tax: a real-estate record without its own `region` is taken to lie in the household's state (usState); it is priced only where the 2026 property engine holds that state, otherwise no figure (never the Los Angeles levy)"
+  ++ when (otherState g && (g.purchases.any fun p => p.kind.isRealEstate && p.region == "")) "transfer taxes: a real-estate purchase without its own `region` is taken to lie in the household's state (usState); it is priced only where the 2026 engine holds that state's deed tax, otherwise no figure (never the Los Angeles taxes)"
+  ++ when (g.assets.any fun a => a.kind.isRealEstate && ((a.region == "" && !otherState g) || a.region == "CA-LA")) "property tax: only the 1 % general levy; voter-approved debt service of the tax-rate area (LAUSD, LACCD, MWD, City bonds) and direct assessments not modelled; assessed value = the asset's assessed (Prop 13 base-year) value when given"
   ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && (g.year == 2025 || g.year == 2026)) "NYC recurrent property tax applies the published class rate of the fiscal year (2025-26 on the 2025 key, 2026-27 on the 2026 key) to the supplied billable assessed value; assessment and parcel-level relief calculations are outside this model"
   ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && g.year != 2025 && g.year != 2026) "NYC recurrent property tax rates for fiscal years other than 2025-26 and 2026-27 are not modelled"
-  ++ when (g.purchases.any fun p => p.kind.isRealEstate && (p.region == "" || p.region == "CA-LA")) "transfer taxes: undated purchases use the ULA thresholds from 1 July 2025 ($5,150,000 / $10,300,000 before); ULA exemptions (affordable-housing and nonprofit buyers) not modelled" ++ waUnsupported g
+  ++ when (g.purchases.any fun p => p.kind.isRealEstate && ((p.region == "" && !otherState g) || p.region == "CA-LA")) "transfer taxes: undated purchases use the ULA thresholds from 1 July 2025 ($5,150,000 / $10,300,000 before); ULA exemptions (affordable-housing and nonprofit buyers) not modelled" ++ waUnsupported g
 
 #guard prop13.amount { kind := .home, value := 900000, assessed := 600000 } == 6000
 #guard countyDtt 1000000 == 1100

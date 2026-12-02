@@ -212,7 +212,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -488,7 +492,32 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## United Kingdom (tax years 2025-26 and 2026-27; legislation.gov.uk) -/
 
-def rules25 : List Rule := [
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+/-- ITTOIA 2005 ss. 620, 629: income of an unmarried minor child from a settlement (gift) made by a parent is the
+parent's income when it exceeds £100 in the year (s. 629 (3)); the gift is stated by `incomeFromParentGift` on the child.
+Otherwise the income is the child's own: a child is an individual with the personal allowance (ITA 2007 s. 35), the
+starting rate for savings and the savings and dividend allowances (ss. 12, 12B, 13A). -/
+def ukKidParent (c : Json) : Bool := num c "age" < 18 && flag c "incomeFromParentGift" && kidAll c > 100
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "Income of a minor child from a parent's gift taxed on the parent (interest)",
+    statute := "ITTOIA 2005 ss. 620, 629 (1), (3) (income over £100 a year arising to an unmarried minor child from a settlement made by a parent is the parent's income)",
+    taxable := fun c _ => if kidLead c k && (ukKidParent c) then kidOrd c else 0, acts := [.add "interest" .pit] },
+  { key := k, who := .child, name := "Income of a minor child from a parent's gift taxed on the parent (dividends)",
+    statute := "ITTOIA 2005 ss. 620, 629 (1), (3) (income over £100 a year arising to an unmarried minor child from a settlement made by a parent is the parent's income)",
+    taxable := fun c _ => if kidLead c k && (ukKidParent c) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+  { key := k, who := .child, name := "The child's own income tax on its investment income",
+    statute := "ITA 2007 ss. 35 (personal allowance of every individual), 12, 12B, 13A; ITTOIA 2005 ss. 371, 385 (the person receiving or entitled to the income is liable); s. 629 (3)",
+    taxable := fun c _ => if kidLead c k && (!ukKidParent c) then kidAll c else 0, acts := [.ownPit "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def rules25 : List Rule := kidRules ++ [
   { key := "businessRevenue", who := .adult, name := "Profits of the trade (trading allowance)",
     statute := "ITTOIA 2005 ss. 5, 25 (profits: receipts less allowable expenses); ss. 783A, 783AD-783AF, 783AH (trading allowance: receipts up to £1,000 exempt, or £1,000 deducted instead of expenses on election); SSCBA 1992 s. 15",
     taxable := fun a _ => let r := num a "businessRevenue"; if r ≤ 1000 then 0 else if flag a "simplifiedRegime" then r - 1000 else pos (r - num a "businessCosts"),

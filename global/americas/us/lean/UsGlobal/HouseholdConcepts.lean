@@ -212,7 +212,11 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
   let hc := Json.mkObj [("id", Json.str s!"{g.id}#child{i + 1}"), ("year", toJson g.year),
     ("adults", Json.arr #[if adultFields.contains field then setI ad field x else ad]), ("married", Json.bool false),
     ("children", Json.arr #[])]
-  let hc := if adultFields.contains field then hc else setI hc field x
+  -- fable1, 2 Dec 2026: `interest+dividends` is ONE own return of the child holding both kinds (one set of allowances):
+  -- of the amount x, the child's own `dividends` (at most x) go to `dividends`, the rest to `interest`.
+  let cDiv := if field == "interest+dividends" then min x (max 0 (num ((arr (hhJ g) "children").getD i Json.null) "dividends")) else 0
+  let hc := if field == "interest+dividends" then setI (setI hc "interest" (x - cDiv)) "dividends" cDiv
+    else if adultFields.contains field then hc else setI hc field x
   let hc := ["region", "usState", "provinceDec31", "canton", "municipality", "state"].foldl
     (fun acc k => if has (hhJ g) k then acc.setObjVal! k ((hhJ g).getObjValD k) else acc) hc
   match parseCanon hc with
@@ -501,7 +505,37 @@ def usQri (interest balance : Int) : Int :=
   let b := pos balance
   if b > 750000 then i * 750000 / b else i
 
-def rules25 : List Rule := [
+/-! fable1, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
+`unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
+set per child: the first of the three keys present leads and takes the child's whole investment income. -/
+def kidKeys : List String := ["dividends", "interest", "unearnedIncome"]
+def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q)) == some k
+def kidDiv (c : Json) : Int := max 0 (num c "dividends")
+def kidOrd (c : Json) : Int := max 0 (num c "interest") + max 0 (num c "unearnedIncome")
+def kidAll (c : Json) : Int := kidDiv c + kidOrd c
+/-- 26 U.S.C. § 1 (g): net unearned income (unearned income above twice the § 63 (c) (5) (A) amount: 2 × $1,350) of a child
+under 19 is taxed at the parent's rate; the qualified-dividend part of it is the same share as dividends are of the
+whole (§ 1 (g) (3), (h)). Below: the first $1,350 is covered by the dependant's standard deduction (ordinary income
+first), the next $1,350 is taxed at the child's rate (10 % on ordinary income, 0 % on qualified dividends). -/
+def usNui (c : Json) : Int := max 0 (kidAll c - 2700)
+def usNuiDiv (c : Json) : Int := if kidAll c ≤ 0 then 0 else usNui c * kidDiv c / kidAll c
+def kidRulesFor (k : String) : List Rule := [
+  { key := k, who := .child, name := "Unearned income of a child up to twice the threshold",
+    statute := "26 U.S.C. § 63 (c) (5) (dependant's standard deduction $1,350 against unearned income), § 1 (g) (4) (the next $1,350 at the child's rate), § 1 (h) (qualified dividends at 0 % in that zone); Rev. Proc. 2025-32 § 2.02",
+    taxable := fun c _ => if kidLead c k && num c "age" < 19 then min (kidOrd c) 2700 else 0,
+    acts := [.scale "Income tax of the child on unearned income" [(0, 0), (1350, 1000), (2700, 0)] 10000] },
+  { key := k, who := .child, name := "Unearned income of a child taxed at the parent's rate",
+    statute := "26 U.S.C. § 1 (g) (1), (3), (4) (net unearned income of a child under 19 above $2,700 taxed at the parent's rate)",
+    taxable := fun c _ => if kidLead c k && num c "age" < 19 then usNui c - usNuiDiv c else 0, acts := [.add "interest" .pit] },
+  { key := k, who := .child, name := "Qualified dividends of a child taxed at the parent's rate",
+    statute := "26 U.S.C. § 1 (g) (1), (3), (h) (the dividend share of the net unearned income, at the parent's capital-gain rate)",
+    taxable := fun c _ => if kidLead c k && num c "age" < 19 then usNuiDiv c else 0, acts := [.add "dividends" .pit] },
+  { key := k, who := .child, name := "Income tax of an adult child on investment income",
+    statute := "26 U.S.C. §§ 1, 61 (a) (4), (7) (an adult child is taxed on their own return)",
+    taxable := fun c _ => if kidLead c k && (num c "age" ≥ 19) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
+def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+
+def rules25 : List Rule := kidRules ++ [
   { key := "businessRevenue", who := .adult, name := "Net profit from business (Schedule C)",
     statute := "26 U.S.C. §§ 61 (a) (2), 162 (a) (gross income from business less ordinary and necessary expenses), § 1402 (a) (self-employment income); 26 U.S.C. §§ 32 (a), (c) (2) (A) (ii), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .income] },

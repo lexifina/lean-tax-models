@@ -95,9 +95,11 @@ def recState (h j : Json) : String :=
 
 /-- Real estate needs its own state code (`region`): a record without one is the model's Los Angeles default
 (UsGlobal/Transfers.lean). -/
-def realtyState (j : Json) : String :=
+def realtyState (h j : Json) : String :=
   let r := strField j "region"
-  if isStateCode r then r else ""
+  let s := strField h "usState"
+  -- fable1, 2 Dec 2026 (CALC-US-1): without a region the realty lies in the state the household states (not California)
+  if isStateCode r then r else if r == "" && isStateCode s && s != "CA" then s else ""
 
 /-- A record left to an existing keyed rule. -/
 def deferred (p : SalesParams) (h j : Json) : Bool :=
@@ -237,7 +239,7 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
         (statute := stmt ph ph.useVehCite s!"vehicle bought in {r} for registration here, price {price} at {ph.vehE8} x 1e-8, no tax paid there")]
   let buys := (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
     let k := strField j "kind"
-    match lookup table (if isRealty k then realtyState j else recState h j) with
+    match lookup table (if isRealty k then realtyState h j else recState h j) with
     | none => []
     | some p =>
       if deferred p h j then [] else
@@ -261,7 +263,7 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
           (statute := stmt p p.mortCite s!"mortgage {m} at {p.mortE8} x 1e-8")]
       else [])
   let sells := (arr (g.raw.getObjValD "disposals")).zipIdx.flatMap fun (j, i) =>
-    match lookup table (realtyState j) with
+    match lookup table (realtyState h j) with
     | none => []
     | some p =>
       if deferred p h j || !isRealty (strField j "kind") || p.deedPayer != "seller"

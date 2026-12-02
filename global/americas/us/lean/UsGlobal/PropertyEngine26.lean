@@ -129,7 +129,11 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
   if g.year != 2026 then [] else
   let h := g.household.raw
   (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
-    let r := strField j "region"
+    -- fable1, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
+    -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
+    let r0 := strField j "region"
+    let hst0 := strField g.household.raw "usState"
+    let r := if r0 == "" && isStateCode hst0 && hst0 != "CA" then hst0 else r0
     if !isRealty (strField j "kind") || !isStateCode r then [] else
     match lookup table r with
     | none => []
@@ -157,7 +161,11 @@ def engineNotes (table : List (String × PropertyParams)) (g : CanonGlobal) : Li
   if g.year != 2026 then [] else
   let h := g.household.raw
   let ps := (arr (g.raw.getObjValD "assets")).filterMap fun j =>
-    let r := strField j "region"
+    -- fable1, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
+    -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
+    let r0 := strField j "region"
+    let hst0 := strField g.household.raw "usState"
+    let r := if r0 == "" && isStateCode hst0 && hst0 != "CA" then hst0 else r0
     if !isRealty (strField j "kind") || !isStateCode r then none else
     match lookup table r with
     | some p => if deferred p h j then none else some (p, hasKey j "localRatePct")
