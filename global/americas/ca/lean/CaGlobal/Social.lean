@@ -75,17 +75,17 @@ associated"; (4.0.2) the group may allocate "an exemption amount that does not e
 of any of them; (4.0.3) "If the aggregate of the total Ontario remuneration paid during a year by a group of
 associated employers is more than the exemption threshold for the group, the exemption amount that the group may
 allocate is nil." Inputs: `company.payrollGroupWages` (Ontario remuneration of the other associated employers) and
-`company.ehtExemptionAllocated` (the amount the agreement gives this employer); with the group stated and no
-allocation stated, the one exemption is taken as shared in proportion to payroll ((4.0.4) gives nil to an employer
-left out of the agreement). -/
+`company.ehtExemptionAllocated` (the amount the agreement gives this employer). With the group stated and no
+allocation stated the exemption is nil: (4.0.4) "If no amounts are allocated to an employer to whom subsection (3.1)
+applies for a year, the employer's exemption amount for the year is nil." -/
 def ehtGroup (payroll group : Int) (alloc : Option Int) : Int :=
   let total := payroll + group
   let ex : Int := if total > 5000000 then 0
     else min 1000000 (match alloc with
       | some a => max 0 a
-      | none => divR .down (1000000 * payroll) (max 1 total))
+      | none => 0)
   divR .down (195 * pos (payroll - ex)) BP
-#guard 2 * ehtGroup 1663200 1663200 none == eht 3326400 ∧ ehtGroup 3000000 3000000 none == 58500 ∧ ehtGroup 1663200 1663200 (some 1000000) == 12932
+#guard ehtGroup 1663200 1663200 none == 32432 ∧ ehtGroup 3000000 3000000 none == 58500 ∧ ehtGroup 1663200 1663200 (some 1000000) == 12932 ∧ ehtGroup 1663200 1663200 (some 500000) == 22682
 
 def ehtF : Family :=
   { name := "3000 Ontario Employer Health Tax", covers := [.payroll],
@@ -95,7 +95,7 @@ def ehtF : Family :=
       if grp > 0 then
         let alloc : Option Int := (co.getObjValAs? Int "ehtExemptionAllocated").toOption
         [charge .payroll "Employer Health Tax (Ontario)" g.company.payroll id (fun p => ehtGroup p grp alloc) (event := "payroll") (level := .state)
-          (statute := "EHT Act s. 2 (2) (c) 1.95 %; s. 2.1 (3.1), (4.0.1)-(4.0.4): one exemption of $1,000,000 for the group of associated employers, nil where the group's Ontario remuneration exceeds $5,000,000 (company.payrollGroupWages, company.ehtExemptionAllocated)")]
+          (statute := "EHT Act s. 2 (2) (c) 1.95 %; s. 2.1 (3.1), (4.0.1)-(4.0.4): one exemption of $1,000,000 for the group of associated employers, nil where the group's Ontario remuneration exceeds $5,000,000 or no amount is allocated to this employer (company.payrollGroupWages, company.ehtExemptionAllocated)")]
       else
       [charge .payroll "Employer Health Tax (Ontario)" g.company.payroll id eht (event := "payroll") (level := .state)
         (statute := "EHT Act s. 2 (2) (c) 1.95 %; exemption $1,000,000 (2020-2028)")] }

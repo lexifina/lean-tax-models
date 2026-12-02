@@ -285,7 +285,7 @@
 "currency": "CAD",
 "exe": "global/americas/ca/lean/.lake/build/bin/caglobal",
 "fx": 1.39,
-"mtime": 1796231195,
+"mtime": 1796232137,
 "years": [
 2022,
 2023,
@@ -1526,7 +1526,7 @@
 "currency": "RON",
 "exe": "global/europe/ro/lean/.lake/build/bin/roglobal",
 "fx": 4.45,
-"mtime": 1796146048,
+"mtime": 1796232081,
 "years": [
 2025,
 2026
