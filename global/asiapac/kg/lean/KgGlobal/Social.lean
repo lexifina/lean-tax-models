@@ -37,7 +37,14 @@ def fam0 : Family :=
           if boolField adult "kgEmployerArticle2" then
             [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages pos (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2(1)(а), for the employers of art. 2-2(3)")]
           else
-            [charge .sscEmployer "Страховые взносы (employer 2.25 %)" a.wages pos (fun b => divR .down (225 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2-2(1)(а) (Law No. 136 of 23 July 2024 art. 7)")]) }
+            -- 2 Dec 2026: art. 13(3)(б): the employer contribution of art.
+            -- 2-2(1) «не может быть меньше суммы, исчисленной от 100 процентов среднемесячной заработной платы». The average
+            -- monthly wage of the district and year that applies to the employer is stated by the household key
+            -- `avgMonthlyWage`, the same key the income-tax minimum base of Tax Code art. 187(2) reads.
+            let avg := match g.household.raw.getObjValAs? Int "avgMonthlyWage" with
+              | .ok x => if x > 0 then 12 * x else 0
+              | .error _ => 0
+            [charge .sscEmployer "Страховые взносы (employer 2.25 %)" a.wages (fun w => if w > 0 then max w avg else 0) (fun b => divR .down (225 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2-2(1)(а) (Law No. 136 of 23 July 2024 art. 7)")]) }
 
 def families : List Family := [fam0]
 

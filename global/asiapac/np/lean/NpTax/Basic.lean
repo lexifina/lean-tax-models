@@ -163,12 +163,18 @@ def compute (c : Canon) : Out :=
   let n := c.adults.length
   let female (i : Nat) := c.str? (if i = 0 then "npSex1" else "npSex2") == some "female"
   let ssf := (c.bool? "npSSF").getD false
+  -- Income Tax Act 2058 s. 2 (sa) proviso and s. 88 (1) (5) (kha): house rent received by a natural person "other than a
+  -- sole proprietorship firm" is not rent under the Act (it is left to the local house-rent tax); received by the
+  -- firm it is income of the year, set against the firm's result. A line with rentalIncome and a business result does
+  -- not say which, so the household states it: `rentReceivedByFirm` true = the rent (taken net of its costs) is the
+  -- first adult's firm's income; absent or false = private rent, as before.
+  let firmRent : Int := if (c.bool? "rentReceivedByFirm").getD false then pos c.rentalIncome else 0
   let mk (i : Nat) (a : Adult) : ReturnIn :=
     { isCouple := false, emp := a.wages + ssfEmployerRetirement c i a, -- ITA s.8(2)(च): employer retirement contributions.
-      bus := a.selfEmployment, pension := a.pension,
+      bus := a.selfEmployment + (if i = 0 then firmRent else 0), pension := a.pension,
       retirement := (if i = 0 then c.pensionContributions else 0) + ssfEmployeeRetirement c i a + ssfEmployerRetirement c i a, -- ITA s.63(2)-(3), Rule 21: one capped deduction.
       donation := if i = 0 then c.charitable else 0,
-      ssf := ssf, womanOnlyRemuneration := female i && a.selfEmployment = 0 }
+      ssf := ssf, womanOnlyRemuneration := female i && a.selfEmployment = 0 && (i != 0 || firmRent = 0) }
   let sep := (c.adults.zip (List.range n)).map fun (a, i) => taxReturn (mk i a)
   let sepTax := sumInts (sep.map (·.tax))
   -- s. 50: a resident person and resident spouse may elect to be treated as a couple (one return).
@@ -178,7 +184,7 @@ def compute (c : Canon) : Out :=
       let b := c.adults[1]!
       let r : ReturnIn :=
         { isCouple := true, emp := a.wages + b.wages + ssfEmployerRetirement c 0 a + ssfEmployerRetirement c 1 b, -- ITA s.8(2)(च).
-          bus := a.selfEmployment + b.selfEmployment, pension := a.pension + b.pension,
+          bus := a.selfEmployment + b.selfEmployment + firmRent, pension := a.pension + b.pension,
           retirement := c.pensionContributions + ssfEmployeeRetirement c 0 a + ssfEmployeeRetirement c 1 b + ssfEmployerRetirement c 0 a + ssfEmployerRetirement c 1 b, -- ITA s.63/Rule 21.
           donation := c.charitable,
           ssf := ssf, womanOnlyRemuneration := false }
@@ -197,7 +203,7 @@ def compute (c : Canon) : Out :=
     (surtaxes := [("socialSecurityTax1pct", sstT), ("interestFinal6", divR .halfUp (interestRate * pos c.interest) BP),
                   ("dividendFinal5", divR .halfUp (dividendRate * pos c.dividends) BP)])
     (detail := [Out.d "taxableIncome" ti, Out.dStr "unit" (if useCouple then "couple (s. 50 election)" else "individual")])
-    (unsupported := (if c.rentalIncome ≠ 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled"] else []) ++
+    (unsupported := (if c.rentalIncome ≠ 0 && firmRent = 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled (rent received by a sole proprietorship firm: state rentReceivedByFirm)"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on non-business taxable assets (para 1 (4): 5 %/7.5 %/10 % by asset and holding) not modelled"] else []) ++
       ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of basic remuneration when npSSF is true; explicit npBasicSalary1/npBasicSalary2 takes precedence, otherwise npBasicShare specifies the basic fraction of wages, defaulting to one; pensionContributions is additional approved retirement contributions"] ++
       -- Act 2074 s.2(छ) and Procedure 2075 s.25 retain basic remuneration as the base.

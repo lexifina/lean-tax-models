@@ -16,7 +16,8 @@ def st26 : String := "Zakon o doprinosima FBiH čl. 10 t. 2 as amended by Sl. no
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
-    charge .sscEmployer c26.name a.wages id (fun x => c26.amount x) (event := s!"adult {i + 1}") (level := .social)
+    -- Zakon o doprinosima član 7 (1)-(2): the base is at least the lowest wage where the adult states full-time work or hours
+    charge .sscEmployer c26.name a.wages id (fun x => c26.amount (BaTax.contribBase 2026 ((arrField g.household.raw "adults")[i]?.getD Lean.Json.null) x)) (event := s!"adult {i + 1}") (level := .social)
       (bearer := .employer) (statute := st26)
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=

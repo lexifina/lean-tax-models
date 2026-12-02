@@ -89,7 +89,7 @@ def estateG (g : CanonGlobal) : CanonGlobal :=
 
 /-! ## Stamp duty land tax and stamp duty reserve tax -/
 def sdltKeys : List String := ["dwellings", "multipleDwellingsRelief", "partnershipSlpBp", "securityInterestOnly",
-  "largestSchemeConsideration", "pre2013SubSaleRule", "pre2024MultipleDwellingsRule"]
+  "largestSchemeConsideration", "pre2013SubSaleRule", "pre2024MultipleDwellingsRule", "linkedTransactions", "linkId"]
 def shareKeys : List String := ["securityMarket", "contractForDifference", "cancellationScheme"]
 
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
@@ -118,8 +118,23 @@ def sdltP (p : Purchase) (r : Json) : List Purchase :=
   if num r "dwellings" ≥ 6 && p.kind == .home then [{ p1 with kind := .realEstate, additionalHome := false, firstHome := false }]
   else [p1]
 
+/-- fable1, 2 Dec 2026 (key request UK purchases[].linkedTransactions; X-34ad2f95). FA 2003 s. 108 (1): transactions
+are linked «if they form part of a single scheme, arrangement or series of transactions between the same vendor and
+purchaser»; s. 55 (4): the tax on each is the tax on «the total of the chargeable consideration for all those
+transactions» multiplied by its own share of that total, so together they bear the tax on the total. LBTT(S)A 2013
+s. 57 and LTTA 2017 s. 8 (5) have the same rule. A purchase record with `linkedTransactions` true (one group) or
+with a `linkId` (one group per id) is charged with the others of its group as one purchase of their total price,
+with the kind, region and flags of the first record. -/
+def linkKey (r : Json) : String := if flag r "linkedTransactions" then "linked" else strField r "linkId"
+
 def sdltG (g : CanonGlobal) : CanonGlobal :=
-  { g with purchases := (purchasesX g).flatMap (fun (p, r) => sdltP p r) }
+  let ps : List (Purchase × String) := (purchasesX g).flatMap (fun (p, r) => (sdltP p r).map (fun q => (q, linkKey r)))
+  let keys := ((ps.map (·.2)).filter (· != "")).eraseDups
+  let merged : List Purchase := keys.filterMap fun k =>
+    match ps.filter (·.2 == k) with
+    | [] => none
+    | (p, _) :: rest => some { p with price := p.price + (rest.map (·.1.price)).foldl (· + ·) 0 }
+  { g with purchases := (ps.filter (·.2 == "")).map (·.1) ++ merged }
 
 /-- Scotland, both 2025 and 2026: SSI 2015/126 Sch. Table B, as amended by SSI 2018/372 art. 2:
 "Not more than £150,000" 0%; "More than £150,000 but not more than £250,000" 1%; "More than £250,000" 5%. -/

@@ -45,6 +45,8 @@ def out26 (c : Canon) : Out :=
     let seAfter := pos a.selfEmployment - min (elder - exE) (pos a.selfEmployment)
     let base := employmentIncome - expenseDeduction employmentIncome + seAfter + ownedBuildingRentNet c
     let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i - assessedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    -- 2 Dec 2026: Revenue Code s. 47(7): donations up to 10 % of what is left after the allowances of (1)-(6).
+    let net := net - (if i = top then min (pos c.charitable) (pos net / 10) else 0)
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i) intr
