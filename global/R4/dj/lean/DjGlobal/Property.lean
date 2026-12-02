@@ -22,6 +22,39 @@ def mutImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases 
 #guard ((mutImm.run [] mutImmT []).map (·.due)) == [30000]
 
 
+/-- fable1, 2 Dec 2026. CGI (refonte, Loi n° 42/AN/08/6ème L, journalofficiel.dj) art. 18: "Il est établi un impôt
+annuel sur l'ensemble des bénéfices réalisés par les personnes physiques ou morales qui exercent à titre habituel une
+activité professionnelle non salariée"; art. 19: professional profits of natural persons; art. 56: "1) ... toute
+fraction de bénéfice inférieur à 1.000 FD est négligée. 2) Le taux de l'impôt sur les bénéfices professionnels est fixé
+à 25 % du bénéfice net imposable." `selfEmployment` is read as the net taxable profit. The impôt minimum forfaitaire
+(arts. 57-61: 1 % of turnover, at least 120,000 FD, due when above this tax) needs the turnover and is not computed. -/
+def ibpPersons : Family :=
+  { name := "1100 Impôt sur les bénéfices professionnels (personnes physiques)", covers := [.pit],
+    run := fun _ g _ => if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0).map fun (a, k) =>
+        charge .pit "Impôt sur les bénéfices professionnels (personnes physiques, 25 %)" a.selfEmployment
+          (fun b => pos b / 1000 * 1000) (fun b => divR .down (2500 * b) BP) (event := s!"adult {k + 1}")
+          (statute := "CGI art. 18, 19, 56 (1) (fraction below 1,000 FD dropped), 56 (2) (25 % of the net taxable profit); impôt minimum forfaitaire (arts. 57-61) not computed") }
+
+#guard (ibpPersons.run [] { id := "t", household := { id := "t", adults := [{ selfEmployment := 8831250 }, { selfEmployment := 900000 }] } } []).map (·.due) == [2207750, 225000]
+
+/-- fable1, 2 Dec 2026. CGI art. 142: "La base imposable ... est constituée : pour les biens loués, par le montant des
+loyers annuels ... Il est appliqué un abattement de 20 %"; art. 144: 10 % to 1,120,000 FD, 18 % to 3,840,000 FD, 25 %
+above; art. 139: charged to the owner. Rents stated as the household's `rentalIncome` with no building among the assets
+are the annual rents of let buildings (before: nothing was charged on them; with an asset record the family above
+charges it and this one stays silent). -/
+def cfpbRent : Family :=
+  { name := "4100 Contribution foncière sur les propriétés bâties (rents stated as rentalIncome)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company || g.household.rentalIncome ≤ 0 ||
+          g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && decide (a.annualValue ≥ 0)) then [] else
+      [charge .propertyRecurrent "Contribution foncière sur les propriétés bâties (10 / 18 / 25 % of rent less 20 %)"
+        (divR .down ((BP - 2000) * g.household.rentalIncome) BP) id
+        (fun y => R4.bandDuty [(1120000, 1000), (3840000, 1800)] 2500 true 0 y) (level := .local)
+        (statute := "CGI art. 139, 142 (annual rents less 20 %), 144 (10 % to 1,120,000 FD, 18 % to 3,840,000 FD, 25 % above)")] }
+
+#guard (cfpbRent.run [] { id := "t", household := { id := "t", rentalIncome := 5000000 } } []).map (·.due) == [641600]
+
 def propertyNotes (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .land) then ["4100: recurrent property tax on land not modelled"] else []) ++
   (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && decide (a.annualValue < 0)) then ["4100: recurrent property tax requires annual value"] else []) ++

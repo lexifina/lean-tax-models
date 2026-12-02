@@ -33,6 +33,11 @@ open TaxKernel TaxKernel.Global
 
 /-- Varainsiirtoverolaki 931/1996 6 § 1 mom. (3 % of the price, L 1185/2023 from 1.1.2024); 20 § 1 mom. (1,5 % on securities) -/
 def p6vvl : TransferDuty := { name := "Varainsiirtovero (kiinteistö)", sched := Schedule.flat 300, kinds := [.realEstate, .land, .home] }
+/-- Varainsiirtoverolaki 931/1996 20 § 1 mom. (L 1185/2023): "Arvopaperin luovutuksessa vero on 1,5 prosenttia
+kauppahinnasta tai muun vastikkeen arvosta." Shares not traded on a regulated market (15 a § exempts those):
+`unlistedShares`, which covers housing and real-estate company shares. The company debt share counted in the
+consideration (20 § 1 mom., second sentence) has no input. -/
+def p6vvlSec : TransferDuty := { name := "Varainsiirtovero (arvopaperit)", sched := Schedule.flat 150, kinds := [.unlistedShares] }
 
 
 /-- A case entity from its JSON (local-tax framework pass guards). -/
@@ -57,7 +62,8 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 Varainsiirtovero (kiinteistö)", covers := [.transactions],
      run := fun args g prev =>
-       p6vvl.charges g.purchases "Varainsiirtoverolaki 931/1996 6 § 1 mom. (3 % of the price, L 1185/2023 from 1.1.2024); 20 § 1 mom. (1,5 % on securities)" },
+       p6vvl.charges g.purchases "Varainsiirtoverolaki 931/1996 6 § 1 mom. (3 % of the price, L 1185/2023 from 1.1.2024); 20 § 1 mom. (1,5 % on securities)"
+       ++ p6vvlSec.charges g.purchases "Varainsiirtoverolaki 931/1996 20 § 1 mom. (1,5 % of the price of securities, L 1185/2023); 15 a § (securities traded on a regulated market exempt)" },
    { name := "4100 Kiinteistövero (local rate input, framework pass)", covers := [.propertyRecurrent],
      run := fun args g prev =>
        lfw4100P0.charges g
