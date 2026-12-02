@@ -52,7 +52,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "No personal income tax; the employee PIFSS components of the 1.x model (5 + 2.5 % to KD 1 500, another 2.5 % reward to KD 1 500, 5 % supplementary plus the 2.5 % pension-increase share on the next KD 1 250, and 0.5 % unemployment to KD 2 750) match PwC Kuwait other taxes (last reviewed 22.7.2026, secondary), which lists no 2025-26 change; the official 2026 text was not read (kw pit, B)",
     families := familyYear,
-    absent := [] ++ [{ oecd := .transactions, why := "4400: no tax on transfers of immovable property and no stamp duty in 2026: PwC Kuwait (last reviewed 22.7.2026) 'There are no transfer taxes (e.g. stamp duty, real estate) in Kuwait'; no 2026 law levies one" }],
+    absent := [],
     notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     -- DL 157/2024 issuing art. 1: "واعتبارا من هذه الفترات الضريبية، لا يسري عليها" ordinary tax laws.
@@ -63,10 +63,16 @@ def plan : YearPlan :=
     unsupported := fun args g =>
       KwGlobal.socialUnsupported g ++ KwGlobal.corporateUnsupported g ++ droppedNotes args g }
 
-/-- Real estate registration fee on a sale (2 Dec 2026). Ministry of Justice, Real Estate Registration and
-Authentication Department, procedure «Selling by transferring the property between individuals» (moj.gov.kw,
-DeptProcedure ItemID 863, read 2 Dec 2026): «Sales fee 0.5%». The page names no payer and no article; the fee is
-booked on the buyer, in whose name the property is registered. -/
+/-- Real estate registration fee on a sale (2 Dec 2026; the statute read 3 Dec 2026 in the Ministry of Justice's
+compilation of legislation, moj.gov.kw). Decree No. 5 of 1959 promulgating the Real Estate Registration Law,
+art. 58 as amended by Law No. 30 of 1982, table of fees: sale (البيع): «%٢/١ من قيمة العقار», one half of one per
+cent of the value of the property; a sale of bare ownership or of the usufruct alone one quarter of one per cent.
+The Ministry's current procedure page states the same («Sales fee 0.5%»). Civil Code (Decree-Law No. 67 of 1980)
+art. 507 puts the registration fees of a sale on the buyer unless agreement or custom says otherwise (that article
+was read in a copy whose font does not extract cleanly). The base here is the price. Not applied: the quarter
+rate for bare ownership or usufruct, the fixed KD 10 of art. 58 bis for government housing plots, the exemptions
+of art. 61. The official gazette after 2011 was not reachable; the Ministry's list of laws shows no later change
+of the table. -/
 def registrationFee26 : Family :=
   { name := "4400 Real estate registration fee", covers := [.transactions],
     run := fun _ g _ =>
@@ -75,7 +81,7 @@ def registrationFee26 : Family :=
         let fee := divR .down (5 * p.price) 1000
         if fee ≤ 0 then none else
         some (flatCharge .transactions "Real estate registration fee (0.5 %)" fee (event := s!"purchase {i + 1}") (base := p.price)
-          (statute := "Ministry of Justice, Real Estate Registration Department, sale between individuals: sales fee 0.5 % of the price")) }
+          (statute := "Decree No. 5 of 1959 (Real Estate Registration Law) art. 58 as amended by Law No. 30 of 1982: 0.5 % of the value of the property on a sale; Civil Code art. 507: on the buyer")) }
 
 #guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 200000 }] } []).map (·.due)) == [1000]
 

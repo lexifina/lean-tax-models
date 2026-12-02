@@ -71,23 +71,27 @@ def businessFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .central)
           (statute := "Income Tax Law (Law 24/2018) arts. 4(12), 9: 10 % of the taxable income of the year; the exemption of art. 4(12) covers resident Qatari natural persons only")) }
 
-/-- Real estate registration fee on a sale (2 Dec 2026). Ministry of Justice (moj.gov.qa, read 2 Dec 2026): «The real
-estate registration fee in the event of sale is a quarter of a percent (0.25%)»; the fee schedule is the Minister of
-Justice's Decision No. (5) of 2026 determining the fees for certain services of the Ministry (announced 15 January
-2026), under Law No. (5) of 2024 regulating real estate registration. It is booked on the buyer, who applies for the
-registration in his name. The QAR 100 for issuing the title deed and the exemptions of Decision 5/2026 (property
-allocated by the State to citizens and others) are not applied. Qatar has no yearly tax on an owner-occupied home. -/
+/-- Real estate registration fee on a sale (2 Dec 2026; the instruments read 3 Dec 2026 on the State's legal
+portal, almeezan.qa). Law No. (5) of 2024 regulating real estate registration art. 52: the fees for the services
+of the registration department and the exemptions are fixed by a decision of the Minister. Minister of Justice
+Decision No. (5) of 2026 (Official Gazette issue 1 of 2026, in force 16 January 2026), Schedule 2 item 1, sale of
+real estate: «(0.25%) ربع في المائة من قيمة العقار»; Schedule 2 item 25, issuing a title deed: «(100) مائة ريال».
+Art. 18 of the Law lets the department value the property where the contract value differs from the market value:
+the base here is the price. Neither instrument says which party bears the fee on a sale; it is booked on the
+buyer, in whose name the registration and the title deed are made. The exemptions of art. 4 of the Decision
+(housing allocated by the State to citizens, government bodies, inheritance and others) and the fixed fee of item
+10 are not applied. Qatar has no yearly tax on an owner-occupied home. -/
 def registrationFee26 : Family :=
   { name := "4400 Real estate registration fee", covers := [.transactions],
     run := fun _ g _ =>
       g.purchases.zipIdx.filterMap fun (p, i) =>
         if !p.kind.isRealEstate then none else
-        let fee := divR .down (25 * p.price) 10000
-        if fee ≤ 0 then none else
-        some (flatCharge .transactions "Real estate registration fee (0.25 %)" fee (event := s!"purchase {i + 1}") (base := p.price)
-          (statute := "Minister of Justice Decision No. (5) of 2026 (fees of the Ministry's services), Law No. (5) of 2024 regulating real estate registration: 0.25 % of the value of the property on a sale")) }
+        if p.price ≤ 0 then none else
+        let fee := divR .down (25 * p.price) 10000 + 100
+        some (flatCharge .transactions "Real estate registration fee (0.25 %) and title deed fee" fee (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "Minister of Justice Decision No. (5) of 2026 (fees of the Ministry's services), Law No. (5) of 2024 regulating real estate registration: Schedule 2 item 1: 0.25 % of the value of the property on a sale; Schedule 2 item 25: QAR 100 for the title deed")) }
 
-#guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 2000000 }] } []).map (·.due)) == [5000]
+#guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 2000000 }] } []).map (·.due)) == [5100]
 
 def model : GlobalModel :=
   { QaGlobal.model.forYear plan with
