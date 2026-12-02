@@ -73,7 +73,9 @@ def eligible (c : Canon) : Bool :=
   -- pension no longer switches the aggregation off (its s. 12 relief of 250,040 is deducted below), a capital gain is
   -- not income (no tax on capital gains in the Act) and does not block the line, and no age condition applies
   -- (a minor's income is assessed like any other person's).
-  c.dividends == 0 && c.rentalIncome >= 0 && c.capitalGains >= 0 && c.interest >= 0 &&
+  -- 2 Dec 2026: dividends on the line no longer switch the aggregation off: they bear their own 15 % charge and are
+  -- not part of this assessment, while the interest stays chargeable under s. 5(1)(b)(i).
+  c.dividends >= 0 && c.rentalIncome >= 0 && c.capitalGains >= 0 && c.interest >= 0 &&
   c.pensionContributions == 0 && intField c.raw "taxFavouredAccountIncome" == 0 &&
   intField c.raw "incomeTaxPayments" == 0 && intField c.raw "lossCarryForward" == 0 &&
   c.adults.all (fun a => a.wages >= 0 && a.selfEmployment >= 0 && a.pension >= 0 &&

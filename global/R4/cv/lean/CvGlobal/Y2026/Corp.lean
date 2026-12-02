@@ -43,7 +43,22 @@ def iti26 : Family :=
       (level := .local) with
     name := "4400 Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)" }
 
-def transferFamilies : List Family := [iti26]
+/-- Yearly property tax from 1 January 2026 (2 Dec 2026). Código do IPI, annexed to Lei n.º 55/X/2025 de 6 de junho
+(Boletim Oficial I Série n.º 46, 6.6.2025; boe.incv.cv act 85811): art. 1.º «O Imposto Sobre a Propriedade de Imóveis
+(IPI) incide sobre o valor tributável dos prédios rústicos, urbanos e mistos, situados no território de cada
+município»; art. 8.º n.º 1 «O imposto é devido pelo proprietário do prédio a 31 de dezembro do ano a que o mesmo
+respeite»; art. 28.º «A taxa do imposto sobre a propriedade de imóveis é fixada em 0,1%». The base here is the
+holding's assessed (matrix) value, else its market value. Not applied: the art. 11.º exemptions (families in levels 1
+and 2 of the Cadastro Social Único, rustic property used only for farming, national monuments), the art. 23.º rule
+for building land, the art. 24.º surcharges on vacant or ruined buildings and the five-year cap of the approving law
+(art. 4.º: no more than 10 % above the tax of the year before). -/
+def ipi26 : Family :=
+  R4.propertyValueFamily "Imposto sobre a Propriedade de Imóveis (IPI, 0,1 %)" 10 [.home, .realEstate, .land]
+    "Código do IPI (Lei n.º 55/X/2025 de 6 de junho, in force 1.1.2026) arts. 1.º, 8.º n.º 1, 28.º: 0,1 % of the taxable value, owner on 31 December; art. 11.º exemptions, art. 23.º building land and art. 24.º surcharges not applied"
+
+#guard ((ipi26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 20000000 }] } []).map (·.due)) == [20000]
+
+def transferFamilies : List Family := [iti26, ipi26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.entity != .company then [] else
