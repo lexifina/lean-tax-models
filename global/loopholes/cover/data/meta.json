@@ -468,7 +468,7 @@
 "currency": "DJF",
 "exe": "global/R4/dj/lean/.lake/build/bin/djglobal",
 "fx": 177.7,
-"mtime": 1796217870,
+"mtime": 1796219725,
 "years": [
 2025,
 2026
@@ -1109,7 +1109,7 @@
 "currency": "EUR",
 "exe": "global/europe/lv/lean/.lake/build/bin/lvglobal",
 "fx": 0.885,
-"mtime": 1796142110,
+"mtime": 1796219829,
 "years": [
 2022,
 2023,
