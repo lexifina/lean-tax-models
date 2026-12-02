@@ -461,7 +461,23 @@ def myCar (p : Int) : Int :=
   if p ≤ 50000 then 1200 else if p ≤ 75000 then 2400 else if p ≤ 100000 then 3600 else if p ≤ 150000 then 5000
   else if p ≤ 200000 then 7000 else if p ≤ 250000 then 9000 else if p ≤ 350000 then 15000 else if p ≤ 500000 then 21250 else 25000
 
+/-- Income Tax Act 1967 s. 44 (6): a gift of money to an institution, organization or fund approved by the Director
+General is deducted from aggregate income, proviso: "shall not exceed ten per cent of the aggregate income of that
+person in the relevant year". `charitable` is read as such gifts by the first adult (a gift to the Government, a
+State Government or a local authority has no limit: no separate input). Aggregate income as the 1.x model has it:
+employment and business income and the person's share of rent. -/
+def myGiftDeduction (h : Json) : Int :=
+  let ads := arr h "adults"
+  let a := ads.getD 0 Json.null
+  let rent := pos (num h "rentalIncome")
+  let agg := pos (pos (num a "wages") + num a "selfEmployment" + (if ads.length ≤ 1 then rent else rent - rent / 2))
+  min (pos (num h "charitable")) (agg / 10)
+
 def rules25 : List Rule := [
+  { key := "charitable", who := .household, name := "Deduction of gifts of money to approved institutions",
+    statute := "Income Tax Act 1967 s. 44 (6) and proviso (gift of money to an approved institution, organization or fund: deducted from aggregate income, at most 10 % of aggregate income)",
+    taxable := fun h _ => myGiftDeduction h, acts := [.deduct],
+    against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent"] },
   { key := "tuitionPaid", who := .household, name := "Relief for education fees (self)",
     statute := "Income Tax Act 1967 s. 46 (1) (f) (fees for courses at a recognised institution for the taxpayer, up to RM 7,000); deducted from total income of every source (s. 5 (1), s. 4 (d) rent)",
     taxable := fun h _ => min (num h "tuitionPaid") 7000, acts := [.deduct],

@@ -519,13 +519,50 @@ private def zaS11FEmployerNet (cap : Int) (cgt : StackRule) (adult : Json) (g : 
     let gain := ((cgt.amounts 1 gainInput).head?.map (·.2)).getD 0
     let limit := min cap (min (bp (max remuneration (ordinary + gain)) 2750) (pos ordinary)) -- Income Tax Act s. 11F(2)(a)–(c)
     pos (contribution - limit)
-  | _ => wageOnly
+  | people =>
+    -- s. 11F (2) limits the deduction of "a person": each spouse has the limit on his or her own remuneration and
+    -- taxable income (spouses are taxed separately, s. 5 (1)); investment income is shared as the 1.x model shares it.
+    -- A taxable capital gain is not added here (the line does not say whose it is): the limit is not overstated.
+    match ((arr (hhJ g) "adults").zipIdx.filter (fun (a, _) => a == adult)).head? with
+    | some (_, i) =>
+      match people[i]? with
+      | some person =>
+        let sh (x : Int) : Int := if i == 0 then half1 x else half2 x
+        let remuneration := pos person.wages + pos person.pension + contribution
+        let ordinary := ZaTax.personTI person (sh g.household.interest) (sh g.household.rentalIncome) + contribution
+        let limit := min cap (min (bp (max remuneration ordinary) 2750) (pos ordinary)) -- Income Tax Act s. 11F(2)(a)–(c)
+        pos (contribution - limit)
+      | none => wageOnly
+    | none => wageOnly
+
+/-- Income Tax Act s. 18A (1): bona fide donations to approved organisations are deducted from taxable income, "as
+does not exceed ten per cent of the taxable income (excluding any retirement fund lump sum benefit, retirement fund
+lump sum withdrawal benefit and severance benefit) of the taxpayer as calculated before allowing any deduction under
+this section". The household's `charitable` is read as the first adult's donations; the excess carried to the next
+year (s. 18A (1) proviso) is not modelled. The taxable capital gain is in taxable income (s. 26A): added for a
+one-adult household, where the line says whose it is. -/
+private def za18A (cgt : StackRule) (_h : Json) (g : CanonGlobal) : Int :=
+  let don := pos (num (hhJ g) "charitable")
+  match g.household.adults with
+  | [] => 0
+  | person :: rest =>
+    let sh (x : Int) : Int := if rest.isEmpty then x else half1 x
+    let ordinary := ZaTax.personTI person (sh g.household.interest) (sh g.household.rentalIncome)
+    let gain := if !rest.isEmpty then 0 else
+      let gainInput := match aggregateGain g with
+        | some gain => { g with disposals := [gain] }
+        | none => g
+      ((cgt.amounts 1 gainInput).head?.map (·.2)).getD 0
+    min don (bp (pos (ordinary + gain)) 1000)
 
 def zaRules (cap11F : Int) (cgt : StackRule) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Tax on a severance benefit (lump sum table)",
     statute := "Income Tax Act s. 1 (1) severance benefit, para. (d) of gross income; Second Schedule paras. 5-6 (0 % to R550,000, 18 % to R770,000, 27 % to R1,155,000, 36 % above)",
     taxable := fun adult _ => if ZaGlobal.Cover.zaSeveranceEligible adult then pos (num adult "terminationPayment") else 0,
-    acts := [.scale "Tax on severance benefit" zaLump 10000] },
+    -- Act 3 of 2026 Schedule I para. 9 (b)-(c): the tax on a retirement fund lump sum benefit or a severance benefit is
+    -- the table tax on the aggregate of that benefit and the other such benefits, less the table tax on the others:
+    -- one R550 000 band for both. The year's retirement lump sum is the prior amount of the severance benefit.
+    acts := [.scaleIncrement "Tax on severance benefit" zaLump "retirementLumpSum"] },
   { key := "retirementLumpSum", who := .adult, name := "Tax on a retirement fund lump sum benefit",
     statute := "Income Tax Act Second Schedule paras. 2, 5; Act 3 of 2026 Schedule I para. 9(b)(i)-(ii): tax the current and qualifying prior taxable benefits together and subtract tax on the prior taxable benefits",
     taxable := fun a _ => num a "retirementLumpSum",
@@ -559,7 +596,12 @@ def zaRules (cap11F : Int) (cgt : StackRule) : List Rule := [
     taxable := fun c _ => if num c "age" < 18 then 0 else num c "childInvestmentIncome", acts := [.own "interest"] },
   { key := "childEarnings", who := .child, name := "The child's own tax on remuneration",
     statute := "Income Tax Act s. 5 (normal tax on the child's own taxable income)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+  { key := "charitable", who := .household, name := "Deduction of donations to approved public benefit organisations",
+    statute := "Income Tax Act s. 18A (1): donations deducted up to 10 % of taxable income before the deduction (lump sum and severance benefits excluded)",
+    taxable := fun h _ => num h "charitable",
+    contextualTaxable := some (za18A cgt),
+    acts := [.deduct] } ]
 
 /-- Income Tax Act s. 11F(2)(a): enacted R350 000 cap; B34-2026 clause 7 is not applied pending enactment. -/
 def rules25 : List Rule := zaRules 350000 ZaGlobal.zaCgt
