@@ -48,21 +48,38 @@ def taxMonth (slab : Bool) (m : Int) : Int :=
 
 def out (c : Canon) : Out :=
   let slab := (c.bool? "ssSlabReading").getD false
-  let std20 := (c.bool? "standard20OnWages").getD false
+  /- Fixer 3, 2 Dec 2026 (X-2fd5f1db): s. 4(1) charges the tax "on taxable income from wages and entrepreneurial
+  Activities after standard allowable expenses of twenty percent (20%)": the allowance is on both, so it is the default
+  for wages too (`standard20OnWages: false` states the other reading). -/
+  let std20 := (c.bool? "standard20OnWages").getD true
   let member := (c.bool? "pensionMember").getD false
   let monthBase (m : Int) : Int :=
     let p := if member then pct 500 m else 0
     let s := if std20 then pct 2000 m else 0
     pos (m - p - s)
-  let tax := sumInts (c.adults.map fun a => perPeriod 12 (fun m => taxMonth slab (monthBase (pos m))) (pos a.wages))
+  /- s. 4(1)-(2): entrepreneurial income is on the same monthly scale with the wages, after the 20 % standard expenses
+  (X-7d6bf9d3). The pension deduction of s. 5(2) is on the gross wages only. -/
+  let wageTax := sumInts (c.adults.map fun a =>
+    if a.selfEmployment ≤ 0 then perPeriod 12 (fun m => taxMonth slab (monthBase (pos m))) (pos a.wages)
+    else
+      let wm := pos a.wages / 12
+      perPeriod 12 (fun m =>
+        let sm := pos (pos m - wm)
+        taxMonth slab (monthBase (min wm (pos m)) + pos (sm - pct 2000 sm))) (pos a.wages + a.selfEmployment))
+  /- s. 4(2)(f): "Rental income or investment income is taxed at the rate of twenty percent (20%) after deducting from
+  gross rental income Standard allowance of twenty percent (20%)"; the 10 % withheld on dividends and interest
+  (Schedule 1) is credited against it (Taxation Act s. 96 as reworded by the same Act), so the year's liability is the
+  20 %. `rentalIncome` is read as the gross rent. -/
+  let invTax := pct 2000 (pos c.interest + pos c.dividends) + pct 2000 (pos c.rentalIncome - pct 2000 (pos c.rentalIncome))
+  let tax := wageTax + invTax
   let pen := if member then sumInts (c.adults.map fun a => perPeriod 12 (fun m => pct 500 (pos m)) (pos a.wages)) else 0
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["entrepreneurial income not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["rental and investment income (s. 4(2)(f), 20 %) not modelled"] else []) ++
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["entrepreneurial income: on the monthly scale after the 20 % standard expenses (s. 4(1)-(2)); other expenses (town rate, ground rate) and losses not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["rental and investment income: 20 % (s. 4(2)(f)), rent after the 20 % standard allowance; the 10 % / 20 % withheld at source is a credit, not a further charge; other rental expenses (council levies, mortgage interest) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 || (c.adults.map (·.pension)).any (· ≠ 0) then ["gains and pensions not modelled"] else [])
   Out.make c "SS" "SSP" tax (employeeSocial := pen)
     (detail := [Out.d "pit" tax,
-      Out.dStr "reading" ((if slab then "slab" else "graduated") ++ (if std20 then "; 20 % standard expenses on wages" else "")),
+      Out.d "investmentAndRentalTax" invTax, Out.dStr "reading" ((if slab then "slab" else "graduated") ++ (if std20 then "; 20 % standard expenses on wages" else "; no standard expenses on wages")),
       Out.dStr "year" "tax year 2024/25 (1 July 2024 - 30 June 2025), Financial Act 2024/2025",
       Out.dStr "note" "national PIT on monthly wages (s. 4(2)); state personal income taxes not modelled"])
     (unsupported := unsup ++ ["Financial Act 2025/2026 not reached: year 2024/25 modelled", "state personal income tax (Constitution art. 179(d)) not modelled",

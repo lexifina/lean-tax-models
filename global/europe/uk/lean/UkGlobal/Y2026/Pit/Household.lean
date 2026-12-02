@@ -47,6 +47,9 @@ structure Household where
   married : Bool := false
   children : List Nat := []
   interest : Int := 0
+  /-- The household's interest is paid by a company (top-level `incomePayers.interest.payer` = "company", or the
+  household key `interestPayer`): ITA 2007 s. 874 deduction at the basic rate (20 % for 2026-27). -/
+  interestByCompany : Bool := false
   dividends : Int := 0
   capitalGains : Int := 0
   rentalIncome : Int := 0
@@ -72,12 +75,14 @@ def persons (h : Household) : List Person :=
     [{ age := a.age, blind := a.blind, nonResident := a.nonResident, s56Condition := a.s56Condition,
        scottish := h.scottish, employment := a.wages, trading := a.selfEmployment,
        pension := a.pension, property := h.rentalIncome, interest := h.interest, dividends := h.dividends,
+       interestDeducted := (if h.interestByCompany then pos h.interest * 200000 else 0),
        gains := h.capitalGains, giftAid := h.charitable, rasGross := h.pensionContributions }]
   | [a, b] =>
     let base (x : Adult) (k : Int → Int) : Person :=
       { age := x.age, blind := x.blind, nonResident := x.nonResident, s56Condition := x.s56Condition,
         scottish := h.scottish, employment := x.wages, trading := x.selfEmployment,
         pension := x.pension, property := k h.rentalIncome, interest := k h.interest, dividends := k h.dividends,
+        interestDeducted := (if h.interestByCompany then pos (k h.interest) * 200000 else 0),
         gains := k h.capitalGains }
     let pa := base a share1
     let pb := base b share2

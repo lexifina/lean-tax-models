@@ -55,6 +55,14 @@ def s56Of (a : Json) : Bool :=
    "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"].contains
     ((a.getObjValAs? String "nationality").toOption.getD "").toUpper
 
+/-- fable1, 2 Dec 2026 (LEAD-UK-874): who pays the household's interest. -/
+def interestByCompanyOf (j : Json) : Bool :=
+  (match j.getObjVal? "incomePayers" with
+   | .ok o => (match o.getObjVal? "interest" with
+     | .ok f => (f.getObjValAs? String "payer").toOption == some "company"
+     | _ => false)
+   | _ => false) || (j.getObjValAs? String "interestPayer").toOption == some "company"
+
 def parseHousehold (j : Json) : Household :=
   { id := getS j "id"
     year := (getI j "year" 2025).toNat
@@ -65,6 +73,7 @@ def parseHousehold (j : Json) : Household :=
     married := getB j "married"
     children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat
     interest := getI j "interest", dividends := getI j "dividends", capitalGains := getI j "capitalGains",
+    interestByCompany := interestByCompanyOf j,
     rentalIncome := getI j "rentalIncome", charitable := getI j "charitable",
     pensionContributions := getI j "pensionContributions",
     scottish := (getS j "region").toLower == "scotland"

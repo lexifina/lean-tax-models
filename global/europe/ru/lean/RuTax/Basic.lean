@@ -60,7 +60,18 @@ def out (c : Canon) : Out :=
     -- Tax Code214(2)-(3),225(1.1): the dividend base is separate, both2025/2026.
     -- Official versions, quotations and scope: owners/RU/DIVIDEND_SEPARATE_SOURCE.md.
     let inv := taxOn schedInv (share c.dividends i) + taxOn schedInv (share c.capitalGains i)
-    (main - ded, ded, inv)
+    -- Corrected 2 Dec 2026 (X-0c868be9, X-0b61dbbe): НК РФ ст. 219 п. 1 подп. 1: donations to charitable, religious
+    -- and socially oriented non-profit organisations, "не более 25 процентов суммы дохода, полученного в налоговом
+    -- периоде и подлежащего налогообложению"; подп. 4 with п. 2: contributions to non-state pension provision and
+    -- voluntary pension insurance within the 150 000 rouble yearly limit of the social deductions. Taken by the adult
+    -- with the higher main income (the payer is not in the inputs).
+    let payer : Nat := match c.adults with
+      | [x, y] => if y.wages + pos y.selfEmployment > x.wages + pos x.selfEmployment then 1 else 0
+      | _ => 0
+    let soc := if i = payer then
+        min (pos (main - ded)) (min (pos c.charitable) (pos main * 25 / 100) + min (pos c.pensionContributions) 150000)
+      else 0
+    (main - ded - soc, ded, inv)
   let mainTax := sumInts (rows.map fun r => taxOn sched r.1)
   let invTax := sumInts (rows.map (·.2.2))
   Out.make c "RU" "RUB" (mainTax + invTax)

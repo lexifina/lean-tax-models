@@ -17,11 +17,18 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Business income tax (bodies)", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
-def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+/-- Proclamation 1395/2025 art. 2 (11), new art. 23 (in force 8 July 2025, EFY 2018, the 2025 key): "where in a year of
+assessment the total assessable profits from all sources of business income of a body or a person results in tax payable
+below 2.5% of the turnover in the same tax year the taxpayer shall pay a minimum tax ... 2.5% of the turnover of a body or
+person", reduced by the business income tax paid (art. 23 (3)): the body pays the higher of the two. Banks (net banking
+income), insurers (gross premium), price-regulated commission businesses, entities in liquidation or debt restructuring
+(art. 23 (2) b-d, (6)) and the five-year credit (art. 23 (5)) are not told apart. -/
+def minT : R4.MinTax := { bp := 250, fixed := 0, floor := 0, cap := -1, onAssets := false }
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3000299
-#guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
-#guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
-#guard R4.corpTax citR minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1 == 300000
+-- guards changed 2 Dec to art. 23: 2.5 % of the turnover when the 30 % tax is lower
+#guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 25000000
+#guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 500000
+#guard R4.corpTax citR minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1 == 10000000
 def whtD : List R4.DatedWhtRule :=
   [{ rule := { kind := .royalty, rateBp := 500, statute := "Proc. 979/2016 art. 51 (2) (a): 5 % (to 6 August 2025)" }, validFrom := "", validTo := "2025-08-07" },
    { rule := { kind := .royalty, rateBp := 1000, statute := "Proc. 1395/2025 art. 52 (2) (Schedule D tax collected from 7 August 2025, art. 4 (2)) (a): 10 %" }, validFrom := "2025-08-07", validTo := "" },
@@ -45,6 +52,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["the alternative minimum tax of Proclamation 1395/2025 (EFY 2018, from 8 July 2025) is not modelled; Proclamation 1157/2019 (amendment) not read (flagged); the Ethiopian fiscal year runs 8 July-7 July", "only management/technical fees are taxed among service payments (other services by non-residents without a PE are outside art. 51)", "(year in force): split at 7 August 2025 (Proclamation 1395/2025 art. 4 (2): 'The tax to be collected on schedule D income and the withholding tax collected on transactions ... shall become effective as of August 7, 2025'): a payment dated to 6 August bears the Proclamation 979/2016 rates, from 7 August the 1395/2025 rates; an undated royalty or dividend is not computed (incomplete), undated interest and fees bear the unchanged 10 % / 15 %"] ++ R4.datedWhtNotes "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD "Proclamation No. 1395/2025 art. 4 (2): royalty 5 -> 10 %, dividend 10 -> 15 % from 7 August 2025" g
+  ["minimum alternative tax (Proclamation 1395/2025 new art. 23): 2.5 % of company.turnover when higher than the 30 % tax; the bank, insurer and price-regulated bases, the liquidation and restructuring exemptions and the five-year credit are not told apart; Proclamation 1157/2019 (amendment) not read (flagged); the Ethiopian fiscal year runs 8 July-7 July", "only management/technical fees are taxed among service payments (other services by non-residents without a PE are outside art. 51)", "(year in force): split at 7 August 2025 (Proclamation 1395/2025 art. 4 (2): 'The tax to be collected on schedule D income and the withholding tax collected on transactions ... shall become effective as of August 7, 2025'): a payment dated to 6 August bears the Proclamation 979/2016 rates, from 7 August the 1395/2025 rates; an undated royalty or dividend is not computed (incomplete), undated interest and fees bear the unchanged 10 % / 15 %"] ++ R4.datedWhtNotes "Income tax on non-residents' Ethiopian-source payments (Schedule D)" whtD "Proclamation No. 1395/2025 art. 4 (2): royalty 5 -> 10 %, dividend 10 -> 15 % from 7 August 2025" g
 
 end EtGlobal
