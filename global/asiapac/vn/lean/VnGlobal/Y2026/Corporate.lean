@@ -15,6 +15,14 @@ def rateOf26 (co : Company) : Int :=
 
 def cit26 (co : Company) : CorpRegime := { VnGlobal.Corporate.cit co with sched := Schedule.flat (rateOf26 co) }
 
+/-- The art. 10 rate from the preceding period's revenue (`VnGlobal.Corporate.rateRevenue`); the 30 % reduction of
+Nghị quyết 43/2026/QH16 art. 2 (2) from the year's own revenue («mức doanh thu hằng năm của năm 2026, năm 2027 không
+quá 10 tỷ đồng»). -/
+def cit26G (g : CanonGlobal) : CorpRegime :=
+  let base := VnGlobal.Corporate.rateOf { g.company with turnover := VnGlobal.Corporate.rateRevenue g }
+  { VnGlobal.Corporate.cit g.company with
+    sched := Schedule.flat (if g.company.turnover ≤ 10000000000 then 7 * base / 10 else base) }
+
 def citStatute26 : String :=
   VnGlobal.Corporate.citStatute ++ "; Nghị quyết 43/2026/QH16, Nghị định 398/2026: CIT payable for the tax periods 2026-2027 reduced by 30 % where annual revenue is up to VND 10 bn"
 
@@ -33,7 +41,7 @@ def whtCharges26 (co : Company) : List Charge :=
 
 def corporateFamilies26 : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
-     run := fun _ g _ => if g.entity != .company then [] else [(cit26 g.company).citCharge g.company citStatute26] ++ whtCharges26 g.company }]
+     run := fun _ g _ => if g.entity != .company then [] else [(cit26G g).citCharge g.company citStatute26] ++ whtCharges26 g.company }]
 
 def whtUnread (g : CanonGlobal) : List String :=
   if g.entity == .company && (VnGlobal.Corporate.wht.charges g.company).any (fun ch => ch.statute.startsWith "PIT Law") then

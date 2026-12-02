@@ -35,4 +35,25 @@ def gi (w : Nat) : CanonGlobal :=
 #guard [0, 20000, 60000].map (fun w => (capF.run [] (gi w) []).map (·.due)) == [[3696], [7482], [12275]]
 #guard (capF26.run [] { id := "g", household := { id := "g" } } []).length == 0
 
+/-- LRTI art. 39.2 as replaced by the Ley Orgánica de Transparencia Social (Registro Oficial Tercer Suplemento 112,
+28 August 2025, disposición reformatoria cuarta b): «Los dividendos o utilidades que distribuyan las sociedades
+residentes ... estarán sujetos, en el ejercicio fiscal en que se produzca dicha distribución, al impuesto a la renta
+único del 12% sobre el importe del monto distribuido»; num. 7: «Cuando el perceptor sea una persona natural residente
+en el Ecuador, este tendrá derecho a una franja exenta de tres salarios unificados del trabajador en general, respecto
+de cada sociedad que distribuya el dividendo». The household's `dividends` and its dividend income items not marked
+foreign are read as distributions of one resident company; 3 x USD 482 (salario básico unificado 2026) = 1,446 exempt.
+Dividends from abroad (num. 8: global income, with credit) are not charged here. -/
+def dividendExempt26 : Int := 3 * 482
+
+def dividendFamily26 : Family :=
+  { name := "1100 Impuesto a la renta único sobre dividendos (LRTI art. 39.2)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let d := pos g.household.dividends +
+        ((g.incomes.filter fun i => i.kind == .dividend && !i.foreign).foldl (fun acc i => acc + pos i.amount) 0)
+      if d ≤ dividendExempt26 then [] else
+      [charge .pit "Impuesto a la renta único sobre dividendos (12 %)" d (fun b => pos (b - dividendExempt26))
+        (fun t => t * 12 / 100) (event := "dividends")
+        (statute := "LRTI art. 39.2 (R.O. 3S 112, 28.8.2025): 12 % on the amount distributed; num. 7: three salarios básicos unificados exempt per distributing company (3 x 482 in 2026)")] }
+
 end EcGlobal.Y2026.Capital

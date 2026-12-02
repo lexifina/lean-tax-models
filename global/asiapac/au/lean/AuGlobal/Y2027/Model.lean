@@ -35,6 +35,7 @@ def plan : YearPlan :=
   { year := 2027,
     pit := .line (fun args c => AuGlobal.Y2027.pitLine27 args c.raw) AuGlobal.Y2027.evidence,
     families := familyYear,
+    extra := [AuGlobal.Property.ratesF],
     absent := [{ oecd := .sscEmployer, why := "Superannuation Guarantee (Administration) Act 1992 latest version 2022-02-23 in australia-law: super guarantee (12 % from 2025-26) stays a non-tax payment to private funds; no social security contributions" }],
     notes := ["Australia 2027: kernel 2.10.0 dated model; family statuses in AuGlobal/Y2027/Model.lean"],
     keepUnsupported := false,

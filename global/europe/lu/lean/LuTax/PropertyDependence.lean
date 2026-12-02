@@ -32,7 +32,7 @@ def amountC (household : Canon) (rate capitalC : Int)
     match household.adults with
     | [adult] =>
       let covered := (household.bool? "luDependenceCovered").getD (adult.wages > 0 || adult.pension > 0 || adult.selfEmployment != 0) -- CSS art. 1(1) 4): own-account workers insured; art. 352, 378(3)
-      -- CSS art. 378(1), (4): the contribution is on the positive net categories (`dueC` takes each
+      -- 2026-11-30: CSS art. 378(1), (4): the contribution is on the positive net categories (`dueC` takes each
       -- category's positive part); a negative household interest (a loss in the capital category) cannot remove the
       -- contribution on net rents. 2026 key.
       if covered && (household.interest == 0 || (household.year == 2026 && household.interest < 0)) then
@@ -49,7 +49,7 @@ def amountC (household : Canon) (rate capitalC : Int)
         soleOwnerCapitalC.map fun owner => dueC rate owner 0
       else if equalOwner && !soleOwner && covered then
         equalSplitCapitalC.map fun each => 2 * dueC rate each 0
-      -- Corrected 2 Dec 2026 (X-b8fa0bc5): CSS art. 378(1), (3): the contribution is due on the net capital income
+      -- 2 Dec 2026: CSS art. 378(1), (3): the contribution is due on the net capital income
       -- as assessed for income tax by every person within art. 352, which takes in the co-insured spouse (CSS art. 7).
       -- A collectively assessed couple with one insured spouse and no ownership flag owes it on the couple's assessed
       -- capital income (`capitalC`, LIR arts. 107, 115 nos. 15, 15a): the owner changes only the 25 EUR expense allowance.

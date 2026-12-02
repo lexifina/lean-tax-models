@@ -128,7 +128,7 @@ def employeeRetirement (b : Bpjs) (w : Int) : Int :=
   match b.override with
   | some r => divR .down (r * pos w) BP
   | none => perPeriod 12 (fun m => divR .down (b.jhtRate * pos m) BP + divR .down (b.jpRate * min (pos m) b.jpCapMonthly) BP) w +
-      -- Corrected 2 Dec 2026 (X-7b06815f): PP 45/2015 Pasal 29 (2)-(4): the JP wage cap is adjusted every year from
+      -- 2 Dec 2026: PP 45/2015 Pasal 29 (2)-(4): the JP wage cap is adjusted every year from
       -- March; the ten later months take the later cap.
       (if b.jpCapLateMonthly > 0 then
         10 * (divR .down (b.jpRate * min (pos (w / 12)) b.jpCapLateMonthly) BP - divR .down (b.jpRate * min (pos (w / 12)) b.jpCapMonthly) BP)
@@ -230,7 +230,7 @@ def out (c : Canon) : Out :=
   let netoAdult := fun (i : Nat) (a : Adult) =>
     empNetoWithBenefit b a.wages (employerJkkRateForAdult c i) (coverBenefitForAdult c i) +
       pos (a.pension - pensiun a.pension) + a.selfEmployment -
-      -- Corrected 2 Dec 2026 (X-0cd003ec): PMK 168/2023 Pasal 10 (1) b: "iuran terkait program pensiun dan hari tua"
+      -- 2 Dec 2026: PMK 168/2023 Pasal 10 (1) b: "iuran terkait program pensiun dan hari tua"
       -- paid to an approved pension fund reduce the gross employment income; the household's pensionContributions are
       -- the first adult's (one contributor), at most the wages.
       (if i = 0 then min (pos c.pensionContributions) (pos a.wages) else 0)
@@ -239,7 +239,7 @@ def out (c : Canon) : Out :=
     | none => let ti := pos (netoAdult 0 a1 - ptkp c.married kids); (taxOn ti, ti) -- PMK 101/PMK.010/2016 Pasal 1(b): "tambahan untuk Wajib Pajak yang kawin"
     | some a2 =>
       if c.married && (pos (a2.pension - pensiun a2.pension) + a2.selfEmployment > 0) then
-        -- Corrected 2 Dec 2026 (X-78ce126e): UU PPh Pasal 8 (1): the wife's employment income is left out of the
+        -- 2 Dec 2026: UU PPh Pasal 8 (1): the wife's employment income is left out of the
         -- joint assessment only when her income is "semata-mata diterima atau diperoleh dari satu pemberi kerja";
         -- with any other income all of it is joined to the husband's, with the Rp 54,000,000 addition for a wife
         -- whose income is joined (PMK 101/PMK.010/2016 Pasal 1 c).
