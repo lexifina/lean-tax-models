@@ -46,6 +46,8 @@ structure Person where
   dividends : Int := 0
   gains : Int := 0
   rent : Int := 0
+  /-- 2 Dec 2026: net gains of disposal records, taxed by their own line; they count for the CASS base only -/
+  cassGains : Int := 0
   increase2022 : Increase2022 := {}
   deriving Repr, Inhabited
 
@@ -108,7 +110,9 @@ def investment (o : Opts) (p : Person) : Int × Int × Int × Int :=
   let rentNet := pos p.rent - pctOf rentForfeit (pos p.rent)
   let tR := pctIncomeYear o.year taxRate rentNet
   -- art. 170 alin. (4) lit. c), d): interest and dividends "diminuate cu impozitul reținut"
-  let inc := (pos p.interest - tI) + (pos p.dividends - tD) + pos p.gains + rentNet
+  -- 2 Dec 2026: art. 155 alin. (1) lit. d) with art. 170 alin. (4): the gain on a transfer of securities stated as a
+  -- disposal record is investment income for the contribution bands like the aggregate `capitalGains`.
+  let inc := (pos p.interest - tI) + (pos p.dividends - tD) + pos p.gains + pos p.cassGains + rentNet
   (tI + tD + tG, tR, inc, pctOf cassRate (invCassBase o.mw inc))
 
 /-- Independent activities in sistem real, net income `se`: (CAS, CASS, tax). `exemptTopUp`: art. 174 alin. (7). -/
@@ -223,6 +227,7 @@ private def householdPersons (c : Canon) : List Person :=
   (c.adults.zip (List.range n)).map fun (a, i) =>
     { age := a.age, wages := a.wages, se := a.selfEmployment, pension := a.pension,
       interest := share c.interest i, dividends := dividendsOf i, gains := share c.capitalGains i,
+      cassGains := (((c.raw.getObjValAs? (List Int) "roDisposalGainsByAdult").toOption.getD [])[i]?).getD 0,
       rent := share c.rentalIncome i, increase2022 := if c.year == 2022 then
         declaredIncrease2022 (rawAdults[i]?.getD .null) a.wages else {} }
 

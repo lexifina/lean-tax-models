@@ -522,8 +522,7 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .household => [(0, h)]
 
 /-- CSSL136-3 I(1°): ordinary service profit may be supplied as receipts less
-costs or as an explicitly identified net amount before own contributions.
-Official versions/quotes: jobs/ownfr/service_trigger_sources.md. -/
+costs or as an explicitly identified net amount before own contributions. -/
 def ruleInputPresent (r : Rule) (p : Json) : Bool :=
   has p r.key || r.otherKeys.any (has p)
 
@@ -982,7 +981,6 @@ def frRealServiceCrds (pass : Int) : Rule :=
 
 /-- Ordinary full-year active BIC trade/services, real regime, positive profit before own contributions.
 CSS D.633-2/3 and D.635-7; decree 2024-688 art.6: « à compter du 1er janvier 2025 ».
-Official DILA versions/hashes are in jobs/ownfrb/SOURCES.md.
 The explicit real-regime/BIC contract covers receipts/costs or declared net profit; part-year affiliation,
 family helpers, RSA/prime-activité exceptions and contribution relief are outside this path. -/
 def frRealServicePensions (pass minimumCents : Int) : List Rule := [

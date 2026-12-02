@@ -124,7 +124,10 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
-  if i == 0 && d == 0 && r == 0 then c else
+  -- 2 Dec 2026: net gain of each person's securities disposals (shares, bonds), for the contribution bands of art. 170.
+  let dg : List Int := (List.range c.adults.length).map fun p =>
+    pos (isum ((g.disposals.filter fun x => (x.kind.isShares || x.kind == .bonds) && x.person == p).map (·.gain)))
+  if i == 0 && d == 0 && r == 0 && dg.all (· == 0) then c else
   let raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
     (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))
   -- Cod fiscal art. 170(2)–(4)(d): retain each identified individual's paid domestic dividends.
@@ -135,6 +138,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let allocation := [paidTo 0, paidTo 1]
   let raw := if d > 0 && c.adults.length == 2 && (g.year == 2025 || g.year == 2026) &&
       allocation.sum > 0 && allocation.sum ≤ d then raw.setObjVal! "roPaidDividendsByAdult" (toJson allocation) else raw
+  let raw := if dg.all (· == 0) || !(g.year == 2025 || g.year == 2026) then raw else raw.setObjVal! "roDisposalGainsByAdult" (toJson dg)
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
            raw := raw }
 
