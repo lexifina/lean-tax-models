@@ -41,7 +41,44 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => BaGlobal.F1Excise2.notes26 g ++ [] ++ (BaGlobal.Y2026.Social.notes26 g) }
 
-def model : GlobalModel := BaGlobal.model.forYear plan
+/-- Porez na promet nekretnina, the cantonal tax on a transfer of immovable property (2 Dec 2026). Taxes on
+transfers and on property are cantonal in the Federation, entity law in Republika Srpska and district law in Brčko.
+Booked here: Kanton Sarajevo, the capital's canton, Zakon o porezu na promet nekretnina i porezu na naslijeđe i
+poklone (Službene novine Kantona Sarajevo 28/18; Ministry of Finance of the Canton, mf.ks.gov.ba, read 2 Dec 2026):
+član 7 a) the taxpayer is «kupac, odnosno lice na koje se vrši prenos vlasništva na nekretninama»; član 8 (1)
+«Osnovica poreza na promet nekretnina je prometna vrijednost nekretnina»; član 11 (1) «Porez na promet nekretnina
+plaća se po stopi od 5%». Amendments after 2018 were not searched beyond the Ministry's list. A purchase that names
+no region is taken in Kanton Sarajevo; one whose `region` names another canton, Republika Srpska or Brčko is not
+computed and is listed. Not applied: član 15 d) (first dwelling of a citizen up to 38 years resident in the Canton,
+for 30 m² plus 15 m² for each further household member) and član 16 b) (a new building sold to its first buyer with
+value added tax). The yearly Porez na imovinu of the Canton (Službene novine KS 07/09 član 3) falls on holiday
+homes and let property, not on a dwelling the owner lives in: no yearly charge on a `home` asset. -/
+def baSarajevo (r : String) : Bool :=
+  ["", "Sarajevo", "Kanton Sarajevo", "KS", "Sarajevo Canton", "FBiH-KS"].contains r
+
+def prometNekretnina26 : Family :=
+  { name := "4400 Porez na promet nekretnina (Kanton Sarajevo)", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate || !baSarajevo p.region then none else
+        let v := if p.assessed < 0 then p.price else p.assessed
+        let due := divR .down (5 * v) 100
+        if due ≤ 0 then none else
+        some (flatCharge .transactions "Porez na promet nekretnina (5 %)" due (event := s!"purchase {i + 1}") (level := .state) (base := v)
+          (statute := "Zakon o porezu na promet nekretnina i porezu na naslijeđe i poklone (Sl. novine Kantona Sarajevo 28/18) čl. 7 a), 8 (1), 11 (1): 5 % of the market value, on the buyer")) }
+
+def prometNotes26 (g : CanonGlobal) : List String :=
+  (if g.purchases.any (fun p => p.kind.isRealEstate && !baSarajevo p.region) then
+    ["4400 Porez na promet nekretnina: a purchase outside Kanton Sarajevo is not computed (the law of its canton, entity or district is not held)"] else []) ++
+  (if g.purchases.any (fun p => p.kind.isRealEstate && baSarajevo p.region) then
+    ["4400 Porez na promet nekretnina (Kanton Sarajevo): the first-dwelling exemption of čl. 15 d) and the new-building exemption of čl. 16 b) are not applied"] else [])
+
+#guard ((prometNekretnina26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 250000 }] } []).map (·.due)) == [12500]
+
+def model : GlobalModel :=
+  { BaGlobal.model.forYear plan with
+    families := (BaGlobal.model.forYear plan).families ++ [prometNekretnina26],
+    unsupported := fun args g => (BaGlobal.model.forYear plan).unsupported args g ++ prometNotes26 g }
 
 #guard (BaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

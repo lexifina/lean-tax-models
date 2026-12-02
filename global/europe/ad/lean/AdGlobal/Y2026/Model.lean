@@ -47,7 +47,58 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => AdGlobal.Y2026.Consumption.unsupported g }
 
-def model : GlobalModel := AdGlobal.model.forYear plan
+/-- Impost sobre la propietat immobiliària, the communal yearly tax on built property (2 Dec 2026). Comú d'Andorra
+la Vella, Ordinació tributària comunal per a l'any 2026 (andorralavella.ad, read 2 Dec 2026), article 49: the tax
+«grava la propietat d'un bé immoble situat al territori de la parròquia»; base «la superfície total construïda
+ponderada per un índex de localització» (index 2 in six named streets, 1 in «la resta de carrers de la parròquia»);
+rates «a) De 0 a 250 m²: 0,629 euros/m². b) De 251 m² a 500 m²: 1,011 euros/m². c) De 501 m² a 1.500 m²: 1,269
+euros/m². d) Més de 1.501 m²: 1,514 euros/m²»; where «la unitat immobiliària coincideixi amb la residència habitual i
+permanent de l'obligat tributari i sigui l'única propietat»: «a) De 0 a 100 m²: 0,381 euros/m². b) De 101 m² a
+250 m²: 0,505 euros/m²», then the same; «La quota tributària no pot ser inferior a 3,40 euros per unitat
+immobiliària». The quota is the rate of the band of the built area times the square metres times the index. A `home`
+asset is the habitual residence; it is the only property when the household holds no other real estate asset. The
+area is the asset's `areaM2` (without it nothing is booked and the line is listed); `adLocationIndex` 2 states a
+street of index 2. The capital parish's ordinance is used when the asset names no parish; an asset whose `region`
+names another parish is not computed (its ordinance is not held). The 40 % weighting of terraces, parking spaces
+and storerooms is not applied. -/
+def adAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def adCapital (a : Asset) : Bool := ["", "Andorra la Vella", "andorra-la-vella", "andorra la vella"].contains a.region
+
+/-- Rate in thousandths of a euro per square metre. -/
+def adPropertyRate (area : Int) (mainSole : Bool) : Int :=
+  if area > 1500 then 1514 else if area > 500 then 1269 else if area > 250 then 1011
+  else if !mainSole then 629 else if area > 100 then 505 else 381
+
+def propietatImmobiliaria26 : Family :=
+  { name := "4100 Impost sobre la propietat immobiliària (Andorra la Vella)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      let nReal := (g.assets.filter (·.kind.isRealEstate)).length
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) || !adCapital a then none else
+        let j := adAssetJson g i
+        let area := intField j "areaM2"
+        if area ≤ 0 then none else
+        let idx : Int := if intField j "adLocationIndex" == 2 then 2 else 1
+        let mainSole := g.entity != .company && a.kind == .home && nReal == 1
+        let due := max 4 (divR .halfUp (adPropertyRate area mainSole * area * idx) 1000)
+        some (flatCharge .propertyRecurrent (if mainSole then "Impost sobre la propietat immobiliària (residència habitual, única propietat)" else "Impost sobre la propietat immobiliària") due
+          (event := s!"asset {i + 1}") (level := .local) (base := area)
+          (statute := "Comú d'Andorra la Vella, Ordinació tributària comunal 2026 art. 49: euros per built square metre by band (0,629 / 1,011 / 1,269 / 1,514; habitual residence and only property 0,381 to 100 m², 0,505 to 250 m²) times the location index")) }
+
+def propietatNotes26 (g : CanonGlobal) : List String :=
+  let js := (arrField g.raw "assets").toList
+  (if (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && adCapital a && intField (js.getD i Lean.Json.null) "areaM2" ≤ 0) then
+    ["4100 Impost sobre la propietat immobiliària: an asset without areaM2 (built area) is not computed"] else []) ++
+  (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && !adCapital a) then
+    ["4100 Impost sobre la propietat immobiliària: a property outside the parish of Andorra la Vella is not computed (the ordinance of its parish is not held)"] else [])
+
+#guard ((propietatImmobiliaria26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"areaM2\":100}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 300000 }] } []).map (·.due)) == [38]
+
+def model : GlobalModel :=
+  { AdGlobal.model.forYear plan with
+    families := (AdGlobal.model.forYear plan).families ++ [propietatImmobiliaria26],
+    unsupported := fun args g => (AdGlobal.model.forYear plan).unsupported args g ++ propietatNotes26 g }
 
 #guard (AdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

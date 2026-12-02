@@ -3,7 +3,7 @@
 "currency": "EUR",
 "exe": "global/europe/ad/lean/.lake/build/bin/adglobal",
 "fx": 0.885,
-"mtime": 1795916259,
+"mtime": 1796249306,
 "years": [
 2025,
 2026
@@ -114,7 +114,7 @@
 "currency": "BAM",
 "exe": "global/europe/ba/lean/.lake/build/bin/baglobal",
 "fx": 1.73,
-"mtime": 1796230977,
+"mtime": 1796249304,
 "years": [
 2025,
 2026
@@ -655,7 +655,7 @@
 "currency": "GBP",
 "exe": "global/europe/gg/lean/.lake/build/bin/ggglobal",
 "fx": 0.76,
-"mtime": 1795742777,
+"mtime": 1796249304,
 "years": [
 2025,
 2026
