@@ -63,7 +63,25 @@ def plan : YearPlan :=
     unsupported := fun args g =>
       KwGlobal.socialUnsupported g ++ KwGlobal.corporateUnsupported g ++ droppedNotes args g }
 
-def model : GlobalModel := KwGlobal.model.forYear plan
+/-- Real estate registration fee on a sale (2 Dec 2026). Ministry of Justice, Real Estate Registration and
+Authentication Department, procedure «Selling by transferring the property between individuals» (moj.gov.kw,
+DeptProcedure ItemID 863, read 2 Dec 2026): «Sales fee 0.5%». The page names no payer and no article; the fee is
+booked on the buyer, in whose name the property is registered. -/
+def registrationFee26 : Family :=
+  { name := "4400 Real estate registration fee", covers := [.transactions],
+    run := fun _ g _ =>
+      g.purchases.zipIdx.filterMap fun (p, i) =>
+        if !p.kind.isRealEstate then none else
+        let fee := divR .down (5 * p.price) 1000
+        if fee ≤ 0 then none else
+        some (flatCharge .transactions "Real estate registration fee (0.5 %)" fee (event := s!"purchase {i + 1}") (base := p.price)
+          (statute := "Ministry of Justice, Real Estate Registration Department, sale between individuals: sales fee 0.5 % of the price")) }
+
+#guard ((registrationFee26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 200000 }] } []).map (·.due)) == [1000]
+
+def model : GlobalModel :=
+  { KwGlobal.model.forYear plan with
+    families := (KwGlobal.model.forYear plan).families ++ [registrationFee26] }
 
 #guard (KwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
