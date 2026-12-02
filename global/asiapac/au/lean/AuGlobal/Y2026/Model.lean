@@ -50,11 +50,40 @@ def familyYear (n : String) : FamilyYear :=
   | _ => .unknown
 
 set_option linter.unusedVariables false in
+/-! ## Major bank levy (fable1, 2 Dec 2026; BL-AU-03)
+Major Bank Levy Act 2017 (No. 63, 2017, Authorised Version C2017A00063, legislation.gov.au). s. 4 (1): the levy is
+imposed on an ADI for a quarter if its total liabilities amount for the quarter exceeds the levy threshold; s. 4 (3):
+the threshold for the quarter starting on 1 July 2017 is $100 billion, indexed quarterly; s. 5 (1): the levy for the
+quarter is 0.015 % of the applicable liabilities amount; s. 5 (2): that amount is the total liabilities less
+Additional Tier 1 capital, deposits protected by the financial claims scheme, the lesser of derivative assets and
+derivative liabilities, the exchange settlement account balance and the other amounts of s. 5 (2) (b). So the
+threshold is a gate: once above it the levy is on the applicable liabilities, not on the excess. Inputs (company):
+`bankTotalLiabilities` (per quarter, as reported), `bankAdditionalTier1`, `bankProtectedDeposits`,
+`bankOtherExcludedLiabilities` (the remaining s. 5 (2) (b) items), `majorBankLevyThreshold` (the indexed threshold of
+the quarter; when absent the $100 billion of s. 4 (3) is used, which is below the indexed figure). The year is four
+equal quarters. No `bankTotalLiabilities`: no levy. -/
+def majorBankLevy : Family :=
+  { name := "5000 major bank levy (Major Bank Levy Act 2017)", covers := [],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+      let hasK (k : String) : Bool := match co.getObjVal? k with | .ok _ => true | _ => false
+      if !hasK "bankTotalLiabilities" then [] else
+      let total := intField co "bankTotalLiabilities"
+      let thr := if hasK "majorBankLevyThreshold" then intField co "majorBankLevyThreshold" else 100000000000
+      if total ≤ thr then [] else
+      let appl := max (total - max (intField co "bankAdditionalTier1") 0 - max (intField co "bankProtectedDeposits") 0
+        - max (intField co "bankOtherExcludedLiabilities") 0) 0
+      -- 0.015 % a quarter, four quarters
+      let due := 4 * (15 * appl / 100000)
+      [flatCharge .goodsOther "Major bank levy (0.015 % of applicable liabilities a quarter)" due (base := appl)
+        (statute := s!"Major Bank Levy Act 2017 ss. 4 (1), (3), 5 (1), (2): total liabilities {total} above the threshold {thr}; four quarters")] }
+
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => AuGlobal.Y2026.pitLine26 args c.raw) AuGlobal.Y2026.evidence,
     families := familyYear,
-    extra := [AuGlobal.Y2026.States.family],
+    extra := [AuGlobal.Y2026.States.family, majorBankLevy],
     absent := [{ oecd := .sscEmployer, why := "Superannuation Guarantee (Administration) Act 1992 latest version 2022-02-23 in australia-law: super guarantee (12 % from 2025-26) stays a non-tax payment to private funds; no social security contributions" }, { oecd := .estate, why := "PwC Worldwide Tax Summaries Australia, individual other taxes, last reviewed 12.10.2026: 'Australia does not have inheritance, estate or gift taxes.' (B)" }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries Australia, individual other taxes, last reviewed 12.10.2026: 'Australia does not have a net wealth tax.' (B)" }],
     notes := ["Australia 2026: kernel 2.10.0 dated model; family statuses in AuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
