@@ -52,16 +52,27 @@ def bankDepositInterestNotes (c : Canon) : List String :=
   else
     ["interest: bank-deposit source not stated; Law 7/2010 art. 61 bank-deposit charge not computed; other interest classification unread"]
 
+/-- Law 7/2010 arts. 35 (ج), 53, 54 (Tax Authority official 2016 compilation, https://tax.gov.ly/assets/m2016.pdf,
+PDF pp. 20 and 25): "تفرض الضريبة على دخول المهن الحرة التي يمارسها الممول بصفة مستقلة والتي يكون العنصر الأساسي
+فيها العمل"; "يكون سعر الضريبة سنوياً (15%)". Art. 36: the personal exemption is enjoyed once in the tax year and
+"إذا تعددت مصادر الدخل يستنزل مبلغ الإعفاء من وعاء الضريبة الأقل سعراً": it is set first against the work income
+(5 % / 10 %), and only what the work income leaves unused against the professional income. `selfEmployment` is read
+as the net income of an independent profession; trade and craft income (art. 35 أ) is not told apart. -/
+def exemptionLeft (w ex : Int) : Int := pos (ex - pos (w - ssEmployee w))
+def professionTax (se exLeft : Int) : Int := pos (pos se - exLeft) * 15 / 100
+
 def out25 (c : Canon) : Out :=
   let kids := c.childrenUnder 18
   let a1 := c.adult1
   let t1 := workTax a1.wages (exemption25 c kids)
   let t2 := match c.adult2? with | some a => workTax a.wages (exemption c.married 0) | none => 0
+  let p1 := professionTax a1.selfEmployment (exemptionLeft a1.wages (exemption25 c kids))
+  let p2 := match c.adult2? with | some a => professionTax a.selfEmployment (exemptionLeft a.wages (exemption c.married 0)) | none => 0
   let intTax := bankDepositInterestTax c
   let ss := sumInts (c.adults.map fun a => ssEmployee a.wages + solidarity a.wages)
-  Out.make c "LY" "LYD" (t1 + t2 + intTax) (employeeSocial := ss)
-    (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "interestTax" intTax])
-    (unsupported := ["trade, craft and professional income (art. 35 أ-ج) not modelled; rents and dividends not modelled",
+  Out.make c "LY" "LYD" (t1 + t2 + p1 + p2 + intTax) (employeeSocial := ss)
+    (detail := [Out.d "workIncomeTax" (t1 + t2), Out.d "professionalIncomeTax" (p1 + p2), Out.d "interestTax" intTax])
+    (unsupported := ["selfEmployment is taxed as income of an independent profession (Law 7/2010 arts. 53-54, 15 %); trade and craft income (art. 35 أ) and partners (art. 35 ب) are not told apart; rents and dividends not modelled",
       "post-2016 amendments not verified (source: the Tax Authority's 2016 encyclopaedia)",
       "Law 44/1970 arts. 1–2 wage/pension charge not computed: primary text for reported 2025 cancellation, effective pay date and transition unread",
       "pension input: ordinary income tax not charged; Law 7/2010 art. 33(12) exempts basic and retirement pensions (Tax Authority official 2016 compilation, PDF p. 19); 2025 status carried forward from 2016, year-specific provision unread; other pension kinds not classified; the separate Law 44/1970 charge is uncomputed pending primary current-year status"] ++
@@ -75,4 +86,7 @@ def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension :
 #guard (country25.computeWith [] hJ).incomeTax == (LyTax.country.computeWith [] hJ).incomeTax
 #guard (country25.computeWith [] hJ).employeeSocial == (LyTax.country.computeWith [] hJ).employeeSocial
 #guard (country25.computeWith [] hJ).surtaxes == []
+-- arts. 36, 53-54: (28,800 - 1,800) at 15 % = 4,050; with wages the exemption is used on the wages first
+#guard professionTax 28800 (exemptionLeft 0 1800) = 4050 ∧ professionTax 72000 (exemptionLeft 0 1800) = 10530
+#guard professionTax 28800 (exemptionLeft 24000 1800) = 4320 ∧ exemptionLeft 1000 1800 = 837
 end LyGlobal

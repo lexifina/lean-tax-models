@@ -75,7 +75,13 @@ The same non-indexed deduction provision is used on the 2025 and 2026 keys. -/
 def employeeContributions (c : Canon) (i : Nat) : Int :=
   match (arrField c.raw "adults")[i]? with
   | none => 0
-  | some a => pos (intField a "insesoEmployeeContributions") +
+  | some a =>
+    /- Decreto 13/1985 arts. 1-2 (INSESO official compilation): « La Cuota de la
+    Seguridad Social correspondiente al Régimen General-Trabajadores por cuenta Ajena ... se fija en el 26% sobre los
+    Salarios »; « Aportación del Asegurado » 4,5: when the amount actually withheld is not supplied, the employee
+    share is 4,5 % of this adult's wages (no ceiling in the decree). -/
+    (if (a.getObjVal? "insesoEmployeeContributions").toOption.isSome then pos (intField a "insesoEmployeeContributions")
+     else pos ((c.adults.getD i {}).wages) * 45 / 1000) +
               pos (intField a "workerProtectionEmployeeContributions")
 
 /-- The registered adult tax-residence fact; absence is the resident profile.
@@ -318,16 +324,33 @@ def capitalIncomeNotes (c : Canon) : List String :=
     let reason := capitalRecordReason c j
     if reason.isEmpty then none else some s!"IRCM capital receipt {i + 1}: {reason}")
 
+/-- Ley 1/2024 arts. 81, 87 (1)-(2): « Los beneficios obtenidos por las personas físicas que realizan de forma habitual
+por cuenta propia, una actividad económica de carácter lucrativo, estarán sujetos a ... Impuesto sobre Beneficios de
+Negocios »; « no se tendrá en cuenta la fracción del beneficio imponible que sea inferior a mil (1.000) Francos CFA »;
+« El tipo de gravamen ... se fija en 25% ». Art. 91 (1) keeps in the REAM only those whose « volumen de ingresos brutos
+anuales sea igual o inferior a Treinta Millones (30.000.000) de FCFA »: a net profit above 30 000 000 cannot come from
+receipts within that line, so it is under the IBN; a smaller profit is under the IBN when `gqIbn` is true on the adult
+(option of art. 91 (2)), otherwise it stays uncomputed (REAM / Patente Tributario Único table not read). The 1,5 %
+minimum of art. 87 (3) / 75 (3) needs the receipts and is applied when `businessRevenue` is given on the adult. -/
+def ibn (c : Canon) (i : Nat) (a : Adult) : Int :=
+  let j := (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  let rev := pos (intField j "businessRevenue")
+  if a.selfEmployment ≤ 0 then 0
+  else if a.selfEmployment > 30000000 || rev > 30000000 || boolField j "gqIbn" then
+    max ((a.selfEmployment / 1000) * 1000 * 25 / 100) (rev * 15 / 1000)
+  else 0
+
 def out (c : Canon) : Out :=
+  let ibnTax := sumInts (c.adults.zipIdx.map fun (a, i) => ibn c i a)
   let iss := sumInts (c.adults.zipIdx.map fun (a, i) => employmentTax c i a)
   let social := sumInts (c.adults.zipIdx.map fun (_, i) => employeeContributions c i)
   let securityTax := securitiesGainTax c
   let rcm := capitalIncomeTax c + securityTax
   let gainTax := propertyGainTax c
   let rci := rentalTax c + gainTax
-  Out.make c "GQ" "XAF" (iss + rcm + rci)
+  Out.make c "GQ" "XAF" (iss + rcm + rci + ibnTax)
     (employeeSocial := social)
-    (detail := [Out.d "impuestoSueldosSalarios" iss, Out.d "ircm" rcm,
+    (detail := [Out.d "impuestoSueldosSalarios" iss, Out.d "impuestoBeneficiosNegocios" ibnTax, Out.d "ircm" rcm,
       Out.d "law2004Comparison" (sumInts (c.adults.map fun a => tax2004 (a.wages + a.pension))),
       Out.dStr "note" (if (c.dividends != 0 || c.interest != 0) &&
           c.adults.zipIdx.any (fun (_, i) => !(adultTaxResident c i)) then
@@ -349,10 +372,10 @@ def out (c : Canon) : Out :=
       (if !(propertySales c).isEmpty then [Out.d "irciPropertyGains" gainTax] else []) ++
       (if c.rentalIncome != 0 then [Out.d "irci" (rentalTax c),
         Out.dStr "rentalScope" "Ley 1/2024 arts. 110, 114-117: ordinary domestic net rent received before IRCI withholding, 5%; rent included in taxable business profits excluded by its declared exception fact; foreign-rent credit and DGRA not modelled"] else []))
-    (unsupported := capitalIncomeNotes c ++ ["INSESO and Fondo de protección al trabajador: actual employee-borne annual contributions supplied per adult are deducted and booked (Ley 1/2024 art. 129(2)-(3)); automatic contribution calculation, current-year minimum bases and FPT rates not modelled",
+    (unsupported := capitalIncomeNotes c ++ ["INSESO: employee share 4,5 % of wages (Decreto 13/1985 arts. 1-2) unless the amount withheld is supplied per adult; deducted and booked (Ley 1/2024 art. 129(2)-(3)); Fondo de protección al trabajador only when supplied; current-year minimum bases and FPT rates not modelled",
       "optional Declaración Global de Rentas Anuales (art. 29: 20 % professional expenses capped at the annual SMI; exemption up to the SMI): SMI not reached",
       "2025 budget law not reached (Ley 1/2024 as enacted)"] ++
-      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: Impuesto sobre Beneficios de Negocios (25 %, art. 87) or REAM (arts. 90-94): not modelled"] else []) ++
+      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: Impuesto sobre Beneficios de Negocios 25 % (arts. 81, 87) computed for a profit above 30 000 000 FCFA, receipts above it (businessRevenue) or gqIbn = true; below, the REAM liberatory quota (arts. 90-94, Patente Tributario Único table) is not computed; the 1,5 % minimum needs businessRevenue; INSESO cover of the self-employed (Ley de Seguridad Social art. 7 c): contribution base not read"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["ordinary pensions under Ley 1/2024 arts. 123/128(1); actual qualifying GQ public social-security pension amount supplied within the same pension excluded under art. 124(4)(a), capped to that payment; automatic award/age/provider eligibility, other pension exemptions and foreign credits not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then
         (if boolField c.raw "rentalIncomeIncludedInBusinessProfit" then

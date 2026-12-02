@@ -74,7 +74,14 @@ def out25 (c : Canon) : Out :=
     -- art. 214(8): the excess of wages + dividends over 220 000 is taxed at 25 % (deductions taken from the 13 % part)
     let agg := w + dv
     let excess := pos (agg - highFrom)
-    let tax := pct rate (pos (agg - excess - ded)) + pct highRate excess + pct ipRate (pos a.selfEmployment)
+    -- Corrected 2 Dec 2026 (X-12881e3d, X-f0ef3fac, X-1f374689, X-718bd76e): Tax Code (Special Part) art. 209 п. 2
+    -- with art. 199 п. 4: an individual entrepreneur with no main place of work takes the standard deductions from
+    -- the entrepreneurial income: art. 209 п. 1.1 (192 a month while the income is at most 3 496 a quarter, read as
+    -- 13 984 a year) and п. 1.2 (56 a month a child; 107 for a parent of two or more children and for a single parent).
+    let ipDed := if w > 0 || a.selfEmployment ≤ 0 then 0 else
+      12 * ((if a.selfEmployment ≤ 4 * 3496 then stdMonth else 0) +
+        (if kids ≥ 2 || (!c.married && n = 1) then childMonth2 else childMonth) * kids)
+    let tax := pct rate (pos (agg - excess - ded)) + pct highRate excess + pct ipRate (pos (pos a.selfEmployment - ipDed))
     (tax, ded)
   let earnTax := sumInts (rows.map (·.1))
   let cgTax := pct rate (pos c.capitalGains)
@@ -112,7 +119,12 @@ def out26 (c : Canon) : Out :=
     let ex25 := pos (min w band30From26 - band25From26)
     let ex30 := pos (w - band30From26)
     let exd := pos (dv - band25From26)
-    let tax := pct rate (pos (w + dv - ex25 - ex30 - exd - ded)) + pct highRate (ex25 + exd) + pct rate30 ex30 + pct ipRate (pos a.selfEmployment)
+    -- Corrected 2 Dec 2026: art. 209 п. 2 with art. 199 п. 4: the child deductions of п. 1.2 (2026 amounts: 63, 120 for
+    -- two or more children or a single parent) against the entrepreneurial income of a person with no main place of
+    -- work; the 2026 quarterly income limit for the п. 1.1 deduction of an entrepreneur was not read: not applied.
+    let ipDed := if w > 0 || a.selfEmployment ≤ 0 then 0 else
+      12 * ((if kids ≥ 2 || (!c.married && n = 1) then childMonth2b26 else childMonth26) * kids)
+    let tax := pct rate (pos (w + dv - ex25 - ex30 - exd - ded)) + pct highRate (ex25 + exd) + pct rate30 ex30 + pct ipRate (pos (pos a.selfEmployment - ipDed))
     (tax, ded)
   let earnTax := sumInts (rows.map (·.1))
   let cgTax := pct rate (pos c.capitalGains)

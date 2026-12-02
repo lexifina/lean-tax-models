@@ -152,13 +152,44 @@ def acquisitionCharges (g : CanonGlobal) (other : Bool) : List Charge :=
         (event := s!"purchase {i + 1}") (level := .state)
         (statute := if other then "地方税法 art. 73-15 (1)" else "地方税法 art. 73-15; 附則 11-2")
 
+/-- fable1, 2 Dec 2026 (BL-JP-07), e-Gov texts as of 2026-07-01. 登録免許税: the 課税標準 is the price registered in the
+固定資産課税台帳 (登録免許税法 第十条第一項, 附則第七条 "固定資産課税台帳に登録された当該不動産の価格を基礎として"), read from the
+purchase's `assessed` value when it is given (else the price), cut to 1,000 yen (国税通則法 第百十八条第一項) and never
+under 1,000 yen (第十五条); the tax is cut to 100 yen (国税通則法 第百十九条第一項), at least 1,000 yen (第十九条).
+Rates: land by sale 千分の十五 (租税特別措置法 第七十二条第一項第一号, registrations to 2029-03-31); a building by sale
+2 % (別表第一 第一号 (二) ハ); the 保存登記 of a newly built building 0.4 % (同 (一)). A 住宅用家屋 of 50 m² or more that
+the individual lives in (租特令 第四十一条): 保存 千分の一・五 (租特 第七十二条の二), 移転 by sale 千分の三 when built on or
+after 1982-01-01 (租特 第七十三条, 租特令 第四十二条第一項第二号; both to 2027-03-31; the seismic-certificate branch needs a
+fact the record does not carry). Facts read from purchases[]: `jpGetCause` (新築 / 新築以外), `jpHouseUsage`, `areaM2`,
+`jpBuiltDate`; without them the ordinary 2 %. -/
+def regCharges (g : CanonGlobal) : List Charge :=
+  let raw := arrField g.raw "purchases"
+  (g.purchases.zipIdx.filter fun (p, _) => duty2.kinds.contains p.kind || duty3.kinds.contains p.kind).map fun (p, i) =>
+    let j := raw[i]?.getD Lean.Json.null
+    let v := if p.assessed > 0 then p.assessed else p.price
+    let base := if v ≤ 0 then 0 else max 1000 (v / 1000 * 1000)
+    let own := p.kind == .home && strField g.raw "entity" == "household" &&
+      strField j "jpHouseUsage" == "住宅（自己居住用）" && intField j "areaM2" (-1) ≥ 50
+    let cause := strField j "jpGetCause"
+    let r : Int × String × String :=
+      if p.kind == .land then (1500, "登録免許税 (land 1.5 %)", "租税特別措置法 第七十二条第一項第一号")
+      else if cause == "新築" then
+        (if own then (150, "登録免許税 (住宅用家屋 保存登記 0.15 %)", "租税特別措置法 第七十二条の二; 同施行令 第四十一条")
+         else (400, "登録免許税 (buildings 保存登記 0.4 %)", "登録免許税法 別表第一 第一号 (一)"))
+      else if own && cause == "新築以外" && acquisitionBuiltDate j > 0 then
+        (300, "登録免許税 (住宅用家屋 移転登記 0.3 %)", "租税特別措置法 第七十三条; 同施行令 第四十二条")
+      else (2000, "登録免許税 (buildings 2 %)", "登録免許税法 別表第一 第一号 (二) ハ")
+    let tax := if base ≤ 0 then 0 else max 1000 (base * r.1 / 100000 / 100 * 100)
+    charge .transactions r.2.1 p.price (fun _ => base) (fun _ => tax)
+      (event := s!"purchase {i + 1}") (level := .central)
+      (statute := r.2.2 ++ "; 課税標準 登録免許税法 第十条第一項, 附則第七条 (固定資産課税台帳の価格)")
+
 def fam1 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
-    run := fun _ g _ => 
+    run := fun _ g _ =>
       acquisitionCharges g false
       ++ acquisitionCharges g true
-      ++ duty2.charges g.purchases "登録免許税法 別表第一 一 (二) ハ; 租特 art. 72" (level := .central)
-      ++ duty3.charges g.purchases "登録免許税法 別表第一 一 (二) ハ" (level := .central) }
+      ++ regCharges g }
 
 /-- 印紙税法 別表第一 第一号 (契約金額 1万円未満 非課税; 10万円以下 200円) and 租特 art. 91 (1) (reduced rates for
 不動産譲渡契約書 made 2014-04-01 .. 2027-03-31), one copy, by the contract amount (the price). -/
@@ -189,7 +220,7 @@ def notes : List String := ["JP 4100 convention: 固定資産税 1.4 % (地方�
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   acquisitionUnsupported g ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .land) then ["residential land base reductions (地方税法 349-3-2: 1/6, 1/3) and new-house reductions not modelled"] else [])
-  ++ (if !g.purchases.isEmpty then ["the duty base is the fixed-asset assessed value (taken as the higher of price and `assessed`); 住宅用家屋 0.3 % (租特 73); 印紙税: one copy of the contract (the buyer's)"] else [])
+  ++ (if !g.purchases.isEmpty then ["登録免許税: the base is the fixed-asset assessed value (`assessed`; the price when it is not given); 住宅用家屋 0.15 % / 0.3 % (租特 72の2, 73) need jpGetCause, jpHouseUsage, areaM2 and jpBuiltDate; 印紙税: one copy of the contract (the buyer's)"] else [])
   ++ (if g.assets.any (fun a => (a.kind == .home || a.kind == .land) && a.statutoryValue < 300000) then ["地方税法 art. 351 免税点 (land < 300,000, houses < 200,000 yen per owner and municipality) not applied: the canonical home does not split land and house"] else [])
 
 #guard prop0.amount { kind := .home, value := 10000000 } == 140000

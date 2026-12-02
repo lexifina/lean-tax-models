@@ -40,7 +40,38 @@ def social26 : Family :=
       ++ bandOn "דמי ביטוח לאומי – מעסיק (מעל מדרגת הגבייה המופחתת)"
         "NI Law לוח י׳ (temporary 2025-2026): 14.60 − 7.00 = 7.60 % above 7,703 a month, to 5 × 10,382 a month from 2026-01-01 (לוח י״א; NII table)" 760 ilBand26 ilCeil26 g }
 
-def socialFamilies26 : List Family := [social26]
+/-- BL-IL-02: national and health insurance of a self-employed person, 2026 (National Insurance Institute, "Method
+of calculation of national insurance contributions for self-employed persons", as of 1 January 2026, NI Law
+s. 345 (b) (1)): rates 4.47 % (national) and 3.23 % (health) on the income up to 60 % of the average wage (7,703 a
+month), 12.83 % and 5.17 % above it, to the ceiling (5 x 10,382 a month). The income is the assessed income less
+52 % of the national insurance contributions (the Institute's example: 36,000 a quarter gives the basis 34,690), so
+the basis B solves B = income - 0.52 x NI(B). Wages fill the reduced band and the ceiling first. The minimum income
+for contributions and the provident-fund deduction are not applied. Returns (basis, national, health). -/
+def selfNi26Amounts (wage se : Int) : Int × Int × Int :=
+  let s := pos se
+  let r1 := pos (ilBand26 - pos wage)
+  let room := pos (ilCeil26 - pos wage)
+  let b1 := divR .down (s * 1000000) 1023244
+  let b := if b1 ≤ r1 then b1 else divR .down (s * 1000000 + 43472 * r1) 1066716
+  let bc := min b room
+  let low := min bc r1
+  let high := bc - low
+  (bc, divR .halfUp (low * 447) BP + divR .halfUp (high * 1283) BP, divR .halfUp (low * 323) BP + divR .halfUp (high * 517) BP)
+/- The Institute's example: 12,000 a month = 144,000 a year: 4 x 3,864 = 15,456. -/
+#guard (selfNi26Amounts 0 144000).2.1 + (selfNi26Amounts 0 144000).2.2 == 15456
+#guard selfNi26Amounts 0 0 == (0, 0, 0)
+
+def selfNi26 : Family :=
+  { name := "2300 national and health insurance (self-employed)", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filterMap fun (a, i) =>
+        let (b, ni, he) := selfNi26Amounts a.wages a.selfEmployment
+        if ni + he ≤ 0 then none else
+          some (flatCharge .sscSelf "דמי ביטוח לאומי ודמי ביטוח בריאות – עצמאי" (ni + he) (event := s!"adult {i + 1}") (level := .social) (base := b)
+            (statute := "NI Law s. 345 (b) (1), לוח י׳; National Health Insurance Law s. 14: self-employed 4.47 % + 3.23 % up to 7,703 a month, 12.83 % + 5.17 % above, to 5 x 10,382 a month; income less 52 % of the national insurance contributions (NII, 1.1.2026)")) }
+
+def socialFamilies26 : List Family := [social26, selfNi26]
 
 /- Employer, wages 120,000: 4.51 % x 92,436 = 4,168 and 7.60 % x 27,564 = 2,094 in 2026; 2025: 4,070 + 2,259. -/
 #guard ilBand26 == 92436 && ilCeil26 == 622920

@@ -265,7 +265,7 @@
 "currency": "BYN",
 "exe": "global/europe/by/lean/.lake/build/bin/byglobal",
 "fx": 3.2,
-"mtime": 1795916297,
+"mtime": 1796224046,
 "years": [
 2025,
 2026
@@ -909,7 +909,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1796221783,
+"mtime": 1796224226,
 "years": [
 2025,
 2026
@@ -919,7 +919,7 @@
 "currency": "KES",
 "exe": "global/R4/ke/lean/.lake/build/bin/keglobal",
 "fx": 129.0,
-"mtime": 1796223177,
+"mtime": 1796224141,
 "years": [
 2025,
 2026
@@ -1122,7 +1122,7 @@
 "currency": "LYD",
 "exe": "global/R5/ly/lean/.lake/build/bin/lyglobal",
 "fx": 5.4,
-"mtime": 1795745808,
+"mtime": 1796223973,
 "years": [
 2025,
 2026
@@ -1883,7 +1883,7 @@
 "currency": "UAH",
 "exe": "global/europe/ua/lean/.lake/build/bin/uaglobal",
 "fx": 41.5,
-"mtime": 1796003573,
+"mtime": 1796224188,
 "years": [
 2025,
 2026
