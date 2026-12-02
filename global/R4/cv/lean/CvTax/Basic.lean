@@ -50,7 +50,7 @@ def out (c : Canon) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let w5 := (c.bool? "w5Contrib").getD true
   let q (a : Adult) : Int := if w5 then inps a.wages else 0
-  -- CIRPS art. 6.º 2 (Lei 116/IX/2021, BO 2 Feb 2021): "Estão isentas as pensões referidas na alínea a) do
+  -- 2026-11-30: CIRPS art. 6.º 2 (Lei 116/IX/2021, BO 2 Feb 2021): "Estão isentas as pensões referidas na alínea a) do
   -- número 1 do artigo 4.º até ao montante anual de 960.000$00" (retirement, old-age, disability, survivors' pensions); only the
   -- excess enters category A. 2026 key.
   let incs := c.adults.map fun a => pos a.wages - q a + (if c.year == 2026 then pos (a.pension - 960000) else pos a.pension)

@@ -49,7 +49,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "PwC WWTS Dominican Republic (all pages last reviewed 25.8.2026, after Ley 30-26 of June 2026; its significant developments list CIT 30 % for large taxpayers 2026-28, WHT 27 %/15 %, PIT scale from 2027, foreign-source income, real estate gains 10 %; nothing on the taxes below)."
   | "4400 impuesto sobre transferencias inmobiliarias (Ley 288-04)" =>
     .replace [DoGlobal.Y2026.realProperty26]
-  | "4300 Impuesto sobre sucesiones y donaciones (F2)" => .same "unchanged in 2026: Ley 30-26 (June 2026) lists no change to the inheritance or gift tax (PwC 25.8.2026)"
+  | "4300 Impuesto sobre sucesiones y donaciones (F2)" => .replace [DoGlobal.F2Gifts14.family26] -- Ley 30-26 arts. 55-56: new exemptions from 18 June 2026
   | _ => .unknown
 
 /-- do pit (A): the art. 296 scale for fiscal 2026 is the 2025 one. -/

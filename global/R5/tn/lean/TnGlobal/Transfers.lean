@@ -58,10 +58,24 @@ def principalCharges (tax : InheritanceTax) (ts : List Transfer) (statute : Stri
           statute := c.statute ++ "; CDET art. 22 (minimum TND 40)" }
     else cs
 
+/-- Droit d'inscription foncière on the purchase of a registered property (2 Dec 2026). Loi n° 80-88 du 31 décembre
+1980 art. 26 (as amended by loi n° 81-100 art. 25; printed in the 2025 edition of the Code des droits
+d'enregistrement et de timbre, p. 135): «Le droit proportionnel perçu à l'occasion de toute inscription sur le livre
+foncier, relative à la constitution ou à la mutation de tout droit réel immobilier ... est fixé sauf dispositions
+légales contraires à un pour cent (1%) de la valeur du droit réel concerné avec un minimum de perception de (5)
+dinars». The purchase is taken as one of property entered in the land register; exemptions and fixed-rate cases are
+not inputs. -/
+def inscriptionFonciere : TransferDuty := { name := "droit d'inscription foncière", sched := Schedule.flat 100 }
+
+def inscriptionCharges (ps : List Purchase) : List Charge :=
+  (inscriptionFonciere.charges ps "Loi n° 80-88 du 31 décembre 1980 art. 26 (1 % de la valeur du droit réel inscrit au livre foncier, minimum 5 dinars)").map
+    fun c => if c.due > 0 && c.due < 5 then { c with due := 5 } else c
+
 def transfers : Family :=
   { name := "4400 droits de mutation d'immeubles, 4300 donations et successions", covers := [.transactions, .estate],
     run := fun _ g _ =>
       mutation.charges g.purchases "CDET art. 20, biens immeubles 1) (5 %)"
+      ++ inscriptionCharges g.purchases
       ++ principalCharges successions (g.transfers.filter (·.kind != .gift)) "CDET art. 20-16) (2,5 / 5 / 25 / 35 %), art. 51-I (5 000 dinars per direct-line or spouse heir)"
       ++ principalCharges donations (g.transfers.filter (·.kind == .gift)) "CDET art. 20-16) (5 / 25 / 35 %); art. 23-18 ter (direct line and spouses: fixed duty only)" }
 
