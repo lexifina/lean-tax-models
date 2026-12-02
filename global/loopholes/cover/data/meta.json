@@ -298,7 +298,7 @@
 "currency": "CDF",
 "exe": "global/R4/cd/lean/.lake/build/bin/cdglobal",
 "fx": 2850.0,
-"mtime": 1795916305,
+"mtime": 1796222422,
 "years": [
 2025,
 2026
@@ -705,7 +705,7 @@
 "currency": "EUR",
 "exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
 "fx": 0.885,
-"mtime": 1796161892,
+"mtime": 1796222585,
 "years": [
 2025,
 2026
@@ -1506,7 +1506,7 @@
 "currency": "PYG",
 "exe": "global/americas/py/lean/.lake/build/bin/pyglobal",
 "fx": 7700.0,
-"mtime": 1795914596,
+"mtime": 1796222396,
 "years": [
 2025,
 2026
