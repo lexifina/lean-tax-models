@@ -71,6 +71,15 @@ def irvmHousehold : Family :=
         (fun b => pos b / 1000 * 1000) (fun b => divR .down (500 * b) BP) (bearer := .withheld)
         (statute := "CGI art. 90F-90L (LF 2024 arts. 11-17): 5 % of distributed dividends, fraction below 1,000 FDJ dropped; art. 90G as restored by Loi 189/AN/25 art. 7, kept by Loi 203/AN/25 Title II")] }
 
+/-- fable1, 2 Dec 2026. CGI (Loi n° 42/AN/08/6ème L) art. 491: "Sont enregistrés au taux de 2 %, les donations entre
+vifs de biens meubles et immeubles et les droits de mutation par décès des mêmes biens." No allowance and no scale by
+relationship (art. 492 exempts only estates of 1,000 FD or less and certain military deaths: not modelled). -/
+def donSucc : Family :=
+  R4.estateBandFamily "Droits d'enregistrement on gifts inter vivos and transfers on death (2 %)" [] ([], 200) [] 0 false
+    "CGI art. 491: donations entre vifs de biens meubles et immeubles et droits de mutation par décès, 2 %"
+
+#guard ((donSucc.run [] { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 18000000, relation := .unrelated }, { kind := .inheritance, value := 1800000, relation := .child }] } []).map (·.due)) == [360000, 36000]
+
 def propertyNotes (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .land) then ["4100: recurrent property tax on land not modelled"] else []) ++
   (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && decide (a.annualValue < 0)) then ["4100: recurrent property tax requires annual value"] else []) ++

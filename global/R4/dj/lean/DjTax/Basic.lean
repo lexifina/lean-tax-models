@@ -52,6 +52,19 @@ def cnssWorker (w : Int) : Int :=
 /- Combined Régime Général below cap: 5,5 + 8,2 + 8 = 21,7 %; retraite 8 = 4 + 4. -/
 #guard 550 + 820 + 800 = 2170 ∧ 2 * cnssRetraiteBp = 800 ∧ cnssWorker 1200000 = 72000
 
+/-- fable1, 2 Dec 2026. Loi n° 109/AN/15/7ème L art. 1 (copy), amending
+Loi n° 24/AN/14/7ème L (assurance maladie universelle): "Les retraités et les bénéficiaires des pensions de survivants
+ayant une pension supérieure à 150 000 fdj par trimestre verseront à l'organisme gestionnaire, une contribution à l'AMU
+de 3% du montant de leur pension par voie de retenue sur les pensions ; Les retraités ayant une pension inférieure à
+150.000 Fdj par trimestre sont pris en charge gratuitement". The pension is read as paid evenly (a quarter is a fourth
+of the year). The retention is a mandatory retention of the CNSS, deductible from the taxable pension (CGI art. 6). -/
+def amuPensionBp : Int := 300
+def amuQuarterFloor : Int := 150000
+def amuPension (p : Int) : Int :=
+  let pp := pos p
+  if pp > 4 * amuQuarterFloor then divR .down (pp * amuPensionBp) 10000 else 0
+#guard amuPension 600000 = 0 ∧ amuPension 8915625 = 267468 ∧ amuPension 928125 = 27843
+
 /-- CGI arts. 14-15: monthly taxable remuneration truncated down to a multiple of 5,000 FDJ before applying `sched`. -/
 def itsMonth (thr : Bool) (m : Int) : Int :=
   if m ≤ 0 then 0
@@ -69,12 +82,12 @@ def out (c : Canon) : Out :=
   let tax := sumInts (c.adults.map fun a =>
     let aSoc := if useStat then cnssWorker a.wages else if w5 && c.adults.length == 1 then pos socIn else 0
     let netWage := pos (pos a.wages - aSoc)
-    let netTaxable := netWage + pos a.pension
+    let netTaxable := netWage + pos (pos a.pension - amuPension a.pension)
     perPeriod 12 (itsMonth thr) netTaxable)
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then ["capital income, rents and gains not modelled"] else [])
-  Out.make c "DJ" "DJF" tax (employeeSocial := soc)
+  Out.make c "DJ" "DJF" tax (employeeSocial := soc + sumInts (c.adults.map fun a => amuPension a.pension))
     (detail := [Out.d "its" tax, Out.d "threshold2021Reading" (if thr then 1 else 0),
       Out.dStr "note" "ITS monthly on wages net of mandatory CNSS employee contribution and on pensions, truncated down to 5,000 FDJ/month (CGI arts. 1, 3, 5(2), 6, 9, 14, 15; LF 2022 art. 7; Arrêté 2015-605 art. 1; Décret 2020-208 art. 4)"])
     (unsupported := unsup ++ ["remuneration and pensions paid evenly over 12 months (ITS is monthly, CGI art. 9)"])
