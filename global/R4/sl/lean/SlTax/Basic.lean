@@ -70,16 +70,19 @@ def out (c : Canon) : Out :=
   let incomeTax := divR .down (sumInts (amounts.map (·.1))) (centsPerLeone * BP)
   -- ITA 2000 s. 120(3)(a) and the rate table of the Finance Act 2024 (Rents 10 %): rental income tax of a resident at
   -- 10 % of the rent above the annual threshold of SLE 7,200 (Finance Act 2022 s. 11: "non taxable threshold of
-  -- Le600,000 monthly or Le7,200,000 per annum"; that Act is not held on this server, the words are as reported);
-  -- the Finance Act 2026 s. 11 repeals only paragraph (l)
-  let rentTax := divR .down (pos (c.rentalIncome - 7200) * 1000) BP
+  -- Le600,000 monthly or Le7,200,000 per annum": read 2 Dec 2026 in the Act itself, NRA tax-laws page,
+  --). From 1 January 2026 the rate is 15 %: Finance Act 2026
+  -- s. 13 (b) amends the First Schedule "Part IV by repealing the 10% rate corresponding to the 'rent' item under the
+  -- 'type of payment' column of that part and replacing it with 15%" (the Act came into operation on 1 January 2026).
+  let rentBp : Int := if c.year ≥ 2026 then 1500 else 1000
+  let rentTax := divR .down (pos (c.rentalIncome - 7200) * rentBp) BP
   -- ITA 2000 s. 57(1) as replaced by the Finance Act 2021 s. 13: "Capital gains tax shall be payable by a chargeable
   -- person at the rate of 25 percent of the capital gain" (the household's net `capitalGains`; s. 61 exemptions not read)
   let cgt := divR .down (pos c.capitalGains * 2500) BP
   let incomeTax := incomeTax + rentTax + cgt
   let chargeableIncome := divR .down (sumInts (amounts.map (·.2))) centsPerLeone
   let unsup :=
-    (if c.rentalIncome ≠ 0 then ["rent: 10 % of the gross rent above SLE 7,200 a year (ITA s. 120(3)(a); Finance Acts 2022 s. 11 and 2024); repairs allowance not read"] else []) ++
+    (if c.rentalIncome ≠ 0 then [(if c.year ≥ 2026 then "rent: 15 % (Finance Act 2026 s. 13 (b))" else "rent: 10 % (Finance Act 2024)") ++ " of the gross rent above SLE 7,200 a year (ITA s. 120(3)(a); Finance Act 2022 s. 11); repairs allowance not read"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: 25 % (ITA s. 57(1), Finance Act 2021 s. 13); s. 61 exemptions not read"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pension: taxed as employment income on the annual scale (ITA s. 23(1)(g)); statutory NASSIT benefits and lump sums not told apart"] else [])
   Out.make c "SL" "SLE" incomeTax (employeeSocial := pos nassit)

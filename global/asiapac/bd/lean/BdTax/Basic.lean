@@ -357,7 +357,7 @@ def compute (c : Canon) : Out :=
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
     person c i a (share (c.interest + annualRentalIncome c + pos c.capitalGains -
       sumInts (classifiedListedGains c)) i)
-      (if i = 0 then c.pensionContributions else 0) (share c.dividends i)
+      (if i = 0 then c.pensionContributions + max 0 c.charitable else 0) /- Corrected 2 Dec 2026 (X-1ca10363): ITA 2023 s. 78 with Sixth Schedule Part 3: donations to the listed funds and institutions are eligible amounts of the rebate, like the investments -/ (share c.dividends i)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "BD" "BDT" (s (·.tax))
     (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
