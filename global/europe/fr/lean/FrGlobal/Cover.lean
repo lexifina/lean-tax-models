@@ -164,7 +164,13 @@ def smPeriods2025 : List (Nat × SmPeriod) :=
 CAF barème: «240.63 € si le montant de revenu de la personne est égal ou supérieur à 1 658.76 €», not due below 709.18 €). -/
 def smPeriods2026 : List (Nat × SmPeriod) :=
   [(3, { mfR := 64652, mfP := 63321, bMax := 18427, bLo := 70918, bHi := 144240 }),
-   (9, { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 })]
+   (2, { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 }),
+   -- CSS art. D843-2 (version in force since 1 April 2026) sets the two points at «59 fois» and «138 fois le montant du
+   -- salaire minimum interprofessionnel de croissance»: the hourly SMIC is 12,31 EUR from 1 June 2026 (+2,41 %;
+   -- service-public.gouv.fr A15811) and 12,51 EUR from 1 December 2026 (décret n° 2026-1082 du 25 novembre 2026;
+   -- code.travail.gouv.fr), so 726,29 / 1 698,78 EUR and 738,09 / 1 726,38 EUR (service-public F2882).
+   (6, { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 72629, bHi := 169878 }),
+   (1, { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 73809, bHi := 172638 })]
 
 def smPeriods (y : Nat) : List (Nat × SmPeriod) := if y ≥ 2026 then smPeriods2026 else smPeriods2025
 
