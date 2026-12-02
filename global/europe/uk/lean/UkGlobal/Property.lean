@@ -178,6 +178,42 @@ def regionalHomeCharges25 (g : CanonGlobal) : List Charge :=
       p.price id (fun _ => if sc then lbtt p else ltt p) (event := s!"purchase {i + 1}") (level := .state)
       (statute := if sc then "LBTT(S) Act 2013 ss. 24-26, Sch. 4A paras. 1, 3; SSI 2015/126 Sch. Table A; Sch. 2A paras. 2, 4, SSI 2024/367 art. 2 (8 % ADS)"
         else "LTT Act 2017 s. 24, Sch. 5 para. 3; WSI 2018/128 Sch. Tables 1-2 at 2025-07-01")
+/-! fable1, 2 Dec 2026 (CALC-UK-1). LBTT on a non-residential lease in Scotland, legislation.gov.uk texts read 2 Dec 2026.
+LBTT(S) Act 2013 Sch. 19 para. 4: "Calculate the net present value (NPV) of the rent payable over the term of the
+lease"; "For each tax band, multiply so much of the NPV as falls within the band by the tax rate for that band";
+para. 6: NPV = the sum over the years i = 1 .. n of r_i / (1 + T)^i; para. 7 (1): the temporal discount rate "is 3.5%".
+SSI 2015/126 Sch. Table C (as amended by SSI 2020/24): NPV up to £150,000 0 %, over £150,000 up to £2 million 1 %,
+over £2 million 2 %. Consideration other than rent (para. 8) bears Table B (0 % to £150,000, 1 % to £250,000, 5 %
+above; SSI 2018/372); para. 9 (2): where the relevant rent is at least £1,000 "the nil rate tax band does not apply
+in relation to the consideration other than rent". Read from a purchases[] record with region Scotland that is not a
+home: `leaseAnnualRent` (the same rent each year, VAT included), `leaseTermYears`, `price` = the premium (0 = none).
+Not modelled: the three-yearly review returns (para. 10), variable rents, linked leases. -/
+def lbttLeaseNpv (rent : Int) (years : Nat) : Int :=
+  let r := (List.range years).foldl (fun (acc : Int × Int) _ =>
+    let f := acc.1 * 1000 / 1035
+    (f, acc.2 + pos rent * f)) ((1000000000000000 : Int), (0 : Int))
+  r.2 / 1000000000000000
+def lbttLeaseRentTax (npv : Int) : Int :=
+  (pos (min npv 2000000 - 150000) + pos (npv - 2000000) * 2) / 100
+def lbttLeasePremiumTax (premium rent : Int) : Int :=
+  let nilBand : Int := if rent ≥ 1000 then 0 else 150000
+  (pos (min premium 250000 - nilBand) + pos (premium - 250000) * 5) / 100
+#guard lbttLeaseRentTax (lbttLeaseNpv 100000 10) == 6816 ∧ lbttLeasePremiumTax 300000 50000 == 5000 ∧ lbttLeasePremiumTax 200000 0 == 500
+
+def scotLeaseCharges (g : CanonGlobal) : List Charge :=
+  let raw := arrField g.raw "purchases"
+  (g.purchases.zipIdx.filter fun (p, i) =>
+      (p.region == "Scotland" || p.region == "scotland") && p.kind != .home &&
+      intField (raw[i]?.getD Lean.Json.null) "leaseAnnualRent" > 0 &&
+      intField (raw[i]?.getD Lean.Json.null) "leaseTermYears" > 0).map fun (p, i) =>
+    let j := raw[i]?.getD Lean.Json.null
+    let rent := intField j "leaseAnnualRent"
+    let npv := lbttLeaseNpv rent (intField j "leaseTermYears").toNat
+    charge .transactions "Land and buildings transaction tax (non-residential lease)" npv id
+      (fun _ => lbttLeaseRentTax npv + lbttLeasePremiumTax (pos p.price) rent)
+      (event := s!"purchase {i + 1}") (level := .state)
+      (statute := "LBTT(S) Act 2013 Sch. 19 paras. 4, 6, 7 (1) (NPV of the rent at 3.5 %), 8, 9 (2); SSI 2015/126 Sch. Tables B and C (SSI 2018/372, SSI 2020/24)")
+
 def transferCharges (g : CanonGlobal) : List Charge :=
   -- f29 correction (2026-11-26): LBTT and LTT also on the 2026 key (it charged SDLT on a Scottish or Welsh home).
   -- Revenue Scotland, https://revenue.scot/taxes/land-buildings-transaction-tax/residential-property (fetched
@@ -195,6 +231,7 @@ def transferCharges (g : CanonGlobal) : List Charge :=
     "FA 2003 ss. 48(1)(a), 55 Table A; Sch. 4ZA (+5 points from £40,000, para. 3 (2)); Sch. 6ZA (first-time buyers); s. 75ZA, Sch. 9A (non-resident +2 points from £40,000, para. 2 (3) (a))"
   ++ d1.charges (g.purchases.filter fun p => !devolved p) "FA 2003 ss. 48(1)(a), 55 Table B"
   ++ (if g.year == 2025 || g.year == 2026 then regionalHomeCharges25 g else [])
+  ++ (if g.year == 2026 then scotLeaseCharges g else [])
 
 set_option linter.unusedVariables false in
 def families : List Family :=

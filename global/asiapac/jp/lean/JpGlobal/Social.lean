@@ -150,7 +150,7 @@ def ordinaryEmploymentUnresolved (g : CanonGlobal) (i : Nat) : Bool :=
 
 def ordinaryEmploymentNotes (args : List String) (g : CanonGlobal) : List String :=
   if args.contains "--oecd" || g.entity != .household then [] else
-  if g.household.adults.zipIdx.any (fun (a,i) => a.wages > 0 && ordinaryEmploymentUnresolved g i) then
+  if g.year != 2026 && g.household.adults.zipIdx.any (fun (a,i) => a.wages > 0 && ordinaryEmploymentUnresolved g i) then
     ["2200 Japan employer employment insurance uncomputed for an ordinary adult whose jpEmploymentInsuranceStatus is missing or unresolved. Employment Insurance Act arts. 4(1) and 6 require covered worker status and no statutory exclusion. The employee premium is also uncomputed: neither that premium nor its deduction is included. The receipt is partial, not an exemption. Supply the final insured or excluded status for each adult for the complete period."]
   else []
 

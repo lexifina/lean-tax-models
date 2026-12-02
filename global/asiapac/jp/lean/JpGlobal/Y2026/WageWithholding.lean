@@ -322,7 +322,9 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
       let a := c.adults.getD i default
       if a.wages ≤ 0 then [] else
       let pay := if i == 0 && intField c.raw "jpMonthlyPay" > 0 then intField c.raw "jpMonthlyPay" else a.wages / 12
-      let soc := if i == 0 && intField c.raw "jpMonthlySocialInsurance" > 0 then intField c.raw "jpMonthlySocialInsurance"
+      -- fable1, 2 Dec 2026 (CALC-JP-1): a stated `jpMonthlySocialInsurance` is the month's 社会保険料等 also when it
+      -- is 0 (所得税法 別表第二: the row is "その月の社会保険料等控除後の給与等の金額"; nothing withheld = nothing taken off)
+      let soc := if i == 0 && (c.raw.getObjVal? "jpMonthlySocialInsurance").toOption.isSome then pos (intField c.raw "jpMonthlySocialInsurance")
         else TaxKernel.Global.jInt ((pj i).getObjValD "deductions") "social_shakaiHokenryo" / 12
       let w := pos (pay - soc)
       let ownIncome := TaxKernel.Global.jInt (pj i) "totalIncome_gokeiShotoku"

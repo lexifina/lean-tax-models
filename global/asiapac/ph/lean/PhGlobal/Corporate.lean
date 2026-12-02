@@ -42,7 +42,9 @@ def smallByTest (j : Json) (co : Company) : Bool :=
 
 /-- The rate by the company's flags (sector), else the general rate. -/
 def rateOf (co : Company) (j : Json := Json.null) : Int :=
-  if co.flags.contains "small" || smallByTest j co then 2000 else 2500
+  -- Corrected 2 Dec 2026 (X-dae7ce07): NIRC s. 27 (A) first proviso: 20 % only for "corporations with net taxable
+  -- income not exceeding Five million pesos"; the flag `small` states the asset test, never the income test.
+  if (co.flags.contains "small" && decide (generalRegime.taxableProfit co ≤ smallLimitIncome)) || smallByTest j co then 2000 else 2500
 
 def cit (co : Company) (j : Json := Json.null) : CorpRegime :=
   { name := "Corporate income tax",

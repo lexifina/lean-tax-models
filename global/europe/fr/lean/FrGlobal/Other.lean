@@ -216,6 +216,61 @@ def cfeF : Family :=
         [flatCharge .propertyRecurrent "Cotisation foncière des entreprises (CFE)" due (base := base) (level := .local)
           (statute := "CGI art. 1447, 1467: rental value of the premises at the rate voted locally (company.cfeRentalValue, company.cfeRateBp); art. 1647 D minimum not applied")] }
 
+/-! ## BL-FR-07: contributions of the self-employed outside the micro regime (artisan, commerçant), 2026
+
+Urssaf, "Taux de cotisations - Artisan, commerçant et profession libérale non réglementée" (urssaf.fr, read 2 Dec
+2026; barème of décret n° 2024-688 with the single base of LFSS 2024 art. 18; Pass 48 060 €): maladie-maternité 0 %
+below 20 % of the Pass, "taux progressif" 0-1,50 % (20-40 %), 1,50-4 % (40-60 %), 4-6,50 % (60-110 %), 6,50-7,70 %
+(110-200 %), 7,70-8,50 % (200-300 %), "part des revenus supérieure" to 300 %: 6,50 %; indemnités journalières 0,50 %
+within 5 Pass (minimum base 40 % of the Pass); retraite de base 17,87 % within 1 Pass (minimum base 5 409 €) and
+0,72 % above; retraite complémentaire 8,10 % within 1 Pass, 9,10 % from 1 to 4 Pass; invalidité-décès 1,30 % within
+1 Pass (minimum base 5 527 €); allocations familiales 0 % below 110 % of the Pass, progressive 0-3,10 % to 140 %,
+3,10 % above; CSG-CRDS 9,70 %; formation professionnelle 0,25 % of the Pass (commerçant). A progressive rate is read
+as rising in a straight line between the ends of its band and applying to the whole income. The base is the
+professional income before contributions less the 26 % allowance (CSS art. L. 136-3 as rewritten by LFSS 2024
+art. 18; its floor of 1,76 % and ceiling of 130 % of the Pass are taken from that article, not re-read today).
+`selfEmployment` is the taxable profit, i.e. after the deductible contributions (all but 2,9 points of CSG-CRDS),
+so the income before contributions is solved from it. Not applied: ACRE, the professions libérales réglementées,
+the conjoint collaborateur, the overseas rates. -/
+def tiPass26 : Int := 48060
+/-- a rate (millionths) rising in a straight line from r0 at a0 to r1 at a1, applied to the whole of `a` -/
+def tiProg (r0 r1 a0 a1 a : Int) : Int := divR .halfUp (a * (r0 + divR .down ((r1 - r0) * (a - a0)) (a1 - a0))) 1000000
+def tiMaladie (a : Int) : Int :=
+  if a < 9612 then 0 else if a < 19224 then tiProg 0 15000 9612 19224 a
+  else if a < 28836 then tiProg 15000 40000 19224 28836 a else if a < 52866 then tiProg 40000 65000 28836 52866 a
+  else if a < 96120 then tiProg 65000 77000 52866 96120 a else if a ≤ 144180 then tiProg 77000 85000 96120 144180 a
+  else divR .halfUp (144180 * 850) 10000 + divR .halfUp ((a - 144180) * 650) 10000
+def tiFamille (a : Int) : Int :=
+  if a < 52866 then 0 else if a < 67284 then tiProg 0 31000 52866 67284 a else divR .halfUp (a * 310) 10000
+/-- (contributions other than CSG-CRDS, CSG-CRDS) on the base `a` -/
+def tiOn (a : Int) : Int × Int :=
+  let p := tiPass26
+  (tiMaladie a + divR .halfUp (min (max a 19224) (5 * p) * 50) 10000
+    + divR .halfUp (min (max a 5409) p * 1787) 10000 + divR .halfUp (pos (a - p) * 72) 10000
+    + divR .halfUp (min a p * 810) 10000 + divR .halfUp (pos (min a (4 * p) - p) * 910) 10000
+    + divR .halfUp (min (max a 5527) p * 130) 10000 + tiFamille a + divR .halfUp (p * 25) 10000,
+   divR .halfUp (a * 970) 10000)
+def tiBase (r : Int) : Int := pos r - min (max (divR .halfUp (pos r * 26) 100) (divR .halfUp (tiPass26 * 176) 10000)) (divR .down (tiPass26 * 130) 100)
+/-- from the taxable profit `p` to the base: income before contributions r = p + contributions - 2,9 % of the base -/
+def tiSolve (p : Int) : Int :=
+  let r := (List.range 60).foldl (fun r _ => let a := pos (tiBase r); let (c, s) := tiOn a; p + c + s - divR .halfUp (a * 290) 10000) p
+  pos (tiBase r)
+#guard tiMaladie 9611 = 0 ∧ tiMaladie 52866 = 3436 ∧ tiFamille 67284 = 2086 ∧ (tiOn 48060).2 = 4662
+
+set_option linter.unusedVariables false in
+def tiF : Family :=
+  { name := "2300 cotisations des travailleurs indépendants (régime réel)", covers := [.sscSelf],
+    run := fun args g prev =>
+      if g.entity == .company || g.year < 2026 || boolField g.raw "frMicroEligible" then [] else
+      (g.household.adults.zipIdx.map fun (a, i) =>
+        if a.selfEmployment ≤ 0 then [] else
+        let b := tiSolve a.selfEmployment
+        let (c, s) := tiOn b
+        [flatCharge .sscSelf "Cotisations sociales des travailleurs indépendants (artisan, commerçant)" c (event := s!"adult {i + 1}") (level := .social) (base := b)
+           (statute := "CSS art. L. 131-6, L. 136-3 (LFSS 2024 art. 18), barème du décret n° 2024-688 as published by the Urssaf for 2026 (Pass 48 060 €): maladie, indemnités journalières, retraite de base et complémentaire, invalidité-décès, allocations familiales, formation; base = income before contributions less 26 %"),
+         flatCharge .pit "CSG-CRDS des travailleurs indépendants" s (event := s!"adult {i + 1}") (base := b)
+           (statute := "CSS art. L. 136-3: CSG-CRDS 9,70 % on the same base (Urssaf 2026)")]).flatten }
+
 def families : List Family :=
   [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],
      run := fun args g prev =>
@@ -223,7 +278,7 @@ def families : List Family :=
    { name := "5200 Taxe fixe sur les certificats d'immatriculation (10)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p10frFixe g (firstOnly := true) },
-   masseF, cvaeF, tsnF, cfeF]
+   masseF, cvaeF, tsnF, cfeF, tiF]
 
 def absent : List Absent :=
   []

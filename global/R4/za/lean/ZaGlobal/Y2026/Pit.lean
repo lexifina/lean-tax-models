@@ -11,17 +11,27 @@ open TaxKernel
 
 /-- Act 3 of 2026 s. 2(3)(a), Schedule I para. 1; the same enacted bands cover both calendar keys. -/
 def sched26 : Schedule :=
-  ZaTax.sched
+  /- CALC-ZA-1 (2 Dec 2026): SARS, "Rates of Tax for Individuals", 2027 tax year (1 March 2026 - 28 February 2027),
+     page updated 28.10.2026: 18 % to R245 100; 26 % to R383 100 (R44 118 at the band's start); 31 % to R530 200
+     (R79 998); 36 % to R695 800 (R125 599); 39 % to R887 000 (R185 215); 41 % to R1 878 600 (R259 783); 45 % above
+     (R666 339). The Budget 2026 rates announced on 25 February 2026 apply from 1 March 2026 (Income Tax Act
+     s. 5 (2), Rates Bill B34-2026); the 2026 key had kept the 2025/26 table "pending enactment". -/
+  Schedule.ofList [(0, 1800), (245100, 2600), (383100, 3100), (530200, 3600), (695800, 3900), (887000, 4100), (1878600, 4500)]
+#guard [(245100, 44118), (383100, 79998), (530200, 125599), (695800, 185215), (887000, 259783), (1878600, 666339)].all
+  (fun (x, t) => sched26.tax Rule.unitDown x = t)
 
 /-- Income Tax Act s. 6(2)(a)–(c), as substituted by Act 19 of 2023 s. 3(1). -/
-def rebate26 (age : Nat) : Int := ZaTax.rebate age
+def rebate26 (age : Nat) : Int :=
+  -- SARS 2027 tax year: primary R17 820, secondary (65 and older) R9 765, tertiary (75 and older) R3 249.
+  17820 + (if age ≥ 65 then 9765 else 0) + (if age ≥ 75 then 3249 else 0)
 
 def personTax26 (age : Nat) (ti : Int) : Int := pos (sched26.tax Rule.unitDown (pos ti) - rebate26 age)
 
-#guard personTax26 40 95750 = 0 ∧ personTax26 40 95756 > 0
-#guard personTax26 65 148217 = 0 ∧ personTax26 65 148223 > 0
-#guard personTax26 75 165689 = 0 ∧ personTax26 75 165695 > 0
-#guard personTax26 40 1878600 - personTax26 40 1817000 = 27720
+-- SARS 2027 thresholds: R99 000 / R153 250 / R171 300 (guards changed from the 2026-year figures to these)
+#guard personTax26 40 99000 = 0 ∧ personTax26 40 99006 > 0
+#guard personTax26 65 153250 = 0 ∧ personTax26 65 153256 > 0
+#guard personTax26 75 171300 = 0 ∧ personTax26 75 171306 > 0
+#guard personTax26 40 1878600 - personTax26 40 1817000 = 25256
 
 /-- Interest of a non-resident (in force for interest accruing from 1 March 2015, so for the whole 2027 year).
 Income Tax Act s. 10(1)(h), as SARS states it ('Interest and dividends', 25 February 2026, official secondary, the
@@ -80,10 +90,11 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "2027 year of assessment (1.3.2026-28.2.2027): Act 3 of 2026 s. 2(3)(a), Schedule I para. 1 (18 % through R237 100; 45 % over R1 817 000); Income Tax Act s. 6(2)(a)-(c) as amended by Act 19 of 2023 s. 3 (rebates R17 235 / R9 444 / R3 145). B34-2026 rates and rebates are not applied pending enactment."
+  "2027 year of assessment (1.3.2026-28.2.2027): SARS Rates of Tax for Individuals, 2027 tax year (page of 28.10.2026; Budget 2026, Rates Bill B34-2026, Income Tax Act s. 5 (2)): 18 % through R245 100; 45 % over R1 878 600; rebates R17 820 / R9 765 / R3 249 (s. 6 (2))."
 
 def h1 : Canon := { id := "h", adults := [{ age := 40, wages := 500000, selfEmployment := 0, pension := 0 }] }
-#guard (k26.computeWith [] h1).incomeTax = 100272
+-- CALC-ZA-1: 2027 table: 79 998 + 31 % x (500 000 - 383 100) - 17 820 = 98 417 (the 2026-year table gives 100 272)
+#guard (k26.computeWith [] h1).incomeTax = 98417
 #guard (ZaTax.country.computeWith [] h1).incomeTax = 100272
 -- s. 10(1)(h): a non-resident's R100 000 of interest is left out of taxable income (resident: R76 200 taxable after
 -- the R23 800 exemption); present more than 183 days, it is taxed as a resident's.
@@ -94,8 +105,8 @@ def rawNR (days : Option Int) : Lean.Json :=
   Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj ([("resident", Lean.Json.bool false)] ++ dayF)])]
 def hRes : Canon := { id := "h", adults := h1.adults, interest := 100000 }
 def hNR (days : Option Int) : Canon := { id := "h", adults := h1.adults, interest := 100000, raw := rawNR days }
-#guard (k26.computeWith [] (hNR none)).incomeTax = 100272
+#guard (k26.computeWith [] (hNR none)).incomeTax = 98417
 #guard (k26.computeWith [] (hNR (some 200))).incomeTax = (k26.computeWith [] hRes).incomeTax
-#guard (k26.computeWith [] hRes).incomeTax > 100272
+#guard (k26.computeWith [] hRes).incomeTax > 98417
 
 end ZaGlobal.Y2026.Pit
