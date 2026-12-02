@@ -59,7 +59,21 @@ def vehTs : List VehicleTax := vehBase.map (·.1) ++ vehBase.flatMap vehNew
 
 def vehF : Family := vehicleTaxFamily "impuesto sobre vehículos automotores" vehTs
 
-def families : List Family := [predialF, vehF]
+/-- Impuesto de registro (2 Dec 2026). Ley 223 de 1995 art. 226 (inscription of a deed in the Oficina de Registro de
+Instrumentos Públicos), art. 229 (Ley 1607 de 2012 art. 187: «el valor incorporado en el documento»), art. 230 (Ley 2069
+de 2020 art. 3): the departmental assembly sets the rate for deeds with a value «entre el 0.5% y el 1%»; art. 227: «Los
+sujetos pasivos pagarán el impuesto por partes iguales, salvo manifestación expresa de los mismos en otro sentido».
+The buyer's half is charged. The department's rate is the input `coRegistroRateBp` (50 to 100); without it the
+statutory minimum 0.5 % stands (the ordinances were not read). -/
+def registroF : Family :=
+  { name := "4400 impuesto de registro (Ley 223 de 1995)", covers := [.transactions],
+    run := fun _ g _ =>
+      let r := max 50 (min 100 (intField g.raw "coRegistroRateBp" (intField g.household.raw "coRegistroRateBp" 50)))
+      ({ name := "Impuesto de registro (mitad del comprador)", sched := Schedule.flat (r / 2),
+         kinds := [.home, .realEstate, .land] } : TransferDuty).charges g.purchases
+        "Ley 223 de 1995 arts. 226, 227 (partes iguales), 229, 230 lit. a (0,5 % a 1 %, ordenanza departamental)" }
+
+def families : List Family := [predialF, vehF, registroF]
 
 def absent : List Absent :=
   []

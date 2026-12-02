@@ -112,7 +112,7 @@ def out (c : Canon) : Out :=
   let n := c.nChildren
   let a1 := c.adult1
   let prev1 := inssAnnual a1.wages
-  -- Corrected 2 Dec 2026 (X-2f8be394): Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
+  -- 2 Dec 2026: Lei 9.250/1995 art. 8º II e) and art. 11 (Lei 9.532/1997 art. 11): contributions
   -- to private pension entities (PGBL, FAPI) are deducted in the complete declaration up to 12 % of the declarant's
   -- taxable income; the household's pensionContributions are the first adult's, who contributes to the RGPS on wages.
   let pgOf := fun (ti : Int) => if a1.wages > 0 then min (max 0 c.pensionContributions * 100) (ti * 12 / 100) else 0

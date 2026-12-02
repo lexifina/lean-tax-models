@@ -49,6 +49,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4300 Ganancia ocasional (herencias, legados y donaciones) (F1)" => .same "ganancia ocasional 15 % unchanged in 2026 (PwC Colombia 21.7.2026; the 2026 emergency-decree measures touch VAT, liquor and tobacco and the equity tax only)"
   | "5113 Impuesto de industria y comercio, avisos y tableros (Bogotá)" =>
     .same "Acuerdo 65 de 2002 art. 3 and Acuerdo 780 de 2020 arts. 6, 7 (tariff of 2024 and later years) apply to the year 2026; the CIIU tariff of Acuerdo 1084 de 2026 art. 21 applies to yearly filers from 1 January 2027"
+  | "4400 impuesto de registro (Ley 223 de 1995)" => .same "Ley 223 de 1995 arts. 226-230 (art. 230 as amended by Ley 2069 de 2020 art. 3) unchanged for 2026 (Senado consolidated text read 2 December 2026)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
