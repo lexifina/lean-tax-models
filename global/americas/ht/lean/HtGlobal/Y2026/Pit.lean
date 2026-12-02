@@ -12,10 +12,14 @@ open TaxKernel HtTax
 def out26 (c : Canon) : Out :=
   let ps := c.adults.map HtGlobal.person25
   let unsup :=
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
-      ["capital and property income (categorical rules, withholding) not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
+      ["interest, rents and gains (categorical rules, withholding) not modelled"] else []) ++
+    (if c.dividends ≠ 0 then ["dividends: read as income distributed by a company, 20 % final withholding (décret du 29.9.2005 art. 113), counted in the income tax"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["BIC/BNC rules (forfait, art. 62-65) not modelled: self-employment added to global income"] else [])
-  Out.make c "HT" "HTG" (sumInts (ps.map (·.tax))) (surtaxes := [("caisseAssistanceSociale", sumInts (ps.map (·.cas)))])
+  -- Décret du 29 septembre 2005 art. 113: «Les revenus distribués ou dividendes feront l'objet de la part de la
+  -- société d'une retenue libératoire de 20%» (DGI consolidated text).
+  let divTax := (if c.dividends > 0 then c.dividends else 0) * 20 / 100
+  Out.make c "HT" "HTG" (sumInts (ps.map (·.tax)) + divTax) (surtaxes := [("caisseAssistanceSociale", sumInts (ps.map (·.cas)))])
     (employeeSocial := sumInts (ps.map (·.ona)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))),
       Out.dStr "year" "fiscal year 2025-26 (key 2026): bareme of the decret du 29 septembre 2005 art. 149 A (MEF CPF report July 2026)",

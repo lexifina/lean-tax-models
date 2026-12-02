@@ -98,20 +98,35 @@ def out (c : Canon) : Out :=
     -- Y2026: the 2026 person
     (if c.year = 2026 then person26 else person) a.wages a.pension (if i == 0 then contrib else 0) (if i == 0 then spend else 0) (credFor s i)
   let ps := options.foldl (fun b o => if sumInts (o.map (·.tax)) < sumInts (b.map (·.tax)) then o else b) (options.headD [])
-  let taxC := sumInts (ps.map (·.tax))
+  -- Legge 166/2013 art. 13 c. 1 a) and c. 2 a) as replaced by Legge 141/2025 art. 4 (from periodo d'imposta 2026,
+  -- art. 54 c. 1): «redditi di lavoro autonomo e redditi d'impresa ... conseguiti da operatori economici» are taxed
+  -- separately at «17 per cento»; art. 17 c. 1 bis: the tax on the person's other income is the progressive tariff
+  -- «considerando le aliquote e gli scaglioni applicabili per effetto della somma di tali redditi al reddito
+  -- d'impresa o di lavoro autonomo» (the other income is stacked on top of it).
+  let taxC := if c.year = 2026 then
+      sumInts ((as.zip ps).map fun (a, p) =>
+        let s := cents (pos a.selfEmployment)
+        if s == 0 then p.tax else
+        let stacked := pos (divR .halfUp (tariff.ticks (p.taxable + s)) BP - divR .halfUp (tariff.ticks s) BP)
+        pos (max p.gross stacked - p.credits) + divR .halfUp (s * 17) 100)
+    else sumInts (ps.map (·.tax))
   let unsup :=
     (if (c.int? "sm_employeeContributions").isNone && as.any (·.wages > 0) then
       ["employee social-security contributions (ISS/FONDISS): the rates are not in the Global law record; not computed and not deducted (input sm_employeeContributions)"] else []) ++
     (if (c.int? "sm_smacSpending").isNone then ["assumption: no in-territory electronic (SMaC) spending; the art. 14 c. 1 a) deduction is 0 (input sm_smacSpending)"] else []) ++
-    (if c.interest != 0 || c.dividends != 0 then ["interest/dividends: final withholding (arts. 102-104, 2025 wording) not modelled"] else []) ++
+    (if c.interest != 0 || c.dividends != 0 then [if c.year = 2026 then "dividends: read as profits distributed by resident companies, 5 % final withholding (art. 103 c. 6), counted in the income tax; interest: final withholding (art. 103) not modelled" else "interest/dividends: final withholding (arts. 102-104, 2025 wording) not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: separate taxation art. 13 c) not modelled"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: not modelled"] else []) ++
-    (if as.any (·.selfEmployment != 0) then ["selfEmployment: separate taxation (art. 13) not modelled"] else []) ++
+    (if as.any (·.selfEmployment != 0) then [if c.year = 2026 then "selfEmployment: taken as the net income of an economic operator after deductible charges and compulsory contributions, taxed separately at 17 % (art. 13 c. 1 a), c. 2 a), Legge 141/2025); the person's other income stacked on it (art. 17 c. 1 bis)" else "selfEmployment: separate taxation (art. 13) not modelled"] else []) ++
     -- Y2026: the 2026 wording
     (if c.year = 2026 then ["periodo d'imposta 2026 (Legge 141/2025): no C1 c. 3 deduction, art. 14 spending deduction or art. 16 c. 9 credit; "
       ++ "art.16c.8bis credit byAllegatoE art.E3(2): proportionalno-SMaCquota, Legge141/2025art54 appliesfrom2026; documentedSMaCpart usesexistingtablebandrates/caps pendingofficialpoint-incomeverification,2026unverified; inputsm_smacSpending, "
       ++ "the 'art. 14 c. 1 a)' note above reads art. 16 c. 8 bis); art. 16 c. 7 bis credits (dental 18 %, rent 15 %) not modelled"] else [])
-  Out.make c "SM" "EUR" (divR .halfUp taxC 100)
+  -- Legge 166/2013 art. 103 c. 6: «Gli utili distribuiti e corrisposti a persone fisiche dalle società di capitali
+  -- residenti sono assoggettati a ritenuta alla fonte del 5% a titolo d'imposta» (not amended by Legge 141/2025);
+  -- the household's `dividends` are read as such profits. Foreign dividends (art. 13 c. 1 g): 3 % on option) are not separated.
+  let divTaxC := if c.year = 2026 then divR .halfUp (cents (pos c.dividends) * 5) 100 else 0
+  Out.make c "SM" "EUR" (divR .halfUp (taxC + divTaxC) 100)
     (detail := [Out.d "taxableIncome" (divR .halfUp (sumInts (ps.map (·.taxable))) 100),
                 Out.d "taxBeforeCredits" (divR .halfUp (sumInts (ps.map (·.gross))) 100),
                 Out.d "credits" (divR .halfUp (sumInts (ps.map (·.credits))) 100),

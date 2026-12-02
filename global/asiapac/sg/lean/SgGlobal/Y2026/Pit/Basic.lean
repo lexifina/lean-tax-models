@@ -321,7 +321,7 @@ def out (c : Canon) : Out :=
       else
         -- s.10(1)(e)/s.43(1)(b)(ii): pension is not employment subject to s.40B.
         personTax (x - pension) (reliefsOf a i (x - pension)) + pension * 24 / 100
-    -- Corrected 2 Dec 2026 (X-9b9df78a): Income Tax Act 1947 s. 37(3)(c), (3A): a deduction of 2.5 times a
+    -- 2 Dec 2026: Income Tax Act 1947 s. 37(3)(c), (3A): a deduction of 2.5 times a
     -- donation of money to the Government or an institution of a public character (donations made up to 31 December
     -- 2026), against statutory income and outside the personal-relief cap; the household's `charitable` is taken by
     -- the adult who claims the family reliefs (`top`).
@@ -348,7 +348,7 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment < 0) then ["negative selfEmployment is current qualifying domestic trade loss; prior balances, loss transfers and unabsorbed carry-forward not modelled"] else []) ++
-      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions not modelled"] else []))
+      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions are charged on their own line (2300); the income tax relief for them is not deducted"] else []))
 
 def country : Country := { code := "SG", name := "Singapore (YA 2026)", currency := "SGD", year := "2025", compute := out }
 
