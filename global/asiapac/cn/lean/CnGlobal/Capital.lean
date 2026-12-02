@@ -201,6 +201,17 @@ def individualInterest : IncomeAttrLevy :=
     rateNum := 20, entity := some .household,
     statute := "个人所得税法 (2018) arts2(6)/3(3)/6(6)/9; 实施条例 (2018) art3(5); ordinary interest from a resident individual, gross receipt20% (2025/2026)" }
 
+/-- Interest paid by a company outside China to a resident individual (2 Dec 2026). 个人所得税法 (2018) art. 1:
+“居民个人从中国境内和境外取得的所得，依照本法规定缴纳个人所得税”; art. 2(6) “利息、股息、红利所得”; art. 3(3)
+“适用比例税率，税率为百分之二十”; art. 6(6) “以每次收入额为应纳税所得额”. The art. 4 exemptions cover state bonds,
+state-issued financial bonds and (by State Council decision) savings-deposit interest, none of which is a loan to a
+foreign company. Foreign tax paid is credited under art. 7 by the cross-border layer, not here. -/
+def foreignCompanyInterest : IncomeAttrLevy :=
+  { tax := "个人所得税 (境外公司利息 20 %)", kind := .interest,
+    conds := [.payer ["company"], .payerResident false],
+    rateNum := 20, entity := some .household,
+    statute := "个人所得税法 (2018) arts. 1, 2(6), 3(3), 6(6): interest from a company outside China received by a resident individual, gross receipt at 20% (2025/2026); art. 7 foreign tax credit not computed here" }
+
 def individualInterestWarnings (g : CanonGlobal) : List String :=
   let aggregate := (g.raw.getObjValD "incomePayers").getObjValD "interest"
   if strField aggregate "payer" == "individual" ||
@@ -361,7 +372,7 @@ def fam0 : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         dividendCharge g i k)
-      ++ ordinaryInterestCharges companyInterest g ++ ordinaryInterestCharges individualInterest g ++ institutionalLoanCharges g ++ nationalBondCharges g ++ personalPensionDistributionCharges g ++ lotteryCharges g ++ housingRentRateCharges g }
+      ++ ordinaryInterestCharges companyInterest g ++ ordinaryInterestCharges individualInterest g ++ ordinaryInterestCharges foreignCompanyInterest g ++ institutionalLoanCharges g ++ nationalBondCharges g ++ personalPensionDistributionCharges g ++ lotteryCharges g ++ housingRentRateCharges g }
 
 /-- IITLaw arts2(8),3(3),6(5): “财产转让所得”, “税率为百分之二十”,
 “减除财产原值和合理费用后的余额”. National ordinary home-transfer charge, both2025/2026.

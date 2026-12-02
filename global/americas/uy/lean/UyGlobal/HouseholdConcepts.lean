@@ -325,7 +325,24 @@ def rules25 : List Rule := [
     statute := "Ley 18.083, Título 7 (IRPF) (employment income is taxed on the employee, the child included)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
+/-- 2 Dec 2026: T.O. 2023 Título 7 art. 49 lit. A (text): deductible are the contributions «a las Sociedades
+Administradoras de Fondos Complementarios de Previsión Social (Decreto-Ley Nº 15.611 ...)», and the deduction is taken
+at «la tasa del 14% ... si sus ingresos nominales anuales son iguales o inferiores a 180 BPC ... y la tasa de 8% ...
+para los restantes casos». The household's `pensionContributions` are read as such contributions of the first adult;
+the amount is the tax credit (not refundable). -/
+def uyPensionCredit (b : Int) (h : Json) : Int :=
+  let inc := match (arr h "adults")[0]? with
+    | some a => pos (num a "wages") + pos (num a "selfEmployment")
+    | none => 0
+  bp (pos (num h "pensionContributions")) (if inc ≤ 180 * b then 1400 else 800)
+
+def uyPensionRule (b : Int) : Rule :=
+  { key := "pensionContributions", who := .household, name := "Deducción por aportes a fondos complementarios de previsión social",
+    statute := "T.O. 2023 Título 7 art. 49 lit. A y inciso final (14 % hasta 180 BPC, 8 % en los restantes casos); Decreto-Ley 15.611",
+    taxable := fun h _ => uyPensionCredit b h,
+    acts := [.credit "Deducción por aportes a fondos complementarios de previsión social (IRPF)" 10000 (-1) false] }
+
+def rules26 : List Rule := rules25 ++ [uyPensionRule 6864] -- BPC 2026: 6 864 pesos
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 
