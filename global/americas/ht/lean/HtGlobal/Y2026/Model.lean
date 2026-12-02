@@ -122,6 +122,28 @@ def model : GlobalModel :=
     families := modelBase26.families ++ [cfpb26],
     unsupported := fun args g => modelBase26.unsupported args g ++ cfpbNotes26 g }
 
+/-- The 2027 key with the same standard-home reading as the 2026 key (2 Dec 2026): the Code fiscal families of
+2027 (CFPB, transfer duties) read the line's "property" object, so a line that holds or buys a home through
+`assets[]` / `purchases[]` is read as the same property facts (`homeLines`). -/
+def model27 : GlobalModel :=
+  let m := HtGlobal.Y2027.model
+  { m with
+    families := m.families.map fun f =>
+      if homeFamilies.contains f.name then
+        { f with run := fun a g p =>
+            match homeLines g with
+            | none => f.run a g p
+            | some (own, buy) =>
+              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+      else f,
+    unsupported := fun args g =>
+      match homeLines g with
+      | none => m.unsupported args g
+      | some (own, buy) => m.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+#guard model27.year == "2027"
+
 #guard (HtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -131,7 +153,7 @@ namespace HtGlobal
 open TaxKernel TaxKernel.Global
 
 /-- Haiti with its tax years: 2025 (the released model, unchanged) and 2026. -/
-def dated : DatedModel := { base := model, years := [Y2026.model, Y2027.model] }
+def dated : DatedModel := { base := model, years := [Y2026.model, Y2026.model27] }
 
 theorem dated_base : dated.base = model := rfl
 

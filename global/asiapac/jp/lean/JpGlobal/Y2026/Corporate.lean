@@ -28,6 +28,43 @@ def defenceCharge (co : Company) : Charge :=
     (fun _ => defenceTax co)
     (statute := "防衛財源確保法 13, 14 (令和7年法律第13号): 4 % of 基準法人税額 less 5,000,000 yen, 課税事業年度 from 2026-04-01; 国税通則法 118 (1), 119 (1)")
 
+/-- 中小企業者等の賃上げ促進税制 (2 Dec 2026). 租税特別措置法 42条の12の5 第2項 (e-Gov text as of 2026-07-01, read
+2 Dec 2026): a blue-return 中小企業者等 whose 雇用者給与等支給額 exceeds its 比較雇用者給与等支給額 by «百分の一・五以上»
+deducts from the 調整前法人税額 the increase times «百分の十五», plus «百分の十五» where the increase is «百分の二・五以上»
+and plus «百分の五» with a 次世代育成支援 or 女性活躍推進 certification, limited to «百分の二十» of the 調整前法人税額.
+Inputs: `company.payThisYear` and `company.payLastYear` (pay to domestic employees, this business year and the
+one before; both must be positive: with a prior-year figure of 0 the test is not met, 国税庁 No. 5927-2), and
+`company.jpChildcareOrWomenCertified` for the 5 points. The company is taken to file a blue return and is a
+中小企業者等 exactly where this model gives it the 中小法人 rate. The credit also lowers the bases that follow the
+corporation tax (地方法人税, 防衛特別法人税, 法人住民税 法人税割). Not modelled: the five-year carry-forward of the excess
+(第3項), the 10 points for training costs (business years beginning before 2026-04-01 only), the deduction of
+employment subsidies from both pay totals, and the credit of 第1項 for other companies. -/
+def wageCredit (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  let now := intField j "payThisYear"
+  let last := intField j "payLastYear"
+  let co := g.company
+  if now ≤ 0 || last ≤ 0 || now ≤ last then 0 else
+  if !co.flags.contains "sme" || co.flags.contains "nationalSmallExcluded" then 0 else
+  let inc := now - last
+  if 1000 * inc < 15 * last then 0 else
+  let rate : Int := (if 1000 * inc ≥ 25 * last then 30 else 15) + (if boolField j "jpChildcareOrWomenCertified" then 5 else 0)
+  min (divR .down (rate * inc) 100) (divR .down (20 * citTaxJ co) 100)
+
+def citChargeWithCredit (co : Company) (c : Int) : Charge :=
+  let ch := citChargeJ co
+  { ch with credit := c, due := ch.gross - c,
+            statute := ch.statute ++ "; 租税特別措置法 42条の12の5 第2項: wage-increase credit of 15 % (30 % from a 2.5 % rise, +5 % certified) of the rise in pay, limited to 20 % of the tax" }
+
+/-- A levy on the corporation tax, recomputed on the tax after the credit. -/
+def reTax (ch : Charge) (n rate : Int) : Charge :=
+  charge ch.oecd ch.tax n base1000 (fun x => (Rule.downTo 100).apply (divR .down (rate * x) BP)) (level := ch.level) (statute := ch.statute)
+
+def wageCreditNotes (g : CanonGlobal) : List String :=
+  let j := g.raw.getObjValD "company"
+  if g.entity == .company && intField j "payThisYear" > 0 && wageCredit g == 0 then
+    ["1200 賃上げ促進税制 (租税特別措置法 42条の12の5): no credit computed (needs payLastYear > 0 and a rise of 1.5 % or more; only the 中小企業者等 credit of 第2項 is modelled)"] else []
+
 /-- DefenceFinancialResourcesAct11,13(3)(1),13(8)-(9),14 (2026-04-01 revision):
 ordinary non-group years begin on/after2026-04-01; JPY5m annual deduction is
 prorated by the supplied statutory calendar-month count (partial month counts one).
@@ -40,7 +77,7 @@ def defenceChargeFor (g : CanonGlobal) : Charge :=
   let active := start == 0 || start >= 20260401
   let months := min 12 (max 1 (intField j "accountingPeriodMonths" 12))
   let deduction := 5000000 * months / 12
-  let reference := citTaxJ g.company
+  let reference := citTaxJ g.company - wageCredit g
   let taxable := if active then base1000 (pos (reference - deduction)) else 0
   charge .cit "防衛特別法人税 (defence special corporation tax)" reference (fun _ => taxable)
     (fun _ => (Rule.downTo 100).apply (divR .down (400 * taxable) BP))
@@ -57,10 +94,11 @@ def families : List Family :=
        -- f29 correction (2026-11-26): the 2025 enterprise tax (ot5) was not on the 2026 key. 地方税法 72条の24の7 第1項
        -- and 特別法人事業税法 7条 as returned by the e-Gov API on 2026-11-26 (the text in force in 2026) carry the same rates
        -- as the 2025 family (3.5 / 5.3 / 7 % and 37 %; size-based 1.0 % and 260 %): the 2025 charges are used.
-       ++ [citChargeJ g.company, localCorp g.company, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] ++ gaikeiCharges g enterpriseCo }]
+       ++ (let c := wageCredit g; let n := citTaxJ g.company - c; [if c == 0 then citChargeJ g.company else citChargeWithCredit g.company c, if c == 0 then localCorp g.company else reTax (localCorp g.company) n 1030, defenceChargeFor g, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, if c == 0 then prefecturalInhabitants g.company else reTax (prefecturalInhabitants g.company) n 100, if c == 0 then municipalInhabitants g.company else reTax (municipalInhabitants g.company) n 600]) ++ gaikeiCharges g enterpriseCo }]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   JpGlobal.Corporate.unsupported args g
+  ++ wageCreditNotes g
   ++ (if g.entity == .company then ["1200 防衛特別法人税: company.businessYearStart overrides the April-start convention; invalid dates retain that fallback. accountingPeriodMonths must be the statutory calendar-month count, counting any partial month as one (default12). The dated/prorated rule is conditional on ordinary non-group status and the existing corporation-tax reference; declared groupConsolidated retains an unvalidated baseline. Group-parent commencement/allocation, retained-earnings additions, special credits, foreign PE classification and refund/history cases are not computed."] else [])
 
 -- profit 1 000 000 000 yen: 法人税 232 000 000; 防衛特別法人税 4 % × 227 000 000 = 9 080 000

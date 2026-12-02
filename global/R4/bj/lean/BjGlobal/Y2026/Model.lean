@@ -66,7 +66,46 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => BjGlobal.Z1Records5.notes26 g ++ [] ++ droppedNotes args g ++ (BjGlobal.consumptionNotes g ++ (if g.consumption.isEmpty then [] else ["LF 2026 (loi 2025-22) art. 5: new four-wheeled vehicles VAT-exempt from 1.1 to 31.12.2026, customs value abated 90 % (hybrid 95 %, electric 99 %): not modelled (no new-vehicle purchase kind)"]) ++ (if g.entity != .company then [] else ["LFR 2026 (loi 2026-10): profits neither distributed nor invested within three years taxed as distributed (art. 69-10 b), gains of non-residents on shares of Benin companies (art. 81) and platform withholding on lets (art. 106-9): not modelled"])) }
 
-def model : GlobalModel := BjGlobal.model.forYear plan
+/-- IRCM on profits neither distributed nor invested within three years (2 Dec 2026). Code général des impôts
+art. 69 point 10 b) as rewritten by the loi n° 2026-10 du 24 juin 2026 portant loi de finances rectificative
+(art. 3; text of the Direction générale des impôts, impots.bj, read 2 Dec 2026 through OCR): subject to the impôt sur
+le revenu des capitaux mobiliers are «les bénéfices et réserves non distribués, capitalisés ou non ... n'ayant pas
+servi à un investissement dans l'entreprise dans les trois années suivant la clôture de l'exercice fiscal au cours
+duquel ils ont été réalisés»; art. 83 point 10 (base: the cumulative undistributed distributable profits of the
+balance sheet, less the legal reserve, profits already taxed, losses and capital restructuring); art. 86 point 3
+(15 %); art. 91 point 1 (paid by «le 31 mars de l'année suivant l'expiration du délai de trois (3) ans»).
+Art. 7 of the same law: companies whose such profits, «antérieurs à l'entrée en vigueur de la présente loi, qui
+régularisent leur situation avant le 31 décembre 2026 bénéficient d'un taux réduit d'imposition égal à 7,5 %».
+On the 2026 key the three years have run for profits of the years closed in 2022 or before: the company's
+`retainedProfits2022`, `retainedProfits2021` and `retainedProfits2020` (each the distributable profit of that year
+still undistributed and not invested, net of the art. 83 deductions) are charged at the 7.5 % of art. 7, the
+regularisation being taken as made in 2026. Profits of 2023 (`retainedProfits2023`) fall due on 31 March 2027 and
+are not charged on this key (listed). The later set-off against the withholding on an effective distribution is
+not modelled. -/
+def bjCompanyJson (g : CanonGlobal) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok j => j
+  | .error _ => Lean.Json.null
+
+def ircmNonDistribues26 : Family :=
+  { name := "1200 IRCM sur les bénéfices non distribués ni investis (CGI art. 69-10 b)", covers := [.cit],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let j := bjCompanyJson g
+      let b := max 0 (intField j "retainedProfits2022") + max 0 (intField j "retainedProfits2021") + max 0 (intField j "retainedProfits2020")
+      let due := divR .down (75 * b) 1000
+      if due ≤ 0 then [] else
+      [flatCharge .cit "IRCM, bénéfices non distribués ni investis dans les trois ans" due (base := b)
+        (statute := "CGI arts. 69-10 b), 83-10, 86-3 (loi 2026-10 arts. 3, 5); loi 2026-10 art. 7: 7,5 % for earlier profits regularised before 31 December 2026")] }
+
+def ircmNonDistribuesNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company && intField (bjCompanyJson g) "retainedProfits2023" > 0 then
+    ["1200 IRCM (CGI art. 69-10 b): profits of 2023 not distributed nor invested fall due on 31 March 2027 at 15 %: not charged on the 2026 key"] else []
+
+def model : GlobalModel :=
+  { BjGlobal.model.forYear plan with
+    families := (BjGlobal.model.forYear plan).families ++ [ircmNonDistribues26],
+    unsupported := fun args g => (BjGlobal.model.forYear plan).unsupported args g ++ ircmNonDistribuesNotes26 g }
 
 #guard (BjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
