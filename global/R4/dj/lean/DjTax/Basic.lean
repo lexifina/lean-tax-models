@@ -52,7 +52,7 @@ def cnssWorker (w : Int) : Int :=
 /- Combined Régime Général below cap: 5,5 + 8,2 + 8 = 21,7 %; retraite 8 = 4 + 4. -/
 #guard 550 + 820 + 800 = 2170 ∧ 2 * cnssRetraiteBp = 800 ∧ cnssWorker 1200000 = 72000
 
-/-- fable1, 2 Dec 2026. Loi n° 109/AN/15/7ème L art. 1 (copy), amending
+/-- model review, 2 Dec 2026. Loi n° 109/AN/15/7ème L art. 1 (copy), amending
 Loi n° 24/AN/14/7ème L (assurance maladie universelle): "Les retraités et les bénéficiaires des pensions de survivants
 ayant une pension supérieure à 150 000 fdj par trimestre verseront à l'organisme gestionnaire, une contribution à l'AMU
 de 3% du montant de leur pension par voie de retenue sur les pensions ; Les retraités ayant une pension inférieure à
@@ -85,7 +85,7 @@ def out (c : Canon) : Out :=
     let netTaxable := netWage + pos (pos a.pension - amuPension a.pension)
     perPeriod 12 (itsMonth thr) netTaxable)
   let unsup :=
-    -- fable1, 2 Dec 2026 (BL-DJ-01, BL-DJ-02): business profits (IBP 25 %), dividends (IRVM 5 %, 2026) and rents
+    -- model review, 2 Dec 2026 (BL-DJ-01, BL-DJ-02): business profits (IBP 25 %), dividends (IRVM 5 %, 2026) and rents
     -- (contribution foncière) are charged by families of DjGlobal/Property.lean; the notes now name only what is left.
     (if (c.adults.map (·.selfEmployment)).any (· < 0) then ["impôt minimum forfaitaire on a loss-making business (CGI art. 57-62) not modelled: needs the turnover"] else []) ++
     (if c.interest ≠ 0 || c.capitalGains ≠ 0 then ["interest and gains on securities (CGI art. 63-68) not modelled"] else [])
