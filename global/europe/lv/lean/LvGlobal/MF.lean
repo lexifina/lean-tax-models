@@ -72,9 +72,39 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Likums "Par iedzīvotāju ienākuma nodokli" 9. panta 1. daļas 35. punkta "b" apakšpunkts (likumi.lv, redakcija
+1.7.2025; the same words for 2025 and 2026): gifts from natural persons other than the spouse and relatives to the third
+degree are exempt only "līdz 1425 euro taksācijas gada laikā"; the part above is income at the rates of 15. panta 2. daļa.
+The 2026 model reads it in its PIT line (`LvGlobal.Y2026.withGifts`); for the 2025 key, whose 1.x PIT line does not, the
+tax is booked here: the PIT of the 1.x copy (`copyLine`, for 2025 the same figures as the 1.x line) with the taxable
+gifts less without them. -/
+def gifts2025 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if m.year != "2025" || g.entity == .company || g.transfers.isEmpty then [] else
+  let c := m.route g
+  let c' := LvGlobal.Y2026.withGifts g c
+  let due := jsonIncomeTax (LvGlobal.Y2026.copyLine args c'.raw) - jsonIncomeTax (LvGlobal.Y2026.copyLine args c.raw)
+  if due == 0 then [] else
+  [flatCharge .pit "Iedzīvotāju ienākuma nodoklis par dāvinājumiem no citām fiziskām personām (virs 1 425 euro gadā)" due
+    (statute := "likums Par iedzīvotāju ienākuma nodokli 9. panta 1. daļas 35. punkta b apakšpunkts, 15. panta 2. daļa")]
+
+/-- Likums "Par iedzīvotāju ienākuma nodokli" 19. panta 2.1 daļa (redakcija 1.7.2025): "Maksātājs, kas ir reģistrēts kā
+saimnieciskās darbības veicējs, ... iemaksā vienotajā nodokļu kontā 50 euro, ja taksācijas gadā nav gūts ar nodokli
+apliekams ienākums no saimnieciskās darbības vai ja aprēķinātā nodokļa summa ... nepārsniedz 50 euro". An adult whose
+`selfEmployment` is a loss has no taxable business income and, on a loss, no contributions of his own for the year
+(2.2 daļa); the other exceptions (2.2: tax or contributions paid for employees; 2.3: the year of registration, the next
+one and the year of closing; 2.4: child-care and sick-leave days) are not inputs and are not read. -/
+def seMinimum (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if !(m.year == "2025" || m.year == "2026") || g.entity == .company then [] else
+  g.household.adults.zipIdx.filterMap fun (a, i) =>
+    if a.selfEmployment < 0 then
+      some (flatCharge .pit "Iedzīvotāju ienākuma nodokļa minimālais maksājums saimnieciskās darbības veicējam (50 euro)" 50
+        (event := s!"adult {i + 1}")
+        (statute := "likums Par iedzīvotāju ienākuma nodokli 19. panta 2.1 daļa (2.2-2.4 daļas izņēmumi nav ievaddati)"))
+    else none
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  Capital.p6cgSurtax g (m.route g)
+  Capital.p6cgSurtax g (m.route g) ++ gifts2025 m args g ++ seMinimum m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

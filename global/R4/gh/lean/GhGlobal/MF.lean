@@ -74,10 +74,51 @@ para 8 scan not read): "Non-residential Person Income Rate% Dividends 8 ... Roya
 rents 15 ... Interest income (excluding individuals) 8". Dividends are 8 % for both, so only rent and interest move. -/
 def nrPart (g : CanonGlobal) (x : Int) : Int := sumInts (((split g x).filter (fun (i, _) => nrAdult g i)).map (·.2))
 
+/-- An adult's self-employment income raised by `d` (the year's PIT adds it in full to the assessable income). -/
+def addSe (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+
+/-- Act 896 s. 6 (1) (a) (ii): income from an investment includes "a gain from the realisation of an investment asset";
+First Schedule para 1 (3) (Act 1094 s. 13 (a)): the individual "may elect that the gain ... is taxed at the rate of
+twenty-five per cent". A household `capitalGains` total given without disposal records is that gain (net of the year):
+taxed as the model taxes a disposal record, the lower of the scale on top of the other income and 25 %. With disposal
+records on the line the records are the gain and the total is not charged again. -/
+def gainsAggregate (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  let x := g.household.capitalGains
+  if x ≤ 0 || !g.disposals.isEmpty || !(m.year == "2025" || m.year == "2026") then [] else
+  let c := m.route g
+  let base := jsonIncomeTax (m.pit args c)
+  let due := sumInts ((split g x).map fun (i, d) =>
+    if d ≤ 0 then 0 else min (jsonIncomeTax (m.pit args (addSe c i d)) - base) (pct 2500 d))
+  [flatCharge .pit "Income tax on gains from the realisation of investment assets (household total; 25 % election)" due
+    (statute := "Income Tax Act 2015 (Act 896) s. 6 (1) (a) (ii), s. 35 (1); First Schedule para 1 (3) as substituted by Act 1094 (2023) s. 13 (a): the lower of the scale and 25 % of the gain")]
+
+/-- Act 896 First Schedule para 1 (4) as substituted by Act 1094 (2023) s. 13 (a): "Where an individual receives a gift
+other than a gift received in respect of business or employment, the individual may elect to pay tax at the rate of
+twenty-five per cent"; para 1 (5): the remainder of the chargeable income at the para 1 (1) rates. A gift a household
+adult receives from an unrelated person (`transfers`, kind gift, relation unrelated) is charged the lower of the scale
+on top of the adult's other income (and of a household gains total) and 25 %. Gifts from relatives are not charged
+here (no exemption text was read for them; left as before). -/
+def giftsReceived (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if !(m.year == "2025" || m.year == "2026") then [] else
+  let c := m.route g
+  let gains := if g.household.capitalGains > 0 && g.disposals.isEmpty then split g g.household.capitalGains else []
+  (g.household.adults.zipIdx.filterMap fun (_, i) =>
+    let x := sumInts ((g.transfers.filter fun t => t.kind == .gift && t.relation == .unrelated && t.person == i).map fun t => pos t.value)
+    if x ≤ 0 then none else
+    let c0 := gains.foldl (fun c (k, d) => if k == i then addSe c k d else c) c
+    let due := min (jsonIncomeTax (m.pit args (addSe c0 i x)) - jsonIncomeTax (m.pit args c0)) (pct 2500 x)
+    some (flatCharge .pit "Income tax on a gift received (not in respect of business or employment; 25 % election)" due
+      (statute := "Income Tax Act 2015 (Act 896) First Schedule para 1 (4), (5) as substituted by Act 1094 (2023) s. 13 (a): the lower of the scale and 25 % of the gift")))
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
+  gainsAggregate m args g ++
+  giftsReceived m args g ++
   (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on dividends paid by resident companies (8 %)" .dividend (h.dividends) "household dividends" else [])
   ++ (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on rent paid to a resident individual for residential property (8 %)" .rent (h.rentalIncome - (if m.year == "2026" then nrPart g h.rentalIncome else 0)) "household rent" else [])
   ++ (if m.year == "2026" then (let y := nrPart g h.rentalIncome; if 0 < y then [charge .pit "Final withholding tax on rent paid to a non-resident person (15 %)" y id (fun z => pct 1500 z) (event := "household rent") (statute := "GRA Withholding Tax page (non-residential person: rents 15 %, final); Act 896 s. 115, First Schedule para 8")] else []) else [])
