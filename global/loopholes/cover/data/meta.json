@@ -255,7 +255,7 @@
 "currency": "BWP",
 "exe": "global/R4/bw/lean/.lake/build/bin/bwglobal",
 "fx": 13.7,
-"mtime": 1796079289,
+"mtime": 1796250798,
 "years": [
 2025,
 2026
@@ -725,7 +725,7 @@
 "currency": "XOF",
 "exe": "global/R4/gw/lean/.lake/build/bin/gwglobal",
 "fx": 580.0,
-"mtime": 1796231489,
+"mtime": 1796249633,
 "years": [
 2025,
 2026
