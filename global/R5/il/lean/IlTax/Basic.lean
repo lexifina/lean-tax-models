@@ -103,14 +103,17 @@ def out (c : Canon) : Out :=
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   -- ITO ss. 64ב, 65, 66(א)-(ב) (Amendment 147 ss. 12-13, Sefer HaChukim 2023, 10 Aug 2005, p. 773): non-exertion
   -- interest is assessed on the registered spouse (s. 66(ב) separate-property attribution not an input flag).
-  let ish := match c.adults with
+  -- The same attribution applies to every income that is not from personal exertion (s. 66(ב)): dividends and
+  -- capital gains go to the same spouse as interest, not half each.
+  let reg := fun (x : Int) => match c.adults with
     | [a0, a1] =>
       let e0 := pos a0.wages + pos a0.selfEmployment + pos a0.pension
       let e1 := pos a1.wages + pos a1.selfEmployment + pos a1.pension
-      if e0 >= e1 then [c.interest, 0] else [0, c.interest]
-    | _ => sh c.interest
+      if e0 >= e1 then [x, 0] else [0, x]
+    | _ => sh x
+  let ish := reg c.interest
   let ages := c.children.map (·.age)
-  let rows := (((c.adults.zip ish).zip (sh c.dividends)).zip (sh c.capitalGains))
+  let rows := (((c.adults.zip ish).zip (reg c.dividends)).zip (reg c.capitalGains))
   -- OECD Israel2025 section8.1.4: one additional non-refundable point for a single parent.
   -- The canonical household states an unmarried sole adult with a resident minor child.
   let singleParent := c.year == 2025 && n == 1 && !c.married && ages.any (fun age => age < 18)

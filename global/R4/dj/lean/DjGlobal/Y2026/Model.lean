@@ -36,6 +36,8 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 Droit d’enregistrement on sales of immovables (3 %)" => .replace ((DjGlobal.model.families.filter (·.name == "4400 Droit d’enregistrement on sales of immovables (3 %)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CGI art. 499 as amended by Loi 2018-005/AN/18 art. 3: 3 %; art. 500 repealed by art. 4; LF2026 read, no new ordinary rate" } })
   | "2200 CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)" => .same "same: Arrêté n° 2015-605/PR/MTRA art. 1 (400.000 FDJ/mois cap on non-pension branches; pension uncapped) and Décret n° 2020-208/PR/MTRA art. 4 (employer 4 % retraite + 11,7 % capped branches); LFR 2025 (Loi 189/AN/25) and LF 2026 (Loi 203/AN/25, JO 31/12/2025) read, unchanged"
+  | "1100 Impôt sur les bénéfices professionnels (personnes physiques)" => .same "same: CGI art. 18, 19, 56 (25 % of the net taxable profit); LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25), read in full for this plan, do not amend them"
+  | "4100 Contribution foncière sur les propriétés bâties (rents stated as rentalIncome)" => .same "same: CGI arts. 137-144 not amended (as for the asset family)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
