@@ -24,7 +24,7 @@ def divSched : Schedule := Schedule.ofList [(0, 500), (230000 * mrp, 1500)]
 /-- Law on OSMS (405-V) art. 28 п. 5-2 as added by Law No. 206-VIII of 14 July 2025, in force 1 January 2026: the
 monthly income taken for the employee's contributions "не должен превышать 20-кратный минимальный размер заработной
 платы" (10 MZP until 2025); confirmed on gov.kz (Committee press note "Повышение верхнего предела базы взносов для
-работников и работодателей": 20 MZP for workers, 40 MZP for employers from 1 January 2026). fable1, 2 Dec 2026,
+работников и работодателей": 20 MZP for workers, 40 MZP for employers from 1 January 2026). model review, 2 Dec 2026,
 X-a579b004, X-5b32e2c3, X-353c85b5. -/
 def vosmsCapYear26 : Int := 12 * 20 * KzTax.mzp
 
@@ -86,7 +86,7 @@ def h2 : Canon := { id := "k", adults := [{ wages := 50000000 }] }
 /- Dividends 1 m: 50 000 in 2026 (2025: exempt within 30 000 MRP). -/
 def h3 : Canon := { id := "k", adults := [{ age := 40 }], dividends := 1000000 }
 #guard (k26.computeWith [] h3).incomeTax = 50000 ∧ (KzTax.country.computeWith [] h3).incomeTax = 0
-/- opusA2: 1 m of dividends, 600 000 of them previously taxed under art. 399: 5 % x 400 000 = 20 000. -/
+/- 1 m of dividends, 600 000 of them previously taxed under art. 399: 5 % x 400 000 = 20 000. -/
 def h4 : Canon := { h3 with raw := Lean.Json.mkObj [("kzDividendsTaxedArt399", Lean.toJson (600000 : Int))] }
 #guard (k26.computeWith [] h4).incomeTax = 20000
 /- OPV and VOSMS unchanged. -/

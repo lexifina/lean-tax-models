@@ -70,8 +70,36 @@ def additionalNotes (g : CanonGlobal) : List String :=
     ["Additional interest outside ordinary resident-company personal-loan scope: payer/residence/instrument/receipt-year/adult/withheld facts need separate treatment. No additional charge computed for those records; financial deposits and other debt classes are not certified by this loan rule."]
   else []
 
+/-- Interest paid by a company outside Peru to a domiciled person (2 Dec 2026). LIR art. 51: «Los contribuyentes
+domiciliados en el país sumarán y compensarán entre sí los resultados que arrojen sus fuentes productoras de renta
+extranjera, y únicamente si de dichas operaciones resultara una renta neta, la misma se sumará a la renta neta del
+trabajo»; art. 53: the scale (8 %, 14 %, 17 %, 20 %, 30 %) applies «a la suma de su renta neta del trabajo y la renta
+de fuente extranjera a que se refiere el artículo 51°». The art. 46 deductions (7 UIT) belong to fourth- and
+fifth-category income only, so the charge is the scale on net work income plus the interest, less the scale on net
+work income. The aggregate is split equally between two adults as the other aggregates are. Art. 51-A expenses and
+the art. 88(e) credit are not computed here. -/
+def foreignCompanyInterest (g : CanonGlobal) : List Charge :=
+  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let c := g.household
+  let domiciled := (arrField c.raw "adults").toList.all (fun a => boolField a "resident" true)
+  let abroad := match p.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false
+  if g.entity == .company || c.interest ≤ 0 || !domiciled || strField p "payer" != "company" || !abroad then [] else
+  let shares : List Int := if c.adults.length == 2 then [half1 c.interest, half2 c.interest] else [c.interest]
+  let extra := (c.int? "peDeductibleExpenses").getD 0
+  let delta := sumInts (((c.adults.zip shares).zipIdx).map fun ((a, i), k) =>
+    let claim := if k == 0 then extra else 0
+    if g.year ≥ 2026 then
+      let net := (PeTax26.person a.wages a.pension a.selfEmployment 0 0 claim).netWork
+      PeTax26.art53.tax { mode := .halfUp, step := 1 } (net + pos i) - PeTax26.art53.tax { mode := .halfUp, step := 1 } net
+    else
+      let net := (PeTax.person a.wages a.pension a.selfEmployment 0 0 claim).netWork
+      PeTax.art53.tax { mode := .halfUp, step := 1 } (net + pos i) - PeTax.art53.tax { mode := .halfUp, step := 1 } net)
+  [charge .pit "Impuesto a la renta (renta de fuente extranjera: intereses)" (pos c.interest) (fun b => b) (fun _ => delta)
+    (event := "foreign company interest")
+    (statute := "LIR arts. 51, 53: renta neta de fuente extranjera sumada a la renta neta del trabajo, escala progresiva acumulativa (2025 y 2026)")]
+
 def family : Family :=
-  { name := "1100 resident company interest", covers := [.pit], run := fun _ g _ => companyInterest g ++ additionalCompanyInterest g }
+  { name := "1100 resident company interest", covers := [.pit], run := fun _ g _ => companyInterest g ++ additionalCompanyInterest g ++ foreignCompanyInterest g }
 
 def withInterest (m : GlobalModel) : GlobalModel :=
   { m with

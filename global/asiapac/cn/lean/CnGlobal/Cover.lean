@@ -76,7 +76,7 @@ income/assessment combinations retain the explicit deduction-sequencing limitati
 Source hashes, operative text and conditions: owners/CN/BUSINESS_BASIC_REVIEW.md. -/
 def soleBasicReady (g : CanonGlobal) : Bool :=
   g.entity == .household && (jArr g.household.raw "adults").length == 1 &&
-  -- one or more actual-accounting records of the one owner (two or more are combined in `soleCombined`).
+  -- 2026-11-30: one or more actual-accounting records of the one owner (two or more are combined in `soleCombined`).
   g.household.adults.length == 1 && 1 ≤ (incomesOf g "soleProprietorRevenue").length &&
   g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0) &&
   (jArr g.household.raw "adults").all (fun a => intField a "annualBonus" == 0 && intField a "employeeShareBenefit" == 0 && !CnTax.otherComprehensivePresent a) &&
@@ -136,7 +136,7 @@ def soleChargesEach (g : CanonGlobal) : List Charge :=
      flatCharge .vat s!"增值税 (小规模纳税人, business {i + 1})" vat (base := rev)
        (statute := "财政部 税务总局公告 2023年第19号 (1 %), 2023年第1号 (monthly 100,000)")]
 
-/-- 国家税务总局公告2023年第12号 二: "若个体工商户从两处以上取得经营所得，需在办理年度汇总纳税申报时，合并
+/-- 2026-11-30: 国家税务总局公告2023年第12号 二: "若个体工商户从两处以上取得经营所得，需在办理年度汇总纳税申报时，合并
 个体工商户经营所得年应纳税所得额，重新计算减免税额，多退少补" (with 财政部 税务总局公告2023年第12号 一: the part up to
 2,000,000 halved); 个人所得税法 附表二 and 实施条例 15条 (one 60,000 deduction): a person's two or more actual-accounting
 `soleProprietorRevenue` records are one annual taxable income, one ladder, one 2,000,000 halving limit (the 个体工商户

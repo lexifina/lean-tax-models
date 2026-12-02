@@ -29,6 +29,14 @@ The ordinary company-interest profile is a bilateral loan, not a security.
 Bank means a licensed domestic deposit unless an explicit loan instrument is given.
 Qualified security classes carry their statutory domestic/listing conditions. -/
 def status (year : Nat) (it : IncomeItem) : Status :=
+  -- 2 Dec 2026: interest on a loan to a company outside Kazakhstan. Tax Code 2025 art. 378: «выплаченные (подлежащие
+  -- выплате) вознаграждения» are taxable income; art. 363 подп. 1): income other than подп. 2)-4) is on the 10 % / 15 %
+  -- scale; the declaration duty names persons «получившие доходы, указанные в подпункте 1) статьи 363 ..., в том числе
+  -- за пределами Республики Казахстан». The deposit and listed-security exemptions need a domestic bank or exchange.
+  let foreignLoan := strField it.facts "payer" "" == "company" &&
+    (match it.facts.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false) &&
+    strField it.facts "instrument" "loan" == "loan"
+  if foreignLoan then .taxable else
   if it.foreign then .unsupported else
   let domestic := match it.facts.getObjVal? "payerResident" with
     | .ok (.bool true) => true | _ => false

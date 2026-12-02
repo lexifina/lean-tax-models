@@ -79,6 +79,16 @@ def routeNetDeposit (g : CanonGlobal) : Canon :=
     let holder := household.adult1
     { household with adults := [{ holder with selfEmployment := holder.selfEmployment + taxable }] }
 
+/-- Interest paid by a company outside Morocco to a resident individual (2 Dec 2026). CGI art. 25: «les revenus et
+profits de source étrangère sont compris dans le revenu global imposable pour leur montant brut, à l’exclusion des
+revenus et profits de capitaux mobiliers de source étrangère soumis aux taux spécifiques libératoires»; art. 73-II-C-2°:
+«15% ... pour les revenus bruts de capitaux mobiliers de source étrangère». Gross amount, no art. 69 fees. -/
+def foreignCompanyInterest (g : CanonGlobal) : Bool :=
+  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let holder := (arrField g.household.raw "adults").toList.getD 0 Lean.Json.null
+  let abroad := match p.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false
+  g.entity != .company && boolField holder "resident" true && strField p "payer" == "company" && abroad
+
 def fixedIncomeInterest (_assess : Canon → Out) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
   let gross := pos g.household.interest
@@ -95,6 +105,10 @@ def fixedIncomeInterest (_assess : Canon → Out) (g : CanonGlobal) : List Charg
           (statute := "CGI arts. 73-II-F-1° et 159 : F.- 20% ; l’impôt prélevé est imputable sur la cotisation"),
        charge .pit "Imputation de la retenue sur intérêts de dépôt" gross (fun _ => taxable) (fun _ => 0)
           (credit := retained) (refundable := true) (event := "interest") (statute := settlement)]
+  else if foreignCompanyInterest g then
+    [charge .pit "IR sur revenus de capitaux mobiliers de source étrangère (intérêts)" gross (fun x => x)
+      (fun x => divR .down (1500 * x) BP) (event := "interest")
+      (statute := "CGI arts. 25 et 73-II-C-2° : 15% du montant brut des revenus de capitaux mobiliers de source étrangère, libératoire (2025 et 2026)")]
   else if !(deposit || ordinaryCompanyLoan g) || taxable == 0 then [] else
     [charge .pit (if deposit then "IR sur intérêts de dépôt bancaire" else "IR sur intérêts de prêt ordinaire") gross (fun _ => taxable)
       (fun x => divR .down (3000 * x) BP) (event := "interest")
@@ -183,7 +197,7 @@ def capital : Family := capitalAtDividendRate 1250 "CGI art. 247-XXXVII-C : 12,5
 
 def interestUnsupported (g : CanonGlobal) : List String :=
   let payer := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  if g.household.interest != 0 && !(ordinaryCompanyLoan g || finalBankDeposit g || allocatedNetDeposit g) then
+  if g.household.interest != 0 && !(ordinaryCompanyLoan g || finalBankDeposit g || allocatedNetDeposit g || foreignCompanyInterest g) then
     ["other fixed-income-product treatment or recipient allocation not modelled"]
   else if g.household.interest > 0 && allocatedNetDeposit g && intField payer "eligibleArticle69Fees" > 0 then
     ["annual IR on net interest included; withholding and settlement not separately itemised with account fees"]

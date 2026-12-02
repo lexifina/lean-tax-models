@@ -59,11 +59,14 @@ def explicitlyFalse (j : Json) (key : String) : Bool :=
 def ordinaryPayer (j : Json) : Bool :=
   let p := strField j "payer"
   (p == "" || p == "bank" || p == "company" || p == "individual" || p == "fund" || p == "other") &&
-  !explicitlyFalse j "payerResident" && !boolField j "exempt"
+  -- 2 Dec 2026: a payer outside the Island does not take interest out of the annual assessment: Income Tax Act
+  -- s. 5(1)(b)(i) charges «profits or gains accruing in or derived from the Island or elsewhere» of a resident,
+  -- «discounts, interests» included. Foreign tax paid is relieved by the cross-border layer, not here.
+  !boolField j "exempt"
 
 def eligible (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026) && 1 <= c.adults.length && c.adults.length <= 2 &&
-  -- Corrected 2 Dec 2026 (X-0ba9ec97, X-00655db1, X-15eacee0, X-cc64a353, X-0b3bfa28, X-c782f032, X-53183ba2):
+  -- 2 Dec 2026:
   -- Income Tax Act s. 5(1)(a)(i), (b)(i), (b)(ii): "rents, royalties, premiums and any other profits arising from
   -- property" and "discounts, interests ..., annuities, pensions or other annual sums" are income of the same annual
   -- assessment (TAJ S04: one statutory income, one threshold, 25 % / 30 %). Net rent is aggregated like interest, a
