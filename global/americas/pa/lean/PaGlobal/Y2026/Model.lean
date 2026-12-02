@@ -115,7 +115,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4400 impuesto de transferencia de bienes inmuebles (2 %)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -130,6 +130,39 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Impuesto de inmuebles (2 Dec 2026). Código Fiscal arts. 764-A, 766 and 766-A as replaced by Ley 66 de 17 de
+octubre de 2017 (Gaceta Oficial 28388-C; copy of the Dirección General de Ingresos, dgi.mef.gob.pa, read 2 Dec 2026
+through OCR), in force from 1 January 2019. Art. 766: «La tarifa progresiva combinada de este impuesto sobre un
+bien inmueble bajo el beneficio fiscal de patrimonio familiar tributario o la vivienda principal»: 0.00 % to
+B/.120,000; 0.50 % on the excess to B/.700,000; 0.7 % above. Art. 766-A, «bienes inmuebles comerciales,
+industriales, otras residencias, terrenos y otros»: 0.00 % to B/.30,000; 0.60 % to B/.250,000; 0.80 % to
+B/.500,000; 1.00 % above. The base is «el valor catastral del terreno y construcción»: the asset's `assessed`
+value, else its market value. A `home` is the vivienda principal; other real estate takes art. 766-A.
+Not applied: the three-year exemption of a first purchase of a home between B/.120,000 and B/.300,000 (art. 766
+parágrafo 1). A change of these articles after 2017 was not found; the tax office's page still cites Ley 66. -/
+def paInmuebles (v : Int) (mainHome : Bool) : Int :=
+  let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
+  if mainHome then divR .down (50 * sl 120000 700000 + 70 * max 0 (v - 700000)) 10000
+  else divR .down (60 * sl 30000 250000 + 80 * sl 250000 500000 + 100 * max 0 (v - 500000)) 10000
+
+def impuestoInmuebles26 : Family :=
+  { name := "4100 Impuesto de inmuebles", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate then none else
+        let due := paInmuebles a.statutoryValue (a.kind == .home)
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Impuesto de inmuebles" due (event := s!"asset {i + 1}") (base := a.statutoryValue)
+          (statute := "Código Fiscal arts. 766 and 766-A (Ley 66 de 2017): main home 0.50 % above B/.120,000 and 0.70 % above B/.700,000; other property 0.60 % / 0.80 % / 1.00 % above B/.30,000")) }
+
+#guard paInmuebles 150000 true == 150
+#guard paInmuebles 800000 true == 3600
+#guard paInmuebles 300000 false == 1720
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [impuestoInmuebles26] }
 
 #guard PaGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
