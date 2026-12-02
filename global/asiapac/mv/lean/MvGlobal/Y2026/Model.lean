@@ -65,9 +65,28 @@ def plan : YearPlan :=
                { oecd := .sscEmployer, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." }],
     notes := ["MV 2026: kernel 2.10.0 dated model; family statuses in MvGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => tobaccoNotes26 g ++ [] ++ droppedNotes args g ++ (if g.entity == .company then ["1200 ITA s. 55 (b): withholding on payments to non-resident contractors 10 % from 31.8.2026 (5 % before; Law 11/2026): no payment kind for contracts: not modelled"] else []) }
+    unsupported := fun args g => tobaccoNotes26 g ++ [] ++ droppedNotes args g ++ (if g.entity == .company then ["1200 ITA s. 55 (b): withholding on payments to non-resident contractors is charged on company.paymentsAbroad records of kind contractor (5 % to 30.8.2026, 10 % from 31.8.2026 by the record's date; no date: 10 %); s. 27 (the withheld amount as the final tax of a non-resident with a permanent establishment) not modelled"] else []) }
 
-def model : GlobalModel := MvGlobal.model.forYear plan
+/-- Income Tax Act (Law 25/2019) s. 55 (b): tax withheld from payments to non-resident contractors, 5 % of the gross
+payment; Law 11/2026 s. 2 (in force 31.8.2026): 10 %. Read from `company.paymentsAbroad` records whose `kind` is
+`contractor`; the record's `date` picks the rate (no date: the rate in force at the end of 2026). -/
+def contractorFamily26 : Family :=
+  { name := "1200 withholding on payments to non-resident contractors (ITA s. 55 (b))", covers := [],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let company := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+      ((arrField company "paymentsAbroad").toList.zipIdx.filter fun (r, _) => strField r "kind" == "contractor").map
+        fun (r, i) =>
+          let d := strField r "date"
+          let bp : Int := if d != "" && d < "2026-08-31" then 500 else 1000
+          charge .cit "Withholding tax on payments to non-resident contractors" (intField r "amount") id
+            (fun b => (if b > 0 then b else 0) * bp / 10000)
+            (event := s!"payment {i + 1} (contractor)") (bearer := .withheld)
+            (statute := "Income Tax Act (Law 25/2019) s. 55 (b): 5 % of the gross payment; Law 11/2026 s. 2: 10 % from 31.8.2026") }
+
+def model : GlobalModel :=
+  { MvGlobal.model.forYear plan with
+    families := (MvGlobal.model.forYear plan).families ++ [contractorFamily26] }
 
 #guard (MvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

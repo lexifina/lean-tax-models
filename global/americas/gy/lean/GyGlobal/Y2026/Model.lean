@@ -18,6 +18,21 @@ namespace GyGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 
+/-- Fiscal Enactments (Amendment) Act 2026 (No. 3 of 2026, Official Gazette Legal Supplement A, 17 February 2026)
+s. 3: Corporation Tax Act Cap. 81:03 s. 7 gains paragraphs «(v) the income arising from agriculture and
+agro-processing; (w) the income arising from child care services and elderly care services»; s. 1 (2): «with respect
+to and from the year of income commencing on the 1st January, 2026». Read from `company.sector`: agriculture,
+agroProcessing, childCare, elderlyCare (the whole profit of the line is taken as that income). Rates of s. 10 (1) and
+the s. 39 withholding as in 2025. -/
+def gyCorp26 : SectorCorp :=
+  { GyGlobal.Corporate.gyCorp with
+    bySector := GyGlobal.Corporate.gyCorp.bySector ++ [
+      { sectors := ["agriculture", "agroProcessing", "childCare", "elderlyCare"],
+        rule := { regime := { name := "Corporation tax (income exempt under s. 7 (v), (w))", sched := Schedule.flat 0 } },
+        statute := "Corporation Tax Act Cap. 81:03 s. 7 (v), (w) (Act No. 3 of 2026 s. 3, from the year of income 2026): income from agriculture and agro-processing, child care and elderly care services exempt" }] }
+
+def citF26 : Family := gyCorp26.family "Corporation tax" GyGlobal.Corporate.wht
+
 open AmerCommon in
 /-- GY 0: the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2): charge = the 2026 income tax with the stacked income less without it. -/
 def capF26 : Family :=
@@ -29,7 +44,7 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200 NIS employer" =>
     .same "PwC WWTS Guyana, Corporate - Other taxes (last reviewed 2.6.2026, after the Budget 2026 measures R9 screened): NIS on monthly earnings up to GYD 280,000 (weekly GYD 64,615) at 8.4 % employer and 5.6 % employee, as modelled (ceiling since January 2020)."
-  | "1200 Corporation tax" => .same "F3 (2026-11-25): Corporation Tax Act Cap. 81:03 s. 10 (1) (25 % / 40 % / 45 %) and s. 10A, ITA Cap. 81:01 s. 39 (20 % withholding): Budget Speech 2026 ch. 6 Measures (finance.gov.gy, pp. 92-100; research) changes no rate; the Fiscal Enactments (Amendment) Act 2026 amends the s. 7 exemptions only (agriculture, agro-processing, child-care and elderly-care companies: not modelled); enacting Act not read for the rates"
+  | "1200 Corporation tax" => .replace [citF26]
   | "4200 Property tax on net property (companies) (K3)" => .same "PwC WWTS Guyana corporate other taxes, reviewed 15.7.2025 (copy of 10.9.2025) and 2.6.2026: the same table for companies, payable on 30 April on net property at the end of the year: first GYD 40 million 0 %, next 20 million 0.5 %, remainder 0.75 %. Budget 2026 measures (R9) do not touch it."
   | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
   | "Value-Added Tax" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
