@@ -19,7 +19,10 @@ septembre 2026 (DGI, dgi.gouv.ht, `Code-Fiscal_dgi_2026-10.pdf`; text layer chec
   Gourdes: 25%; e. ... supérieure à 2 160 000 Gourdes: 30%".
 * art. 243 1. b.: the Caisse d'Assistance Sociale levy, "un prélèvement d'un pour cent (1 %), chaque mois, sur les
   salaires des employés publics et non publics" (journaliers, stagiaires, vacataires exempt).
-The ONA old-age contribution (not in the Code) was not reached: unsupported.
+ONA old-age insurance (2 Dec 2026, Office National d'Assurance-Vieillesse, ona.ht, page Assurances, private-sector
+employees): « L'employé contribue à hauteur de 6 % de son salaire et l'employeur verse également 6 % »; the employee
+share is a levy lawfully made on the salary, so it is deducted from global income (art. 126 1. c.). The founding law
+(loi du 28 août 1967) was not read; no ceiling is stated on the page.
 -/
 
 namespace HtTax
@@ -33,14 +36,16 @@ def casMonth (m : Int) : Int := divR .down (100 * pos m) 10000
 
 structure Person where
   cas : Int
+  ona : Int := 0
   base : Int
   tax : Int
 
 def person (a : Adult) : Person :=
   let w := pos a.wages
   let cas := perPeriod 12 casMonth w
-  let base := pos (w + pos a.selfEmployment - cas)
-  { cas := cas, base := base, tax := sched.tax Rule.unitDown base }
+  let ona := divR .down (600 * w) 10000 -- ONA employee share: 6 % of the salary
+  let base := pos (w + pos a.selfEmployment - cas - ona)
+  { cas := cas, ona := ona, base := base, tax := sched.tax Rule.unitDown base }
 
 def out (c : Canon) : Out :=
   let ps := c.adults.map person
@@ -49,10 +54,11 @@ def out (c : Canon) : Out :=
       ["capital and property income (categorical rules, withholding) not modelled"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["BIC/BNC rules (forfait, art. 62-65) not modelled: self-employment added to global income"] else [])
   Out.make c "HT" "HTG" (sumInts (ps.map (·.tax))) (surtaxes := [("caisseAssistanceSociale", sumInts (ps.map (·.cas)))])
+    (employeeSocial := sumInts (ps.map (·.ona)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))),
       Out.dStr "year" "fiscal year 2026-27 (Code Fiscal in force 1 Oct 2026); the 2024-25 law (Decret du 19 decembre 2022) was not reached",
       Out.dStr "note" "separate declaration (art. 3); art. 132 0/12/18/25/30 %; CAS 1 % (art. 243) deducted (art. 126 1. c.)"])
-    (unsupported := unsup ++ ["model year 2026-27, not 2025", "ONA old-age contribution not reached",
+    (unsupported := unsup ++ ["model year 2026-27, not 2025",
       "art. 126 deductions (rent, mortgage interest, insurance, school fees) need inputs"])
 
 def country : Country := { code := "HT", name := "Haiti (Code Fiscal 2026, fiscal year 2026-27)", currency := "HTG", year := "2026-27", compute := out }

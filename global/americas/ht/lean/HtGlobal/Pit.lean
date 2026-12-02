@@ -26,10 +26,11 @@ def out25 (c : Canon) : Out :=
       ["capital and property income (categorical rules, withholding) not modelled"] else []) ++
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["BIC/BNC rules (forfait, art. 62-65) not modelled: self-employment added to global income"] else [])
   Out.make c "HT" "HTG" (sumInts (ps.map (·.tax))) (surtaxes := [("caisseAssistanceSociale", sumInts (ps.map (·.cas)))])
+    (employeeSocial := sumInts (ps.map (·.ona)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))),
       Out.dStr "year" "fiscal year 2024-25 (key 2025): bareme of the decret du 29 septembre 2005 art. 149 A (2025 fix 2026-11-22)",
       Out.dStr "note" "decret 2005 art. 149 A 0/10/15/25/30 % on 60 000 / 240 000 / 480 000 / 1 000 000; separate declaration and CAS 1 % deducted as in the Code fiscal 2026 (art. 3, 243, 126 1. c.)"])
-    (unsupported := unsup ++ ["CAS 1 %, its deduction and separate declaration taken from the Code fiscal 2026 text: the 2024-25 provisions not read (incomplete)", "ONA old-age contribution not reached",
+    (unsupported := unsup ++ ["CAS 1 %, its deduction and separate declaration taken from the Code fiscal 2026 text: the 2024-25 provisions not read (incomplete)",
       "art. 126 deductions (rent, mortgage interest, insurance, school fees) need inputs"])
 
 /-- The 1.x country with the 2005 barème (2025 fix). -/

@@ -75,10 +75,41 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 state income tax (as given)" => .same "input-driven: the state income tax the line states, less elective-tax credits (UsGlobal/CorpX.lean)"
   | n => if UsGlobal.States.names.contains n then .same "state and local families (UsGlobal/States.lean) read g.year" else .unknown
 
+/-- Expatriation: the mark-to-market tax (2 Dec 2026). 26 U.S.C. 877A (a) (1): «All property of a covered expatriate
+shall be treated as sold on the day before the expatriation date for its fair market value»; (a) (2): the gain is
+taken into account for the year of the sale; (a) (3): the amount includible is reduced (not below zero) by the
+exclusion, $910,000 for taxable years beginning in 2026 (Rev. Proc. 2025-32 s. 4.38). 877A (g) (1) (A) with 877 (a)
+(2): a covered expatriate is an expatriate whose average annual net income tax for the 5 preceding taxable years is
+more than $211,000 (2026, Rev. Proc. 2025-32 s. 4.37), or whose net worth is $2,000,000 or more, or who fails to
+certify compliance for the 5 preceding years; 877A (g) (1) (B): the first two tests do not apply to a citizen of two
+countries from birth still taxed as a resident of the other, or to a person who relinquishes before age 18 1/2 (each
+with not more than 10 years of United States residence). Household key `usExpatriation`: {`netWorth`,
+`averageIncomeTax`, `certified` (absent: true), `exception` (the 877A (g) (1) (B) facts), `deemedGain` (net gain on
+all property at fair market value on the day before the expatriation date)}. The gain above the exclusion is taxed as
+a capital gain of the year on top of the household's other income (income tax and net investment income tax with it
+less without it). Not modelled: deferred compensation and specified tax deferred accounts (877A (d), (e)), the
+election to defer payment (877A (b)), the tax on later gifts from a covered expatriate (2801). No key: no charge. -/
+def expatFamily : Family :=
+  { name := "1100 expatriation mark-to-market (26 U.S.C. 877A)", covers := [],
+    run := fun args g _ =>
+      if g.entity == .company then [] else
+      let c := g.household
+      match c.raw.getObjVal? "usExpatriation" with
+      | .ok e =>
+        let covered := !boolField e "certified" true
+          || ((intField e "averageIncomeTax" > 211000 || intField e "netWorth" ≥ 2000000) && !boolField e "exception")
+        let gain := max (intField e "deemedGain" - 910000) 0
+        if !covered || gain ≤ 0 then [] else
+        let t := stackedTax (pitOf26 args) c { capitalGains := gain }
+        [flatCharge .pit "Income tax on the deemed sale at expatriation (mark to market)" t (base := gain)
+          (statute := "26 U.S.C. 877A (a) (1)-(3), (g) (1); 877 (a) (2); Rev. Proc. 2025-32 s. 4.37 ($211,000), s. 4.38 ($910,000 exclusion): the deemed gain above the exclusion, taxed with the year's other income")]
+      | _ => [] }
+
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
     families := familyYear,
+    extra := [expatFamily],
     absent := [{ oecd := .vat, why := "no federal value added or general sales tax: none of the Title 26 amending acts of 2025-01-01..2026-11-22 creates one (united-states-law; general sales taxes are state taxes, 5112)" },
                { oecd := .wealth, why := "no federal or California net wealth tax: none of the 2025-26 Title 26 amendments or California chaptered statutes creates one" }],
     notes := ["US 2026: kernel 2.10.0 dated model; family statuses in UsGlobal/Y2026/Model.lean"],
