@@ -73,24 +73,30 @@ def sisa26 : Family :=
 
 #guard ((sisa26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 30000000 }] } []).map (·.due)) == [1500000, 105000]
 
-/-- Contribuição Predial Urbana: the rule and its source are set out above `sisa26`. -/
+/-- Contribuição Predial Urbana: the rule and its source are set out above `sisa26`. How the rates of art. 27º
+apply is stated by the Despacho Nº 085/MEF/2016 of the Minister of Finance (kontaktu.mef.gw, read 3 Dec 2026),
+n.º 13: «As taxas da CPU a serem aplicadas sobre o rendimento colectável mensal devem ser as mesmas previstas no 27º
+do Código de CPU, alterada pelo artigo 14º da Lei nº 3/2015 ... devendo as faixas de valores da tabela de incidência
+anual ... serem divididas por doze»; monthly table from January 2016: «Até 50.000: 0% isento; entre 50.001 a
+100.000: 15%, parcela a abater 7.500; acima de 100.000: 18%, parcela a abater 10.500». On the year: nothing to
+600.000 FCFA; 15 % less 90.000 to 1.200.000; 18 % less 126.000 above: the rates bear on the slices, not on the
+whole rendimento colectável. -/
 def cpu26 : Family :=
   { name := "4100 Contribuição Predial Urbana", covers := [.propertyRecurrent],
     run := fun _ g _ =>
       g.assets.zipIdx.filterMap fun (a, i) =>
         if !(a.kind == .home || a.kind == .realEstate) || a.annualValue ≤ 600000 then none else
-        let due := divR .down ((if a.annualValue > 1200000 then 18 else 15) * a.annualValue) 100
-        if due < 2000 then none else
+        let due := if a.annualValue > 1200000 then divR .down (18 * a.annualValue) 100 - 126000 else divR .down (15 * a.annualValue) 100 - 90000
+        if due ≤ 0 then none else
         some (flatCharge .propertyRecurrent "Contribuição Predial Urbana" due (event := s!"asset {i + 1}") (base := a.annualValue)
-          (statute := "Código da Contribuição Predial Urbana arts. 1º, 16º, 27º (Lei nº 03/2015): 15 % of a rendimento colectável above 600.000 FCFA, 18 % above 1.200.000 FCFA")) }
+          (statute := "Código da Contribuição Predial Urbana arts. 1º, 16º, 27º (Lei nº 03/2015): Despacho Nº 085/MEF/2016 n.º 13: nothing to 600.000 FCFA of rendimento colectável, 15 % less 90.000 to 1.200.000, 18 % less 126.000 above")) }
 
 def cpuNotes26 (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue < 0) then
     ["4100 Contribuição Predial Urbana: a building without annualValue (the rendimento colectável fixed by valuation) is not computed"] else []) ++
-  (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue > 120000 && a.annualValue ≤ 600000) then
-    ["4100 Contribuição Predial Urbana: the text read names no rate for a rendimento colectável from 120.001 to 600.000 FCFA; nothing booked"] else [])
+  []
 
-#guard ((cpu26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000, annualValue := 1000000 }] } []).map (·.due)) == [150000]
+#guard ((cpu26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000, annualValue := 1000000 }] } []).map (·.due)) == [60000]
 
 def model : GlobalModel :=
   { GwGlobal.model.forYear plan with
