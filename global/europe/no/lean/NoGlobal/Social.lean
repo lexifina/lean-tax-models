@@ -179,7 +179,7 @@ def assessEmployerPension (year : Nat) (adult : Lean.Json) : Option EmployerPens
       else if treatment == "paidOrAvailable" then .paidOrAvailable
       else if treatment == "rejectedOrReturned" then .rejectedOrReturned
       else .unresolved
-    -- fable1, 2 Dec 2026 (key request NO employerPensionScheme): the scheme and the member's pensionable salary stated.
+    -- model review, 2 Dec 2026 (key request NO employerPensionScheme): the scheme and the member's pensionable salary stated.
     -- Tjenestepensjonsloven § 4-7 (1) (hybrid) and forskrift til innskuddspensjonsloven § 3-2 (2) (innskudd; lovens
     -- § 5-4, § 5-5 (1) «Det skal ses bort fra lønn over 12 G»): at most 7 prosent of pay up to 12 G plus 18,1 prosent
     -- of pay between 7,1 G and 12 G. G is «det til enhver tid gjeldende grunnbeløpet» (§ 1-2): the amount from 1 May

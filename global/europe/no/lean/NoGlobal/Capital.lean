@@ -33,7 +33,7 @@ private def verifiedBond (g : CanonGlobal) (disposal : Disposal) (raw : Json) : 
 private def rawDisposals (g : CanonGlobal) : List (Disposal × Json) :=
   g.disposals.zip (arrField g.raw "disposals").toList
 
-/-- fable1, 2 Dec 2026. Skatteloven § 5-1 (2): "Som skattepliktig inntekt anses gevinst ved realisasjon av
+/-- model review, 2 Dec 2026. Skatteloven § 5-1 (2): "Som skattepliktig inntekt anses gevinst ved realisasjon av
 formuesobjekt utenfor virksomhet"; virtual currency is a capital asset and not household effects (§ 9-3 (1) a exempts
 only "innbo eller annet løsøre som har vært brukt i eierens eller dennes husstands bopel"); the gain is ordinary income,
 § 15-1 and the annual Storting tax resolution: 22 %. A disposal whose input kind is `crypto` (or `cryptocurrency`) is
