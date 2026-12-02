@@ -36,9 +36,15 @@ def pv : Family :=
   { name := "1100 " ++ "Taxe sur les plus-values de cession d'immeubles et d'actions ou parts sociales (7 %, libératoire)", covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      (g.disposals.zipIdx.filter (fun (d, _) => ([.home, .realEstate, .land, .listedShares, .unlistedShares] : List AssetKind).contains d.kind && !(true && d.mainHome) && !(pvExempt d))).map fun (d, i) =>
+      ((g.disposals.zipIdx.filter (fun (d, _) => ([.home, .realEstate, .land, .listedShares, .unlistedShares] : List AssetKind).contains d.kind && !(true && d.mainHome) && !(pvExempt d))).map fun (d, i) =>
         charge .pit "Taxe sur les plus-values de cession d'immeubles et d'actions ou parts sociales (7 %, libératoire)" (pvBase d) id (fun y => divR .down (700 * pos y) BP)
-          (event := s!"disposal {i + 1}") (statute := "CGI art. 82 (gains on immovables and on shares of companies registered in Togo, 'à titre libératoire'), art. 84 (exemptions), art. 85 and 88 (base), art. 90 ('7% en ce qui concerne les cessions d'immeubles ou de droits immobiliers et d'actions ou de parts sociales') [text version: CGI 2025 (OTR edition 'CGI et LPF 2025', otr_cgi_lpf_2025.txt)]") }
+          (event := s!"disposal {i + 1}") (statute := "CGI art. 82 (gains on immovables and on shares of companies registered in Togo, 'à titre libératoire'), art. 84 (exemptions), art. 85 and 88 (base), art. 90 ('7% en ce qui concerne les cessions d'immeubles ou de droits immobiliers et d'actions ou de parts sociales') [text version: CGI 2025 (OTR edition 'CGI et LPF 2025', otr_cgi_lpf_2025.txt)]")) ++
+      -- CGI art. 47 (primes de remboursement and other products of bonds are fixed-income investment products) and
+      -- art. 80 (individuals: 13 % final): the gain on a bond disposal or redemption
+      ((g.disposals.zipIdx.filter (fun (d, _) => d.kind == .bonds && d.proceeds > d.cost)).map fun (d, i) =>
+        charge .pit "Retenue libératoire sur les produits de placements à revenu fixe (obligations, 13 %)" (d.proceeds - d.cost) id
+          (fun y => divR .down (1300 * pos y) BP) (event := s!"disposal {i + 1}")
+          (statute := "CGI arts. 47, 80: produits des obligations et primes de remboursement, personne physique 13 % libératoire")) }
 
 def pvT0 : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .home, proceeds := 5000000, cost := 3000000, heldMonths := 0, mainHome := false }] }
 #guard ((pv.run [] pvT0 []).map (·.due)) == [140000]

@@ -132,7 +132,11 @@ def resicoTax (revC : Int) : Int :=
 def personTax (p : PersonIn) : PersonOut :=
   let w := p.wage
   let revenue := if p.seRevenue = 0 then p.se else p.seRevenue
-  let resicoApplies := p.regime == "resico"
+  -- Corrected 2 Dec 2026 (X-7e5abbff): LISR art. 113-E párrafo sexto: RESICO may be combined with Cap. I wages and
+  -- Cap. VI interest only "siempre que el total de los ingresos obtenidos ... en su conjunto, no excedan" 3,500,000;
+  -- párrafo octavo fr. IV bars those who receive ingresos asimilados a salarios. Otherwise the general regime applies.
+  let resicoApplies := p.regime == "resico" && !p.wage.asimilado &&
+    ((p.wage.wages ≤ 0 && p.interest ≤ 0) || cts (pos p.wage.wages + pos revenue + pos p.interest) ≤ resicoLimit)
   let rm := if resicoApplies then resicoMonths (cts revenue) else 0
   let company := p.regime == "company"
   let cit := if company then mulDivHU (cts (pos p.se)) citRate BP else 0

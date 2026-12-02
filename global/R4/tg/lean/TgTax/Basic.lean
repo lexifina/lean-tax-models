@@ -99,6 +99,20 @@ def pensionTax (p : Int) : Int := taxOnBase (pensionTaxable p)
 
 /-- art. 78: business income at 30 %; arts. 79-80: 13 % final withholding for natural persons. -/
 def businessTax (x : Int) : Int := pos x * 30 / 100
+/-- art. 120: persons liable to income tax on industrial, commercial or non-commercial activities owe a minimum
+forfaitaire de perception, « dû en cas de déficit ou lorsque le résultat fiscal ne permet pas de déterminer un impôt
+supérieur »: 1 % of the turnover excluding VAT (the adult's `businessRevenue`), « en aucun cas ... inférieur à vingt
+mille (20 000) francs CFA » under the real regime (art. 121 dispensations not read). -/
+def businessTaxMin (x turnover : Int) : Int :=
+  if x == 0 && turnover <= 0 then 0 else max (businessTax x) (max 20000 (pos turnover / 100))
+/-- art. 16: net property income = gross rents less « une déduction forfaitaire ... égale à 50 % des revenus bruts »
+(property taxes paid not read); art. 77: « Le barème prévu à l'article 74 ci-dessus s'applique également aux revenus
+fonciers ». -/
+def rentTax (r : Int) : Int := taxOnBase (pos r / 2)
+/-- arts. 82, 88, 90: taxe sur les plus-values, 7 % final, on gains on immovables and on shares of companies registered
+in Togo (the household scalar `capitalGains`; the 10 % reduction after two years and mining titles at 15 % need a
+disposals record). -/
+def gainTax (x : Int) : Int := pos x * 7 / 100
 def rcmTax (x : Int) : Int := pos x * 13 / 100
 
 -- The statute's own figures: at the top edge the barème is the sum of each band width times its rate.
@@ -132,7 +146,8 @@ def household (c : Canon) : Res :=
   let wageTax := wageTaxW on
   let k := nKids c
   let pen := sumInts (c.adults.map fun a => pensionTax a.pension)
-  let bus := sumInts (c.adults.map fun a => businessTax a.selfEmployment)
+  let raws := (arrField c.raw "adults").toList
+  let bus := sumInts (c.adults.zipIdx.map fun (a, i) => businessTaxMin a.selfEmployment (intField (raws.getD i Lean.Json.null) "businessRevenue"))
   match c.adults with
   | [a] => ⟨wageTax k a.wages, pen, bus, min k maxDependants, 0⟩
   | [a, b] =>
@@ -151,14 +166,17 @@ def out (c : Canon) : Out :=
   let on := (c.bool? "w5Contrib").getD true
   let cn := if on then sumInts (c.adults.map fun a => cnssEmployee a.wages) else 0
   let am := if on then sumInts (c.adults.map fun a => amuEmployee a.wages) else 0
-  Out.make c "TG" "XOF" (r.wage + r.pension + r.business + rcm)
+  let fonc := rentTax c.rentalIncome
+  let pvs := gainTax c.capitalGains
+  Out.make c "TG" "XOF" (r.wage + r.pension + r.business + rcm + fonc + pvs)
     (employeeSocial := cn + am)
     (detail := [Out.d "irppEmploi" r.wage, Out.d "irppPensions" r.pension, Out.d "irppRevenusAffaires" r.business,
-      Out.d "retenueLiberatoireRCM" rcm, Out.d "cnssEmployee" cn, Out.d "amuEmployee" am, Out.d "dependantsAdult1" r.dependantsA, Out.d "dependantsAdult2" r.dependantsB,
+      Out.d "retenueLiberatoireRCM" rcm, Out.d "irppRevenusFonciers" fonc, Out.d "taxePlusValues" pvs, Out.d "cnssEmployee" cn, Out.d "amuEmployee" am, Out.d "dependantsAdult1" r.dependantsA, Out.d "dependantsAdult2" r.dependantsB,
       Out.dStr "note" "CGI 2025 (OTR/DLFC consolidation) arts. 5-6, 23, 26-27, 72-80; barème per category; CNSS 4 % (Décret n° 2012-038/PR art. 3) + AMU 5 % deducted (CGI art. 26)"])
     (unsupported := ["CNSS remuneration floor and exclusions (Loi n° 2011-006 art. 12) and AMU base floor (Décret n° 2023-096/PR art. 10) not applied"] ++
-      (if c.rentalIncome ≠ 0 then ["rental income (revenus fonciers, arts. 14-16, 77): not modelled"] else []) ++
-      (if c.capitalGains ≠ 0 then ["capital gains (taxe sur les plus-values, CGI ch. II): not modelled"] else []) ++
+      (if c.rentalIncome ≠ 0 then ["rental income: gross rents less the 50 % flat deduction (art. 16) on the art. 74 scale (art. 77); property taxes paid and the actual-cost option not read"] else []) ++
+      (if c.capitalGains ≠ 0 then ["capital gains: taken as gains on immovables or on shares of Togo companies, 7 % final (arts. 82, 88, 90); the 10 % reduction after two years and mining titles (15 %) need a disposals record"] else []) ++
+      (if c.adults.any (·.selfEmployment ≠ 0) then ["business income: 30 % (art. 78), not below the minimum forfaitaire of art. 120 (1 % of businessRevenue, at least 20 000 F); art. 121 dispensations and the TPU regime not read"] else []) ++
       (if c.children.any (fun k => k.age ≥ 21) then ["children aged 21-24 count as dependants only while studying (art. 72): not counted"] else []))
 
 def country : Country := { code := "TG", name := "Togo", currency := "XOF", year := "2025", compute := out }
