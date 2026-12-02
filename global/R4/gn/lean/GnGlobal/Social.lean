@@ -22,8 +22,9 @@ def vf : Family :=
       let fam := isum (g.household.adults.map fun x => divR .down (600 * min (pos x.wages) 30000000) BP)
       let cut := divR .down (600 * fam) BP
       match base with
-      | [c] => [{ c with relieved := c.relieved - fam, gross := c.gross - cut, due := c.due - cut,
-                  statute := c.statute ++ "; art. 201: base after the employer's family-benefit contributions (6 % up to 2 500 000 GNF a month)" }]
+      | [c] =>
+        let st := c.statute ++ "; art. 201: base after the employer's family-benefit contributions (6 % up to 2 500 000 GNF a month)"
+        [{ c with relieved := c.relieved - fam, gross := c.gross - cut, due := c.due - cut, statute := st }]
       | _ => base }
 
 def vfT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }

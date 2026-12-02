@@ -120,7 +120,17 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def withMF0 (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+
+/-- The self-employed social contribution (SCSBA 2021 s. 4 (1) (d)-(f), in force since 2021) on the 2025 key as well:
+the 2026 key carries it as its own family. -/
+def csgSelf25 (m : GlobalModel) : Family :=
+  { name := "2300 Social contribution of the self-employed (SCSBA 2021 s. 4 (1) (d)-(f)), 2025", covers := [],
+    run := fun args g _ => if m.year == "2025-26" then MuGlobal.Y2026.csgSelf26.run args g [] else [] }
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  let x := withMF0 m
+  { x with families := x.families ++ [csgSelf25 m] }
 
 -- base: MuGlobal.Cover.dated
 def before : DatedModel := MuGlobal.Cover.dated
