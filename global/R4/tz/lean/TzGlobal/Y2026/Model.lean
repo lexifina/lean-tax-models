@@ -87,7 +87,33 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => TzGlobal.consumptionNotes g ++ TzGlobal.otherNotes g ++ TzGlobal.Y2026.corporateNotes26 g }
 
-def model : GlobalModel := TzGlobal.model.forYear plan
+/-- Property rate on a building (2 Dec 2026). Local Government Authorities (Rating) Act, Cap. 289 s. 16 (1), flat
+amounts per building in city, municipal, town and district council areas, as amended by the Finance Act, 2021
+(twelve thousand / sixty thousand) and by the Finance Act, 2023 (No. 7 of 2023) s. 38 (a): «deleting the words
+"twelve thousand" wherever they appear in paragraphs (a) and (b) and substituting for them the words "eighteen
+thousand"; and ... "sixty thousand" ... "ninety thousand"» (tra.go.tz, read 2 Dec 2026; the Finance Acts 2024, 2025
+and 2026 do not change the amounts): eighteen thousand shillings for an ordinary building, ninety thousand
+shillings for each storey in a storey building. A `home` or `realEstate` asset is one ordinary building; a storey
+building states its storeys in the asset's `tzStoreys` (two or more: ninety thousand shillings each). The exemptions
+of the Act are not applied. -/
+def tzAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def propertyRate26 : Family :=
+  { name := "4100 Property rate (per building)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) then none else
+        let st := intField (tzAssetJson g i) "tzStoreys"
+        let due := if st ≥ 2 then 90000 * st else 18000
+        some (flatCharge .propertyRecurrent (if st ≥ 2 then "Property rate (storey building, per storey)" else "Property rate (ordinary building)") due
+          (event := s!"asset {i + 1}") (level := .local) (base := a.statutoryValue)
+          (statute := "Local Government Authorities (Rating) Act Cap. 289 s. 16 (1) as amended by the Finance Act 2023 s. 38: 18,000 shillings an ordinary building, 90,000 shillings each storey of a storey building")) }
+
+#guard ((propertyRate26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 100000000 }] } []).map (·.due)) == [18000]
+
+def model : GlobalModel :=
+  { TzGlobal.model.forYear plan with
+    families := (TzGlobal.model.forYear plan).families ++ [propertyRate26] }
 
 #guard (TzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

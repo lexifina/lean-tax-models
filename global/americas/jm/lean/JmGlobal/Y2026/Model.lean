@@ -96,7 +96,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4400 Transfer tax on land and buildings (F2)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -111,6 +111,47 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Property tax on the unimproved value of land (2 Dec 2026). Property Tax Act s. 4: «The property tax shall be
+payable by the person in possession of the property» (laws.moj.gov.jm); First Schedule as substituted by the
+Property Tax (Amendment) Act, 2017 (Act No. 6 of 2017, japarliament.gov.jm, read 2 Dec 2026 through OCR), all
+parishes: «On property the unimproved value of which is $400,000.00 or less: $1,000.00»; above that, $1,000.00 for
+the first $400,000.00 and then by slice 0.50 % to $800,000, 0.55 % to $1,500,000, 0.60 % to $3,000,000, 0.65 % to
+$4,500,000, 0.70 % to $7,000,000, 0.75 % to $12,000,000, 0.80 % to $30,000,000 and 0.90 % above. An amendment of
+the Schedule after 2017 was not found; the exemptions of s. 10 were not readable. The unimproved value is the
+asset's `landValue` (the valuation roll figure, land without buildings); without it nothing is booked and the line
+is listed, since a home's market value is not its unimproved value. -/
+def jmAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+/-- Tax in dollars on an unimproved value. -/
+def jmPropertyTax (v : Int) : Int :=
+  if v ≤ 400000 then 1000 else
+  let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
+  1000 + divR .down (50 * sl 400000 800000 + 55 * sl 800000 1500000 + 60 * sl 1500000 3000000 + 65 * sl 3000000 4500000
+    + 70 * sl 4500000 7000000 + 75 * sl 7000000 12000000 + 80 * sl 12000000 30000000 + 90 * max 0 (v - 30000000)) 10000
+
+def propertyTax26 : Family :=
+  { name := "4100 Property tax (unimproved value)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate then none else
+        let v := intField (jmAssetJson g i) "landValue"
+        if v ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Property tax (unimproved value of land)" (jmPropertyTax v) (event := s!"asset {i + 1}") (base := v)
+          (statute := "Property Tax Act s. 4 and First Schedule (Act No. 6 of 2017): $1,000 on the first $400,000 of unimproved value, then 0.50 % to 0.90 % by slice")) }
+
+def propertyTaxNotes26 (g : CanonGlobal) : List String :=
+  let js := (arrField g.raw "assets").toList
+  if (g.assets.zipIdx.any fun (a, i) => a.kind.isRealEstate && intField (js.getD i Lean.Json.null) "landValue" ≤ 0) then
+    ["4100 Property tax: a property without landValue (the unimproved value on the valuation roll) is not computed"] else []
+
+#guard jmPropertyTax 400000 == 1000
+#guard jmPropertyTax 2000000 == 9850
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [propertyTax26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ propertyTaxNotes26 g }
 
 #guard (JmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((JmGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]

@@ -75,7 +75,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4100/4400 CFPB and transfer duties (Code fiscal 2026)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -90,6 +90,37 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Contribution Foncière des Propriétés Bâties for the year before the Code fiscal (2 Dec 2026). Direction Générale
+des Impôts (dgi.gouv.ht, «Contribution Foncière des Propriétés Bâties», read 2 Dec 2026): «un impôt réel, local basé
+sur la valeur locative de tout immeuble»; article 2 of the décret du 5 avril 1979 as amended (décret du 28 septembre
+2015) «se lit comme suit: Jusqu'à 50,000.00 gdes 6%; De 50,001.00 à 100,000.00 gdes 7%; De 100,001.00 à 150,000.00
+gdes 8%; De 150,001.00 à 200,000.00 gdes 9%; Plus de 200,000.00 gdes 10%». The key 2026 is the fiscal year 2025-2026,
+which ends before the Code fiscal of 30 September 2026 takes effect (1 October 2026; its 6,6 % to 11 % scale is on
+the 2027 key). The valeur locative is the asset's `annualValue`; the rate of its band applies to the whole of it
+(the reading the 2027 key uses for the Code's scale); without it nothing is booked and the line is listed. The
+registration duty on a purchase before 1 October 2026 was not read and is not booked. -/
+def cfpb26 : Family :=
+  { name := "4100 Contribution Foncière des Propriétés Bâties (exercice 2025-2026)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) || a.annualValue ≤ 0 then none else
+        let v := a.annualValue
+        let pct : Int := if v ≤ 50000 then 6 else if v ≤ 100000 then 7 else if v ≤ 150000 then 8 else if v ≤ 200000 then 9 else 10
+        some (flatCharge .propertyRecurrent "Contribution Foncière des Propriétés Bâties" (divR .down (pct * v) 100)
+          (event := s!"asset {i + 1}") (level := .local) (base := v)
+          (statute := "Décret du 5 avril 1979 art. 2 as amended (décret du 28 septembre 2015): 6 / 7 / 8 / 9 / 10 % of the valeur locative by band (50,000 / 100,000 / 150,000 / 200,000 gourdes)")) }
+
+def cfpbNotes26 (g : CanonGlobal) : List String :=
+  if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue ≤ 0) then
+    ["4100 Contribution Foncière des Propriétés Bâties: a building without annualValue (valeur locative) is not computed"] else []
+
+#guard ((cfpb26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 2000000, annualValue := 60000 }] } []).map (·.due)) == [4200]
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [cfpb26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ cfpbNotes26 g }
 
 #guard (HtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

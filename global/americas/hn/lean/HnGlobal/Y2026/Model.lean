@@ -96,7 +96,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4400 impuesto de tradición de inmuebles"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -111,6 +111,33 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Impuesto sobre Bienes Inmuebles, the municipal yearly tax (2 Dec 2026). Ley de Municipalidades (Decreto 134-90)
+art. 76 as amended by Decreto 124-95 (official copy): «el Impuesto sobre Bienes Inmuebles se pagará anualmente,
+aplicando una tarifa de hasta L.3.50 por millar, tratándose de bienes inmuebles urbanos y hasta de L.2.50 por
+millar, en caso de inmuebles rurales. La tarifa aplicable la fijará la Corporación Municipal»; exempt: «a) Los
+inmuebles destinados para habitación de su propietario, así: 1. En cuanto a los primeros CIEN MIL LEMPIRAS
+(L.100,000.00) de su valor catastral registrado o declarado en los municipios de 300.001 habitantes en adelante»
+(60,000 and 20,000 lempiras in smaller municipalities). The rate is the municipality's: `localRates.propertyTax`
+(per mille of the cadastral value; on the line, in the household or on the asset), applied to the asset's assessed
+value, else its market value. Without it the capital's rate is used: Alcaldía Municipal del Distrito Central, Plan
+de Arbitrios art. 11 (the plan the municipality's page gives as in force, amdc.hn, read 2 Dec 2026): «tres Lempiras
+con cincuenta centavos (L.3.50) por millar, tratándose de Bienes Inmuebles urbanos». A `home` asset is the owner's
+dwelling and has the first 100,000 lempiras exempt (the capital's class). Rural property (2.50 per mille) and the
+smaller exemptions are not distinguished. The tax on a transfer (1.5 %, Decreto 17-2010 art. 46) falls on the
+seller, so a buyer bears none. -/
+def bienesInmuebles : LocalTax :=
+  { key := "propertyTax", name := "Impuesto sobre Bienes Inmuebles", base := .assets [.home, .realEstate, .land],
+    unit := .permille, homeExempt := 100000, maxNum := 35, maxDen := 10,
+    default := some { municipality := "Distrito Central", num := 35, den := 10, source := "Alcaldía Municipal del Distrito Central, Plan de Arbitrios art. 11: L.3.50 por millar (urbanos)", date := "2026-12-02" },
+    statute := "Ley de Municipalidades (Decreto 134-90) art. 76 (Decreto 124-95): up to 3.50 per mille of the cadastral value; first 100,000 lempiras of the owner's dwelling exempt" }
+
+def bienesInmuebles26 : Family := bienesInmuebles.family
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [bienesInmuebles26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ bienesInmuebles.unknown g }
 
 #guard (HnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((HnGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
