@@ -16,9 +16,47 @@ def p13isVeh26 : List VehicleTax :=
     p13isRow "2. gr. 1. mgr.: WLTP CO2 (samræmda prófunaraðferðin), up to 204 g, 2026 amounts (skatturinn.is Bifreiðagjald 2026 (is 7))" [] 2019 0 [] 42520 [(.co2GKm, { steps := [(204, 308)] })],
     p13isRow "2. gr. 1. mgr.: NEDC CO2 (evrópska aksturslotan), up to 168 g, 2026 amounts (skatturinn.is Bifreiðagjald 2026 (is 7))" [] 2001 2018 [] 42520 [(.co2GKm, { steps := [(168, 376)] })] ]
 
+/-- Lög nr. 39/1988 2. gr. 1. mgr.: « Liggi upplýsingar um skráða losun koltvísýrings viðkomandi ökutækis ekki
+fyrir skal losun ökutækis ákvörðuð sem 0,12 grömm á hvert kíló skráðrar eigin þyngdar ökutækisins að viðbættum
+50 grömmum af koltvísýringi. » The emission so set is not a WLTP registration, so the general rule of the
+paragraph applies to it (the period amount up to 168 g, then the amount per gram above: 2026 21.260 kr. and
+188 kr., a year 42 520 and 376), whatever the year of first registration. Vehicles of 3.500 kg or less only
+(the heavier ones are charged by weight). -/
+def isNoCo2 (x : Lean.Json) : Bool :=
+  strField x "kind" == "vehicle" && intField x "co2GKm" (-1) < 0 &&
+    0 < intField x "massKg" (-1) && intField x "massKg" (-1) ≤ 3500
+
+def isImputeJ (x : Lean.Json) : Lean.Json :=
+  match x with
+  | .obj _ => x.setObjVal! "co2GKm" (Lean.toJson ((12 * intField x "massKg" (-1) + 5000 + 50) / 100))
+  | _ => x
+
+def p13isImputed26 : List VehicleTax :=
+  [ p13isRow "4. gr. 1. mgr. c (older than 25 years: exempt)" [] 0 2000 [] 0 [],
+    p13isRow "4. gr. 2. mgr. b (electric, hydrogen) and a (methane): the 2. gr. minimum, 2026 amount" [.electric, .hydrogen, .cng] 2001 0 [] 42520 [],
+    p13isRow "2. gr. 1. mgr.: no registered CO2, emission set at 0,12 g per kg of own weight plus 50 g; up to 168 g, 2026 amounts" [] 2001 0 [] 42520 [(.co2GKm, { steps := [(168, 376)] })] ]
+
+/-- `g` with its vehicle assets limited to those `keep` accepts (other assets stay), each passed through `f` -/
+def isVehSplit (g : CanonGlobal) (keep : Lean.Json → Bool) (f : Lean.Json → Lean.Json) : CanonGlobal :=
+  match g.raw.getObjVal? "assets" with
+  | .ok (.arr a) =>
+    match parseGlobal (g.raw.setObjVal! "assets" (Lean.Json.arr ((a.filter fun x => strField x "kind" != "vehicle" || keep x).map
+        fun x => if strField x "kind" == "vehicle" then f x else x))) with
+    | .ok g2 => g2
+    | .error _ => g
+  | _ => g
+
+def isHasNoCo2 (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "assets" with
+  | .ok (.arr a) => a.any isNoCo2
+  | _ => false
+
 def families : List Family :=
   [{ name := "5200 Bifreiðagjald (13)", covers := [.useOfGoods],
-     run := fun _ g _ => vehicleTaxCharges p13isVeh26 g (firstOnly := true) }]
+     run := fun _ g _ =>
+       if !isHasNoCo2 g then vehicleTaxCharges p13isVeh26 g (firstOnly := true) else
+       vehicleTaxCharges p13isVeh26 (isVehSplit g (fun x => !isNoCo2 x) id) (firstOnly := true)
+         ++ vehicleTaxCharges p13isImputed26 (isVehSplit g isNoCo2 isImputeJ) (firstOnly := true) }]
 
 def notes26 (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown "Bifreiðagjald" p13isVeh26 g).isEmpty then ["5200 Bifreiðagjald: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
@@ -40,6 +78,8 @@ def isDue26 (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
 #guard isDue26 p13isVeh26 2026 { kind := "truck", fuel := .diesel, massKg := 5000, co2GKm := 300, firstRegYear := 2015 } == 156890
 #guard isDue26 p13isVeh26 2026 { kind := "truck", fuel := .diesel, massKg := 30000, co2GKm := 300, firstRegYear := 2015 } == 230920
 #guard isDue26 p13isVeh26 2026 { kind := "car", fuel := .petrol, co2GKm := 200, firstRegYear := 2000 } == 0
+-- no registered CO2, 3 500 kg: 0,12 x 3 500 + 50 = 470 g; a year 42 520 + 302 x 376 = 156 072 (a period 78 036)
+#guard isDue26 p13isImputed26 2026 { kind := "car", co2GKm := 470, massKg := 3500, firstRegYear := 2021 } == 156072
 #guard isDue26 IsGlobal.Other.p13isVeh 2025 { kind := "car", fuel := .petrol, co2GKm := 200, firstRegYear := 2000 } > 0
 
 end IsGlobal.Y2026.Other
