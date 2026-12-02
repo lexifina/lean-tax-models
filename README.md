@@ -29,7 +29,7 @@ message. Tests, held-out test cases, statute texts, results, and tooling folders
 | `global/<region>/common/`, `kernel/` | shared Lean libraries the models import |
 | `global/loopholes/cover/bin/`, `data/`, `registry/`, `shared/` | the composer, its parameter tables and the registry of shared inputs |
 | `global/loopholes/cover/CX*`, `CP`, `MF*` | concept layers and their generators |
-| `TESTING.md`, `global/FT_TESTING.md`, `API.md` | the test protocol and the model contract |
+| `TESTING.md`, `kernel/API.md` | how the models are tested, and the kernel's interface |
 
 ## Status
 
