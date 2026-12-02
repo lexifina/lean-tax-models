@@ -166,7 +166,11 @@ def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List St
   let ads := (arrField (g.raw.getObjValD "household") "adults").toList
   ads.zipIdx.foldl (fun (acc : List (Nat × String × Int) × List String) (a, i) =>
     let ls := loansIn a
-    if ls.isEmpty then acc else
+    -- Corrected 2 Dec 2026 (X-b05b1279, X-95fa5908, X-cb88f681): IL 3 kap. 18 § (Lag 2026:114) lists exhaustively
+    -- what a person with limited liability is taxed on; in inkomstslaget tjänst only "inkomster som anges i 5 § lagen
+    -- (1991:586)", and that list has no loan of IL 11 kap. 45 §. An adult stated `resident: false` therefore gets no
+    -- owner-side income from a loan (the company-side rules are unchanged).
+    if ls.isEmpty || (a.getObjValAs? Bool "resident").toOption == some false then acc else
     let dm := if p.deemedAs == "" then 0 else
       isum ((ls.filter (fun l => l.toOwner && !l.writtenOff && !(settledWithin l p.deemedReliefMonths false))).map (·.principal))
     let bk := bikOf p ls

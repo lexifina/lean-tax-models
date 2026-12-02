@@ -31,7 +31,11 @@ def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
   let wageT := sumInts (ws.map wageTaxC)
   let selfT := sumInts (c.adults.map fun a => divR .halfUp (annualSelfSchedule.ticks (pos a.selfEmployment * 100)) BP)
-  let otherT := divR .halfUp ((pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome) * 100 * otherRate) BP
+  -- Corrected 2 Dec 2026 (X-d7c5f933, X-20d42e4f): Zakon o porezu na dohodak fizičkih lica čl. 35 st. 2 (Sl. list CG
+  -- 86/2009 čl. 9: "riječ "40%" zamjenjuje se riječju "30%""): "Ukoliko se rashodi ... ne dokumentuju, priznaju se
+  -- standardni rashodi u visini 30% ostvarenih prihoda od imovine": rent is taxed on 70 % of the gross (no documented
+  -- expenses are in the inputs; tourist letting is not distinguished).
+  let otherT := divR .halfUp (((pos c.interest + pos c.dividends + pos c.capitalGains) * 100 + pos c.rentalIncome * 70) * otherRate) BP
   let taxC := wageT + selfT + otherT
   let surC := divR .halfUp (taxC * surtaxRate) BP
   let unsup :=

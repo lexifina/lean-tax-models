@@ -103,8 +103,8 @@ def assessedPit (_args : List String) (household : Canon) : Lean.Json := Id.run 
       | some profit => mainTax (adult.selfEmployment - profit) + profit * 15
   let selfTax := sumInts selfParts
   let wages := sumInts (household.adults.map fun adult => MeTax.wageTaxC adult.wages)
-  let other := pos household.interest + pos household.dividends + pos household.capitalGains + pos household.rentalIncome
-  let national := wages + selfTax + divR .halfUp (other * 100 * MeTax.otherRate) BP
+  let other100 := (pos household.interest + pos household.dividends + pos household.capitalGains) * 100 + pos household.rentalIncome * 70 -- čl. 35 st. 2: 30 % standard expenses on rent (as MeTax.out)
+  let national := wages + selfTax + divR .halfUp (other100 * MeTax.otherRate) BP
   let ordinary := MeTax.out household
   let partialPension := household.adults.zip assessed |>.any fun (adult, gross) => adult.pension != gross.getD 0
   let pensionCents := sumInts (assessed.filterMap id) * 15
@@ -159,10 +159,32 @@ def enterpriseNotes (context : CanonGlobal) : List String :=
       (if (enterpriseBaseCents record).isNone then [s!"2300 adult {index + 1}: supplementary turnover, months worked or elected monthly base not established; pension contribution not computed"] else [])
 
 set_option linter.unusedVariables false in
+/-- Corrected 2 Dec 2026 (X-24d652ee). Zakon o doprinosima za obavezno socijalno osiguranje čl. 5(1)(12), 9(7),
+15(2), 18(2) (Sl. list CG 62/2013 čl. 1, 94/2024 čl. 1): an entrepreneur taxed on actual income pays the pension
+contribution (10 %) and the unemployment contribution (1 %) on a monthly base set by turnover: "do 9.000,00 eura, 60%
+prosječne mjesečne zarade u Crnoj Gori", to 15.000,00 eura 100 %, above 150 % (the same bands the owner read for čl.
+9(11), ENTERPRISE_REVIEW.md); the average gross wage of the previous year is 1 083 EUR for 2025 and 1 206 EUR for 2026
+(MONSTAT). Computed for an adult whose only earned income is `selfEmployment` (a registered primary trade of twelve
+months; the amount is taken as the turnover): an adult who also has wages or a pension is not classified here
+(supplementary enterprise: `meSupplementaryEnterprise`; occasional services: no contribution base). -/
+def primaryTraderCharges (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || (g.year != 2025 && g.year != 2026) then [] else
+  let records := arrField g.household.raw "adults"
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    if a.selfEmployment ≤ 0 || a.wages != 0 || a.pension != 0 || ((records[i]?).bind enterpriseRecord).isSome then [] else
+    let avg : Int := if g.year == 2025 then 1083 else 1206
+    let pct : Int := if a.selfEmployment ≤ 9000 then 60 else if a.selfEmployment ≤ 15000 then 100 else 150
+    let baseCents := 12 * avg * pct
+    let st := "Zakon o doprinosima za obavezno socijalno osiguranje čl. 5(1)(12), 9(7), 15(2), 18(2); Sl. list CG 62/2013, 94/2024"
+    [charge .sscSelf "Doprinos za PIO preduzetnika (10 %)" (MeTax.toEur baseCents) id
+       (fun _ => MeTax.toEur (divR .halfUp (baseCents * 10) 100)) (event := s!"adult {i + 1}") (level := .social) (statute := st),
+     charge .sscSelf "Doprinos za osiguranje od nezaposlenosti preduzetnika (1 %)" (MeTax.toEur baseCents) id
+       (fun _ => MeTax.toEur (divR .halfUp baseCents 100)) (event := s!"adult {i + 1}") (level := .social) (statute := st)]
+
 def families : List Family :=
   [{ name := "2200 employer contributions (gap)", covers := [.sscEmployer],
      run := fun args g prev =>
-       gxHouseholdCharges g ++ gxCompanyCharges g }]
+       gxHouseholdCharges g ++ gxCompanyCharges g ++ primaryTraderCharges g }]
 
 def absent : List Absent :=
   []

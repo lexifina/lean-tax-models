@@ -15,8 +15,19 @@ def regImm : Family :=
 def regImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 #guard ((regImm.run [] regImmT []).map (·.due)) == [30000]
 
-def irbh : Family :=
+def irbhRaw : Family :=
   R4.propertyAnnualFamily "Impôt sur les revenus des baux d'habitation (12 % of annual rental value; main residence exempt)" 1200 [.realEstate] "CGI Livre I art. 146-148, 159 as amended by Ordonnance n° 2024-59 (LF 2025) art. 16"
+
+/-- CGI arts. 146-148: the 12 % impôt sur les revenus des baux is on the annual rental value of let buildings: when
+the household states its rents (`rentalIncome`) and no let building with an annual value, the rents are that value. -/
+def irbh : Family :=
+  { irbhRaw with run := fun a g p =>
+      let base := irbhRaw.run a g p
+      if g.entity == .company || g.household.rentalIncome ≤ 0 || g.assets.any (fun x => x.kind == .realEstate && x.annualValue > 0) then base
+      else
+        let let1 : Asset := { kind := .realEstate, value := 0, annualValue := g.household.rentalIncome }
+        let g2 : CanonGlobal := { g with assets := [let1] }
+        base ++ (irbhRaw.run a g2 p).map (fun c => { c with event := "household rent" }) }
 
 def irbhT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1000000 }, { kind := .realEstate, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 #guard ((irbh.run [] irbhT []).map (·.due)) == [120000, 1200]
