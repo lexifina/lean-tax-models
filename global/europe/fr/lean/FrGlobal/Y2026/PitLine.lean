@@ -65,7 +65,37 @@ def nrLineFr (args : List String) (j : Json) : Json :=
     | _ => out
   | _, _ => out
 
-def pitLine26 (args : List String) (j : Json) : Json := nrLineFr args j
+/-! ## Household insured for health in another EU/EEA state or Switzerland (2 Dec 2026)
+CSS art. L. 136-6 I ter (in force since 16 February 2025): «Par dérogation aux I et I bis, ne sont pas redevables de
+la contribution les personnes qui, par application des dispositions du règlement (CE) n° 883/2004 ..., relèvent en
+matière d'assurance maladie d'une législation soumise à ces dispositions et qui ne sont pas à la charge d'un régime
+obligatoire de sécurité sociale français» (the same derogation for investment products in art. L. 136-7 I ter; the
+CRDS follows the CSG). The prélèvement de solidarité of 7,5 % (CGI art. 235 ter) stays due. With the household key
+`frHealthInsuredOtherEuState` true the prélèvements sociaux on capital income are brought down to that 7,5 %: the
+part on interest, dividends and gains on securities (18,6 % in 2026) and the part on rent (17,2 %) are measured by
+running the line without each of them, and each is scaled to 7,5 % (to the euro). -/
+def psCapitalOf (out : Json) : Int :=
+  (((out.getObjValD "surtaxes").getObjValD "PrelevementsSociauxCapital").getInt?).toOption.getD 0
+
+def euInsuredLineFr (args : List String) (j out : Json) : Json :=
+  if (j.getObjValAs? Bool "frHealthInsuredOtherEuState").toOption != some true then out else
+  match j, out.getObjValD "surtaxes" with
+  | .obj _, .obj _ =>
+    let zero := toJson (0 : Int)
+    let ja := (j.setObjVal! "dividends" zero).setObjVal! "interest" zero
+    let jb := ja.setObjVal! "rentalIncome" zero
+    let ps1 := psCapitalOf out
+    let psA := psCapitalOf (nrLineFr args ja)
+    let psB := psCapitalOf (nrLineFr args jb)
+    let ps7 : Int := ((ps1 - psA + psB) * 750 + 930) / 1860 + ((psA - psB) * 750 + 860) / 1720
+    if ps1 == 0 then out else
+    let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    (out.setObjVal! "surtaxes" ((out.getObjValD "surtaxes").setObjVal! "PrelevementsSociauxCapital" (toJson ps7))).setObjVal!
+      "unsupported" (Json.arr (notes.push (Json.str
+        s!"frHealthInsuredOtherEuState (CSS L. 136-6 I ter, L. 136-7 I ter): no CSG or CRDS on capital income, the 7,5 % prélèvement de solidarité only ({ps7} instead of {ps1})")))
+  | _, _ => out
+
+def pitLine26 (args : List String) (j : Json) : Json := euInsuredLineFr args j (nrLineFr args j)
 
 /-- The 2026 income tax of a household (for stacking). -/
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
