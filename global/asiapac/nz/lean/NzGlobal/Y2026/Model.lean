@@ -51,7 +51,45 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g }
 
-def model : GlobalModel := NzGlobal.model.forYear plan
+/-- Council rates on a home (2 Dec 2026). Rates are set by each council under the Local Government (Rating) Act
+2002 (its sections were not readable on legislation.govt.nz on 2 Dec 2026). Booked here: Auckland Council, the
+largest council, «Rates setting 2026/2027», resolution of the Governing Body of 30 June 2026 (the council's meeting
+portal, read 2 Dec 2026), all amounts including GST: «a Uniform Annual General Charge be set, for all rateable land,
+at $663 (including GST) per separately used or inhabited part of a rating unit»; general rate on capital value,
+Urban residential 0.00245841 in the dollar; Water Quality Targeted Rate 0.00001116, Natural Environment Targeted
+Rate 0.00003567 and Climate Action Transport Targeted Rate (Urban residential) 0.00005640 in the dollar of capital
+value; waste management targeted rates: minimum base charge 42.72, standard recycling 111.61, standard refuse
+203.41 and food scraps 71.81 a part. One part (one dwelling) for each `home` asset; the capital value is the
+asset's assessed value (the rating valuation), else its market value. The 2026/2027 rates (from 1 July 2026) are
+booked for twelve months. An asset whose `region` names another council is not rated (its rates are not held) and
+is listed. Local board, wastewater and other targeted rates of particular areas are not applied. -/
+def nzAuckland (a : Asset) : Bool := ["", "Auckland", "auckland", "AKL"].contains a.region
+
+def councilRates26 : Family :=
+  { name := "4100 Council rates (Auckland, urban residential)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if a.kind != .home || !nzAuckland a then none else
+        let cv := pos a.statutoryValue
+        -- 0.00245841 + 0.00001116 + 0.00003567 + 0.00005640 = 0.00256164 in the dollar; fixed 663 + 42.72 + 111.61 + 203.41 + 71.81 = 1,092.55
+        let due := divR .halfUp (cv * 256164 + 109255 * 1000000) 100000000
+        some (flatCharge .propertyRecurrent "Council rates (general rate, UAGC and targeted rates)" due (event := s!"asset {i + 1}") (level := .local) (base := cv)
+          (statute := "Auckland Council, Rates setting 2026/2027 (30 June 2026): UAGC $663; urban residential general rate 0.00245841 and targeted rates 0.00010323 in the dollar of capital value; waste charges $429.55")) }
+
+def councilRatesNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  (if g.assets.any (fun a => a.kind == .home && !nzAuckland a) then
+    ["4100 Council rates: a home outside Auckland is not rated (the rates of its council are not held)"] else []) ++
+  (if g.assets.any (fun a => a.kind == .home && nzAuckland a) then
+    ["4100 Council rates: Auckland Council 2026/2027 urban residential rates for twelve months, one dwelling, standard waste services; wastewater and local targeted rates not applied"] else [])
+
+#guard ((councilRates26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 1280000 }] } []).map (·.due)) == [4371]
+
+def model : GlobalModel :=
+  { NzGlobal.model.forYear plan with
+    families := (NzGlobal.model.forYear plan).families ++ [councilRates26],
+    unsupported := fun args g => (NzGlobal.model.forYear plan).unsupported args g ++ councilRatesNotes26 g }
 
 #guard (NzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((NzGlobal.model0.withStack NzGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")).length == 1
