@@ -63,18 +63,25 @@ def ordinaryPayer (j : Json) : Bool :=
 
 def eligible (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026) && 1 <= c.adults.length && c.adults.length <= 2 &&
-  c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 && c.interest >= 0 &&
+  -- Corrected 2 Dec 2026 (X-0ba9ec97, X-00655db1, X-15eacee0, X-cc64a353, X-0b3bfa28, X-c782f032, X-53183ba2):
+  -- Income Tax Act s. 5(1)(a)(i), (b)(i), (b)(ii): "rents, royalties, premiums and any other profits arising from
+  -- property" and "discounts, interests ..., annuities, pensions or other annual sums" are income of the same annual
+  -- assessment (TAJ S04: one statutory income, one threshold, 25 % / 30 %). Net rent is aggregated like interest, a
+  -- pension no longer switches the aggregation off (its s. 12 relief of 250,040 is deducted below), a capital gain is
+  -- not income (no tax on capital gains in the Act) and does not block the line, and no age condition applies
+  -- (a minor's income is assessed like any other person's).
+  c.dividends == 0 && c.rentalIncome >= 0 && c.capitalGains >= 0 && c.interest >= 0 &&
   c.pensionContributions == 0 && intField c.raw "taxFavouredAccountIncome" == 0 &&
   intField c.raw "incomeTaxPayments" == 0 && intField c.raw "lossCarryForward" == 0 &&
-  c.adults.all (fun a => a.age >= 18 && a.wages >= 0 && a.selfEmployment >= 0 && a.pension == 0 &&
+  c.adults.all (fun a => a.wages >= 0 && a.selfEmployment >= 0 && a.pension >= 0 &&
     (a.wages == 0 || a.selfEmployment == 0)) &&
   (arrField c.raw "adults").all (fun a => !explicitlyFalse a "taxResident") &&
   (c.interest == 0 || ordinaryPayer ((c.raw.getObjValD "incomePayers").getObjValD "interest"))
 
 def aggregateFor (c : Canon) (i : Nat) : Int :=
   if c.adults.length == 2 then
-    if i == 0 then half1 c.interest else half2 c.interest
-  else if i == 0 then c.interest else 0
+    if i == 0 then half1 (c.interest + c.rentalIncome) else half2 (c.interest + c.rentalIncome)
+  else if i == 0 then c.interest + c.rentalIncome else 0
 
 /-- Annual income tax and statutory income, with ordinary interest per person. -/
 def annual (c : Canon) (extra : List (Nat × Int)) : Int × Int :=
@@ -83,7 +90,7 @@ def annual (c : Canon) (extra : List (Nat × Int)) : Int × Int :=
     let interest := aggregateFor c i + isum ((extra.filter (fun (p : Nat × Int) => p.1 == i)).map (fun (p : Nat × Int) => p.2))
     let si := (if c.year == 2026 then (JmTax26.person a 0).si else (JmTax.person a 0).si) + interest
     let used := if a.age >= 65 then min (pos si) (if c.year == 2026 then JmTax26.ageRelief else JmTax.ageRelief) else 0
-    let taxable := si - used
+    let taxable := si - used - min (pos a.pension) (if c.year == 2026 then JmTax26.pensionRelief else JmTax.pensionRelief) -- s. 12(1)(z): pension relief
     (if c.year == 2026 then JmTax26.taxOf taxable JmTax26.threshold else JmTax.taxOf taxable JmTax.threshold, taxable)
   ).foldl (fun acc p => (acc.1 + p.1, acc.2 + p.2)) (0, 0)
 
@@ -124,7 +131,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
     route := routed m,
     pit := fun args c =>
       let j := m.pit args c
-      if c.interest > 0 && eligible c then jsonAnnual j c else j,
+      if (c.interest > 0 || c.rentalIncome > 0) && eligible c then jsonAnnual j c else j, -- rent is aggregated like interest (s. 5(1)(b)(ii))
     families := m.families ++ [family m],
     unsupported := fun args g =>
       let ss := m.unsupported args g
