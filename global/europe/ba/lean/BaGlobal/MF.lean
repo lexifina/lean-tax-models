@@ -70,11 +70,30 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Zakon o doprinosima FBiH član 8 (2): the base of an entrepreneur is the average wage of član 6a times a coefficient
+(0,65 for a craft on business books), published each year: "1.376,00 KM - za samostalnu djelatnost obrta i srodne
+djelatnosti" for 2025 (SN FBiH 1/25) and "1.602,00 KM" for 2026 (SN FBiH 100/25) a month, due whatever the result of the
+year (član 9 (1): "Obaveza doprinosa vezana je uz period proveden u osiguranju"). Član 10b: 23 % + 16,5 % + 2 % until
+30 June 2025, "19,50% ... 14,50% ... 2,00%" from 1 July 2025 (SN FBiH 33/25 čl. 5, 7). An adult with `selfEmployment`
+(profit or loss), no pay and no pension is taken as insured on that activity all year, as a craft on books; free
+professions (2 329 / 2 710 KM), traders and farmers (614 / 715 KM), lump-sum trades and a craft beside a job or a
+pension have other bases or none and are not read. -/
+def seContribs (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if !(m.year == "2025" || m.year == "2026") then [] else
+  let due : Int := if m.year == "2026" then divR .halfUp (12 * 1602 * 3600) BP
+    else divR .halfUp (6 * 1376 * 4150 + 6 * 1376 * 3600) BP
+  g.household.adults.zipIdx.filterMap fun (a, i) =>
+    if a.selfEmployment != 0 && a.wages == 0 && a.pension == 0 then
+      some (flatCharge .sscSelf "Doprinosi poduzetnika (obrt, poslovne knjige; FBiH)" due (event := s!"adult {i + 1}") (level := .social)
+        (statute := "Zakon o doprinosima FBiH čl. 8 (2), 9 (1), 10b (SN FBiH 33/25 from 1.7.2025); Osnovice za obračun doprinosa određenih obveznika: 1 376 KM (2025, SN 1/25), 1 602 KM (2026, SN 100/25) a month")
+        (base := if m.year == "2026" then 12 * 1602 else 12 * 1376))
+    else none
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  []
+  seContribs m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

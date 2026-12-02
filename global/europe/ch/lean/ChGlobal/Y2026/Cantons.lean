@@ -53,8 +53,12 @@ def codeOf (s : String) : String :=
 
 /-- The canton the line states: `canton` (line, household), then `region` (line, household, company). -/
 def canton (g : CanonGlobal) : String :=
+  -- fable1, 2 Dec 2026: the canton is also read where a line carries it under `state`, `usState` or `province`
+  -- (before, such a line was answered with Zürich's cantonal taxes).
   let cands := [strField g.raw "canton", strField g.household.raw "canton", strField g.raw "region",
-    strField g.household.raw "region", strField g.household.raw "chIncomeCanton", strField (g.raw.getObjValD "company") "region", g.company.region]
+    strField g.household.raw "region", strField g.household.raw "chIncomeCanton", strField (g.raw.getObjValD "company") "region", g.company.region,
+    strField g.raw "state", strField g.household.raw "state", strField g.raw "usState", strField g.household.raw "usState",
+    strField g.raw "province", strField g.household.raw "province"]
   ((cands.map codeOf).find? (· != "")).getD ""
 
 /-- True when the line states a canton other than Zürich (the model's reference). -/
@@ -241,8 +245,54 @@ def ownIncomeTax (cc : String) (args : List String) (g : CanonGlobal) (_prev : L
       (statute := "StG SG (sGS 811.1) Art. 52 (1)-(4): einfache Steuer 2,2 % (2,0 % Ehegatten / mit Kindern), keine Abzüge; Steuerfuss 2026 Kanton 105 % + Stadt St. Gallen 138 % (ESTV 2026)")]
   else []
 
-def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
+/-! fable1, 2 Dec 2026 (CALC-CH-1). (a) A transfer or a vehicle that itself names another canton (`taxCanton`,
+`donorDomicile`, `estatePlace`, `region` or `canton` on the transfer; `region` on the asset) does not owe Zürich's
+inheritance, gift or vehicle tax even when the line states no canton of residence (ESchG ZH § 2: the canton of the
+deceased's or donor's last domicile taxes). (b) Tax year 2025: the same removal of Zürich's cantonal and communal taxes
+for a stated canton other than Zürich (StHG Art. 1 (1)-(3)); no other canton's 2025 tax is computed. Before, the 2025
+key answered every canton with Zürich's figures. -/
+def otherCode (s : String) : Bool :=
+  let c := codeOf s
+  c != "" && c != "ZH"
+
+def transferOther (g : CanonGlobal) (n : Nat) : Bool :=
+  if n == 0 then false else
+  let t := (arrField g.raw "transfers").getD (n - 1) Json.null
+  !transferInZh g n && (["taxCanton", "donorDomicile", "estatePlace", "region", "canton"].any fun k => otherCode (strField t k))
+
+def assetOther (g : CanonGlobal) (n : Nat) : Bool :=
+  if n == 0 then false else otherCode (strField ((arrField g.raw "assets").getD (n - 1) Json.null) "region")
+
+def recordCharge (g : CanonGlobal) (c : Charge) : Bool :=
+  namesZurich c.tax && ((c.oecd == .estate && transferOther g (eventNo c.event)) ||
+    (c.oecd == .useOfGoods && assetOther g (assetNo c.event)))
+
+def negate (why : String) (cs : List Charge) : List Charge :=
+  (cs.filter (·.due != 0)).map fun c =>
+    flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer) (statute := why)
+
+def recordStatute : String :=
+  "StHG Art. 1 (1)-(3); ESchG ZH § 2: the record names another canton (domicile of the deceased or donor, or the canton where the vehicle is registered), so the Zürich tax (the model's reference canton) does not apply; that canton's own tax is not modelled"
+
+def charges25 (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  if !isOther g then negate recordStatute (prev.filter (recordCharge g)) else
+  negate (statuteOut (canton g)) ((prev.filter (zurichCharge g)).filter fun c =>
+    !(c.tax == "localIncomeTax" && ChGlobal.Cover.incomeAssessment26 2025 args g.household))
+
+def family25 : Family :=
+  { name := "1100/4200/4300/5200 canton other than Zürich: Zürich's cantonal taxes removed (2025)",
+    covers := [],
+    run := charges25 }
+
+def note25 (g : CanonGlobal) : List String :=
   if !isOther g then [] else
+  [s!"Canton {canton g}: the cantonal and communal taxes of {canton g} are not modelled for 2025; the Zürich taxes of the model's reference canton are removed (StHG Art. 1), the federal taxes kept"]
+
+def with25 (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [family25], unsupported := fun a g => m.unsupported a g ++ note25 g }
+
+def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  if !isOther g then negate recordStatute (prev.filter (recordCharge g)) else
   let cc := canton g
   let out := ((prev.filter (zurichCharge g)).filter (·.due != 0)).filter fun c =>
     !(c.tax == "localIncomeTax" && regionalRoute args g)

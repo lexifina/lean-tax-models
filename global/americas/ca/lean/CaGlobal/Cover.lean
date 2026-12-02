@@ -812,6 +812,12 @@ def unsupported (g : CanonGlobal) : List String :=
   ++ when ((adultsOf g.household).any (fun a => intField a "stockOptionBenefit" > 0) &&
       !g.transfers.isEmpty && !optionNeutralCashTransfers g)
     "Option minimum tax with a gift: private cash transfer not established. Supply assetKind=cash and unrelated recipient, or the asset and cost facts for a property gift (ITA ss. 69(1)(b), 118.1(1); incomplete)"
+  -- CRA T4127 (122nd ed., 1 January 2026) ch. 2: claim code 0 means no claim amount (TC and K1 nil), and a non-resident
+  -- may have no claim amount on Form TD1. That is the employer's source deduction (ITA s. 153), a payment on account;
+  -- the tax of the year keeps the basic personal amount of s. 118 (1) (c) (s. 118.94 for a non-resident). The model
+  -- has no source-deduction head, so a line that states a claim code is told so and gets no withholding figure.
+  ++ when ((adultsOf g.household).any (fun a => has a "claimCode") || has g.household.raw "claimCode" || has g.raw "claimCode")
+    "claimCode: payroll source deductions by TD1 claim code (CRA T4127; claim code 0: no personal amounts in the deduction) are not modelled; the 1100 figures are the tax assessed for the year with the personal amounts of ITA s. 118 (s. 118.94 for a non-resident), not the amount withheld"
   ++ when (g.household.adults.length == 2 && intField g.household.raw "investmentLoanInterest" > 0 &&
       !(adultsOf g.household).any (fun a => has a "investmentLoanInterest"))
     "Investment-loan interest allocation unpriced: supply each adult's own investmentLoanInterest; no deduction assigned from an undeclared multi-adult household total (ITA ss. 12(1)(c), 20(1)(c)(i); incomplete)"
