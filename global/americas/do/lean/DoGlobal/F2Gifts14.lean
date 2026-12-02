@@ -5,7 +5,7 @@ import TaxKernel.Global2
 
 Kind `by_relation_table`, input `transfers`. PwC WWTS Dominican Republic (reviewed 25.8.2026).
 2025: inheritance tax 3 % charged to the successors and beneficiaries, gifts to individuals 27 % (withholding), Ley 2569 (PwC Dominican Republic 25.8.2026; Ley 30-26 of June 2026 changes neither; B)
-2026: unchanged in 2026: Ley 30-26 (June 2026) lists no change to the inheritance or gift tax (PwC 25.8.2026)
+2026: Ley 30-26 arts. 55-56 (in force 18 June 2026): new exemptions of Ley 2569-50 arts. 8 and 21, see below; rates 3 % and 27 % kept
 Parameters:
 * inheritance tax / gift tax (inheritance): 3 (2025) -> 3 (2026); Ley 2569 de 1950 (sucesiones y donaciones)
 * inheritance tax / gift tax (gift): 27 (2025) -> 27 (2026); Ley 2569 de 1950 (sucesiones y donaciones)
@@ -76,8 +76,32 @@ def noteOf (c : Cls) (t : Transfer) (x : TransferX) (i : Nat) : Option String :=
 def notesOf (cs : List Cls) (g : CanonGlobal) : List String :=
   ((transfersX g).zipIdx.filterMap fun ((t, x), i) => (classOf cs t).bind fun c => noteOf c t x i).eraseDups
 
+/-! Ley 30-26 (promulgated 18 June 2026, in force from promulgation and publication, art. 62), read 2 Dec 2026 in the
+Presidency's copy. Art. 55 rewrites Ley 2569-50 art. 8: exempt are «Las transmisiones cuyo valor total sea inferior a
+un millón de pesos (RD$1,000,000.00) y, cuando se trate de parientes en línea directa del De-Cujus, aquellas cuyo valor
+total sea inferior a dos millones de pesos (RD$2,000,000.00)». Art. 56 rewrites art. 21: exempt are the gifts «que no
+alcancen el valor establecido en el mínimo exento del Impuesto sobre la Renta del artículo 296 del Código Tributario»
+(RD$416,220 for 2026), successive gifts being added up over the year. A transfer dated before 18 June 2026 keeps the
+earlier rule; an undated one of the year is read under the new one. Art. 57 (the gift rate equal to the succession
+rate «para los supuestos previstos en la parte capital» of art. 17) is not applied: art. 17 was not read. -/
+def rawTransfers (g : CanonGlobal) : List Lean.Json :=
+  match g.raw.getObjVal? "transfers" with | .ok (.arr xs) => xs.toList | _ => []
+def underLey30 (g : CanonGlobal) (i : Nat) : Bool :=
+  match (rawTransfers g)[i]? with
+  | some j => (match j.getObjValAs? String "date" with | .ok d => !(d < "2026-06-18") | .error _ => true)
+  | none => true
+def directLine (r : Relation) : Bool := r == .child || r == .grandchild || r == .parent
+def giftSum (g : CanonGlobal) : Int := isum ((g.transfers.filter fun t => t.kind == .gift).map fun t => pos t.statutoryValue)
+def exempt26 (g : CanonGlobal) (t : Transfer) (i : Nat) : Bool :=
+  underLey30 g i &&
+    (if t.kind == .inheritance then decide (t.statutoryValue < 1000000) || (directLine t.relation && decide (t.statutoryValue < 2000000))
+     else if t.kind == .gift then decide (giftSum g < 416220) else false)
+def charges26 (g : CanonGlobal) : List Charge :=
+  (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
+    if exempt26 g t i then none else (classOf classes26 t).bind fun c => chargeOf c t x i
+
 def family25 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges classes25 g }
-def family26 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges classes26 g }
+def family26 : Family := { name := name, covers := [.estate], run := fun _ g _ => charges26 g }
 def notes25 (g : CanonGlobal) : List String := notesOf classes25 g
 def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 

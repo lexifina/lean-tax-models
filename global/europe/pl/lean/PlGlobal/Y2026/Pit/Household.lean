@@ -400,7 +400,7 @@ def compute (h : Household) : Result :=
     | "joint" => (opts.getLast?).getD opts.head!
     | _ => opts.foldl (fun b o => if net o < net b then o else b) opts.head!
   let flatT := (s2.map (fun x => x.flatTax)).foldl (· + ·) 0
-  -- art. 30a ust. 1 pkt 3-4 tax 19 % on interest and dividends received ("bez pomniejszania o koszty",
+  -- 2026-11-30: art. 30a ust. 1 pkt 3-4 tax 19 % on interest and dividends received ("bez pomniejszania o koszty",
   -- ust. 7: not joined with art. 27 income): interest paid by the person is no deduction and gives no negative tax.
   let invT := zl (pctGr ((pos h.interest + pos h.dividends) * 100) flatRate) * 100
   let gainsT := zl (pctGr gains flatRate) * 100

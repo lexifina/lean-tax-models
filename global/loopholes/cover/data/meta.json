@@ -145,7 +145,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1796221249,
+"mtime": 1796238183,
 "years": [
 2025,
 2026
@@ -501,7 +501,7 @@
 "currency": "DOP",
 "exe": "global/americas/do/lean/.lake/build/bin/doglobal",
 "fx": 61.0,
-"mtime": 1796231732,
+"mtime": 1796238267,
 "years": [
 2025,
 2026

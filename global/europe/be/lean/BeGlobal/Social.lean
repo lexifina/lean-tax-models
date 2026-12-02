@@ -979,6 +979,50 @@ def pensionHealthCharges (g : CanonGlobal) : List Charge :=
     else []
   | _ => []
 
+/-- Solidarity contribution on pensions (2 Dec 2026). Loi du 30 mars 1994 portant des dispositions sociales
+art. 68 § 2: «une retenue dont le montant est fixé conformément au tableau ..., compte tenu, d'une part, du montant
+total mensuel brut de l'ensemble des pensions légales et des pensions complémentaires ... et, d'autre part, de la
+qualité du bénéficiaire». Table at pivot index 114,89 (bénéficiaire isolé): 0 to 1.711,72; (P - 1.711,72) x 50 % to
+1.764,65; P x 0,015 to 1.895,87; 28,44 + (P - 1.895,87) x 50 % to 1.915,62; P x 0,02 from 1.915,63; with family
+charge 1.978,96 / 2.040,15 / 2.168,84 (32,53) / 2.191,43; «Les montants repris dans le tableau sont liés à
+l'indice-pivot 114,89 et sont adaptés de la même manière que les pensions». Amounts in cents below are the indexed
+table of the Service fédéral des Pensions «à partir du 01.09.2026 à l'indice 186,83» (isolated 3.356,17 / 3.459,95 /
+3.717,23 (55,76) / 3.755,96; family charge 3.880,15 / 4.000,12 / 4.252,44 (63,79) / 4.296,74), used for the twelve
+payments of 2026: the months before September had bands one index step (2 %) lower, which changes nothing for a
+monthly pension above the last band. -/
+def pensionSolidarityMonthlyCents (familyCharge : Bool) (p : Int) : Int :=
+  let (a, b, c, d, k) : Int × Int × Int × Int × Int :=
+    if familyCharge then (388015, 400012, 425244, 429674, 6379) else (335617, 345995, 371723, 375596, 5576)
+  if p ≤ a then 0
+  else if p ≤ b then divR .halfUp (p - a) 2
+  else if p ≤ c then divR .halfUp (15 * p) 1000
+  else if p ≤ d then divR .halfUp (p - c) 2 + k
+  else divR .halfUp (2 * p) 100
+
+/-- One charge per pensioner. A married pensioner whose spouse has no pension, wage or self-employment income is
+taken as a beneficiary with family charge (art. 68 § 1 e); every other pensioner as isolated. The household pension
+amount is read as the gross legal and supplementary pensions paid monthly. -/
+def pensionSolidarityCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 || g.entity == .company then [] else
+  let adults := g.household.adults
+  adults.zipIdx.filterMap fun (a, i) =>
+    if a.pension ≤ 0 then none else
+    let others := (adults.zipIdx.filter (fun (p : Adult × Nat) => p.2 != i)).map (·.1)
+    let familyCharge := g.household.married && others.length == 1 &&
+      others.all (fun o => o.pension == 0 && o.wages == 0 && o.selfEmployment == 0)
+    let monthly := divR .halfUp (100 * a.pension) 12
+    let due := divR .halfUp (12 * pensionSolidarityMonthlyCents familyCharge monthly) 100
+    if due == 0 then none else
+    some (charge .sscEmployee "Cotisation de solidarité sur pension" a.pension id (fun _ => due)
+      (event := s!"adult {i + 1}: twelve gross pension payments, {g.year}")
+      (level := .social) (bearer := .withheld)
+      (statute := "Loi du 30 mars 1994 portant des dispositions sociales art. 68 § 2: 0 to 2 % of the total gross monthly pensions by band, bands at the index of 1 September 2026 (186,83)"))
+
+#guard pensionSolidarityMonthlyCents false 500000 == 10000
+#guard pensionSolidarityMonthlyCents false 335617 == 0
+#guard pensionSolidarityMonthlyCents false 371723 == 5576
+#guard pensionSolidarityMonthlyCents true 425244 == 6379
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
@@ -987,7 +1031,7 @@ def families : List Family :=
    { name := "2300 principal independent contributions", covers := [.sscSelf],
      run := fun args g prev => principalIndependentCharges g ++ secondaryIndependentCharges g },
    { name := "2100 statutory pension health withholding", covers := [.sscEmployee],
-     run := fun args g prev => pensionHealthCharges g }]
+     run := fun args g prev => pensionHealthCharges g ++ pensionSolidarityCharges g }]
 
 def absent : List Absent :=
   []
