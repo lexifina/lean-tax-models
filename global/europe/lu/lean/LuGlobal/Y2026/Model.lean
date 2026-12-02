@@ -68,7 +68,42 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LuGlobal.Consumption.unsupported args g ++ droppedNotes args g ++ LuGlobal.Y2026.Social.unsupported args g ++ LuGlobal.Other.vrNotes [] g ++ LuGlobal.Y2026.Capital.unsupported26 args g ++ LuGlobal.Corporate.companyContributionNotes g }
 
-def model : GlobalModel := LuGlobal.Cover.wrapModel 2026 (LuGlobal.model0.forYear plan)
+def modelBase26 : GlobalModel := LuGlobal.Cover.wrapModel 2026 (LuGlobal.model0.forYear plan)
+
+/-- Impôt foncier, the communal yearly tax on real property (2 Dec 2026). Administration des contributions directes
+(impotsdirects.public.lu, read 2 Dec 2026): «L'impôt foncier est un impôt communal qui grève toutes les propriétés
+immobilières bâties ou non bâties»; «base d'assiette = valeur unitaire x taux d'assiette»; «impôt foncier = base
+d'assiette x taux communal» (loi modifiée du 1er décembre 1936 sur l'impôt foncier; the valeur unitaire is fixed by
+the Service des évaluations immobilières on 1941 values). The taux d'assiette table of the 1936 law was not readable
+(legilux serves a script page), so the base d'assiette itself is an input: the asset's `luBaseAssiette` (euros);
+without it nothing is booked and the line is listed. The taux communal is the commune's: the asset's
+`luTauxCommunal` (percent), and where it is absent the rate of the Ville de Luxembourg for «B4 maisons
+unifamiliales et maisons de rapport», 250 % (vdl.lu, «Payer ses factures et impôts», read 2 Dec 2026). -/
+def luAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+def impotFoncier26 : Family :=
+  { name := "4100 Impôt foncier (commune)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate then none else
+        let j := luAssetJson g i
+        let base := intField j "luBaseAssiette"
+        if base ≤ 0 then none else
+        let t := intField j "luTauxCommunal"
+        let taux := if t ≤ 0 then 250 else t
+        some (flatCharge .propertyRecurrent "Impôt foncier (base d'assiette x taux communal)" (divR .down (base * taux) 100)
+          (event := s!"asset {i + 1}") (level := .local) (base := base)
+          (statute := "Loi modifiée du 1er décembre 1936 sur l'impôt foncier: base d'assiette (luBaseAssiette) x taux communal (luTauxCommunal; Ville de Luxembourg B4 250 % where absent)")) }
+
+def impotFoncierNotes26 (g : CanonGlobal) : List String :=
+  let js := (arrField g.raw "assets").toList
+  if (g.assets.zipIdx.any fun (a, i) => a.kind.isRealEstate && intField (js.getD i Lean.Json.null) "luBaseAssiette" ≤ 0) then
+    ["4100 Impôt foncier: a property without luBaseAssiette (valeur unitaire x taux d'assiette, as on the commune's bulletin) is not computed"] else []
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [impotFoncier26],
+    unsupported := fun args g => modelBase26.unsupported args g ++ impotFoncierNotes26 g }
 
 #guard (LuGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -125,7 +125,7 @@ def houseOf (c : Canon) (startOfYear : Bool := false) : House :=
   -- `--eurostat`: the mothers-of-three exemption (2025. évi XV. tv., in force 2025.X.1) is a later-in-year change
   let persons := (c.adults.zip (List.range n)).map fun (a, i) =>
     (fun p => if startOfYear then { p with mother3 := false } else p) <| gateYear c.year <|
-    -- Szja tv. 65. § (15 % on kamatjövedelem received) and Szocho tv. (13 % on it) give no deduction for interest
+    -- 2026-11-30: Szja tv. 65. § (15 % on kamatjövedelem received) and Szocho tv. (13 % on it) give no deduction for interest
     -- an individual pays: a negative household interest is not income and lowers neither tax.
     personOf c i a (split (max 0 c.interest) i) (split c.dividends i) (split (max 0 c.capitalGains) i) (split c.rentalIncome i)
   let bens := c.childrenUnder 18 + ((c.int? "huStudents").getD 0).toNat

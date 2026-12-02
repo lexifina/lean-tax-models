@@ -71,9 +71,27 @@ def alcabala26 : Family :=
 
 #guard ((alcabala26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [500]
 
+/-- Impuesto predial urbano (2 Dec 2026). COOTAD (consolidated copy of December 2015 on defensa.gob.ec, read
+2 Dec 2026; later reforms not searched): art. 501 «Son sujetos pasivos de este impuesto los propietarios de predios
+ubicados dentro de los límites de las zonas urbanas, quienes pagarán un impuesto anual»; art. 504 «Al valor de la
+propiedad urbana se aplicará un porcentaje que oscilará entre un mínimo de cero punto veinticinco por mil (0,25 ‰)
+y un máximo del cinco por mil (5 ‰) que será fijado mediante ordenanza por cada concejo municipal». The rate is the
+municipality's: it is read from `localRates.propertyTax` (per mille of the cadastral value; on the line, in the
+household or on the asset) and applied to the asset's assessed value, else its market value. The ordinance of Quito
+for 2026 was not readable on the municipality's hosts, so without a rate the statutory minimum, 0,25 ‰, is used.
+Not applied: the exemption of art. 509 (low-value single-family plots and others) and municipal surcharges. -/
+def predialUrbano : LocalTax :=
+  { key := "propertyTax", name := "Impuesto predial urbano", base := .assets [.home, .realEstate, .land],
+    unit := .permille, minNum := 25, minDen := 100, maxNum := 5, maxDen := 1,
+    default := some { municipality := "", num := 25, den := 100, source := "COOTAD art. 504: statutory minimum 0,25 per mille (no municipal ordinance read)", date := "2026-12-02" },
+    statute := "COOTAD arts. 501, 504 (0,25 to 5 per mille of the value, fixed by municipal ordinance)" }
+
+def predialUrbano26 : Family := predialUrbano.family
+
 def model : GlobalModel :=
   { EcGlobal.model.forYear plan with
-    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26] }
+    families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26, predialUrbano26],
+    unsupported := fun args g => (EcGlobal.model.forYear plan).unsupported args g ++ predialUrbano.unknown g }
 
 #guard EcGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
