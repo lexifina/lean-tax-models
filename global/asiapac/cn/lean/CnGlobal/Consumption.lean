@@ -96,7 +96,10 @@ def smallCharges (g : CanonGlobal) : List Charge :=
 The represented period balance does not establish a refund application/approval.
 Sources and uncomputed credit/refund conditions: owners/CN/VAT_CREDIT_REVIEW.md. -/
 def generalVatBalance (co : Company) : Int :=
-  vat.outputTax co.sales - divR .down (vat.inputTax co.inputs * vat.proRataBp co.sales) BP
+  -- 增值税法 第二十二条 (二): input tax "免征增值税项目对应的进项税额" is not credited; 实施条例 第二十三条: only input tax
+  -- that cannot be divided between taxed and exempt items is apportioned by sales. An input tagged `"use": "taxable"`
+  -- is credited in full, `"exempt"` not at all, an untagged or `"mixed"` input by the sales pro rata.
+  vat.outputTax co.sales - { vat with attributeInputs := true }.deductible co
 
 def generalVatDue (co : Company) : Int := pos (generalVatBalance co)
 

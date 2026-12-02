@@ -103,7 +103,12 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let bReceipts := pos p.selfEmp
   let otherServiceReceipts := if y.year == 2025 || y.year == 2026 then pos p.otherServiceReceipts else 0
   let bProfit := if y.year == 2025 || y.year == 2026 then pos p.accountingProfit else 0
-  let bTax := pctOf coefProfessional bReceipts + pctOf 35 otherServiceReceipts + bProfit  -- CIRS art. 31(1)(b)–(c) and art. 32.
+  -- CIRS art. 31.º n.º 13: after the coefficients of n.º 1 b) and c), the positive difference between 15 % of the
+  -- gross service income and the sum of a) the art. 25.º n.º 1 a) amount or, if higher, the compulsory social
+  -- contributions, and b)-f) documented expenses (no input: none counted) is added to the taxable income.
+  let addBack13 := if y.year == 2025 || y.year == 2026 then
+    pos (pctOf 15 (bReceipts + otherServiceReceipts) - max y.dedEsp ssB) else 0
+  let bTax := pctOf coefProfessional bReceipts + pctOf 35 otherServiceReceipts + bProfit + addBack13  -- CIRS art. 31(1)(b)–(c), (13) and art. 32.
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
   -- CIRS art. 12-B(5): "com o limite de 55 vezes o valor do IAS", for the assessment year.
