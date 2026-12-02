@@ -179,6 +179,28 @@ def assessEmployerPension (year : Nat) (adult : Lean.Json) : Option EmployerPens
       else if treatment == "paidOrAvailable" then .paidOrAvailable
       else if treatment == "rejectedOrReturned" then .rejectedOrReturned
       else .unresolved
+    -- fable1, 2 Dec 2026 (key request NO employerPensionScheme): the scheme and the member's pensionable salary stated.
+    -- Tjenestepensjonsloven § 4-7 (1) (hybrid) and forskrift til innskuddspensjonsloven § 3-2 (2) (innskudd; lovens
+    -- § 5-4, § 5-5 (1) «Det skal ses bort fra lønn over 12 G»): at most 7 prosent of pay up to 12 G plus 18,1 prosent
+    -- of pay between 7,1 G and 12 G. G is «det til enhver tid gjeldende grunnbeløpet» (§ 1-2): the amount from 1 May
+    -- of the year is used (2025: 130 160; 2026: 136 549, nav.no/grunnbelopet), the higher of the year's two, so the
+    -- excess is never overstated. What exceeds the ceiling is not a pension deposit; its treatment follows
+    -- `noEmployerPensionExcessTreatment` as below (paidOrAvailable: pay, skatteloven § 5-10 a).
+    let scheme := match adult.getObjValAs? String "employerPensionScheme" with
+      | .ok t => t
+      | _ => ""
+    let mayG : Int := if year == 2025 then 130160 else if year == 2026 then 136549 else 0
+    if (scheme == "hybrid" || scheme == "innskudd") && mayG > 0 then
+      let salary := match (adult.getObjValAs? Int "pensionableSalary").toOption with
+        | some s => s
+        | none => wages
+      let capped := min (max salary 0) (12 * mayG)
+      let cap := (70 * capped + 181 * max (capped - (71 * mayG) / 10) 0) / 1000
+      let exceeds := decide (contribution > cap)
+      let qualifying := if exceeds then cap else contribution
+      let excess := if exceeds then contribution - cap else 0
+      some { reported := contribution, qualifying, excess, wages, verified := true, exceeds, outcome := outcomeOf exceeds }
+    else
     if wages == 0 then
       let verified := verifiedOrdinary || flagBool "noVerifiedCurrentHybridSavingWithoutPensionableSalary"
       let exceeds := verified

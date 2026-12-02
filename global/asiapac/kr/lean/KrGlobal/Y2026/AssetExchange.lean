@@ -67,15 +67,45 @@ def deductionOf (j : Lean.Json) : Int :=
 def deduction (g : CanonGlobal) : Int :=
   ((exchanges g).filter (qualifies g)).foldl (fun s j => s + deductionOf j) 0
 
-/-- The company with the 제50조 deduction (a 손금 of the year, before losses). -/
+/-! 부당행위계산의 부인 (fable1, 2 Dec 2026; X-10cbda8c, X-526016c5). 법인세법 제52조 ①: where a dealing with a 특수관계인
+unfairly lowers the company's tax, the income is computed regardless of it; 시행령 제88조 ① 7호 (services or money
+received at more than the market 요율), 6호 (provided at less), 1호 / 3호 (assets bought above, sold below market); ③: only
+when the difference from the market price is 3억원 or more or 5 % of the market price or more. Inputs (company):
+`relatedPartyPay` with `marketPay` (pay to the owner's spouse or relative and the market pay for the work), and
+`relatedPartyDealings[]` records {`paid`, `marketPrice`} (the company paid above market) or {`received`, `marketPrice`}
+(the company charged below market). The excess is added back to the income of the year (익금산입 / 손금불산입). The
+bonus treatment at the recipient (시행령 제106조 소득처분) is not modelled. No key, no change. -/
+def hasK (j : Lean.Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
+
+def art52One (dealt market : Int) : Int :=
+  let diff := pos (dealt - market)
+  if diff ≥ 300000000 || (diff > 0 && 100 * diff ≥ 5 * market) then diff else 0
+
+def art52AddBack (g : CanonGlobal) : Int :=
+  if g.entity != .company then 0 else
+  let co := cj g
+  (if hasK co "relatedPartyPay" && hasK co "marketPay" then art52One (intField co "relatedPartyPay") (intField co "marketPay") else 0)
+  + ((arrField co "relatedPartyDealings").toList.foldl (fun s j =>
+      s + (if hasK j "paid" then art52One (intField j "paid") (intField j "marketPrice")
+           else if hasK j "received" then art52One (intField j "marketPrice") (intField j "received") else 0)) 0)
+
+-- 5 % of the market price: 104 against 100 is left alone, 105 is corrected; 3억 always
+#guard art52One 104000000 100000000 == 0 ∧ art52One 105000000 100000000 == 5000000
+#guard art52One 10300000000 10000000000 == 300000000
+
+/-- The company with the 제50조 deduction (a 손금 of the year, before losses) and the 제52조 add-back. -/
 def company26 (g : CanonGlobal) : Company :=
   let d := deduction g
-  if d == 0 then g.company else { g.company with exemptIncome := g.company.exemptIncome + d }
+  let ab := art52AddBack g
+  let co0 := if ab == 0 then g.company else { g.company with profit := g.company.profit + ab }
+  if d == 0 then co0 else { co0 with exemptIncome := co0.exemptIncome + d }
 
 def statute26 (g : CanonGlobal) : String :=
   let d := deduction g
-  if d == 0 then Corporate.citStatute else
-  Corporate.citStatute ++ s!"; 법인세법 제50조 ①-② 교환으로 인한 자산양도차익 상당액의 손금산입 {d} (시행령 제86조 ④: 교환취득자산의 가액 − 현금 지급액 및 장부가액, 시가 − 장부가액 한도; 제86조 ① excludes 조특법 시행령 제29조 ③ 소비성서비스업 only, 제60조 ① 1-3호 having been deleted 2025-02-28)"
+  let ab := art52AddBack g
+  let s52 := if ab == 0 then "" else s!"; 법인세법 제52조 ① 부당행위계산의 부인: {ab} added back (시행령 제88조 ① 1·3·6·7호, ③: 차액 3억원 이상 또는 시가의 5 % 이상)"
+  if d == 0 then Corporate.citStatute ++ s52 else
+  Corporate.citStatute ++ s52 ++ s!"; 법인세법 제50조 ①-② 교환으로 인한 자산양도차익 상당액의 손금산입 {d} (시행령 제86조 ④: 교환취득자산의 가액 − 현금 지급액 및 장부가액, 시가 − 장부가액 한도; 제86조 ① excludes 조특법 시행령 제29조 ③ 소비성서비스업 only, 제60조 ① 1-3호 having been deleted 2025-02-28)"
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],

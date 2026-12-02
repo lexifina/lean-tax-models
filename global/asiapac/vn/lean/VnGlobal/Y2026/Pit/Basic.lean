@@ -154,7 +154,11 @@ def out (c : Canon) : Out :=
     -- Luật 04/2007/QH12 Điều 20): contributions to charity, humanitarian and study-promotion funds are deducted
     -- from the income before tax; the household's `charitable` is taken by the adult with the dependants (`top`).
     let ti := pos (pos a.wages - insForAdult c i p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps
-      - (if i = top then pos c.charitable else 0))
+      - (if i = top then pos c.charitable else 0)
+      -- Corrected 2 Dec 2026 (X-3e260749): Luật 109/2025/QH15 Điều 8 khoản 2 with Nghị định 253/2026/NĐ-CP (Công báo
+      -- 402, 16-07-2026; applies from tax period 2026): supplementary pension insurance, voluntary pension and life
+      -- insurance contributions are deducted "tổng tối đa không quá 03 triệu đồng/tháng" (36 m a year).
+      - (if i = top then min (pos c.pensionContributions) 36000000 else 0))
     (sched.tax Rule.unitDown ti, ti)
   let divTax := sumInts (idx.map fun i => divR .down (dividendRate * pos (share c.dividends i)) BP)
   Out.make c "VN" "VND" (sumInts (rs.map (·.1))) (surtaxes := [("dividendTax", divTax)])

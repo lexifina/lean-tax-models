@@ -50,7 +50,14 @@ def groupAHomeGift : InheritanceTax :=
   { p6grKlir with
     classes := [{ allowance := 800000, sched := Schedule.flat 1000 }]
     classOf := fun _ => 0
-    exemptValue := fun _ => 0 }
+    exemptValue := fun _ => 0
+    -- Ν. 5219/2025 art. 91 (ΦΕΚ Α' 130/18.07.2025): «Στην κτήση αιτία δωρεάς ή γονικής παροχής ... συνυπολογίζονται οι
+    -- προγενέστερες δωρεές εν ζωή ή αιτία θανάτου και οι γονικές παροχές του ίδιου δωρητή προς τον ίδιο δωρεοδόχο ή
+    -- του ίδιου γονέα προς το ίδιο τέκνο, εφόσον η φορολογική υποχρέωση γι' αυτές γεννήθηκε σε χρόνο που το δικαίωμα
+    -- της Φορολογικής Διοίκησης δεν έχει παραγραφεί»: the earlier gifts stated on the record (transfers[].prior, the
+    -- contract's prior-gift list) are added, so the 800 000 is used once; every prior gift stated is taken as not
+    -- time-barred (art. 115 par. 3).
+    lookbackYears := 1000 }
 
 /-- Ν. 5219/2025 art. 98(2): «με συντελεστή σαράντα τοις εκατό (40%), για δικαιούχους που υπάγονται στη Γ’ κατηγορία». -/
 def categoryCCashGift : InheritanceTax :=
@@ -88,7 +95,7 @@ def acquisitionCharges (g : CanonGlobal) : List Charge :=
     -- οκτακοσίων χιλιάδων (800.000) ευρώ». Any asset given to a Category A person, not only a home; deposits pass through a bank. A gift
     -- stated as `cash` keeps its former treatment (whether it went through a bank is not in the input; art. 98 (2) otherwise). 2025 and 2026.
     else if t.kind == .gift && p6grKlirClass t.relation == 0 && !transferIsCash g i then
-      groupAHomeGift.charges [t] "Law5219/2025Arts78(1),98(1); categoryAordinarypropertygift10%above800000EUR; no priorgift or additional relief applied; https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2025/20250100130.pdf"
+      groupAHomeGift.charges [t] "Law5219/2025Arts78(1),98(1); categoryAordinarypropertygift10%above800000EUR; art.91: earlier gifts of the same donor stated in transfers[].prior are added; no additional relief applied; https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2025/20250100130.pdf"
     else
       p6grKlir.charges [t] "Law2961/2001 historical inheritance classes; other gift-property and lifetime facts remain incomplete"
 
