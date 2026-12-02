@@ -550,6 +550,17 @@ def rules25 : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "Einkommen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
     taxable := fun c _ => if num c "age" < 18 then num c "childInvestmentIncome" else 0, acts := [.add "interest" .pit] },
+  -- fable1 (2 Dec 2026): DBG Art. 9 Abs. 2, StHG Art. 3 Abs. 3: the same attribution when the minor's investment income
+  -- is stated under the ordinary income keys on the child (before: not read, so the income left the tax base).
+  { key := "interest", who := .child, name := "Zinsen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+    statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
+    taxable := fun c _ => if num c "age" < 18 then num c "interest" else 0, acts := [.add "interest" .pit] },
+  { key := "dividends", who := .child, name := "Dividenden minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+    statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
+    taxable := fun c _ => if num c "age" < 18 then num c "dividends" else 0, acts := [.add "dividends" .pit] },
+  { key := "unearnedIncome", who := .child, name := "Vermögensertrag minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+    statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
+    taxable := fun c _ => if num c "age" < 18 then num c "unearnedIncome" else 0, acts := [.add "interest" .pit] },
   { key := "childEarnings", who := .child, name := "Erwerbseinkommen des Kindes (selbständig besteuert)",
     statute := "DBG Art. 9 (2) (für Erwerbseinkommen werden Minderjährige selbständig besteuert); AHVG Art. 3 (2) Bst. a",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
