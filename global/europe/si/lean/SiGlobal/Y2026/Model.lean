@@ -86,7 +86,86 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => SiGlobal.F2Gifts17.notes26 g ++ SiGlobal.Consumption.unsupported args g ++ droppedNotes args g ++ SiGlobal.Y2026.Social.unsupported args g ++ SiGlobal.Capital.unsupported args g ++ SiGlobal.Other.dvNotes [] g }
 
-def model : GlobalModel := SiGlobal.model.forYear plan
+/-- Davek od premoženja na posest stavb (2 Dec 2026). Zakon o davkih občanov (ZDO), kept in force by the
+Constitutional Court decision U-I-313/13-86 (Uradni list RS 22/2014), read 2 Dec 2026 in the Financial
+Administration's consolidated text and its description «Obdavčitev z davkom od premoženja» (12th edition, January
+2026, fu.gov.si). Art. 14 (156): «Davek od premoženja plačujejo fizične osebe, ki posedujejo» buildings, parts of
+buildings, dwellings and garages; art. 15 (157): the taxpayer is «lastnik oziroma uživalec»; art. 16 (158): «Osnova
+za davek od premoženja ... je vrednost stavbe», found by the ministry's criteria in the way the municipality
+fixes, and «se zniža za znesek, ki ustreza vrednosti 160 m2 stanovanjske površine» where the owner or close family
+lived there permanently in the year before. Art. 17 (159) as valorised for 2026 (Pravilnik o valorizaciji zneskov
+za odmero davkov po zakonu o davkih občanov za leto 2026), buildings: 0.10 % to 10,879.18; 10.88 + 0.20 % to
+60,439.88; 110.00 + 0.30 % to 120,879.73; 291.32 + 0.45 % to 181,319.65; 563.30 + 0.65 % to 241,759.50;
+956.16 + 0.85 % to 311,697.04; 1,550.63 + 1.00 % above.
+The value is the asset's `assessed` figure (the points valuation of the municipality), never the market value.
+A `home` is the owner's permanent residence: its base is cut in the proportion of 160 m2 to its `areaM2`, so a home
+of up to 160 m2 owes nothing; a larger home, or one without `areaM2`, needs `assessed` and `areaM2`, else nothing
+is booked and the line is listed. Other dwellings (`realEstate`) are taxed on the whole assessed value.
+Not applied: the scale for holiday premises (0.20 % to 1.50 %), the ten-year exemption of the first owner of a new
+dwelling (art. 20), the 10 % reduction for each family member beyond three (art. 21). -/
+def siAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+
+/-- Tax in euros on a value in euros, scale for buildings, 2026. -/
+def siPremozenje (value : Int) : Int :=
+  let v := 100 * value
+  let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
+  divR .halfUp (10 * sl 0 1087918 + 20 * sl 1087918 6043988 + 30 * sl 6043988 12087973 + 45 * sl 12087973 18131965
+    + 65 * sl 18131965 24175950 + 85 * sl 24175950 31169704 + 100 * max 0 (v - 31169704)) 1000000
+
+/-- The taxable base of an asset in euros; `none`: not computable from the facts given. -/
+def siPremozenjeBase (a : Asset) (area : Int) : Option Int :=
+  if a.kind == .home then
+    if 0 < area && area ≤ 160 then some 0
+    else if a.assessed < 0 || area ≤ 0 then none
+    else some (divR .down (a.assessed * (area - 160)) area)
+  else if a.assessed < 0 then none else some a.assessed
+
+def davekOdPremozenja26 : Family :=
+  { name := "4100 Davek od premoženja (stavbe)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !(a.kind == .home || a.kind == .realEstate) then none else
+        match siPremozenjeBase a (intField (siAssetJson g i) "areaM2") with
+        | none => none
+        | some b =>
+          let tax := siPremozenje b
+          if tax ≤ 0 then none else
+          some (flatCharge .propertyRecurrent "Davek od premoženja (stavbe)" tax (event := s!"asset {i + 1}") (base := b)
+            (statute := "ZDO arts. 14-17 (156-159), 2026 valorised scale 0.10 % to 1.00 %; the owner's residence less the value of 160 m2")) }
+
+def davekOdPremozenjaNotes26 (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  if (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate)
+      && (siPremozenjeBase a (intField (siAssetJson g i) "areaM2")).isNone) then
+    ["4100 Davek od premoženja: a building without its assessed value (and, for the home, areaM2) is not computed"] else []
+
+/-- Nadomestilo za uporabo stavbnega zemljišča (NUSZ). Zakon o stavbnih zemljiščih (ZSZ-84, consolidated text of
+the Financial Administration, fu.gov.si, read 2 Dec 2026) art. 61: «Nadomestilo za uporabo stavbnega zemljišča
+določi občinska skupščina»; art. 62: it is paid by «neposredni uporabnik zemljišča oziroma stavbe ali dela stavbe
+(imetnik pravice razpolaganja oziroma lastnik, najemnik stanovanja ...)»; art. 60: on the net floor area of the
+dwelling. Each municipality fixes points and a point value; the decision of Ljubljana for 2026 was not readable,
+so the yearly amount per square metre is an input without a default: `localRates.nusz` (euros per m2 a year =
+points x yearly point value; on the line, in the household or on the asset) applied to the asset's `areaM2`.
+Without either nothing is booked and the line is listed. The five-year exemption of art. 59 is not applied. -/
+def nusz : LocalTax :=
+  { key := "nusz", name := "Nadomestilo za uporabo stavbnega zemljišča", base := .area [.home, .realEstate],
+    unit := .perUnit,
+    statute := "ZSZ-84 arts. 58-62: charge per m2 of net floor area, points and point value fixed by the municipality" }
+
+def nusz26 : Family := nusz.family
+
+def siPropertyNotes26 (g : CanonGlobal) : List String := davekOdPremozenjaNotes26 g ++ nusz.unknown g
+
+#guard siPremozenje 300000 == 1451
+#guard siPremozenje 60440 == 110
+#guard siPremozenjeBase { kind := .home, value := 300000, assessed := 80000 } 200 == some 16000
+#guard siPremozenjeBase { kind := .home, value := 300000 } 100 == some 0
+
+def model : GlobalModel :=
+  { SiGlobal.model.forYear plan with
+    families := (SiGlobal.model.forYear plan).families ++ [davekOdPremozenja26, nusz26],
+    unsupported := fun args g => (SiGlobal.model.forYear plan).unsupported args g ++ siPropertyNotes26 g }
 
 #guard (SiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
