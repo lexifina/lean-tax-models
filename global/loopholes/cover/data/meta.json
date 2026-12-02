@@ -989,7 +989,7 @@
 "currency": "KRW",
 "exe": "global/asiapac/kr/lean/.lake/build/bin/krglobal",
 "fx": 1420.0,
-"mtime": 1796076306,
+"mtime": 1796214834,
 "years": [
 2025,
 2026
@@ -1292,7 +1292,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1796041604,
+"mtime": 1796214819,
 "years": [
 2025,
 2026
@@ -2025,7 +2025,7 @@
 "currency": "ZAR",
 "exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
 "fx": 18.1,
-"mtime": 1796151671,
+"mtime": 1796214575,
 "years": [
 2025,
 2026

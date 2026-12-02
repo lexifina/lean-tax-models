@@ -103,6 +103,27 @@ def employerEpfAnnual (w : Int) : Int :=
     -- rounded up to the next ringgit per month.
     12 * ceilDiv w 100
 
+/-- Act 452 Third Schedule Part E para. 1 (AGC online 2026 consolidation, same PDF as Part A): « The rate of
+monthly contributions specified in this Part shall apply to the employees who are Malaysian citizens who have
+attained the age of sixty years. » Employer rows read: « From 10.01 to 20.00 1.00 0.00 »; « From 60.01 to 80.00
+4.00 »; « From 4,980.01 to 5,000.00 200.00 0.00 »; « From 5,400.01 to 5,500.00 220.00 0.00 »; « From 19,900.01 to
+20,000.00 800.00 0.00 »; above RM20,000 « the contribution by the employer shall be calculated at the rate of 4%
+of the amount of wages for the month. The total contribution which includes cents shall be rounded to the next
+ringgit. » Every row is 4 % of the upper end of its wage band, cents rounded up. -/
+def employerEpfPartEAnnual (w : Int) : Int :=
+  if w <= 0 then 0 else
+  if w <= 240000 then
+    let monthly := ceilDiv w 12
+    let band := if monthly <= 5000 then ceilDiv monthly 20 * 20
+                else ceilDiv monthly 100 * 100
+    let amount := if monthly <= 10 then 0 else ceilDiv (4 * band) 100
+    12 * amount
+  else
+    -- twelve equal monthly wages above RM20,000: 4 % of (w / 12) = w / 300 a month, rounded up to the ringgit
+    12 * ceilDiv w 300
+
+#guard employerEpfPartEAnnual 64812 == 2640 ∧ employerEpfPartEAnnual 60000 == 2400 ∧ employerEpfPartEAnnual 960 == 48 ∧ employerEpfPartEAnnual 240000 == 9600
+
 def employerEpfDeclared (g : CanonGlobal) : Bool :=
   g.entity != .company &&
   (g.raw.getObjValAs? Bool "myEmployerEpfPartA").toOption.getD false
@@ -127,7 +148,15 @@ def employerEpfCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
     let declared := employerEpfDeclared g
     g.household.adults.zipIdx.filterMap fun (a, k) =>
-      if a.wages <= 0 || a.age >= 60 then none
+      if a.wages <= 0 then none
+      else if a.age >= 60 then
+        -- Part E: Malaysian citizens who have attained sixty (a line that marks the adult a non-citizen is left out)
+        let annual := employerEpfPartEAnnual a.wages
+        if isExplicitNonCitizen g k || annual <= 0 then none else
+        some (charge .sscEmployer "EPF (employer Part E)" a.wages id
+          (fun _ => annual) (event := s!"adult {k + 1}") (level := .social)
+          (bearer := .employer)
+          (statute := "Employees Provident Fund Act 1991 (Act 452) s. 43(1), Third Schedule Part E para. 1 (Malaysian citizens who have attained the age of sixty years: employer 4 % by the wage bands, employee nil; AGC online 2026 consolidation as at 01-10-2025)"))
       else if !declared && isExplicitNonCitizen g k then none
       else
         let annual := employerEpfAnnual a.wages
@@ -209,6 +238,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard employerEpfAnnual 60001 == 7344
 #guard employerEpfAnnual 240000 == 28800
 #guard employerEpfAnnual 250000 == 30000
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ age := 60, wages := 100000 }] } } []).map (·.due) == [1260, 144]
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ age := 60, wages := 100000 }] } } []).map (·.due) == [1260, 144, 4032] -- Part E: 8 334 a month, band to 8 400, 336 x 12
 
 end MyGlobal.Social

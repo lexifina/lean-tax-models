@@ -109,6 +109,29 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
 def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
   KrGlobal.Cover.isSingleExemptHomeRent g
 
+/-- 소득세법 제47조 제1항: 근로소득공제 (at most 2천만원). -/
+def earnedDeduction (w : Int) : Int :=
+  min 20000000 (if w ≤ 5000000 then pct 7000 w else if w ≤ 15000000 then 3500000 + pct 4000 (w - 5000000)
+    else if w ≤ 45000000 then 7500000 + pct 1500 (w - 15000000)
+    else if w ≤ 100000000 then 12000000 + pct 500 (w - 45000000) else 14750000 + pct 200 (w - 100000000))
+
+/-- An adult's 종합소득금액 without the rent, for 제64조의2 제2항 (wages after the 근로소득공제; self-employment and
+pension as given). -/
+def otherIncomeAmount (g : CanonGlobal) (i : Nat) : Int :=
+  match g.household.adults[i]? with
+  | some a => pos (pos a.wages - earnedDeduction (pos a.wages)) + pos a.selfEmployment + pos a.pension
+  | none => 0
+
+/-- 소득세법 제14조 제3항 제7호, 제64조의2 제1항 제2호 가목, 제2항 (fable1, 2 Dec 2026, X-f07da07f): housing rent of at
+most 2천만원 a year may be taxed apart: 14 % of the receipts less necessary expenses of 50 % (unregistered) and less
+2백만원 where the other 종합소득금액 is at most 2천만원. National tax of the persons in `a`. -/
+def separateRentTax (g : CanonGlobal) (a : List (Nat × Int)) : Int :=
+  isum (a.map fun (i, x) => pct 1400 (pos (x - x / 2 - (if otherIncomeAmount g i ≤ 20000000 then 2000000 else 0))))
+
+/-- The rent is housing rent: the line holds a home and no other real estate. -/
+def housingRent (g : CanonGlobal) : Bool :=
+  g.assets.any (fun x => x.kind == .home) && !g.assets.any (fun x => x.kind == .realEstate)
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
@@ -116,8 +139,11 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   (if !isSingleExemptHomeRent g then
     let a := split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))
     if a.any (0 < ·.2) then
-      let (nat, loc) := stackedParts m args g "selfEmployment" ([]) a
+      let (nat0, loc0) := stackedParts m args g "selfEmployment" ([]) a
       let b := sumInts (a.map (·.2))
+      -- 제64조의2 제1항: the taxpayer chooses; the lower of the two is taken
+      let sep := separateRentTax g a
+      let (nat, loc) := if b ≤ 20000000 && housingRent g && sep + pct 1000 sep < nat0 + loc0 then (sep, pct 1000 sep) else (nat0, loc0)
       (if nat != 0 || loc == 0 then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" nat (event := "household rent") (statute := "소득세법 제19조 제1항 제12호, 제12조 제2호 나목, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항, 제62조") (base := b)] else [])
       ++ (if loc != 0 then [flatCharge .pit "개인지방소득세 (부동산임대 사업소득)" loc (level := .local) (event := "household rent") (statute := "지방세법 제91조, 제92조, 제93조, 제94조 (개인지방소득세 10%)") (base := b)] else [])
     else []
@@ -128,12 +154,23 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let isTaxableShare (d : Disposal) (rj : Json) : Bool :=
         let stake := max d.stakeBp (intField rj "participationBp" 0)
         KrGlobal.Capital.isUnlistedShare d rj || (KrGlobal.Capital.isListedShare d rj && decide (100 ≤ stake))
-      let gs := isum (g.disposals.zipIdx.filterMap fun (d, i) =>
+      -- 제104조 제1항 제11호 나목 2) (fable1, 2 Dec 2026, X-42172652): a holder who is not a 대주주 pays 20 % on the
+      -- whole base; the 25 % above 3억 is 가목 2), 대주주 only. Unlisted: 대주주 from a 4 % stake or a holding of
+      -- 50억원 (시행령 제157조); the proceeds stand for the value of the holding where it is not given.
+      let isMinor (d : Disposal) (rj : Json) : Bool :=
+        let stake := max d.stakeBp (intField rj "participationBp" 0)
+        KrGlobal.Capital.isUnlistedShare d rj && decide (stake < 400) && decide (d.proceeds < 5000000000)
+      let gains := fun (minor : Bool) => isum (g.disposals.zipIdx.filterMap fun (d, i) =>
         let rj := rawDisps[i]?.getD Json.null
-        if isTaxableShare d rj then some d.gain else none)
-      let base := pos (gs - 2500000)
+        if isTaxableShare d rj && isMinor d rj == minor then some d.gain else none)
+      let gMin := gains true
+      let gMaj := gains false
+      let ded : Int := 2500000
+      let (bMin, bMaj) := if gMin ≤ 0 then ((0 : Int), pos (gMin + gMaj - ded)) else if gMaj ≤ 0 then (pos (gMin + gMaj - ded), (0 : Int))
+        else (pos (gMin - ded), pos (gMaj - pos (ded - gMin)))
+      let base := bMin + bMaj
       if 0 < base then
-        let t := pct 2000 (min base 300000000) + pct 2500 (pos (base - 300000000))
+        let t := pct 2000 bMin + pct 2000 (min bMaj 300000000) + pct 2500 (pos (bMaj - 300000000))
         [flatCharge .pit "양도소득세 (주식등)" t (event := "disposals of taxable shares") (statute := "소득세법 제94조 제1항 제3호 가목·나목, 시행령 제157조 제1항 제1호, 제103조 제1항 제2호 (연 250만원 공제), 제104조 제1항 제11호 (20 % / 25 % above KRW 300 million)") (base := base),
          flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of taxable shares") (statute := "지방세법 제103조의3 (10 % of the national tax)") (base := base)]
       else [])

@@ -183,18 +183,46 @@ def jbCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
 /-! ## 취득세 on homes -/
 
 def acqRate (j : Json) (p : Purchase) : Int :=
-  let n := intField j "homesAfter" 1
+  -- `dwellings` (homes of the household counting this one) is read as `homesAfter` when that key is absent (fable1, 2 Dec 2026)
+  let n := if has j "homesAfter" then intField j "homesAfter" 1 else intField j "dwellings" 1
   let reg := boolField j "regulatedArea"
   if boolField j "buyerCompany" then 1200
   else if reg && n ≥ 3 then 1200 else if reg && n == 2 then 800
   else if !reg && n ≥ 4 then 1200 else if !reg && n == 3 then 800
   else KrGlobal.Property.homeRateBp (max p.price p.assessed)
 
+/-- 지방세법 제151조 제1항 제1호 (fable1, 2 Dec 2026, X-18c52207, X-daa97b7e,
+X-8b088195, X-444f6610): 지방교육세 on an acquisition = 20 % of the amount at the 제11조 제1항 제1호-제7호 rate less
+1천분의 20 (other real estate 4 % -> 0.4 %, farmland 3 % -> 0.2 %); housing of 제11조 제1항 제8호: 20 % of the amount at
+half the rate (1 % -> 0.1 %); 나목, a 제13조의2 acquisition (company, multi-home): (4 % − 2 %) × 20 % = 0.4 %; 다목 1):
+where the 취득세 is reduced (first home, 지방세특례제한법 제36조의3) the 지방교육세 is reduced in the same proportion.
+Charged on homes and on purchases whose kind is real estate (realEstate, land, commercial, building). -/
+def acqEdu (g : CanonGlobal) : List Charge :=
+  let rs := jArr g.raw "purchases"
+  g.purchases.zipIdx.filterMap fun (pp, i) =>
+    let j := rs.getD i Json.null
+    let v := max pp.price pp.assessed
+    let keyed := pp.kind == .home && (has j "homesAfter" || has j "dwellings" || has j "buyerCompany")
+    let up := strField j "usePurpose"
+    let realty := pp.kind == .home || ["realEstate", "land", "commercial", "building"].contains (strField j "kind")
+    let full : Int :=
+      if keyed && acqRate j pp ≥ 800 then v * 40 / 10000
+      else if pp.kind == .home then v * KrGlobal.Property.homeRateBp v / 100000
+      else if up == "agricultural" then v * 20 / 10000 else v * 40 / 10000
+    let t0 := KrGlobal.Property.acqTaxWith pp up
+    let relief := (j.getObjVal? "krFirstHomeReliefApplied" >>= Json.getBool?).toOption.getD true
+    let t1 := if !keyed && relief then KrGlobal.Property.firstHomeRelief pp t0 g.year else t0
+    let e := if t0 > 0 && t1 < t0 then full * t1 / t0 else full
+    if realty && e > 0 then
+      some (flatCharge .transactions "지방교육세 (취득세분)" e (event := s!"purchase {i + 1}") (level := .local)
+        (statute := "지방세법 제151조 제1항 제1호 (20 % of the amount at the acquisition rate less 2 %; housing: at half the rate; 제13조의2: 0.4 %)") (base := v))
+    else none
+
 def wrapAcq (f : Family) : Family :=
   { f with run := fun a g p =>
       let rs := jArr g.raw "purchases"
-      let keyed := fun (i : Nat) => let j := rs.getD i Json.null; has j "homesAfter" || has j "buyerCompany"
-      if !(g.purchases.zipIdx.any fun (pp, i) => pp.kind == .home && keyed i) then f.run a g p else
+      let keyed := fun (i : Nat) => let j := rs.getD i Json.null; has j "homesAfter" || has j "dwellings" || has j "buyerCompany"
+      if !(g.purchases.zipIdx.any fun (pp, i) => pp.kind == .home && keyed i) then f.run a g p ++ acqEdu g else
       let rest := g.purchases.zipIdx.filter (fun (pp, i) => !(pp.kind == .home && keyed i)) |>.map (·.1)
       let own := g.purchases.zipIdx.filterMap fun (pp, i) =>
         if pp.kind == .home && keyed i then
@@ -202,7 +230,7 @@ def wrapAcq (f : Family) : Family :=
           some (charge .transactions "취득세 (주택, 13조의2)" v id (fun b => b * acqRate (rs.getD i Json.null) pp / 10000)
             (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 11조 1항 8호, 13조의2 1항 (법인 12 %; 조정대상지역 2주택 8 %, 3주택 이상 12 %; 그 밖의 지역 3주택 8 %, 4주택 이상 12 %)"))
         else none
-      f.run a { g with purchases := rest } p ++ own }
+      f.run a { g with purchases := rest } p ++ own ++ acqEdu g }
 
 /-! ## 상속세·증여세 -/
 
