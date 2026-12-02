@@ -79,11 +79,31 @@ private def clientAssessments (g : CanonGlobal) : List Charge × List String := 
   return (cases.flatMap fun (_, value) => value.getD [], cases.filterMap fun (index, value) =>
     if value.isNone then some s!"CRC arts. 140.º, 150.º, 155.º, 167.º: client assessment {index + 1} not priced; check assessment status, worker liability, preceding service year and annual amounts in cents." else none)
 
+/-- CRC art. 140.º (entidades contratantes: the persons who in one civil year benefit from "mais de 50 %" of the
+value of the independent activity, where annual services income is "igual ou superior a seis
+vezes" the IAS) and art. 168.º n.º 7 ("10 % ... superior a 80 %"; "7 % nas restantes situações"), on the value of
+the services supplied to that entity (art. 167.º), as the company-side assessment above prices them. Household
+side: `adults[].mainClientShare` (per cent of the year's services supplied to one contracting entity); the services
+are the adult's gross receipts (selfEmployment, businessRevenue). The contribution is borne by the contracting
+entity; it is assessed in the following year (art. 150.º n.º 3) and shown in the year of the services. -/
+def contractingEntityCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || g.year < 2025 then [] else
+  let ias : Int := if g.year == 2025 then 52250 else 53713
+  (arrField g.household.raw "adults").toList.zipIdx.flatMap fun (adult, i) =>
+    let share := intField adult "mainClientShare"
+    let services := max 0 (intField adult "selfEmployment") + max 0 (intField adult "businessRevenue")
+    if share ≤ 50 || share > 100 || services * 100 < 6 * ias then [] else
+    let client := services * share / 100
+    let rate : Int := if share > 80 then 10 else 7
+    [flatCharge .sscEmployer "Contribuição da entidade contratante" ((client * rate + 50) / 100)
+      (base := client) (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+      (statute := "CRC arts. 140.º, 167.º e 168.º n.º 7: 7 % of the services supplied to the contracting entity, 10 % above 80 % dependence (adults[].mainClientShare)")]
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g ++ (clientAssessments g).1 }]
+       householdCharges g ++ companyCharges g ++ (clientAssessments g).1 ++ contractingEntityCharges g }]
 
 def absent : List Absent :=
   []

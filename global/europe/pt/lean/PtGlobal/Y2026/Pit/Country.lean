@@ -156,7 +156,22 @@ def out (args : List String) (c : Canon) : Out :=
   let abonoIncome := match (c.raw.getObjValAs? Int "abonoReferenceIncome").toOption with
     | some v => eur v
     | none => income
-  let (ab, esc) := if y.abono then abono abonoIncome ages mono (args.contains "--abono-annual") y else (0, 0)
+  -- DL 70/2010 art. 8.º n.º 2: "Sempre que os rendimentos referidos no número anterior sejam inferiores a 5 % do valor
+  -- dos créditos depositados em contas bancárias e de outros valores mobiliários ... em 31 de Dezembro do ano
+  -- relevante, considera-se como rendimento o montante resultante da aplicação daquela percentagem"; art. 2.º n.º 4:
+  -- no entitlement where the movable wealth of the household is "superior a 240 vezes o valor do indexante dos
+  -- apoios sociais". Input: `financialAssetsValue` (euros, deposits and securities of the household at 31 December);
+  -- absent = not stated, nothing imputed. The imputation is made on this year's income standing in for the reference
+  -- income; a stated abonoReferenceIncome is taken as already holding it.
+  let fav : Option Int := (c.raw.getObjValAs? Int "financialAssetsValue").toOption
+  let capInc := eur (c.interest + c.dividends)
+  let abonoIncome := match fav, (c.raw.getObjValAs? Int "abonoReferenceIncome").toOption with
+    | some v, none => abonoIncome + max 0 (5 * v - capInc)
+    | _, _ => abonoIncome
+  let wealthBar := match fav with
+    | some v => decide (eur v > 240 * y.ias)
+    | none => false
+  let (ab, esc) := if y.abono && !wealthBar then abono abonoIncome ages mono (args.contains "--abono-annual") y else (0, 0)
   let d0 := h.decls.headD default
   let sumD (f : DeclCalc → Int) := (h.decls.map f).foldl (· + ·) 0
   let serviceKnown := !PtGlobal.NonresidentIncome.serviceIncomplete c

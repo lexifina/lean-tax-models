@@ -107,9 +107,21 @@ def out (c : Canon) : Out :=
   (`businessRevenue` of the adult) nor below 500 000 F (ISL taxpayers, annexe arts. 13-g to 13-l, are outside: not
   read). -/
   let raws := (arrField c.raw "adults").toList
-  let seOf (i : Nat) : Int := pos (((c.adults[i]?).map (·.selfEmployment)).getD 0)
   let turn (i : Nat) : Int := pos (intField (raws.getD i Lean.Json.null) "businessRevenue")
-  let hasSE (i : Nat) : Bool := ((c.adults[i]?).map (·.selfEmployment)).getD 0 != 0 || turn i > 0
+  /- CGI, annexe (LF 2014) arts. 13-g to 13-l (DGI edition 2025): « Sont imposables à l'ISL, les personnes physiques
+  exerçant une activité commerciale, industrielle ou agricole à titre indépendant dont le chiffre d'affaires annuel est
+  inférieur à 30.000.000 FCFA »; « L'ISL est assis et liquidé comme un forfait global représentatif de tous les impôts
+  dus au titre de l'exercice »; « Les tarifs de l'ISL sont déterminés selon la nature de l'activité conformément au
+  tableau » (one fixed sum per activity and place: LBV-POG-FCV, other communes, départements; for example « Artisan
+  travaillant seul » 88.000 in Libreville). `gaIslTariff` on the adult is that table amount for the adult's activity
+  and place (the line states the class by its tariff); with it, and a `businessRevenue` under 30 000 000 when given,
+  the adult's business profit is outside the IRPP and its art. 175 minimum and bears the tariff instead. -/
+  let isl (i : Nat) : Int :=
+    let t := pos (intField (raws.getD i Lean.Json.null) "gaIslTariff")
+    if t > 0 && turn i < 30000000 then t else 0
+  let islTotal := sumInts ((List.range n).map isl)
+  let seOf (i : Nat) : Int := if isl i > 0 then 0 else pos (((c.adults[i]?).map (·.selfEmployment)).getD 0)
+  let hasSE (i : Nat) : Bool := isl i == 0 && (((c.adults[i]?).map (·.selfEmployment)).getD 0 != 0 || turn i > 0)
   let minOf (is : List Nat) : Int := if is.any hasSE then max 500000 (pct 100 (sumInts (is.map turn))) else 0
   /- Arts. 85, 87-89: net property income = gross rents less the taxe spéciale immobilière sur les loyers paid on them
   (art. 89, 2nd indent; 15 % unless the monthly rent is below 200 000 F, art. 385) and less the 30 % flat deduction
@@ -132,7 +144,7 @@ def out (c : Canon) : Out :=
     (if c.rentalIncome ≠ 0 then ["rental income: gross rents less TSIL and the 30 % deduction (art. 89) added to the IRPP base; actual expenses not read"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains: taken as net gains on private assets, 20 % after the 15 % allowance (arts. 120-126); gains on company shares outside the conditions of art. 122 are not taxable and should not be stated here"] else []) ++
     (if soc = 0 then ["employee CNSS pension contribution not modelled (rate not reached): give cnssEmployee to deduct it (art. 92); CNAMGS 2 % is modelled"] else [])
-  Out.make c "GA" "XAF" (tax + rcm + gains) (surtaxes := [("TCS", tcs)]) (employeeSocial := soc + cnam)
+  Out.make c "GA" "XAF" (tax + islTotal + rcm + gains) (surtaxes := [("TCS", tcs)]) (employeeSocial := soc + cnam)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "halfParts" (if c.married && n = 2 then halfParts true kids else halfParts false kids),
       Out.d "irppWages" tax, Out.d "ircm" rcm, Out.d "tcs" tcs,
       Out.dStr "note" "IRPP: (net wage - TCS) less 20 % frais (cap 10 M), rounded to 1 000, family quotient art. 170 (max 6 children), art. 174 tariff; TCS 5 % above 150 000 a month; RCM 20 % libératoire"])

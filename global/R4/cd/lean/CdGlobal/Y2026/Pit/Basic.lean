@@ -125,8 +125,21 @@ def out (c : Canon) : Out :=
   -- adult's `businessRevenue`); micro-enterprises and the small-enterprise regime (art. 91) are not read
   let raws := (arrField c.raw "adults").toList
   let turn (i : Nat) : Int := pos (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  /- Loi 23/053 arts. 91, 105-110, 127 (JO n° spécial 29.12.2023, read on the page): « Est soumise au régime d'imposition
+  des Petites entreprises, toute entreprise qui réalise un chiffre d'affaires annuel hors taxes, compris entre
+  25.000.001,00 de Francs congolais et 300.000.000,00 »; the IRPP of a small enterprise is « pour les activités de
+  vente, à 1% du chiffre d'affaires annuel ... pour les activités de prestation de services, à 2% »; art. 110: option
+  for the real regime. Keys on the adult: `businessRevenue` (turnover), `businessKind` ("services" or "sales", the main
+  activity), `businessRegime` = "real" for the option. Without `businessKind` the old result stands (real regime).
+  Micro-enterprises (art. 107, up to 25 000 000): the forfait is fixed by ministerial order (art. 128), not read. -/
+  let smallBp (i : Nat) : Int :=
+    let j := raws.getD i Lean.Json.null
+    let k := (match j.getObjVal? "businessKind" with | .ok (.str s) => s | _ => "")
+    if (match j.getObjVal? "businessRegime" with | .ok (.str s) => s | _ => "") == "real" || turn i < 25000001 || turn i > 300000000 then 0
+    else if k == "services" then 200 else if k == "sales" || k == "goods" then 100 else 0
   let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
-    max (irpp (pos (pos a.wages - share i) + capBy i + pos a.selfEmployment) (deps i)) (turn i / 100))
+    if smallBp i > 0 then irpp (pos (pos a.wages - share i) + capBy i) (deps i) + turn i * smallBp i / 10000
+    else max (irpp (pos (pos a.wages - share i) + capBy i + pos a.selfEmployment) (deps i)) (turn i / 100))
   -- Rents are outside the IRPP (Loi 23/053, exposé des motifs: « les revenus locatifs ne sont pas repris parmi les
   -- revenus catégoriels ... l'impôt y relatif relève de la compétence exclusive des Provinces »): the impôt sur les
   -- revenus locatifs stays at 22 % of the gross rent (O.-L. 69/009 titre II art. 11)
