@@ -49,7 +49,34 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => CnmoGlobal.Consumption.spirits2026Notes g ++ CnmoGlobal.Consumption.tobacco2026Notes g ++ droppedNotes args g }
 
-def model : GlobalModel := CnmoGlobal.model.forYear plan
+/-- Imposto complementar de rendimentos on a natural person's business (2 Dec 2026). Regulamento do Imposto
+Complementar de Rendimentos (Lei n.º 21/78/M, bo.dsaj.gov.mo consolidated page) art. 2.º, 1: «O imposto complementar
+incide sobre o rendimento global definido nos termos do artigo 3.º, que as pessoas singulares ou colectivas, qualquer
+que seja a sua residência ou sede, aufiram no Território»; art. 3.º, 1: «O rendimento global das pessoas singulares é a
+soma dos rendimentos a seguir mencionados, deduzida dos competentes encargos: a) Rendimentos da actividade comercial
+ou industrial». Lei n.º 13/2025 art. 22.º: the exemption limit is «$600 000,00 (seiscentas mil patacas), aplicando-se
+ao rendimento que exceda esse valor a taxa de 12%» (the clause the company line of this model applies).
+`selfEmployment` is the net income of a commercial or industrial activity; income of a liberal profession falls under
+the imposto profissional and is not told apart. -/
+def individualIcrFamily26 : Family :=
+  { name := "1100 imposto complementar de rendimentos (pessoas singulares)", covers := [.pit],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      g.household.adults.zipIdx.filterMap fun (a, i) =>
+        if a.selfEmployment ≤ 0 then none else
+        some (charge .pit "Imposto complementar de rendimentos (actividade comercial ou industrial)" a.selfEmployment pos
+          (fun p => divR .down (1200 * pos (p - 600000)) BP)
+          (event := s!"adult {i + 1}") (level := .central)
+          (statute := "Lei n.º 21/78/M arts. 2.º, 3.º n.º 1 a); Lei n.º 13/2025 art. 22.º: isenção até MOP 600 000, taxa de 12 % acima")) }
+
+def individualIcrNotes26 (g : CanonGlobal) : List String :=
+  if g.entity != .company && g.household.adults.any (fun a => a.selfEmployment > 0) then
+    ["self-employment: read as commercial or industrial income under the imposto complementar de rendimentos (exempt to MOP 600 000, 12 % above); a liberal profession under the imposto profissional is not told apart"] else []
+
+def model : GlobalModel :=
+  { CnmoGlobal.model.forYear plan with
+    families := (CnmoGlobal.model.forYear plan).families ++ [individualIcrFamily26],
+    unsupported := fun args g => (CnmoGlobal.model.forYear plan).unsupported args g ++ individualIcrNotes26 g }
 
 #guard (CnmoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
