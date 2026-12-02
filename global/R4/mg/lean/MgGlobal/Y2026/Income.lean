@@ -67,6 +67,22 @@ def selectedOrdinary26? (args : List String) (o : Json) : Option (Int × Int × 
                 some (base, max minimum (max (ordinaryPct 300 rawBase) calculated), true)
       | _ => none
 
+/-- CDI arts. 01.02.02 I, 01.02.04, 01.02.05 (LFI 2025 and LFI 2026 editions): an individual with an independent
+activity « lorsque leur chiffre d'affaires annuel, revenu brut ou gain reçu, est inférieur à Ar 400 000 000 » is under
+the impôt synthétique: 5 % of the turnover or gross income, the base « arrondie à la dizaine de milliers d'Ariary
+inférieur ». This is the regime of a line that states no regime facts (no IR option, no réel): the stated amount is
+taken as the gross receipts of the closed year. The regulatory minima (proposed by the regional directorates) are not
+an input and are not applied. At or above the threshold the ordinary IR of 20 % applies. -/
+def defaultOrdinary (label : String) (amount : Int) (event : String) (irStatute : String) : List Charge :=
+  if amount <= 0 then [] else
+  if amount < 400000000 then
+    [charge .pit ("Impôt synthétique (" ++ label ++ ")") amount (fun b => toMultiple .down 10000 (pos b))
+      (fun b => ordinaryPct 500 b) (event := event)
+      (statute := "CDI arts. 01.02.02 I (independent activity, gross receipts below Ar 400 000 000), 01.02.04, 01.02.05: 5 % of the gross receipts rounded down to Ar 10 000; regulatory minimum not an input")]
+  else
+    [charge .pit ("Impôt sur les revenus (" ++ label ++ ")") amount pos
+      (fun b => ordinaryPct 2000 b) (event := event) (statute := irStatute)]
+
 def ordinaryCharge26 (args : List String) (o : Json) (amount : Int)
     (rent : Bool) (event : String) : List Charge :=
   let label := if rent then "revenus fonciers" else "revenus professionnels"
@@ -75,21 +91,15 @@ def ordinaryCharge26 (args : List String) (o : Json) (amount : Int)
       [charge .pit
         ((if isSynthetic then "Impôt synthétique (" else "Impôt sur les revenus (") ++ label ++ ")")
         base id (fun _ => tax) (event := event) (statute := ordinaryEvidence26)]
-  | none =>
-      if amount <= 0 then [] else
-      [charge .pit ("Impôt sur les revenus (" ++ label ++ ")") amount pos
-        (fun b => ordinaryPct 2000 b) (event := event)
-        (statute := "carried forward, 2026 unverified: exact2025 ordinary-income adapter retained because IR/IS scope, taxable income/turnover, effective election, established status, mixed-head taxpayer aggregation or certified IS minimum/base-year facts are absent, inconsistent or uncomputed. Read CDI2026 does not support treating all gross rent or professional income as unconditional20%; selected primary rules require separate taxpayer facts.")]
+  | none => defaultOrdinary label amount event
+      "carried forward, 2026 unverified: exact2025 ordinary-income adapter retained because IR/IS scope, taxable income/turnover, effective election, established status, mixed-head taxpayer aggregation or certified IS minimum/base-year facts are absent, inconsistent or uncomputed. Read CDI2026 does not support treating all gross rent or professional income as unconditional20%; selected primary rules require separate taxpayer facts."
 
 def ordinaryCharge25 (args : List String) (facts : Json) (amount : Int)
     (rent : Bool) (event : String) : List Charge :=
   let label := if rent then "revenus fonciers" else "revenus professionnels"
   let name := "Impôt sur les revenus (" ++ label ++ ")"
   let regime := ordinaryString facts "regime"
-  if regime == "" then
-    if amount <= 0 then [] else
-      [charge .pit name amount pos (ordinaryPct 2000) (event := event)
-        (statute := "CGI art. 01.01.01, 01.01.14 (IR, 20 %)")]
+  if regime == "" then defaultOrdinary label amount event "CGI art. 01.01.01, 01.01.14 (IR, 20 %)"
   else
     if regime != "IR" || ordinaryString facts "activity" != "ordinary" ||
         args.contains "--non-resident" || !ordinaryBool facts "ordinaryScopeVerified" ||

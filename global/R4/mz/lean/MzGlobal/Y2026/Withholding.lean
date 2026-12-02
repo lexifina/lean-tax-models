@@ -12,7 +12,7 @@ def monthly26 (meticais : Int) (dependants : Nat) : Int :=
     | some v => divR .halfUp (v + divR .down (r.coef * (100 * meticais - r.lo)) BP) 100
 def out26 (c : Canon) : Out :=
   let old := MzTax.out c
-  let it := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) => 12 * monthly26 (divR .down a.wages 12) (if i == 0 then c.nChildren else 0))
+  let it := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) => 12 * monthly26 (divR .down a.wages 12) (if i == 0 then c.nChildren else 0)) + MzTax.otherTax c
   { old with
     incomeTax := it,
     detail := [Out.d "taxBeforeCredits" it, Out.dStr "note" "Lei 11/2025 art. 1, CIRPS art. 65-A monthly withholding table; 12 equal months; final annual assessment unverified"],

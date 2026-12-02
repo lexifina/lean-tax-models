@@ -23,15 +23,23 @@ personal relief (in force throughout 2026; the Head B bands are the same). -/
 def adultNonResident (j : Lean.Json) : Bool :=
   match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
 
-def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true) : Person :=
+def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true) (pen : Int := 0)
+    (don : Int := 0) : Person :=
   let w := pos a.wages
   let uel3 := uelIn.getD (if w5 then nssfUELYear3 else nssfLEL)
   let uel4 := uelIn.getD (if w5 then nssfUELYear4 else nssfLEL4)
   let nssf := perPeriodIdx 12 (fun i m => if i = 0 then nssfMonth uel3 m else nssfMonth4 uel4 m) w
   let shif := perPeriod 12 shifMonth w
   let ahl := perPeriod 12 ahlMonth w
-  let penDed := min nssf (min (pct pensionPct w) pensionCap)
-  let ti := pos (w - penDed - shif - ahl)
+  /- ITA s. 22A (1) (KRA consolidation 2026): the deduction is "limited to the lesser of (a) the sum of the
+     contributions made by the employee to registered funds in the year; or (b) thirty per cent of the employee's
+     pensionable income in the year; or (c) three hundred and sixty thousand shillings"; NSSF contributions count
+     as contributions to a registered fund (s. 22 (8)); s. 22B (2): the same limits for a registered individual
+     retirement fund. `pen` = the household's `pensionContributions` (the first adult's). -/
+  let penDed := min (nssf + pos pen) (min (pct pensionPct w) pensionCap)
+  /- s. 15 (2) (w): "any donation in that year of income to a charitable organization whose income is exempt from
+     tax under paragraph 10 of the First Schedule to this Act ..." is deducted (`don` = `charitable`). -/
+  let ti := pos (w - penDed - shif - ahl - pos don)
   let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 && relief then personalRelief else 0))
   { tax := t, taxable := ti, nssf := nssf, shif := shif, ahl := ahl }
 
@@ -40,7 +48,8 @@ def out26 (c : Canon) : Out :=
   let uelIn := c.int? "nssfUEL"
   let js := arrField c.raw "adults"
   let ps := c.adults.zipIdx.map (fun (a, i) =>
-    person26 uelIn a w5 (match js[i]? with | some j => !adultNonResident j | none => true))
+    person26 uelIn a w5 (match js[i]? with | some j => !adultNonResident j | none => true)
+      (if i = 0 then c.pensionContributions else 0) (if i = 0 then c.charitable else 0))
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 then ["interest and dividends: final withholding (Third Schedule Head B para. 3) not modelled"] else []) ++
