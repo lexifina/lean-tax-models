@@ -132,12 +132,25 @@ private def sdlRemunerationHousehold (g : CanonGlobal) : Canon :=
     let extraPay := assignmentPay + carRemuneration
     if extraPay == 0 then household else withWages household idx extraPay) g.household
 
+/-- The household with the amounts this layer routes into ordinary income added to each adult (as `route` does). -/
+def routedHousehold (g : CanonGlobal) : Canon :=
+  let adds : List (Nat × Int) := (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a + ordinaryTerminationTaxable a))
+  adds.foldl (fun acc (p : Nat × Int) => if p.2 == 0 then acc else withSE acc p.1 p.2) g.household
+
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p }
   else if f.name == ZaGlobal.sdl.name then
     { f with run := fun args g prev =>
       if g.entity == .company then f.run args g prev
       else f.run args { g with household := sdlRemunerationHousehold g } prev }
+  else if f.name == "Capital gains tax (taxable capital gain in taxable income)" then
+    -- stackedOnRouted (2 Dec 2026): the taxable capital gain is «included in the taxable income» of the person
+    -- (Income Tax Act s. 26A), so it stacks on the whole ordinary income: the amounts this layer routes into
+    -- ordinary income (a termination payment that is not a severance benefit, s. 1 (1) gross income para. (d);
+    -- taxable foreign employment income, s. 10 (1) (o) (ii)) are part of the income the gain stands on.
+    { f with run := fun args g prev =>
+      if g.entity == .company then f.run args g prev
+      else f.run args { g with household := routedHousehold g } prev }
   else f
 
 def family (m : GlobalModel) : Family :=
