@@ -71,6 +71,19 @@ def rentCharges (g : CanonGlobal) : List Charge :=
     (fun b => divR .down (9 * b) 100) (event := "household rent")
     (statute := "Loi 42-2025 art. 47; CGI arts. 111 a), 111 C, 111 D, 112, 113 (2026): 9 % of gross rents")]
 
+/-- fable1, 2 Dec 2026. LF 2026 (Loi n° 42-2025 du 31 décembre 2025 art. 47, JO édition spéciale n° 3-2026 pp. 55-56),
+CGI tome 1: art. 93 "Les bénéfices réalisés par les personnes physiques qui accomplissent habituellement, pour leur
+propre compte, une activité à caractère lucratif, sont soumis à un impôt annuel désigné sous le nom d'impôt sur les
+bénéfices d'affaires (IBA)"; art. 95 "toute fraction du bénéfice imposable inférieure à mille francs, est négligée. Le
+taux de l'impôt sur les bénéfices d'affaires est fixé à 30%". `selfEmployment` is read as the taxable profit of the
+general (réel) regime. Not computed, as they need the turnover: the minimum de perception (art. 95: 1.5 % of the
+products) and the forfait regime below the VAT threshold (art. 96). -/
+def ibaCharges (g : CanonGlobal) : List Charge :=
+  (g.household.adults.zipIdx.filter fun (a, _) => a.selfEmployment > 0).map fun (a, k) =>
+    charge .pit "IBA (impôt sur les bénéfices d'affaires, 30%)" a.selfEmployment (fun b => pos b / 1000 * 1000)
+      (fun b => divR .down (30 * b) 100) (event := s!"adult {k + 1}")
+      (statute := "Loi 42-2025 art. 47; CGI arts. 93, 93 A, 95 (2026): 30 % of the taxable profit, fraction below 1,000 F dropped; minimum de perception (1.5 % of products) and forfait regime (art. 96) not computed: turnover not an input")
+
 def family : Family :=
   { name := "1100 IRCM: resident individual securities and capital income (2026)"
     covers := [.pit]
@@ -81,7 +94,7 @@ def family : Family :=
         some (charge .pit "IRCM (cessions de valeurs mobilières, 15%)" (base g i) id
           (fun b => divR .down (15*b) 100) (event := s!"securities person {i+1}")
           (statute := "Loi42-2025 art47; CGI103,105C,107-110A (2026): resident declared domestic sale; actual prices; eligible supplied prior losses; no separate incidental-cost deduction"))
-      disposals ++ dividendCharges g ++ interestCharges g ++ rentCharges g }
+      disposals ++ dividendCharges g ++ interestCharges g ++ rentCharges g ++ ibaCharges g }
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.disposals.any security) then [] else
   (if !resident g then ["IRCM securities: nonresident issuer registration and related ownership during the preceding365days are not computed."] else []) ++
