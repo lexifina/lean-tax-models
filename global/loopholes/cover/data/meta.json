@@ -1392,7 +1392,7 @@
 "currency": "NZD",
 "exe": "global/asiapac/nz/lean/.lake/build/bin/nzglobal",
 "fx": 1.71,
-"mtime": 1796250174,
+"mtime": 1796255357,
 "years": [
 2024,
 2025,
@@ -1925,7 +1925,7 @@
 "currency": "UYU",
 "exe": "global/americas/uy/lean/.lake/build/bin/uyglobal",
 "fx": 40.5,
-"mtime": 1796246196,
+"mtime": 1796255473,
 "years": [
 2025,
 2026

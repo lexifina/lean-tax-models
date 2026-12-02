@@ -87,7 +87,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
 
 def homeFamilies : List String := ["4400 impuesto a las trasmisiones patrimoniales (ITP)"]
 
-def model : GlobalModel :=
+def modelBase26 : GlobalModel :=
   { modelPreHome with
     families := modelPreHome.families.map fun f =>
       if homeFamilies.contains f.name then
@@ -102,6 +102,36 @@ def model : GlobalModel :=
       match homeLines g with
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
+
+/-- Impuesto anual de Enseñanza Primaria (3 Dec 2026). Texto Ordenado 2023, Título 13 (impo.com.uy, read
+3 Dec 2026) art. 1º: «un impuesto anual de Enseñanza Primaria (IEP), que gravará a las propiedades inmuebles
+urbanas, suburbanas y rurales»; art. 2º: «Serán contribuyentes de este impuesto los propietarios de los inmuebles,
+los poseedores, los promitentes compradores ... y los usufructuarios»; art. 3º: the base is the valor real fixed by
+the Dirección Nacional de Catastro. Dirección General Impositiva, amounts and rates for 2026 (gub.uy, read
+3 Dec 2026): exempt below $ 282.612; «282.612 a 494.568: 0.15%; 494.569 a 2.119.563: 0.2%; 2.119.564 a 4.945.638:
+0.25%; 4.945.639 en adelante: 0.3%», the rate of the band on the whole valor real. The base is the asset's
+`assessed` value (the valor real of the cadastre), else its market value. Not built: the departmental
+contribución inmobiliaria (the Montevideo decree for 2026 was not readable); the exemptions of art. 5º. -/
+def uyPrimaria (v : Int) : Int :=
+  let bp : Int := if v < 282612 then 0 else if v ≤ 494568 then 15 else if v ≤ 2119563 then 20 else if v ≤ 4945638 then 25 else 30
+  divR .down (bp * v) 10000
+
+def impuestoPrimaria26 : Family :=
+  { name := "4100 Impuesto anual de Enseñanza Primaria", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      g.assets.zipIdx.filterMap fun (a, i) =>
+        if !a.kind.isRealEstate then none else
+        let due := uyPrimaria a.statutoryValue
+        if due ≤ 0 then none else
+        some (flatCharge .propertyRecurrent "Impuesto anual de Enseñanza Primaria" due (event := s!"asset {i + 1}") (base := a.statutoryValue)
+          (statute := "Texto Ordenado 2023 Título 13 arts. 1º-4º; DGI 2026: exempt below $ 282.612 of valor real, then 0,15 % / 0,20 % / 0,25 % / 0,30 % by band on the whole value")) }
+
+#guard uyPrimaria 3000000 == 7500
+#guard uyPrimaria 282611 == 0
+
+def model : GlobalModel :=
+  { modelBase26 with
+    families := modelBase26.families ++ [impuestoPrimaria26] }
 
 #guard (UyGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -145,7 +145,9 @@ year limits and conditions
 https://www.legislation.govt.nz/act/public/1985/0141/latest/whole.html -/
 def nzOrdinaryStandardSupply (j : Lean.Json) : Bool :=
   (strField j "supplyCategory" == "commercialLease"
-    || strField j "supplyCategory" == "healthInsurance")
+    || strField j "supplyCategory" == "healthInsurance"
+    -- general (non-life) insurance, warranty cover included: only life insurance is a financial service (s. 3 (1) (i))
+    || strField j "supplyCategory" == "generalInsurance")
   && strField j "consumptionTaxTreatment" == ""
   && !boolField j "exported" false
 
