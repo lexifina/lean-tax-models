@@ -55,7 +55,7 @@ def businessTax (net : Int) : Int :=
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  -- Decreto 975 art. 11(2) as reformed by Decreto 06-2019:
+  -- 2026-11-30: Decreto 975 art. 11(2) as reformed by Decreto 06-2019:
   -- Régimen Integral worker share "A cargo del trabajador: 4.75%" (IVM) + "A cargo del Trabajador 2.25%" (EM) = 7 %; art. 16:
   -- "no existirá límite máximo". The employer family already takes the Régimen Integral; without `niInss` the 2026 key now
   -- takes 7 % of the wages (deductible, Ley 822 art. 21 num. 2) instead of 0.
