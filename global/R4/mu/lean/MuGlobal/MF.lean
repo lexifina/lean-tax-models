@@ -135,7 +135,29 @@ def foreignDividends (g : CanonGlobal) (c : Canon) : Canon :=
   if fd ≤ 0 then c else
   { c with raw := (c.raw.setObjVal! "muForeignDividends" (toJson fd)).setObjVal! "muDividendsAllForeign" (Json.bool allF) }
 
-def withMF0 (m : GlobalModel) : GlobalModel := { m with route := fun g => foreignDividends g (foldRecords [.interest, .rent] g (m.route g)), families := m.families.map (wrapCit m) ++ [family m] }
+/-- ITA 1995 Second Schedule Part II Sub-Part B item 3 (c) (MRA consolidation of 19 October 2026): exempt, interest
+payable on « a savings or fixed deposit account held by an individual, a société or a succession with any bank or a
+non-bank deposit taking institution under the Banking Act ». The payer is stated on the line: an `incomes[]` interest
+record with `payer` = "bank" (or `payerClass` = "bankDeposit"), or for the household `interest` aggregate
+`incomePayers.interest.payer` = "bank" or `household.interestPayer` = "bankDeposit". Unstated: taxable, as before. -/
+def depositInterestExempt (g : CanonGlobal) (c0 c : Canon) : Canon :=
+  if g.entity == .company then c else
+  let raws := (arrField g.raw "incomes").toList
+  let isBank (j : Json) : Bool := strField j "payer" == "bank" || strField j "payerClass" == "bankDeposit"
+  let recs := isum (g.incomes.zipIdx.filterMap fun (r, i) =>
+    if r.kind == .interest && !r.foreign && r.amount > 0 && isBank (raws.getD i Json.null) then some r.amount else none)
+  let payer := match g.raw.getObjVal? "incomePayers" with
+    | .ok p => (match p.getObjVal? "interest" with | .ok d => d | _ => Json.null)
+    | _ => (match c0.raw.getObjVal? "incomePayers" with
+            | .ok p => (match p.getObjVal? "interest" with | .ok d => d | _ => Json.null)
+            | _ => Json.null)
+  let aggBank := isBank payer || strField c0.raw "interestPayer" == "bankDeposit" || strField g.raw "interestPayer" == "bankDeposit"
+  let ex := recs + (if aggBank then pos c0.interest else 0)
+  if ex ≤ 0 then c else
+  { c with interest := c.interest - ex,
+           raw := (c.raw.setObjVal! "interest" (toJson (c.interest - ex))).setObjVal! "muExemptDepositInterest" (toJson ex) }
+
+def withMF0 (m : GlobalModel) : GlobalModel := { m with route := fun g => foreignDividends g (depositInterestExempt g (m.route g) (foldRecords [.interest, .rent] g (m.route g))), families := m.families.map (wrapCit m) ++ [family m] }
 
 /-- The self-employed social contribution (SCSBA 2021 s. 4 (1) (d)-(f), in force since 2021) on the 2025 key as well:
 the 2026 key carries it as its own family. -/

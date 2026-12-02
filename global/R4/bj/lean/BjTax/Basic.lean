@@ -40,12 +40,23 @@ def cnssYear (w : Int) : Int :=
 #guard 640 + cnssSalBp = 1000 ∧ cnssYear 1000000 = 35992
 def ortbYear (w : Int) : Int := sumInts (months.map fun m => ortb m (monthOf w m))
 
+/-- CGI art. 125: the ITS scale is monthly, on the pay of each month. `adults[].monthsPaid` = n (1 to 11) says the
+year's wages are paid in the first n months of the year (January to month n) in equal parts and nothing afterwards;
+absent or 12: twelve equal months, as before. -/
+def monthOfN (annual : Int) (n : Int) (m : Int) : Int := if m > n then 0 else annual * m / n - annual * (m - 1) / n
+def itsYearN (w n : Int) : Int := sumInts (months.map fun m => monthTax (monthOfN w n m))
+def cnssYearN (w n : Int) : Int := sumInts (months.map fun month => divR .down (pos (monthOfN w n month) * cnssSalBp) BP)
+def ortbYearN (w n : Int) : Int := sumInts (months.map fun m => ortb m (monthOfN w n m))
+#guard itsYearN 3000000 12 = itsYear 3000000 ∧ ortbYearN 3000000 12 = ortbYear 3000000 ∧ cnssYearN 3000000 12 = cnssYear 3000000
+
 def out (c : Canon) : Out :=
-  let ws := c.adults.map (·.wages)
+  let ws : List (Int × Int) := c.adults.zipIdx.map fun (a, i) =>
+    let n := intField ((arrField c.raw "adults")[i]?.getD Lean.Json.null) "monthsPaid" 12
+    (a.wages, if n < 1 || n > 12 then 12 else n)
   let w5 := (c.bool? "w5Contrib").getD true
-  let es := if w5 then sumInts (ws.map cnssYear) else 0
-  let its := sumInts (ws.map itsYear)
-  let levy := sumInts (ws.map ortbYear)
+  let es := if w5 then sumInts (ws.map fun (w, n) => cnssYearN w n) else 0
+  let its := sumInts (ws.map fun (w, n) => itsYearN w n)
+  let levy := sumInts (ws.map fun (w, n) => ortbYearN w n)
   let ircm := divR .down (pos c.dividends * dividendRate + pos c.interest * interestRate + pos c.capitalGains * shareGainRate) BP -- art. 86 1): 5 % on share gains of individuals
   let irf := if c.rentalIncome > 0 then divR .down (c.rentalIncome * irfRate) BP + irfOrtb else 0
   let unsup :=
@@ -56,7 +67,7 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxe professionnelle synthétique / IBA charged in the global families (arts. 63, 64, 178, 183), not in this line"] else [])
   Out.make c "BJ" "XOF" (its + ircm + irf) (surtaxes := [("ORTB", levy)]) (employeeSocial := es)
     (detail := [Out.d "cnssEmployee" es, Out.d "its" its, Out.d "ortb" levy, Out.d "ircm" ircm, Out.d "irf" irf,
-                Out.d "taxableIncome" (sumInts (ws.map pos)),
+                Out.d "taxableIncome" (sumInts (ws.map fun (w, _) => pos w)),
                 Out.dStr "note" "CGI 2021-15 (édition 2023): monthly ITS on gross pay art. 125 (0/10/15/19/30 %), ORTB 1 000 + 3 000; IRCM 10 % / 15 %; IRF 12 % + 4 000"])
     (unsupported := unsup)
 

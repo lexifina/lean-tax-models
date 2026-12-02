@@ -63,7 +63,7 @@
 "currency": "AOA",
 "exe": "global/R4/ao/lean/.lake/build/bin/aoglobal",
 "fx": 915.0,
-"mtime": 1796223739,
+"mtime": 1796225559,
 "years": [
 2025,
 2026
@@ -195,7 +195,7 @@
 "currency": "XOF",
 "exe": "global/R4/bj/lean/.lake/build/bin/bjglobal",
 "fx": 580.0,
-"mtime": 1796220950,
+"mtime": 1796225791,
 "years": [
 2025,
 2026
@@ -1162,7 +1162,7 @@
 "currency": "EUR",
 "exe": "global/europe/me/lean/.lake/build/bin/meglobal",
 "fx": 0.885,
-"mtime": 1796222967,
+"mtime": 1796225656,
 "years": [
 2025,
 2026
@@ -1252,7 +1252,7 @@
 "currency": "MUR",
 "exe": "global/R4/mu/lean/.lake/build/bin/muglobal",
 "fx": 45.5,
-"mtime": 1796224846,
+"mtime": 1796225629,
 "years": [
 2025,
 2026
@@ -1302,7 +1302,7 @@
 "currency": "MZN",
 "exe": "global/R4/mz/lean/.lake/build/bin/mzglobal",
 "fx": 63.9,
-"mtime": 1796222085,
+"mtime": 1796225714,
 "years": [
 2025,
 2026
@@ -1566,7 +1566,7 @@
 "currency": "SAR",
 "exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
 "fx": 3.75,
-"mtime": 1796041419,
+"mtime": 1796225527,
 "years": [
 2025,
 2026

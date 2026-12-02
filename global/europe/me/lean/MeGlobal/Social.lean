@@ -171,7 +171,12 @@ def primaryTraderCharges (g : CanonGlobal) : List Charge :=
   if g.companyOnly || (g.year != 2025 && g.year != 2026) then [] else
   let records := arrField g.household.raw "adults"
   g.household.adults.zipIdx.flatMap fun (a, i) =>
-    if a.selfEmployment ≤ 0 || a.wages != 0 || a.pension != 0 || ((records[i]?).bind enterpriseRecord).isSome then [] else
+    -- key adults[].meSelfEmploymentClass (X-6b4ec3f9, X-1875f1d1): "primary" states a registered primary trade beside
+    -- wages (čl. 9(7): "Kada osiguranik ostvaruje prihode po više različitih osnova ... doprinos ... obračunava se i
+    -- plaća po svim tim osnovima"); "occasional" states services with no trade and no contribution base.
+    let cls := (((records[i]?).getD Lean.Json.null).getObjValAs? String "meSelfEmploymentClass").toOption.getD ""
+    if a.selfEmployment ≤ 0 || cls == "occasional" || (cls != "primary" && (a.wages != 0 || a.pension != 0)) ||
+        ((records[i]?).bind enterpriseRecord).isSome then [] else
     let avg : Int := if g.year == 2025 then 1083 else 1206
     let pct : Int := if a.selfEmployment ≤ 9000 then 60 else if a.selfEmployment ≤ 15000 then 100 else 150
     let baseCents := 12 * avg * pct
